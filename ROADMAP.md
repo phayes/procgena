@@ -3268,7 +3268,15 @@ Done (2026-11-24): items 10, 15 and 16 above.
   terrain 1, at (-122.02, 16.20) along z: mean slope -0.0093 against a
   height difference of -0.0043. It fails on master without `8e05cdc`
   too, whenever 173 is the first of `RIVER_SEEDS`, so 24 is first for
-  now. Cause unknown.
+  now. Cause: not a gradient bug. A road's cut bank 2 cm tall and 2.5 cm
+  wide lies at -1.000 to -0.975 m along the span. The analytic slope
+  matches the heights everywhere, +0.976 on the bank. But the test
+  samples the slope every 3.125 cm, and the bank falls between two
+  samples. So no sample sees the crease, the span isn't skipped, and
+  the averaged slope misses the 2 cm rise. To decide: how the test
+  finds creases (for example, flagging a step whose height change
+  disagrees with its two slopes), or whether roads should leave banks
+  narrower than a few centimetres.
 - Segmentation overlay (ST7a; see `procgena/studio_plan.md`):
   - move the chunk Levels and Borders toggles from the terrain
     Inspector onto the view frame's overlays;
