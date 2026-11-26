@@ -325,15 +325,20 @@ impl HeightField for WorldTerrain { … }
 
 | Phase | Work | Depends on |
 |---|---|---|
-| W1 | E: options, calibration, slope bound (tilt and bumps included), no sea-level field (E's zero is sea level); `Terrain` adds E; the plane-shift check on negotiation and a seam test on curved E (a bump across the border, noise on); existing tests pass on E = 0 and on a sloped E. **Deferred to W4:** making the preset offsets equal (today 20 / 50 / 120 m), as a separate commit with the border figures re-recorded, after the user's terrain review. **Exit test:** measure the river crossing rate on a sloped E (built: 65 in 300 tilted towards the plains, against 24 flat; see "W1 as built") | terrain 2.5 |
-| W2 | Region graph: staggered jittered lattice, Voronoi polygons, short-edge collapse, corner incidence, owner lookup; purity, tiling and window-size tests | — (in parallel with W1) |
-| W3 | Border segment index in `Terrain`; border warp (subdivided, noise-displaced edges); no-crossing check. **Exit test:** the existing border, crack and feature suites pass on warped fixtures | W2 |
-| W3b | Cheaper border pulls: an exact skip for points beyond the fades and a faster integral; shared nodes measured and not built (see "W3b as built") | W3 |
-| W4 ✅ | `WorldTerrain`: `TerrainSource`, region cache, on-demand builds, `height`, `water_level`, `HeightField`; seam tests on lattice worlds with a closure source (built; see "W4 as built"). The deferred W1 item, equal preset offsets, was not done: it waits for the user (see open question 5) | W1, W3b |
-| W5 ✅ | Moved to the World crate: selector fields, Biome rules and pins, with empty Biomes (milestones B0 and W0 in ROADMAP.md). Built in `procgena_world` (see "W0 as built") | — |
-| W6 | Image example of a large world; drainage measurement. The image example is built through the World (W0's `--example large_world`); the drainage measurement is not | W4 |
+| W1 ✅ | E: options, calibration, slope bound, `Terrain` adds E, the plane-shift check, seams on curved E, the river crossing rate on a sloped E | terrain 2.5 |
+| W2 ✅ | Region graph: staggered jittered lattice, exact corners, short-edge merging, owner lookup | — |
+| W3 ✅ | Border segment index; border warp; no-crossing check | W2 |
+| W3b ✅ | Cheaper border pulls: an exact skip and a faster integral | W3 |
+| W4 ✅ | `WorldTerrain`: `TerrainSource`, per-stage region caches, `height`, `water_level`, `HeightField` | W1, W3b |
+| W5 ✅ | Selector fields, Biome rules and pins: built as ROADMAP milestone W0, in `procgena_world` | — |
+| W6 🟡 | Image example of a large world (built as `procgena_world`'s `--example large_world`); drainage measurement (not built) | W4 |
 
-### W1 as built (2026-11-23)
+Equal preset offsets, deferred from W1, wait for the user (open question
+5). The sections below say what each phase built where it differs from
+the design above, and what is still open. Git keeps the build logs and
+their measurements.
+
+### W1 as built
 
 - **New:** `Elevation`, `ElevationOptions`, `HeightBump`, `ElevationError`
   (`src/elevation.rs`); `TerrainGenerator::with_elevation`;
@@ -342,69 +347,19 @@ impl HeightField for WorldTerrain { … }
   `measure_steepest_noise` tries every choice of corner gradients).
 - **Defaults:** continents 400 m over 150 km and uplands 120 m over
   40 km, both 2 octaves at roughness 0.4: a worst-case slope of 0.047
-  against `max_slope` 0.05. (The first guess, 600 m / 120 km and 200 m /
-  30 km, could reach 0.096 under the real bound.)
-- **Flat land is unchanged:** with `Elevation::flat()` every scene dump is
-  byte-identical to before.
-- **Tests:** slope bound sampled with layers, tilt and overlapping bumps
-  (and exact for bumps alone); bumps change E only within their radius;
-  the plane-shift check (exact on straight stretches when W1 landed;
-  exact everywhere since the fix below); call order; every height is
-  E plus the relief. The seam and feature suites also run on a tilted
-  world (0.02 down to the west) and a curved one (default layers plus a
-  40 m bump across the border), including the triple junction, which
-  sits inside the bump. The far-from-origin seam test runs on flat and
-  curved land (there only its bounded noise layers); not on the tilt,
-  which 10 000 km out stands 250 km high, beyond f32.
-- **River sources ranked by relief, not by E** (fixed in W1): sources
-  were the region's highest cells by absolute height, so on a tilt E put
-  every source at the region's high end, far from a border downhill.
-  Sources are now ranked by height above E; rivers still trace over E
-  plus the relief, so they run down E. On flat land nothing changes.
-  Test: `river_sources_stay_spread_on_a_tilt` (2 near-border sources on
-  the tilt against 14 flat with the old rule).
-- **Exit measurement** (`river_crossings_on_a_slope`, hills into plains,
-  default settings, seeds 0–299): flat **24** of 300 give a river
-  crossing; tilted 0.02 down towards the plains **65**; tilted up towards
-  them **6**. Before the source fix the same probe gave 24, 8 and 12. The
-  drainage tilt works once sources ignore E. Re-recorded after the
-  string-key seed salts and the erosion-aware relief amplitude (see
-  "Re-recorded after the string-key seed salts" in `plan.md`): flat
-  24 → **20**, down towards the plains 65 → **64**, up towards them
-  6 → **4**. On 2026-11-24 (after G6, and unchanged by the border offers
-  moving to the exact slope): flat **19**, down **63**, up **4**.
-- **The flat baseline:** 24 is not comparable with Phase 2.5's 10–13.
-  Those came from the `river_crossing_seeds` probe before relief
-  blending existed (blend 0, today's default is 0.5), and Phases 2.6 to
-  2.8 changed rivers since. Pre-W1 code (commit 68778ff), counted the
-  same way as today, also gives 24 of 300 on flat land: W1 doesn't change
-  rivers on flat land, and the rise came before it.
-- **Bare ground against E** (`measure_bare_ground_against_e`, two regions
-  with no relief, rivers or roads on the curved test land): beyond 300 m
-  from the shared edge the ground is exactly E. On the edge the agreement
-  differs from E by up to 0.16 m, the profile smoothing (a hand Gaussian
-  of E along the edge gives the same 0.16 m, differing from the agreement
-  by up to 0.12 m, from end handling). The negotiation's border detail
-  adds up to 0.50 m, whatever the relief. Through the border bending the
-  two reach 0.71 m within 100 m of the edge, 0.07 m at 100–200 m and
-  0.005 m at 200–300 m. With the plains and mountains on the same land the
-  agreement differs from E plus the flat-land agreement by up to 0.49 m:
-  the smoothing alone gives 0.16 m, so the rest comes from steps that
-  mix E with the relief, not yet found. These figures are from W1 as
-  committed (eabd6b1).
-- **Fixed after W1** (see "E through the border, exactly" above): the
-  probe became the test `bare_ground_is_e_everywhere`, on two regions
-  and on three meeting at a corner, with border irregularities off. Bare
-  ground is now E to within 2·10⁻⁸ m everywhere (0.71 m before); the
-  plane-shift check holds to 1 mm and 10⁻⁴ in slope at the bends too.
-  Both tests fail with the fix switched off. On the curved land with the
-  plains and mountains on it, the agreement now differs from the
-  flat-land agreement plus E by at most 1.9·10⁻⁵ m (f32 rounding), down
-  from 0.49 m.
-- **Not done:** `ElevationOptions` has no serde support, unlike
-  `TerrainOptions`.
+  against `max_slope` 0.05.
+- **River sources are ranked by height above E**, not by absolute
+  height, so on a tilt they stay spread over the region; rivers still
+  trace over E plus the relief, so they run down E.
+- **The drainage tilt works:** with hills draining into plains, a tilt
+  of 0.02 towards the plains gives a river crossing in 63 of 300 seeds,
+  against 19 on flat land and 4 tilted the other way (2026-11-24).
+- **Bare ground is E everywhere**, borders and bends included, to f32
+  rounding (`bare_ground_is_e_everywhere`).
+- The far-from-origin seam test doesn't run on the tilt: 10 000 km out a
+  tilt of 0.02 stands 250 km high, beyond f32.
 
-### W2 as built (2026-11-23)
+### W2 as built
 
 - **Public types** (`src/graph.rs`): `RegionKey(IVec2)`, the lattice
   cell of a region's site, with `id()` and `from_id()` to and from the
@@ -413,86 +368,25 @@ impl HeightField for WorldTerrain { … }
   `RegionGraphError`; `MAX_JITTER` (0.8) and `MIN_EDGE` (390 m,
   2 × `CORNER_CLEARANCE`, a hard floor: shorter edges can't carry a
   crossing); `RegionGraph` with `new`, `options`, `site`, `region` and
-  `region_at`. W4's public surface keys on `RegionId`, not `RegionKey`,
-  since designer polygons have no lattice. Deviations from the sketch
-  above: `IVec2` (packs exactly into a `RegionId`), f64 options, no border
-  warp yet (W3), and a `min_edge` field.
-- **How it works:** a staggered hexagonal lattice (jitter 0 is an exact
-  triangular lattice: no four sites on one circle). Sites are snapped to
-  whole millimetres (i64), so they can be compared exactly; `site()` and
-  `region_at` use the snapped sites. Sizes are capped at `MAX_SIZE`
-  (50 km), so the exact tests' i128 terms can't overflow (below about
-  10³⁷ within the widest search). Sites use their own seed salts (201,
-  202; 1 and 2 had clashed with the relief's swell and hill layers).
-- **Raw corners, exactly** (redesigned 2026-11-23, replacing clipping): a
-  raw corner is an empty circle through three or more sites, held as the
-  sorted set of every site on it, so 4, 5 or 6 exactly cocircular sites
-  make one corner with no tie rule. A region's ring is walked round its
-  site from the nearest site: at each neighbour, the next corner is the
-  circle with the site to its left that leaves every other left-hand site
-  outside (exact in-circle in i128), every site on that circle joins the
-  corner, and the next neighbour is the corner's most anticlockwise site,
-  by exact orientation, never by sorting f64 angles. The walk ends back
-  at its first corner. Collinear sites are skipped by exact orientation.
-  Rings are a pure function of the sites, so every region sees the same
-  corners by construction. A corner's circle provably lies within about
-  2.3 lattice spacings of the site at full jitter. The first search, 4
-  cells either way, holds every site within about 3.5 spacings; a circle
-  reaching past that widens the search (up to 8 cells), and is never
-  treated as empty.
-- **Merging:** raw corners joined by chains of edges shorter than the
-  minimum merge, as connected groups found from the sites' rings, at the
-  mean of their positions (each the circumcentre of its first three sites
-  in sorted order, summed in sorted order), so every region computes
-  identical bits. `region_at` tests the nearby regions nearest first
-  until one holds the point (merging can put a point in a region that
-  isn't the nearest site's; the old version tried only four).
-- **Tests:** neighbours agree on every edge and corner (exact equality);
-  no edge shorter than the minimum; regions tile the plane and
-  `region_at` finds the owner;
-  polygons stay simple and anticlockwise after merging; the same regions
-  on four threads in any order; settings checked (NaN, infinity, the
-  floor); regular hexagons with no jitter. The graph tests run at jitter
-  0, 0.6 and 0.8. A four-way seam test (`four_regions_meet_at_one_corner`)
-  checks four terrains meeting at one point, on flat, tilted and curved
-  land. Each test was checked by breaking the code it covers.
-- **Exact-corner tests:** the walk's corners match a brute-force search
-  (every triple of a 9 × 9 patch against every site, same predicates) at
-  jitter 0, 0.6 and 0.8; 5 and 6 exactly cocircular sites (hand-placed at
-  whole millimetres on a 1 km circle) make exactly one corner, with no
-  corner holding three or more of them otherwise, and the regions agree,
-  stay simple and tile; the same with one or two of those sites moved a
-  millimetre in or out, with and without merging. Checked by breaking
-  them: without the on-circle sites, both circle tests fail; with a
-  1-cell search and no reach check, the brute-force test and most others
-  fail; with a 1-cell search and the reach check, widening makes every
-  test pass. Hand-placed sites widen the search by how far they moved, as
-  real jitter does. The regular-hexagon test allows 1 mm, the snapping.
+  `region_at`. The public surface keys on `RegionId`, not `RegionKey`,
+  since designer polygons have no lattice. Region size is a World
+  setting (ROADMAP RS).
+- **Exact corners:** sites are snapped to whole millimetres, and a corner
+  is an empty circle through three or more sites, found with exact
+  integer predicates, so any number of cocircular sites make one corner
+  and every region sees the same corners by construction.
+- **Merging:** corners joined by edges shorter than the minimum merge at
+  the mean of their positions, computed identically by every region.
 
-### W3 so far: border pull along whole edges (2026-11-23)
+### W3 as built: border pull along whole edges
 
-- **What changed** (`src/border.rs`): a border pulls on nearby ground by
-  an integral along each straight piece, in closed form, instead of once
-  per piece. Cutting an edge into more pieces changes heights by under
-  1e-9 m, which the warp needs. Pieces are found through a grid index with
-  cells one reach wide, so a height reads only nearby pieces.
-- **Soft distance:** distance power 16 (chosen from a sweep of 8–24). On
-  the bent test border it is up to 5.8% long outside convex corners and
-  3.9% short inside concave ones (4.2% short in a region-graph cell); the
-  old per-piece soft minimum was about 8% short near any bend. The crease
-  along a concave bend's bisector stays smooth (slope change 0.51 across
-  ±10 m at 100 m out). A correction for the convex overshoot is a later
-  option, once warped borders exist.
-- **Cost:** 2.0–2.4× the old time per height, whatever the power.
-- **Height changes** (uncarved, against before): 121 m in the two-terrain
-  world, 697 m outside a convex bend, where the relief fade reaches; 31 m
-  at the triple junction; 2.6 m in hills into plains. Away from corners
-  and bends, at most 2.7 m.
-- **Seeds:** the neighbouring-rivers test moved from seed 30 to 217;
-  `RIVER_SEEDS` are unchanged.
-- **Still to do:** done; see "W3 as built: border warp".
+A border pulls on nearby ground by a closed-form integral along each
+straight piece (`src/border.rs`), with a soft distance of power 16, so
+cutting an edge into more pieces doesn't move heights. Pieces are found
+through a grid index one reach wide. TB has since changed how borders
+blend; see [cheap_borders.md](cheap_borders.md).
 
-### W3 as built: border warp (2026-11-23)
+### W3 as built: border warp
 
 - **What it does** (`src/warp.rs`): each straight polygon side between
   two corners becomes a wiggly polyline with a point every eighth of a
@@ -503,60 +397,22 @@ impl HeightField for WorldTerrain { … }
 - **Bounds per side:** the amplitude is cut down where a side meets
   another at a sharp corner (half the room the corner's angle leaves over
   the fade) or runs close to another side (half the gap above the minimum
-  edge length). Neighbouring regions compute the same bound. On the
-  region-graph tests 21 to 39 edges in about 360 are held under half
-  amplitude, and none to zero.
+  edge length). Neighbouring regions compute the same bound.
 - **Settings:** `BorderWarp { amplitude, wavelength }`, default
-  100 m / 800 m. Checked: wavelength at least 260 m (four feature
-  clearances) and a border slope of at most 1, which allows up to about
-  134 m at 800 m. `RegionGraphOptions::warp` warps lattice graphs;
+  100 m / 800 m, with a wavelength of at least 260 m and a border slope
+  of at most 1. `RegionGraphOptions::warp` warps lattice graphs;
   `warp_borders` warps a designer's polygons.
-- **Cost:** per height, warped against straight (machine loaded, so
-  rough): 6.1× for two terrains (74 pieces against 14), 4.1× at the triple
-  junction (147 against 19). The features suite with warped worlds takes
-  over 5 minutes; accepted until the performance sweep.
-- **Tests:** warped polylines are identical on both sides and stay within
-  their amplitude and slope; sides at a sharp corner don't cross; the two
-  sides of a thin strip stay apart; held-back edges are counted (the last
-  three checked by breaking the bounds). The seam, crack and feature
-  suites run on four warped worlds (flat, tilted, curved and unrelated
-  seeds, 130 m / 800 m). The warped seam test measures slope changes over
-  0.5 m steps, because f32 height noise (about 0.5 mm at 109 m) swamps
-  shorter steps; the differences are second order, since first-order ones
-  read curvature as a kink on steep ground (0.079 on mountains at slope 2,
-  where the two sides agree exactly). A control seam with a slope kink
-  1.1× the 0.05 limit fails at that step.
-- **Follow-up:** keep the height path in f64 until the final cast, so the
-  seam test can go back to short steps.
+- **Follow-up:** keep the height path in f64 until the final cast, so
+  the warped seam test can measure slope changes over steps shorter than
+  0.5 m (f32 height noise swamps them today).
 
-### W3b as built: cheaper border pulls (2026-11-23)
+### W3b as built: cheaper border pulls
 
-The plan was to share target nodes along a whole edge. Measuring first
-showed that would save little, so W3b changed course (the user chose
-the faster integral).
+An exact skip (`border::surely_beyond`) proves a point is beyond the fade
+or the bending before any pull is added, and the far-from-foot integral
+is a series worked out at compile time. Heights stayed bit-identical;
+warped borders still cost about 2.7× straight ones.
 
-- **Where warped cost goes** (two-terrain world, 30,000 heights on a
-  20 m grid, at the start of W3b): per height, 39 distance integrals
-  against 5 straight, 27 pieces read for targets against 3.4, 44 target
-  intervals against 20, and 77 target reads against 27. The closed-form
-  integral is about 35% of warped time, split evenly between the
-  distance and target passes; target reads, the only part shared nodes
-  would cut, are about 10%.
-- **Exact skip** (`border::surely_beyond`): before adding pulls, a bound
-  from each piece's plain distance and length proves that a point is
-  beyond the fade or the bending. Before it, 60% of fade passes and 80%
-  of bending passes worked out the whole soft distance only to find that;
-  it now skips almost all of them (1.18 of the 1.19 fade passes per
-  height that ended beyond the width). Heights don't change.
-- **Faster integral:** the far-from-foot series is worked out per power
-  at compile time, and its value at twice the distance across, which
-  most stretches start from and which needs the most terms, is a
-  constant times a power of the distance. A near-and-far integral went
-  from 79 to 33 ns.
-- **Result:** every f32 height is bit-identical to before (hashed over
-  carved and uncarved grids of six worlds, warped and straight). Heights
-  are about 10–17% faster for both straight and warped borders, measured
-  under heavy machine load. Warped is still about 2.7× straight.
 - **Left for later:** the gap comes from the number of pieces, which only
   height-moving changes can cut: points every quarter wavelength instead
   of every eighth, cheaper approximate integrals for far pieces, or
@@ -564,7 +420,7 @@ the faster integral).
   stay continuous at bends). These wait for the performance sweep unless
   the user decides otherwise.
 
-### W4 as built (2026-11-24)
+### W4 as built
 
 - **Public types** (`src/world.rs`): `WorldTerrain`, `WorldTerrainOptions
   { seed, elevation, regions, convergence, cache }`, `TerrainSource`
@@ -604,138 +460,31 @@ the faster integral).
   (right on a border) goes to the region whose border is nearest. It
   depends only on the point, so tiles stay bit-identical.
   `RegionGraph::region_at` would rebuild the neighbourhood on every call.
-- **Tests** (`tests/world.rs`, default 4 km graph with the default warp,
-  presets picked by a hash of the region id): every shared edge round the
-  centre region joins in height (1 mm) and slope (0.05, long step) on
-  flat, tilted and curved land; every corner meets at one height with no
-  step on a 0.5 m ring, and so does a merged corner of four or more
-  regions, two of which share no edge (so a build reads a plan that is
-  not an edge neighbour's); the world's water level is the owner's along
-  its rivers; no cracks along three 6 km lines; a 121 × 121
-  tile is bit-identical cold and with the regions built first in reverse
-  order on four threads; a dropped terrain rebuilds bit-identically; each
-  region's options are its source's; the owner agrees with the graph's
-  `region_at`; and the centre terrain is **bit-identical to a
-  `StitchedWorld` of the same polygons two rings out**. Bad settings are
-  refused, and a region with invalid source settings (and its neighbour)
-  gets the error, NaN heights and no water. Checked by breaking: owner by
-  nearest site alone fails the owner test; negotiating against the
-  neighbour's unconverged offers fails the border test (a 2 m step) and
-  the stitched comparison. The file takes about 10 minutes in the dev
-  profile.
-- **Not done:** the region size check ("Region size" above): no
-  criterion exists yet, so too-small regions are not refused. Edge
-  agreements are worked out once by each side, not cached; the caches take
-  a mutex on every lookup, so heavy multi-threaded sampling may contend;
-  the cost per region was not measured separately. `ElevationOptions` and
-  `WorldTerrainOptions` have no serde support. The converge and negotiate
-  steps repeat `StitchedWorld`'s in `world.rs`; `StitchedWorld` could be
-  rebuilt on the same stage functions.
+- **Not done:** edge agreements are worked out once by each side, not
+  cached; the caches take a mutex on every lookup, so heavy
+  multi-threaded sampling may contend. `WorldTerrainOptions` has no
+  serde support. The converge and negotiate steps repeat
+  `StitchedWorld`'s in `world.rs`; `StitchedWorld` could be rebuilt on
+  the same stage functions.
 
-### W0 as built: the World chooses Biomes (2026-11-24)
+### W5: the World chooses Biomes
 
-Phase W5 was built as roadmap milestone W0, in the new World crate
-`procgena_world` (`world/crates/procgena_world`), not in this crate.
-
-- **What it does:** `World::new(WorldOptions)` makes a `WorldTerrain`
-  whose source reads each region's Biome. A region's Biome is its pin, or
-  else the first of the ordered rules whose bounds on E, ruggedness and
-  moisture at the region's site all hold, or else the fallback.
-  Neighbours may share a type. A pin names its region by a point in real
-  metres (`at: [x, z]`, the region holding it, so it stays at its place
-  when the region size or seed changes) or by its id (`region: <id>`);
-  two pins on one region are refused. `World::with_biomes` takes Biomes besides
-  the built-in presets. Ruggedness and moisture are fBm fields (values
-  about 95 % in −1 to 1, sampled with the new public `NoiseLayer::sample`)
-  seeded by `"world.field.ruggedness"` and `"world.field.moisture"`.
-- **Seeds (D3):** the Biome's seed is `region_seed(W,
-  "biome.region.local", id)` (`procgena_biome::biome_seed`), the
-  Terrain's local seed `region_seed(W, "terrain.region.local", id)`
-  (`procgena_terrain::region_local_seed`). Nothing in the Terrain uses
-  its local seed yet (the valley wobble is the candidate, D3).
-  `terrain_seed` is gone: `Biome::terrain_options` sets the World seed.
-- **Settings in files:** `WorldOptions` are serde, and `WorldPreset` has
-  one `.world.yml` preset per D5 scale class. For that,
-  `ElevationOptions`, `HeightBump`, `RegionGraphOptions`, `BorderWarp`
-  and `Convergence` gained serde in this crate (`DVec2` written as
-  `[x, z]`); `WorldTerrainOptions` still has none.
-- **Scale (D5):** the pair stretches E (layer heights × vertical,
-  wavelengths × horizontal, tilt × vertical ÷ horizontal; `max_slope`
-  kept and checked on the stretched field) and the selector wavelengths.
-  The scale is for what the World generates: anything placed by hand,
-  bumps and pins, stays in real metres (decided by the user 2026-11-24:
-  "Placing features is by meters"). The rules'
-  elevation bounds are written at scale 1 and multiplied by vertical.
-  Terrain presets, region size and the border warp are not scaled; that
-  waits for G7's derived lengths. The small class uses 2 km regions (the
-  1950 m floor) instead of D5's 0.5–1.5 km, and the real-life class's
-  continents wavelength (1500 km) is above `MAX_WAVELENGTH`, which E
-  doesn't check.
-- **Tests** (`procgena_world/tests/world.rs`): Biomes follow E (a tilt,
-  mountains above sea level) and the selector fields; neighbours may share
-  a type but not a seed; pins hold across seeds and rules, and a pinned
-  region's land is built from its pinned Biome's Terrain; seeds match
-  reference values and move only with the World seed and the region; the
-  same heights bit for bit with the regions built in another order on two
-  threads; two regions on one Terrain preset get the same settings and
-  different land, and switching a region to another Biome on the same
-  Terrain keeps its land bit for bit; the scale stretches E and the
-  fields, and a World made only taller picks the same Biomes; every class
-  preset builds; files round-trip (a pin with an id above `i64::MAX`
-  included); bad settings are refused.
-- **Image example** (`--example large_world -- <dir>`): see "W0 image
-  example" below.
-- **Not done:** designer polygons with stable ids (open question 4), the
-  region size check, scaling Terrain presets (G7), the drainage half of
-  W6, and Biomes from files (Biomes have no serde yet).
-
-### W0 image example (2026-11-24)
-
-`cargo run -p procgena_world --example large_world -- <dir>`, medium class
-(scale 1, the default 4 km regions), seed 0, the region at the origin
-pinned to mountains. Evidence for D4 (region size); the images are not
-committed.
-
-- **96 km square (maps, no land built, 1–2 s):** 730 regions. E runs from
-  −405 m to 353 m: sea to the north-east, high land to the south-west.
-  Plains 546, rolling hills 152, mountains 32 regions; 75 % of neighbour
-  pairs share a type. Mountains sit only on the high south-west land, as a
-  range of about 20 regions; rolling hills form patches of 1–6 regions
-  where ruggedness is high, plus most other high land; dry high land
-  (moisture below −0.2) is plains, so moisture shows as plains patches
-  inside the high country. Sea below E = 0 is plains, since there is no
-  ocean Biome.
-- **Land at the origin (12 km, 18 regions, 23 s to build in the dev
-  profile, no roads):** the pinned mountains stand alone in plains and
-  fade to foothills near their borders.
-- **Land in the south-west (20 km around (−34, 26) km, about 40
-  regions):** the mountain range continues across borders between
-  mountain regions with no visible seam (shared World noise), so many
-  same-type regions read as one range. Where mountains meet plains or
-  hills, the mountain region's edge stands as a raised step above its
-  neighbours. Its cause was not measured: the unequal preset base offsets
-  (open question 5, ROADMAP item 11) account for at most 100 m of it, and
-  the mountains' own mean relief is likely the larger part.
-- **What it says about region size (D4):** at 4 km, regions are small
-  next to the Biome areas the fields make (hill patches of 4–25 km, the
-  range about 20 km), so Biome areas come out as clusters of regions with
-  ragged polygonal outlines, and same-type borders vanish in the land.
-  Single isolated regions (a pin, a lone hills region) look like blocks a
-  region wide. Smaller regions would follow the fields more finely; larger
-  ones would make Biome areas blockier. Nothing here argues against 4 km.
+Built as ROADMAP milestone W0, in `procgena_world`
+(`world/crates/procgena_world`); its README and the W0 block describe it.
+Still open from it: designer polygons with stable ids (open question 4),
+scaling Terrain presets (G7), the drainage half of W6, and Biomes from
+files.
 
 ## Open questions
 
 1. ~~**Biome choice:** field first with overrides, or biomes first?~~
    Decided 2026-11-23: field first, and the World makes the choice (see
    "Choosing biomes").
-2. **Region size and shape:** a jittered staggered (hexagonal) lattice gives fairly even
-   regions. Is that wanted, or should region sizes vary more (a
-   multi-scale lattice: large regions with occasional small ones)?
-   This moved to decision gate D4. Region size also sets how long a
-   region's feature plan takes. Planning stays per region, with macro
-   cells only if step 2's benchmarks call for them (decided 2026-11-23;
-   see [terrain-features-review.md](../docs/decisions/terrain-features-review.md), "Decisions").
+2. ~~**Region size and shape.**~~ Settled by ROADMAP milestone RS (the
+   user, 2026-11-25), which closed decision gate D4: region size is a
+   World setting, regions can be about 1 km, and larger Biome areas are
+   same-preset neighbours. Planning stays per region; macro cells were
+   dropped.
 3. ~~**Moisture:** include it now as a Biome selector (deserts, wetlands)
    or later?~~ Included in W0 (2026-11-24) as a World selector field
    beside ruggedness. With only bare-land Biomes it decides little (the

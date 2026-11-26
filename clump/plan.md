@@ -48,12 +48,13 @@ procgena_stone, procgena_tree, Bevy or zeapp.
   - a seeded hash RNG and noise;
   - crack-free edge splitting, and the clump displacement.
 
-  Dependencies are glam 0.33, serde and serde_json, plus optional rayon and
-  gltf-json, at the siblings' versions.
+  Dependencies are glam, serde, `procgena_core` and `procgena_specimen`,
+  plus wgpu for the GPU twin.
 - **A GPU twin behind the `gpu` feature.** See "GPU twin" below.
 - **Same house pattern as the siblings.** A `crates/procgena_clump` workspace member
-  with `Options`, `Preset`, JSON, `validate()` and `OptionsError`, deterministic
-  output for a given seed, and OBJ and glTF export behind features.
+  with options, YAML presets, `validate()` and `OptionsError`, and
+  deterministic output for a given seed. OBJ and glTF export behind
+  features is still to come (phase 5).
 
 ### Data flow
 
@@ -288,172 +289,52 @@ Preset intent:
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Workspace restructure into `crates/procgena_clump`, README, this plan | ✅ |
-| 1 | **Spike:** `Surface`, ground, BVH, up-ness and sky masks, and a single snow cap, exported to OBJ (see the details below). Decision gate on the geometry approach. | ✅ subdivide-then-displace chosen, Up offset dropped; border and fold questions open |
-| 2 | Options, presets, JSON, `validate()`, `OptionsError` and `ClumpError` | 🟡 `ClumpPreset` (`SnowCap`, `MossPatches`), `validate()` and the errors are done; JSON and the remaining presets are not |
-| 3 | Full masks (cavity, height, noise), scatter seeding with sample elimination, lumpiness, edge sink, clump groups, and the `fade` and `clump` attributes | ⬜ |
-| 4 | Stalks: `ClumpStalk` records, procgena_tree-style single and crossed cards, stalk texture kinds | ⬜ |
-| 5 | `DetailLevel` and `ClumpDetail` (procgena_stone model), OBJ and glTF export, determinism and geometry tests | ⬜ |
-| 6 | `tools/textures`: CC0 sets for snow, moss, mud, soil and leaf litter, plus alpha textures for stalks | ⬜ |
+| 1 | **Spike:** `Surface`, ground, BVH, up-ness and exposure masks, and a single snow cap. Decision gate on the geometry approach. | ✅ subdivide-then-displace (see "Geometry: decisions and limits") |
+| 2 | Options, presets, `validate()`, `OptionsError` and `ClumpError` | ✅ presets are YAML in a `catalogue!` (fresh and dirty snow caps, moss patches and cushions, burl, and more) |
+| 3 | Masks, scatter placement, lumpiness, neck, edge sink, and the `fade` attribute | 🟡 facing and exposure masks, scattered clumps with spacing, lumpiness, neck and `fade` are built; cavity, height and noise masks and clump groups are not |
+| 4 | Stalks: `ClumpStalk` records, procgena_tree-style single and crossed cards, stalk texture kinds | ⬜ (stalk textures are sourced; see "Open items") |
+| 5 | Detail levels on the shared LOD type, OBJ and glTF export, determinism and geometry tests | ⬜ |
+| 6 | `tools/textures`: CC0 sets for snow, moss and leaf litter, plus alpha textures for stalks | ✅ (`clump/textures.yml`) |
 
-### Phase 1 spike details
+### Geometry: decisions and limits
 
-- **Test inputs:** built in the crate's tests and examples with no
-  dependencies on the sibling crates:
-  - the ground patch;
-  - a noise-displaced sphere (rock-like, with crevices);
-  - a few open, overlapping cylinders (branch-like forks);
-  - an upside-down plane (the negative case).
-- **Geometry approaches compared** (round 1): a surface-nets shell on a band
-  field, its top sheet alone, and a displaced copy of the covered input
-  patch. Round 2 replaced them with subdivide-then-displace.
-- **Snow direction variant:** also try taking snow thickness from a downward
-  ray hit (a true "up" offset) instead of the nearest point. Compare on steep
-  sides and on cylinders.
-- **Decision criteria:**
-  - no visible self-intersection in concave regions (crevices, forks);
-  - every edge vertex buried, checked against the BVH;
-  - triangle count, including the share spent on the buried underside;
-  - generation time and peak memory for a cap that covers the whole input.
-- **Manifold policy:** settled by the decision below. The clump is an open
-  sheet copied from the input's connectivity, so it is manifold wherever the
-  input is. The spike's meshes have no edge shared by three or more
-  triangles, and phase 5 asserts exactly that.
-- **Fold guarantee: settled (2026-11-22).** Fold removal is always on, and
-  `no_top_triangle_is_left_inside_out` asserts 0 folds on a procgena_stone
-  slab. `strict` mode guarantees no self-crossings, which
-  `strict_clumps_never_pass_through_themselves` asserts.
+The spike (`cargo run --release -p procgena_clump --example spike`, OBJ
+files in `target/spike/`) compared a closed voxel shell, its top sheet
+alone, and a displaced copy of the input. The voxel shell spent about 45%
+of its triangles on the buried underside and blew up on thin layers; the
+top sheet curled under open borders. Git keeps the measurements.
 
-### Phase 1 spike results (2026-11-21)
-
-Round 1 compared three methods; that code has since been removed. Run the
-current spike with `cargo run --release -p procgena_clump --example spike`. OBJ
-files go to `target/spike/`. Each round 1 run built a default snow cap (12 cm
-thick, 3 cm sink, 2 cm voxels), single-threaded.
-
-| Input (input triangles) | Method | Triangles | Time | Notes |
-|---|---|---|---|---|
-| ground 3 m (4.6k) | Band | 114k | 4.2 s | no holes; 46% of triangles buried underside |
-| ground | Displace | 4.6k | 14 ms | exactly as fine as the input |
-| crevice rock (20k) | Band | 64k | 5.1 s | 206 non-manifold edges; some rim vertices 7 cm above the surface |
-| crevice rock | Band, resolution 4 (coarsest allowed) | 28k | 2.4 s | still 44% underside |
-| crevice rock | Displace | 8k | 0.8 s | 111 folded triangles (1.4%); rim buried |
-| crevice rock, fine (82k) | Displace | 31k | 2.4 s | 542 folded (1.8%) |
-| branches (2.3k) | Band | 48k | 1.0 s | wraps around open tube ends |
-| branches | Displace | 650 | 36 ms | coarse: as fine as the input |
-| thin 2 cm layer, ground | Band | **1.5M** | **20 s** | sink ≥ voxel forces 5 mm voxels |
-| thin 2 cm layer, ground | Displace | 4.6k | 20 ms | |
-| upside-down plane | all | 0 | <1 ms | mask works |
-
-Findings:
-
-- **Band (closed voxel shell) doesn't scale.** It is watertight with no
-  holes, but about 45% of its triangles are the buried underside. It
-  produces non-manifold edges, and thin layers (mud, moss carpet) explode,
-  because the sink must cover a voxel. Even with threads it would need a
-  simplifier.
-- **BandTop** (top sheet only) has about 40% fewer triangles, but curls
-  under open borders (up to 7 sinks deep) and leaves holes. Rejected.
-- **Displace is cheap and keeps rims buried, but is limited by the input's
-  detail and folds in tight crevices** (1–2% of triangles on the crevice
-  rock).
-- **The Up offset** is slightly worse than Normal on every input: misplaced
-  top vertices (2–16%) and rims a few mm to 4 cm above the surface on steep
-  sides.
-- **Open borders** (patch edges, tube ends) get a rounded lip from the band
-  methods. Displace simply stops at the border.
-
-**Decision (2026-11-21): subdivide, then displace.** Band and BandTop were
-removed. The first round of results above is kept for the record.
-
-### Phase 1 round 2: subdivide-then-displace
-
-Default snow cap, 4 cm target edges, offset along the normal. Time is single-threaded and mostly sky ray casting on the input
-vertices.
-
-| Input (input triangles) | Triangles | Time | Folded | Rim max height | Notes |
-|---|---|---|---|---|---|
-| ground 3 m (4.6k) | 37k | 17 ms | 0% | no rim | whole-ground cap |
-| ground, 1 quad (2) | 33k | 11 ms | 0% | no rim | detail no longer depends on the input |
-| 40 cm clump, ground (4.6k) | 1.9k | 6 ms | 0% | 0 | rim buried |
-| 40 cm clump, 1 quad (2) | 1.7k | 0.8 ms | 0% | −0.3 mm | far triangles aren't refined |
-| crevice rock (20k) | 10k | 0.34 s | 0.09% | −0.1 mm | plain Displace folded 1.4% |
-| crevice rock, coarse (5k) | 15k | 83 ms | 0.10% | 0 | |
-| crevice rock, fine (82k) | 28k | 1.5 s | 0.06% | 0 | plain Displace folded 1.8% |
-| crevice, 2 cm edges | 39k | 0.38 s | 0.13% | −0.1 mm | |
-| crevice, 8 cm edges | 7.5k | 0.35 s | 0.08% | 0 | |
-| branches (2.3k) | 9.5k | 34 ms | 0% | +7.8 mm | where a branch enters the trunk; see below |
-| thin 2 cm layer, ground | 37k | 14 ms | 0% | no rim | thin layers cost the same as thick |
-| upside-down plane | 0 | <1 ms | — | — | |
-
-Visual check: rendered in a three.js viewer (`target/spike/viewer.html`,
-served by the `spike-viewer` entry in `.claude/launch.json`). Back faces are
-drawn red so inside-out triangles show.
-
-- **Crevice rock:** a smooth cap with buried edges. The crevice walls are bare.
-- **Branches:** snow lies along the upper sides of the branches only.
-- **40 cm clump:** a soft-edged mound with a flat top, because the coverage
-  weight is capped at 1.
-- **No red** anywhere except looking into an open tube end, where the open
-  sheet's underside shows (the open-border question below).
-
-What made the difference:
-
-- **Splitting edges to `mesh.edge_length`** makes detail independent of the
-  input. Splitting is crack-free: each pass halves every edge that is too
-  long, and splits the triangles around it to match.
-- **`shape.max_slope`** (rise over run, default 1 = 45°, like an angle of
-  repose) lowers heights until no clump edge is steeper. Most folds were
-  overhanging cliffs at the crevice lip, where the mask jumps from bare to
-  full within a few cm, not clumps passing through each other. This cut
-  folds by 90–97%.
-- **Blurring the push direction** over about the thickness, as a world
-  distance (passes = (thickness / mean edge)²), stops pushes converging in
-  tight hollows. Folds now stay at about 0.1% at every mesh density, rather
-  than growing as the mesh gets finer.
-- **Refinement skips triangles the clump can't reach**, so a small clump on
-  a large triangle only pays for its own area.
-- **The gap limit** (a clump fills at most half the gap to a surface facing
-  it) rarely triggers on these inputs, because the crevice walls are too
-  steep to be covered. It is cheap insurance for overhangs and branch forks.
-- **Dropping triangles sunk more than half the sink depth** removed the
-  10–30% of triangles that were invisible.
-
-**Decision (2026-11-21): the Up offset is dropped.** It folded more
-(28–605 triangles), misplaced 2% of top vertices and left rims about 1 cm
-above steep sides. Snow gets its look from the up-facing mask and
-`max_slope` instead. `MeshOptions::offset` and the `Offset` enum were removed.
-
-**Decision (2026-11-21): keep the mask on the raw surface normals.** On
-real procgena_stone rocks the snow breaks into speckles and gaps that follow the
-rock's surface roughness. Patrick likes that look, so don't smooth the mask
-normals. Folds on those rocks are 0.3–1.1%.
-
-Still open:
-
-- **Overlapping input parts:** the highest rim vertex on the branches sits
-  where a side branch enters the trunk. It is buried relative to its own
-  tube but 7.8 mm outside the trunk. Sheets on overlapping parts cross
-  instead of merging. The voxel shell merged them, at its much higher cost.
-- **Other trade-offs against the voxel shell:**
-  - a cap over a whole open input ends as an open sheet above the border,
-    with no side wall;
-  - every clump is a heightfield over the input, so there are no overhangs
-    beyond what `max_slope` allows.
-- **Fold residue:** about 0.1% (see the fold guarantee above).
-- **Open borders:** the sheet stops at an input border (a ground patch edge
-  or an open tube end) with a visible cut. A lip would need extra geometry.
-- **Speed:** exposure (formerly "sky visibility") casts up to 64 rays per
-  input vertex and still dominates on dense inputs. Done on 2026-11-22:
-  - Exposure is skipped when `exposure_power` is 0.
-  - Rays are cast only for corners of triangles that could be covered, once
-    per position.
-  - BVH queries are cheaper.
-  - Strict mode stops thinning once crossings stop falling.
-
-  Boulder snow went from 0.98 s to 0.37 s, and boulder moss from 1.1 s to
-  0.26 s. Still open: running the ray stages in parallel with `rayon` (it
-  changes `Cargo.lock`), and re-testing only the changed triangles in
-  strict mode. `exposure_rays` is the user's look-versus-speed setting.
+- **Subdivide, then displace** (decided 2026-11-21). The clump is an open
+  sheet copied from the input's connectivity, so it is manifold wherever
+  the input is. What makes it work:
+  - edges are split to `mesh.edge_length`, so detail doesn't depend on
+    the input, and splitting is crack-free;
+  - `shape.max_slope` (rise over run, default 1 = 45°) lowers heights
+    until no clump edge is steeper, which removed most folds;
+  - the push direction is blurred over about the thickness, so pushes
+    don't converge in tight hollows;
+  - refinement skips triangles the clump can't reach;
+  - a clump fills at most half the gap to a surface facing it;
+  - triangles sunk more than half the sink depth are dropped.
+- **No "up" offset** (decided 2026-11-21): thickness follows the surface
+  normal. Snow gets its look from the up-facing mask and `max_slope`.
+- **The mask uses the raw surface normals** (decided 2026-11-21): on real
+  rocks the snow breaks into speckles that follow the surface roughness,
+  which the user likes.
+- **Folds** (settled 2026-11-22): fold removal is always on and leaves
+  about 0.1%; `strict` mode guarantees no self-crossings.
+- **Limits, still open:**
+  - sheets on overlapping input parts (a branch entering a trunk) cross
+    instead of merging;
+  - the sheet stops at an open input border (a patch edge, a tube end)
+    with a visible cut, and a cap over a whole open input has no side
+    wall;
+  - every clump is a heightfield over the input, so there are no
+    overhangs beyond what `max_slope` allows;
+  - exposure casts up to 64 rays per input vertex and dominates on dense
+    inputs (`exposure_rays` is the look-versus-speed setting). Open:
+    running the ray stages in parallel with `rayon` (it changes
+    `Cargo.lock`), and re-testing only changed triangles in strict mode.
 
 ### Tests (phase 5 onwards)
 
@@ -475,10 +356,9 @@ Still open:
 ### Verification commands
 
 ```
-cargo test --workspace
-cargo test --workspace --all-features
-cargo doc --workspace --all-features --no-deps
-cargo run -p procgena_clump --example spike --features export-obj
+cargo test -p procgena_clump --all-features
+cargo doc -p procgena_clump --all-features --no-deps
+cargo run --release -p procgena_clump --example spike
 ```
 
 ## GPU twin
