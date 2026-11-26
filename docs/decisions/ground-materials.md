@@ -4,8 +4,10 @@
 > to be designed.** The user removed ground paint entirely (the terrain,
 > the Ecotope's ground layers and the Biome base ground). Ground paint
 > will be decided at the Biome layer from labels and segmentation,
-> independent of placement: see ROADMAP's BP. The record below is kept
-> as history.
+> independent of placement: see ROADMAP's BP. Far vegetation tints and
+> canopy layers are separate cover rendering products (ROADMAP FF), not
+> ground paint (reconciliation A11). The record below is kept as
+> history.
 
 > **Record status (before 2026-11-26): decided** with the user 2026-11-24; what is built is in
 > ROADMAP's GM0–GM5 and GPU2. This is the record of why. The choices under

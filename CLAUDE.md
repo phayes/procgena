@@ -9,16 +9,20 @@ for the same workspace-wide build more than once.
 
 Before you design or change anything that crosses crates (a generator's
 public API, placement, masks, seeds, ids, LOD, loading, presets, or a new
-crate), read [ARCHITECTURE.md](ARCHITECTURE.md). It sets the hierarchy
-(Asset, Scatter, Ecotope, Biome and Terrain, World), the rules every level
-follows, and the alignment rules every asset is moving towards. The current code is far
-behind it, and that is expected for now: the gap is not a bug to fix as you
-go. Don't take today's code as a sign the document is wrong. Follow the
-document in new work, and only change existing code to match it when that
+crate), read [ARCHITECTURE.md](ARCHITECTURE.md). It sets the four levels
+(World, Biome and Terrain, Ecotope, Asset; placement is an Ecotope's
+layers and entries, not a level of its own), the canonical ground, the
+coordinate and determinism contracts, and what runs on the CPU and the
+GPU. [docs/asset-alignment.md](docs/asset-alignment.md) gives the
+numbered rules every asset is moving towards. The current code is far
+behind both, and that is expected for now: the gap is not a bug to fix as
+you go. Don't take today's code as a sign the documents are wrong. Follow
+them in new work, and only change existing code to match them when that
 is your task.
-If your change conflicts with it, stop and ask rather than diverging
-quietly. If your change settles one of its TODOs or open questions, update
-the document and say so in your report.
+If your change conflicts with them, stop and ask rather than diverging
+quietly. Open design questions and work items live in ROADMAP.md: if
+your change settles one, update it there (and the architecture, if the
+design changes) and say so in your report.
 
 ## Keeping the documents in step
 
@@ -39,8 +43,8 @@ copies get updated. Two rules prevent that.
   records in `docs/decisions/` keep their bodies: give them a status
   banner at the top instead.
 
-Evergreen documents (ARCHITECTURE.md, ROADMAP.md, this file, READMEs and
-the crates' reference docs) describe only the current design and status,
+Evergreen documents (ARCHITECTURE.md, docs/asset-alignment.md,
+ROADMAP.md, this file, READMEs and the crates' reference docs) describe only the current design and status,
 with no history; git keeps the history. Plans for finished work are
 deleted once anything still open has moved to ROADMAP.
 

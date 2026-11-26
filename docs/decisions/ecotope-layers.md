@@ -5,6 +5,12 @@
 > supersedes ROADMAP item 9 (tree species keys), C2's fallback from a
 > species key to its preset's key, the open `Scatter` trait as a hook,
 > and Scatters as presets of their own (`.<asset>_scatter.yml`).
+>
+> **Since 2026-11-26** the new architecture builds on this record
+> (reconciliation A10): four levels, with placement as layers. Still
+> open, from the terrain side (A02, A12): each layer places on a fixed,
+> camera-independent canonical TIN level, and how that level is chosen
+> when a `points` layer mixes entries of different kinds is not decided.
 
 ## Bottom line
 

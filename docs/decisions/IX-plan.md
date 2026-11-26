@@ -2,7 +2,11 @@
 
 > **Record status: decided**, Steps 0–4 built; Step 4's leftovers and
 > Step 5 (the experiment) remain (ROADMAP, milestone IX). The API below
-> is agreed, though some headings still say "proposed". Step 3 deleted the
+> is agreed, though some headings still say "proposed". Since
+> 2026-11-26 (reconciliation A10, A11): copies come from Ecotope layers,
+> and far tints and grouped impostors are cover rendering products,
+> separate from Biome ground paint. `game_level`, specimen identity and
+> the bake chain stand. Step 3 deleted the
 > old metre `Lod` once the renderer took the chain in Step 4. "Near level"
 > is the earlier name of `game_level`.
 

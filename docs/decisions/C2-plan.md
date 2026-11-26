@@ -8,6 +8,10 @@
 > 2026-11-26) supersedes the fallback from a species key to its preset's
 > key, the open `Scatter` trait as a user hook (it becomes the inside of
 > the `points` algorithm), and stone's "first class in list order" rule.
+> Since 2026-11-26 (reconciliation A02, A07): placement reads the
+> canonical TIN at the layer's placement level, and the CPU query cache
+> regenerates placement only under a ground profile compatible with the
+> GPU's.
 
 Worker plan for roadmap milestone C2 (wave 5). Written 2026-11-24 before any
 code. Follows ARCHITECTURE.md ("Masks and placement", rules 4 and 5), D2,

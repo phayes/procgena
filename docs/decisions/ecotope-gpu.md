@@ -9,6 +9,13 @@
 > default", baking only impostors that can be on screen is IX's
 > follow-up TODO, and the Ecotope "tab" is now the studio's Ecotope
 > document.
+>
+> **Since 2026-11-26** (the new architecture, reconciliation A04, A07,
+> A08, A10, A16): the unit of execution is an Ecotope's layers and their
+> specimen builds, not a Scatter. Terrain GPU construction is now core
+> work too, so "GPU everywhere" includes the ground. A CPU query may
+> regenerate placement only where its ground matches the GPU's numeric
+> profile. The measurements and the order ED, R3a, GP stand.
 
 Measured 2026-11-24 on an M1 Max (10 cores) running the studio's Ecotope
 tab: the pine forest floor over 40 m of rolling hills. The long-term goal

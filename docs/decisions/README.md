@@ -20,6 +20,11 @@ built in [ROADMAP.md](../../ROADMAP.md).
   (GM0–GM5; superseded 2026-11-26, paint removed); [saved-file-format](saved-file-format.md) preset bundles
   (PB1–PB4); [terrain-features](terrain-features.md) the terrain features
   proposal and its [review](terrain-features-review.md);
-  [terrain-gpu](terrain-gpu.md) terrain on the GPU (partly superseded by
-  CT-T); [terrain-speedup-options](terrain-speedup-options.md) the
+  [terrain-gpu](terrain-gpu.md) terrain on the GPU (superseded
+  2026-11-26: GPU `H*` and MopMesh construction are now core work);
+  [terrain-speedup-options](terrain-speedup-options.md) the
   one-thread speed-up options that led to TB.
+- **The 2026-11-26 architecture change**, which amended D6a, D6b and D6d
+  and superseded parts of several records here, is registered in
+  [architecture-reconciliation-2026-11-26](../coordination/architecture-reconciliation-2026-11-26.md)
+  (A01–A16). Each affected record carries a banner.

@@ -1,5 +1,10 @@
 # Review of the terrain features proposal
 
+> **Superseded in part 2026-11-26**, as its proposal is: feature edge and
+> carve levels (ROADMAP TF, CT-T) replace the feature tiers, and the
+> canonical TIN is the realized ground (reconciliation A01, A13). The
+> ARCHITECTURE.md it was checked against has since been replaced.
+
 Reviewed on 2026-11-24 against [ARCHITECTURE.md](../../ARCHITECTURE.md),
 [the terrain plan](../../terrain/plan.md), [the WorldTerrain plan](../../terrain/world_plan.md),
 [ROADMAP.md](../../ROADMAP.md) and decisions D1 to D3 in

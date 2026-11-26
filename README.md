@@ -3,8 +3,9 @@
 Procedural content generators for Rust and Bevy, in one Cargo workspace.
 
 How the pieces fit together, from one asset up to a whole world, is in
-[ARCHITECTURE.md](ARCHITECTURE.md); what is built and what comes next is in
-[ROADMAP.md](ROADMAP.md).
+[ARCHITECTURE.md](ARCHITECTURE.md), and the rules every asset follows in
+[docs/asset-alignment.md](docs/asset-alignment.md); what is built and what
+comes next is in [ROADMAP.md](ROADMAP.md).
 
 | Folder   | Crates                                   | What it makes                                                   |
 |----------|------------------------------------------|-----------------------------------------------------------------|
@@ -16,7 +17,7 @@ How the pieces fit together, from one asset up to a whole world, is in
 | `plant/` | `procgena_plant`, `procgena_plant_bevy`, `procgena_plant_web` | Grass and foliage, grown on the GPU, plus a browser demo |
 | `clump/` | `procgena_clump`, `procgena_clump_bevy`  | Clumps of snow, moss, mud and litter on top of a surface mesh, with a Bevy plugin that grows them on rocks, trees and tagged meshes |
 | `terrain/` | `procgena_terrain`, `procgena_terrain_bevy` | Labelled terrain regions that join seamlessly, meshed and streamed in chunks |
-| `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: stacks of Scatters laid over the same ground |
+| `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: keyed layers of placed assets over the same ground |
 | `world/` | `procgena_world`                         | A World of regions, each with its own Biome |
 | `impostor/` | `procgena_impostor`                   | Octahedral impostors baked from any specimen |
 | `specimen/` | `procgena_specimen`                   | The tagged specimens generators hand to each other, so one can build on another's result |

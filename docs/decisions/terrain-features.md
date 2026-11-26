@@ -1,5 +1,14 @@
 # Terrain features: architecture proposal
 
+> **Superseded in part 2026-11-26** (ROADMAP TF and CT-T; the new
+> architecture, reconciliation A01, A10, A13). Each feature declares an
+> edge level and a carve level; these replace the Rough, Mid and Fine
+> tiers and Fine-only constraints below. Keep-off vectors are read at
+> every placement level, even where that level's TIN keeps no feature
+> edge. Region borders are not mesh constraints. The canonical TIN, not
+> `H*`, is the realized ground that queries and labels read. "Scatters"
+> below are now Ecotope layers. TF takes precedence; it waits on MopMesh.
+
 Status: proposed for review, 2026-11-23. This document supplements [the architecture](../../ARCHITECTURE.md), [the terrain plan](../../terrain/plan.md) and [the world terrain plan](../../terrain/world_plan.md). It proposes changes to those plans, not claims that the changes have already been implemented.
 
 Reviewed 2026-11-24 in [terrain-features-review.md](terrain-features-review.md). That review holds what has been adopted into the other plans, how the migration steps map onto the terrain phases and roadmap milestones, and the points that wait for the user (meshing, rock outcrops, lakes, macro cells, and later border features and performance budgets).
