@@ -70,18 +70,31 @@ fn grove(terrain: &Terrain) -> Vec<DVec2> {
 const HALF: f64 = 2.0;
 
 /// How many pieces the span is cut into to average the slope over it:
-/// about 3 cm each, so at least one sample lands on the narrow edge of a
-/// road bank (a few centimetres wide) and the span is seen to crease.
+/// about 3 cm each. A road bank can be narrower than that (a road cutting
+/// 2 cm into the ground leaves a bank 2.5 cm wide), so a bank may fall
+/// between two samples; [`KINK`] catches it there.
 const STEPS: i32 = 128;
+
+/// The slope-match tolerance's fixed part, in rise over run.
+const TOLERANCE: f64 = 4e-3;
+
+/// A piece of the span hides a crease when its height change differs from
+/// the trapezoid of its two end slopes by more than this, in metres: the
+/// most one piece could move the span's slope error by on its own, the
+/// fixed tolerance across the whole span. Far above f32 rounding (about
+/// 5e-3 m on mountains).
+const KINK: f64 = TOLERANCE * 2.0 * HALF;
 
 /// Plants a grove on every terrain of `world` through `Ground`, and checks
 /// at each spot that the sample's height is the terrain's height exactly,
 /// and that its slope matches central differences of its heights: along x
 /// and z, the difference [`HALF`] metres either side must match the slope
 /// averaged over the same span (Simpson's rule). Spans across a crease (a
-/// sharp ridge crest, a steep road bank's edge), where the slope jumps
-/// between neighbouring samples, are skipped, but at most a third: mountain
-/// ridges crease every few metres.
+/// sharp ridge crest, a steep road bank's edge) are skipped, but at most a
+/// third: mountain ridges crease every few metres. A span creases where
+/// the slope jumps between neighbouring samples, or where one piece's
+/// height change disagrees with its end slopes by more than [`KINK`] (a
+/// crease between the samples).
 fn assert_grove_slopes_match(world: &StitchedWorld, label: &str) {
     for (n, terrain) in world.terrains().iter().enumerate() {
         let ground: &dyn Ground = terrain;
@@ -97,13 +110,22 @@ fn assert_grove_slopes_match(world: &StitchedWorld, label: &str) {
             assert_eq!(sample.gradient, ground.gradient(p));
             for axis in [DVec2::X, DVec2::Y] {
                 total += 1;
-                let slopes: Vec<f64> = (0..=STEPS)
+                let samples: Vec<(f64, f64)> = (0..=STEPS)
                     .map(|k| {
                         let at = p + axis * HALF * (2.0 * f64::from(k) / f64::from(STEPS) - 1.0);
-                        ground.gradient(at).as_dvec2().dot(axis)
+                        let s = ground.sample(at);
+                        (f64::from(s.height), s.gradient.as_dvec2().dot(axis))
                     })
                     .collect();
-                if slopes.windows(2).any(|w| (w[1] - w[0]).abs() > 0.075) {
+                let slopes: Vec<f64> = samples.iter().map(|&(_, s)| s).collect();
+
+                // Skip spans across a crease, seen at the samples or between.
+                let piece = 2.0 * HALF / f64::from(STEPS);
+                let creased = samples.windows(2).any(|w| {
+                    let ((h0, s0), (h1, s1)) = (w[0], w[1]);
+                    (s1 - s0).abs() > 0.075 || ((h1 - h0) - 0.5 * (s0 + s1) * piece).abs() > KINK
+                });
+                if creased {
                     skipped += 1;
                     continue;
                 }
@@ -123,7 +145,7 @@ fn assert_grove_slopes_match(world: &StitchedWorld, label: &str) {
                 let error = (difference - mean).abs();
                 worst = worst.max(error);
                 assert!(
-                    error < 4e-3 + 2e-3 * mean.abs(),
+                    error < TOLERANCE + 2e-3 * mean.abs(),
                     "{label}, terrain {n} at {p} along {axis}: \
                      mean slope {mean} against difference {difference}"
                 );

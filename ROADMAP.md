@@ -2823,6 +2823,12 @@ levels wait on it.
     same effect (5 of 275 samples, at most 0.04 mm).
   - **Open:** must "untouched" hold strictly against other roads' gully
     fade? The test fixtures avoid seed 15 meanwhile (`RIVER_SEEDS`).
+- **To consider:** no road cut or fill below a few centimetres deep
+  (blended out), so roads never leave banks narrower than a sample
+  spacing. A road cutting 2 cm deep leaves a 1:1 bank 2.5 cm wide
+  (`hills_into_plains(173, DEFAULT)`, terrain 1, near (-122.02, 15.20)).
+  The ground tests now find such banks between their samples, so this is
+  about the look and the meshes, not the tests.
 
 #### Later in the track
 
@@ -3454,20 +3460,6 @@ Done (2026-11-24): items 10, 15 and 16 above.
   `ObjectTags` to `SpecimenTags` in clump_bevy; a shared candidate-loop
   helper for Scatters (C2).
 - `tree/tests/export_images.rs` needs `required-features`.
-- Terrain slope against heights: `ground::a_grove_on_a_terrain_matches_its_slope`
-  fails on `hills_into_plains(173, DEFAULT)` (the `tests` fixtures),
-  terrain 1, at (-122.02, 16.20) along z: mean slope -0.0093 against a
-  height difference of -0.0043. It fails on master without `8e05cdc`
-  too, whenever 173 is the first of `RIVER_SEEDS`, so 24 is first for
-  now. Cause: not a gradient bug. A road's cut bank 2 cm tall and 2.5 cm
-  wide lies at -1.000 to -0.975 m along the span. The analytic slope
-  matches the heights everywhere, +0.976 on the bank. But the test
-  samples the slope every 3.125 cm, and the bank falls between two
-  samples. So no sample sees the crease, the span isn't skipped, and
-  the averaged slope misses the 2 cm rise. To decide: how the test
-  finds creases (for example, flagging a step whose height change
-  disagrees with its two slopes), or whether roads should leave banks
-  narrower than a few centimetres.
 - Segmentation overlay (ST7a; see `procgena/studio_plan.md`):
   - move the chunk Levels and Borders toggles from the terrain
     Inspector onto the view frame's overlays;
