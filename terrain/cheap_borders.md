@@ -147,9 +147,19 @@ wider margin, plus border detail tapering to 0 at the corners.
   regions hold the same points, `warp_side` works in the canonical
   direction). Its `segments()` carry `offset` (arc length at the start) as
   a running sum, so both regions compute the same segment data bit for bit.
-- A point's coordinate on segment `j` is `s_j = offset_j +
-  clamp(foot, 0, length_j)`; its distance `d_j` is the plain distance to
-  the segment. Both are continuous; `s_j` is constant past the ends.
+- A point's distance `d_j` to segment `j` is the plain distance to the
+  segment. It has two coordinates along the edge:
+  - `n_j = offset_j + clamp(foot, 0, length_j)`, its nearest point,
+    constant past the segment's ends. The scales (step 5) and the road
+    grades are read there.
+  - `s_j = clamp(offset_j + foot, 0, L)`, with `L` the edge's length: the
+    foot carried on along the segment's line past its ends, constant
+    only past the edge's own ends. The targets (step 6) are read there.
+    Read at `n_j`, the targets' gradients would turn along the
+    perpendiculars through each bend and crease the slope in star shapes
+    round sharp bends and corners. `s_j` equals `n_j` within the
+    segment's stretch, so heights on the edge are the same either way,
+    and the targets act only inside `W`.
 - Edges in `StitchedWorld` may be arbitrary polylines (L-shaped runs of
   polygon sides). Nothing here assumes an edge is a graph over its chord.
 
@@ -178,7 +188,7 @@ Per point `p`:
    d_min` (within 0.96–1.0 for a straight edge cut into pieces).
    Fast reject: if every `d_j ≥ ρ`, or `D ≥ max(W, F)`, the point is
    outside both strip and fade.
-5. **Fade (amplitude control):** per layer, `S_k = Σ u_j σ_{k,j}(s_j) /
+5. **Fade (amplitude control):** per layer, `S_k = Σ u_j σ_{k,j}(n_j) /
    U` with `σ` the edge's target scales, sampled along it; `scales_k = 1 +
    (1 − g(D/F))·(S_k − 1)`. `R̃ = scaled relief + E`, one noise stack.
    Every active edge takes part, relative ones included: their `σ` is 1
@@ -188,9 +198,11 @@ Per point `p`:
 6. **Strip:** `B = Σ u_j T_j / U` over active edges; `H = B + g(D/W)·(R̃ −
    B)`, and `H = R̃` where `D ≥ W`.
 7. **Gradient** (analytic): `∇d_j` is the segment normal (signed) or the
-   unit vector from the clamped end; `∇s_j` is the direction or 0; `∇u_j
+   unit vector from the clamped end; `∇n_j` is the direction within the
+   segment's stretch and 0 past it; `∇s_j` is the direction within the
+   edge's length and 0 past its ends; `∇u_j
    = −16 (u_j + 1) ∇d_j / d_j`; `∇D = −D ∇U / (16 U)`; `∇B = (Σ (∇u_j T_j
-   + u_j T_j′ ∇s_j) − B ∇U) / U`; `∇scales` likewise from `σ′`; `∇R̃` from
+   + u_j T_j′ ∇s_j) − B ∇U) / U`; `∇scales` likewise from `σ′ ∇n_j`; `∇R̃` from
    the noise's own gradients (`Relief::layers`). About 2× the height's
    cost, not 5×.
 

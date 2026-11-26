@@ -324,10 +324,10 @@ pub fn two_regions_warped(
 }
 
 /// Hill seeds for [`hills_into_plains`] that give a river crossing with
-/// every one of [`CONFIGS`]: the only two found by searching seeds 0 to 299
-/// with the `river_crossing_seeds` probe (9 to 37 of the 300 give one with
+/// every one of [`CONFIGS`]: two of the 17 found by searching seeds 0 to 299
+/// with the `river_crossing_seeds` probe (36 to 41 of the 300 give one with
 /// each configuration).
-pub const RIVER_SEEDS: [u32; 2] = [102, 173];
+pub const RIVER_SEEDS: [u32; 2] = [173, 24];
 
 /// Hill seeds for [`hills_into_plains`] whose plains have a river joining
 /// another river on a sharp bend, where the smoothed rivers are easy to get

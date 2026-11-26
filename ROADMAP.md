@@ -2011,16 +2011,25 @@ Decided by the user 2026-11-26. The design is in
     narrows a side's strip; the mountain-rivers crossing test moved from
     seed 217 to hand-made land (seed 26). TIN `GOLDEN_PLANE` and the
     labels figures are unchanged.
-  - **Known issue:** faint star-shaped slope creases, a few tens of
-    metres across, near sharp border bends and corners, where nearby
-    segments' weights hand over. Not cracks: heights meet exactly.
-    Close-up: [terrain/spike/tb_creases.png](terrain/spike/tb_creases.png)
-    (master, then TB at the same bend, then TB at a second bend).
   - **Removed since:** `Convergence::blend`, `blend_weights` and
     `EdgeOptions::roughness`, which had no effect after TB, with their
     `.meta.yml` entries; `BorderTarget::blend` became `regions`. The test
     configurations lost their four blend-only variants.
-  - **Follow-up:** smooth the handover near bends and corners.
+  - **Smoothed since:** the faint star-shaped slope creases at sharp
+    border bends and corners. Each segment's target is now read where
+    its line meets the point's perpendicular, carried on past the
+    segment's ends, so neighbouring segments agree. Heights on the edge
+    and beyond the strip are unchanged (shipped seed 1: nothing above
+    1 mm from 20 m past the strip). Costs about 8% more per chunk read
+    near borders (29.0 → 31.3 M instructions over 144 chunks of the
+    shipped world, 57.1 → 62.5 M at two sharp bends). Close-up, TB then
+    now at two bends:
+    [terrain/spike/tb_creases_smoothed.png](terrain/spike/tb_creases_smoothed.png).
+  - **Follow-up:** much fainter, smaller star creases remain inside the
+    fade, from the layer scales, which are still read at each segment's
+    nearest point. Reading them at the same place as the targets moves
+    `H*` beyond the strip by up to 3 m at sharp bends (shipped seed 1),
+    so it needs its own decision.
 
 #### GPU1: Relief preview on the GPU
 
@@ -2633,6 +2642,22 @@ levels wait on it.
 - **Done when:** roads and rivers are features behind the interface, with
   results unchanged at level 0, and a new feature kind needs no change
   outside its own module.
+- **Known issue (open question for the user):** another road's gully
+  fade reaches into a river crossing's span, so the ground between the
+  banks is not strictly untouched.
+  - **Reproduction:** `hills_into_plains(15, WARPED[1])` (the `tests`
+    fixtures), region 1. The crossing's banks are (-697.19, -240.09) and
+    (-710.16, -224.96). At (-700.76, -235.93), `height` is 0.9447594 and
+    `height_before_roads` is 0.944755: about 4 µm, against the exact
+    equality in `road_earthworks_are_valid_and_leave_crossings_untouched`.
+  - **Cause:** road line 3 (to the junction at (-724, -216)) has a gap
+    of 23.8 m there. The gully fade `smootherstep((gap − 10) / 30)` is
+    then about 0.44, so it partly suppresses the valley wall's gully
+    grooves. The crossing road itself does not: past its river-bank ends
+    the open-end stretch already puts it 51.7 m away. RB5 measured the
+    same effect (5 of 275 samples, at most 0.04 mm).
+  - **Open:** must "untouched" hold strictly against other roads' gully
+    fade? The test fixtures avoid seed 15 meanwhile (`RIVER_SEEDS`).
 
 #### Later in the track
 

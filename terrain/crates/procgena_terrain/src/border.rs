@@ -266,16 +266,15 @@ pub(crate) struct Target {
 
 /// The height targets of a field's edges at a point.
 pub(crate) trait Targets {
-    /// What edge `edge` asks for at `along` metres along it, where its
-    /// layer scales are `scales` (with their change along the edge).
-    fn target(&self, edge: usize, along: f64, scales: &([f64; 3], [f64; 3])) -> Target;
+    /// What edge `edge` asks for at `along` metres along it.
+    fn target(&self, edge: usize, along: f64) -> Target;
 }
 
 /// No height targets: for reading the layer scales alone.
 pub(crate) struct NoTargets;
 
 impl Targets for NoTargets {
-    fn target(&self, _: usize, _: f64, _: &([f64; 3], [f64; 3])) -> Target {
+    fn target(&self, _: usize, _: f64) -> Target {
         Target::default()
     }
 }
@@ -329,48 +328,75 @@ pub(crate) struct BorderField {
 }
 
 /// Where a point is against one segment: its distance and how that
-/// changes, how far along the edge its nearest point is and how that
-/// changes.
+/// changes; how far along the edge its nearest point is and how that
+/// changes; and the place along the edge its target height is read at,
+/// and how that changes.
 #[derive(Debug, Clone, Copy)]
 struct Foot {
     distance: f64,
     distance_slope: DVec2,
+    nearest: f64,
+    nearest_slope: DVec2,
     along: f64,
     along_slope: DVec2,
 }
 
-fn foot(segment: &Segment, p: DVec2) -> Foot {
+/// Where `p` is against `segment`, one of the pieces of an edge `length`
+/// metres long. Past the segment's ends the distance and the nearest point
+/// are the nearer end's, but `along` runs on along the segment's line (up
+/// to the edge's own ends), so the target height read there changes
+/// smoothly from one segment's stretch to the next's and leaves no crease
+/// where they meet.
+fn foot(segment: &Segment, length: f64, p: DVec2) -> Foot {
     let offset = p - segment.start;
     let t = offset.dot(segment.direction);
-    let end = |t: f64, q: DVec2| {
-        let away = p - q;
-        let distance = away.length();
-        Foot {
-            distance,
-            distance_slope: if distance > 0.0 {
-                away / distance
-            } else {
-                DVec2::ZERO
-            },
-            along: segment.offset + t,
-            along_slope: DVec2::ZERO,
-        }
-    };
-    if t <= 0.0 {
-        end(0.0, segment.start)
-    } else if t >= segment.length {
-        end(
-            segment.length,
-            segment.start + segment.direction * segment.length,
-        )
-    } else {
+
+    // Within the segment's stretch: the perpendicular foot.
+    if t > 0.0 && t < segment.length {
         let across = offset.dot(segment.normal);
-        Foot {
+        return Foot {
             distance: across.abs(),
             distance_slope: segment.normal * across.signum(),
+            nearest: segment.offset + t,
+            nearest_slope: segment.direction,
             along: segment.offset + t,
             along_slope: segment.direction,
-        }
+        };
+    }
+
+    // Past an end: the distance to that end, and the place along the edge
+    // carried on along the segment's line.
+    let end = if t <= 0.0 { 0.0 } else { segment.length };
+    let away = p - (segment.start + segment.direction * end);
+    let distance = away.length();
+    let along = segment.offset + t;
+    Foot {
+        distance,
+        distance_slope: if distance > 0.0 {
+            away / distance
+        } else {
+            DVec2::ZERO
+        },
+        nearest: segment.offset + end,
+        nearest_slope: DVec2::ZERO,
+        along: along.clamp(0.0, length),
+        along_slope: if along > 0.0 && along < length {
+            segment.direction
+        } else {
+            DVec2::ZERO
+        },
+    }
+}
+
+/// How far `p` is from `segment`: the same distance [`foot`] gives, alone.
+fn segment_distance(segment: &Segment, p: DVec2) -> f64 {
+    let offset = p - segment.start;
+    let t = offset.dot(segment.direction);
+    if t > 0.0 && t < segment.length {
+        offset.dot(segment.normal).abs()
+    } else {
+        let end = if t <= 0.0 { 0.0 } else { segment.length };
+        (p - (segment.start + segment.direction * end)).length()
     }
 }
 
@@ -459,30 +485,37 @@ impl BorderField {
         }
 
         // The nearest segment, or the edge `p` is on.
-        let mut nearest: Option<(f64, usize, Foot)> = None;
+        let mut nearest: Option<(f64, usize, usize)> = None;
         for &(e, k) in near {
-            let at = foot(&self.edges[e].segments[k], p);
-            if at.distance < ON_EDGE {
+            let distance = segment_distance(&self.edges[e].segments[k], p);
+            if distance < ON_EDGE {
+                let edge = &self.edges[e];
+                let at = foot(&edge.segments[k], edge.length, p);
                 return Place::OnEdge {
                     edge: e,
                     along: at.along,
                     direction: at.along_slope,
                 };
             }
-            if at.distance < self.reach && nearest.is_none_or(|(d, _, _)| at.distance < d) {
-                nearest = Some((at.distance, e, at));
+            if distance < self.reach && nearest.is_none_or(|(d, _, _)| distance < d) {
+                nearest = Some((distance, e, k));
             }
         }
-        let Some((_, reference_edge, reference)) = nearest else {
+        let Some((_, reference_edge, reference_segment)) = nearest else {
             return Place::Beyond;
+        };
+        let reference = {
+            let edge = &self.edges[reference_edge];
+            foot(&edge.segments[reference_segment], edge.length, p)
         };
 
         // Each segment's weight, and the targets and scales mixed by them,
         // as changes from the nearest segment's, which keeps the gradients
-        // exact however much one segment outweighs the rest.
-        let reference_scales = self.edges[reference_edge].scales.at(reference.along);
-        let reference_target = targets.target(reference_edge, reference.along, &reference_scales);
-        let (sigma_ref, t_ref) = (reference_scales.0, reference_target.height);
+        // exact however much one segment outweighs the rest. The scales
+        // come from each segment's nearest point, the targets from its
+        // place along the edge.
+        let sigma_ref = self.edges[reference_edge].scales.at(reference.nearest).0;
+        let t_ref = targets.target(reference_edge, reference.along).height;
         let mut total = 0.0;
         let mut total_slope = DVec2::ZERO;
         let mut border = 0.0;
@@ -490,14 +523,15 @@ impl BorderField {
         let mut scales = [0.0; 3];
         let mut scale_slopes = [DVec2::ZERO; 3];
         for &(e, k) in near {
-            let at = foot(&self.edges[e].segments[k], p);
+            let edge = &self.edges[e];
+            let at = foot(&edge.segments[k], edge.length, p);
             if at.distance >= self.reach {
                 continue;
             }
             let whole = inverse_16(at.distance / self.reach);
             let weight = whole - 1.0;
-            let edge_scales = self.edges[e].scales.at(at.along);
-            let target = targets.target(e, at.along, &edge_scales);
+            let edge_scales = edge.scales.at(at.nearest);
+            let target = targets.target(e, at.along);
             total += weight;
             border += weight * (target.height - t_ref);
             for i in 0..3 {
@@ -510,7 +544,7 @@ impl BorderField {
                 border_slope += weight_slope * (target.height - t_ref) + target_slope * weight;
                 for i in 0..3 {
                     scale_slopes[i] += weight_slope * (edge_scales.0[i] - sigma_ref[i])
-                        + at.along_slope * (edge_scales.1[i] * weight);
+                        + at.nearest_slope * (edge_scales.1[i] * weight);
                 }
             }
         }
@@ -570,7 +604,7 @@ impl BorderField {
         let mut mixed = [0.0; N];
         for &(e, k) in near {
             let edge = &self.edges[e];
-            let at = foot(&edge.segments[k], p);
+            let at = foot(&edge.segments[k], edge.length, p);
             if at.distance < ON_EDGE {
                 return value(edge, at.along);
             }
@@ -579,7 +613,7 @@ impl BorderField {
             }
             let weight = inverse_16(at.distance / self.reach) - 1.0;
             total += weight;
-            for (m, v) in mixed.iter_mut().zip(value(edge, at.along)) {
+            for (m, v) in mixed.iter_mut().zip(value(edge, at.nearest)) {
                 *m += weight * v;
             }
         }
@@ -701,7 +735,9 @@ pub(crate) fn box_distance(segment: &Segment, min: DVec2, max: DVec2) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::region::segments;
+    use crate::options::RoadGrades;
+    use crate::region::{EdgeId, RegionId, segments};
+    use crate::{BorderTarget, EdgeTarget};
 
     #[test]
     fn knots_meet_the_tolerance_and_the_ends() {
@@ -722,6 +758,70 @@ mod tests {
         // Knots are hit exactly.
         for (s, h) in knots.along.iter().zip(&knots.heights) {
             assert_eq!(knots.at(*s).0, *h);
+        }
+    }
+
+    /// A target climbing 0.1 m per metre along every edge.
+    struct Climbing;
+
+    impl Targets for Climbing {
+        fn target(&self, _: usize, along: f64) -> Target {
+            Target {
+                height: 0.1 * along,
+                along_slope: 0.1,
+                gradient: DVec2::ZERO,
+            }
+        }
+    }
+
+    #[test]
+    fn targets_do_not_crease_round_a_sharp_bend() {
+        // One edge bending back by 120° at (100, 0), and the two rays from
+        // the bend, outside it, where one segment's stretch ends.
+        let bend = DVec2::new(100.0, 0.0);
+        let turn = DVec2::new(-0.5, 3f64.sqrt() / 2.0);
+        let polyline = [DVec2::ZERO, bend, bend + turn * 100.0];
+        let border = BorderTarget {
+            amplitude: 10.0,
+            regions: vec![RegionId(1), RegionId(2)],
+            roads: RoadGrades {
+                grade: 0.1,
+                max_grade: 0.2,
+            },
+        };
+        let target = EdgeTarget {
+            edge: EdgeId(0),
+            middle: border.clone(),
+            start: border.clone(),
+            end: border,
+        };
+        let length = 200.0;
+        let edge = FieldEdge {
+            id: EdgeId(0),
+            segments: segments(&polyline),
+            length,
+            scales: EdgeScales::new([10.0, 5.0, 2.0], &target, length),
+            target,
+        };
+        let field = BorderField::new(vec![edge], 60.0, 50.0).unwrap();
+        let mix = |p: DVec2| match field.at(p, true, &Climbing) {
+            Place::Near(mix) => mix,
+            other => panic!("{p} should be near the bend: {other:?}"),
+        };
+
+        // Across each ray, 20 m out, the mixed target's slope must not
+        // jump between points 1 mm apart.
+        let outward = (DVec2::X - turn).normalize();
+        for ray_normal in [DVec2::X, turn] {
+            let ray = DVec2::new(-ray_normal.y, ray_normal.x);
+            let ray = if ray.dot(outward) > 0.0 { ray } else { -ray };
+            let crossing = bend + ray * 20.0;
+            let a = mix(crossing - ray_normal * 0.0005).border_gradient;
+            let b = mix(crossing + ray_normal * 0.0005).border_gradient;
+            assert!(
+                (a - b).length() < 1e-4,
+                "slope jumps across the ray {ray}: {a} against {b}"
+            );
         }
     }
 

@@ -404,7 +404,7 @@ impl Relief {
                 along,
                 direction,
             } => {
-                let target = targets.target(edge, along, &field.edge_scales(edge, along));
+                let target = targets.target(edge, along);
                 (
                     target.height as f32,
                     target.gradient + direction * target.along_slope,
@@ -414,7 +414,7 @@ impl Relief {
                 let height = self.borders[edge].corners[end];
                 let length = field.edges()[edge].length;
                 let along = if end == 0 { 0.0 } else { length };
-                let target = targets.target(edge, along, &field.edge_scales(edge, along));
+                let target = targets.target(edge, along);
                 (height, if slope { target.gradient } else { DVec2::ZERO })
             }
             // The terrain's own scaled ground giving way to the mixed
@@ -448,7 +448,7 @@ struct EdgeTargets<'a> {
 }
 
 impl Targets for EdgeTargets<'_> {
-    fn target(&self, edge: usize, along: f64, scales: &([f64; 3], [f64; 3])) -> Target {
+    fn target(&self, edge: usize, along: f64) -> Target {
         let border = &self.borders[edge];
         match &border.shape {
             ProfileShape::Shared(knots) => {
@@ -464,6 +464,7 @@ impl Targets for EdgeTargets<'_> {
             // the same layers, so they agree on the edge exactly.
             ProfileShape::Relative { offsets, ramp } => {
                 let length = self.field.edges()[edge].length;
+                let scales = self.field.edge_scales(edge, along);
                 let (shares, share_slopes) = pin_shares(along, length, *ramp);
                 let values = self.layers.values.map(f64::from);
                 let height = self.layers.combine(&scales.0)
