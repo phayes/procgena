@@ -362,10 +362,12 @@ and the copy would then rest on ground that isn't drawn.
 4. **Whether a parent must refine its children at shared edges**, so a
    coarser level's edges always lie on finer ground (exact containment,
    like a quadtree hierarchy). This is not required for placement; it would
-   help drawing and geomorphing. Coordinator's default, for the user's
-   review: no cross-level refinement constraint. Each level's edges are
-   its own (`ChunkEdgeKey` carries the level), and seams between drawn
-   levels are a drawing matter (skirts).
+   help drawing and geomorphing. For now there is no cross-level
+   refinement constraint: each level's edges are its own (`ChunkEdgeKey`
+   carries the level), and seams between drawn levels are two-sided
+   skirts. Skirts leave faint short walls along some seams, visible near
+   the camera on hills (`terrain/spike/ct_t_near_hills_new.png`).
+   Stitching levels together exactly is deferred (the user, 2026-11-26).
 5. **GPU placement (GP) reading the level TINs:** upload each level's
    compact chunks, sample height by integer barycentrics in cm, and take
    slope from quantized smoothed normals, so the CPU and the GPU agree bit
