@@ -134,8 +134,8 @@ differ a little from side to side.
   combines inherited context, local shape and feature provenance. Finer
   generators consume earlier classifications. Faces carry multiple tags,
   paint reads vertex weights and maps can show one dominant `Landform`.
-  A separate water `Part` carries the water surface. Vector features (road polylines,
-  river polylines, lake polygons, cliff lines) are exported as data.
+  A separate water `Part` carries the water surface. Export road and river
+  polylines, lake polygons and cliff lines as vector data.
 - **Meshing**: Transvoxel-style marching cubes on an integer world lattice.
   Only the band around the surface is meshed. Transition cells join chunks
   of different LOD. Normals come from the field gradient. Chunk-local f32
@@ -333,7 +333,7 @@ pub struct WorldContext { pub seed: u64, pub sea_level: f32 }  // see open quest
    - Rivers: a parabolic bed plus a bank shoulder, at monotone levels
      (to become valleys shaped by cut depth and river type, at
      stream-power profiles: Phase 2.8).
-   - A steep or undercut outer bank gives a bluff.
+   - A steep outer bank with rounded convex frontage can form a bluff.
    - Output: a water-level field, which is NaN where there is no water.
 6. **Roads.** Clamp to the road level ± tolerance, plus a bank shoulder
    (HLG), and tanh clearings for road ends and settlement sites. Roads stay
@@ -648,7 +648,7 @@ pub struct Annotation { tags: TerrainTags, landform: Landform, flags: Flags, mea
 
 - **Provenance.** A road carve gives `Road`, a riverbed `Riverbed`, an
   escarpment riser `Escarpment` or `Cliff`, a cave `CaveFloor` / `CaveWall`.
-- **Morphology** can coexist with provenance. Example rules include
+- **Morphology** can coexist with provenance.
   - **Cliff** from sustained slope and relief, with local steepness bands.
   - **Bluff** from cliff terrain with rounded convex frontage.
   - **Scree**: 30–40° below a cliff, with gully weight.

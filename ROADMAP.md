@@ -576,7 +576,7 @@ A05, A09); the user has not accepted it as a milestone yet.
 [Design](docs/progressive-terrain-classification.md) ·
 [Architecture §5.7](ARCHITECTURE.md#57-progressive-terrain-classification)
 
-- **Status (2026-12-15):** design agreed, implementation planned. G4
+- **Status (2026-12-15):** design documented, implementation planned. G4
   supplies the analytic CPU comparison. GPU preview profile 1 validates
   independent meshes and has no progressive classification. The transfer
   experiment in the design measures synthetic mask error only.
@@ -604,8 +604,8 @@ A05, A09); the user has not accepted it as a milestone yet.
   surviving carve contribution and detect geometric gullies separately.
   Prove no duplicate carving. Allow an explicit pre-feature classification
   only for rules that need it. Check edits invalidate dependent geometry.
-- **TG5 — Consumers and qualification.** Wire point and vertex queries
-  into CT-T stage 2, BP and GP. Inspect inherited and local tags, rule
+- **TG5 — Consumers and qualification.** Expose point and vertex queries
+  for CT-T stage 2, BP and GP. Inspect inherited and local tags, rule
   inputs and missed candidates in Studio. Qualify CPU/GPU decisions and
   failure recovery with CT9 before persistent use.
 - **Performance gate:** measure cold and warm GPU time, total latency,

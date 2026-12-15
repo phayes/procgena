@@ -67,7 +67,7 @@ explicit **construction classification** of the pre-feature height lattice.
 Compute only the inputs the generator requests, freeze them, then apply the
 feature. This is also an option for root features. Reuse existing samples
 where the pre-feature surface is available. Account for any extra sampling,
-storage and dispatches. There is no loop until the tags stop changing.
+storage and dispatches. Run each declared stage once per revision.
 
 Construction classifications may read intermediate `H*` and never answer
 runtime ground queries. **Realized classifications** read the committed
@@ -439,10 +439,19 @@ This allowance never applies to determinism, seams at identical coordinates,
 hard constraints or CPU/GPU agreement under the qualified profile.
 
 An exploratory transfer comparison used 20 synthetic Delaunay meshes,
-one winding band of tagged faces, three rounds of added vertices and
+one sinuous band of tagged faces, three rounds of added vertices and
 retriangulation, and 256 × 256 independent test points per mesh. For
 each final face its centroid selected the source tag. Grid variants
 sampled the original face mask at cell centres.
+
+To reproduce this baseline, use NumPy's `default_rng` seeds 0–19 in a
+unit square. At each resolution `n = 10, 20, 40, 80`, retain all vertices
+and add one point per cell in row-major order, jittered independently by
+a uniform ±0.43 cell widths from the centre in X and Z. Include all edge
+points at multiples of `1/n` and triangulate with SciPy Delaunay. Tag
+initial faces whose centroids satisfy `abs(x - 0.5 - 0.2 sin(7z)) < 0.12`.
+Compare the final masks at test cell centres to the original tagged faces
+at those same locations, then average the per-seed fractions.
 
 | Transfer | Mean domain disagreement | Tagged area lost |
 |---|---:|---:|

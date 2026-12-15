@@ -29,9 +29,8 @@ default" were chosen by the coordinator on the user's instruction
   Beyond 4 km, trees become the far field's forest tint. Levels 4 and up
   have no placement radius. They can still supply earlier classifications.
 - **Each feature type declares a planning stage** and two realization
-  levels. These are an edge level (the highest
-  level where its lines are kept as TIN edges) and a carve level (the
-  highest level where its effect on the ground is sampled). This replaces
+  levels. The edge level is the coarsest level retaining explicit edges.
+  The carve level is the coarsest sampling the elevation effect. This replaces
   the Rough, Mid and Fine feature tiers. Keep-off rules such as "no trees
   on roads" read the feature lines themselves, so they hold at every
   placement level.
@@ -117,7 +116,7 @@ level.
 | 1 | 128 m | 500 m | boulders, logs, other dead wood | 48 |
 | 2 | 256 m | 1.5 km | bushes, small trees | 108 |
 | 3 | 512 m | 4 km | big trees (the tree cap) | 192 |
-| 4+ | 1 km and up | none for placement | on demand | — |
+| 4+ | 1 km and up | on demand | none | — |
 | **Total** | | | | **about 365** |
 
 - **Clamping.** A layer's place range (the largest draw range of itself
@@ -248,9 +247,8 @@ heightfield chunks and no feature tiers.
 
 ### Which chunks are built
 
-**Rule:** a chunk at level `L` is built when it is drawn, or when it is
-within level `L`'s build radius of a viewer. The built set is the union of
-the two.
+**Rule.** Build the union of draw requests, build radii and explicit
+queries or simulation requests. Include all their bounded dependencies.
 
 - **Drawn:** TE7's size-on-screen selection (`ChunkSelection::around`),
   unchanged.
