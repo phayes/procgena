@@ -120,7 +120,7 @@ pub struct Target {
     pub(super) colour: TextureView,
 }
 
-fn attachment(
+pub(super) fn attachment(
     device: &Device,
     [width, height]: [u32; 2],
     format: TextureFormat,

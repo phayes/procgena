@@ -81,7 +81,39 @@ impl Cache {
         }
     }
 
-    fn make_room(&mut self, request: selection::Request) -> bool {
+    // An extent change may turn former base tiles into detail. Only
+    // carry complete finer groups. The new base owns all export tiles.
+    pub fn inherit(&mut self, mut old: Self) {
+        let mut groups = old
+            .tiles
+            .keys()
+            .filter(|k| k.level < self.base && k.x % 2 == 0 && k.z % 2 == 0)
+            .map(|k| k.parent().unwrap())
+            .collect::<Vec<_>>();
+        groups
+            .sort_by_key(|k| std::cmp::Reverse(old.last_used.get(k).copied().unwrap_or(old.epoch)));
+        self.epoch = old.epoch;
+        for parent in groups {
+            let children = parent.children().unwrap();
+            if !children.iter().all(|c| old.tiles.contains_key(c)) {
+                continue;
+            }
+            if self.bytes + 4 * old.tiles[&children[0]].bytes() > CACHE_BYTES {
+                break;
+            }
+            for child in children {
+                let tile = old.tiles.remove(&child).unwrap();
+                self.insert(tile.chunk, tile.edge, old.reports[&child]);
+            }
+            if let Some(&time) = old.last_used.get(&parent) {
+                self.last_used.insert(parent, time);
+            }
+        }
+    }
+
+    // Only reserve on dispatch. Reordering the queue must not evict
+    // resident tiles or spend a running batch's reservation twice.
+    pub fn make_room(&mut self, request: selection::Request) -> bool {
         let need =
             self.tiles[&request.parents().next().unwrap()].bytes() * u64::from(request.len());
         while self.bytes + need > CACHE_BYTES {
@@ -125,19 +157,14 @@ impl Cache {
                 *last = self.epoch;
             }
         }
-        if let Some(request) = self.plan.next
-            && !self.make_room(request)
-        {
-            self.plan.next = None;
-        }
         changed
     }
 
-    pub fn detail(&self) -> Detail {
+    pub fn detail(&self, active: Option<selection::Request>) -> Detail {
         Detail {
             faces: self.plan.draw.faces,
             labels: self.plan.labels.clone(),
-            preparing: self.plan.next.map(|r| r.speculative),
+            preparing: active.map(|r| r.speculative),
             failed: self.failed.len(),
         }
     }

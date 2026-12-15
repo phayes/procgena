@@ -1997,7 +1997,9 @@ What that asked of this crate, and where it stands:
   kept out of the border margin.
 - [x] **GPU construction.** The GPU evaluates `H*` and builds the TIN
   with Pecania. The CPU supplies plans, scheduling and an independent
-  test reference (ROADMAP CT6–CT9).
+  test reference (ROADMAP CT6–CT9). See the
+  [performance plan](../docs/terrain-performance.md) for optimization
+  priorities and dependencies on terrain classification.
 - [x] **"Two terrains", not "two biomes".** A Biome is the level above
   that binds a Terrain to its Ecotopes.
 - [x] **Slope as part of the ground** (G2, built 2026-11-24).

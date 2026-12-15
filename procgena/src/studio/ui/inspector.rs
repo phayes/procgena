@@ -424,7 +424,7 @@ impl Editor {
                             && title == "Mountains"
                             && initial.value["base"]["mountains"]["coverage"] == 0.0
                         {
-                            ui.weak("Raise both height and coverage to form peaks.");
+                            ui.weak("Increase coverage to see ridges or trenches.");
                         }
                         for g in &section.groups {
                             let group = g.group.title.as_deref().unwrap_or("");
@@ -617,20 +617,30 @@ mod tests {
         // of this same preset must stay pinned throughout the drag.
         let height = |x| pos2(x, controls["Height"].center().y);
         pointer(&mut editor, height(1240.), true);
-        let mut previous = 0.;
-        for x in [1250., 1270., 1295.] {
-            frame(&mut editor, vec![Event::PointerMoved(height(x))]);
+        let mut previous = f64::NEG_INFINITY;
+        let mut reached_zero = false;
+        for x in 1250..=1295 {
+            frame(&mut editor, vec![Event::PointerMoved(height(x as f32))]);
             assert!(editor.library.current().adjusting());
             let h = editor.displayed().value["base"]["mountains"]["height"]
                 .as_f64()
                 .unwrap();
-            assert!(h > previous, "height {h} at {x}");
+            assert!(h >= previous, "height {h} at {x}");
+            if x == 1250 {
+                assert!(h < 0., "left of the centre should cut trenches");
+            }
+            reached_zero |= h == 0.;
             previous = h;
             assert_eq!(
                 editor.neighbour().unwrap().saved.value["base"]["mountains"]["height"],
                 350.
             );
         }
+        assert!(
+            reached_zero,
+            "the rail should let the user turn a layer off"
+        );
+        assert!(previous > 0., "right of the centre should raise ridges");
         pointer(&mut editor, height(1295.), false);
         assert!(!editor.library.current().adjusting());
         editor.library.selected().undo();

@@ -5,9 +5,10 @@ import package::tile::{Sample, State, PROBES, offset, RUN, MEASURE, DONE, FULL, 
 public import workgroup::context::WORKGROUP_SIZE;
 import workgroup::context::WorkgroupContext;
 import nibe_gpu::collectives::broadcast::broadcast_u32;
+import nibe_gpu::collections::bitset::{bitset_word_index, bitset_test};
 import pecania::workgroup::layout::{
     INVALID, MeshDesc, mesh_desc_checked, mesh_desc_checked_rows,
-    set_mesh_revision, set_mesh_growth, face_edges, packed_edge,
+    set_mesh_revision, set_mesh_growth, face_edges, packed_edge, edge_faces,
 };
 import pecania::workgroup::grid::{delaunay_grid, GRID_SPAN, GRID_DEGENERATE, GRID_WINDING};
 import pecania::workgroup::query::face_corners;
@@ -66,8 +67,9 @@ fn legalize(ctx: WorkgroupContext) {
     let checked = mesh_desc_checked(&mesh,m,arrayLength(&claims),arrayLength(&edits));
     let d = checked.desc;
     let q = list();
+    let n = dirty_count(&dirty,q,ctx);
     let ok = checked.ok
-        && q.ok && q.capacity >= d.face_capacity
+        && q.ok && n <= d.face_count && q.capacity >= d.face_capacity
         && d.vertex_base+d.vertex_capacity <= arrayLength(&vertices);
     if broadcast_u32(select(0u,1u,ok),0u,ctx) == 0u {
         if ctx.index == 0u { state[slot].status = BAD_INPUT; }
@@ -75,7 +77,21 @@ fn legalize(ctx: WorkgroupContext) {
     }
     let s = flip_scratch(d);
     flip_begin(&claims,&edits,d,s,0u,&flips,ctx);
-    for (var e = ctx.index; e < d.edge_count; e += WORKGROUP_SIZE) {
+    // The seed marks every face. After convergence only edges incident
+    // to edited faces can change their Delaunay test. Keep the list
+    // through all flip rounds so a losing bid is offered again.
+    for (var i = ctx.index; i < 3u*n; i += WORKGROUP_SIZE) {
+        let f = dirty_face_at(&dirty,q,i/3u);
+        if f >= d.face_count { atomicStore(&failed,1u); continue; }
+        let e = packed_edge(face_edges(&mesh,d,f)[i%3u]);
+        if e >= d.edge_count { atomicStore(&failed,1u); continue; }
+        let faces = edge_faces(&mesh,d,e);
+        // Pecania accepts exactly one offer per edge. The lower dirty
+        // face owns a shared edge, regardless of append order.
+        let other = select(faces.x,faces.y,faces.x == f);
+        if other < f && bitset_test(atomicLoad(&dirty[bitset_word_index(q.bits,other)]),other) {
+            continue;
+        }
         let quad = flip_offer(&mesh,d,e);
         var wanted = false;
         if quad.ok {

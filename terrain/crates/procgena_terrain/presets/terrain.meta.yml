@@ -42,7 +42,7 @@ settings:
   base.elevation:
     label: Elevation
     unit: m
-    description: "The land's average height above the World's elevation. May be below it."
+    description: "Offset from world elevation before relief. Sea level is at 0 m in the world."
     range: [-500, 1500]
     step: 1
   base.erosion:
@@ -53,8 +53,8 @@ settings:
   base.swells.height:
     label: Height
     unit: m
-    description: "How high the broad, gentle rises and dips are. 0 turns them off."
-    range: [0, 300]
+    description: "Height of broad undulations. Negative values swap rises and dips. Zero turns swells off."
+    range: [-300, 300]
     step: 0.5
     scale: exponential
   base.swells.wavelength:
@@ -77,8 +77,8 @@ settings:
   base.hills.height:
     label: Height
     unit: m
-    description: "How high the hills are. Hills are smaller and steeper than swells. 0 turns them off."
-    range: [0, 300]
+    description: "Height of smaller, steeper hills. Negative values swap hills and hollows. Zero turns hills off."
+    range: [-300, 300]
     step: 0.5
     scale: exponential
   base.hills.wavelength:
@@ -101,9 +101,10 @@ settings:
   base.mountains.height:
     label: Height
     unit: m
-    description: "How high mountain peaks rise above the land around them. 0 turns mountains off."
-    range: [0, 3000]
+    description: "Positive heights raise ridges. Negative heights cut trenches along the same ridges. Zero height or coverage turns them off."
+    range: [-3000, 3000]
     step: 5
+    scale: exponential
   base.mountains.wavelength:
     label: Wavelength
     unit: m

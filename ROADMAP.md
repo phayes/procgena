@@ -574,6 +574,7 @@ A05, A09); the user has not accepted it as a milestone yet.
 #### TG: Progressive terrain classification
 
 [Design](docs/progressive-terrain-classification.md) ·
+[Shared performance decisions](docs/terrain-performance.md#what-to-investigate-together) ·
 [Architecture §5.7](ARCHITECTURE.md#57-progressive-terrain-classification)
 
 - **Status (2026-12-15):** design documented, implementation planned. G4
@@ -584,6 +585,11 @@ A05, A09); the user has not accepted it as a milestone yet.
   and selected measures to finer feature generators. Preserve coarse
   context on changed triangles. Measure local shape again. Share the
   rules with point queries, Ecotope placement and Biome paint.
+- **TG0 — Library primitives first.** Use Pecania's integer projection,
+  inclusive coverage and unique write ownership, then Nibe's sampled
+  Hessian and symmetric eigenvalues. See the [library contracts](docs/progressive-terrain-classification.md#library-boundaries).
+  The sibling checkouts have these primitives. Verify linked package
+  revisions before using them outside the workspace.
 - **TG1 — Rules and fixtures.** Define stable bits, physical scales,
   source levels, eligibility filters, provenance and the dominant label
   view. Reject cycles and unavailable required source levels. Compare
@@ -592,18 +598,23 @@ A05, A09); the user has not accepted it as a milestone yet.
 - **TG2 — GPU classification.** On CT7 geometry, compare retaining
   triangle heights during audit with a separate batched projection.
   Share fixed stencils, publish face masks and source grids, reduce tile
-  summaries and validate margins and revisions. Reuse Pecania geometry
-  and Nibe stencils and reductions. Extract reusable projection or
-  Hessian helpers only after the comparison.
+  summaries and validate margins and revisions. Use TG0 for integer
+  probe meshes. Qualify a separate path for off-grid feature vertices.
+  Coordinate scratch lifetime and early geometry publication with CT7.
+  Start on validated meshes without waiting for a faster builder.
 - **TG3 — Inheritance.** Sample declared ancestor grids at child XZ.
   Compare 8, 16, 32 and 64 cells per side, starting at 16 for broad
   context. Test retriangulation independently, then integrate CT8
   ancestry, direct requests, eviction, negative coordinates and seams.
+  Share source addresses and revision keys with CT8. Keep tag transfer
+  independent of triangle lineage.
 - **TG4 — Features.** With TF, plan gullies from earlier valley-wall
   tags and slope. Carry stable paths through refinement, retain the
   surviving carve contribution and detect geometric gullies separately.
   Prove no duplicate carving. Allow an explicit pre-feature classification
   only for rules that need it. Check edits invalidate dependent geometry.
+  Compare candidate loss and changed paths when evaluating approximate
+  borders or level-dependent octave filtering.
 - **TG5 — Consumers and qualification.** Expose point and vertex queries
   for CT-T stage 2, BP and GP. Inspect inherited and local tags, rule
   inputs and missed candidates in Studio. Qualify CPU/GPU decisions and
@@ -1775,12 +1786,20 @@ recommendations accepted).
 - **Studio update, 2026-12-15.** The GPU terrain preview now shows a
   region from the world graph. **Self** applies live edits across all
   neighbours. A named preset holds the surrounding land at its saved settings.
+  Swells, hills and mountains accept signed heights. Negative swells and
+  hills reverse the relief. Negative mountains cut trenches. The optional
+  sea-level overlay traces 0 m and tints lower ground, independent of water.
   The camera, map view and region outlines reuse the resident mesh.
   The inspector edits the active preset. While dragging and in thumbnails,
   Studio draws the GPU height grid directly. The grid stays visible
   through the base build. New edits cancel unfinished work and reuse
   the region outlines when the seed and extent stay the same.
   Studio selects visible tiles by projected spacing with hysteresis.
+  Generation, draw priority and look-ahead start at the viewport centre.
+  Clicking the live grid or mesh sets the orbit pivot. The marker follows
+  the selected ground point as its tile refines. Fit clears it.
+  Moving the camera reorders pending work and lets the active batch
+  finish, including when zooming out expands the extent.
   The 200,000 triangle budget includes cross-level joins. Coarsest
   coverage can exceed it. Validated sibling groups replace their
   parent together. Look-ahead uses spare GPU slices and a 256 MiB
@@ -2853,6 +2872,30 @@ largest place range).
 - **Done when:** the stages land, and a copy placed on any level stands
   in the same spot at every distance.
 
+#### GPU terrain performance
+
+[Ranked opportunities and estimates](docs/terrain-performance.md#priorities-and-estimated-gains) ·
+[Investigation sequence](docs/terrain-performance.md#investigation-sequence) ·
+[Classification](#tg-progressive-terrain-classification)
+
+- **Status (2026-12-15)** — proposed investigations. The speed ranges
+  are estimates for individual stages. No combined speedup is assumed.
+- **Independent of TG.** Start with bounded grid arithmetic, sparse
+  legalization and exact rejection of outside probes. For the largest
+  potential gain on dense chunks, compare better seeds and batched
+  insertion with greedy refinement. Then try approximate ranking with
+  bounded repair. Index borders conservatively and cache profiles.
+  Keep hierarchical subdivision as a separate algorithm experiment.
+- **Alongside TG.** Compare audit capture and separate projection and
+  design early publication with TG2. Define ancestry, reuse and eviction
+  with TG3. Evaluate changes to the procedural target against TG4's
+  feature decisions. Scheduling and topology reuse can evolve separately.
+- **Acceptance.** Keep exact shared seams, full geometry checks and
+  repeatable results for a fixed device, build and profile. Track time
+  to first visible detail and total throughput separately. Qualify
+  cross-device math later under CT9. See the
+  [acceptance criteria](docs/terrain-performance.md#acceptance-and-determinism).
+
 #### TF: Terrain features as proper features
 
 Asked for by the user 2026-11-26: each feature declares the level it runs
@@ -2928,6 +2971,8 @@ and carve levels wait on it.
   with one preset for all neighbours. [Profile 1](terrain/crates/procgena_terrain_gpu/README.md)
   is for preview only. The legacy world streamer still uses its CPU
   builder. Roads and rivers stay out of this pass.
+  See [GPU terrain performance](#gpu-terrain-performance) for optimization
+  priorities and the investigations shared with classification.
   - **CT6, GPU `H*` sampling.** Nibe provides gradient interpolation
     and PCG3D. Procgena preserves its signed corner fold, separate seeds,
     coverage, ridges, erosion, elevation, tilt and bumps. GPU profiles
@@ -2941,8 +2986,10 @@ and carve levels wait on it.
     from them. TG2 can use the audit without waiting for the query index.
   - **CT8, Pecania refinement.** Every level starts from its ordered
     perimeter, refines dirty faces and audits all lattice probes before
-    publication. Up to 16 chunks refine in parallel in a Pecania arena.
-    Studio limits each frame's work and tracks each slot asynchronously.
+    publication. Up to 32 chunks refine in parallel in a Pecania arena.
+    Legalization retests edges incident to dirty faces. Studio schedules
+    bounded GPU slices independently of display frames and tracks each
+    slot asynchronously.
     Failed and stale builds preserve the previous mesh.
     Next, partition an immutable parent into four children, restore each
     child's contracts and reuse compatible probes. Verify direct and

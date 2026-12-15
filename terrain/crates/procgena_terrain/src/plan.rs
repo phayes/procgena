@@ -123,7 +123,7 @@ fn source_zone(options: &TerrainOptions) -> f64 {
 /// cut gorges through the rims of large hollows.
 fn breach(options: &TerrainOptions) -> f32 {
     let b = &options.base;
-    BREACH_BASE + BREACH_SHARE * (b.hills.height + b.mountains.height)
+    BREACH_BASE + BREACH_SHARE * (b.hills.height.abs() + b.mountains.height.abs())
 }
 
 /// Traces the region's own rivers, or `None` for a region without a polygon.

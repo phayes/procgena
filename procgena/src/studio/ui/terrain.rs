@@ -30,7 +30,7 @@ pub(super) fn section(
     }
     layers
         .into_iter()
-        .max_by(|a, b| height(saved, a).total_cmp(&height(saved, b)))
+        .max_by(|a, b| height(saved, a).abs().total_cmp(&height(saved, b).abs()))
         == Some(title)
 }
 
@@ -141,7 +141,7 @@ pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail:
     }
     if !compact && ui.available_width() > 525. {
         ui.with_layout(Layout::right_to_left(Align::Center),|ui| {
-            ui.weak("Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom    ·    Double-click to fit");
+            ui.weak("Click to set pivot    ·    Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom");
         });
     }
 }
@@ -203,6 +203,8 @@ impl Editor {
             ui.menu_button("Overlays", |ui| {
                 ui.checkbox(&mut view.borders, "Region borders")
                     .on_hover_text("Green follows the centre. Pale lines separate the neighbours.");
+                ui.checkbox(&mut view.sea_level, "Sea level · 0 m")
+                    .on_hover_text("Trace zero elevation in cyan and tint lower ground blue, including dry depressions.");
                 ui.checkbox(&mut view.metre_grid, "1 m grid")
                     .on_hover_text("Fade in a one-metre grid on the terrain as you zoom in");
                 ui.checkbox(&mut view.edges, "Chunk edges")
@@ -255,16 +257,13 @@ impl Editor {
     pub(super) fn terrain_canvas(&mut self, ui: &Ui, response: &Response, preview: &Preview) {
         let view = &mut self.terrain;
         let size = response.rect.size();
+        view.accept_pivot(preview);
         if response.dragged_by(PointerButton::Secondary)
             || response.dragged_by(PointerButton::Middle)
             || (response.dragged() && ui.input(|i| i.modifiers.shift))
         {
             let delta = response.drag_delta() / size;
             view.pan([delta.x, delta.y]);
-            if delta.length_sq() > 0. {
-                let motion = glam::Vec2::new(delta.x, delta.y);
-                view.interest = -motion * (0.62 / motion.abs().max_element());
-            }
         } else if response.dragged_by(PointerButton::Primary) {
             self.rotating = false;
             let d = response.drag_delta();
@@ -273,23 +272,30 @@ impl Editor {
         }
         if let Some(pointer) = response.hover_pos() {
             let factor = ui.input(|i| (i.smooth_scroll_delta.y * 0.0035).exp() * i.zoom_delta());
-            let relative = (pointer - response.rect.center()) / size;
-            if !response.dragged() && ui.input(|i| i.pointer.delta() != Vec2::ZERO || factor != 1.)
-            {
-                view.interest = glam::Vec2::new(relative.x, relative.y);
-            }
             if factor != 1. {
+                let relative = (pointer - response.rect.center()) / size;
                 view.zoom_at(factor, [relative.x, relative.y]);
             }
         }
         if response.double_clicked() {
             view.fit();
+        } else if response.clicked_by(PointerButton::Primary)
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            let delta = (at - response.rect.center()) / size;
+            view.pick_pivot(preview, [delta.x, delta.y]);
         }
+        let marker = view
+            .pivot_position()
+            .map(|[x, y]| response.rect.center() + size * vec2(x, y));
         if view.detail
             && let Some(detail) = preview.terrain_detail()
         {
             let painter = ui.painter_at(response.rect);
             let mut placed = Vec::<Rect>::new();
+            if let Some(at) = marker {
+                placed.push(Rect::from_center_size(at, vec2(20., 20.)));
+            }
             for label in &detail.labels {
                 let at = response.rect.min + size * vec2(label.at[0], label.at[1]);
                 let text = if label.cached == label.step {
@@ -310,6 +316,12 @@ impl Editor {
                     placed.push(rect.expand(4.));
                 }
             }
+        }
+        if let Some(at) = marker {
+            let painter = ui.painter_at(response.rect);
+            painter.circle_filled(at, 6., INK.gamma_multiply(0.65));
+            painter.circle_stroke(at, 5.5, Stroke::new(1., TEXT));
+            painter.circle_filled(at, 3., LIME);
         }
     }
 }
@@ -368,14 +380,22 @@ mod tests {
         assert!(!editor.library.dirty());
         let mut land = editor.displayed().seeded(712);
         let settings = Arc::make_mut(&mut land.value);
-        settings["base"]["hills"]["height"] = 19.5.into();
+        settings["base"]["swells"]["height"] = (-7.0).into();
+        settings["base"]["hills"]["height"] = (-19.5).into();
         settings["edges"]["margin"] = 265.0.into();
         editor.library.selected().edit(land, false);
         editor.library.save(Some("Chalk Downs")).unwrap();
         let file = root.join("presets/terrain/chalk_downs.terrain.yml");
         let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("base: rolling_hills") && text.contains("height: 19.5"));
-        for excluded in ["neighbours", "extent", "map:", "features:", "mountains"] {
+        assert!(text.contains("base: rolling_hills") && text.contains("height: -19.5"));
+        for excluded in [
+            "neighbours",
+            "extent",
+            "map:",
+            "sea_level",
+            "features:",
+            "mountains",
+        ] {
             assert!(!text.contains(excluded), "{text}");
         }
         assert!(!editor.library.dirty());
@@ -397,7 +417,11 @@ mod tests {
         let other = &reopened.neighbour().unwrap().saved;
         let options = crate::presets::terrain(other).unwrap();
         assert_eq!(options.default_seed, 712);
-        assert_eq!(options.base.hills.height, 19.5);
+        assert_eq!(options.base.swells.height, -7.);
+        assert_eq!(options.base.hills.height, -19.5);
+        let mut heading = String::from("Hills");
+        assert!(section("Hills", &mut heading, other, other));
+        assert!(heading.ends_with("-19.5 m"));
         assert_eq!(options.edges.margin, 265.);
         assert_eq!(options.edges.stiffness, 1.75);
         assert!(!options.features.roads.enabled);

@@ -39,7 +39,7 @@ for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
 
 ## Interactive builds
 
-For work spanning frames, call `Generator::begin_build` with 1–16 chunks
+For work spanning frames, call `Generator::begin_build` with 1–32 chunks
 from the same field and a new revision. It gives each tile an independent
 slot in one Pecania arena. Call `Refinement::step` with a positive batch
 budget. Submit the encoder on `Advanced` and `Finished`. On `Waiting`, the
@@ -47,10 +47,13 @@ previous slice is still in flight and the call records nothing. Normal
 queue submissions or device polling drive the callback. Dropping the job
 before the final step discards the partial work.
 
-Studio shows the sampled grid immediately. After 120 ms without edits
-it schedules up to three batches of 16 rounds per frame for all active
-slots together. A 16-byte state per slot is read asynchronously between
-slices. The GPU performs the same validation and publication as `build`.
+Studio shows the sampled grid immediately. After 120 ms without edits,
+it starts a batch on the render device. A background worker submits
+up to three groups of 16 rounds at a time, with one submission in flight.
+Look-ahead uses smaller slices and yields between them. A 16-byte state
+per slot is read asynchronously between slices. Each workgroup tests the
+edges touching edited faces until the triangulation is legal again.
+The GPU performs the same validation and publication as `build`.
 Studio reads each tile's 32-byte report asynchronously to select visible
 meshes and account for triangles. The base extent stays available for
 export. Finer groups can be resident before the camera needs them.
@@ -62,6 +65,11 @@ The profile evaluates natural ground. Matching base settings and seeds
 bypass the blend. Roads and rivers are excluded. Levels are independent
 previews. Keep this profile out of persistent world identity.
 
+- Swells, hills and mountains accept signed heights in metres. A negative
+  height reverses that layer's contribution at every level. The world
+  elevation and preset offset stay unchanged. Border negotiation uses
+  absolute amplitudes for spread and signed contributions for the mean
+  height and the shared profile. The ground may pass below sea level (0 m).
 - `sample_region` takes a `Source` without a border and a
   `Neighbourhood::new(&graph, key, neighbours)`. The source fills the
   centre polygon. One neighbour preset with the same relief seed fills

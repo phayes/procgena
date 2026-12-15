@@ -1,4 +1,7 @@
-struct Camera { tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f, detail: vec4f, seam: vec4f }
+struct Camera {
+    tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f,
+    detail: vec4f, seam: vec3f, show_sea_level: f32, pivot: vec4f,
+}
 struct Vertex { position: vec3f, id: u32, normal: vec3f, elevation: f32 }
 struct Report {
     status: u32, passes: u32, vertices: u32, faces: u32,
@@ -54,12 +57,20 @@ struct Fragment {
     @location(0) world: vec3f,
     @location(1) normal: vec3f,
     @location(2) bary: vec3f,
-    @location(3) altitude: f32,
+    @location(3) altitude: vec2f,
     @location(4) shadow: vec3f,
     @location(5) local_xz: vec2f,
+    @location(6) @interpolate(flat) framing: f32,
 }
 
 const LIGHT = vec3f(-.40,.56,-.83);
+
+// Contours span the full relief. Start the land palette no lower than
+// sea level so a deep trench cannot turn a low plain into a snowy peak.
+fn altitude(y: f32, low: f32, high: f32) -> vec2f {
+    return (vec2f(y)-vec2f(low,max(low,0.)))/max(high-low,25.);
+}
+
 fn project(corner: u32) -> Fragment {
     return project_point(vertices[indices[corner]],corner,camera.detail.x,camera.detail.y);
 }
@@ -84,17 +95,27 @@ fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
     // Close views frame the actual height range of the smaller patch.
     let wide = width >= 2048.;
     let tall = dot(half_size,abs(up.xz)) + select(.5*(high-low),camera.extent.z*.16,wide)*cos(b);
-    let scale = .94 * camera.view.z * min(dim.x/across,dim.y/tall) / dim;
+    let centred = camera.pivot.w > 0.;
+    // Remember the magnification at the click. Fitting the whole
+    // extent again on every orbit would also zoom the pinned view.
+    let short_side = min(dim.x,dim.y);
+    let fit = .94 * min(dim.x/across,dim.y/tall);
+    let framing = select(fit * camera.extent.z / short_side,camera.pivot.w,centred);
+    let scale = select(fit,framing*short_side/camera.extent.z,centred) * camera.view.z / dim;
     let centre = camera.pan.zw * (1.-close);
-    let focus = select(p,world-vec3f(centre.x,150.,centre.y),wide);
-    let xy = vec2f(dot(focus,right),dot(focus,up))*scale + camera.pan.xy;
+    let original = select(p,world-vec3f(centre.x,150.,centre.y),wide);
+    let focus = select(original,world-camera.pivot.xyz,centred);
+    var xy = vec2f(dot(focus,right),dot(focus,up))*scale + camera.pan.xy;
+    // The pick pass translates the clicked point to the origin and
+    // expands one viewport pixel to fill its 1×1 render target.
+    if camera.extent.w > 0. { xy *= dim; }
     var bary = vec3f(0.);
     bary[corner%3u] = 1.;
     let sun = normalize(LIGHT);
     let u = normalize(cross(vec3f(0.,1.,0.),sun));
     let shadow = vec3f(dot(p,u)/r,dot(p,cross(sun,u))/r,.5-.25*dot(p,sun)/r);
     return Fragment(vec4f(xy,.5-dot(p,eye)/r*.25,1.),world,v.normal,bary,
-        (world.y-low)/max(high-low,25.),shadow,v.position.xz);
+        altitude(world.y,low,high),shadow,v.position.xz,framing);
 }
 
 @vertex
@@ -246,22 +267,39 @@ fn metre_grid(p: vec2f) -> f32 {
 }
 
 @fragment
+fn pick_ground(v: Fragment) -> @location(0) vec4f {
+    return vec4f(v.world,v.framing);
+}
+
+@fragment
 fn shade(v: Fragment) -> @location(0) vec4f {
     let plane = normalize(cross(dpdy(v.world),dpdx(v.world)));
     let up = select(-plane,plane,plane.y >= 0.);
     let n = normalize(mix(v.normal,up,.32));
     let light = normalize(LIGHT);
     let diffuse = max(dot(n,light),0.)*sunlight(v.shadow,up);
-    let height = v.altitude;
-    let base = ground_colour(height,n);
+    let base = ground_colour(max(v.altitude.y,0.),n);
     let sky = vec3f(.24,.34,.48) * (.58+.42*n.y);
     var col = base*(sky + vec3f(1.31,1.16,.89)*diffuse);
     let contour = v.world.y / max(2.,camera.detail.z/32.);
     let fine = abs(fract(contour+.5)-.5)/max(fwidth(contour),1e-5);
     if camera.tile.w == 1. {
-        let hypsometry = mix(vec3f(.045,.15,.18),vec3f(.74,.81,.54),height);
+        let hypsometry = mix(vec3f(.045,.15,.18),vec3f(.74,.81,.54),v.altitude.x);
         col = hypsometry * (.68+.42*diffuse);
         col = mix(col,vec3f(.92,.94,.77),.7*(1.-smoothstep(.35,1.35,fine)));
+    }
+    // Sea level is absolute. Keep relief and lighting visible through
+    // the tint, including in isolated dry depressions below zero.
+    if camera.show_sea_level > .5 {
+        let y = v.world.y;
+        let slope = length(vec2f(dpdx(y),dpdy(y)));
+        let dist = y/max(slope,1e-6);
+        let below = select(0.,1.,y < 0.);
+        let tint = mix(vec3f(.026,.32,.52),vec3f(.012,.106,.32),smoothstep(0.,150.,-y));
+        col = mix(col,tint*(.72+.48*diffuse),.64*below);
+        // A flat face at 0 m has no crossing to outline.
+        let line = select(0.,1.-smoothstep(.45,1.55,abs(dist)),slope > 1e-6);
+        col = mix(col,vec3f(.35,.94,1.),.95*line);
     }
     let distances = v.bary/max(fwidth(v.bary),vec3f(1e-6));
     let edge = min(distances.x,min(distances.y,distances.z));
@@ -318,6 +356,6 @@ fn export_mesh(@builtin(global_invocation_id) id: vec3u) {
     }
     let v = vertices[indices[id.x]];
     let world = v.position + vec3f(tile.origin.x,0.,tile.origin.y);
-    let colour = ground_colour((world.y-low)/max(high-low,25.), v.normal);
+    let colour = ground_colour(max(altitude(world.y,low,high).y,0.), v.normal);
     output_vertices[offset+id.x] = OutputVertex(world,1u,v.normal,tile.index,colour,0u,world.xz,vec2u(0));
 }

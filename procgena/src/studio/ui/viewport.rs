@@ -52,7 +52,11 @@ impl Editor {
         ui.horizontal(|ui| {
             if ui
                 .button("Fit")
-                .on_hover_text("Frame the specimen  ·  F")
+                .on_hover_text(if terrain {
+                    "Frame the terrain and clear the orbit pivot  ·  F or double-click"
+                } else {
+                    "Frame the specimen  ·  F"
+                })
                 .clicked()
             {
                 self.fit();

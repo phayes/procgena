@@ -85,9 +85,9 @@ pub(crate) fn layer_spreads(base: &BaseOptions) -> LayerSpreads {
     let mean_square = c * (CREST_MEAN * CREST_MEAN + CREST_SPREAD * CREST_SPREAD);
     let squared_mean = (c * CREST_MEAN).powi(2);
     [
-        0.5 * base.swells.height,
-        0.5 * base.hills.height * erosion_damping(base.erosion),
-        m.height * (mean_square - squared_mean).max(0.0).sqrt(),
+        0.5 * base.swells.height.abs(),
+        0.5 * base.hills.height.abs() * erosion_damping(base.erosion),
+        m.height.abs() * (mean_square - squared_mean).max(0.0).sqrt(),
     ]
 }
 
@@ -253,7 +253,7 @@ impl Relief {
         // Mountains: ridges inside a range mask.
         let m = &b.mountains;
         let mut mountains = 0.0;
-        if m.height > 0.0 && m.coverage > 0.0 {
+        if m.height != 0.0 && m.coverage > 0.0 {
             let wavelength = f64::from(m.wavelength);
             let range = fbm(
                 p / (wavelength * RANGE_SCALE),
@@ -306,7 +306,7 @@ impl Relief {
         // Mountains: ridges inside a range mask, `height · mask · crest`.
         let m = &b.mountains;
         let mut mountains = (0.0, DVec2::ZERO);
-        if m.height > 0.0 && m.coverage > 0.0 {
+        if m.height != 0.0 && m.coverage > 0.0 {
             let wavelength = f64::from(m.wavelength);
             let range_wavelength = wavelength * RANGE_SCALE;
             let (range, range_slope) =
@@ -568,6 +568,34 @@ mod tests {
         let p = DVec2::new(123.4, -567.8);
         assert_eq!(a.height(p), a.height(p));
         assert_ne!(a.height(p), b.height(p));
+    }
+
+    #[test]
+    fn signed_relief_inverts_gradients_but_preserves_border_spread() {
+        let mut options = TerrainPreset::mountains().terrain.clone();
+        options.base.elevation = 60.;
+        options.base.erosion = 0.;
+        options.base.mountains.coverage = 1.;
+        options.base.swells.height = 24.;
+        options.base.hills.height = 20.;
+        options.base.mountains.height = 320.;
+        let positive = Relief::new(&options);
+        options.base.swells.height = -24.;
+        options.base.hills.height = -20.;
+        options.base.mountains.height = -320.;
+        options.validate().unwrap();
+        let negative = Relief::new(&options);
+        assert_eq!(negative.spreads(), [12., 10., 80.]);
+        assert_eq!(negative.mean_height([1.; 3]), -100.);
+        let mut deepest = 0.;
+        for i in 1..=32 {
+            let p = DVec2::new(-37.5, 68.2) * f64::from(i);
+            let h = negative.own_height(p);
+            deepest = f32::min(deepest, h);
+            assert!((h + positive.own_height(p) - 120.).abs() < 0.0001);
+            assert!((negative.own_slope(p) + positive.own_slope(p)).length() < 1e-8);
+        }
+        assert!(deepest < -100.);
     }
 
     #[test]

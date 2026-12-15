@@ -1,8 +1,9 @@
 //! Choose what to draw separately from what to build. Only small, audited
 //! tile reports travel back from the GPU. All cut decisions use those reports.
 use super::{ChunkKey, Grid, TerrainView};
-use glam::Vec2;
-use procgena_terrain_gpu::Report;
+use bevy::math::FloatOrd;
+use glam::{I64Vec2, Vec2};
+use procgena_terrain_gpu::{Refinement, Report};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const TRIANGLE_CAP: u32 = 200_000;
@@ -20,35 +21,48 @@ pub(super) fn keys(grid: Grid) -> impl Iterator<Item = ChunkKey> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Request {
     origin: ChunkKey,
-    mask: u8,
+    mask: u16,
+    size: [u8; 2],
     pub speculative: bool,
 }
 
 impl Request {
-    // Fixed 2×2 parent blocks straddle the world axes. Each contains
-    // up to 16 children, one Pecania arena. Keep the sampling origin
-    // independent of priority order and which slots are already cached.
+    // Pack nearest-first, even if the centre straddles a block boundary.
+    // A single field holds at most 4×4 parents (8×8 children). The
+    // sampler's octave blocks are anchored to the world lattice.
     fn batch(mut order: impl Iterator<Item = ChunkKey>, speculative: bool) -> Option<Self> {
         let first = order.next()?;
-        let origin = first.offset(-(first.x + 1).rem_euclid(2), -(first.z + 1).rem_euclid(2));
-        let mut mask = 0;
-        for k in std::iter::once(first).chain(order) {
-            let (x, z) = (k.x - origin.x, k.z - origin.z);
-            if k.level == origin.level && (0..2).contains(&x) && (0..2).contains(&z) {
-                mask |= 1 << (x + 2 * z);
+        let mut lo = I64Vec2::new(first.x, first.z);
+        let mut hi = lo;
+        let mut mask = 1u16;
+        for k in order.filter(|k| k.level == first.level) {
+            let point = I64Vec2::new(k.x, k.z);
+            let min = lo.min(point);
+            let max = hi.max(point);
+            if (max - min).max_element() >= 4 {
+                continue;
+            }
+            // Each bit addresses a parent in a four-column rectangle.
+            // Move the existing bits if a new row or column precedes them.
+            let index = |p: I64Vec2| (p.x - min.x) + 4 * (p.y - min.y);
+            mask = (mask << index(lo)) | (1 << index(point));
+            (lo, hi) = (min, max);
+            if mask.count_ones() as usize == Refinement::MAX_CHUNKS / 4 {
+                break;
             }
         }
         Some(Self {
-            origin,
+            origin: ChunkKey::new(lo.x, lo.y, first.level),
+            size: (hi - lo + I64Vec2::ONE).to_array().map(|n| 2 * n as u8),
             mask,
             speculative,
         })
     }
 
     pub fn parents(self) -> impl Iterator<Item = ChunkKey> {
-        (0..4)
+        (0..16)
             .filter(move |i| self.mask & (1 << i) != 0)
-            .map(move |i| self.origin.offset(i % 2, i / 2))
+            .map(move |i| self.origin.offset(i % 4, i / 4))
     }
 
     pub fn len(self) -> u32 {
@@ -58,13 +72,9 @@ impl Request {
     pub fn grid(self) -> Grid {
         Grid {
             first: self.origin.children().unwrap()[0],
-            width: 4,
-            depth: 4,
+            width: u32::from(self.size[0]),
+            depth: u32::from(self.size[1]),
         }
-    }
-
-    pub fn same_tiles(self, other: Self) -> bool {
-        self.origin == other.origin && self.mask == other.mask
     }
 }
 
@@ -113,7 +123,6 @@ pub(super) struct Camera {
     scale: Vec2,
     pixels: f32,
     pan: Vec2,
-    interest: Vec2,
 }
 
 impl Camera {
@@ -138,22 +147,41 @@ impl Camera {
             } else {
                 (range[1] - range[0]) * 0.5
             } * cb;
-        let pixels = 0.94 * view.zoom * (dim.x / across).min(dim.y / tall);
+        let (focus, height, pixels) = if let Some(pivot) = view.pivot {
+            (
+                Vec2::new(pivot.x, pivot.z),
+                pivot.y,
+                pivot.w * dim.min_element() * view.zoom / radius,
+            )
+        } else {
+            (
+                if wide { centre * (1. - close) } else { centre },
+                if wide {
+                    150.
+                } else {
+                    (range[0] + range[1]) * 0.5
+                },
+                0.94 * view.zoom * (dim.x / across).min(dim.y / tall),
+            )
+        };
         Self {
             right,
             up,
             elevation: cb,
             pixels: pixels * 0.5,
             scale: Vec2::splat(pixels) / dim,
-            focus: if wide { centre * (1. - close) } else { centre },
-            height: if wide {
-                150.
-            } else {
-                (range[0] + range[1]) * 0.5
-            },
+            focus,
+            height,
             pan: view.pan * Vec2::new(2., -2.),
-            interest: view.interest * Vec2::new(2., -2.),
         }
+    }
+
+    // Compare actual screen distances even on wide viewports. Any tile
+    // touching the centre wins over one outside it. Break overlaps by
+    // distance to the tile centre, then by the stable chunk key.
+    fn priority(&self, fp: Footprint) -> [FloatOrd; 2] {
+        let gap = (fp.centre.abs() - fp.extent).max(Vec2::ZERO);
+        [gap, fp.centre].map(|p| FloatOrd((p / self.scale).length_squared()))
     }
 
     fn project(&self, key: ChunkKey, r: Report) -> Footprint {
@@ -180,12 +208,6 @@ impl Footprint {
     fn visible(self) -> bool {
         // Leave a thin guard band for edge joins and roundoff.
         (self.centre.abs() - self.extent).max_element() <= 1.025
-    }
-    fn distance(self, point: Vec2) -> f32 {
-        ((self.centre - point).abs() - self.extent)
-            .max(Vec2::ZERO)
-            .length_squared()
-            + 0.05 * self.centre.distance_squared(point)
     }
 }
 
@@ -272,63 +294,57 @@ impl Selection<'_> {
             draw: self.draw(&leaves),
             ..Default::default()
         };
-        // The extent's coarsest mesh is always allowed. Further splits
-        // must fit, including all newly exposed cross-level joins.
-        for level in (1..=self.grid.first.level).rev() {
-            if plan.draw.faces > cap {
-                break;
+        // Spend the budget in the same centre-out order as generation.
+        // Put newly exposed children straight into the queue so a cached
+        // centre can reach its finest level before distant parents split.
+        let candidate = |key| {
+            if !self.wants(key) || !self.ready(key) {
+                return None;
             }
-            let mut candidates = Vec::new();
-            for &k in &plan.draw.tiles {
-                if k.level != level || !self.wants(k) || !self.ready(k) {
+            let fp = self.camera.project(key, self.reports[&key]);
+            fp.visible().then(|| (self.camera.priority(fp), key))
+        };
+        let mut queue = leaves
+            .iter()
+            .copied()
+            .filter_map(candidate)
+            .collect::<BTreeSet<_>>();
+        // The coarsest coverage alone can exceed the cap.
+        let mut upper = plan.draw.faces;
+        while upper <= cap
+            && let Some((_, key)) = queue.pop_first()
+        {
+            let children = key.children().unwrap();
+            let cost = children
+                .iter()
+                .filter_map(|&child| {
+                    let r = self.reports[&child];
+                    self.camera.project(child, r).visible().then_some(r.faces)
+                })
+                .sum::<u32>();
+            leaves.remove(&key);
+            leaves.extend(children);
+            // At most eight new half-edge joins can touch a split.
+            // Check exact joins only if the conservative bound is tight.
+            let bound = upper - self.reports[&key].faces + cost + 8 * JOIN_FACES;
+            if bound <= cap {
+                upper = bound;
+            } else {
+                let exact = self.draw(&leaves).faces;
+                if exact > cap {
+                    for c in children {
+                        leaves.remove(&c);
+                    }
+                    leaves.insert(key);
                     continue;
                 }
-                let parent = self.reports[&k];
-                let area = self.camera.project(k, parent);
-                let children = k.children().unwrap();
-                let cost = children
-                    .iter()
-                    .filter_map(|&k| {
-                        let child = self.reports[&k];
-                        self.camera
-                            .project(k, child)
-                            .visible()
-                            .then_some(child.faces)
-                    })
-                    .sum::<u32>();
-                let gain = (1. + parent.max_error) / (1. + area.distance(Vec2::ZERO));
-                let priority = gain / (cost.saturating_sub(parent.faces).max(1) as f32);
-                candidates.push((priority, k, children, cost));
+                upper = exact;
             }
-            candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
-            // At most eight new half-edge joins can touch a split.
-            // Account conservatively in bulk until the remaining budget
-            // is tight enough to warrant checking the exact neighbours.
-            let mut upper = plan.draw.faces;
-            let mut changed = false;
-            for (_, key, children, cost) in candidates {
-                leaves.remove(&key);
-                leaves.extend(children);
-                let bound = upper - self.reports[&key].faces + cost + 8 * JOIN_FACES;
-                if bound <= cap {
-                    upper = bound;
-                } else {
-                    let exact = self.draw(&leaves).faces;
-                    if exact > cap {
-                        for c in children {
-                            leaves.remove(&c);
-                        }
-                        leaves.insert(key);
-                        continue;
-                    }
-                    upper = exact;
-                }
-                plan.split.insert(key);
-                changed = true;
-            }
-            if changed {
-                plan.draw = self.draw(&leaves);
-            }
+            plan.split.insert(key);
+            queue.extend(children.into_iter().filter_map(candidate));
+        }
+        if !plan.split.is_empty() {
+            plan.draw = self.draw(&leaves);
         }
         // Visible demand takes precedence over look-ahead. Rank the
         // nearest few *including* those already ready, so idling at a
@@ -348,32 +364,14 @@ impl Selection<'_> {
             if key.level == 0 || self.failed.contains(&key) {
                 continue;
             }
-            let distance = fp
-                .distance(self.camera.interest)
-                .min(fp.distance(Vec2::ZERO) + 0.08);
+            let priority = self.camera.priority(fp);
             if self.wants(key) && !ready && plan.draw.faces < cap {
-                demand.push(((1. + distance) / (1. + r.max_error), key));
+                demand.push((priority, key));
             }
-            ahead.push((distance, key));
+            ahead.push((priority, key));
         }
-        // A pan can put the point of interest just outside the frame.
-        // Prepare the next strip without spending any draw triangles.
-        if self.camera.interest.abs().max_element() > 1. {
-            for &k in &plan.draw.casters {
-                if k.level > 0 && !self.failed.contains(&k) {
-                    let distance = self
-                        .camera
-                        .project(k, self.reports[&k])
-                        .distance(self.camera.interest);
-                    if distance < 0.12 {
-                        ahead.push((distance, k));
-                    }
-                }
-            }
-        }
-        let closest = |list: &mut Vec<(f32, ChunkKey)>| list.sort_by(|a, b| a.0.total_cmp(&b.0));
-        closest(&mut demand);
-        closest(&mut ahead);
+        demand.sort_unstable();
+        ahead.sort_unstable();
         plan.next = Request::batch(demand.into_iter().map(|(_, k)| k), false).or_else(|| {
             Request::batch(
                 ahead
@@ -483,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn looking_ahead_is_bounded_and_follows_the_cursor() {
+    fn looking_ahead_is_bounded_and_follows_the_view_centre() {
         let grid = Grid {
             first: ChunkKey::new(-2, -2, 4),
             width: 4,
@@ -505,7 +503,15 @@ mod tests {
         let request = plan(view, &reports).next.unwrap();
         assert!(request.speculative);
         assert_eq!(request.len(), 16);
-        assert_eq!(request.grid().first, ChunkKey::new(-2, -2, 3));
+        assert_eq!(
+            request.parents().collect::<Vec<_>>(),
+            [
+                ChunkKey::new(-1, -1, 4),
+                ChunkKey::new(0, -1, 4),
+                ChunkKey::new(-1, 0, 4),
+                ChunkKey::new(0, 0, 4),
+            ]
+        );
         for parent in request.parents() {
             for c in parent.children().unwrap() {
                 reports.insert(c, report(100));
@@ -514,17 +520,107 @@ mod tests {
         let warm = plan(view, &reports);
         assert!(warm.next.is_none());
         assert_eq!(warm.draw.faces, 1600);
-        view.interest = Vec2::new(0.38, -0.38);
-        let pointed = plan(view, &reports);
-        assert_eq!(pointed.draw, warm.draw);
-        assert_eq!(
-            pointed.next.unwrap().parents().next().unwrap(),
-            ChunkKey::new(1, -2, 4)
+        view.pan([-0.32, 0.32]);
+        let panned = plan(view, &reports);
+        assert!(
+            panned
+                .next
+                .unwrap()
+                .parents()
+                .any(|k| k == ChunkKey::new(1, -2, 4))
         );
+        view.fit();
         view.zoom_at(8., [0., 0.]);
         let zoomed = plan(view, &reports);
         assert_eq!(zoomed.draw.tiles.len(), 4);
         assert!(zoomed.draw.tiles.iter().all(|k| k.level == 3));
         assert!(!zoomed.next.unwrap().speculative);
+    }
+
+    #[test]
+    fn a_batch_follows_nearby_tiles_across_block_boundaries() {
+        let keys = [(2, -2), (1, -2), (2, -3), (1, -3), (2, -7), (0, -3)];
+        let request =
+            Request::batch(keys.map(|(x, z)| ChunkKey::new(x, z, 2)).into_iter(), false).unwrap();
+        let grid = request.grid();
+        assert_eq!(grid.first, ChunkKey::new(0, -6, 1));
+        assert_eq!([grid.width, grid.depth], [6, 4]);
+        assert_eq!(
+            request.parents().map(|p| (p.x, p.z)).collect::<Vec<_>>(),
+            [(0, -3), (1, -3), (2, -3), (1, -2), (2, -2)]
+        );
+    }
+
+    #[test]
+    fn visible_work_starts_at_the_centre_even_when_outer_terrain_is_rough() {
+        let grid = Grid {
+            first: ChunkKey::new(-2, -2, 4),
+            width: 4,
+            depth: 4,
+        };
+        let mut view = TerrainView::default();
+        view.set_map(true);
+        let mut reports = coarse(grid);
+        for (&key, r) in &mut reports {
+            if !(-1..=0).contains(&key.x) || !(-1..=0).contains(&key.z) {
+                r.max_error = 8.;
+            }
+        }
+        let plan = Selection {
+            grid,
+            camera: Camera::new(view, [1400; 2], grid, [0., 0.]),
+            reports: &reports,
+            failed: &BTreeSet::new(),
+            previous: &BTreeSet::new(),
+        }
+        .plan(TRIANGLE_CAP);
+        let request = plan.next.unwrap();
+        assert!(!request.speculative);
+        assert_eq!(request.len(), 32);
+        for z in -1..=0 {
+            for x in -1..=0 {
+                assert!(request.parents().any(|p| p == ChunkKey::new(x, z, 4)));
+            }
+        }
+        // No corner should displace a nearer edge in the same wave.
+        assert!(
+            request
+                .parents()
+                .all(|p| (-1..=0).contains(&p.x) || (-1..=0).contains(&p.z))
+        );
+    }
+
+    #[test]
+    fn tight_budget_reaches_the_panned_centre_before_cheaper_outer_splits() {
+        let grid = Grid {
+            first: ChunkKey::new(-2, -2, 4),
+            width: 4,
+            depth: 4,
+        };
+        let mut view = TerrainView::default();
+        view.set_map(true);
+        view.pan([-0.06, 0.06]);
+        let central = ChunkKey::new(0, -1, 4);
+        let child = ChunkKey::new(0, -1, 3);
+        let far = ChunkKey::new(-2, 1, 4);
+        let mut reports = coarse(grid);
+        reports.get_mut(&far).unwrap().max_error = 8.;
+        for parent in [central, child, far] {
+            for k in parent.children().unwrap() {
+                reports.insert(k, report(if parent == far { 40 } else { 100 }));
+            }
+        }
+        // 22 visible leaves, eight then six additional half-edge joins.
+        let plan = Selection {
+            grid,
+            camera: Camera::new(view, [2800; 2], grid, [0., 0.]),
+            reports: &reports,
+            failed: &BTreeSet::new(),
+            previous: &BTreeSet::new(),
+        }
+        .plan(3992);
+        assert_eq!(plan.split, BTreeSet::from([central, child]));
+        assert_eq!(plan.draw.faces, 3992);
+        assert!(plan.draw.tiles.contains(&far));
     }
 }

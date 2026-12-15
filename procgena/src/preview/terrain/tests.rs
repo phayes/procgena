@@ -10,7 +10,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
-    let mut stage = Stage::new(&device).unwrap();
+    let mut stage = Stage::new(&device, &queue).unwrap();
     let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
     let start = Instant::now();
     let tick = |stage: &mut Stage, preview: &Preview, ms| {
@@ -73,7 +73,8 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     assert!(preview.terrain_stats().is_none());
     preview.main.specimen = Specimen::of(TerrainPreset::plains());
     let mut corners = Vec::new();
-    for elevation in [10., 133.] {
+    let mut pivot = None;
+    for (pass, elevation) in [-30., 93.].into_iter().enumerate() {
         std::sync::Arc::make_mut(&mut preview.main.specimen.value)["base"]["elevation"] =
             serde_json::json!(elevation);
         let key = preview.terrain_key();
@@ -82,12 +83,17 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
             assert!(preview.terrain_stats().is_none());
             assert!(stage.read_vertices(&device, &queue, &key, 1).is_err());
         }
-        let start_ms = 1500 + elevation as u64 * 1000;
+        let start_ms = 1500 + pass as u64 * 100_000;
         assert!(tick(&mut stage, &preview, start_ms));
         assert_eq!(preview.terrain_progress(), Some((0, 4)));
-        for i in 0..500 {
+        check_sea_level(&device, &queue, &stage, preview.terrain, elevation < 0.);
+        if corners.is_empty() {
+            check_orbit(&device, &queue, &stage, &preview);
+        }
+        for i in 0..5000 {
             tick(&mut stage, &preview, start_ms + 200 + 16 * i);
             wait();
+            std::thread::sleep(std::time::Duration::from_millis(2));
             if preview.terrain_stats().is_some() {
                 break;
             }
@@ -95,6 +101,24 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
         }
         let report = preview.terrain_stats().unwrap().unwrap().mesh;
         assert_eq!(report.status, 2);
+        check_sea_level(&device, &queue, &stage, preview.terrain, elevation < 0.);
+        if let Some(point) = pivot {
+            // Raising this preset by 123 m should carry the anchor with
+            // the new surface while preserving its horizontal position.
+            let mut pinned = preview.clone();
+            pinned.terrain.pivot = Some(point);
+            let mut encoder = device.create_command_encoder(&Default::default());
+            stage.track_pivot(&device, &mut encoder, &pinned).unwrap();
+            queue.submit([encoder.finish()]);
+            wait();
+            let mut view = pinned.terrain;
+            view.accept_pivot(&pinned);
+            let raised = view.pivot.unwrap();
+            assert!((raised.y - point.y - 123.).abs() < 0.01);
+            assert_eq!((raised.x, raised.z), (point.x, point.z));
+        } else {
+            pivot = Some(check_orbit(&device, &queue, &stage, &preview));
+        }
         let bytes = stage
             .read_vertices(&device, &queue, &key, report.faces)
             .unwrap();
@@ -133,6 +157,46 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
             .export(preview.main.specimen.clone(), "test.obj".into())
             .is_err()
     );
+
+    // The same preview also needs to mark actual zero crossings.
+    let mut trench = TerrainPreset::mountains().clone();
+    trench.terrain.base.swells.height = -35.;
+    trench.terrain.base.hills.height = -12.;
+    trench.terrain.base.mountains.height = -285.;
+    preview.main.specimen = Specimen::of(&trench);
+    preview.terrain.extent = 4;
+    preview.terrain.borders = false;
+    assert!(tick(&mut stage, &preview, 250_000));
+    let size = [768; 2];
+    let rgba = terrain_pixels(&device, &queue, &stage, preview.terrain, size);
+    let cyan = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|[r, g, b, _]| *r < 190 && *g > 225 && *b > 235)
+        .count();
+    assert!(
+        cyan > 150 && cyan < 50_000,
+        "zero contour has {cyan} pixels"
+    );
+    if let Some(path) = std::env::var_os("PROCGENA_SEA_LEVEL_IMAGE") {
+        image::save_buffer(path, &rgba, size[0], size[1], image::ColorType::Rgba8).unwrap();
+    }
+}
+
+// These small patches lie wholly on opposite sides of sea level. A
+// threshold relative to the visible height range would affect both.
+fn check_sea_level(d: &Device, q: &Queue, stage: &Stage, mut view: TerrainView, below: bool) {
+    view.set_map(true);
+    let tinted = terrain_pixels(d, q, stage, view, [128; 2]);
+    view.sea_level = false;
+    let ground = terrain_pixels(d, q, stage, view, [128; 2]);
+    if below {
+        let i = (64 * 128 + 64) * 4;
+        assert!(tinted[i + 2] > ground[i + 2] && tinted[i + 2] > tinted[i]);
+    } else {
+        assert!(*tinted == *ground, "land above 0 m was tinted");
+    }
 }
 
 #[test]
@@ -265,7 +329,7 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
-    let mut stage = Stage::new(&d).unwrap();
+    let mut stage = Stage::new(&d, &q).unwrap();
     let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
     preview.main.specimen = Specimen::of(TerrainPreset::mountains()).seeded(0);
     preview.neighbour = None;
@@ -279,16 +343,38 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
         if recorded {
             q.submit([encoder.finish()]);
             d.poll(PollType::wait_indefinitely()).unwrap();
+        } else if stage.job.is_some() {
+            std::thread::sleep(Duration::from_millis(2));
         }
         recorded
     };
     // Wait for the complete look-ahead batch to become resident.
     let mut base = None;
-    for _ in 0..3500 {
+    let mut moved_during_prefetch = false;
+    for _ in 0..5000 {
         tick(&mut stage, &preview);
         if let Some(detail) = preview.terrain_detail() {
             assert_eq!(detail.failed, 0);
 
+            let job = stage.job.as_ref();
+            if base.is_none() {
+                // Before submission the queue follows the latest camera.
+                let queued = job.unwrap();
+                assert!(!queued.started());
+                let centre = queued.request.unwrap();
+                preview.terrain.pan([-0.3, 0.3]);
+                tick(&mut stage, &preview);
+                assert_ne!(stage.job.as_ref().unwrap().request, Some(centre));
+                preview.terrain.fit();
+            } else if !moved_during_prefetch && let Some(running) = job.filter(|j| j.started()) {
+                // The very same pan must preserve a running prefetch.
+                let centre = running.request.unwrap();
+                preview.terrain.pan([-0.3, 0.3]);
+                tick(&mut stage, &preview);
+                assert_eq!(stage.job.as_ref().unwrap().request, Some(centre));
+                preview.terrain.fit();
+                moved_during_prefetch = true;
+            }
             let first = base.get_or_insert(detail.faces);
             assert_eq!(detail.faces, *first);
             assert!(detail.labels.iter().all(|l| l.step == 16));
@@ -299,6 +385,7 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
             assert_eq!(detail.preparing, Some(true));
         }
     }
+    assert!(moved_during_prefetch);
     let warm = preview.terrain_detail().unwrap();
     assert_eq!(warm.labels.iter().filter(|l| l.cached == 8).count(), 4);
     let key = preview.terrain_key();
@@ -341,21 +428,52 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     if let Some(path) = std::env::var_os("PROCGENA_TERRAIN_IMAGE") {
         image::save_buffer(path, &rgba, size[0], size[1], image::ColorType::Rgba8).unwrap();
     }
+    let in_flight = stage.job.as_ref().unwrap().request.unwrap();
+    assert!(stage.job.as_ref().unwrap().started());
     // Jump over several levels, even though the old viewport still had
     // requests outstanding. All intermediate publications stay in budget.
     preview.terrain.zoom_at(8., [0., 0.]);
+    let zoom_start = Instant::now();
     let mut steps = std::collections::BTreeSet::new();
     for _ in 0..5000 {
         tick(&mut stage, &preview);
         let detail = preview.terrain_detail().unwrap();
         assert_eq!(detail.failed, 0);
         assert!(detail.faces <= TRIANGLE_CAP);
+        if !steps.contains(&1) && detail.labels.iter().any(|l| l.step == 1) {
+            let Surface::Mesh(cache) = &stage.scene.as_ref().unwrap().surface else {
+                panic!()
+            };
+            for z in -1..=0 {
+                for x in -1..=0 {
+                    assert!(cache.plan.draw.tiles.contains(&ChunkKey::new(x, z, 0)));
+                }
+            }
+            eprintln!(
+                "16× Mountains zoom reached 1 m at the centre in {:?}",
+                zoom_start.elapsed()
+            );
+        }
         steps.extend(detail.labels.iter().map(|l| l.step));
         if detail.preparing.is_none() {
             break;
         }
     }
+    // The off-centre batch from 2× must finish even though the 16×
+    // view has a different highest priority and no longer draws it.
+    let Surface::Mesh(cache) = &stage.scene.as_ref().unwrap().surface else {
+        panic!()
+    };
+    for p in in_flight.parents() {
+        assert!(
+            p.children()
+                .unwrap()
+                .iter()
+                .all(|c| cache.tiles.contains_key(c))
+        );
+    }
     assert_eq!(steps.into_iter().collect::<Vec<_>>(), [1, 2, 4, 8]);
+    eprintln!("16× Mountains zoom settled in {:?}", zoom_start.elapsed());
     let near = preview.terrain_detail().unwrap();
     assert!(near.preparing.is_none());
     assert!(near.faces > 0 && near.labels.iter().all(|l| l.step == 1));
@@ -391,6 +509,40 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     assert!(!tick(&mut stage, &preview));
     assert_eq!(preview.terrain_detail().unwrap().faces, near.faces);
     preview.terrain.fit();
+    // A pan, orbit, and automatic extent change may reorder the queue.
+    // The running batch keeps its slots and reaches the larger cache.
+    preview.terrain.zoom_at(4., [0., 0.]);
+    assert!(tick(&mut stage, &preview));
+    let active = stage.job.as_ref().unwrap().request.unwrap();
+    preview.terrain.pan([0.23, -0.34]);
+    preview.terrain.yaw = 1.;
+    tick(&mut stage, &preview);
+    assert_eq!(stage.job.as_ref().unwrap().request, Some(active));
+    preview.terrain.set_map(true);
+    preview.terrain.zoom_at(0.9, [0., 0.]);
+    assert!(tick(&mut stage, &preview));
+    assert_eq!(preview.terrain.extent, TerrainView::WIDE);
+    assert!(preview.terrain_stats().is_none());
+    assert!(stage.job.as_ref().unwrap().previous_extent);
+    for _ in 0..5000 {
+        tick(&mut stage, &preview);
+        if preview.terrain_stats().is_some() {
+            break;
+        }
+    }
+    let wide = preview.terrain_stats().unwrap().unwrap();
+    assert_eq!(wide.region.grid.first.step(), 32.);
+    let Surface::Mesh(cache) = &stage.scene.as_ref().unwrap().surface else {
+        panic!()
+    };
+    for p in active.parents() {
+        assert!(
+            p.children()
+                .unwrap()
+                .iter()
+                .all(|c| cache.tiles.contains_key(c))
+        );
+    }
     // Pre-empt a finer batch under Self, then hold a slider stationary.
     preview.terrain.zoom_at(4., [0., 0.]);
     for _ in 0..10 {
@@ -521,4 +673,55 @@ fn all_extents_can_frame_a_few_metres_around_the_pointer() {
         assert_eq!(view.zoom, 1.);
         assert_eq!(view.pan, Vec2::ZERO);
     }
+}
+
+// Exercise exactly the same pick pass on the live height grid and the
+// committed mesh. A 128 m square fits vertically in this 4:3 map.
+fn check_orbit(d: &Device, q: &Queue, stage: &Stage, source: &super::super::Preview) -> Vec4 {
+    let mut preview = source.clone();
+    preview.terrain.set_map(true);
+    let mut click = |view: &mut TerrainView, at| {
+        view.pick_pivot(&preview, at);
+        preview.terrain = *view;
+        let mut encoder = d.create_command_encoder(&Default::default());
+        assert!(stage.pick(d, &mut encoder, &preview, [800, 600]));
+        assert!(!stage.pick(d, &mut encoder, &preview, [800, 600]));
+        q.submit([encoder.finish()]);
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        view.accept_pivot(&preview);
+    };
+    let mut view = source.terrain;
+    view.set_map(true);
+    let at = [0.135, -0.18];
+    click(&mut view, at);
+    let point = view.pivot.unwrap();
+    assert!(
+        (point.x - 0.135 * 128. * 4. / (3. * 0.94)).abs() < 0.001,
+        "{point:?}"
+    );
+    assert!((point.z + 0.18 * 128. / 0.94).abs() < 0.001);
+    assert!((point.w - 0.94).abs() < 0.0001);
+    assert_eq!(view.pivot_position(), Some(at));
+    // Background clicks must leave the previous pivot alone.
+    click(&mut view, [0.49, 0.49]);
+    assert_eq!(view.pivot.unwrap(), point);
+    assert_eq!(view.pivot_position(), Some(at));
+    // Re-pick after an oblique orbit. This fails if the height is
+    // ignored or the screen-space offset was applied a second time.
+    view.yaw = 1.2;
+    view.pitch = 0.8;
+    click(&mut view, at);
+    assert!(view.pivot.unwrap().truncate().distance(point.truncate()) < 0.003);
+    view.zoom_at(4., at);
+    view.pan([-0.1, 0.12]);
+    view.set_map(true);
+    assert_eq!(view.zoom, 4.);
+    let shifted = view.pivot_position().unwrap();
+    assert!(Vec2::from(shifted).distance(Vec2::new(0.035, -0.06)) < 1e-5);
+    click(&mut view, shifted);
+    assert!(view.pivot.unwrap().truncate().distance(point.truncate()) < 0.003);
+    view.fit();
+    assert_eq!(view.pivot_position(), None);
+    assert_eq!(view.pan, Vec2::ZERO);
+    point
 }

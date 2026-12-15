@@ -30,8 +30,12 @@ cargo run --locked -p procgena -- --terrain --wire
 ```
 
 The inspector controls elevation, erosion, swells, hills, mountains
-and borders. Open a layer to change its height and wavelength. Mountains
-need both height and coverage. **Stiffness** controls how strongly the land
+and borders. **Elevation** offsets the land from the world's elevation.
+The height sliders for **Swells**, **Hills** and **Mountains** have a
+centre mark at zero, which turns that layer off. Negative swells and
+hills exchange rises and dips for the same seed. Negative mountains
+cut trenches along the ridge lines. Both ridges and trenches need
+nonzero coverage. **Stiffness** controls how strongly the land
 keeps its shape at the boundary. A wider **Margin** softens the transition.
 **Save preset…** creates a project variant under `presets/terrain/`.
 Studio preserves road and river settings in the file and previews natural ground.
@@ -42,11 +46,13 @@ finished refinement. You can move the camera or keep editing during
 the build. Each edit cancels the unfinished build. Export becomes
 available as soon as the whole extent passes validation at its base level.
 
-Zoom in to see progressively finer triangles. Studio keeps the parent
-visible until all four children pass validation and fit the triangle
-budget. After the visible work finishes, Studio prepares the next level
-near the pointer, the centre of the view or the direction of a pan.
-Zooming back out reuses the coarser meshes.
+Zoom in to see progressively finer triangles. Studio starts at the
+centre of the view and works outwards. It keeps the parent visible
+until all four children pass validation and fit the triangle budget.
+Moving the camera reorders pending work. A batch already running
+finishes and stays available in the cache. After the visible work
+finishes, Studio prepares the next level near the centre. Zooming back
+out reuses the coarser meshes.
 
 Click the **drawn · cached** readout in the status bar, or turn on
 **Overlays → Tile detail**. Each tile shows its drawn sample spacing.
@@ -68,6 +74,11 @@ The default world spaces region sites about 2 km apart, giving an
 average area of 3.46 km². The status bar shows the actual area and
 neighbour count. Hover over the count for a breakdown by shared edge
 and corner. The dimensions on the left measure the entire preview.
+**Overlays → Sea level · 0 m** marks zero world elevation with a cyan
+line and tints ground below it blue. It starts on and leaves the terrain
+visible and pickable, even in a dry hollow. The overlay is a visual guide
+and stays out of saved presets and mesh exports.
+
 Under **Overlays**, **Region borders** traces the centre in green and surrounding
 regions in white. Turn it off to judge the
 blend, or launch with `--no-borders`. **Chunk edges** marks mesh tiles
@@ -80,8 +91,11 @@ Turn it off in **Overlays** for an unobstructed close-up.
 needed to fit the outlines. Choose **Extent** for smaller patches
 around the world origin. The closest covers 128 m with 1 m samples.
 
-**Map** looks straight down. Drag to orbit, right-drag or Shift-drag to pan,
-scroll to zoom at the pointer and double-click to fit. Every extent can
+Click the terrain to set the orbit pivot. A small green dot marks the
+point. Drag to orbit around it or turn on **Turntable**. Right-drag or
+Shift-drag to pan and scroll to zoom at the pointer. **Map** looks
+straight down and keeps the pivot. Double-click, press **F** or choose
+**Fit** to clear the pivot and frame the extent. Every extent can
 zoom to a roughly 4 m span in Map. The finest terrain still uses 1 m
 samples. **Relief**, **Contours** and
 **Wire** draw the same resident triangles. Hover over the triangle

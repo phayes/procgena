@@ -93,7 +93,7 @@ fn layers(r: Relief, block: u32, p: vec2f) -> vec3f {
     let swells = band(r.bands[0], block, p, 0., false);
     let hills = band(r.bands[1], block, p, r.erosion, false);
     var mountains = 0.;
-    if r.bands[3].amount > 0. {
+    if r.bands[3].amount != 0. {
         let a = max(0., (band(r.bands[2], block, p, 0., false) - r.threshold) / .6);
         let mask = 1. - exp(-2. * a*a);
         if mask > 0. {

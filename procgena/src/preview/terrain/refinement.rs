@@ -1,56 +1,151 @@
-//! One cancellable GPU build at a time. The extent uses the original
-//! field. Finer builds batch up to four groups of siblings per field.
+//! Studio owns the render queue. A single worker submits one bounded
+//! slice at a time, independently of the display's refresh rate.
 use super::*;
 use procgena_terrain_gpu::{BuildProgress, Refinement, Report};
 use selection::{Request, keys};
 use std::{
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock, Weak,
+        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
+        mpsc,
+    },
+    thread,
     time::Duration,
 };
 
-pub(super) const QUIET: Duration = Duration::from_millis(120);
+const QUIET: Duration = Duration::from_millis(120);
 const BATCHES: u32 = 3;
-const SPARE: Duration = Duration::from_millis(2);
+
+#[derive(Default)]
+struct Progress {
+    settled: AtomicU32,
+    spare: AtomicBool,
+    done: OnceLock<Result<(), String>>,
+}
+
+struct Task {
+    build: Refinement,
+    progress: Weak<Progress>,
+}
+
+impl Task {
+    fn run(&mut self, d: &Device, q: &Queue) -> Result<(), String> {
+        // The job owns the only long-lived strong reference. An edit can
+        // leave at most the current slice queued on the render device.
+        while let Some(progress) = self.progress.upgrade() {
+            let spare = progress.spare.load(Relaxed);
+            let start = Instant::now();
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let step = self
+                .build
+                .step(&mut encoder, if spare { 2 } else { BATCHES })?;
+            progress.settled.store(self.build.settled(), Relaxed);
+            if step == BuildProgress::Waiting {
+                // Another thread can still be delivering a map callback.
+                thread::yield_now();
+                continue;
+            }
+            let index = q.submit([encoder.finish()]);
+            // Never wait on the UI or render thread, or for work submitted
+            // after this slice. This also drives the status map callback.
+            d.poll(PollType::Wait {
+                submission_index: Some(index),
+                timeout: None,
+            })
+            .map_err(|e| e.to_string())?;
+            if step == BuildProgress::Finished {
+                break;
+            }
+            if spare {
+                // Give rendering a turn between speculative submissions.
+                thread::sleep((start.elapsed() / 2).min(Duration::from_millis(4)));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Worker(mpsc::Sender<Task>);
+
+impl Worker {
+    pub fn new(d: &Device, q: &Queue) -> Result<Self, String> {
+        let (tx, rx) = mpsc::channel::<Task>();
+        let (device, queue) = (d.clone(), q.clone());
+        thread::Builder::new()
+            .name("terrain refinement".into())
+            .spawn(move || {
+                for mut task in rx {
+                    let result = task.run(&device, &queue);
+                    if let Some(progress) = task.progress.upgrade() {
+                        let _ = progress.done.set(result);
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self(tx))
+    }
+
+    fn start(&self, encoder: &mut CommandEncoder, build: Refinement, spare: bool) -> Arc<Progress> {
+        let progress = Arc::new(Progress::default());
+        progress.spare.store(spare, Relaxed);
+        let task = Task {
+            build,
+            progress: Arc::downgrade(&progress),
+        };
+        let tx = self.0.clone();
+        // The field, seed topology and scratch must be initialized before
+        // the worker advances them. Callbacks never submit GPU work.
+        encoder.on_submitted_work_done(move || {
+            if let Err(err) = tx.send(task)
+                && let Some(progress) = err.0.progress.upgrade()
+            {
+                let _ = progress.done.set(Err("Terrain worker stopped".into()));
+            }
+        });
+        progress
+    }
+}
 
 pub(super) struct Job {
     pub request: Option<Request>,
+    pub previous_extent: bool,
     after: Instant,
     chunks: Vec<Chunk>,
-    current: Option<(u32, Refinement)>,
+    current: Option<(u32, Arc<Progress>)>,
     edges: Vec<Buffer>,
     result: Arc<OnceLock<Result<Vec<Report>, String>>>,
-    elapsed: Option<Arc<OnceLock<Duration>>>,
 }
 
 impl Job {
     pub(super) fn new(now: Instant, request: Option<Request>) -> Self {
+        let quiet = request.is_none_or(|r| r.speculative);
         Self {
             request,
-            after: if request.is_none() { now + QUIET } else { now },
+            previous_extent: false,
+            after: if quiet { now + QUIET } else { now },
             chunks: Vec::new(),
             current: None,
             edges: Vec::new(),
             result: Arc::default(),
-            elapsed: None,
+        }
+    }
+
+    pub(super) fn started(&self) -> bool {
+        !self.chunks.is_empty()
+    }
+
+    pub(super) fn promote(&mut self) {
+        if let Some(r) = &mut self.request {
+            r.speculative = false;
+        }
+        if let Some((_, progress)) = &self.current {
+            progress.spare.store(false, Relaxed);
         }
     }
 
     pub(super) fn ready(&mut self, now: Instant, dragging: bool) -> bool {
-        if dragging {
+        if dragging && !self.started() {
             self.after = now + QUIET;
-        }
-        if let Some(timer) = &self.elapsed {
-            let Some(&elapsed) = timer.get() else {
-                return false;
-            };
-            // Completion latency also includes other work on the queue.
-            // Yield extra frames on a busy device, without a blocking poll.
-            if elapsed > SPARE {
-                self.after = self
-                    .after
-                    .max(now + (elapsed - SPARE).min(Duration::from_millis(32)));
-            }
-            self.elapsed = None;
         }
         now >= self.after && self.edges.is_empty()
     }
@@ -58,9 +153,13 @@ impl Job {
     pub(super) fn completed(&self) -> u32 {
         self.current
             .as_ref()
-            .map_or(self.chunks.len() as u32, |(start, build)| {
-                start + build.settled()
+            .map_or(self.chunks.len() as u32, |(start, progress)| {
+                start + progress.settled.load(Relaxed)
             })
+    }
+
+    pub(super) fn level(&self) -> u8 {
+        self.chunks[0].key().level
     }
 
     pub(super) fn result(&self) -> Option<Result<Vec<Report>, String>> {
@@ -84,7 +183,7 @@ impl Job {
             }
         }
         for ((chunk, edge), report) in self.chunks.into_iter().zip(self.edges).zip(reports) {
-            if !cache.failed.contains(&chunk.key().parent().unwrap()) {
+            if report.status == 2 && !cache.failed.contains(&chunk.key().parent().unwrap()) {
                 cache.insert(chunk, edge, report);
             }
         }
@@ -94,61 +193,55 @@ impl Job {
         &mut self,
         d: &Device,
         encoder: &mut CommandEncoder,
+        worker: &Worker,
         generator: &Generator,
         boundary: &ComputePipeline,
         scene: &Scene,
     ) -> Result<bool, String> {
         let grid = self.request.map_or(scene.region.grid, Request::grid);
         let spare = self.request.is_some_and(|r| r.speculative);
-        if self.current.is_none() {
-            let finer;
-            let field = if self.request.is_some() {
-                let source = Source::new(presets::terrain(&scene.key.preset)?, scene.key.seed);
-                finer = generator.sample_region(encoder, grid, &source, &scene.neighbourhood)?;
-                &finer
-            } else {
-                let Surface::Field { field, .. } = &scene.surface else {
-                    unreachable!()
-                };
-                field
+        if let Some((_, progress)) = &self.current {
+            let Some(result) = progress.done.get() else {
+                return Ok(false);
             };
-            let start = self.completed();
-            if let Some(request) = self.request {
-                for parent in request.parents() {
-                    self.chunks
-                        .extend(parent.children().unwrap().map(|k| Chunk::new(d, k)));
-                }
-            } else {
-                self.chunks.extend(
-                    keys(grid)
-                        .skip(start as usize)
-                        .take(Refinement::MAX_CHUNKS)
-                        .map(|k| Chunk::new(d, k)),
-                );
-            }
-            let build = generator.begin_build(encoder, field, &self.chunks[start as usize..], 1)?;
-            self.current = Some((start, build));
-        }
-        let (_, build) = self.current.as_mut().unwrap();
-        match build.step(encoder, if spare { 1 } else { BATCHES })? {
-            BuildProgress::Waiting => return Ok(false),
-            BuildProgress::Advanced => {
-                if spare {
-                    let timer = Arc::new(OnceLock::new());
-                    self.elapsed = Some(timer.clone());
-                    let start = Instant::now();
-                    encoder.on_submitted_work_done(move || {
-                        let _ = timer.set(start.elapsed());
-                    });
-                }
-            }
-            BuildProgress::Finished => {
-                self.current = None;
-                if self.completed() == self.request.map_or(grid.width * grid.depth, Request::len) {
-                    self.diagnostics(d, encoder, boundary);
-                }
+            result.clone()?;
+            self.current = None;
+            // An extent change keeps the active batch, and drops only
+            // unstarted portions of the previous extent.
+            if self.previous_extent
+                || self.completed() == self.request.map_or(grid.width * grid.depth, Request::len)
+            {
+                self.diagnostics(d, encoder, boundary);
+                return Ok(true);
             }
         }
+        let finer;
+        let field = if self.request.is_some() {
+            let source = Source::new(presets::terrain(&scene.key.preset)?, scene.key.seed);
+            finer = generator.sample_region(encoder, grid, &source, &scene.neighbourhood)?;
+            &finer
+        } else {
+            let Surface::Field { field, .. } = &scene.surface else {
+                unreachable!()
+            };
+            field
+        };
+        let start = self.completed();
+        if let Some(request) = self.request {
+            for parent in request.parents() {
+                self.chunks
+                    .extend(parent.children().unwrap().map(|k| Chunk::new(d, k)));
+            }
+        } else {
+            self.chunks.extend(
+                keys(grid)
+                    .skip(start as usize)
+                    .take(Refinement::MAX_CHUNKS)
+                    .map(|k| Chunk::new(d, k)),
+            );
+        }
+        let build = generator.begin_build(encoder, field, &self.chunks[start as usize..], 1)?;
+        self.current = Some((start, worker.start(encoder, build, spare)));
         Ok(true)
     }
 

@@ -5,6 +5,9 @@
 > supersedes proposals for a runtime CPU terrain fallback. Production
 > generation requires a compatible GPU. Keep CPU planning and the test
 > reference. See [CT6–CT9](../ROADMAP.md) for implementation status.
+> The [GPU terrain performance plan](terrain-performance.md) ranks
+> construction alternatives and identifies which decisions to investigate
+> alongside [progressive classification](progressive-terrain-classification.md).
 
 **Implementation plan — 2026-11-26, revision 3 (GPU-native progressive canonical terrain)**  
 **Status:** Target architecture approved in discussion; implementation sequence and qualification details proposed. Milestone status lives in [ROADMAP.md](../ROADMAP.md).  

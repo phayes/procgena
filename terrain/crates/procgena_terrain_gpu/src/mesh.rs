@@ -198,8 +198,9 @@ pub enum BuildProgress {
 }
 
 impl Refinement {
-    /// Maximum slots per arena. Each storage binding fits in 16 MiB.
-    pub const MAX_CHUNKS: usize = 16;
+    /// Maximum slots per arena. Even the largest binding (the face
+    /// error cache, 48 bytes × 8192 faces × 32 slots) fits in 16 MiB.
+    pub const MAX_CHUNKS: usize = 32;
 
     /// Slots that reported a terminal state on the last completed slice.
     /// Validation and publication still require the final step.
@@ -310,7 +311,10 @@ impl Generator {
         revision: u32,
     ) -> Result<Refinement, String> {
         if !(1..=Refinement::MAX_CHUNKS).contains(&chunks.len()) {
-            return Err("Terrain refinement needs 1–16 chunks".into());
+            return Err(format!(
+                "Terrain refinement needs 1–{} chunks",
+                Refinement::MAX_CHUNKS
+            ));
         }
         let scratch = Scratch::new(&self.device, chunks.len() as u64);
         let mut pass = encoder.begin_compute_pass(&Default::default());

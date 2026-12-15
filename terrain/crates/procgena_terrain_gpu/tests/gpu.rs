@@ -270,10 +270,10 @@ fn sliced_mountain_build_matches_the_full_mesh_and_can_be_cancelled() {
     let grid = Grid {
         first: ChunkKey::new(-2, -2, 4),
         width: 4,
-        depth: 4,
+        depth: 8,
     };
     let field = g.sample(&mut enc, grid, &source).unwrap();
-    let chunks: Vec<_> = (0..16)
+    let chunks: Vec<_> = (0..32)
         .map(|i| Chunk::new(&d, ChunkKey::new(i % 4 - 2, i / 4 - 2, 4)))
         .collect();
     let resident = &chunks[10];
@@ -389,6 +389,14 @@ impl Mesh {
 }
 
 fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f32) {
+    // Every interior diagonal needs the local Delaunay property, even
+    // when a flip changed only one face of the pair. Check this directly
+    // in signed integer lattice coordinates, independently of the GPU.
+    let mut opposite = std::collections::BTreeMap::new();
+    let point = |v: u32| {
+        let id = i64::from(mesh.v[v as usize].sample_id);
+        glam::I64Vec2::new(id % 65, id / 65)
+    };
     let mut covered = vec![false; 65 * 65];
     let mut total = 0.;
     let mut worst = 0f64;
@@ -416,6 +424,18 @@ fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f3
             .map(|k| glam::DVec3::from(glam::Vec3::from(mesh.v[face[k] as usize].position)));
         let n = (b - a).cross(c - a);
         assert!(n.y > 0.);
+        for i in 0..3 {
+            let [u, v, w] = [0, 1, 2].map(|j| face[(i + j) % 3]);
+            if let Some(d) = opposite.insert((u.min(v), u.max(v)), point(w)) {
+                // Clockwise in XZ. A negative determinant puts d inside
+                // the circumcircle and would require another edge flip.
+                let [a, b, c] = [u, v, w].map(|k| point(k) - d);
+                let det = a.length_squared() * b.perp_dot(c)
+                    + b.length_squared() * c.perp_dot(a)
+                    + c.length_squared() * a.perp_dot(b);
+                assert!(det >= 0, "illegal diagonal {u}–{v}");
+            }
+        }
         total += n.y;
         for edge in [b - a, c - b, a - c] {
             assert!(edge.x * edge.x + edge.z * edge.z <= (32. * f64::from(step)).powi(2));
@@ -467,6 +487,41 @@ fn mixed(seed: u32) -> Source {
         .to_vec(),
     });
     source
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn signed_layers_reflect_around_world_elevation_plus_offset() {
+    let (d, q, g) = setup();
+    for level in [0, 4] {
+        let grid = Grid::single(ChunkKey::new(-1, 0, level));
+        for layer in 0..3 {
+            let sample = |height| {
+                let mut src = Source::new(TerrainPreset::mountains().terrain.clone(), 1);
+                src.elevation.tilt = DVec2::new(0.001, -0.001);
+                let b = &mut src.terrain.base;
+                b.elevation = -9.;
+                b.swells.height = if layer == 0 { height } else { 0. };
+                b.hills.height = if layer == 1 { height } else { 0. };
+                b.mountains.height = if layer == 2 { height } else { 0. };
+                b.mountains.coverage = 1.;
+                let mut enc = d.create_command_encoder(&Default::default());
+                let field = g.sample(&mut enc, grid, &src).unwrap();
+                q.submit([enc.finish()]);
+                read::<[f32; 2]>(&d, &q, field.heights())
+            };
+            let mut peak = 0f32;
+            for ([up, e], [down, other_e]) in sample(100.).into_iter().zip(sample(-100.)) {
+                assert_eq!(e, other_e);
+                assert!((up + down - 2. * (e - 9.)).abs() < 0.0001);
+                if layer == 2 {
+                    assert!(down <= e - 9.);
+                }
+                peak = peak.max((down - (e - 9.)).abs());
+            }
+            assert!(peak > 1., "layer {layer} was inactive at L{level}");
+        }
+    }
 }
 
 #[test]
@@ -529,16 +584,23 @@ fn audit_patch(meshes: &[Mesh], heights: &[[f32; 2]], step: f32) {
 #[ignore = "requires a compute adapter"]
 fn whole_region() {
     let (d, q, g) = setup();
-    for (seed, level, inside, outside) in [
-        (1, 4, "mountains", "plains"),
-        (2718, 5, "rolling_hills", "mountains"),
-        (31, 4, "plains", "plains"),
+    for (seed, level, inside, outside, inverted) in [
+        (1, 4, "mountains", "plains", false),
+        (2718, 5, "rolling_hills", "mountains", false),
+        (31, 4, "plains", "plains", false),
+        (31, 4, "mountains", "mountains", true),
     ] {
         let graph = RegionGraph::new(Default::default(), seed).unwrap();
         let key = graph.region_at(DVec2::ZERO);
         let mut src = Source::new(TerrainPreset::named(inside).unwrap().terrain.clone(), seed);
         if seed == 2718 {
             src.terrain.edges.stiffness = 3.;
+        }
+        if inverted {
+            let b = &mut src.terrain.base;
+            b.swells.height = -24.;
+            b.hills.height = -8.;
+            b.mountains.height = -250.;
         }
         let ring = Neighbourhood::new(
             &graph,
@@ -552,7 +614,7 @@ fn whole_region() {
         };
         let mut enc = d.create_command_encoder(&Default::default());
         let field = g.sample_region(&mut enc, grid, &src, &ring).unwrap();
-        if inside == outside {
+        if inside == outside && !inverted {
             let plain = g.sample(&mut enc, grid, &src).unwrap();
             q.submit([enc.finish()]);
             assert_eq!(

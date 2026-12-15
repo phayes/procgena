@@ -524,7 +524,7 @@ The terrain streamer selects draw chunks by projected size with hysteresis. The 
 | 1 | 128 m | Logs and boulders | 500 m |
 | 2 | 256 m | Bushes and small trees | 1.5 km |
 | 3 | 512 m | Large trees | 4 km |
-| 4+ | 1,024 m+ | Draw-only by default | On demand |
+| 4+ | 1,024 m+ | No default placement layer | On demand, including classification dependencies |
 
 These are tuning defaults from the terrain LOD design, not invariants. A placement layer's range is bounded by its level's build radius, accounting for dependent layers. Beyond the individual-cover range, far-field cover products represent the vegetation.
 
@@ -671,13 +671,13 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 | Shared edge contract | Canonical edge identity, profile, source and intersecting feature revisions |
 | Canonical TIN | Chunk key and level, numeric profile, prescribed parent dependency, source and constraint revisions |
 | Realized classification | Canonical geometry and halo revisions, source grids, feature contributions, scales, rule and bit layout versions |
-| Placement | Chunk, Ecotope and layer identity, canonical placement level, coverage, placement dependencies and edits |
+| Placement | Chunk, Ecotope and layer identity, canonical placement level, classification inputs, coverage, placement dependencies and edits |
 | Specimen | Specimen ID and relevant geometry detail |
 | Impostor | Specimen identity, game-level geometry and bake settings |
 | Ground paint | Canonical level and class attributes, Biome material rules and relevant texture inputs (no placement dependency) |
 | Far-field tile | Tile identity and the revisions of its constituent visual products |
 
-Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. A cover-only edit can invalidate placement and far cover products, but not Biome ground paint. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
+Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. A cover-only edit can invalidate placement and far cover products, but not Biome ground paint. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A classification change rebuilds finer geometry only where a feature plan depends on the changed input. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
 
 GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing. Terrain generation requires a compatible compute device even in headless tools.
 

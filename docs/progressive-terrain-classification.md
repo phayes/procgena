@@ -11,6 +11,12 @@ tracks delivery and qualification. Buffer sizes, levels, thresholds and the
 preset syntax below are starting points for experiments. A World pins the
 accepted choices in its generation profile.
 
+The [GPU terrain performance plan](terrain-performance.md#what-to-investigate-together)
+identifies the decisions shared with construction. Investigate height
+capture and early publication with TG2, ancestor lookup with TG3 and
+changes to feature eligibility with TG4. The classifier can start on
+fixed meshes before any refinement optimization lands.
+
 ## One level at a time
 
 Level 0 is finest. A level `L` chunk spans `64 × 2^L` metres. The normal path
@@ -375,14 +381,26 @@ alone. A camera change cannot change either decision.
 
 Use `geometry::triangle` for centroids and normals and
 `workgroup::query::face_corners` for validated connectivity. For the
-first prototype, specialize the existing Procgena audit. The reusable
-operation worth extracting is **sampling projected triangles on a lattice**.
-Give it positions, a projection frame, a bounded sample rectangle and
-edge ownership. Return coverage, face ID and interpolation weights, or
-interpolate a caller-supplied scalar directly. Define winding, ties,
-degenerate projections, out-of-domain input and capacity failure. Test
-on a split square, both diagonals and shared outer edges. Procgena owns
-the chunk frame, source channels and publication policy.
+integer probe profile, use `pecania::geometry::lattice` inside the
+audit or a separate projection pass.
+
+1. Call `lattice_triangle(a, b, c, vec2i(64))` once per face in local
+   probe units. Require `LATTICE_READY` and keep the audit's own winding
+   check. The sampler accepts both windings. Its inclusive extent is
+   1 to 32767 per axis. Do not round off-grid feature vertices into it.
+2. Traverse the inclusive `lo` to `hi` box. Call `lattice_sample` at each
+   probe. Use `covered` for residual checks and `owned` for unique writes
+   within the tiled rectangle, including edges and corners.
+3. Use the integer weights and area with the audit's arithmetic, or
+   `lattice_interpolate` for a scalar in corner order. Qualify any change
+   in rounding before changing the audit. Procgena supplies the face ID,
+   checks output capacity and resolves ownership between chunks.
+4. When several continuous attributes share a probe, compute
+   `lattice_weights` once and reuse the result for barycentric interpolation.
+   Keep tag masks discrete. For the planar face slope, compute
+   `lattice_gradient` once per triangle and divide each component by its
+   probe spacing in metres. Use the neighbourhood gradient for rules
+   that ask for a slope at a wider scale.
 
 For exceptional queries Pecania offers prepared ray and box queries in
 `workgroup::spatial`, curvature in `workgroup::curvature` and barrier-based
@@ -403,12 +421,54 @@ inactive sites. Reserve the collective's scratch and reject exhaustion.
 Reduce multiple workgroups in a subsequent ordered pass or OR into
 cleared per-attempt words before a dependent dispatch.
 
-Candidate reusable additions are a scalar 3 × 3 Hessian with mixed
-partial and the ordered eigenvalues of a symmetric 2 × 2 matrix. Take
-values by argument, specify the rounding and finite-input domain, and
-test planes, rotated quadratics and repeated eigenvalues. Keep the
-convexity convention, World scale, thresholds and tag names in Procgena.
-Neither library extension is a prerequisite for the first comparison.
+For shape, pass the three rows in increasing Z, with each row in
+increasing X. The packed Hessian is `(xx, xz, zz)`. Nibe returns
+eigenvalues in ascending order. Negating the pair gives Procgena's
+convex-positive order, most convex first.
+
+```wesl
+import nibe_gpu::diff::stencil::central_hessian_2d;
+import nibe_gpu::linalg::matrix::symmetric_eigenvalues_2x2;
+
+fn bends(south: vec3f, centre: vec3f, north: vec3f, step_m: f32) -> vec2f {
+    let h = central_hessian_2d(south, centre, north, vec2f(step_m));
+    return -symmetric_eigenvalues_2x2(h);
+}
+```
+
+For example, two triangles representing `min(x, z)` over [0, 2]² with
+the diagonal from (0, 0) to (2, 2) give bends (1.5, 0.5) at (1, 1)
+with a one-metre step. Keep World scale, thresholds and tags in Procgena.
+
+#### Bend and curvature conventions
+
+Use the same four axial neighbours for the gradient `g` and the
+Hessian `h`. Choose the least expensive operation that answers the rule.
+The following expressions use Nibe's `linalg::matrix` and
+`geom::heightfield` functions. Procgena owns the signs and units.
+
+| Requested measure | Procgena expression | Interpretation |
+|---|---|---|
+| Profile or cross-slope bend | `-symmetric_quadratic_form_2x2(h, d)` | Inverse metres along a known unit XZ direction. Skip the eigensolve. |
+| Ordered bends and axes | `e = symmetric_eigen_2x2(h)` | Use `-e.values` and keep the corresponding columns of `e.vectors` in place. |
+| Convex-positive mean surface curvature | `-heightfield_mean_curvature(g, h)` | Inverse metres. Nibe uses an upward normal with a positive bowl. Procgena assigns a positive value to a dome. |
+| Gaussian surface curvature | `heightfield_gaussian_curvature(g, h)` | Inverse square metres. Keep the sign. A saddle is negative under either normal. |
+
+For an elongated ridge or gully, the axis with smaller absolute bend
+runs along the feature. Treat it as an unoriented line. Skip orientation
+when the two eigenvalues are too close to distinguish reliably. Use the
+values-only function if the rule does not need directions.
+
+Keep surface curvature separate from height bends on slopes. Two
+fixtures pin down the conversion with all lengths in metres.
+
+- At the top of a radius-2 sphere, `g = (0, 0)` and `h = (-0.5, 0, -0.5)`.
+  Procgena's bends are `(0.5, 0.5)`, mean curvature is `0.5` and Gaussian
+  curvature is `0.25`.
+- On the upper half of a radius-5 cylinder parallel to Z at
+  `(x, y) = (-4, 3)`, `g = (4/3, 0)` and `h = (-25/27, 0, 0)`.
+  The convex height bend is `25/27`. The surface has mean curvature
+  `0.1` in Procgena and zero Gaussian curvature.
 
 ## Cost and acceptance
 
@@ -455,8 +515,8 @@ at those same locations, then average the per-seed fractions.
 
 | Transfer | Mean domain disagreement | Tagged area lost |
 |---|---:|---:|
-| Direct original triangle | 0.82% | — |
-| Through each parent triangle | 2.95% | — |
+| Direct original triangle | 0.82% | 1.73% |
+| Through each parent triangle | 2.95% | 6.09% |
 | 8 × 8 source grid | 10.63% | 22.46% |
 | 16 × 16 source grid | 5.12% | 10.84% |
 | 32 × 32 source grid | 2.76% | 5.96% |
@@ -515,7 +575,7 @@ aggressive filter visible.
 - [Houdini heightfield masks](https://www.sidefx.com/docs/houdini/heightfields/masking.html)
   and [O3DE surface tags](https://docs.o3de.org/docs/user-guide/gems/reference/environment/surface-data/)
   illustrate how to expose composable measurements and surface filters.
-- [Jiao and Heath, common refinement](https://www.ams.sunysb.edu/~jiao/papers/datatransfer_ijnme.pdf)
+- [Jiao and Heath, common refinement](https://onlinelibrary.wiley.com/doi/10.1002/nme.1147/abstract)
   describes conservative transfer between nonmatching meshes. Approximate
   XZ inheritance trades that precision for bounded lookup cost. It applies
   to single-valued ground. Bridges, caves and overhangs need a surface

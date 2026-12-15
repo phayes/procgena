@@ -11,7 +11,7 @@ use crate::ports::MAX_PORT_WIDTH;
 /// The longest feature wavelength a noise layer accepts, in metres.
 pub const MAX_WAVELENGTH: f32 = 1.0e6;
 
-/// The largest height a layer or elevation accepts, in metres.
+/// The largest absolute height a layer or elevation accepts, in metres.
 pub const MAX_HEIGHT: f32 = 1.0e4;
 
 /// The widest edge margin accepted, in metres.
@@ -211,9 +211,8 @@ impl Default for RoadOptions {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BaseOptions {
-    /// Mean ground height above the world elevation E, in metres (see
-    /// [`Elevation`](crate::Elevation)); above sea level where the terrain
-    /// stands on flat land. May be negative.
+    /// Offset from the world elevation E before relief, in metres (see
+    /// [`Elevation`](crate::Elevation)). Zero world height is sea level.
     pub elevation: f32,
     /// Broad, gentle rises and dips.
     pub swells: NoiseLayer,
@@ -231,9 +230,10 @@ pub struct BaseOptions {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NoiseLayer {
-    /// Typical height of the layer, in metres: about 95 % of the ground lies
-    /// within this distance above or below the layer's mean. 0 turns the
-    /// layer off. At most [`MAX_HEIGHT`].
+    /// Signed height in metres. About 95 % of the layer lies within
+    /// `height.abs()` of its mean. Negative terrain heights swap rises and
+    /// dips for the same seed. Zero turns the layer off. Magnitude at most
+    /// [`MAX_HEIGHT`]. World elevation bands require nonnegative heights.
     pub height: f32,
     /// Typical distance between neighbouring rises, in metres. Must be
     /// positive and at most [`MAX_WAVELENGTH`].
@@ -250,8 +250,8 @@ pub struct NoiseLayer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MountainLayer {
-    /// Typical peak height above the surrounding land, in metres. 0 turns
-    /// mountains off. At most [`MAX_HEIGHT`].
+    /// Typical ridge height in metres. Negative heights cut trenches along
+    /// the same ridges. Zero turns the layer off. Magnitude at most [`MAX_HEIGHT`].
     pub height: f32,
     /// Typical distance between neighbouring ridges, in metres. Must be
     /// positive and at most [`MAX_WAVELENGTH`]. Ranges are about four times
@@ -375,6 +375,15 @@ fn check(
     Ok(())
 }
 
+fn check_height(field: &'static str, height: f32) -> Result<(), OptionsError> {
+    check(
+        field,
+        height,
+        |v| v.abs() <= MAX_HEIGHT,
+        "within ±MAX_HEIGHT",
+    )
+}
+
 /// Checks an octave count.
 fn check_octaves(field: &'static str, octaves: u32) -> Result<(), OptionsError> {
     if (1..=MAX_OCTAVES).contains(&octaves) {
@@ -391,7 +400,7 @@ fn check_octaves(field: &'static str, octaves: u32) -> Result<(), OptionsError> 
 impl NoiseLayer {
     /// The layer's value at world position `p` (x and z, metres) for noise
     /// seed `seed`, with no erosion: smooth noise centred on 0, about 95 %
-    /// of it within `height` above or below. The same `p` and `seed` always
+    /// of it within `height.abs()` above or below. The same `p` and `seed` always
     /// give the same value.
     ///
     /// Use it to sample a layer as a field of its own, such as a World's
@@ -413,12 +422,7 @@ impl NoiseLayer {
     /// height, wavelength, octaves and roughness.
     fn validate(&self, fields: [&'static str; 4]) -> Result<(), OptionsError> {
         let [height, wavelength, octaves, roughness] = fields;
-        check(
-            height,
-            self.height,
-            |v| (0.0..=MAX_HEIGHT).contains(&v),
-            "from 0 to MAX_HEIGHT",
-        )?;
+        check_height(height, self.height)?;
         check(
             wavelength,
             self.wavelength,
@@ -440,14 +444,8 @@ impl TerrainOptions {
     /// are never clamped.
     pub fn validate(&self) -> Result<(), OptionsError> {
         let b = &self.base;
-        let height = |v: f32| (0.0..=MAX_HEIGHT).contains(&v);
         let wavelength = |v: f32| v > 0.0 && v <= MAX_WAVELENGTH;
-        check(
-            "base.elevation",
-            b.elevation,
-            |v| v.abs() <= MAX_HEIGHT,
-            "within ±MAX_HEIGHT",
-        )?;
+        check_height("base.elevation", b.elevation)?;
         check(
             "base.erosion",
             b.erosion,
@@ -471,12 +469,7 @@ impl TerrainOptions {
 
         // Mountains.
         let m = &b.mountains;
-        check(
-            "base.mountains.height",
-            m.height,
-            height,
-            "from 0 to MAX_HEIGHT",
-        )?;
+        check_height("base.mountains.height", m.height)?;
         check(
             "base.mountains.wavelength",
             m.wavelength,
@@ -656,10 +649,18 @@ mod tests {
     #[test]
     fn bad_values_are_rejected() {
         type Case = (&'static str, fn(&mut TerrainOptions));
-        let cases: [Case; 20] = [
+        let cases: [Case; 22] = [
             ("base.elevation", |o| o.base.elevation = f32::NAN),
             ("base.erosion", |o| o.base.erosion = -1.0),
-            ("base.swells.height", |o| o.base.swells.height = -1.0),
+            ("base.swells.height", |o| {
+                o.base.swells.height = -MAX_HEIGHT - 1.0
+            }),
+            ("base.hills.height", |o| {
+                o.base.hills.height = f32::NEG_INFINITY
+            }),
+            ("base.mountains.height", |o| {
+                o.base.mountains.height = MAX_HEIGHT + 1.0
+            }),
             ("base.hills.wavelength", |o| o.base.hills.wavelength = 0.0),
             ("base.hills.roughness", |o| o.base.hills.roughness = 1.0),
             ("base.mountains.coverage", |o| {

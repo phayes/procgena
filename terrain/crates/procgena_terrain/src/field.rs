@@ -85,7 +85,7 @@ pub fn relief_bands(terrain: &TerrainOptions) -> ([Band; 4], f32) {
     let seed = terrain.default_seed;
     let b = &terrain.base;
     let m = &b.mountains;
-    let enabled = m.height > 0. && m.coverage > 0.;
+    let enabled = m.height != 0. && m.coverage > 0.;
     let bands = [
         Band::rolling(seed, hash::RELIEF_SWELLS, &b.swells),
         Band::rolling(seed, hash::RELIEF_HILLS, &b.hills),

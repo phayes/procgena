@@ -109,11 +109,14 @@ fn number(ui: &mut Ui, m: &SettingMeta, n: &mut f64, integer: bool) -> bool {
             (ui.available_width() - digits - ui.spacing().item_spacing.x).max(24.);
         ui.visuals_mut().selection.bg_fill = Color32::from_rgb(123, 158, 101);
         ui.spacing_mut().slider_rail_height = 4.;
-        ui.add(
+        // A signed logarithmic rail needs a reachable Off position.
+        // Leave a few pixels either side of centre that round to zero.
+        let symmetric = lo < 0. && lo == -hi && m.scale == Scale::Exponential;
+        let response = ui.add(
             Slider::new(n, lo..=hi)
                 .clamping(SliderClamping::Edits)
                 .logarithmic(m.scale == Scale::Exponential)
-                .smallest_positive(step)
+                .smallest_positive(if symmetric { step * 0.3 } else { step })
                 .step_by(step)
                 .suffix(if suffix == "m" { " m" } else { suffix })
                 .max_decimals(if integer {
@@ -122,8 +125,14 @@ fn number(ui: &mut Ui, m: &SettingMeta, n: &mut f64, integer: bool) -> bool {
                     (-step.log10()).ceil().max(1.) as usize
                 })
                 .update_while_editing(false),
-        )
-        .changed()
+        );
+        if symmetric {
+            let x = response.rect.left() + ui.spacing().slider_width * 0.5;
+            let y = response.rect.center().y;
+            ui.painter()
+                .vline(x, y - 9.0..=y - 5.0, Stroke::new(1., MUTED));
+        }
+        response.changed()
     } else {
         ui.add(
             DragValue::new(n)

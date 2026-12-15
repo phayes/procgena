@@ -69,6 +69,7 @@ struct TerrainFeedback {
     key: terrain::TerrainKey,
     progress: (u32, u32),
     detail: Option<Arc<terrain::Detail>>,
+    pivot_height: Option<terrain::PivotHeight>,
     result: Option<Result<TerrainStats, String>>,
 }
 
@@ -83,6 +84,7 @@ struct Feedback {
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
     pick: Option<(Specimen, [f32; 2], u64)>,
     picked: Option<(Specimen, u32)>,
+    terrain_pick: Option<terrain::PivotPick>,
     generation: u64,
     ready: HashMap<AssetId<Image>, Specimen>,
     export: Option<(Export, PathBuf)>,
@@ -305,6 +307,7 @@ fn draw(
                 key: preview.terrain_key(),
                 progress: (0, 0),
                 detail: None,
+                pivot_height: None,
                 result: Some(Err(error)),
             });
         } else {
@@ -370,7 +373,7 @@ impl Renderer {
                     self.target = Some(Target::new(device, size));
                 }
                 if self.terrain.is_none() {
-                    self.terrain = Some(terrain::Stage::new(device)?);
+                    self.terrain = Some(terrain::Stage::new(device, queue)?);
                 }
                 self.terrain.as_mut().unwrap().draw(
                     device,
@@ -469,7 +472,7 @@ impl Renderer {
             let mut encoder = device.create_command_encoder(&default());
             if pic.specimen.kind == TERRAIN {
                 if self.terrain.is_none() {
-                    self.terrain = Some(terrain::Stage::new(device)?);
+                    self.terrain = Some(terrain::Stage::new(device, queue)?);
                 }
                 if let Err(error) = self.terrain.as_ref().unwrap().thumbnail(
                     device,
