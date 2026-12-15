@@ -20,7 +20,7 @@ use crate::region::EdgeId;
 const MASK_RIM: f32 = 0.6;
 
 /// How much larger mountain ranges are than their ridge wavelength.
-const RANGE_SCALE: f64 = 4.0;
+pub(crate) const RANGE_SCALE: f64 = 4.0;
 
 /// Gain between ridge octaves: the gain the ridged statistics were measured
 /// with.

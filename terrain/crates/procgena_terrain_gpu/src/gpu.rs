@@ -1,0 +1,111 @@
+use bytemuck::Pod;
+use wgpu::{Buffer, BufferUsages as U, ComputePass, Device, util::DeviceExt};
+
+pub(crate) fn upload<T: Pod>(d: &Device, label: &str, data: &[T]) -> Buffer {
+    if data.is_empty() {
+        return storage(d, label, size_of::<T>() as u64, U::empty());
+    }
+    d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        usage: U::STORAGE,
+        contents: bytemuck::cast_slice(data),
+    })
+}
+
+pub(crate) fn storage(d: &Device, label: &str, size: u64, usage: U) -> Buffer {
+    d.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: usage | U::STORAGE,
+        mapped_at_creation: false,
+    })
+}
+
+pub(crate) struct Kernel(wgpu::ComputePipeline);
+impl Kernel {
+    pub(crate) fn new(d: &Device, name: &'static str, src: &'static str) -> Self {
+        let label = Some(name);
+        let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label,
+            source: wgpu::ShaderSource::Wgsl(src.into()),
+        });
+        Self(d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label,
+            module: &module,
+            entry_point: None,
+            layout: None,
+            cache: None,
+            compilation_options: wgpu::PipelineCompilationOptions {
+                zero_initialize_workgroup_memory: true,
+                ..Default::default()
+            },
+        }))
+    }
+
+    pub(crate) fn bind(&self, d: &Device, bindings: &[(u32, &Buffer)]) -> Dispatch {
+        let entries: Vec<_> = bindings
+            .iter()
+            .map(|&(binding, buf)| wgpu::BindGroupEntry {
+                binding,
+                resource: buf.as_entire_binding(),
+            })
+            .collect();
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.0.get_bind_group_layout(0),
+            entries: &entries,
+        });
+        Dispatch(self.0.clone(), group)
+    }
+}
+
+pub(crate) struct Dispatch(wgpu::ComputePipeline, wgpu::BindGroup);
+impl Dispatch {
+    pub(crate) fn run(&self, pass: &mut ComputePass<'_>, groups: u32) {
+        pass.set_pipeline(&self.0);
+        pass.set_bind_group(0, &self.1, &[]);
+        pass.dispatch_workgroups(groups, 1, 1);
+    }
+}
+
+macro_rules! kernels {
+    ($($entry:ident),+ $(,)?) => {
+        pub(crate) struct Kernels { $(pub $entry: Kernel,)+ }
+        impl Kernels {
+            pub(crate) fn new(device: &Device) -> Self {
+                Self {
+                    $($entry: Kernel::new(device, stringify!($entry),
+                        include_str!(concat!(env!("OUT_DIR"), "/", stringify!($entry), ".wgsl"))),)+
+                }
+            }
+        }
+        #[cfg(test)]
+        #[test]
+        fn linked_kernels_validate_on_renderer_naga() {
+            use naga_renderer as naga;
+            $({
+                let src=include_str!(concat!(env!("OUT_DIR"), "/", stringify!($entry), ".wgsl"));
+                let m=naga::front::wgsl::parse_str(src)
+                    .unwrap_or_else(|e|panic!("{}\n{}",stringify!($entry),e.emit_to_string(src)));
+                assert_eq!(m.entry_points.len(),1);
+                naga::valid::Validator::new(naga::valid::ValidationFlags::all(),naga::valid::Capabilities::empty())
+                    .validate(&m).unwrap_or_else(|e|panic!("{}\n{}",stringify!($entry),e.emit_to_string(src)));
+            })+
+        }
+    }
+}
+kernels!(
+    corner_pins,
+    edge_profile,
+    sample_field,
+    contracts,
+    gather,
+    seed_fan,
+    build,
+    validate,
+    begin_tile,
+    advance,
+    audit,
+    publish,
+    query
+);

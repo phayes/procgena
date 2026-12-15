@@ -333,7 +333,11 @@ pub(crate) fn build_mesh(limbs: &[Limb], detail: &DeadwoodDetail, shade: &Shade)
 
 /// Returns how many sides, wall rings and end rings `limb` gets at
 /// `detail`.
-fn resolution(limb: &Limb, detail: &DeadwoodDetail, main_radius: f32) -> (u32, u32, u32) {
+pub(crate) fn resolution(
+    limb: &Limb,
+    detail: &DeadwoodDetail,
+    main_radius: f32,
+) -> (u32, u32, u32) {
     // Fewer sides on thinner stems, and none narrower than about 2 mm.
     let ratio = (limb.base_radius() / main_radius).min(1.0);
     let by_size = (TAU * limb.base_radius() / MIN_EDGE).ceil() as u32;

@@ -1,5 +1,11 @@
 # Procgena: architecture reconciliation and design changes
 
+> **Amended 2026-12-15.** Pecania is the current name of MopMesh.
+> [Architecture §5](../../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
+> supersedes proposals for a runtime CPU terrain fallback. Production
+> generation requires a compatible GPU. Keep CPU planning and the test
+> reference. See [CT6–CT9](../../ROADMAP.md) for implementation status.
+
 > **Dated coordination note (2026-11-26).** Applied the same day: the
 > architecture it calls `ARCHITECTURE-v2.md` / `ARCHITECTURE-v3.md` is now
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the MopMesh plan is

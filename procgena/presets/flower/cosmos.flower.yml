@@ -1,0 +1,9 @@
+name: Cosmos
+group: Studio
+description: Pink petals with a darker eye and a golden centre.
+base: builtin:dogwood_bloom
+flower:
+  default_seed: 9391
+  size: 0.084
+  maturity: 0.62
+  item: {petal_count: 8, petal_length: 0.49, petal_width: 0.31, cup: 0.2, notch: 0.23, petal_segments: 8, center_size: 0.13, center_color: 16759344, petal_color: 16755678, base_color: 11475817}

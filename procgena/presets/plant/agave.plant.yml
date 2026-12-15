@@ -1,0 +1,11 @@
+name: Agave
+group: Studio
+description: A rosette of thick, folded blue-green blades with pale tips.
+base: builtin:broad_leaf
+plant:
+  default_seed: 331
+  stems_per_plant: 8
+  height: [0.41, 0.74]
+  width: 0.22
+  lean: 0.78
+  segment: {profile: 0.48, fold: 0.52, twist: 0.04, droop: 0.14, root_color: [0.05, 0.21, 0.17], tip_color: [0.71, 0.83, 0.68]}

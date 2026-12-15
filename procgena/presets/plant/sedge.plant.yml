@@ -1,0 +1,13 @@
+name: Sedge
+group: Studio
+description: A spray of arching blades with straw-coloured seed heads.
+base: builtin:marram
+plant:
+  default_seed: 7024
+  stems_per_plant: 8
+  height: [0.34, 0.89]
+  width: 0.025
+  lean: 0.42
+  head_length: 0.14
+  head_width: 1.2
+  segment: {droop: 0.81, twist: 0.24, fold: 0.33}

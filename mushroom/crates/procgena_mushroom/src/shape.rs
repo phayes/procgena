@@ -44,7 +44,7 @@ const NOISE_OCTAVES: u32 = 3;
 
 /// A wart placed on top of the cap, for painting into vertex colours.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Wart {
+pub struct Wart {
     /// Radius in metres.
     pub radius: f32,
     /// Centre of the wart, on the cap surface.
@@ -53,7 +53,7 @@ pub(crate) struct Wart {
 
 /// The annulus's shape, in metres.
 #[derive(Debug, Clone)]
-pub(crate) struct AnnulusShape {
+pub struct AnnulusShape {
     /// Where on the stem the annulus hangs, from 0 at the base to 1 at the
     /// top.
     pub at: f32,
@@ -68,12 +68,12 @@ pub(crate) struct AnnulusShape {
 
 /// Everything needed to compute points on the mushroom's surfaces.
 #[derive(Debug, Clone)]
-pub(crate) struct Shape {
+pub struct Shape {
     /// Cap radius in metres.
     pub radius: f32,
     /// Stem height in metres, measured along its height before leaning.
     pub stem_height: f32,
-    neck_radius: f32,
+    pub neck_radius: f32,
     base_radius: f32,
     bulb: f32,
     bulb_height: f32,
@@ -84,23 +84,23 @@ pub(crate) struct Shape {
     lean: Vec3,
     curve: f32,
     upturn: f32,
-    stem_roughness: f32,
+    pub stem_roughness: f32,
     /// Top outline from rim to top centre, for a cap of radius 1.
     pub top: Profile,
     /// Underside outline from the centre of its closing disc out to the
     /// rim, for a cap of radius 1.
     pub underside: Profile,
-    lobes: f32,
-    lobe_depth: f32,
-    lobe_phase: f32,
-    asymmetry: [f32; 4],
-    cap_roughness: f32,
-    roughness_frequency: f32,
+    pub lobes: f32,
+    pub lobe_depth: f32,
+    pub lobe_phase: f32,
+    pub asymmetry: [f32; 4],
+    pub cap_roughness: f32,
+    pub roughness_frequency: f32,
     /// Where the cap's outline origin (its centre at height 0) sits.
     pub cap_origin: Vec3,
     /// Turns the cap's own +Y axis into the direction it faces.
     pub cap_rotation: Quat,
-    noise_seed: u32,
+    pub noise_seed: u32,
     /// The annulus, if the mushroom has one.
     pub annulus: Option<AnnulusShape>,
     /// Warts on the cap.
@@ -185,12 +185,12 @@ impl Shape {
 
     /// Returns the point on the stem's centre line at `s`, from 0 (base) to
     /// 1 (top).
-    pub(crate) fn stem_centre(&self, s: f32) -> Vec3 {
+    pub fn stem_centre(&self, s: f32) -> Vec3 {
         Vec3::Y * (self.stem_height * s) + self.lean * self.sweep(s).0
     }
 
     /// Returns the unit direction the stem runs in at `s`.
-    pub(crate) fn stem_tangent(&self, s: f32) -> Vec3 {
+    pub fn stem_tangent(&self, s: f32) -> Vec3 {
         (Vec3::Y * self.stem_height + self.lean * self.sweep(s).1).normalize()
     }
 
@@ -223,13 +223,13 @@ impl Shape {
 
     /// Returns the rotation that turns +Y into the stem's direction at `s`,
     /// for laying out circles around the stem.
-    pub(crate) fn stem_frame(&self, s: f32) -> Quat {
+    pub fn stem_frame(&self, s: f32) -> Quat {
         Quat::from_rotation_arc(Vec3::Y, self.stem_tangent(s))
     }
 
     /// Returns the stem radius at `s` in metres, before surface bumps:
     /// tapering from base to top, plus any bulb and collar.
-    pub(crate) fn stem_radius(&self, s: f32) -> f32 {
+    pub fn stem_radius(&self, s: f32) -> f32 {
         let taper =
             self.base_radius + (self.neck_radius - self.base_radius) * smoothstep(0.0, 1.0, s);
         let swell = 1.0 - smoothstep(0.0, self.bulb_height, s);

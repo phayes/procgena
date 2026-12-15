@@ -1,0 +1,328 @@
+struct Camera {
+    view: mat4x4f,
+    inverse_view: mat4x4f,
+    light: mat4x4f,
+    eye: vec4f,
+    sun: vec4f,
+    // width, height, shading mode, grid
+    settings: vec4f,
+    selection: vec4f,
+    pattern_colour: vec4f,
+    pattern: vec4f,
+    surface: vec4f,
+    stem: vec4f,
+}
+@group(0) @binding(0)
+var<uniform> camera: Camera;
+@group(0) @binding(1)
+var<storage, read> bounds: array<u32, 6>;
+@group(0) @binding(2)
+var shadow: texture_depth_2d;
+@group(0) @binding(3)
+var comparison: sampler_comparison;
+
+// Undo the ordered keys in GpuMesh::bounds.
+fn decode(i: u32) -> f32 {
+    let key = bounds[i];
+    return bitcast<f32>(select(~key, key ^ 0x80000000u, key >= 0x80000000u));
+}
+
+fn frame(p: vec3f) -> vec3f {
+    let low = -vec3f(decode(0u), decode(1u), decode(2u));
+    let high = vec3f(decode(3u), decode(4u), decode(5u));
+    let d = high - low;
+    return (p - 0.5 * (low + high)) / max(max(d.x, d.y), d.z);
+}
+
+@group(0) @binding(4)
+var surface: texture_2d<f32>;
+@group(0) @binding(5)
+var leaf: texture_2d<f32>;
+@group(0) @binding(6)
+var secondary: texture_2d<f32>;
+@group(0) @binding(7)
+var repeat_sampler: sampler;
+
+struct Mask {
+    @builtin(position) clip: vec4f,
+    @location(0) uv: vec2f,
+    @interpolate(flat)
+    @location(1) material: u32,
+    @interpolate(flat)
+    @location(2) id: u32,
+}
+
+fn flip(uv: vec2f) -> vec2f {
+    return vec2f(uv.x, 1.0 - uv.y);
+}
+
+fn cutout(material: u32, uv: vec2f) -> vec3f {
+    if material == 2u {
+        let sample = textureSampleLevel(leaf, repeat_sampler, uv, 0.0);
+        if sample.a < camera.selection.x {
+            discard;
+        }
+        return sample.rgb;
+    }
+    return vec3f(1);
+}
+// A negative mask isolates the selection, a positive one dims its neighbours.
+fn visible(position: vec4f, part: u32) -> vec4f {
+    let excluded = camera.selection.y < 0.0 && (u32(abs(camera.selection.y)) & (1u << part)) == 0u;
+    return select(position, vec4f(2.0, 2.0, 2.0, 1.0), excluded);
+}
+
+@vertex
+fn shadow_vertex(
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+) -> Mask {
+    return Mask(visible(camera.light * vec4f(frame(p), 1), part), flip(uv), mat, 0u);
+}
+
+@fragment
+fn mask(v: Mask) {
+    _ = cutout(v.material, v.uv);
+}
+
+@vertex
+fn pick_vertex(
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+    @location(6) instance: u32,
+) -> Mask {
+    var clip = camera.view * vec4f(frame(p), 1);
+    // Recenter the original viewport at the requested pixel and clip
+    // everything but that one pixel. Retain the original depth range.
+    clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
+    return Mask(visible(clip, part), flip(uv), mat, (part << 24u) | (instance & 0xffffffu));
+}
+
+@fragment
+fn id_at(v: Mask) -> @location(0) u32 {
+    _ = cutout(v.material, v.uv);
+    return v.id;
+}
+
+struct Varyings {
+    @builtin(position) clip: vec4f,
+    @location(0) p: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) colour: vec3f,
+    @location(3) bary: vec3f,
+    @interpolate(flat)
+    @location(4) part: u32,
+    @interpolate(flat)
+    @location(5) material: u32,
+    @location(6) uv: vec2f,
+    @location(7) local: vec3f,
+}
+
+@vertex
+fn model(
+    @builtin(vertex_index) i: u32,
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(2) n: vec3f,
+    @location(3) colour: vec3f,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+) -> Varyings {
+    let pos = frame(p);
+    let bary = vec3f(vec3u(i % 3u) == vec3u(0, 1, 2));
+    return Varyings(
+            visible(camera.view * vec4f(pos, 1), part),
+            pos,
+            n,
+            colour,
+            bary,
+            part,
+            mat,
+            flip(uv),
+            p,
+        );
+}
+
+fn visibility(p: vec3f, radius: f32) -> f32 {
+    let projected = camera.light * vec4f(p, 1);
+    let uv = projected.xy * vec2f(0.5, -0.5) + 0.5;
+    if any(abs(uv - 0.5) > vec2f(0.495)) {
+        return 1.0;
+    }
+    var sum = 0.0;
+    for(var i = 0; i < 12; i++) {
+        let a = f32(i) * 2.39996;
+        let tap = vec2f(cos(a), sin(a)) * sqrt(f32(i) / 12.0) * radius;
+        sum += textureSampleCompareLevel(shadow, comparison, uv + tap, projected.z - 0.00075);
+    }
+    return sum / 12.0;
+}
+
+// Match procgena_mushroom_bevy's object-space cap patterns.
+fn hash3(cell: vec3<f32>) -> vec3<f32> {
+    var p = vec3<u32>(vec3<i32>(cell) + vec3<i32>(4096));
+    p = p * 1664525u + 1013904223u;
+    p.x += p.y * p.z;
+    p.y += p.z * p.x;
+    p.z += p.x * p.y;
+    p ^= p >> vec3<u32>(16u);
+    p.x += p.y * p.z;
+    p.y += p.z * p.x;
+    p.z += p.x * p.y;
+    return vec3<f32>(p >> vec3<u32>(8u)) / 16777216.0;
+}
+
+/// Returns the distances from `p` to the nearest and second-nearest of a
+/// set of random points, one per grid cell. Where the two are nearly equal,
+/// `p` is on a boundary between cells, which draws cracks.
+fn voronoi(p: vec3<f32>) -> vec2<f32> {
+    let cell = floor(p);
+    var d = vec2<f32>(10.0);
+    for(var z = -1; z <= 1; z++) {
+        for(var y = -1; y <= 1; y++) {
+            for(var x = -1; x <= 1; x++) {
+                let c = cell + vec3<f32>(f32(x), f32(y), f32(z));
+                let dist = length(c + hash3(c) - p);
+                if dist < d.x {
+                    d = vec2<f32>(dist, d.x);
+                } else if dist < d.y {
+                    d.y = dist;
+                }
+            }
+        }
+    }
+    return d;
+}
+
+/// Returns how much of the pattern colour shows at `p`, a position in the
+/// mesh's coordinates, from 0 to 1. Using mesh coordinates keeps the
+/// pattern fixed to the mushroom as it moves.
+fn pattern_cover(p: vec3<f32>) -> f32 {
+    let q = p * camera.pattern.y;
+    switch u32(camera.pattern.x) {
+        case 1u { return step(0.88, hash3(floor(q * 4.0)).x); }
+        case 2u {
+            let d = voronoi(q);
+            return 1.0 - smoothstep(0.02, 0.06, d.y - d.x);
+        }
+        case 3u { return 1.0 - smoothstep(0.24, 0.3, voronoi(q).x); }
+        default { return 0.0; }
+    }
+}
+
+fn projected(map: texture_2d<f32>, p: vec3f, n: vec3f, size: f32) -> vec3f {
+    let w = pow(abs(n), vec3f(4));
+    let uvw = p / max(size, 0.0001);
+    return (textureSampleLevel(map, repeat_sampler, uvw.zy, 0.0).rgb * w.x
+            + textureSampleLevel(map, repeat_sampler, uvw.xz, 0.0).rgb * w.y
+            + textureSampleLevel(map, repeat_sampler, uvw.xy, 0.0).rgb * w.z)
+        / max(w.x + w.y + w.z, 0.001);
+}
+
+@fragment
+fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let n = select(-v.normal, v.normal, front);
+    let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
+    var texture = cutout(v.material, v.uv);
+    if v.material == 1u {
+        texture = textureSampleLevel(surface, repeat_sampler, v.uv, 0.0).rgb;
+    }
+    if v.material == 3u {
+        texture = textureSampleLevel(secondary, repeat_sampler, v.uv, 0.0).rgb;
+    }
+    let sun = camera.sun.xyz;
+    let eye = camera.eye.xyz;
+    let light = max(dot(n, sun), 0.0) * visibility(v.p + n * 0.001, 0.0016);
+    let rim = pow(1.0 - saturate(dot(n, eye)), 3.0);
+    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
+    let fill = vec3f(0.21, 0.13, 0.08) * (1.0 - n.y);
+    let diffuse = sky + fill + light * camera.sun.w * vec3f(1.0, 0.91, 0.79);
+    let mode = camera.settings.z;
+    var albedo = v.colour * texture;
+    if v.material == 4u && camera.pattern.x > 0.0 {
+        albedo = mix(
+                albedo,
+                camera.pattern_colour.rgb,
+                pattern_cover(v.local) * camera.pattern_colour.a,
+            );
+    }
+    if v.material == 5u && camera.pattern.z > 0.0 {
+        albedo *= 1.0
+            - camera.pattern.w * pow(abs(sin(v.uv.x * 3.14159265 * camera.pattern.z)), 6.0);
+    }
+    if v.material == 6u {
+        albedo = projected(surface, v.local, n, camera.surface.x);
+    }
+    if v.material == 7u {
+        albedo = clamp(
+                albedo * projected(secondary, v.local, n, camera.surface.y)
+                / max(camera.stem.xyz, vec3f(0.0001)),
+                vec3f(0),
+                vec3f(1),
+            );
+    }
+    if v.material == 8u {
+        albedo *= projected(surface, v.local, n, camera.surface.x);
+    }
+    if mode == 1.0 {
+        albedo = vec3f(0.64, 0.57, 0.48);
+    }
+    if mode == 2.0 {
+        let tags = array<vec3f, 9>(
+                vec3f(0.15, 0.44, 0.6),
+                vec3f(0.93, 0.43, 0.13),
+                vec3f(0.36, 0.8, 0.41),
+                vec3f(0.64, 0.31, 0.72),
+                vec3f(0.94, 0.74, 0.14),
+                vec3f(0.14, 0.64, 0.27),
+                vec3f(0.93, 0.16, 0.12),
+                vec3f(0.99, 0.34, 0.61),
+                vec3f(0.17, 0.54, 0.85),
+            );
+        albedo = tags[v.part];
+    }
+    let rough = clamp(camera.surface.z, 0.0, 1.0);
+    let gloss = pow(saturate(dot(normalize(eye + sun), n)), mix(120.0, 9.0, rough)) * light;
+    let reflection = mix(vec3f(0.31 - 0.26 * rough), albedo, camera.surface.w);
+    let back = camera.stem.w * max(-dot(n, sun), 0.0) * camera.sun.w;
+    var c = albedo * (diffuse + back) + reflection * gloss + vec3f(0.06 * rim);
+    let focus = u32(abs(camera.selection.y));
+    if focus != 0u && (focus & (1u << v.part)) == 0u {
+        c = mix(c, vec3f(dot(c, vec3f(0.26, 0.64, 0.10))), 0.65) * 0.52;
+    }
+    if mode == 3.0 {
+        c = mix(vec3f(0.019), c, smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z))));
+    }
+    return vec4f(c, 1);
+}
+
+@vertex
+fn stage(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[i], 0.999, 1);
+}
+
+@fragment
+fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let uv = pixel.xy / camera.settings.xy;
+    let ndc = uv * vec2f(2, -2) + vec2f(-1, 1);
+    let glow = exp(-1.7 * dot(ndc, ndc));
+    let dark = vec3f(0.035, 0.052, 0.062) + vec3f(0.086, 0.107, 0.113) * glow;
+    let paper = vec3f(0.64, 0.65, 0.58) + vec3f(0.2, 0.19, 0.19) * glow;
+    var c = mix(dark, paper, camera.eye.w);
+    let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
+    let floor_y = frame(vec3f(0, -decode(1u), 0)).y;
+    let p = origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
+    let r = length(p.xz);
+    let grid = p.xz * 8.0;
+    let lines = abs(fract(grid + 0.5) - 0.5) / max(fwidth(grid), vec2f(0.0001));
+    let line = 1.0 - smoothstep(0.0, 1.0, min(lines.x, lines.y));
+    let fade = smoothstep(0.03, 0.28, camera.eye.y);
+    let ao = 0.27 * exp(-12.0 * r * r);
+    let cast_shadow = 1.0 - visibility(p, 0.012);
+    c *= 1.0 + fade * (line * camera.settings.w * exp(-r * r) * 0.32 - ao - cast_shadow * 0.42);
+    return vec4f(c, 1);
+}

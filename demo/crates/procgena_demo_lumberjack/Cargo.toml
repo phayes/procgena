@@ -7,8 +7,6 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The studio's Bevy features, so both share one Bevy build, plus glTF and
-# animation for the character.
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",
     "multi_threaded",
@@ -33,7 +31,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_picking",
     "ui_picking",
     "bevy_input_focus",
-    "bevy_feathers",
     "bevy_scene",
     "bevy_gltf",
     "bevy_animation",

@@ -11,7 +11,7 @@
 > and per-tier border negotiation (features have edge and carve levels;
 > borders are TB's shared profiles); "Why the plans stay on the CPU" as
 > a reason to keep `H*` and TIN building off the GPU (GPU `H*` and GPU
-> TIN construction with MopMesh are core work; regional plans stay on
+> TIN construction with Pecania are core work; regional plans stay on
 > the CPU); and "Parity: the CPU twin" as bitwise parity before any GPU
 > stage counts (a qualified float profile, D6a). Caches also key
 > canonical chunks by level, numeric profile and their prescribed parent,

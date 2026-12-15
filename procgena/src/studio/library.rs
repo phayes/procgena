@@ -1,200 +1,503 @@
-//! The Library: every built-in preset, filtered by kind. Clicking a preset
-//! opens it as a document.
+//! Per-preset drafts. View and lighting state never enter the history.
+use super::project::Project;
+use crate::presets::{registry, resolve, validate};
+use procgena_core::preset::{Document, Entry, Layer};
+use procgena_gpu::Specimen;
+use std::path::Path;
 
-use bevy::feathers::controls::{ButtonVariant, FeathersButton, FeathersScrollbar};
-use bevy::feathers::display::{caption, label_dim};
-use bevy::prelude::*;
-use bevy::scene::Scene;
-use bevy::ui_widgets::Activate;
-use procgena_core::preset::{Layer, Reference};
-
-use super::START_KIND;
-use super::documents::OpenDocument;
-use super::kinds::{Kind, Kinds};
-use super::layout::ScrollColumn;
-use super::project::Presets;
-use crate::ui::{TabSelected, tab_bar};
-
-/// The kind whose presets the Library lists, by id.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LibraryFilter(pub &'static str);
-
-impl Default for LibraryFilter {
-    /// The kind of the document opened at start.
-    fn default() -> Self {
-        Self(START_KIND)
-    }
+pub struct Draft {
+    pub name: String,
+    pub key: String,
+    pub group: String,
+    pub description: String,
+    pub builtin: bool,
+    pub detached: bool,
+    pub prototype: Option<String>,
+    pub saved: Specimen,
+    pub current: Specimen,
+    undo: Vec<Specimen>,
+    redo: Vec<Specimen>,
+    start: Option<Specimen>,
 }
 
-/// Marks the kind filter's chips.
-#[derive(Component, Default, Clone)]
-struct KindChips;
-
-/// Marks the list of presets.
-#[derive(Component, Default, Clone)]
-struct PresetList;
-
-/// One preset in the list: its kind's id and its key.
-#[derive(Component, Default, Clone, Debug)]
-struct PresetRow {
-    kind: &'static str,
-    key: String,
-}
-
-/// Fills the Library from the kind registry and opens what is clicked.
-pub struct LibraryPlugin;
-
-impl Plugin for LibraryPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<LibraryFilter>()
-            .add_systems(PostStartup, spawn_chips)
-            .add_systems(Update, list_presets)
-            .add_observer(open_row);
-    }
-}
-
-/// The Library: a title, the kind chips, and the scrolling preset list.
-pub fn library() -> impl Scene {
-    bsn! {
-        Node {
-            flex_grow: 3.0,
-            min_height: px(0),
-            display: Display::Flex,
-            flex_direction: FlexDirection::Column,
-            row_gap: px(6),
+impl Draft {
+    pub(super) fn new(p: Entry, value: Specimen) -> Self {
+        Self {
+            name: p.name.to_string(),
+            key: p.key.to_string(),
+            group: p.group.to_string(),
+            description: p.description.to_string(),
+            builtin: p.layer == Layer::BuiltIn,
+            detached: false,
+            prototype: None,
+            saved: value.clone(),
+            current: value,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            start: None,
         }
-        Children [
-            @label_dim("Library")
-            --
-            Node { flex_shrink: 0.0 } KindChips
-            --
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                display: Display::Flex,
-                flex_direction: FlexDirection::Row,
+    }
+    // Reapply only unsaved differences. An inherited setting changed by
+    // the parent must follow it even when another control has been edited.
+    fn rebase(&mut self, saved: Specimen) {
+        if self.saved == saved {
+            return;
+        }
+        let before = &self.saved;
+        let apply = |v: &mut Specimen| {
+            let mut next = saved.clone();
+            if let Some(delta) = procgena_core::preset::diff(&before.value, &v.value) {
+                procgena_core::preset::merge(std::sync::Arc::make_mut(&mut next.value), delta);
             }
-            Children [
-                #List
-                Node {
-                    flex_grow: 1.0,
-                    min_height: px(0),
-                    display: Display::Flex,
-                    flex_direction: FlexDirection::Column,
-                    overflow: Overflow::scroll_y(),
-                    row_gap: px(2),
+            if validate(&next).is_ok() {
+                *v = next;
+            }
+        };
+        apply(&mut self.current);
+        self.undo
+            .iter_mut()
+            .chain(&mut self.redo)
+            .chain(&mut self.start)
+            .for_each(apply);
+        self.saved = saved;
+    }
+    pub fn can_update(&self) -> bool {
+        !self.builtin && !self.detached
+    }
+    pub fn dirty(&self) -> bool {
+        self.current != self.saved
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+    pub fn adjusting(&self) -> bool {
+        self.start.is_some()
+    }
+
+    // A drag can span many egui frames. Commit only on release.
+    pub fn edit(&mut self, value: Specimen, dragging: bool) {
+        if self.current != value {
+            self.start.get_or_insert(self.current.clone());
+            self.current = value;
+        }
+        if !dragging
+            && let Some(old) = self.start.take()
+            && old != self.current
+        {
+            self.undo.push(old);
+            self.redo.clear();
+        }
+    }
+    pub fn undo(&mut self) {
+        self.edit(self.current.clone(), false);
+        if let Some(v) = self.undo.pop() {
+            self.redo.push(self.current.clone());
+            self.current = v;
+        }
+    }
+    pub fn redo(&mut self) {
+        if let Some(v) = self.redo.pop() {
+            self.undo.push(self.current.clone());
+            self.current = v;
+        }
+    }
+}
+
+pub struct Library {
+    pub items: Vec<Draft>,
+    pub active: usize,
+    pub project: Option<Project>,
+    pub note: String,
+}
+
+impl Library {
+    pub fn open(root: Option<&Path>) -> Self {
+        let mut lib = Self {
+            items: Vec::new(),
+            active: 0,
+            project: None,
+            note: String::new(),
+        };
+        let mut issues = Vec::new();
+        if let Some(root) = root {
+            let name = root
+                .file_name()
+                .and_then(|s| s.to_str())
+                .filter(|s| *s != "default" && !s.trim().is_empty())
+                .unwrap_or("Default");
+            let id = slug(name);
+            let id = if procgena_core::preset::check_namespace(&id).is_ok() {
+                &id
+            } else {
+                "project"
+            };
+            match Project::open_or_create(root, id, name) {
+                Ok(p) => {
+                    issues.extend(p.problems().into_iter().map(|e| e.to_string()));
+                    lib.project = Some(p);
                 }
-                ScrollPosition
-                ScrollColumn
-                PresetList
-                --
-                @FeathersScrollbar { @target: #List }
-                Node { width: px(8), margin: UiRect::vertical(px(4)) }
-            ]
-        ]
-    }
-}
-
-/// Fills the chips with one per registered kind, the filtered one picked.
-fn spawn_chips(
-    kinds: Res<Kinds>,
-    filter: Res<LibraryFilter>,
-    slot: Single<Entity, With<KindChips>>,
-    mut commands: Commands,
-) {
-    let labels: Vec<&'static str> = kinds.iter().map(|kind| kind.label).collect();
-    let ids: Vec<&'static str> = kinds.iter().map(|kind| kind.id).collect();
-    let selected = ids.iter().position(|id| *id == filter.0).unwrap_or(0);
-    let chips = commands
-        .spawn_scene(bsn! {
-            @tab_bar(&labels, selected)
-            Node { flex_grow: 1.0, flex_shrink: 1.0 }
-        })
-        .insert(ChildOf(*slot))
-        .id();
-    commands.entity(chips).observe(
-        move |picked: On<TabSelected>, mut filter: ResMut<LibraryFilter>| {
-            if let Some(id) = ids.get(picked.index) {
-                filter.0 = id;
+                Err(e) => issues.push(e.to_string()),
             }
-        },
-    );
+        }
+        let builtin;
+        let r = if let Some(p) = &lib.project {
+            p.registry()
+        } else {
+            builtin = registry();
+            &builtin
+        };
+        for kind in r.kinds() {
+            for e in r.entries(kind) {
+                match resolve(r, kind, &e.key, e.layer) {
+                    Ok(spec) => lib.items.push(Draft::new(e, spec)),
+                    Err(err) => issues.push(format!("{} / {}  {err}", kind, e.key)),
+                }
+            }
+        }
+        match super::collection::variations() {
+            Ok(variants) => lib.items.extend(variants),
+            Err(e) => issues.push(e),
+        }
+        lib.note = issues.join("\n");
+        lib.active = lib
+            .items
+            .iter()
+            .position(|d| d.key == "oak_medium" && d.builtin && d.current.kind == "tree")
+            .unwrap_or(0);
+        lib
+    }
+
+    pub fn current(&self) -> &Draft {
+        &self.items[self.active]
+    }
+    /// Return the saved parent. An unsaved edit to a different draft
+    /// must never change the controls on this one.
+    pub fn base(&self) -> Option<&Draft> {
+        let item = self.current();
+        let kind = item.current.kind;
+        let (layer, key) = if let Some(key) = &item.prototype {
+            (Layer::BuiltIn, key.clone())
+        } else if item.can_update() {
+            let r = self.project.as_ref()?.registry();
+            let base = r
+                .project_preset(kind, &item.key)?
+                .document
+                .base
+                .as_deref()?;
+            if base == item.key {
+                (Layer::BuiltIn, item.key.clone())
+            } else {
+                r.find_from(kind, base, Layer::Project).ok()?
+            }
+        } else {
+            return None;
+        };
+        self.items.iter().find(|d| {
+            d.current.kind == kind
+                && d.key == key
+                && d.builtin == (layer == Layer::BuiltIn)
+                && d.prototype.is_none()
+        })
+    }
+    pub fn selected(&mut self) -> &mut Draft {
+        &mut self.items[self.active]
+    }
+    pub fn dirty(&self) -> bool {
+        self.items.iter().any(Draft::dirty)
+    }
+
+    /// Built-in and Studio drafts have no project dependencies. Let the
+    /// user try an idea first and choose a destination afterwards.
+    pub fn switch_project(&mut self, root: &Path) -> Result<(), String> {
+        if self.items.iter().any(|d| !d.builtin && d.dirty()) {
+            return Err("Save or reset edits to project presets before switching folders".into());
+        }
+        let mut fresh = Self::open(Some(root));
+        if fresh.project.is_none() {
+            return Err(fresh.note);
+        }
+        for (i, draft) in self.items.iter_mut().enumerate().filter(|(_, d)| d.builtin) {
+            if let Some(j) = fresh.items.iter().position(|other| {
+                other.builtin
+                    && other.current.kind == draft.current.kind
+                    && other.key == draft.key
+                    && other.prototype == draft.prototype
+            }) {
+                std::mem::swap(&mut fresh.items[j], draft);
+                if i == self.active {
+                    fresh.active = j;
+                }
+            }
+        }
+        *self = fresh;
+        Ok(())
+    }
+
+    /// Explicit refresh preserves edits and history. The disk value becomes
+    /// the new comparison and reset target. A deleted draft can be saved as new.
+    pub fn refresh(&mut self) {
+        let Some(project) = &self.project else { return };
+        let mut fresh = Self::open(Some(project.root()));
+        if fresh.project.is_none() {
+            self.note = fresh.note;
+            return;
+        }
+        for (i, mut item) in self.items.drain(..).enumerate() {
+            let index = fresh.items.iter().position(|other| {
+                other.current.kind == item.current.kind
+                    && other.key == item.key
+                    && other.builtin == item.builtin
+            });
+            let selected = if let Some(index) = index {
+                let new = &mut fresh.items[index];
+                item.rebase(new.saved.clone());
+                new.current = item.current;
+                new.start = item.start;
+                new.undo = item.undo;
+                new.redo = item.redo;
+                index
+            } else if item.dirty() {
+                item.detached = true;
+                fresh.items.push(item);
+                fresh.items.len() - 1
+            } else {
+                continue;
+            };
+            if i == self.active {
+                fresh.active = selected;
+            }
+        }
+        if fresh.note.is_empty() {
+            fresh.note =
+                "Reloaded project. Unsaved edits kept. Reset restores the disk version.".into();
+        }
+        *self = fresh;
+    }
+
+    pub fn save(&mut self, name: Option<&str>) -> Result<(), String> {
+        let project = self.project.as_mut().ok_or("Open a project to save")?;
+        let item = &mut self.items[self.active];
+        let kind = item.current.kind;
+        validate(&item.current)?;
+        let new_key = name.map(|n| project.free_key(kind, &slug(n)));
+        let key = new_key.as_deref().unwrap_or(&item.key);
+        let registry = project.registry();
+        let mut doc = if new_key.is_some() {
+            let layer = if item.builtin {
+                Layer::BuiltIn
+            } else {
+                Layer::Project
+            };
+            Document {
+                base: (!item.detached).then(|| {
+                    registry.base_for(
+                        kind,
+                        key,
+                        layer,
+                        item.prototype.as_deref().unwrap_or(&item.key),
+                    )
+                }),
+                name: name.map(|n| n.trim().to_string()),
+                description: Some(item.description.clone()),
+                group: Some(item.group.clone()),
+                ..Default::default()
+            }
+        } else {
+            if !item.can_update() {
+                return Err("Save as a new preset to keep these edits".into());
+            }
+            registry
+                .project_preset(kind, key)
+                .ok_or("Missing project preset")?
+                .document
+                .clone()
+        };
+        doc.settings = Some((*item.current.value).clone());
+        let path = if new_key.is_some() {
+            project.save_new(kind, key, &doc)
+        } else {
+            project.update(kind, key, &doc)
+        }
+        .map_err(|e| e.to_string())?;
+        if let Some(key) = new_key {
+            let preset = resolve(project.registry(), kind, &key, Layer::Project)?;
+            let entry = project
+                .registry()
+                .entries(kind)
+                .into_iter()
+                .find(|e| e.layer == Layer::Project && e.key == key)
+                .ok_or("Saved preset could not be reloaded")?;
+            let mut new = Draft::new(entry, preset);
+            std::mem::swap(&mut new.undo, &mut item.undo);
+            std::mem::swap(&mut new.redo, &mut item.redo);
+            if item.detached {
+                *item = new;
+            } else {
+                item.current = item.saved.clone();
+                self.active = self.items.len();
+                self.items.push(new);
+            }
+        } else {
+            item.saved = item.current.clone();
+            // Re-resolve inherited variants without discarding unsaved drafts.
+            for other in self.items.iter_mut().filter(|d| !d.builtin) {
+                let Ok(p) = resolve(
+                    project.registry(),
+                    other.current.kind,
+                    &other.key,
+                    Layer::Project,
+                ) else {
+                    continue;
+                };
+                other.rebase(p);
+            }
+        }
+        self.note = format!("Saved {}", path.display());
+        Ok(())
+    }
 }
 
-/// The presets of `kind` as the Library lists them: the project's first,
-/// marked `· project`, then the built-in ones. Each row's key is the
-/// reference that opens it: the bare key, or the key with its namespace
-/// when the project and the built-in presets share it.
-fn library_rows(kind: &Kind, presets: &Presets) -> Vec<(String, String)> {
-    let registry = presets.registry();
-    if !registry.kinds().any(|id| id == kind.id) {
-        return (kind.presets)()
-            .into_iter()
-            .map(|preset| (preset.key, preset.name))
-            .collect();
-    }
-    let entries = registry.entries(kind.id);
-    entries
+pub fn slug(name: &str) -> String {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("_")
+        .to_ascii_lowercase()
+}
+#[test]
+fn a_new_destination_keeps_edits_and_uses_the_folder_name() {
+    let root = std::env::temp_dir().join(format!("procgena-switch-{}", std::process::id()));
+    let folder = root.join("Garden Studies");
+    let mut lib = Library::open(None);
+    lib.active = lib
+        .items
         .iter()
-        .map(|entry| {
-            let shared = entries
-                .iter()
-                .filter(|other| other.key == entry.key)
-                .count()
-                > 1;
-            let reference = match registry.namespace(entry.layer) {
-                Some(namespace) if shared => Reference::qualified(namespace, &entry.key),
-                _ => entry.key.clone(),
-            };
-            let name = match entry.layer {
-                Layer::Project => format!("{} · project", entry.name),
-                Layer::BuiltIn => entry.name.clone(),
-            };
-            (reference, name)
-        })
-        .collect()
+        .position(|d| d.key == "wild_cherry")
+        .unwrap();
+    let specimen = lib.current().current.seeded(120);
+    lib.selected().edit(specimen, false);
+    lib.switch_project(&folder).unwrap();
+    let manifest = lib.project.as_ref().unwrap().manifest();
+    assert_eq!(manifest.name, "Garden Studies");
+    assert_eq!(manifest.id, "garden_studies");
+    assert_eq!(lib.current().key, "wild_cherry");
+    assert_eq!(lib.current().current.seed(), 120);
+    lib.save(Some("Border cherry")).unwrap();
+    let edit = lib.current().current.seeded(145);
+    lib.selected().edit(edit, false);
+    assert!(lib.switch_project(&root.join("Second")).is_err());
+    assert!(!root.join("Second").exists());
+    assert_eq!(lib.current().current.seed(), 145);
+    assert_eq!(lib.current().saved.seed(), 120);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
-/// Lists the filtered kind's presets whenever the filter or the presets
-/// change.
-fn list_presets(
-    filter: Res<LibraryFilter>,
-    kinds: Res<Kinds>,
-    presets: Res<Presets>,
-    list: Single<(Entity, Option<&Children>), With<PresetList>>,
-    mut commands: Commands,
-) {
-    if !filter.is_changed() && !presets.is_changed() {
-        return;
+#[test]
+fn drag_is_one_edit() {
+    let mut lib = Library::open(None);
+    assert!(lib.note.is_empty(), "{}", lib.note);
+    let draft = lib.selected();
+    let original = draft.current.clone();
+    for seed in [21, 22, 23] {
+        draft.edit(original.seeded(seed), true)
     }
-    let (list, rows) = *list;
-    for row in rows.into_iter().flatten() {
-        commands.entity(*row).despawn();
-    }
-    let Some(kind) = kinds.get(filter.0) else {
-        return;
-    };
-    for (key, name) in library_rows(kind, &presets) {
-        let id = kind.id;
-        commands
-            .spawn_scene(bsn! {
-                @FeathersButton {
-                    @caption: bsn! { @caption(name) },
-                    @variant: ButtonVariant::Normal,
-                }
-                Node { flex_shrink: 0.0, justify_content: JustifyContent::FlexStart }
-                PresetRow { kind: {id}, key: {key} }
-            })
-            .insert(ChildOf(list));
-    }
+    draft.edit(original.seeded(23), false);
+    draft.undo();
+    assert_eq!(draft.current, original);
+    assert!(!draft.can_undo());
+    draft.redo();
+    assert_eq!(draft.current.seed(), 23);
 }
-
-/// Opens the clicked preset.
-fn open_row(activate: On<Activate>, rows: Query<&PresetRow>, mut commands: Commands) {
-    if let Ok(row) = rows.get(activate.event_target()) {
-        commands.trigger(OpenDocument {
-            kind: row.kind,
-            key: row.key.clone(),
-        });
+#[test]
+fn save_as_and_update_preserve_drafts_and_inheritance() {
+    let folder = std::env::temp_dir().join(format!("procgena-drafts-{}", std::process::id()));
+    let mut lib = Library::open(Some(&folder));
+    let original = lib.current().current.clone();
+    let mut spec = original.seeded(3756);
+    lib.selected().edit(spec.clone(), false);
+    lib.save(Some("City oak")).unwrap();
+    let parent = lib.active;
+    assert_eq!(lib.current().name, "City oak");
+    assert!(!lib.dirty());
+    lib.selected().undo();
+    assert_eq!(lib.current().current, original);
+    lib.selected().redo();
+    std::sync::Arc::make_mut(&mut spec.value)["branch"]["stems"] = 3.into();
+    lib.selected().edit(spec.clone(), false);
+    lib.save(Some("City oak")).unwrap();
+    let child = lib.active;
+    assert_eq!(lib.current().key, "city_oak_2");
+    assert_eq!(lib.base().unwrap().key, "city_oak");
+    let mut more = spec.clone();
+    std::sync::Arc::make_mut(&mut more.value)["leaves"]["count"] = 12.into();
+    lib.selected().edit(more, false);
+    lib.active = parent;
+    lib.selected().edit(original.seeded(1024), false);
+    lib.save(None).unwrap();
+    assert_eq!(lib.items[child].saved.seed(), 1024);
+    lib.active = child;
+    assert_eq!(lib.current().current.seed(), 1024);
+    assert_eq!(lib.current().current.value["leaves"]["count"], 12);
+    lib.selected().undo();
+    assert!(!lib.dirty());
+    lib.selected().redo();
+    lib.save(None).unwrap();
+    assert!(
+        !std::fs::read_to_string(folder.join("presets/tree/city_oak_2.tree.yml"))
+            .unwrap()
+            .contains("default_seed")
+    );
+    // Leave a leaf edit pending across an external replacement of the file.
+    let mut edited = spec.seeded(22);
+    std::sync::Arc::make_mut(&mut edited.value)["leaves"]["count"] = 33.into();
+    lib.selected().edit(edited, false);
+    let path = folder.join("presets/tree/city_oak_2.tree.yml");
+    std::fs::write(&path, "base: city_oak\ntree:\n  default_seed: 91\n").unwrap();
+    assert!(lib.save(None).is_err());
+    lib.refresh();
+    assert_eq!(lib.current().saved.seed(), 91);
+    assert_eq!(lib.current().current.seed(), 22);
+    std::fs::remove_file(path).unwrap();
+    lib.refresh();
+    assert!(!lib.current().can_update());
+    assert!(lib.save(None).is_err());
+    lib.save(Some("Recovered")).unwrap();
+    let again = Library::open(Some(&folder));
+    let restored = again.items.iter().find(|d| d.key == "recovered").unwrap();
+    assert_eq!(restored.current.seed(), 22);
+    // Reload inherited the parent's single trunk, but our leaf count
+    // change survived both the reload and the removal.
+    assert_eq!(restored.current.value["branch"]["stems"], 1);
+    assert_eq!(restored.current.value["leaves"]["count"], 33);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+#[test]
+fn studio_copies_reopen_in_an_ordinary_project() {
+    let folder = std::env::temp_dir().join(format!("procgena-collection-{}", std::process::id()));
+    let mut library = Library::open(Some(&folder));
+    assert!(library.note.is_empty(), "{}", library.note);
+    let mut saved = Vec::new();
+    for i in 0..library.items.len() {
+        let d = &library.items[i];
+        if d.prototype.is_none() {
+            continue;
+        }
+        let spec = d.current.clone();
+        let name = d.name.clone();
+        library.active = i;
+        library
+            .save(Some(&name))
+            .unwrap_or_else(|err| panic!("{name}: {err}"));
+        saved.push((library.current().key.clone(), spec));
     }
+    assert_eq!(saved.len(), 18);
+    let project = Project::open(&folder).unwrap();
+    for (key, spec) in saved {
+        let restored = resolve(project.registry(), spec.kind, &key, Layer::Project).unwrap();
+        assert_eq!(restored, spec, "{key}");
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }

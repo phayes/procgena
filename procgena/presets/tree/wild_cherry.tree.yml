@@ -1,0 +1,14 @@
+name: Wild cherry
+group: Studio
+description: A spring canopy of blush flowers, with the first leaves just opening.
+base: builtin:flowering_dogwood
+tree:
+  default_seed: 19425
+  bark: {tint: 11640225}
+  leaves: {type: ash, count: 4, size: 0.15, start: 0.35}
+  flowers:
+    fruit:
+      item: {kind: flower, petal_count: 5, petal_color: 16764897, base_color: 15684009, center_color: 16767643, petal_width: 0.45, petal_length: 0.56, notch: 0.15, cup: 0.35, center_size: 0.13, petal_segments: 4}
+      size: 0.14
+      maturity: 0.7
+    placement: {count: 4, tips: 1.0, min_level: 3}

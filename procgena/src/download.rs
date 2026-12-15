@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -16,9 +15,6 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KH
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// The time limit for each download request.
 const TIMEOUT: Duration = Duration::from_secs(60);
-
-/// Fetches a file's contents, given its path relative to a download location.
-pub type FetchFn = dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync;
 
 /// Returns a function that downloads `<base_url><path>` over HTTPS, blocking
 /// until the whole file arrives. `base_url` must end in `/`. Files larger
@@ -70,7 +66,7 @@ pub fn cached_or_fetch(
         return Err("the download was damaged (its checksum does not match)".to_owned());
     }
     if let Some(cached) = cached {
-        let _ = write_atomically(cached, &bytes);
+        let _ = crate::files::write(cached, &bytes);
     }
     Ok(bytes)
 }
@@ -82,20 +78,6 @@ pub fn hex_sha256(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-/// Writes `bytes` to `path`, creating its folder, so that readers never see
-/// a half-written file. Writes running at the same time don't interfere.
-pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let write = WRITES.fetch_add(1, Ordering::Relaxed);
-    let mut partial = path.as_os_str().to_owned();
-    partial.push(format!(".{}-{write}.part", std::process::id()));
-    fs::write(&partial, bytes)?;
-    fs::rename(&partial, path)
 }
 
 #[cfg(test)]

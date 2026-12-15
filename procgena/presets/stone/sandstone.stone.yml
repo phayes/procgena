@@ -1,0 +1,8 @@
+name: Sandstone
+group: Studio
+description: A low slab in warm desert tones.
+base: builtin:flat_slab
+stone:
+  default_seed: 761
+  stretch: [1.0, 0.32, 0.75]
+  material: {color: [1.29, 0.76, 0.51], texture_size: 0.54}

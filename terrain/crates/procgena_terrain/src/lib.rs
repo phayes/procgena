@@ -99,6 +99,7 @@ mod converge;
 mod drainage;
 mod elevation;
 mod feature;
+pub mod field;
 pub mod fixtures;
 mod graph;
 mod grid;

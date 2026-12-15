@@ -1,8 +1,12 @@
 # Procgena architecture
 
-Procgena is a Rust toolkit for generating coherent, explorable worlds, from an individual blade of grass to an entire landscape. A world is generated from a seed, reusable definitions and explicit edits. Its terrain, vegetation, materials and other assets agree with one another, whether the world is viewed from a kilometre away, explored on foot, queried by a server or opened in the studio.
+The [desktop studio](procgena/README.md) focuses on GPU-generated
+specimens. Section 12 describes its editor and GPU pipeline. The wider
+workspace also contains the following world-generation architecture.
 
-The architecture separates **what a world is** from **how it is constructed** and **how it is displayed**. Generation is deterministic and spatially bounded. Expensive construction, placement and rendering run in parallel on the GPU; engine-independent CPU implementations provide reference behaviour, queries, export and headless operation. Bevy integrates the results into a running game or editor.
+Procgena is a Rust toolkit for generating coherent, explorable worlds, from an individual blade of grass to an entire landscape. A world is generated from a seed, reusable definitions and explicit edits. Its terrain, vegetation, materials and other assets agree with one another, whether the world is viewed from a kilometre away, explored on foot or queried by a server.
+
+The architecture separates **what a world is** from **how it is constructed** and **how it is displayed**. Generation is deterministic and spatially bounded. Expensive construction, placement and rendering run in parallel on the GPU; the host prepares requests, consumes committed products and supplies independent tests. Bevy integrates the results into a running game or editor.
 
 This document explains the system and its contracts. It is the starting point for developers joining the project. [ROADMAP.md](ROADMAP.md) tracks delivery; the subsystem plans and decision documents provide algorithmic detail.
 
@@ -27,7 +31,9 @@ flowchart TD
     B --> T[Terrain definition]
     T --> WT
     WT --> H[GPU H*: level-specific procedural target]
-    H --> M[MopMesh: progressive canonical TIN hierarchy]
+    T0[Earlier terrain classification] --> G[Plan eligible features]
+    G --> H
+    H --> M[Pecania: progressive canonical TIN hierarchy]
     M --> Q[Ground queries: height, slope, labels, measures]
     B --> E[Ecotope rules and coverage]
     Q --> E
@@ -44,7 +50,7 @@ flowchart TD
 A few distinctions underpin the whole system:
 
 - A **region** is a geographical and planning domain. A **chunk** is a regular spatial storage, query and streaming domain. Neither is a GPU workgroup.
-- A **specimen** is a generated asset variant. A **copy** is an occurrence of that specimen at a particular world location. Thousands of copies can share one specimen.
+- A **preset** is a reusable configuration. Generating it with one seed produces a **specimen**, a mesh or similar representation with its metadata. An **instance** (also called a **copy**) is one occurrence of that specimen in a scene. Thousands of instances can share one specimen.
 - **H*** is the procedural construction target for terrain. The **canonical TIN hierarchy** is the authoritative realized ground, with one canonical surface per chunk level. Placement reads its designated level; the renderer selects which committed levels to show. Neither camera-dependent selection nor an unfinished mesh determines persistent placement.
 - A **seed**, a stable key and the relevant generation inputs determine identity and content. A camera, allocation address, thread, GPU scheduling order or frame number does not.
 - World generation, placement and presentation are separate operations. A camera requests work; it does not decide what exists. A change in displayed terrain can change a copy’s visual rest height, not its identity.
@@ -57,8 +63,10 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 |---|---|
 | `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, preset and metadata handling |
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
+| `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
 | `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
-| `terrain/crates/procgena_terrain` | Region graph, world elevation, terrain planning, features, H*, canonical terrain, spatial queries and chunk definitions |
+| `terrain/crates/procgena_terrain` | Regional planning, world elevation, features, sampling descriptors, CPU reference, spatial queries and chunk definitions |
+| `terrain/crates/procgena_terrain_gpu` | GPU sampling and border profiles, shared edges, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
 | `terrain/crates/procgena_terrain_bevy` | Terrain streaming, GPU terrain work, surface rendering, water drawing and scene integration |
 | `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
 | `biome/crates/procgena_biome_bevy` | Cover realization, placement scheduling, rendering and ground-paint integration |
@@ -66,8 +74,8 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `tree/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their presets, and associated Bevy integration |
 | `clump/` | Surface modifiers such as snow, moss, mud and litter |
 | `impostor/crates/procgena_impostor` | Specimen impostor baking, atlas representation, cache and rendering support |
-| MopMesh | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
-| `procgena/` | Desktop studio: editing, previews, inspection, project files, asset exports and integration examples |
+| Pecania | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
+| `procgena/` | Desktop preset editor, GPU previews, project files and mesh export |
 
 The essential dependency direction is from general contracts to specialized generators to composition to the application. `procgena_core` does not depend on `procgena_specimen`; the specimen crate builds on core. Individual assets do not depend on Biomes or Worlds. `WorldTerrain` does not depend on Ecotopes or Biomes: the World supplies a terrain source that resolves the selected Biome's terrain definition.
 
@@ -77,7 +85,8 @@ flowchart BT
     ASSET[Asset generators] --> SPEC
     ASSET --> CORE
     TERRAIN[procgena_terrain] --> CORE
-    TERRAIN --> MOP[MopMesh]
+    TG[procgena_terrain_gpu] --> TERRAIN
+    TG --> SHADERS
     BIOME[procgena_biome] --> ASSET
     BIOME --> TERRAIN
     WORLD[procgena_world] --> BIOME
@@ -87,8 +96,14 @@ flowchart BT
     BEVY --> ASSET
     BEVY --> BIOME
     BEVY --> TERRAIN
-    STUDIO[Procgena studio / host game] --> WORLD
-    STUDIO --> BEVY
+    GAME[Host game] --> WORLD
+    GAME --> BEVY
+    STUDIO[Procgena studio] --> GPU[procgena_gpu]
+    STUDIO --> TG
+    STUDIO --> UI[Bevy and bevy_egui]
+    GPU --> CORE
+    GPU --> ASSET
+    GPU --> SHADERS[Nibe, Pecania geometry and workgroup]
 ```
 
 Arrows in this diagram indicate dependency on a lower layer, not an exact Cargo manifest graph. GPU algorithms use WESL modules and WGPU buffers; they do not require Bevy to define their mathematical or topology contracts. The application owns its scene, camera, physics configuration and render origin. A library should not duplicate functionality already owned by another layer.
@@ -107,7 +122,7 @@ All geometric quantities are in **metres**. X and Z are horizontal; Y is up. Slo
 | Higher-level chunk | Its own canonical TIN, query index and edge contracts; baseline for finer children | Camera-dependent content or permanent substitution for a finer requested level |
 | Placement cell | Stable placement candidate identity and local spacing rules | Mesh or render ownership |
 | Specimen | Reusable asset geometry and tagged structure | World position |
-| MopMesh patch | Connectivity and parallel topology-edit conflict domain | Geographic identity |
+| Pecania patch | Connectivity and parallel topology-edit conflict domain | Geographic identity |
 | GPU batch / arena | Buffer allocation and dispatch scheduling across chunks | Semantic ownership |
 | Bevy positioning cell | Local entity transforms and floating-origin propagation | World generation, noise identity or chunk identity |
 
@@ -133,7 +148,7 @@ Subtract large origins before narrowing to `f32`. Do not convert two large world
 
 ### 3.3 Bevy and floating origins
 
-The shared coordinate bridge in `procgena_core_bevy` converts Procgena world coordinates into host-scene coordinates. It supports ordinary Bevy transforms and an optional [big_space](https://github.com/aevyrie/big_space) adapter for large worlds. The engine-independent crates and MopMesh have no `big_space` dependency.
+The shared coordinate bridge in `procgena_core_bevy` converts Procgena world coordinates into host-scene coordinates. It supports ordinary Bevy transforms and an optional [big_space](https://github.com/aevyrie/big_space) adapter for large worlds. The engine-independent crates and Pecania have no `big_space` dependency.
 
 A `big_space` cell can align with the 64 m chunk lattice or use a larger power-of-two multiple. Its grid origin, cell centring and vertical cell conventions are handled by the bridge; its cell index is not automatically a `ChunkKey`. The host application owns grid roots, render origin and physics integration.
 
@@ -189,16 +204,21 @@ flowchart TD
     C --> F[Resolve feature intersections and edits]
     E --> F
     B --> F
+    T[Earlier tags and measures] --> G[Plan eligible features at this level]
+    G --> F
     F --> H[GPU H*: target for requested level]
     F --> S[Level-specific features and shared edge constraints]
-    H --> M[MopMesh: inherit and refine parent TIN]
+    H --> M[Pecania: inherit and refine parent TIN]
     S --> M
     M --> V[Validate and commit canonical level]
     V -->|Baseline for finer child| M
     M --> P[Provisional render snapshots]
     V --> Q[Spatial queries and collision]
     V --> L[Derived rendering geometry]
-    Q --> COV[Labels, Ecotope coverage, placement and materials]
+    V --> K[Classify realized terrain with neighbour heights]
+    K --> N[Context and measures for finer feature plans]
+    K --> COV[Ecotope coverage, placement and materials]
+    Q --> COV
 ```
 
 The source surface H* combines the world elevation field, procedural relief, border profiles, watercourse carving, roads, earthworks and terrain edits. Its evaluation is parameterized by the requested chunk level and that level’s active features. It is reconstructible from deterministic inputs and semantic feature plans. It exists to **construct** ground; runtime ground-dependent decisions read the committed canonical TIN instead.
@@ -210,6 +230,8 @@ A single-valued terrain surface describes `y = H(x,z)`. Bridges, tunnels, overha
 ### 5.2 Terrain features and scale
 
 A terrain feature is a planned, identifiable, spatially bounded contribution to the land. Its interface exposes semantic identity, spatial bounds, feature lines and breaklines, a carve/evaluation function, crossings and ports, and vector keep-off geometry. Feature composition and intersection rules precede triangulation. New feature kinds such as stamps, cliffs and gullies use this contract rather than becoming special cases in the terrain sampler.
+
+A feature declares its **planning stage**, including the level, earlier classifications and measurement scales it needs. A generator can filter candidate sites by tags, use measures to shape a feature and emit provenance for later consumers. Plan a feature once under a stable spatial key. Finer levels realize that plan without repeating its eligibility decision or applying the same cut twice. A plan must precede every level that consumes its carve or edges.
 
 Every feature declares an **edge level** (the coarsest chunk level retaining its explicit constraints) and a **carve level** (the coarsest level sampling its effect on elevation). These replace a separate Rough/Mid/Fine feature tier. Representative defaults are:
 
@@ -253,11 +275,11 @@ Here `A` is the octave's rotation and frequency transform. The lattice address i
 
 The supported extent, octave frequencies, halos and local transformed displacement are checked explicitly. A valid integer cell address alone does not guarantee sufficient fractional precision. Sampling descriptors may use smaller origin blocks for high-frequency noise or larger tiles. Shared edge samples come from a common canonical owner rather than independently rounded chunk calculations.
 
-### 5.5 Progressive adaptive construction with MopMesh
+### 5.5 Progressive adaptive construction with Pecania
 
-MopMesh is the dynamic GPU mesh engine. Its job is connectivity and topology, not terrain policy. Procgena supplies the height sampler, candidate probes, tolerances, feature constraints, chunk descriptors and boundary rules. MopMesh supplies insertion, edge splitting, constrained legalization, conflict arbitration, allocation, patch maintenance and compaction.
+Pecania is the dynamic GPU mesh engine. Its job is connectivity and topology, not terrain policy. Procgena supplies the height sampler, candidate probes, tolerances, feature constraints, chunk descriptors and boundary rules. Pecania supplies insertion, edge splitting, constrained legalization, conflict arbitration, allocation, patch maintenance and compaction.
 
-MopMesh follows the RXMesh patch-and-cavity model for parallel dynamic topology. The terrain algorithm is hierarchical in two senses: it progressively refines a single chunk to its target tolerance, and it uses each completed coarser level as the baseline for the next finer one. It does not independently restart triangulation at every level.
+Pecania follows the RXMesh patch-and-cavity model for parallel dynamic topology. The terrain algorithm is hierarchical in two senses: it progressively refines a single chunk to its target tolerance, and it uses each completed coarser level as the baseline for the next finer one. It does not independently restart triangulation at every level.
 
 ```mermaid
 flowchart TD
@@ -284,7 +306,9 @@ Height error, slope/normal error, maximum edge length and feature fidelity are d
 
 The mesh arena holds many chunks in persistent GPU buffers. Work is batched across chunks as well as within topology patches. Compute passes separate conflict selection, reservation, topology changes, legalization and scoring so the renderer and queries never read partially modified connectivity. Deterministic work limits, resource caps and validation protect against invalid or non-converging refinement.
 
-The canonical profile defines the stopping criteria and deterministic decision rules. An intermediate mesh may be displayed as soon as it is valid for rendering, but it does not become authoritative until validation passes. The CPU reference and fallback implement the same pinned canonical contract, or explicitly identify an incompatible profile instead of silently substituting different ground. A fixed-point rewrite of H* is not a prerequisite for GPU construction: the floating-point profile is qualified for deterministic decisions, robust predicates and seam agreement, using exact arithmetic selectively where needed.
+The canonical profile defines the stopping criteria and deterministic decision rules. An intermediate mesh may be displayed as soon as it is valid for rendering, but it does not become authoritative until validation passes. Production terrain generation runs exclusively on the GPU, including in headless hosts. The CPU prepares descriptors and retains an independent reference for conformance tests. On incompatible devices, load compatible committed data or report unavailable ground. Qualification covers floating-point decisions, robust predicates and seam agreement, using exact arithmetic selectively where needed.
+
+The [GPU terrain API](terrain/crates/procgena_terrain_gpu/README.md) separates sampling, construction and publication. The host supplies a device, an encoder and a revision. Failed attempts leave committed draw arguments and geometry intact. A preview profile may build a level independently to inspect a source or a triangulation. Persistent worlds require prescribed ancestry and a qualified profile.
 
 ### 5.6 Queries and ground authority
 
@@ -292,14 +316,24 @@ The canonical hierarchy is the only realized ground authority. Different consume
 
 - An Ecotope placement layer has a fixed **placement level**. Candidate spots, eligibility, footing tests and placement slope read the canonical TIN at that level, independent of the camera.
 - A displayed copy takes its visual rest height from the committed TIN currently drawn beneath it. It re-rests when the drawn level changes, without changing its placement identity, horizontal location or specimen. Physics and gameplay requiring fine ground use level 0, regardless of the displayed terrain level. Render rest height is not a persistent placement attribute.
-- Terrain labels and measures use a common scale-aware definition evaluated against the requested canonical level. Ecological gradients use metric neighbourhoods or smoothed TIN normals, not raw face gradients. Hard breaklines remain meaningful. Physical collision reads actual faces.
+- Terrain labels and measures combine the requested canonical level’s local shape, explicitly selected coarser context and feature provenance. Ecological gradients use metric neighbourhoods or smoothed TIN normals, not raw face gradients. Hard breaklines remain meaningful. Physical collision reads actual faces.
 - Ground-dependent masks read canonical measures; feature keep-off and crossing queries read the feature vectors. H* is the construction target, not an alternative runtime ground surface.
 
 `Ground` is the small engine-independent interface shared with Ecotope placement and other consumers. It accepts world X/Z positions in `DVec2` and returns a height and gradient; `sample` combines the two. `FlatGround`, closures and `HeightGrid` support standalone previews. In a World, a ground provider binds a canonical level or an explicitly defined query policy before answering. The classification level used by Biome-wide and Ecotope coverage rules is explicit and camera-independent; the exact policy is not prescribed here.
 
 Locate a containing triangle through a per-chunk index and evaluate barycentric height. Queries at boundaries have deterministic ownership. TIN-derived shading normals, with agreed shared edge data, do not require reevaluating H* at rendering time.
 
-GPU consumers batch by chunk and keep mesh/index data resident. CPU consumers use a committed cache, bulk asynchronous transfer or the qualified CPU backend. There is no per-point GPU readback. An unbuilt required level triggers realization or explicit unavailability, not fallback to H* or an unfinished snapshot.
+GPU consumers batch by chunk and keep mesh/index data resident. CPU consumers use a committed cache or bulk asynchronous transfer. An unbuilt required level triggers realization or explicit unavailability. Neither H* nor an unfinished snapshot may answer queries on committed ground.
+
+### 5.7 Progressive terrain classification
+
+[Progressive terrain classification](docs/progressive-terrain-classification.md) is part of generation. By default, classify each required level once after committing geometry. A parent supplies both a mesh to refine and a classification that can drive finer features. For example, L2 valley walls can select L1 gully sites. L0 retains those paths and measures the resulting incisions.
+
+Generators read only earlier immutable stages. When newly introduced relief must guide features at the same level, an explicit intermediate classification may read a pre-feature construction field. It is private to construction. Realized labels use the committed TIN and semantic inputs. Shared measurement rules specify physical distances and a numeric profile. Missing inputs leave a dependent product unavailable.
+
+Each face carries multiple tags. Its centroid samples compact XZ context grids from declared source levels, so flips and clipping need no face ancestry. Local shape and exposed feature provenance remain distinguishable from inherited context. A flat ledge can be part of a cliff without being steep. Point queries sample their own position. A dominant `Landform` supports single-colour maps. Exact exclusions read feature vectors.
+
+GPU classification reuses triangle heights on a regular lattice, shares bounded stencils across rules and uses packed masks to skip ineligible work. Geometry can supply neighbouring stencils before its own tags are ready. A classification reads same-level geometry across seams and earlier classifications only. Consumers require matching revisions. The internal context grid is independent of Biome paint.
 
 ## 6. Biomes, Ecotopes and cover
 
@@ -307,7 +341,7 @@ GPU consumers batch by chunk and keep mesh/index data resident. CPU consumers us
 
 A Biome binds a Terrain definition to a set of Ecotopes and the rules that select them. It describes climate and character, not merely a polygon or a material. A Terrain preset can be reused by different Biomes: the same mountain terrain may support alpine meadow or alpine forest.
 
-The Biome evaluates canonical terrain labels at its defined, camera-independent classification scale, such as `Landform`, `Flags` and `Measures`: plains, bluffs, scree, beaches, wetness, roads, slope, curvature, water distance and similar site information. Ordered rules map these to Ecotope weights. Noise and coverage geometry soften or shape boundaries, for example meadows breaking up a forest or a narrow fringe following a stream. The region's Biome identity and upstream climate fields remain separate semantic inputs.
+The Biome evaluates canonical tags, flags and measures at explicit, camera-independent scales. Ordered rules combine landscape context, local shape and feature provenance into Ecotope weights. Noise and coverage geometry soften or shape boundaries, for example meadows breaking up a forest or a narrow fringe following a stream. The region's Biome identity and upstream climate fields remain separate semantic inputs.
 
 ### 6.2 Ecotope
 
@@ -472,7 +506,7 @@ flowchart LR
 ```
 
 1. **Plan.** Resolve regional terrain, feature and Biome inputs and shared boundary agreements. Plans are cached by their actual generation dependencies.
-2. **Realize ground.** Construct, validate and commit the required canonical chunks. Canonical queries can request off-screen chunks without creating render entities.
+2. **Realize ground.** For each required level, resolve features from earlier stages, construct and commit geometry, then publish the requested classifications. Include ancestor grids and geometry margins even for off-screen queries.
 3. **Place.** Evaluate Ecotope definitions over the canonical ground and required margins. Reuse specimen slots and completed placement products. Realize the cover required by drawing, simulation, queries and other placement dependencies.
 4. **Draw.** Select render LODs, schedule GPU work, instance meshes and impostors, paint materials and create physics or interaction proxies as requested.
 
@@ -494,11 +528,11 @@ The terrain streamer selects draw chunks by projected size with hysteresis. The 
 
 These are tuning defaults from the terrain LOD design, not invariants. A placement layer's range is bounded by its level's build radius, accounting for dependent layers. Beyond the individual-cover range, far-field cover products represent the vegetation.
 
-The first committed coarse chunks cover the view while finer children are constructed by progressive MopMesh passes. Within each level, safe intermediate snapshots can serve provisional previews but cannot satisfy canonical queries or replace a committed drawn level with persistent copies resting on it. A committed parent is a valid canonical product in its own right, not a cheap imitation of its children. Drawn chunks tile without overlap: replace a parent only when all four child areas can be drawn (possibly through their own descendants). Once the requested children are drawable, there is no permanent promotion of a parent in their place. When a world revision changes, publish coherent new coverage rather than mixing old and new ground across a seam.
+The first committed coarse chunks cover the view while finer children are constructed by progressive Pecania passes. Within each level, safe intermediate snapshots can serve provisional previews but cannot satisfy canonical queries or replace a committed drawn level with persistent copies resting on it. A committed parent is a valid canonical product in its own right, not a cheap imitation of its children. Drawn chunks tile without overlap: replace a parent only when all four child areas can be drawn (possibly through their own descendants). Once the requested children are drawable, there is no permanent promotion of a parent in their place. When a world revision changes, publish coherent new coverage rather than mixing old and new ground across a seam.
 
 Shared edge contracts guarantee same-level continuity. Draw-time skirts cover cross-level differences according to the currently drawn neighbours, without changing canonical topology or depending on load history. No exact parent-child edge nesting is required by default. A renderer can change levels without invalidating any committed mesh. It notifies cover rendering of changed footprints so copies re-rest on the new drawn surface in the same publication step.
 
-CPU terrain routines execute on the calling thread; they do not spawn internal worker pools or use Rayon. The host owns CPU scheduling, while batched WGPU dispatches and persistent MopMesh arenas provide the primary terrain construction path. Work budgets and cache limits control latency and memory, not canonical outcomes.
+CPU terrain planning runs on the calling thread. The host owns scheduling and records batched WGPU dispatches against persistent Pecania arenas. Changes in work budgets and cache limits must preserve canonical outcomes.
 
 ### 10.3 Cover loading
 
@@ -552,15 +586,45 @@ Far canopy and cover tints approximate the visual effect of many objects, indepe
 
 ## 12. Presets, data and the studio
 
-Presets are reusable content definitions. The same options types serve code, built-in catalogues, YAML files and the studio. Each level can reference presets from the level below, so a World can be composed from a Biome catalogue, Ecotopes and assets without reproducing every setting.
+Presets are reusable content definitions. Each generator shares its options across code, built-in catalogues and YAML files. Each level can reference presets from the level below, so a World can be composed from a Biome catalogue, Ecotopes and assets without reproducing every setting.
 
 A `.<kind>.yml` preset can name a `base` and specify only its differences. Named content children use stable keys, so references and overrides do not depend on list positions. An Ecotope definition contains `layers:` and `entries:` maps with explicit frozen keys; the entries refer to asset presets or inline options. There is no separate Scatter preset kind. A preset reference can be renamed without changing a child identity or its seed. The preset registry resolves references, validates options and detects ambiguous names. Namespace qualifiers disambiguate built-in and project presets; the namespace does not change generation seed keys.
 
 The metadata system (`procgena_core::meta` and `<kind>.meta.yml`) describes settings, parts and editing constraints so tools can construct consistent controls. Options validation belongs in the generator or shared contract, not exclusively in a studio widget.
 
-The project folder is the editable, version-control-friendly form. It contains a `procgena.yml` manifest, preset files and referenced assets such as textures. A `.procgena` bundle packages a selected definition and its dependencies for sharing. The studio can open a bundle as a project or import its contents into another project. Bundles use the project's layout and a strict stored ZIP profile; see the [saved-file format decision](docs/decisions/saved-file-format.md).
+The [desktop studio](procgena/README.md) uses `bevy_egui`. It reads the
+shared `procgena.yml` manifest and ordinary `presets/<kind>/<key>.<kind>.yml`
+files for seven asset families and terrain. Each draft tracks saved options, current
+options and an undo history. A project variant records differences from
+its parent. The studio collection resolves against the built-in catalogue,
+so a project copy can inherit directly from the original generator preset.
+The camera, lighting, inspector filters and part isolation are view state.
+For terrain, the neighbour selection, swap, overlays and extent also belong
+to the view. The studio combines the asset and terrain catalogues and routes
+terrain drafts to `procgena_terrain_gpu`. The library and seed browser draw
+each terrain in isolation. The viewport builds the active draft with its
+surroundings. Mesh export uses that extent and its committed triangles.
 
-The studio is a consumer of the same generators and render infrastructure as a game. Its Ecotope editor edits keyed layers and entries; its World settings expose biome suitability and adjacency parameters and a regional preview that does not require terrain realization. Its previews use standalone seeds and ground providers where appropriate, while the World view exercises composition and streaming. An editor-specific approximation is a preview, not a replacement generation algorithm. Export uses the asset's physical/reference geometry and relevant settings, not whatever LOD happened to be on screen.
+`procgena_gpu` is independent of Bevy. Host code resolves and validates
+the native options and prepares the seeded structural data. For example,
+the tree uses the original skeleton with its section frames, leaves,
+trellis and attached clusters. Mushrooms provide meridian profiles and
+member transforms. The host prepares a table of surface patches and their
+triangle ranges. WESL compute kernels evaluate the surfaces and write
+positions, normals, UVs, colours and part and instance identifiers into
+vertex buffers. Stones use the existing GPU stone generator followed by
+a compute pass that expands its indexed output. There is no CPU mesh
+fallback in the editor.
+
+The shader build links workgroup for dispatch and lane configuration,
+Nibe for keyed noise and ordered bounds, and Pecania's triangle module
+for face normals. Both shader builds register the same packages through
+`pecania::shader_packages()`. The preview consumes the resulting buffers directly.
+The shadow and pick passes respect cutout foliage and isolation. A click
+reads back one packed identifier and opens the corresponding metadata
+group, including the growth level for branches. The renderer reads back
+dimensions for the status strip. Only export and conformance tests read
+back the full vertex buffer.
 
 ## 13. Queries, edits and extension points
 
@@ -603,8 +667,10 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 | Product | Typical dependency key |
 |---|---|
 | Region plan | World seed, region identity, relevant neighbouring settings, crossing agreements and feature revision |
+| Classification-dependent feature plan | Stable candidate keys, planning stage, generator settings, earlier classification and measure dependencies |
 | Shared edge contract | Canonical edge identity, profile, source and intersecting feature revisions |
 | Canonical TIN | Chunk key and level, numeric profile, prescribed parent dependency, source and constraint revisions |
+| Realized classification | Canonical geometry and halo revisions, source grids, feature contributions, scales, rule and bit layout versions |
 | Placement | Chunk, Ecotope and layer identity, canonical placement level, coverage, placement dependencies and edits |
 | Specimen | Specimen ID and relevant geometry detail |
 | Impostor | Specimen identity, game-level geometry and bake settings |
@@ -613,7 +679,7 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 
 Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. A cover-only edit can invalidate placement and far cover products, but not Biome ground paint. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
 
-GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference and an execution path for tooling, headless environments and unsupported devices.
+GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing. Terrain generation requires a compatible compute device even in headless tools.
 
 GPU H* evaluation and progressive canonical TIN construction are core production capabilities, not conditional optimizations. The GPU also handles high-volume asset construction, placement, mask and material evaluation, culling, baking and rendering. The CPU remains suited to bounded regional planning, configuration validation, orchestration, semantic decisions and explicit queries. Choose the execution model by the workload while preserving the same content contract.
 
@@ -623,9 +689,9 @@ Consider a camera moving toward a hillside several kilometres away, where a rive
 
 1. The coordinate bridge reconstructs the camera's World position. The loader requests canonical draw levels, placement-level build radii and dependency margins. None of these requests changes seeds or content settings.
 2. The World selects Biomes from upstream fields and bounded neighbourhood preferences on the unwarped graph. It resolves the final boundary policy. WorldTerrain uses resolved terrain settings to establish shared profiles where needed and feature crossing agreements.
-3. Regional plans supply level-specific GPU H* descriptors and feature constraints. MopMesh first commits coarser canonical TINs. They cover the view and supply the geometry, samples and error history for finer descendants.
-4. As requests reach finer levels, MopMesh partitions the prescribed parent mesh, applies child contracts and newly active feature constraints, evaluates residuals and refines dirty cavities across GPU passes. Each completed canonical level becomes the next baseline. Physics requests level 0 where needed.
-5. Canonical terrain queries derive scale-aware labels and measures. The Biome independently evaluates Ecotope coverage and surface-material rules; TIN class weights and GPU shaders supply the ground's appearance.
+3. Regional plans supply level-specific GPU H* descriptors and feature constraints. Pecania first commits coarser canonical TINs. Terrain classifies them. Their tags and measures guide finer feature plans, and their geometry, samples and error history seed finer meshes.
+4. As requests reach finer levels, Pecania partitions the prescribed parent mesh, applies child contracts and newly active feature constraints, evaluates residuals and refines dirty cavities across GPU passes. Each completed canonical level becomes the next baseline. Physics requests level 0 where needed.
+5. Each finer level publishes its own classification. The Biome independently evaluates Ecotope coverage and surface-material rules. TIN class weights and GPU shaders supply the ground's appearance.
 6. Ecotope layers run their `points` or `cover` algorithms at their fixed placement levels. Trees and boulders can compete within one mixed layer; higher layers constrain lower ones. Feature vectors keep objects off roads even when their placement-level mesh does not carry road edges. Entries select asset definitions, and copies receive stable addresses and shared specimen slots.
 7. Far cover first appears as canopy or tile products, then specimen impostors and meshes. As a committed finer child replaces its drawn parent, copies re-rest on that drawn TIN without changing their identity or horizontal placement. Ground paint is independent of which trees are realized.
 8. A player cuts down a tree. Picking resolves its stable address and the game records a removal or replacement. Affected placement, instance and far-cover products update; the terrain mesh, Biome ground paint and unrelated specimens remain usable.
@@ -673,7 +739,7 @@ Use these entry points to follow a particular subsystem. Directory paths are wor
 
 The design documents explain the detailed policies and rationale:
 
-- [Terrain and canonical TIN](docs/procgena-canonical-tin-design.md), [MopMesh terrain and coordinate design](docs/procgena-mopmesh-terrain-plan.md), [terrain plan](terrain/plan.md), [terrain features](docs/decisions/terrain-features.md), [world terrain](terrain/world_plan.md), [terrain editing and caching](terrain/edit_cache_plan.md), and [road builder](docs/procgena-road-builder-redesign.md).
+- [Terrain and canonical TIN](docs/procgena-canonical-tin-design.md), [Pecania terrain and coordinate design](docs/procgena-mopmesh-terrain-plan.md), [terrain plan](terrain/plan.md), [terrain features](docs/decisions/terrain-features.md), [world terrain](terrain/world_plan.md), [terrain editing and caching](terrain/edit_cache_plan.md), and [road builder](docs/procgena-road-builder-redesign.md).
 - [Shared crate and Ground contracts (D1)](docs/decisions/D1.md), [placement and masks background (D2)](docs/decisions/D2.md), [seeds and identities (D3)](docs/decisions/D3.md), [region geometry (D4)](docs/decisions/D4.md) and [world scale (D5)](docs/decisions/D5.md).
 - [Asset alignment](docs/asset-alignment.md): the numbered rules every asset follows (one LOD chain, one content hash, two ids, one renderer, presets and files, export, the shared Bevy pattern) and naming.
 - [Ecotope layers](docs/decisions/ecotope-layers.md), [Biome ground paint](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation), [canonical terrain levels](terrain/terrain_lod.md), [cheap borders](terrain/cheap_borders.md), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).

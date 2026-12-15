@@ -27,8 +27,9 @@ default" were chosen by the coordinator on the user's instruction
   is drawn. Levels 0–3 are built canonically out to 150 m, 500 m, 1.5 km
   and 4 km; a layer's place range is clamped to its level's radius.
   Beyond 4 km, trees become the far field's forest tint. Levels 4 and up
-  are drawn only.
-- **Each feature type declares two levels:** an edge level (the highest
+  have no placement radius. They can still supply earlier classifications.
+- **Each feature type declares a planning stage** and two realization
+  levels. These are an edge level (the highest
   level where its lines are kept as TIN edges) and a carve level (the
   highest level where its effect on the ground is sampled). This replaces
   the Rough, Mid and Fine feature tiers. Keep-off rules such as "no trees
@@ -84,7 +85,7 @@ default" were chosen by the coordinator on the user's instruction
 ## Built from the parent (target)
 
 Decided as the direction by the user, 2026-11-26 (the
-[MopMesh plan](../docs/procgena-mopmesh-terrain-plan.md), section 8.2;
+[Pecania plan](../docs/procgena-mopmesh-terrain-plan.md), section 8.2;
 ROADMAP CT-T stage 1 and CT8). Each committed coarser level is the
 prescribed baseline for the next finer one:
 
@@ -116,7 +117,7 @@ level.
 | 1 | 128 m | 500 m | boulders, logs, other dead wood | 48 |
 | 2 | 256 m | 1.5 km | bushes, small trees | 108 |
 | 3 | 512 m | 4 km | big trees (the tree cap) | 192 |
-| 4+ | 1 km and up | none for placement | drawn only | — |
+| 4+ | 1 km and up | none for placement | on demand | — |
 | **Total** | | | | **about 365** |
 
 - **Clamping.** A layer's place range (the largest draw range of itself
@@ -128,7 +129,8 @@ level.
 - **Draw selection is separate.** TE7 picks which level to draw where, by
   size on screen, and draws that level's TIN. Seams between drawn levels
   are a drawing matter only (skirts or transitions), never a change to a
-  canonical chunk. Levels 4 and up are built only where they are drawn.
+  canonical chunk. Build levels 4 and up for drawing, queries and
+  dependencies such as ancestry and classification margins.
 
 **Worked counts against alternatives.** A disc of radius R holds about
 πR² / (4,096 × 4^L) chunks at level `L`. Cold times use the measured cost
@@ -205,6 +207,9 @@ errors are against `H*` at 256 × 256 points per chunk.
 Each feature type declares its own levels, as part of TF (terrain features
 as proper features):
 
+- **Planning stage:** select sites once from upstream inputs, including
+  [earlier terrain classifications](../docs/progressive-terrain-classification.md).
+  Finer levels keep the feature identity and plan.
 - **Edge level:** the highest level where its lines are kept as TIN edges.
 - **Carve level:** the highest level where its effect on the ground is
   sampled. Above it, the feature doesn't change that level's ground.
@@ -255,7 +260,9 @@ the two.
   - `factor` is the same quality distance scale the draw selection uses,
     so a lower quality builds less, as it draws less. It is 1 at the
     default quality. (Decided by the user 2026-11-26.)
-  - Levels 4 and up have no radius, so they are built only where drawn.
+  - Levels 4 and up have no placement radius.
+- **Dependencies:** include the prescribed ancestors, classification
+  source grids, feature reach and neighbour geometry for stencils.
 - **Hysteresis:** a chunk built for its radius stays built until it is
   10% past the radius, like the draw selection's switching bands, so
   walking along a radius doesn't rebuild chunks.
@@ -388,10 +395,9 @@ and the copy would then rest on ground that isn't drawn.
    clamp to them, is decided then.
 2. **Edge and carve levels** per feature type: defaults above; later kinds
    (gullies, stamps, paths, cliffs, lakes) declare their own.
-3. **Labels per placement level.** A label reads its level's TIN with a
-   stencil in that level's units, so a "cliff" at level 3 is a big cliff.
-   Ecotope and Biome rules need to say which level's labels they mean, or
-   labels are defined at one level for all.
+3. **Classification scales.** Tune physical stencil steps and context
+   grid sizes per rule (TG). Placement reads local shape at its fixed
+   level and inherits context from declared coarser levels.
 4. **Whether a parent must refine its children at shared edges**, so a
    coarser level's edges always lie on finer ground (exact containment,
    like a quadtree hierarchy). This is not required for placement; it would
@@ -424,14 +430,14 @@ and the copy would then rest on ground that isn't drawn.
   canonical TIN instead of a regular heightfield chunk.
 - **Feature tiers** (`FeatureTier`, `WorldTerrain::terrain_tier`, `Rough`,
   `Mid`, `Fine`): superseded by each feature type's edge and carve levels
-  (TF). A region still plans its features once; a level simply omits the
-  kinds above their levels. Until then, `ChunkSource` reads by
+  (TF). Plan each feature once at its declared stage and carry it to
+  the levels where it applies. Until then, `ChunkSource` reads by
   `FeatureLevel`, and a world maps levels onto today's tiers through
   `TierLevels`. `level_changes` and `level_change_known` go, with
   promotion (see "No promotion").
 - **CT-A** (adaptive sampling, contract cache): applies to every level as
   is; the lattice step and tolerance scale with the level. It stays the
-  CPU reference and benchmark baseline when GPU construction with MopMesh
+  CPU reference and benchmark baseline when GPU construction with Pecania
   (CT6–CT9) takes over.
 - **CT5** (products and streaming): `TinIndex`, `GroundSurface`,
   `render_mesh` and `TinCollider` work per level. The stream builds each

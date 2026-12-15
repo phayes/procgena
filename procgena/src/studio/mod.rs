@@ -1,79 +1,294 @@
-//! The main window: the Library and Outline on the left, the 3D view in its
-//! view frame in the middle, and the Inspector on the right.
-//!
-//! What the studio can open comes from the [kind registry](kinds); what is
-//! open are [documents].
-
-mod camera;
-pub mod commands;
-pub mod documents;
-pub mod inspector;
-pub mod kinds;
-mod layout;
+//! One library, one viewport, and a persistent draft for each preset.
+pub(crate) mod collection;
 mod library;
-mod outline;
-pub mod overlays;
-pub mod project;
-mod quit;
-pub mod status;
-mod textures;
-mod view_frame;
+mod project;
+mod ui;
 
-use bevy::prelude::*;
+use crate::presets::{TERRAIN, family};
+use crate::preview::{Preview, TerrainView, View};
+use bevy::{prelude::*, window::WindowCloseRequested};
+use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
+use library::Library;
+use procgena_gpu::Specimen;
 
-pub use documents::{Dormant, OpenDocument};
-use status::BuildState;
-
-/// The kind opened when the studio starts, with its start preset.
-pub const START_KIND: &str = "tree";
-
-/// The studio's window contents and behaviour. Add it with the scene plugin.
 pub struct StudioPlugin;
-
 impl Plugin for StudioPlugin {
     fn build(&self, app: &mut App) {
-        kinds::register_all(app);
-        app.init_resource::<BuildState>()
-            .add_plugins((
-                quit::QuitPlugin,
-                documents::DocumentsPlugin,
-                library::LibraryPlugin,
-                outline::OutlinePlugin,
-                view_frame::ViewFramePlugin,
-                commands::CommandsPlugin,
-                overlays::OverlaysPlugin,
-                project::ProjectPlugin,
-                crate::export::FileOpsPlugin,
-            ))
-            .add_systems(
-                Startup,
-                (
-                    layout::spawn_layout,
-                    view_frame::spawn_environment,
-                    open_start_document,
-                )
-                    .chain(),
-            )
-            .add_systems(
-                Update,
-                (
-                    status::record_commands,
-                    status::record_events,
-                    status::record_resources,
-                    status::update_overlay,
-                )
-                    .chain(),
-            )
-            .add_systems(Update, textures::report_texture_failures)
-            .add_observer(layout::scroll_column);
+        let root = std::env::var_os("PROCGENA_PROJECT")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                dirs::document_dir()
+                    .or_else(dirs::home_dir)
+                    .map(|dir| dir.join("procgena/default"))
+            });
+        let state = Editor::launch(Library::open(root.as_deref()), std::env::args_os().skip(1));
+        app.insert_resource(state)
+            .add_systems(EguiPrimaryContextPass, editor)
+            .add_systems(Update, close);
     }
 }
 
-/// Opens the start preset of [`START_KIND`].
-fn open_start_document(kinds: Res<kinds::Kinds>, mut commands: Commands) {
-    let kind = kinds.get(START_KIND).expect("the start kind is registered");
-    commands.trigger(OpenDocument {
-        kind: kind.id,
-        key: kind.start.to_owned(),
-    });
+#[derive(Default)]
+enum Dialog {
+    #[default]
+    None,
+    Save {
+        name: String,
+        error: Option<String>,
+    },
+    Quit,
+    Library,
+}
+
+/// Project reloads can move a preset to another position in the library.
+#[derive(PartialEq)]
+struct Neighbour {
+    builtin: bool,
+    key: String,
+}
+
+impl Neighbour {
+    fn from_draft(draft: &library::Draft) -> Self {
+        Self {
+            builtin: draft.builtin,
+            key: draft.key.clone(),
+        }
+    }
+}
+
+#[derive(Resource)]
+struct Editor {
+    terrain: TerrainView,
+    neighbour: Option<Neighbour>,
+    library: Library,
+    search: String,
+    reveal: bool,
+    library_height: f32,
+    visible: Vec<usize>,
+    inspector: ui::Inspector,
+    group: String,
+    dialog: Dialog,
+    rotating: bool,
+    compare: bool,
+    variations: Option<u32>,
+    view: View,
+    exit: bool,
+    initialised: bool,
+}
+
+impl Editor {
+    fn launch(library: Library, mut args: impl Iterator<Item = std::ffi::OsString>) -> Self {
+        let mut state = Self::new(library);
+        let mut seeds = false;
+        let mut kind = None;
+        let mut preset = None;
+        while let Some(arg) = args.next() {
+            match arg.to_str() {
+                Some("--kind") => kind = args.next(),
+                Some("--preset" | "--region") => preset = args.next(),
+                Some("--terrain") => kind = Some(TERRAIN.into()),
+                Some("--seeds") => seeds = true,
+                Some("--neighbours") => {
+                    let name = args.next();
+                    if name
+                        .as_ref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("self"))
+                    {
+                        state.neighbour = None;
+                    } else if let Some(d) = state.library.items.iter().find(|p| {
+                        p.current.kind == TERRAIN
+                            && name.as_ref().is_some_and(|key| key == p.key.as_str())
+                    }) {
+                        state.neighbour = Some(Neighbour::from_draft(d));
+                    } else {
+                        state.library.note =
+                            "Expected self or a terrain preset after --neighbours".into();
+                    }
+                }
+                Some("--wire") => state.terrain.mode = 2,
+                Some("--map") => state.terrain.set_map(true),
+                Some("--wide") => state.terrain.extent = TerrainView::WIDE,
+                Some("--no-borders") => state.terrain.borders = false,
+                _ => {}
+            }
+        }
+        if kind.as_deref() == Some(std::ffi::OsStr::new(TERRAIN)) && preset.is_none() {
+            preset = Some("mountains".into());
+        }
+        if let Some(key) = preset {
+            if let Some(i) = state.library.items.iter().position(|p| {
+                key == p.key.as_str() && kind.as_ref().is_none_or(|k| k == p.current.kind)
+            }) {
+                state.select(i);
+                if state.is_terrain() {
+                    state.group = family(TERRAIN).into();
+                }
+            } else {
+                state.library.note = format!("Unknown preset {}", key.to_string_lossy());
+            }
+        }
+        state.variations = seeds.then(|| state.library.current().current.seed());
+        state
+    }
+
+    fn is_terrain(&self) -> bool {
+        self.library.current().current.kind == TERRAIN
+    }
+
+    fn select(&mut self, index: usize) {
+        self.library.active = index;
+        self.inspector = ui::Inspector::default();
+        self.compare = false;
+        self.variations = None;
+        self.view.fit();
+        self.terrain.swap = false;
+    }
+
+    fn neighbour(&self) -> Option<&library::Draft> {
+        let choice = self.neighbour.as_ref()?;
+        self.library.items.iter().find(|d| {
+            d.saved.kind == TERRAIN
+                && d.builtin == choice.builtin
+                && d.key == choice.key
+                && !d.detached
+        })
+    }
+
+    fn displayed(&self) -> &Specimen {
+        let item = self.library.current();
+        if self.compare
+            && self.inspector.inherited
+            && let Some(base) = self.library.base()
+        {
+            &base.saved
+        } else if self.compare {
+            &item.saved
+        } else {
+            &item.current
+        }
+    }
+    fn new(library: Library) -> Self {
+        Self {
+            terrain: default(),
+            neighbour: Some(Neighbour {
+                builtin: true,
+                key: "plains".into(),
+            }),
+            library,
+            visible: Vec::new(),
+            inspector: default(),
+            search: String::new(),
+            reveal: true,
+            library_height: 0.,
+            group: String::new(),
+            dialog: Dialog::None,
+            rotating: false,
+            compare: false,
+            variations: None,
+            view: default(),
+            exit: false,
+            initialised: false,
+        }
+    }
+}
+
+fn close(
+    mut requests: MessageReader<WindowCloseRequested>,
+    mut editor: ResMut<Editor>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if requests.read().count() != 0 {
+        if editor.library.dirty() {
+            editor.dialog = Dialog::Quit;
+        } else {
+            editor.exit = true;
+        }
+    }
+    if editor.exit {
+        exit.write(AppExit::Success);
+    }
+}
+
+// Five native options documents can be large. Reuse their shared values
+// while the camera moves or the user inspects the same page of seeds.
+struct SeedPage {
+    original: Specimen,
+    start: u32,
+    variants: [Specimen; 5],
+}
+
+fn editor(
+    mut context: Single<&mut EguiContext, With<PrimaryEguiContext>>,
+    mut editor: ResMut<Editor>,
+    mut preview: ResMut<Preview>,
+    mut images: ResMut<Assets<Image>>,
+    mut textures: ResMut<EguiUserTextures>,
+    time: Res<Time>,
+    mut page: Local<Option<SeedPage>>,
+) {
+    let ctx = context.get_mut();
+    if !editor.initialised {
+        ui::theme(ctx);
+        editor.initialised = true;
+    }
+    if let Some(message) = preview.message() {
+        editor.library.note = message;
+    }
+    if editor.rotating {
+        if editor.is_terrain() {
+            editor.terrain.yaw += time.delta_secs() * 0.42;
+        } else {
+            editor.view.yaw += time.delta_secs() * 0.42;
+        }
+    }
+    let specimen = editor.library.current().current.clone();
+    if let Some(id) = preview.selection(&specimen) {
+        editor.inspector.select(specimen.kind, id);
+    }
+    editor.visible.clear();
+    if let Some(start) = editor.variations {
+        if page
+            .as_ref()
+            .is_none_or(|p| p.start != start || p.original != specimen)
+        {
+            *page = Some(SeedPage {
+                variants: std::array::from_fn(|i| specimen.seeded(start.wrapping_add(i as u32))),
+                original: specimen,
+                start,
+            });
+        }
+        let first = editor.library.items.len();
+        editor.visible.extend(first..first + 5);
+    } else {
+        *page = None;
+    }
+    let variants = page.iter().flat_map(|p| p.variants.iter().cloned());
+    preview.thumbnails(
+        &mut images,
+        &mut textures,
+        editor
+            .library
+            .items
+            .iter()
+            .map(|p| p.saved.clone())
+            .chain(variants),
+    );
+    let size = editor.show(ctx, &preview);
+
+    preview.terrain = editor.terrain;
+    preview.terrain.provisional = editor.library.current().adjusting();
+    preview.neighbour = editor.neighbour().map(|d| d.saved.clone());
+    preview.visible.clone_from(&editor.visible);
+    // The first layout pass can run before the window reports its size.
+    let pixels = size * ctx.pixels_per_point();
+    let pixels = (pixels * (3072. / pixels.max_elem()).min(1.)).round();
+    preview.resize(
+        &mut images,
+        UVec2::new(
+            pixels.x.clamp(1., 4096.) as u32,
+            pixels.y.clamp(1., 4096.) as u32,
+        ),
+    );
+    preview.main.specimen = editor.displayed().clone();
+    preview.view = editor.view;
 }

@@ -1,0 +1,98 @@
+kind: plant
+name: Plant
+description: One crown at rest, with up to two levels of branches.
+parts:
+  stem: {name: Stem, description: The stems of this crown.}
+  primary: {name: Branches, description: First level of the crown.}
+  secondary: {name: Leaflets, description: Branches of the second level.}
+sections:
+  - title: Crown
+    part: stem
+    settings: [height.0, height.1, width, lean, stems_per_plant]
+  - title: Blade
+    part: stem
+    settings: [segment.profile, segment.stiffness, segment.droop, segment.twist, segment.fold, segment.root_color, segment.tip_color]
+  - title: Seed head
+    part: stem
+    settings: [head_length, head_width, head_color]
+  - title: Branches
+    part: primary
+    settings: [levels.0.count, levels.0.arrangement, levels.0.attachment_start, levels.0.length, levels.0.length_envelope, levels.0.width, levels.0.angle, levels.0.spread, levels.0.segment.profile, levels.0.segment.stiffness, levels.0.segment.droop, levels.0.segment.twist, levels.0.segment.fold, levels.0.segment.root_color, levels.0.segment.tip_color]
+  - title: Leaflets
+    part: secondary
+    settings: [levels.1.count, levels.1.arrangement, levels.1.attachment_start, levels.1.length, levels.1.length_envelope, levels.1.width, levels.1.angle, levels.1.spread, levels.1.segment.profile, levels.1.segment.stiffness, levels.1.segment.droop, levels.1.segment.twist, levels.1.segment.fold, levels.1.segment.root_color, levels.1.segment.tip_color]
+  - title: Light
+    settings: [root_occlusion, translucency, specular]
+  - title: Scatter
+    settings: [density, tufts, tuft_size]
+  - title: Scatter accent
+    settings: [accent.share, accent.height.0, accent.height.1, accent.width, accent.lean, accent.translucency, accent.head_length, accent.head_width, accent.head_color, accent.segment.profile, accent.segment.stiffness, accent.segment.droop, accent.segment.twist, accent.segment.fold, accent.segment.root_color, accent.segment.tip_color]
+settings:
+  default_seed: {label: Seed, description: The crown seed., hidden: true}
+  height.0: {label: Min height, description: "Shortest stem in metres.", range: [0, 4], step: 0.01}
+  height.1: {label: Max height, description: "Tallest stem in metres.", range: [0.01, 4], step: 0.01}
+  width: {label: Width, description: "Width of this crown.", range: [0.001, 0.6], step: 0.001}
+  lean: {label: Lean, description: "Lean of this crown.", range: [0, 2], step: 0.01}
+  stems_per_plant: {label: Stems, description: "Stems of this crown.", range: [1, 8], step: 1}
+  segment.profile: {label: Profile, description: "Move from a pointed blade to an oval leaf.", range: [0, 1], step: 0.01}
+  segment.stiffness: {label: Stiffness, description: "Resistance to wind in a field.", range: [0, 1], step: 0.01}
+  segment.droop: {label: Droop, description: "Droop of this blade.", range: [0, 2], step: 0.01}
+  segment.twist: {label: Twist, description: "Maximum turns from base to tip.", range: [0, 2], step: 0.01}
+  segment.fold: {label: Fold, description: "How tightly the blade folds along its midrib.", range: [0, 1], step: 0.01}
+  segment.root_color: {label: Root color, description: "Root color of this blade.", color: true}
+  segment.tip_color: {label: Tip color, description: "Tip color of this blade.", color: true}
+  head_length: {label: Head length, description: "Fraction of a simple blade occupied by its seed head.", range: [0, 0.89], step: 0.01}
+  head_width: {label: Head width, description: "Head width of this seed head.", range: [0, 15], step: 0.01}
+  head_color: {label: Head color, description: "Head color of this seed head.", color: true}
+  levels.0.count: {label: Count, description: "Count of this branches.", range: [0, 32], step: 1}
+  levels.0.arrangement: {label: Arrangement, description: "Arrangement of this branches.", choices: [{label: Opposite, value: opposite}, {label: Alternate, value: alternate}]}
+  levels.0.attachment_start: {label: Start, description: "Where along the parent branching begins.", range: [0, 0.99], step: 0.01}
+  levels.0.length: {label: Length, description: "Length of this branches.", range: [0, 3], step: 0.01}
+  levels.0.length_envelope: {label: Widest point, description: "Position along the parent of the longest branches.", range: [0, 1], step: 0.01}
+  levels.0.width: {label: Width, description: "Width of this branches.", range: [0, 2], step: 0.001}
+  levels.0.angle: {label: Angle, description: "Zero grows out sideways. One follows the parent.", range: [0, 1], step: 0.01}
+  levels.0.spread: {label: Spread, description: "Rotation between successive attachment points.", range: [0, 1], step: 0.01}
+  levels.0.segment.profile: {label: Profile, description: "Move from a pointed blade to an oval leaf.", range: [0, 1], step: 0.01}
+  levels.0.segment.stiffness: {label: Stiffness, description: "Resistance to wind in a field.", range: [0, 1], step: 0.01}
+  levels.0.segment.droop: {label: Droop, description: "Droop of this branches.", range: [0, 2], step: 0.01}
+  levels.0.segment.twist: {label: Twist, description: "Maximum turns from base to tip.", range: [0, 2], step: 0.01}
+  levels.0.segment.fold: {label: Fold, description: "How tightly the blade folds along its midrib.", range: [0, 1], step: 0.01}
+  levels.0.segment.root_color: {label: Root color, description: "Root color of this branches.", color: true}
+  levels.0.segment.tip_color: {label: Tip color, description: "Tip color of this branches.", color: true}
+  levels.1.count: {label: Count, description: "Count of this leaflets.", range: [0, 32], step: 1}
+  levels.1.arrangement: {label: Arrangement, description: "Arrangement of this leaflets.", choices: [{label: Opposite, value: opposite}, {label: Alternate, value: alternate}]}
+  levels.1.attachment_start: {label: Start, description: "Where along the parent branching begins.", range: [0, 0.99], step: 0.01}
+  levels.1.length: {label: Length, description: "Length of this leaflets.", range: [0, 3], step: 0.01}
+  levels.1.length_envelope: {label: Widest point, description: "Position along the parent of the longest branches.", range: [0, 1], step: 0.01}
+  levels.1.width: {label: Width, description: "Width of this leaflets.", range: [0, 2], step: 0.001}
+  levels.1.angle: {label: Angle, description: "Zero grows out sideways. One follows the parent.", range: [0, 1], step: 0.01}
+  levels.1.spread: {label: Spread, description: "Rotation between successive attachment points.", range: [0, 1], step: 0.01}
+  levels.1.segment.profile: {label: Profile, description: "Move from a pointed blade to an oval leaf.", range: [0, 1], step: 0.01}
+  levels.1.segment.stiffness: {label: Stiffness, description: "Resistance to wind in a field.", range: [0, 1], step: 0.01}
+  levels.1.segment.droop: {label: Droop, description: "Droop of this leaflets.", range: [0, 2], step: 0.01}
+  levels.1.segment.twist: {label: Twist, description: "Maximum turns from base to tip.", range: [0, 2], step: 0.01}
+  levels.1.segment.fold: {label: Fold, description: "How tightly the blade folds along its midrib.", range: [0, 1], step: 0.01}
+  levels.1.segment.root_color: {label: Root color, description: "Root color of this leaflets.", color: true}
+  levels.1.segment.tip_color: {label: Tip color, description: "Tip color of this leaflets.", color: true}
+  root_occlusion: {label: Root occlusion, description: "Darkens the plant near its roots.", range: [0, 1], step: 0.01}
+  translucency: {label: Translucency, description: "Translucency of this light.", range: [0, 1], step: 0.01}
+  specular: {label: Specular, description: "Specular of this light.", range: [0, 1], step: 0.01}
+  density: {label: Density, description: "Density in a planted field.", range: [0, 500], step: 0.01}
+  tufts: {label: Tufts, description: "Tufts in a planted field.", range: [0, 1], step: 0.01}
+  tuft_size: {label: Tuft size, description: "Tuft size in a planted field.", range: [0.01, 5], step: 0.01}
+  accent.share: {label: Share, description: "Share in a planted field.", range: [0, 1], step: 0.01}
+  accent.height.0: {label: Min height, description: "Shortest stem in metres.", range: [0, 4], step: 0.01}
+  accent.height.1: {label: Max height, description: "Tallest stem in metres.", range: [0.01, 4], step: 0.01}
+  accent.width: {label: Width, description: "Width in a planted field.", range: [0.001, 0.6], step: 0.001}
+  accent.lean: {label: Lean, description: "Lean in a planted field.", range: [0, 2], step: 0.01}
+  accent.translucency: {label: Translucency, description: "Translucency in a planted field.", range: [0, 1], step: 0.01}
+  accent.head_length: {label: Head length, description: "Fraction of a simple blade occupied by its seed head.", range: [0, 0.89], step: 0.01}
+  accent.head_width: {label: Head width, description: "Head width in a planted field.", range: [0, 15], step: 0.01}
+  accent.head_color: {label: Head color, description: "Head color in a planted field.", color: true}
+  accent.segment.profile: {label: Profile, description: "Move from a pointed blade to an oval leaf.", range: [0, 1], step: 0.01}
+  accent.segment.stiffness: {label: Stiffness, description: "Resistance to wind in a field.", range: [0, 1], step: 0.01}
+  accent.segment.droop: {label: Droop, description: "Droop in a planted field.", range: [0, 2], step: 0.01}
+  accent.segment.twist: {label: Twist, description: "Maximum turns from base to tip.", range: [0, 2], step: 0.01}
+  accent.segment.fold: {label: Fold, description: "How tightly the blade folds along its midrib.", range: [0, 1], step: 0.01}
+  accent.segment.root_color: {label: Root color, description: "Root color in a planted field.", color: true}
+  accent.segment.tip_color: {label: Tip color, description: "Tip color in a planted field.", color: true}

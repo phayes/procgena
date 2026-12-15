@@ -217,6 +217,11 @@ impl Mushroom {
 }
 
 impl MushroomBody {
+    /// The seeded profiles, stem frames and wart locations before tessellation.
+    pub fn shape(&self) -> &Shape {
+        &self.shape
+    }
+
     /// Works out the shape of a single mushroom made from `options`, after
     /// checking them, named `id`. The cluster settings are not used, and
     /// `options.default_seed` must already be the body's own seed.
@@ -280,7 +285,9 @@ impl MushroomBody {
     ) -> Result<[(Step, MushroomMesh); 2], OptionsError> {
         lod.game.validate()?;
         lod.lower.validate()?;
-        Ok(lod.meshes().map(|(step, detail)| (step, self.build(detail))))
+        Ok(lod
+            .meshes()
+            .map(|(step, detail)| (step, self.build(detail))))
     }
 
     /// The diameter in metres of a sphere around the body: the diagonal of

@@ -1,0 +1,11 @@
+name: Driftwood
+group: Studio
+description: Sun-bleached wood with curved side limbs and little bark left.
+base: builtin:fallen_limb
+deadwood:
+  default_seed: 8640
+  length: 1.72
+  diameter: 0.16
+  shape: {bend: 0.28, wobble: 0.13}
+  bark: {stripped: 0.9}
+  material: {bark_texture: null, bark: "#bba487", sapwood: "#e3d7c3", heartwood: "#bead98"}

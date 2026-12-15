@@ -1,0 +1,248 @@
+//! GPU meshing from the original generator options and structural plans.
+//! Only export and conformance tests request a vertex readback.
+mod preset;
+pub use preset::{KINDS, Specimen, family, metadata, part, registry};
+mod deadwood;
+mod fruit;
+mod mushroom;
+mod plan;
+mod plant;
+mod stone;
+mod tree;
+use bytemuck::{Pod, Zeroable};
+use wgpu::util::DeviceExt;
+include!(concat!(env!("OUT_DIR"), "/dispatch.rs"));
+const SHADER: &str = include_str!(concat!(env!("OUT_DIR"), "/generate.wgsl"));
+
+/// Three successive vertices make one triangle in metres. Part codes are
+/// family-local and instance is the ordinal within the original skeleton.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable, Default)]
+#[repr(C)]
+pub struct Vertex {
+    pub position: [f32; 3],
+    pub part: u32,
+    pub normal: [f32; 3],
+    pub instance: u32,
+    pub colour: [f32; 3],
+    pub material: u32,
+    pub uv: [f32; 2],
+    pub padding: [u32; 2],
+}
+#[derive(Default, Debug, Clone)]
+pub struct Materials {
+    pub roughness: Option<f32>,
+    pub metallic: f32,
+    pub translucency: f32,
+    pub projection: [f32; 2],
+    pub pattern_colour: [f32; 4],
+    pub pattern: [f32; 4],
+    pub stem_average: [f32; 3],
+    pub secondary: Option<String>,
+    pub surface: Option<String>,
+    pub leaf: Option<String>,
+    pub cutoff: f32,
+}
+pub struct GpuMesh {
+    pub vertices: wgpu::Buffer,
+    /// Vertex capacity for indirect draws, live count otherwise.
+    pub vertex_count: u32,
+    pub indirect: Option<wgpu::Buffer>,
+    pub bounds: wgpu::Buffer,
+    pub materials: Materials,
+}
+impl GpuMesh {
+    /// Request the axis-aligned width, height and depth in metres. Also returns the live triangle count. Submit the encoder and poll the
+    /// device as usual to drive the callback.
+    pub fn measure(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        done: impl FnOnce(Result<([f32; 3], u32), String>) + Send + 'static,
+    ) {
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Specimen dimensions"),
+            size: 28,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_buffer_to_buffer(&self.bounds, 0, &staging, 0, self.bounds.size());
+        let count = self.vertex_count;
+        let indirect = self.indirect.is_some();
+        if let Some(args) = &self.indirect {
+            encoder.copy_buffer_to_buffer(args, 0, &staging, 24, 4);
+        }
+        encoder.map_buffer_on_submit(&staging.clone(), wgpu::MapMode::Read, .., move |result| {
+            done(result.map_err(|e| e.to_string()).and_then(|()| {
+                let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+                let keys: &[u32] = bytemuck::cast_slice(&bytes);
+                let decode = |key: u32| {
+                    let sign = 1 << 31;
+                    f32::from_bits(if key & sign == 0 { !key } else { key ^ sign })
+                };
+                let live = if indirect { keys[6] } else { count };
+                if live == 0 {
+                    return Err(
+                        "Stone output exceeded capacity. Reduce detail or displacement.".into(),
+                    );
+                }
+                Ok((
+                    std::array::from_fn(|i| decode(keys[i]) + decode(keys[i + 3])),
+                    live / 3,
+                ))
+            }));
+        });
+    }
+
+    /// Synchronous export path. The caller must submit generation first.
+    pub fn read_vertices(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<Vec<Vertex>, String> {
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Specimen export"),
+            size: self.vertices.size() + 4,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(&self.vertices, 0, &staging, 0, self.vertices.size());
+        if let Some(args) = &self.indirect {
+            encoder.copy_buffer_to_buffer(args, 0, &staging, self.vertices.size(), 4);
+        }
+        queue.submit([encoder.finish()]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        staging.map_async(wgpu::MapMode::Read, .., move |result| {
+            let _ = tx.send(result);
+        });
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| e.to_string())?;
+        rx.recv()
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+        let n = if self.indirect.is_some() {
+            u32::from_ne_bytes(bytes[bytes.len() - 4..].try_into().unwrap())
+        } else {
+            self.vertex_count
+        };
+        if n == 0 {
+            return Err("No surface was generated".into());
+        }
+        Ok(bytemuck::cast_slice(&bytes[..n as usize * size_of::<Vertex>()]).to_vec())
+    }
+}
+
+pub struct Generator(wgpu::ComputePipeline, std::sync::OnceLock<stone::Stones>);
+
+fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
+    let label = Some("Procgena specimen");
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label,
+        source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label,
+        module: &module,
+        layout: None,
+        entry_point: Some(entry),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            constants: CONSTANTS,
+            ..Default::default()
+        },
+        cache: None,
+    })
+}
+impl Generator {
+    pub fn new(device: &wgpu::Device) -> Self {
+        Self(pipeline(device, "generate"), Default::default())
+    }
+
+    pub fn encode(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        spec: &Specimen,
+    ) -> Result<GpuMesh, String> {
+        let mut plan = plan::Plan::default();
+        match spec.kind {
+            "stone" => {
+                return self
+                    .1
+                    .get_or_init(|| stone::Stones::new(device))
+                    .encode(device, encoder, spec);
+            }
+            "plant" => plant::plan(spec, &mut plan)?,
+            "tree" => tree::plan(spec, &mut plan)?,
+            "mushroom" => mushroom::plan(spec, &mut plan)?,
+            "deadwood" => deadwood::plan(spec, &mut plan)?,
+            "fruit" | "flower" => fruit::plan(spec, &mut plan)?,
+            _ => return Err(format!("Unknown kind {}", spec.kind)),
+        }
+        let count = plan.count;
+        if count == 0 {
+            return Err("There are no visible surfaces at this detail".into());
+        }
+        let limits = device.limits();
+        let limit = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
+        let size = u64::from(count) * 3 * size_of::<Vertex>() as u64;
+        if size > limit
+            || plan.data.len() as u64 * 16 > limit
+            || plan.patches.len() as u64 * 32 > limit
+            || count.div_ceil(LANES) > limits.max_compute_workgroups_per_dimension
+        {
+            return Err(format!(
+                "The mesh needs {count} triangles. Reduce its detail or branch count."
+            ));
+        }
+        use wgpu::BufferUsages as U;
+        let input = |contents: &[u8]| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Surface profiles"),
+                contents,
+                usage: U::STORAGE,
+            })
+        };
+        let headers = input(bytemuck::cast_slice(&plan.patches));
+        let params = input(bytemuck::cast_slice(&plan.data));
+        let buffer = |size, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Specimen"),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let vertices = buffer(size, U::STORAGE | U::VERTEX | U::COPY_SRC);
+        let bounds = buffer(24, U::STORAGE | U::COPY_SRC);
+        let entries = [&headers, &params, &vertices, &bounds]
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| wgpu::BindGroupEntry {
+                binding: i as u32,
+                resource: b.as_entire_binding(),
+            })
+            .collect::<Vec<_>>();
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Generate specimen"),
+            layout: &self.0.get_bind_group_layout(0),
+            entries: &entries,
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&self.0);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(count.div_ceil(LANES), 1, 1);
+        Ok(GpuMesh {
+            vertices,
+            vertex_count: count * 3,
+            indirect: None,
+            bounds,
+            materials: plan.materials,
+        })
+    }
+}
+#[cfg(test)]
+mod tests;

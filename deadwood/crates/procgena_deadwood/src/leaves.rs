@@ -177,7 +177,7 @@ fn flatten(orientation: Quat, amount: f32) -> Quat {
 /// Returns true if `spray` is among the share `share` (0 to 1) of sprays a
 /// detail level keeps. A spray kept at one share is kept at every larger
 /// share. `keep_seed` is the piece's seed for [`LEAF_KEEP`].
-fn keeps(keep_seed: u32, spray: u32, share: f32) -> bool {
+pub(crate) fn keeps(keep_seed: u32, spray: u32, share: f32) -> bool {
     unit_float(derive_seed(keep_seed, spray)) < share
 }
 

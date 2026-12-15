@@ -1,6 +1,24 @@
 # procgena
 
-Procedural content generators for Rust and Bevy, in one Cargo workspace.
+Edit presets and generate seeded 3D specimens on the GPU with Rust and Bevy.
+
+The workspace uses two sibling checkouts for shader packages. Place
+[Pecania](https://github.com/phayes/pecania) at `../pecania` (tested with
+`fa76684`) and [Nibe](https://github.com/phayes/nibe) at `../nibe` (requires
+the gradient cell API from `f7bd8948`). These path dependencies are
+resolved when Cargo loads the workspace.
+
+```sh
+cargo run --locked -p procgena
+cargo run --locked -p procgena -- --terrain
+```
+
+The [studio](procgena/README.md) includes trees, mushrooms, plants,
+flowers, fruit, deadwood, stones and terrain. Edit a preset in the inspector,
+browse nearby seeds and save variants directly to a project. Export a
+GLB or OBJ for use in other tools. The studio's compute shaders
+run on the same device as the preview. The workspace also contains
+standalone generators and world-building libraries.
 
 How the pieces fit together, from one asset up to a whole world, is in
 [ARCHITECTURE.md](ARCHITECTURE.md), and the rules every asset follows in
@@ -16,13 +34,14 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings, and their Scatter |
 | `plant/` | `procgena_plant`, `procgena_plant_bevy`, `procgena_plant_web` | Grass and foliage, grown on the GPU, plus a browser demo |
 | `clump/` | `procgena_clump`, `procgena_clump_bevy`  | Clumps of snow, moss, mud and litter on top of a surface mesh, with a Bevy plugin that grows them on rocks, trees and tagged meshes |
-| `terrain/` | `procgena_terrain`, `procgena_terrain_bevy` | Labelled terrain regions that join seamlessly, meshed and streamed in chunks |
+| `terrain/` | `procgena_terrain`, [`procgena_terrain_gpu`](terrain/crates/procgena_terrain_gpu/README.md), `procgena_terrain_bevy` | Terrain regions, GPU fields, adaptive triangle meshes and streaming |
 | `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: keyed layers of placed assets over the same ground |
 | `world/` | `procgena_world`                         | A World of regions, each with its own Biome |
 | `impostor/` | `procgena_impostor`                   | Octahedral impostors baked from any specimen |
+| `specimen/` | `procgena_gpu` | GPU specimen presets, WESL mesh generation and wgpu buffers |
 | `specimen/` | `procgena_specimen`                   | The tagged specimens generators hand to each other, so one can build on another's result |
 | `core/`  | `procgena_core`, `procgena_core_bevy`    | Rules every level shares: hashing, seeds, ids, ground, placement, the LOD chain, presets; and the shared Bevy renderer, dither and textures |
-| `procgena/` | `procgena`                            | The desktop studio for editing and viewing every kind of preset |
+| `procgena/` | `procgena`                            | The bevy_egui desktop editor for GPU specimens |
 
 ## Units
 
@@ -34,10 +53,10 @@ rescaling. Detail levels switch by size on screen, not by distance. Docs write "
 ## Assets
 
 Each folder keeps its own `assets/` and docs. The large texture sets are not
-in the repository. The `procgena` studio downloads the textures it shows by
-itself, the first time it needs them, and keeps them in your cache folder
-(such as `~/Library/Caches/procgena/textures/` on macOS). For each crate's own
-viewers, examples and texture tests, download a project's textures from the
+in the repository. The studio looks in each family's assets folder, then
+checks the texture cache. It fetches missing published maps on demand and
+verifies downloads against the family's SHA-256 manifest. For offline use,
+standalone viewers, examples and texture tests, download a project's textures from the
 workspace root with the shared tools in `tools/` (see `tools/README.md`):
 
 ```bash

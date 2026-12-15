@@ -1,5 +1,10 @@
 # Studio revamp: plan
 
+> **2026-12-14** This document records the original plan and its earlier
+> implementation history. See the [current studio guide](README.md) for the
+> GPU specimen editor and the [studio track](../ROADMAP.md#studio-track)
+> for the current scope of the milestones below.
+
 > **Ground paint removed 2026-11-26** (the user): the ground-materials
 > overlay, the terrain's ground textures and GM0–GM5 are gone, and the
 > terrain view draws flat grey. The Ecotope editor's ground-layer panel is

@@ -1,44 +1,15 @@
-//! The project folder: where the studio keeps the user's own presets.
-//!
-//! A project is a folder holding `procgena.yml` (its format, namespace id
-//! and name), `presets/<kind>/<key>.<kind>.yml` files and an ignored
-//! `.cache/`. Its presets join the built-in ones in a [`Registry`], where
-//! they can be the base of other project presets and be used by the
-//! project's Scatters and Ecotopes. When a project preset shares a
-//! built-in preset's key, references name it with the project's id, as in
-//! `my_forest:pine_small`, and the built-in one with `builtin:`. Saving
-//! writes whole files, so comments added by hand to a file the studio
-//! updates are lost.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Save and Save as new call these once documents hold their settings (ST2's \
-                  document half, after ST1)"
-    )
-)]
-
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
-
-use bevy::prelude::*;
-use bevy::time::common_conditions::on_real_timer;
-use procgena_biome::EcotopePreset;
-use procgena_clump::ClumpPreset;
+//! Studio projects use the shared preset registry and format-1 manifest.
+//! Only editable families participate in external change detection.
+use crate::presets::{kinds, registry};
 use procgena_core::preset::{
     Document, PresetFileError, Problem, Registry, check_namespace, preset_path,
 };
 use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
-use procgena_deadwood::DeadwoodPreset;
-use procgena_fruit::{FlowerPreset, FruitPreset};
-use procgena_mushroom::MushroomPreset;
-use procgena_plant_bevy::prelude::{PlantPreset, PlantScatterPreset};
-use procgena_stone::StonePreset;
-use procgena_terrain::TerrainPreset;
-use procgena_tree::{TreePreset, TreeScatterPreset};
 use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::hash::{DefaultHasher, Hasher};
+use std::io;
+use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 mod tests;
@@ -103,6 +74,7 @@ pub enum ProjectError {
     },
     /// The folder to make a new project in is not empty.
     NotEmpty(PathBuf),
+    ChangedOnDisk,
     /// The key is not a valid preset key.
     BadKey(String),
     /// A project preset of the kind already has the key. Choose another,
@@ -128,6 +100,10 @@ impl fmt::Display for ProjectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::ChangedOnDisk => write!(
+                f,
+                "Presets changed on disk. Choose Reload from the project menu to keep your drafts."
+            ),
             Self::Manifest { message } => write!(f, "{MANIFEST}: {message}"),
             Self::NotEmpty(path) => write!(
                 f,
@@ -159,29 +135,11 @@ pub struct Project {
     root: PathBuf,
     manifest: Manifest,
     registry: Registry,
-    /// When each preset file was last changed, as last read.
-    stamps: Vec<(PathBuf, Option<SystemTime>)>,
+    /// Content fingerprints as last read, including edits that keep the same timestamp.
+    stamps: Vec<(PathBuf, Option<u64>)>,
 }
 
 /// A registry with every kind of preset the studio can save.
-fn registry() -> Registry {
-    let mut registry = Registry::new();
-    registry
-        .register::<TreePreset>()
-        .register::<TreeScatterPreset>()
-        .register::<StonePreset>()
-        .register::<ClumpPreset>()
-        .register::<MushroomPreset>()
-        .register::<FruitPreset>()
-        .register::<FlowerPreset>()
-        .register::<DeadwoodPreset>()
-        .register::<EcotopePreset>()
-        .register::<TerrainPreset>()
-        .register::<PlantPreset>()
-        .register::<PlantScatterPreset>();
-    registry
-}
-
 impl Project {
     /// Makes a new project in the folder `root`, which may be missing or
     /// empty, and opens it. `id` is its namespace (see [`Manifest::id`])
@@ -309,7 +267,11 @@ impl Project {
     /// What is wrong with the project's presets: files that can't be read
     /// or are misplaced, and keys a newer built-in preset now has too.
     pub fn problems(&self) -> Vec<Problem> {
-        self.registry.problems()
+        self.registry
+            .problems()
+            .into_iter()
+            .filter(|problem| !matches!(problem, Problem::UnknownKind { .. }))
+            .collect()
     }
 
     /// Reads the presets folder again.
@@ -394,7 +356,9 @@ impl Project {
         if ChildKey::new(key).is_err() {
             return Err(ProjectError::BadKey(key.to_owned()));
         }
-        if self.registry.project_preset(kind, key).is_some() {
+        if self.registry.project_preset(kind, key).is_some()
+            || preset_path(&self.presets(), kind, key).exists()
+        {
             return Err(ProjectError::KeyTaken {
                 kind: kind.to_owned(),
                 key: key.to_owned(),
@@ -435,6 +399,9 @@ impl Project {
         key: &str,
         document: &Document,
     ) -> Result<PathBuf, ProjectError> {
+        if self.changed_on_disk() {
+            return Err(ProjectError::ChangedOnDisk);
+        }
         let text = self
             .registry
             .file_text(kind, key, document)
@@ -449,117 +416,6 @@ impl Project {
     }
 }
 
-/// The folder of the project the studio opens at start, making a project
-/// there if it has none. Without this resource the studio opens no
-/// project, as in headless runs.
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
-pub struct ProjectFolder(pub PathBuf);
-
-impl ProjectFolder {
-    /// The default project's folder: `procgena/default` in the user's
-    /// Documents folder, or in the home folder if there is none. `None`
-    /// if neither is known.
-    pub fn default_project() -> Option<Self> {
-        let documents = dirs::document_dir().or_else(dirs::home_dir)?;
-        Some(Self(documents.join("procgena").join(DEFAULT_ID)))
-    }
-}
-
-/// The id and name of the project made in the default folder.
-const DEFAULT_ID: &str = "default";
-const DEFAULT_NAME: &str = "Default";
-
-/// Every preset the studio can open: the open project's, if any, over the
-/// built-in ones.
-#[derive(Resource, Debug)]
-pub struct Presets {
-    project: Option<Project>,
-    built_in: Registry,
-}
-
-impl Default for Presets {
-    fn default() -> Self {
-        Self {
-            project: None,
-            built_in: registry(),
-        }
-    }
-}
-
-impl Presets {
-    /// The open project, if any.
-    pub fn project(&self) -> Option<&Project> {
-        self.project.as_ref()
-    }
-
-    /// The open project, if any, to save into.
-    pub fn project_mut(&mut self) -> Option<&mut Project> {
-        self.project.as_mut()
-    }
-
-    /// Opens `project`, closing any other.
-    pub fn open(&mut self, project: Project) {
-        self.project = Some(project);
-    }
-
-    /// The registry to look presets up in: the open project's, or the
-    /// built-in presets alone.
-    pub fn registry(&self) -> &Registry {
-        self.project
-            .as_ref()
-            .map_or(&self.built_in, Project::registry)
-    }
-}
-
-/// How often the studio looks for preset files changed outside it.
-const RELOAD_EVERY: Duration = Duration::from_secs(1);
-
-/// Keeps [`Presets`]: opens the project in [`ProjectFolder`] at start, and
-/// reloads its presets when their files change outside the studio.
-pub struct ProjectPlugin;
-
-impl Plugin for ProjectPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<Presets>()
-            .add_systems(Startup, open_project)
-            .add_systems(Update, reload_changed.run_if(on_real_timer(RELOAD_EVERY)));
-    }
-}
-
-/// Opens or makes the project in [`ProjectFolder`], if one is given.
-fn open_project(folder: Option<Res<ProjectFolder>>, mut presets: ResMut<Presets>) {
-    let Some(folder) = folder else {
-        return;
-    };
-    match Project::open_or_create(&folder.0, DEFAULT_ID, DEFAULT_NAME) {
-        Ok(project) => {
-            for problem in project.problems() {
-                warn!("{problem}");
-            }
-            presets.open(project);
-        }
-        Err(error) => error!("could not open the project: {error}"),
-    }
-}
-
-/// Reloads the open project's presets when a file changed on disk.
-fn reload_changed(mut presets: ResMut<Presets>) {
-    if !presets.project().is_some_and(Project::changed_on_disk) {
-        return;
-    }
-    let Some(project) = presets.project_mut() else {
-        return;
-    };
-    match project.reload() {
-        Ok(()) => {
-            for problem in project.problems() {
-                warn!("{problem}");
-            }
-        }
-        Err(error) => error!("could not reload the project: {error}"),
-    }
-}
-
 /// Writes `text` to `path`, making its folder if needed, through a
 /// temporary file so a failed write never leaves half a file.
 fn write_file(path: &Path, text: &str) -> Result<(), ProjectError> {
@@ -567,37 +423,38 @@ fn write_file(path: &Path, text: &str) -> Result<(), ProjectError> {
         path: path.to_owned(),
         error,
     };
-    let parent = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(parent).map_err(io)?;
-
-    // A hidden name, which the presets folder's reader ignores.
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let temporary = parent.join(format!(".{name}.saving"));
-    std::fs::write(&temporary, text).map_err(io)?;
-    std::fs::rename(&temporary, path).map_err(io)
+    crate::files::write(path, text.as_bytes()).map_err(io)
 }
 
-/// Every file under `presets` two levels down, with when it last changed,
-/// in path order.
-fn stamps(presets: &Path) -> Vec<(PathBuf, Option<SystemTime>)> {
-    let list = |folder: &Path| -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .collect();
-        paths.sort();
-        paths
-    };
-    let mut stamps = Vec::new();
-    for folder in list(presets) {
-        for path in list(&folder) {
-            let modified = std::fs::metadata(&path)
-                .and_then(|metadata| metadata.modified())
-                .ok();
-            stamps.push((path, modified));
-        }
-    }
-    stamps
+/// Only files editable by this studio can invalidate its registry.
+/// In particular, Finder metadata and other generators' files are unrelated.
+fn stamps(presets: &Path) -> Vec<(PathBuf, Option<u64>)> {
+    let mut paths: Vec<_> = kinds()
+        .flat_map(|kind| {
+            std::fs::read_dir(presets.join(kind))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(move |path| {
+                    path.is_file()
+                        && path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| {
+                                !name.starts_with('.') && name.ends_with(&format!(".{kind}.yml"))
+                            })
+                })
+        })
+        .map(|path| {
+            let fingerprint = std::fs::read(&path).ok().map(|bytes| {
+                let mut hash = DefaultHasher::new();
+                hash.write(&bytes);
+                hash.finish()
+            });
+            (path, fingerprint)
+        })
+        .collect();
+    paths.sort();
+    paths
 }

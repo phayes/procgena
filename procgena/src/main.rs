@@ -1,74 +1,81 @@
-//! procgena: a desktop studio for procedural trees, plants and rocks.
-//!
-//! Debug builds also accept `--headless <script>`, which runs the studio
-//! without a window and follows the script; see [`headless`].
-
-mod clump;
-mod deadwood;
+//! A preset editor with GPU previews of individual specimens.
 mod download;
-mod ecotope;
-mod environment;
-mod export;
-mod field;
-mod fruit;
-mod grove;
-#[cfg(any(test, debug_assertions))]
-mod headless;
-mod mushrooms;
-mod params;
-mod plant;
-mod scene;
-mod stones;
+mod files;
+mod presets;
+mod preview;
 mod studio;
-mod terrain;
-mod tree;
-mod ui;
 
-use bevy::feathers::FeathersPlugins;
-use bevy::prelude::*;
-use bevy::winit::WinitSettings;
-use scene::{EnvironmentSettings, ScenePlugin};
+use bevy::{prelude::*, window::WindowResizeConstraints};
+use bevy_egui::EguiPlugin;
 
-use params::{PanelWidgetsPlugin, ParamPanelPlugin};
-
-fn main() {
-    #[cfg(debug_assertions)]
-    if let Some(code) = headless::run_from_args() {
-        std::process::exit(code);
-    }
-
+fn main() -> AppExit {
     let mut app = App::new();
-    scene::add_asset_sources(&mut app);
-    app.add_plugins(
-        DefaultPlugins
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "procgena".into(),
-                    resolution: (1440, 900).into(),
-                    ..default()
-                }),
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window {
+            title: "Procgena".into(),
+            resolution: (1440, 900).into(),
+            resize_constraints: WindowResizeConstraints {
+                min_width: 760.,
+                min_height: 540.,
                 ..default()
-            })
-            .set(scene::task_pool_plugin()),
-    )
-    // Sleep while nothing changes; the scene asks for frames when it needs them.
-    .insert_resource(WinitSettings::desktop_app());
-    if let Some(folder) = studio::project::ProjectFolder::default_project() {
-        app.insert_resource(folder);
-    }
-    add_studio(&mut app);
-    app.run();
-}
-
-/// Adds the studio to `app`, which must already have Bevy's default plugins
-/// (with or without a window) and the scene's asset sources.
-fn add_studio(app: &mut App) {
-    app.add_plugins((
-        FeathersPlugins,
-        ui::UiPlugin,
-        ScenePlugin::default(),
-        PanelWidgetsPlugin,
-        ParamPanelPlugin::<EnvironmentSettings>::default(),
+            },
+            ..default()
+        }),
+        close_when_requested: false,
+        ..default()
+    }))
+    .add_plugins((
+        EguiPlugin::default(),
+        preview::PreviewPlugin,
         studio::StudioPlugin,
     ));
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("PROCGENA_SCREENSHOT") {
+        use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+        app.add_systems(
+            Update,
+            move |mut commands: Commands,
+                  mut frames: Local<usize>,
+                  mut started: Local<Option<std::time::Instant>>,
+                  mut capture_frame: Local<Option<usize>>,
+                  preview: Res<preview::Preview>| {
+                *frames += 1;
+                if *frames == 24
+                    && let Ok(point) = std::env::var("PROCGENA_PICK")
+                    && let Some((x, y)) = point.split_once(',')
+                    && let (Ok(x), Ok(y)) = (x.parse(), y.parse())
+                {
+                    preview.pick([x, y]);
+                }
+                // Interactive refinement can span hundreds of fast frames.
+                // Bound the capture wait by elapsed time, independent of FPS.
+                let elapsed = started
+                    .get_or_insert_with(std::time::Instant::now)
+                    .elapsed();
+                let pending = preview.main.specimen.kind == presets::TERRAIN
+                    && preview.terrain_stats().is_none();
+                // Give egui time to upload newly used glyphs in the footer.
+                if *frames >= 51 && capture_frame.is_none() && (!pending || elapsed.as_secs() >= 90)
+                {
+                    if pending {
+                        warn!(
+                            "Terrain still refining after 90 seconds. Capturing the live preview."
+                        );
+                    }
+                    *capture_frame = Some(*frames + 4);
+                }
+                if *capture_frame == Some(*frames) {
+                    commands
+                        .spawn(Screenshot::primary_window())
+                        .observe(save_to_disk(std::path::PathBuf::from(&path)))
+                        .observe(
+                            |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+                                exit.write(AppExit::Success);
+                            },
+                        );
+                }
+            },
+        );
+    }
+    app.run()
 }

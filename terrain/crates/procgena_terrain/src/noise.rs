@@ -40,7 +40,7 @@ const GRADIENTS: [Vec2; 16] = [
 
 /// Frequency multiplier between octaves. Slightly off 2 so octave lattices
 /// don't line up.
-const LACUNARITY: f64 = 2.03;
+pub(crate) const LACUNARITY: f64 = 2.03;
 
 /// A noise value with its gradient, both in the noise's own input units.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -167,7 +167,7 @@ pub(crate) fn noise_hessian(p: DVec2, seed: u32) -> [f32; 3] {
 ///
 /// The angles follow Game-Heightmap-Generator (MIT): `0.37 + 0.7231·i`
 /// radians.
-fn octave_rotation(i: u32) -> DVec2 {
+pub(crate) fn octave_rotation(i: u32) -> DVec2 {
     // Worked out once for the octaves a sum can have.
     static ROTATIONS: LazyLock<[DVec2; MAX_OCTAVES as usize]> =
         LazyLock::new(|| std::array::from_fn(|i| rotation_of(i as u32)));
@@ -193,7 +193,7 @@ pub(crate) struct Octaves {
 
 impl Octaves {
     /// The amplitudes of the layers' sum: `(sum of squares).sqrt()`.
-    fn rms_amplitude(self) -> f32 {
+    pub(crate) fn rms_amplitude(self) -> f32 {
         let mut sum = 0.0;
         let mut a = 1.0;
         for _ in 0..self.count {

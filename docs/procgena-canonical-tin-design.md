@@ -1,5 +1,11 @@
 # Procgena: Canonical TIN Terrain Architecture
 
+> **Amended 2026-12-15.** Pecania is the current name of MopMesh.
+> [Architecture §5](../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
+> supersedes proposals for a runtime CPU terrain fallback. Production
+> generation requires a compatible GPU. Keep CPU planning and the test
+> reference. See [CT6–CT9](../ROADMAP.md) for implementation status.
+
 **Status:** Proposed greenfield technical design (revision 4: deterministic GPU-accelerated world generation). Reviewed against the code 2026-11-25: see section 21 for corrections and the open decisions (gate D6). Scheduled as the CT milestones in [ROADMAP.md](../ROADMAP.md).  
 **Revised 2026-11-26 (the user):** every chunk level, not only level 0, is a canonical TIN level, and the TIN is the ground everywhere (D6b, section 21.2). Where this document says canonical geometry is realized "per level-0 chunk", read "per chunk at each level". See [terrain/terrain_lod.md](../terrain/terrain_lod.md).  
 **Revised 2026-11-26 again (the user, with the new [ARCHITECTURE.md](../ARCHITECTURE.md); [reconciliation](coordination/architecture-reconciliation-2026-11-26.md) A01–A08, A13, A16).** GPU construction is now designed in [the MopMesh plan](procgena-mopmesh-terrain-plan.md), which takes precedence where the two differ. Read the sections below with these changes:

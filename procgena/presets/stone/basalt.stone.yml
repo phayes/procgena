@@ -1,0 +1,9 @@
+name: Basalt
+group: Studio
+description: A steep, dark basalt outcrop with blocky edges.
+base: builtin:standing_stone
+stone:
+  default_seed: 7936
+  stretch: [0.58, 1.0, 0.66]
+  carve: {blockiness: 0.85}
+  material: {color: [0.27, 0.31, 0.38], texture_size: 0.73}

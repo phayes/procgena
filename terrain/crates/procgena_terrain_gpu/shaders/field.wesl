@@ -1,0 +1,333 @@
+import package::procgena_gradient::terrain_gradients;
+import nibe_gpu::noise::split::split_from_parts_2d;
+import nibe_gpu::noise::gradient::{gradient_noise_cell, gradient_noise_cell_grad};
+public import workgroup::context::WORKGROUP_SIZE;
+
+struct Octave {
+    cell: vec2i,
+    fraction: vec2f,
+    step: vec2f,
+    seed: u32,
+    weight: f32,
+}
+struct Band { first: u32, count: u32, norm: f32, amount: f32 }
+struct Relief {
+    bands: array<Band, 4>,
+    offset: f32,
+    erosion: f32,
+    threshold: f32,
+    stiffness: f32,
+}
+struct Zone {
+    bounds: vec4f,
+    fade: f32, strip: f32, reach: f32, count: u32,
+    edges: array<u32,16>,
+}
+struct Edge {
+    first: u32, count: u32, knots: u32, intervals: u32,
+    length: f32, ramp: f32, scale: u32, steps: u32,
+    ends: vec2u, weights: vec2f,
+}
+struct Field {
+    elevation: array<Band, 2>,
+    relief: array<Relief, 2>,
+    tilt: vec2f,
+    step: f32,
+    stride: u32,
+    blocks: u32,
+    octaves: u32,
+    bumps: u32,
+    zone_count: u32,
+    edge_count: u32,
+    mixed_count: u32,
+    open_border: u32,
+    pad: u32,
+    zones: array<Zone,32>,
+    edges: array<Edge,128>,
+}
+struct Segment {
+    start: vec2f, end: vec2f, direction: vec2f, length: f32, along: f32,
+    first: u32, parts: u32, knot: u32, remainder: f32,
+}
+struct Block { origin: vec2f, tilt: f32, pad: f32 }
+struct Bump { centre: vec2f, radius: f32, height: f32 }
+@group(0) @binding(0) var<storage, read> field: Field;
+@group(0) @binding(1) var<storage, read> octaves: array<Octave>;
+@group(0) @binding(2) var<storage, read> blocks: array<Block>;
+@group(0) @binding(3) var<storage, read> bumps: array<Bump>;
+@group(0) @binding(4) var<storage, read_write> heights: array<vec2f>;
+@group(0) @binding(5) var<storage, read> segments: array<Segment>;
+@group(0) @binding(6) var<storage, read_write> profile: array<f32>;
+@group(0) @binding(7) var<storage, read> scales: array<array<vec4f,2>>;
+
+fn band(b: Band, block: u32, p: vec2f, erosion: f32, ridge: bool) -> f32 {
+    if b.count == 0u { return 0.; }
+    var sum = 0.;
+    var prev = 1.;
+    var slope = vec2f(0.);
+    for (var i = 0u; i < b.count; i++) {
+        let o = octaves[field.octaves * block + b.first + i];
+        let q = split_from_parts_2d(o.cell,
+            o.fraction + (p.x * o.step + p.y * vec2f(-o.step.y, o.step.x)));
+        let g = terrain_gradients(q.cell, o.seed);
+        if erosion > 0. {
+            let a = gradient_noise_cell_grad(q.fraction, g);
+            slope += a.yz * o.weight;
+            sum += o.weight * a.x / (1. + erosion * dot(slope, slope));
+        } else {
+            let value = gradient_noise_cell(q.fraction, g);
+            if ridge {
+                let u = max(0., 1. - abs(1.41421356237 * value));
+                sum += o.weight * (u*u) * prev;
+                prev = .55 + .45 * u*u;
+            } else {
+                sum += o.weight * value;
+            }
+        }
+    }
+    if ridge { return (sum / b.norm - .541666) / .156966; }
+    return b.amount * (sum / b.norm);
+}
+
+fn layers(r: Relief, block: u32, p: vec2f) -> vec3f {
+    let swells = band(r.bands[0], block, p, 0., false);
+    let hills = band(r.bands[1], block, p, r.erosion, false);
+    var mountains = 0.;
+    if r.bands[3].amount > 0. {
+        let a = max(0., (band(r.bands[2], block, p, 0., false) - r.threshold) / .6);
+        let mask = 1. - exp(-2. * a*a);
+        if mask > 0. {
+            let crest = max(0., .5 + .25 * band(r.bands[3], block, p, 0., true));
+            mountains = r.bands[3].amount * mask * crest;
+        }
+    }
+    return vec3f(swells, hills, mountains);
+}
+
+fn elevation(block: u32, p: vec2f) -> f32 {
+    var e = blocks[block].tilt + dot(field.tilt, p);
+    e += band(field.elevation[0], block, p, 0., false);
+    e += band(field.elevation[1], block, p, 0., false);
+    for (var i = 0u; i < field.bumps; i++) {
+        let b = bumps[block * field.bumps + i];
+        let d = (p - b.centre) / b.radius;
+        let fall = max(0., 1. - dot(d,d));
+        e += b.height * fall * fall * fall;
+    }
+    return e;
+}
+
+fn smoother(x: f32) -> f32 {
+    let t = clamp(x,0.,1.);
+    return t*t*t * (t*(6.*t-15.) + 10.);
+}
+
+fn scale_at(edge: Edge, side: u32, along: f32) -> vec3f {
+    if edge.steps == 0u { return scales[edge.scale][side].xyz; }
+    let t = clamp(along/edge.length,0.,1.) * f32(edge.steps);
+    let a = min(u32(t),edge.steps-1u);
+    let i = edge.scale+a;
+    return mix(scales[i][side].xyz, scales[i+1u][side].xyz, t-f32(a));
+}
+
+fn scaled(side: u32, block: u32, p: vec2f, scale: vec3f) -> f32 {
+    let r = field.relief[side];
+    return r.offset + dot(layers(r,block,p),scale);
+}
+
+fn weighted_mean(a: f32, b: f32) -> f32 {
+    let x = field.relief[0].stiffness;
+    let y = field.relief[1].stiffness;
+    return (x*a + y*b)/(x+y);
+}
+
+// The first four floats per edge hold the agreed height above world
+// elevation and its offset from that edge's own profile, at both ends.
+// Include every region incident at the corner, even on like-preset edges.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn corner_pins(@builtin(global_invocation_id) id: vec3u) {
+    let i = id.x/2u;
+    if i >= field.edge_count { return; }
+    let k = id.x%2u;
+    let edge = field.edges[i];
+    let block = edge.ends[k];
+    let sigma = scales[edge.scale+k*edge.steps];
+    let a = scaled(0u, block, vec2f(0.), sigma[0].xyz);
+    let b = scaled(1u, block, vec2f(0.), sigma[1].xyz);
+    let baseline = select(b, weighted_mean(a,b), i < field.mixed_count);
+    let agreed = select(mix(b,a,edge.weights[k]), baseline, field.open_border != 0u);
+    profile[2u*id.x] = agreed;
+    profile[2u*id.x+1u] = agreed-baseline;
+}
+
+fn pin(i: u32, edge: Edge, s: f32) -> f32 {
+    return profile[4u*i+1u] * (1.-smoother(s/edge.ramp))
+         + profile[4u*i+3u] * (1.-smoother((edge.length-s)/edge.ramp));
+}
+
+// The complete binary subdivision of each 32 m interval is small enough
+// to sample in parallel. Both sides traverse the same adaptive subtree.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn edge_profile(@builtin(global_invocation_id) id: vec3u) {
+    let out = 4u*field.edge_count+id.x;
+    if out >= arrayLength(&profile) { return; }
+    var i = 0u;
+    var hi = field.mixed_count;
+    while hi-i > 1u {
+        let mid = (i+hi)/2u;
+        if field.edges[mid].knots > id.x { hi = mid; } else { i = mid; }
+    }
+    let edge = field.edges[i];
+    let j = id.x-edge.knots;
+    if j == 0u { profile[out] = profile[4u*i]; return; }
+    if j == 32u*edge.intervals { profile[out] = profile[4u*i+2u]; return; }
+    let s = f32(j) * (edge.length / f32(edge.intervals) / 32.);
+    var lo = edge.first;
+    hi = lo+edge.count;
+    while hi-lo > 1u {
+        let mid = (lo+hi)/2u;
+        if segments[mid].along > s { hi = mid; } else { lo = mid; }
+    }
+    let seg = segments[lo];
+    let len = seg.length / f32(seg.parts);
+    // Keep phase local to the segment. Subtracting two rounded distances
+    // in kilometres can change the adaptive subdivision decision.
+    let phase = (f32(j)-f32(seg.knot)) * (edge.length/f32(edge.intervals)/32.);
+    let t = clamp(phase-seg.remainder, 0., seg.length);
+    let part = min(u32(t/len),seg.parts-1u);
+    let p = seg.direction * (t - f32(part)*len);
+    let a = scaled(0u,seg.first+part,p,scale_at(edge,0u,s));
+    let b = scaled(1u,seg.first+part,p,scale_at(edge,1u,s));
+    profile[out] = weighted_mean(a,b) + pin(i,edge,s);
+}
+
+fn profile_at(i: u32, along: f32, h: vec3f) -> f32 {
+    let edge = field.edges[i];
+    let s = clamp(along,0.,edge.length);
+    if i >= field.mixed_count {
+        // Like neighbours follow the local relief, with corner offsets.
+        return field.relief[1].offset + dot(h,scale_at(edge,1u,s)) + pin(i,edge,s);
+    }
+    let base = 4u*field.edge_count+edge.knots;
+    let interval = edge.length / f32(edge.intervals);
+    let t = s/interval;
+    var a = min(u32(t),edge.intervals-1u)*32u;
+    var b = a+32u;
+    for (var level = 0u; level < 5u; level++) {
+        if f32(b-a)*interval < 64. { break; }
+        let m = (a+b)/2u;
+        if abs(profile[base+m] - .5*(profile[base+a]+profile[base+b])) <= .1 { break; }
+        if 32.*t <= f32(m) { b = m; } else { a = m; }
+    }
+    return mix(profile[base+a], profile[base+b], clamp((32.*t-f32(a))/f32(b-a),0.,1.));
+}
+
+fn power16(x: f32) -> f32 {
+    let x2 = x*x;
+    let x4 = x2*x2;
+    let x8 = x4*x4;
+    return x8*x8;
+}
+
+// Cast to +X against the actual polylines. Half-open segments count a
+// shared vertex once. The open divider instead has two unbounded sides.
+fn owner(p: vec2f) -> u32 {
+    if field.open_border != 0u {
+        for (var k = 0u; k < field.edges[0].count; k++) {
+            let a = segments[k].start;
+            let b = segments[k].end;
+            if p.y >= min(a.y,b.y) && p.y <= max(a.y,b.y) {
+                return select(0u,1u,p.x > mix(a.x,b.x,(p.y-a.y)/(b.y-a.y)));
+            }
+        }
+        return 0u;
+    }
+    for (var i = 0u; i < field.zone_count; i++) {
+        let bounds = field.zones[i].bounds;
+        if any(p < bounds.xy) || any(p > bounds.zw) { continue; }
+        var inside = false;
+        for (var j = 0u; j < field.zones[i].count; j++) {
+            let edge = field.edges[field.zones[i].edges[j]];
+            for (var k = edge.first; k < edge.first+edge.count; k++) {
+                let a = segments[k].start;
+                let b = segments[k].end;
+                if (a.y > p.y) != (b.y > p.y) {
+                    if p.x < mix(a.x,b.x,(p.y-a.y)/(b.y-a.y)) { inside = !inside; }
+                }
+            }
+        }
+        if inside { return i; }
+    }
+    return field.zone_count;
+}
+
+// Distance and scales use the clamped foot. The target follows the
+// segment's line beyond the foot to the end of the whole polyline.
+fn foot(seg: Segment, p: vec2f) -> vec3f {
+    let v = p - seg.start;
+    let t = dot(v,seg.direction);
+    let u = clamp(t,0.,seg.length);
+    return vec3f(length(v-seg.direction*u),seg.along+t,seg.along+u);
+}
+
+fn joined(block: u32, local: vec2f) -> f32 {
+    let p = blocks[block].origin + local;
+    let zone = owner(p);
+    let side = min(zone,1u);
+    let r = field.relief[side];
+    let h = layers(r,block,local);
+    let own = r.offset + h.x+h.y+h.z;
+    if zone == field.zone_count { return own; }
+    let reach = field.zones[zone].reach;
+    var m = reach;
+    for (var j = 0u; j < field.zones[zone].count; j++) {
+        let i = field.zones[zone].edges[j];
+        let edge = field.edges[i];
+        for (var k = edge.first; k < edge.first+edge.count; k++) {
+            let f = foot(segments[k],p);
+            if f.x < 1e-5 { return profile_at(i,f.y,h); }
+            m = min(m,f.x);
+        }
+    }
+    if m >= reach { return own; }
+    // Factor out the largest inverse-sixteenth power. Every summand
+    // stays between zero and one even arbitrarily close to the border.
+    let cutoff = power16(m/reach);
+    var total = 0.;
+    var weighted = 0.;
+    var sigma = vec3f(0.);
+    for (var j = 0u; j < field.zones[zone].count; j++) {
+        let i = field.zones[zone].edges[j];
+        let edge = field.edges[i];
+        for (var k = edge.first; k < edge.first+edge.count; k++) {
+            let f = foot(segments[k],p);
+            if f.x >= reach { continue; }
+            let w = max(0., power16(m/f.x)-cutoff);
+            total += w;
+            weighted += w * profile_at(i,f.y,h);
+            sigma += w * scale_at(edge,side,f.z);
+        }
+    }
+    if total <= 0. { return own; }
+    let distance = m * pow(total,-.0625);
+    let scale = mix(sigma/total, vec3f(1.), smoother(distance/field.zones[zone].fade));
+    return mix(weighted/total, r.offset+dot(h,scale), smoother(distance/field.zones[zone].strip));
+}
+
+// Block boundaries are anchored in the world, including the negative halo.
+// Every chunk sharing a point uses the same base cell and displacement.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn sample_field(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&heights) { return; }
+    let xy = vec2u(id.x % field.stride, id.x / field.stride) + 7u;
+    let block = (xy.y / 8u) * field.blocks + xy.x / 8u;
+    let p = vec2f(xy % 8u) * field.step;
+    let e = elevation(block, p);
+    if field.zone_count != 0u {
+        heights[id.x] = vec2f(e+joined(block,p),e);
+        return;
+    }
+    let r = field.relief[0];
+    let h = layers(r, block, p);
+    heights[id.x] = vec2f(e + (r.offset + h.x + h.y + h.z), e);
+}

@@ -93,6 +93,7 @@ mod scatter;
 mod seed_keys;
 mod settle;
 mod specimen;
+pub mod surface;
 mod texture;
 
 pub use colour::{linear_from_hex, srgb_to_linear};

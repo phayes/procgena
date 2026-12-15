@@ -1,0 +1,9 @@
+name: Marigold
+group: Studio
+description: Four rings of curled orange petals around a russet centre.
+base: builtin:dogwood_bloom
+flower:
+  default_seed: 7103
+  size: 0.067
+  maturity: 0.71
+  item: {rings: 4, petal_count: 13, petal_length: 0.53, petal_width: 0.31, cup: 0.52, curl: 0.52, notch: 0.33, petal_segments: 8, center_size: 0.19, center_color: 13843982, petal_color: 16757281, base_color: 15222272}

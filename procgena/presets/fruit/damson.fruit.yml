@@ -1,0 +1,9 @@
+name: Damson
+group: Studio
+description: A pair of oval plums with dusky violet skin.
+base: builtin:apple
+fruit:
+  default_seed: 656
+  size: 0.034
+  cluster: {arrangement: umbel, items: 2, spread: 74, stalk_length: 0.044, stalk_radius: 0.0012}
+  item: {elongation: 1.33, lobes: 0, top_dimple: 0.23, stem_length: 0.13, color: 4533108, unripe_color: 5855029, blush_color: 11887272, blush_amount: 0.6, segments: 14, rings: 10}

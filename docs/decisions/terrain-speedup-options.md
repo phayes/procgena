@@ -2,8 +2,9 @@
 
 > **Context since 2026-11-26** (the new architecture, reconciliation
 > A04): GPU `H*` and GPU TIN construction are now core work. These CPU
-> options still serve the CPU reference and fallback, and their evidence
-> stands.
+> options serve the test reference. Under the 2026-12-15 revision of
+> [§5](../../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground),
+> production generation requires a GPU.
 
 > **Ground paint removed 2026-11-26** (the user): options that speed up
 > paint no longer apply; the terrain draws flat grey.

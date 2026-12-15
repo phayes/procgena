@@ -19,7 +19,7 @@ use crate::terrain::ON_EDGE;
 /// How much farther than the widest of the fade and the strip a segment's
 /// weight reaches. At 1.25 the clip changes the soft distance by under
 /// 0.1% within the strip.
-const REACH_FACTOR: f64 = 1.25;
+pub(crate) const REACH_FACTOR: f64 = 1.25;
 
 /// The base spacing of a [`BorderProfile`]'s knots, in metres (at most;
 /// an edge is split into equal steps).
@@ -203,7 +203,7 @@ pub(crate) fn pin_ramp(length: f64) -> f64 {
 #[derive(Debug, Clone)]
 pub(crate) struct EdgeScales {
     step: f64,
-    samples: Vec<[f64; 3]>,
+    pub(crate) samples: Vec<[f64; 3]>,
 }
 
 impl EdgeScales {

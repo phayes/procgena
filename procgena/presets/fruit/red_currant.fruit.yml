@@ -1,0 +1,9 @@
+name: Red currant
+group: Studio
+description: Drooping strings of scarlet berries on fine green stalks.
+base: builtin:apple
+fruit:
+  default_seed: 799
+  size: 0.012
+  cluster: {arrangement: raceme, items: 15, spread: 81, axis_length: 0.095, stalk_length: 0.013, stalk_radius: 0.0005, droop: 0.7}
+  item: {elongation: 1.03, lobes: 0, top_dimple: 0.05, stem_length: 0, color: 11540511, blush_color: 16537901, blush_amount: 0.9, segments: 12, rings: 8}

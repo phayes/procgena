@@ -1,0 +1,223 @@
+use super::*;
+
+impl Editor {
+    pub(super) fn viewport(&mut self, ui: &mut Ui, preview: &Preview) -> Vec2 {
+        let terrain = self.is_terrain();
+        if terrain {
+            self.terrain_controls(ui);
+        } else {
+            self.asset_controls(ui);
+        }
+        let mut size = ui.available_size();
+        let tile = ((size.x - 122.) / 5.).clamp(40., 91.);
+        if self.variations.is_some() {
+            size.y -= tile + 35.;
+        }
+        size.y = (size.y - 43.).max(1.);
+        let error = if terrain {
+            preview.terrain_stats().and_then(Result::err)
+        } else {
+            preview.failure(self.displayed())
+        };
+        if let Some(error) = error {
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            ui.scope_builder(UiBuilder::new().max_rect(rect.shrink(12.)), |ui| {
+                ui.heading("Preview unavailable");
+                ui.label(error);
+                ui.weak("Adjust the settings or undo the last edit to try again.");
+            });
+        } else {
+            let response = ui
+                .add(Image::new((preview.main.texture, size)).sense(Sense::click_and_drag()))
+                .on_hover_cursor(CursorIcon::Grab);
+            if terrain {
+                self.terrain_canvas(ui, &response);
+            } else {
+                self.asset_canvas(ui, preview, &response);
+            }
+            if self.compare {
+                ui.painter().text(
+                    response.rect.center_top() + vec2(0., 18.),
+                    Align2::CENTER_TOP,
+                    if self.inspector.inherited {
+                        "BASE PRESET"
+                    } else {
+                        "SAVED ORIGINAL"
+                    },
+                    FontId::monospace(13.),
+                    LIME,
+                );
+            }
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .button("Fit")
+                .on_hover_text("Frame the specimen  ·  F")
+                .clicked()
+            {
+                self.fit();
+            }
+            if !terrain || ui.available_width() >= 432. {
+                ui.toggle_value(&mut self.rotating, "Turntable")
+                    .on_hover_text("Play or pause  ·  Space");
+            }
+            let mut open = self.variations.is_some();
+            if ui
+                .toggle_value(&mut open, "Seed browser")
+                .on_hover_text("Browse five neighbouring seeds  ·  B")
+                .changed()
+            {
+                self.variations = open.then_some(self.library.current().current.seed());
+            }
+            if terrain {
+                self.terrain_extent(ui);
+            } else if ui.available_width() > 402. {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.weak("Click to inspect    ·    Drag to orbit    ·    Scroll to zoom");
+                });
+            }
+        });
+        if let Some(start) = self.variations {
+            self.seeds(ui, preview, start, tile);
+        }
+        size
+    }
+
+    pub(super) fn fit(&mut self) {
+        if self.is_terrain() {
+            self.terrain.fit();
+        } else {
+            self.view.fit();
+        }
+    }
+
+    fn asset_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (i, label) in ["Shaded", "Clay", "Parts", "Wire"].into_iter().enumerate() {
+                ui.selectable_value(&mut self.view.mode, i, label);
+            }
+            ui.separator();
+            ui.menu_button("Light", |ui| {
+                ui.label("Sun angle");
+                ui.add(
+                    Slider::new(
+                        &mut self.view.sun,
+                        -std::f32::consts::PI..=std::f32::consts::PI,
+                    )
+                    .show_value(false),
+                );
+                ui.label("Intensity");
+                ui.add(Slider::new(&mut self.view.power, 0.0..=2.0));
+                ui.checkbox(&mut self.view.paper, "Light backdrop");
+                ui.checkbox(&mut self.view.grid, "Ground grid");
+            });
+            if self.view.focus != 0 {
+                ui.separator();
+                ui.toggle_value(&mut self.view.isolate, "Isolate")
+                    .on_hover_text("Show only the selected part · I");
+                if ui
+                    .button("Show all")
+                    .on_hover_text("Leave part inspection · Esc")
+                    .clicked()
+                {
+                    self.inspector = Inspector::default();
+                    self.view.focus = 0;
+                    self.view.isolate = false;
+                }
+            }
+        });
+    }
+
+    fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {
+        let size = response.rect.size();
+        let delta = response.drag_delta();
+        if response.dragged_by(PointerButton::Primary) {
+            self.rotating = false;
+            self.view.yaw -= delta.x * 0.009;
+            self.view.pitch = (self.view.pitch + delta.y * 0.009).clamp(-1.5, 1.5);
+        } else if response.dragged_by(PointerButton::Secondary)
+            || response.dragged_by(PointerButton::Middle)
+        {
+            let delta = delta * 2. / size.min_elem().max(1.);
+            self.view.pan[0] += delta.x;
+            self.view.pan[1] += delta.y;
+        }
+        if response.hovered() {
+            let factor = ui.input(|i| (i.smooth_scroll_delta.y * 0.0035).exp() * i.zoom_delta());
+            self.view.zoom = (self.view.zoom * factor).clamp(0.2, 12.);
+        }
+        if response.double_clicked() {
+            self.view.fit();
+        } else if response.clicked()
+            && !self.compare
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            let delta = (at - response.rect.min) / size;
+            preview.pick([delta.x, delta.y]);
+        }
+    }
+
+    fn seeds(&mut self, ui: &mut Ui, preview: &Preview, start: u32, tile: f32) {
+        let offset = self.library.items.len();
+        let draft = self.library.selected();
+        ui.horizontal(|ui| {
+            for k in 0..5 {
+                let seed = start.wrapping_add(k);
+                let (rect, click) = ui.allocate_exact_size(vec2(tile, tile + 21.), Sense::click());
+                let p = ui.painter();
+                let photo = Rect::from_min_size(rect.min, Vec2::splat(tile));
+                let selected = seed == draft.current.seed();
+                let ink = if selected {
+                    LIME
+                } else if click.hovered() {
+                    TEXT
+                } else {
+                    MUTED
+                };
+                if let Some(pic) = preview.thumbnails.get(offset + k as usize)
+                    && pic.specimen.seed() == seed
+                    && preview.ready(pic)
+                {
+                    p.image(
+                        pic.texture,
+                        photo,
+                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                        Color32::WHITE,
+                    );
+                }
+                if selected || click.hovered() {
+                    p.rect_stroke(photo, 3., Stroke::new(1.5, ink), StrokeKind::Inside);
+                }
+                let label = if draft.current.kind == "tree" && (seed as i32) < 0 {
+                    (seed as i32).to_string()
+                } else if tile < 76. && seed > 99999 {
+                    format!("…{:04}", seed % 10000)
+                } else {
+                    seed.to_string()
+                };
+                p.text(
+                    rect.center_bottom(),
+                    Align2::CENTER_BOTTOM,
+                    label,
+                    FontId::monospace(11.),
+                    ink,
+                );
+                if click
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(format!("Use seed {seed}"))
+                    .clicked()
+                {
+                    draft.edit(draft.current.seeded(seed), false);
+                }
+            }
+            ui.vertical(|ui| {
+                if ui.button("Next 5").clicked() {
+                    self.variations = Some(start.wrapping_add(5));
+                }
+                if ui.button("Back 5").clicked() {
+                    self.variations = Some(start.wrapping_sub(5));
+                }
+            });
+        });
+    }
+}

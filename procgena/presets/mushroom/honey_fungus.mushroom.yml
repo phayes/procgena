@@ -1,0 +1,9 @@
+name: Honey fungus
+group: Studio
+description: A tuft of amber caps with flecks of burnt umber.
+base: builtin:parasol
+mushroom:
+  default_seed: 7941
+  cluster: {stems: 7, layout: tuft, size_variation: 0.48, lean: 0.4}
+  cap: {height: 1.24}
+  material: {cap_centre: "#794120", cap_rim: "#ffc96b", cap_texture: null, pattern: speckle, pattern_colour: "#581d12", pattern_scale: 10.0, pattern_strength: 0.47}

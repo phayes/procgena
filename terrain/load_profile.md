@@ -3,10 +3,10 @@
 > **Ground paint removed 2026-11-26** (the user): the paint costs measured
 > below no longer exist; the terrain draws flat grey.
 >
-> **Since 2026-11-26** GPU `H*` and GPU TIN construction with MopMesh are
+> **Since 2026-11-26** GPU `H*` and GPU TIN construction with Pecania are
 > core work (ROADMAP CT6–CT9). These CPU measurements stay as the
 > baseline; new benchmarks extend `tin_cost` and `tin_levels` (section 11
-> of [the MopMesh plan](../docs/procgena-mopmesh-terrain-plan.md)).
+> of [the Pecania plan](../docs/procgena-mopmesh-terrain-plan.md)).
 
 Where a cold terrain load spends its time, measured 2026-11-26 on the M1 Max
 (10 cores), in release, with the timings in the Data section below. Milestones

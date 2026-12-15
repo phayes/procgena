@@ -1,0 +1,115 @@
+# GPU terrain
+
+This crate records work into the host's wgpu command encoder and leaves
+submission to the host. It works without Bevy or a window. Studio uses
+the render device for both compute and drawing.
+See [Architecture §5](../../../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
+for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
+
+## Using the buffers
+
+1. Create a `Generator`. It reuses pipelines and has one temporary slot
+   for single-submission builds. The device must
+   support compute, eight storage bindings per stage, 64 lanes per
+   workgroup and at least 16 MiB per storage buffer.
+2. Supply a `Source` with validated, world-scaled terrain and elevation
+   settings. `Source::new` sets both seeds. A separate `world_seed` drives
+   elevation across all regions. Each terrain's `default_seed` drives
+   relief. The CPU prepares octave transforms, seed keys and convergence
+   parameters. Every height, including border profile knots, is sampled
+   on the GPU.
+3. Call `sample` or `sample_region` once for a rectangular `Grid` of 1–8
+   chunks per axis at one level. The `Field` owns a shared lattice, a one-sample
+   halo for normals and one ordered contract per edge. Each chunk covers
+   64 × 64 cells. Lattice spacing is 2^level metres.
+4. Create a `Chunk` for each key, then call `build` with a positive,
+   increasing revision. Drop the field once all needed builds are recorded.
+   `Info::attempt` reports the last attempt. Only a validated build newer
+   than the committed revision can replace `Info::committed`, the draw
+   arguments and the live vertex and index prefixes. A failed first build
+   draws zero triangles. A caller can use `build_bounded` to reduce the
+   work limit.
+5. Bind a compatible pipeline and call `Chunk::draw`, or pull the indexed
+   corners directly as [Studio does](../../../procgena/src/preview/terrain.rs).
+   Positions use chunk-local XZ and world Y in metres. Each vertex includes
+   its row-major sample ID, halo-derived smooth normal and world elevation.
+   `query` takes a storage buffer of local `[x, z]` pairs. It scans committed
+   faces in stable order and returns a GPU buffer of heights, geometric
+   normals, face indices and revisions. Revision zero means a miss.
+
+## Interactive builds
+
+For work spanning frames, call `Generator::begin_build` with 1–16 chunks
+from the same field and a new revision. It gives each tile an independent
+slot in one Pecania arena. Call `Refinement::step` with a positive batch
+budget. Submit the encoder on `Advanced` and `Finished`. On `Waiting`, the
+previous slice is still in flight and the call records nothing. Normal
+queue submissions or device polling drive the callback. Dropping the job
+before the final step discards the partial work.
+
+Studio shows the sampled grid immediately. After 120 ms without edits
+it schedules up to three batches of 16 rounds per frame for all active
+slots together. A 16-byte state per slot is read asynchronously between
+slices. The GPU performs the same validation and publication as `build`.
+Studio switches the whole view to the mesh when the final 16-byte summary
+reports success. Camera changes reuse the current surface.
+
+## Preview profile 1
+
+The profile evaluates natural ground. Matching base settings and seeds
+bypass the blend. Roads and rivers are excluded. Levels are independent
+previews. Keep this profile out of persistent world identity.
+
+- `sample_region` takes a `Source` without a border and a
+  `Neighbourhood::new(&graph, key, neighbours)`. The source fills the
+  centre polygon. One neighbour preset with the same relief seed fills
+  every other region. The graph supplies the warped edges and the set of
+  regions touching each corner. The GPU evaluates the agreed corner
+  heights and shared profiles. Where two neighbours meet, the local
+  relief follows the same corner adjustments as the world generator.
+  The centre and its ring may contain up to 32 regions, 16 sides per
+  region, 128 distinct edges and 8,192 segments in total. Each edge can
+  span up to 65,536 m.
+- `sample` takes a single preset or a west/east pair. For a pair, supply
+  a strictly Z-monotone polyline in either direction spanning the grid
+  and halo, with up to 1,024 segments and 65,536 m of arc length. Both
+  endpoints must involve only those two regions.
+
+- Chunk coordinates are signed 64-bit integers. The first key on each
+  axis has magnitude below 2^45. The host transforms world-anchored
+  8 × 8 sample blocks in double precision. Each active octave must fit
+  signed 32-bit lattice addressing including the halo, local displacement,
+  corner and carry. For transform `(a,b)` and block span `s`, require
+  `s × (|a| + |b|) ≤ 4096` lattice cells. The highest active frequency
+  therefore sets both the world extent and minimum usable wavelength.
+- Procgena folds each signed corner separately into its original PCG3D
+  input. Nibe supplies the hash, gradient directions, noise interpolation
+  and derivative. workgroup supplies lane configuration. The shaders
+  use the package set registered by Pecania.
+- Pecania builds, edits, legalizes and validates the triangulation.
+  Procgena ranks candidates with exact comparisons on centimetre heights
+  and checks the final surface against the original floats at all 4,225
+  samples. Maximum vertical residual is half the sample spacing and
+  maximum horizontal edge length is 32 spacings. These limits apply at
+  the probes. They give no continuous error guarantee.
+- Each chunk reserves 4,096 vertices. The default refinement limit is
+  1,024 batches of 16 rounds. A rejected or stale attempt leaves previous
+  geometry intact. See [Report](src/mesh.rs) for status codes.
+
+## Build and checks
+
+Use the [workspace shader checkouts](../../../README.md#procgena). The
+build pins Naga from the wgpu fork at `ba116ff27` for pointer lowering,
+specializes each WESL entry point and emits standalone WGSL. The runtime
+uses Bevy's wgpu 30.0.2 with zero-initialized workgroup storage. This
+build-time pin does not change the renderer's Metal math mode.
+
+```sh
+cargo test --locked -p procgena_terrain_gpu --lib
+cargo test --locked -p procgena_terrain_gpu --test gpu -- --include-ignored --test-threads=1
+```
+
+The second command needs a compute adapter and reads test buffers back
+for independent comparison. The refinement shader adapts Pecania's
+heightfield example. Include [its license](PECANIA-LICENSE) with
+redistributions.

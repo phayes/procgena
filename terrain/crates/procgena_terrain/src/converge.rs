@@ -268,12 +268,15 @@ pub(crate) const BLEND_RATE: f64 = 0.25;
 /// metres, for a terrain whose layers spread `spreads`, with `targets` on
 /// its edges and edge settings asking for at least `margin` metres.
 pub(crate) fn fade_width(spreads: LayerSpreads, targets: &[EdgeTarget], margin: f64) -> f64 {
-    let total = f64::from(total_spread(spreads));
     targets
         .iter()
         .flat_map(|t| t.parts())
-        .map(|part| (f64::from(part.amplitude) - total).abs() / FADE_RATE)
+        .map(|part| fade_distance(spreads, part.amplitude))
         .fold(margin, f64::max)
+}
+
+pub(crate) fn fade_distance(spreads: LayerSpreads, amplitude: f32) -> f64 {
+    (f64::from(amplitude) - f64::from(total_spread(spreads))).abs() / FADE_RATE
 }
 #[cfg(test)]
 mod tests {

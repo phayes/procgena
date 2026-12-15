@@ -1,0 +1,433 @@
+use super::super::Neighbour;
+use super::*;
+use crate::preview::TerrainView;
+
+// Keep the initially strongest layer open. A change in height during a
+// drag must never move the control under the pointer.
+pub(super) fn section(
+    title: &str,
+    heading: &mut String,
+    current: &Specimen,
+    saved: &Specimen,
+) -> bool {
+    let layers = ["Swells", "Hills", "Mountains"];
+    if !layers.contains(&title) {
+        return true;
+    }
+    let height = |spec: &Specimen, name: &str| {
+        let layer = &spec.value["base"][name.to_ascii_lowercase()];
+        if layer["coverage"].as_f64() == Some(0.) {
+            0.
+        } else {
+            layer["height"].as_f64().unwrap_or_default()
+        }
+    };
+    let metres = height(current, title);
+    if metres == 0. {
+        heading.push_str("   ·   Off");
+    } else {
+        heading.push_str(&format!("   ·   {} m", metres as f32));
+    }
+    layers
+        .into_iter()
+        .max_by(|a, b| height(saved, a).total_cmp(&height(saved, b)))
+        == Some(title)
+}
+
+fn extent_label(extent: u8) -> String {
+    match extent {
+        TerrainView::REGION => "Whole region".into(),
+        TerrainView::WIDE => "All neighbours".into(),
+        _ => format!("{} m", 128 << extent),
+    }
+}
+
+pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool) {
+    match preview.terrain_stats() {
+        Some(Ok(stats)) if stats.mesh.status == 2 => {
+            let region = stats.region;
+            let grid = region.grid;
+            let tile = grid.first.size() as u32;
+            ui.weak(format!(
+                "{} × {} m   ·   {} m samples",
+                grid.width * tile,
+                grid.depth * tile,
+                grid.first.step()
+            ))
+            .on_hover_text(format!(
+                "{} chunks at level {}",
+                grid.width * grid.depth,
+                grid.first.level
+            ));
+            ui.separator();
+            ui.colored_label(LIME, format!("Region  {:.2} km²", region.area_km2))
+                .on_hover_text("Area inside the entire green border, independent of zoom");
+            ui.weak(format!("·   {} neighbours", region.neighbours))
+                .on_hover_text(format!(
+                    "Sharing an edge   {}\nTouching only at a corner   {}",
+                    region.edges,
+                    region.neighbours - region.edges
+                ));
+            ui.separator();
+            let mesh = stats.mesh;
+            ui.weak(format!("{} triangles", mesh.faces))
+                .on_hover_text(format!(
+                    "{:.3} m max error at the sampled heights",
+                    mesh.max_error
+                ));
+            if !compact {
+                ui.weak(format!("·   {:.1} m relief", mesh.relief));
+            }
+        }
+        Some(Ok(stats)) => {
+            let message = match stats.mesh.status {
+                0 | 1 | 3 => "Mesh budget reached. Try a different extent.",
+                _ => "Mesh failed validation. Try another seed.",
+            };
+            ui.colored_label(ui.visuals().error_fg_color, message)
+                .on_hover_text(format!("Terrain build status {}", stats.mesh.status));
+        }
+        Some(Err(message)) => {
+            ui.colored_label(ui.visuals().error_fg_color, message);
+        }
+        None if preview.terrain.provisional => {
+            ui.weak("Live height preview  ·  Release to refine mesh");
+        }
+        None => {
+            if let Some((done, total)) = preview.terrain_progress() {
+                ui.weak(format!(
+                    "Live height preview  ·  Refining mesh   {done} / {total} chunks"
+                ));
+            } else {
+                ui.weak("Building terrain…");
+            }
+        }
+    }
+    if !compact && ui.available_width() > 525. {
+        ui.with_layout(Layout::right_to_left(Align::Center),|ui| {
+            ui.weak("Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom    ·    Double-click to fit");
+        });
+    }
+}
+
+impl Editor {
+    fn neighbours(&mut self, ui: &mut Ui) {
+        let label = if self.terrain.swap {
+            "Centre"
+        } else {
+            "Neighbours"
+        };
+        ui.weak(label);
+        let selected = self.neighbour().map_or("Self", |d| d.name.as_str());
+        let width = (ui.available_width() - 82.).clamp(100., 163.);
+        ComboBox::from_id_salt("neighbour terrain")
+            .width(width)
+            .selected_text(selected)
+            .truncate()
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.neighbour, None, "Self")
+                    .on_hover_text(
+                        "Apply your edits to the centre and all surrounding regions as you drag",
+                    );
+                ui.separator();
+                for d in self
+                    .library
+                    .items
+                    .iter()
+                    .filter(|d| d.saved.kind == TERRAIN && !d.detached)
+                {
+                    let label = if d.builtin {
+                        d.name.clone()
+                    } else {
+                        format!("{} · Project", d.name)
+                    };
+                    ui.selectable_value(&mut self.neighbour, Some(Neighbour::from_draft(d)), label)
+                        .on_hover_text(format!("{}\n{}", d.description, d.key));
+                }
+            })
+            .response
+            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved preset");
+        if self.neighbour.is_none() {
+            self.terrain.swap = false;
+        }
+        ui.add_enabled_ui(self.neighbour.is_some(), |ui| {
+            ui.toggle_value(&mut self.terrain.swap, "Swap")
+                .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same preset.");
+        });
+    }
+
+    pub(super) fn terrain_controls(&mut self, ui: &mut Ui) {
+        let compact = ui.available_width() < 705.;
+        ui.horizontal_wrapped(|ui| {
+            let view = &mut self.terrain;
+            ui.spacing_mut().item_spacing.x = 5.;
+            for (mode, label) in ["Relief", "Contours", "Wire"].into_iter().enumerate() {
+                ui.selectable_value(&mut view.mode, mode, label);
+            }
+            ui.menu_button("Overlays", |ui| {
+                ui.checkbox(&mut view.borders, "Region borders")
+                    .on_hover_text("Green follows the centre. Pale lines separate the neighbours.");
+                ui.checkbox(&mut view.edges, "Chunk edges")
+                    .on_hover_text("Show the square mesh tiles in amber");
+            });
+            if !compact {
+                ui.separator();
+                self.neighbours(ui);
+            }
+        });
+        if compact {
+            ui.horizontal_wrapped(|ui| self.neighbours(ui));
+        }
+    }
+
+    pub(super) fn terrain_extent(&mut self, ui: &mut Ui) {
+        let view = &mut self.terrain;
+        let width = ui.available_width();
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let old = view.extent;
+            ComboBox::from_id_salt("terrain extent")
+                .width(if width < 236. { 141. } else { 165. })
+                .selected_text(extent_label(view.extent))
+                .show_ui(ui, |ui| {
+                    for i in (0..=TerrainView::WIDE).rev() {
+                        ui.selectable_value(&mut view.extent, i, extent_label(i));
+                    }
+                });
+            if view.extent != old {
+                view.fit();
+            }
+            if width >= 303. {
+                ui.weak("Extent");
+                ui.separator();
+            }
+            let map = view.is_map();
+            if ui
+                .selectable_label(map, "Map")
+                .on_hover_text("Toggle the top-down view")
+                .clicked()
+            {
+                self.rotating = false;
+                view.set_map(!map);
+            }
+        });
+    }
+
+    pub(super) fn terrain_canvas(&mut self, ui: &Ui, response: &Response) {
+        let view = &mut self.terrain;
+        let size = response.rect.size();
+        if response.dragged_by(PointerButton::Secondary)
+            || response.dragged_by(PointerButton::Middle)
+            || (response.dragged() && ui.input(|i| i.modifiers.shift))
+        {
+            let delta = response.drag_delta() / size;
+            view.pan([delta.x, delta.y]);
+        } else if response.dragged_by(PointerButton::Primary) {
+            self.rotating = false;
+            let d = response.drag_delta();
+            view.yaw -= d.x * 0.009;
+            view.pitch = (view.pitch + d.y * 0.009).clamp(0.04, std::f32::consts::FRAC_PI_2);
+        }
+        if let Some(pointer) = response.hover_pos() {
+            let factor = ui.input(|i| (i.smooth_scroll_delta.y * 0.0035).exp() * i.zoom_delta());
+            if factor != 1. {
+                let relative = (pointer - response.rect.center()) / size;
+                view.zoom_at(factor, [relative.x, relative.y]);
+            }
+        }
+        if response.double_clicked() {
+            view.fit();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn self_and_a_saved_copy_of_the_active_preset_are_different_choices() {
+        for choice in ["self", "mountains"] {
+            let mut editor = Editor::launch(
+                Library::open(None),
+                ["--terrain", "--neighbours", choice]
+                    .into_iter()
+                    .map(Into::into),
+            );
+            let mut edit = editor.displayed().clone();
+            Arc::make_mut(&mut edit.value)["base"]["mountains"]["height"] = 525.0.into();
+            editor.library.selected().edit(edit, true);
+            assert_eq!(
+                editor.displayed().value["base"]["mountains"]["height"],
+                525.0
+            );
+            if choice == "self" {
+                assert!(editor.neighbour().is_none());
+            } else {
+                let fixed = &editor.neighbour().unwrap().saved;
+                assert_eq!(fixed.value["base"]["mountains"]["height"], 350.0);
+            }
+        }
+    }
+
+    #[test]
+    fn project_terrain_round_trips_and_can_fill_the_neighbours() {
+        let root = std::env::temp_dir().join(format!("procgena-land-{}", std::process::id()));
+        let mut editor = Editor::launch(
+            Library::open(Some(&root)),
+            [
+                "--kind",
+                "terrain",
+                "--preset",
+                "rolling_hills",
+                "--wide",
+                "--map",
+                "--neighbours",
+                "mountains",
+            ]
+            .into_iter()
+            .map(Into::into),
+        );
+        assert_eq!(editor.group, "Terrain");
+        assert_eq!(editor.library.current().key, "rolling_hills");
+        assert_eq!(editor.neighbour().unwrap().key, "mountains");
+        assert!(!editor.library.dirty());
+        let mut land = editor.displayed().seeded(712);
+        let settings = Arc::make_mut(&mut land.value);
+        settings["base"]["hills"]["height"] = 19.5.into();
+        settings["edges"]["margin"] = 265.0.into();
+        editor.library.selected().edit(land, false);
+        editor.library.save(Some("Chalk Downs")).unwrap();
+        let file = root.join("presets/terrain/chalk_downs.terrain.yml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("base: rolling_hills") && text.contains("height: 19.5"));
+        for excluded in ["neighbours", "extent", "map:", "features:", "mountains"] {
+            assert!(!text.contains(excluded), "{text}");
+        }
+        assert!(!editor.library.dirty());
+        editor.library.selected().undo();
+        assert_eq!(editor.displayed().value["base"]["hills"]["height"], 12.5);
+        editor.library.selected().redo();
+        assert_eq!(editor.library.base().unwrap().key, "rolling_hills");
+        let mut land = editor.displayed().clone();
+        Arc::make_mut(&mut land.value)["edges"]["stiffness"] = 1.75.into();
+        editor.library.selected().edit(land, false);
+        editor.library.save(None).unwrap();
+        let mut reopened = Editor::launch(
+            Library::open(Some(&root)),
+            ["--terrain", "--neighbours", "chalk_downs"]
+                .into_iter()
+                .map(Into::into),
+        );
+        assert_eq!(reopened.library.current().key, "mountains");
+        let other = &reopened.neighbour().unwrap().saved;
+        let options = crate::presets::terrain(other).unwrap();
+        assert_eq!(options.default_seed, 712);
+        assert_eq!(options.base.hills.height, 19.5);
+        assert_eq!(options.edges.margin, 265.);
+        assert_eq!(options.edges.stiffness, 1.75);
+        assert!(!options.features.roads.enabled);
+        assert_eq!(options.features.rivers.density, 0.);
+
+        // A saved neighbour is pinned by identity, even across a reload.
+        std::fs::write(
+            &file,
+            "base: plains\nterrain:\n  base:\n    elevation: 72\n",
+        )
+        .unwrap();
+        assert!(reopened.library.project.as_ref().unwrap().changed_on_disk());
+        reopened.library.refresh();
+        assert_eq!(
+            reopened.neighbour().unwrap().saved.value["base"]["elevation"],
+            72.0
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn choosing_neighbours_keeps_the_centre_seed_and_camera() {
+        let preview = Preview::new(&mut Default::default(), &mut Default::default());
+        for width in [760., 960., 1440.] {
+            let mut editor = Editor::launch(Library::open(None), ["--terrain".into()].into_iter());
+            let seeded = editor.library.current().current.seeded(u32::MAX);
+            editor.library.selected().edit(seeded, false);
+            editor.terrain.zoom = 1.4;
+            let ctx = Context::default();
+            theme(&ctx);
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(width, 540.));
+            let frame = |editor: &mut Editor, events| {
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        events,
+                        ..Default::default()
+                    },
+                    |_| {
+                        editor.show(&ctx, &preview);
+                    },
+                );
+                output.textures_delta.clear();
+                output.shapes
+            };
+            let click = |editor: &mut Editor, label: &str| {
+                let shapes = frame(editor, vec![]);
+                let pos = shapes
+                    .iter()
+                    .rev()
+                    .find_map(|s| {
+                        if let Shape::Text(t) = &s.shape
+                            && t.galley.text() == label
+                        {
+                            let rect = t.visual_bounding_rect();
+                            assert!(
+                                screen.contains_rect(rect) && s.clip_rect.contains_rect(rect),
+                                "{label} at {width}"
+                            );
+                            return Some(rect.center());
+                        }
+                        None
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at width {width}"));
+                for pressed in [true, false] {
+                    frame(
+                        editor,
+                        vec![
+                            Event::PointerMoved(pos),
+                            Event::PointerButton {
+                                pos,
+                                button: PointerButton::Primary,
+                                pressed,
+                                modifiers: Modifiers::NONE,
+                            },
+                        ],
+                    );
+                }
+            };
+            for _ in 0..3 {
+                frame(&mut editor, vec![]);
+            }
+            click(&mut editor, "Plains");
+            frame(&mut editor, vec![]);
+            click(&mut editor, "Rolling hills");
+            assert_eq!(editor.neighbour().unwrap().key, "rolling_hills");
+            assert_eq!(editor.library.current().key, "mountains");
+            assert_eq!(editor.displayed().seed(), u32::MAX);
+            assert_eq!(editor.terrain.zoom, 1.4);
+            click(&mut editor, "Swap");
+            assert!(editor.terrain.swap);
+            assert_eq!(editor.library.current().key, "mountains");
+            assert_eq!(editor.displayed().seed(), u32::MAX);
+            frame(&mut editor, vec![]);
+            click(&mut editor, "Rolling hills");
+            frame(&mut editor, vec![]);
+            click(&mut editor, "Self");
+            assert!(editor.neighbour().is_none() && !editor.terrain.swap);
+            click(&mut editor, "Map");
+            assert!(editor.terrain.is_map());
+            click(&mut editor, "Whole region");
+            frame(&mut editor, vec![]);
+            click(&mut editor, "All neighbours");
+            assert_eq!(editor.terrain.extent, TerrainView::WIDE);
+        }
+    }
+}

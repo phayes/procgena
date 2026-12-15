@@ -16,9 +16,11 @@ members = [
     "mushroom/crates/procgena_mushroom",
     "mushroom/crates/procgena_mushroom_bevy",
     "specimen/crates/procgena_specimen",
+    "specimen/crates/procgena_gpu",
     "stone/crates/procgena_stone",
     "stone/crates/procgena_stone_bevy",
     "terrain/crates/procgena_terrain",
+    "terrain/crates/procgena_terrain_gpu",
     "terrain/crates/procgena_terrain_bevy",
     "tree/crates/procgena_tree",
     "tree/crates/procgena_tree_bevy",
@@ -45,6 +47,12 @@ serde_json = "1"
 serde-saphyr = "2.2"
 serde_path_to_error = "0.1.20"
 wgpu = { version = "30.0.2", default-features = false }
+pecania = { path = "../pecania" }
+
+# The corner-gradient API is in the sibling Nibe checkout. Resolve both
+# Pecania's build and library dependencies to that same shader package.
+[patch."https://github.com/phayes/nibe"]
+nibe_gpu = { path = "../nibe/crates/nibe_gpu" }
 
 [profile.dev]
 opt-level = 1

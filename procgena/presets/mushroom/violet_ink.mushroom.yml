@@ -1,0 +1,8 @@
+name: Violet ink
+group: Studio
+description: An uneven row of narrow lilac caps fading to dark ink at the edges.
+base: builtin:shaggy_ink_cap
+mushroom:
+  default_seed: 123
+  cluster: {stems: 5, layout: line, size_variation: 0.4}
+  material: {cap_centre: "#d9beff", cap_rim: "#322542", cap_texture: null, stem_texture: null, pattern: spots, pattern_colour: "#a785bf", pattern_scale: 8.0, pattern_strength: 0.55}

@@ -172,7 +172,7 @@ impl CapFamily {
 /// A smooth 2D curve, stored as a fine chain of straight lines and looked up
 /// by distance along it, so coarse and fine meshes sample the same shape.
 #[derive(Debug, Clone)]
-pub(crate) struct Profile {
+pub struct Profile {
     /// Closely spaced points along the curve.
     points: Vec<Vec2>,
     /// Distance along the curve from the start to each point.
@@ -244,18 +244,18 @@ impl Profile {
 
     /// Returns the distances along the curve of its start, each sharp
     /// corner and its end, in order.
-    pub(crate) fn corners(&self) -> &[f32] {
+    pub fn corners(&self) -> &[f32] {
         &self.breaks
     }
 
     /// Returns the curve's total length.
-    pub(crate) fn length(&self) -> f32 {
+    pub fn length(&self) -> f32 {
         *self.lengths.last().expect("profiles are never empty")
     }
 
     /// Returns the point at distance `s` along the curve. Values before the
     /// start or past the end give the first or last point.
-    pub(crate) fn at(&self, s: f32) -> Vec2 {
+    pub fn at(&self, s: f32) -> Vec2 {
         // Return the exact end points, so surfaces that meet there share
         // vertices at exactly the same position and join without gaps.
         if s <= 0.0 {
@@ -277,7 +277,7 @@ impl Profile {
     /// corner, so corners stay sharp at any detail. Each smooth run gets at
     /// least one step, so the result can have more than `segments + 1`
     /// values.
-    pub(crate) fn stations(&self, segments: u32) -> Vec<f32> {
+    pub fn stations(&self, segments: u32) -> Vec<f32> {
         let total = self.length();
         let spans = self.breaks.len() - 1;
         let segments = (segments as usize).max(spans);

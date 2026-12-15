@@ -33,8 +33,8 @@ differ a little from side to side.
 > - **Coordinates:** canonical vertices are chunk-local `f32` metres;
 >   GPU noise uses signed `i32` lattice cells plus `f32` fractions,
 >   prepared from `f64` on the CPU (D6d).
-> - **GPU `H*` and GPU TIN construction** with MopMesh are core work
->   ([the MopMesh plan](../docs/procgena-mopmesh-terrain-plan.md)); the
+> - **GPU `H*` and GPU TIN construction** with Pecania are core work
+>   ([the Pecania plan](../docs/procgena-mopmesh-terrain-plan.md)); the
 >   CPU stays the reference.
 > - **Appearance:** terrain draws flat grey; Biome paint from TIN class
 >   weights is ROADMAP BP. No label-driven terrain material here.
@@ -130,12 +130,11 @@ differ a little from side to side.
   - **Morphology labels**, from the shape: slope, curvature, local relief,
     height above water, normal direction.
 
-  Classification gives each surface point one primary `Landform`, a
-  `Flags` bitset and continuous `Measures`. Meshes carry per-vertex label
-  weights. They are also split into `procgena_specimen` `Part`s by primary
-  label. A separate
-  water `Part` comes with each chunk: the water surface's geometry,
-  tagged water, with no material of ours. Vector features (road polylines,
+  [Progressive classification](../docs/progressive-terrain-classification.md)
+  combines inherited context, local shape and feature provenance. Finer
+  generators consume earlier classifications. Faces carry multiple tags,
+  paint reads vertex weights and maps can show one dominant `Landform`.
+  A separate water `Part` carries the water surface. Vector features (road polylines,
   river polylines, lake polygons, cliff lines) are exported as data.
 - **Meshing**: Transvoxel-style marching cubes on an integer world lattice.
   Only the band around the surface is meshed. Transition cells join chunks
@@ -171,7 +170,8 @@ Inside one `Terrain`, the field is built in stages. Each stage is pure:
 base relief  ->  landforms  ->  analytic erosion  ->  conform to edges
    ->  water features (rivers, lakes, coast)  ->  roads and clearings
    ->  volumetric modifiers (masked out in the margin)  ->  SDF
-classify(point) reads the stages' provenance plus morphology
+at each canonical level, classify realized shape and feature contributions
+   ->  supply context and measures for finer feature plans
 ```
 
 ---
@@ -213,9 +213,8 @@ infinigen was copied from `mushroom/prior_art/`.
   per macro cell on a coarse grid, with ports as fixed endpoints.
 - **Rivers (plate-local, HLG).** Trace from sources downhill on a coarse grid
   per macro cell, apply the monotone remap, then carve a parabolic bed with
-  banks. Bank steepness decides when a cut bank becomes a **bluff**.
-- **Tags (infinigen).** Per-vertex weights, converted to per-face tags by
-  thresholds. Placement queries use domain expressions such as
+  banks. Test steep cut banks for rounded convex frontage to find bluffs.
+- **Tags (infinigen).** Combine multiple tags in placement queries such as
   `land = terrain, -underwater, -cave, -beach`.
 
 ---
@@ -633,6 +632,9 @@ scan alone. Measure our own.
 
 ### Classification and labels
 
+See [TG](../docs/progressive-terrain-classification.md) for the canonical
+pipeline. The following sketch keeps a dominant label for compatibility.
+
 ```rust
 pub enum Landform { Plain, Hill, Mountain, Plateau, Valley, Ridge, Peak, Cliff, Bluff, Escarpment,
                     Scree, Beach, Shore, Riverbed, Lakebed, Seabed, Road, Clearing, CaveFloor,
@@ -641,15 +643,14 @@ bitflags-like Flags: UNDERWATER, SEA, LAKE, RIVER, ROAD, CAVE, OVERHANG, CLIFF_T
                      WET, SNOW, TRANSITION, PORT
 pub struct Measures { slope: f32, curvature: f32, relief: f32, height_above_water: f32,
                       water_depth: f32, road_distance: f32, water_distance: f32, gully: f32 }
-pub struct Annotation { landform: Landform, flags: Flags, measures: Measures, weights: LabelWeights }
+pub struct Annotation { tags: TerrainTags, landform: Landform, flags: Flags, measures: Measures, weights: LabelWeights }
 ```
 
-- **Provenance first.** A road carve gives `Road`, a riverbed `Riverbed`, an
+- **Provenance.** A road carve gives `Road`, a riverbed `Riverbed`, an
   escarpment riser `Escarpment` or `Cliff`, a cave `CaveFloor` / `CaveWall`.
-- **Morphology otherwise**, with thresholds in `ClassifyOptions`:
-  - **Cliff**: steeper than 55°, or a downward-facing normal (`Overhang`).
-  - **Bluff**: 30–55°, within a distance of water or a valley floor, with a
-    convex top.
+- **Morphology** can coexist with provenance. Example rules include
+  - **Cliff** from sustained slope and relief, with local steepness bands.
+  - **Bluff** from cliff terrain with rounded convex frontage.
   - **Scree**: 30–40° below a cliff, with gully weight.
   - **Plain / Hill / Mountain**: by local relief, the max minus min over
     a radius of about 150 m. It is estimated with a fixed ring of samples
@@ -727,8 +728,8 @@ pub struct Annotation { landform: Landform, flags: Flags, measures: Measures, we
     (2026-11-25); `tests/labels.rs` bounds it.
   - **Longer reach:** Hill, Mountain and Plateau by local relief (the
     150 m ring above) need the neighbours' ground near borders, so they
-    belong to `WorldTerrain`. Bluff, Scree and Beach wait for those and
-    for lakes. No label needs relief height (ROADMAP item 31).
+    belong to `WorldTerrain`. The G4 labels use no relief height.
+    TG uses committed neighbour heights for wider stencils.
   - **Cost** (warm, per sample, `tests/bench.rs` `warm_sampling`, load
     average about 244, so read the rows against each other): height
     2.3 µs p50, gradient 8.5 µs, measures 16.7 µs, **labels 33.5 µs**
@@ -737,16 +738,13 @@ pub struct Annotation { landform: Landform, flags: Flags, measures: Measures, we
   - Not built: `annotate_at` for caves and overhangs, label weights, and
     mesh parts by label (Phase 7).
 - **Mesh output.**
-  - Each vertex carries up to four `(label, weight)` pairs.
-  - Triangles are grouped into `Part`s by primary landform. Each part is
-    tagged `terrain` plus its label tags, and `underwater` where the flag is
-    set.
+  - Vertices carry soft landform weights for paint.
+  - Each triangle has a packed tag set. Exporters can group triangles
+    by dominant landform while preserving the other tags.
   - Water is its own `Part`, tagged `water` plus `sea`, `lake` or `river`,
     and `closed: false`.
-- **Tags.** Generic tags (`TERRAIN`, `WATER`, `ROAD`, `CLIFF`, `BEACH`,
-  `UNDERWATER`, `CAVE`) are added to `procgena_specimen::tags`. That file is a
-  coordinator edit. The rest live in `procgena_terrain::tags` (open
-  question).
+- **Tags.** Terrain owns its tag vocabulary and bit layout. Convert tags
+  at the export boundary when a consumer needs specimen parts.
 
 ### Chunks and meshing
 
@@ -1997,9 +1995,9 @@ What that asked of this crate, and where it stands:
 - [x] **Points of interest are where stamps go.** `points_of_interest()`
   gives them; a clearing is a height stamp (a Terrain "inputs" hook),
   kept out of the border margin.
-- [x] **CPU first, GPU alongside.** The CPU path stays the reference and
-  fallback. Since 2026-11-26 GPU `H*` and GPU TIN construction with
-  MopMesh are core work, not a later follow-up (ROADMAP CT6–CT9).
+- [x] **GPU construction.** The GPU evaluates `H*` and builds the TIN
+  with Pecania. The CPU supplies plans, scheduling and an independent
+  test reference (ROADMAP CT6–CT9).
 - [x] **"Two terrains", not "two biomes".** A Biome is the level above
   that binds a Terrain to its Ecotopes.
 - [x] **Slope as part of the ground** (G2, built 2026-11-24).
@@ -2048,12 +2046,10 @@ What that asked of this crate, and where it stands:
   - Cost: a sample near a border costs several pull evaluations (5 for the
     bend, 5 for each fade blend); G3 step 2's batched path is the place to
     make that cheaper.
-- [ ] **Labels for Biome rules.** `annotate` gives the primary `Landform`,
-  `Flags` (WET, SNOW, ROAD …) and `Measures` (slope, height above water,
-  distance to water or road). Today's `RoadTags` (road, cut, embankment,
-  retaining wall, bluff, cliff) become provenance labels and `Flags`
-  there, with the tag names living in `procgena_specimen::tags`. Distance to
-  road and to water can come from the features' spatial index.
+- [ ] **Labels for Biome rules.** Read multiple tags, flags and measures
+  at explicit scales (TG). Preserve road bank steepness as provenance
+  separate from geometric bluff detection. Read distances to roads and
+  water from the features' spatial index.
 - [ ] **Seeds from outside.** `TerrainOptions::seed` becomes
   `default_seed`, used only when a terrain is built alone; inside a
   World the seed is a hash of the parent seed and the region's id.

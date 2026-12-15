@@ -101,10 +101,11 @@ pub use options::{
 };
 pub use presets::MushroomPreset;
 pub use procgena_core::preset::PresetFileError;
-pub use profile::CapFamily;
+pub use profile::{CapFamily, Profile};
 pub use scatter::{
     MAX_SITES, MAX_SPECIMENS, MushroomCopy, MushroomScatter, ScatterError, ScatterOptions,
 };
+pub use shape::{AnnulusShape, Shape, Wart};
 pub use specimen::specimen_from_meshes;
 pub use specimen_id::GENERATOR_KIND;
 pub use texture::{

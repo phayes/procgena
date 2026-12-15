@@ -1,5 +1,11 @@
 # Procgena: GPU-resident canonical adaptive terrain with MopMesh
 
+> **Amended 2026-12-15.** Pecania is the current name of MopMesh.
+> [Architecture §5](../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
+> supersedes proposals for a runtime CPU terrain fallback. Production
+> generation requires a compatible GPU. Keep CPU planning and the test
+> reference. See [CT6–CT9](../ROADMAP.md) for implementation status.
+
 **Implementation plan — 2026-11-26, revision 3 (GPU-native progressive canonical terrain)**  
 **Status:** Target architecture approved in discussion; implementation sequence and qualification details proposed. Milestone status lives in [ROADMAP.md](../ROADMAP.md).  
 **Companions:** [ARCHITECTURE.md](../ARCHITECTURE.md) (the architecture) and [the architecture reconciliation](coordination/architecture-reconciliation-2026-11-26.md) (decision and repository migration register, A01–A16). Repository baseline: [05aad13](https://github.com/phayes/procgena/commit/05aad13fb892b6cee788655dbce67a045f9f3564). This revision replaces revisions 1 and 2 of this plan; section 12 maps superseded repository decisions. It does not mark any GPU work as implemented.

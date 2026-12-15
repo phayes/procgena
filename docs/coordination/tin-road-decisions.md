@@ -1,5 +1,11 @@
 # Canonical ground and roads: decisions so far (for workers)
 
+> **Amended 2026-12-15.** Pecania is the current name of MopMesh.
+> [Architecture §5](../../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
+> supersedes proposals for a runtime CPU terrain fallback. Production
+> generation requires a compatible GPU. Keep CPU planning and the test
+> reference. See [CT6–CT9](../../ROADMAP.md) for implementation status.
+
 These are the user's decisions and the choices already built into the road
 builder (RB) and canonical TIN (CT) work, up to 2026-11-25. Read this before
 you design anything in the CT or RB milestones. The status of each milestone

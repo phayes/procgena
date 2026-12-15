@@ -1,0 +1,12 @@
+name: Copper beech
+group: Studio
+description: A spreading, low-forked tree with a burnished copper crown.
+base: builtin:oak_medium
+tree:
+  default_seed: 4837
+  branch:
+    length: {"0": 2.65, "1": 1.3}
+    angle: {"1": 66, "2": 53}
+    children: {"0": 8, "1": 4}
+    radius: {"0": 0.18}
+  leaves: {type: aspen, tint: 16745804, count: 21, size: 0.31, flatten: 0.48}

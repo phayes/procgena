@@ -68,7 +68,7 @@ Each milestone becomes its own plan when it starts.
   [reconciliation](docs/coordination/architecture-reconciliation-2026-11-26.md)):
   four levels (World, Biome and Terrain, Ecotope, Asset), with placement
   as Ecotope layers (EL); a canonical TIN at every chunk level, each
-  finer level refined from its parent; GPU `H*` and MopMesh construction
+  finer level refined from its parent; GPU `H*` and Pecania construction
   as core work (CT6–CT9) with a CPU reference; chunk-local `f32` metres
   in place of integer centimetres (D6d); Biome paint independent of
   placement (BP). Completed CPU milestones and their measurements stand.
@@ -98,6 +98,7 @@ flowchart TD
     G2["G2 Terrain as Ground"]
     G3["G3 Terrain phases 3 and 4"]
     G4["G4 Terrain labels: phase 5"]
+    TG["TG Progressive terrain classification"]
     G5["G5 WorldTerrain W1 to W4"]
     G6["G6 Terrain volume, mesher, Bevy, studio: phases 6 to 10"]
 
@@ -246,7 +247,8 @@ flowchart TD
     R4 --> X1
     B1 --> X1
 
-    G4 --> BP
+    G4 --> TG
+    TG --> BP
     B1 --> BP
 
     G6 --> TE1
@@ -564,13 +566,59 @@ A05, A09); the user has not accepted it as a milestone yet.
   (item 31). Hill, mountain and plateau labels (a 150 m relief ring)
   would need the neighbours' ground at World level. Tests in
   `tests/labels.rs`, images from `--example labels_dump`.
-- **Follow-up:** Gully label, separate from Valley by scale (user,
-  2026-11-25; parked). Tried briefly: a second, narrow stencil (4 m at
-  scale 1, 8 m at medium, to match the carved valley-wall gullies 40 m
-  and 20 m apart) concave past its own threshold, taking precedence over
-  the broad shape but not over water, roads, cliffs or banks. It costs 8
-  more heights per labelled sample. Not judged on maps or border numbers
-  before it was parked.
+- **Follow-up:** TG separates a narrow gully from its wider valley.
+  Keep the G4 trial distances (4 m at scale 1, 8 m at medium) as a
+  comparison. The extra eight analytic height evaluations per point are
+  a baseline for cost. The trial was not evaluated on maps or at borders.
+
+#### TG: Progressive terrain classification
+
+[Design](docs/progressive-terrain-classification.md) ·
+[Architecture §5.7](ARCHITECTURE.md#57-progressive-terrain-classification)
+
+- **Status (2026-12-15):** design agreed, implementation planned. G4
+  supplies the analytic CPU comparison. GPU preview profile 1 validates
+  independent meshes and has no progressive classification. The transfer
+  experiment in the design measures synthetic mask error only.
+- **Goal:** a committed level supplies geometry, multiple tags per face
+  and selected measures to finer feature generators. Preserve coarse
+  context on changed triangles. Measure local shape again. Share the
+  rules with point queries, Ecotope placement and Biome paint.
+- **TG1 — Rules and fixtures.** Define stable bits, physical scales,
+  source levels, eligibility filters, provenance and the dominant label
+  view. Reject cycles and unavailable required source levels. Compare
+  planes, rotated ridges and trenches, bluffs and flat cliff ledges
+  against independent expected values. Include medium and shipped worlds.
+- **TG2 — GPU classification.** On CT7 geometry, compare retaining
+  triangle heights during audit with a separate batched projection.
+  Share fixed stencils, publish face masks and source grids, reduce tile
+  summaries and validate margins and revisions. Reuse Pecania geometry
+  and Nibe stencils and reductions. Extract reusable projection or
+  Hessian helpers only after the comparison.
+- **TG3 — Inheritance.** Sample declared ancestor grids at child XZ.
+  Compare 8, 16, 32 and 64 cells per side, starting at 16 for broad
+  context. Test retriangulation independently, then integrate CT8
+  ancestry, direct requests, eviction, negative coordinates and seams.
+- **TG4 — Features.** With TF, plan gullies from earlier valley-wall
+  tags and slope. Carry stable paths through refinement, retain the
+  surviving carve contribution and detect geometric gullies separately.
+  Prove no duplicate carving. Allow an explicit pre-feature classification
+  only for rules that need it. Check edits invalidate dependent geometry.
+- **TG5 — Consumers and qualification.** Wire point and vertex queries
+  into CT-T stage 2, BP and GP. Inspect inherited and local tags, rule
+  inputs and missed candidates in Studio. Qualify CPU/GPU decisions and
+  failure recovery with CT9 before persistent use.
+- **Performance gate:** measure cold and warm GPU time, total latency,
+  memory, extra chunks, skipped work and detection recall. Aim for
+  under 5% added GPU construction time at fixed geometry. Up to roughly
+  10% footprint disagreement is acceptable for a substantial speed gain
+  in inheritance. Report losses per tag and keep hard constraints exact.
+  Compare with pruning disabled and time the complete feature workload.
+- **Done when:** the same sites and features survive direct and
+  progressive requests, changed draw levels and rebuilds. Publication
+  preserves coherent revisions. Record the selected grid sizes, costs
+  and error tradeoffs on representative hardware. No per-frame
+  reclassification of unchanged ground or synchronous GPU readback.
 
 #### G5: WorldTerrain (W1–W4)
 
@@ -1712,9 +1760,10 @@ rendering products, not ground paint (A11).
   their colour over the drawn terrain, but they never change the Biome's
   material definition, material queries or placement, and a vegetation
   edit invalidates them, not the paint (A11).
-- **Open:** which camera-independent level, or scales, the paint and
-  coverage classify on; appearance itself evaluates the drawn level.
-- **Needs:** CT-T stage 2 (TIN vertex attributes).
+- **Open:** choose the camera-independent scales for shared Biome and
+  Ecotope coverage. Appearance evaluates the drawn level. TG's context
+  grids are construction and query inputs, separate from paint storage.
+- **Needs:** TG's shared rules and CT-T stage 2 (TIN vertex attributes).
 - **Status:** unscheduled; to be designed.
 
 ### Terrain editing track
@@ -1722,6 +1771,16 @@ rendering products, not ground paint (A11).
 Planned with the user 2026-11-24 in
 [terrain/edit_cache_plan.md](terrain/edit_cache_plan.md) (all nine
 recommendations accepted).
+
+- **Studio update, 2026-12-15.** The GPU terrain preview now shows a
+  region from the world graph. **Self** applies live edits across all
+  neighbours. A named preset holds the surrounding land at its saved settings.
+  The camera, map view and region outlines reuse the resident mesh.
+  The inspector edits the active preset. While dragging and in thumbnails,
+  Studio draws the GPU height grid directly. The grid stays visible
+  through adaptive refinement. New edits cancel unfinished work and
+  reuse the region outlines when the seed and extent stay the same.
+  The earlier timings below describe the CPU world streamer.
 
 - **The problem:** today an edit in the studio's Terrain view rebuilds
   the whole world. A cold build of the opening view is about 33 s of CPU
@@ -2192,7 +2251,7 @@ a review section: the road plan's is section 17, the TIN plan's is
 section 21. ARCHITECTURE.md describes the design ("Terrain: from
 procedural target to canonical ground"), and
 [docs/procgena-mopmesh-terrain-plan.md](docs/procgena-mopmesh-terrain-plan.md)
-the GPU construction with MopMesh and its proposed work packages.
+the GPU construction with Pecania and its proposed work packages.
 
 - **The goal.** Roads about 10× faster end to end than TE5's result
   (about 384 ms median per 2 km region, release), at comparable quality.
@@ -2202,15 +2261,12 @@ the GPU construction with MopMesh and its proposed work packages.
   (RB0–RB3). These are not gated, and they replace TE5's "left over".
   Then gate D6. Then the numeric profile and canonical mesh (CT0 onwards)
   and the canonical road network (RB4 onwards). They meet at CT4 (roads
-  in the ground). GPU `H*` and MopMesh construction (CT6–CT8) run
+  in the ground). GPU `H*` and Pecania construction (CT6–CT8) run
   alongside from the start (2026-11-26); research such as RB7 comes last.
-- **GPU construction is central** (the user, 2026-11-26). GPU `H*` and
-  GPU TIN construction with MopMesh are core production work, not
-  conditional on the CPU being too slow, and need no fixed-point `H*`
-  rewrite first. Every stage keeps a deterministic CPU reference and
-  fallback. A GPU backend becomes canonical only after its numeric
-  profile is qualified (CT9); qualification gates activation, not
-  whether the GPU work is done.
+- **GPU-only terrain generation** (2026-12-15). The GPU evaluates
+  `H*` and builds terrain meshes with Pecania. Keep CPU planning and an
+  independent test reference. An unsupported profile can use compatible
+  committed data or report unavailable ground. CT9 gates canonical use.
 - **Off the spine.** S1 (streaming) does not wait for CT. Whether S1's
   World-wide streaming should stream canonical TIN chunks instead of
   height chunks is a question for the user (see "For the user").
@@ -2223,13 +2279,13 @@ the new architecture
 ([reconciliation](docs/coordination/architecture-reconciliation-2026-11-26.md)
 A01–A07). The decisions now in force:
 
-- **D6a, reproducibility (amended 2026-11-26).** Keep a deterministic
-  CPU reference and fallback, stable world and content identity, and
+- **D6a, reproducibility (amended 2026-12-15).** Keep a deterministic
+  CPU test reference, stable world and content identity, and
   canonical serialization. Same-platform deterministic identity is the
   baseline; cross-platform and CPU/GPU equivalence are not assumed. GPU
   `H*` and topology construction are first-class paths, under a
   qualified, versioned floating-point profile (source arithmetic,
-  predicates, topology ordering, boundary bytes, fallback rules). A
+  predicates, topology ordering, boundary bytes, failure policy). A
   wholesale fixed-point `H*` rewrite is not a prerequisite; exact
   arithmetic is used where one operation needs it. An unqualified
   backend never silently changes canonical content.
@@ -2706,12 +2762,12 @@ largest place range).
      decide: the finite root and ancestor policy, clipping, and sample
      reuse keyed by source and feature revision. Today's per-level CPU
      builder stays as the reference and the benchmark baseline.
-  2. **One label definition, evaluated two ways.** The same rules and
-     thresholds on the TIN, under its numeric profile (integer
-     centimetres today; float metres after D6d, with an explicit discrete
-     rule for thresholds), are evaluated:
-     - as a point query, for placement (on the CPU now, on the GPU later);
-     - per TIN vertex, for Biome paint (BP).
+  2. **Progressive classification (TG).** Use one scale-aware rule
+     definition with qualified discrete thresholds. Publish multiple
+     tags per face, evaluate at the placement point for eligibility and
+     at vertices for Biome paint (BP). Export selected tags and measures
+     to finer feature planners. Intermediate construction fields stay
+     private to generation.
 
      For paint (decided by the user 2026-11-26), there is no dense
      segmentation raster. Each TIN vertex carries only the canonical soft
@@ -2727,8 +2783,8 @@ largest place range).
      placement exactly at the vertices; between vertices only the
      interpolation differs. A coarse per-chunk class raster (4–8 m) is
      added only for patterns that follow neither geometry nor simple
-     fields. Labels are read per level, so a "cliff" on level 4 is a big
-     cliff (open: which level Biome and Ecotope rules mean).
+     fields. Rules distinguish inherited cliff context from the
+     local slope at the requested level.
   3. **Placement per level.** Each Ecotope layer places on one fixed,
      camera-independent placement level (a layer setting; how it fits
      EL's mixed entries is open; defaults: level 0 for grass, mushrooms,
@@ -2741,7 +2797,8 @@ largest place range).
      camera, apart from the draw selection, and a layer's place range is
      clamped to it: level 0 to
      150 m (also colliders), 1 to 500 m, 2 to 1.5 km, 3 to 4 km (the tree
-     cap; FF's forest tint beyond); levels 4 and up are drawn only. The
+     cap, with FF's forest tint beyond). Levels 4 and up have no placement
+     radius but can supply required ancestors and TG context. The
      radii scale with quality, as draw distances do (decided by the user
      2026-11-26). That
      is about 365 chunks: about 0.15 s cold on plains, 1.6–2.8 s on
@@ -2767,7 +2824,7 @@ largest place range).
      vertex, once per edge), and the stream uses it (`14a10d1`). A cold
      default view reads 601 k heights from `H*` with features off (776 k
      before), 662 k with roads and rivers on (837 k).
-  6. **GPU `H*` and GPU TIN construction with MopMesh** (the user,
+  6. **GPU `H*` and GPU TIN construction with Pecania** (the user,
      2026-11-26, superseding "only if TIN building is still too slow"
      and its fixed-point `H*` prerequisite). Core production work,
      whatever the CPU cost: a WESL `H*` sampler with split `i32` lattice
@@ -2776,9 +2833,8 @@ largest place range).
 - **Defaults:** the build radii, tree cap, placement levels and feature
   levels above are the coordinator's defaults, chosen on the user's
   instruction (2026-11-26) for performance, for the user to review.
-- **Open:** labels per placement level, and which camera-independent
-  level (or scales) Biome and Ecotope coverage classify on; the
-  ancestry policy of stage 1's target; and GP placing on the level TINs
+- **Open:** choose fixed scales for shared Biome and Ecotope coverage,
+  the ancestry policy of stage 1's target and GP placement on level TINs
   (all in [terrain/terrain_lod.md](terrain/terrain_lod.md)). Settled:
   parent and child edges need not nest (D6c).
 - **Supersedes:** TE7's provisional Rough and Mid feature tiers and their
@@ -2786,7 +2842,7 @@ largest place range).
   canonical chunks and regular far levels; D6b's split where `H*`
   decided placement and the TIN only collision.
 - **Needs:** CT-A (done) and CT5. Its feature edge and carve levels
-  need TF, which is deferred until MOPMesh; until then CT-T is built for
+  need TF, which is deferred during the GPU port. CT-T is built for
   feature-free ground, with roads and rivers off by default.
 - **Done when:** the stages land, and a copy placed on any level stands
   in the same spot at every distance.
@@ -2795,15 +2851,18 @@ largest place range).
 
 Asked for by the user 2026-11-26: each feature declares the level it runs
 at, "part of turning roads and rivers into proper features, instead of
-the embedded things they are now". **Deferred (the user, 2026-11-26):
-needs MOPMesh (`/opt/mopmesh`) first.** CT-T's feature edge and carve
-levels wait on it.
+the embedded things they are now". **Deferred during the GPU terrain
+work.** Roads and rivers need their own redesign. CT-T's feature edge
+and carve levels wait on it.
 
 - **Covers:** roads and rivers stop being special cases embedded in the
   terrain plan and carve, and become features behind one interface:
   - their lines;
   - a carve function (the feature's effect on the ground);
   - an edge level and a carve level (see CT-T);
+  - a planning stage, optional earlier tag and measure inputs, stable
+    feature keys and emitted provenance (TG4), independent of whether
+    a finer level would select the same site again;
   - keep-off vectors for placement masks, read at every placement level
     even where the level's TIN keeps no feature edge;
   - crossings and ports between regions.
@@ -2812,8 +2871,9 @@ levels wait on it.
   are added the same way.
 - **Until then:** roads and rivers stay embedded, and stay off by default
   in the built-in presets.
-- **Needs:** nothing new; it reorganizes `plan.rs`, `carve.rs`,
-  `river.rs` and `road/`.
+- **Needs:** the initial interface can reorganize `plan.rs`, `carve.rs`,
+  `river.rs` and `road/` independently. Classification-driven generators
+  need TG inputs.
 - **Done when:** roads and rivers are features behind the interface, with
   results unchanged at level 0, and a new feature kind needs no change
   outside its own module.
@@ -2857,31 +2917,42 @@ levels wait on it.
 
   RB4 rewrites road planning, so check whether each still applies when
   it lands.
-- **GPU construction (CT6–CT9) is central, not later** (the user,
-  2026-11-26; CT-T stage 6). GPU `H*` and MopMesh topology can start in
-  parallel, independent of the CPU work. The work packages and their order
-  are a proposal, not yet accepted (section 11 of
-  [the MopMesh plan](docs/procgena-mopmesh-terrain-plan.md), with its
-  benchmark matrix and failure tests):
-  - **CT6, GPU `H*` sampling** (TIN milestone 8): split-coordinate
-    noise and hash in WESL (sign-extended hash fold kept), relief and
-    elevation, then batched lattice and adaptive probes, then the full
-    source (TB borders, level-specific carving, descriptors). Declares
-    its supported extent and minimum wavelength.
-  - **CT7, GPU-resident products** (TIN milestone 10): the resident
-    query index, labels, collision products and draw and rest
-    publication, with a CPU and headless path. After CT5.
-  - **CT8, MopMesh canonical refinement** (TIN milestone 11): MopMesh
-    topology on synthetic and pre-sampled data, then the prescribed
-    ancestry and child refinement (CT-T stage 1's target), then
-    hierarchical probes with inherited reuse. Chunk-local CDT and
-    hierarchical bisection stay as comparison baselines. It also
-    decides how geomorphing (TE7) works on a TIN.
-  - **CT9 with RB8, conformance and activation** (road Stage 11):
-    numeric qualification of the float profile, the determinism matrix
-    of TIN section 14.9, integrated benchmarks against `tin_cost` and
-    `tin_levels`, and the fallback and profile policy that lets a GPU
-    backend become canonical.
+- **GPU construction (CT6–CT9, CT-T stage 6) — in progress.** Studio's
+  Terrain view builds the chunks covering a whole region or its ring
+  with one preset for all neighbours. [Profile 1](terrain/crates/procgena_terrain_gpu/README.md)
+  is for preview only. The legacy world streamer still uses its CPU
+  builder. Roads and rivers stay out of this pass.
+  - **CT6, GPU `H*` sampling.** Nibe provides gradient interpolation
+    and PCG3D. Procgena preserves its signed corner fold, separate seeds,
+    coverage, ridges, erosion, elevation, tilt and bumps. GPU profiles
+    handle an open divider or a closed world region with warped borders,
+    multi-way corners and one surrounding preset. Independent settings
+    per neighbour, adaptive probes and TF carving remain open.
+  - **CT7, GPU-resident products.** Studio draws validated buffers and
+    queries read the same triangles. One asynchronous 16-byte summary
+    feeds the status bar. Add a spatial index for the linear face search,
+    stream these products, and derive rest, collision and TG classification
+    from them. TG2 can use the audit without waiting for the query index.
+  - **CT8, Pecania refinement.** Every level starts from its ordered
+    perimeter, refines dirty faces and audits all lattice probes before
+    publication. Up to 16 chunks refine in parallel in a Pecania arena.
+    Studio limits each frame's work and tracks each slot asynchronously.
+    Failed and stale builds preserve the previous mesh.
+    Next, partition an immutable parent into four children, restore each
+    child's contracts and reuse compatible probes. Verify direct and
+    progressive requests agree before choosing the root policy. Measure
+    batched edits, compaction and display transitions separately.
+  - **CT9, conformance and activation.** On M1 Max Metal, 489,301
+    single-region comparisons against the Rust reference stayed within
+    4.80 mm. The warped 2 × 2 fixture stayed within 0.86 mm. The two
+    4 × 4 neighbourhood fixtures stayed within 1.32 mm of the World
+    at the points tested, including a 1 m grid at a four-way corner. Shared
+    vertices and normals matched bitwise. Reversed builds and a cold
+    isolated rebuild reproduced the mesh bytes. These are fixture
+    results. Qualify arithmetic on the renderer, including Metal math,
+    run the TIN §14.9 matrix and benchmark against `tin_cost` and
+    `tin_levels` before using this profile for persistent ground.
+    See also [the benchmark plan](docs/procgena-mopmesh-terrain-plan.md).
 - **RBG, GPU road cost field** (road Stage 9 and TIN milestone 9): integer
   delta-stepping with exact parity to RB2's field, after RB2 and CT0.
 - **RB7, portal graphs and motion primitives** (road Stage 10 and TIN
@@ -2965,6 +3036,28 @@ music).
   it.
 
 ### Studio track
+
+**Desktop update, 2026-12-15.** The [current editor](procgena/README.md)
+focuses on individual GPU specimens. The historical milestones below
+still give the design context. The new shell, metadata and inspector
+(ST0–1) use bevy_egui. Project presets (ST2) have named copies, updates,
+undo, reload, per-setting resets and a comparison with their saved parent.
+The searchable library, GPU thumbnails and part picks (ST3–5) share the
+active draft. Editing a cluster in context affects only its tree. The
+viewport includes dimensions, triangle counts, inspection modes, a
+turntable and mesh export (parts of ST7–8). The seed browser and
+hold-to-compare controls bring two ST9 experiments forward.
+
+Terrain shares the library, inspector, project saves, seed browser and
+mesh export. Sixteen settings cover elevation, erosion, relief layers
+and border blending. The viewport can use any saved terrain preset for
+all neighbours or extend the active draft. Roads and rivers remain
+outside the GPU preview and inspector.
+
+**Still open.** Persistent overrides of individual instances, the full
+chain preview, texture authoring, command palette and scripted capture
+remain separate work. The GPU specimen editor does not open scenes,
+Ecotopes or Worlds. The existing libraries keep those capabilities.
 
 Planned with the user 2026-11-24 in
 [procgena/studio_plan.md](procgena/studio_plan.md): one window with a

@@ -368,7 +368,7 @@ settings:
     description: "How the mushrooms are arranged: a tuft around a centre, a row, or a wide fairy ring."
     choices:
       - { value: tuft, label: Tuft }
-      - { value: row, label: Row }
+      - { value: line, label: Row }
       - { value: fairy_ring, label: Fairy Ring }
   cluster.size_variation:
     label: Size Variation

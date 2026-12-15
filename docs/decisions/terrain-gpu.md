@@ -3,9 +3,10 @@
 > **Superseded 2026-11-26 by the new architecture** (the user;
 > [reconciliation](../coordination/architecture-reconciliation-2026-11-26.md)
 > A03–A08, A16). GPU `H*` evaluation and GPU-resident progressive TIN
-> construction with MopMesh are core production work, whatever the CPU
-> cost. The CPU keeps regional planning, scheduling, and a deterministic
-> reference and fallback. Below, these no longer hold: `H*` staying on
+> construction with Pecania are core production work. Under the
+> 2026-12-15 revision, the CPU keeps planning, scheduling and a test
+> reference. Production generation requires a GPU. Superseded proposals
+> include `H*` staying on
 > the CPU, the fixed-point `H*` prerequisite, GPU work only for derived
 > products, packed centimetre vertex buffers, integer scoring as a
 > requirement, CPU-only canonical construction, and regular far grids

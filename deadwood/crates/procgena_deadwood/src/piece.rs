@@ -24,9 +24,9 @@ pub struct Piece {
     options: DeadwoodOptions,
     limbs: Vec<Limb>,
     pose: RestingPose,
-    decay: Decay,
+    pub(crate) decay: Decay,
     /// Every leaf card, placed on the settled stem.
-    cards: Vec<Card>,
+    pub(crate) cards: Vec<Card>,
 }
 
 impl Piece {

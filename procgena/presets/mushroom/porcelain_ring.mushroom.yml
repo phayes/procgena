@@ -1,0 +1,9 @@
+name: Porcelain ring
+group: Studio
+description: Ivory caps with a fine network of indigo cracks.
+base: builtin:fairy_ring
+mushroom:
+  default_seed: 492
+  cluster: {stems: 11, layout: fairy_ring, fairy_ring: {radius: 2.5, width: 0.35}}
+  warts: {count: 0}
+  material: {cap_centre: "#b4cdd9", cap_rim: "#f8f3e5", cap_texture: null, pattern: cracks, pattern_colour: "#313b63", pattern_scale: 6.5, pattern_strength: 0.84}
