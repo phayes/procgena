@@ -413,7 +413,12 @@ impl Editor {
                     let displayed = self.displayed();
                     let terrain = self.is_terrain();
                     if terrain {
-                        terrain::status(ui, preview, narrow || !self.library.note.is_empty());
+                        terrain::status(
+                            ui,
+                            preview,
+                            narrow || !self.library.note.is_empty(),
+                            &mut self.terrain.detail,
+                        );
                     } else if let Some(([width, height, depth], triangles)) =
                         preview.dimensions(displayed)
                     {

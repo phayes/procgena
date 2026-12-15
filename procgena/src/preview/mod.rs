@@ -3,7 +3,7 @@ mod export;
 mod maps;
 mod render;
 mod terrain;
-pub use terrain::{TerrainStats, TerrainView};
+pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
@@ -68,6 +68,7 @@ impl Picture {
 struct TerrainFeedback {
     key: terrain::TerrainKey,
     progress: (u32, u32),
+    detail: Option<Arc<terrain::Detail>>,
     result: Option<Result<TerrainStats, String>>,
 }
 
@@ -117,6 +118,16 @@ impl Preview {
             .as_ref()
             .filter(|f| f.key == self.terrain_key())
             .and_then(|f| f.result.clone())
+    }
+
+    pub fn terrain_detail(&self) -> Option<Arc<terrain::Detail>> {
+        self.feedback
+            .lock()
+            .unwrap()
+            .terrain
+            .as_ref()
+            .filter(|f| f.key == self.terrain_key())
+            .and_then(|f| f.detail.clone())
     }
 
     pub fn terrain_progress(&self) -> Option<(u32, u32)> {
@@ -293,6 +304,7 @@ fn draw(
             feedback.terrain = Some(TerrainFeedback {
                 key: preview.terrain_key(),
                 progress: (0, 0),
+                detail: None,
                 result: Some(Err(error)),
             });
         } else {

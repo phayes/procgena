@@ -51,8 +51,10 @@ Studio shows the sampled grid immediately. After 120 ms without edits
 it schedules up to three batches of 16 rounds per frame for all active
 slots together. A 16-byte state per slot is read asynchronously between
 slices. The GPU performs the same validation and publication as `build`.
-Studio switches the whole view to the mesh when the final 16-byte summary
-reports success. Camera changes reuse the current surface.
+Studio reads each tile's 32-byte report asynchronously to select visible
+meshes and account for triangles. The base extent stays available for
+export. Finer groups can be resident before the camera needs them.
+See [Studio's terrain controls](../../../procgena/README.md#edit-terrain).
 
 ## Preview profile 1
 

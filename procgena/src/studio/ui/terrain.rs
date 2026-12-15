@@ -42,41 +42,77 @@ fn extent_label(extent: u8) -> String {
     }
 }
 
-pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool) {
+pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail: &mut bool) {
     match preview.terrain_stats() {
         Some(Ok(stats)) if stats.mesh.status == 2 => {
             let region = stats.region;
             let grid = region.grid;
-            let tile = grid.first.size() as u32;
-            ui.weak(format!(
-                "{} × {} m   ·   {} m samples",
-                grid.width * tile,
-                grid.depth * tile,
-                grid.first.step()
-            ))
-            .on_hover_text(format!(
-                "{} chunks at level {}",
-                grid.width * grid.depth,
-                grid.first.level
-            ));
-            ui.separator();
-            ui.colored_label(LIME, format!("Region  {:.2} km²", region.area_km2))
-                .on_hover_text("Area inside the entire green border, independent of zoom");
-            ui.weak(format!("·   {} neighbours", region.neighbours))
-                .on_hover_text(format!(
-                    "Sharing an edge   {}\nTouching only at a corner   {}",
-                    region.edges,
-                    region.neighbours - region.edges
-                ));
-            ui.separator();
             let mesh = stats.mesh;
-            ui.weak(format!("{} triangles", mesh.faces))
-                .on_hover_text(format!(
-                    "{:.3} m max error at the sampled heights",
-                    mesh.max_error
-                ));
-            if !compact {
-                ui.weak(format!("·   {:.1} m relief", mesh.relief));
+            let tile = grid.first.size() as u32;
+            if let Some(detail) = preview.terrain_detail() {
+                let finest = detail.labels.iter().map(|l| l.step).min();
+                let coarsest = detail.labels.iter().map(|l| l.step).max();
+                let cached = detail.labels.iter().map(|l| l.cached).min();
+                let label = match (finest, coarsest, cached) {
+                    (Some(lo), Some(hi), Some(cached)) => {
+                        let spacing = if lo == hi {
+                            lo.to_string()
+                        } else {
+                            format!("{lo}–{hi}")
+                        };
+                        format!("{spacing} m drawn   ·   {cached} m cached")
+                    }
+                    _ => "Out of view · Fit to return".into(),
+                };
+                ui.toggle_value(show_detail, label).on_hover_text(
+                    "Show tile boundaries and sample spacing. An arrow points to the finest cached spacing in each tile.",
+                );
+                let cap = crate::preview::TRIANGLE_CAP;
+                let note = if detail.faces > cap {
+                    "\nThe coarsest level keeps full coverage above the limit."
+                } else {
+                    ""
+                };
+                let count = |n: u32| {
+                    if n < 1000 {
+                        n.to_string()
+                    } else {
+                        format!("{},{:03}", n / 1000, n % 1000)
+                    }
+                };
+                ui.weak(format!("{} / {}k triangles", count(detail.faces), cap / 1000))
+                    .on_hover_text(format!(
+                        "Drawn terrain and joins{note}\nExport   {} × {} m   ·   {} m samples   ·   {} triangles\n{:.3} m max error at export samples   ·   {:.1} m relief",
+                        grid.width * tile, grid.depth * tile, grid.first.step(), count(mesh.faces),
+                        mesh.max_error, mesh.relief
+                    ));
+                if detail.failed > 0 {
+                    ui.colored_label(ui.visuals().warn_fg_color, "Detail limited")
+                        .on_hover_text(format!(
+                            "{} areas kept their last validated mesh",
+                            detail.failed
+                        ));
+                } else if let Some(ahead) = detail.preparing
+                    && ui.available_width() > 105.
+                {
+                    ui.weak(if ahead { "Caching…" } else { "Refining…" });
+                }
+            }
+            if !compact && ui.available_width() > 270. {
+                ui.separator();
+                ui.colored_label(LIME, format!("Region  {:.2} km²", region.area_km2))
+                    .on_hover_text("Area inside the entire green border, independent of zoom");
+                ui.weak(format!("·   {} neighbours", region.neighbours))
+                    .on_hover_text(format!(
+                        "Sharing an edge   {}\nTouching only at a corner   {}",
+                        region.edges,
+                        region.neighbours - region.edges
+                    ));
+            }
+            if !compact && ui.available_width() > 170. {
+                ui.separator();
+                ui.weak(format!("{} × {} m", grid.width * tile, grid.depth * tile))
+                    .on_hover_text("Full export extent");
             }
         }
         Some(Ok(stats)) => {
@@ -169,6 +205,8 @@ impl Editor {
                     .on_hover_text("Green follows the centre. Pale lines separate the neighbours.");
                 ui.checkbox(&mut view.edges, "Chunk edges")
                     .on_hover_text("Show the square mesh tiles in amber");
+                ui.checkbox(&mut view.detail, "Tile detail")
+                    .on_hover_text("Show drawn and cached sample spacing in metres");
             });
             if !compact {
                 ui.separator();
@@ -212,7 +250,7 @@ impl Editor {
         });
     }
 
-    pub(super) fn terrain_canvas(&mut self, ui: &Ui, response: &Response) {
+    pub(super) fn terrain_canvas(&mut self, ui: &Ui, response: &Response, preview: &Preview) {
         let view = &mut self.terrain;
         let size = response.rect.size();
         if response.dragged_by(PointerButton::Secondary)
@@ -221,6 +259,10 @@ impl Editor {
         {
             let delta = response.drag_delta() / size;
             view.pan([delta.x, delta.y]);
+            if delta.length_sq() > 0. {
+                let motion = glam::Vec2::new(delta.x, delta.y);
+                view.interest = -motion * (0.62 / motion.abs().max_element());
+            }
         } else if response.dragged_by(PointerButton::Primary) {
             self.rotating = false;
             let d = response.drag_delta();
@@ -229,13 +271,43 @@ impl Editor {
         }
         if let Some(pointer) = response.hover_pos() {
             let factor = ui.input(|i| (i.smooth_scroll_delta.y * 0.0035).exp() * i.zoom_delta());
+            let relative = (pointer - response.rect.center()) / size;
+            if !response.dragged() && ui.input(|i| i.pointer.delta() != Vec2::ZERO || factor != 1.)
+            {
+                view.interest = glam::Vec2::new(relative.x, relative.y);
+            }
             if factor != 1. {
-                let relative = (pointer - response.rect.center()) / size;
                 view.zoom_at(factor, [relative.x, relative.y]);
             }
         }
         if response.double_clicked() {
             view.fit();
+        }
+        if view.detail
+            && let Some(detail) = preview.terrain_detail()
+        {
+            let painter = ui.painter_at(response.rect);
+            let mut placed = Vec::<Rect>::new();
+            for label in &detail.labels {
+                let at = response.rect.min + size * vec2(label.at[0], label.at[1]);
+                let text = if label.cached == label.step {
+                    format!("{} m", label.step)
+                } else {
+                    format!("{} m → {} m", label.step, label.cached)
+                };
+                let colour = if label.cached == label.step {
+                    TEXT
+                } else {
+                    LIME
+                };
+                let galley = painter.layout_no_wrap(text, FontId::proportional(12.), colour);
+                let rect = Rect::from_center_size(at, galley.size() + vec2(12., 6.));
+                if response.rect.contains_rect(rect) && !placed.iter().any(|r| r.intersects(rect)) {
+                    painter.rect_filled(rect, 3., INK.gamma_multiply(0.9));
+                    painter.galley(rect.min + vec2(6., 3.), galley, colour);
+                    placed.push(rect.expand(4.));
+                }
+            }
         }
     }
 }

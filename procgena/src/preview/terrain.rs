@@ -1,8 +1,12 @@
 //! A GPU terrain study on Studio's render device. Only changes to the
 //! graph, presets or extent rebuild the resident chunks.
+mod cache;
 mod export;
 mod outlines;
 mod refinement;
+mod selection;
+pub use selection::Label;
+pub(crate) use selection::TRIANGLE_CAP;
 #[cfg(test)]
 mod tests;
 use super::render::{DEPTH, FORMAT, Target};
@@ -23,6 +27,9 @@ pub struct TerrainView {
     pub extent: u8,
     pub mode: usize,
     pub edges: bool,
+    pub detail: bool,
+    // Pointer or anticipated pan destination, relative to the frame centre.
+    pub interest: Vec2,
     pub borders: bool,
     pub yaw: f32,
     pub pitch: f32,
@@ -49,6 +56,8 @@ impl Default for TerrainView {
             extent: Self::REGION,
             mode: 0,
             edges: false,
+            detail: false,
+            interest: Vec2::ZERO,
             borders: true,
             yaw: -0.55,
             pitch: 0.61,
@@ -79,6 +88,7 @@ impl TerrainView {
     pub fn fit(&mut self) {
         self.zoom = 1.;
         self.pan = Vec2::ZERO;
+        self.interest = Vec2::ZERO;
     }
 
     pub fn is_map(self) -> bool {
@@ -167,7 +177,9 @@ pub(super) struct Stage {
     field_pipeline: RenderPipeline,
     field_cast: RenderPipeline,
     measure_field: ComputePipeline,
-    summary: ComputePipeline,
+    boundary: ComputePipeline,
+    join: RenderPipeline,
+    join_cast: RenderPipeline,
     export: ComputePipeline,
     cast: RenderPipeline,
     shadow: TextureView,
@@ -175,10 +187,20 @@ pub(super) struct Stage {
     sampler: Sampler,
     scene: Option<Scene>,
     job: Option<Job>,
+    planned: Option<(TerrainView, [u32; 2])>,
     drawn: Option<(TerrainView, TextureId)>,
 }
 
-/// One asynchronous diagnostic per patch, independent of publication.
+#[derive(Clone, Default)]
+pub struct Detail {
+    pub faces: u32,
+    pub labels: Vec<Label>,
+    // Some(false) is visible refinement, Some(true) is look-ahead.
+    pub preparing: Option<bool>,
+    pub failed: usize,
+}
+
+/// The fixed export extent, independent of the camera and cache.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct MeshStats {
@@ -213,7 +235,7 @@ struct Scene {
 }
 
 enum Surface {
-    Mesh { chunks: Vec<Chunk>, reports: Buffer },
+    Mesh(Box<cache::Cache>),
     Field { field: Field, range: Buffer },
 }
 
@@ -313,10 +335,13 @@ impl Stage {
             shadow: shadow(2048),
             thumbnail_shadow: shadow(256),
             sampler,
-            summary: compute("summary"),
+            boundary: compute("boundary"),
+            join: pipeline("join_vertex", false),
+            join_cast: pipeline("join_shadow", true),
             export: compute("export_mesh"),
             scene: None,
             job: None,
+            planned: None,
             drawn: None,
         })
     }
@@ -411,10 +436,12 @@ impl Stage {
         encoder: &mut CommandEncoder,
         preview: &super::Preview,
         now: Instant,
+        size: [u32; 2],
     ) -> Result<bool, String> {
         let key = preview.terrain_key();
         if self.scene.as_ref().is_none_or(|s| s.key != key) {
             self.job = None;
+            self.planned = None;
             self.drawn = None;
             let scene = if let Some(mut scene) = self
                 .scene
@@ -435,39 +462,97 @@ impl Stage {
             preview.feedback.lock().unwrap().terrain = Some(super::TerrainFeedback {
                 key: scene.key.clone(),
                 progress: (0, grid.width * grid.depth),
+                detail: None,
                 result: None,
             });
             self.scene = Some(scene);
-            self.job = Some(Job::new(now));
+            self.job = Some(Job::new(now, None));
             return Ok(true);
         }
 
-        let Some(mut job) = self.job.take() else {
-            return Ok(false);
-        };
         let scene = self.scene.as_mut().unwrap();
-        if let Some(result) = job.result() {
-            let stats = result.map(|mesh| TerrainStats {
-                mesh,
-                region: scene.region,
-            });
-            if stats.as_ref().is_ok_and(|stats| stats.mesh.status == 2) {
-                scene.surface = job.into_mesh();
+        let view = preview.terrain;
+        let moved = self.planned != Some((view, size));
+        let mut dirty = moved;
+        if let Some(result) = self.job.as_ref().and_then(Job::result) {
+            let job = self.job.take().unwrap();
+            if let Some(request) = job.request {
+                let Surface::Mesh(cache) = &mut scene.surface else {
+                    unreachable!()
+                };
+                match result {
+                    Ok(reports) => job.publish(cache, reports),
+                    _ => {
+                        cache.failed.extend(request.parents());
+                    }
+                }
+            } else {
+                let stats = result.map(|reports| {
+                    let (mesh, range) = cache::summary(&reports);
+                    if mesh.status == 2 {
+                        let mut cache = cache::Cache::new(range, scene.region.grid.first.level);
+                        job.publish(&mut cache, reports);
+                        scene.surface = Surface::Mesh(Box::new(cache));
+                        self.drawn = None;
+                    }
+                    TerrainStats {
+                        mesh,
+                        region: scene.region,
+                    }
+                });
+                if let Some(f) = &mut preview.feedback.lock().unwrap().terrain {
+                    f.result = Some(stats);
+                }
+            }
+            dirty = true;
+        }
+        self.planned = Some((view, size));
+        if dirty && let Surface::Mesh(cache) = &mut scene.surface {
+            if cache.select(view, size, scene.region.grid) {
                 self.drawn = None;
             }
-            if let Some(f) = &mut preview.feedback.lock().unwrap().terrain {
-                f.result = Some(stats);
+            let next = cache.plan.next;
+            // Changing the camera changes priority only. A submitted
+            // sibling group can continue if it still serves this view.
+            if let Some(job) = &mut self.job
+                && job.request.zip(next).is_some_and(|(a, b)| a.same_tiles(b))
+            {
+                job.request = next;
+            } else {
+                self.job = next.map(|request| Job::new(now, Some(request)));
             }
+            if let Some(f) = &mut preview.feedback.lock().unwrap().terrain {
+                f.detail = Some(std::sync::Arc::new(cache.detail()));
+            }
+        }
+        let Some(job) = &mut self.job else {
+            return Ok(false);
+        };
+        let speculating = job.request.is_some_and(|r| r.speculative);
+        if !job.ready(now, view.provisional || (speculating && moved)) {
             return Ok(false);
         }
-        let mut recorded = false;
-        if job.ready(now, preview.terrain.provisional) {
-            recorded = job.step(d, encoder, &self.generator, &self.summary, scene)?;
-            if recorded && let Some(f) = &mut preview.feedback.lock().unwrap().terrain {
-                f.progress.0 = job.completed();
+        let recorded = match job.step(d, encoder, &self.generator, &self.boundary, scene) {
+            Ok(recorded) => recorded,
+            Err(error) => {
+                let Some(request) = job.request else {
+                    return Err(error);
+                };
+                let Surface::Mesh(cache) = &mut scene.surface else {
+                    unreachable!()
+                };
+                cache.failed.extend(request.parents());
+                self.job = None;
+                self.planned = None;
+                return Ok(false);
             }
+        };
+        if recorded
+            && job.request.is_none()
+            && let Some(f) = &mut preview.feedback.lock().unwrap().terrain
+        {
+            f.progress.0 = job.completed();
         }
-        self.job = Some(job);
         Ok(recorded)
     }
 
@@ -480,8 +565,15 @@ impl Stage {
         preview: &super::Preview,
     ) -> Result<(), String> {
         let view = preview.terrain;
-        let stamp = (view, image.texture.id());
+        let stamp = (
+            TerrainView {
+                interest: Vec2::ZERO,
+                ..view
+            },
+            image.texture.id(),
+        );
         if self.job.is_none()
+            && self.planned == Some((view, target.size))
             && self.drawn == Some(stamp)
             && self
                 .scene
@@ -491,7 +583,7 @@ impl Stage {
             return Ok(());
         }
         let mut encoder = d.create_command_encoder(&Default::default());
-        let recorded = self.update(d, &mut encoder, preview, Instant::now())?;
+        let recorded = self.update(d, &mut encoder, preview, Instant::now(), target.size)?;
         if self.drawn != Some(stamp) {
             self.render(
                 d,
@@ -557,87 +649,132 @@ impl Stage {
         let draw = |pass: &mut RenderPass<'_>, cast: bool| {
             let grid = scene.region.grid;
             let pipeline = match (&scene.surface, cast) {
-                (Surface::Mesh { .. }, true) => &self.cast,
-                (Surface::Mesh { .. }, false) => &self.pipeline,
+                (Surface::Mesh(_), true) => &self.cast,
+                (Surface::Mesh(_), false) => &self.pipeline,
                 (Surface::Field { .. }, true) => &self.field_cast,
                 (Surface::Field { .. }, false) => &self.field_pipeline,
             };
-            pass.set_pipeline(pipeline);
-            let mut draw_tile =
-                |key: ChunkKey, buffers: &[(u32, &Buffer)], indirect: Option<&Buffer>| {
-                    let origin = key.min_corner();
-                    let params = [
-                        [
-                            origin.x as f32,
-                            origin.y as f32,
-                            key.size() as f32,
-                            view.mode as f32,
-                        ],
-                        [view.yaw, view.pitch, view.zoom, f32::from(view.edges)],
-                        [w, h, scene.half.max_element(), f32::from(view.borders)],
-                        [
-                            view.pan.x * 2.,
-                            -view.pan.y * 2.,
-                            scene.centre.x,
-                            scene.centre.y,
-                        ],
-                        [scene.half.x, scene.half.y, view.span() as f32 * 0.5, 0.],
-                    ];
-                    let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
-                        label: Some("Terrain camera"),
-                        contents: bytemuck::cast_slice(&params),
-                        usage: BufferUsages::UNIFORM,
-                    });
-                    let mut entries = vec![BindGroupEntry {
-                        binding: 0,
-                        resource: uniform.as_entire_binding(),
-                    }];
-                    entries.extend(buffers.iter().map(|&(binding, b)| BindGroupEntry {
-                        binding,
-                        resource: b.as_entire_binding(),
-                    }));
-                    if !cast {
-                        entries.extend([
-                            BindGroupEntry {
-                                binding: 4,
-                                resource: BindingResource::TextureView(shadow),
-                            },
-                            BindGroupEntry {
-                                binding: 5,
-                                resource: BindingResource::Sampler(&self.sampler),
-                            },
-                            BindGroupEntry {
-                                binding: 7,
-                                resource: scene.outlines.as_entire_binding(),
-                            },
-                        ]);
-                    }
-                    let group = d.create_bind_group(&BindGroupDescriptor {
-                        label: None,
-                        layout: &pipeline.get_bind_group_layout(0),
-                        entries: &entries,
-                    });
-                    pass.set_bind_group(0, &group, &[]);
-                    // Pull by corner to obtain barycentrics without polygon line
-                    // mode. Both draw layouts have a zero first instance.
-                    if let Some(info) = indirect {
-                        pass.draw_indirect(info, 0);
-                    } else {
-                        pass.draw(0..6 * 64 * 64 * grid.width * grid.depth, 0..1);
-                    }
+            let range = match &scene.surface {
+                Surface::Mesh(cache) => cache.range,
+                _ => [0., 0.],
+            };
+            let mut draw_tile = |key: ChunkKey,
+                                 buffers: &[(u32, &Buffer)],
+                                 indirect: Option<&Buffer>,
+                                 join: Option<[f32; 4]>| {
+                let pipeline = match (join, cast) {
+                    (Some(_), true) => &self.join_cast,
+                    (Some(_), false) => &self.join,
+                    _ => pipeline,
                 };
+                pass.set_pipeline(pipeline);
+                let origin = key.min_corner();
+                let params = [
+                    [
+                        origin.x as f32,
+                        origin.y as f32,
+                        key.size() as f32,
+                        view.mode as f32,
+                    ],
+                    [
+                        view.yaw,
+                        view.pitch,
+                        view.zoom,
+                        f32::from(view.edges || view.detail),
+                    ],
+                    [w, h, scene.half.max_element(), f32::from(view.borders)],
+                    [
+                        view.pan.x * 2.,
+                        -view.pan.y * 2.,
+                        scene.centre.x,
+                        scene.centre.y,
+                    ],
+                    [scene.half.x, scene.half.y, view.span() as f32 * 0.5, 0.],
+                    [range[0], range[1], grid.first.size() as f32, 0.],
+                    join.unwrap_or_default(),
+                ];
+                let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
+                    label: Some("Terrain camera"),
+                    contents: bytemuck::cast_slice(&params),
+                    usage: BufferUsages::UNIFORM,
+                });
+                let mut entries = vec![BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                }];
+                entries.extend(buffers.iter().map(|&(binding, b)| BindGroupEntry {
+                    binding,
+                    resource: b.as_entire_binding(),
+                }));
+                if !cast {
+                    entries.extend([
+                        BindGroupEntry {
+                            binding: 4,
+                            resource: BindingResource::TextureView(shadow),
+                        },
+                        BindGroupEntry {
+                            binding: 5,
+                            resource: BindingResource::Sampler(&self.sampler),
+                        },
+                        BindGroupEntry {
+                            binding: 7,
+                            resource: scene.outlines.as_entire_binding(),
+                        },
+                    ]);
+                }
+                let group = d.create_bind_group(&BindGroupDescriptor {
+                    label: None,
+                    layout: &pipeline.get_bind_group_layout(0),
+                    entries: &entries,
+                });
+                pass.set_bind_group(0, &group, &[]);
+                // Pull by corner to obtain barycentrics without polygon line
+                // mode. Both draw layouts have a zero first instance.
+                if let Some(info) = indirect {
+                    pass.draw_indirect(info, 0);
+                } else if join.is_some() {
+                    pass.draw(0..selection::JOIN_FACES * 3, 0..1);
+                } else {
+                    pass.draw(0..6 * 64 * 64 * grid.width * grid.depth, 0..1);
+                }
+            };
             match &scene.surface {
-                Surface::Mesh { chunks, reports } => {
-                    for chunk in chunks {
+                Surface::Mesh(cache) => {
+                    let draw = &cache.plan.draw;
+                    let extra = cast.then_some(&draw.casters).into_iter().flatten();
+                    for &key in draw.tiles.iter().chain(extra) {
+                        let chunk = &cache.tiles[&key].chunk;
                         draw_tile(
-                            chunk.key(),
-                            &[(1, chunk.vertices()), (2, chunk.indices()), (3, reports)],
+                            key,
+                            &[(1, chunk.vertices()), (2, chunk.indices())],
                             Some(chunk.info()),
+                            None,
+                        );
+                    }
+                    let extra = cast.then_some(&draw.caster_joins).into_iter().flatten();
+                    for join in draw.joins.iter().chain(extra) {
+                        let delta = (join.fine.min_corner() - join.coarse.min_corner())
+                            / join.coarse.step();
+                        let start = if join.side % 2 == 0 { delta.x } else { delta.y };
+                        let scale = join.fine.step() / join.coarse.step();
+                        draw_tile(
+                            join.fine,
+                            &[
+                                (13, &cache.tiles[&join.fine].edge),
+                                (14, &cache.tiles[&join.coarse].edge),
+                            ],
+                            None,
+                            Some([join.side as f32, start as f32, scale as f32, 0.]),
                         );
                     }
                 }
                 Surface::Field { field, range } => {
-                    draw_tile(grid.first, &[(10, field.heights()), (12, range)], None);
+                    draw_tile(
+                        grid.first,
+                        &[(10, field.heights()), (12, range)],
+                        None,
+                        None,
+                    );
                 }
             }
         };

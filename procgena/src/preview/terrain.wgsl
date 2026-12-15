@@ -1,4 +1,4 @@
-struct Camera { tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f }
+struct Camera { tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f, detail: vec4f, seam: vec4f }
 struct Vertex { position: vec3f, id: u32, normal: vec3f, elevation: f32 }
 struct Report {
     status: u32, passes: u32, vertices: u32, faces: u32,
@@ -11,8 +11,9 @@ struct Info { draw: array<u32,5>, committed: Report, attempt: Report }
 @group(0) @binding(3) var<storage,read> bounds: array<Info>;
 @group(0) @binding(4) var shadows: texture_depth_2d;
 @group(0) @binding(5) var comparison: sampler_comparison;
-struct Stats { status: u32, faces: u32, error: f32, relief: f32 }
-@group(0) @binding(6) var<storage,read_write> stats: Stats;
+@group(0) @binding(6) var<storage,read_write> perimeter: array<f32>;
+@group(0) @binding(13) var<storage,read> fine_edge: array<f32>;
+@group(0) @binding(14) var<storage,read> coarse_edge: array<f32>;
 struct Outlines {
     // First segment, first outer segment, end (exclusive), padding.
     ranges: array<vec4u,4096>,
@@ -20,21 +21,32 @@ struct Outlines {
 }
 @group(0) @binding(7) var<storage,read> outlines: Outlines;
 
-@compute @workgroup_size(1)
-fn summary() {
-    var low = 2e7;
-    var high = -2e7;
-    var out = Stats(2u,0u,0.,0.);
-    for (var i=0u; i<arrayLength(&bounds); i++) {
-        let r = bounds[i].attempt;
-        if r.status != 2u { out.status = r.status; }
-        out.faces += r.faces;
-        out.error = max(out.error,r.error);
-        low = min(low,r.low);
-        high = max(high,r.high);
+// Project each committed boundary segment onto the 65 lattice points
+// of its side. Half-open intervals give each point exactly one writer.
+@compute @workgroup_size(64)
+fn boundary(@builtin(global_invocation_id) id:vec3u) {
+    if id.x>=bounds[0].committed.faces {return;}
+    for(var i=0u;i<3u;i++) {
+        let a=vertices[indices[id.x*3u+i]];
+        let b=vertices[indices[id.x*3u+(i+1u)%3u]];
+        let p=vec2u(a.id%65u,a.id/65u);
+        let q=vec2u(b.id%65u,b.id/65u);
+        var side=0u;
+        var u=p.x;
+        var v=q.x;
+        if p.y==q.y && (p.y==0u || p.y==64u) {
+            side=select(0u,2u,p.y==64u);
+        } else if p.x==q.x && (p.x==0u || p.x==64u) {
+            side=select(1u,3u,p.x==0u);
+            u=p.y; v=q.y;
+        } else {continue;}
+        let end=max(u,v);
+        for(var j=min(u,v);j<end;j++){
+            let t=(f32(j)-f32(u))/(f32(v)-f32(u));
+            perimeter[side*65u+j]=mix(a.position.y,b.position.y,t);
+        }
+        if end==64u {perimeter[side*65u+64u]=select(b.position.y,a.position.y,u==64u);}
     }
-    out.relief = high-low;
-    stats = out;
 }
 
 struct Fragment {
@@ -48,16 +60,7 @@ struct Fragment {
 
 const LIGHT = vec3f(-.40,.56,-.83);
 fn project(corner: u32) -> Fragment {
-    let v = vertices[indices[corner]];
-    var low = 2e7;
-    var high = -2e7;
-    for (var i=0u; i<arrayLength(&bounds); i++) {
-        let r = bounds[i].committed;
-        if r.status != 2u { return Fragment(); }
-        low = min(low,r.low);
-        high = max(high,r.high);
-    }
-    return project_point(v,corner,low,high);
+    return project_point(vertices[indices[corner]],corner,camera.detail.x,camera.detail.y);
 }
 
 fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
@@ -101,6 +104,38 @@ fn shadow_vertex(@builtin(vertex_index) corner:u32) -> @builtin(position) vec4f 
 @vertex
 fn vertex(@builtin(vertex_index) corner: u32) -> Fragment {
     return project(corner);
+}
+
+// Join the two actual polylines only where a fine edge touches a coarser
+// neighbour. Both sets of knots lie on the fine grid. No TIN is edited.
+fn join_point(corner:u32)->Fragment {
+    let side=u32(camera.seam.x);
+    let horizontal=side%2u==0u;
+    let outer=side==1u || side==2u;
+    let offsets=array<vec2u,6>(vec2u(0,0),vec2u(0,1),vec2u(1,0),
+                                vec2u(1,0),vec2u(0,1),vec2u(1,1));
+    let off=offsets[corner%6u];
+    let j=corner/6u+off.x;
+    let t=camera.seam.y+f32(j)*camera.seam.z;
+    let base=((side+2u)%4u)*65u;
+    let low=base+u32(floor(t));
+    let high=base+u32(ceil(t));
+    let other=mix(coarse_edge[low],coarse_edge[high],fract(t));
+    let h=select(fine_edge[side*65u+j],other,off.y==1u);
+    let p=vec2f(f32(j)/64.,select(0.,1.,outer))*camera.tile.z;
+    let xz=select(p.yx,p,horizontal);
+    let v=Vertex(vec3f(xz.x,h,xz.y),0u,vec3f(0.,1.,0.),0.);
+    return project_point(v,corner,camera.detail.x,camera.detail.y);
+}
+
+@vertex
+fn join_vertex(@builtin(vertex_index) corner:u32)->Fragment {
+    return join_point(corner);
+}
+
+@vertex
+fn join_shadow(@builtin(vertex_index) corner:u32)->@builtin(position) vec4f {
+    return vec4f(join_point(corner).shadow,1.);
 }
 
 // A provisional surface for dragging and thumbnails. Pull the exact
@@ -207,7 +242,7 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     let base = ground_colour(height,n);
     let sky = vec3f(.24,.34,.48) * (.58+.42*n.y);
     var col = base*(sky + vec3f(1.31,1.16,.89)*diffuse);
-    let contour = v.world.y / max(2.,camera.tile.z/32.);
+    let contour = v.world.y / max(2.,camera.detail.z/32.);
     let fine = abs(fract(contour+.5)-.5)/max(fwidth(contour),1e-5);
     if camera.tile.w == 1. {
         let hypsometry = mix(vec3f(.045,.15,.18),vec3f(.74,.81,.54),height);

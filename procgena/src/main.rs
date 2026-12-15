@@ -77,5 +77,22 @@ fn main() -> AppExit {
             },
         );
     }
+    // On macOS the final release of a native window needs the main
+    // thread. Keep it alive while Bevy waits for the last render frame,
+    // including any terrain work still in flight during shutdown.
+    #[cfg(target_os = "macos")]
+    let _primary_window = {
+        use bevy::window::{PrimaryWindow, RawHandleWrapper};
+        use std::sync::{Arc, OnceLock};
+        let keep = Arc::new(OnceLock::new());
+        let handle = keep.clone();
+        app.add_systems(
+            Startup,
+            move |window: Single<&RawHandleWrapper, With<PrimaryWindow>>| {
+                let _ = handle.set((*window).clone());
+            },
+        );
+        keep
+    };
     app.run()
 }

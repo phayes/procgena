@@ -1,4 +1,4 @@
-//! Export exactly the terrain that was validated for the active view.
+//! Export the validated base level in row-major order, regardless of zoom.
 use super::*;
 use procgena_gpu::Vertex;
 
@@ -15,7 +15,7 @@ impl Stage {
             .as_ref()
             .filter(|s| &s.key == key)
             .ok_or("The terrain changed. Wait for it to finish building and export again.")?;
-        let Surface::Mesh { chunks, reports } = &scene.surface else {
+        let Surface::Mesh(cache) = &scene.surface else {
             return Err("Wait for the terrain mesh to finish building".into());
         };
         let size = 3 * u64::from(faces) * size_of::<Vertex>() as u64;
@@ -29,10 +29,22 @@ impl Stage {
             mapped_at_creation: false,
         });
         let mut encoder = d.create_command_encoder(&Default::default());
+        let grid = scene.region.grid;
+        let stride = size_of::<Info>() as u64;
+        let reports = d.create_buffer(&BufferDescriptor {
+            label: Some("Terrain export reports"),
+            size: u64::from(grid.width * grid.depth) * stride,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let chunks = || selection::keys(grid).map(|k| &cache.tiles[&k].chunk);
+        for (i, chunk) in chunks().enumerate() {
+            encoder.copy_buffer_to_buffer(chunk.info(), 0, &reports, i as u64 * stride, stride);
+        }
         let mut pass = encoder.begin_compute_pass(&Default::default());
         pass.set_pipeline(&self.export);
         let layout = self.export.get_bind_group_layout(0);
-        for (i, chunk) in chunks.iter().enumerate() {
+        for (i, chunk) in chunks().enumerate() {
             let [x, z] = chunk.key().min_corner().as_vec2().to_array();
             let tile = d.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("Terrain tile"),
@@ -42,7 +54,7 @@ impl Stage {
             let entries = [
                 (1, chunk.vertices()),
                 (2, chunk.indices()),
-                (3, reports),
+                (3, &reports),
                 (8, &vertices),
                 (9, &tile),
             ]

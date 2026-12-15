@@ -39,9 +39,21 @@ Studio preserves road and river settings in the file and previews natural ground
 While you drag a slider, the viewport draws the GPU height samples
 directly. After release, the status bar shows how many chunks have
 finished refinement. You can move the camera or keep editing during
-the build. Each edit replaces the unfinished build. In **Wire** the
-regular grid gives way to the final triangles once the whole patch
-passes validation. Export becomes available then.
+the build. Each edit cancels the unfinished build. Export becomes
+available as soon as the whole extent passes validation at its base level.
+
+Zoom in to see progressively finer triangles. Studio keeps the parent
+visible until all four children pass validation and fit the triangle
+budget. After the visible work finishes, Studio prepares the next level
+near the pointer, the centre of the view or the direction of a pan.
+Zooming back out reuses the coarser meshes.
+
+Click the **drawn · cached** readout in the status bar, or turn on
+**Overlays → Tile detail**. Each tile shows its drawn sample spacing.
+An arrow points to the finest cached spacing inside that tile. For
+example, **16 m → 8 m** means a finer mesh is ready for a closer look.
+The triangle count includes joins between levels. If the coarsest
+view already exceeds the budget, Studio keeps the whole view visible.
 
 The green outline marks the centre region. Choose **Neighbours → Self**
 to edit every region together. Choose a named preset to hold the
@@ -69,12 +81,14 @@ around the world origin. The closest covers 128 m with 1 m samples.
 **Map** looks straight down. Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom
 at the pointer and double-click to fit. **Relief**, **Contours** and
 **Wire** draw the same resident triangles. Hover over the triangle
-count for the maximum vertical error at lattice samples. It gives no
-bound between samples.
+count for the export dimensions, sample spacing, relief and maximum
+vertical error at lattice samples. It gives no bound between samples.
 
 Neighbour choice, swap, extent, overlays and camera are preview settings.
-**Export** writes the entire selected extent, including neighbouring land,
-with relief colours and no overlay lines. See the [profile limits and checks](../terrain/crates/procgena_terrain_gpu/README.md).
+**Export** writes the entire selected extent at its base spacing, including
+neighbouring land, with relief colours and no overlay lines or display joins.
+Zoom, pan and cached detail have no effect on the file. See the
+[profile limits and checks](../terrain/crates/procgena_terrain_gpu/README.md).
 
 ## Try a variation
 

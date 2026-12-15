@@ -1778,8 +1778,14 @@ recommendations accepted).
   The camera, map view and region outlines reuse the resident mesh.
   The inspector edits the active preset. While dragging and in thumbnails,
   Studio draws the GPU height grid directly. The grid stays visible
-  through adaptive refinement. New edits cancel unfinished work and
-  reuse the region outlines when the seed and extent stay the same.
+  through the base build. New edits cancel unfinished work and reuse
+  the region outlines when the seed and extent stay the same.
+  Studio selects visible tiles by projected spacing with hysteresis.
+  The 200,000 triangle budget includes cross-level joins. Coarsest
+  coverage can exceed it. Validated sibling groups replace their
+  parent together. Look-ahead uses spare GPU slices and a 256 MiB
+  resident mesh cache. The status bar and tile overlay distinguish
+  drawn and cached spacing. Export uses the full validated base extent.
   The earlier timings below describe the CPU world streamer.
 
 - **The problem:** today an edit in the studio's Terrain view rebuilds
@@ -2929,8 +2935,8 @@ and carve levels wait on it.
     multi-way corners and one surrounding preset. Independent settings
     per neighbour, adaptive probes and TF carving remain open.
   - **CT7, GPU-resident products.** Studio draws validated buffers and
-    queries read the same triangles. One asynchronous 16-byte summary
-    feeds the status bar. Add a spatial index for the linear face search,
+    queries read the same triangles. Asynchronous tile reports drive
+    Studio's draw selection. Add a spatial index for the linear face search,
     stream these products, and derive rest, collision and TG classification
     from them. TG2 can use the audit without waiting for the query index.
   - **CT8, Pecania refinement.** Every level starts from its ordered

@@ -31,7 +31,7 @@ impl Editor {
                 .add(Image::new((preview.main.texture, size)).sense(Sense::click_and_drag()))
                 .on_hover_cursor(CursorIcon::Grab);
             if terrain {
-                self.terrain_canvas(ui, &response);
+                self.terrain_canvas(ui, &response, preview);
             } else {
                 self.asset_canvas(ui, preview, &response);
             }

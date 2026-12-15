@@ -21,6 +21,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
                 &mut encoder,
                 preview,
                 start + std::time::Duration::from_millis(ms),
+                [800, 600],
             )
             .unwrap();
         if recorded {
@@ -251,5 +252,181 @@ fn extent_follows_the_actual_outline() {
                 }
             }
         }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn mountains_prepare_zoom_and_discard_obsolete_detail() {
+    use super::super::Preview;
+    use futures_lite::future::block_on;
+    use std::time::Duration;
+
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d).unwrap();
+    let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+    preview.main.specimen = Specimen::of(TerrainPreset::mountains()).seeded(0);
+    preview.neighbour = None;
+    preview.terrain.set_map(true);
+    let size = [768; 2];
+    let mut now = Instant::now();
+    let mut tick = |stage: &mut Stage, p: &Preview| {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        now += Duration::from_millis(40);
+        let recorded = stage.update(&d, &mut encoder, p, now, size).unwrap();
+        if recorded {
+            q.submit([encoder.finish()]);
+            d.poll(PollType::wait_indefinitely()).unwrap();
+        }
+        recorded
+    };
+    // Wait for the complete look-ahead batch to become resident.
+    let mut base = None;
+    for _ in 0..3500 {
+        tick(&mut stage, &preview);
+        if let Some(detail) = preview.terrain_detail() {
+            assert_eq!(detail.failed, 0);
+
+            let first = base.get_or_insert(detail.faces);
+            assert_eq!(detail.faces, *first);
+            assert!(detail.labels.iter().all(|l| l.step == 16));
+            if detail.labels.iter().any(|l| l.cached == 8) {
+                assert_eq!(detail.preparing, None);
+                break;
+            }
+            assert_eq!(detail.preparing, Some(true));
+        }
+    }
+    let warm = preview.terrain_detail().unwrap();
+    assert_eq!(warm.labels.iter().filter(|l| l.cached == 8).count(), 4);
+    let key = preview.terrain_key();
+    let faces = preview.terrain_stats().unwrap().unwrap().mesh.faces;
+    let before = stage.read_vertices(&d, &q, &key, faces).unwrap();
+    // A ready group becomes visible at once. The remaining parents
+    // cover their own areas, with joins on both world axes.
+    preview.terrain.zoom_at(2., [0., 0.]);
+    tick(&mut stage, &preview);
+    let detail = preview.terrain_detail().unwrap();
+    assert!(detail.labels.iter().any(|l| l.step == 8));
+    assert!(detail.labels.iter().any(|l| l.step == 16));
+    assert!(detail.faces <= TRIANGLE_CAP);
+    assert_eq!(detail.preparing, Some(false));
+    let scene = stage.scene.as_ref().unwrap();
+    let Surface::Mesh(cache) = &scene.surface else {
+        panic!()
+    };
+    assert!(!cache.plan.draw.joins.is_empty());
+    let target = Target::new(&d, size);
+    let output = d.create_texture(&TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: FORMAT,
+        usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let mut encoder = d.create_command_encoder(&Default::default());
+    stage.render(
+        &d,
+        &mut encoder,
+        scene,
+        Frame {
+            target: &target,
+            output: &output.create_view(&Default::default()),
+            view: preview.terrain,
+            shadow: &stage.shadow,
+            rebuild: true,
+        },
+    );
+    let pixels = d.create_buffer(&BufferDescriptor {
+        label: None,
+        size: u64::from(size[0] * size[1] * 4),
+        usage: BufferUsages::COPY_SRC | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        output.as_image_copy(),
+        TexelCopyBufferInfo {
+            buffer: &pixels,
+            layout: TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size[0] * 4),
+                rows_per_image: None,
+            },
+        },
+        output.size(),
+    );
+    q.submit([encoder.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    util::DownloadBuffer::read_buffer(&d, &q, &pixels.slice(..), move |r| tx.send(r).unwrap());
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    let rgba = rx.recv().unwrap().unwrap();
+    let colours = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|v| (v[0], v[1], v[2]))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert!(colours.len() > 256);
+    if let Some(path) = std::env::var_os("PROCGENA_TERRAIN_IMAGE") {
+        image::save_buffer(path, &rgba, size[0], size[1], image::ColorType::Rgba8).unwrap();
+    }
+    // Jump over several levels, even though the old viewport still had
+    // requests outstanding. All intermediate publications stay in budget.
+    preview.terrain.zoom_at(8., [0., 0.]);
+    let mut steps = std::collections::BTreeSet::new();
+    for _ in 0..5000 {
+        tick(&mut stage, &preview);
+        let detail = preview.terrain_detail().unwrap();
+        assert_eq!(detail.failed, 0);
+        assert!(detail.faces <= TRIANGLE_CAP);
+        steps.extend(detail.labels.iter().map(|l| l.step));
+        if detail.preparing.is_none() {
+            break;
+        }
+    }
+    assert_eq!(steps.into_iter().collect::<Vec<_>>(), [1, 2, 4, 8]);
+    let near = preview.terrain_detail().unwrap();
+    assert!(near.preparing.is_none());
+    assert!(near.faces > 0 && near.labels.iter().all(|l| l.step == 1));
+    assert!(!tick(&mut stage, &preview));
+    let after = stage.read_vertices(&d, &q, &key, faces).unwrap();
+    assert_eq!(&*before, &*after);
+    preview.terrain.fit();
+    assert!(!tick(&mut stage, &preview));
+    let far = preview.terrain_detail().unwrap();
+    assert_eq!(far.faces, base.unwrap());
+    assert!(far.labels.iter().any(|l| l.step == 16 && l.cached == 1));
+    preview.terrain.zoom_at(16., [0., 0.]);
+    assert!(!tick(&mut stage, &preview));
+    assert_eq!(preview.terrain_detail().unwrap().faces, near.faces);
+    preview.terrain.fit();
+    // Pre-empt a finer batch under Self, then hold a slider stationary.
+    preview.terrain.zoom_at(4., [0., 0.]);
+    for _ in 0..10 {
+        if tick(&mut stage, &preview) {
+            break;
+        }
+    }
+    assert!(stage.job.as_ref().unwrap().request.is_some());
+    preview.terrain.provisional = true;
+    for height in [425., 650.] {
+        std::sync::Arc::make_mut(&mut preview.main.specimen.value)["base"]["mountains"]["height"] =
+            serde_json::json!(height);
+        assert!(tick(&mut stage, &preview));
+        assert!(!tick(&mut stage, &preview));
+        assert!(preview.terrain_detail().is_none());
+        assert!(preview.terrain_stats().is_none());
+        let scene = stage.scene.as_ref().unwrap();
+        assert_eq!(scene.neighbourhood.neighbours.base.mountains.height, height);
+        assert!(stage.read_vertices(&d, &q, &key, faces).is_err());
     }
 }
