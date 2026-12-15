@@ -12,6 +12,35 @@ differ a little from side to side.
 
 ## Bottom line
 
+> **Read with the new architecture (2026-11-26).** [ARCHITECTURE.md](../ARCHITECTURE.md)
+> ("Terrain: from procedural target to canonical ground") now sets the
+> terrain design ([reconciliation](../docs/coordination/architecture-reconciliation-2026-11-26.md)
+> A01–A09, A11–A14, A16). Where this plan differs, these hold:
+> - **The analytic field is the source, not the runtime ground.**
+>   `height`, `annotate` and `Terrain` as `Ground` describe `H*`, the
+>   target the canonical TINs sample. They stay for standalone terrain,
+>   previews and tests. In a World, placement, labels and coverage read
+>   the canonical TIN at an explicit level; physics reads level 0.
+> - **Chunks are canonical TINs at every level**, each finer level
+>   refined from its parent ([terrain_lod.md](terrain_lod.md)), not
+>   Transvoxel or heightfield meshes, and there are no Rough, Mid or Fine
+>   feature tiers (TF's edge and carve levels instead).
+> - **Borders** meet in height, not slope: one shared profile per edge,
+>   slope creases allowed, no work between equivalent reliefs
+>   ([cheap_borders.md](cheap_borders.md)). The offer, negotiate and
+>   conform protocol below is history.
+> - **No Rayon** in this crate (TS): routines run on the caller's thread.
+> - **Coordinates:** canonical vertices are chunk-local `f32` metres;
+>   GPU noise uses signed `i32` lattice cells plus `f32` fractions,
+>   prepared from `f64` on the CPU (D6d).
+> - **GPU `H*` and GPU TIN construction** with MopMesh are core work
+>   ([the MopMesh plan](../docs/procgena-mopmesh-terrain-plan.md)); the
+>   CPU stays the reference.
+> - **Appearance:** terrain draws flat grey; Biome paint from TIN class
+>   weights is ROADMAP BP. No label-driven terrain material here.
+> - **Bevy:** positions reach the scene through the shared coordinate
+>   bridge (proposed F4), not by narrowing world positions to `f32`.
+
 - **Read this first: "volumetric" with a heightmap interface.** The request
   asked for a "2d heightmap / mesh". The answer to the follow-up question
   was "volumetric from day one". This plan reads both together:
@@ -1958,18 +1987,19 @@ Earlier figures in this plan describe the worlds as they were then.
 
 ### Alignment with ARCHITECTURE.md
 
-Reviewed 2026-11-23 against the workspace's `ARCHITECTURE.md`. Terrain is
-level 4 there, beside the Biome; the stitcher grows into WorldTerrain.
-What that asks of this crate, and where it stands:
+Reviewed 2026-11-23 against the workspace's old `ARCHITECTURE.md`, which
+was replaced on 2026-11-26 (see the note under "Bottom line"). Terrain is
+level 3 now, beside the Biome; the stitcher grew into WorldTerrain.
+What that asked of this crate, and where it stands:
 
 - [x] **Terrain is only terrain.** No water material, no scatter hooks:
   the crate says where water and roads go, and labels the ground.
 - [x] **Points of interest are where stamps go.** `points_of_interest()`
   gives them; a clearing is a height stamp (a Terrain "inputs" hook),
   kept out of the border margin.
-- [x] **CPU first, GPU alongside.** The CPU path stays the reference; a
-  GPU implementation of the per-point work is a later follow-up (see
-  Phase 2.7).
+- [x] **CPU first, GPU alongside.** The CPU path stays the reference and
+  fallback. Since 2026-11-26 GPU `H*` and GPU TIN construction with
+  MopMesh are core work, not a later follow-up (ROADMAP CT6–CT9).
 - [x] **"Two terrains", not "two biomes".** A Biome is the level above
   that binds a Terrain to its Ecotopes.
 - [x] **Slope as part of the ground** (G2, built 2026-11-24).

@@ -1,5 +1,11 @@
 # Fields, terrain and visibility
 
+> This page documents the standalone `PlantScatter`, which takes its ground
+> from a heightmap, a mesh or a closure. In a World, an Ecotope's `cover`
+> layer places plants on the canonical TIN at its placement level, not on
+> the terrain's analytic height (ARCHITECTURE "Queries and ground
+> authority").
+
 A `PlantScatter` is a rectangle of grass centred on its `Transform`, lying in
 the XZ plane. Its size is `size` times the transform's X and Z scale, so a
 scaled field is bigger, like a scaled `Plane3d`. It turns with the

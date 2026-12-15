@@ -1,5 +1,11 @@
 # Plants and Scatters
 
+> In a World, grass is placed by an Ecotope's `cover` layer, whose entries
+> name plant presets ([Ecotope layers](../../docs/decisions/ecotope-layers.md)),
+> on the canonical ground at the layer's placement level. This page
+> documents the standalone `PlantScatter` API, which stays until EL decides
+> its fate.
+
 Two types describe grass:
 
 - A **`PlantParams`** is one plant: a grass blade, a fern, a small bush. It

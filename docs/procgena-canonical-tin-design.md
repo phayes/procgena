@@ -2,6 +2,14 @@
 
 **Status:** Proposed greenfield technical design (revision 4: deterministic GPU-accelerated world generation). Reviewed against the code 2026-11-25: see section 21 for corrections and the open decisions (gate D6). Scheduled as the CT milestones in [ROADMAP.md](../ROADMAP.md).  
 **Revised 2026-11-26 (the user):** every chunk level, not only level 0, is a canonical TIN level, and the TIN is the ground everywhere (D6b, section 21.2). Where this document says canonical geometry is realized "per level-0 chunk", read "per chunk at each level". See [terrain/terrain_lod.md](../terrain/terrain_lod.md).  
+**Revised 2026-11-26 again (the user, with the new [ARCHITECTURE.md](../ARCHITECTURE.md); [reconciliation](coordination/architecture-reconciliation-2026-11-26.md) A01–A08, A13, A16).** GPU construction is now designed in [the MopMesh plan](procgena-mopmesh-terrain-plan.md), which takes precedence where the two differ. Read the sections below with these changes:
+- **Authority (§§1, 3–5, 11–12, 21.2).** The TIN at each canonical level is the realized ground; a layer places on its fixed level, drawn copies re-rest on the drawn TIN, physics uses level 0. `H*` is only the construction target.
+- **Region boundaries (§§1, 10, 14.3).** Not mesh constraints (D6c); only chunk borders at each level and feature breaklines at their edge levels are.
+- **Hierarchy (§§6–7, 10, 13.2–13.5, 17).** Each finer level is refined from its prescribed committed parent, not triangulated independently; the parent stays immutable. Parent and child need not nest.
+- **GPU (§§1, 13, 14.6, 14.10, 17, 20).** GPU `H*` and GPU TIN construction with MopMesh are core production work, not acceleration after parity or research; hierarchical bisection and chunk-local CDT remain comparison baselines. The CPU stays the deterministic reference and fallback.
+- **Numbers (§§5, 6, 14.1–14.2, 21.4).** Canonical vertices are chunk-local `f32` metres under a versioned, qualified float profile (D6d); world positions `f64`; shader noise on signed `i32` cells plus `f32` fractions. Same-platform identity is the baseline; cross-platform and CPU/GPU equivalence are qualified, not assumed. The integer centimetres described here are the legacy CPU profile (CT0–CT2, CT-A).
+- **Features (§§1, 8–10, 21.5).** Each feature declares an edge level and a carve level (TF); keep-off reads feature vectors at every level. Rough, Mid and Fine tiers are gone.
+
 **Scope:** Terrain generation, representation, feature integration, queries, streaming and derived runtime products
 
 ## 1. Executive summary
@@ -824,7 +832,7 @@ Adopt a chunk-conforming, feature-constrained adaptive TIN as the authoritative 
 
 **Core invariant:** plan by region, realize by chunk, render by LOD, and derive everything canonical from the versioned seed and explicit world inputs. Determinism takes precedence over unconstrained acceleration of canonical generation; visual-only products need not be bitwise identical.
 
-**GPU decision:** retain a deterministic CPU reference; accelerate bulk computation using portable WGPU backends only after canonical parity is established; keep visual derived products GPU-resident. Treat hierarchical bisection and fully GPU CDT as research alternatives, not mandatory dependencies.
+**GPU decision** (revised 2026-11-26): GPU `H*` evaluation and GPU-resident progressive TIN construction with MopMesh are core production capabilities; retain a deterministic CPU reference and fallback; a GPU backend becomes canonical once its numeric profile is qualified. Hierarchical bisection and chunk-local CDT remain comparison baselines. *(Before 2026-11-26: accelerate only after canonical parity, with fully GPU CDT as research.)*
 
 The expected architectural benefit is feature fidelity and a unified ground representation without uniform high-resolution sampling. Memory and speed improvements are plausible but not guaranteed; no new Procgena benchmarks or full subsystem audit were performed for this proposal. The chunk architecture was reviewed at commit `4664649`; the design remains unimplemented. The numeric profile, quantization units, triangulator tie policy and cross-platform/GPU parity have not been verified; they are design requirements and prototype decisions, not established capabilities.
 
@@ -852,7 +860,7 @@ The plan already defines the composed target surface `H*` (section 8.4): base te
 
 Option (c) keeps "placement does not depend on distance" and the analytic slope, and matches lazy realization. Its cost is two height answers in the near field that differ within the TIN tolerance, so a copy's height can settle when its chunk realizes. **Decided 2026-11-25: option (c).**
 
-**Revised by the user 2026-11-26: (a), at every chunk level.** The TIN is the ground and `H*` is only the generator the TINs sample. The cost objection to (a) is met by making every chunk level a canonical TIN level: level `L` covers 64 m × 2^L, samples 1 m × 2^L, and follows `H*` within the base tolerance × 2^L. Each Scatter places on one level, so a long-range Scatter reads a coarse level instead of realizing level 0 out to its place range, and a level costs about the same per chunk at any `L`. Near copies settle onto level 0. Slope for placement comes from smoothed vertex normals, as this section already asks. See `terrain/terrain_lod.md` and ROADMAP CT-T.
+**Revised by the user 2026-11-26: (a), at every chunk level.** The TIN is the ground and `H*` is only the generator the TINs sample. The cost objection to (a) is met by making every chunk level a canonical TIN level: level `L` covers 64 m × 2^L, samples 1 m × 2^L, and follows `H*` within the base tolerance × 2^L. Each Ecotope layer places on one level, so a long-range layer reads a coarse level instead of realizing level 0 out to its place range, and a level costs about the same per chunk at any `L`. Drawn copies rest on the TIN drawn under them; physics uses level 0. Slope for placement comes from smoothed vertex normals, as this section already asks. See `terrain/terrain_lod.md` and ROADMAP CT-T.
 
 Whichever is chosen, `Ground::gradient` for placement should come from `H*` or from smoothed vertex normals, never raw face gradients. Section 11's `GroundSurface` sits beside `Ground`, not in place of it, unless (a) is chosen.
 
@@ -871,7 +879,7 @@ Proposed: triangulate each level-0 chunk as a whole, and answer region ownership
 
 The GPU kernels of section 13 face the same question, since WGSL's `exp` and `pow` are not exact. So exact GPU parity for any stage that evaluates `H*` needs either the same deterministic approximations implemented on both sides, or that stage kept off the canonical path.
 
-**Decided 2026-11-25: same-platform bitwise first.** `std` maths stays; pinned maths for cross-platform identity is a later milestone. Coordinates are canonical integer centimetres (`i64` x/z, `i32` heights; D6d; decided by the user 2026-11-26: cm, superseding mm).
+**Decided 2026-11-25: same-platform bitwise first.** `std` maths stays; pinned maths for cross-platform identity is a later milestone. **Amended 2026-11-26 (D6a, D6d):** GPU `H*` and topology run under a qualified, versioned float profile, with no fixed-point `H*` prerequisite, and canonical vertices become chunk-local `f32` metres. The integer centimetres (`i64` x/z, `i32` heights) chosen that morning, superseding mm, are the legacy CPU profile.
 
 ### 21.5 Fit with work already built or planned
 

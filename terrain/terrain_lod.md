@@ -15,13 +15,17 @@ default" were chosen by the coordinator on the user's instruction
   `H*` within the world's base tolerance × 2^L (strict doubling, the
   user's start). Each chunk at each level is a pure function of the world
   settings and its `ChunkKey`, with edge contracts per level.
-- **Each Scatter places on exactly one level**, its *placement level*.
-  Spots and slope come from that level's TIN at every distance, so
-  placement does not depend on distance. Near the player, rest height
-  settles onto level 0, the finest ground (D6b's settle).
+- **Each finer level is refined from its parent** (the target, the user
+  2026-11-26; see "Built from the parent"). Today each level builds on
+  its own, which stays the CPU reference.
+- **Each Ecotope layer places on exactly one level**, its *placement
+  level*. Spots, eligibility and slope come from that level's TIN at
+  every distance, so placement does not depend on distance. A drawn copy
+  rests on the TIN drawn under it (see "Rest height"), and physics uses
+  level 0.
 - **Each level has a build radius around the camera**, separate from what
   is drawn. Levels 0–3 are built canonically out to 150 m, 500 m, 1.5 km
-  and 4 km; a Scatter's place range is clamped to its level's radius.
+  and 4 km; a layer's place range is clamped to its level's radius.
   Beyond 4 km, trees become the far field's forest tint. Levels 4 and up
   are drawn only.
 - **Each feature type declares two levels:** an edge level (the highest
@@ -54,28 +58,56 @@ default" were chosen by the coordinator on the user's instruction
 **Rules:**
 
 - **Pure and canonical.** A level-`L` chunk is a function of the world
-  settings (including `WorldTerrainOptions::tin`) and its key. It uses the
-  same integer-centimetre profile, hashing and edge contracts as level 0
-  today. The water band (rivers' and ponds' banks) keeps its own tolerance
-  on every level that carries water edges.
-- **No cross-level refinement constraint by default.** A level-`L` chunk
-  doesn't have to contain its children's vertices or edges. Whether a
-  parent must refine its children at shared edges is an open choice
-  (below).
-- **One level per Scatter.** A Scatter reads only its placement level's
-  TIN, for spots, height and slope (normals smoothed from the TIN's own
-  faces, see `tin/product.rs`). Masks pass down an Ecotope as today; a
-  mask doesn't depend on the ground once placed, so Scatters on different
-  levels still mask each other.
-- **Rest height settles.** A copy's identity never includes its rest
-  height. Near the player, where level 0 is built, a copy rests on level
-  0, so a tree placed on level 3 stands on the finest ground up close.
+  settings (including `WorldTerrainOptions::tin`), its key and its
+  prescribed ancestry. It uses the same numeric profile, hashing and edge
+  contracts as level 0: integer centimetres today, chunk-local `f32`
+  metres under D6d's versioned float profile. The water band (rivers' and
+  ponds' banks) keeps its own tolerance on every level that carries water
+  edges.
+- **No nesting constraint.** A level-`L` chunk doesn't have to contain
+  its children's vertices or edges, and a child need not keep its
+  parent's (D6c). Same-level edge contracts are exact; seams between
+  drawn levels are a drawing matter.
+- **One level per layer.** An Ecotope layer reads only its placement
+  level's TIN, for spots, eligibility and slope (normals smoothed from the
+  TIN's own faces, see `tin/product.rs`). Masks pass down an Ecotope as
+  today; a mask doesn't depend on the ground once placed, so layers on
+  different levels still mask each other. How the level is chosen when a
+  `points` layer mixes entries is open (EL).
+- **Rest height follows the drawn ground.** A copy's identity never
+  includes its rest height. A drawn copy rests on the TIN drawn under it
+  and re-rests when that changes (see "Rest height at mid range"); physics
+  and gameplay use level 0.
 - **`H*` is only the generator.** Nothing reads `H*` but the TIN builder
   and the tests that measure it.
 
+## Built from the parent (target)
+
+Decided as the direction by the user, 2026-11-26 (the
+[MopMesh plan](../docs/procgena-mopmesh-terrain-plan.md), section 8.2;
+ROADMAP CT-T stage 1 and CT8). Each committed coarser level is the
+prescribed baseline for the next finer one:
+
+- the child takes the parent's geometry, samples and error information
+  inside its area, clipped at its borders;
+- it installs its own edge contracts and the feature constraints that
+  become active at its level, and resamples what those change (a sample
+  is reused only when its coordinate and its source and feature revision
+  match);
+- it refines to its own tolerance, and may drop or move inherited
+  vertices: it inherits work, not a fixed triangulation;
+- the parent stays immutable and canonical while children build;
+- a child requested directly follows the same prescribed ancestry as one
+  reached by a camera.
+
+Still to decide: the finite root and ancestor policy (a cold level-0
+query cannot need an unbounded hierarchy), clipping and degeneracies,
+and the cache dependency of a child on its parent. Benchmark the reuse
+against today's per-level builder, which stays as the CPU reference.
+
 ## Default placement levels and build radii (coordinator's default)
 
-Placement level is a Scatter setting; build radius is a world setting per
+Placement level is a layer setting; build radius is a world setting per
 level.
 
 | Level | Chunk | Build radius | Default placement users | Chunks in the disc |
@@ -87,8 +119,8 @@ level.
 | 4+ | 1 km and up | none for placement | drawn only | — |
 | **Total** | | | | **about 365** |
 
-- **Clamping.** A Scatter's place range (the largest draw range of itself
-  and every Scatter it masks) is clamped to its level's build radius.
+- **Clamping.** A layer's place range (the largest draw range of itself
+  and every layer it masks) is clamped to its level's build radius.
   Today's computed ranges are much longer: trees about 20 km (the cull at
   0.002 of the screen's height, about 1.4 px at 720p), logs 3.3–4.6 km,
   bushes 10.8 km. Beyond 4 km, trees become the far field's (FF) forest
@@ -303,7 +335,7 @@ its children once they are built. (Decided by the user 2026-11-26.)
 
 - **What promotion would save:** only builds for drawing. Of the 528
   chunks above, that is the 80 drawn chunks outside every radius. A chunk
-  within its radius is built anyway, since its Scatters place on it.
+  within its radius is built anyway, since layers place on it.
 - **What it would cost:** canonicality, since a parent drawn for its
   children isn't bit-exact with them, and a maximum-error report from
   every TIN build.
@@ -339,7 +371,8 @@ the drawn chunk that holds the spot.
 - `CanonicalGround` answers rest heights from the drawn chunks.
 - Placement levels' TINs are kept apart, for spots and slope.
 - When drawn chunks change, the stream reports the changed footprints,
-  and the Scatter renderers re-rest the copies inside them.
+  and the cover renderers re-rest the copies inside them, in the same
+  publication step.
 
 **Why not rest on the finest level built at the spot:** with the default
 radii that is usually the drawn level, since drawn chunks are always
@@ -351,7 +384,7 @@ and the copy would then rest on ground that isn't drawn.
 1. **The build radii and the tree cap**: defaults above, for the user to
    review. Until placement moves to the TIN (stage 3), the radii are a
    setting of the stream's plugin (`TerrainPlugin::with_build_radii`).
-   Where they live after that, likely `WorldTerrainOptions` since Scatters
+   Where they live after that, likely `WorldTerrainOptions` since layers
    clamp to them, is decided then.
 2. **Edge and carve levels** per feature type: defaults above; later kinds
    (gullies, stamps, paths, cliffs, lakes) declare their own.
@@ -368,12 +401,21 @@ and the copy would then rest on ground that isn't drawn.
    skirts. Skirts leave faint short walls along some seams, visible near
    the camera on hills (`terrain/spike/ct_t_near_hills_new.png`).
    Stitching levels together exactly is deferred (the user, 2026-11-26).
-5. **GPU placement (GP) reading the level TINs:** upload each level's
-   compact chunks, sample height by integer barycentrics in cm, and take
-   slope from quantized smoothed normals, so the CPU and the GPU agree bit
-   for bit.
+   Settled since (D6c, 2026-11-26): nesting is not required; children are
+   refined from their parent without having to keep its edges.
+5. **GPU placement (GP) reading the level TINs:** the TINs stay resident
+   on the GPU; sample height by barycentrics and take slope from smoothed
+   normals, with an explicit discrete rule (quantized height and slope)
+   so the CPU and the GPU agree on placement decisions under the
+   canonical profile.
 6. **The doubling rule** (tolerance × 2^L) is a start. A per-level curve,
    or a looser bend limit for low-poly worlds, may follow measurement.
+7. **The ancestry policy** for "Built from the parent": the root level,
+   how a cold fine request bounds its ancestors, and how a parent's
+   revision invalidates its descendants.
+8. **Which level Biome and Ecotope coverage classify on** (with 3): it
+   must not depend on the camera, or forest coverage would change with
+   LOD.
 
 ## How today's code migrates
 
@@ -388,12 +430,14 @@ and the copy would then rest on ground that isn't drawn.
   `TierLevels`. `level_changes` and `level_change_known` go, with
   promotion (see "No promotion").
 - **CT-A** (adaptive sampling, contract cache): applies to every level as
-  is; the lattice step and tolerance scale with the level.
+  is; the lattice step and tolerance scale with the level. It stays the
+  CPU reference and benchmark baseline when GPU construction with MopMesh
+  (CT6–CT9) takes over.
 - **CT5** (products and streaming): `TinIndex`, `GroundSurface`,
   `render_mesh` and `TinCollider` work per level. The stream builds each
   level to its build radius and draws each level's TIN. `CanonicalGround`
-  holds level 0 for collision and rest height, and each placement level
-  for its Scatters.
+  holds level 0 for collision, the drawn chunks for rest height, and
+  each placement level for its layers.
 - **D6b:** revised from "`H*` decides spots, masks, slope and labels; the
   TIN gives collision and near rest heights" to "the TIN is the ground;
   `H*` is only its generator".

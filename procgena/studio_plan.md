@@ -6,15 +6,30 @@
 > kept unconnected for Biome ground paint (ROADMAP BP), with the ground
 > texture list and the texture download machinery. Mentions of ground
 > paint below are history.
+>
+> **Since 2026-11-26** (the new architecture, reconciliation A09–A12, A15):
+> - **Ecotope editing** is of keyed `layers:` and `entries:` maps (EL).
+>   The `tree_scatter` and `plant_scatter` kinds below are legacy; their
+>   migration is open in EL. Importing or renaming never rewrites keys to
+>   keep seeds.
+> - **World settings** own Biome suitability, prevalence, affinity and
+>   pins, with a regional preview that needs no terrain realization
+>   ([the world-generation plan](../docs/procgena-world-generation-plan.md)).
+> - **Paint** belongs to the Biome and is independent of placement (BP);
+>   far tints are cover rendering (FF). The kept ground-layer panel is
+>   bones only.
+> - **View controls** (quality, camera, render origin) stay separate from
+>   content settings and never change generated content.
 
 Status: **planned with the user on 2026-11-24.** The choices under
 "Decisions" are the user's. Everything marked "proposed" is a
 recommendation the user has not decided; each is listed under "Open
 questions" or "Proposed, not decided". No code was changed or run.
 
-Written from ARCHITECTURE.md (the hierarchy, "Attached assets", rule 2
-"One LOD model", rule 10 "One preset and file pattern", the impostor
-paragraph in "Where shared code lives", "Ecotope", "Extensibility",
+Written from the old ARCHITECTURE.md (the hierarchy, "Attached assets",
+rule 2 "One LOD model", rule 10 "One preset and file pattern", the
+impostor paragraph in "Where shared code lives", now all in
+[asset-alignment](../docs/asset-alignment.md) and the new ARCHITECTURE.md), "Ecotope", "Extensibility",
 "Queries: reading the result"), ROADMAP.md (IX, I1, I1b, I2, C3a, C3,
 B1, GM0–GM5, X1), [ground-materials](../docs/decisions/ground-materials.md),
 [D3](../docs/decisions/D3.md) section 7b, [D5](../docs/decisions/D5.md),
@@ -203,7 +218,7 @@ Made by the user on 2026-11-24 in this planning session.
     **Detail started at "Game default"** before IX's API existed: levels by
     distance, never finer than level 1 near the camera, through the
     studio's level forcing. "Level 0 preview" is levels by distance from
-    level 0. Subjects that can't leave out finer levels (plants, rocks,
+    level 0, and is now where new documents start (the user, 2026-12-06). Subjects that can't leave out finer levels (plants, rocks,
     fruit) draw every level; a clump's host draws level 0, the level the
     clump grows on; groves and Ecotopes choose per copy by distance.
 13. **Documents are identity in ST0.** Each document's typed editor

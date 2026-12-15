@@ -7,6 +7,18 @@ stays as a small test fixture.
 
 ## Bottom line
 
+> **Read with the new architecture (2026-11-26;** [ARCHITECTURE.md](../ARCHITECTURE.md)
+> "The World and regional planning", [reconciliation](../docs/coordination/architecture-reconciliation-2026-11-26.md)
+> A01, A10, A14, A15). WorldTerrain stays independent of Biomes and
+> Ecotopes. Its `height` and `Terrain` answers are the analytic source
+> `H*`; realized ground in a World is the canonical TIN per chunk level.
+> Borders meet through TB's shared profiles in height only, with no work
+> between equivalent reliefs ([cheap_borders.md](cheap_borders.md)); the
+> offer and negotiate seams below are history except for crossing ports.
+> Region builds run on the caller's thread (TS). Biome choice is
+> directed to a bounded field-conditioned selector (see "Choosing
+> biomes").
+
 - **One low-frequency world elevation field, E(x, z).**
   - It is pure: a function of the world seed and position only (plus any
     authored overrides, which are a fixed input).
@@ -121,7 +133,7 @@ pub struct ElevationOptions {
 - Built from the crate's calibrated fBm, so heights are in metres.
 - **No `sea_level` field** (decided 2026-11-23): E is in metres above sea
   level, so its zero is the sea level. The World owns the sea level as a
-  world-wide setting (ARCHITECTURE.md §5, `WorldContext`).
+  world-wide setting (ARCHITECTURE "The World and regional planning").
 - **`tilt`** (added 2026-11-23, not in the first plan): a constant slope
   added everywhere. Heights grow without limit with distance along it, so
   it suits test worlds and bounded areas; the plane-shift check and the
@@ -213,6 +225,18 @@ Two ways E and terrain types can relate:
 World.** The rules below are the World crate's, not this crate's; they
 are kept here because they shape what E must offer.
 
+**Direction since 2026-11-26** (reconciliation A15; not settled in
+detail): world-seeded fields (E, ruggedness, moisture and any configured
+climate selectors) feed each Biome's suitability and prevalence, plus soft
+neighbour preferences, and a fixed number of synchronous updates on the
+**unwarped** region graph gives the assignment. It is not a global
+solver; pins stay fixed, height bumps stay separate, and one region can
+be resolved alone from a bounded neighbourhood. The weights, the number
+of updates, position-pin ownership and the switch from today's ordered
+rules are open in
+[the world-generation plan](../docs/procgena-world-generation-plan.md);
+today's rule mode stays until a versioned switch exists.
+
 - The World's Biome rules map field values to Biome presets, for example:
   - high E with high ruggedness → an alpine Biome on mountains;
   - high E with low ruggedness → a steppe Biome on the plains preset;
@@ -295,10 +319,10 @@ impl HeightField for WorldTerrain { … }
 - **Thread safety:** `terrain(key)` builds under a per-key once-lock, so
   several threads asking for the same region build it once. The cache is
   bounded (LRU); evicted regions rebuild identically.
-- **Cost:** about 0.3 s per 10 km region today (measured for two 10 km
-  regions together: 556 ms). Region builds run on worker threads ahead of
-  the player; chunks never wait on regions beyond their own and their
-  neighbours' offers.
+- **Cost:** about 0.3 s per 10 km region when measured (two 10 km
+  regions together: 556 ms, before TB). Region builds run on the
+  caller's thread, scheduled by the host (TS); chunks never wait on
+  regions beyond their own and their neighbours' settings.
 
 ## Tests
 

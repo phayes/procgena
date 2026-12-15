@@ -106,7 +106,7 @@ inputs listed next.
 
 ## Asset, Modifier or something new
 
-ARCHITECTURE §1.1 defines a Modifier as something that "grow[s] on top of
+The old ARCHITECTURE §1.1 defined a Modifier (now ARCHITECTURE "Assets, specimens and modifiers") as something that "grow[s] on top of
 an asset, or on any tagged mesh", owns "a `TagFilter` saying which
 surfaces they grow on", and "changes how an asset looks in place; it is
 not a new kind of asset". `MushroomGrowth` and `PlantGrowth` are

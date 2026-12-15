@@ -109,7 +109,7 @@ wisps of leaves floating, animal calls and whistles, gentle music."*
   height products), S1 (streaming cover), W0's selection work only for a
   prettier World, ED (fast first placement), IX (how near impostors can
   come: it decides the frame budget from a glider), the "One wind" rule
-  (ARCHITECTURE.md, rule 9) and, for chopping later, R4 and X1. None of them
+  ([asset-alignment](asset-alignment.md) rule 9) and, for chopping later, R4 and X1. None of them
   blocks the first walkable slice. See "What the demo needs from engine
   work", and "Roadmap requests" for the changes in order the demo asks
   the user for.
@@ -182,9 +182,12 @@ workspace member only after its files exist.
   not show; if per-tile placement makes visible seams, that is an engine
   question for C2's world-anchored ids, not something the demo papers over.
 - **The edge**: beyond the area, terrain keeps streaming to the horizon,
-  bare, under distance fog and the far-forest tint once
-  Biome ground paint ([BP](../ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation))
-  exists. The glider's
+  bare, under distance fog and the far-forest tint once it exists. The
+  tint is a far cover rendering product
+  ([FF](../ROADMAP.md#ff-the-far-field-drawn-to-the-horizon-later)), drawn
+  from Ecotope coverage, not Biome ground paint
+  ([BP](../ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation)),
+  which stays independent of placement. The glider's
   ceiling and a turning wind keep the player inside.
 - **Colliders**: for each terrain chunk at the finest level within about
   100 m, an avian trimesh collider from the chunk mesh; trunks as capsules
@@ -252,7 +255,7 @@ One resource, `WindState`:
   `WindParams`), `PlantWind` (direction, strength, gust scale and speed,
   flutter), the leaf effects' properties and the audio parameters. The
   demo maps one strength onto each crate's own scale; when the "One wind"
-  rule (ARCHITECTURE.md, rule 9) merges plant and tree wind, the mapping
+  rule (asset-alignment rule 9) merges plant and tree wind, the mapping
   shrinks to one write.
 - Impostors do not sway today. From a glider at strong wind, far trees
   standing still is visible. Recorded as an ask to IX (impostor sway, even
@@ -429,7 +432,7 @@ short recording, and a "Done when". Numbers are on the reference machine
 - Tuned atmosphere, light shafts, exposure, grading, time of day, the
   sun's lens flare, motion blur and the rest of the post, leaves and
   motes with hanabi, birds and butterflies, foot IK.
-- The demo's World, Ecotope and Scatter presets tuned in the studio
+- The demo's World and Ecotope presets (with their layers) tuned in the studio
   against the reference shots (tree shapes and colours, density of
   undergrowth, clearings for light, dead wood and mushrooms near paths).
 - **Done when:** the user signs off a set of reference shots (deep forest
@@ -481,8 +484,8 @@ Status lives in each ROADMAP block; this says what the demo needs and when.
 | [B1](../ROADMAP.md#b1-biome-with-ecotopes), [W1](../ROADMAP.md#w1-world-with-cover) | Cover chosen by the World instead of by the demo | L8 |
 | [ED](../ROADMAP.md#ed-ecotope-draw-speed): Ecotope draw speed | Fast first placement of many tiles (loading time) | L1 |
 | [IX](../ROADMAP.md#ix-experiment-lean-heavily-on-impostors): impostors | How close impostors can come, and the frame budget from the glider; impostor sway in wind is an ask | L4, L5 |
-| "One wind" (ARCHITECTURE.md, asset alignment rule 9) | One wind resource for trees, grass and clumps | Nice for L3; the demo maps both until then |
-| [BP](../ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation) | Far forest tint beyond the play area (GM5 was removed with ground paint, 2026-11-26) | L5 |
+| "One wind" (asset-alignment rule 9) | One wind resource for trees, grass and clumps | Nice for L3; the demo maps both until then |
+| [FF](../ROADMAP.md#ff-the-far-field-drawn-to-the-horizon-later) | Far forest tint beyond the play area, a cover rendering product (GM5 was removed with ground paint, 2026-11-26; the tint is not BP's) | L5 |
 | [R4](../ROADMAP.md#r4-promotion-and-bevy-queries-everywhere) and [X1](../ROADMAP.md#x1-edits-interaction-core-queries-hooks-and-meshscatter) | Promoting the tree under the axe, removing and replacing copies (felled tree, stump), colliders from `game_level` (deferred by IX) | L7, once chopping is added |
 | [FF](../ROADMAP.md#ff-the-far-field-drawn-to-the-horizon-later) | Forest to the horizon from the glider | After L8 |
 
@@ -498,9 +501,9 @@ approved; R6 and R7 approved for later; R3 deferred.
 |---|-----------|---------------------|-----------------|-----|---------------------|
 | R1 | [IX](../ROADMAP.md#ix-experiment-lean-heavily-on-impostors) | How close impostors can come, at what frame cost; **impostors that sway in the wind** | Keep IX high; **add** impostor sway (a cheap vertex wobble driven by the shared wind) as an IX item | From the glider almost every tree is an impostor; a forest frozen under a whistled gale breaks the moment the demo is built around | Little: a small shader item inside IX |
 | R2 | New item, `procgena_biome_bevy` | Read access to a placed Ecotope's copies (position, scale, specimen bounds, kind) from Bevy, for example on `EcotopeFinished` | **Add** a small item: hand out the engine-free `EcotopePlacement` (it already holds the copies) once placing finishes | The demo builds trunk colliders, leaf emitters in crowns and bird-call spots from it; without it the demo must place the Ecotope twice | Nothing measurable; a few hours |
-| R3 | "One wind" (ARCHITECTURE.md, asset alignment rule 9) | One wind resource and shader module for trees, grass and clumps | **Move earlier**, as a demo-sized slice: one shared wind resource in `procgena_core_bevy` that tree and plant read, before the full shader merge | The whistle is the heart of the experience; one source of wind keeps trees and grass in step and removes the demo's mapping layer | Touches every asset's Bevy crate (one rebuild wave); otherwise small |
+| R3 | "One wind" (asset-alignment rule 9) | One wind resource and shader module for trees, grass and clumps | **Move earlier**, as a demo-sized slice: one shared wind resource in `procgena_core_bevy` that tree and plant read, before the full shader merge | The whistle is the heart of the experience; one source of wind keeps trees and grass in step and removes the demo's mapping layer | Touches every asset's Bevy crate (one rebuild wave); otherwise small |
 | R4 | [ED](../ROADMAP.md#ed-ecotope-draw-speed) | Fast first placement of the play area's tiles, and no shader-compile stalls after the loading screen | **Un-defer** the pipeline warm-up as an API a game can call behind a loading screen | 0.3–1.6 s stalls in the first minute are the first thing a player notices; a studio can live with them, an experience can't | Small; ED's other items unchanged |
-| R5 | [BP](../ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation) (was GM5, removed 2026-11-26) | Far forest tint beyond the play area | **Move earlier**, ahead of L5; waits for BP | Until S1, everything outside the play area is bare land; from the glider the tint is what makes it read as forest to the horizon | Whatever BP is ordered behind |
+| R5 | [FF](../ROADMAP.md#ff-the-far-field-drawn-to-the-horizon-later)'s far tint (was GM5, removed 2026-11-26; since then a cover rendering product, not BP) | Far forest tint beyond the play area | **Move earlier**, ahead of L5; waits for FF's tint | Until S1, everything outside the play area is bare land; from the glider the tint is what makes it read as forest to the horizon | Whatever BP is ordered behind |
 | R6 | [S1](../ROADMAP.md#s1-streaming) | Cover streaming around the player | **Cut down to a demo-sized slice**: single-Biome streaming over one Terrain on CPU placement, which S1 already lists as able to start earlier (needs B1, G6, R2, I2), ahead of GP | Ends the play area's edge, so the player can glide anywhere | GP and R3's GPU building for deadwood, mushroom and tree move later |
 | R7 | [R4](../ROADMAP.md#r4-promotion-and-bevy-queries-everywhere) and [X1](../ROADMAP.md#x1-edits-interaction-core-queries-hooks-and-meshscatter) | Promote the tree under the axe; Remove and Replace edits for tree copies (felled tree, stump) | **For chopping, later:** **cut down** to a demo slice: promotion and Remove/Replace edits for tree copies in one Ecotope, in session memory (no saving) | Chopping as a ritual needs only these two edits | C2's remaining work and X1's queries and hooks, if the slice jumps ahead of them |
 | R8 | [CT5](../ROADMAP.md#ct5-products-and-streaming) | Collision that matches the drawn ground | **No change.** Ask only that CT5's collision product be easy for a game to turn into a physics collider per chunk | L1 works on chunk-mesh colliders until then | Nothing |

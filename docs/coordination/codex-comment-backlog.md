@@ -697,7 +697,6 @@ in these files (`git show <commits> -- <file>` shows which).
 - `tests/tin.rs` (module docs and every item after
   `a_world_chunk_across_a_region_border_tiles_and_ignores_batching`),
   `examples/tin_cost.rs` (every item).
-
 ## procgena_terrain (RB5 cross-sections and earthworks, 2026-11-26)
 
 - `terrain/crates/procgena_terrain/src/road/section.rs` (every item),

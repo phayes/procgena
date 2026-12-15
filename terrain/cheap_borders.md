@@ -2,6 +2,19 @@
 
 > **Ground paint removed 2026-11-26** (the user): mentions of paint below
 > are history; the terrain draws flat grey.
+>
+> **Since 2026-11-26** the new architecture (reconciliation A12, A14)
+> builds on TB. It separates three continuity policies: the World owns
+> region geometry and edge warp, WorldTerrain owns height continuity (this
+> design), and the Biome and Ecotope own cover continuity, which is
+> negotiated on every edge, equivalent or not. Equivalent neighbours
+> would also elide edge warp when they share a Biome preset (a direction,
+> designed in [the world-generation plan](../docs/procgena-world-generation-plan.md)).
+> The equivalence test below, `(default_seed, base)`, is not by itself
+> enough to skip feature or geometric processing; widening it is open.
+> The stencil choice in "Bonus: stencils beyond the border" stands; it
+> is revisited only if canonical cross-border queries need it. Labels
+> in a World read the canonical TIN at an explicit level.
 
 Decided by the user 2026-11-26: "the cheap borders" and "no blending at all
 between same-preset neighbours. Lets start there." Options 6 and 7 of
@@ -342,8 +355,8 @@ continuous through the border (it blends to the same `P` outside) and
 returns to the region's own scaled relief beyond `W`, so the error is in
 the curvature and shape only, within one stencil step of a border.
 
-ARCHITECTURE.md ("Labels at region borders", decided by the user
-2026-11-25) accepts this on purpose: reading the neighbour's ground would
+The old ARCHITECTURE.md ("Labels at region borders", decided by the user
+2026-11-25) accepted this on purpose: reading the neighbour's ground would
 make labels near borders depend on a neighbour's plan, which Ecotope
 border offers must not. **Left as it is** (coordinator, 2026-11-26): it is
 that decision, not a bug. The world-composed fix would be small (a `query`

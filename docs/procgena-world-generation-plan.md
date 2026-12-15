@@ -2,9 +2,11 @@
 
 **Implementation plan | 25 November 2026 | Revision 3: homogeneous boundary elision and World settings / Studio editor | Proposed extension to milestone W0**
 
+> **Since 2026-11-26** the new [ARCHITECTURE.md](../ARCHITECTURE.md) adopts this plan's direction (reconciliation A14, A15): separate continuity policies for region geometry, terrain height and Ecotope cover, and a bounded synchronous selector on the unwarped graph. The selector's weights and update count, the effective-terrain equivalence test, point-pin ownership and migration stay open here, not decided. Not built.
+
 ## 1. Purpose and architectural decision
 
-Generate an effectively unbounded world of regions, each containing exactly one Biome instance. A Biome selects a Terrain preset (or inline terrain settings) and eventually determines Ecotopes and Scatters. The world must support Minecraft-style random access: requesting a region at any location must return the same result regardless of exploration order, thread scheduling, cache contents or previous queries.
+Generate an effectively unbounded world of regions, each containing exactly one Biome instance. A Biome selects a Terrain preset (or inline terrain settings) and eventually determines its Ecotopes and their placement layers. The world must support Minecraft-style random access: requesting a region at any location must return the same result regardless of exploration order, thread scheduling, cache contents or previous queries.
 
 Use **field-conditioned probabilistic biome selection with a fixed number of deterministic synchronous neighbourhood updates**. Geographical fields establish large-scale structure; weighted adjacency preferences encourage locally coherent geography. A rare juxtaposition is natural variation, not a failure to solve a constraint. Do not implement conventional Wave Function Collapse, backtracking, global convergence, or a mutable world-generation frontier.
 
@@ -15,7 +17,7 @@ Keep biome selection separate from terrain construction. The World chooses the B
 - Identical world seed, generation version, configuration, preset catalogue and RegionId produce identical Biome selection.
 - A query uses a bounded neighbourhood independent of distance from the origin and the number of regions already visited.
 - Every region has exactly one Biome instance; adjacent regions can share the same preset without sharing instance identity.
-- Selection requires no terrain mesh, river plan, Ecotope or Scatter generation.
+- Selection requires no terrain mesh, river plan or Ecotope placement.
 - Neighbour compatibility is probabilistic; finite positive weights do not prohibit a combination.
 - Authored pins remain fixed throughout selection and influence their neighbours.
 - World and TerrainSource always agree on a region's final Biome and terrain settings.
@@ -204,7 +206,7 @@ impl BiomeSelector {
 
 ### Terrain integration sequence
 
-Resolve the canonical unwarped region graph and neighbours; obtain final Biome assignments; resolve their TerrainOptions; classify shared edges; construct final warped or unwarped boundaries; apply shared E and any necessary relief convergence; negotiate remaining seams, corners and feature crossings; build only the requested terrain and subsequent coverage. The selector must not change terrain options directly. Shared terrain noise remains world-seeded; Ecotope and Scatter seeds remain region-derived. Existing pins choose Biome only; height bumps continue to be the independent mechanism for authored elevation.
+Resolve the canonical unwarped region graph and neighbours; obtain final Biome assignments; resolve their TerrainOptions; classify shared edges; construct final warped or unwarped boundaries; apply shared E and any necessary relief convergence; negotiate remaining seams, corners and feature crossings; build only the requested terrain and subsequent coverage. The selector must not change terrain options directly. Shared terrain noise remains world-seeded; Ecotope, layer and entry seeds remain region-derived. Existing pins choose Biome only; height bumps continue to be the independent mechanism for authored elevation.
 
 ## 6.1 Homogeneous region border elision
 
@@ -299,10 +301,9 @@ All settings that determine the distribution and relationships of Biomes belong 
 | Owner | Responsibility |
 |---|---|
 | World | Seed, scales, region geometry, geographical fields, eligible Biomes, prevalence, suitability, affinity, relaxation controls and pins. |
-| Biome | Terrain preset or inline options, Ecotope rules and local composition. |
+| Biome | Terrain preset or inline options, Ecotope rules, ground materials (independent of placement) and local composition. |
 | Terrain | Physical landscape, relief, waterways and features. |
-| Ecotope | Local ecological composition, materials and Scatters. |
-| Scatter | Procedural asset distribution and placement. |
+| Ecotope | Local ecological composition: keyed placement layers and their asset entries (2026-11-26, EL; placement is no longer a level of its own). |
 
 Keep the versioned `biome_selection` configuration in section 7 as the single source of truth. The existing `suitability` keys form the selectable candidate set: disabling a Biome removes it from this set, not from the reusable catalogue. The Studio may keep disabled entries in its transient editing state to preserve values while editing; only active candidates participate in sampling. Pinned-only Biomes remain supported as defined in section 7. Affinity is the UI term for the mathematical compatibility weights; keep one persisted representation (`compatibility`) rather than duplicate matrices. Do not store these controls in Biome presets, render settings or a separate UI-only configuration.
 
@@ -320,7 +321,7 @@ Use the existing World preset serialization and Studio inspector conventions. A 
 
 ### Interactive regional preview
 
-Provide a lightweight top-down regional map beside the inspector, with pan and zoom, seed editing/randomization, stable per-Biome colours and legend. Display the actual region assignments at the selected world coordinates, ideally with the production region boundaries; a regular-hex overview may be offered as an explicitly labelled display approximation, not an alternative selector. Clicking a region should show its RegionId, Biome preset, field values, pin state and, where useful, the suitability/affinity contributions at the final selection pass. No Terrain plan, border height agreement, mesh, Ecotope or Scatter generation is needed to render the map.
+Provide a lightweight top-down regional map beside the inspector, with pan and zoom, seed editing/randomization, stable per-Biome colours and legend. Display the actual region assignments at the selected world coordinates, ideally with the production region boundaries; a regular-hex overview may be offered as an explicitly labelled display approximation, not an alternative selector. Clicking a region should show its RegionId, Biome preset, field values, pin state and, where useful, the suitability/affinity contributions at the final selection pass. No Terrain plan, border height agreement, mesh or Ecotope placement is needed to render the map.
 
 The minimum interactive editor has three closely related panels:
 

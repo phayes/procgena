@@ -1,5 +1,13 @@
 # Tree Scatters: groves and woodlands
 
+> In a World, trees are placed by an Ecotope's `points` layer, whose
+> entries name tree presets and carry their placement settings (density,
+> spacing, stands; `TreeStand` moves into entries), on the canonical
+> ground at the layer's placement level
+> ([Ecotope layers](../../docs/decisions/ecotope-layers.md)). This page
+> documents the standalone `TreeScatter` API, which stays until EL decides
+> its fate.
+
 A tree Scatter is a mix of tree species spread over a stretch of ground, such
 as a grove or a woodland: the tree counterpart of a plant field. Two types
 describe it:

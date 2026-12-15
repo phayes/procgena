@@ -1,8 +1,10 @@
 # Plant alignment: a staged plan
 
 Plant's own roadmap for joining the shared contract in
-[ARCHITECTURE.md](../ARCHITECTURE.md) ("Asset alignment", rules 1–14, and
-"Plant: the furthest from the rest"). The early stages let the Ecotope
+[asset-alignment](../docs/asset-alignment.md) (rules 1–14, and "Plant:
+the furthest from the rest"). In the Ecotope, plant becomes the inside of
+a `cover` layer (EL); "plant Scatter" below means that layer's entry or
+the standalone `PlantScatter` API, which stays until EL decides. The early stages let the Ecotope
 place and draw grass soon. The full move-over (roadmap R3's plant part)
 comes after them, in pieces. Written 2026-11-24 with the user; no code was
 changed.
@@ -53,7 +55,7 @@ changed.
    asked whether each asset could instead be one crate with an optional
    `bevy` feature. What they were after was Reflect on every asset's
    options, not fewer crates. So the core/Bevy split stays (ARCHITECTURE
-   rule "Engine-free core, thin Bevy crate"). Each engine-free core,
+   "Workspace and dependency boundaries"). Each engine-free core,
    plant's first, gets an optional `reflect` feature that derives Bevy's
    `Reflect` on its options through `bevy_reflect` alone. Its Bevy crate
    turns the feature on. Scenes, inspectors and plant's reflection
@@ -200,8 +202,9 @@ Each waits for a need, in roughly this order:
 - **Export:** OBJ and glTF of a patch from the CPU path (rule 11).
 - **Queries and promotion:** density-only queries in the core first; per
   blade only if a game asks (rule 7, R4).
-- **Slope-following blades:** slope as a texture from the tile's gradient
-  grid (ARCHITECTURE "Ground carries slope").
+- **Slope-following blades:** slope as a texture from the chunk's
+  canonical ground at the layer's placement level (asset-alignment
+  "Ground and slope for assets").
 - **The shared Bevy pattern:** `XParams`, `XGenerating`, `XFinished` and
   `XPart`, where they fit an asset built on the GPU (rule 12).
 - **Shared LOD and quality:** `Quality` in place of `PlantQuality`, and the

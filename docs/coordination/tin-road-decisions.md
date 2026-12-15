@@ -18,19 +18,31 @@ lives in ROADMAP.md ("Canonical ground and roads track").
   `/Users/phayes/.claude/projects/-opt-procgena/9f175e1b-e2c2-4b43-beb7-f98fd4697123.jsonl`.
   It is large (14 MB), so search it rather than reading it whole.
 
-## Gate D6 (decided by the user, 2026-11-25)
+## Gate D6 (decided by the user 2026-11-25, amended 2026-11-26)
 
-- **D6a, determinism.** Results are bitwise identical on one platform first.
-  `std` maths stays. Pinned maths, for identity across platforms, is a later
-  milestone.
+The 2026-11-26 amendments came with the new architecture
+([ARCHITECTURE.md](../../ARCHITECTURE.md), and the
+[reconciliation](architecture-reconciliation-2026-11-26.md) A01–A07). The
+full text is in ROADMAP's D6 gate.
+
+- **D6a, reproducibility.** Same-platform deterministic identity is the
+  baseline; `std` maths stays for now. Amended 2026-11-26: GPU `H*` and
+  GPU TIN construction are first-class paths under a qualified, versioned
+  floating-point profile, with the CPU as reference and fallback. A
+  fixed-point `H*` rewrite is not a prerequisite. Cross-platform and
+  CPU/GPU equivalence are not assumed; an unqualified backend never
+  silently changes canonical content.
 - **D6b, which surface decides what.** Revised by the user 2026-11-26: the TIN
   is the ground, and `H*` is only the generator the TINs sample. Every chunk
   level is a canonical TIN level (level `L`: 64 m × 2^L, sampled every
-  1 m × 2^L, within the base tolerance × 2^L). Each Scatter places on one
-  level and takes spots, height and slope from that level's TIN at every
-  distance; near copies settle onto level 0. A copy's identity never
-  includes its rest height. Slope for placement never comes from raw face
-  gradients. See `terrain/terrain_lod.md` and ROADMAP CT-T. (Until then,
+  1 m × 2^L, within the base tolerance × 2^L). Each Ecotope layer places on
+  one fixed level and takes spots, eligibility and slope from that level's
+  TIN at every distance. A drawn copy rests on the TIN drawn under it and
+  re-rests when that level changes; physics uses level 0. A copy's
+  identity never includes its rest height. Slope for placement never comes
+  from raw face gradients. Each finer level is to be refined from its
+  prescribed committed parent (the target; today each level builds on its
+  own). See `terrain/terrain_lod.md` and ROADMAP CT-T. (Until then,
   2026-11-25: `H*` decided spots, masks, slope and labels, and the TIN gave
   collision and near rest heights.)
 - **D6c, constraints.** Only chunk borders (at each level) are mesh
@@ -38,10 +50,15 @@ lives in ROADMAP.md ("Canonical ground and roads track").
   borders are not, so the `R ∩ C` patch work is superseded, and region
   ownership comes from the region graph. A region border is constrained only
   where something needs an edge there.
-- **D6d, coordinates.** Canonical integer centimetres: `i64` x/z and `i32`
-  heights (`Cm`, `CmHeight`, `NumericProfile::SamePlatformV2`). Decided by
-  the user 2026-11-26: cm, superseding mm. spade works in exact
-  chunk-local `f64`.
+- **D6d, coordinates.** Superseded 2026-11-26: canonical vertices are
+  chunk-local `f32` metres, with deterministic origins and vertical anchors
+  where needed; CPU world positions `f64`; chunk keys and discrete
+  identities integers; shader noise on signed `i32` lattice cells plus
+  `f32` fractions. The new encoding is versioned. What is built today is
+  the earlier choice: integer centimetres, `i64` x/z and `i32` heights
+  (`Cm`, `CmHeight`, `NumericProfile::SamePlatformV2`; cm superseded mm the
+  same morning). It stays as the legacy CPU reference until the float
+  profile replaces it. spade works in exact chunk-local `f64`.
 - **Feature tiers.** Superseded by the user 2026-11-26: every chunk level is
   canonical, with edge contracts per level, and each feature type declares
   an edge level (lines kept as TIN edges) and a carve level (ground effect

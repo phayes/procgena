@@ -337,7 +337,7 @@ blocks. Until then, nothing that depends on it starts.
 | D3 | Stable named keys for Scatters and Ecotopes, instead of list positions (open question 4); a Terrain id distinct from its Biome's (open question 5); jump or rendezvous hashing for slots; hook keys in the specimen id (open question 7); addresses | C2 (ids), W0 (Biome and Terrain seeds), W1 (budget) | Decided 2026-11-23 ([docs/decisions/D3.md](docs/decisions/D3.md)): frozen `ChildKey`s with no aliases; seeds chained World → region's Biome → Ecotope → Scatter; the Terrain's noise on the World seed plus sibling region seeds for the Terrain and the Biome; `priority` on one World-wide scale; rendezvous slots with `N` ≤ 256 and no excluded slots; no hook keys (pool id = generator kind plus options hash); integer `CopyAddress` plus pinned part paths, with batched `resolve`; groups addressed where they are defined. It also decided that each region has its own Biome instance, seeded per region (corrected 2026-11-24: neighbours never share an instance but may share a Biome type), which opened D4. |
 | D4 | **Region size and shape** (world_plan open question 2): how large regions are, and whether they are even or a multi-scale mix | Nothing now | **Settled by milestone RS** (the user, 2026-11-25): region size is a World setting, regions can be about 1 km, and larger Biome areas are same-preset neighbours with invisible borders (see RS and the world-generation plan). Research record: [docs/decisions/D4.md](docs/decisions/D4.md). |
 | D5 | **World and Biome scale:** how a World sets its scale, from Minecraft-like to Valheim-like and the large open-world games (required), up to real-life (a stretch goal) | G7 (scale-aware terrain lengths), and W0's scale pair and class presets (built at scale 1; its image examples tune the class numbers) | Mechanism decided by the user 2026-11-24 ([docs/decisions/D5.md](docs/decisions/D5.md)): a World scale pair `{ horizontal, vertical }` stretches landscape lengths (Terrain presets written at scale 1, E, selector fields), with only E's background slope limit checked (cliffs and relief are not capped); World presets per class; objects, road and river widths, chunks, LOD and masks never scale; no landscape length fixed in metres; huge Biomes from many same-type regions. Scale 1 is the Valheim-like medium-small class and the default World (the user, 2026-11-24): small 0.5, medium 2, large 6 × 4, real-life 20 × 8; the earlier presets are test fixtures. Draft: the other class numbers. Open: a World-level river-size field, whether the bank reach scales (the rest of the region floor is settled by RS), Ecotope geometry, floating origin. |
-| D6 | **Canonical ground** (opened 2026-11-25 by the reviews of the road and TIN plans): D6a the deterministic profile (cross-platform bitwise with pinned maths, or same-platform first); D6b what is authoritative at a distance (TIN, `H*`, or `H*` for placement and labels with the TIN for physical ground); D6c whether region borders are mesh constraints; D6d coordinate units and range | CT0 and RB4, and everything after them. RB0–RB3 are not gated | **Decided 2026-11-25:** same-platform bitwise first; `H*` for spots, masks, slope and labels with the TIN for collision and near rest heights (revised by the user 2026-11-26: the TIN is the ground at every chunk level, `H*` only its generator; CT-T); chunk borders only; integer centimetres (`i64` x/z, `i32` heights; decided by the user 2026-11-26: cm, superseding mm). Details under "D6 (gate)". |
+| D6 | **Canonical ground** (opened 2026-11-25 by the reviews of the road and TIN plans): D6a the deterministic profile (cross-platform bitwise with pinned maths, or same-platform first); D6b what is authoritative at a distance (TIN, `H*`, or `H*` for placement and labels with the TIN for physical ground); D6c whether region borders are mesh constraints; D6d coordinate units and range | CT0 and RB4, and everything after them. RB0–RB3 are not gated | **Decided 2026-11-25:** same-platform bitwise first; `H*` for spots, masks, slope and labels with the TIN for collision and near rest heights (revised by the user 2026-11-26: the TIN is the ground at every chunk level, `H*` only its generator; CT-T); chunk borders only; integer centimetres (`i64` x/z, `i32` heights; decided by the user 2026-11-26: cm, superseding mm). **Amended 2026-11-26 with the new architecture:** D6a a qualified float profile for GPU `H*` and topology, no fixed-point prerequisite; D6b each finer level refined from its parent, copies re-rest on the drawn TIN; D6d chunk-local `f32` metres, superseding cm. Details under "D6 (gate)". |
 
 Questions that wait for later milestones, and are decided inside them:
 open questions 2 (Ecotope overlap, in C3), 9 (far copies on coarse
@@ -364,8 +364,9 @@ when it is done. A quoted TODO name ("TODO "Streaming"") is a work item
 from the old architecture's "Architectural TODOs" list, which was retired
 on 2026-11-26; the milestone that names it now holds it, and its Covers
 line says what it contains. Open items that had no milestone are under
-"Later". Design references in quotes ("Loading by chunk", "Masks and
-placement") are sections of the old architecture; their content now lives
+"Later". "Open question N" (all decided but 2, 9 and 10, which C3,
+S1 and X1 now hold) and design references in quotes ("Loading by
+chunk", "Masks and placement") are of the old architecture; their content now lives
 in ARCHITECTURE.md ("Streaming, loading and scheduling", "Placement
 contracts") and the decision records.
 
@@ -1559,11 +1560,11 @@ R3.
 #### W1: World with cover
 
 - **Covers:** the rest of TODO "World crate" on top of W0: seed
-  derivation down to Ecotopes and Scatters, and the second step of the
+  derivation down to Ecotopes, layers and entries, and the second step of the
   Biome border negotiation (the Ecotope protocol across Biome borders).
   The rest of TODO "Specimen budget": a per-pool `N` (at most 256) with
   World overrides by path, rendezvous slot choice and stand subsets.
-  Seeds chained through the region's Biome down to each Scatter; the
+  Seeds chained through the region's Biome down to each layer and entry; the
   Ecotope protocol's merged order as a sort by `priority`. The studio's
   World kind gains cover (TODO "Studio").
 - **Needs:** W0, B1, D3 (slot choice).
@@ -1682,7 +1683,8 @@ code. The terrain, the studio's terrain view and an Ecotope's ground
 patch draw flat grey. The design record is
 [docs/decisions/ground-materials.md](docs/decisions/ground-materials.md),
 now superseded. The demo's request R5 (a far forest tint outside its
-play area) waits for BP.
+play area) waits for FF's far tint: since 2026-11-26 far tints are cover
+rendering products, not ground paint (A11).
 
 #### BP: Biome ground paint from labels and segmentation
 
@@ -1705,6 +1707,13 @@ play area) waits for BP.
   (`procgena/src/ecotope/ground_layers.rs`), `terrain/textures.yml` and
   the ground texture assets, and the `procgena_terrain://` texture source
   with the texture download machinery.
+- **Not part of it:** far vegetation tints, canopy layers and grouped
+  impostors. They are cover rendering products (FF); a renderer may blend
+  their colour over the drawn terrain, but they never change the Biome's
+  material definition, material queries or placement, and a vegetation
+  edit invalidates them, not the paint (A11).
+- **Open:** which camera-independent level, or scales, the paint and
+  coverage classify on; appearance itself evaluates the drawn level.
 - **Needs:** CT-T stage 2 (TIN vertex attributes).
 - **Status:** unscheduled; to be designed.
 
@@ -2193,7 +2202,8 @@ the GPU construction with MopMesh and its proposed work packages.
   (RB0–RB3). These are not gated, and they replace TE5's "left over".
   Then gate D6. Then the numeric profile and canonical mesh (CT0 onwards)
   and the canonical road network (RB4 onwards). They meet at CT4 (roads
-  in the ground). GPU stages and research come last.
+  in the ground). GPU `H*` and MopMesh construction (CT6–CT8) run
+  alongside from the start (2026-11-26); research such as RB7 comes last.
 - **GPU construction is central** (the user, 2026-11-26). GPU `H*` and
   GPU TIN construction with MopMesh are core production work, not
   conditional on the CPU being too slow, and need no fixed-point `H*`
@@ -2922,7 +2932,7 @@ music).
   CC0 packs, which share one 65-bone skeleton and include a chopping
   clip. The files live in `demo/assets/`, which git ignores.
 - **Needs:** nothing blocking to start. It uses IX (R1), EP (R2), ED's
-  warm-up (R4), a far forest tint (R5, waiting for BP), CT5's collision (R8), and later S1's
+  warm-up (R4), a far forest tint (R5, waiting for FF's tint), CT5's collision (R8), and later S1's
   slice (R6) and the chopping slice of R4 and X1 (R7).
 - **Done when:** the plan's milestones are met.
 - **Status (2026-11-26): L0 built; L1 built but not yet done.** The
@@ -3054,6 +3064,19 @@ document is treated by its class:
   wetness), after B1.
 - TODO "`MushroomGrowth` and `PlantGrowth`", after C1 moves mushrooms off
   their hosts, and after R3 for plants.
+- Leftovers named in the old architecture's TODO list, with no milestone
+  of their own yet:
+  - stone's draw range still uses a fixed stand-in instead of its
+    size-scaled cull distance (TODO "Per-Scatter ranges", with C3);
+  - impostor view coverage is declared in each asset's `BakeSettings`,
+    not yet in its preset files;
+  - presets and files for the stone, stick and mushroom Scatters, which
+    have serde but no presets (or, under EL, their entries' defaults);
+  - plant and clumps don't share the one wind yet (rule 9; tree reads
+    the per-copy phase since R2);
+  - proposed, not decided: local terrain features sit on World cells
+    wherever they can, so a change of region size can't move them (with
+    TF).
 - TODO "More draws on core's `Rng`": add `jitter(amount)` (a value in
   `1 ± amount`) and `chance(p)` to `procgena_core::Rng`, and drop
   deadwood's local `RngExt`. Check tree's and mushroom's random numbers
@@ -3206,6 +3229,9 @@ where the details are.
     (decided by the user 2026-11-26: cm, superseding mm). The `H*` plus
     TIN split was revised by the user 2026-11-26: the TIN is the ground
     at every chunk level, and `H*` is only its generator (CT-T).
+    Amended the same day with the new architecture: a qualified float
+    profile with GPU `H*`, no fixed-point prerequisite, and chunk-local
+    `f32` metres in place of centimetres (see "D6 (gate)").
     Only the S1 streaming question below stays open. The options were:
     - *D6a, deterministic profile:* cross-platform bitwise (pinned maths
       such as `libm` on every authoritative path, with a speed cost) or

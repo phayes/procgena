@@ -3,6 +3,20 @@
 > **Ground paint removed 2026-11-26** (the user): the ground-paint and
 > GPU2 parts below no longer apply; the terrain draws flat grey. Biome
 > ground paint from labels is ROADMAP BP.
+>
+> **Superseded in part 2026-11-26** by the new architecture
+> ([reconciliation](../docs/coordination/architecture-reconciliation-2026-11-26.md)
+> A03–A09, A13, A16). The content-keyed stage cache (TE3, TE3b) and the
+> measurements stand. These no longer hold: the Rough, Mid and Fine tiers
+> and per-tier border negotiation (features have edge and carve levels;
+> borders are TB's shared profiles); "Why the plans stay on the CPU" as
+> a reason to keep `H*` and TIN building off the GPU (GPU `H*` and GPU
+> TIN construction with MopMesh are core work; regional plans stay on
+> the CPU); and "Parity: the CPU twin" as bitwise parity before any GPU
+> stage counts (a qualified float profile, D6a). Caches also key
+> canonical chunks by level, numeric profile and their prescribed parent,
+> so a changed parent invalidates its descendants; a cover-only edit
+> rebuilds no TIN.
 
 A decision document, not a build log. It answers the user's questions:
 

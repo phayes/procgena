@@ -1,5 +1,26 @@
 # Decisions taken while the user was away (2026-11-26)
 
+> **Overtaken later on 2026-11-26** by the new architecture
+> ([ARCHITECTURE.md](../../ARCHITECTURE.md); [reconciliation](architecture-reconciliation-2026-11-26.md)
+> A01–A07, A11–A14). These entries below are now history:
+> - the "Tentative" entry on the TIN as canonical ground is final, as
+>   CT-T, and its "placement may move when a chunk's TIN is built" no
+>   longer holds;
+> - "`H*` stays as is" is replaced: GPU `H*` (split `i32` lattice cells)
+>   and GPU TIN construction with MopMesh are core work;
+> - of the GPU plan's questions 3–6 under "Waiting for the user", only
+>   the first is answered (no fixed-point `H*` prerequisite). The others
+>   are reframed but still open: GPU labels for paint (BP, from TIN class
+>   weights), 1 cm parity on far levels (1 cm was an experiment, not a
+>   global tolerance; per-level error policy is open), and the 2 ms
+>   per-frame GPU budget (a tuning experiment until measured);
+> - "Each Scatter places on one level" now reads "each Ecotope layer";
+> - ARCHITECTURE's "Labels at region borders" is in the old document;
+>   the border stencil choice stands in
+>   [cheap borders](../../terrain/cheap_borders.md).
+>
+> The coordinator defaults marked **Review** still wait for the user.
+
 The user said: "I will be away when you start so go to the advisor with any
 questions. Dont ask me." The coordinator took these decisions, using the
 advisor where needed, for the user to review. The items marked **Review**

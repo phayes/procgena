@@ -56,10 +56,10 @@ impl Origin {
 pub enum DetailChoice {
     /// What a game draws: levels chosen by distance, never finer than
     /// level 1 near the camera.
-    #[default]
     GameDefault,
     /// Levels chosen by distance, with full detail, level 0, near the
-    /// camera.
+    /// camera. New documents start here.
+    #[default]
     Level0Preview,
     /// Only level `n` (0 is the most detailed), at every distance.
     Level(usize),
@@ -529,5 +529,10 @@ mod tests {
             Detail::ByDistance { finest: 0 }
         );
         assert_eq!(DetailChoice::at(4).detail(), Detail::Level(2));
+    }
+
+    #[test]
+    fn documents_start_at_the_level_0_preview() {
+        assert_eq!(DetailChoice::default(), DetailChoice::Level0Preview);
     }
 }
