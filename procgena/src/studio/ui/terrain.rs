@@ -203,6 +203,8 @@ impl Editor {
             ui.menu_button("Overlays", |ui| {
                 ui.checkbox(&mut view.borders, "Region borders")
                     .on_hover_text("Green follows the centre. Pale lines separate the neighbours.");
+                ui.checkbox(&mut view.metre_grid, "1 m grid")
+                    .on_hover_text("Fade in a one-metre grid on the terrain as you zoom in");
                 ui.checkbox(&mut view.edges, "Chunk edges")
                     .on_hover_text("Show the square mesh tiles in amber");
                 ui.checkbox(&mut view.detail, "Tile detail")

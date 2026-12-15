@@ -56,6 +56,7 @@ struct Fragment {
     @location(2) bary: vec3f,
     @location(3) altitude: f32,
     @location(4) shadow: vec3f,
+    @location(5) local_xz: vec2f,
 }
 
 const LIGHT = vec3f(-.40,.56,-.83);
@@ -93,7 +94,7 @@ fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
     let u = normalize(cross(vec3f(0.,1.,0.),sun));
     let shadow = vec3f(dot(p,u)/r,dot(p,cross(sun,u))/r,.5-.25*dot(p,sun)/r);
     return Fragment(vec4f(xy,.5-dot(p,eye)/r*.25,1.),world,v.normal,bary,
-        (world.y-low)/max(high-low,25.),shadow);
+        (world.y-low)/max(high-low,25.),shadow,v.position.xz);
 }
 
 @vertex
@@ -231,6 +232,19 @@ fn ground_colour(height: f32, n: vec3f) -> vec3f {
     return mix(base,vec3f(.91,.92,.88),snow);
 }
 
+// Every tile starts at whole metres. Local XZ keeps the world grid
+// precise on close-ups kilometres from the origin. Fade each family
+// of lines by its perpendicular spacing on screen, even on slopes.
+fn metre_grid(p: vec2f) -> f32 {
+    let dx = dpdx(p);
+    let dy = dpdy(p);
+    let pixels = inverseSqrt(max(dx*dx + dy*dy,vec2f(1e-12)));
+    let distance = abs(fract(p+.5)-.5)*pixels;
+    let opacity = smoothstep(vec2f(8.),vec2f(18.),pixels);
+    let lines = opacity*(1.-smoothstep(vec2f(.05),vec2f(1.3),distance));
+    return max(lines.x,lines.y);
+}
+
 @fragment
 fn shade(v: Fragment) -> @location(0) vec4f {
     let plane = normalize(cross(dpdy(v.world),dpdx(v.world)));
@@ -253,6 +267,9 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     let edge = min(distances.x,min(distances.y,distances.z));
     if camera.tile.w == 2. {
         col = mix(vec3f(.72,.89,.69),col*.29 + vec3f(.014,.027,.035),smoothstep(.25,1.15,edge));
+    }
+    if camera.detail.w > .5 {
+        col = mix(col,vec3f(.006,.012,.014),.20*metre_grid(v.local_xz));
     }
     let d = abs(fract(v.world.xz/camera.tile.z+.5)-.5)*camera.tile.z/max(fwidth(v.world.xz),vec2f(1e-5));
     if camera.view.w > .5 {

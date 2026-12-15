@@ -28,6 +28,7 @@ pub struct TerrainView {
     pub mode: usize,
     pub edges: bool,
     pub detail: bool,
+    pub metre_grid: bool,
     // Pointer or anticipated pan destination, relative to the frame centre.
     pub interest: Vec2,
     pub borders: bool,
@@ -57,6 +58,7 @@ impl Default for TerrainView {
             mode: 0,
             edges: false,
             detail: false,
+            metre_grid: true,
             interest: Vec2::ZERO,
             borders: true,
             yaw: -0.55,
@@ -113,7 +115,10 @@ impl TerrainView {
     // Keep the point under the pointer still. Scrolling out at the edge
     // of a patch adds land around it at the same horizontal scale.
     pub fn zoom_at(&mut self, factor: f32, point: [f32; 2]) {
-        let mut zoom = (self.zoom * factor).clamp(0.05, 16.);
+        // A whole region and its neighbours can zoom to the same
+        // metre-scale view without changing the export extent.
+        let max_zoom = self.span() as f32 / 4.;
+        let mut zoom = (self.zoom * factor).clamp(0.05, max_zoom);
         let old = self.zoom;
         let mut ratio = 1.;
         while zoom < 0.96 && self.extent < Self::WIDE {
@@ -690,7 +695,12 @@ impl Stage {
                         scene.centre.y,
                     ],
                     [scene.half.x, scene.half.y, view.span() as f32 * 0.5, 0.],
-                    [range[0], range[1], grid.first.size() as f32, 0.],
+                    [
+                        range[0],
+                        range[1],
+                        grid.first.size() as f32,
+                        f32::from(view.metre_grid),
+                    ],
                     join.unwrap_or_default(),
                 ];
                 let uniform = d.create_buffer_init(&util::BufferInitDescriptor {

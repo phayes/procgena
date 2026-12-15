@@ -71,15 +71,19 @@ and corner. The dimensions on the left measure the entire preview.
 Under **Overlays**, **Region borders** traces the centre in green and surrounding
 regions in white. Turn it off to judge the
 blend, or launch with `--no-borders`. **Chunk edges** marks mesh tiles
-in amber.
+in amber. A faint **1 m grid** fades in as you zoom closer, even from
+**All neighbours**. The grid follows world X and Z across slopes.
+Turn it off in **Overlays** for an unobstructed close-up.
 
 **Whole region** starts at 4.096 km across. Scroll out or select
 **All neighbours** for at least 8.192 km. Both views add tiles where
 needed to fit the outlines. Choose **Extent** for smaller patches
 around the world origin. The closest covers 128 m with 1 m samples.
 
-**Map** looks straight down. Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom
-at the pointer and double-click to fit. **Relief**, **Contours** and
+**Map** looks straight down. Drag to orbit, right-drag or Shift-drag to pan,
+scroll to zoom at the pointer and double-click to fit. Every extent can
+zoom to a roughly 4 m span in Map. The finest terrain still uses 1 m
+samples. **Relief**, **Contours** and
 **Wire** draw the same resident triangles. Hover over the triangle
 count for the export dimensions, sample spacing, relief and maximum
 vertical error at lattice samples. It gives no bound between samples.

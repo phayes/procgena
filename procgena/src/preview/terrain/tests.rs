@@ -318,57 +318,19 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
         panic!()
     };
     assert!(!cache.plan.draw.joins.is_empty());
-    let target = Target::new(&d, size);
-    let output = d.create_texture(&TextureDescriptor {
-        label: None,
-        size: Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: TextureDimension::D2,
-        format: FORMAT,
-        usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    });
-    let mut encoder = d.create_command_encoder(&Default::default());
-    stage.render(
-        &d,
-        &mut encoder,
-        scene,
-        Frame {
-            target: &target,
-            output: &output.create_view(&Default::default()),
-            view: preview.terrain,
-            shadow: &stage.shadow,
-            rebuild: true,
+    let render = |stage: &Stage, view| terrain_pixels(&d, &q, stage, view, size);
+    let rgba = render(&stage, preview.terrain);
+    let without_grid = render(
+        &stage,
+        TerrainView {
+            metre_grid: false,
+            ..preview.terrain
         },
     );
-    let pixels = d.create_buffer(&BufferDescriptor {
-        label: None,
-        size: u64::from(size[0] * size[1] * 4),
-        usage: BufferUsages::COPY_SRC | BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    encoder.copy_texture_to_buffer(
-        output.as_image_copy(),
-        TexelCopyBufferInfo {
-            buffer: &pixels,
-            layout: TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size[0] * 4),
-                rows_per_image: None,
-            },
-        },
-        output.size(),
+    assert!(
+        *rgba == *without_grid,
+        "the metre grid should fade out at region scale"
     );
-    q.submit([encoder.finish()]);
-    let (tx, rx) = std::sync::mpsc::channel();
-    util::DownloadBuffer::read_buffer(&d, &q, &pixels.slice(..), move |r| tx.send(r).unwrap());
-    d.poll(PollType::wait_indefinitely()).unwrap();
-    let rgba = rx.recv().unwrap().unwrap();
     let colours = rgba
         .as_chunks::<4>()
         .0
@@ -398,6 +360,26 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     assert!(near.preparing.is_none());
     assert!(near.faces > 0 && near.labels.iter().all(|l| l.step == 1));
     assert!(!tick(&mut stage, &preview));
+    // In a panned close-up the grid must stay on integer world X/Z,
+    // including across the boundaries between four central tiles.
+    preview.terrain.borders = false;
+    preview
+        .terrain
+        .zoom_at(24. * 4096. / (0.94 * 768. * 16.), [0., 0.]);
+    preview.terrain.pan([5.5 / 768., -3.5 / 768.]);
+    assert!(!tick(&mut stage, &preview));
+    let close = render(&stage, preview.terrain);
+    let plain = render(
+        &stage,
+        TerrainView {
+            metre_grid: false,
+            ..preview.terrain
+        },
+    );
+    check_grid(&close, &plain);
+    if let Some(path) = std::env::var_os("PROCGENA_TERRAIN_GRID_IMAGE") {
+        image::save_buffer(path, &close, size[0], size[1], image::ColorType::Rgba8).unwrap();
+    }
     let after = stage.read_vertices(&d, &q, &key, faces).unwrap();
     assert_eq!(&*before, &*after);
     preview.terrain.fit();
@@ -428,5 +410,115 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
         let scene = stage.scene.as_ref().unwrap();
         assert_eq!(scene.neighbourhood.neighbours.base.mountains.height, height);
         assert!(stage.read_vertices(&d, &q, &key, faces).is_err());
+    }
+}
+
+fn terrain_pixels(
+    d: &Device,
+    q: &Queue,
+    stage: &Stage,
+    view: TerrainView,
+    size: [u32; 2],
+) -> util::DownloadBuffer {
+    let scene = stage.scene.as_ref().unwrap();
+    let target = Target::new(d, size);
+    let output = d.create_texture(&TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: FORMAT,
+        usage: TextureUsages::COPY_SRC | TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let mut encoder = d.create_command_encoder(&Default::default());
+    stage.render(
+        d,
+        &mut encoder,
+        scene,
+        Frame {
+            target: &target,
+            output: &output.create_view(&Default::default()),
+            view,
+            shadow: &stage.shadow,
+            rebuild: true,
+        },
+    );
+    let pixels = d.create_buffer(&BufferDescriptor {
+        label: None,
+        size: u64::from(size[0] * size[1] * 4),
+        usage: BufferUsages::COPY_SRC | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        output.as_image_copy(),
+        TexelCopyBufferInfo {
+            buffer: &pixels,
+            layout: TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size[0] * 4),
+                rows_per_image: None,
+            },
+        },
+        output.size(),
+    );
+    q.submit([encoder.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    util::DownloadBuffer::read_buffer(d, q, &pixels.slice(..), move |r| tx.send(r).unwrap());
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    rx.recv().unwrap().unwrap()
+}
+
+fn check_grid(grid: &[u8], plain: &[u8]) {
+    // Map projection places the origin at pixel (389,380) with 24 pixels
+    // per metre, and an antialiased fringe up to one pixel on each side.
+    let mut lines = 0;
+    let mut hits = 0;
+    let mut interior = 0;
+    for (i, (a, b)) in grid
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(plain.as_chunks::<4>().0)
+        .enumerate()
+    {
+        let x = (i % 768).abs_diff(389) % 24;
+        let y = (i / 768).abs_diff(380) % 24;
+        if x == 0 || y == 0 {
+            lines += 1;
+            hits += usize::from(a != b);
+        } else if (2..=22).contains(&x) && (2..=22).contains(&y) && a != b {
+            interior += 1;
+        }
+    }
+    assert!(
+        hits * 100 > lines * 95,
+        "{hits} visible grid pixels of {lines}"
+    );
+    assert_eq!(interior, 0, "the grid changed shading between lines");
+}
+
+#[test]
+fn all_extents_can_frame_a_few_metres_around_the_pointer() {
+    for extent in 0..=TerrainView::WIDE {
+        let mut view = TerrainView {
+            extent,
+            ..Default::default()
+        };
+        view.set_map(true);
+        let pointer = [0.125, -0.25];
+        view.zoom_at(10000., pointer);
+        assert_eq!(view.extent, extent);
+        assert_eq!(view.span() as f32 / view.zoom, 4.);
+        let point = Vec2::from(pointer);
+        assert!(((point - view.pan) / view.zoom - point).length() < 1e-5);
+        view.fit();
+        assert_eq!(view.zoom, 1.);
+        assert_eq!(view.pan, Vec2::ZERO);
     }
 }
