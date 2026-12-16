@@ -2,22 +2,20 @@ name: Rock Face 03
 texture:
   pattern: cliff
   default_seed: 637099
-  color: [0.5183, 0.4155, 0.3183]
-  accent: [0.5783, 0.5125, 0.4453]
-  highlight: [0.7613, 0.7405, 0.4763]
-  roughness: 0.8138
+  color: [0.534, 0.422, 0.321]
+  accent: [0.592, 0.533, 0.458]
+  highlight: [0.635, 0.626, 0.495]
+  roughness: 0.811
   scale: 1.0
-  relief: 2.0
+  relief: 1.91
   weathering: 0.88
   cracks: 0.54
   lichen: 0.19
   grain: 0.48
   coverage: 0.27
   scars: 0.266
-  contrast: 1.015
-  height_center: 0.4886
-  height_contrast: 1.7948
-  occlusion_strength: 0.9386
-  occlusion_bias: -0.0118
+  contrast: 1.235
+  height_center: 0.4845
+  height_contrast: 1.692
+  occlusion_strength: 0.827
   aspect: 1.15
-  roughness_variation: 1.0956
