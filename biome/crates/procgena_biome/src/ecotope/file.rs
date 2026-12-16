@@ -1,9 +1,7 @@
-//! Preserve authored references for standalone saves and resolve project references via the registry.
+//! Preserve authored references for standalone saves and resolve project references via the library.
 use super::*;
-use procgena_core::recipe::{
-    Recipe, RecipeFileError, ReferenceSlot, References, Registry, expand_slot, from_value, merge,
-    slot_reference, to_value,
-};
+use procgena_core::library::{Library, ReferenceSlot, References, expand_slot, slot_reference};
+use procgena_core::recipe::{Recipe, RecipeFileError, from_value, merge, to_value};
 use serde::{Deserializer, Serializer, de::Error as _};
 use serde_json::Value;
 
@@ -155,13 +153,13 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
     }
     result
 }
-fn expand(v: &mut Value, r: &Registry) -> Result<(), RecipeFileError> {
+fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
     for slot in slots(v) {
         // Keep built-in names editable. Project definitions must be resolved
-        // through this registry before the generator can use them.
+        // through this library before the generator can use them.
         if matches!(
             r.find(slot.kind, &slot.reference),
-            Ok((procgena_core::recipe::Layer::BuiltIn, _))
+            Ok((procgena_core::library::Layer::BuiltIn, _))
         ) {
             continue;
         }

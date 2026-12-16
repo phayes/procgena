@@ -54,7 +54,7 @@ pub struct FloraOptions {
 impl Default for FloraOptions {
     fn default() -> Self {
         // An empty recipe prevents the defaults of one species leaking into
-        // another when the recipe registry overlays a sparse YAML document.
+        // another when the recipe library overlays a sparse YAML document.
         Self {
             profile: PROFILE.into(),
             default_seed: 0,

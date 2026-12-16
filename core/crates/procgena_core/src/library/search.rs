@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::recipe::{BUILTIN, Layer};
+use super::{BUILTIN, Layer};
 
 /// What a search can match about one asset.
 #[derive(Debug, Clone, Copy)]

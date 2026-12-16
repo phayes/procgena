@@ -286,7 +286,7 @@ fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture {
 fn recipe_burial_lowers_visible_and_pickable_surfaces() {
     use super::ecotope::buffer;
     use glam::{Mat4, Vec3};
-    use procgena_core::recipe::Layer;
+    use procgena_core::library::Layer;
     use std::sync::Arc;
 
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());

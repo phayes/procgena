@@ -3,7 +3,7 @@
 //! private namespace. Saving records differences from the native ancestor.
 use super::library::Draft;
 use crate::recipes::{registry, resolve};
-use procgena_core::recipe::Layer;
+use procgena_core::library::Layer;
 
 const RECIPES: &[(&str, &str, &str)] = &[
     (

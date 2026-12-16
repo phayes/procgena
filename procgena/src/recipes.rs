@@ -1,8 +1,9 @@
 //! Studio composes the two GPU generators into one recipe catalogue.
 //! The asset generator only needs to know about its own mesh families.
 use procgena_core::{
+    library::{Layer, Library},
     meta::{ChoiceLists, KindMeta, SectionMeta},
-    recipe::{Layer, Recipe, Registry, from_value},
+    recipe::{Recipe, from_value},
 };
 use procgena_gpu::Specimen;
 use procgena_terrain::{TERRAIN_META, TerrainOptions, TerrainRecipe};
@@ -16,14 +17,14 @@ pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;
 pub const TERRAIN: &str = TerrainRecipe::KIND;
 
-pub fn registry() -> Registry {
-    let mut registry = procgena_gpu::registry();
-    registry
+pub fn registry() -> Library {
+    let mut library = procgena_gpu::registry();
+    library
         .register::<EcotopeRecipe>()
         .register::<TerrainRecipe>()
         .register::<BiomeFile>()
         .register::<WorldRecipe>();
-    registry
+    library
 }
 
 pub fn kinds() -> impl Iterator<Item = &'static str> {
@@ -85,7 +86,7 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     }
 }
 
-pub fn resolve(r: &Registry, kind: &str, key: &str, layer: Layer) -> Result<Specimen, String> {
+pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Specimen, String> {
     if kind == BIOME {
         let recipe = r
             .resolve_from::<BiomeFile>(key, layer)
@@ -104,7 +105,8 @@ pub fn resolve(r: &Registry, kind: &str, key: &str, layer: Layer) -> Result<Spec
                     Some(key) => &authored["ecotopes"][key]["ecotope"],
                     None => &authored["terrain"],
                 };
-                if source.is_object() && procgena_core::recipe::slot_reference(original).is_some() {
+                if source.is_object() && procgena_core::library::slot_reference(original).is_some()
+                {
                     *source = biome_link(original, source);
                 }
             });
@@ -146,7 +148,7 @@ pub fn ecotope(spec: &Specimen) -> Result<Ecotope, String> {
     Ok(eco)
 }
 
-// The render thread cannot access the project registry. Keep the named
+// The render thread cannot access the project library. Keep the named
 // source beside its resolved snapshot in the draft and undo history only.
 pub fn biome_link(reference: &Value, resolved: &Value) -> Value {
     json!({"$reference":reference,"$resolved":resolved})

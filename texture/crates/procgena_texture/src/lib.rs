@@ -149,7 +149,7 @@ impl TextureOptions {
         }
         Ok(())
     }
-    /// Freeze resolved settings when a project reference leaves the registry.
+    /// Freeze resolved settings when a project reference leaves the library.
     pub fn reference(&self) -> String {
         format!(
             "texture:{}",

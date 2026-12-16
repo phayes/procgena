@@ -45,7 +45,7 @@ fn tags(
 fn source_name(source: &Value) -> &str {
     source
         .as_str()
-        .or_else(|| procgena_core::recipe::slot_reference(&source["$reference"]))
+        .or_else(|| procgena_core::library::slot_reference(&source["$reference"]))
         .unwrap_or("Inline settings")
 }
 
@@ -257,7 +257,7 @@ fn edit_and_reopen_biome() {
 
 #[test]
 fn editing_tags_preserves_project_links() {
-    use procgena_core::recipe::recipe_path;
+    use procgena_core::library::recipe_path;
     let folder = std::env::temp_dir().join(format!("procgena-bio-links-{}", std::process::id()));
     let lib = Library::open(Some(&folder));
     let recipes = lib.project.as_ref().unwrap().recipes();

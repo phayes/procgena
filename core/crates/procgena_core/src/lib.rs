@@ -23,8 +23,9 @@
 //! - [`choose_slot`]: which specimen of a pool a placed copy draws.
 //! - [`recipe`]: named, ready-made options in catalogues, and `.<kind>.yml`
 //!   recipe files that name a base recipe and give only what differs.
-//! - [`library`]: the folder of built-in assets, and searching assets in
-//!   memory.
+//! - [`library`]: the [`Library`](library::Library) of built-in and
+//!   project recipes, looked up by key, with the references between them;
+//!   the folder of built-in assets; and searching assets in memory.
 //! - [`meta`]: each kind's names, parts and settings metadata, read from
 //!   `<kind>.meta.yml` files, for tools that edit recipes.
 //! - [`texture`]: the tiling texture sets each crate lists in its

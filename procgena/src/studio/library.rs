@@ -1,7 +1,8 @@
 //! Per-recipe drafts. View and lighting state never enter the history.
 use super::project::Project;
 use crate::recipes::{registry, resolve, validate};
-use procgena_core::recipe::{Document, Entry, Layer};
+use procgena_core::library::{Entry, Layer};
+use procgena_core::recipe::Document;
 use procgena_gpu::Specimen;
 use std::path::Path;
 
@@ -131,7 +132,7 @@ impl Library {
                 .filter(|s| *s != "default" && !s.trim().is_empty())
                 .unwrap_or("Default");
             let id = slug(name);
-            let id = if procgena_core::recipe::check_namespace(&id).is_ok() {
+            let id = if procgena_core::library::check_namespace(&id).is_ok() {
                 &id
             } else {
                 "project"
@@ -344,7 +345,7 @@ impl Library {
         validate(&item.current)?;
         let new_key = name.map(|n| project.free_key(kind, &slug(n)));
         let key = new_key.as_deref().unwrap_or(&item.key);
-        let registry = project.registry();
+        let library = project.registry();
         let mut doc = if new_key.is_some() {
             let layer = if item.builtin {
                 Layer::BuiltIn
@@ -353,7 +354,7 @@ impl Library {
             };
             Document {
                 base: (!item.detached).then(|| {
-                    registry.base_for(
+                    library.base_for(
                         kind,
                         key,
                         layer,
@@ -369,7 +370,7 @@ impl Library {
             if !item.can_update() {
                 return Err("Save as a new recipe to keep these edits".into());
             }
-            registry
+            library
                 .project_recipe(kind, key)
                 .ok_or("Missing project recipe")?
                 .document
@@ -382,7 +383,7 @@ impl Library {
             kind,
             crate::recipes::WORLD | crate::recipes::ECOTOPE | crate::recipes::BIOME
         ) && doc.base.is_some()
-            && registry
+            && library
                 .document_settings(kind, key, &doc)
                 .map_err(|e| e.to_string())?
                 != *doc.settings.as_ref().unwrap()
@@ -391,10 +392,10 @@ impl Library {
         }
         if kind == crate::recipes::BIOME {
             // Recheck references against the destination before writing.
-            let text = registry
+            let text = library
                 .file_text(kind, key, &doc)
                 .map_err(|e| e.to_string())?;
-            registry
+            library
                 .read::<procgena_biome::BiomeFile>(key, &text)
                 .map_err(|e| e.to_string())?;
         }

@@ -1,5 +1,5 @@
 use super::*;
-use procgena_core::recipe::Layer;
+use procgena_core::library::Layer;
 use procgena_gpu::Specimen;
 
 /// A new, missing folder for one test.

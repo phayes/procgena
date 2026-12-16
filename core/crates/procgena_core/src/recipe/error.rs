@@ -47,7 +47,7 @@ pub enum RecipeFileError {
         message: String,
     },
     /// A reference names no recipe of its kind in a
-    /// [`Registry`](super::Registry).
+    /// [`Library`](crate::library::Library).
     UnknownRecipe {
         /// The kind of recipe looked for, such as `"tree"`.
         kind: String,
@@ -57,7 +57,7 @@ pub enum RecipeFileError {
         known: Vec<String>,
     },
     /// A bare key names recipes in more than one layer of a
-    /// [`Registry`](super::Registry), such as a project recipe with a
+    /// [`Library`](crate::library::Library), such as a project recipe with a
     /// built-in recipe's key. Write one of `choices` instead.
     Ambiguous {
         /// The kind of recipe looked for.
@@ -69,7 +69,7 @@ pub enum RecipeFileError {
         choices: Vec<String>,
     },
     /// A reference is not a key, nor a namespace and a key, or names a
-    /// namespace no layer has; see [`Reference`](super::Reference).
+    /// namespace no layer has; see [`Reference`](crate::library::Reference).
     BadReference {
         /// The reference as written.
         text: String,
@@ -91,7 +91,7 @@ pub enum RecipeFileError {
         /// The keys of the chain, ending with the one seen twice.
         keys: Vec<String>,
     },
-    /// The [`Registry`](super::Registry) has no recipe type registered for
+    /// The [`Library`](crate::library::Library) has no recipe type registered for
     /// this kind.
     UnknownKind {
         /// The kind asked for.

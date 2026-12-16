@@ -1,4 +1,4 @@
-//! The recipe registry: the built-in recipes and a project's recipes,
+//! The library itself: the built-in recipes and a project's recipes,
 //! looked up together by key.
 
 use std::fmt;
@@ -9,112 +9,15 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::document::{Document, FILE_GROUP};
-use super::merge::{diff, from_value, merge, to_value};
-use super::{Recipe, RecipeFileError, RecipeMeta};
-use crate::{ChildKey, KeyError};
+use super::folder::scan_recipes;
+use super::reference::qualify_builtin_references;
+use super::{BUILTIN, Layer, Problem, Reference, References, check_namespace};
+use crate::ChildKey;
+use crate::recipe::{
+    Document, Recipe, RecipeFileError, RecipeMeta, diff, from_value, merge, to_value,
+};
 
-/// Where a recipe in a [`Registry`] comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Layer {
-    /// A recipe file in the open project.
-    Project,
-    /// One of procgena's built-in recipes.
-    BuiltIn,
-}
-
-impl Layer {
-    /// Every layer, in the order [`Registry::entries`] lists them.
-    pub const ALL: [Self; 2] = [Self::Project, Self::BuiltIn];
-}
-
-/// The namespace of the built-in recipes, as in `builtin:pine_small`. No
-/// project or bundle may take it as its own.
-pub const BUILTIN: &str = "builtin";
-
-/// Checks that `namespace` can name a project or bundle in references: a
-/// valid key (lower case, digits and underscores, starting with a letter,
-/// at most [`CHILD_KEY_MAX_LEN`](crate::CHILD_KEY_MAX_LEN) bytes) other
-/// than [`BUILTIN`].
-///
-/// # Errors
-///
-/// Returns [`RecipeFileError::BadNamespace`] saying what is wrong.
-pub fn check_namespace(namespace: &str) -> Result<(), RecipeFileError> {
-    let bad = |message: String| RecipeFileError::BadNamespace {
-        namespace: namespace.to_owned(),
-        message,
-    };
-    if namespace == BUILTIN {
-        return Err(bad(format!(
-            "{BUILTIN:?} is reserved for the built-in recipes"
-        )));
-    }
-    ChildKey::new(namespace).map_err(|error| bad(error.to_string()))?;
-    Ok(())
-}
-
-/// A reference to a recipe as files write it: a bare key such as
-/// `pine_small`, or a namespace and a key such as `builtin:pine_small` or
-/// `my_forest:tall_pine`.
-///
-/// The namespace is [`BUILTIN`] for built-in recipes, and the project's
-/// (later a bundle's) namespace for its recipes. A bare key finds the
-/// recipe in whichever layer has it; write the namespace only when two
-/// layers have the key. The namespace is never part of the recipe's own
-/// key, so it never reaches seeds or child keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Reference<'a> {
-    /// The namespace written before the key, if any.
-    pub namespace: Option<&'a str>,
-    /// The recipe's key.
-    pub key: &'a str,
-}
-
-impl<'a> Reference<'a> {
-    /// Reads a reference as a file writes it: `key` or `namespace:key`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RecipeFileError::BadReference`] when the text has more than
-    /// one `:`, or an empty namespace or key.
-    pub fn parse(text: &'a str) -> Result<Self, RecipeFileError> {
-        let bad = |message: &str| RecipeFileError::BadReference {
-            text: text.to_owned(),
-            message: message.to_owned(),
-        };
-        let (namespace, key) = match text.split_once(':') {
-            None => (None, text),
-            Some((namespace, key)) => (Some(namespace), key),
-        };
-        if key.contains(':') {
-            return Err(bad("write at most one namespace, as in builtin:pine_small"));
-        }
-        if key.is_empty() || namespace.is_some_and(str::is_empty) {
-            return Err(bad(
-                "write a key, or a namespace and a key, as in builtin:pine_small",
-            ));
-        }
-        Ok(Self { namespace, key })
-    }
-
-    /// The reference `namespace:key`.
-    #[must_use]
-    pub fn qualified(namespace: &str, key: &str) -> String {
-        format!("{namespace}:{key}")
-    }
-}
-
-impl fmt::Display for Reference<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.namespace {
-            Some(namespace) => write!(f, "{namespace}:{}", self.key),
-            None => write!(f, "{}", self.key),
-        }
-    }
-}
-
-/// A recipe found in a [`Registry`]: a built-in one, or one read from a
+/// A recipe found in a [`Library`]: a built-in one, or one read from a
 /// project file. Use it as a `&P`.
 #[derive(Debug)]
 pub enum RecipeRef<P: 'static> {
@@ -155,99 +58,7 @@ impl<P> Deref for RecipeRef<P> {
     }
 }
 
-/// How one kind's settings refer to recipes of other kinds by key, such as
-/// a layer naming its trees. Returned by [`Recipe::references`].
-#[derive(Debug, Clone, Copy)]
-pub struct References {
-    /// Lists the references in a full settings tree of this kind (its
-    /// file's settings laid over its base), with where each one is.
-    pub slots: fn(&Value) -> Vec<ReferenceSlot>,
-    /// Replaces every reference in a full settings tree of this kind with
-    /// the settings it names, looked up in the registry, so the tree reads
-    /// with [`from_value`] without a registry. Errors name the setting's
-    /// path within the tree, such as `trees.0.tree` (see
-    /// [`RecipeFileError::at`]); the registry puts the kind in front.
-    pub expand: fn(&mut Value, &Registry) -> Result<(), RecipeFileError>,
-}
-
-impl References {
-    /// For kinds whose settings refer to no other recipe.
-    pub const NONE: Self = Self {
-        slots: |_| Vec::new(),
-        expand: |_, _| Ok(()),
-    };
-}
-
-/// One reference to a recipe inside another recipe's settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReferenceSlot {
-    /// Where the reference is, as a dotted path under the kind, such as
-    /// `trees.0.tree`.
-    pub path: String,
-    /// The kind of recipe referred to, such as `"tree"`.
-    pub kind: &'static str,
-    /// The reference as written, such as `pine_small` or
-    /// `builtin:pine_small` (see [`Reference`]).
-    pub reference: String,
-}
-
-/// The reference a settings slot holds: the slot's text, or the `base` of
-/// a map of settings. `None` for a map without a `base` and anything else.
-#[must_use]
-pub fn slot_reference(slot: &Value) -> Option<&str> {
-    match slot {
-        Value::String(text) => Some(text),
-        Value::Object(map) => map.get("base").and_then(Value::as_str),
-        _ => None,
-    }
-}
-
-/// Replaces the reference in `slot` with the full settings it names, and
-/// returns the recipe it names.
-///
-/// A key gives the recipe's settings. A map with a `base` key gives the
-/// rest of the map laid over the base recipe's settings. A map without a
-/// `base`, and anything else, is left as it is and gives `None`.
-///
-/// The reference is read as a project file writes it (see
-/// [`Registry::resolve_from`]): a bare key names the project's recipe when
-/// the project has one. References a built-in recipe wrote already name
-/// their namespace in a settings tree from [`Registry::settings`].
-///
-/// # Errors
-///
-/// Returns the registry's error when the reference names no recipe, or
-/// names one that can't be read, and [`RecipeFileError::Setting`] at
-/// `base` when `base` isn't text.
-pub fn expand_slot<P: Recipe>(
-    slot: &mut Value,
-    registry: &Registry,
-) -> Result<Option<RecipeRef<P>>, RecipeFileError> {
-    match slot {
-        Value::String(text) => {
-            let recipe = registry.resolve_from::<P>(text, Layer::Project)?;
-            *slot = to_value(recipe.options());
-            Ok(Some(recipe))
-        }
-        Value::Object(map) => match map.remove("base") {
-            None => Ok(None),
-            Some(Value::String(text)) => {
-                let recipe = registry.resolve_from::<P>(&text, Layer::Project)?;
-                let mut full = to_value(recipe.options());
-                merge(&mut full, slot.take());
-                *slot = full;
-                Ok(Some(recipe))
-            }
-            Some(_) => Err(RecipeFileError::Setting {
-                path: "base".to_owned(),
-                message: format!("must be a {} recipe key", P::KIND),
-            }),
-        },
-        _ => Ok(None),
-    }
-}
-
-/// One recipe as the registry lists it.
+/// One recipe as the library lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     /// The layer it comes from.
@@ -270,7 +81,7 @@ pub struct Entry {
     pub aliases: Vec<String>,
 }
 
-/// A recipe file in a registry's project layer.
+/// A recipe file in a library's project layer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectRecipe {
     /// The kind, such as `"tree"`.
@@ -283,7 +94,7 @@ pub struct ProjectRecipe {
     pub document: Document,
 }
 
-/// How one recipe uses another, as [`Registry::used_by`] reports it.
+/// How one recipe uses another, as [`Library::used_by`] reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Use {
     /// The layer of the recipe that uses it.
@@ -297,104 +108,7 @@ pub struct Use {
     pub path: Option<String>,
 }
 
-/// Something wrong with a project's recipes, found while reading the
-/// folder or by [`Registry::problems`]. The rest of the project still
-/// reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Problem {
-    /// A file or folder could not be read.
-    Io {
-        /// The file or folder.
-        path: PathBuf,
-        /// What the system reported.
-        message: String,
-    },
-    /// A kind folder names no kind of recipe this registry knows.
-    UnknownKind {
-        /// The folder.
-        path: PathBuf,
-    },
-    /// A file in a kind folder isn't named `<key>.<kind>.yml` for that
-    /// folder's kind, or isn't in a kind folder at all.
-    Misplaced {
-        /// The file.
-        path: PathBuf,
-        /// What its name and place should be, such as
-        /// `recipes/tree/<key>.tree.yml`.
-        expected: String,
-    },
-    /// A file's name gives a key that isn't a valid key.
-    BadKey {
-        /// The file, if the recipe came from one.
-        path: Option<PathBuf>,
-        /// The key.
-        key: String,
-        /// What is wrong with it.
-        error: KeyError,
-    },
-    /// A file could not be read as a recipe file. Recipes that only fail
-    /// when their settings are read, such as an unknown `base`, are listed
-    /// and report their error when resolved.
-    Unreadable {
-        /// The file, if the recipe came from one.
-        path: Option<PathBuf>,
-        /// The recipe's kind.
-        kind: &'static str,
-        /// The recipe's key.
-        key: String,
-        /// Why it could not be read.
-        error: Box<RecipeFileError>,
-    },
-    /// Recipes of one kind in two layers share a key, such as a project
-    /// recipe with a built-in recipe's key. A reference to the bare key is
-    /// then an error; write one of `choices` instead, or rename one recipe.
-    SharedKey {
-        /// The kind of the recipes.
-        kind: &'static str,
-        /// The key they share.
-        key: String,
-        /// The references that name each one, such as
-        /// `builtin:pine_small` and `my_forest:pine_small`.
-        choices: Vec<String>,
-    },
-}
-
-impl fmt::Display for Problem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io { path, message } => write!(f, "{}: {message}", path.display()),
-            Self::UnknownKind { path } => {
-                write!(f, "{}: no kind of recipe has this name", path.display())
-            }
-            Self::Misplaced { path, expected } => write!(
-                f,
-                "{}: not a recipe file here; recipe files are {expected}",
-                path.display()
-            ),
-            Self::BadKey { path, key, error } => match path {
-                Some(path) => write!(f, "{}: key {key:?}: {error}", path.display()),
-                None => write!(f, "key {key:?}: {error}"),
-            },
-            Self::Unreadable {
-                path,
-                kind,
-                key,
-                error,
-            } => match path {
-                Some(path) => write!(f, "{}: {error}", path.display()),
-                None => write!(f, "{kind} recipe {key:?}: {error}"),
-            },
-            Self::SharedKey { kind, key, choices } => write!(
-                f,
-                "{key:?} names more than one {kind} recipe; references to it must write {}",
-                choices.join(" or ")
-            ),
-        }
-    }
-}
-
-/// What the registry knows about one kind of recipe.
+/// What the library knows about one kind of recipe.
 #[derive(Clone, Copy)]
 struct KindEntry {
     kind: &'static str,
@@ -404,7 +118,7 @@ struct KindEntry {
     references: References,
 }
 
-/// The built-in recipes of `P`, as registry entries.
+/// The built-in recipes of `P`, as library entries.
 fn builtin_entries<P: Recipe>() -> Vec<Entry> {
     P::all()
         .map(|recipe| Entry {
@@ -453,16 +167,16 @@ fn default_value<P: Recipe>() -> Value {
 /// before them), and a project file's bare keys name the project's recipes
 /// when it has them (see [`find_from`](Self::find_from)).
 #[derive(Default)]
-pub struct Registry {
+pub struct Library {
     kinds: Vec<KindEntry>,
     namespace: Option<String>,
     project: Vec<ProjectRecipe>,
     load_problems: Vec<Problem>,
 }
 
-impl fmt::Debug for Registry {
+impl fmt::Debug for Library {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Registry")
+        f.debug_struct("Library")
             .field("kinds", &self.kinds().collect::<Vec<_>>())
             .field("namespace", &self.namespace)
             .field("project", &self.project)
@@ -471,8 +185,8 @@ impl fmt::Debug for Registry {
     }
 }
 
-impl Registry {
-    /// A registry with no kinds and no project.
+impl Library {
+    /// A library with no kinds and no project.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -503,7 +217,7 @@ impl Registry {
     }
 
     /// The reference that names the recipe `key` in `layer` in any
-    /// registry state: `namespace:key`, or the bare key for a layer
+    /// library state: `namespace:key`, or the bare key for a layer
     /// without a namespace.
     fn qualified(&self, layer: Layer, key: &str) -> String {
         match self.namespace(layer) {
@@ -669,64 +383,20 @@ impl Registry {
     pub fn load_folder(&mut self, recipes: &Path) -> io::Result<()> {
         self.project.clear();
         self.load_problems.clear();
-        if !recipes.exists() {
-            return Ok(());
-        }
 
-        let root = file_name(recipes);
-        // Each kind's folder, in name order.
-        for kind_path in sorted_entries(recipes)? {
-            if !kind_path.is_dir() {
-                self.load_problems.push(Problem::Misplaced {
-                    expected: format!("{root}/<kind>/<key>.<kind>.yml"),
-                    path: kind_path,
-                });
-                continue;
-            }
-            let folder = file_name(&kind_path);
-            let Some(kind) = self.kind(&folder).map(|entry| entry.kind) else {
-                self.load_problems
-                    .push(Problem::UnknownKind { path: kind_path });
-                continue;
-            };
-            let files = match sorted_entries(&kind_path) {
-                Ok(files) => files,
-                Err(error) => {
-                    self.load_problems.push(Problem::Io {
-                        path: kind_path,
-                        message: error.to_string(),
-                    });
-                    continue;
-                }
-            };
-
-            // Each recipe file in it.
-            let suffix = format!(".{kind}.yml");
-            for path in files {
-                let name = file_name(&path);
-                let key = match name.strip_suffix(&suffix) {
-                    Some(key) if path.is_file() => key.to_owned(),
-                    _ => {
-                        self.load_problems.push(Problem::Misplaced {
-                            path,
-                            expected: format!("{root}/{kind}/<key>{suffix}"),
-                        });
-                        continue;
-                    }
-                };
-                match std::fs::read_to_string(&path) {
-                    Ok(text) => {
-                        if let Err(problem) = self.add(kind, &key, &text, Some(path)) {
-                            self.load_problems.push(problem);
-                        }
-                    }
-                    Err(error) => self.load_problems.push(Problem::Io {
-                        path,
-                        message: error.to_string(),
-                    }),
-                }
+        // Read the folder, then add each file that fits the layout.
+        let kinds: Vec<&'static str> = self.kinds().collect();
+        let scan = scan_recipes(recipes, &kinds)?;
+        let mut problems = scan.problems;
+        for file in scan.files {
+            if let Err(problem) = self.add(file.kind, &file.key, &file.text, Some(file.path)) {
+                problems.push(problem);
             }
         }
+
+        // List the problems in the order the folder is laid out.
+        problems.sort_by(|a, b| a.path().cmp(&b.path()));
+        self.load_problems = problems;
         Ok(())
     }
 
@@ -745,8 +415,8 @@ impl Registry {
     }
 
     /// What is wrong with the project: the problems found by the last
-    /// [`load_folder`](Self::load_folder), then every key that a project
-    /// recipe shares with a built-in one.
+    /// [`load_folder`](Self::load_folder), listed by path, then every key
+    /// that a project recipe shares with a built-in one.
     #[must_use]
     pub fn problems(&self) -> Vec<Problem> {
         let mut problems = self.load_problems.clone();
@@ -775,7 +445,7 @@ impl Registry {
     /// kind.
     ///
     /// A project recipe whose file has no `name` is listed by its key, and
-    /// one with no `group` under [`FILE_GROUP`].
+    /// one with no `group` under [`FILE_GROUP`](crate::recipe::FILE_GROUP).
     #[must_use]
     pub fn entries(&self, kind: &str) -> Vec<Entry> {
         let Some(entry) = self.kind(kind) else {
@@ -785,23 +455,18 @@ impl Registry {
             .project
             .iter()
             .filter(|recipe| recipe.kind == kind)
-            .map(|recipe| Entry {
-                layer: Layer::Project,
-                key: recipe.key.clone(),
-                name: recipe
-                    .document
-                    .name
-                    .clone()
-                    .unwrap_or_else(|| recipe.key.clone()),
-                description: recipe.document.description.clone().unwrap_or_default(),
-                group: recipe
-                    .document
-                    .group
-                    .clone()
-                    .unwrap_or_else(|| FILE_GROUP.to_owned()),
-                base: recipe.document.base.clone(),
-                tags: recipe.document.tags.clone(),
-                aliases: recipe.document.aliases.clone(),
+            .map(|recipe| {
+                let meta = RecipeMeta::from_document(&recipe.key, &recipe.document);
+                Entry {
+                    layer: Layer::Project,
+                    key: meta.key,
+                    name: meta.name,
+                    description: meta.description,
+                    group: meta.group,
+                    base: recipe.document.base.clone(),
+                    tags: meta.tags,
+                    aliases: meta.aliases,
+                }
             })
             .collect();
         entries.extend((entry.builtin_entries)());
@@ -960,9 +625,9 @@ impl Registry {
     }
 
     /// The full settings tree of `document`, a file of kind `kind` named
-    /// `key`, laid over its base through this registry the way
+    /// `key`, laid over its base through this library the way
     /// [`settings`](Self::settings) does. The document need not be in the
-    /// registry, such as one about to be saved.
+    /// library, such as one about to be saved.
     ///
     /// # Errors
     ///
@@ -992,7 +657,7 @@ impl Registry {
                         key: key.to_owned(),
                         known: self.known_references(entry.kind),
                     })?;
-                qualify_builtin_references(entry, &mut value);
+                qualify_builtin_references(&entry.references, &mut value);
                 Ok(value)
             }
             Layer::Project => {
@@ -1166,7 +831,7 @@ impl Registry {
 
     /// The recipe of type `P` that `reference` names (see [`Reference`]):
     /// a built-in recipe as it is, or a project recipe read from its file
-    /// through this registry, with its base and the recipes it refers to
+    /// through this library, with its base and the recipes it refers to
     /// found here too. The recipe's key never includes the namespace.
     ///
     /// A project recipe takes the fields its type inherits from a base
@@ -1177,7 +842,7 @@ impl Registry {
     ///
     /// Returns the errors of [`settings`](Self::settings), the errors of
     /// expanding the recipes it refers to, and the errors of reading and
-    /// checking its options, as [`read`](super::read) does.
+    /// checking its options, as [`read`](crate::recipe::read) does.
     pub fn resolve<P: Recipe>(&self, reference: &str) -> Result<RecipeRef<P>, RecipeFileError> {
         let found = self.find(P::KIND, reference)?;
         self.resolve_found(found)
@@ -1223,9 +888,9 @@ impl Registry {
     }
 
     /// Reads a recipe of type `P` from the text of a file, like
-    /// [`read`](super::read), but with its `base` and the recipes it refers
-    /// to looked up in this registry. `key` is the recipe's key; the file
-    /// need not be in the registry.
+    /// [`read`](crate::recipe::read), but with its `base` and the recipes it refers
+    /// to looked up in this library. `key` is the recipe's key; the file
+    /// need not be in the library.
     ///
     /// # Errors
     ///
@@ -1237,7 +902,7 @@ impl Registry {
     }
 
     /// The options of a file of type `P` named `key` holding `document`,
-    /// with its base and references found in this registry.
+    /// with its base and references found in this library.
     fn build<P: Recipe>(&self, key: &str, document: &Document) -> Result<P, RecipeFileError> {
         // The full settings, with references replaced by what they name.
         let mut value = self.document_settings(P::KIND, key, document)?;
@@ -1246,17 +911,7 @@ impl Registry {
         // Read and check the options.
         let options: P::Options = from_value(value, P::KIND)?;
         P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
-        let meta = RecipeMeta {
-            key: key.to_owned(),
-            name: document.name.clone().unwrap_or_else(|| key.to_owned()),
-            description: document.description.clone().unwrap_or_default(),
-            group: document
-                .group
-                .clone()
-                .unwrap_or_else(|| FILE_GROUP.to_owned()),
-            tags: document.tags.clone(),
-            aliases: document.aliases.clone(),
-        };
+        let meta = RecipeMeta::from_document(key, document);
         Ok(P::from_parts(
             meta,
             options,
@@ -1348,66 +1003,9 @@ impl Registry {
     }
 }
 
-/// Writes [`BUILTIN`] before every bare reference in `value`, a built-in
-/// recipe's settings of the kind `entry` describes, so the references a
-/// built-in recipe wrote keep naming built-in recipes when project recipes
-/// share their keys.
-fn qualify_builtin_references(entry: &KindEntry, value: &mut Value) {
-    for slot in (entry.references.slots)(value) {
-        if slot.reference.contains(':') {
-            continue;
-        }
-        let qualified = Value::String(Reference::qualified(BUILTIN, &slot.reference));
-        match setting_mut(value, &slot.path) {
-            Some(text @ Value::String(_)) => *text = qualified,
-            Some(Value::Object(map)) => {
-                map.insert("base".to_owned(), qualified);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The setting at the dotted `path` in `value`, such as `trees.0.tree`:
-/// map keys, and list indices as plain numbers.
-fn setting_mut<'a>(value: &'a mut Value, path: &str) -> Option<&'a mut Value> {
-    path.split('.')
-        .try_fold(value, |value, segment| match value {
-            Value::Object(map) => map.get_mut(segment),
-            Value::Array(items) => items.get_mut(segment.parse::<usize>().ok()?),
-            _ => None,
-        })
-}
-
 /// Where the file of the project recipe `key` of kind `kind` goes, in a
 /// project's `recipes` folder: `recipes/<kind>/<key>.<kind>.yml`.
 #[must_use]
 pub fn recipe_path(recipes: &Path, kind: &str, key: &str) -> PathBuf {
     recipes.join(kind).join(format!("{key}.{kind}.yml"))
-}
-
-/// The entries of `folder` that a project reads, in name order.
-fn sorted_entries(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut paths = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let path = entry?.path();
-        if !ignored(&file_name(&path)) {
-            paths.push(path);
-        }
-    }
-    paths.sort();
-    Ok(paths)
-}
-
-/// Whether a project ignores files and folders named `name`: hidden ones
-/// and those that operating systems and zip tools leave behind.
-fn ignored(name: &str) -> bool {
-    name.starts_with('.') || name == "Thumbs.db" || name == "__MACOSX"
-}
-
-/// The last part of `path`, or empty.
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }

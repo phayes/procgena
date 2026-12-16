@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::recipe::{BUILTIN, Problem};
+use super::{BUILTIN, Problem};
 
 /// The environment variable that names the folder of built-in assets, in
 /// place of the default one.
