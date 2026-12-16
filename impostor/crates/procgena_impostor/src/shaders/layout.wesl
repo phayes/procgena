@@ -130,7 +130,12 @@ fn warp(d: vec3<f32>, lowest: f32) -> vec3<f32> {
         return normalize(folded);
     }
     let top = polar_max(lowest);
-    let polar = min(acos(clamp(d.y, -1.0, 1.0)), top);
+    let polar = acos(clamp(d.y, -1.0, 1.0));
+    if polar >= top {
+        // At or below the lowest elevation, which is every direction when
+        // only straight above is covered.
+        return with_polar(d, HALF_PI);
+    }
     return with_polar(d, polar * HALF_PI / top);
 }
 

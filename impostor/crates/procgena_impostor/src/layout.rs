@@ -223,7 +223,12 @@ fn warp(d: Vec3, coverage: ViewCoverage) -> Vec3 {
             .unwrap_or(Vec3::Y);
     }
     let polar_max = coverage.polar_max();
-    let polar = d.y.clamp(-1.0, 1.0).acos().min(polar_max);
+    let polar = d.y.clamp(-1.0, 1.0).acos();
+    if polar >= polar_max {
+        // At or below the lowest elevation, which is every direction when
+        // only straight above is covered.
+        return with_polar(d, FRAC_PI_2);
+    }
     with_polar(d, polar * FRAC_PI_2 / polar_max)
 }
 
@@ -433,6 +438,33 @@ mod tests {
             let basis = view_basis(direction);
             let expected = Mat3::from_quat(camera.rotation);
             assert!(basis.abs_diff_eq(expected, 1e-5), "{basis} vs {expected}");
+        }
+    }
+
+    #[test]
+    fn coverage_from_straight_above_only_looks_down_from_every_cell() {
+        let above = ViewCoverage::from_lowest_elevation(90.0);
+        for frames in [4, 8] {
+            for i in 0..frames * frames {
+                let cell = UVec2::new(i % frames, i / frames);
+                assert!(view_direction(cell, frames, above).abs_diff_eq(Vec3::Y, 1e-6));
+            }
+        }
+
+        // Every direction lies below the coverage, so it lands on the
+        // horizon at its own azimuth.
+        for d in [
+            Vec3::Y,
+            Vec3::NEG_Y,
+            Vec3::new(0.6, 0.0, 0.8),
+            Vec3::new(0.3, 0.9, -0.3).normalize(),
+            Vec3::new(-0.5, -0.5, 0.7).normalize(),
+        ] {
+            let warped = warp(d, above);
+            assert!(warped.is_normalized(), "{d} warps to {warped}");
+            assert!(warped.y.abs() < 1e-6, "{d} warps to {warped}");
+            let cell = view_cell(d, 8, above);
+            assert!(view_direction(cell, 8, above).abs_diff_eq(Vec3::Y, 1e-6));
         }
     }
 

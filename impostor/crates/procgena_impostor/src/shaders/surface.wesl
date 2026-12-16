@@ -111,10 +111,11 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
     let span = vec2<f32>(middle - sqrt(reach), middle + sqrt(reach));
 
     // The atlas mip level the views are marched at, from how fast the quad
-    // crosses the atlas.
+    // crosses the atlas, up to the atlas's smallest level.
     let atlas_size = f32(textureDimensions(normal_atlas).x);
     let footprint = max(length(duv_x), length(duv_y)) * atlas_size;
-    let level = max(log2(max(footprint, 1e-8)), 0.0);
+    let last_level = f32(textureNumLevels(normal_atlas) - 1u);
+    let level = clamp(log2(max(footprint, 1e-8)), 0.0, last_level);
 
     // The three views around the direction from the object towards the
     // viewer, weighted by where it falls in the triangle between them. The
@@ -326,7 +327,8 @@ fn square(point: vec3<f32>, basis: mat3x3<f32>) -> vec2<f32> {
 }
 
 /// The atlas position in cell `cell` of `across`, a position across its
-/// view as `square` gives it, for sampling at mip `level`.
+/// view as `square` gives it, for sampling at mip `level`, which must be no
+/// more than the atlas's last level.
 ///
 /// Positions are kept half a texel inside the cell at that level and the
 /// one above it, so filtering never reaches into the neighbouring view.

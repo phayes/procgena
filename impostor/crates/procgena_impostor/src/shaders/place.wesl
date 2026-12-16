@@ -27,8 +27,8 @@ struct Corner {
 
 /// Places quad corner `corner` (each of x and y is -1 or 1) of the impostor
 /// `params` describes, for the current view: facing the nearest baked view
-/// of the viewer, across the bounding sphere and a margin (see
-/// `quad_margin`), since the fragment shader blends nearby views too.
+/// of the viewer, and wide enough to cover the bounding sphere as the viewer
+/// sees it (see `quad_margin`).
 ///
 /// `local_from_world` takes world positions into the object's coordinates.
 /// `world_offset` is how far the object is drawn from where its transform
@@ -52,7 +52,7 @@ fn impostor_corner(
     let cell = view_cell(to_view, params.frames, params.lowest_elevation);
     let basis = view_basis(view_direction(cell, params.frames, params.lowest_elevation));
 
-    let across = corner * quad_margin(params.frames, length(to_view) / params.radius, orthographic);
+    let across = corner * quad_margin(to_view, basis[2], params.radius, orthographic);
     var out: Corner;
     out.position = params.center + (basis[0] * across.x + basis[1] * across.y) * params.radius;
     out.uv = quad_uv(cell, across);
@@ -60,27 +60,39 @@ fn impostor_corner(
     return out;
 }
 
-/// How far the quad reaches past the bounding sphere, as a share of its
-/// radius, for a viewer `distance` radii from the sphere's centre (ignored
-/// by `orthographic` views).
+/// How far the quad reaches from the bounding sphere's centre, in radii,
+/// for a viewer at `to_view` from the centre, in the object's coordinates,
+/// and a quad facing unit direction `facing`. `orthographic` views pass
+/// their view axis, pointing towards the viewer, as `to_view`.
 ///
-/// The fragment shader shows the object as seen along each ray, not as the
-/// view the quad faces shows it, so the quad must cover the sphere as the
-/// viewer sees it. Blended views lie up to about one atlas cell's angle from
-/// the one the quad faces, which tilts the sphere's outline onto the quad
-/// by about that angle; a near viewer's rays also spread the sphere's near
-/// half outwards.
-fn quad_margin(frames: u32, distance: f32, orthographic: bool) -> f32 {
-    let tilt = 1.0 / cos(min(3.14159265 / f32(frames), 1.0));
-    var spread = 1.0;
+/// The fragment shader shows the object as seen along each of the viewer's
+/// rays, so the quad must cover the sphere's outline as the viewer sees it,
+/// cast onto the quad's plane. That outline reaches furthest on the side the
+/// quad is turned away from the viewer: 1 / cos(seen + tilt) radii, where
+/// `seen` is the angle from the sphere's centre to its edge as the viewer
+/// sees it (zero for orthographic views) and `tilt` the angle between the
+/// viewer and `facing`.
+///
+/// The quad never reaches more than `MAX_QUAD_MARGIN` radii. A viewer inside
+/// the sphere or nearly on it, or one looking at a view far from its own,
+/// such as from well below the lowest elevation baked, needs more, and sees
+/// the impostor cut off at the quad's edges.
+///
+/// The CPU copy in `place.rs` must match.
+fn quad_margin(to_view: vec3<f32>, facing: vec3<f32>, radius: f32, orthographic: bool) -> f32 {
+    let to_view_length = length(to_view);
+    var seen = 0.0;
     if !orthographic {
-        // The sphere seen from `distance` radii away, through a plane
-        // through its centre; capped once the viewer is nearly inside it.
-        let sine = min(1.0 / max(distance, 1.0), 0.6);
-        spread = 1.0 / sqrt(1.0 - sine * sine);
+        seen = asin(min(radius / max(to_view_length, 1e-20), 1.0));
     }
-    return tilt * spread;
+    let tilt = acos(clamp(dot(to_view, facing) / max(to_view_length, 1e-20), -1.0, 1.0));
+    return 1.0 / max(cos(seen + tilt), 1.0 / MAX_QUAD_MARGIN);
 }
+
+/// The most an impostor quad reaches from the bounding sphere's centre, in
+/// radii; see `quad_margin`. Must stay under half `QUAD_CELL_STRIDE`, and
+/// match `MAX_QUAD_MARGIN` in `place.rs`.
+const MAX_QUAD_MARGIN: f32 = 6.0;
 
 /// The quad position an impostor quad passes to its fragments: the atlas
 /// cell it faces, and where on that view's square it is, with -1 to 1
@@ -101,6 +113,6 @@ fn quad_across(uv: vec2<f32>) -> vec2<f32> {
     return uv - vec2<f32>(quad_cell(uv)) * QUAD_CELL_STRIDE - QUAD_CELL_STRIDE * 0.5;
 }
 
-/// The room each cell has in a quad position, wider than any quad reaches
-/// (`quad_margin` is at most about 2.3).
-const QUAD_CELL_STRIDE: f32 = 8.0;
+/// The room each cell has in a quad position, more than twice as wide as
+/// any quad reaches (`MAX_QUAD_MARGIN`).
+const QUAD_CELL_STRIDE: f32 = 16.0;

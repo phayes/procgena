@@ -72,6 +72,8 @@ mod ktx2;
 mod layout;
 mod material;
 mod mips;
+#[cfg(test)]
+mod place;
 
 use std::path::PathBuf;
 
