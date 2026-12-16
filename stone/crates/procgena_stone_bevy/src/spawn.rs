@@ -913,7 +913,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("rock.stone.yml"),
-            "stone:\n  default_seed: 9\n  material:\n    texture: lichen_rock_02\n",
+            "stone:\n  default_seed: 9\n  material:\n    texture: yellow_lichen_outcrop\n",
         )
         .unwrap();
 
@@ -937,7 +937,7 @@ mod tests {
             default_seed: 9,
             ..StoneOptions::default()
         };
-        expected.material.texture = "lichen_rock_02".to_owned();
+        expected.material.texture = "yellow_lichen_outcrop".to_owned();
         let assets = app.world().resource::<Assets<StoneRecipeAsset>>();
         let recipe = &assets.get(&handle).unwrap().0;
         assert_eq!(recipe.stone, expected);

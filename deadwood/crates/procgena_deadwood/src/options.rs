@@ -446,7 +446,7 @@ pub struct MaterialOptions {
     /// the inside of a hollow uses it.
     pub rot: String,
     /// Name of the bark texture set a renderer should use, one of
-    /// [`crate::BARK_TEXTURE_SETS`] such as `"bark_brown_02"`, or `None`
+    /// [`crate::BARK_TEXTURE_SETS`] such as `"lichen_flecked_grey_bark"`, or `None`
     /// for vertex colours only.
     pub bark_texture: Option<String>,
     /// Width of bark, in metres, that one repeat of the bark texture
@@ -455,7 +455,7 @@ pub struct MaterialOptions {
     /// fit, and thinner side stems get proportionally finer bark.
     pub bark_texture_size: f32,
     /// Name of the end-grain texture set a renderer should draw on sawn
-    /// ends, one of [`crate::END_TEXTURE_SETS`] such as `"TreeEnd005"`, or
+    /// ends, one of [`crate::END_TEXTURE_SETS`] such as `"checked_end_grain"`, or
     /// `None` for drawn growth rings only. The photo is stretched to fit
     /// each sawn end; broken and axe-cut ends don't use it.
     pub end_texture: Option<String>,
@@ -631,9 +631,9 @@ impl Default for MaterialOptions {
             sapwood: "#bfae94".into(),
             heartwood: "#9c7350".into(),
             rot: "#5b3a24".into(),
-            bark_texture: Some("bark_brown_02".into()),
+            bark_texture: Some("lichen_flecked_grey_bark".into()),
             bark_texture_size: 0.5,
-            end_texture: Some("TreeEnd005".into()),
+            end_texture: Some("checked_end_grain".into()),
             roughness: 0.85,
         }
     }

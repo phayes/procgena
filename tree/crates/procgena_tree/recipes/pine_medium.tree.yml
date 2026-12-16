@@ -8,7 +8,7 @@ tree:
   default_seed: 13977
   type: evergreen
   bark:
-    type: Bark003
+    type: fine_tan_bark
   branch:
     levels: 1
     angle:

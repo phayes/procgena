@@ -1,0 +1,22 @@
+name: Striated Grey Granite
+texture:
+  pattern: striated
+  default_seed: 457400
+  color: [0.463, 0.423, 0.372]
+  accent: [0.605, 0.447, 0.323]
+  roughness: 0.5166
+  scale: 1.0
+  relief: 0.9186
+  weathering: 0.58
+  grain: 0.88
+  coverage: 0.64
+  contrast: 0.88
+  scars: 0.63
+  cracks: 0.0
+  lichen: 0.0
+  highlight: [0.656, 0.609, 0.498]
+  roughness_variation: 0.99
+  height_center: 0.5408
+  height_contrast: 3.9152
+  occlusion_strength: 1.5021
+  occlusion_bias: -0.124

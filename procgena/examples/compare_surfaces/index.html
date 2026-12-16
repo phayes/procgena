@@ -112,7 +112,7 @@ function chooseFamily() {
   const f = el("family").value;
   list = f === "changed" ? changed : f ? rows.filter(r => r.family === f) : unique;
   position = Math.max(0, list.findIndex(r => r.id === old));
-  el("asset").replaceChildren(...list.map(r => new Option((r.original || r.id) + "  ·  " + r.category, r.id)));
+  el("asset").replaceChildren(...list.map(r => new Option(r.title + "  ·  " + r.category, r.id)));
   draw();
 }
 function step(n) {
@@ -125,13 +125,13 @@ function showSheet() {
   el("sheet").replaceChildren(...filtered.map(r => {
     const button = document.createElement("button");
     const title = document.createElement("strong");
-    title.textContent = r.id;
+    title.textContent = r.title;
     const pair = document.createElement("div");
     const left = leftSide(r);
     pair.className = left ? "pair" : "pair single";
     for (const side of left ? [left, "gpu"] : ["gpu"]) {
       const image = document.createElement("img");
-      image.alt = r.id + " " + side + " " + channel;
+      image.alt = r.title + " " + side + " " + channel;
       image.loading = "lazy";
       image.src = png(r,side);
       pair.append(image);
@@ -180,7 +180,7 @@ function draw() {
     if (!side) continue;
     const link = el(side === "gpu" ? "gpu" : "original");
     link.href = png(r,side);
-    link.setAttribute("aria-label",r.id + " " + side + " " + channel + " PNG");
+    link.setAttribute("aria-label",r.title + " " + side + " " + channel + " PNG");
     link.firstElementChild.style.backgroundImage = "url(" + png(r,side) + ")";
     link.style.setProperty("--limit", 100*size[0]/size[1] + "%");
     link.style.setProperty("--aspect", size.join("/"));
@@ -189,7 +189,7 @@ function draw() {
   el("credits").hidden = !!r.standalone;
   if (!r.standalone) {
     el("source").href = r.url;
-    el("source").textContent = r.source;
+    el("source").textContent = r.sourceTitle + " · " + r.source;
     el("credit").textContent = [...r.authors, r.license].join(" · ");
   }
   const controls = {
@@ -201,7 +201,7 @@ function draw() {
   };
   el("recipe").textContent = [["Seed", o.default_seed], ["Scale", o.scale], ...controls[channel]]
     .map(([label,value]) => label + " " + Number(value.toFixed(4))).join(" · ");
-  el("note").textContent = r.standalone ? r.description : r.packed ? "Scalar maps show the unadjusted occlusion, roughness and height values." : "This original set supplies color, normal and roughness only.";
+  el("note").textContent = r.description + (r.standalone ? "" : r.packed ? " Scalar maps show the unadjusted occlusion, roughness and height values." : " This original set supplies color, normal and roughness only.");
 }
 el("family").onchange = chooseFamily;
 el("asset").onchange = () => { position = el("asset").selectedIndex; draw(); };

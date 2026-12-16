@@ -1,0 +1,16 @@
+name: Split Heartwood
+texture:
+  pattern: end
+  default_seed: 127557
+  color: [0.674, 0.528, 0.351]
+  accent: [0.108, 0.066, 0.041]
+  highlight: [0.857, 0.721, 0.526]
+  roughness: 0.687
+  scale: 0.93
+  relief: 1.697
+  weathering: 0.94
+  contrast: 0.31
+  grain: 0.175
+  cracks: 0.25
+  scars: 1.0
+  coverage: 0.82

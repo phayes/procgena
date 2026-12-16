@@ -104,7 +104,17 @@ fn compare_previous(out: &Path, previous: &Path, rows: &mut [Value]) -> Result<(
     let mut changed = BTreeMap::new();
     for row in rows {
         let id = row["id"].as_str().ok_or("Missing ID")?;
-        let Some(old) = baseline.iter().find(|old| old["id"] == id) else {
+        // A rename doesn't change the reference scan. Pair the same family's
+        // source images and check their hashes before reading the old maps.
+        let Some(old) = baseline.iter().find(|old| {
+            old["id"] == id
+                || (row["original"].is_string()
+                    && old["family"] == row["family"]
+                    && old["original"] == row["original"])
+                || (row["standalone"] == true
+                    && old["standalone"] == true
+                    && old["title"] == row["title"])
+        }) else {
             row["added"] = json!(true);
             continue;
         };
@@ -112,6 +122,12 @@ fn compare_previous(out: &Path, previous: &Path, rows: &mut [Value]) -> Result<(
             return Err(format!("Different originals for {id}").into());
         }
         if !changed.contains_key(id) {
+            let prior_id = old["id"]
+                .as_str()
+                .filter(|s| {
+                    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+                .ok_or("Invalid previous recipe ID")?;
             let mut files = Vec::new();
             let mut different = false;
             for map in ["color", "normal", "roughness", "occlusion", "height"] {
@@ -120,7 +136,7 @@ fn compare_previous(out: &Path, previous: &Path, rows: &mut [Value]) -> Result<(
                 if !current.exists() {
                     continue;
                 }
-                let prior = previous.join(id).join(file);
+                let prior = previous.join(prior_id).join(file);
                 different |= image::open(&current)? != image::open(&prior)?;
                 files.push((prior, out.join(id).join(format!("previous-{map}.png"))));
             }
@@ -157,11 +173,11 @@ fn main() -> Result<()> {
             if category == "stalks" || (category == "leaves" && family != "clump") {
                 continue;
             }
-            let id = asset["id"]
-                .as_str()
-                .ok_or("Missing ID")?
-                .to_ascii_lowercase();
-            let options = TextureOptions::from_reference(&id)?;
+            let source = asset["id"].as_str().ok_or("Missing ID")?;
+            let recipe = TextureRecipe::for_source(source)
+                .ok_or_else(|| format!("Missing surface recipe for {family}/{source}"))?;
+            let id = recipe.key.to_string();
+            let options = &recipe.texture;
             let files: BTreeMap<_, _> = asset["files"]
                 .as_array()
                 .ok_or("Missing files")?
@@ -186,7 +202,8 @@ fn main() -> Result<()> {
             }
             rows.push(json!({
                 "family":family, "category":category, "id":id, "original":asset["id"],
-                "title":asset["title"], "authors":asset["authors"], "source":asset["source"],
+                "title":recipe.name, "description":recipe.description,
+                "sourceTitle":asset["title"], "authors":asset["authors"], "source":asset["source"],
                 "url":asset["sourceUrl"], "license":asset["license"], "size":size,
                 "packed":packed, "options":options, "sha256":hashes
             }));
@@ -199,7 +216,7 @@ fn main() -> Result<()> {
             }
             let dir = out.join(&id);
             fs::create_dir(&dir)?;
-            render(&dir, &painter, &device, &queue, &options, packed)?;
+            render(&dir, &painter, &device, &queue, options, packed)?;
             for name in ["color", "normal"] {
                 plane(&dir, &format!("original-{name}"), size, &maps[name], None)?;
             }

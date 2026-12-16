@@ -83,7 +83,7 @@
 //!         let mut options = StoneOptions::default();
 //!         options.default_seed = i;
 //!         options.stretch = [1.0, 0.6, 0.8];
-//!         options.material.texture = "lichen_rock_02".to_owned();
+//!         options.material.texture = "yellow_lichen_outcrop".to_owned();
 //!
 //!         commands.spawn((
 //!             StoneParams::new(options),

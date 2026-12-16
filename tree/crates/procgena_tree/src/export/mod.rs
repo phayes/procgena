@@ -31,7 +31,7 @@ use crate::{BarkMaterial, BranchGrouping, MeshPart, TextureSize, TreeMesh, TreeO
 /// A request for a bark or leaf texture image.
 ///
 /// The exporter passes this to the caller's texture callback. Use both `kind`
-/// and `map` to choose the image, such as the normal map for `"Bark001"`.
+/// and `map` to choose the image, such as the normal map for `"silver_furrowed_bark"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TextureRef<'a> {
     /// Texture identifier from [`BarkOptions::kind`](crate::BarkOptions::kind)
@@ -58,7 +58,8 @@ impl TextureRef<'_> {
             TextureMap::LeafColor => return format!("leaves/{}-color.png", self.kind),
             TextureMap::LeafNormal => return format!("leaves/{}-normal.png", self.kind),
         };
-        format!("bark/{}-{}-{map}.jpg", self.kind, size.as_str())
+        let source = procgena_core::texture::surface_source_id(self.kind);
+        format!("bark/{source}-{}-{map}.jpg", size.as_str())
     }
 }
 

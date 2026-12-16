@@ -133,7 +133,7 @@ impl ContentHash for MaterialOptions {
             metallic,
             texture_size,
         } = self;
-        hasher.write_str(texture);
+        hasher.write_str(procgena_core::texture::surface_source_id(texture));
         hasher.write(color);
         hasher.write_f32(*roughness);
         hasher.write_f32(*metallic);

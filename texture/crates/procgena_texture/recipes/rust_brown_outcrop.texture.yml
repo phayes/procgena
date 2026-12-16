@@ -1,0 +1,23 @@
+name: Rust-Brown Outcrop
+texture:
+  pattern: outcrop
+  default_seed: 578426
+  color: [0.3837, 0.279, 0.2009]
+  accent: [0.533, 0.433, 0.33]
+  roughness: 0.8345
+  scale: 1.07
+  relief: 0.9262
+  weathering: 0.93
+  coverage: 0.32
+  grain: 0.43
+  contrast: 0.43
+  cracks: 0.28
+  scars: 0.34
+  lichen: 0.0
+  highlight: [0.7437, 0.699, 0.5719]
+  roughness_variation: 0.0877
+  height_center: 0.3098
+  height_contrast: 0.7368
+  aspect: 1.22
+  occlusion_strength: 0.5862
+  occlusion_bias: 0.0409

@@ -26,7 +26,7 @@ impl TextureSet {
         format!(
             "{}/{}-{}-{}-{}.ktx2",
             self.category,
-            self.name,
+            procgena_core::texture::surface_source_id(self.name),
             size.as_str(),
             map.as_str(),
             compression.as_str()
@@ -37,39 +37,39 @@ impl TextureSet {
 /// Every texture set available for clumps.
 pub const TEXTURE_SETS: [TextureSet; 9] = [
     TextureSet {
-        name: "snow_02",
+        name: "twig_strewn_snow",
         category: "snow",
     },
     TextureSet {
-        name: "snow_005",
+        name: "rippled_powder_snow",
         category: "snow",
     },
     TextureSet {
-        name: "snow_014",
+        name: "needle_strewn_snow",
         category: "snow",
     },
     TextureSet {
-        name: "moss_002",
+        name: "cushion_moss",
         category: "moss",
     },
     TextureSet {
-        name: "moss_003",
+        name: "speckled_moss",
         category: "moss",
     },
     TextureSet {
-        name: "moss_004",
+        name: "dark_carpet_moss",
         category: "moss",
     },
     TextureSet {
-        name: "leaves_dry_decay",
+        name: "russet_leaf_pile",
         category: "leaves",
     },
     TextureSet {
-        name: "leaves_forest_ground",
+        name: "autumn_leaf_litter",
         category: "leaves",
     },
     TextureSet {
-        name: "leaves_forest_03",
+        name: "twiggy_leaf_litter",
         category: "leaves",
     },
 ];
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn paths_include_the_category_folder() {
-        let snow = texture_set("snow_02").unwrap();
+        let snow = texture_set("twig_strewn_snow").unwrap();
         assert_eq!(
             snow.path(
                 TextureSize::Size1k,
@@ -207,7 +207,7 @@ mod tests {
             ),
             "snow/snow_02-1k-color-bc7.ktx2"
         );
-        let moss = texture_set("moss_004").unwrap();
+        let moss = texture_set("dark_carpet_moss").unwrap();
         assert_eq!(
             moss.path(
                 TextureSize::Size512,
@@ -216,7 +216,7 @@ mod tests {
             ),
             "moss/moss_004-512-orh-uastc.ktx2"
         );
-        assert!(texture_set("rock_01").is_none());
+        assert!(texture_set("striated_grey_granite").is_none());
     }
 
     #[test]

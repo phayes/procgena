@@ -137,7 +137,7 @@ fn fly_agaric() -> MushroomOptions {
             annulus: "#f4efe2".into(),
             wart: "#f6f2e6".into(),
             roughness: 0.45,
-            cap_texture: Some("mushroom_top_001".into()),
+            cap_texture: Some("fly_agaric_cap".into()),
             cap_texture_size: 0.1,
             ..base.material.clone()
         },
@@ -185,7 +185,7 @@ fn porcini() -> MushroomOptions {
             pattern_strength: 0.12,
             pattern_scale: 6.0,
             gills: false,
-            stem_texture: Some("brown_net".into()),
+            stem_texture: Some("brown_reticulate_stipe".into()),
             stem_texture_size: 0.04,
             ..base.material.clone()
         },
@@ -276,7 +276,7 @@ fn parasol() -> MushroomOptions {
             stem_base: "#7a5f45".into(),
             annulus: "#e8dfcc".into(),
             wart: "#6b4c34".into(),
-            stem_texture: Some("creamy_tan".into()),
+            stem_texture: Some("pale_reticulate_stipe".into()),
             stem_texture_size: 0.03,
             ..base.material.clone()
         },

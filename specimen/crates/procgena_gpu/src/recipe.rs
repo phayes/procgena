@@ -42,6 +42,32 @@ pub fn registry() -> Registry {
         .register::<StoneRecipe>();
     r
 }
+
+// Keep the material value as the recipe key. Only surface pickers use the
+// texture catalogue, so project choices and authored leaf cards keep their labels.
+fn surface_labels(mut lists: ChoiceLists) -> ChoiceLists {
+    for name in [
+        "texture_sets",
+        "bark_kinds",
+        "bark_textures",
+        "end_textures",
+        "cap_textures",
+        "stem_textures",
+    ] {
+        let Some(choices) = lists.get(name) else {
+            continue;
+        };
+        let mut choices = choices.to_vec();
+        for choice in &mut choices {
+            if let Some(recipe) = choice.value.as_str().and_then(TextureRecipe::named) {
+                choice.label = recipe.name.to_string();
+            }
+        }
+        lists = lists.with(name, choices);
+    }
+    lists
+}
+
 pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     static META: LazyLock<Vec<(KindMeta, ChoiceLists)>> = LazyLock::new(|| {
         [
@@ -61,7 +87,12 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
             (include_str!("plant.meta.yml"), ChoiceLists::new()),
         ]
         .into_iter()
-        .map(|(text, c)| (KindMeta::parse(text).expect("embedded metadata"), c))
+        .map(|(text, c)| {
+            (
+                KindMeta::parse(text).expect("embedded metadata"),
+                surface_labels(c),
+            )
+        })
         .collect()
     });
     META.iter()
@@ -174,7 +205,6 @@ pub(super) fn texture(spec: &Specimen, out: &mut super::plan::Plan) -> Result<()
 }
 
 /// Keep the selector as an ID until the renderer has the project's library.
-/// The old case-sensitive Bark001 selectors map to lowercase recipe keys.
 pub(super) fn surface(key: &str) -> Result<String, String> {
     let id = key.strip_prefix("builtin:").unwrap_or(key);
     if id.is_empty()
@@ -185,4 +215,35 @@ pub(super) fn surface(key: &str) -> Result<String, String> {
         return Err(format!("Invalid texture key {key:?}"));
     }
     Ok(format!("texture/{}", key.to_ascii_lowercase()))
+}
+
+#[test]
+fn surface_pickers_show_titles_and_store_keys() {
+    for (kind, slot, key, title) in [
+        (
+            "stone",
+            "texture_sets",
+            "weathered_marble",
+            "Weathered Marble",
+        ),
+        (
+            "deadwood",
+            "bark_textures",
+            "reticulate_willow_bark",
+            "Reticulate Willow Bark",
+        ),
+        (
+            "mushroom",
+            "stem_textures",
+            "pale_reticulate_stipe",
+            "Pale Reticulate Stipe",
+        ),
+    ] {
+        let list = metadata(kind).1.get(slot).unwrap();
+        let choice = list.iter().find(|item| item.value == key).unwrap();
+        assert_eq!(choice.label, title);
+    }
+    let stems = metadata("mushroom").1.get("stem_textures").unwrap();
+    assert_eq!(stems[0].label, "None");
+    assert!(stems[0].value.is_null());
 }

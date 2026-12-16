@@ -9,7 +9,7 @@ group: Fruit and Blossom
 tree:
   default_seed: 2718
   bark:
-    type: japanese_sycamore
+    type: japanese_sycamore_bark
     tint: 9078392
   branch:
     angle:

@@ -7,7 +7,7 @@ group: Aspen
 tree:
   default_seed: 18020
   bark:
-    type: Bark002
+    type: tawny_ridged_bark
   branch:
     levels: 2
     angle:

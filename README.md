@@ -62,7 +62,7 @@ rescaling. Detail levels switch by size on screen, not by distance. Docs write "
 Studio and the Bevy plugins paint vegetation, stone, clump, mushroom and
 deadwood materials from [texture recipes](texture/README.md). They use the
 GPU for surfaces. To edit one, open **Textures** in Studio or run
-`cargo run --locked -p procgena -- --kind texture --recipe bark001`.
+`cargo run --locked -p procgena -- --kind texture --recipe silver_furrowed_bark`.
 
 Flora and deadwood can use authored branch, twig and leaf cards.
 Studio loads them from disk or the verified download cache. Run

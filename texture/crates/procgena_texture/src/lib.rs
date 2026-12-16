@@ -213,8 +213,56 @@ mod tests {
         ] {
             let list = procgena_core::texture::TextureList::from_yaml(manifest).unwrap();
             for set in list.sets() {
-                TextureOptions::from_reference(&set.id).unwrap();
+                let recipe = TextureRecipe::for_source(&set.id)
+                    .unwrap_or_else(|| panic!("Missing recipe for {}", set.id));
+                TextureOptions::from_reference(&recipe.key).unwrap();
             }
+        }
+    }
+
+    #[test]
+    fn surface_names_and_files_match_the_catalogue() {
+        let mut names = std::collections::HashSet::new();
+        for recipe in TextureRecipe::all() {
+            assert!(
+                names.insert(&recipe.name),
+                "Duplicate title {}",
+                recipe.name
+            );
+            let key = recipe.name.to_ascii_lowercase().replace([' ', '-'], "_");
+            assert_eq!(recipe.key, key);
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("recipes");
+        for file in std::fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            let Some(key) = path
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .strip_suffix(".texture.yml")
+            else {
+                continue;
+            };
+            let entry = TextureRecipe::named(key).unwrap_or_else(|| panic!("Unregistered {key}"));
+            let text = std::fs::read_to_string(&path).unwrap();
+            let file = TextureRecipe::from_yaml(key, &text).unwrap();
+            assert_eq!(file.name, entry.name, "{key}");
+            assert_eq!(file.texture, entry.texture, "{key}");
+        }
+    }
+
+    #[test]
+    fn source_ids_are_distinct_from_recipe_keys() {
+        for (source, key, title) in [
+            ("Bark001", "silver_furrowed_bark", "Silver Furrowed Bark"),
+            ("rock_face_03", "jointed_ochre_cliff", "Jointed Ochre Cliff"),
+            ("marble_rock_01", "weathered_marble", "Weathered Marble"),
+        ] {
+            let recipe = TextureRecipe::for_source(source).unwrap();
+            assert_eq!(recipe.key, key);
+            assert_eq!(recipe.name, title);
+            assert!(TextureOptions::from_reference(source).is_err());
         }
     }
 
@@ -242,26 +290,29 @@ mod tests {
         }
         for (key, expected) in [
             ("arbutus_bark", Pattern::Flaky),
-            ("marble_polished", Pattern::Marble),
-            ("ice_clouded", Pattern::Facets),
+            ("bigleaf_maple_bark", Pattern::Reticulate),
+            ("polished_marble", Pattern::Marble),
+            ("clouded_ice", Pattern::Facets),
         ] {
             assert_eq!(
                 TextureOptions::from_reference(key).unwrap().pattern,
                 expected
             );
         }
-        assert_eq!(TextureRecipe::all().count(), 72);
+        assert_eq!(TextureRecipe::all().count(), 73);
         assert_eq!(
-            TextureOptions::from_reference("Bark001").unwrap().pattern,
+            TextureOptions::from_reference("silver_furrowed_bark")
+                .unwrap()
+                .pattern,
             Pattern::Bark
         );
         assert_eq!(
-            TextureOptions::from_reference("TreeEnd003")
+            TextureOptions::from_reference("split_heartwood")
                 .unwrap()
                 .pattern,
             Pattern::End
         );
-        for key in ["leaves_dry_decay", "dry_decay_leaves"] {
+        for key in ["russet_leaf_pile", "russet_leaf_litter"] {
             let duff = TextureOptions::from_reference(key).unwrap();
             assert_eq!(duff.pattern, Pattern::Litter);
             assert_eq!(duff.default_seed, 778937);
@@ -269,7 +320,7 @@ mod tests {
         for key in ["pine", "ash", "maple", "bare_twig_1"] {
             assert!(TextureOptions::from_reference(key).is_err());
         }
-        let mut o = TextureOptions::from_reference("builtin:rock_01").unwrap();
+        let mut o = TextureOptions::from_reference("builtin:striated_grey_granite").unwrap();
         o.resolution = 256;
         o.color = [0.9, 0.25, 0.05];
         let saved = TextureOptions::from_reference(&o.reference()).unwrap();

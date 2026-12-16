@@ -20,8 +20,7 @@ category: bark
 #   ambientcg  https://ambientcg.com/a/<source_id>
 # Choose textures that provide 2k JPEG colour, OpenGL normal and roughness maps.
 sets:
-  # Bark, named by MaterialOptions::bark_texture. The same sets as
-  # procgena_tree, so a log can match the tree it fell from.
+  # Bark sources shared with procgena_tree so a log can match its tree.
   - id: bark_brown_02
   - id: bark_brown_01
   - id: bark_willow

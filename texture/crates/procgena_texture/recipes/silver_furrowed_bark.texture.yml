@@ -1,0 +1,18 @@
+name: Silver Furrowed Bark
+texture:
+  pattern: bark
+  default_seed: 957749
+  color: [0.612, 0.606, 0.578]
+  accent: [0.235, 0.233, 0.202]
+  highlight: [0.752, 0.742, 0.751]
+  roughness: 0.687
+  scale: 0.65
+  relief: 0.214
+  weathering: 0.05
+  grain: 0.55
+  cracks: 0.53
+  contrast: 1.18
+  coverage: 0.5
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 2.1

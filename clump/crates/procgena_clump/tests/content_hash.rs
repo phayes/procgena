@@ -73,7 +73,7 @@ fn every_other_setting_changes_the_pool() {
         ("grows_on.none_of", |o| o.grows_on.none_of.clear()),
         ("tags", |o| o.tags.insert(tags::MOSS)),
         ("material.texture", |o| {
-            o.material.texture = Some("moss_004".into())
+            o.material.texture = Some("dark_carpet_moss".into())
         }),
         ("material.color", |o| o.material.color[2] = 0.5),
         ("material.roughness", |o| o.material.roughness = 0.5),

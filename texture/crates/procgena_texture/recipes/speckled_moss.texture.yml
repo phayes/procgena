@@ -1,0 +1,16 @@
+name: Speckled Moss
+texture:
+  pattern: moss
+  default_seed: 594628
+  color: [0.205, 0.32, 0.087]
+  accent: [0.118, 0.22, 0.043]
+  highlight: [0.369, 0.502, 0.196]
+  roughness: 0.612
+  scale: 1.0
+  relief: 0.92
+  weathering: 0.67
+  coverage: 0.81
+  grain: 0.74
+  contrast: 1.1
+  height_center: 0.559
+  height_contrast: 1.74

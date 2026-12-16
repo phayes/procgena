@@ -7,7 +7,7 @@ group: Winter
 tree:
   default_seed: 45992
   bark:
-    type: bark_willow
+    type: reticulate_willow_bark
     tint: 14209168
     texture_scale:
       "y": 4.0

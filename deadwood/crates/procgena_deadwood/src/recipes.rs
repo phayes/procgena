@@ -463,7 +463,7 @@ fn no_stubs() -> StubOptions {
 /// a sawn top.
 fn stump_material() -> MaterialOptions {
     MaterialOptions {
-        end_texture: Some("TreeEnd003".into()),
+        end_texture: Some("split_heartwood".into()),
         ..Default::default()
     }
 }

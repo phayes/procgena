@@ -434,9 +434,9 @@ rocks. Output stays on the GPU, ready for indirect drawing.
 
 ## Open items
 
-- Leaf-pile textures, from the texture session: `leaves_dry_decay`,
-  `leaves_forest_ground` and `leaves_forest_03` (Poly Haven, CC0). They use
-  the same layout as snow and moss:
+- Leaf-pile recipes `russet_leaf_pile`, `autumn_leaf_litter` and
+  `twiggy_leaf_litter` use [source sets](textures.yml) from Poly Haven
+  (CC0). The source files use the same layout as snow and moss.
   `assets/textures/leaves/<id>-<size>-{color,normal,orh}-<format>.ktx2`.
   The full hand-over is in `textures.md` in the shared notes folder.
 - Stalk textures, from the texture session:

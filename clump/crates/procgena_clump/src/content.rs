@@ -151,7 +151,11 @@ impl ContentHash for MaterialOptions {
             roughness,
             texture_size,
         } = self;
-        hasher.write(texture);
+        hasher.write(
+            &texture
+                .as_deref()
+                .map(procgena_core::texture::surface_source_id),
+        );
         hasher.write(color);
         hasher.write_f32(*roughness);
         hasher.write_f32(*texture_size);

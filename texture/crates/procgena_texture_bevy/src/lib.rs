@@ -219,13 +219,13 @@ mod tests {
                 .resource::<TextureQueue>()
                 .request(server, key, size, layout)
         };
-        let first = request(&app, "Bark001", "512", Layout::Orm).unwrap();
+        let first = request(&app, "builtin:silver_furrowed_bark", "512", Layout::Orm).unwrap();
         install(&mut app);
-        let second = request(&app, "bark001", "512", Layout::Orm).unwrap();
+        let second = request(&app, "silver_furrowed_bark", "512", Layout::Orm).unwrap();
         assert_eq!(first[0].id(), second[0].id());
-        let height = request(&app, "bark001", "512", Layout::Orh).unwrap();
+        let height = request(&app, "silver_furrowed_bark", "512", Layout::Orh).unwrap();
         assert_ne!(first[2].id(), height[2].id());
-        let large = request(&app, "bark001", "1k", Layout::Orm).unwrap();
+        let large = request(&app, "silver_furrowed_bark", "1k", Layout::Orm).unwrap();
         assert_ne!(first[0].id(), large[0].id());
         assert!(request(&app, "missing", "512", Layout::Orm).is_err());
         assert_eq!(

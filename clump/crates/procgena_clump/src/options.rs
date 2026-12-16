@@ -583,14 +583,14 @@ mod tests {
             ..ClumpOptions::default()
         };
         options.placement.mode = Placement::Scatter;
-        options.material.texture = Some("moss_003".to_owned());
+        options.material.texture = Some("speckled_moss".to_owned());
         let recipe = crate::ClumpRecipe {
             clump: options.clone(),
             ..crate::ClumpRecipe::fresh_snow_cap().clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mode: scatter"), "{text}");
-        assert!(text.contains("texture: moss_003"), "{text}");
+        assert!(text.contains("texture: speckled_moss"), "{text}");
         assert_eq!(read(&text).unwrap(), options);
     }
 
@@ -616,7 +616,7 @@ mod tests {
             "[1, 2]\n",
             "clump: {default_seed: 1\n",
             "clump:\n  shape:\n    thickness: 0.0\n",
-            "clump:\n  material:\n    texture: rock_01\n",
+            "clump:\n  material:\n    texture: striated_grey_granite\n",
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }
@@ -639,7 +639,7 @@ mod tests {
             options.validate().unwrap_err().field
         };
         assert_eq!(
-            material(|m| m.texture = Some("rock_01".to_owned())),
+            material(|m| m.texture = Some("striated_grey_granite".to_owned())),
             "material.texture"
         );
         assert_eq!(material(|m| m.color[2] = -0.1), "material.color");
@@ -650,7 +650,7 @@ mod tests {
         let mut options = ClumpOptions::default();
         options.material.texture = None;
         options.validate().unwrap();
-        options.material.texture = Some("snow_02".to_owned());
+        options.material.texture = Some("twig_strewn_snow".to_owned());
         options.validate().unwrap();
     }
 }

@@ -22,7 +22,7 @@
 //!   Use WASD to fly, E / Q to rise / sink, and hold left Shift to fly faster.
 //!
 //! Pass options after `--`, for example:
-//! `cargo run -p procgena_stone_bevy --example viewer -- --seed 3 --texture lichen_rock_02 --field`.
+//! `cargo run -p procgena_stone_bevy --example viewer -- --seed 3 --texture yellow_lichen_outcrop --field`.
 //! Use `--dc` to start with dual contouring, `--size <metres>` to set the
 //! rock size, and `--untextured` to draw material colours only. Use `--pool`
 //! to start with the stone pool, `--ecotope` to start with the stone ecotope,

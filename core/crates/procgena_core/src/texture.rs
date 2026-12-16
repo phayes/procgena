@@ -16,6 +16,74 @@ use std::fmt;
 
 use serde::Deserialize;
 
+/// Stable, case-sensitive ID of a surface in the published map archives.
+/// Both source paths and specimen hashes use this ID so renaming a recipe
+/// does not regrow its specimens. Unmapped sets use their own key.
+#[must_use]
+pub fn surface_source_id(key: &str) -> &str {
+    match key {
+        "lichen_flecked_grey_bark" => "bark_brown_02",
+        "golden_ridged_bark" => "bark_brown_01",
+        "reticulate_willow_bark" => "bark_willow",
+        "fibrous_willow_bark" => "bark_willow_02",
+        "plated_pine_bark" => "pine_bark",
+        "yellow_lichen_bark" => "tree_bark_03",
+        "ringed_palm_trunk" => "palm_tree_bark",
+        "japanese_sycamore_bark" => "japanese_sycamore",
+        "jolcham_oak_bark" => "jolcham_oak_bark_01",
+        "scarred_palm_trunk" => "palm_bark",
+        "mottled_plane_bark" => "bark_platanus",
+        "blue_gum_bark" => "bark_bluegum",
+        "silver_furrowed_bark" => "Bark001",
+        "tawny_ridged_bark" => "Bark002",
+        "fine_tan_bark" => "Bark003",
+        "papery_exfoliating_bark" => "Bark009",
+        "russet_stringybark" => "Bark014",
+        "olive_lichen_bark" => "Bark016",
+        "split_heartwood" => "TreeEnd003",
+        "checked_end_grain" => "TreeEnd005",
+        "jointed_ochre_cliff" => "rock_face_03",
+        "pale_granitic_boulder" => "rock_boulder_dry",
+        "striated_grey_granite" => "rock_01",
+        "yellow_lichen_outcrop" => "lichen_rock_02",
+        "amber_gritstone" => "rock_05",
+        "speckled_buff_granite" => "rock_08",
+        "coarse_brown_granite" => "rock_04",
+        "desert_varnish" => "rock_06",
+        "mossy_pitted_outcrop" => "rock_pitted_mossy",
+        "crustose_lichen_outcrop" => "lichen_rock",
+        "fractured_ochre_boulder" => "rock_boulder_cracked",
+        "spalled_sandstone" => "worn_rock_natural_01",
+        "coastal_pumice" => "seaside_rock",
+        "ferruginous_siltstone" => "rock_surface",
+        "vuggy_limestone" => "rock_2",
+        "ferruginous_breccia" => "rock_3",
+        "rust_brown_outcrop" => "rock_face",
+        "weathered_marble" => "marble_rock_01",
+        "veined_black_slate" => "dark_rock",
+        "brushed_steel" => "metal",
+        "amethyst_druse" => "amethyst_1",
+        "blue_ore_stockwork" => "rock_ore_002",
+        "fractured_glacial_ice" => "ice",
+        "dark_forest_loam" => "mud_forest",
+        "pine_needle_duff" => "forrest_ground_03",
+        "cushion_moss" => "moss_002",
+        "autumn_leaf_litter" => "leaves_forest_ground",
+        "russet_leaf_litter" => "dry_decay_leaves",
+        "twig_strewn_snow" => "snow_02",
+        "rippled_powder_snow" => "snow_005",
+        "needle_strewn_snow" => "snow_014",
+        "speckled_moss" => "moss_003",
+        "dark_carpet_moss" => "moss_004",
+        "russet_leaf_pile" => "leaves_dry_decay",
+        "twiggy_leaf_litter" => "leaves_forest_03",
+        "fly_agaric_cap" => "mushroom_top_001",
+        "pale_reticulate_stipe" => "creamy_tan",
+        "brown_reticulate_stipe" => "brown_net",
+        _ => key,
+    }
+}
+
 /// The side length of a texture file, in pixels. Larger sizes look sharper
 /// close up and use more memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]

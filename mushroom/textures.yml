@@ -6,7 +6,8 @@
 # Most mushrooms need no textures: their colours come from vertex colours,
 # and gill lines and cap patterns are drawn by procgena_mushroom_bevy's
 # shader. A set here is for recipes whose cap or stem looks better with a
-# painted, detailed surface. Cap sets are named by MaterialOptions::cap_texture.
+# painted, detailed surface. Materials select recipes by key. The IDs below
+# identify their source files.
 
 # Folder in the public gs://ze_textures bucket that holds these textures.
 bucket: mushroom

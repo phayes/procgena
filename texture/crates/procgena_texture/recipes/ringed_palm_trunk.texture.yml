@@ -1,0 +1,18 @@
+name: Ringed Palm Trunk
+texture:
+  pattern: banded
+  default_seed: 97839
+  color: [0.613, 0.562, 0.504]
+  accent: [0.336, 0.276, 0.207]
+  highlight: [0.835, 0.808, 0.769]
+  roughness: 0.686
+  scale: 3.3
+  relief: 0.119
+  weathering: 0.05
+  grain: 0.58
+  contrast: 0.7
+  coverage: 0.45
+  cracks: 0.094
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 0.67

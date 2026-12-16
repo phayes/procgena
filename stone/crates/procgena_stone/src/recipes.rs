@@ -106,7 +106,7 @@ fn material(texture: &str, texture_size: f32) -> MaterialOptions {
 
 fn boulder() -> StoneOptions {
     StoneOptions {
-        material: material("rock_boulder_dry", 1.0),
+        material: material("pale_granitic_boulder", 1.0),
         ..StoneOptions::default()
     }
 }
@@ -124,7 +124,7 @@ fn lichen_boulder() -> StoneOptions {
             displacement_scale: 0.1,
             ..defaults.surface.clone()
         },
-        material: material("lichen_rock_02", 1.0),
+        material: material("yellow_lichen_outcrop", 1.0),
         ..defaults
     }
 }
@@ -145,7 +145,7 @@ fn pebble() -> StoneOptions {
             displacement_spread: 6.0,
             ..defaults.surface.clone()
         },
-        material: material("rock_2", 0.1),
+        material: material("vuggy_limestone", 0.1),
         ..defaults
     }
 }
@@ -166,7 +166,7 @@ fn river_stone() -> StoneOptions {
             displacement_spread: 6.0,
             ..defaults.surface.clone()
         },
-        material: material("seaside_rock", 0.3),
+        material: material("coastal_pumice", 0.3),
         ..defaults
     }
 }
@@ -186,7 +186,7 @@ fn flat_slab() -> StoneOptions {
             displacement_scale: 0.12,
             ..defaults.surface.clone()
         },
-        material: material("rock_face_03", 0.8),
+        material: material("jointed_ochre_cliff", 0.8),
         ..defaults
     }
 }
@@ -209,7 +209,7 @@ fn cliff_chunk() -> StoneOptions {
             displacement_scale: 0.2,
             ..defaults.surface.clone()
         },
-        material: material("rock_face", 1.6),
+        material: material("rust_brown_outcrop", 1.6),
         ..defaults
     }
 }
@@ -235,7 +235,7 @@ fn shard() -> StoneOptions {
             displacement_scale: 0.08,
             ..defaults.surface.clone()
         },
-        material: material("rock_05", 0.6),
+        material: material("amber_gritstone", 0.6),
         ..defaults
     }
 }
@@ -260,7 +260,7 @@ fn standing_stone() -> StoneOptions {
             displacement_scale: 0.12,
             ..defaults.surface.clone()
         },
-        material: material("lichen_rock", 1.2),
+        material: material("crustose_lichen_outcrop", 1.2),
         ..defaults
     }
 }
@@ -289,7 +289,7 @@ fn hewn_stone() -> StoneOptions {
             mesher: Mesher::DualContouring,
             ..defaults.mesh.clone()
         },
-        material: material("rock_01", 0.8),
+        material: material("striated_grey_granite", 0.8),
         ..defaults
     }
 }
@@ -326,7 +326,7 @@ fn ore() -> StoneOptions {
         material: MaterialOptions {
             color: [0.98, 0.89, 0.94],
             roughness: 0.13,
-            ..material("rock_ore_002", 1.1)
+            ..material("blue_ore_stockwork", 1.1)
         },
     }
 }
@@ -363,7 +363,7 @@ fn ice_chunk() -> StoneOptions {
         material: MaterialOptions {
             color: [0.9, 0.95, 1.0],
             roughness: 0.0,
-            ..material("ice", 0.8)
+            ..material("fractured_glacial_ice", 0.8)
         },
     }
 }

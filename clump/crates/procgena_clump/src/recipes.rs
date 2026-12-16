@@ -117,7 +117,7 @@ fn fresh_snow_cap() -> ClumpOptions {
 
 fn dirty_snow_cap() -> ClumpOptions {
     let mut options = fresh_snow_cap();
-    options.material.texture = Some("snow_02".to_owned());
+    options.material.texture = Some("twig_strewn_snow".to_owned());
     options
 }
 
@@ -152,7 +152,7 @@ fn moss_patches() -> ClumpOptions {
             .excluding([tags::CARD]),
         tags: [tags::CLUMP, tags::MOSS].into(),
         material: MaterialOptions {
-            texture: Some("moss_002".to_owned()),
+            texture: Some("cushion_moss".to_owned()),
             color: [1.0; 3],
             roughness: 1.0,
             texture_size: 0.5,
@@ -197,7 +197,7 @@ fn moss_cushions() -> ClumpOptions {
             .excluding([tags::CARD]),
         tags: [tags::CLUMP, tags::MOSS].into(),
         material: MaterialOptions {
-            texture: Some("moss_004".to_owned()),
+            texture: Some("dark_carpet_moss".to_owned()),
             color: [1.0; 3],
             roughness: 1.0,
             texture_size: 0.5,

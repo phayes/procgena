@@ -230,9 +230,17 @@ impl ContentHash for MaterialOptions {
         h.write(pattern_scale);
         h.write(pattern_strength);
         h.write(roughness);
-        h.write(cap_texture);
+        h.write(
+            &cap_texture
+                .as_deref()
+                .map(procgena_core::texture::surface_source_id),
+        );
         h.write(cap_texture_size);
-        h.write(stem_texture);
+        h.write(
+            &stem_texture
+                .as_deref()
+                .map(procgena_core::texture::surface_source_id),
+        );
         h.write(stem_texture_size);
     }
 }

@@ -16,29 +16,29 @@ use serde::{Deserialize, Serialize};
 /// Each set includes all rendering maps ([`TextureMap`]) and export images
 /// ([`ImageMap`]) in every [`TextureSize`].
 pub const TEXTURE_SETS: [&str; 23] = [
-    "rock_face_03",
-    "rock_boulder_dry",
-    "rock_01",
-    "lichen_rock_02",
-    "rock_05",
-    "rock_08",
-    "rock_04",
-    "rock_06",
-    "rock_pitted_mossy",
-    "lichen_rock",
-    "rock_boulder_cracked",
-    "worn_rock_natural_01",
-    "seaside_rock",
-    "rock_surface",
-    "rock_2",
-    "rock_3",
-    "rock_face",
-    "marble_rock_01",
-    "dark_rock",
-    "metal",
-    "amethyst_1",
-    "rock_ore_002",
-    "ice",
+    "jointed_ochre_cliff",
+    "pale_granitic_boulder",
+    "striated_grey_granite",
+    "yellow_lichen_outcrop",
+    "amber_gritstone",
+    "speckled_buff_granite",
+    "coarse_brown_granite",
+    "desert_varnish",
+    "mossy_pitted_outcrop",
+    "crustose_lichen_outcrop",
+    "fractured_ochre_boulder",
+    "spalled_sandstone",
+    "coastal_pumice",
+    "ferruginous_siltstone",
+    "vuggy_limestone",
+    "ferruginous_breccia",
+    "rust_brown_outcrop",
+    "weathered_marble",
+    "veined_black_slate",
+    "brushed_steel",
+    "amethyst_druse",
+    "blue_ore_stockwork",
+    "fractured_glacial_ice",
 ];
 
 /// Texture image resolution. Images are square.
@@ -185,6 +185,7 @@ pub fn texture_path(
     map: TextureMap,
     compression: TextureCompression,
 ) -> String {
+    let set = procgena_core::texture::surface_source_id(set);
     format!(
         "rock/{set}-{}-{}-{}.ktx2",
         size.as_str(),
@@ -201,6 +202,7 @@ pub fn texture_path(
 /// files with `uv run --project tools textures download stone --images`. Pass a set name as for
 /// [`texture_path`]. The path is not checked.
 pub fn image_path(set: &str, size: TextureSize, map: ImageMap) -> String {
+    let set = procgena_core::texture::surface_source_id(set);
     format!("rock/{set}-{}-{}.jpg", size.as_str(), map.as_str())
 }
 
@@ -212,7 +214,7 @@ mod tests {
     fn paths_follow_the_repository_layout() {
         assert_eq!(
             texture_path(
-                "rock_01",
+                "striated_grey_granite",
                 TextureSize::Size1k,
                 TextureMap::Color,
                 TextureCompression::Bc7
@@ -221,7 +223,7 @@ mod tests {
         );
         assert_eq!(
             texture_path(
-                "lichen_rock_02",
+                "yellow_lichen_outcrop",
                 TextureSize::Size512,
                 TextureMap::Orh,
                 TextureCompression::Uastc
@@ -229,11 +231,15 @@ mod tests {
             "rock/lichen_rock_02-512-orh-uastc.ktx2"
         );
         assert_eq!(
-            image_path("rock_01", TextureSize::Size2k, ImageMap::Normal),
+            image_path(
+                "striated_grey_granite",
+                TextureSize::Size2k,
+                ImageMap::Normal
+            ),
             "rock/rock_01-2k-normal.jpg"
         );
         assert_eq!(
-            image_path("rock_01", TextureSize::Size512, ImageMap::Orm),
+            image_path("striated_grey_granite", TextureSize::Size512, ImageMap::Orm),
             "rock/rock_01-512-orm.jpg"
         );
     }
@@ -251,6 +257,9 @@ mod tests {
             .iter()
             .map(|asset| asset["id"].as_str().expect("asset id"))
             .collect();
-        assert_eq!(names, TEXTURE_SETS);
+        assert_eq!(
+            names,
+            TEXTURE_SETS.map(procgena_core::texture::surface_source_id)
+        );
     }
 }

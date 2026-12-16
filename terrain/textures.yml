@@ -16,9 +16,9 @@ layout: orh
 # Every set of one size must be square, so the sets stack into one array.
 sizes: ["128", "512", "1k"]
 
-# Surface texture sets, in manifest order. The id names the output files and
-# the ground material's `texture`; `category` names the folder under
-# assets/textures/. `source` defaults to polyhaven and `source_id` to the id.
+# Surface source sets, in manifest order. The id names the output files.
+# `category` names the folder under assets/textures/.
+# `source` defaults to polyhaven and `source_id` to the id.
 # Sources:
 #   polyhaven  https://polyhaven.com/a/<source_id>
 #   ambientcg  https://ambientcg.com/a/<source_id>

@@ -14,35 +14,35 @@
 /// [`MaterialOptions::bark_texture`](crate::MaterialOptions::bark_texture).
 /// Each comes with every [`TextureMap`] in every [`TextureSize`].
 pub const BARK_TEXTURE_SETS: [&str; 29] = [
-    "bark_brown_02",
-    "bark_brown_01",
-    "bark_willow",
-    "bark_willow_02",
-    "pine_bark",
-    "tree_bark_03",
-    "palm_tree_bark",
+    "lichen_flecked_grey_bark",
+    "golden_ridged_bark",
+    "reticulate_willow_bark",
+    "fibrous_willow_bark",
+    "plated_pine_bark",
+    "yellow_lichen_bark",
+    "ringed_palm_trunk",
     "sakura_bark",
-    "japanese_sycamore",
+    "japanese_sycamore_bark",
     "japanese_hackberry_bark",
     "chinese_cedar_bark",
     "japanese_zelkova_bark",
     "japanese_camphor_bark",
     "knotted_pine_bark",
-    "jolcham_oak_bark_01",
+    "jolcham_oak_bark",
     "eucalyptus_bark",
     "trident_maple_bark",
-    "palm_bark",
+    "scarred_palm_trunk",
     "japanese_cedar_bark",
-    "bark_platanus",
-    "bark_bluegum",
+    "mottled_plane_bark",
+    "blue_gum_bark",
     "metasequoia_bark",
     "chinese_hackberry_bark",
-    "Bark001",
-    "Bark002",
-    "Bark003",
-    "Bark009",
-    "Bark014",
-    "Bark016",
+    "silver_furrowed_bark",
+    "tawny_ridged_bark",
+    "fine_tan_bark",
+    "papery_exfoliating_bark",
+    "russet_stringybark",
+    "olive_lichen_bark",
 ];
 
 /// Every end-grain texture set, by the name used in
@@ -50,9 +50,9 @@ pub const BARK_TEXTURE_SETS: [&str; 29] = [
 /// Each is a photo of a whole sawn tree end, not a repeating pattern, and
 /// comes with every [`TextureMap`] in every [`TextureSize`]:
 ///
-/// - `"TreeEnd003"`: a fresh end with dark bark and a few cracks;
-/// - `"TreeEnd005"`: a pale, dried end with many cracks.
-pub const END_TEXTURE_SETS: [&str; 2] = ["TreeEnd003", "TreeEnd005"];
+/// - `"split_heartwood"`: a fresh end with dark bark and a few cracks;
+/// - `"checked_end_grain"`: a pale, dried end with many cracks.
+pub const END_TEXTURE_SETS: [&str; 2] = ["split_heartwood", "checked_end_grain"];
 
 /// Every leaf card texture set, by the name used in
 /// [`LeafOptions::texture`](crate::LeafOptions::texture). Each is a
@@ -256,6 +256,7 @@ fn texture_path(
     map: TextureMap,
     compression: TextureCompression,
 ) -> String {
+    let set = procgena_core::texture::surface_source_id(set);
     format!(
         "{folder}/{set}-{}-{}-{}.ktx2",
         size.as_str(),
@@ -272,7 +273,7 @@ mod tests {
     fn paths_follow_the_repository_layout() {
         assert_eq!(
             bark_texture_path(
-                "bark_brown_02",
+                "lichen_flecked_grey_bark",
                 TextureSize::Size1k,
                 TextureMap::Color,
                 TextureCompression::Bc7
@@ -281,7 +282,7 @@ mod tests {
         );
         assert_eq!(
             end_texture_path(
-                "TreeEnd005",
+                "checked_end_grain",
                 TextureSize::Size2k,
                 TextureMap::Normal,
                 TextureCompression::Bc7
@@ -290,7 +291,7 @@ mod tests {
         );
         assert_eq!(
             bark_texture_path(
-                "Bark001",
+                "silver_furrowed_bark",
                 TextureSize::Size512,
                 TextureMap::Roughness,
                 TextureCompression::Uastc

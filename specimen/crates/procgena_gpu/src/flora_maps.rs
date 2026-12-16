@@ -953,8 +953,8 @@ mod tests {
             o.resolution = 128;
             painter.readback_texture(&d, &q, &o).unwrap()
         };
-        let rock = read("rock_01");
-        let ore = read("rock_ore_002");
+        let rock = read("striated_grey_granite");
+        let ore = read("blue_ore_stockwork");
         let grains = ore
             .orm
             .as_chunks::<4>()
@@ -969,7 +969,7 @@ mod tests {
         assert!(rock.orm.as_chunks::<4>().0.iter().all(|p| p[2] == 0));
         assert!(rock.normal.as_chunks::<4>().0.iter().any(|p| p[0] < 120));
         assert!(
-            read("metal")
+            read("brushed_steel")
                 .orm
                 .as_chunks::<4>()
                 .0
@@ -978,7 +978,7 @@ mod tests {
         );
         // The triplanar stone shader reads height from blue. The GLB
         // metallic channel above must remain zero for the same recipe.
-        let mut o = TextureOptions::from_reference("rock_01").unwrap();
+        let mut o = TextureOptions::from_reference("striated_grey_granite").unwrap();
         o.resolution = 128;
         let mut encoder = d.create_command_encoder(&Default::default());
         let orh = painter
@@ -1011,23 +1011,23 @@ mod tests {
         // location of individual features depends on the procedural seed.
         // Check mean sRGB, roughness and RMS normal deflection in byte units.
         for (key, rgb, roughness, slope) in [
-            ("amethyst_1", [138, 114, 146], 229, 92.0),
-            ("bark009", [205, 203, 172], 130, 39.0),
+            ("amethyst_druse", [138, 114, 146], 229, 92.0),
+            ("papery_exfoliating_bark", [205, 203, 172], 130, 39.0),
             ("eucalyptus_bark", [85, 69, 49], 249, 33.0),
-            ("forrest_ground_03", [160, 132, 106], 226, 28.0),
-            ("lichen_rock_02", [110, 108, 88], 205, 27.0),
-            ("marble_rock_01", [152, 138, 122], 230, 27.0),
-            ("rock_05", [130, 108, 86], 132, 20.0),
-            ("rock_face_03", [131, 105, 81], 209, 35.0),
-            ("rock_pitted_mossy", [196, 157, 119], 172, 54.0),
-            ("rock_ore_002", [51, 63, 76], 128, 60.0),
-            ("dark_rock", [33, 28, 24], 203, 34.0),
-            ("ice", [107, 105, 100], 123, 35.0),
-            ("brown_net", [170, 127, 96], 205, 55.0),
-            ("leaves_forest_ground", [115, 89, 50], 182, 58.0),
-            ("japanese_sycamore", [156, 147, 131], 172, 24.0),
-            ("rock_04", [142, 120, 97], 244, 25.0),
-            ("snow_005", [148, 149, 150], 73, 13.0),
+            ("pine_needle_duff", [160, 132, 106], 226, 28.0),
+            ("yellow_lichen_outcrop", [110, 108, 88], 205, 27.0),
+            ("weathered_marble", [152, 138, 122], 230, 27.0),
+            ("amber_gritstone", [130, 108, 86], 132, 20.0),
+            ("jointed_ochre_cliff", [131, 105, 81], 209, 35.0),
+            ("mossy_pitted_outcrop", [196, 157, 119], 172, 54.0),
+            ("blue_ore_stockwork", [51, 63, 76], 128, 60.0),
+            ("veined_black_slate", [33, 28, 24], 203, 34.0),
+            ("fractured_glacial_ice", [107, 105, 100], 123, 35.0),
+            ("brown_reticulate_stipe", [170, 127, 96], 205, 55.0),
+            ("autumn_leaf_litter", [115, 89, 50], 182, 58.0),
+            ("japanese_sycamore_bark", [156, 147, 131], 172, 24.0),
+            ("coarse_brown_granite", [142, 120, 97], 244, 25.0),
+            ("rippled_powder_snow", [148, 149, 150], 73, 13.0),
         ] {
             let options = TextureOptions::from_reference(key).unwrap();
             let maps = painter.readback_texture(&d, &q, &options).unwrap();
@@ -1052,7 +1052,7 @@ mod tests {
             assert!(actual.abs_diff(roughness) < 18, "{key} roughness {actual}");
             // Original stone has deep relief in its blending mask even though
             // its normals are relatively gentle. A flat height channel loses that.
-            if key == "rock_04" {
+            if key == "coarse_brown_granite" {
                 let ao = mean(&maps.orm, 0);
                 assert!(ao.abs_diff(175) < 25, "stone occlusion {ao}");
                 let height = mean(&maps.orm, 3);
@@ -1094,14 +1094,14 @@ mod tests {
         // original BC7 tiles. Uniform speckle changes too quickly at short
         // distances. Broad slopes alone lose the pits of the seaside stone.
         for (key, expected) in [
-            ("rock_04", [2., 11., 36.]),
-            ("rock_face_03", [3., 17., 39.]),
-            ("marble_rock_01", [3., 18., 37.]),
-            ("lichen_rock_02", [2., 12., 37.]),
-            ("rock_pitted_mossy", [3., 21., 53.]),
-            ("dark_rock", [3., 20., 47.]),
-            ("seaside_rock", [12., 47., 52.]),
-            ("worn_rock_natural_01", [2., 14., 35.]),
+            ("coarse_brown_granite", [2., 11., 36.]),
+            ("jointed_ochre_cliff", [3., 17., 39.]),
+            ("weathered_marble", [3., 18., 37.]),
+            ("yellow_lichen_outcrop", [2., 12., 37.]),
+            ("mossy_pitted_outcrop", [3., 21., 53.]),
+            ("veined_black_slate", [3., 20., 47.]),
+            ("coastal_pumice", [12., 47., 52.]),
+            ("spalled_sandstone", [2., 14., 35.]),
         ] {
             let options = TextureOptions::from_reference(key).unwrap();
             let maps = painter.readback_texture(&d, &q, &options).unwrap();

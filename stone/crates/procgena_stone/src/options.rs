@@ -229,7 +229,7 @@ impl Default for PlacementOptions {
 impl Default for MaterialOptions {
     fn default() -> Self {
         Self {
-            texture: "rock_01".to_owned(),
+            texture: "striated_grey_granite".to_owned(),
             color: [1.0, 1.0, 1.0],
             roughness: 1.0,
             metallic: 0.0,
@@ -568,14 +568,14 @@ mod tests {
         };
         options.mesh.mesher = Mesher::DualContouring;
         options.surface.octaves = 3;
-        options.material.texture = "lichen_rock_02".to_owned();
+        options.material.texture = "yellow_lichen_outcrop".to_owned();
         let recipe = StoneRecipe {
             stone: options.clone(),
             ..StoneRecipe::boulder().clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mesher: dual_contouring"), "{text}");
-        assert!(text.contains("texture: lichen_rock_02"), "{text}");
+        assert!(text.contains("texture: yellow_lichen_outcrop"), "{text}");
         assert_eq!(read(&text).unwrap(), options);
     }
 

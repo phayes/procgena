@@ -12,10 +12,10 @@ bucket: clump
 # exported `orm` JPEG). A set without an ambient occlusion map gets plain white.
 layout: orh
 
-# Surface texture sets, in manifest order. The id names the output files and
-# the clump material options; `category` is the material and names the folder
-# under assets/textures/. `source` defaults to polyhaven and `source_id` to the
-# id. Sources:
+# Surface source sets, in manifest order. The id names the output files.
+# `category` names the folder under assets/textures/.
+# `source` defaults to polyhaven and `source_id` to the id.
+# Sources:
 #   polyhaven  https://polyhaven.com/a/<source_id>
 #   ambientcg  https://ambientcg.com/a/<source_id>
 # Choose textures that provide 2k JPEG colour, OpenGL normal, roughness and

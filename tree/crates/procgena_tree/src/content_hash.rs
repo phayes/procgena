@@ -219,7 +219,7 @@ impl ContentHash for BarkOptions {
             texture_scale,
             uv_mode,
         } = self;
-        hasher.write_str(kind);
+        hasher.write_str(procgena_core::texture::surface_source_id(kind));
         hasher.write_u32(*tint);
         hasher.write_bool(*flat_shading);
         hasher.write_bool(*textured);

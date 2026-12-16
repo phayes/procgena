@@ -7,7 +7,7 @@ group: Fruit and Blossom
 tree:
   default_seed: 29258
   bark:
-    type: Bark016
+    type: olive_lichen_bark
     tint: 13154480
     texture_scale:
       x: 20.0

@@ -4,8 +4,8 @@ A texture specimen is an image set. Choose a pattern, a seed and a resolution,
 then edit its palette, feature scale, relief, roughness and weathering.
 The library groups help you browse. The `pattern` field chooses the GPU
 function, and multiple recipes can share a pattern. A pattern can serve
-several groups. For example, `bark009`, `eucalyptus_bark` and
-`arbutus_bark` use the `flaky` pattern with different sheet sizes, pigments
+several groups. For example, `papery_exfoliating_bark`, `eucalyptus_bark`
+and `arbutus_bark` use the `flaky` pattern with different sheet sizes, pigments
 and amounts of exposed wood. On peeling bark, encrusted rock and outcrops,
 `aspect` stretches the main features vertically above one and horizontally
 below one. Fine grain keeps its own scale.
@@ -57,16 +57,23 @@ in the workspace, then uses a checksum-verified cache and download.
 
 ## Compare surface maps
 
-The [catalogue](crates/procgena_texture/recipes) uses lowercase set IDs.
-For example, tree and deadwood share `bark_brown_02` and `Bark001` resolves
-to `bark001`. Clump’s `leaves_dry_decay` and terrain’s `dry_decay_leaves`
-refer to the same source maps and share one recipe file. The source records are in
+The [catalogue](crates/procgena_texture/recipes) uses descriptive names.
+Weathered Marble has the key `weathered_marble` and the file
+`weathered_marble.texture.yml`. Use the key in materials and project recipes.
+`TextureRecipe::for_source` matches a published map set to its recipe.
+[`surface_source_id`](../core/crates/procgena_core/src/texture.rs) gives the
+case-sensitive filename stem used for downloads and exports. Specimen
+hashes use that same ID so a surface rename preserves procedural seeds.
+
+Trees and deadwood share `silver_furrowed_bark`. The clump recipe
+`russet_leaf_pile` and the terrain recipe `russet_leaf_litter`
+share one recipe file and the same source maps. The source records are in
 [tree](../tree/textures.yml), [deadwood](../deadwood/textures.yml),
 [stone](../stone/textures.yml), [terrain](../terrain/textures.yml),
 [mushroom](../mushroom/textures.yml) and [clump](../clump/textures.yml).
-A matching ID associates the material with a reference, without implying
-visual equivalence. Individual settings target the original palette, feature size, surface
-relief and roughness. The painter never samples the photographs.
+Individual settings target the original palette, feature size, surface
+relief and roughness. The names describe the appearance of the render.
+The painter never samples the photographs.
 `color` sets the base sRGB colour. `accent` and `highlight` control
 secondary pigments such as exposed bark and lichen. On bark with lichen,
 `highlight` sets the colony colour. The meaning of
@@ -106,8 +113,9 @@ cargo run --locked -p procgena --example compare_surfaces -- /tmp/surface-next /
 ```
 
 **Changed and new** lists additions and recipes where at least one displayed
-map has different pixels. The tool checks the original hashes in the previous
-manifest and copies the prior maps of changed recipes into the new export.
+map has different pixels. The tool pairs renamed recipes by source set
+or standalone title, checks the original hashes in the previous manifest
+and copies the prior maps of changed recipes into the new export.
 Use **Show previous GPU** to compare a pair of renders at the selected
 channel. **Show original** returns to the decoded source. **Overview** and
 **Tile 2 × 2** help compare feature scale and repeating boundaries.

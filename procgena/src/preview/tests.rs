@@ -1223,13 +1223,15 @@ mod flora_views;
 fn texture_references_follow_project_changes_and_respect_builtin_scope() {
     use procgena_texture::{TextureOptions, TextureRecipe};
     let mut maps = super::maps::Maps::default();
-    let custom = Specimen::of(TextureRecipe::bark001()).seeded(7654);
-    let project = [("bark001".to_owned(), custom)].into_iter().collect();
+    let custom = Specimen::of(TextureRecipe::silver_furrowed_bark()).seeded(7654);
+    let project = [("silver_furrowed_bark".to_owned(), custom)]
+        .into_iter()
+        .collect();
     assert!(maps.project(&project));
     assert!(!maps.project(&project));
     let mut m = procgena_gpu::Materials {
-        surface: Some("texture/builtin:bark001".into()),
-        secondary: Some("texture/bark001".into()),
+        surface: Some("texture/builtin:silver_furrowed_bark".into()),
+        secondary: Some("texture/silver_furrowed_bark".into()),
         leaf: Some("tree/leaves/maple-color-bc7.ktx2".into()),
         ..Default::default()
     };
@@ -1238,7 +1240,7 @@ fn texture_references_follow_project_changes_and_respect_builtin_scope() {
     assert_eq!(read(m.secondary.as_deref().unwrap()).default_seed, 7654);
     assert_eq!(
         read(m.surface.as_deref().unwrap()),
-        TextureRecipe::bark001().texture
+        TextureRecipe::silver_furrowed_bark().texture
     );
     assert_eq!(m.leaf.as_deref(), Some("tree/leaves/maple-color-bc7.ktx2"));
     maps.project(&Default::default());
@@ -1256,7 +1258,7 @@ fn texture_preview_and_project_export() {
     let generator = Generator::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let mut stage = Stage::new(&d);
-    let mut texture = Specimen::of(TextureRecipe::bark001());
+    let mut texture = Specimen::of(TextureRecipe::silver_furrowed_bark());
     std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
     let tile = generator.encode(&d, &mut e, &texture).unwrap();
     let mut maple = Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple());

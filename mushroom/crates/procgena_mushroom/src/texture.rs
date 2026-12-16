@@ -16,23 +16,23 @@ use serde::{Deserialize, Serialize};
 /// Each comes with every [`TextureMap`] in every [`TextureSize`].
 pub const CAP_TEXTURE_SETS: [&str; 1] = [
     // A fly agaric cap: red with white warts (3dtextures.me, CC0).
-    "mushroom_top_001",
+    "fly_agaric_cap",
 ];
 
 /// Every stem texture set, by name. Each comes with every [`TextureMap`] in
 /// every [`TextureSize`], and repeats in both directions.
 pub const STEM_TEXTURE_SETS: [&str; 2] = [
     // Pale cream with fine raised streaks and scales (CC0).
-    "creamy_tan",
+    "pale_reticulate_stipe",
     // Mottled brown with a white raised net (CC0).
-    "brown_net",
+    "brown_reticulate_stipe",
 ];
 
 /// Average linear RGB colour of each stem set's colour image, by set name.
 /// Printed by `uv run --project tools textures average-colors mushroom`.
 const STEM_TEXTURE_AVERAGES: [(&str, [f32; 3]); 2] = [
-    ("creamy_tan", [0.6690, 0.4573, 0.2994]),
-    ("brown_net", [0.4099, 0.2290, 0.1382]),
+    ("pale_reticulate_stipe", [0.6690, 0.4573, 0.2994]),
+    ("brown_reticulate_stipe", [0.4099, 0.2290, 0.1382]),
 ];
 
 /// Returns the average colour of stem texture set `set`'s colour image, in
@@ -183,6 +183,7 @@ pub fn texture_path(
     map: TextureMap,
     compression: TextureCompression,
 ) -> String {
+    let set = procgena_core::texture::surface_source_id(set);
     format!(
         "{}/{set}-{}-{}-{}.ktx2",
         part.as_str(),
@@ -201,7 +202,7 @@ mod tests {
         assert_eq!(
             texture_path(
                 TexturePart::Cap,
-                "mushroom_top_001",
+                "fly_agaric_cap",
                 TextureSize::Size1k,
                 TextureMap::Color,
                 TextureCompression::Bc7
@@ -211,7 +212,7 @@ mod tests {
         assert_eq!(
             texture_path(
                 TexturePart::Cap,
-                "mushroom_top_001",
+                "fly_agaric_cap",
                 TextureSize::Size512,
                 TextureMap::Orh,
                 TextureCompression::Uastc
@@ -221,7 +222,7 @@ mod tests {
         assert_eq!(
             texture_path(
                 TexturePart::Stem,
-                "brown_net",
+                "brown_reticulate_stipe",
                 TextureSize::Size2k,
                 TextureMap::Normal,
                 TextureCompression::Bc7
@@ -235,15 +236,15 @@ mod tests {
         for set in STEM_TEXTURE_SETS {
             assert!(stem_texture_average(set).is_some(), "{set}");
         }
-        assert_eq!(stem_texture_average("mushroom_top_001"), None);
+        assert_eq!(stem_texture_average("fly_agaric_cap"), None);
     }
 
     #[test]
     fn stem_options_accept_only_stem_sets() {
         let mut options = crate::MushroomRecipe::porcini().mushroom.clone();
-        options.material.stem_texture = Some("brown_net".into());
+        options.material.stem_texture = Some("brown_reticulate_stipe".into());
         assert!(options.validate().is_ok());
-        options.material.stem_texture = Some("mushroom_top_001".into());
+        options.material.stem_texture = Some("fly_agaric_cap".into());
         assert!(matches!(
             options.validate(),
             Err(crate::OptionsError::UnknownTexture {

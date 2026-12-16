@@ -140,7 +140,7 @@ impl<T> IndexMut<usize> for PerLevel<T> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BarkOptions {
-    /// Texture-set identifier, such as `"Bark001"`, for the application to resolve.
+    /// Texture-set identifier, such as `"silver_furrowed_bark"`, for the application to resolve.
     /// Setting this field does not load any textures.
     #[serde(rename = "type")]
     pub kind: String,
@@ -318,7 +318,7 @@ pub struct TrellisForce {
 impl Default for BarkOptions {
     fn default() -> Self {
         Self {
-            kind: "Bark001".to_owned(),
+            kind: "silver_furrowed_bark".to_owned(),
             tint: 0xffffff,
             flat_shading: false,
             textured: true,

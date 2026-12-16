@@ -296,9 +296,17 @@ impl ContentHash for MaterialOptions {
         h.write_str(sapwood);
         h.write_str(heartwood);
         h.write_str(rot);
-        bark_texture.content_hash(h);
+        h.write(
+            &bark_texture
+                .as_deref()
+                .map(procgena_core::texture::surface_source_id),
+        );
         h.write_f32(*bark_texture_size);
-        end_texture.content_hash(h);
+        h.write(
+            &end_texture
+                .as_deref()
+                .map(procgena_core::texture::surface_source_id),
+        );
         h.write_f32(*roughness);
     }
 }

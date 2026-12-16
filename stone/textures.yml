@@ -14,9 +14,9 @@ layout: orh
 # Folder under assets/textures/ for every set below, unless a set names its own.
 category: rock
 
-# Surface texture sets, in manifest order. The id names the output files and
-# MaterialOptions::texture. `source` defaults to polyhaven and `source_id` to
-# the id. Sources:
+# Surface source sets, in manifest order. The id names the output files.
+# `source` defaults to polyhaven and `source_id` to the id.
+# Sources:
 #   polyhaven      https://polyhaven.com/a/<source_id>
 #   ambientcg      https://ambientcg.com/a/<source_id>
 #   sharetextures  <source_id> is the download's name before -2K.zip
