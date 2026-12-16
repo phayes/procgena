@@ -2,14 +2,14 @@
 //! an impostor from its game-level mesh and drawn as one quad when small on
 //! screen, the last step of the drawing chain, as single rocks are.
 //!
-//! The pool's own meshes never reach the CPU, so the bake draws the
-//! variant's game-level reference mesh built on the CPU. Reuse a cached
-//! impostor before scheduling any CPU work.
+//! Reuse a cached impostor first. Otherwise copy the exact game range
+//! that the pool draws, keeping the buffers alive until the copy finishes.
 
 use std::collections::HashMap;
 
 use bevy::asset::UntypedAssetId;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::Step;
 use procgena_core::content_hash;
@@ -17,7 +17,7 @@ use procgena_core_bevy::instanced::{InstancedPart, PartMesh};
 use procgena_impostor::{
     BakeOutput, BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
 };
-use procgena_stone::{StoneField, StonePlacement, mesh_field};
+use procgena_specimen::gpu::Compute;
 
 use super::{PoolDefinitions, StonePool};
 use crate::material::{StoneMaterial, bake_copy};
@@ -32,8 +32,10 @@ pub(crate) struct PoolImpostors(HashMap<AssetId<StonePool>, (u64, Vec<VariantImp
 
 /// One pool variant on its way to an impostor.
 enum VariantImpostor {
-    /// Its game-level mesh is being built on the CPU in the background.
-    Building(ImpostorKey, Task<Option<Mesh>>),
+    /// Its batch has yet to finish all retries.
+    Waiting(ImpostorKey),
+    /// Only a cache miss needs a copy for the Bevy bake asset.
+    Building(ImpostorKey, Task<Result<Mesh, String>>),
     /// A shared bake is pending or already cached.
     Baking(ImpostorKey),
     /// Its impostor is drawn as the slot's last level, or it has none.
@@ -50,6 +52,8 @@ pub(crate) fn bake_pool_impostors(
     settings: Res<SpawnSettings>,
     mut definitions: ResMut<PoolDefinitions>,
     mut state: ResMut<PoolImpostors>,
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
     impostors: Option<ResMut<Impostors>>,
     quad: Option<Res<ImpostorQuad>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -81,10 +85,7 @@ pub(crate) fn bake_pool_impostors(
                 if impostors.material(key).is_some() {
                     return VariantImpostor::Baking(key);
                 }
-                let pool = definition.pool.clone();
-                let task =
-                    AsyncComputeTaskPool::get().spawn(async move { game_mesh(&pool, variant) });
-                VariantImpostor::Building(key, task)
+                VariantImpostor::Waiting(key)
             })
             .collect();
         state.0.insert(*id, (definition.version, variants));
@@ -93,13 +94,40 @@ pub(crate) fn bake_pool_impostors(
     // Move each variant along, and give finished ones their impostor level.
     for (id, (_, variants)) in &mut state.0 {
         for (variant, step) in variants.iter_mut().enumerate() {
+            if let VariantImpostor::Waiting(key) = step {
+                if impostors.material(*key).is_some() {
+                    *step = VariantImpostor::Baking(*key);
+                } else {
+                    let (Some(device), Some(queue)) = (device.as_ref(), queue.as_ref()) else {
+                        continue;
+                    };
+                    let Some(surfaces) = definitions.pools[id].game_surfaces.get() else {
+                        continue;
+                    };
+                    let Some(surface) = surfaces[variant]
+                        .clone()
+                        .filter(|s| s.status.index_count != 0)
+                    else {
+                        *step = VariantImpostor::Done;
+                        continue;
+                    };
+                    let gpu = Compute::new(device.wgpu_device(), queue);
+                    let task = AsyncComputeTaskPool::get()
+                        .spawn(async move { surface.read(&gpu).map(|mesh| stone_mesh(&mesh)) });
+                    *step = VariantImpostor::Building(*key, task);
+                }
+            }
             if let VariantImpostor::Building(key, task) = step {
                 let Some(built) = block_on(poll_once(task)) else {
                     continue;
                 };
-                let Some(mesh) = built else {
-                    *step = VariantImpostor::Done;
-                    continue;
+                let mesh = match built {
+                    Ok(mesh) => mesh,
+                    Err(error) => {
+                        warn!("stone impostor readback failed: {error}");
+                        *step = VariantImpostor::Done;
+                        continue;
+                    }
                 };
                 let slot = &definitions.pools[id].slots[variant];
                 let key = *key;
@@ -132,25 +160,6 @@ pub(crate) fn bake_pool_impostors(
     }
 }
 
-/// The game-level mesh of `pool`'s variant `variant`, built on the CPU in
-/// the pool's unit-cube units, as the pool draws it; `None` if its settings
-/// are rejected.
-fn game_mesh(pool: &StonePool, variant: u32) -> Option<Mesh> {
-    let mut options = pool.variant_options(variant);
-    options.scale = 1.0;
-    // The bake takes a Bevy mesh. Build only its game surface, leaving
-    // the lower level exclusively in the GPU pool.
-    let field = StoneField::new(&options).ok()?;
-    let mut mesh = mesh_field(
-        &field,
-        options.mesh.mesher,
-        options.mesh.game_level.resolution,
-    )
-    .ok()?;
-    StonePlacement::new(&field, &options.placement).apply(&mut mesh);
-    Some(stone_mesh(&mesh))
-}
-
 /// The impostor key of a pool variant: its specimen, baked with `bake` from
 /// `pool`'s game level, with the textures in use and this crate's version.
 fn variant_key(
@@ -165,7 +174,7 @@ fn variant_key(
         specimen,
         bake,
         &[
-            b"pool",
+            b"pool-gpu-v1",
             &game_level,
             textures.as_bytes(),
             procgena_texture_bevy::surface_fingerprint(),
@@ -217,7 +226,23 @@ mod tests {
         pool.options.mesh.mesher = Mesher::DualContouring;
         pool.options.placement.settle = true;
 
-        let baked = game_mesh(&pool, 1).unwrap();
+        use procgena_stone::gpu::{GpuStoneGenerator, GpuStoneRequest, GpuStoneStatus};
+        let gpu = Compute::headless().unwrap();
+        let generator = gpu.pipeline(GpuStoneGenerator::new);
+        let mut encoder = gpu.device().create_command_encoder(&Default::default());
+        let batch = generator
+            .encode(
+                gpu.device(),
+                &mut encoder,
+                &[GpuStoneRequest::new(pool.variant_options(1), 24)],
+            )
+            .unwrap();
+        let status = GpuStoneStatus::decode(&gpu.read(encoder, &[&batch.status]).unwrap()[0])[0];
+        let baked = stone_mesh(
+            &batch.ranges[0]
+                .read_mesh(&gpu, &batch.vertices, &batch.indices, status)
+                .unwrap(),
+        );
         let mut options = pool.variant_options(1);
         options.scale = 1.0;
         let reference = Stone::new(options).unwrap();

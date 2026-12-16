@@ -3,7 +3,7 @@
 use procgena_core::chain::Lod;
 use procgena_core::{PartStep, SpecimenId};
 
-use crate::mesh::mesh_cluster;
+use crate::gpu::{self, Compute};
 use crate::{
     ClusterDetail, ClusterItem, ClusterStalk, FlowerRecipe, FruitMesh, FruitOptions, FruitRecipe,
     FruitSkeleton, OptionsError,
@@ -35,11 +35,30 @@ impl Fruit {
     ///
     /// # Errors
     ///
-    /// Returns the first setting out of range; see [`FruitOptions::validate`].
+    /// Returns invalid settings or a GPU generation failure.
     pub fn new(options: FruitOptions, world_seed: u32, slot: u32) -> Result<Self, OptionsError> {
         options.validate()?;
+        Self::with_compute(
+            &Compute::headless().map_err(OptionsError::Gpu)?,
+            options,
+            world_seed,
+            slot,
+        )
+    }
+
+    /// Grow a cluster on a renderer's compute device and retain its stable part records.
+    ///
+    /// # Errors
+    /// Returns invalid settings or a GPU generation failure.
+    pub fn with_compute(
+        compute: &Compute,
+        options: FruitOptions,
+        world_seed: u32,
+        slot: u32,
+    ) -> Result<Self, OptionsError> {
+        options.validate()?;
         let id = options.specimen_id(world_seed, slot);
-        let skeleton = FruitSkeleton::generate(&options, id.seed());
+        let skeleton = gpu::skeleton(compute, &options, id.seed())?;
         Ok(Self {
             options,
             id,
@@ -102,8 +121,26 @@ impl Fruit {
     }
 
     /// The cluster's mesh at `detail`, in the cluster frame.
+    ///
+    /// # Panics
+    /// Panics if the native GPU is unavailable or exceeds capacity. Use
+    /// [`Self::mesh_with`] to handle these errors explicitly.
     pub fn mesh(&self, detail: &ClusterDetail) -> FruitMesh {
-        mesh_cluster(&self.skeleton, &self.options, detail)
+        let compute = Compute::headless().expect("native fruit compute adapter");
+        self.mesh_with(&compute, detail)
+            .expect("native fruit mesh generation")
+    }
+
+    /// Read an indexed mesh generated on the supplied device.
+    ///
+    /// # Errors
+    /// Reports GPU capacity and transfer failures.
+    pub fn mesh_with(
+        &self,
+        compute: &Compute,
+        detail: &ClusterDetail,
+    ) -> Result<FruitMesh, OptionsError> {
+        gpu::mesh(compute, &self.options, self.id.seed(), *detail)
     }
 
     /// The details of the cluster's two meshes: its

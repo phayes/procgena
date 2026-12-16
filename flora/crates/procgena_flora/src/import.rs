@@ -2,11 +2,47 @@
 use crate::{FloraOptions, Recipe};
 use procgena_core::ContentHasher;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
 static DATA: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../data/profiles.json")).expect("embedded TreeGen profiles")
+    let mut data: Value = serde_json::from_str(include_str!("../data/profiles.json"))
+        .expect("embedded TreeGen profiles");
+    // Extend the native editor's tree controls without changing the upstream data.
+    data["options"]["branching"] = json!(["native", "continuation"]);
+    data["profiles"]["Bigleaf Maple"]["settings"]["branching"] = json!("native");
+    data["options"]["leafCard"] = json!(
+        std::iter::once("native")
+            .chain(crate::LEAF_KINDS)
+            .collect::<Vec<_>>()
+    );
+    data["integers"]
+        .as_array_mut()
+        .unwrap()
+        .extend([json!("stems"), json!("shoots")]);
+    let mut ranges = data["bounds"].take();
+    ranges["tree"]["stems"] = json!([1, 16]);
+    ranges["tree"]["stemAngle"] = json!([0, 90]);
+    ranges["tree"]["shoots"] = json!([0, 12]);
+    let native = json!({"stems": 1, "stemAngle": 20, "shoots": 0, "leafCard": "native"});
+    for profile in data["profiles"].as_object_mut().unwrap().values_mut() {
+        if profile["plantKind"] == "tree" {
+            profile["settings"]
+                .as_object_mut()
+                .unwrap()
+                .extend(native.as_object().unwrap().clone());
+        }
+        let family = profile["settings"]["asset"]
+            .as_str()
+            .unwrap_or_else(|| profile["plantKind"].as_str().unwrap());
+        let mut bounds = ranges[family].clone();
+        bounds
+            .as_object_mut()
+            .unwrap()
+            .retain(|key, _| profile["settings"].get(key).is_some());
+        profile["bounds"] = bounds;
+    }
+    data
 });
 
 #[derive(Debug)]
@@ -15,10 +51,45 @@ pub struct Import {
     pub diagnostics: Vec<String>,
     pub omitted_shader: bool,
 }
-fn profile(name: &str) -> Result<&'static Value, String> {
+/// Exact upstream name, controls, catalogue metadata and growth profile.
+pub fn profile(name: &str) -> Option<&'static Value> {
+    DATA["profiles"].get(name)
+}
+
+/// All canonical botanical names in this release, excluding aliases and scenery.
+pub fn species() -> impl Iterator<Item = &'static str> {
     DATA["profiles"]
-        .get(name)
-        .ok_or_else(|| format!("Unsupported recipe.species {name:?}"))
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+}
+
+/// TreeGen options for an enumerated control. Variant lists are species-specific.
+pub fn choices(key: &str) -> Option<&'static [Value]> {
+    DATA["options"][key].as_array().map(Vec::as_slice)
+}
+
+/// Controls copied by a TreeGen barkSource or leafSource selection.
+pub fn donor_keys(source: &str) -> impl Iterator<Item = &'static str> {
+    let keys = match source {
+        "barkSource" => DATA["barkKeys"].as_array(),
+        "leafSource" => DATA["bladeKeys"].as_array(),
+        _ => None,
+    };
+    keys.into_iter().flatten().filter_map(Value::as_str)
+}
+
+pub fn is_integer(key: &str) -> bool {
+    DATA["integers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|k| k == key)
+}
+
+fn require_profile(name: &str) -> Result<&'static Value, String> {
+    profile(name).ok_or_else(|| format!("Unsupported recipe.species {name:?}"))
 }
 fn name(v: &Value) -> Result<&str, String> {
     v["species"]
@@ -39,7 +110,7 @@ pub(super) fn serialize_recipe<S: Serializer>(recipe: &Recipe, s: S) -> Result<S
 }
 pub(super) fn deserialize_recipe<'de, D: Deserializer<'de>>(d: D) -> Result<Recipe, D::Error> {
     let input = Value::deserialize(d)?;
-    let defaults = &profile(name(&input).map_err(serde::de::Error::custom)?)
+    let defaults = &require_profile(name(&input).map_err(serde::de::Error::custom)?)
         .map_err(serde::de::Error::custom)?["settings"];
     let mut settings = defaults.clone();
     settings.as_object_mut().unwrap().remove("seed");
@@ -59,6 +130,16 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
     let mut fields: Vec<_> = effective.as_object().unwrap().iter().collect();
     fields.sort_unstable_by_key(|(name, _)| *name);
     for (key, v) in fields {
+        // Adding optional native controls must not reseed existing pools.
+        if matches!(
+            key.as_str(),
+            "stems" | "stemAngle" | "shoots" | "leafCard" | "branching"
+        ) && (v == &DATA["profiles"][&recipe.species]["settings"][key]
+            || (v.is_number()
+                && v.as_f64() == DATA["profiles"][&recipe.species]["settings"][key].as_f64()))
+        {
+            continue;
+        }
         h.write_str(key);
         match v {
             Value::Number(n) => h.write_f64(n.as_f64().unwrap()),
@@ -68,99 +149,53 @@ pub(super) fn hash(recipe: &Recipe, h: &mut ContentHasher) {
         }
     }
 }
-fn check_field(key: &str, value: &Value, profile: &Value) -> bool {
+fn check_field(key: &str, value: &Value, profile: &Value, authored: bool) -> bool {
+    if key == "leafSize" && authored {
+        return value.as_f64().is_some_and(|x| (0.04..=0.9).contains(&x));
+    }
     let default = &profile["settings"][key];
     if value == default || (value.is_number() && value.as_f64() == default.as_f64()) {
         return true;
     }
-    if matches!(
-        key,
-        "leafOpacity"
-            | "leafAge"
-            | "leafPairs"
-            | "leafFingers"
-            | "needleBundle"
-            | "needleRise"
-            | "scaleRows"
-            | "pinnae"
-            | "peelLift"
-            | "peelAmount"
-            | "undersideMix"
-            | "transmission"
-            | "apex"
-            | "basalNotch"
-            | "splitTip"
-            | "asymmetry"
-            | "toothDepth"
-            | "taper"
-            | "organDensity"
-            | "organSize"
-            | "organColour"
-            | "underside"
-    ) {
-        return false;
+    if value.is_null() {
+        return DATA["nullable"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k == key);
     }
     if let Some(range) = profile["bounds"][key].as_array() {
         return value.as_f64().is_some_and(|n| {
             n >= range[0].as_f64().unwrap()
                 && n <= range[1].as_f64().unwrap()
-                && (n.fract() == 0.
-                    || !DATA["integers"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|k| k == key))
+                && (n.fract() == 0. || !is_integer(key))
         });
     }
-    if let Some(n) = value.as_f64() {
-        return (key == "resolution" && n == 128.)
-            || (key == "barkResolution" && n == 0.)
-            || (matches!(key, "resolution" | "barkResolution")
-                && [256., 512., 1024., 2048., 4096.].contains(&n));
+    if key == "variant" {
+        return profile["catalogue"]["variants"]
+            .as_array()
+            .is_some_and(|values| values.contains(value));
     }
-    let Some(text) = value.as_str() else {
-        return false;
-    };
-    match key {
-        "detail" => matches!(text, "balanced" | "closeup"),
-        "planes" => matches!(text, "flat" | "cross" | "star" | "hash"),
-        "heightMode" => matches!(text, "natural" | "legacy"),
-        "habit" => {
-            profile["settings"].get("variant").is_none()
-                && matches!(
-                    text,
-                    "natural" | "sapling" | "old" | "windswept" | "winter" | "pruned"
-                )
-        }
-        "variant" if profile["settings"]["species"] == "Salal" => {
-            matches!(text, "natural" | "sparse" | "compact" | "spreading")
-        }
-        "variant" => matches!(text, "natural" | "lush" | "sparse" | "dry" | "unfurling"),
-        "arrangement" => matches!(text, "native" | "alternate" | "opposite" | "whorled"),
-        "organ" => matches!(text, "native" | "none"),
-        "leafSource" | "barkSource" => {
-            matches!(text, "native" | "English Oak" | "Salal" | "Douglas Fir")
-        }
-        "shape" => matches!(text, "oak" | "bloom" | "needle"),
-        "barkType" => matches!(text, "furrowed" | "scaly"),
-        _ => {
-            default.as_str().is_some_and(|s| s.starts_with('#'))
-                && text.len() == 7
+    if let Some(values) = choices(key) {
+        return values.iter().any(|choice| {
+            value == choice || (value.is_number() && value.as_f64() == choice.as_f64())
+        });
+    }
+    default.as_str().is_some_and(|s| s.starts_with('#'))
+        && value.as_str().is_some_and(|text| {
+            text.len() == 7
                 && text.starts_with('#')
                 && text[1..].bytes().all(|c| c.is_ascii_hexdigit())
-        }
-    }
+        })
 }
+
 pub(super) fn validate(p: &Recipe) -> Result<(), String> {
-    let info = profile(&p.species)?;
-    if p.detail == "closeup" && p.planes.is_empty() {
-        return Err(
-            "Unsupported recipe.detail for woody close-up canopy solids. Use balanced detail."
-                .into(),
-        );
+    let info = require_profile(&p.species)?;
+    if p.asset != info["settings"]["asset"].as_str().unwrap_or_default() {
+        return Err(format!("Unsupported recipe.asset for {}", p.species));
     }
     for (key, v) in normalized(p).as_object().unwrap() {
-        if !check_field(key, v, info) {
+        if !check_field(key, v, info, p.uses_card()) {
             return Err(format!("Unsupported recipe.{key} = {v}"));
         }
     }
@@ -210,11 +245,18 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
         }
         diagnostics.push("Ignored TreeGen export settings in lod".into());
     }
+    for field in ["species", "leafSource", "barkSource"] {
+        if let Some(v) = input.get_mut(field)
+            && let Some(canonical) = v.as_str().and_then(|s| DATA["aliases"].get(s))
+        {
+            *v = canonical.clone();
+        }
+    }
     let species = input
         .get("species")
         .and_then(Value::as_str)
         .ok_or("Expected recipe.species")?;
-    let info = profile(species)?;
+    let info = require_profile(species)?;
     let mut resolved = info["settings"].clone();
     let unknown: Vec<_> = input
         .keys()
@@ -224,20 +266,24 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
     if !unknown.is_empty() {
         return Err(format!("Unsupported TreeGen fields {}", unknown.join(", ")));
     }
-    for (source, keys) in [("barkSource", "barkKeys"), ("leafSource", "bladeKeys")] {
+    for source in ["barkSource", "leafSource"] {
         if let Some(donor) = input
             .get(source)
             .and_then(Value::as_str)
             .filter(|s| *s != "native")
         {
-            let donor =
-                profile(donor).map_err(|_| format!("Unsupported recipe.{source} {donor:?}"))?;
-            for key in DATA[keys].as_array().unwrap() {
-                let key = key.as_str().unwrap();
+            let donor = profile(donor)
+                .filter(|p| p["foliage"].is_object())
+                .ok_or_else(|| format!("Unsupported recipe.{source} {donor:?}"))?;
+            for key in donor_keys(source) {
                 resolved[key] = donor["settings"][key].clone();
             }
         }
     }
+    let authored = input
+        .get("leafCard")
+        .and_then(Value::as_str)
+        .is_some_and(crate::authored_card);
     for (key, value) in &input {
         let mut value = value.clone();
         if let Some(range) = info["bounds"][key].as_array()
@@ -246,13 +292,14 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
             let raw = value
                 .as_f64()
                 .ok_or_else(|| format!("Expected number at recipe.{key}"))?;
-            let integer = DATA["integers"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|k| k == key);
+            let integer = is_integer(key);
             let n = if integer { raw.round() } else { raw };
-            let n = n.clamp(range[0].as_f64().unwrap(), range[1].as_f64().unwrap());
+            let limit = if authored && key == "leafSize" {
+                0.9
+            } else {
+                range[1].as_f64().unwrap()
+            };
+            let n = n.clamp(range[0].as_f64().unwrap(), limit);
             if raw != n {
                 diagnostics.push(format!("Adjusted recipe.{key} from {raw} to {n}"))
             }
@@ -262,7 +309,7 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
                 Value::from(n)
             };
         }
-        if !check_field(key, &value, info) {
+        if !check_field(key, &value, info, authored) {
             return Err(format!("Unsupported recipe.{key} = {value}"));
         }
         if matches!(key.as_str(), "resolution" | "barkResolution") {
@@ -272,7 +319,7 @@ fn read(text: &str, allow_base: bool) -> Result<Import, String> {
         resolved[key] = value;
     }
     if let Some(source) = resolved["leafSource"].as_str().filter(|s| *s != "native") {
-        resolved["shape"] = profile(source)?["settings"]["shape"].clone();
+        resolved["shape"] = require_profile(source)?["settings"]["shape"].clone();
     }
     if saved.is_some()
         && resolved.get("heightMode").is_some()

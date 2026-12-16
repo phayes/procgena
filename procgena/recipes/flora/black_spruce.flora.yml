@@ -1,0 +1,8 @@
+name: Black spruce
+group: Studio
+description: A narrow crown of short horizontal branches and dark evergreen sprays.
+base: builtin:tg_black_spruce
+flora:
+  default_seed: 32808
+  recipe:
+    leaf: "#365c4c"

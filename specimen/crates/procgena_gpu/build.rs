@@ -8,12 +8,23 @@ fn main() {
     for package in pecania::shader_packages() {
         resolver.add_package(package);
     }
-    let compiler = wesl::Compiler::default().with_resolver(resolver);
+    let layout = "../../../plant/crates/procgena_plant_bevy/src/shaders";
+    println!("cargo:rerun-if-changed={layout}/crown.wesl");
+    let mut router = wesl::resolver::Router::new();
+    router.mount_resolver(
+        "package::layout".parse().unwrap(),
+        wesl::resolver::FileResolver::new(layout),
+    );
+    router.mount_fallback_resolver(resolver);
+    let compiler = wesl::Compiler::default().with_resolver(router);
     for module in [
         "generate",
+        "plant_growth",
         "flora",
+        "flora_plants",
         "flora_bend",
         "flora_maps",
+        "flora_needles",
         "flora_fern_maps",
         "flora_mips",
     ] {

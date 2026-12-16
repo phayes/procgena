@@ -6,11 +6,10 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use glam::Vec3;
 
-use crate::bvh::{Bvh, triangles_cross};
+pub(crate) use crate::bvh::crossing_triangles;
 use crate::field::{ClumpField, SurfacePoint};
 use crate::mesh::{BuildStats, ClumpMesh};
 use crate::patch::{Patch, Tri};
-use procgena_specimen::Surface;
 
 /// Most refinement passes. Each pass halves the longest edges, so this allows
 /// edges 2^16 times longer than the target.
@@ -483,60 +482,6 @@ impl Sheet<'_> {
         }
         (mesh, origin)
     }
-}
-
-/// Returns the triangles of `mesh` that pass through another of its
-/// triangles. Triangles sharing a corner position are never tested against
-/// each other.
-pub(crate) fn crossing_triangles(mesh: &ClumpMesh) -> Vec<usize> {
-    if mesh.indices.is_empty() {
-        return Vec::new();
-    }
-
-    // Give every distinct position one id, so neighbours that share a corner
-    // through a copied vertex are recognized.
-    let mut ids = HashMap::<[u32; 3], u32>::new();
-    let welded: Vec<u32> = mesh
-        .positions
-        .iter()
-        .map(|p| {
-            let next = ids.len() as u32;
-            *ids.entry(p.map(|c| (c + 0.0).to_bits())).or_insert(next)
-        })
-        .collect();
-
-    // Test each triangle against the triangles whose boxes overlap it.
-    let normals = vec![[0.0, 1.0, 0.0]; mesh.positions.len()];
-    let surface = Surface::new(&mesh.positions, &normals, &mesh.indices)
-        .expect("assembled clump meshes have valid buffers");
-    let bvh = Bvh::new(&surface);
-    let mut crossing = vec![false; surface.triangle_count()];
-    let mut nearby = Vec::new();
-    for t in 0..surface.triangle_count() {
-        let corners = bvh.corners(t);
-        let ids_t = surface.triangle(t).map(|i| welded[i]);
-        nearby.clear();
-        bvh.overlapping(
-            corners[0].min(corners[1]).min(corners[2]),
-            corners[0].max(corners[1]).max(corners[2]),
-            &mut nearby,
-        );
-        for &u in &nearby {
-            if u <= t
-                || surface
-                    .triangle(u)
-                    .iter()
-                    .any(|&i| ids_t.contains(&welded[i]))
-            {
-                continue;
-            }
-            if triangles_cross(corners, bvh.corners(u)) {
-                crossing[t] = true;
-                crossing[u] = true;
-            }
-        }
-    }
-    (0..crossing.len()).filter(|&t| crossing[t]).collect()
 }
 
 /// Turns the top sheet in `mesh` into a closed solid. Adds an underside: a

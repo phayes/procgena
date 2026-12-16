@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       entries:
         maples:
-          tree: big_leaf_maple_large
+          flora: {base: tg_bigleaf_maple, game_level: game}
           density: 0.0042
           spacing: 2.6
           size: [0.85, 1.15]
@@ -21,7 +21,7 @@ ecotope:
           clustering: 0.3
           variants: 3
         ashes:
-          tree: ash_large
+          flora: {base: tg_white_ash, game_level: game, recipe: {habit: old}}
           density: 0.0048
           spacing: 2.5
           size: [0.85, 1.15]
@@ -32,7 +32,7 @@ ecotope:
           clustering: 0.3
           variants: 3
         aspens:
-          tree: aspen_medium
+          flora: {base: tg_quaking_aspen, game_level: game}
           density: 0.0196
           spacing: 1.0
           size: [0.85, 1.15]
@@ -43,7 +43,7 @@ ecotope:
           clustering: 0.6
           variants: 4
         oaks:
-          tree: oak_medium
+          flora: {base: tg_english_oak, game_level: game}
           density: 0.02
           spacing: 1.55
           size: [0.85, 1.15]

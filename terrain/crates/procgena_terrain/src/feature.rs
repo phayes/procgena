@@ -286,6 +286,35 @@ impl FeatureIndex {
         self.cells.get(&key).map_or(&[], Vec::as_slice)
     }
 
+    /// Collect each candidate station once, in source order. Include the
+    /// cells' conservative spill because adjacent segments of a road are
+    /// mixed by distance and the influence extends across cell boundaries.
+    pub(crate) fn candidates(&self, lo: DVec2, hi: DVec2) -> Vec<Part> {
+        let start = (lo / INDEX_CELL).floor();
+        let end = (hi / INDEX_CELL).floor();
+        let mut parts = Vec::new();
+        if (end - start + DVec2::ONE).element_product() > self.cells.len() as f64 {
+            for (&(x, z), group) in &self.cells {
+                if (start.x as i64..=end.x as i64).contains(&x)
+                    && (start.y as i64..=end.y as i64).contains(&z)
+                {
+                    parts.extend_from_slice(group);
+                }
+            }
+        } else {
+            for z in start.y as i64..=end.y as i64 {
+                for x in start.x as i64..=end.x as i64 {
+                    if let Some(group) = self.cells.get(&(x, z)) {
+                        parts.extend_from_slice(group);
+                    }
+                }
+            }
+        }
+        parts.sort_unstable_by_key(|part| (part.id.kind, part.index, part.segment));
+        parts.dedup();
+        parts
+    }
+
     /// The features with a piece whose box meets the box from `lo` to
     /// `hi`, in id order.
     pub(crate) fn near(&self, lo: DVec2, hi: DVec2) -> BTreeSet<FeatureId> {

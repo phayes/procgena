@@ -2,16 +2,15 @@
 
 use procgena_core::chain::Step;
 
-use crate::build::{build, visible_span};
-use crate::colour::Palette;
 use crate::decay::Decay;
 use crate::detail::{DeadwoodDetail, DeadwoodLod};
-use crate::leaves::{Card, mesh_cards, place};
+use crate::gpu::{Compute, Settled};
+use crate::leaves::Card;
 use crate::limb::Limb;
-use crate::mesh::{DeadwoodMesh, Shade, build_mesh};
+use crate::mesh::DeadwoodMesh;
 use crate::options::{DeadwoodOptions, OptionsError};
 use crate::recipes::DeadwoodRecipe;
-use crate::settle::{RestingPose, settle};
+use crate::settle::RestingPose;
 
 /// A generated piece of dead wood: a log, a fallen branch or a stump.
 ///
@@ -19,14 +18,25 @@ use crate::settle::{RestingPose, settle};
 /// `y = 0`, with Y up. Meshes are made on request at any level of detail,
 /// and every level has the same outline and resting position, so a
 /// renderer can swap between them without the piece jumping.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Piece {
-    options: DeadwoodOptions,
-    limbs: Vec<Limb>,
-    pose: RestingPose,
+    pub(crate) options: DeadwoodOptions,
+    pub(crate) settled: Settled,
+    pub(crate) limbs: Vec<Limb>,
+    pub(crate) pose: RestingPose,
     pub(crate) decay: Decay,
     /// Every leaf card, placed on the settled stem.
     pub(crate) cards: Vec<Card>,
+}
+
+impl PartialEq for Piece {
+    fn eq(&self, other: &Self) -> bool {
+        self.options == other.options
+            && self.limbs == other.limbs
+            && self.pose == other.pose
+            && self.decay == other.decay
+            && self.cards == other.cards
+    }
 }
 
 impl Piece {
@@ -38,18 +48,18 @@ impl Piece {
     /// [`DeadwoodOptions::validate`].
     pub fn new(options: DeadwoodOptions) -> Result<Self, OptionsError> {
         options.validate()?;
-        let decay = Decay::new(&options);
-        let mut limbs = build(&options, &decay);
-        let pose = settle(&options, &decay, &mut limbs);
-        let span = visible_span(&options, &limbs[0]);
-        let cards = place(&options, &limbs[0], span, pose.burial);
-        Ok(Self {
-            options,
-            limbs,
-            pose,
-            decay,
-            cards,
-        })
+        let gpu = Compute::headless().map_err(OptionsError::Gpu)?;
+        Settled::grow(&gpu, options).map_err(OptionsError::Gpu)
+    }
+
+    /// Use an existing compute device and reuse its compiled pipelines.
+    ///
+    /// # Errors
+    ///
+    /// Reports invalid options, GPU limits and readback failures.
+    pub fn with_compute(gpu: &Compute, options: DeadwoodOptions) -> Result<Self, OptionsError> {
+        options.validate()?;
+        Settled::grow(gpu, options).map_err(OptionsError::Gpu)
     }
 
     /// Builds a piece from a recipe's settings. To adjust settings first,
@@ -100,18 +110,23 @@ impl Piece {
     /// the mesh needs more vertices than fit in a 32-bit index.
     pub fn mesh_with_detail(&self, detail: &DeadwoodDetail) -> DeadwoodMesh {
         assert!(detail.validate().is_ok(), "invalid detail: {detail:?}");
-        let shade = Shade {
-            palette: Palette::new(&self.options.material),
-            decay: self.decay,
-        };
-        let mut mesh = build_mesh(&self.limbs, detail, &shade);
-        mesh.leaves = mesh_cards(
-            &self.cards,
-            &self.options.leaves,
-            self.options.default_seed,
-            detail.leaf_share,
-        );
-        mesh
+        self.try_mesh_with_detail(detail)
+            .expect("deadwood GPU mesh generation failed")
+    }
+
+    /// Build a native indexed mesh and report any GPU capacity or transfer error.
+    ///
+    /// # Errors
+    ///
+    /// Reports invalid detail settings, GPU limits and readback failures.
+    pub fn try_mesh_with_detail(
+        &self,
+        detail: &DeadwoodDetail,
+    ) -> Result<DeadwoodMesh, OptionsError> {
+        detail.validate()?;
+        self.settled
+            .mesh(&self.options, detail)
+            .map_err(OptionsError::Gpu)
     }
 
     /// The details of the two meshes a renderer draws: the options'

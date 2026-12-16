@@ -44,6 +44,9 @@ pub const BATCH_WESL: &str = include_str!("../shaders/batch.wesl");
 /// and entry points. Import as `package::ingest`.
 pub const INGEST_WESL: &str = include_str!("../shaders/ingest.wesl");
 
+/// Select and compact non-indexed triangles by part and material.
+pub const TRIANGLE_LIST_WESL: &str = include_str!("../shaders/triangle_list.wesl");
+
 /// Generator passes that weld input vertices and measure whether each input
 /// is closed. Declares entry points. Import as `package::weld`.
 pub const WELD_WESL: &str = include_str!("../shaders/weld.wesl");
@@ -96,7 +99,7 @@ pub const CLOSE_WESL: &str = include_str!("../shaders/close.wesl");
 pub const STRICT_WESL: &str = include_str!("../shaders/strict.wesl");
 
 /// Every shader module as `(module path, source)`, for registering with a WESL resolver.
-pub const SHADER_MODULES: [(&str, &str); 21] = [
+pub const SHADER_MODULES: [(&str, &str); 22] = [
     ("package::hash", HASH_WESL),
     ("package::math", MATH_WESL),
     ("package::geometry", GEOMETRY_WESL),
@@ -106,6 +109,7 @@ pub const SHADER_MODULES: [(&str, &str); 21] = [
     ("package::sort", SORT_WESL),
     ("package::batch", BATCH_WESL),
     ("package::ingest", INGEST_WESL),
+    ("package::triangle_list", TRIANGLE_LIST_WESL),
     ("package::weld", WELD_WESL),
     ("package::bvh", BVH_WESL),
     ("package::measure", MEASURE_WESL),
@@ -123,19 +127,36 @@ pub const SHADER_MODULES: [(&str, &str); 21] = [
 /// Modules with entry points, compiled to WGSL by `build.rs`. Keep in step
 /// with `ENTRY_MODULES` there.
 #[cfg(test)]
-pub(crate) const ENTRY_MODULES: [&str; 15] = [
-    "scan", "sort", "ingest", "weld", "bvh", "measure", "scatter", "output", "patch", "simplify",
-    "envelope", "refine", "shell", "close", "strict",
+pub(crate) const ENTRY_MODULES: [&str; 16] = [
+    "scan",
+    "sort",
+    "ingest",
+    "triangle_list",
+    "weld",
+    "bvh",
+    "measure",
+    "scatter",
+    "output",
+    "patch",
+    "simplify",
+    "envelope",
+    "refine",
+    "shell",
+    "close",
+    "strict",
 ];
 
 /// WGSL compiled at build time from [`ENTRY_MODULES`], as `(module name, source)`.
-#[cfg(feature = "gpu")]
-pub(crate) const COMPILED_WGSL: [(&str, &str); 15] = [
+pub(crate) const COMPILED_WGSL: [(&str, &str); 16] = [
     ("scan", include_str!(concat!(env!("OUT_DIR"), "/scan.wgsl"))),
     ("sort", include_str!(concat!(env!("OUT_DIR"), "/sort.wgsl"))),
     (
         "ingest",
         include_str!(concat!(env!("OUT_DIR"), "/ingest.wgsl")),
+    ),
+    (
+        "triangle_list",
+        include_str!(concat!(env!("OUT_DIR"), "/triangle_list.wgsl")),
     ),
     ("weld", include_str!(concat!(env!("OUT_DIR"), "/weld.wgsl"))),
     ("bvh", include_str!(concat!(env!("OUT_DIR"), "/bvh.wgsl"))),
@@ -182,14 +203,11 @@ pub(crate) const COMPILED_WGSL: [(&str, &str); 15] = [
 ];
 
 /// Entries per workgroup of the prefix sum (`SCAN_BLOCK` in `scan.wesl`).
-#[cfg(any(test, feature = "gpu"))]
 pub(crate) const SCAN_BLOCK: u32 = 256;
 
 /// Elements per workgroup, and values of one digit, of the radix sort
 /// (`SORT_BLOCK` and `SORT_DIGITS` in `sort.wesl`).
-#[cfg(any(test, feature = "gpu"))]
 pub(crate) const SORT_BLOCK: u32 = 256;
-#[cfg(any(test, feature = "gpu"))]
 pub(crate) const SORT_DIGITS: u32 = 16;
 
 #[cfg(test)]

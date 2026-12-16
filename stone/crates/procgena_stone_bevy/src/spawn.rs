@@ -8,11 +8,13 @@ use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, PoolId, Quality, SpecimenId, content_hash};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
+use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 use procgena_stone::{OptionsError, Stone, StoneDetail, StoneOptions, StoneRecipe, TextureSize};
 
@@ -384,6 +386,9 @@ pub(crate) fn start_generation(
     mut commands: Commands,
     waiting: Query<(Entity, &StoneParams), AwaitingKey>,
     options_assets: Res<Assets<StoneRecipeAsset>>,
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
     mut cache: ResMut<StoneCache>,
 ) {
     for (entity, stone) in &waiting {
@@ -397,7 +402,13 @@ pub(crate) fn start_generation(
         let key = StoneKey::of(&options);
         cache.stones.entry(key.clone()).or_insert_with(|| {
             let task_options = options.clone();
-            let task = AsyncComputeTaskPool::get().spawn(async move { generate(&task_options) });
+            let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
+                compute
+                    .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
+                    .clone()
+            });
+            let task =
+                AsyncComputeTaskPool::get().spawn(async move { generate(gpu, &task_options) });
             Entry::Pending(task, options)
         });
         commands.entity(entity).insert(key);
@@ -407,8 +418,12 @@ pub(crate) fn start_generation(
 /// Generates the grounded game-level and lower meshes of `options`, and
 /// a shared burial suggestion. Applies `options.scale` but does not bury meshes.
 /// Returns an error for invalid rock settings.
-fn generate(options: &StoneOptions) -> TaskOutput {
-    let stone = Stone::new(options.clone())?;
+fn generate(gpu: Option<Compute>, options: &StoneOptions) -> TaskOutput {
+    options.validate()?;
+    let gpu = gpu
+        .map_or_else(Compute::headless, Ok)
+        .map_err(OptionsError::Gpu)?;
+    let stone = Stone::with_compute(&gpu, options.clone())?;
     let levels = stone.levels().map(|(_, level, mesh)| LevelMesh {
         level,
         mesh: (mesh.triangle_count() > 0).then(|| stone_mesh(mesh)),

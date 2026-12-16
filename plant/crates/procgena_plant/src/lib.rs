@@ -7,9 +7,12 @@ pub mod detail;
 mod files;
 mod look;
 mod recipes;
+pub mod tables;
 
 pub use bake::{MAX_BAKE_TEXELS, PlantBake};
 pub use clump::Crown;
+pub use procgena_specimen::gpu::Compute;
+
 pub use cover::CoverBuffer;
 pub use files::{PlantFileError, PlantSettingsError};
 pub use look::{

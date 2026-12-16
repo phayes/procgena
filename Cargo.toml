@@ -25,8 +25,6 @@ members = [
     "terrain/crates/procgena_terrain_bevy",
     "texture/crates/procgena_texture",
     "texture/crates/procgena_texture_bevy",
-    "tree/crates/procgena_tree",
-    "tree/crates/procgena_tree_bevy",
     "world/crates/procgena_world",
     "plant/crates/procgena_plant",
     "plant/crates/procgena_plant_bevy",

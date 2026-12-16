@@ -45,8 +45,12 @@ pub const SCAN_WESL: &str = include_str!("../shaders/scan.wesl");
 /// documented in the source before generating placed meshes.
 pub const PLACE_WESL: &str = include_str!("../shaders/place.wesl");
 
+/// Compute the seeded spherical cuts. Import as `package::cuts`.
+pub const CUTS_WESL: &str = include_str!("../shaders/cuts.wesl");
+
 /// Every shader module as `(module path, source)`, for registering with a WESL resolver.
-pub const SHADER_MODULES: [(&str, &str); 9] = [
+pub const SHADER_MODULES: [(&str, &str); 10] = [
+    ("package::cuts", CUTS_WESL),
     ("package::hash", HASH_WESL),
     ("package::noise", NOISE_WESL),
     ("package::field", FIELD_WESL),
@@ -60,8 +64,8 @@ pub const SHADER_MODULES: [(&str, &str); 9] = [
 
 /// WGSL compiled at build time from the modules with entry points, as
 /// `(module name, source)`.
-#[cfg(feature = "gpu")]
-pub(crate) const COMPILED_WGSL: [(&str, &str); 5] = [
+pub(crate) const COMPILED_WGSL: [(&str, &str); 6] = [
+    ("cuts", include_str!(concat!(env!("OUT_DIR"), "/cuts.wgsl"))),
     (
         "generate",
         include_str!(concat!(env!("OUT_DIR"), "/generate.wgsl")),
@@ -75,14 +79,15 @@ pub(crate) const COMPILED_WGSL: [(&str, &str); 5] = [
     ),
 ];
 
-#[cfg(any(test, feature = "gpu"))]
 pub(crate) use layout::*;
 
-#[cfg(any(test, feature = "gpu"))]
 mod layout {
+    #[cfg(test)]
     use crate::field::StoneField;
     use crate::mesh::tables::TRI_TABLE;
-    use crate::options::{MAX_CARVE_STEPS, PlacementOptions};
+    #[cfg(test)]
+    use crate::options::PlacementOptions;
+    use crate::options::{MAX_CARVE_STEPS, StoneOptions};
     use crate::placement::{DIRECTION_COUNT, REFINE_CANDIDATES, profile_bins};
 
     /// Byte size of the `Request` uniform in `generate.wesl`.
@@ -136,6 +141,46 @@ mod layout {
         pub(crate) placement_index: u32,
     }
 
+    /// Scalar controls for the cut pass. The padded request prefix becomes a
+    /// uniform once the GPU has filled the sphere table.
+    pub(crate) fn pack_controls(
+        options: &StoneOptions,
+        resolution: u32,
+        slots: &RequestSlots,
+    ) -> Vec<u8> {
+        let stretch = glam::Vec3::from(options.stretch);
+        let scale = 2.0 * stretch.max_element() / stretch;
+        let c = &options.carve;
+        let surface = &options.surface;
+        let mut words = vec![
+            scale.x.to_bits(),
+            scale.y.to_bits(),
+            scale.z.to_bits(),
+            c.base_radius.to_bits(),
+            c.smoothness.to_bits(),
+            surface.displacement_scale.to_bits(),
+            surface.displacement_spread.to_bits(),
+            options.default_seed,
+            surface.octaves,
+            c.steps,
+            resolution,
+            slots.request_index,
+            slots.vertex_base,
+            slots.vertex_capacity,
+            slots.index_base,
+            slots.index_capacity,
+            slots.crossing_capacity,
+            slots.placement_index,
+            options.placement.settle as u32,
+            options.placement.max_embed_fraction.to_bits(),
+            options.placement.min_embed_fraction.to_bits(),
+        ];
+        words.resize(REQUEST_SIZE / 4, 0);
+        words.extend([c.radius_min, c.radius_jitter, c.depth, c.blockiness].map(f32::to_bits));
+        words.into_iter().flat_map(u32::to_le_bytes).collect()
+    }
+
+    #[cfg(test)]
     /// Encodes a shader request for `field`, a grid resolution, and output slots.
     /// Supply validated settings and valid buffer slots. Only analysis passes
     /// use `placement`; mesh passes read placement from `slots.placement_index`.

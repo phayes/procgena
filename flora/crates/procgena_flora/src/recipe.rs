@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Recipe {
+    pub asset: String,
     pub seed: u32,
     pub detail: String,
     pub curve_res: f64,
@@ -13,6 +14,8 @@ pub struct Recipe {
     pub weathering: f64,
     pub spots: f64,
     pub lean: f64,
+    pub coastal_exposure: f64,
+    pub wind_angle: f64,
     pub irregularity: f64,
     pub habit: String,
     pub height: f64,
@@ -23,6 +26,12 @@ pub struct Recipe {
     pub trunk_smooth: f64,
     pub flare: f64,
     pub surface_roots: f64,
+    /// Native controls for branched bases and authored foliage.
+    pub branching: String,
+    pub stems: u32,
+    pub stem_angle: f64,
+    pub shoots: u32,
+    pub leaf_card: String,
     pub branches: usize,
     pub start: f64,
     pub spread: f64,

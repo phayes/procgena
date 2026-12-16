@@ -47,8 +47,8 @@
 //!   (`-1` if none) and the number of chunks at that level.
 //!
 //! A console summary accompanies the files: when the first chunk and the
-//! first level-0 chunk were drawn, when loading settled, the ground points the
-//! stream read, and the triangles drawn. Recording ends when loading settles
+//! first level-0 chunk were drawn, when loading settled, the regional plans
+//! requested, ground points read on the host, and triangles drawn. Recording ends when loading settles
 //! with at least one drawn chunk, or when the timeout is observed.
 
 use std::fmt::Write as _;
@@ -114,28 +114,33 @@ struct Timeline {
 }
 
 /// The world as the stream reads it, counting every ground height the
-/// stream asks for (each point of [`ChunkSource::surface`] and
-/// [`ChunkSource::surfaces`]). Region builds inside the world read heights
+/// stream asks for through [`ChunkSource::surface`].
+/// Region builds inside the world read heights
 /// of their own; those aren't counted.
 struct Counting {
     world: Arc<WorldTerrain>,
-    /// Ground points read.
+    /// Batches of regional input data requested for GPU field evaluation.
+    plans: AtomicU64,
+    /// Ground points read on the host.
     points: AtomicU64,
     /// Calls that read them.
     calls: AtomicU64,
 }
 
 impl ChunkSource for Counting {
+    fn field_plans(
+        &self,
+        min: DVec2,
+        max: DVec2,
+        level: FeatureLevel,
+    ) -> Result<Vec<procgena_terrain::field::RegionPlan>, String> {
+        self.plans.fetch_add(1, Ordering::Relaxed);
+        self.world.field_plans(min, max, level)
+    }
     fn surface(&self, p: DVec2, level: FeatureLevel) -> SurfacePoint {
         self.points.fetch_add(1, Ordering::Relaxed);
         self.calls.fetch_add(1, Ordering::Relaxed);
         self.world.surface(p, level)
-    }
-    fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
-        self.points
-            .fetch_add(points.len() as u64, Ordering::Relaxed);
-        self.calls.fetch_add(1, Ordering::Relaxed);
-        self.world.surfaces(points, level)
     }
     fn level(&self, level: FeatureLevel) -> FeatureLevel {
         self.world.level(level)
@@ -279,6 +284,7 @@ fn main() {
     let world = Arc::new(world.with_tier_levels(tier_levels));
     let reads = Arc::new(Counting {
         world: Arc::clone(&world),
+        plans: AtomicU64::new(0),
         points: AtomicU64::new(0),
         calls: AtomicU64::new(0),
     });
@@ -417,17 +423,13 @@ fn record(
             progress.drawn, progress.building
         );
         println!(
-            "ground reads: {} points in {} calls",
+            "regional plan batches: {}, CPU ground reads: {} points in {} calls",
+            timeline.reads.plans.load(Ordering::Relaxed),
             timeline.reads.points.load(Ordering::Relaxed),
             timeline.reads.calls.load(Ordering::Relaxed)
         );
-        // Level-0 chunks with water read their 67 × 67 regular samples
-        // once for it, on top of their canonical mesh: included above.
-        let wet = water.iter().count();
-        println!(
-            "  of which water: {wet} level-0 chunks × 4,489 points = {}",
-            wet * 4489
-        );
+        // The water mesh reuses the GPU field of a level-0 chunk.
+        println!("level-0 chunks with water: {}", water.iter().count());
         // Triangles drawn, skirts included, by chunk level.
         let mut triangles: std::collections::BTreeMap<u8, (usize, usize)> = Default::default();
         for (chunk, mesh) in &chunks {

@@ -13,6 +13,7 @@ use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::VisibilityRange;
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_biome::{AssetOptions, Ecotope, Mask, PlacementArea, PlacementInput};
@@ -23,6 +24,7 @@ use procgena_core_bevy::instanced::{
 };
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
+use procgena_mushroom::gpu::Compute;
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentError, AttachmentOptions, BodyId, Mushroom, MushroomBody,
     MushroomDetail, MushroomInstance, MushroomOptions, MushroomRecipe, OptionsError, TexturePart,
@@ -473,6 +475,9 @@ enum Wanted {
 /// running or last finished build, and marks entities that are waiting.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(crate) fn start_generation(
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
     mut commands: Commands,
     singles: Query<(Entity, &MushroomParams)>,
     attachments: Query<(Entity, &MushroomAttachmentParams, Option<&ChildOf>)>,
@@ -581,7 +586,20 @@ pub(crate) fn start_generation(
             Wanted::Build(input) => input,
         };
         let task_input = input.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { build(&task_input) });
+        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
+            compute
+                .get_or_insert_with(|| {
+                    procgena_biome::set_placement_device(device.wgpu_device(), queue);
+                    Compute::new(device.wgpu_device(), queue)
+                })
+                .clone()
+        });
+        let task = AsyncComputeTaskPool::get().spawn(async move {
+            let gpu = gpu
+                .map_or_else(Compute::headless, Ok)
+                .map_err(OptionsError::Gpu)?;
+            build(&gpu, &task_input)
+        });
         commands
             .entity(entity)
             .remove::<GeneratedSpecimen>()
@@ -597,10 +615,10 @@ fn is_current(input: &Input, building: Option<&Building>, attempted: Option<&Att
 
 /// Builds the meshes and placements for `input`, each body at its game
 /// level and its lower mesh. Runs on a background thread.
-fn build(input: &Input) -> Result<Built, MushroomBuildError> {
+fn build(gpu: &Compute, input: &Input) -> Result<Built, MushroomBuildError> {
     match input {
         Input::Single(options) => {
-            let mushroom = Mushroom::new((**options).clone())?;
+            let mushroom = Mushroom::with_compute(gpu, (**options).clone())?;
             let variants = mushroom
                 .bodies()
                 .iter()
@@ -609,9 +627,13 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
             let options = mushroom.options();
             let game = drawn_lod(options).game;
             let single = BuiltSingle {
-                specimen: mushroom.specimen(),
+                specimen: procgena_mushroom::specimen_from_meshes(&mushroom.try_lod_meshes()?),
                 diameter: mushroom.bounding_diameter(),
-                bake_meshes: placed_game_meshes(&variants, mushroom.members()),
+                bake_meshes: mushroom
+                    .placed_variants(&game)?
+                    .iter()
+                    .map(|m| (m.surfaces.triangle_count() > 0).then(|| mushroom_mesh(&m.surfaces)))
+                    .collect(),
                 impostor: (
                     SpecimenId::new(options.default_seed, options.pool(), 0),
                     content_hash(&game),
@@ -640,7 +662,7 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
             options.density *= scale * scale;
             let mut species = (**mushroom).clone();
             species.size /= scale;
-            let built = AttachedMushrooms::on(host, &species, &options)
+            let built = AttachedMushrooms::with_compute(gpu, host, &species, &options)
                 .map_err(MushroomBuildError::Attachment)?;
             let variants = built
                 .bodies()
@@ -683,7 +705,7 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
                         let mut options = base.clone();
                         let id = SpecimenId::new(layer.specimen_seed(key), base.pool(), slot);
                         options.default_seed = id.seed();
-                        let mushroom = Mushroom::new(options)?;
+                        let mushroom = Mushroom::with_compute(gpu, options)?;
                         let offset = variants.len() as u32;
                         for (i, body) in mushroom.bodies().iter().enumerate() {
                             variants.push(build_variant(body)?);
@@ -774,34 +796,6 @@ fn build_variant(body: &MushroomBody) -> Result<BuiltVariant, OptionsError> {
     })
 }
 
-/// For each of `variants`, its game-level mesh copied to every member in
-/// `members` drawn with it, in one mesh; `None` for a variant with no
-/// triangles or no members.
-fn placed_game_meshes(
-    variants: &[BuiltVariant],
-    members: &[MushroomInstance],
-) -> Vec<Option<Mesh>> {
-    variants
-        .iter()
-        .enumerate()
-        .map(|(index, variant)| {
-            let game = variant.levels[Step::Game.index()].surfaces.as_ref()?;
-            let mut placed: Option<Mesh> = None;
-            for member in members.iter().filter(|m| m.variant as usize == index) {
-                let copy = game.clone().transformed_by(instance_transform(member));
-                match &mut placed {
-                    // Every copy comes from the same mesh, so they always
-                    // have the same attributes and merge.
-                    Some(mesh) => mesh.merge(&copy).ok()?,
-                    None => placed = Some(copy),
-                }
-            }
-            placed
-        })
-        .collect()
-}
-
-/// Where `instance` puts its mushroom, relative to its cluster or attachment.
 fn instance_transform(instance: &MushroomInstance) -> Transform {
     Transform {
         translation: instance.translation,

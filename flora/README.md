@@ -3,8 +3,7 @@
 The `flora` family grows individual plants from TreeGen recipes. Use it in
 an Ecotope's `points` layer. The Ecotope still owns placement and
 the Biome still determines where that Ecotope occurs on the terrain.
-Use `plant` on `cover` for dense ground cover and `tree` for existing tree
-recipes. See [the port plan](../docs/treegen-port-plan.md) for design and
+Use `plant` on `cover` for dense ground cover. Trees and shrubs are `flora` recipes. See [the port plan](../docs/treegen-port-plan.md) for design and
 [the roadmap](../ROADMAP.md#fl1-treegen-vegetation-on-the-gpu) for coverage.
 
 ## Open a recipe
@@ -56,6 +55,26 @@ Standalone seeds cover 0 through 999,999. Placement derives a full
 cache and use the high 32 bits of `seed * 1_000_000` for generation.
 The pool hash includes the profile and effective recipe. The standalone
 seed, file name and mesh level are separate from that hash.
+
+## Tree architecture and materials
+
+Choose a botanical species or import a TreeGen plant. The
+[catalogue credits](NOTICE-TreeGen.md) cover species profiles and regional
+tags. Project recipe keys are independent of scientific and display names.
+
+The original imported bigleaf maple is `tg_bigleaf_maple_treegen`. Choose
+`tg_bigleaf_maple` for a five-stem tree or `tg_bigleaf_maple_medium` for a
+single leader. The `continuation` branching option on Bigleaf Maple carries
+the end frame of a stem into the next branch order. Each order includes a
+continuation in its fork or shoot count. Height controls the total length
+of the path before bending. Start controls the fraction spent on the stem.
+The stem count determines how many leaders grow.
+
+`bark_texture` names a texture recipe. An empty value uses the species
+settings. `recipe.leafCard` selects an authored cutout independently of
+the surface. The `native` choice uses the species atlas. Bevy looks for
+authored cards under `FloraCardRoot` in the tree assets. Keep the maple
+card available when using the two Procgena maples.
 
 ## Run examples
 

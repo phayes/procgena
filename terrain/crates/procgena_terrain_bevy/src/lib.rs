@@ -11,11 +11,13 @@
 //!
 //! Every chunk, at every level, is drawn from its canonical mesh: the same
 //! triangles whatever the distance or order it was built in. Chunks of the
-//! same level meet exactly; where levels meet, skirts hang from each
-//! chunk's sides to hide the step. Besides the chunks it draws, a stream
+//! same level and neighbouring levels 0–4 share a one-metre edge profile.
+//! Beyond level 4 the spacing doubles each level. Two-sided skirts hang
+//! from chunk sides to cover steps where different profiles meet. Besides the chunks it draws, a stream
 //! builds every chunk within its level's [`BuildRadii`] around the
-//! viewers, the ground placement reads. All of it is built on one
-//! background thread. Until a chunk is built, a coarser chunk holding it
+//! viewers, the ground placement reads. The terrain worker submits GPU
+//! sampling, carving and triangulation, then reads back the committed
+//! mesh for drawing and queries. Until it is ready, a coarser chunk holding it
 //! is drawn in its place.
 //!
 //! Each drawn chunk is a child entity of its stream, with a
@@ -57,6 +59,7 @@
 //! ```
 
 mod canonical;
+mod device;
 mod levels;
 mod material;
 mod overlay;
@@ -64,17 +67,19 @@ mod progress;
 mod reads;
 mod worker;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
+use device::TerrainDevice;
 use glam::{DVec2, DVec3};
 use procgena_core::chain::ViewScale;
 use procgena_core_bevy::{LodPlugin, LodQuality};
-use procgena_terrain::tin::{ChunkEdgeKey, ContractCache, ResidentTins};
+use procgena_terrain::tin::ResidentTins;
 use procgena_terrain::{
     ChunkDetail, ChunkKey, ChunkLevels, ChunkMesh, ChunkSelection, ChunkSelectionError,
     ChunkSource, RegionStage, WaterMesh, WorldTerrain,
@@ -211,7 +216,8 @@ impl Plugin for TerrainMaterialPlugin {
 
 /// Ground a [`TerrainStream`] can draw: where its chunks' heights and
 /// features come from. Implemented for every [`ChunkSource`] that can be
-/// sent to another thread, such as a
+/// sent to another thread. GPU streams require [`ChunkSource::field_plans`],
+/// as supplied by a
 /// [`Terrain`](procgena_terrain::Terrain) or a [`WorldTerrain`].
 pub trait TerrainSource: ChunkSource + Send {}
 
@@ -372,9 +378,6 @@ struct StreamState {
     /// was made from, when it kept the chunks wanted as they were. Choosing
     /// again from the same inputs keeps them again, so it is skipped.
     unchanged_from: Option<(ChunkLevels, f32, Vec<DVec3>)>,
-    /// Edge contracts the chunks share, made when the first one is built
-    /// and dropped when the stream starts over.
-    contracts: Option<Arc<ContractCache>>,
 }
 
 /// The skirt hanging from each side of a chunk, at least: deep enough to
@@ -391,7 +394,7 @@ fn skirt_beside(stream: &LevelStream<TinRead>, key: ChunkKey, read: &TinRead) ->
     let step = stream
         .touching(key)
         .into_iter()
-        .filter(|other| other.level != key.level)
+        .filter(|other| other.level != key.level && other.level.max(key.level) > 4)
         .filter_map(|other| {
             let other_read = stream.drawn_of(other)?;
             Some(canonical::edge_gap(
@@ -529,7 +532,6 @@ fn reset_streams(
                     state.unchanged_from = None;
                     state.reads.cancel();
                     state.failed = 0;
-                    state.contracts = None;
                 }
                 state.last = Some((*stream).clone());
             }
@@ -542,6 +544,9 @@ fn reset_streams(
 /// changes the drawn chunks as builds come in.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn stream_chunks(
+    render_device: Option<Res<RenderDevice>>,
+    render_queue: Option<Res<RenderQueue>>,
+    mut producer: Local<Option<Arc<TerrainDevice>>>,
     mut commands: Commands,
     settings: Res<TerrainSettings>,
     quality: Res<LodQuality>,
@@ -558,6 +563,23 @@ fn stream_chunks(
         &mut TerrainProgress,
     )>,
 ) {
+    if streams.is_empty() {
+        return;
+    }
+    let (Some(device), Some(queue)) = (render_device, render_queue) else {
+        for (_, _, _, mut state, mut progress) in &mut streams {
+            if !state.broken {
+                error!("Terrain streaming requires a GPU renderer with compute support");
+                state.broken = true;
+                progress.failed += 1;
+            }
+        }
+        return;
+    };
+    if producer.is_none() || device.is_changed() || queue.is_changed() {
+        *producer = Some(Arc::new(TerrainDevice::new(device.clone(), queue.clone())));
+    }
+    let terrain = producer.as_ref().unwrap();
     let factor = quality.0.distance_scale();
     let look = ChunkLook::new(&settings, &quality, *debug);
     for (entity, source, transform, mut state, mut progress) in &mut streams {
@@ -629,16 +651,12 @@ fn stream_chunks(
             }
         }
         let wanted = state.stream.wanted(&flat);
-        let contracts = state
-            .contracts
-            .get_or_insert_with(|| Arc::new(ContractCache::new(&source.source.tin_tolerance())))
-            .clone();
         let mut jobs: Vec<((ChunkKey, u64), reads::Job<_>)> = Vec::with_capacity(wanted.len());
         for key in wanted {
             state.stream.start(key);
             let ground = Arc::clone(&source.source);
-            let contracts = Arc::clone(&contracts);
-            let job = Box::new(move || TinRead::build(&*ground, key, &contracts));
+            let terrain = Arc::clone(terrain);
+            let job = Box::new(move || terrain.read(&*ground, key).map_err(ReadError::Gpu));
             jobs.push(((key, generation), job));
         }
         state.reads.push(jobs);
@@ -724,15 +742,6 @@ fn stream_chunks(
             }
         }
         commands.entity(entity).insert(CanonicalGround { tins });
-        // The shared edge contracts are kept only for built chunks' edges.
-        if let Some(contracts) = &state.contracts {
-            let edges: HashSet<ChunkEdgeKey> = state
-                .stream
-                .built()
-                .flat_map(|(key, _)| ChunkEdgeKey::of_chunk(key))
-                .collect();
-            contracts.retain(|edge| edges.contains(&edge));
-        }
         changes.write(TerrainChanged {
             stream: entity,
             chunks: changed,

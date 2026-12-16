@@ -50,7 +50,7 @@ struct Joint {
 
 fn junction(id:u32,rows:u32) -> Joint {
     let t = axes[id].t;
-    if axes[id].level!=1u || axes[id].parent!=0u || t<=0.05 || t>=0.97 {return Joint();}
+    if p.s.palm!=0u || axes[id].level!=1u || axes[id].parent!=0u || t<=0.05 || t>=0.97 {return Joint();}
     let last = f32(trunk_rows());
     let row = t*last;
     let i = clamp(floor(row+0.5),1.0,last-1.0);

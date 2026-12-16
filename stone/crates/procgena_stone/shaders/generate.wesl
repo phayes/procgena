@@ -60,6 +60,9 @@ struct Request {
     /// Analysis only: smallest burial as a fraction of placed height, from 0
     /// up to `max_embed_fraction`.
     min_embed_fraction: f32,
+    /// A negative value requests the original field frame, zero the unscaled
+    /// pool frame, and a positive value the placed mesh in metres.
+    output_scale: f32,
     /// Cutting spheres in application order: centre in `xyz`, radius in `w`.
     spheres: array<vec4<f32>, MAX_CARVE_STEPS>,
 }
@@ -133,9 +136,11 @@ fn vertex_normal(v: Vertex) -> vec3<f32> {
 /// Complete analysis in `status[request.placement_index]` first. The result
 /// remains unscaled and does not include suggested burial.
 fn place_vertex(v: Vertex) -> Vertex {
+    if request.output_scale < 0.0 { return v; }
     let placement = status[request.placement_index];
+    let scale = select(1.0, request.output_scale, request.output_scale > 0.0);
     return make_vertex(
-        placement.rotation * vertex_position(v) + placement.translation,
+        (placement.rotation * vertex_position(v) + placement.translation) * scale,
         placement.rotation * vertex_normal(v),
     );
 }

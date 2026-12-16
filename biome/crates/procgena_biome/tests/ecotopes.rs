@@ -41,7 +41,7 @@ fn catalogue_round_trips_and_places_all_families() {
     }
     assert_eq!(
         kinds.into_iter().collect::<Vec<_>>(),
-        ["deadwood", "flora", "mushroom", "plant", "stone", "tree"]
+        ["deadwood", "flora", "mushroom", "plant", "stone"]
     );
 }
 
@@ -51,17 +51,19 @@ fn replacing_oak_changes_only_the_specimen() {
         .ecotope
         .place(&patch())
         .unwrap();
-    let changed = EcotopeRecipe::tg_oak_woodland()
-        .ecotope
-        .place(&patch())
-        .unwrap();
+    let mut edited = EcotopeRecipe::oak_woodland().ecotope.clone();
+    let canopy = edited.layers.get_mut(&key("canopy")).unwrap();
+    canopy.entries.get_mut(&key("oaks")).unwrap().asset =
+        Asset::new("flora", "tg_bigleaf_maple".into()).unwrap();
+    let changed = edited.place(&patch()).unwrap();
     let before = &original.layers()[0];
     let after = &changed.layers()[0];
     // Includes addresses, positions, entry selection, slot and exclusion radius.
     assert_eq!(before.copies(), after.copies());
     let oak = key("oaks");
     let sample = after.copies().iter().find(|c| c.entry == oak).unwrap();
-    assert_eq!(after.asset(sample).kind(), "flora");
+    assert!(after.asset(sample).is_tree());
+    assert!(!after.settings.entries[&key("shrubs")].asset.is_tree());
     assert_ne!(before.variant_seed(&oak, 0), after.variant_seed(&oak, 0));
     assert_ne!(after.variant_seed(&oak, 0), after.variant_seed(&oak, 1));
     assert!(EcotopeRecipe::from_yaml("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
@@ -104,7 +106,7 @@ ecotope:
       placement_level: 2
       cell: 1
       entries:
-        a: { tree: pine_small, density: 0.5 }
+        a: { flora: tg_scots_pine, density: 0.5 }
         b: { stone: river_stone, density: 0.5 }
 "#;
 #[test]
@@ -121,7 +123,7 @@ fn occupancy_does_not_lose_cells_when_entries_compete() {
         .entries
         .get_mut(&key("a"))
         .unwrap()
-        .asset = Asset::new("tree", "oak_small".into()).unwrap();
+        .asset = Asset::new("flora", "tg_english_oak_full".into()).unwrap();
     assert_eq!(eco.place(&patch()).unwrap().layers()[0].copies(), copies);
     let empty = |_: DVec2| 0.;
     assert!(
@@ -184,8 +186,11 @@ fn splitting_a_forest_into_tiles_preserves_addresses_positions_and_entries() {
 #[test]
 fn malformed_entries_and_ambiguous_orders_are_rejected() {
     for bad in [
-        MIX.replace("pine_small", "nosuch"),
-        MIX.replace("tree: pine_small", "tree: pine_small, stone: boulder"),
+        MIX.replace("tg_scots_pine", "nosuch"),
+        MIX.replace(
+            "flora: tg_scots_pine",
+            "flora: tg_scots_pine, stone: boulder",
+        ),
         MIX.replace("density: 0.5", "density: 1.2"),
         MIX.replace("algorithm: points", "algorithm: cover"),
         MIX.replace("density: 0.5", "density: -1"),
@@ -301,7 +306,7 @@ fn canopy_slots_survive_density_edits_and_share_tree_identity() {
     let pines = key("young_pines");
     let entry = &layer.settings.entries[&pines];
     assert_eq!(entry.placement.density, 0.078);
-    let procgena_biome::AssetOptions::Tree(tree) = entry.asset.options() else {
+    let procgena_biome::AssetOptions::Flora(tree) = entry.asset.options() else {
         panic!("expected pine")
     };
     let seeds: [u32; 4] = std::array::from_fn(|slot| {

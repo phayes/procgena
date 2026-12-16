@@ -4,13 +4,13 @@ Start from the workspace root with a compute-capable graphics adapter
 and the [sibling shader checkouts](../README.md#procgena).
 
 ```sh
-cargo run --locked -p procgena -- --recipe oak_medium --seeds
+cargo run --locked -p procgena -- --kind flora --recipe tg_english_oak_full --seeds
 ```
 
-The default is Oak Medium. Omit `--seeds` for a larger viewport. Use
-`--kind tree --recipe apple` or `--kind fruit --recipe apple` for keys
-shared by several families. Trees, flora, mushrooms, plants, flowers, fruit,
-deadwood, stones, Ecotopes, terrain, Biomes and Worlds use the generators' native recipes and settings.
+The default is English Oak. Omit `--seeds` for a larger viewport.
+Use `--kind flora --recipe tg_bigleaf_maple_medium` for a single-stem maple.
+The Flora library contains trees, shrubs, grasses, crops, flowers and other
+botanical recipes. Use the separate Plant family for dense ground cover.
 
 A **recipe** is a reusable configuration. Generating it with a seed gives
 you a **specimen**, a mesh or similar representation with its metadata.
@@ -85,7 +85,7 @@ The [Ecotope catalogue](../biome/crates/procgena_biome/ecotopes)
 includes the former tree and plant mixes under their original keys,
 alongside `boulder_field`, `kindling`, `twig_litter` and `fallen_logs`.
 For example, select `pine_stand` or `meadow` in the Ecotopes library.
-The [grove](../tree/docs/groves.md) and [plant cover](../plant/docs/cover.md)
+The [Flora](../flora/README.md) and [plant cover](../plant/docs/cover.md)
 guides give working file examples.
 
 ## Edit a Biome
@@ -361,11 +361,10 @@ below ground. Mesh export keeps the full specimen at its resting position.
    to that recipe. **Save as…** starts a separate variation.
 
 Each hit has a part tag and an instance number. Controls apply to the
-part type or branch level indicated under the search field. Individual
-limbs do not have independent overrides. In **Fruit** or **Flowers**,
-choose a cluster, adjust its placement or expand **Edit … on this tree**
-to change the attached shape, colour or arrangement. The local edit is
-stored with the tree and leaves the source recipe intact.
+part type or branch level indicated under the search field. The Flora inspector groups
+growth, branching, foliage and material settings. The bark texture selector
+and foliage card selector are independent. Imported plant recipes keep
+their original species defaults until edited.
 
 Each draft has its own undo and redo history. A continuous drag is one
 edit. Switch recipes freely. **Overrides** compares a variant with its
@@ -387,7 +386,7 @@ PROCGENA_PROJECT="$HOME/Orchard" cargo run --locked -p procgena
 ```
 
 The editor maintains `procgena.yml` and ordinary recipe files such as
-`recipes/tree/alley_oak.tree.yml`. Names get unique keys automatically.
+`recipes/flora/alley_oak.flora.yml`. Names get unique keys automatically.
 Saved variants inherit from a built-in or project recipe. Copies of
 [Studio collection](recipes/) recipes record their differences from
 the built-in ancestor, so the files work outside the studio. An update
@@ -422,8 +421,8 @@ the triangle count and full dimensions of the current mesh.
 
 The [GPU path](../ARCHITECTURE.md#12-recipes-data-and-the-studio)
 emits triangle buffers in compute shaders. TreeGen flora grows from settings
-and a seed on the GPU. Native trees and some other families still prepare
-structural plans on the host. A specimen preview uses its configured detail.
+and a seed on the GPU. The host resolves recipe references and schedules
+compute passes. A specimen preview uses its configured detail.
 Ecotope previews apply density and mesh transitions. The Bevy field renderer
 adds wind and interaction.
 

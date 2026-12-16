@@ -79,23 +79,23 @@ fn gpu_variants_survive_reopening_and_external_edits_are_protected() {
     let mut project = Project::create(&root, "forest", "Forest").unwrap();
     let spec = Specimen::default().seeded(989);
     let doc = Document {
-        base: Some("oak_small".into()),
+        base: Some("tg_english_oak_full".into()),
         settings: Some((*spec.value).clone()),
         ..Default::default()
     };
-    let path = project.save_new("tree", "spiky", &doc).unwrap();
-    assert_eq!(path, root.join("recipes/tree/spiky.tree.yml"));
-    assert!(project.save_new("tree", "spiky", &doc).is_err());
+    let path = project.save_new("flora", "spiky", &doc).unwrap();
+    assert_eq!(path, root.join("recipes/flora/spiky.flora.yml"));
+    assert!(project.save_new("flora", "spiky", &doc).is_err());
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("seed: 989") && !text.contains("palette"));
     let mut project = Project::open(&root).unwrap();
-    let read = Specimen::resolve(project.registry(), "tree", "spiky", Layer::Project).unwrap();
+    let read = Specimen::resolve(project.registry(), "flora", "spiky", Layer::Project).unwrap();
     assert_eq!(read.seed(), 989);
     assert!(project.is_free("mushroom", "spiky"));
     std::fs::write(path.with_file_name(".DS_Store"), "metadata").unwrap();
-    project.update("tree", "spiky", &doc).unwrap();
+    project.update("flora", "spiky", &doc).unwrap();
     std::fs::write(&path, "base: sedge\n").unwrap();
-    assert!(project.update("tree", "spiky", &doc).is_err());
+    assert!(project.update("flora", "spiky", &doc).is_err());
     assert_eq!(std::fs::read_to_string(path).unwrap(), "base: sedge\n");
     std::fs::remove_dir_all(&root).unwrap();
 }

@@ -7,7 +7,7 @@ mod render;
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::math::Affine3A;
@@ -15,6 +15,7 @@ use bevy::pbr::StandardMaterialKey;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
+use bevy::render::render_resource::Buffer;
 use bevy::transform::TransformSystems;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{OptionsHash, PoolId, SpecimenId};
@@ -23,7 +24,9 @@ use procgena_core_bevy::instanced::{
     InstancedSlot, PartMesh, SpecimenCache,
 };
 use procgena_impostor::{ImpostorMaterial, ImpostorPipelineKey};
+use procgena_specimen::gpu::Compute;
 use procgena_stone::gpu::MAX_GPU_RESOLUTION;
+use procgena_stone::gpu::{GpuMeshRange, GpuStoneStatus};
 use procgena_stone::{OptionsError, STONE_KIND, StoneDetail, StoneOptions};
 
 use crate::material::{StoneMaterial, StoneMaterialKey, StoneTextures, stone_material};
@@ -36,9 +39,8 @@ use render::PoolRenderPlugin;
 /// Add a pool to `Assets<StonePool>`, then spawn [`PooledStone`] entities that
 /// name the pool and one of its variants. The plugin generates every variant's
 /// game-level and lower meshes on the GPU once, and draws all the pool's rocks with a few
-/// GPU-driven draw calls per camera and shadow map. The meshes never reach the
-/// CPU, so they cannot be read back for physics. For a collider, build the same
-/// shape on the CPU from [`StonePool::variant_options`].
+/// GPU-driven draw calls per camera and shadow map. For a collider or
+/// an impostor bake, read the exact game surface from [`PoolDefinitions`].
 ///
 /// Changing the pool in `Assets<StonePool>` regenerates its shapes.
 ///
@@ -84,17 +86,8 @@ impl StonePool {
         }
     }
 
-    /// Returns settings for building pool variant `variant` on the CPU,
-    /// for example to create a collider. Use an index below [`Self::variants`]
-    /// to select a drawn variant; this method does not check the index.
-    ///
-    /// Create a [`procgena_stone::Stone`] from the result, optionally with a simpler
-    /// [`MeshOptions::game_level`](procgena_stone::MeshOptions::game_level), and apply the
-    /// [`PooledStone`] entity's transform. Each mesh approximates the drawn
-    /// rock at the same resolution. The `Stone` also gives the rock's
-    /// suggested [`embed_depth`](procgena_stone::Stone::embed_depth). Rarely, a rock
-    /// with nearly equally stable resting sides settles onto a different side
-    /// on the GPU than on the CPU.
+    /// Returns the seeded controls for this variant. The drawn geometry and
+    /// its actual ground placement are available through [`PoolDefinitions::game_surface`].
     pub fn variant_options(&self, variant: u32) -> StoneOptions {
         self.options
             .variant(self.world_seed, variant, self.stretch_jitter)
@@ -195,11 +188,49 @@ pub(crate) const UNPLACED_RADIUS: f32 = 2.0 * 1.732_050_8;
 
 /// Every valid pool, copied to the render world when any changes.
 #[derive(Resource, Debug, Clone, Default)]
-pub(crate) struct PoolDefinitions {
+pub struct PoolDefinitions {
     /// Increased whenever any pool is added, changed or removed.
     pub version: u64,
     /// Valid pools by asset.
-    pub pools: HashMap<AssetId<StonePool>, PoolDefinition>,
+    pub(crate) pools: HashMap<AssetId<StonePool>, PoolDefinition>,
+}
+
+/// A validated range of an immutable GPU stone batch, in pool units.
+#[derive(Clone, Debug)]
+pub struct PoolSurface {
+    /// Pool revision that produced these buffers.
+    pub version: u64,
+    /// The variant's identity in its specimen pool.
+    pub specimen: SpecimenId,
+    /// Vertex and index ranges and the conversion to metres.
+    pub range: GpuMeshRange,
+    /// The actual counts, placement depth and measured size.
+    pub status: GpuStoneStatus,
+    vertices: Buffer,
+    indices: Buffer,
+}
+
+impl PoolSurface {
+    /// Read the same positions, normals and indices as the pool draws.
+    /// Call on a worker with the renderer's device. Scale once by
+    /// [`GpuMeshRange::scale`] before applying a copy's transform.
+    pub fn read(&self, gpu: &Compute) -> Result<procgena_stone::StoneMesh, String> {
+        self.range
+            .read_mesh(gpu, &self.vertices, &self.indices, self.status)
+    }
+}
+
+impl PoolDefinitions {
+    /// A ready game-level range for the current definition. Returns `None`
+    /// while waiting, after a failed build, or for an unknown pool or slot.
+    pub fn game_surface(&self, pool: AssetId<StonePool>, variant: u32) -> Option<&PoolSurface> {
+        self.pools
+            .get(&pool)?
+            .game_surfaces
+            .get()?
+            .get(variant as usize)?
+            .as_ref()
+    }
 }
 
 /// One valid pool and how the shared renderer draws it.
@@ -212,6 +243,9 @@ pub(crate) struct PoolDefinition {
     /// One slot per variant, whose parts are the pool's generated meshes
     /// (see [`external_mesh_id`]).
     pub slots: Arc<[InstancedSlot]>,
+    /// A new definition gets a distinct cell. Late render-world publication
+    /// can never attach buffers to a subsequent revision.
+    pub game_surfaces: Arc<OnceLock<Vec<Option<PoolSurface>>>>,
 }
 
 /// Each pool variant's size as the GPU measured it: its game-level mesh's
@@ -399,6 +433,7 @@ fn update_definitions(
                         PoolDefinition {
                             version,
                             pool: Arc::new(pool),
+                            game_surfaces: Default::default(),
                             slots,
                         },
                     );

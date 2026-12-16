@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       entries:
         young_aspens:
-          tree: aspen_small
+          flora: {base: tg_quaking_aspen, game_level: game, recipe: {habit: sapling}}
           density: 0.078
           spacing: 0.6
           size: [0.85, 1.15]
@@ -21,7 +21,7 @@ ecotope:
           clustering: 0.5
           variants: 4
         old_aspens:
-          tree: aspen_large
+          flora: {base: tg_quaking_aspen, game_level: game, recipe: {habit: old}}
           density: 0.022
           spacing: 1.3
           size: [0.85, 1.15]
@@ -32,7 +32,7 @@ ecotope:
           clustering: 0.0
           variants: 4
         aspens:
-          tree: aspen_medium
+          flora: {base: tg_quaking_aspen, game_level: game}
           density: 0.0588
           spacing: 1.0
           size: [0.85, 1.15]

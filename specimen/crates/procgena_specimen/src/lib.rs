@@ -24,6 +24,9 @@
 
 #[cfg(feature = "bevy")]
 mod bevy;
+#[cfg(feature = "gpu")]
+pub mod gpu;
+#[cfg(feature = "gpu")]
 mod height_grid;
 mod specimen;
 mod surface;

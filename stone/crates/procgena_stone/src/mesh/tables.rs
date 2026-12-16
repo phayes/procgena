@@ -6,6 +6,7 @@
 /// Offsets of the eight cell corners from the minimum corner, in cell widths.
 ///
 /// Corner `i` corresponds to bit `i` in the case index used by [`TRI_TABLE`].
+#[cfg(test)]
 pub(crate) const MC_CORNERS: [[u32; 3]; 8] = [
     [0, 0, 1],
     [1, 0, 1],
@@ -21,6 +22,7 @@ pub(crate) const MC_CORNERS: [[u32; 3]; 8] = [
 ///
 /// Each entry contains the lower endpoint's offset from the cell's minimum
 /// corner and the edge axis: 0 for x, 1 for y, or 2 for z.
+#[cfg(test)]
 pub(crate) const MC_EDGES: [([u32; 3], usize); 12] = [
     ([0, 0, 1], 0),
     ([1, 0, 0], 2),

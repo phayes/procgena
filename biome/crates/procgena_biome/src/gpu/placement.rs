@@ -1,0 +1,519 @@
+//! Work is split along lattice blocks with the full dependency halo. The
+//! host supplies bounds and authored distributions, then decodes copies.
+use super::coverage::{Grid, accepted, flag_bits};
+use super::*;
+use crate::{Algorithm, Instance, Layer, PlacementInput, coverage::Transition};
+use glam::{Affine3A, DVec2, I64Vec2, Vec2};
+use procgena_core::{
+    AddressPrefix, CellId, Ground, child_seed,
+    placement::{
+        DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice,
+        lattice::{chance, to_fixed},
+    },
+};
+use procgena_terrain::{Boundary, Terrain};
+
+#[derive(Clone, Copy)]
+pub(crate) enum Surface<'a> {
+    Custom,
+    Flat,
+    Survey(&'a SurveyCoverage),
+    Terrain(&'a Terrain, &'a [Transition<'a>]),
+}
+
+pub(crate) struct LayerPlan<'a> {
+    pub layer: &'a Layer,
+    pub input: &'a PlacementInput<'a>,
+    pub surface: &'a dyn Ground,
+    pub provider: Surface<'a>,
+    pub index: usize,
+    pub seed: u32,
+    pub prefix: AddressPrefix,
+    pub above: &'a Footprints,
+    pub window: FixedRect,
+    pub reach: i64,
+    pub stride: i64,
+}
+
+// Matches placement.wesl. Corners and positions are split before upload so
+// metre-scale jitter remains exact even at the world coordinate limit.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Plan {
+    size: [u32; 2],
+    seed: u32,
+    chance: u32,
+    first: [i32; 2],
+    corner: [i32; 2],
+    cell: i32,
+    stride: i32,
+    neighbours: i32,
+    last_round: u32,
+    window: [i32; 4],
+    own: [i32; 4],
+    emit: [i32; 4],
+    shift: [f32; 2],
+    total: f32,
+    clearance: i32,
+    bucket: [i32; 2],
+    buckets: [i32; 2],
+    bin_size: i32,
+    edges: u32,
+    mode: u32,
+    weight: f32,
+    accepted: u32,
+    required: u32,
+    excluded: u32,
+    pitch: u32,
+    grid_origin: [f32; 2],
+    grid_step: f32,
+    points: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Species {
+    stream: u32,
+    variants: u32,
+    density: f32,
+    spacing: i32,
+    size: [f32; 2],
+    radius: f32,
+    slope: f32,
+    lean: f32,
+    conform: f32,
+    sink: f32,
+    clustering: f32,
+    patch_cell: [i32; 2],
+    patch_fraction: [f32; 2],
+    patch_size: f32,
+    pad: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Record {
+    cell: [i32; 2],
+    species: u32,
+    variant: u32,
+    axes: [[f32; 4]; 3],
+    gradient: [f32; 2],
+    radius: f32,
+    owned: u32,
+    at: [i32; 2],
+    clearance: i32,
+    index: u32,
+}
+
+fn relative(p: Fixed2, origin: Fixed2) -> [i32; 2] {
+    [(p.x - origin.x) as i32, (p.z - origin.z) as i32]
+}
+fn rect(r: FixedRect, origin: Fixed2) -> [i32; 4] {
+    let [x, z] = relative(r.min, origin);
+    let [u, v] = relative(r.max, origin);
+    [x, z, u, v]
+}
+
+impl Plan {
+    fn grid(&mut self, g: Grid, centre: DVec2) {
+        self.grid_origin = (g.first - centre).as_vec2().to_array();
+        self.grid_step = g.step as f32;
+        self.pitch = g.size[0];
+    }
+
+    // Pack a spatial index over already committed footprints. The shader
+    // performs every overlap test, including an optional external exclusion.
+    fn barriers(
+        &mut self,
+        source: &LayerPlan<'_>,
+        origin: Fixed2,
+        bounds: FixedRect,
+    ) -> Result<Vec<[i32; 4]>, String> {
+        let mut data = Vec::new();
+        let boundary = match source.provider {
+            Surface::Survey(s) => Some(&s.survey.boundary),
+            Surface::Terrain(t, _) => Some(&t.region().boundary),
+            _ => None,
+        };
+        if let Some(Boundary::Polygon(points)) = boundary {
+            let local = |q: DVec2| (q - origin.to_world()).as_vec2();
+            for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+                let (a, b) = (local(*a), local(*b));
+                data.push([a.x, a.y, b.x, b.y].map(|n| n.to_bits() as i32));
+            }
+        }
+        self.edges = data.len() as u32;
+        let radius = source.reach / 2;
+        let region = bounds.grow(radius);
+        let obstacles = || {
+            source.above.within(region).chain(
+                source
+                    .input
+                    .exclude
+                    .into_iter()
+                    .flat_map(|x| x.within(region)),
+            )
+        };
+        let Some(max_radius) = obstacles().map(|d| d.radius).max() else {
+            if data.is_empty() {
+                data.push([0; 4]);
+            }
+            return Ok(data);
+        };
+        if !(0..=i64::from(i32::MAX) / 4).contains(&max_radius) {
+            return Err("External footprint exceeds placement coordinate limits".into());
+        }
+        let area = bounds.grow(radius + max_radius);
+        let extent = I64Vec2::new(area.max.x - area.min.x, area.max.z - area.min.z);
+        let bin = (max_radius + radius)
+            .max(4 * 256)
+            .max(extent.max_element() / 256 + 1);
+        let shape = (extent - 1) / bin + 1;
+        self.bin_size = bin as i32;
+        self.bucket = relative(area.min, origin);
+        self.buckets = shape.as_ivec2().to_array();
+        let mut bins = vec![Vec::new(); shape.element_product() as usize];
+        for d in obstacles() {
+            let x = (d.centre.x - area.min.x) / bin;
+            let z = (d.centre.z - area.min.z) / bin;
+            let [dx, dz] = relative(d.centre, origin);
+            bins[(z * shape.x + x) as usize].push([dx, dz, d.radius as i32, 0]);
+        }
+        let start = data.len();
+        data.resize(start + bins.len(), [0; 4]);
+        for (i, items) in bins.into_iter().enumerate() {
+            let begin = data.len();
+            data.extend(items);
+            data[start + i] = [begin as i32, data.len() as i32, 0, 0];
+        }
+        Ok(data)
+    }
+}
+
+impl Engine {
+    pub(crate) fn place(&self, src: LayerPlan<'_>) -> Result<(Vec<Instance>, Vec<Disc>), String> {
+        let grid = Lattice::new(src.layer.cell);
+        let cell = grid.cell_fixed();
+        let block = cell * src.stride;
+        let coarse = src.window.grow(cell * (src.stride - 1));
+        let first = |p: Fixed2| I64Vec2::new(-(-p.x).div_euclid(block), -(-p.z).div_euclid(block));
+        let start = first(coarse.min);
+        let total = first(coarse.max) - start;
+        let entries: Vec<_> = src
+            .layer
+            .entries
+            .iter()
+            .filter(|(_, e)| e.placement.density > 0.)
+            .collect();
+        let density = entries
+            .iter()
+            .map(|(_, e)| e.instance_density())
+            .sum::<f32>();
+        if density <= 0. || total.min_element() <= 0 {
+            return Ok(Default::default());
+        }
+        let neighbours = (src.reach + block - 1) / block;
+        let halo = neighbours * i64::from(DEFAULT_SPACING_ROUNDS);
+        // Terrain uses thirteen probes per site. Each tile, including
+        // its spacing halo, fits a 16 MiB storage binding.
+        let mut limit = 352_i64;
+        if let Surface::Terrain(_, fields) = src.provider {
+            let field = &fields[src.index];
+            if field.rule.weight == 0. {
+                return Ok(Default::default());
+            }
+            let step = (field.width / 4.).max(0.125);
+            if field.width > 0. && !field.rule.landforms.is_empty() {
+                limit = limit.min((340. * step * 256. / block as f64) as i64);
+            }
+        }
+        let tile = I64Vec2::new(
+            if total.x <= limit {
+                total.x
+            } else {
+                limit - 2 * halo
+            },
+            if total.y <= limit {
+                total.y
+            } else {
+                limit - 2 * halo
+            },
+        );
+        if tile.min_element() <= 0 {
+            return Err("Spacing halo and terrain stencil exceed a placement batch".into());
+        }
+        let mut records = Vec::new();
+        for z in (0..total.y).step_by(tile.y as usize) {
+            for x in (0..total.x).step_by(tile.x as usize) {
+                let a = I64Vec2::new(x, z);
+                let b = (a + tile).min(total);
+                let lo = (a - halo).max(I64Vec2::ZERO);
+                let hi = (b + halo).min(total);
+                let min = (start + lo) * block;
+                let max = (start + hi) * block;
+                let origin = (min + max) / 2;
+                let origin = Fixed2::new(origin.x, origin.y);
+                let bounds = FixedRect::new(Fixed2::new(min.x, min.y), Fixed2::new(max.x, max.y));
+                let centre = origin.to_world();
+                let mut plan = Plan {
+                    size: (hi - lo).as_uvec2().to_array(),
+                    seed: src.seed,
+                    chance: chance(f64::from(density * grid.cell_metres().powi(2))),
+                    first: ((start + lo) * src.stride).as_ivec2().to_array(),
+                    corner: relative(bounds.min, origin),
+                    cell: cell as i32,
+                    stride: src.stride as i32,
+                    neighbours: neighbours as i32,
+                    last_round: if neighbours > 0 {
+                        DEFAULT_SPACING_ROUNDS % 2
+                    } else {
+                        0
+                    },
+                    window: rect(src.window, origin),
+                    own: rect(src.input.area.bounds(), origin),
+                    emit: rect(
+                        FixedRect::new(Fixed2::new(a.x, a.y), Fixed2::new(b.x, b.y)),
+                        Fixed2::new(lo.x, lo.y),
+                    ),
+                    shift: origin.relative_to(src.input.area.centre).to_array(),
+                    total: density,
+                    clearance: to_fixed(src.layer.clearance as f64) as i32,
+                    points: u32::from(src.layer.algorithm == Algorithm::Points),
+                    ..Plan::zeroed()
+                };
+                let species = entries
+                    .iter()
+                    .map(|(key, e)| {
+                        let d = &e.placement;
+                        let uv = centre / f64::from(d.patch_size);
+                        Species {
+                            stream: child_seed(src.seed, "ecotope.entry", key),
+                            variants: d.variants,
+                            density: e.instance_density(),
+                            spacing: to_fixed(f64::from(d.spacing)) as i32,
+                            size: d.size,
+                            radius: d.radius,
+                            slope: d.max_slope,
+                            lean: d.lean.to_radians(),
+                            conform: d.conform,
+                            sink: d.sink,
+                            clustering: d.clustering,
+                            patch_cell: uv.floor().as_ivec2().to_array(),
+                            patch_fraction: (uv - uv.floor()).as_vec2().to_array(),
+                            patch_size: d.patch_size,
+                            pad: 0,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let barriers = plan.barriers(&src, origin, bounds)?;
+                let bytes = self.dispatch(&src, plan, origin, bounds, &species, &barriers)?;
+                for raw in bytes.chunks_exact(size_of::<Record>()) {
+                    let r: Record = bytemuck::pod_read_unaligned(raw);
+                    if r.species == 0 {
+                        continue;
+                    }
+                    let centre =
+                        Fixed2::new(origin.x + i64::from(r.at[0]), origin.z + i64::from(r.at[1]));
+                    let row = i64::from(r.cell[1]).div_euclid(src.stride);
+                    let col = i64::from(r.cell[0]).div_euclid(src.stride);
+                    records.push(((row, col), r, centre));
+                }
+            }
+        }
+        // Atomic compaction and independent batches must not leak dispatch
+        // order into addresses, footprint order or the public layer arrays.
+        records.sort_unstable_by_key(|r| r.0);
+        let mut instances = Vec::new();
+        let mut footprints = Vec::new();
+        for (_, r, centre) in records {
+            if src.layer.algorithm == Algorithm::Points {
+                footprints.push(Disc {
+                    centre,
+                    radius: i64::from(r.clearance),
+                });
+            }
+            if r.owned != 0 {
+                let [x, y, z] = r.axes;
+                instances.push(Instance {
+                    address: src.prefix.copy(CellId::new(r.cell[0], r.cell[1]), 0),
+                    entry: entries[r.species as usize - 1].0.clone(),
+                    variant: r.variant,
+                    transform: Affine3A::from_cols_array(&[
+                        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], x[3], y[3], z[3],
+                    ]),
+                    ground_gradient: Vec2::from_array(r.gradient),
+                    radius: r.radius,
+                    footprint: Disc {
+                        centre,
+                        radius: i64::from(r.clearance),
+                    },
+                });
+            }
+        }
+        Ok((instances, footprints))
+    }
+
+    fn dispatch(
+        &self,
+        src: &LayerPlan<'_>,
+        mut plan: Plan,
+        origin: Fixed2,
+        bounds: FixedRect,
+        species: &[Species],
+        obstacles: &[[i32; 4]],
+    ) -> Result<Vec<u8>, String> {
+        let n = plan.size[0] * plan.size[1];
+        let points = u64::from(n);
+        let workgroups = n.div_ceil(64);
+        let centre = origin.to_world();
+        let entries = self.upload("Species distributions", species)?;
+        let barriers = self.upload("Exclusions and region edges", obstacles)?;
+        let sites = self.output("Ranked cells", points * 48);
+        let probes = self.output("Candidate probes", points * 16);
+        let flags = self.output("Batch counts and spacing rounds", 8 + points * 8);
+        let records = self.output("Placed copies", points * size_of::<Record>() as u64);
+        let empty = self.output("No terrain samples", 32);
+        let mut encoder = self.encoder();
+        let mut weights = empty.clone();
+        let mut samples = empty.clone();
+        let mut terrain = None;
+        match src.provider {
+            Surface::Custom => {}
+            Surface::Flat => plan.mode = 1,
+            Surface::Survey(s) => {
+                plan.mode = 2;
+                plan.grid(s.survey.grid, centre);
+                weights = s.weights[src.index].clone();
+                samples = s.survey.samples.clone();
+            }
+            Surface::Terrain(t, fields) => {
+                plan.mode = 3;
+                let field = &fields[src.index];
+                let rule = field.rule;
+                plan.weight = rule.weight;
+                plan.accepted = accepted(field);
+                plan.required = flag_bits(rule.required);
+                plan.excluded = flag_bits(rule.excluded);
+                let gpu = self.terrain()?;
+                if field.width > 0. && !rule.landforms.is_empty() {
+                    let step = (field.width / 4.).max(0.125);
+                    let start = (bounds.min.to_world() / step).floor() - 4.;
+                    let end = (bounds.max.to_world() / step).ceil() + 5.;
+                    let size = (end - start + 1.).as_uvec2().to_array();
+                    let grid = Grid {
+                        size,
+                        first: start * step,
+                        step,
+                    };
+                    let area = gpu.as_ref().as_ref().unwrap().sample_area(
+                        &mut encoder,
+                        t,
+                        grid.first,
+                        step,
+                        size[0],
+                        size[1],
+                    )?;
+                    weights = self.density(&mut encoder, field, area.samples(), grid, false)?;
+                    plan.grid(grid, centre);
+                }
+                terrain = Some((t, gpu));
+            }
+        }
+        let uniform = self.uniform("Placement plan", &plan);
+        let bind = |surface: &Buffer| {
+            self.bind(
+                &self.k().layout,
+                &[
+                    &uniform, &entries, &barriers, &sites, &probes, &flags, &records, surface,
+                    &weights,
+                ],
+            )
+        };
+        let candidates = bind(&samples);
+        let kernels = &self.k().placement;
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&kernels[0]);
+            pass.set_bind_group(0, &candidates, &[]);
+            pass.dispatch_workgroups(workgroups, 1, 1);
+        }
+        // Terrain's arbitrary-point API takes a host dispatch count. Only
+        // this counter crosses the device boundary for a native terrain.
+        let count = |encoder, offset| -> Result<u32, String> {
+            let values = self.compute.read_slices(encoder, &[(&flags, offset, 4)])?;
+            let total = bytemuck::pod_read_unaligned::<u32>(&values[0]);
+            if total > n {
+                return Err("Placement compute exceeded its batch capacity".into());
+            }
+            Ok(total)
+        };
+        let custom = matches!(src.provider, Surface::Custom);
+        let mut requested = n;
+        if custom || terrain.is_some() {
+            requested = count(encoder, 0)?;
+            if requested == 0 {
+                return Ok(Vec::new());
+            }
+            encoder = self.encoder();
+        }
+        // Opaque callbacks, including caller-supplied canonical ground, are
+        // spatial inputs. They only answer probes selected by the GPU.
+        if custom || src.input.mask.is_some() {
+            let bytes = self
+                .compute
+                .read_slices(encoder, &[(&probes, 0, u64::from(requested) * 16)])?;
+            let mut responses: Vec<[f32; 4]> = bytemuck::pod_collect_to_vec(&bytes[0]);
+            for sample in &mut responses {
+                let at = centre + DVec2::new(f64::from(sample[0]), f64::from(sample[1]));
+                let density = src.input.mask.map_or(1., |m| m.density(at).clamp(0., 1.));
+                if custom {
+                    let ground = src.surface.sample(at);
+                    *sample = [ground.height, ground.gradient.x, ground.gradient.y, density];
+                } else {
+                    sample[2] = density;
+                }
+            }
+            self.compute
+                .queue()
+                .write_buffer(&probes, 0, bytemuck::cast_slice(&responses));
+            encoder = self.encoder();
+        }
+        if let Some((t, gpu)) = terrain {
+            let span = (bounds.max.to_world() - bounds.min.to_world()).max_element() + 1. / 128.;
+            let area = gpu.as_ref().as_ref().unwrap().sample_points(
+                &mut encoder,
+                t,
+                centre,
+                span,
+                &probes,
+                requested,
+            )?;
+            samples = area.samples().clone();
+        }
+        let resolved = bind(&samples);
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_bind_group(0, &resolved, &[]);
+            let mut dispatch = |i: usize| {
+                pass.set_pipeline(&kernels[i]);
+                pass.dispatch_workgroups(workgroups, 1, 1);
+            };
+            dispatch(1);
+            if plan.neighbours > 0 {
+                for r in 0..DEFAULT_SPACING_ROUNDS {
+                    dispatch(2 + r as usize % 2);
+                }
+            }
+            dispatch(4);
+        }
+        let committed = count(encoder, 4)?;
+        if committed == 0 {
+            return Ok(Vec::new());
+        }
+        let bytes = u64::from(committed) * size_of::<Record>() as u64;
+        Ok(self
+            .compute
+            .read_slices(self.encoder(), &[(&records, 0, bytes)])?
+            .remove(0))
+    }
+}

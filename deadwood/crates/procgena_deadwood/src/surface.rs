@@ -1,7 +1,7 @@
 //! Read-only input to surface tessellators. Reuse the same resting pose,
 //! crown, section frames and irregular cut profiles across backends.
 use crate::limb::{HollowEnd, Limb, Role};
-use crate::seed_keys::{BARK_CRACKS, BARK_PATCHES, HOLLOW_WALL, LEAF_KEEP};
+use crate::seed_keys::{BARK_CRACKS, BARK_PATCHES, HOLLOW_WALL};
 use crate::{DeadwoodDetail, Piece, SizeClass};
 use glam::{Quat, Vec3};
 use procgena_core::hash::seed_for;
@@ -34,10 +34,9 @@ impl Piece {
         (self.decay.weathering, self.decay.rot)
     }
     pub fn leaf_frames(&self, share: f32) -> impl Iterator<Item = (Vec3, Quat, f32)> + '_ {
-        let seed = seed_for(self.options().default_seed, LEAF_KEEP);
         self.cards
             .iter()
-            .filter(move |c| crate::leaves::keeps(seed, c.spray, share))
+            .filter(move |c| c.keep < share)
             .map(|c| (c.origin, c.orientation, c.size))
     }
 }

@@ -23,7 +23,7 @@ pub(super) struct Request {
     pub submitted: std::sync::OnceLock<Result<(), String>>,
     pub bake_radius: f32,
     pub options: FloraOptions,
-    pub maps: [[Handle<Image>; 3]; 2],
+    pub maps: [Vec<Handle<Image>>; 2],
     pub atlas: Option<[Handle<Image>; 2]>,
     pub ids: [[ExternalMeshId; 2]; 2],
 }
@@ -34,6 +34,7 @@ impl Request {
         options: FloraOptions,
         materials: &mut Assets<InstancedStandardMaterial>,
         images: &mut Assets<Image>,
+        card: Option<Vec<Handle<Image>>>,
         bake: Option<(&mut Assets<ImpostorMaterial>, &ImpostorQuad)>,
     ) -> Self {
         let (_, center, radius) = procgena_gpu::flora_limits(&options, false);
@@ -57,18 +58,37 @@ impl Request {
         let maps = std::array::from_fn(|i| {
             let leaf = i == 1;
             let size = procgena_gpu::flora_maps::size(&options, leaf);
-            let [color, normal, orm] =
-                std::array::from_fn(|channel| images.add(target(size, channel == 0, leaf, false)));
+            let authored = leaf && card.is_some();
+            let channels = if let Some(pair) = card.as_ref().filter(|_| leaf) {
+                pair.to_vec()
+            } else {
+                (0..3)
+                    .map(|channel| {
+                        let mut map = target(size, channel == 0, leaf, false);
+                        if channel == 0
+                            && let ImageSampler::Descriptor(sampler) = &mut map.sampler
+                        {
+                            sampler.lod_max_clamp =
+                                procgena_gpu::flora_maps::last_albedo_mip(&options, leaf) as f32;
+                        }
+                        images.add(map)
+                    })
+                    .collect()
+            };
             let material = materials.add(InstancedStandardMaterial {
                 base: StandardMaterial {
-                    base_color_texture: Some(color.clone()),
-                    normal_map_texture: Some(normal.clone()),
-                    occlusion_texture: Some(orm.clone()),
-                    metallic_roughness_texture: Some(orm.clone()),
-                    perceptual_roughness: 1.,
-                    metallic: 1.,
+                    base_color_texture: Some(channels[0].clone()),
+                    normal_map_texture: channels.get(1).cloned(),
+                    occlusion_texture: channels.get(2).cloned(),
+                    metallic_roughness_texture: channels.get(2).cloned(),
+                    perceptual_roughness: if authored {
+                        options.recipe.leaf_roughness as f32
+                    } else {
+                        1.
+                    },
+                    metallic: if authored { 0. } else { 1. },
                     alpha_mode: if leaf {
-                        AlphaMode::Mask(0.43)
+                        AlphaMode::Mask(if authored { 0.5 } else { 0.43 })
                     } else {
                         AlphaMode::Opaque
                     },
@@ -89,7 +109,7 @@ impl Request {
                     material: material.clone().untyped(),
                 });
             }
-            [color, normal, orm]
+            channels
         });
         let atlas = bake.map(|(materials, quad)| {
             let albedo = images.add(target(FRAMES * TILE, true, true, true));

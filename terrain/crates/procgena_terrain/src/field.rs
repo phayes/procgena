@@ -196,3 +196,72 @@ pub fn edge_settings(
 pub fn border_reach(fade: f32, strip: f32) -> f32 {
     crate::border::REACH_FACTOR as f32 * fade.max(strip)
 }
+
+/// A bounded piece of a regional plan. These are the *inputs* to sampling:
+/// settings, negotiated border conditions and nearby feature stations. There
+/// are no point classifications, samples, triangles or normals in a plan.
+#[derive(Debug, Clone)]
+pub struct RegionPlan {
+    pub terrain: TerrainOptions,
+    pub elevation: ElevationOptions,
+    pub world_seed: u32,
+    pub scale: crate::WorldScale,
+    /// Region polygon as individual segments in world metres. Empty when
+    /// this region provides the ground everywhere in the requested area.
+    pub boundary: Vec<[DVec2; 2]>,
+    /// A fixed integer reference point for translating world positions.
+    pub anchor: DVec2,
+    pub borders: Vec<PlannedEdge>,
+    pub fade: f32,
+    pub strip: f32,
+    pub cuts: Vec<Cut>,
+}
+
+/// A side in canonical order, including the agreement shared by both
+/// regional plans. Each plan owns its side's relief convergence schedule.
+#[derive(Debug, Clone)]
+pub struct PlannedEdge {
+    pub path: Vec<DVec2>,
+    pub scales: Vec<[f32; 3]>,
+    pub agreement: Agreement,
+}
+
+#[derive(Debug, Clone)]
+pub enum Agreement {
+    /// Absolute profile above E, in pairs of distance along and height.
+    Shared(Vec<[f32; 2]>),
+    /// Follow local relief, offset at the corners.
+    Relative { offsets: [f32; 2], ramp: f32 },
+    /// Only relief scales are negotiated on this side.
+    Scales,
+}
+
+/// A water or road segment and the cross-sections at both of its ends.
+/// In the water case, points coincide for a pond. Road segments are
+/// presented in road order, then station order.
+#[derive(Debug, Clone, Copy)]
+pub enum Cut {
+    Water {
+        points: [DVec2; 2],
+        levels: [f32; 2],
+        half_width: f32,
+        depth: f32,
+        /// At each station, the left and right [floor, wall, reach].
+        valley: [[[f32; 3]; 2]; 2],
+        gullies: bool,
+    },
+    Road {
+        road: u32,
+        points: [DVec2; 2],
+        levels: [f32; 2],
+        half_widths: [f32; 2],
+        /// At each station, [shoulder, crossfall, cut, fill].
+        sections: [[f32; 4]; 2],
+        /// At open road ends, position and outward direction.
+        ends: [Option<(DVec2, DVec2)>; 2],
+    },
+}
+
+/// Parameters shared with the carving implementation.
+pub const BANK_REACH: f32 = crate::ports::BANK_REACH as f32;
+pub const GULLY_SEED: u32 = hash::salt(hash::GULLY_CELLS);

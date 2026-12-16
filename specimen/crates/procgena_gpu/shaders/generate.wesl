@@ -1,12 +1,11 @@
 import package::plant::blade;
-import package::ground::{log_surface, ribbon};
 import package::mushroom::mushroom;
 public import workgroup::context::WORKGROUP_SIZE;
 import workgroup::context::WorkgroupContext;
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 import pecania::geometry::triangle::triangle_normal;
 import package::surface::{Patch, Point};
-import package::trees::{wood, card};
+import package::trees::card;
 import package::garden::cluster;
 
 struct Vertex {
@@ -31,10 +30,6 @@ struct Bounds {
 @group(0) @binding(3)
 var<storage, read_write> bounds: Bounds;
 fn corner(p: Patch, t: u32, j: u32) -> Point {
-    if p.mode == 1u {
-        let col = select(0u, t + j, j != 0u);
-        return wood(p, vec2u(col, 0));
-    }
     if p.mode == 2u {
         return card(p.data, array<u32, 6>(0u, 1u, 2u, 0u, 2u, 3u)[t % 2u * 3u + j], t >= 2u);
     }
@@ -68,15 +63,6 @@ fn corner(p: Patch, t: u32, j: u32) -> Point {
     if p.mode == 10u {
         return blade(p, xy);
     }
-    if p.mode == 11u {
-        return ribbon(p, xy);
-    }
-    if p.mode == 9u {
-        return log_surface(p, xy);
-    }
-    if p.mode == 0u {
-        return wood(p, xy);
-    }
     return cluster(p, xy);
 }
 
@@ -102,6 +88,11 @@ fn generate(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     }
     var low = 0u;
     var high = arrayLength(&patches) - 1u;
+    if patches[0].end == 0u {
+        low = 1u;
+        high = patches[0].data;
+        if high == 0u || tri >= patches[high].end { return; }
+    }
     while low < high {
         let mid = (low + high) / 2u;
         if patches[mid].end > tri {

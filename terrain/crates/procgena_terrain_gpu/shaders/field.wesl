@@ -1,3 +1,4 @@
+import package::stencil::{PROBES, offset_at};
 import package::procgena_gradient::terrain_gradients;
 import nibe_gpu::noise::split::split_from_parts_2d;
 import nibe_gpu::noise::gradient::{gradient_noise_cell, gradient_noise_cell_grad};
@@ -41,7 +42,8 @@ struct Field {
     edge_count: u32,
     mixed_count: u32,
     open_border: u32,
-    pad: u32,
+    stencil: f32,
+    bump_base:u32, extent:f32, padding:vec2u,
     zones: array<Zone,32>,
     edges: array<Edge,128>,
 }
@@ -50,11 +52,10 @@ struct Segment {
     first: u32, parts: u32, knot: u32, remainder: f32,
 }
 struct Block { origin: vec2f, tilt: f32, pad: f32 }
-struct Bump { centre: vec2f, radius: f32, height: f32 }
 @group(0) @binding(0) var<storage, read> field: Field;
 @group(0) @binding(1) var<storage, read> octaves: array<Octave>;
 @group(0) @binding(2) var<storage, read> blocks: array<Block>;
-@group(0) @binding(3) var<storage, read> bumps: array<Bump>;
+@group(0) @binding(3) var<storage, read> positions: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> heights: array<vec2f>;
 @group(0) @binding(5) var<storage, read> segments: array<Segment>;
 @group(0) @binding(6) var<storage, read_write> profile: array<f32>;
@@ -109,10 +110,10 @@ fn elevation(block: u32, p: vec2f) -> f32 {
     e += band(field.elevation[0], block, p, 0., false);
     e += band(field.elevation[1], block, p, 0., false);
     for (var i = 0u; i < field.bumps; i++) {
-        let b = bumps[block * field.bumps + i];
-        let d = (p - b.centre) / b.radius;
+        let b = blocks[field.bump_base + block * field.bumps + i];
+        let d = (p - b.origin) / b.tilt;
         let fall = max(0., 1. - dot(d,d));
-        e += b.height * fall * fall * fall;
+        e += b.pad * fall * fall * fall;
     }
     return e;
 }
@@ -204,6 +205,26 @@ fn edge_profile(@builtin(global_invocation_id) id: vec3u) {
 fn profile_at(i: u32, along: f32, h: vec3f) -> f32 {
     let edge = field.edges[i];
     let s = clamp(along,0.,edge.length);
+    if field.open_border == 2u {
+        // A resolved world supplies the shared adaptive knots in pairs.
+        // Relative edges carry two corner offsets from the regional plan.
+        if edge.intervals == 0u {
+            var value = field.relief[0].offset + dot(h,scale_at(edge,0u,s));
+            if edge.ramp > 0. {
+                value += edge.weights.x * (1.-smoother(s/edge.ramp))
+                       + edge.weights.y * (1.-smoother((edge.length-s)/edge.ramp));
+            }
+            return value;
+        }
+        var a = edge.knots;
+        var b = a+edge.intervals;
+        while b-a > 1u {
+            let m = (a+b)/2u;
+            if profile[2u*m] > s { b = m; } else { a = m; }
+        }
+        let share = saturate((s-profile[2u*a])/(profile[2u*b]-profile[2u*a]));
+        return mix(profile[2u*a+1u], profile[2u*b+1u], share);
+    }
     if i >= field.mixed_count {
         // Like neighbours follow the local relief, with corner offsets.
         return field.relief[1].offset + dot(h,scale_at(edge,1u,s)) + pin(i,edge,s);
@@ -232,6 +253,8 @@ fn power16(x: f32) -> f32 {
 // Cast to +X against the actual polylines. Half-open segments count a
 // shared vertex once. The open divider instead has two unbounded sides.
 fn owner(p: vec2f) -> u32 {
+    // The carve pass combines the independently evaluated regional fields.
+    if field.open_border == 2u { return 0u; }
     if field.open_border != 0u {
         for (var k = 0u; k < field.edges[0].count; k++) {
             let a = segments[k].start;
@@ -319,9 +342,18 @@ fn joined(block: u32, local: vec2f) -> f32 {
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn sample_field(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&heights) { return; }
-    let xy = vec2u(id.x % field.stride, id.x / field.stride) + 7u;
-    let block = (xy.y / 8u) * field.blocks + xy.x / 8u;
-    let p = vec2f(xy % 8u) * field.step;
+    let size = arrayLength(&heights) / select(1u, PROBES, field.stencil>0.);
+    let site = id.x%size;
+    let xy = vec2u(site % field.stride, site / field.stride) + 7u;
+    var block = (xy.y / 8u) * field.blocks + xy.x / 8u;
+    var p = vec2f(xy % 8u) * field.step;
+    if field.extent>0. {
+        let position=positions[site].xy+field.extent*0.5;
+        let cell=min(vec2u(position/(8.*field.step)),vec2u(field.blocks-2u));
+        block=(cell.y+1u)*field.blocks+cell.x+1u;
+        p=position-vec2f(cell)*(8.*field.step);
+    }
+    p+=offset_at(id.x/size,field.stencil);
     let e = elevation(block, p);
     if field.zone_count != 0u {
         heights[id.x] = vec2f(e+joined(block,p),e);

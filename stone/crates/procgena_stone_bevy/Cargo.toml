@@ -19,6 +19,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_asset",
     "bevy_log",
     "bevy_pbr",
+    "bevy_render",
     "ktx2",
     "zstd_rust",
 ] }

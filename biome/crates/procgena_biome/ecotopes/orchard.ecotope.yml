@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       entries:
         apples:
-          tree: apple
+          flora: {base: tg_apple_tree, game_level: game}
           density: 0.065
           spacing: 1.2
           size: [0.92, 1.08]

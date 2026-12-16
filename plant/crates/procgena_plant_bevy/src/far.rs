@@ -305,7 +305,7 @@ pub(crate) fn add_gust_texture(images: Option<ResMut<Assets<Image>>>) {
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        crate::shader_model::gust_noise(size),
+        crate::shader_model::gust_noise_table().to_vec(),
         TextureFormat::R8Unorm,
         RenderAssetUsages::RENDER_WORLD,
     );

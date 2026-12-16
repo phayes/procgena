@@ -170,6 +170,10 @@ impl Pipelines {
             .encode_lower(d, e, &spec)?
             .ok_or("missing flora lower level")?;
         for (i, handles) in r.maps.iter().enumerate() {
+            // The asset system has already uploaded both authored card channels.
+            if i == 1 && r.options.recipe.uses_card() {
+                continue;
+            }
             let maps = self.painter.encode(d, e, &r.options, i == 1)?;
             for (src, h) in [&maps.albedo, &maps.normal, &maps.orm]
                 .into_iter()

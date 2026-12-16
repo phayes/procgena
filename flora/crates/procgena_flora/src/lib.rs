@@ -1,5 +1,7 @@
 //! TreeGen vegetation controls. The production generator lives in procgena_gpu.
 //! See flora/LICENSE-TreeGen for the upstream notice.
+mod cards;
+pub use cards::{LEAF_KINDS, authored_card, leaf_has_normal_map};
 mod import;
 mod recipe;
 mod recipes;
@@ -8,12 +10,20 @@ mod settings;
 use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use serde::{Deserialize, Serialize};
 
-pub use import::{Import, import_treegen, import_treegen_base};
+pub use import::{
+    Import, choices, donor_keys, import_treegen, import_treegen_base, is_integer, profile, species,
+};
 pub use recipe::Recipe;
 pub use recipes::FloraRecipe;
-pub use settings::{Settings, growth_settings};
+pub use settings::{Settings, growth_settings, leaf_donor};
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
+/// Source credits for bundled recipes and exported flora.
+pub const NOTICE: &str = concat!(
+    include_str!("../../../NOTICE-TreeGen.md"),
+    "\n",
+    include_str!("../../../LICENSE-TreeGen")
+);
 pub const PROFILE: &str = "treegen_2_17_2";
 
 /// The saved choice of highest detail for one recipe.
@@ -32,6 +42,8 @@ pub struct FloraOptions {
     pub profile: String,
     pub default_seed: u32,
     pub game_level: GameLevel,
+    /// Named texture recipe. An empty value uses the species bark controls.
+    pub bark_texture: String,
     #[serde(
         serialize_with = "import::serialize_recipe",
         deserialize_with = "import::deserialize_recipe"
@@ -47,6 +59,7 @@ impl Default for FloraOptions {
             profile: PROFILE.into(),
             default_seed: 0,
             game_level: GameLevel::Full,
+            bark_texture: String::new(),
             recipe: Recipe::default(),
         }
     }
@@ -86,6 +99,7 @@ impl FloraOptions {
     pub fn pool_id(&self) -> PoolId {
         let mut hash = ContentHasher::new();
         hash.write_str(&self.profile);
+        hash.write_str(&self.bark_texture);
         hash.write_u32(1); // slot seed reduction version
         import::hash(&self.recipe, &mut hash);
         PoolId::new(

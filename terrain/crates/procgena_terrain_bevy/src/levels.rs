@@ -422,6 +422,7 @@ impl<R> LevelStream<R> {
     }
 
     /// Every chunk built in this generation, drawn or not.
+    #[cfg(test)]
     pub(crate) fn built(&self) -> impl Iterator<Item = (ChunkKey, &Arc<R>)> + '_ {
         self.built
             .iter()

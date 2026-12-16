@@ -1,0 +1,529 @@
+//! Bind species data and overrides. The atlas itself and all relief are evaluated in WGSL.
+use procgena_flora::{Recipe, leaf_donor, profile, srgb};
+use serde_json::Value;
+
+fn select(key: &str, list: &[&str]) -> u32 {
+    list.iter()
+        .position(|&v| v == key)
+        .map_or(0, |i| i as u32 + 1)
+}
+
+pub(super) fn bark(r: &Recipe) -> u32 {
+    if r.habit == "charred" {
+        return 44;
+    }
+    match r.bark_type.as_str() {
+        "scaly" => 1,
+        "fibrous" => 19,
+        "fine" => 20,
+        "banded" => 21,
+        "peeling" => 22,
+        "smooth" => 23,
+        "lenticel" => 24,
+        "reticulate" => 25,
+        "block" => 26,
+        "plate" => 44,
+        "ringed" => 28,
+        "paper" => 29,
+        "scroll" => 30,
+        "shaggy" => 31,
+        "cork" => 32,
+        "mottled" => 33,
+        "spotted" => 34,
+        "diamond" => 35,
+        "box" => 36,
+        "ribbon" => 37,
+        "lace" => 38,
+        "stringybark" => 39,
+        "ironbark" => 40,
+        "rainbow" => 41,
+        "scribbly" => 42,
+        "satin" => 43,
+        _ => 0,
+    }
+}
+
+pub(super) fn organ(r: &Recipe) -> u32 {
+    let shape = r.shape.as_str();
+    let organ = match r.organ.as_str() {
+        "none" => "",
+        "flower" if r.species == "Silver Wattle" => "wattle",
+        "flower" => "bloom",
+        "fruit" => "apple",
+        "cone" => "cone",
+        "native" if shape == "tulip" => "",
+        _ => shape,
+    };
+    select(
+        organ,
+        &[
+            "bloom",
+            "apple",
+            "citrus",
+            "cone",
+            "flame",
+            "wattle",
+            "redbud",
+            "magnolia",
+            "tulip",
+            "brush",
+            "rhododendron",
+            "firebush",
+            "silk",
+            "raceme",
+            "floss",
+        ],
+    )
+}
+
+pub(super) fn pack(r: &Recipe, words: &mut Vec<u32>) {
+    let host = profile(&r.species).unwrap_or(&Value::Null);
+    let donor = profile(leaf_donor(r)).unwrap_or(host);
+    let f = &donor["foliage"];
+    let s = |key: &str| f[key].as_str().unwrap_or("");
+    let n = |key: &str, fallback: f64| f[key].as_f64().unwrap_or(fallback);
+    let b = |key: &str| f[key].as_bool().unwrap_or(false);
+    let bits = |x: f64| (x as f32).to_bits();
+    let shape = r.shape.as_str();
+    let form = match r.leaf_form.as_str() {
+        "" | "native" => s("form"),
+        v => v,
+    };
+    let kind = host["plantKind"].as_str().unwrap_or("");
+    let organ = organ(r);
+    let palm = select(
+        s("palm"),
+        &[
+            "sugar", "red", "broad", "rounded", "fine", "star", "silver", "hawthorn", "trident",
+        ],
+    );
+    let terminal = match r.terminal_leaf.as_str() {
+        "absent" => false,
+        "present" => true,
+        _ => b("terminal"),
+    };
+    let parallel = matches!(
+        kind,
+        "bamboo" | "marine" | "succulent" | "epiphyte" | "marsh"
+    ) || matches!(
+        host["nature"]["form"].as_str(),
+        Some("banana" | "ti" | "cane" | "tulip" | "cattail" | "espeletia")
+    );
+    if words[48] == 0 {
+        words[4] = bark(r);
+        words[61] = bits(0.5);
+        if matches!(r.habit.as_str(), "dead" | "charred" | "moss" | "snow") {
+            let (colour, weather, scar, lichen, rough) = match r.habit.as_str() {
+                "dead" => ("#897b66", 0.97, 1., 0.66, 0.95),
+                "charred" => {
+                    words[18] = bits(1.88);
+                    ("#342e2b", 0.09, 0.81, 0., 0.97)
+                }
+                "snow" => {
+                    words[32..35].copy_from_slice(&srgb("#e7edf3").map(bits));
+                    words[40..43].copy_from_slice(&srgb("#f7fcff").map(bits));
+                    ("#c9c9c2", r.weathering, r.scars, r.lichen, 0.93)
+                }
+                _ => (r.bark.as_str(), 1., r.scars, 1., 0.91),
+            };
+            words[36..39].copy_from_slice(&srgb(colour).map(bits));
+            words[15] = bits(scar);
+            words[16] = bits(weather);
+            words[17] = bits(rough);
+            words[19] = bits(lichen);
+        }
+    }
+    for (i, field, value) in [
+        (20, "bend", r.leaf_bend),
+        (21, "ribs", r.leaf_ribs),
+        (22, "lobes", r.leaf_lobes),
+        (23, "depth", r.lobe_depth),
+        (24, "teeth", r.leaf_teeth),
+    ] {
+        words[i] = bits(value.unwrap_or_else(|| n(field, -1.)));
+    }
+    words[47] = u32::from(organ != 0);
+    let pairs = r.leaf_pairs.unwrap_or_else(|| n("pairs", 6.));
+    let divided = f.get("pairs").is_some()
+        && (f.get("blade").is_some() || f.get("slender").is_some() || b("divided"));
+    let profile_flags = [
+        b("gumBlade"),
+        b("waist"),
+        b("deepSinus"),
+        b("pointedHeart"),
+        b("acuminate"),
+        b("blunt"),
+        b("pointed"),
+        b("divided"),
+        b("serrated"),
+        b("lobed"),
+        b("bifoliate"),
+        b("compound"),
+        f["bracts"] != Value::Null,
+        b("scales"),
+        b("rounded"),
+        b("threeLobed"),
+        divided,
+        b("equalPairs"),
+        b("largeUpperPair"),
+        b("lobedPinnae"),
+        b("finePinnules"),
+        b("alternatePinnules"),
+        b("butterfly"),
+        b("obovate"),
+        f.get("fingers").is_some(),
+    ]
+    .iter()
+    .enumerate()
+    .fold(0, |mask, (i, &x)| mask | (u32::from(x) << i));
+    words.extend([
+        select(
+            shape,
+            &[
+                "oak",
+                "maple",
+                "star",
+                "compound",
+                "palmate",
+                "frond",
+                "pleated",
+                "fan",
+                "round",
+                "lance",
+                "wattle",
+                "bloom",
+                "fern",
+                "sword",
+                "paddle",
+                "succulent",
+                "seagrape",
+                "scale",
+                "pine",
+                "needle",
+            ],
+        ),
+        select(
+            form,
+            &[
+                "ovate",
+                "obovate",
+                "mucronate",
+                "ellipse",
+                "elm",
+                "lance",
+                "strap",
+                "chestnut",
+                "triangle",
+                "diamond",
+                "pointed",
+                "oblong",
+                "hackberry",
+                "cordate",
+                "fiddle",
+                "mitten",
+                "lobed",
+                "bilobed",
+                "spoon",
+                "mixed",
+                "notched",
+                "rhombic",
+                "round",
+                "scale",
+                "sword",
+            ],
+        ),
+        palm,
+        select(s("oak"), &["round", "pointed", "waist"]),
+        select(
+            &r.margin,
+            &["entire", "serrate", "double", "scalloped", "spiny", "wavy"],
+        ),
+        select(
+            if b("arcuate") && r.venation == "native" {
+                "arcuate"
+            } else {
+                &r.venation
+            },
+            &[
+                "pinnate", "palmate", "parallel", "arcuate", "marginal", "forked",
+            ],
+        ),
+        organ,
+        profile_flags,
+        u32::from(terminal),
+        u32::from(parallel),
+        u32::from(kind == "epiphyte"),
+        select(kind, &["tree", "shrub", "grass", "flower", "crop", "fern"]),
+    ]);
+    words.extend(
+        [
+            n("petiole", 0.069),
+            n(
+                "tooth",
+                if palm != 0 || matches!(shape, "maple" | "star") {
+                    0.023
+                } else {
+                    0.
+                },
+            ),
+            pairs,
+            r.pinnae.unwrap_or_else(|| n("pinnae", 0.)),
+            n("slender", if b("butterfly") { 0.62 } else { 0.427 }),
+            n("stagger", 0.),
+            r.needle_rise.unwrap_or_else(|| {
+                n(
+                    "rise",
+                    if b("scales") {
+                        0.37
+                    } else if matches!(shape, "needle" | "pine") {
+                        0.32
+                    } else {
+                        0.145
+                    },
+                )
+            }),
+            r.leaf_fingers.unwrap_or_else(|| n("fingers", 5.)),
+            r.tooth_depth,
+            r.asymmetry,
+            r.apex,
+            r.basal_notch,
+            r.split_tip,
+            r.taper,
+            r.leaf_age,
+            n(
+                "spread",
+                match palm {
+                    2 => 0.64,
+                    9 => 3.52,
+                    _ => 0.,
+                },
+            ),
+            n("fingerWidth", 1.),
+            n("terminalWidth", if pairs == 1. { 0.309 } else { 0.176 }),
+            n("curve", 0.),
+            n("petiolule", 0.),
+            n("firstPair", 0.117),
+            n("lastPair", if terminal { 0.671 } else { 0.799 }),
+            r.scale_rows.unwrap_or_else(|| n("rows", 7.)),
+            r.needle_bundle.unwrap_or_else(|| n("tuft", 1.)),
+            host["cover"]["spread"].as_f64().unwrap_or(1.12),
+            match r.habit.as_str() {
+                "short" => 0.58,
+                "young" => 0.66,
+                _ => 1.,
+            },
+            if r.habit == "windswept" { 0.3 } else { 0. },
+            if r.habit == "young" { 0.66 } else { 0.95 },
+        ]
+        .map(bits),
+    );
+    words.extend([
+        bits(n("gumJuvenile", 0.0)),
+        u32::from(f.get("petiole").is_some()),
+        u32::from(s("blade") == "English Oak"),
+        bits(n("secondary", 0.)),
+    ]);
+    words.extend(
+        if matches!(r.organ.as_str(), "fruit" | "flower" | "cone") && !r.organ_colour.is_empty() {
+            srgb(&r.organ_colour).map(bits)
+        } else {
+            [0; 3]
+        },
+    );
+    words.push(u32::from(matches!(
+        r.organ.as_str(),
+        "fruit" | "flower" | "cone"
+    )));
+    let cover = host["cover"]["form"].as_str().unwrap_or("");
+    let straight = kind == "grass"
+        || matches!(
+            cover,
+            "iris"
+                | "bract"
+                | "torch"
+                | "bells"
+                | "leek"
+                | "onion"
+                | "wheat"
+                | "rice"
+                | "maize"
+                | "barley"
+                | "millet"
+                | "oats"
+                | "rye"
+                | "sorghum"
+        );
+    let crop_flags = u32::from(matches!(cover, "cabbage" | "canola" | "leek"))
+        | (u32::from(matches!(
+            cover,
+            "eggplant" | "pepper" | "strawberry" | "tomato"
+        )) << 1)
+        | (u32::from(matches!(cover, "cucumber" | "courgette" | "watermelon")) << 2)
+        | (u32::from(cover == "courgette") << 3);
+    words.extend([
+        if r.species == "Common Poppy" {
+            8
+        } else {
+            select(
+                cover,
+                &[
+                    "iris", "lily", "fiveSpot", "trout", "eye", "apple", "citrus",
+                ],
+            )
+        },
+        u32::from(straight),
+        crop_flags,
+        select(
+            &r.species,
+            &[
+                "Common Milkweed",
+                "Wild Geranium",
+                "Sassafras",
+                "Staghorn Sumac",
+                "American Beech",
+            ],
+        ),
+    ]);
+    let (layout, shoot) = if f["pine"].is_object() {
+        ("pine", &f["pine"])
+    } else if f["spruce"].is_object() {
+        ("spruce", &f["spruce"])
+    } else {
+        (
+            f["branchlet"]["layout"].as_str().unwrap_or(""),
+            &f["branchlet"],
+        )
+    };
+    let q = |key: &str, default: f64| shoot[key].as_f64().unwrap_or(default);
+    let length = q("length", 0.57);
+    let width = r.leaf_width.unwrap_or_else(|| n("width", 0.4));
+    let forks = q("forks", 8.);
+    let forks = if matches!(layout, "trimerous" | "cypress") {
+        r.scale_rows.unwrap_or(forks)
+    } else {
+        forks
+    };
+    let size = q("needle", q("size", q("max", 28.) * 0.001));
+    words.extend([
+        select(
+            layout,
+            &[
+                "pine",
+                "spruce",
+                "fir",
+                "awl",
+                "lance",
+                "ranks",
+                "whorl",
+                "spur",
+                "larch",
+                "coastal",
+                "opposite",
+                "alternate",
+                "sequoia",
+                "fan",
+                "cypress",
+                "trimerous",
+                "yew",
+            ],
+        ),
+        forks.round() as u32,
+        u32::from(b("tipSpray")),
+        u32::from(r.habit == "sapling"),
+    ]);
+    words.extend(
+        [
+            length,
+            width * length * q("aspect", 0.92),
+            size,
+            q("width", 0.00083),
+            q("weep", 0.),
+            0.001 * q("min", 10.),
+            q("sweep", 0.39),
+            q("depth", 1.),
+        ]
+        .map(bits),
+    );
+    // ProcThreeTree paintLeaves. The host supplies the flowers and fruit
+    // even when a different species supplies the leaves.
+    let shrub = &host["shrub"];
+    let bloom = shrub["bloom"].as_str().unwrap_or("");
+    let name = r.species.as_str();
+    let native = r.organ == "native";
+    let head = match name {
+        "Serviceberry" => 1,
+        "Common Ninebark" => 2,
+        "American Elderberry" => 3,
+        "Staghorn Sumac" => 4,
+        _ => 0,
+    };
+    let cutout = match name {
+        "Indian Gooseberry" => 1,
+        "Surinam Cherry" => 2,
+        "Babul" => 3,
+        "Coast Banksia" => 4,
+        "Firewood Banksia" => 5,
+        "Brittlebush" => 6,
+        "Sickle Bush" => 7,
+        "Buttonbush" => 8,
+        "Poinsettia" => 9,
+        "King Protea" => 10,
+        "Flowering Dogwood" => 11,
+        "Jungle Geranium" => 12,
+        "Sage-leaved Rockrose" => 13,
+        "Kerda" => 14,
+        "Aak" => 15,
+        "Andean Fuchsia" => 16,
+        "Red Angel’s Trumpet" => 17,
+        "Blushing Bride" => 18,
+        "Mānuka" => 19,
+        _ => 0,
+    };
+    let flags = [
+        native && organ == 1 && shrub["berries"].as_u64().unwrap_or(0) > 0,
+        shrub["funnel"] == true,
+        r.organ == "flower" && host["foliage"]["gumBlade"] == true,
+        native && organ == 1 && s("axillary") == "longstalk",
+        native && organ == 1 && s("axillary") == "ulmo",
+        matches!(name, "Black Chokeberry" | "Black Cherry"),
+    ]
+    .into_iter()
+    .enumerate()
+    .fold(0, |f, (i, value)| f | (u32::from(value) << i));
+    words.extend([
+        select(
+            bloom,
+            &[
+                "bells",
+                "trumpets",
+                "lacecap",
+                "pincushion",
+                "forsythia",
+                "pendant",
+                "bracts",
+            ],
+        ),
+        if native && organ == 1 { head } else { 0 },
+        cutout,
+        flags,
+        bits(n("bracts", 0.)),
+        bits(n("gumWax", 0.)),
+        0,
+        0,
+    ]);
+    if !layout.is_empty() {
+        words[20] = bits(r.leaf_bend.unwrap_or_else(|| n("bend", 0.)));
+        words[82] = bits(r.leaf_pairs.unwrap_or_else(|| n("pairs", 10.)));
+        words[86] = bits(r.needle_rise.unwrap_or_else(|| n("rise", 0.34)));
+        words[103] = bits(r.needle_bundle.unwrap_or_else(|| {
+            n(
+                "tuft",
+                if matches!(layout, "larch" | "spur") {
+                    6.
+                } else {
+                    1.
+                },
+            )
+        }));
+    }
+}

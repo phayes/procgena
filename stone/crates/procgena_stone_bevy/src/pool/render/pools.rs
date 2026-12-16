@@ -19,12 +19,12 @@ use bevy::render::render_resource::{
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use procgena_core_bevy::instanced::{ExternalMesh, ExternalMeshId, ExternalMeshes};
 use procgena_stone::gpu::{
-    GPU_DRAW_ARGS_SIZE, GPU_STATUS_SIZE, GPU_VERTEX_SIZE, GpuError, GpuStoneGenerator,
-    GpuStoneRequest, GpuStoneStatus,
+    GPU_DRAW_ARGS_SIZE, GPU_STATUS_SIZE, GPU_VERTEX_SIZE, GpuError, GpuMeshRange,
+    GpuStoneGenerator, GpuStoneRequest, GpuStoneStatus,
 };
 
 use super::{ExtractedPools, PoolMeshLayout};
-use crate::pool::{MeasuredPoolSizes, PoolDefinition, StonePool, external_mesh_id};
+use crate::pool::{MeasuredPoolSizes, PoolDefinition, PoolSurface, StonePool, external_mesh_id};
 
 /// Where the status read-back is: waiting for the GPU, or holding the bytes.
 const READBACK_MAPPING: u8 = 0;
@@ -66,6 +66,7 @@ pub(crate) struct PoolBatch {
     /// One indexed indirect draw per mesh, with an instance count of one.
     pub draw_args: Buffer,
     status: Buffer,
+    ranges: Vec<GpuMeshRange>,
     /// The pool mesh index of this batch's first mesh.
     pub first_mesh: u32,
     pub mesh_count: u32,
@@ -171,6 +172,7 @@ impl RenderPool {
                     indices: Buffer::from(batch.indices),
                     draw_args: Buffer::from(batch.draw_args),
                     status: Buffer::from(batch.status),
+                    ranges: batch.ranges,
                     first_mesh: first_mesh as u32,
                     mesh_count: requests.len() as u32,
                 }),
@@ -252,6 +254,25 @@ impl RenderPool {
         let statuses = GpuStoneStatus::decode(&bytes);
         let sizes = self.measured_sizes(&statuses);
         self.grow_overflowed(&statuses);
+        if !self.needs_generation {
+            let lods = self.definition_levels();
+            let mut surfaces = Vec::with_capacity(self.definition.slots.len());
+            for batch in &self.batches {
+                for (local, &range) in batch.ranges.iter().enumerate().step_by(lods) {
+                    let index = batch.first_mesh as usize + local;
+                    let status = statuses[index];
+                    surfaces.push(status.fits().then(|| PoolSurface {
+                        version: self.version,
+                        specimen: self.definition.slots[index / lods].specimen,
+                        range,
+                        status,
+                        vertices: batch.vertices.clone(),
+                        indices: batch.indices.clone(),
+                    }));
+                }
+            }
+            let _ = self.definition.game_surfaces.set(surfaces);
+        }
         Some(sizes)
     }
 

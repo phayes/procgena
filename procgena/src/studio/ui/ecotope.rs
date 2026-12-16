@@ -4,7 +4,7 @@ use procgena_core::ChildKey;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
-const POINTS: [&str; 5] = ["tree", "flora", "stone", "deadwood", "mushroom"];
+const POINTS: [&str; 4] = ["flora", "stone", "deadwood", "mushroom"];
 pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
     for n in 1.. {
         let key = format!("{prefix}_{n}");
@@ -18,7 +18,7 @@ fn defaults(cover: bool) -> Value {
     if cover {
         json!({"plant":"fern","density":1.0})
     } else {
-        json!({"tree":"pine_medium","density":0.02,"spacing":3.0,"radius":0.2})
+        json!({"flora":{"base":"tg_scots_pine","game_level":"game"},"density":0.02,"spacing":3.0,"radius":0.2})
     }
 }
 fn add_layer(map: &mut Map<String, Value>, cover: bool) {
@@ -226,18 +226,23 @@ impl Editor {
                                     .into_iter()
                                     .find(|k| entry.get(*k).is_some())
                                     .unwrap_or("plant");
-                                let label = entry[old].as_str().unwrap_or("Custom settings");
+                                let label = entry[old].as_str()
+                                    .or_else(|| entry[old]["base"].as_str())
+                                    .or_else(|| entry[old]["recipe"]["species"].as_str())
+                                    .unwrap_or("Custom settings");
                                 let mut replacement = None;
                                 ComboBox::from_id_salt("asset")
                                     .width(ui.available_width().min(214.))
                                     .selected_text(label)
                                     .show_ui(ui, |ui| {
+                                        let query=super::search_picker(ui,"Filter recipes");
                                         for family in
                                             if cover { &["plant"][..] } else { &POINTS[..] }
                                         {
                                             caption(ui, family);
                                             for d in self.library.items.iter().filter(|d| {
-                                                d.current.kind == *family && !d.detached
+                                                d.current.kind == *family && !d.detached &&
+                                                    (query.is_empty() || d.name.to_lowercase().contains(&query) || d.key.contains(&query))
                                             }) {
                                                 let native = d.builtin && d.prototype.is_none();
                                                 let name = if native {
@@ -254,7 +259,9 @@ impl Editor {
                                                 {
                                                     replacement = Some((
                                                         *family,
-                                                        if native {
+                                                        if native && *family=="flora" {
+                                                            json!({"base":d.key,"game_level":"game"})
+                                                        } else if native {
                                                             Value::String(d.key.clone())
                                                         } else {
                                                             (*d.current.value).clone()

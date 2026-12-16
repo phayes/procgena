@@ -8,7 +8,7 @@
 // fast math may assume no float is infinite.
 
 import package::batch::{
-    arena, batch, counters, requests, region, item_index, load3, counter,
+    arena, batch, counters, requests, region, item_index, load3, store3, counter,
     request_of_vertex, COUNTER_STRIDE, COUNTER_VERTICES, COUNTER_OPEN_EDGES,
     COUNTER_VERTEX_MIN, COUNTER_VERTEX_MAX, COUNTER_EPSILON, COUNTER_CLOSED,
     REGION_POSITIONS, REGION_RAYS, WORKGROUP_SIZE,
@@ -49,6 +49,24 @@ fn measure_init(
     let r = item_index(global_id, num_workgroups);
     if r >= batch.request_count {
         return;
+    }
+    // Cosine-weighted Fibonacci hemisphere. Keep the sign of negative
+    // zero when selecting the orthonormal frame, as in glam.
+    let rays = requests[r].ray_count;
+    for (var d = 0u; d < requests[r].field.source_count && rays != 0u; d++) {
+        let n = requests[r].field.sources[d].xyz;
+        let s = select(1.0, -1.0, (bitcast<u32>(n.z) & 0x80000000u) != 0u);
+        let a = -1.0 / (s + n.z);
+        let b = n.x * n.y * a;
+        let tangent = vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+        let bitangent = vec3f(b, s + n.y * n.y * a, -n.y);
+        for (var i = 0u; i < rays; i++) {
+            let u = (f32(i) + 0.5) / f32(rays);
+            let angle = f32(i) * (6.283185307179586f * (1.0f - 1.0f / 1.61803398875f));
+            let ray = normalize(tangent * (sqrt(u) * cos(angle))
+                + bitangent * (sqrt(u) * sin(angle)) + n * sqrt(1.0 - u));
+            store3(region(REGION_RAYS) + 3u * (requests[r].ray_base + d * rays + i), ray);
+        }
     }
     var lo = vec3<f32>(0.0);
     var hi = vec3<f32>(0.0);

@@ -1,4 +1,4 @@
-// Leaf atlas for English Oak and Salal, ported from ProcThreeTree's
+// Foliage atlas, ported from ProcThreeTree's
 // `paintLeaves` (`src/maps.js`) and `outlineWidth` (`src/leaf-design.js`).
 //
 // The atlas is square and has four quadrants. English Oak fills all four with
@@ -8,9 +8,13 @@
 // The arithmetic keeps the operand order of the JavaScript source, so that the
 // two can be compared texel by texel.
 
+import package::flora_native_leaf::native_leaf;
 import package::flora_paint_common::{p, Texel, noise, rand, PI};
 
-const SALAL: u32 = 2u;
+import package::flora_compound::{leaflet,palmate};
+import package::flora_blade::{maple,outline_width,edge_offset,vein_pattern};
+
+import package::flora_organ::{paint_organ, pigment, fruit};
 
 // Marks a setting that the recipe leaves to the species.
 const UNSET: f32 = -1.0;
@@ -38,15 +42,12 @@ struct Cover {
 
 // The donor selects the blade. The host determines the flower's shape.
 fn paint_leaves(pixel: vec2u) -> Texel {
-    let salal_blade = p.leaf_source == SALAL;
     let blooms = p.blooms != 0u;
-    let ribs = setting(p.leaf_ribs, select(4.0, 9.0, salal_blade));
+    let ribs = max(1.0,setting(p.leaf_ribs, 8.0));
     let bend = setting(p.leaf_bend, 0.0);
-    // The petiole's end, the blade's length and the stem's half-width. Only
-    // English Oak has a measured petiole. Salal uses the source's fallbacks.
-    let petiole = select(0.055, 0.069, salal_blade);
-    let blade_length = select(0.999 - 0.055, 0.93, salal_blade);
-    let stem_width = select(0.022, 0.029, salal_blade);
+    let petiole = p.petiole;
+    let blade_length = 0.999-petiole;
+    let stem_width = select(0.029, 0.022, p.has_petiole!=0u);
 
     let size = f32(p.size);
     let atlas = (vec2f(pixel) + 0.5) / size;
@@ -59,50 +60,51 @@ fn paint_leaves(pixel: vec2u) -> Texel {
     // each leaf.
     let tile = vec2u(atlas * 2.0);
     let quadrant = tile.x + 2u * tile.y;
+    if p.close!=0u && p.cover_leaf>=3u && quadrant<select(2u,3u,p.cover_leaf==3u) {
+        return native_leaf(quadrant,fract(atlas*2.0),vec2f(pixel%(p.size/2u)),size*0.5);
+    }
     let variant = f32(quadrant);
     let u = fract(atlas.x * 2.0);
     let v = (fract(atlas.y * 2.0) - 0.021) / 0.958;
     let sweep = select(-1.0, 1.0, tile.x == 1u);
     let across = 2.0 * u - 1.0
-        + sin(v * PI) * (0.035 * sin(v * 4.0 + variant * 3.0) + bend * sweep);
+        + sin(v * PI) * (0.035 * sin(v * 4.0 + variant * 3.0) + bend * sweep * select(1.0,0.39,(p.traits&1u)!=0u && tile.x==0u));
     let f = saturate((v - petiole) / blade_length);
     let x = abs(across);
     let side = sign(across);
     let at = Point(variant, f, across, x, side);
 
-    var outline: f32;
-    var lateral: f32;
-    if salal_blade {
-        outline = ovate_outline(at, setting(p.leaf_teeth, 22.0), bend, speck);
-        lateral = f - x * (0.22 + 0.075 * variant) - 0.086 * x * x + 0.012 * side;
-    } else {
-        outline = oak_outline(at, setting(p.leaf_lobes, 4.0), setting(p.lobe_depth, 0.61));
-        lateral = f - 0.12 * x
-            + (0.17 * side + 0.083 * variant + 0.074 * sin(16.0 * f + variant)) / ribs;
+    let blade_width=outline_width(f,v,x,side,variant,bend,speck);
+    var outline=blade_width.x;
+    var lateral=blade_width.y;
+    if p.oak!=0u {
+        let lobes=setting(p.leaf_lobes,select(4.0,5.0,p.oak==2u));
+        let depth=setting(p.lobe_depth,select(select(0.46,0.54,p.oak==3u),0.57,p.oak==2u));
+        outline=oak_outline(at,lobes,depth);
+        if p.english_oak!=0u {
+            lateral=f-0.12*x+(0.17*side+0.083*variant+0.074*sin(16.0*f+variant))/ribs;
+        }
     }
+    outline+=edge_offset(f*setting(p.leaf_teeth,12.0)+0.19*side);
+    outline*=1.0+p.taper*(f-0.5)+side*p.asymmetry*sin(PI*f);
+    if p.apex>0.0 {outline*=1.0-0.91*saturate((f-1.0+p.apex)*2.0/p.apex);}
+    outline=min(0.974,outline);
 
     let rib = exp(-x * 66.0);
     let flower = blooms && quadrant >= 2u;
     var cover: Cover;
     var petal_tint = 0.0;
-    if flower && p.species == SALAL {
-        cover = salal_flower(at, v, rib);
-    } else if flower {
-        // Native bloom on a non-shrub host uses the five-petalled outline.
-        let dy = (f - 0.5) * 1.74;
-        let angle = atan2(across, dy);
-        let wave = angle * 5.0 + 0.105 * sin(angle * 5.0 + variant);
-        let radius = length(vec2f(across, dy));
-        let rim = 0.693 + 0.132 * cos(wave) - 0.038 * cos(2.0 * wave);
+    var pollen = 0.0;
+    if flower {
         let stem = x < stem_width && v >= 0.0 && v < 0.49;
-        cover.inside = stem || (f > 0.0 && f < 1.0 && radius < rim);
-        cover.vein = 0.48 * exp(-abs(sin(wave * 0.5)) * radius * 39.0)
-            + 0.23 * exp(-abs(sin(angle * 20.0)) * radius * 8.0);
-        petal_tint = 0.31 * saturate(radius * 1.45);
+        let organ = paint_organ(across, v, f, variant, stem, rib, grain, speck);
+        cover = Cover(organ.inside, organ.vein);
+        petal_tint = organ.tint;
+        pollen = organ.pollen;
     } else {
         let stem = x < stem_width && v >= 0.0 && v < 0.49;
         // The oak's basal lobes part where they meet the petiole.
-        let notched = !salal_blade && !stem && f < 0.042 * exp(-x * 7.0);
+        let notched = p.english_oak!=0u && !stem && f < 0.042 * exp(-x * 7.0);
         cover.inside = ((f > 0.0 && f < 1.0 && x < outline) || stem) && !notched;
 
         let along = lateral * ribs;
@@ -111,7 +113,47 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         cover.vein = rib
             + 0.73 * exp(-dist * 23.0) * (1.0 - 0.78 * x)
             + 0.23 * exp(-network * 9.0);
-        if p.vein_width != 1.0 {
+        if p.shape==2u || p.shape==3u || (p.shape==12u && p.leaf_lobes>0.0) {
+            let blade=maple(across,f,variant,speck,network);
+            cover.inside=stem || (f>0.0 && f<1.0 && blade.x>0.0);
+            cover.vein=blade.y;
+        }
+        if p.form==14u || p.organ==7u {
+            let pointed=(p.traits&8u)!=0u;
+            let vertical=(f-0.24)*select(1.27,1.46,pointed);
+            let a=atan2(across,vertical);
+            let teeth=max(0.0,p.leaf_teeth);
+            let margin=select(0.024*sin(a*teeth*2.0),edge_offset(a*teeth/PI),p.margin!=0u);
+            var rim=0.68+0.38*cos(a)-0.19*cos(3.0*a)+0.077*exp(-x*16.0)+margin;
+            if pointed {rim=0.68+0.32*cos(a)-0.121*cos(3.0*a)+0.214*exp(-x*5.0)+margin*(1.0-exp(-x*8.0));}
+            if (p.traits&32768u)!=0u {rim=0.69+0.13*cos(a)+0.25*exp(-x*7.0)+0.195*exp(-abs(abs(a)-1.1)*4.3)+margin;}
+            cover.inside=stem || (f>0.0 && f<1.0 && length(vec2f(across,vertical))<rim);
+            if p.form==14u && p.apex>0.0 {
+                let narrow=1.0-0.7*p.apex;
+                let lower=saturate(f/narrow);
+                let width=0.92*positive_pow(sin(PI*lower),0.49)*(1.36-0.86*lower)+0.078*f;
+                let tip=0.078*(1.0-f)/(1.0-narrow);
+                cover.inside=stem||(f>0.023+0.117*exp(-x*6.0) && x<select(tip,width,f<narrow));
+            }
+        }
+        if p.shape==5u || p.organ==15u || ((p.traits&16777216u)!=0u && (p.shape==12u || p.petiolule>0.0)){
+            let result=palmate(across,f,stem);
+            cover=Cover(result.inside,result.vein);
+        }
+        if p.shape==4u || p.organ==5u || p.organ==13u || p.pinnae>0.0 || (p.traits&2048u)!=0u {
+            let result=leaflet(x,v,side,variant);
+            cover=Cover(result.inside,result.vein);
+        }
+        if p.form==13u {
+            let basal=0.048+0.22*x+0.65*x*x;
+            cover.vein=max(cover.vein,0.93*exp(-abs(f-basal)*86.0));
+        }
+        if p.form==21u && f>0.965-0.093*exp(-x*11.0) {cover.inside=false;}
+        let split=select(p.split_tip,0.27,p.form==18u && p.split_tip==0.0);
+        if (!stem && f<p.basal_notch*exp(-x*5.0)) || f>1.0-split*exp(-x*5.0) {cover.inside=false;}
+        if p.venation!=0u {
+            cover.vein=vein_pattern(across,f,outline,ribs,speck);
+        } else if p.vein_width != 1.0 {
             cover.vein = positive_pow(cover.vein, 1.0 / p.vein_width);
         }
     }
@@ -128,7 +170,7 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         + 0.092 * (mottling - 0.5)
         + 0.053 * (speck - 0.5)
         + 0.048 * grain;
-    let height = 0.093 * (1.0 - x) + 0.059 * vein + 0.165 * mottle - 0.031 * freckles
+    var height = 0.093 * (1.0 - x) + 0.059 * vein + 0.165 * mottle - 0.031 * freckles
         + 0.01 * sin(45.0 * x + f * 15.0);
 
     // How far the colour moves from the leaf to the tip colour. On a flowering
@@ -138,19 +180,25 @@ fn paint_leaves(pixel: vec2u) -> Texel {
         blend = select(0.055 * blend, 0.96 + 0.04 * blend, flower);
     }
     let occlusion = 0.81 + 0.18 * f - 0.19 * freckles;
-    let rough = p.leaf_roughness - 0.12 * vein + 0.12 * grain + 0.15 * freckles;
-    let value = 0.82 + 0.18 * f + mottle + 0.226 * vein - 0.25 * freckles;
+    var rough = p.leaf_roughness - 0.12 * vein + 0.12 * grain + 0.15 * freckles;
+    var value = 0.82 + 0.18 * f + mottle + 0.226 * vein - 0.25 * freckles;
 
     var colour = mix(p.leaf, p.tips, blend);
     if flower {
-        if quadrant == 3u && p.species == SALAL {
-            // The last quadrant is the green calyx.
-            colour = p.leaf;
-        } else {
-            let blush = 0.06 + 0.26 * saturate(0.5 + sin(v * 8.0) * 0.5);
-            colour = mix(colour, vec3f(1.0), blush);
+        if fruit() {
+            let d = saturate(length(vec2f(across, (f - 0.54) * 2.19)));
+            let bulge = sqrt(1.0 - d*d);
+            value *= 0.42 + 0.58 * bulge;
+            height += 0.5 * bulge;
+            rough = 0.44 + 0.07 * grain;
         }
+        colour = pigment(colour, across, v, f, variant, vein, speck, pollen);
+    } else if p.gum_wax > 0.0 {
+        let wax = p.gum_wax * (0.57 + 0.37 * mottled + 0.11 * variant);
+        rough += 0.17 * wax;
+        colour = mix(colour, vec3f(0.53, 0.64, 0.68), wax);
     }
+    if (p.organ_flags & 32u) != 0u { rough *= 0.63; }
     // Fade broad leaves toward a pale atlas so the vertex pigments can
     // turn amber. Keep the original colours on blossom quadrants.
     if p.autumn>0.0 && !flower {
@@ -174,51 +222,29 @@ fn oak_outline(at: Point, lobes: f32, depth: f32) -> f32 {
     let f = at.f;
     let side = at.side;
     let variant = at.variant;
-    let phase = (f - 0.12 * at.x) * lobes
+    let phase = (f - select(0.12,0.182,p.oak==2u) * at.x) * lobes
         + 0.17 * side
         + 0.074 * sin(16.0 * f + variant)
         + 0.083 * variant
         + 0.053 * sin(f * 27.0 + 1.3 * side)
         + 0.036 * side * sin(f * 11.0 + variant);
     let d = abs(phase - round(phase)) * 2.0;
-    let wave = positive_pow(1.0 - d * d, 0.65);
+    let wave = select(positive_pow(1.0 - d * d, 0.65),positive_pow(1.0-d,0.79)+0.176*sin(3.9*PI*d)*sin(PI*d),p.oak==2u);
     var outline = positive_pow(sin(f * PI), 0.43)
         * (0.73 + 0.32 * f)
         * (1.0 - depth + depth * wave);
     outline *= 1.0
         + 0.057 * sin(11.0 * f + side + variant)
         + 0.038 * sin(23.0 * f + side * 2.0);
+    if p.oak==2u {return outline*(1.0-0.28*pow(f,7.0));}
+    if p.oak==3u {
+        outline+=0.16*exp(-(f-0.732)*(f-0.732)*63.0);
+        return outline*(0.89+0.13*f-0.59*exp(-(f-0.46)*(f-0.46)*162.0));
+    }
+    if p.english_oak==0u {return outline+0.18*exp(-(f-0.064)*(f-0.064)*490.0);}
     // The first pair of lobes turns back around the short petiole.
     let ear = (f - 0.055 - 0.012 * side) / 0.062;
     return min(0.974, max(outline, 0.43 * sqrt(max(0.0, 1.0 - ear * ear))));
-}
-
-// Half-width of a Salal blade: ovate, with a finely toothed margin.
-fn ovate_outline(at: Point, teeth: f32, bend: f32, speck: f32) -> f32 {
-    let f = at.f;
-    var tooth = 0.0;
-    if teeth != 0.0 {
-        tooth = 0.026 * cos(f * PI * 2.0 * teeth + 0.44 * at.side + at.variant)
-            + 0.012 * cos(f * PI * 4.0 * teeth + at.variant);
-    }
-    let arch = sin(PI * f);
-    let outline = 0.91 * positive_pow(arch, 0.64) * (1.29 - 0.61 * f);
-    // The second limit applies when the blade bends backwards.
-    return min(0.974, min(0.94 - bend * arch, outline + tooth + 0.004 * (speck - 0.5)));
-}
-
-// Salal's flowers: an urn-shaped bell with a scalloped lip in the third
-// quadrant and its calyx in the fourth.
-fn salal_flower(at: Point, v: f32, rib: f32) -> Cover {
-    if at.variant == 3.0 {
-        return Cover(v > 0.0 && v < 1.0 && at.x < 0.47 - 0.21 * at.f, rib);
-    }
-    let neck = 0.38 + 0.51 * positive_pow(sin(PI * at.f), 0.67);
-    let lip = 0.048 * cos(at.across * PI * 2.6 + at.variant);
-    return Cover(
-        v > 0.0 && v < 0.955 + lip && at.x < neck,
-        0.39 * rib + 0.17 * cos(at.across * 11.0),
-    );
 }
 
 fn setting(value: f32, species_value: f32) -> f32 {

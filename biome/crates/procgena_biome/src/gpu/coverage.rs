@@ -1,0 +1,393 @@
+//! Negotiate a finite stencil for the authored transitions. A GPU lane
+//! applies the matching landform pair and hard constraints at each sample.
+use super::*;
+use crate::{
+    Biome, EcotopePlacement, PlacementArea, PlacementInput,
+    coverage::{Transition, place_resolved, transitions},
+};
+use glam::{DVec2, Vec2};
+use procgena_core::{FlatGround, RegionId};
+use procgena_terrain::{Boundary, Flags, Labels, Landform, Terrain};
+use procgena_terrain_gpu::AreaSample;
+
+pub(super) fn flag_bits(flags: Flags) -> u32 {
+    Flags::NAMED
+        .iter()
+        .enumerate()
+        .fold(0, |v, (i, (flag, _))| {
+            v | (u32::from(flags.contains(*flag)) << i)
+        })
+}
+
+pub(super) fn accepted(field: &Transition<'_>) -> u32 {
+    Landform::ALL.into_iter().fold(0, |v, f| {
+        v | (u32::from(field.rule.accepts(f)) << (f as u32))
+    })
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Grid {
+    pub size: [u32; 2],
+    pub first: DVec2,
+    pub step: f64,
+}
+
+impl Engine {
+    pub(super) fn density(
+        &self,
+        encoder: &mut CommandEncoder,
+        field: &Transition<'_>,
+        samples: &Buffer,
+        grid: Grid,
+        hard_constraints: bool,
+    ) -> Result<Buffer, String> {
+        let rule = field.rule;
+        let n = Landform::ALL.len();
+        let mut taps = Vec::<u32>::new();
+        if field.width > 0.5 * grid.step && !rule.landforms.is_empty() {
+            let stride = (field.width / (4. * grid.step))
+                .ceil()
+                .clamp(1., 1_000_000.) as i32;
+            let accepted = Landform::ALL.map(|f| rule.accepts(f));
+            let agreements = Landform::ALL.map(|here| {
+                Landform::ALL.map(|there| field.agreement(here, there, accepted[here as usize]))
+            });
+            for dz in -4..=4 {
+                for dx in -4..=4 {
+                    let offset = glam::IVec2::new(dx, dz) * stride;
+                    let distance =
+                        (offset.as_dvec2().length() - 0.5 * f64::from(stride)) * grid.step;
+                    if distance >= field.width || distance <= 0. {
+                        continue;
+                    }
+                    taps.extend(offset.as_uvec2().to_array());
+                    for (a, row) in agreements.iter().enumerate() {
+                        for (b, agreement) in row.iter().enumerate() {
+                            let w = if accepted[a] == accepted[b] {
+                                0.
+                            } else {
+                                agreement.share(-distance)
+                            };
+                            taps.push(w.to_bits());
+                        }
+                    }
+                }
+            }
+        }
+        let count = taps.len() / (2 + n * n);
+        if taps.is_empty() {
+            taps.push(0);
+        }
+        let [width, height] = grid.size;
+        let hard = |flags| {
+            if hard_constraints {
+                flag_bits(flags)
+            } else {
+                0
+            }
+        };
+        let settings = self.uniform(
+            "Biome rule",
+            &[
+                width,
+                height,
+                accepted(field),
+                hard(rule.required),
+                hard(rule.excluded),
+                count as u32,
+                n as u32,
+                rule.weight.to_bits(),
+            ],
+        );
+        let stencil = self.upload("Coverage agreement stencil", &taps)?;
+        let weights = self.output(
+            "Negotiated Ecotope densities",
+            u64::from(width) * u64::from(height) * 4,
+        );
+        let kernel = &self.k().coverage;
+        let bind = self.bind(
+            &kernel.get_bind_group_layout(0),
+            &[&settings, samples, &stencil, &weights],
+        );
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(kernel);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.dispatch_workgroups((width * height).div_ceil(64), 1, 1);
+        Ok(weights)
+    }
+
+    fn weights(
+        &self,
+        fields: &[Transition<'_>],
+        samples: &Buffer,
+        grid: Grid,
+    ) -> Result<(Vec<Buffer>, Vec<Vec<f32>>), String> {
+        let mut encoder = self.encoder();
+        let weights = fields
+            .iter()
+            .map(|field| self.density(&mut encoder, field, samples, grid, true))
+            .collect::<Result<Vec<_>, _>>()?;
+        let buffers = weights.iter().collect::<Vec<_>>();
+        let values = self
+            .compute
+            .read(encoder, &buffers)?
+            .into_iter()
+            .map(|v| bytemuck::pod_collect_to_vec(&v))
+            .collect();
+        Ok((weights, values))
+    }
+}
+
+/// A regular, device-resident terrain survey, independent of the Biome rules.
+#[derive(Clone)]
+pub struct SurveyGrid {
+    gpu: Engine,
+    pub(super) samples: Buffer,
+    pub(super) grid: Grid,
+    pub(super) boundary: Boundary,
+    region: RegionId,
+    centre: DVec2,
+    span: f64,
+}
+
+// Cached solid layers can be omitted when placing just the cover. The
+// inputs that determine the density plane must remain unchanged.
+#[derive(PartialEq)]
+struct DensityRule {
+    key: procgena_core::ChildKey,
+    landforms: Vec<Landform>,
+    required: Flags,
+    excluded: Flags,
+    weight: f32,
+    blend_metres: f32,
+}
+impl From<&crate::EcotopeRule> for DensityRule {
+    fn from(r: &crate::EcotopeRule) -> Self {
+        Self {
+            key: r.key.clone(),
+            landforms: r.landforms.clone(),
+            required: r.required,
+            excluded: r.excluded,
+            weight: r.weight,
+            blend_metres: r.blend_metres,
+        }
+    }
+}
+
+/// The display reads the same rule densities used by GPU placement.
+pub struct SurveyCoverage {
+    pub(super) survey: SurveyGrid,
+    pub(super) weights: Vec<Buffer>,
+    pub densities: Vec<Vec<f32>>,
+    rules: Vec<DensityRule>,
+}
+
+impl SurveyGrid {
+    /// Sample a square survey with both endpoints included on each axis.
+    pub fn sample(terrain: &Terrain, centre: DVec2, span: f64, side: u32) -> Result<Self, String> {
+        if side < 2 || !span.is_finite() || span <= 0. || !centre.is_finite() {
+            return Err("Invalid placement survey".into());
+        }
+        let gpu = Engine::get()?;
+        let grid = Grid {
+            size: [side, side],
+            first: centre - span * 0.5,
+            step: span / f64::from(side - 1),
+        };
+        let mut encoder = gpu.encoder();
+        let terrain_gpu = gpu.terrain()?;
+        let area = terrain_gpu.as_ref().as_ref().unwrap().sample_area(
+            &mut encoder,
+            terrain,
+            grid.first,
+            grid.step,
+            side,
+            side,
+        )?;
+        gpu.compute.queue().submit([encoder.finish()]);
+        Ok(Self {
+            gpu,
+            samples: area.samples().clone(),
+            grid,
+            boundary: terrain.region().boundary.clone(),
+            region: terrain.region().id,
+            centre,
+            span,
+        })
+    }
+
+    /// Pan a survey on its integer lattice. Retain overlapping GPU rows
+    /// and dispatch only the newly exposed strips of the same terrain.
+    pub fn pan(
+        &self,
+        terrain: &Terrain,
+        centre: DVec2,
+        delta: glam::IVec2,
+    ) -> Result<Self, String> {
+        let side = self.grid.size[0];
+        let step = self.grid.step;
+        if !centre.is_finite()
+            || (centre - self.centre - delta.as_dvec2() * step)
+                .abs()
+                .max_element()
+                > 1e-6
+            || self.region != terrain.region().id
+            || delta.as_i64vec2().abs().max_element() >= i64::from(side)
+        {
+            return Self::sample(terrain, centre, self.span, side);
+        }
+        let first = centre - self.span * 0.5;
+        let gpu = &self.gpu;
+        let mut encoder = gpu.encoder();
+        let generator = gpu.terrain()?;
+        let stride = u64::from(side);
+        let bytes = size_of::<AreaSample>() as u64;
+        let samples = gpu.output("Panned terrain survey", stride * stride * bytes);
+        let [x, z] = (-delta).max(glam::IVec2::ZERO).as_uvec2().to_array();
+        let [ox, oz] = delta.max(glam::IVec2::ZERO).as_uvec2().to_array();
+        let width = side - x - ox;
+        let rows = side - z - oz;
+        let copy = |src: &Buffer,
+                    start: u32,
+                    pitch: u32,
+                    x: u32,
+                    z: u32,
+                    w: u32,
+                    h: u32,
+                    encoder: &mut CommandEncoder| {
+            for row in 0..h {
+                encoder.copy_buffer_to_buffer(
+                    src,
+                    u64::from(start + row * pitch) * bytes,
+                    &samples,
+                    u64::from((z + row) * side + x) * bytes,
+                    u64::from(w) * bytes,
+                );
+            }
+        };
+        copy(
+            &self.samples,
+            oz * side + ox,
+            side,
+            x,
+            z,
+            width,
+            rows,
+            &mut encoder,
+        );
+        for (a, b, w, h) in [
+            (0, 0, side, z),
+            (0, z + rows, side, oz),
+            (0, z, x, rows),
+            (x + width, z, ox, rows),
+        ] {
+            if w == 0 || h == 0 {
+                continue;
+            }
+            let start = first + DVec2::new(f64::from(a), f64::from(b)) * step;
+            let strip = generator.as_ref().as_ref().unwrap().sample_area(
+                &mut encoder,
+                terrain,
+                start,
+                step,
+                w,
+                h,
+            )?;
+            copy(strip.samples(), 0, w, a, b, w, h, &mut encoder);
+        }
+        gpu.compute.queue().submit([encoder.finish()]);
+        Ok(Self {
+            centre,
+            samples,
+            grid: Grid { first, ..self.grid },
+            ..self.clone()
+        })
+    }
+
+    /// One read for the inspector, terrain colours and picking.
+    pub fn read(&self) -> Result<Vec<AreaSample>, String> {
+        let data = self
+            .gpu
+            .compute
+            .read(self.gpu.encoder(), &[&self.samples])?;
+        Ok(bytemuck::pod_collect_to_vec(&data[0]))
+    }
+
+    /// Reuse the terrain when only density, tags or a recipe changed.
+    pub fn coverage(&self, biome: &Biome) -> Result<SurveyCoverage, String> {
+        let offers: Vec<_> = biome.offers(0, self.region).collect();
+        let fields = transitions(&offers)?;
+        let (weights, densities) = self.gpu.weights(&fields, &self.samples, self.grid)?;
+        Ok(SurveyCoverage {
+            survey: self.clone(),
+            weights,
+            densities,
+            rules: biome.ecotope_rules.iter().map(DensityRule::from).collect(),
+        })
+    }
+}
+
+impl SurveyCoverage {
+    pub fn grid(&self) -> &SurveyGrid {
+        &self.survey
+    }
+    /// Place a nested subset on the original displayed survey triangles.
+    pub fn preview(
+        &self,
+        biome: &Biome,
+        seed: u32,
+        budget: u64,
+        cached: Option<&crate::CachedFootprints>,
+    ) -> Result<EcotopePlacement, String> {
+        let g = &self.survey;
+        if self.rules
+            != biome
+                .ecotope_rules
+                .iter()
+                .map(DensityRule::from)
+                .collect::<Vec<_>>()
+            || Engine::get()?.device() != g.gpu.device()
+        {
+            return Err("Terrain survey belongs to different coverage rules or GPU".into());
+        }
+        let area = PlacementArea::new(g.centre, Vec2::splat(g.span as f32));
+        let offers: Vec<_> = biome.offers(seed, g.region).collect();
+        place_resolved(
+            &offers,
+            PlacementInput::new(&FlatGround, area, seed),
+            Surface::Survey(self),
+            Some(budget.clamp(64, 8_000_000)),
+            cached,
+        )
+    }
+}
+
+pub(crate) fn coverage_grid(
+    fields: &[Transition<'_>],
+    labels: &[Labels],
+    columns: usize,
+    step: f64,
+) -> Result<Vec<Vec<f32>>, String> {
+    let gpu = Engine::get()?;
+    if labels.len() as u64
+        > u64::from(gpu.device().limits().max_compute_workgroups_per_dimension) * 64
+    {
+        return Err("Coverage grid exceeds the device dispatch limit".into());
+    }
+    let rows = labels.len() / columns;
+    let data: Vec<_> = labels
+        .iter()
+        .map(|l| AreaSample {
+            landform: l.landform as u32,
+            flags: flag_bits(l.flags),
+            ..AreaSample::zeroed()
+        })
+        .collect();
+    let samples = gpu.upload("Terrain labels", &data)?;
+    let grid = Grid {
+        size: [columns as u32, rows as u32],
+        first: DVec2::ZERO,
+        step,
+    };
+    Ok(gpu.weights(fields, &samples, grid)?.1)
+}

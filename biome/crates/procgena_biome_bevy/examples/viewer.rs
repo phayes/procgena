@@ -22,8 +22,9 @@
 //! - `--headless`: with `--screenshot`, render a 1280 × 720 image without
 //!   opening a window.
 //!
-//! - `--no-textures` draws plain colours. By default the renderer paints
-//!   surfaces on the GPU and loads native cards from tree/assets/textures.
+//! - `--no-textures` uses procedural foliage and plain stone, mushroom and
+//!   deadwood colours. By default the renderer paints surfaces on the GPU
+//!   and loads authored cards from tree/assets/textures.
 //!   Prepare the cards with `uv run --project tools textures download tree`.
 
 use std::sync::Arc;
@@ -47,7 +48,6 @@ use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPart, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPart, MushroomPlugin};
 use procgena_plant_bevy::{PlacedCrowns, PlantPlugins};
 use procgena_stone_bevy::{StoneGenerating, StonePart, StonePlugin};
-use procgena_tree_bevy::{TreeGenerating, TreePart, TreePlugin};
 
 /// Frames to wait after generation finishes before a screenshot, so meshes
 /// and shaders are ready.
@@ -156,11 +156,6 @@ fn main() {
         app.add_plugins((defaults, FreeCameraPlugin));
     }
     app.add_plugins((
-        TreePlugin {
-            card_root: "tree/assets/textures".into(),
-            textures: textured,
-            ..default()
-        },
         StonePlugin {
             textures: textured,
             ..default()
@@ -177,6 +172,9 @@ fn main() {
         procgena_flora_bevy::FloraPlugin,
         PlantPlugins,
         EcotopePlugin,
+    ))
+    .insert_resource(procgena_flora_bevy::FloraCardRoot(
+        "tree/assets/textures".into(),
     ))
     .insert_resource(ClearColor(Color::srgb(0.62, 0.72, 0.8)))
     .insert_resource(ScreenshotPath(value("--screenshot")))
@@ -195,16 +193,19 @@ fn main() {
     .run();
 }
 
-/// Gives trees and stones plain colours in place of the texture images
-/// their tints multiply. Colours don't change where anything is placed.
+/// Keep the viewer usable without downloaded texture assets.
 fn plain_colours(ecotope: &mut Ecotope) {
     for layer in ecotope.layers.values_mut() {
         for e in layer.entries.values_mut() {
             let mut settings = e.asset.settings();
             match e.asset.kind() {
-                "tree" => {
-                    settings["bark"]["tint"] = 0x5a4632.into();
-                    settings["leaves"]["tint"] = 0x3d5a2a.into();
+                "flora" if e.asset.is_tree() => {
+                    settings["bark_texture"] = "".into();
+                    let recipe = &mut settings["recipe"];
+                    recipe["leafCard"] = "native".into();
+                    if recipe["leafSize"].as_f64().is_some_and(|n| n > 0.8) {
+                        recipe["leafSize"] = 0.8.into();
+                    }
                 }
                 "stone" => {
                     for (i, value) in [0.12, 0.115, 0.1].into_iter().enumerate() {
@@ -302,7 +303,6 @@ fn log_placement(finished: On<EcotopeFinished>, mut exit: MessageWriter<AppExit>
 type Generating = Or<(
     With<EcotopePlacing>,
     With<procgena_flora_bevy::FloraGenerating>,
-    With<TreeGenerating>,
     With<StoneGenerating>,
     With<DeadwoodGenerating>,
     With<MushroomGenerating>,
@@ -312,7 +312,6 @@ type Generating = Or<(
 type Drawn = Or<(
     With<PlacedCrowns>,
     With<procgena_flora_bevy::FloraBatch>,
-    With<TreePart>,
     With<StonePart>,
     With<DeadwoodPart>,
     With<MushroomPart>,

@@ -10,7 +10,14 @@ publish.workspace = true
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 serde = { workspace = true }
-spade = "2.15"
+spade = { version = "2.15", optional = true }
+
+[features]
+# CPU grid and TIN oracles for comparison tools and integration tests.
+reference = ["dep:spade"]
+
+[dev-dependencies]
+procgena_terrain = { path = ".", features = ["reference"] }
 
 [package.metadata.docs.rs]
 all-features = true

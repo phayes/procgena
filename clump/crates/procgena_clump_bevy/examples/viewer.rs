@@ -29,6 +29,7 @@ use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::render_resource::TextureFormat;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
@@ -36,11 +37,14 @@ use procgena_clump::ClumpRecipe;
 use procgena_clump_bevy::{
     ClumpFinished, ClumpGenerating, ClumpParams, ClumpPart, ClumpPlugin, ObjectTags,
 };
+use procgena_clump_bevy::{GpuClumpHost, GpuClumpPart};
+use procgena_flora::FloraRecipe;
+use procgena_flora_bevy::{FloraBatch, FloraCardRoot, FloraPlugin};
+use procgena_gpu::{Generator, Specimen};
+use procgena_specimen::gpu::Compute;
 use procgena_specimen::tags;
 use procgena_stone::StoneOptions;
 use procgena_stone_bevy::{StoneParams, StonePlugin};
-use procgena_tree::TreeRecipe;
-use procgena_tree_bevy::{TreeParams, TreePlugin};
 
 /// Frames to wait after the clump appears before a screenshot, for textures
 /// and shadows to settle.
@@ -187,16 +191,13 @@ fn main() -> AppExit {
             textures: textured,
             ..default()
         },
-        TreePlugin {
-            card_root: "tree/assets/textures".into(),
-            textures: textured,
-            ..default()
-        },
+        FloraPlugin,
         ClumpPlugin {
             textures: textured,
             ..default()
         },
     ))
+    .insert_resource(FloraCardRoot("tree/assets/textures".into()))
     .insert_resource(viewer)
     .insert_resource(camera)
     .add_systems(Startup, setup)
@@ -279,6 +280,9 @@ fn show_host(
     mut commands: Commands,
     viewer: Res<Viewer>,
     shown: Query<Entity, With<Shown>>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    mut compute: Local<Option<Compute>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -301,9 +305,52 @@ fn show_host(
             commands.spawn(StoneParams::new(rock))
         }
         Host::Tree => {
-            let mut tree = TreeRecipe::oak_small().tree.clone();
-            tree.default_seed = tree.default_seed.wrapping_add_unsigned(viewer.host_seed);
-            commands.spawn(TreeParams::new(tree))
+            let mut oak = FloraRecipe::tg_english_oak().clone();
+            oak.flora.recipe.height = 4.5;
+            oak.flora.recipe.radius = 0.28;
+            oak.flora.recipe.height_mode = "legacy".into();
+            let id = oak.flora.specimen_id(viewer.host_seed, 0);
+            oak.flora.default_seed = procgena_flora::slot_seed(id.seed());
+
+            // Use the same seed and detail as the visible batch. Keep the
+            // attachment surface in GPU memory, including its draw count.
+            let gpu = compute.get_or_insert_with(|| Compute::new(device.wgpu_device(), &queue));
+            let mut encoder = gpu.device().create_command_encoder(&default());
+            let mesh = gpu
+                .pipeline(Generator::new)
+                .encode(gpu.device(), &mut encoder, &Specimen::of(&oak))
+                .expect("generate oak host");
+            gpu.queue().submit([encoder.finish()]);
+            let parts = vec![
+                GpuClumpPart {
+                    part: Some(1),
+                    material: None,
+                    tags: [tags::BARK].into(),
+                },
+                GpuClumpPart {
+                    part: Some(2),
+                    material: None,
+                    tags: [tags::LEAF, tags::CARD].into(),
+                },
+            ];
+            let area =
+                std::f32::consts::TAU * (oak.flora.recipe.radius * oak.flora.recipe.height) as f32;
+            let host = GpuClumpHost::new(
+                gpu.clone(),
+                &mesh.vertices,
+                mesh.indirect.as_ref().unwrap(),
+                mesh.vertex_count,
+                area,
+                parts,
+            );
+            commands.spawn((
+                host,
+                FloraBatch {
+                    options: oak.flora,
+                    specimen: id,
+                    copies: vec![(default(), bevy::math::Affine3A::IDENTITY)],
+                },
+            ))
         }
         Host::Ground => {
             let ground = Plane3d::default().mesh().size(3.0, 3.0).subdivisions(30);

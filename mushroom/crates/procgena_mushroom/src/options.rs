@@ -456,6 +456,8 @@ impl Default for MaterialOptions {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum OptionsError {
+    /// A compute adapter, capacity or transfer error.
+    Gpu(String),
     /// A whole-number setting is below its minimum or above its maximum.
     IntOutOfRange {
         /// Name of the setting, such as `"cap.lobes"`.
@@ -511,6 +513,7 @@ pub enum OptionsError {
 impl fmt::Display for OptionsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            OptionsError::Gpu(error) => write!(f, "mushroom generation failed: {error}"),
             OptionsError::IntOutOfRange {
                 field,
                 value,

@@ -1,25 +1,4 @@
-import package::surface::{TAU, UP, Patch, Point, rotate, radial, unit, words};
-
-fn wood(p: Patch, xy: vec2u) -> Point {
-    let k = p.data;
-    let c = words[k];
-    let i = k + 1u + 3u * xy.y;
-    let r = words[i];
-    let q = words[i + 1u];
-    let uv = words[i + 2u];
-    // The tip fan shares the first vertex of the last ring, including
-    // its radial normal and the start of the bark seam.
-    let col = select(xy.x, 0u, (p.flags & 2u) != 0u && xy.y == p.rows);
-    let a = TAU * f32(col % p.sides) / f32(p.sides);
-    let dir = rotate(q, radial(a));
-    return Point(
-            r.xyz + r.w * dir,
-            unit(dir),
-            c.xyz,
-            vec2f(uv.x * f32(col) / f32(p.sides), uv.y),
-            u32(c.w),
-        );
-}
+import package::surface::{Point, rotate, unit, words};
 
 fn card(k: u32, corner: u32, second: bool) -> Point {
     let r = words[k];

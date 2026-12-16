@@ -7,9 +7,13 @@
 use glam::{Mat3, Vec3};
 
 use crate::field::StoneField;
+#[cfg(test)]
 use crate::grid::SampleGrid;
-use crate::mesh::{StoneMesh, crossing_edges, crossing_position};
+use crate::mesh::StoneMesh;
+#[cfg(test)]
+use crate::mesh::{crossing_edges, crossing_position};
 use crate::options::PlacementOptions;
+#[cfg(test)]
 use crate::parallel;
 
 /// Cells per axis used to estimate placement, independently of mesh detail.
@@ -17,21 +21,27 @@ pub(crate) const ANALYSIS_RESOLUTION: u32 = 64;
 /// Number of directions sampled around the rock to find a resting side.
 pub(crate) const DIRECTION_COUNT: u32 = 512;
 /// Maximum number of moves towards a lower, more stable resting position.
+#[cfg(test)]
 pub(crate) const MAX_DESCENT_STEPS: u32 = 64;
 /// Minimum dot product for directions close enough to compare as neighbours.
+#[cfg(test)]
 pub(crate) const NEIGHBOUR_COS: f32 = 0.95;
 /// Number of searches with smaller tilts to improve the resting position.
 pub(crate) const REFINE_ROUNDS: u32 = 3;
 /// Number of nearby directions tested per search, including the current direction.
 pub(crate) const REFINE_CANDIDATES: u32 = 48;
 /// Initial range of nearby tilts, approximately in radians.
+#[cfg(test)]
 pub(crate) const REFINE_SPREAD: f32 = 0.157;
 /// Angular spacing, in turns, used to distribute candidate directions.
+#[cfg(test)]
 pub(crate) const GOLDEN_FRACTION: f32 = 0.381_966_02;
 /// Weights for averaging neighbouring horizontal slices when estimating width.
+#[cfg(test)]
 pub(crate) const PROFILE_KERNEL: [u32; 7] = [1, 6, 15, 20, 15, 6, 1];
 /// Percentage of the widest slice's area that a lower slice needs to count as
 /// nearly as wide, and so be chosen as the ground line instead.
+#[cfg(test)]
 pub(crate) const NEARLY_WIDEST_PERCENT: u32 = 90;
 
 /// A rock's ground placement and suggested burial depth.
@@ -54,6 +64,33 @@ pub struct StonePlacement {
 }
 
 impl StonePlacement {
+    pub(crate) fn from_gpu(rotation: Mat3, translation: Vec3, embed_depth: f32) -> Self {
+        Self {
+            rotation,
+            translation,
+            embed_depth,
+        }
+    }
+
+    /// Read the same placement analysis used by the game mesh.
+    pub fn try_new(
+        field: &StoneField,
+        options: &PlacementOptions,
+    ) -> Result<Self, crate::OptionsError> {
+        let mut controls = field.controls.clone();
+        controls.placement = options.clone();
+        let gpu = procgena_specimen::gpu::Compute::headless().map_err(crate::OptionsError::Gpu)?;
+        crate::gpu::readback::levels(&gpu, &controls, [crate::MIN_RESOLUTION]).map(|(_, p, _)| p)
+    }
+
+    /// Estimate placement with the shared headless device.
+    /// Panics if compute is unavailable. Use [`Self::try_new`] for error handling.
+    #[cfg(not(test))]
+    pub fn new(field: &StoneField, options: &PlacementOptions) -> Self {
+        Self::try_new(field, options).expect("GPU stone placement")
+    }
+
+    #[cfg(test)]
     /// Estimates ground placement and burial depth for `field` with `options`.
     ///
     /// Pass a finite `max_embed_fraction` between 0 and 1, inclusive; this
@@ -66,6 +103,7 @@ impl StonePlacement {
     }
 
     /// Estimates placement from `grid`; pass valid placement settings as for [`Self::new`].
+    #[cfg(test)]
     pub(crate) fn from_grid(grid: &SampleGrid, options: &PlacementOptions) -> Self {
         // Estimate the balance point and collect surface points relative to it.
         let Some(com) = center_of_mass(grid) else {
@@ -101,6 +139,7 @@ impl StonePlacement {
     }
 
     /// Leaves positions unchanged and suggests no burial for an undetected rock.
+    #[cfg(test)]
     const EMPTY: Self = Self {
         rotation: Mat3::IDENTITY,
         translation: Vec3::ZERO,
@@ -159,6 +198,7 @@ impl StonePlacement {
 
 /// Estimates the centre of mass: the balance point of a uniformly dense rock.
 /// Averages interior sample positions; returns `None` if there are none.
+#[cfg(test)]
 fn center_of_mass(grid: &SampleGrid) -> Option<Vec3> {
     let n = grid.samples_per_axis();
     let (mut sum, mut count) = ([0u32; 3], 0u32);
@@ -182,6 +222,7 @@ fn center_of_mass(grid: &SampleGrid) -> Option<Vec3> {
 /// Returns the support height: the balance point's distance above flat ground
 /// for unit direction `down`. Pass surface offsets from the balance point.
 /// An empty slice returns negative infinity.
+#[cfg(test)]
 fn support_height(offsets: &[Vec3], down: Vec3) -> f32 {
     offsets
         .iter()
@@ -190,6 +231,7 @@ fn support_height(offsets: &[Vec3], down: Vec3) -> f32 {
 
 /// Returns unit direction `i` from the candidates distributed around the rock.
 /// Pass `i < DIRECTION_COUNT`; the last direction is nearest to -y.
+#[cfg(test)]
 pub(crate) fn sphere_direction(i: u32) -> Vec3 {
     let y = 1.0 - (2 * i + 1) as f32 / DIRECTION_COUNT as f32;
     let r = (1.0 - y * y).max(0.0).sqrt();
@@ -199,6 +241,7 @@ pub(crate) fn sphere_direction(i: u32) -> Vec3 {
 
 /// Returns a nearby tilt of unit `down`, within roughly `spread` radians.
 /// Pass `j < REFINE_CANDIDATES`; zero returns `down` unchanged.
+#[cfg(test)]
 pub(crate) fn refine_direction(down: Vec3, spread: f32, j: u32) -> Vec3 {
     if j == 0 {
         return down;
@@ -210,6 +253,7 @@ pub(crate) fn refine_direction(down: Vec3, spread: f32, j: u32) -> Vec3 {
 }
 
 /// Returns two perpendicular unit directions spanning the plane across unit `d`.
+#[cfg(test)]
 fn tangent_basis(d: Vec3) -> (Vec3, Vec3) {
     let helper = if d.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
     let u = helper.cross(d).normalize();
@@ -219,6 +263,7 @@ fn tangent_basis(d: Vec3) -> (Vec3, Vec3) {
 /// Estimates a resting side from nonempty surface offsets about the balance
 /// point. Returns a unit down direction and the balance point's ground height.
 /// Starts near the generated orientation and favours tilts that lower it.
+#[cfg(test)]
 fn settle_direction(offsets: &[Vec3]) -> (Vec3, f32) {
     // Compare balance-point heights for the candidate resting sides.
     let directions: Vec<u32> = (0..DIRECTION_COUNT).collect();
@@ -267,6 +312,7 @@ fn settle_direction(offsets: &[Vec3]) -> (Vec3, f32) {
 /// Returns a rotation that points the chosen unit `down` direction towards the ground.
 ///
 /// Upward directions include a half-turn about x before the final tilt.
+#[cfg(test)]
 pub(crate) fn rotation_to_down(down: Vec3) -> Mat3 {
     if down.y > 0.0 {
         let half_turn = Mat3::from_diagonal(Vec3::new(1.0, -1.0, -1.0));
@@ -276,6 +322,7 @@ pub(crate) fn rotation_to_down(down: Vec3) -> Mat3 {
 }
 
 /// Returns the shortest turn from unit `down` to -y. Requires `down.y <= 0`.
+#[cfg(test)]
 fn smallest_rotation_to_down(down: Vec3) -> Mat3 {
     let c = -down.y;
     // Build the rotation from the turn's axis and angle.
@@ -302,6 +349,7 @@ pub(crate) const fn profile_bins(resolution: u32) -> u32 {
 /// slice's area, so straight-sided rocks get a slice near the ground. Returns
 /// `limit` if no centre qualifies. Interior sample counts, averaged across
 /// nearby slices, approximate area.
+#[cfg(test)]
 fn widest_height(grid: &SampleGrid, rotation: Mat3, translation: Vec3, limit: f32) -> f32 {
     // Group interior samples by their height above ground after placement.
     let resolution = grid.resolution();
@@ -348,6 +396,7 @@ fn widest_height(grid: &SampleGrid, rotation: Mat3, translation: Vec3, limit: f3
 
 /// Maps unscaled placed `height` to a horizontal slice at `resolution` cells
 /// per axis. Heights outside the profile use the nearest end slice.
+#[cfg(test)]
 pub(crate) fn profile_bin(height: f32, resolution: u32) -> usize {
     let bins = profile_bins(resolution) as i64;
     ((height * resolution as f32).floor() as i64).clamp(0, bins - 1) as usize

@@ -167,7 +167,7 @@ impl Library {
         lib.active = lib
             .items
             .iter()
-            .position(|d| d.key == "oak_medium" && d.builtin && d.current.kind == "tree")
+            .position(|d| d.key == "tg_english_oak_full" && d.builtin && d.current.kind == "flora")
             .unwrap_or(0);
         lib
     }
@@ -505,14 +505,14 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     lib.selected().undo();
     assert_eq!(lib.current().current, original);
     lib.selected().redo();
-    std::sync::Arc::make_mut(&mut spec.value)["branch"]["stems"] = 3.into();
+    std::sync::Arc::make_mut(&mut spec.value)["recipe"]["forks"] = 3.into();
     lib.selected().edit(spec.clone(), false);
     lib.save(Some("City oak")).unwrap();
     let child = lib.active;
     assert_eq!(lib.current().key, "city_oak_2");
     assert_eq!(lib.base().unwrap().key, "city_oak");
     let mut more = spec.clone();
-    std::sync::Arc::make_mut(&mut more.value)["leaves"]["count"] = 12.into();
+    std::sync::Arc::make_mut(&mut more.value)["recipe"]["branches"] = 12.into();
     lib.selected().edit(more, false);
     lib.active = parent;
     lib.selected().edit(original.seeded(1024), false);
@@ -520,22 +520,22 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     assert_eq!(lib.items[child].saved.seed(), 1024);
     lib.active = child;
     assert_eq!(lib.current().current.seed(), 1024);
-    assert_eq!(lib.current().current.value["leaves"]["count"], 12);
+    assert_eq!(lib.current().current.value["recipe"]["branches"], 12);
     lib.selected().undo();
     assert!(!lib.dirty());
     lib.selected().redo();
     lib.save(None).unwrap();
     assert!(
-        !std::fs::read_to_string(folder.join("recipes/tree/city_oak_2.tree.yml"))
+        !std::fs::read_to_string(folder.join("recipes/flora/city_oak_2.flora.yml"))
             .unwrap()
             .contains("default_seed")
     );
-    // Leave a leaf edit pending across an external replacement of the file.
+    // Leave a branch edit pending across an external replacement of the file.
     let mut edited = spec.seeded(22);
-    std::sync::Arc::make_mut(&mut edited.value)["leaves"]["count"] = 33.into();
+    std::sync::Arc::make_mut(&mut edited.value)["recipe"]["branches"] = 33.into();
     lib.selected().edit(edited, false);
-    let path = folder.join("recipes/tree/city_oak_2.tree.yml");
-    std::fs::write(&path, "base: city_oak\ntree:\n  default_seed: 91\n").unwrap();
+    let path = folder.join("recipes/flora/city_oak_2.flora.yml");
+    std::fs::write(&path, "base: city_oak\nflora:\n  default_seed: 91\n").unwrap();
     assert!(lib.save(None).is_err());
     lib.refresh();
     assert_eq!(lib.current().saved.seed(), 91);
@@ -548,10 +548,10 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     let again = Library::open(Some(&folder));
     let restored = again.items.iter().find(|d| d.key == "recovered").unwrap();
     assert_eq!(restored.current.seed(), 22);
-    // Reload inherited the parent's single trunk, but our leaf count
+    // The original fork count came from the parent. Our branch count
     // change survived both the reload and the removal.
-    assert_eq!(restored.current.value["branch"]["stems"], 1);
-    assert_eq!(restored.current.value["leaves"]["count"], 33);
+    assert_eq!(restored.current.value["recipe"]["forks"], 8);
+    assert_eq!(restored.current.value["recipe"]["branches"], 33);
     std::fs::remove_dir_all(folder).unwrap();
 }
 #[test]

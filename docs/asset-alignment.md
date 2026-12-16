@@ -12,9 +12,8 @@ Each rule's "Change" line names the crates that still have to move.
 
 Each crate also has things worth spreading:
 
-- **Tree**: the stable content hash, the instanced renderer with dither in
-  every pass, promotion and queries, edit-stable placement, the skeletal
-  rig.
+- **Flora** uses a shared botanical rig, tagged organs and GPU-generated
+  detail levels for trees, shrubs and individual plants.
 - **Plant**: runtime edits and brushes, trampling with physics bridges,
   quality tiers, per-camera settings, GPU stats, a far-field material, the
   CPU oracle for shaders, golden images, the browser demo.
@@ -117,7 +116,7 @@ Each crate also has things worth spreading:
      host meshes becomes `MushroomGrowth`.
 6. **One renderer for many copies.** A shared, GPU-driven instanced
    renderer (`procgena_core_bevy::instanced`), from stone's pool (per-view
-   and shadow culling) and tree's grove renderer (dither in every pass).
+   and shadow culling) and the shared instanced renderer (dither in every pass).
    No asset draws an entity per copy. Plant builds in its own shader, but
    its copies follow the same id and query contract.
 7. **Promotion and queries everywhere.** Every placed copy supports
@@ -139,7 +138,7 @@ Each crate also has things worth spreading:
     level uses the same shape, so an Ecotope or Biome recipe reads like an
     asset recipe. Placement has no recipe kind of its own: layers and
     entries live inside their Ecotope's recipe (EL). Every file is YAML,
-    named `.<kind>.yml` (`.tree.yml`, `.stone.yml`, `.ecotope.yml` and so
+    named `.<kind>.yml` (`.flora.yml`, `.stone.yml`, `.ecotope.yml` and so
     on), so people can read and hand-edit their recipes. Files hold a
     `base` recipe plus only what differs. Serde on every public options
     type, entry placement options included. `default_seed` in every
@@ -149,7 +148,7 @@ Each crate also has things worth spreading:
       `catalogue!` macro that declares a crate's recipes, and reading and
       writing files. A file is the recipe written out: optional `base`,
       `name`, `description` and `group`, then the options under the kind's
-      key (`tree:`, `ecotope:`). Its settings merge into the base's:
+      key (`flora:`, `ecotope:`). Its settings merge into the base's:
       groups key by key (so an Ecotope file overrides one layer or entry
       by its key), lists and plain values replaced whole, and a group
       whose `kind` changes replaced whole (`kind` is kept for that; a plain
@@ -303,7 +302,7 @@ crates take whatever changes often.
 - **"Specimen"** also replaces the earlier "shape" for one generated
   variant: specimen id, specimen budget.
 - **Ecotopes own placement.** Keyed layers place keyed asset entries.
-  `GroveParams` draws the tree entries of an Ecotope in Bevy. A grove
-  has no separate file kind or placement settings.
+  `FloraBatch` draws the tree entries in Bevy. Each tree is an instance
+  of a Flora specimen.
 - **`StoneField` is not a placement type.** It is the signed-distance
   field of one rock.

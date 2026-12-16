@@ -1,11 +1,10 @@
-//! Expand each pooled specimen once, then give the field renderer the
-//! transformed roots. Never scatter a second set of plants over this patch.
-use std::f32::consts::TAU;
+//! Submit one descriptor per placed copy. The field shader expands crowns
+//! without scattering a second set of plants over this patch.
 
 use bevy::prelude::*;
 use procgena_biome::PlacedLayer;
 use procgena_core::ChildKey;
-use procgena_plant_bevy::{CoverEntry, PlacedCrown, PlacedCrowns, PlantCover, PlantParams};
+use procgena_plant_bevy::{CoverEntry, PlacedClump, PlacedClumps, PlantCover, PlantParams};
 
 pub(super) fn draw(
     commands: &mut Commands,
@@ -16,36 +15,36 @@ pub(super) fn draw(
     plant: &PlantParams,
 ) {
     let placement = &layer.settings.entries[key].placement;
-    let variants: Vec<_> = (0..placement.variants)
-        .map(|slot| {
-            plant
-                .crowns(layer.variant_seed(key, slot))
-                .collect::<Vec<_>>()
-        })
-        .collect();
     // Packed stem heights are fractions of the entry's maximum height.
     let largest = placement.size[1];
-    let mut roots = Vec::new();
-    for copy in layer.copies().iter().filter(|c| c.entry == *key) {
-        let forward = copy.transform.matrix3.z_axis;
-        let yaw = forward.x.atan2(forward.z) / TAU;
-        let scale = forward.length() / largest;
-        for crown in &variants[copy.variant as usize] {
-            let mut offset =
-                copy.transform
-                    .transform_vector3(Vec3::new(crown.offset.x, 0., crown.offset.y));
-            offset.y = copy.ground_gradient.dot(offset.xz());
-            roots.push(PlacedCrown {
-                root: Vec3::from(copy.transform.translation) + offset,
-                facing: crown.facing + yaw,
-                seed: crown.seed,
-                scale,
-            });
-        }
-    }
-    if roots.is_empty() {
+    let copies: Vec<_> = layer
+        .copies()
+        .iter()
+        .filter(|c| c.entry == *key)
+        .map(|copy| {
+            let basis = |axis: Vec3| {
+                let v = copy.transform.transform_vector3(axis);
+                Vec3::new(v.x, copy.ground_gradient.dot(v.xz()), v.z)
+            };
+            PlacedClump {
+                root: Vec3::from(copy.transform.translation),
+                x_axis: basis(Vec3::X),
+                z_axis: basis(Vec3::Z),
+                seed: layer.variant_seed(key, copy.variant),
+                scale: copy.transform.matrix3.z_axis.length() / largest,
+            }
+        })
+        .collect();
+    if copies.is_empty() {
         return;
     }
+    let clumps = PlacedClumps {
+        copies: copies.into(),
+        crowns: plant.crowns_per_clump,
+        radius: plant.clump_radius,
+        tufts: plant.tufts,
+        tuft_size: plant.tuft_size,
+    };
     let mut look = *plant;
     look.density = placement.density;
     look.height *= largest;
@@ -61,7 +60,7 @@ pub(super) fn draw(
         cover.options.variation = a.variation;
         cover.options.ground_tint = a.ground_tint;
     }
-    commands.spawn((cover, PlacedCrowns(roots.into()), ChildOf(parent)));
+    commands.spawn((cover, clumps, ChildOf(parent)));
 }
 
 #[cfg(test)]
@@ -86,25 +85,22 @@ mod tests {
         let mut world = World::new();
         crate::spawn_ecotope(&mut world.commands(), &patch, area);
         world.flush();
-        let mut query = world.query::<(&PlantCover, &PlacedCrowns)>();
+        let mut query = world.query::<(&PlantCover, &PlacedClumps)>();
         assert_eq!(query.iter(&world).count(), 2);
         let (cover, roots) = query
             .iter(&world)
             .find(|(c, _)| c.options.plants[0].plant.stems_per_plant == 3)
             .unwrap();
         assert_eq!(cover.options.variation.patch_amount, 0.35);
-        assert_eq!(roots.0.len(), copies.len() * 3);
-        for (clump, copy) in roots.0.as_chunks::<3>().0.iter().zip(copies) {
-            let centre = Vec3::from(copy.transform.translation);
-            assert!(
-                clump
-                    .iter()
-                    .all(|c| c.root.xz().distance(centre.xz()) < 0.59)
-            );
-            assert_ne!(clump[0].root, clump[1].root);
-            for c in clump {
-                let ground = ramp(area.centre + c.root.xz().as_dvec2());
-                assert!((c.root.y - ground).abs() < 1e-5);
+        assert_eq!(roots.crowns, 3);
+        assert_eq!(roots.copies.len(), copies.len());
+        for (clump, copy) in roots.copies.iter().zip(copies) {
+            assert_eq!(clump.root, Vec3::from(copy.transform.translation));
+            assert_eq!(clump.seed, layer.variant_seed(&copy.entry, copy.variant));
+            for offset in [clump.x_axis, clump.z_axis] {
+                let p = clump.root + offset;
+                let ground = ramp(area.centre + p.xz().as_dvec2());
+                assert!((p.y - ground).abs() < 1e-5);
             }
         }
     }

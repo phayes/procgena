@@ -13,6 +13,25 @@ struct Paint {
     accent:vec3f, contrast:f32, highlight:vec3f, grain:f32,
     coverage:f32, cracks:f32, roughness_variation:f32, occlusion_strength:f32,
     occlusion_bias:f32, height_center:f32, height_contrast:f32, aspect:f32,
+    // Species profile, packed by flora_maps/profile.rs.
+    shape:u32, form:u32, palm:u32, oak:u32,
+    margin:u32, venation:u32, organ:u32, traits:u32,
+    terminal:u32, parallel_ribs:u32, epiphyte:u32, plant_kind:u32,
+    petiole:f32, tooth:f32, pairs:f32, pinnae:f32,
+    slender:f32, stagger:f32, rise:f32, fingers:f32,
+    tooth_depth:f32, asymmetry:f32, apex:f32, basal_notch:f32,
+    split_tip:f32, taper:f32, leaf_age:f32, palm_spread:f32,
+    finger_width:f32, terminal_width:f32, curve:f32, petiolule:f32,
+    first_pair:f32, last_pair:f32, rows:f32, tuft:f32,
+    cover_spread:f32, cover_height:f32, cover_wind:f32, cover_scale:f32,
+    juvenile:f32, has_petiole:u32, english_oak:u32, secondary:f32,
+    organ_colour:vec3f, custom_organ:u32,
+    cover_form:u32, straight:u32, crop_flags:u32, cover_leaf:u32,
+    shoot_type:u32, laterals:u32, tip_spray:u32, sapling:u32,
+    shoot_length:f32, span:f32, blade_length:f32, radius:f32,
+    weep:f32, shortest:f32, sweep:f32, thickness:f32,
+    bloom_style:u32, head:u32, cutout:u32, organ_flags:u32,
+    bracts:f32, gum_wax:f32, _reserved:vec2u,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

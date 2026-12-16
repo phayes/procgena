@@ -14,7 +14,7 @@ use crate::shell::{face_normals, remove_unused_vertices};
 use procgena_core::Rng;
 
 /// Seed attempts per requested clump before giving up on placing more.
-pub(crate) const ATTEMPTS_PER_CLUMP: u32 = 64;
+pub(crate) use crate::gpu::ATTEMPTS_PER_CLUMP;
 
 /// Smallest size factor a clump may get from size variation, so no clump
 /// shrinks to nothing.
@@ -22,7 +22,7 @@ const MIN_SIZE: f32 = 0.05;
 
 /// Extra depth of a blob's buried bottom below the sink depth, as a
 /// fraction of its height, like a layer clump's underside.
-pub(crate) const BOTTOM_GAP: f32 = 0.25;
+pub(crate) use crate::gpu::BOTTOM_GAP;
 
 /// Fraction of the input's thickness a blob's buried bottom may reach.
 const GAP_FILL: f32 = 0.5;
@@ -31,9 +31,9 @@ const GAP_FILL: f32 = 0.5;
 /// centre, so it doesn't wrap around a thin branch.
 const ROOM_WIDTH: f32 = 0.5;
 
+pub(crate) use crate::gpu::MIN_RINGS;
 /// Fewest segments around a blob, and fewest rings from top to bottom.
-pub(crate) const MIN_SEGMENTS: u32 = 4;
-pub(crate) const MIN_RINGS: u32 = 3;
+pub(crate) use crate::gpu::MIN_SEGMENTS;
 
 /// One clump to build: where it sits and how big it is.
 #[derive(Debug, Clone, Copy)]

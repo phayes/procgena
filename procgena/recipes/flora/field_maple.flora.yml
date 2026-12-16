@@ -1,0 +1,8 @@
+name: Field maple
+group: Studio
+description: Broad clusters of maple leaves above a pair of leaning stems.
+base: builtin:tg_field_maple
+flora:
+  default_seed: 6413
+  recipe:
+    leaf: "#8d993e"

@@ -11,7 +11,7 @@ ecotope:
       placement_level: 2
       entries:
         shrubs:
-          tree: bush_1
+          flora: {base: tg_common_hazel, game_level: game}
           density: 0.0088
           spacing: 1.05
           size: [0.85, 1.15]
@@ -22,7 +22,7 @@ ecotope:
           clustering: 0.6
           variants: 3
         ashes:
-          tree: ash_medium
+          flora: {base: tg_white_ash, game_level: game}
           density: 0.0052
           spacing: 1.9
           size: [0.85, 1.15]
@@ -33,7 +33,7 @@ ecotope:
           clustering: 0.4
           variants: 4
         old_oaks:
-          tree: oak_large
+          flora: {base: tg_english_oak, game_level: game, recipe: {habit: old}}
           density: 0.0039
           spacing: 2.7
           size: [0.85, 1.15]
@@ -44,7 +44,7 @@ ecotope:
           clustering: 0.0
           variants: 3
         oaks:
-          tree: oak_medium
+          flora: {base: tg_english_oak, game_level: game}
           density: 0.024
           spacing: 1.55
           size: [0.85, 1.15]

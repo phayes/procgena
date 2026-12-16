@@ -17,7 +17,9 @@ use crate::feature::{FeatureTier, TierLevels};
 use crate::graph::{EdgePolicy, RegionGraph, RegionGraphError, RegionGraphOptions, RegionKey};
 use crate::label::Labels;
 use crate::options::{OptionsError, RoadGrades, TerrainOptions};
-use crate::region::{Boundary, CornerId, EdgeId, Region, RegionId};
+#[cfg(feature = "reference")]
+use crate::region::Boundary;
+use crate::region::{CornerId, EdgeId, Region, RegionId};
 use crate::scale::WorldScale;
 use crate::seam::{EdgeOffer, SeamError, negotiate};
 use crate::terrain::{
@@ -579,6 +581,7 @@ impl WorldTerrain {
     /// The region whose outline holds every one of `points` at least
     /// [`BATCH_CLEARANCE`] inside, if there is one: the owner of the middle
     /// of their bounding box, when its outline holds the whole box.
+    #[cfg(feature = "reference")]
     fn interior_owner(&self, points: &[DVec2]) -> Option<RegionKey> {
         let (&first, rest) = points.split_first()?;
         let (lo, hi) = rest
@@ -592,6 +595,7 @@ impl WorldTerrain {
     /// Finds every point's region, then holds each region's terrain once
     /// while sampling all points. Failed regions remain missing for the
     /// whole batch, just as in the point-at-a-time API.
+    #[cfg(feature = "reference")]
     pub(crate) fn sample_batch<T>(
         &self,
         points: &[DVec2],
@@ -914,11 +918,13 @@ impl Ground for WorldTerrain {
 /// How far inside a region's outline, in metres, every point of a sampling
 /// batch must lie for the batch to skip the search for each point's region:
 /// far beyond any rounding in the outline tests.
+#[cfg(feature = "reference")]
 const BATCH_CLEARANCE: f64 = 0.01;
 
 /// Whether `boundary` holds the whole box from `lo` to `hi`: no side of the
 /// outline meets the box, and the box's corner `lo` is inside. Always false
 /// for an unbounded boundary, which no world region has.
+#[cfg(feature = "reference")]
 fn holds_box(boundary: &Boundary, lo: DVec2, hi: DVec2) -> bool {
     let Boundary::Polygon(points) = boundary else {
         return false;
@@ -931,6 +937,7 @@ fn holds_box(boundary: &Boundary, lo: DVec2, hi: DVec2) -> bool {
 
 /// Whether the segment from `a` to `b` meets the box from `lo` to `hi`
 /// (Liang–Barsky clipping).
+#[cfg(feature = "reference")]
 fn segment_meets_box(a: DVec2, b: DVec2, lo: DVec2, hi: DVec2) -> bool {
     let d = b - a;
     let (mut enter, mut leave) = (0.0_f64, 1.0_f64);

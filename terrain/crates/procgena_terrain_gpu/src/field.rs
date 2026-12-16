@@ -1,3 +1,5 @@
+mod planned;
+pub use planned::{Area, AreaSample};
 mod regions;
 use crate::{
     Generator,
@@ -117,9 +119,12 @@ pub struct Field {
     pub(crate) grid: Grid,
     pub(crate) heights: Buffer,
     pub(crate) keep: Buffer,
+    pub(crate) water: Option<Buffer>,
+    // Centimetre error bounds for dry and wet probes, then bank width.
+    pub(crate) domain: [u32; 3],
 }
 impl Field {
-    /// Row-major pairs (natural ground height, world elevation) in metres,
+    /// Row-major pairs (ground height, world elevation) in metres,
     /// including the halo at grid offset (-1,-1).
     pub fn heights(&self) -> &Buffer {
         &self.heights
@@ -161,7 +166,10 @@ struct Params {
     edge_count: u32,
     shared: u32,
     open: u32,
-    pad: u32,
+    stencil: f32,
+    bump_base: u32,
+    extent: f32,
+    padding: [u32; 2],
     zones: [Zone; MAX_ZONES],
     edges: [Edge; MAX_EDGES],
 }
@@ -259,6 +267,29 @@ impl Descriptors {
     }
 }
 
+/// First interior sample and the allocation size, including a one-cell halo.
+#[derive(Clone, Copy)]
+struct Lattice<'a> {
+    first: DVec2,
+    step: f64,
+    stride: u32,
+    rows: u32,
+    survey: bool,
+    sites: Option<(&'a Buffer, u32)>,
+}
+impl From<Grid> for Lattice<'_> {
+    fn from(grid: Grid) -> Self {
+        Self {
+            first: grid.first.min_corner(),
+            step: grid.first.step(),
+            stride: grid.width * 64 + 3,
+            rows: grid.depth * 64 + 3,
+            survey: false,
+            sites: None,
+        }
+    }
+}
+
 impl Generator {
     /// Evaluate the lattice, halo and one ordered chain per unique edge.
     pub fn sample(
@@ -294,19 +325,46 @@ impl Generator {
         region: Option<&Neighbourhood>,
     ) -> Result<Field, String> {
         grid.check()?;
+        let heights =
+            self.sample_lattice(encoder, grid.into(), source, Some(grid), region, None)?;
+        Ok(self.finish_grid(
+            encoder,
+            grid,
+            heights,
+            None,
+            procgena_terrain::tin::TinTolerance::GENERAL,
+        ))
+    }
+
+    fn sample_lattice(
+        &self,
+        encoder: &mut CommandEncoder,
+        lattice: Lattice<'_>,
+        source: &Source,
+        grid: Option<Grid>,
+        region: Option<&Neighbourhood>,
+        plan: Option<&field::RegionPlan>,
+    ) -> Result<Buffer, String> {
         let e = &source.elevation;
         e.validate().map_err(|e| e.to_string())?;
         let mut desc = Descriptors::default();
         let elevation = field::elevation_bands(source.world_seed, e).map(|b| desc.band(b));
         let west = desc.relief(&source.terrain)?;
         let mut relief = [west; 2];
-        let step = grid.first.step();
-        let (w, h) = (grid.width, grid.depth);
-        let stride = w * 64 + 3;
-        let len = stride * (h * 64 + 3);
-        let nx = w * 8 + 2;
-        let nz = h * 8 + 2;
-        let mut borders = Borders::new(grid.first.min_corner(), nx * nz);
+        let Lattice {
+            first,
+            step,
+            stride,
+            rows,
+            survey,
+            sites,
+        } = lattice;
+        let len =
+            sites.map_or(stride * rows, |(_, n)| n) * if survey { planned::PROBES } else { 1 };
+        let nx = (stride + 7).div_ceil(8);
+        let nz = (rows + 7).div_ceil(8);
+        let mut borders = Borders::new(first, nx * nz);
+        let planned_profile = plan.map(|plan| borders.planned(plan)).transpose()?;
         let pair = region
             .map(|p| {
                 let mut outside = p.neighbours.clone();
@@ -331,7 +389,11 @@ impl Generator {
                 if let Some(region) = region {
                     borders.closed(region, sides)?;
                 } else if let Some(border) = &source.border {
-                    borders.open(grid, border, sides)?;
+                    borders.open(
+                        grid.expect("open divider requires a chunk grid"),
+                        border,
+                        sides,
+                    )?;
                 }
                 if borders
                     .scales
@@ -354,19 +416,22 @@ impl Generator {
             .min(d.limits().max_buffer_size);
         let max_blocks = u64::from(nx * nz) + borders.blocks.len() as u64;
         let n = borders.knots + 4 * borders.edge_count;
-        if e.bumps.len() as u64 > limit / (max_blocks * 16)
+        if e.bumps.len() as u64 + 1 > limit / (max_blocks * 16)
             || desc.octaves.len() as u64 * 32 * max_blocks > limit
             || borders.scales.len() as u64 * 32 > limit
             || u64::from(n) * 4 > limit
+            || planned_profile
+                .as_ref()
+                .is_some_and(|k| k.len() as u64 * 8 > limit)
             || borders.knots.div_ceil(64) > d.limits().max_compute_workgroups_per_dimension
         {
             return Err("Terrain descriptors exceed storage or dispatch limit".into());
         }
         for z in 0..nz {
             for x in 0..nx {
-                let origin =
-                    grid.first.min_corner() + (DVec2::new(x.into(), z.into()) - 1.) * (8. * step);
-                desc.block(e, origin, 7. * step)?;
+                let origin = first + (DVec2::new(x.into(), z.into()) - 1.) * (8. * step);
+                let radius = if sites.is_some() { 8. } else { 7. };
+                desc.block(e, origin, radius * step)?;
                 let delta = (origin - borders.anchor).as_vec2();
                 let block = desc.blocks.last_mut().unwrap();
                 block[..2].copy_from_slice(&delta.to_array());
@@ -387,30 +452,40 @@ impl Generator {
             zone_count: borders.zone_count,
             edge_count: borders.edge_count,
             shared: borders.shared,
-            open: u32::from(source.border.is_some()),
-            pad: 0,
+            open: if plan.is_some() {
+                2
+            } else {
+                u32::from(source.border.is_some())
+            },
+            stencil: if survey {
+                (procgena_terrain::SHAPE_STEP * plan.unwrap().scale.horizontal) as f32
+            } else {
+                0.
+            },
+            extent: if sites.is_some() {
+                (f64::from(stride) * step) as f32
+            } else {
+                0.
+            },
+            bump_base: desc.blocks.len() as u32,
+            padding: [0; 2],
             zones: borders.zones,
             edges: borders.edges,
         };
-        let mut edges = Vec::new();
-        for z in 0..=h {
-            for x in 0..w {
-                edges.push([(1 + 64 * z) * stride + 1 + 64 * x, 1, step as u32]);
-            }
-        }
-        for z in 0..h {
-            for x in 0..=w {
-                edges.push([(1 + 64 * z) * stride + 1 + 64 * x, stride, step as u32]);
-            }
-        }
+        desc.blocks.extend_from_slice(&desc.bumps);
+        let origin = upload(d, "field origins and bumps", &desc.blocks);
+        let positions = sites.map_or(&origin, |(buffer, _)| buffer);
         let heights = storage(d, "terrain field", u64::from(len) * 8, U::COPY_SRC);
-        let keep = storage(d, "edge chains", edges.len() as u64 * 16, U::empty());
         let mut pass = encoder.begin_compute_pass(&Default::default());
         let params = upload(d, "field settings", &[params]);
         let octaves = upload(d, "octaves", &desc.transforms);
         let segments = upload(d, "border", &borders.segments);
         let scales = upload(d, "edge layer scales", &borders.scales);
-        let profile = storage(d, "profile", u64::from(n.max(1)) * 4, U::empty());
+        let profile = if let Some(knots) = &planned_profile {
+            upload(d, "planned border profiles", knots)
+        } else {
+            storage(d, "profile", u64::from(n.max(1)) * 4, U::empty())
+        };
         if borders.shared > 0 {
             self.k
                 .corner_pins
@@ -440,8 +515,8 @@ impl Generator {
                 &[
                     (0, &params),
                     (1, &octaves),
-                    (2, &upload(d, "origins", &desc.blocks)),
-                    (3, &upload(d, "bumps", &desc.bumps)),
+                    (2, &origin),
+                    (3, positions),
                     (4, &heights),
                     (5, &segments),
                     (6, &profile),
@@ -449,18 +524,74 @@ impl Generator {
                 ],
             )
             .run(&mut pass, len.div_ceil(64));
+        Ok(heights)
+    }
+
+    fn finish_grid(
+        &self,
+        encoder: &mut CommandEncoder,
+        grid: Grid,
+        heights: Buffer,
+        water: Option<Buffer>,
+        tolerance: procgena_terrain::tin::TinTolerance,
+    ) -> Field {
+        let d = &self.device;
+        let t = tolerance.at_level(grid.first.level);
+        let cm = |h: f64| ((h * 100.).floor() as u32).saturating_sub(1);
+        let band = if water.is_some() {
+            t.water_band as f32
+        } else {
+            -1.
+        };
+        let domain = [cm(t.general.height), cm(t.water.height), band.to_bits()];
+        let (w, h) = (grid.width, grid.depth);
+        let stride = 64 * w + 3;
+        let mut edges = Vec::new();
+        for z in 0..=h {
+            for x in 0..w {
+                edges.push([
+                    (1 + 64 * z) * stride + 1 + 64 * x,
+                    1,
+                    stride,
+                    domain[0],
+                    domain[1],
+                    domain[2],
+                ]);
+            }
+        }
+        for z in 0..h {
+            for x in 0..=w {
+                edges.push([
+                    (1 + 64 * z) * stride + 1 + 64 * x,
+                    stride,
+                    stride,
+                    domain[0],
+                    domain[1],
+                    domain[2],
+                ]);
+            }
+        }
+        let keep = storage(d, "edge chains", edges.len() as u64 * 16, U::empty());
+        let mut pass = encoder.begin_compute_pass(&Default::default());
         self.k
             .contracts
             .bind(
                 d,
-                &[(0, &heights), (1, &upload(d, "edges", &edges)), (2, &keep)],
+                &[
+                    (0, &heights),
+                    (1, &upload(d, "edges", &edges)),
+                    (2, &keep),
+                    (17, water.as_ref().unwrap_or(&heights)),
+                ],
             )
             .run(&mut pass, (edges.len() as u32 * 4).div_ceil(64));
-        Ok(Field {
+        Field {
             grid,
             heights,
             keep,
-        })
+            water,
+            domain,
+        }
     }
 }
 

@@ -70,6 +70,7 @@
 //! (BSD-3-Clause, Princeton University). The search for a resting side
 //! follows `procgena_stone`'s placement.
 
+#[cfg(test)]
 mod build;
 mod colour;
 mod content_hash;
@@ -78,6 +79,7 @@ mod decay;
 mod detail;
 #[cfg(any(feature = "export-obj", feature = "export-gltf"))]
 pub mod export;
+pub mod gpu;
 mod leaves;
 mod limb;
 mod mesh;

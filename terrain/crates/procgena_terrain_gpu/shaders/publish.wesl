@@ -123,7 +123,7 @@ fn audit(ctx: WorkgroupContext) {
         if status == DONE {
             if check != VALIDATION_OK { status = BAD_TOPOLOGY; }
             else if atomicLoad(&bad) != 0u || atomicLoad(&boundary) != counts[tile.slot].x - INNER_ANCHORS ||
-                atomicLoad(&total) != 8192u || error > .5 * f32(tile.step) { status = BAD_AUDIT; }
+                atomicLoad(&total) != 8192u || error > 0.01 * f32(tile.general+1u) { status = BAD_AUDIT; }
         }
         if tile.revision <= info.committed.revision { status = 10u; }
         info.attempt = Report(status,state.passes,d.vertex_count,d.face_count,low,high,error,tile.revision);

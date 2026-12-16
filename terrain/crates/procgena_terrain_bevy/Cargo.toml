@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+procgena_terrain_gpu = { path = "../procgena_terrain_gpu" }
+wgpu = { workspace = true, features = ["std"] }
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
@@ -20,6 +22,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+procgena_terrain = { path = "../procgena_terrain", features = ["reference"] }
 bevy = { version = "0.20.1", features = ["free_camera"] }
 
 [package.metadata.docs.rs]

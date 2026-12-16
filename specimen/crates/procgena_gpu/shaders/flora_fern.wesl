@@ -483,13 +483,15 @@ fn grow_card(id: u32) {
     let angle = select(f32(id)*PI/f32(p.planes), f32(id%2u)*PI*0.5, p.planes==4u);
     let side = vec3f(cos(angle), 0.0, sin(angle));
     let normal = vec3f(-side.z, 0.0, side.x);
-    let width = p.height * p.spread;
+    // The short grass variant scales both axes of its projected cards.
+    let height = p.height * select(1.0, 0.58, p.fern == 2u && p.plant[0].w == 5u);
+    let width = height * p.spread;
     let tilt = select(select(-0.13, 0.13, id % 2u == 1u),0.0,p.planes==1u);
     let offset = select(0.0,select(-0.24,0.24,id>=2u),p.planes==4u);
     // Cell 3 in a close-up atlas holds pigments for the solid fronds.
     let tile = (first_tile + id) % select(4u, 3u, p.close != 0u);
     let inset = select(0.0, 0.035, p.close != 0u);
-    var top = p.height;
+    var top = height;
     if id > 0u {
         top *= 1.0 + 0.14 * jitter(&state);
     }

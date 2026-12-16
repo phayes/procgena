@@ -24,6 +24,22 @@ const MUTED: Color32 = Color32::from_rgb(158, 175, 171);
 const LIME: Color32 = Color32::from_rgb(188, 225, 144);
 const ACTIVE: Color32 = Color32::from_rgb(52, 72, 59);
 
+/// Keep a long picker searchable without storing queries in recipe drafts.
+fn search_picker(ui: &mut Ui, hint: &str) -> String {
+    let id = ui.id().with("picker-query");
+    let mut query = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or_default();
+    ui.add(
+        TextEdit::singleline(&mut query)
+            .desired_width(190.)
+            .hint_text(hint),
+    );
+    let lower = query.trim().to_lowercase();
+    ui.data_mut(|d| d.insert_temp(id, query));
+    lower
+}
+
 pub fn theme(ctx: &Context) {
     ctx.set_theme(Theme::Dark);
     ctx.global_style_mut(|style| {
@@ -558,9 +574,9 @@ impl Editor {
         if !focus {
             if !narrow {
                 Panel::left("library")
-                    .default_size(244.)
-                    .min_size(206.)
-                    .max_size(340.)
+                    .default_size(270.)
+                    .min_size(224.)
+                    .max_size(392.)
                     .frame(
                         Frame::NONE
                             .fill(PANEL)
@@ -668,7 +684,7 @@ mod tests {
         assert!(!editor.library.dirty());
         editor.inspector.inherited = true;
         editor.compare = true;
-        assert_eq!(editor.displayed().seed(), 35729);
+        assert_eq!(editor.displayed().seed(), 334);
         editor.compare = false;
         assert_eq!(editor.displayed().seed(), 704);
         let opened = Library::open(Some(&folder));
@@ -712,8 +728,8 @@ mod tests {
                 editor.library.dirty(),
             )
         };
-        assert_eq!(press(Key::Space, false), (true, 35729, false));
-        assert_eq!(press(Key::R, true), (true, 35729, false));
+        assert_eq!(press(Key::Space, false), (true, 334, false));
+        assert_eq!(press(Key::R, true), (true, 334, false));
         ctx.memory_mut(|m| m.stop_text_input());
         assert!(press(Key::R, false).2);
     }

@@ -1,5 +1,5 @@
-//! Mesh grounds: a mesh baked once, on the CPU, into a heightmap that the GPU
-//! reads like any other (`PlantGround::Mesh`).
+//! Mesh grounds use the shared GPU top-surface rasterizer to bake a heightmap
+//! for `PlantGround::Mesh`.
 //!
 //! The bake is an `Image` in `Assets<Image>`, one height per texel in the
 //! mesh's own units, so everything after it (packing, chunk bounds, upload,
@@ -14,9 +14,13 @@ use bevy::ecs::message::MessageReader;
 use bevy::ecs::prelude::*;
 use bevy::image::Image;
 use bevy::log::warn;
-use bevy::math::{UVec2, Vec2, Vec3};
-use bevy::mesh::{Mesh, MeshAccessError, PrimitiveTopology};
+#[cfg(test)]
+use bevy::math::Vec3;
+use bevy::math::{UVec2, Vec2};
+use bevy::mesh::{Indices, Mesh, MeshAccessError, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::renderer::{RenderDevice, RenderQueue};
+use procgena_plant::Compute;
 
 use crate::api::{PlantCover, PlantGround};
 use crate::covers::TablesDirty;
@@ -57,8 +61,10 @@ struct BakeKey {
 }
 
 /// Why a mesh could not be baked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BakeError {
+    /// The rasterizer could not produce a complete field.
+    Gpu(String),
     /// The mesh kept no CPU copy (its `RenderAssetUsages` has no
     /// `MAIN_WORLD`).
     Extracted,
@@ -71,6 +77,7 @@ pub(crate) enum BakeError {
 impl std::fmt::Display for BakeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Gpu(error) => write!(f, "ground rasterization failed ({error})"),
             Self::Extracted => write!(
                 f,
                 "it kept no CPU copy; load or build it with RenderAssetUsages::MAIN_WORLD"
@@ -98,7 +105,17 @@ pub(crate) fn texels(size: Vec2, cell_size: f32) -> UVec2 {
 /// `texels` across, laid out like a heightmap (first row at −Z): the highest
 /// surface over each texel's centre, in the mesh's units, or [`HOLE`] where
 /// the mesh does not reach.
+#[cfg(test)]
 pub(crate) fn bake(mesh: &Mesh, size: Vec2, texels: UVec2) -> Result<Vec<f32>, BakeError> {
+    bake_with_compute(mesh, size, texels, None)
+}
+
+fn bake_with_compute(
+    mesh: &Mesh,
+    size: Vec2,
+    texels: UVec2,
+    gpu: Option<&Compute>,
+) -> Result<Vec<f32>, BakeError> {
     let topology = mesh.primitive_topology();
     if !matches!(
         topology,
@@ -111,66 +128,32 @@ pub(crate) fn bake(mesh: &Mesh, size: Vec2, texels: UVec2) -> Result<Vec<f32>, B
         Err(MeshAccessError::ExtractedToRenderWorld) => return Err(BakeError::Extracted),
         Err(MeshAccessError::NotFound) => return Err(BakeError::NoPositions),
     };
-    let order: Vec<usize> = match mesh.try_indices_option() {
-        Ok(Some(indices)) => indices.iter().collect(),
-        Ok(None) => (0..positions.len()).collect(),
+    let widened;
+    let indices = match mesh.try_indices_option() {
+        Ok(Some(Indices::U32(indices))) => Some(indices.as_slice()),
+        Ok(Some(Indices::U16(indices))) => {
+            widened = indices.iter().copied().map(u32::from).collect::<Vec<_>>();
+            Some(widened.as_slice())
+        }
+        Ok(None) => None,
         Err(_) => return Err(BakeError::Extracted),
     };
-    let triangles: Vec<[usize; 3]> = match topology {
-        PrimitiveTopology::TriangleStrip => order.windows(3).map(|w| [w[0], w[1], w[2]]).collect(),
-        _ => order.as_chunks::<3>().0.to_vec(),
+    let headless;
+    let gpu = if let Some(gpu) = gpu {
+        gpu
+    } else {
+        headless = Compute::headless().map_err(BakeError::Gpu)?;
+        &headless
     };
-
-    // Each vertex in texel units, where texel (i, j) has its centre at
-    // (i, j), with its height.
-    let scale = texels.as_vec2() / size.max(Vec2::splat(1e-6));
-    let to_texels = |p: [f32; 3]| {
-        let at = (Vec2::new(p[0], p[2]) + size * 0.5) * scale - 0.5;
-        Vec3::new(at.x, at.y, p[1])
-    };
-    let mut heights = vec![HOLE; (texels.x * texels.y) as usize];
-    let last = texels.as_vec2() - 1.0;
-    for [a, b, c] in triangles {
-        let (Some(&a), Some(&b), Some(&c)) = (positions.get(a), positions.get(b), positions.get(c))
-        else {
-            continue;
-        };
-        let (a, b, c) = (to_texels(a), to_texels(b), to_texels(c));
-        let area = edge(a, b, c);
-        // Walls and slivers seen edge-on from above hold no ground.
-        if area.abs() < 1e-9 {
-            continue;
-        }
-        let low = a.min(b).min(c).truncate().ceil().max(Vec2::ZERO);
-        let high = a.max(b).max(c).truncate().floor().min(last);
-        if low.cmpgt(high).any() {
-            continue;
-        }
-        // Points on a shared edge belong to both triangles: no cracks.
-        let slack = -1e-4 * area.abs();
-        for j in low.y as u32..=high.y as u32 {
-            for i in low.x as u32..=high.x as u32 {
-                let p = Vec3::new(i as f32, j as f32, 0.0);
-                let (wa, wb, wc) = (edge(b, c, p), edge(c, a, p), edge(a, b, p));
-                let inside = if area > 0.0 {
-                    wa >= slack && wb >= slack && wc >= slack
-                } else {
-                    wa <= -slack && wb <= -slack && wc <= -slack
-                };
-                if inside {
-                    let height = (wa * a.z + wb * b.z + wc * c.z) / area;
-                    let texel = &mut heights[(j * texels.x + i) as usize];
-                    *texel = texel.max(height);
-                }
-            }
-        }
-    }
-    Ok(heights)
-}
-
-/// Twice the signed area of the triangle `a`, `b`, `p` in XY.
-fn edge(a: Vec3, b: Vec3, p: Vec3) -> f32 {
-    (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    gpu.mesh_heights(
+        positions,
+        indices,
+        topology == PrimitiveTopology::TriangleStrip,
+        size.to_array(),
+        texels.to_array(),
+        HOLE,
+    )
+    .map_err(BakeError::Gpu)
 }
 
 /// `value` at the centre of every texel of a map `texels` across, over a
@@ -217,6 +200,9 @@ pub(crate) fn bake_mesh_grounds(
     mut grounds: ResMut<MeshGrounds>,
     mut dirty: ResMut<TablesDirty>,
     mut warned: Local<HashSet<Entity>>,
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
 ) {
     let changed: HashSet<AssetId<Mesh>> = events
         .read()
@@ -257,7 +243,10 @@ pub(crate) fn bake_mesh_grounds(
             continue;
         };
         let texels = texels(key.size, key.cell_size);
-        let heights = bake(mesh, key.size, texels).unwrap_or_else(|error| {
+        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
+            &*compute.get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
+        });
+        let heights = bake_with_compute(mesh, key.size, texels, gpu).unwrap_or_else(|error| {
             if warned.insert(entity) {
                 warn!(
                     "procgena_plant: the mesh ground of the PlantCover {entity} cannot be baked: \

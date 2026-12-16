@@ -1,4 +1,4 @@
-//! GPU meshing from the original generator options and structural plans.
+//! GPU growth and meshing from authored generator options.
 //! Only export and conformance tests request a vertex readback.
 mod recipe;
 pub use recipe::{KINDS, Specimen, family, metadata, part, registry};
@@ -12,7 +12,6 @@ mod mushroom;
 mod plan;
 mod plant;
 mod stone;
-mod tree;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 include!(concat!(env!("OUT_DIR"), "/dispatch.rs"));
@@ -168,6 +167,10 @@ pub struct Generator(
     wgpu::ComputePipeline,
     std::sync::OnceLock<stone::Stones>,
     std::sync::OnceLock<flora::Flora>,
+    std::sync::OnceLock<wgpu::ComputePipeline>,
+    std::sync::OnceLock<wgpu::ComputePipeline>,
+    std::sync::OnceLock<wgpu::ComputePipeline>,
+    std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
 );
 
 fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
@@ -192,6 +195,10 @@ impl Generator {
     pub fn new(device: &wgpu::Device) -> Self {
         Self(
             pipeline(device, "generate"),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
             Default::default(),
             Default::default(),
         )
@@ -219,10 +226,18 @@ impl Generator {
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "texture" => recipe::texture(spec, &mut plan)?,
-            "tree" => tree::plan(spec, &mut plan)?,
-            "mushroom" => mushroom::plan(spec, &mut plan)?,
-            "deadwood" => deadwood::plan(spec, &mut plan)?,
-            "fruit" | "flower" => fruit::plan(spec, &mut plan)?,
+            "mushroom" => mushroom::plan(spec, &mut plan, false)?,
+            "deadwood" => {
+                return deadwood::encode(
+                    self.6
+                        .get_or_init(|| procgena_deadwood::gpu::Planner::new(device)),
+                    device,
+                    encoder,
+                    spec,
+                    false,
+                );
+            }
+            "fruit" | "flower" => fruit::plan(spec, &mut plan, false)?,
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
         self.encode_plan(device, encoder, plan)
@@ -238,7 +253,20 @@ impl Generator {
     ) -> Result<Option<GpuMesh>, String> {
         let mut plan = plan::Plan::default();
         match spec.kind {
+            "deadwood" => {
+                return deadwood::encode(
+                    self.6
+                        .get_or_init(|| procgena_deadwood::gpu::Planner::new(device)),
+                    device,
+                    encoder,
+                    spec,
+                    true,
+                )
+                .map(Some);
+            }
             "plant" => plant::plan(spec, &mut plan, true)?,
+            "mushroom" => mushroom::plan(spec, &mut plan, true)?,
+            "fruit" | "flower" => fruit::plan(spec, &mut plan, true)?,
             "flora" => {
                 return self
                     .2
@@ -283,8 +311,6 @@ impl Generator {
                 usage: U::STORAGE,
             })
         };
-        let headers = input(bytemuck::cast_slice(&plan.patches));
-        let params = input(bytemuck::cast_slice(&plan.data));
         let buffer = |size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Specimen"),
@@ -293,13 +319,76 @@ impl Generator {
                 mapped_at_creation: false,
             })
         };
+        let (headers, params, indirect) = if let Some(growth) = plan.growth {
+            let header_size = (u64::from(growth.patches) + 1) * 32;
+            let word_size = u64::from(growth.words) * 16;
+            if header_size > limit
+                || word_size > limit
+                || growth.groups > limits.max_compute_workgroups_per_dimension
+            {
+                return Err("Specimen growth exceeds device capacity".into());
+            }
+            let (cache, source, entry) = match growth.kernel {
+                plan::Kernel::Fruit => (&self.4, procgena_fruit::gpu::GROWTH, "plan_fruit"),
+                plan::Kernel::Mushroom => {
+                    (&self.5, procgena_mushroom::gpu::GROWTH, "plan_mushroom")
+                }
+                plan::Kernel::Plant => (
+                    &self.3,
+                    include_str!(concat!(env!("OUT_DIR"), "/plant_growth.wgsl")),
+                    "plan_plant",
+                ),
+            };
+            let pipeline = cache.get_or_init(|| {
+                let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some(entry),
+                    source: wgpu::ShaderSource::Wgsl(source.into()),
+                });
+                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    module: &module,
+                    layout: None,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache: None,
+                })
+            });
+            let controls = input(bytemuck::cast_slice(&plan.data));
+            let headers = buffer(header_size, U::STORAGE);
+            let params = buffer(word_size, U::STORAGE);
+            let args = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Specimen live draw"),
+                contents: bytemuck::cast_slice(&[count * 3, 1u32, 0, 0]),
+                usage: U::INDIRECT | U::STORAGE | U::COPY_SRC,
+            });
+            let bindings = [&controls, &headers, &params, &args]
+                .into_iter()
+                .enumerate()
+                .map(|(i, b)| wgpu::BindGroupEntry {
+                    binding: i as u32,
+                    resource: b.as_entire_binding(),
+                })
+                .collect::<Vec<_>>();
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(entry),
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &bindings,
+            });
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(growth.groups, 1, 1);
+            drop(pass);
+            (headers, params, Some(args))
+        } else {
+            (
+                input(bytemuck::cast_slice(&plan.patches)),
+                input(bytemuck::cast_slice(&plan.data)),
+                None,
+            )
+        };
         let vertices = buffer(size, U::STORAGE | U::VERTEX | U::COPY_SRC);
-        let bounds = Bounds {
-            embed_depth: plan.embed_depth.unwrap_or_default(),
-            embed_scale: f32::from(plan.embed_depth.is_some()),
-            ..Default::default()
-        }
-        .buffer(device);
+        let bounds = Bounds::default().buffer(device);
         let entries = [&headers, &params, &vertices, &bounds]
             .into_iter()
             .enumerate()
@@ -320,7 +409,7 @@ impl Generator {
         Ok(GpuMesh {
             vertices,
             vertex_count: count * 3,
-            indirect: None,
+            indirect,
             bounds,
             materials: plan.materials,
         })

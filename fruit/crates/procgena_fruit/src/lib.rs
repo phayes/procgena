@@ -63,6 +63,7 @@ mod content_hash;
 #[cfg(any(feature = "export-obj", feature = "export-gltf"))]
 pub mod export;
 mod fruit;
+pub mod gpu;
 mod material;
 mod mesh;
 mod options;

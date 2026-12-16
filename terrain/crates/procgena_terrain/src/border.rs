@@ -67,6 +67,24 @@ pub(crate) enum ProfileShape {
 }
 
 impl BorderProfile {
+    pub(crate) fn agreement(&self) -> crate::field::Agreement {
+        use crate::field::Agreement;
+        match &self.shape {
+            ProfileShape::Shared(knots) => Agreement::Shared(
+                knots
+                    .along
+                    .iter()
+                    .zip(&knots.heights)
+                    .map(|(&s, &h)| [s as f32, h as f32])
+                    .collect(),
+            ),
+            ProfileShape::Relative { offsets, ramp } => Agreement::Relative {
+                offsets: offsets.map(|x| x as f32),
+                ramp: *ramp as f32,
+            },
+        }
+    }
+
     /// The agreed heights at the edge's start and end corners, in metres.
     pub fn corner_heights(&self) -> [f32; 2] {
         self.corners

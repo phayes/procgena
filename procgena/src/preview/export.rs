@@ -54,12 +54,10 @@ fn glb(
     draw: Option<&wgpu::Buffer>,
 ) -> io::Result<()> {
     let mut joints = vec![];
-    if [&maps.surface, &maps.leaf]
-        .into_iter()
-        .flatten()
-        .any(|key| key.starts_with("flora/"))
-        && let (Some((d, q)), Some(draw)) = (gpu, draw)
-    {
+    // Both materials may be authored overrides. The tangent-space flag
+    // also identifies the rig when neither map has a generated flora key.
+    let flora = maps.projection[0] < 0.;
+    if flora && let (Some((d, q)), Some(draw)) = (gpu, draw) {
         joints = flora_rig::read_joints(d, q, draw).map_err(io::Error::other)?;
     }
     // The skin palette omits empty growth slots. Keep source IDs in the
@@ -257,6 +255,9 @@ fn glb(
         "meshes":[{"primitives":primitives}],"materials":materials,
         "buffers":[{"byteLength":len}],"bufferViews":views,"accessors":accessors
     });
+    if flora {
+        doc["asset"]["copyright"] = json!(procgena_flora::NOTICE);
+    }
     if !skins.is_empty() {
         doc["skins"] = json!(skins);
     }

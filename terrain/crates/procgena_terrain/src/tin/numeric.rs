@@ -9,6 +9,9 @@ pub enum NumericProfile {
     /// system, CPU architecture and build); other platforms may differ by
     /// a centimetre here and there.
     SamePlatformV2,
+    /// Dense device lattice and Pecania topology, copied to the canonical
+    /// centimetre representation for querying. Device floats can differ.
+    GpuLatticeV1,
 }
 
 impl NumericProfile {
@@ -19,6 +22,7 @@ impl NumericProfile {
     pub fn code(self) -> u32 {
         match self {
             Self::SamePlatformV2 => 2,
+            Self::GpuLatticeV1 => 3,
         }
     }
 }

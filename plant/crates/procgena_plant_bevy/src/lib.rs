@@ -64,7 +64,7 @@ mod physics;
 mod reach;
 mod render;
 pub use compiled::CompiledCover;
-pub use covers::{PlacedCrown, PlacedCrowns};
+pub use covers::{PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns};
 mod covers;
 mod settings;
 mod shader_model;
@@ -111,15 +111,16 @@ use bevy::shader::load_shader_library;
 pub mod prelude {
     pub use crate::{
         CompiledCover, CoverAsset, CoverBuffer, CoverEntry, FarPlantMaterial, FarPlantPlugin,
-        FarPlants, GroundTint, NoPlants, PlacedCrown, PlacedCrowns, PlantAccent, PlantArrangement,
-        PlantBranches, PlantBrush, PlantBrushFootprint, PlantBrushShape, PlantCamera,
-        PlantColliderBounds, PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp,
-        PlantFilePlugin, PlantGround, PlantInteractor, PlantInteractorFootprint,
-        PlantInteractorFromCollider, PlantInteractorSpread, PlantLightFrame, PlantLightPlugin,
-        PlantLightSystems, PlantParams, PlantPlugin, PlantPlugins, PlantQuality, PlantRecipe,
-        PlantRecipeAsset, PlantRegrowth, PlantSample, PlantSampler, PlantSegment, PlantSettings,
-        PlantShadows, PlantStats, PlantSun, PlantSupport, PlantSystems, PlantVariation, PlantWind,
-        PlantWindFrame, PlantWindPlugin, PlantWindSystems, Srgb,
+        FarPlants, GroundTint, NoPlants, PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns,
+        PlantAccent, PlantArrangement, PlantBranches, PlantBrush, PlantBrushFootprint,
+        PlantBrushShape, PlantCamera, PlantColliderBounds, PlantColliderSystems, PlantCover,
+        PlantEdit, PlantEditOp, PlantFilePlugin, PlantGround, PlantInteractor,
+        PlantInteractorFootprint, PlantInteractorFromCollider, PlantInteractorSpread,
+        PlantLightFrame, PlantLightPlugin, PlantLightSystems, PlantParams, PlantPlugin,
+        PlantPlugins, PlantQuality, PlantRecipe, PlantRecipeAsset, PlantRegrowth, PlantSample,
+        PlantSampler, PlantSegment, PlantSettings, PlantShadows, PlantStats, PlantSun,
+        PlantSupport, PlantSystems, PlantVariation, PlantWind, PlantWindFrame, PlantWindPlugin,
+        PlantWindSystems, Srgb,
     };
     #[cfg(feature = "debug")]
     pub use crate::{PlantDebug, PlantDebugPlugin};
@@ -277,6 +278,7 @@ impl Plugin for PlantPlugin {
         load_shader_library!(app, "shaders/bevy_bridge.wesl");
         load_shader_library!(app, "shaders/blade.wesl");
         load_shader_library!(app, "shaders/common.wesl");
+        load_shader_library!(app, "shaders/crown.wesl");
         load_shader_library!(app, "shaders/wind.wesl");
         load_shader_library!(app, "shaders/look.wesl");
         load_shader_library!(app, "shaders/plant.wesl");

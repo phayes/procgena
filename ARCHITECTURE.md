@@ -71,7 +71,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
 | `biome/crates/procgena_biome_bevy` | Cover realization, placement scheduling, rendering and ground-paint integration |
 | `world/crates/procgena_world` | World definitions, world-scale settings, region-to-Biome selection, cross-region orchestration |
-| `tree/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
+| `flora/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
 | `clump/` | Surface modifiers such as snow, moss, mud and litter |
 | `impostor/crates/procgena_impostor` | Specimen impostor baking, atlas representation, cache and rendering support |
 | Pecania | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
@@ -416,16 +416,15 @@ An Asset generator owns its options, geometry construction, materials, tagged pa
 
 | Asset family | Responsibility |
 |---|---|
-| Tree | Trunk, branches, foliage, tagged skeleton and attached copies |
 | [Texture](texture/README.md) | Named procedural material maps shared by surface and foliage slots |
-| [Flora](flora/README.md) | TreeGen trees, shrubs and individual plants placed by point layers |
+| [Flora](flora/README.md) | TreeGen trees, shrubs and individual plants with tagged skeletons, placed by point layers |
 | Plant | Grass, foliage and small plant geometry or patches |
 | Stone | Rock forms, materials and surface geometry |
 | Deadwood | Logs, branches, sticks and related pieces |
 | Mushroom | Whole growth, including clusters and fairy-ring layouts |
 | Fruit / flower | Attached clusters, with their own specimen geometry and detail |
 
-Flora uses a versioned recipe and a seed. Studio and Bevy submit scalar controls to the same GPU growth and material passes. Those passes build the plant structure, detailed and reduced geometry, projected cutouts, surface maps and mip levels. The Rust reference supplies explicit queries and conformance tests. Dense ground cover uses the Plant generator and the cover placement algorithm at every distance.
+Flora uses a versioned recipe and a seed. Studio and Bevy submit scalar controls to the same GPU growth and material passes. Those passes build the plant structure, detailed and reduced geometry, projected cutouts, surface maps and mip levels. The Rust growth reference is a conformance fixture. Explicit queries read the GPU product. Dense ground cover uses the Plant generator and the cover placement algorithm at every distance.
 
 A mushroom fairy ring is one asset-defined growth: members are structural parts of that copy, although each member can settle against the ground. A group of independently placed assets is distinct from the structural parts of a single specimen.
 
@@ -639,11 +638,8 @@ surface maps on the GPU from scalar controls and a seed. Each GPU specimen
 shares a joint table across its instances. Part IDs identify botanical
 structures independently of the material. [Texture recipes](texture/README.md)
 supply generated colour, normal and packed surface maps to the editor and
-exporter. Some other generators still prepare structural data on the host. For example,
-the tree uses the original skeleton with its section frames, leaves,
-trellis and attached clusters. Mushrooms provide meridian profiles and
-member transforms. The host prepares a table of surface patches and their
-triangle ranges. WESL compute kernels evaluate the surfaces and write
+exporter. The seed also drives mushroom profiles, deadwood axes, plant
+crowns, and fruit and flower clusters on the device. WESL compute kernels evaluate the surfaces and write
 positions, normals, UVs, colours and part and instance identifiers into
 vertex buffers. Stones use the existing GPU stone generator followed by
 a compute pass that expands its indexed output. There is no CPU mesh

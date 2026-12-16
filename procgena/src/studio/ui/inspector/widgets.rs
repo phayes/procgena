@@ -4,7 +4,7 @@ pub(in crate::studio::ui) fn setting(
     ui: &mut Ui,
     row: &SettingLayout<'_>,
     lists: &ChoiceLists,
-    items: &[Draft],
+    _items: &[Draft],
     s: &mut Specimen,
     saved: &Specimen,
     label: Option<&str>,
@@ -40,15 +40,7 @@ pub(in crate::studio::ui) fn setting(
         .on_hover_text(format!("{}\n\n{path}", m.description));
     let mut field = cell(split + GAP, reset - GAP);
     let width = field.available_width();
-    let custom = s.kind == "tree" && matches!(path.as_str(), "fruit" | "flowers");
-    if custom {
-        attachment(
-            &mut field,
-            if path == "fruit" { "fruit" } else { "flower" },
-            items,
-            &mut value,
-        );
-    } else if let Some(choices) = m.choices(lists) {
+    if let Some(choices) = m.choices(lists) {
         let i = choice_index(choices, current);
         ComboBox::from_id_salt("choice")
             .width(width)
@@ -144,7 +136,7 @@ fn number(ui: &mut Ui, m: &SettingMeta, n: &mut f64, integer: bool) -> bool {
     }
 }
 
-fn colour(ui: &mut Ui, value: &mut Value, linear: bool) {
+pub(super) fn colour(ui: &mut Ui, value: &mut Value, linear: bool) {
     match value {
         Value::Array(a) if a.len() == 3 => {
             let mut c = std::array::from_fn(|i| a[i].as_f64().unwrap_or(0.) as f32);
@@ -178,48 +170,5 @@ fn colour(ui: &mut Ui, value: &mut Value, linear: bool) {
                 };
             }
         }
-    }
-}
-
-fn attachment(ui: &mut Ui, kind: &str, items: &[Draft], value: &mut Value) {
-    let choices = items.iter().filter(|d| d.saved.kind == kind);
-    let matches =
-        |d: &Draft| value["fruit"] == *d.saved.value || d.builtin && value["fruit"] == d.key;
-    let current = choices.clone().find(|d| matches(d));
-    let label = current.map_or(if value.is_null() { "None" } else { "Custom" }, |d| {
-        d.name.as_str()
-    });
-    let mut picked = None;
-    ComboBox::from_id_salt("cluster")
-        .width(ui.available_width())
-        .selected_text(label)
-        .truncate()
-        .show_ui(ui, |ui| {
-            if ui.selectable_label(value.is_null(), "None").clicked() {
-                picked = Some(Value::Null);
-            }
-            for d in choices {
-                let name = if d.builtin {
-                    d.name.clone()
-                } else {
-                    format!("{} · Project", d.name)
-                };
-                if ui.selectable_label(matches(d), name).clicked() {
-                    let mut slot = if value.is_null() {
-                        procgena_core::recipe::to_value(&procgena_tree::AttachedFruit::default())
-                    } else {
-                        value.clone()
-                    };
-                    slot["fruit"] = if d.builtin && d.prototype.is_none() {
-                        d.key.clone().into()
-                    } else {
-                        (*d.saved.value).clone()
-                    };
-                    picked = Some(slot);
-                }
-            }
-        });
-    if let Some(new) = picked {
-        *value = new;
     }
 }

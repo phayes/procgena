@@ -64,10 +64,12 @@ mod biome;
 mod coverage;
 mod ecotope;
 mod file;
+mod gpu;
 mod recipes;
 
 pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, biome_seed};
 pub use coverage::*;
 pub use ecotope::*;
 pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
+pub use gpu::{SurveyCoverage, SurveyGrid, set_placement_device};
 pub use recipes::BiomeRecipe;

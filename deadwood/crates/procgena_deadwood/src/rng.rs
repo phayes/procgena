@@ -6,32 +6,15 @@
 //! seed for one use (see [`crate::seed_keys`]).
 
 use glam::Vec3;
-use procgena_core::Rng;
-use procgena_core::hash::{pcg3d, seed_for, unit_float};
+use procgena_core::hash::{pcg3d, unit_float};
+#[cfg(test)]
+use procgena_core::{Rng, hash::seed_for};
 
 /// Starts the random number stream for the use named by seed key `key`
 /// under `seed`.
+#[cfg(test)]
 pub(crate) fn stream(seed: u32, key: &str) -> Rng {
     Rng::new(seed_for(seed, key))
-}
-
-/// Draws that this crate needs beyond [`Rng`]'s own.
-pub(crate) trait RngExt {
-    /// Returns the next value in `[1 - amount, 1 + amount)`.
-    fn jitter(&mut self, amount: f32) -> f32;
-
-    /// Returns true with probability `p`.
-    fn chance(&mut self, p: f32) -> bool;
-}
-
-impl RngExt for Rng {
-    fn jitter(&mut self, amount: f32) -> f32 {
-        self.range(1.0 - amount, 1.0 + amount)
-    }
-
-    fn chance(&mut self, p: f32) -> bool {
-        self.next_f32() < p
-    }
 }
 
 /// Returns smooth random noise at point `p`, from -1 to 1: a value that

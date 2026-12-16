@@ -2,11 +2,15 @@
 //! Only the density of samples and the visible working set change.
 use super::render::View;
 use glam::{DVec2, Vec2, Vec3};
-use procgena_biome::{Biome, EcotopePlacement, PlacementArea, PlacementInput};
+use procgena_biome::{
+    Biome, EcotopePlacement, PlacementArea, PlacementInput, SurveyCoverage, SurveyGrid,
+};
 use procgena_core::{Ground, GroundSample};
 use procgena_gpu::Specimen;
-use procgena_terrain::{Boundary, Labels, RegionGraph, SampleDetail, Terrain};
-use std::sync::{Arc, OnceLock};
+#[cfg(test)]
+use procgena_terrain::SampleDetail;
+use procgena_terrain::{Boundary, Labels, RegionGraph, Terrain};
+use std::sync::Arc;
 
 pub(crate) fn rule_colour(index: usize) -> [u8; 3] {
     const COLOURS: [[u8; 3]; 8] = [
@@ -44,9 +48,9 @@ impl Window {
 }
 
 pub(super) struct Region {
-    pub placement: procgena_biome::PlacementRegion,
+    pub placement: Arc<procgena_biome::PlacementRegion>,
     pub recipe: Specimen,
-    overview: OnceLock<Samples>,
+    overview: Samples,
     pub km2: f64,
     pub span: f64,
     pub centre: DVec2,
@@ -65,6 +69,17 @@ impl Region {
     /// Intersection of an orthographic view ray and the terrain. Coordinates
     /// are fractions of the region span in the same frame as stage.wgsl.
     pub fn hit(&self, view: View, screen: Vec2) -> Vec3 {
+        self.hit_on(view, screen, |p| self.sample_overview(p).height)
+    }
+
+    // Ray probes can leave the window, and even the region. Extend the
+    // last row of the published overview until the ray is back inside.
+    fn sample_overview(&self, p: DVec2) -> GroundSample {
+        let uv = ((p - self.centre) / self.span + 0.5).clamp(DVec2::ZERO, DVec2::ONE);
+        interpolate(&self.overview.points, triangle(uv, self.overview.n))
+    }
+
+    fn hit_on(&self, view: View, screen: Vec2, height: impl Fn(DVec2) -> f32) -> Vec3 {
         let [right, up, eye] = view.axes();
         let d = (screen - Vec2::from_array(view.pan)) * (0.72 / view.zoom);
         let start = right * d.x - up * d.y;
@@ -74,7 +89,7 @@ impl Region {
             let mid = (lo + hi) * 0.5;
             let p = start + eye * mid;
             let world = self.centre + DVec2::new(p.x.into(), p.z.into()) * self.span;
-            if p.y * self.span as f32 + self.origin > self.terrain().height(world) {
+            if p.y * self.span as f32 + self.origin > height(world) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -118,8 +133,11 @@ impl Region {
 /// The terrain portion of a survey is independent of all Ecotope edits.
 #[derive(Clone)]
 struct Samples {
+    n: usize,
+    grid: SurveyGrid,
     labels: Arc<[Labels]>,
     points: Arc<[GroundSample]>,
+    #[cfg(test)]
     inside: Arc<[bool]>,
 }
 
@@ -132,14 +150,19 @@ pub(super) struct Survey {
     pub span: f64,
     pub centre: DVec2,
     labels: Arc<[Labels]>,
-    weights: Vec<Vec<f32>>,
+    coverage: SurveyCoverage,
     ground: Vec<Vec3>,
     points: Arc<[GroundSample]>,
+    #[cfg(test)]
     inside: Arc<[bool]>,
 }
 
 impl Region {
     pub fn new(biome: &Biome, seed: u32) -> Result<Arc<Region>, String> {
+        Self::with_detail(biome, seed, false)
+    }
+
+    pub fn with_detail(biome: &Biome, seed: u32, thumbnail: bool) -> Result<Arc<Region>, String> {
         let graph = RegionGraph::new(Default::default(), seed).map_err(|e| e.to_string())?;
         let mut region = graph.region(graph.region_at(DVec2::ZERO));
         // The standalone region has the real outline but no neighbours to
@@ -164,12 +187,16 @@ impl Region {
             value: Arc::new(procgena_core::recipe::to_value(&options)),
         };
         let terrain = biome.build(seed, region, &[]).map_err(|e| e.to_string())?;
-        let origin = terrain.height(centre);
+        // Derive the camera anchor from the same GPU samples that will
+        // be used for placement, picking and the first terrain upload.
+        let n = intervals(span, thumbnail);
+        let overview = Samples::read(&terrain, centre, span, n, None)?;
+        let origin = overview.points[overview.points.len() / 2].height;
         let extent = PlacementArea::new(centre, Vec2::splat(span as f32));
         Ok(Arc::new(Region {
-            placement: procgena_biome::PlacementRegion::new(terrain, extent),
+            placement: Arc::new(procgena_biome::PlacementRegion::new(terrain, extent)),
             recipe,
-            overview: OnceLock::new(),
+            overview,
             km2,
             span,
             centre,
@@ -177,6 +204,78 @@ impl Region {
         }))
     }
 }
+fn intervals(span: f64, thumbnail: bool) -> usize {
+    if thumbnail {
+        40
+    } else if span < 90. {
+        128
+    } else {
+        192
+    }
+}
+
+impl Samples {
+    fn read(
+        terrain: &Terrain,
+        centre: DVec2,
+        span: f64,
+        n: usize,
+        overlap: Option<(&Survey, glam::IVec2)>,
+    ) -> Result<Self, String> {
+        let stride = n + 1;
+        let grid = if let Some((old, delta)) = overlap {
+            old.coverage.grid().pan(terrain, centre, delta)?
+        } else {
+            SurveyGrid::sample(terrain, centre, span, stride as u32)?
+        };
+        let samples = grid.read()?;
+        let mut points = Vec::with_capacity(stride * stride);
+        let mut labels = Vec::with_capacity(stride * stride);
+        #[cfg(test)]
+        let mut inside = Vec::with_capacity(stride * stride);
+        for z in 0..stride {
+            let mut x = 0;
+            while x < stride {
+                if let Some((old, delta)) = overlap {
+                    let col = x as i32 + delta.x;
+                    let row = z as i32 + delta.y;
+                    if (0..stride as i32).contains(&col) && (0..stride as i32).contains(&row) {
+                        let start = row as usize * stride + col as usize;
+                        let len = stride - x.max(col as usize);
+                        let run = start..start + len;
+                        points.extend_from_slice(&old.points[run.clone()]);
+                        labels.extend_from_slice(&old.labels[run.clone()]);
+                        #[cfg(test)]
+                        inside.extend_from_slice(&old.inside[run]);
+                        x += len;
+                        continue;
+                    }
+                }
+                let sample = samples[z * stride + x];
+                labels.push(sample.labels());
+                #[cfg(test)]
+                {
+                    let pos = centre + (DVec2::new(x as f64, z as f64) / n as f64 - 0.5) * span;
+                    inside.push(terrain.region().boundary.contains(pos));
+                }
+                points.push(GroundSample {
+                    height: sample.height,
+                    gradient: Vec2::from_array(sample.gradient),
+                });
+                x += 1;
+            }
+        }
+        Ok(Samples {
+            n,
+            grid,
+            points: points.into(),
+            labels: labels.into(),
+            #[cfg(test)]
+            inside: inside.into(),
+        })
+    }
+}
+
 impl Survey {
     pub fn sample(
         region: Arc<Region>,
@@ -206,17 +305,10 @@ impl Survey {
         let span = region.span / f64::from(1u32 << window.level);
         let centre = region.centre + window.offset.as_dvec2() * (span / 8.);
         let terrain = region.terrain();
-        let n = if thumbnail {
-            40
-        } else if span < 90. {
-            128
-        } else {
-            192
-        };
+        let n = intervals(span, thumbnail);
         // A window moves by an integer number of grid steps. Compute
         // coordinates from that shared grid, so a point has the same f64
         // position on a cold load and after any sequence of pans.
-        let stride = n + 1;
         let origin = window.offset * (n as i32 / 8);
         let overlap = previous
             .filter(|old| {
@@ -226,56 +318,19 @@ impl Survey {
                     && Arc::ptr_eq(&old.region, &region)
             })
             .map(|old| (old, origin - old.window.offset * (n as i32 / 8)));
-        let sample_placement = || {
-            let mut points = Vec::with_capacity(stride * stride);
-            let mut labels = Vec::with_capacity(stride * stride);
-            let mut inside = Vec::with_capacity(stride * stride);
-            for z in 0..stride {
-                let mut x = 0;
-                while x < stride {
-                    if let Some((old, delta)) = overlap {
-                        let col = x as i32 + delta.x;
-                        let row = z as i32 + delta.y;
-                        if (0..stride as i32).contains(&col) && (0..stride as i32).contains(&row) {
-                            let start = row as usize * stride + col as usize;
-                            let len = stride - x.max(col as usize);
-                            let run = start..start + len;
-                            points.extend_from_slice(&old.points[run.clone()]);
-                            labels.extend_from_slice(&old.labels[run.clone()]);
-                            inside.extend_from_slice(&old.inside[run]);
-                            x += len;
-                            continue;
-                        }
-                    }
-                    let grid = origin.as_dvec2() + DVec2::new(x as f64, z as f64);
-                    let pos = region.centre + (grid / n as f64 - 0.5) * span;
-                    x += 1;
-                    let sample = terrain.query(pos, SampleDetail::Labels);
-                    let gradient = sample.gradient.unwrap();
-                    labels.push(sample.labels.unwrap());
-                    inside.push(terrain.region().boundary.contains(pos));
-                    points.push(GroundSample {
-                        height: sample.height,
-                        gradient,
-                    });
-                }
-            }
-            Samples {
-                points: points.into(),
-                labels: labels.into(),
-                inside: inside.into(),
-            }
-        };
         // The initial preview and the full-density upload share the survey.
         // Only the weights and colours depend on the current Ecotope rules.
         let Samples {
+            grid,
             points,
             labels,
+            #[cfg(test)]
             inside,
-        } = if window == Window::default() && !thumbnail {
-            region.overview.get_or_init(sample_placement).clone()
+            ..
+        } = if window == Window::default() && region.overview.n == n {
+            region.overview.clone()
         } else {
-            sample_placement()
+            Samples::read(terrain, centre, span, n, overlap)?
         };
         // Give subpixel cover a ground colour even when individual stems
         // are smaller than a pixel. Keep the categorical palette for Coverage.
@@ -296,7 +351,7 @@ impl Survey {
                     .layers
                     .values()
                     .flat_map(|l| l.entries.values())
-                    .any(|e| e.asset.kind() == "tree")
+                    .any(|e| e.asset.is_tree())
                 {
                     soil = soil.lerp(Vec3::new(0.012, 0.038, 0.017), 0.92);
                 }
@@ -305,17 +360,18 @@ impl Survey {
             .collect();
         // The transition stencil clamps at the current window's edges.
         // Re-evaluate it even when the underlying points were reusable.
-        let weights = biome.coverage_grid(&labels, n + 1, span / n as f64)?;
+        let coverage = grid.coverage(biome)?;
         Ok(Self {
             region,
             window,
-            weights,
+            coverage,
             ground,
             span,
             centre,
             n,
             labels,
             points,
+            #[cfg(test)]
             inside,
         })
     }
@@ -330,53 +386,38 @@ impl Survey {
     }
 
     pub fn placement(&self, biome: &Biome, seed: u32) -> Result<EcotopePlacement, String> {
+        self.placement_cached(biome, seed, None)
+    }
+    pub fn placement_cached(
+        &self,
+        biome: &Biome,
+        seed: u32,
+        cached: Option<&procgena_biome::CachedFootprints>,
+    ) -> Result<EcotopePlacement, String> {
         let area = PlacementArea::new(self.centre, Vec2::splat(self.span as f32));
         let terrain = self.region.terrain();
         if self.span < 64. {
-            return biome.place(terrain, PlacementInput::new(terrain, area, seed));
+            return self
+                .region
+                .placement
+                .placer(biome)?
+                .place_cached(PlacementInput::new(terrain, area, seed), cached);
         }
-        let budget = 1_600_000;
-        biome.preview_coverage(
-            terrain.region().id,
-            PlacementInput::new(self, area, seed),
-            budget,
-            |i, p| {
-                let Some((a, w)) = self.triangle(p) else {
-                    return 0.;
-                };
-                if a.iter().any(|&j| !self.inside[j]) && !terrain.region().boundary.contains(p) {
-                    return 0.;
-                }
-                let mask = &self.weights[i];
-                let mut density = 0.;
-                for (index, weight) in a.into_iter().zip(w.to_array()) {
-                    if self.inside[index] {
-                        density += weight * mask[index];
-                    }
-                }
-                density
-            },
-        )
+        self.coverage.preview(biome, seed, 1_600_000, cached)
+    }
+
+    pub fn hit(&self, view: View, screen: Vec2) -> Vec3 {
+        self.region.hit_on(view, screen, |p| self.height(p))
     }
 
     fn triangle(&self, p: DVec2) -> Option<([usize; 3], Vec3)> {
-        let uv = ((p - self.centre) / self.span + 0.5) * self.n as f64;
-        if uv.min_element() < 0. || uv.max_element() >= self.n as f64 {
-            return None;
-        }
-        let a = uv.x as usize + uv.y as usize * (self.n + 1);
-        let b = a + self.n + 1;
-        let Vec2 { x, y } = uv.fract().as_vec2();
-        Some(if x + y <= 1. {
-            ([a, a + 1, b], Vec3::new(1. - x - y, x, y))
-        } else {
-            ([b + 1, b, a + 1], Vec3::new(x + y - 1., 1. - x, 1. - y))
-        })
+        let uv = (p - self.centre) / self.span + 0.5;
+        (uv.min_element() >= 0. && uv.max_element() <= 1.).then(|| triangle(uv, self.n))
     }
 
     // Paint is a small sampled texture, independent of tile topology.
     pub fn paint(&self, coverage: bool, tags: bool) -> Vec<[u8; 4]> {
-        let palette: Vec<_> = (0..self.weights.len())
+        let palette: Vec<_> = (0..self.coverage.densities.len())
             .map(|i| linear(rule_colour(i)))
             .collect();
         let colours = if coverage { &palette } else { &self.ground };
@@ -390,7 +431,7 @@ impl Survey {
                 }
                 let mut colour = Vec3::ZERO;
                 let mut sum = 0f32;
-                for (row, &tint) in self.weights.iter().zip(colours) {
+                for (row, &tint) in self.coverage.densities.iter().zip(colours) {
                     colour += tint * row[i];
                     sum += row[i];
                 }
@@ -407,16 +448,35 @@ impl Survey {
     }
 }
 
+// Both windows and the overview use the same diagonal, including the
+// last row and column where the point belongs to the preceding cell.
+fn triangle(uv: DVec2, n: usize) -> ([usize; 3], Vec3) {
+    let pos = uv * n as f64;
+    let cell = pos.floor().min(DVec2::splat((n - 1) as f64));
+    let a = cell.x as usize + cell.y as usize * (n + 1);
+    let b = a + n + 1;
+    let Vec2 { x, y } = (pos - cell).as_vec2();
+    if x + y <= 1. {
+        ([a, a + 1, b], Vec3::new(1. - x - y, x, y))
+    } else {
+        ([b + 1, b, a + 1], Vec3::new(x + y - 1., 1. - x, 1. - y))
+    }
+}
+
+fn interpolate(points: &[GroundSample], (indices, w): ([usize; 3], Vec3)) -> GroundSample {
+    let [a, b, c] = indices.map(|i| points[i]);
+    GroundSample {
+        height: Vec3::new(a.height, b.height, c.height).dot(w),
+        gradient: a.gradient * w.x + b.gradient * w.y + c.gradient * w.z,
+    }
+}
+
 impl Ground for Survey {
     fn sample(&self, p: DVec2) -> GroundSample {
-        let Some((indices, w)) = self.triangle(p) else {
-            return self.region.terrain().sample(p);
-        };
-        let [a, b, c] = indices.map(|i| self.points[i]);
-        GroundSample {
-            height: Vec3::new(a.height, b.height, c.height).dot(w),
-            gradient: a.gradient * w.x + b.gradient * w.y + c.gradient * w.z,
-        }
+        self.triangle(p).map_or_else(
+            || self.region.sample_overview(p),
+            |t| interpolate(&self.points, t),
+        )
     }
     fn height(&self, p: DVec2) -> f32 {
         self.sample(p).height
@@ -512,7 +572,7 @@ fn measure_biome_panning() {
                     assert!(sample.points == reference.points);
                     assert!(sample.labels == reference.labels);
                     assert!(sample.inside == reference.inside);
-                    assert!(sample.weights == reference.weights);
+                    assert!(sample.coverage.densities == reference.coverage.densities);
                 }
                 times.sort();
                 eprintln!(
@@ -552,7 +612,7 @@ fn refinement_reuses_only_the_matching_terrain_grid() {
     assert_eq!(moved.points[new_index].height, mark);
     Arc::make_mut(&mut Arc::get_mut(&mut moved).unwrap().points)[new_index].height = original;
     let fresh = Survey::sample(region.clone(), &recipe.biome, next, false).unwrap();
-    assert!(moved.points == fresh.points && moved.weights == fresh.weights);
+    assert!(moved.points == fresh.points && moved.coverage.densities == fresh.coverage.densities);
     let other = Region::new(&recipe.biome, recipe.default_seed + 1).unwrap();
     let deeper = Window {
         level: window.level + 1,

@@ -1,0 +1,8 @@
+name: Wild cherry
+group: Studio
+description: A spring canopy of blush flowers, with the first leaves just opening.
+base: builtin:tg_cherry_bloom
+flora:
+  default_seed: 19425
+  recipe:
+    tips: "#ffcada"

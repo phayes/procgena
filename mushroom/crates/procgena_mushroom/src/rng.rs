@@ -6,8 +6,11 @@
 //! seed from a named seed key (see [`KEYS`]), so adding draws to one use
 //! never shifts another.
 
+#[cfg(test)]
 use glam::Vec3;
+#[cfg(test)]
 use procgena_core::Rng;
+#[cfg(test)]
 use procgena_core::hash::{derive_seed, pcg3d, unit_float};
 
 // --------------------------------------------------------------------------
@@ -52,19 +55,15 @@ pub(crate) const KEYS: &[&str] = &[
 // Random numbers
 
 /// Draws this crate needs beyond [`Rng::next_f32`] and [`Rng::range`].
+#[cfg(test)]
 pub(crate) trait RngExt {
-    /// Returns the next value in `[1 - amount, 1 + amount)`.
-    fn jitter(&mut self, amount: f32) -> f32;
     /// Returns the next whole number in `lo..=hi`. `lo` must not be above
     /// `hi`.
     fn int(&mut self, lo: u32, hi: u32) -> u32;
 }
 
+#[cfg(test)]
 impl RngExt for Rng {
-    fn jitter(&mut self, amount: f32) -> f32 {
-        self.range(1.0 - amount, 1.0 + amount)
-    }
-
     fn int(&mut self, lo: u32, hi: u32) -> u32 {
         let span = (hi - lo) as f32 + 1.0;
         lo + ((self.next_f32() * span) as u32).min(hi - lo)
@@ -80,6 +79,7 @@ impl RngExt for Rng {
 /// `octaves` layers are added, each with features half the size and half
 /// the strength of the one before, for finer detail. `seed` picks an
 /// independent pattern.
+#[cfg(test)]
 pub(crate) fn fbm(p: Vec3, seed: u32, octaves: u32) -> f32 {
     let mut total = 0.0;
     let mut weight = 1.0;
@@ -96,6 +96,7 @@ pub(crate) fn fbm(p: Vec3, seed: u32, octaves: u32) -> f32 {
 
 /// Returns one layer of noise, from -1 to 1: random values at whole-number
 /// grid points, blended smoothly in between.
+#[cfg(test)]
 fn value_noise(p: Vec3, seed: u32) -> f32 {
     let cell = p.floor();
     let f = p - cell;

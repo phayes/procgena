@@ -383,8 +383,9 @@ struct Renderer {
     thumbnails: HashMap<AssetId<Image>, Specimen>,
 }
 
-fn init(mut commands: Commands, device: Res<RenderDevice>) {
+fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
     let device = device.wgpu_device();
+    procgena_biome::set_placement_device(device, &queue);
     commands.insert_resource(Renderer {
         terrain: None,
         refined: None,
@@ -711,8 +712,8 @@ impl Renderer {
                     // its LOD even when the camera has stopped moving.
                     measuring = scene.measuring();
                     let pivot = scene
-                        .region()
-                        .map(|region| region.hit(preview.view, Vec2::ZERO));
+                        .survey()
+                        .map(|survey| survey.hit(preview.view, Vec2::ZERO));
                     {
                         let mut feedback = preview.feedback.lock().unwrap();
                         feedback.pivot = pivot;

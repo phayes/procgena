@@ -1,5 +1,5 @@
 //! Ecotope recipes read through a recipe registry, so a project's Ecotope
-//! can use the project's flora, trees, plants, stones, dead wood and mushrooms.
+//! can use the project's flora, plants, stones, dead wood and mushrooms.
 
 use procgena_biome::{AssetOptions, EcotopeRecipe};
 use procgena_core::ChildKey;
@@ -9,12 +9,10 @@ use procgena_flora::FloraRecipe;
 use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
-use procgena_tree::TreeRecipe;
 
 fn registry() -> Registry {
     let mut registry = Registry::new();
     registry
-        .register::<TreeRecipe>()
         .register::<FloraRecipe>()
         .register::<PlantRecipe>()
         .register::<StoneRecipe>()
@@ -87,14 +85,14 @@ fn a_project_ecotope_uses_project_assets() {
     let mut registry = registry();
     registry
         .add(
-            "tree",
+            "flora",
             "tall_pine",
-            "base: pine_medium\ntree:\n  default_seed: 77\n",
+            "base: tg_scots_pine\nflora:\n  recipe: {height: 18.0}\n",
             None,
         )
         .unwrap();
     registry
-        .add("tree", "taller_pine", "base: tall_pine\n", None)
+        .add("flora", "taller_pine", "base: tall_pine\n", None)
         .unwrap();
     registry
         .add("stone", "my_boulder", "base: lichen_boulder\n", None)
@@ -108,7 +106,7 @@ ecotope:
   layers:
     pines:
       entries:
-        pine_small: { tree: taller_pine, density: 0.05 }
+        pine_small: { flora: taller_pine, density: 0.05 }
     boulders:
       entries:
         boulders: { stone: my_boulder }
@@ -118,14 +116,14 @@ ecotope:
         .unwrap();
 
     let forest = registry.resolve::<EcotopeRecipe>("dark_forest").unwrap();
-    let taller = registry.resolve::<TreeRecipe>("taller_pine").unwrap();
+    let taller = registry.resolve::<FloraRecipe>("taller_pine").unwrap();
 
     let pines = &forest.ecotope.layers[&ChildKey::from_static("pines")];
     let pine = &pines.entries[&ChildKey::from_static("pine_small")];
     assert_eq!(pine.placement.density, 0.05);
     assert_eq!(
         pine.asset.options(),
-        &AssetOptions::Tree(taller.tree.clone())
+        &AssetOptions::Flora(taller.flora.clone())
     );
     assert_eq!(pines.entries.len(), 3);
     let boulders = &forest.ecotope.layers[&ChildKey::from_static("boulders")];
@@ -140,14 +138,14 @@ ecotope:
     assert_eq!(forest.ecotope.layers.len(), base.ecotope.layers.len());
 
     // "Used by" finds the Ecotope from each asset.
-    let uses = registry.used_by("tree", Layer::Project, "taller_pine");
+    let uses = registry.used_by("flora", Layer::Project, "taller_pine");
     let paths: Vec<_> = uses
         .iter()
         .map(|used| (used.key.as_str(), used.path.as_deref()))
         .collect();
     assert_eq!(
         paths,
-        [("dark_forest", Some("layers.pines.entries.pine_small.tree"))]
+        [("dark_forest", Some("layers.pines.entries.pine_small.flora"))]
     );
     let uses = registry.used_by("stone", Layer::Project, "my_boulder");
     assert_eq!(

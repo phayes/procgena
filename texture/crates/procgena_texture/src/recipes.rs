@@ -66,6 +66,7 @@ procgena_core::catalogue! {
   ice {name:"Ice",description:"Cloudy translucent-looking facets with pale internal fractures."} => embedded!(ice);
  }
  "Bark" {
+  bigleaf_maple_bark {name:"Bigleaf Maple Bark",description:"Interlacing grey-brown ridges with warm fissures and islands of olive lichen."} => embedded!(bigleaf_maple_bark);
   bark_brown_02 {name:"Bark Brown 02",description:"Grey-brown furrows and patches of olive lichen."} => embedded!(bark_brown_02);
   bark_brown_01 {name:"Bark Brown 01",description:"Warm brown ridges with fine longitudinal cracks."} => embedded!(bark_brown_01);
   bark_willow {name:"Bark Willow",description:"Dark willow bark with shallow, interlocking grooves."} => embedded!(bark_willow);

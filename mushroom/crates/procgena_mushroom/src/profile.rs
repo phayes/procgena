@@ -174,12 +174,12 @@ impl CapFamily {
 #[derive(Debug, Clone)]
 pub struct Profile {
     /// Closely spaced points along the curve.
-    points: Vec<Vec2>,
+    pub(crate) points: Vec<Vec2>,
     /// Distance along the curve from the start to each point.
-    lengths: Vec<f32>,
+    pub(crate) lengths: Vec<f32>,
     /// Distances along the curve of each sharp corner and of both ends, in
     /// order.
-    breaks: Vec<f32>,
+    pub(crate) breaks: Vec<f32>,
 }
 
 impl Profile {

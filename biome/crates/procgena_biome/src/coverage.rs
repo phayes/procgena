@@ -1,12 +1,12 @@
 //! Biome rules decide coverage. The Ecotopes still place all the copies.
+use crate::CachedFootprints;
+use crate::gpu::{self, Surface};
 use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput, biome_seed};
 use glam::DVec2;
 use procgena_core::{AddressPrefix, ChildKey, Ground, RegionId, child_seed};
 use procgena_terrain::{Flags, Labels, Landform, Terrain};
-use std::sync::{
-    Arc, Mutex, OnceLock,
-    atomic::{AtomicU32, Ordering},
-};
+#[cfg(test)]
+use std::sync::Mutex;
 
 /// A local key identifies a use of an Ecotope, independently of its recipe.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,7 +40,7 @@ impl EcotopeRule {
         Ok(())
     }
 
-    fn accepts(&self, form: Landform) -> bool {
+    pub(crate) fn accepts(&self, form: Landform) -> bool {
         self.landforms.is_empty() || self.landforms.contains(&form)
     }
 
@@ -174,7 +174,14 @@ fn place_weighted<'g>(
             (&offer.rule.ecotope, input)
         })
         .collect::<Vec<_>>();
-    crate::ecotope::evaluate(&sources, ground, None, preview_budget)
+    crate::ecotope::evaluate(
+        &sources,
+        ground,
+        None,
+        preview_budget,
+        Surface::Custom,
+        None,
+    )
 }
 
 impl Biome {
@@ -217,18 +224,12 @@ impl Biome {
             return Err("Expected a rectangular label grid with positive spacing".into());
         }
         let offers: Vec<_> = self.offers(0, RegionId(0)).collect();
-        offers
-            .iter()
-            .map(|&offer| {
-                offer.rule.validate()?;
-                let field = Transition::new(offer, &offers)?;
-                Ok(field.grid(labels, columns, step))
-            })
-            .collect()
+        let fields = transitions(&offers)?;
+        gpu::coverage_grid(&fields, labels, columns, step)
     }
 
     /// Place one region on its built Terrain. The Terrain supplies the World
-    /// seed, region, labels and analytic ground at every placement level.
+    /// seed and region. Compute samples its fields and labels at the sites.
     /// The request supplies the area, external mask and existing footprints.
     /// Use [`place_coverage`] for custom surfaces or cross-region agreements.
     pub fn place(
@@ -236,325 +237,117 @@ impl Biome {
         terrain: &Terrain,
         request: PlacementInput<'_>,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        self.placer(terrain, None)?.place(request)
+        self.placer(terrain)?.place(request)
     }
 
-    fn placer<'a>(
-        &'a self,
-        terrain: &'a Terrain,
-        region: Option<&PlacementRegion>,
-    ) -> Result<BiomePlacer<'a>, EcotopeError> {
+    fn placer<'a>(&'a self, terrain: &'a Terrain) -> Result<BiomePlacer<'a>, EcotopeError> {
         let offers: Vec<_> = self
             .offers(
                 terrain.generator().options().default_seed,
                 terrain.region().id,
             )
             .collect();
-        let fields = offers
-            .iter()
-            .map(|&offer| {
-                offer.rule.validate()?;
-                let field = Transition::new(offer, &offers)?;
-                let grid = region.and_then(|r| r.grid(&field));
-                Ok::<_, String>((field, grid))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let fields = transitions(&offers)?;
         Ok(BiomePlacer {
             terrain,
             offers,
             fields,
-            features: terrain.features().next().is_some(),
         })
     }
 }
 
-/// A prepared set of coverage agreements and terrain samples. Copy
-/// ownership and spacing are still resolved by each Ecotope request.
+pub(crate) fn transitions<'a>(offers: &[CoverageOffer<'a>]) -> Result<Vec<Transition<'a>>, String> {
+    offers
+        .iter()
+        .map(|&offer| {
+            offer.rule.validate()?;
+            Transition::new(offer, offers)
+        })
+        .collect()
+}
+
+/// Resolved rules and negotiated landform boundaries for parallel tile requests.
 pub struct BiomePlacer<'a> {
     terrain: &'a Terrain,
     offers: Vec<CoverageOffer<'a>>,
-    fields: Vec<(Transition<'a>, Option<NodeGrid>)>,
-    features: bool,
+    fields: Vec<Transition<'a>>,
+}
+
+pub(crate) fn place_resolved(
+    offers: &[CoverageOffer<'_>],
+    request: PlacementInput<'_>,
+    surface: Surface<'_>,
+    budget: Option<u64>,
+    cached: Option<&CachedFootprints>,
+) -> Result<EcotopePlacement, EcotopeError> {
+    let sources = offers
+        .iter()
+        .map(|offer| {
+            let mut input = request;
+            input.prefix = AddressPrefix {
+                region: offer.region,
+                ecotope: offer.rule.key.salt(),
+                ..AddressPrefix::ALONE
+            };
+            input.seed = offer.seed;
+            (&offer.rule.ecotope, input)
+        })
+        .collect::<Vec<_>>();
+    crate::ecotope::evaluate(
+        &sources,
+        |_| Some(request.ground),
+        None,
+        budget,
+        surface,
+        cached,
+    )
 }
 
 impl BiomePlacer<'_> {
-    /// Place a tile with its normal spacing halo, sharing only the
-    /// camera-independent terrain classification with neighbouring tiles.
+    /// Place real terrain samples and blend neighbours on the compute device.
     pub fn place(&self, request: PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
-        let terrain = self.terrain;
-        place_weighted(
+        self.place_cached(request, None)
+    }
+
+    /// Include solid discs from a cache when placing a subset of the layers.
+    pub fn place_cached(
+        &self,
+        request: PlacementInput<'_>,
+        cached: Option<&CachedFootprints>,
+    ) -> Result<EcotopePlacement, EcotopeError> {
+        let request = PlacementInput {
+            ground: self.terrain,
+            ..request
+        };
+        place_resolved(
             &self.offers,
             request,
-            |index, offer, p| {
-                if !terrain.region().boundary.contains(p) {
-                    return 0.;
-                }
-                let rule = offer.rule;
-                let (field, grid) = &self.fields[index];
-                if rule.landforms.is_empty() && rule.required.is_empty() && rule.excluded.is_empty()
-                {
-                    return rule.weight;
-                }
-                if field.width == 0. {
-                    return rule.weight * f32::from(rule.matches(terrain.annotate(p)));
-                }
-                // Flags are hard constraints, including in the transition band.
-                if !rule.required.is_empty() || !rule.excluded.is_empty() {
-                    let flags = if self.features {
-                        terrain.annotate(p).flags
-                    } else {
-                        Flags::NONE
-                    };
-                    if !flags.contains(rule.required) || flags.intersects(rule.excluded) {
-                        return 0.;
-                    }
-                }
-                if let Some(grid) = grid
-                    && let Some(weight) = grid.sample(field, terrain, p)
-                {
-                    return rule.weight * weight;
-                }
-                rule.weight * field.sample(p, |at| terrain.annotate(at).landform)
-            },
-            |_| Some(terrain),
+            Surface::Terrain(self.terrain, &self.fields),
             None,
+            cached,
         )
     }
 }
 
-/// Terrain labels shared by tiled placement requests. Keep this with the
-/// built terrain while editing the Biome's rules. Only terrain and lattice
-/// spacing affect these labels. Every placer recomputes its own agreements.
+/// A built terrain shared by tiled placement requests. Native surveys are
+/// evaluated in bounded GPU batches, including each rule's required halo.
 pub struct PlacementRegion {
     terrain: Terrain,
-    extent: crate::PlacementArea,
-    grids: Mutex<Vec<Arc<LabelGrid>>>,
 }
 
 impl PlacementRegion {
-    /// `extent` bounds the shared cache. Outside it, placement samples the
-    /// same field with the ordinary sparse cache.
-    pub fn new(terrain: Terrain, extent: crate::PlacementArea) -> Self {
-        Self {
-            terrain,
-            extent,
-            grids: Mutex::default(),
-        }
+    pub fn new(terrain: Terrain, _extent: crate::PlacementArea) -> Self {
+        Self { terrain }
     }
-
     pub fn terrain(&self) -> &Terrain {
         &self.terrain
     }
-
-    /// Resolve one set of rules for any number of parallel tile requests.
     pub fn placer<'a>(&'a self, biome: &'a Biome) -> Result<BiomePlacer<'a>, EcotopeError> {
-        biome.placer(&self.terrain, Some(self))
-    }
-
-    fn grid(&self, field: &Transition<'_>) -> Option<NodeGrid> {
-        if field.width <= 0.
-            || field.rule.landforms.is_empty()
-            || field.rule.ecotope.layers.is_empty()
-        {
-            return None;
-        }
-        let step = (field.width / 4.).max(0.125);
-        let mut grids = self.grids.lock().unwrap();
-        let labels = if let Some(i) = grids.iter().position(|g| g.step == step) {
-            grids.remove(i)
-        } else {
-            Arc::new(LabelGrid::new(self.extent, step)?)
-        };
-        // Retain just the last two resolutions across slider changes.
-        if grids.len() == 2 {
-            grids.remove(0);
-        }
-        grids.push(labels.clone());
-        drop(grids);
-        Some(NodeGrid {
-            blocks: (0..labels.blocks.len()).map(|_| OnceLock::new()).collect(),
-            labels,
-        })
+        biome.placer(&self.terrain)
     }
 }
 
-// Four spare nodes for the blend on either side, plus one corner for
-// bilinear interpolation into the neighbour.
-const BLOCK: i64 = 128;
-const SIDE: usize = BLOCK as usize + 1;
-const PITCH: usize = SIDE + 8;
-
-struct LabelGrid {
-    start: glam::I64Vec2,
-    size: glam::I64Vec2,
-    step: f64,
-    blocks: Vec<OnceLock<Vec<Landform>>>,
-}
-
-impl LabelGrid {
-    fn new(area: crate::PlacementArea, step: f64) -> Option<Self> {
-        if !area.centre.is_finite()
-            || !area.size.is_finite()
-            || area.centre.abs().max_element() > 50_000_000.
-            || area.size.min_element() <= 0.
-            || area.size.max_element() > 8192.
-        {
-            return None;
-        }
-        let half = area.size.as_dvec2() * 0.5 + 64.;
-        let metres = step * BLOCK as f64;
-        let start = ((area.centre - half) / metres).floor().as_i64vec2();
-        let size = ((area.centre + half) / metres).ceil().as_i64vec2() - start;
-        let len = (size.x * size.y) as usize;
-        if len > 80_000_000 / (PITCH * PITCH) {
-            return None;
-        }
-        Some(Self {
-            start,
-            size,
-            step,
-            blocks: (0..len).map(|_| OnceLock::new()).collect(),
-        })
-    }
-}
-
-struct NodeGrid {
-    labels: Arc<LabelGrid>,
-    blocks: Vec<OnceLock<Weights>>,
-}
-
-enum Weights {
-    Uniform(f32),
-    Dense(Vec<f32>),
-    Negotiated(Vec<AtomicU32>),
-}
-
-impl NodeGrid {
-    fn sample(&self, field: &Transition<'_>, terrain: &Terrain, p: DVec2) -> Option<f32> {
-        let grid = &self.labels;
-        let xy = p / grid.step;
-        let floor = xy.floor();
-        let node = floor.as_i64vec2() - grid.start * BLOCK;
-        if node.min_element() < 0 {
-            return None;
-        }
-        let block = node / BLOCK;
-        if !block.cmplt(grid.size).all() {
-            return None;
-        }
-        let slot = (block.y * grid.size.x + block.x) as usize;
-        let tags = grid.blocks[slot].get_or_init(|| {
-            let start = (grid.start + block) * BLOCK - 4;
-            terrain
-                .label_grid(start, glam::UVec2::splat(PITCH as u32), grid.step)
-                .into_iter()
-                .map(|l| l.landform)
-                .collect()
-        });
-        let weights = self.blocks[slot].get_or_init(|| Weights::new(field, tags, grid.step));
-        if let Weights::Uniform(value) = weights {
-            return Some(*value);
-        }
-        let local = node - block * BLOCK;
-        Some(interpolate((xy - floor).as_vec2(), |x, z| {
-            let pos = local + glam::I64Vec2::new(x, z);
-            let i = pos.y as usize * SIDE + pos.x as usize;
-            match weights {
-                Weights::Uniform(value) => *value,
-                Weights::Dense(data) => data[i],
-                Weights::Negotiated(data) => {
-                    // A racing miss can only compute the same weight twice.
-                    let cached = f32::from_bits(data[i].load(Ordering::Relaxed));
-                    if !cached.is_nan() {
-                        return cached;
-                    }
-                    let weight = field.node(pos + 4, grid.step, |q| {
-                        tags[q.y as usize * PITCH + q.x as usize]
-                    });
-                    data[i].store(weight.to_bits(), Ordering::Relaxed);
-                    weight
-                }
-            }
-        }))
-    }
-}
-
-impl Weights {
-    fn new(field: &Transition<'_>, tags: &[Landform], step: f64) -> Self {
-        let inside = field.rule.accepts(tags[0]);
-        if tags.iter().all(|&tag| field.rule.accepts(tag) == inside) {
-            return Self::Uniform(f32::from(inside));
-        }
-        // When neighbours can widen a blend, the nearest opposite tag
-        // need not give the strongest share. Keep the full negotiation.
-        if field.width != f64::from(field.rule.blend_metres) {
-            return Self::Negotiated(
-                (0..SIDE * SIDE)
-                    .map(|_| AtomicU32::new(f32::NAN.to_bits()))
-                    .collect(),
-            );
-        }
-        let edge = CoverageAgreement {
-            reach: field.rule.blend_metres,
-        };
-        // Bounded squared Euclidean distance transform. For each row,
-        // look up the nearest accepted and rejected offsets in a nine-bit
-        // window. Then minimise dx² + dz² over the nine rows. A missing
-        // match is five steps away and always outside the blend.
-        const DISTANCES: [[u8; 2]; 512] = {
-            let mut table = [[25; 2]; 512];
-            let mut bits = 0;
-            while bits < 512 {
-                let mut x = 0_i32;
-                while x < 9 {
-                    let side = (bits >> x) & 1;
-                    let d = (x - 4).pow(2) as u8;
-                    if d < table[bits][side] {
-                        table[bits][side] = d;
-                    }
-                    x += 1;
-                }
-                bits += 1;
-            }
-            table
-        };
-        let mut rows = Vec::with_capacity(SIDE * PITCH);
-        for row in tags.as_chunks::<PITCH>().0 {
-            let mut mask = 0usize;
-            for (x, &tag) in row.iter().enumerate() {
-                mask = (mask << 1 | usize::from(field.rule.accepts(tag))) & 511;
-                if x >= 8 {
-                    rows.push(DISTANCES[mask]);
-                }
-            }
-        }
-        let shares: [f32; 26] = std::array::from_fn(|d| {
-            let distance = ((d as f64).sqrt() - 0.5) * step;
-            if distance >= field.width || distance <= 0. {
-                0.
-            } else {
-                edge.share(-distance)
-            }
-        });
-        let mut values = Vec::with_capacity(SIDE * SIDE);
-        for z in 0..SIDE {
-            for x in 0..SIDE {
-                let i = z * SIDE + x;
-                let inside = rows[i + 4 * SIDE][1] == 0;
-                let opposite = usize::from(!inside);
-                let mut nearest = 25;
-                for dz in 0..9 {
-                    let dx2 = rows[i + dz * SIDE][opposite];
-                    nearest = nearest.min(dx2 + (dz as i32 - 4).pow(2) as u8);
-                }
-                let w = shares[nearest as usize];
-                values.push(if inside { 1. - w } else { w });
-            }
-        }
-        Self::Dense(values)
-    }
-}
-
+#[cfg(test)]
 fn interpolate(fraction: glam::Vec2, mut at: impl FnMut(i64, i64) -> f32) -> f32 {
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
     mix(
@@ -564,12 +357,14 @@ fn interpolate(fraction: glam::Vec2, mut at: impl FnMut(i64, i64) -> f32) -> f32
     )
 }
 
-struct Transition<'a> {
-    rule: &'a EcotopeRule,
+pub(crate) struct Transition<'a> {
+    pub(crate) rule: &'a EcotopeRule,
     edges: Vec<(&'a EcotopeRule, CoverageAgreement)>,
-    width: f64,
-    cache: std::sync::Mutex<Nodes>,
+    pub(crate) width: f64,
+    #[cfg(test)]
+    cache: Mutex<Nodes>,
 }
+#[cfg(test)]
 #[derive(Default)]
 struct Nodes {
     tags: std::collections::HashMap<glam::I64Vec2, Landform>,
@@ -599,11 +394,17 @@ impl<'a> Transition<'a> {
             rule,
             edges,
             width: f64::from(width),
+            #[cfg(test)]
             cache: Default::default(),
         })
     }
 
-    fn agreement(&self, here: Landform, there: Landform, inside: bool) -> CoverageAgreement {
+    pub(crate) fn agreement(
+        &self,
+        here: Landform,
+        there: Landform,
+        inside: bool,
+    ) -> CoverageAgreement {
         let mut agreement = CoverageAgreement {
             reach: self.rule.blend_metres,
         };
@@ -615,67 +416,7 @@ impl<'a> Transition<'a> {
         agreement
     }
 
-    // The same offsets, distances and landform pairs repeat at every
-    // grid point. Negotiate each pair once, then reuse its shares. The
-    // per-site flags still gate the final density, including inside blends.
-    fn grid(&self, labels: &[Labels], columns: usize, step: f64) -> Vec<f32> {
-        let accepts = Landform::ALL.map(|form| self.rule.accepts(form));
-        let mut taps = Vec::new();
-        if self.width > 0.5 * step && !self.rule.landforms.is_empty() {
-            let stride = (self.width / (4. * step)).ceil().clamp(1., 1_000_000.) as i64;
-            let agreements = Landform::ALL.map(|here| {
-                Landform::ALL.map(|there| self.agreement(here, there, accepts[here as usize]))
-            });
-            for dz in -4..=4 {
-                for dx in -4..=4 {
-                    let offset = glam::I64Vec2::new(dx, dz) * stride;
-                    let distance = (offset.as_dvec2().length() - 0.5 * stride as f64) * step;
-                    if distance >= self.width || distance <= 0. {
-                        continue;
-                    }
-                    let shares = Landform::ALL.map(|here| {
-                        Landform::ALL.map(|there| {
-                            let (a, b) = (here as usize, there as usize);
-                            if accepts[a] == accepts[b] {
-                                0.
-                            } else {
-                                agreements[a][b].share(-distance)
-                            }
-                        })
-                    });
-                    taps.push((offset, shares));
-                }
-            }
-        }
-        let rows = labels.len() / columns;
-        let mut result = Vec::with_capacity(labels.len());
-        for (z, row) in labels.chunks_exact(columns).enumerate() {
-            for (x, label) in row.iter().enumerate() {
-                if !label.flags.contains(self.rule.required)
-                    || label.flags.intersects(self.rule.excluded)
-                {
-                    result.push(0.);
-                    continue;
-                }
-                let here = label.landform as usize;
-                let mut penetration = 0f32;
-                for (offset, shares) in &taps {
-                    let col = (x as i64 + offset.x).clamp(0, columns as i64 - 1);
-                    let row = (z as i64 + offset.y).clamp(0, rows as i64 - 1);
-                    let there = labels[row as usize * columns + col as usize].landform as usize;
-                    penetration = penetration.max(shares[here][there]);
-                }
-                let share = if accepts[here] {
-                    1. - penetration
-                } else {
-                    penetration
-                };
-                result.push(self.rule.weight * share);
-            }
-        }
-        result
-    }
-
+    #[cfg(test)]
     fn node(
         &self,
         node: glam::I64Vec2,
@@ -710,6 +451,7 @@ impl<'a> Transition<'a> {
             penetration
         }
     }
+    #[cfg(test)]
     fn sample(&self, p: DVec2, label: impl Fn(DVec2) -> Landform) -> f32 {
         if self.rule.landforms.is_empty() {
             return 1.;
@@ -780,48 +522,7 @@ fn negotiated_landform_field_crosses_a_straight_edge() {
 }
 
 #[test]
-fn bounded_distance_transform_matches_the_negotiated_stencil() {
-    use glam::I64Vec2;
-    let recipe = crate::BiomeRecipe::named("pine_glade").unwrap();
-    let offers: Vec<_> = recipe.biome.offers(1, RegionId(1)).collect();
-    let offer = |key: &str| *offers.iter().find(|o| o.rule.key.as_str() == key).unwrap();
-    let field = Transition::new(offer("pines"), &offers).unwrap();
-    let step = field.width / 4.;
-    // Thin diagonal bands, isolated nodes, right-angle corners,
-    // and both polarities along all four edges of the padded block.
-    let tag = |p: I64Vec2| {
-        if (p.x + 2 * p.y) % 29 == 0
-            || ((p.x / 17) ^ (p.y / 23)) & 1 != 0
-            || (p.x % 13 == 0 && p.y % 7 == 0)
-        {
-            Landform::Slope
-        } else {
-            Landform::Plain
-        }
-    };
-    let tags: Vec<_> = (0..PITCH * PITCH)
-        .map(|i| tag(I64Vec2::new((i % PITCH) as i64, (i / PITCH) as i64)))
-        .collect();
-    let Weights::Dense(values) = Weights::new(&field, &tags, step) else {
-        panic!("expected a distance field")
-    };
-    for (i, &value) in values.iter().enumerate() {
-        let p = I64Vec2::new((i % SIDE) as i64, (i / SIDE) as i64) + 4;
-        assert_eq!(
-            value.to_bits(),
-            field.node(p, step, tag).to_bits(),
-            "at {p}"
-        );
-    }
-    let other = Transition::new(offer("glade"), &offers).unwrap();
-    assert!(matches!(
-        Weights::new(&other, &tags, step),
-        Weights::Negotiated(_)
-    ));
-}
-
-#[test]
-fn cached_terrain_survives_a_rule_change_without_reusing_its_weights() {
+fn prepared_terrain_survives_a_rule_change_without_reusing_its_weights() {
     use procgena_terrain::{Boundary, Region};
     let recipe = crate::BiomeRecipe::named("pine_glade").unwrap();
     let mut biome = recipe.biome.clone();
@@ -834,32 +535,23 @@ fn cached_terrain_survives_a_rule_change_without_reusing_its_weights() {
     let terrain = biome.build(11, region, &[]).unwrap();
     let area = crate::PlacementArea::new(DVec2::new(-1., -2.), glam::Vec2::splat(32.));
     let cache = PlacementRegion::new(terrain, area);
-    let samples = |biome: &Biome| {
-        let placer = cache.placer(biome).unwrap();
-        let mut result = Vec::new();
-        for (field, grid) in &placer.fields {
-            let grid = grid.as_ref().unwrap();
-            for z in [-7.25, -0.125, 0., 0.25, 6.25] {
-                for x in -20..20 {
-                    let p = DVec2::new(f64::from(x) + 0.375, z);
-                    let expected = field.sample(p, |q| cache.terrain().annotate(q).landform);
-                    let got = grid.sample(field, cache.terrain(), p).unwrap();
-                    assert_eq!(expected.to_bits(), got.to_bits(), "at {p}");
-                    result.push(got);
-                }
-            }
-        }
-        result
+    let request = PlacementInput::new(cache.terrain(), area, 11);
+    let count = |b: &Biome| {
+        cache
+            .placer(b)
+            .unwrap()
+            .place(request)
+            .unwrap()
+            .layers()
+            .iter()
+            .map(|l| l.copies().len())
+            .sum::<usize>()
     };
-    let before = samples(&biome);
+    assert!(count(&biome) > 0);
     for rule in &mut biome.ecotope_rules {
-        rule.landforms = if rule.key.as_str() == "pines" {
-            vec![Landform::Plain, Landform::Valley, Landform::Basin]
-        } else {
-            vec![Landform::Slope, Landform::Ridge, Landform::Peak]
-        };
+        rule.weight = 0.;
     }
-    assert_ne!(before, samples(&biome));
+    assert_eq!(count(&biome), 0);
 }
 
 #[test]

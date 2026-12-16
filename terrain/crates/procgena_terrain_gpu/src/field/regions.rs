@@ -339,3 +339,62 @@ fn centre_weight(sides: [&TerrainOptions; 2], count: usize) -> f32 {
     let [a, b] = sides.map(|s| f64::from(s.edges.stiffness));
     (a / (a + count as f64 * b)) as f32
 }
+
+impl Borders {
+    /// A resolved region uses its planner's shared edge agreements. The
+    /// neighbour may have a different seed or a different recipe at *each*
+    /// edge, and a third terrain can set a corner pin.
+    pub(super) fn planned(&mut self, plan: &field::RegionPlan) -> Result<Vec<[f32; 2]>, String> {
+        let mut knots = Vec::new();
+        if plan.borders.is_empty() {
+            return Ok(knots);
+        }
+        if plan.borders.len() > MAX_SIDES {
+            return Err("Too many active borders on a planned region".into());
+        }
+        self.anchor = plan.anchor;
+        let mut zone = Zone {
+            fade: plan.fade,
+            strip: plan.strip,
+            reach: field::border_reach(plan.fade, plan.strip),
+            count: plan.borders.len() as u32,
+            ..Zone::zeroed()
+        };
+        if !zone.valid() {
+            return Err("Invalid planned border fade".into());
+        }
+        for (j, side) in plan.borders.iter().enumerate() {
+            if side.path.len() < 2 || side.scales.len() < 2 {
+                return Err("Incomplete border path or scale schedule".into());
+            }
+            let id = self.edge(&side.path, false)?;
+            zone.edges[j] = id as u32;
+            let edge = &mut self.edges[id];
+            edge.steps = side.scales.len() as u32 - 1;
+            for &[a, b, c] in &side.scales {
+                self.scales.push([[a, b, c, 0.]; 2]);
+            }
+            match &side.agreement {
+                field::Agreement::Shared(samples) => {
+                    if samples.len() < 2 || samples.windows(2).any(|s| s[0][0] >= s[1][0]) {
+                        return Err("Non-increasing terrain border profile".into());
+                    }
+                    edge.knots = knots.len() as u32;
+                    edge.intervals = samples.len() as u32 - 1;
+                    knots.extend_from_slice(samples);
+                }
+                field::Agreement::Relative { offsets, ramp } => {
+                    edge.weights = *offsets;
+                    edge.ramp = *ramp;
+                }
+                field::Agreement::Scales => {}
+            }
+        }
+        // All edge parameters have been resolved already. No separate
+        // octave blocks for profile construction are needed.
+        self.blocks.clear();
+        self.zones[0] = zone;
+        self.zone_count = 1;
+        Ok(knots)
+    }
+}

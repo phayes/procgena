@@ -9,8 +9,8 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use super::GpuSurfaceInput;
 use super::batch::{
     BATCH_SIZE, BatchPlan, COUNTER_STRIDE, MAX_BLUR_PASSES, MAX_MIS_ROUNDS, MAX_REPAIR_PASSES,
-    MAX_SLOPE_PASSES, MAX_SWEEPS, REFINE_PASSES, REGION_RAYS, REGION_WORK_KEPT, REGION_WORK_USED,
-    RequestShape, pack_rays, pack_request,
+    MAX_SLOPE_PASSES, MAX_SWEEPS, REFINE_PASSES, REGION_WORK_KEPT, REGION_WORK_USED, RequestShape,
+    pack_request,
 };
 use super::params::{ParamSlots, params_and_arena};
 use super::scan::{SCAN_PARAMS_SIZE, ScanLevel, Scanner, dispatch_groups};
@@ -448,8 +448,6 @@ pub(crate) struct BatchResources {
     pub(crate) counters: wgpu::Buffer,
     /// Bit flags many threads set at once; see `flags` in `batch.wesl`.
     pub(crate) flags: wgpu::Buffer,
-    /// Every request's exposure ray directions, copied into the arena first.
-    rays: Option<wgpu::Buffer>,
     /// Group 0 of every generator pass over this batch.
     pub(crate) batch_group: wgpu::BindGroup,
     ingest_groups: Vec<wgpu::BindGroup>,
@@ -517,18 +515,6 @@ impl BatchResources {
                 | wgpu::BufferUsages::COPY_SRC
                 | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
-        let options: Vec<&ClumpOptions> = requests.iter().map(|r| r.options).collect();
-        let ray_words = pack_rays(&options);
-        let rays = (!ray_words.is_empty()).then(|| {
-            device.create_buffer_init(&BufferInitDescriptor {
-                label: Some("procgena_clump rays"),
-                contents: &ray_words
-                    .iter()
-                    .flat_map(|w| w.to_le_bytes())
-                    .collect::<Vec<_>>(),
-                usage: wgpu::BufferUsages::COPY_SRC,
-            })
         });
         let batch_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("procgena_clump batch"),
@@ -723,7 +709,6 @@ impl BatchResources {
             arena,
             counters,
             flags,
-            rays,
             batch_group,
             ingest_groups,
             scan_group,
@@ -1529,10 +1514,6 @@ impl BatchResources {
     ) {
         encoder.clear_buffer(&self.counters, 0, None);
         encoder.clear_buffer(&self.flags, 0, None);
-        if let Some(rays) = &self.rays {
-            let at = 4 * self.plan.regions[REGION_RAYS] as u64;
-            encoder.copy_buffer_to_buffer(rays, 0, &self.arena, at, rays.size());
-        }
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("procgena_clump prepare"),
             timestamp_writes: None,

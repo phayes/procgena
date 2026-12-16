@@ -2,19 +2,26 @@
 //! Capacities bound allocation; the compute passes own the live draw count.
 use super::{Bounds, GpuMesh, Materials, Specimen, Vertex};
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
+use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
+mod plants;
+mod woody;
+
 const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
+const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
 const AXIS_BYTES: u64 = 145 * 16 + 5 * 16;
 
 // Twice the least common multiple of the authored grid sizes. In these
 // units every half-ring and half-segment boundary is an integer. The largest
 // shader product is 144 * 2 * GRID_SCALE and fits in u32.
-const GRID_SCALE: u32 = 524_160;
+const GRID_SCALE: u32 = 5_765_760;
 // Keep each control independent. For example, 24 and 72 can disagree
 // on the side of a shared boundary after multiplication in f64.
-const RING_SIZES: &[u32] = &[3, 5, 7, 10, 16, 24, 28, 64, 104];
-const CURVE_SIZES: &[u32] = &[3, 4, 6, 8, 10, 12, 16, 72, 144];
+const RING_SIZES: &[u32] = &[3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 24, 26, 28, 64, 104];
+const CURVE_SIZES: &[u32] = &[
+    2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 21, 22, 24, 72, 144,
+];
 
 fn resolution(value: f64, sizes: &[u32]) -> u32 {
     let ticks = (value * f64::from(GRID_SCALE)).floor() as u32;
@@ -53,6 +60,7 @@ struct Request {
     stride: u32,
     extra: u32,
     fern: bool,
+    plant: bool,
     // Lower fern cards sample the same atlas as the full specimen.
     patch_atlas: bool,
 }
@@ -63,18 +71,17 @@ impl Request {
         if level != GameLevel::Full {
             recipe.detail = "balanced".into();
         }
-        let fern = !recipe.planes.is_empty();
+        let plant = plants::supports(&recipe);
+        let fern = plant || !recipe.planes.is_empty();
         let mut p = growth_settings(&recipe);
         if fern {
             p.recipe = recipe;
         }
         let extra = (p.shoots as f64 * p.buds).ceil() as u32;
-        let stride = if p.bush {
-            2 + 6 * p.forks as u32
-        } else {
-            1 + p.forks as u32 * (1 + p.shoots as u32 + extra)
-        };
-        let axes = if fern {
+        let stride = if fern { 0 } else { woody::stride(&p, extra) };
+        let axes = if plant {
+            plants::axes(&p)
+        } else if fern {
             let abundance = match p.variant.as_str() {
                 "lush" => 1.32,
                 "sparse" => 0.55,
@@ -86,7 +93,7 @@ impl Request {
                 4
             }
         } else {
-            10 + p.branches as u32 * stride
+            10 + woody::basal(&p) + p.branches as u32 * stride
         };
         let factor = match level {
             GameLevel::Full => 1.,
@@ -101,6 +108,7 @@ impl Request {
             stride,
             extra,
             fern,
+            plant,
             patch_atlas: fern && o.recipe.detail == "closeup",
         })
     }
@@ -138,7 +146,7 @@ impl Request {
             p.whorl_size as u32,
             (p.bark_type == "ringed") as u32,
             matches!(p.bark_type.as_str(), "paper" | "ringed") as u32,
-            self.fern as u32,
+            self.fern as u32 + self.plant as u32,
             self.extra,
         ];
         let bits = |v: f64| (v as f32).to_bits();
@@ -218,7 +226,7 @@ impl Request {
                 _ => 0,
             },
             u32::from(p.tip_radius > 0.027),
-            0,
+            u32::from(p.grounded()),
             match p.planes.as_str() {
                 "hash" => 4,
                 "flat" => 1,
@@ -241,6 +249,14 @@ impl Request {
             let hi = value as f32;
             data.extend([hi.to_bits(), bits(value - f64::from(hi))]);
         }
+        // The plant block starts on a vec4 boundary.
+        data.resize(92, 0);
+        data.extend(if self.plant {
+            plants::words(p)
+        } else {
+            [0; 32]
+        });
+        woody::pack(p, &mut data);
         data.resize(data.len().next_multiple_of(4), 0);
         data
     }
@@ -250,19 +266,14 @@ impl Request {
         if self.fern {
             return 0.;
         }
-        p.density / p.leaf_spacing
-            * p.spacing
-            * if p.bush {
-                17.
-            } else if p.fir {
-                9.
-            } else {
-                19.
-            }
+        woody::density(p)
     }
 
     fn vertices(&self) -> [u32; 2] {
         let p = &self.p;
+        if self.plant {
+            return [0, plants::vertices(p, self.level, self.axes)];
+        }
         if self.fern {
             return [
                 0,
@@ -296,20 +307,16 @@ impl Request {
             (false, true) => (144, 104),
             (false, false) => (72, 64),
         };
-        let sprays = if p.bush {
-            5
-        } else {
-            p.shoots as u64 + u64::from(self.extra)
-        };
-        let forks = p.forks as u64;
-        let main = if p.bush {
-            grid(1, 4, 5, 5) + grid(1, 10, 7, 5)
-        } else {
-            grid(1, 12, if p.close { 24 } else { 16 }, 5)
-        };
         // Surface roots use fixed grids, independent of ring and path resolution.
-        let roots = if p.bush {
-            9 * grid(1, 8, 10, 0)
+        let roots = if !p.grounded() {
+            let anchors = if woody::cane(p) {
+                0
+            } else if p.palm {
+                5
+            } else {
+                9
+            };
+            anchors * grid(1, 8, 10, 0)
         } else if p.surface_roots > 0. {
             let (h, w) = match (self.level, p.close) {
                 (GameLevel::Full, true) => (24, 16),
@@ -320,23 +327,166 @@ impl Request {
         } else {
             9 * 8 * 10 * 6
         };
-        let wood = grid(0, rows, cols, 0)
-            + roots
-            + p.branches as u64 * (main + forks * (grid(2, 6, 7, 0) + sprays * grid(3, 3, 3, 0)));
+        let branches = p.branches as u64;
+        let forks = p.forks as u64;
+        let sprays = p.shoots as u64 + u64::from(self.extra);
         let blades = |multiplier: f64| (1.25 * self.density() * multiplier + 0.0001).round() as u64;
-        let per_fork = if p.bush {
-            let bells = if p.shape == "bloom" && p.organ == "native" {
-                60
+        let shoots = |rows, cols| grid(3, rows, cols, 0);
+        let branch = |rows, cols| grid(2, rows, cols, 0);
+        let main = |rows, cols| grid(1, rows, cols, 5);
+        let rosette = u64::from(woody::rosette(p));
+        let fracture = main(8, 10) + 4 * branch(3, 4);
+        // Each alternative covers one main limb, including all of its
+        // possible shoots. Sparse axes and unopened buds reserve no draws.
+        let (per_limb, blades_per_limb) = if p.palm {
+            (main(22, 7), 2 * u64::from(woody::frond_pairs(p)).max(1))
+        } else if p.bush || woody::cane(p) {
+            let count = if woody::cane(p) {
+                7
+            } else {
+                u64::from(woody::shrub_shoots(p))
+            };
+            let bells = u64::from(woody::shrub_flowers(p));
+            let flowers = bells
+                * if matches!(woody::shrub_bloom(p),1..=3|15..=18|23) {
+                    2
+                } else {
+                    count
+                };
+            let kids = if woody::cane(p) {
+                branch(6, 6) + count * shoots(4, 4)
+            } else {
+                branch(6, 5) + count * shoots(3, 3)
+            };
+            (
+                main(4, 5) + main(10, 8) + forks * kids,
+                if woody::cane(p) {
+                    (forks * (1 + count) + 1) * (2 + (p.density * 13.).round() as u64).max(16)
+                } else {
+                    forks * (count * blades(1.26) + blades(0.97) + flowers)
+                },
+            )
+        } else if p.habit == "pollarded" {
+            (
+                main(9, 12) + 6 * (branch(7, 6) + 4 * shoots(4, 4)),
+                6 * (blades(2.44) + 4 * blades(0.93)),
+            )
+        } else {
+            match p.species.as_str() {
+                "Cabbage Tree" | "Joshua Tree" => {
+                    (main(9, 9) + forks * branch(6, 7), (forks + 1) * rosette)
+                }
+                "Quiver Tree" => (15 * main(5, 7), 8 * rosette),
+                "Dragon's Blood Tree" => {
+                    (main(9, 10) + 4 * forks * branch(4, 6), 2 * forks * rosette)
+                }
+                "Monkey Puzzle" => (
+                    main(21, 8) + forks * branch(8, 5),
+                    ((21 + 8 * forks) as f64 * 8. * p.density * p.spacing).ceil() as u64
+                        + 1
+                        + forks,
+                ),
+                "Norfolk Island Pine" => (
+                    main(15, 8) + 2 * forks * branch(5, 4),
+                    2 * forks * blades(1.15),
+                ),
+                "Paraná Pine" => (
+                    main(15, 8) + 2 * forks * (branch(5, 4) + 3 * shoots(3, 3)),
+                    6 * forks * blades(1.).max((18. * p.density * p.spacing).ceil() as u64),
+                ),
+                "Monterey Cypress" => (
+                    main(16, 26) + forks * (branch(8, 8) + 9 * shoots(4, 3)),
+                    9 * forks * blades(1.14),
+                ),
+                _ => {
+                    let rows = if p.branching == "continuation" {
+                        6
+                    } else if woody::hanging(p) || p.species == "Silver Birch" {
+                        8
+                    } else {
+                        3
+                    };
+                    let branches = main(12, if p.close { 24 } else { 16 })
+                        + forks
+                            * (branch(6, 7)
+                                + sprays * shoots(rows, 3)
+                                + u64::from(woody::spines(p)) * shoots(2, 4));
+                    let aerial = match p.species.as_str() {
+                        "Indian Banyan" => 4 * main(10, 8),
+                        "Loop-root Mangrove" => branch(12, 7),
+                        _ => 0,
+                    };
+                    let flowers = u64::from(woody::tree_flowers(p));
+                    let organs = match woody::organ(p) {
+                        4 => {
+                            let blooms = |stations: u64| {
+                                (p.density * stations as f64 * 1.43).round() as u64 * 6
+                            };
+                            blooms(13)
+                                + forks
+                                    * (blooms(7) + sprays * blooms(if rows > 3 { 9 } else { 4 }))
+                        }
+                        5 => forks * (1 + sprays.div_ceil(2)) * flowers,
+                        10 => 0,
+                        _ => forks * sprays * flowers,
+                    };
+                    let blades_per_shoot = if p.branching == "continuation" {
+                        10
+                    } else if woody::trumpet(p) {
+                        (6. * p.density * p.spacing).ceil() as u64
+                    } else {
+                        blades(woody::spray(p))
+                    };
+                    (
+                        branches + aerial,
+                        forks * sprays * blades_per_shoot + organs,
+                    )
+                }
+            }
+        };
+        // Additional stems use an independent 24 by 16 grid and the
+        // trunk's minimum detail, without a second surface cache.
+        let stems = p.stems.saturating_sub(1);
+        let basal = u64::from(stems) * grid(0, 24, 16, 0)
+            + u64::from(woody::basal(p) - stems)
+                * if matches!(p.species.as_str(), "Grey Mangrove" | "Black Mangrove")
+                    && p.habit != "uprooted"
+                {
+                    // Two leaders, all other auxiliary axes are short pencil roots.
+                    branch(4, 5) + (main(15, 12) * 2).div_ceil(172)
+                } else {
+                    main(24, 16)
+                };
+        let wood = grid(0, rows, cols, 0)
+            + woody::peel_vertices(p)
+            + roots
+            + basal
+            + branches * per_limb.max(fracture);
+        let leaves = branches * blades_per_limb
+            + if matches!(p.species.as_str(), "Joshua Tree" | "Cabbage Tree")
+                && p.habit != "pollarded"
+            {
+                rosette
             } else {
                 0
             };
-            5 * blades(1.26) + blades(0.97) + bells
-        } else {
-            sprays * blades(1.)
-        };
-        let leaves = p.branches as u64 * forks * per_fork;
-        let foliage = if self.level == GameLevel::Full {
-            leaves * if p.close { 24 } else { 12 }
+        let foliage = if p.host["settings"]["shape"] == "pleated" && p.shape == "pleated" {
+            let (ribs, rows) = match (self.level, p.close) {
+                (GameLevel::Full, true) => (96, 8),
+                (GameLevel::Full, false) => (48, 5),
+                (GameLevel::Game, _) => (16, 3),
+                (GameLevel::Mobile, _) => (8, 2),
+            };
+            branches * ribs * rows * 6
+        } else if self.level == GameLevel::Full || p.branching == "continuation" {
+            leaves
+                * if p.uses_card() {
+                    6
+                } else if p.close {
+                    24
+                } else {
+                    12
+                }
         } else {
             ((leaves as f64 * 1.3 * self.factor.powf(0.65)).ceil() as u64 + 32) * 6
         };
@@ -358,17 +508,48 @@ pub fn flora_limits(o: &FloraOptions, lower: bool) -> ([u32; 2], [f32; 3], f32) 
     )
 }
 
+const ENTRIES: [&str; 28] = [
+    "start_tree",
+    "grow_crown",
+    "count_sprays",
+    "rings",
+    "unfold",
+    "integrate",
+    "grow_fern",
+    "shade_canopy",
+    "trunk_cache",
+    "finish_plants",
+    "grow_meadow",
+    "grow_flowers",
+    "grow_crops",
+    "grow_ferns",
+    "grow_cactus",
+    "grow_succulent",
+    "grow_bamboo",
+    "grow_tropical",
+    "grow_moss",
+    "grow_ground",
+    "grow_plantation",
+    "grow_carnivore",
+    "grow_water",
+    "grow_water",
+    "grow_climber",
+    "grow_berries",
+    "grow_epiphyte",
+    "grow_marsh",
+];
+// The two water families share an entry point. Indices after the
+// finishing pass are the botanical family codes from plants::family.
+const FINISH_PLANTS: usize = 9;
 pub struct Flora {
     layout: BindGroupLayout,
-    kernels: [ComputePipeline; 9],
+    pipeline_layout: PipelineLayout,
+    modules: [OnceLock<ShaderModule>; 2],
+    kernels: [OnceLock<ComputePipeline>; ENTRIES.len()],
 }
 impl Flora {
     pub fn new(d: &Device) -> Self {
         let label = Some("Flora growth");
-        let module = d.create_shader_module(ShaderModuleDescriptor {
-            label,
-            source: ShaderSource::Wgsl(SOURCE.into()),
-        });
         let entries: [_; 8] = std::array::from_fn(|i| BindGroupLayoutEntry {
             binding: i as u32,
             visibility: ShaderStages::COMPUTE,
@@ -390,28 +571,33 @@ impl Flora {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let kernels = [
-            "start_tree",
-            "grow_crown",
-            "count_sprays",
-            "rings",
-            "unfold",
-            "integrate",
-            "grow_fern",
-            "shade_canopy",
-            "trunk_cache",
-        ]
-        .map(|name| {
+        Self {
+            layout,
+            pipeline_layout,
+            modules: Default::default(),
+            kernels: Default::default(),
+        }
+    }
+
+    fn pipeline(&self, d: &Device, i: usize) -> &ComputePipeline {
+        self.kernels[i].get_or_init(|| {
+            let plants = i >= FINISH_PLANTS;
+            let module = self.modules[plants as usize].get_or_init(|| {
+                let source = if plants { BOTANICAL } else { SOURCE };
+                d.create_shader_module(ShaderModuleDescriptor {
+                    label: Some("Flora growth"),
+                    source: ShaderSource::Wgsl(source.into()),
+                })
+            });
             d.create_compute_pipeline(&ComputePipelineDescriptor {
-                label: Some(name),
-                module: &module,
-                entry_point: Some(name),
-                layout: Some(&pipeline_layout),
+                label: Some(ENTRIES[i]),
+                module,
+                entry_point: Some(ENTRIES[i]),
+                layout: Some(&self.pipeline_layout),
                 compilation_options: Default::default(),
                 cache: None,
             })
-        });
-        Self { layout, kernels }
+        })
     }
 
     pub fn encode(
@@ -470,7 +656,7 @@ impl Flora {
         // The draw command and the specimen's rig share a storage binding.
         let slots = 1
             + r.axes
-            + if !r.fern && !r.p.bush && r.p.surface_roots > 0. {
+            + if !r.fern && r.p.grounded() && r.p.surface_roots > 0. {
                 5
             } else {
                 0
@@ -497,10 +683,14 @@ impl Flora {
             let mut pass = e.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &group, &[]);
             let mut run = |i: usize, n: u32| {
-                pass.set_pipeline(&self.kernels[i]);
+                pass.set_pipeline(self.pipeline(d, i));
                 pass.dispatch_workgroups(n, 1, 1);
             };
-            if r.fern {
+            if r.plant {
+                let info = procgena_flora::profile(&r.p.species).expect("validated plant profile");
+                let family = plants::family(info) as usize;
+                run(FINISH_PLANTS + family, r.axes);
+            } else if r.fern {
                 run(6, r.axes);
             } else {
                 run(0, 1);
@@ -511,7 +701,7 @@ impl Flora {
                 run(4, r.axes.div_ceil(32));
                 run(5, 1);
             }
-            run(7, count.div_ceil(64));
+            run(if r.plant { FINISH_PLANTS } else { 7 }, count.div_ceil(64));
         }
         let key = serde_json::to_string(&o).map_err(|e| e.to_string())?;
         let materials = Materials {
@@ -519,9 +709,21 @@ impl Flora {
             translucency: r.p.transmission as f32,
             // Negative projection scale marks tangent-space flora maps.
             projection: [-1., 0.],
-            surface: (wood > 0).then(|| format!("flora/bark/{key}")),
-            leaf: (leaves > 0).then(|| format!("flora/leaf/{key}")),
-            cutoff: 0.43,
+            surface: (wood > 0).then(|| {
+                if o.bark_texture.is_empty() {
+                    format!("flora/bark/{key}")
+                } else {
+                    format!("texture/{}", o.bark_texture)
+                }
+            }),
+            leaf: (leaves > 0).then(|| {
+                if r.p.uses_card() {
+                    format!("tree/leaves/{}-color-bc7.ktx2", r.p.leaf_card)
+                } else {
+                    format!("flora/leaf/{key}")
+                }
+            }),
+            cutoff: if r.p.uses_card() { 0.5 } else { 0.43 },
             ..Default::default()
         };
         Ok(GpuMesh {

@@ -1,0 +1,9 @@
+name: Alpine fir
+group: Studio
+description: An exposed conifer with a sweeping leader and pale tips.
+base: builtin:tg_subalpine_fir
+flora:
+  default_seed: 8176
+  recipe:
+    habit: windswept
+    tips: "#d4ebce"

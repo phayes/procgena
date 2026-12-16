@@ -15,7 +15,6 @@ procgena_fruit = { path = "../../../fruit/crates/procgena_fruit" }
 procgena_mushroom = { path = "../../../mushroom/crates/procgena_mushroom" }
 procgena_plant = { path = "../../../plant/crates/procgena_plant", default-features = false }
 procgena_stone = { path = "../../../stone/crates/procgena_stone", features = ["gpu"] }
-procgena_tree = { path = "../../../tree/crates/procgena_tree" }
 procgena_flora = { path = "../../../flora/crates/procgena_flora" }
 procgena_texture = { path = "../../../texture/crates/procgena_texture" }
 serde_json.workspace = true

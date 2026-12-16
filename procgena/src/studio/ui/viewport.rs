@@ -234,9 +234,7 @@ impl Editor {
                 if selected || click.hovered() {
                     p.rect_stroke(photo, 3., Stroke::new(1.5, ink), StrokeKind::Inside);
                 }
-                let label = if draft.current.kind == "tree" && (seed as i32) < 0 {
-                    (seed as i32).to_string()
-                } else if tile < 76. && seed > 99999 {
+                let label = if tile < 76. && seed > 99999 {
                     format!("…{:04}", seed % 10000)
                 } else {
                     seed.to_string()

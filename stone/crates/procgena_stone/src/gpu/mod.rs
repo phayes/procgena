@@ -1,15 +1,10 @@
-//! Generate grounded rock meshes with wgpu (requires the `gpu` feature).
+//! Generate grounded rock meshes with wgpu.
 //!
 //! [`GpuStoneGenerator`] records compute work that writes a batch of rock
 //! meshes into GPU buffers that stay on the GPU, ready for indirect drawing.
-//! For the same settings, a GPU mesh describes the same surface as
-//! [`mesh_field`](crate::mesh_field) on the CPU, placed by
-//! [`StonePlacement`](crate::StonePlacement), but not necessarily the same
-//! buffers: GPUs round differently (many drivers use fast math), so a mesh can
-//! have a few more or fewer vertices, a different vertex order, and positions
-//! that differ slightly. Do not size capacities exactly from CPU counts. A rock
-//! whose resting sides are nearly equally stable can settle onto a different
-//! side on the GPU than on the CPU.
+//! [`mesh_field`](crate::mesh_field) and [`crate::Stone`] use the same kernels
+//! for their host copies. GPUs can round differently, so one device's exact
+//! counts or settling direction need not match another's.
 //!
 //! GPU meshes arrive placed approximately at ground level (`y = 0`), like
 //! [`crate::Stone`] meshes, but in unscaled stone-space units. Apply
@@ -42,12 +37,15 @@
 //! # }
 //! ```
 
+pub(crate) mod readback;
+
 use std::borrow::Cow;
 use std::fmt;
 use std::num::NonZeroU64;
 
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
+#[cfg(test)]
 use crate::field::StoneField;
 use crate::options::{
     MaterialOptions, MeshOptions, Mesher, OptionsError, StoneOptions, check_resolution,
@@ -58,14 +56,13 @@ use crate::placement::{
 use crate::shaders::{
     COMPILED_WGSL, DRAW_ARGS_SIZE, MAX_PROFILE_BINS, OVERFLOW_CROSSINGS, OVERFLOW_INDICES,
     OVERFLOW_VERTICES, REQUEST_SIZE, RequestSlots, SCAN_BLOCK, STATUS_SIZE, VERTEX_SIZE,
-    WORKGROUP_SIZE, pack_request, packed_tri_table, place_scratch_words,
+    WORKGROUP_SIZE, pack_controls, packed_tri_table, place_scratch_words,
 };
 
 /// Highest mesh resolution the GPU generator accepts.
 ///
 /// Higher resolutions need scratch buffers larger than the 128 MiB storage
-/// buffer limit that every WebGPU device supports. Use the CPU generator for
-/// resolutions up to [`crate::MAX_RESOLUTION`].
+/// buffer limit that every WebGPU device supports. Larger requests return [`GpuError::ResolutionTooHigh`].
 pub const MAX_GPU_RESOLUTION: u32 = 254;
 
 /// Byte size of one vertex in [`GpuStoneBatch::vertices`]: position then
@@ -319,6 +316,7 @@ pub struct GpuStoneGenerator {
 
 #[derive(Debug)]
 struct Layouts {
+    cuts: wgpu::BindGroupLayout,
     generate: wgpu::BindGroupLayout,
     mc: wgpu::BindGroupLayout,
     dc: wgpu::BindGroupLayout,
@@ -328,6 +326,7 @@ struct Layouts {
 
 #[derive(Debug)]
 struct Pipelines {
+    cuts: wgpu::ComputePipeline,
     sample_field: wgpu::ComputePipeline,
     count_mc: wgpu::ComputePipeline,
     emit_mc_vertices: wgpu::ComputePipeline,
@@ -404,6 +403,11 @@ impl GpuStoneGenerator {
         let scan_layout = pipeline_layout(&layouts.scan);
         let place_layout = pipeline_layout(&layouts.place);
         let pipelines = Pipelines {
+            cuts: pipeline(
+                &module("cuts"),
+                &pipeline_layout(&layouts.cuts),
+                "build_cuts",
+            ),
             sample_field: pipeline(&generate, &generate_layout, "sample_field"),
             count_mc: pipeline(&mc, &mc_layout, "count_mc"),
             emit_mc_vertices: pipeline(&mc, &mc_layout, "emit_mc_vertices"),
@@ -474,8 +478,22 @@ impl GpuStoneGenerator {
         encoder: &mut wgpu::CommandEncoder,
         requests: &[GpuStoneRequest],
     ) -> Result<(GpuStoneBatch, Scratch), GpuError> {
+        self.encode_output(device, encoder, requests, 0.0)
+    }
+
+    fn encode_output(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        requests: &[GpuStoneRequest],
+        output_scale: f32,
+    ) -> Result<(GpuStoneBatch, Scratch), GpuError> {
         let limits = device.limits();
-        let plan = BatchPlan::new(requests, &BufferLimits::from(&limits))?;
+        let mut plan = BatchPlan::new(requests, &BufferLimits::from(&limits))?;
+        // Word 21 occupies the former padding before the vec4 sphere table.
+        for request in &mut plan.requests {
+            request.uniform[84..88].copy_from_slice(&output_scale.to_le_bytes());
+        }
         let uniform_alignment = limits.min_uniform_buffer_offset_alignment as u64;
 
         // Create the outputs, the per-request uniforms, and the shared scratch buffers.
@@ -507,7 +525,37 @@ impl GpuStoneGenerator {
             plan.sizes.status,
             wgpu::BufferUsages::empty(),
         );
+        let request_stride = (REQUEST_SIZE + 16).next_multiple_of(
+            uniform_alignment.max(limits.min_storage_buffer_offset_alignment as u64) as usize,
+        );
+        let count = plan.analyses.len() + plan.requests.len();
+        let size = (count.max(1) * request_stride) as u64;
+        let limit = limits.max_buffer_size.min(u32::MAX as u64);
+        if size > limit {
+            return Err(GpuError::BufferTooLarge {
+                buffer: "cut requests",
+                size,
+                limit,
+            });
+        }
+        let mut request_bytes = vec![0; size as usize];
+        for (slot, uniform) in request_bytes.chunks_exact_mut(request_stride).zip(
+            plan.analyses
+                .iter()
+                .map(|a| &a.uniform)
+                .chain(plan.requests.iter().map(|r| &r.uniform)),
+        ) {
+            slot[..uniform.len()].copy_from_slice(uniform);
+        }
+        let request_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("procgena_stone requests"),
+            contents: &request_bytes,
+            usage: wgpu::BufferUsages::UNIFORM
+                | wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC,
+        });
         let scratch = Scratch {
+            controls: request_buffer.clone(),
             samples: output(
                 "procgena_stone samples",
                 plan.sizes.samples,
@@ -530,26 +578,6 @@ impl GpuStoneGenerator {
             ),
         };
 
-        // Store analysis settings before mesh settings in the uniform buffer.
-        let request_stride = REQUEST_SIZE.next_multiple_of(uniform_alignment as usize);
-        let uniforms: Vec<&[u8]> = plan
-            .analyses
-            .iter()
-            .map(|a| a.uniform.as_slice())
-            .chain(plan.requests.iter().map(|r| r.uniform.as_slice()))
-            .collect();
-        let mut request_bytes = vec![0; request_stride * uniforms.len().max(1)];
-        for (slot, uniform) in request_bytes
-            .chunks_exact_mut(request_stride)
-            .zip(&uniforms)
-        {
-            slot[..REQUEST_SIZE].copy_from_slice(uniform);
-        }
-        let request_buffer = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("procgena_stone requests"),
-            contents: &request_bytes,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
         let scan_counts: Vec<u32> = plan
             .analyses
             .iter()
@@ -574,6 +602,18 @@ impl GpuStoneGenerator {
         fn entry(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry { binding, resource }
         }
+        let cut_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("procgena_stone cuts"),
+            layout: &self.layouts.cuts,
+            entries: &[entry(
+                0,
+                wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &request_buffer,
+                    offset: 0,
+                    size: NonZeroU64::new((REQUEST_SIZE + 16) as u64),
+                }),
+            )],
+        });
         let generate_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("procgena_stone generate"),
             layout: &self.layouts.generate,
@@ -631,6 +671,12 @@ impl GpuStoneGenerator {
                 label: Some("procgena_stone generate"),
                 timestamp_writes: None,
             });
+
+            pass.set_pipeline(&p.cuts);
+            for i in 0..count {
+                pass.set_bind_group(0, &cut_group, &[(i * request_stride) as u32]);
+                pass.dispatch_workgroups(crate::MAX_CARVE_STEPS.div_ceil(64), 1, 1);
+            }
 
             // Estimate each shape's ground placement before generating any of its meshes.
             for a in 0..plan.analyses.len() {
@@ -769,6 +815,15 @@ impl Layouts {
             })
         };
         Self {
+            cuts: layout(
+                "procgena_stone cuts",
+                &[buffer(
+                    0,
+                    wgpu::BufferBindingType::Storage { read_only: false },
+                    true,
+                    (REQUEST_SIZE + 16) as u64,
+                )],
+            ),
             generate: layout("procgena_stone generate", &[request, storage(2)]),
             mc: layout(
                 "procgena_stone mc",
@@ -821,6 +876,7 @@ impl Layouts {
 
 /// Scratch buffers shared by the requests of one batch.
 struct Scratch {
+    controls: wgpu::Buffer,
     /// Field values of the last request's grid samples.
     samples: wgpu::Buffer,
     /// Counts, then their prefix sums, for the last request.
@@ -1043,7 +1099,8 @@ impl BatchPlan {
         let mut max_crossings = 0;
         for (i, request) in requests.iter().enumerate() {
             let options = &request.options;
-            let field = StoneField::new(options)
+            options
+                .validate()
                 .map_err(|error| GpuError::Options { request: i, error })?;
 
             // Reuse placement when shape and placement settings match across requests.
@@ -1060,12 +1117,7 @@ impl BatchPlan {
                         ..RequestSlots::default()
                     };
                     analyses.push(PlannedAnalysis {
-                        uniform: pack_request(
-                            &field,
-                            ANALYSIS_RESOLUTION,
-                            &slots,
-                            &options.placement,
-                        ),
+                        uniform: pack_controls(options, ANALYSIS_RESOLUTION, &slots),
                     });
                     max_samples = max_samples.max(ANALYSIS_SAMPLES);
                     max_crossings = max_crossings.max(crossing_capacity as u64);
@@ -1102,7 +1154,7 @@ impl BatchPlan {
             planned.push(PlannedRequest {
                 mesher: options.mesh.mesher,
                 samples,
-                uniform: pack_request(&field, resolution, &slots, &options.placement),
+                uniform: pack_controls(options, resolution, &slots),
                 range: GpuMeshRange {
                     vertex_base: slots.vertex_base,
                     vertex_capacity: slots.vertex_capacity,

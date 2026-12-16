@@ -8,7 +8,7 @@
 //! itself turns. This keeps the cross-section from twisting around the
 //! stem, so bark patterns and bumps don't spiral or smear.
 
-use glam::{Mat3, Vec3};
+use glam::Vec3;
 
 /// A position on a curve with its local directions.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,8 +36,8 @@ impl Frame {
 /// to 1 (end), with a parallel-transported frame at each sample.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Curve {
-    frames: Vec<Frame>,
-    length: f32,
+    pub(crate) frames: Vec<Frame>,
+    pub(crate) length: f32,
 }
 
 impl Curve {
@@ -45,6 +45,7 @@ impl Curve {
     /// least two), sampled `samples` times (at least two). The samples are
     /// evenly spaced by distance along the curve. `up` picks the first
     /// frame's normal: the direction across the curve closest to `up`.
+    #[cfg(test)]
     pub(crate) fn through(points: &[Vec3], samples: usize, up: Vec3) -> Self {
         debug_assert!(points.len() >= 2 && samples >= 2);
         let segments = points.len() - 1;
@@ -88,6 +89,7 @@ impl Curve {
     /// Builds a curve from sampled positions, computing tangents, frames and
     /// length. `up` picks the first frame's normal as in
     /// [`through`](Self::through).
+    #[cfg(test)]
     pub(crate) fn from_positions(positions: Vec<Vec3>, up: Vec3) -> Self {
         let n = positions.len();
         let tangent = |i: usize| {
@@ -125,6 +127,7 @@ impl Curve {
     }
 
     /// The sampled frames, from start to end.
+    #[cfg(test)]
     pub(crate) fn frames(&self) -> &[Frame] {
         &self.frames
     }
@@ -146,37 +149,6 @@ impl Curve {
             binormal: tangent.cross(normal),
         }
     }
-
-    /// Rotates and moves the whole curve: every point `p` becomes
-    /// `rotation * p + translation`.
-    pub(crate) fn transform(&mut self, rotation: Mat3, translation: Vec3) {
-        for f in &mut self.frames {
-            f.position = rotation * f.position + translation;
-            f.tangent = rotation * f.tangent;
-            f.normal = rotation * f.normal;
-            f.binormal = rotation * f.binormal;
-        }
-    }
-
-    /// Moves each sample by its entry in `offsets` (one per sample), then
-    /// recomputes directions and length. The first frame keeps its normal as
-    /// nearly as it can, so patterns around the stem stay in place.
-    pub(crate) fn displace(&mut self, offsets: &[Vec3]) {
-        debug_assert_eq!(offsets.len(), self.frames.len());
-        let up = self.frames[0].normal;
-        let positions = self
-            .frames
-            .iter()
-            .zip(offsets)
-            .map(|(f, &d)| f.position + d)
-            .collect();
-        *self = Self::from_positions(positions, up);
-    }
-
-    /// Number of samples.
-    pub(crate) fn sample_count(&self) -> usize {
-        self.frames.len()
-    }
 }
 
 /// Returns the unit vector across `tangent` that is closest to `v`, or any
@@ -191,6 +163,7 @@ pub(crate) fn perpendicular(v: Vec3, tangent: Vec3) -> Vec3 {
 }
 
 /// Turns `normal` by the rotation that takes direction `from` to `to`.
+#[cfg(test)]
 fn transport(normal: Vec3, from: Vec3, to: Vec3) -> Vec3 {
     let axis = from.cross(to);
     let sin = axis.length();
@@ -207,6 +180,7 @@ fn transport(normal: Vec3, from: Vec3, to: Vec3) -> Vec3 {
 /// Returns the point at `t` (0 to 1) between `p1` and `p2` on a Catmull-Rom
 /// spline: a smooth curve through `p0`, `p1`, `p2` and `p3` whose direction
 /// at each point follows its neighbours.
+#[cfg(test)]
 fn catmull_rom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
     let (t2, t3) = (t * t, t * t * t);
     0.5 * (2.0 * p1

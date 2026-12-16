@@ -1,14 +1,14 @@
 //! The [`Mushroom`] type: a checked set of options, ready to be meshed, and
 //! the single mushrooms ([`MushroomBody`]) it is made of.
 
-use glam::{Affine3A, Vec3};
+use glam::Vec3;
 use procgena_core::PoolId;
 use procgena_core::chain::{Lod, Step};
 
-use crate::cluster::{ClusterOptions, MushroomInstance, arrange, make_bodies};
-use crate::colour::Palette;
+use crate::cluster::{ClusterOptions, MushroomInstance};
 use crate::detail::MushroomDetail;
-use crate::mesh::{MushroomMesh, build, combine};
+use crate::gpu;
+use crate::mesh::MushroomMesh;
 use crate::options::{MushroomOptions, OptionsError};
 use crate::recipes::MushroomRecipe;
 use crate::shape::Shape;
@@ -56,9 +56,11 @@ pub struct Mushroom {
 /// Bodies with the same [`id`](Self::id) are identical.
 #[derive(Debug, Clone)]
 pub struct MushroomBody {
-    options: MushroomOptions,
-    id: BodyId,
-    shape: Shape,
+    pub(crate) options: MushroomOptions,
+    pub(crate) id: BodyId,
+    pub(crate) shape: Shape,
+    pub(crate) gpu: gpu::Compute,
+    pub(crate) record: std::sync::Arc<[[f32; 4]]>,
 }
 
 /// Names one [`MushroomBody`]: bodies with equal ids are identical, so a
@@ -85,25 +87,21 @@ impl Mushroom {
     /// Returns the first setting that is out of range.
     pub fn new(options: MushroomOptions) -> Result<Self, OptionsError> {
         options.validate()?;
-        let seed = options.default_seed;
+        let gpu = gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+        Self::with_compute(&gpu, options)
+    }
 
-        // A single mushroom is exactly what the options describe; a
-        // cluster's members are variations of it.
-        let cluster = &options.cluster;
-        let (bodies, members) = if cluster.stems == 1 {
-            let body = MushroomBody::single(&options, seed)?;
-            let member = MushroomInstance {
-                variant: 0,
-                translation: Vec3::ZERO,
-                rotation: glam::Quat::IDENTITY,
-                scale: 1.0,
-            };
-            (vec![body], vec![member])
-        } else {
-            let bodies = make_bodies(&options, seed, cluster.variants.min(cluster.stems))?;
-            let members = arrange(&bodies, cluster, seed);
-            (bodies, members)
-        };
+    /// Grow on an existing renderer or worker device.
+    ///
+    /// # Errors
+    /// Reports invalid options or GPU submission and transfer failures.
+    pub fn with_compute(
+        gpu: &gpu::Compute,
+        options: MushroomOptions,
+    ) -> Result<Self, OptionsError> {
+        options.validate()?;
+        let seed = options.default_seed;
+        let (bodies, members) = gpu::grow(gpu, &options, seed, None)?;
         Ok(Self {
             options,
             bodies,
@@ -154,7 +152,7 @@ impl Mushroom {
     /// Returns an error if a count in `detail` is out of range.
     pub fn mesh_with_detail(&self, detail: &MushroomDetail) -> Result<MushroomMesh, OptionsError> {
         detail.validate()?;
-        Ok(self.combined(detail))
+        gpu::placed(&self.bodies, &self.members, detail, None)
     }
 
     /// The game-level detail and the lower detail derived from it.
@@ -165,9 +163,20 @@ impl Mushroom {
     /// Builds the mesh of every member at the game level and at the lower
     /// detail, game level first, each with the step that draws it.
     pub fn lod_meshes(&self) -> [(Step, MushroomMesh); 2] {
-        self.lod()
-            .meshes()
-            .map(|(step, detail)| (step, self.combined(detail)))
+        self.try_lod_meshes().expect("mushroom mesh generation")
+    }
+
+    /// Build the two placed meshes and report any GPU errors.
+    ///
+    /// # Errors
+    /// Reports invalid detail, GPU limits and transfer errors.
+    pub fn try_lod_meshes(&self) -> Result<[(Step, MushroomMesh); 2], OptionsError> {
+        let lod = self.lod();
+        let [(a, game), (b, lower)] = lod.meshes();
+        Ok([
+            (a, self.mesh_with_detail(game)?),
+            (b, self.mesh_with_detail(lower)?),
+        ])
     }
 
     /// The diameter in metres of a sphere around every member: the
@@ -198,21 +207,22 @@ impl Mushroom {
         (min, max)
     }
 
-    /// Meshes each body at `detail`, which must be valid, and combines the
-    /// members. A single unmoved member is returned as it is.
+    /// Build the placed members of each body for per-material impostor bakes.
+    ///
+    /// # Errors
+    /// Reports invalid detail, GPU limits and transfer errors.
+    pub fn placed_variants(
+        &self,
+        detail: &MushroomDetail,
+    ) -> Result<Vec<MushroomMesh>, OptionsError> {
+        (0..self.bodies.len())
+            .map(|index| gpu::placed(&self.bodies, &self.members, detail, Some(index as u32)))
+            .collect()
+    }
+
     fn combined(&self, detail: &MushroomDetail) -> MushroomMesh {
-        let meshes: Vec<MushroomMesh> = self.bodies.iter().map(|b| b.build(detail)).collect();
-        if let [member] = self.members.as_slice()
-            && member.transform() == Affine3A::IDENTITY
-        {
-            return meshes[member.variant as usize].clone();
-        }
-        let placed: Vec<(&MushroomMesh, Affine3A)> = self
-            .members
-            .iter()
-            .map(|m| (&meshes[m.variant as usize], m.transform()))
-            .collect();
-        combine(&placed)
+        self.mesh_with_detail(detail)
+            .expect("mushroom mesh generation")
     }
 }
 
@@ -222,19 +232,14 @@ impl MushroomBody {
         &self.shape
     }
 
-    /// Works out the shape of a single mushroom made from `options`, after
-    /// checking them, named `id`. The cluster settings are not used, and
-    /// `options.default_seed` must already be the body's own seed.
-    pub(crate) fn new(options: MushroomOptions, id: BodyId) -> Result<Self, OptionsError> {
-        options.validate()?;
-        let shape = Shape::new(&options);
-        Ok(Self { options, id, shape })
-    }
-
     /// Makes the one body of a single-stem mushroom grown from `options`
     /// with `seed`: exactly the mushroom the options describe, with `seed`
     /// in place of theirs. The cluster settings are not used.
-    pub(crate) fn single(options: &MushroomOptions, seed: u32) -> Result<Self, OptionsError> {
+    pub(crate) fn single(
+        gpu: &gpu::Compute,
+        options: &MushroomOptions,
+        seed: u32,
+    ) -> Result<Self, OptionsError> {
         let id = BodyId {
             pool: options.pool(),
             seed,
@@ -245,7 +250,10 @@ impl MushroomBody {
             cluster: ClusterOptions::default(),
             ..options.clone()
         };
-        Self::new(options, id)
+        let (mut bodies, _) = gpu::grow(gpu, &options, seed, None)?;
+        let mut body = bodies.remove(0);
+        body.id = id;
+        Ok(body)
     }
 
     /// Returns this body's id. Bodies with equal ids are identical.
@@ -268,7 +276,7 @@ impl MushroomBody {
     /// Returns an error if a count in `detail` is out of range.
     pub fn mesh_with_detail(&self, detail: &MushroomDetail) -> Result<MushroomMesh, OptionsError> {
         detail.validate()?;
-        Ok(self.build(detail))
+        gpu::mesh(&self.gpu, &self.options, detail)
     }
 
     /// Builds the mesh at each of `lod`'s two details, game level first,
@@ -285,9 +293,11 @@ impl MushroomBody {
     ) -> Result<[(Step, MushroomMesh); 2], OptionsError> {
         lod.game.validate()?;
         lod.lower.validate()?;
-        Ok(lod
-            .meshes()
-            .map(|(step, detail)| (step, self.build(detail))))
+        let [(a, game), (b, lower)] = lod.meshes();
+        Ok([
+            (a, self.mesh_with_detail(game)?),
+            (b, self.mesh_with_detail(lower)?),
+        ])
     }
 
     /// The diameter in metres of a sphere around the body: the diagonal of
@@ -309,12 +319,12 @@ impl MushroomBody {
 
     /// Returns the position of the top centre of the cap.
     pub fn apex(&self) -> Vec3 {
-        self.shape.cap_apex()
+        self.shape.cap_apex
     }
 
     /// Returns the unit direction the cap faces (its axis).
     pub fn cap_axis(&self) -> Vec3 {
-        self.shape.cap_axis()
+        self.shape.cap_rotation * Vec3::Y
     }
 
     /// Returns the top of the stem, where the cap sits.
@@ -335,10 +345,5 @@ impl MushroomBody {
         self.shape.bottom_depth.map_or(ground, |depth| {
             ground - self.shape.stem_tangent(0.0) * depth
         })
-    }
-
-    /// Builds the mesh at `detail`, which must already be validated.
-    pub(crate) fn build(&self, detail: &MushroomDetail) -> MushroomMesh {
-        build(&self.shape, detail, &Palette::new(&self.options.material))
     }
 }

@@ -1,19 +1,26 @@
 //! Chunk edge contracts: the vertices along a border between two chunks,
 //! which both chunks use, so independently built chunks meet exactly.
 
-use glam::{DVec2, Vec3};
-use procgena_core::ContentHasher;
-
-use crate::chunk::{CHUNK_SIZE, ChunkKey, ChunkSource};
-use crate::feature::{FeatureId, FeatureLevel};
-
-use super::mesh::{ConstraintKind, TinVertex};
-use super::numeric::{CM_PER_M, Cm, CmHeight};
-use super::probe::{ProbeAddr, TinError, sample_heights};
-use super::resolve::Pt;
-use super::sampling::STEP_CM;
-use super::tolerance::TinTolerance;
-use super::water::Water;
+use super::numeric::{CM_PER_M, Cm};
+use crate::chunk::{CHUNK_SIZE, ChunkKey};
+#[cfg(feature = "reference")]
+use {
+    super::{
+        mesh::{ConstraintKind, TinVertex},
+        numeric::CmHeight,
+        probe::{ProbeAddr, TinError, sample_heights},
+        resolve::Pt,
+        sampling::STEP_CM,
+        tolerance::TinTolerance,
+        water::Water,
+    },
+    crate::{
+        chunk::ChunkSource,
+        feature::{FeatureId, FeatureLevel},
+    },
+    glam::{DVec2, Vec3},
+    procgena_core::ContentHasher,
+};
 
 /// The width of a finest-level chunk in whole centimetres.
 pub(crate) const CHUNK_CM: i64 = (CHUNK_SIZE * CM_PER_M) as i64;
@@ -26,6 +33,7 @@ pub(crate) fn chunk_cm(level: u8) -> i64 {
 /// How far apart lattice points are at chunk level `level`, in
 /// centimetres: the ground is sampled at these along a chunk edge, and
 /// contract vertices sit on them.
+#[cfg(feature = "reference")]
 pub(crate) fn step_cm(level: u8) -> i64 {
     STEP_CM << level
 }
@@ -95,6 +103,7 @@ impl ChunkEdgeKey {
 
     /// The edge at chunk level `level` from grid corner `corner`
     /// (centimetres, on that level's chunk grid) along `axis`.
+    #[cfg(feature = "reference")]
     pub(crate) fn from_corner(corner: Pt, axis: EdgeAxis, level: u8) -> Self {
         let width = chunk_cm(level);
         debug_assert!(corner.0 % width == 0 && corner.1 % width == 0);
@@ -107,11 +116,13 @@ impl ChunkEdgeKey {
     }
 
     /// The edge's last corner, in centimetres.
+    #[cfg(feature = "reference")]
     fn end(self) -> (Cm, Cm) {
         self.at(chunk_cm(self.level))
     }
 
     /// The point `along` centimetres from the first corner.
+    #[cfg(feature = "reference")]
     fn at(self, along: i64) -> (Cm, Cm) {
         let (x, z) = self.start();
         match self.axis {
@@ -124,6 +135,7 @@ impl ChunkEdgeKey {
 /// Where a feature line crosses a chunk edge: a vertex of the edge's
 /// contract that the line's piece in each chunk ends at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg(feature = "reference")]
 pub struct EdgeCrossing {
     /// Where, x and z.
     pub at: (Cm, Cm),
@@ -138,6 +150,7 @@ pub struct EdgeCrossing {
 /// shading normal. Built only from the edge and the ground, so the chunks
 /// either side build the same contract.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg(feature = "reference")]
 pub struct EdgeContract {
     pub key: ChunkEdgeKey,
     pub vertices: Vec<TinVertex>,
@@ -162,6 +175,7 @@ pub struct EdgeContract {
 ///
 /// [`TinError::NoGround`] (at the point) if any of the four heights is
 /// missing.
+#[cfg(feature = "reference")]
 pub(crate) fn border_normals(
     source: &dyn ChunkSource,
     points: &[(Cm, Cm)],
@@ -196,6 +210,7 @@ pub(crate) fn border_normals(
         .collect()
 }
 
+#[cfg(feature = "reference")]
 impl EdgeContract {
     /// The contract for edge `key` over the ground of `source` at
     /// [`FeatureLevel::FINEST`], within `tolerance` as the edge's level

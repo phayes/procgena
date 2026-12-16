@@ -1,8 +1,9 @@
 //! Deterministic local layout shared by specimen meshes and placed plant cover.
+#[cfg(test)]
 use std::f32::consts::TAU;
 
 use glam::Vec2;
-use procgena_core::hash::{pcg, pcg2, unit_float};
+use procgena_specimen::gpu::Compute;
 
 use crate::PlantParams;
 
@@ -21,7 +22,10 @@ impl Crown {
     /// Whether this crown uses the accent shape. Matches the field shader.
     #[must_use]
     pub fn is_accent(self, share: f32) -> bool {
-        unit_float(pcg(self.seed ^ 0x2c1b_3c6d)) < share
+        let gpu = Compute::headless().expect("crown compute adapter");
+        crate::tables::query(&gpu, self.seed, [1., 0., 0., 0.], Some(share))
+            .expect("crown accent query")[0][0]
+            != 0.
     }
 }
 
@@ -30,37 +34,31 @@ impl PlantParams {
     /// A single crown remains on the origin. Tufting pulls roots inward and fans
     /// the stems outwards, just as in a continuous field.
     pub fn crowns(&self, seed: u32) -> impl Iterator<Item = Crown> + '_ {
-        let count = self.crowns_per_clump;
-        let random = |s| unit_float(pcg(s));
-        let rotation = random(seed ^ 0x8a21);
-        let pull = self.tufts * (0.6 + 0.8 * random(seed ^ 0x56bf));
-        let radius = self.clump_radius * (1.0 - pull.min(0.95))
-            + self.tufts * (self.tuft_size * 0.1).min(self.clump_radius * 0.4);
-        (0..count).map(move |index| {
-            let seed = if index == 0 {
-                seed
-            } else {
-                pcg2(seed ^ 0x831a_352d, index)
-            };
-            let angle = rotation + 0.381_966 * index as f32 + 0.10 * (random(seed ^ 0xaced) - 0.5);
-            let direction = Vec2::from_angle(TAU * angle);
-            let distance = if count == 1 {
-                0.0
-            } else {
-                radius * ((index as f32 + random(seed ^ 0x12aa)) / count as f32).sqrt()
-            };
-            let mut facing = random(seed ^ 0x66);
-            if distance > 0. && self.tufts > 0. {
-                let away =
-                    Vec2::from_angle(TAU * facing).lerp(direction, (1.5 * self.tufts).min(1.0));
-                facing = (away.to_angle() / TAU).rem_euclid(1.0);
-            }
-            Crown {
-                offset: Vec2::new(direction.y, direction.x) * distance,
-                seed,
+        let gpu = Compute::headless().expect("crown compute adapter");
+        self.crowns_with_compute(&gpu, seed)
+            .expect("crown query")
+            .into_iter()
+    }
+
+    /// Read one specimen's GPU crown layout on the caller's device.
+    ///
+    /// # Errors
+    /// Reports a capacity or readback failure.
+    pub fn crowns_with_compute(&self, gpu: &Compute, seed: u32) -> Result<Vec<Crown>, String> {
+        let config = [
+            self.crowns_per_clump as f32,
+            self.clump_radius,
+            self.tufts,
+            self.tuft_size,
+        ];
+        Ok(crate::tables::query(gpu, seed, config, None)?
+            .into_iter()
+            .map(|[x, z, key, facing]| Crown {
+                offset: Vec2::new(x, z),
+                seed: key.to_bits(),
                 facing,
-            }
-        })
+            })
+            .collect())
     }
 }
 

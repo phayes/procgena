@@ -299,6 +299,7 @@ impl Bvh {
     }
 
     /// Returns whether a ray from `origin` along `dir` hits any triangle before `t_max`.
+    #[cfg(test)]
     pub(crate) fn ray_blocked(&self, origin: Vec3, dir: Vec3, t_max: f32) -> bool {
         let inv_dir = dir.recip();
         let ray = Ray::new(origin, dir);
@@ -510,6 +511,60 @@ fn segment_crosses(p: Vec3, q: Vec3, [a, b, c]: [Vec3; 3]) -> bool {
     let v = dir.dot(qvec) * inv_det;
     let t = e2.dot(qvec) * inv_det;
     u > MARGIN && v > MARGIN && u + v < 1.0 - MARGIN && t > MARGIN && t < 1.0 - MARGIN
+}
+
+/// Returns the triangles of `mesh` that pass through another of its
+/// triangles. Triangles sharing a corner position are never tested against
+/// each other.
+pub(crate) fn crossing_triangles(mesh: &crate::ClumpMesh) -> Vec<usize> {
+    if mesh.indices.is_empty() {
+        return Vec::new();
+    }
+
+    // Give every distinct position one id, so neighbours that share a corner
+    // through a copied vertex are recognized.
+    let mut ids = std::collections::HashMap::<[u32; 3], u32>::new();
+    let welded: Vec<u32> = mesh
+        .positions
+        .iter()
+        .map(|p| {
+            let next = ids.len() as u32;
+            *ids.entry(p.map(|c| (c + 0.0).to_bits())).or_insert(next)
+        })
+        .collect();
+
+    // Test each triangle against the triangles whose boxes overlap it.
+    let normals = vec![[0.0, 1.0, 0.0]; mesh.positions.len()];
+    let surface = Surface::new(&mesh.positions, &normals, &mesh.indices)
+        .expect("assembled clump meshes have valid buffers");
+    let bvh = Bvh::new(&surface);
+    let mut crossing = vec![false; surface.triangle_count()];
+    let mut nearby = Vec::new();
+    for t in 0..surface.triangle_count() {
+        let corners = bvh.corners(t);
+        let ids_t = surface.triangle(t).map(|i| welded[i]);
+        nearby.clear();
+        bvh.overlapping(
+            corners[0].min(corners[1]).min(corners[2]),
+            corners[0].max(corners[1]).max(corners[2]),
+            &mut nearby,
+        );
+        for &u in &nearby {
+            if u <= t
+                || surface
+                    .triangle(u)
+                    .iter()
+                    .any(|&i| ids_t.contains(&welded[i]))
+            {
+                continue;
+            }
+            if triangles_cross(corners, bvh.corners(u)) {
+                crossing[t] = true;
+                crossing[u] = true;
+            }
+        }
+    }
+    (0..crossing.len()).filter(|&t| crossing[t]).collect()
 }
 
 #[cfg(test)]

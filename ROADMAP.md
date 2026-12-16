@@ -1036,12 +1036,18 @@ in `procgena_core::chain`.
 
 #### R3: GPU generation and plant alignment
 
-- Follow [the generator audit](docs/gpu-generation.md). Move structural
-  generation, meshing, procedural materials and detail reduction to the GPU.
-  Reuse device buffers in Studio, Bevy, export and impostor baking.
-- Preserve query and collision behavior while moving clients to bounded
-  result reads. Keep independent fixtures and test oracles. Retire a
-  production CPU path only when those clients have moved.
+- The [generator audit](docs/gpu-generation.md) covers the production
+  paths. Stone and clump mesh on the GPU. Fruit, flower, mushroom,
+  deadwood and plant generation use compute in Studio and native clients.
+  Native queries and exports can request a bulk readback.
+- Terrain compute samples planned fields and builds land and water meshes.
+  Boundaries share metre samples through level 4. Coarser transitions
+  use skirts. Check constrained shorelines and parent features across
+  levels. Regional planning and scalar queries still run on the host.
+  The reference meshers are available for development comparisons.
+- Compare full and reduced meshes, bounds, placement, materials, collision
+  products and bakes against independent fixtures. Review remaining CPU
+  assembly, editor masks, percentile calibration and map readbacks.
 - Finish plant alignment with stable copy IDs, `Ground`, validation, content
   hashes, export and the shared Bevy model.
 - **Needs:** F1, F2, and F3 for plant.
@@ -1060,15 +1066,15 @@ in `procgena_core::chain`.
 
 #### FL1: TreeGen vegetation on the GPU
 
-**First four species integrated.** See the [port plan](docs/treegen-port-plan.md)
-and [recipe guide](flora/README.md). English Oak, Douglas Fir, Salal and
-Western Sword Fern share the `flora` recipe kind. Studio imports their
-supported TreeGen settings. It offers base-plant import for a project
-with an unsupported v1 shader graph. Studio and Bevy generate geometry, reductions,
-atlases, normal and material maps and foliage mips on the GPU. The Rust
-geometry reference is compiled only for conformance tests.
-The oak woodland and coastal forest exercise point placement alongside
-native `plant` cover. Existing `tree` recipes retain their own generator.
+**Botanical catalogue integrated.** See the [port plan](docs/treegen-port-plan.md)
+and [recipe guide](flora/README.md). The Flora library exposes 1,459 TreeGen
+profiles with a shared reader and inspector. It includes 693 trees, 192
+shrubs, 309 field plants and 265 other plants. Flora supplies trees for
+Studio and Ecotopes. Independent `plant` cover remains available. The renderer
+uses GPU growth, mesh generation, distance reduction, atlas projection and
+material synthesis. The two Procgena bigleaf maples use continuation growth
+and authored sprays. Studio can import the base plant when the user chooses
+to omit an unsupported v1 shader graph.
 
 - Compare the crowns and trunk flares against the source at close range.
   Check fir spray attachments, blend bark across branch collars and add
@@ -1076,11 +1082,10 @@ native `plant` cover. Existing `tree` recipes retain their own generator.
   Resolve local canopy tint differences at voxel boundaries. Improve the
   sword fern transition from detailed fronds to six triangles, especially
   in views looking down on the cards.
-- Port close-up woody organs, remaining tree and shrub forms, flowering
-  plants, crops, grasses and specialist forms by generator. Expand the
-  pinned recipe catalogue with geometry, material and distance tests for
-  each group. Preserve diagnostics for unsupported inputs including
-  sketches, seasonal state, custom paint, epiphytes and shader graphs.
+- Compare specialist flowers, epiphytes, conifer shoots and close-up organ
+  solids with the reference. Expand coverage for different seeds and
+  distance transitions across the catalogue. Keep diagnostics for
+  unsupported sketches, seasonal edits, custom paint and shader graphs.
 - Measure cold generation, memory, transitions and overdraw on the mixed
   forest and a ground-cover control before changing default worlds.
 
@@ -1093,9 +1098,9 @@ The GLB includes the hierarchy, inverse bind matrices, weights and
 `_PROCGENA_PART`. The GPU bend pass poses one subtree without mutating the
 shared rest mesh. The reduced fern cards bind to the origin.
 
-- Align the [native tree model](tree/crates/procgena_tree/src/specimen.rs),
-  [tree rig](tree/crates/procgena_tree/src/rig.rs), attached assets and
-  ground cover with the same vocabulary. Keep dense cover instanced.
+- Tree and shrub picks distinguish fruit, cones, flowers, blades, needle
+  sprays and authored cards. Align attached assets and dense cover with
+  the same vocabulary. Keep dense cover instanced.
 - Resolve a hit via `CopyAddress` and part path in Studio and Bevy.
   Preserve IDs through pruning, promotion and reloading. Map collapsed
   parts to surviving ancestors. Add part-level wind controls, conservative
@@ -1105,15 +1110,16 @@ shared rest mesh. The reduced fern cards bind to the origin.
 
 #### TX1: Procedural texture recipes
 
-The [texture library](texture/README.md) provides 72 surface recipes and 43
+The [texture library](texture/README.md) provides 73 surface recipes and 43
 GPU patterns. Of the recipes, 69 cover 101 entries in six family catalogues.
-Arbutus bark, polished marble and clouded ice are standalone recipes.
+Bigleaf Maple Bark serves both continuation trees. Arbutus bark, polished
+marble and clouded ice are standalone recipes.
 The [comparison tool](texture/README.md#compare-surface-maps) renders the
 catalogue, checks original map hashes and can compare a previous GPU export.
-Native tree and deadwood cards keep their authored images.
+Flora and deadwood cards keep their authored images.
 Studio embeds them in GLB and exposes project recipes for bark and stone.
 
-Bevy queues surfaces in the tree, stone, deadwood, mushroom and clump
+Bevy queues surfaces in the Flora, stone, deadwood, mushroom and clump
 plugins. Terrain arrays and standalone export clients still need integration.
 
 - Review each pair at the intended physical scale. Preserve the aspect ratio
@@ -1565,81 +1571,30 @@ only from the edited layer down" were built first; the rest follows.
 
 #### R3a: Stone GPU building in the Ecotope
 
-The first piece of R3, pulled forward because stones dominate the
-profile. Decided by the user (2026-11-24): R3a goes ahead of the rest of
-R3.
-
-- **Covers:**
-  - Ecotope stones are built by `procgena_stone`'s existing GPU mesher
-    (feature `gpu`; about 25–55× faster per rock than the CPU at level
-    0's resolution, provisional).
-  - They are drawn through `StonePool` on R2's renderer, instead of one
-    entity per copy.
-  - One pool per stone class: the class's own settings in the layer's
-    World already give its variants, so the pool needs no per-variant
-    settings.
-  - The pool gains an impostor level, baked from the CPU-built baked
-    level.
-  - `procgena_biome_bevy`'s stone layer spawns pooled stones.
-  - Keep the independent CPU reference for conformance tests.
-  - The footprint measure stays on the CPU, kept across edits.
-- **Needs:** R2. Its `procgena_biome_bevy` part waits for plant P2, as
-  ED's does.
-- **Done when:** the pine forest floor's stones come from the GPU in the
-  studio, matching the CPU meshes within stone's parity tolerance.
-- **Status (2026-11-25): done.** Built 2026-11-24 (`70f01ff`) and checked
-  again after IX Steps 2–4 changed the pool:
-  - `procgena_biome_bevy`'s `gpu` feature (the studio turns it on) draws
-    each stone class as one `StonePool` (`src/stones.rs`), with one
-    `PooledStone` per stone.
-  - Each pool variant's impostor is baked from its CPU-built game-level
-    mesh (`pool/impostor.rs`), now the last step of IX's chain.
-  - The footprint measure stays on the CPU, and an edit reuses the
-    shapes.
-  - Stone's GPU parity tests pass, `gpu_ecotope_stones_match_cpu_at_every_level`
-    among them, as does `procgena_biome_bevy`'s pool test.
-  - Headless viewer shots, with and without `gpu`, show the same stones,
-    and the studio's pine forest floor draws them from the pools.
-  - **Look approved by the user (2026-11-25):** pooled stones cast a
-    ground shadow and shade slightly differently from the old
-    per-copy rocks; see [docs/decisions/ecotope-gpu.md](docs/decisions/ecotope-gpu.md).
-    Nothing is left.
-- **Then R3's other assets, in this order:** deadwood, mushroom, tree
-  (each cheap per variant today, but pools reach 256 specimens at World
-  scale). Plant's part follows its own plan.
+Ecotope stone classes use a shared `StonePool`. Each pool builds the
+surface and its lower level on the GPU and supplies game geometry to
+the impostor bake. Consumers can request the game surface through
+`PoolDefinitions::game_surface`. Compare settling, footprints, seams,
+pool replacement during a bake and oversized requests across both meshers.
 
 #### GP: GPU placement and masks
 
-- **Covers:** building D2's decided design (ARCHITECTURE "Placement
-  contracts"), on each layer's canonical placement level:
-  - one placement model on a World-anchored lattice with `K_d` spacing;
-  - 8-bit mask textures per chunk, chained down the Ecotope, with exact
-    integer disc tests for hard exclusion;
-  - integer maths, so the CPU and the GPU agree bit for bit (the
-    quantised slope byte included);
-  - the CPU twin for queries, never reading back per candidate. The twin
-    regenerates placement only where its canonical ground matches the
-    GPU's numeric profile (D6a); otherwise queries use a bounded bulk
-    transfer of the chunk's products;
-  - window B streaming, with each chunk's layers in one compute pass,
-    so many layers run concurrently on the GPU.
+The Ecotope placement and coverage kernels generate candidates, apply
+masks, choose slots and transforms and enforce exclusions. Studio survey
+grids and labels use GPU samples. External callbacks can supply terrain
+and mask values for batched probes. Verify quantised slope thresholds,
+cross-boundary exclusions, sparse readbacks and streaming throughput.
 
-  It is C2's missing GPU path. Its first step is the timing runs D2
-  still owes, on a low-end integrated GPU and a discrete one.
-- **Why it isn't first:** in a 40 m studio patch, placement costs under
-  20 ms of CPU. Its payoff is at streaming scale: 0.74 ms per 64 m chunk
-  on the GPU, against about 10 ms for the unoptimised CPU twin, across
-  hundreds of chunks.
 - **Needs:**
-  - C3, whose CPU Ecotope is the twin;
+  - C3 for Ecotope layer order and exclusions;
   - C2 and R2;
   - plant P3 and P4 (in R3), so that grass joins the same mask chain;
   - D2 (decided).
 - **Done when:**
   - The pine forest floor, with grass, is placed on the GPU chunk by
     chunk.
-  - It is bit-identical to the CPU twin in any build order, with
-    readback only in tests.
+  - Positions, slots and exclusion decisions match independent fixtures
+    across chunk build orders. Measure readback traffic per layer.
   - It stays within D2's budget of 2 ms per chunk on an integrated GPU.
 - **Gates:** S1.
 
@@ -3157,7 +3112,7 @@ still give the design context. The new shell, metadata and inspector
 (ST0–1) use bevy_egui. Project recipes (ST2) have named copies, updates,
 undo, reload, per-setting resets and a comparison with their saved parent.
 The searchable library, GPU thumbnails and part picks (ST3–5) share the
-active draft. Editing a cluster in context affects only its tree. The
+active draft. The
 viewport includes dimensions, triangle counts, inspection modes, a
 turntable and mesh export (parts of ST7–8). The seed browser and
 hold-to-compare controls bring two ST9 experiments forward.

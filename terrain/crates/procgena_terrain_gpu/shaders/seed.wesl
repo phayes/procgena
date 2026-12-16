@@ -1,4 +1,4 @@
-import package::tile::{Sample, Tile, State, PROBES, INNER_ANCHORS, offset, centimetres, tolerance, RUN, BAD_INPUT, BAD_TOPOLOGY};
+import package::tile::{Sample, Tile, State, PROBES, INNER_ANCHORS, offset, centimetres, RUN, BAD_INPUT, BAD_TOPOLOGY};
 import pecania::workgroup::height::{height_error_grid, height_error_over};
 import pecania::workgroup::layout::{MESH_MAGIC, MESH_LAYOUT_VERSION, HEADER_WORDS, DESC_WORDS, flip_claim_words, flip_edit_words};
 import pecania::workgroup::build::{BuildState, BuildReport, BUILD_OK, build_mesh};
@@ -10,7 +10,8 @@ public import workgroup::context::WORKGROUP_SIZE;
 struct Edge {
     first: u32,
     stride: u32,
-    step: u32,
+    row: u32,
+    general:u32, water:u32, band:f32,
 }
 @group(0) @binding(0) var<storage, read> heights: array<vec2f>;
 @group(0) @binding(1) var<storage, read> edges: array<Edge>;
@@ -29,6 +30,21 @@ struct Edge {
 @group(0) @binding(14) var<storage, read_write> state: array<State>;
 @group(0) @binding(15) var<storage, read_write> dirty: array<atomic<u32>>;
 
+// A tighter error bound follows the planned river/pond bank. Retain
+// shore crossings and an even two-cell sublattice over wet ground in
+// both adjacent contracts and refinement. A negative band disables it.
+@group(0) @binding(17) var<storage,read> context:array<vec4f>;
+fn limit_at(i:u32,row:u32,general:u32,water:u32,band:f32)->u32 {
+    if band<0. || context[i].y>band {return general;}
+    let here=bitcast<u32>(context[i].w)&1u;
+    let neighbours=vec4u(bitcast<u32>(context[i-1u].w),bitcast<u32>(context[i+1u].w),
+        bitcast<u32>(context[i-row].w),bitcast<u32>(context[i+row].w)) & vec4u(1u);
+    if any(neighbours!=vec4u(here)) || (((i%row)&1u)==1u && ((i/row)&1u)==1u) {
+        return 0xffffffffu;
+    }
+    return min(general,water);
+}
+
 // Each invocation owns a disjoint 16-cell span in increasing world order.
 // The fixed anchors also bound the covering radius of the interior TIN.
 @compute @workgroup_size(WORKGROUP_SIZE)
@@ -38,7 +54,9 @@ fn contracts(@builtin(global_invocation_id) id: vec3u) {
     let e = edges[edge];
     let start = (id.x % 4u) * 16u;
     let first = e.first + start * e.stride;
-    var flags = 1u;
+    // Planned chunks are joined at a denser spacing during capture.
+    // Keep an anchor every four probes to limit the span of each fan.
+    var flags = select(1u, 0x1111u, e.band >= 0.);
     for (var a = 0u; a < 16u; ) {
         var b = a + 1u;
         while b < 16u && (flags & (1u << b)) == 0u { b++; }
@@ -51,10 +69,13 @@ fn contracts(@builtin(global_invocation_id) id: vec3u) {
         var worst = -1.;
         var split = 0u;
         for (var i = a + 1u; i < b; i++) {
-            let h = heights[first + i*e.stride].x;
+            let site = first+i*e.stride;
+            let limit=limit_at(site,e.row,e.general,e.water,e.band);
+            if limit==0xffffffffu {split=i;break;}
+            let h = heights[site].x;
             let delta = abs((h - h0) - (h1 - h0) * (f32(i-a) / f32(b-a)));
             let error = height_error_grid(left,right,left+vec3i(0,1,0),vec3i(i32(i),0,centimetres(h)));
-            if (height_error_over(error,tolerance(e.step)) || delta > .5*f32(e.step)) && delta > worst {
+            if (height_error_over(error,limit) || delta > 0.01*f32(limit+1u)) && delta > worst {
                 worst = delta;
                 split = i;
             }
@@ -70,8 +91,10 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
     let tile = tiles[id.x / PROBES];
     let i = id.x % PROBES;
     let p = vec2u(i % 65u, i / 65u);
-    let h = heights[tile.origin + p.x + p.y*tile.stride].x;
-    samples[id.x] = Sample(vec3i(vec2i(p), centimetres(h)), h);
+    let site=tile.origin+p.x+p.y*tile.stride;
+    let h=heights[site].x;
+    let limit=limit_at(site,tile.stride,tile.general,tile.water,tile.band);
+    samples[id.x] = Sample(vec3i(vec2i(p), centimetres(h)), h,limit);
 }
 
 fn triangle(base: u32, i: u32, a: u32, b: u32, c: u32) {
@@ -158,7 +181,7 @@ fn seed_grid(@builtin(workgroup_id) id: vec3u) {
         }
     }
     counts[m] = vec2u(n+INNER_ANCHORS, f);
-    state[m] = State(RUN, tolerance(tile.step), nf, 0u);
+    state[m] = State(RUN, tile.general, nf, 0u);
 }
 
 var<workgroup> builder: BuildState;

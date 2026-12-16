@@ -1,21 +1,18 @@
 //! Mushrooms attached to a host specimen, such as a rock.
 
-use std::collections::HashMap;
 use std::fmt;
 
-use glam::{Affine3A, Quat, Vec2, Vec3};
+use glam::Vec3;
+use procgena_core::SpecimenId;
 use procgena_core::chain::Step;
-use procgena_core::hash::{derive_seed, seed_for};
 use procgena_core::placement::Placement;
-use procgena_core::{Rng, SpecimenId};
-use procgena_specimen::{Specimen, Surface, SurfaceError, TagFilter};
+use procgena_specimen::{Specimen, SurfaceError, TagFilter};
 use serde::{Deserialize, Serialize};
 
-use crate::cluster::{MushroomInstance, arrange, make_bodies};
-use crate::mesh::{MushroomMesh, combine};
+use crate::cluster::MushroomInstance;
+use crate::gpu;
 use crate::mushroom::MushroomBody;
 use crate::options::{MushroomOptions, OptionsError, non_negative, positive, within};
-use crate::rng::{ATTACHMENT_CLUSTER, ATTACHMENT_SITES, RngExt};
 use crate::specimen::specimen_from_meshes;
 
 /// The most growing spots an attachment on a host ([`AttachedMushrooms::on`])
@@ -219,135 +216,37 @@ impl AttachedMushrooms {
     ) -> Result<Self, AttachmentError> {
         options.validate()?;
         mushroom.validate()?;
+        let gpu = gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+        Self::with_compute(&gpu, host, mushroom, options)
+    }
+
+    /// Scatter on the caller's device and retain it for subsequent meshes.
+    ///
+    /// # Errors
+    /// Reports unavailable host surfaces, invalid options and GPU failures.
+    pub fn with_compute(
+        gpu: &gpu::Compute,
+        host: &Specimen,
+        mushroom: &MushroomOptions,
+        options: &AttachmentOptions,
+    ) -> Result<Self, AttachmentError> {
+        options.validate()?;
+        mushroom.validate()?;
         let cluster = &mushroom.cluster;
         let pool = mushroom.pool();
         let specimen_seed = |slot| SpecimenId::new(options.default_seed, pool, slot).seed();
         let bodies = if cluster.stems == 1 {
             (0..cluster.variants)
-                .map(|slot| MushroomBody::single(mushroom, specimen_seed(slot)))
+                .map(|slot| MushroomBody::single(gpu, mushroom, specimen_seed(slot)))
                 .collect::<Result<Vec<_>, _>>()?
         } else {
-            make_bodies(mushroom, specimen_seed(0), cluster.variants)?
+            gpu::grow(gpu, mushroom, specimen_seed(0), Some(cluster.variants))?.0
         };
         let part = host
             .merged(0, &options.grows_on)
             .ok_or(AttachmentError::NoSurface)?;
         let surface = part.surface().map_err(AttachmentError::Surface)?;
-        let up = options.up.normalize();
-
-        // List the faces gentle enough to grow on, with a running total of
-        // their area, so spots can be picked evenly by area.
-        let min_facing = options.max_slope.to_radians().cos();
-        let mut faces = Vec::new();
-        let mut total = 0.0;
-        for t in 0..surface.triangle_count() {
-            let [a, b, c] = surface.triangle_positions(t);
-            let cross = (b - a).cross(c - a);
-            let area = cross.length() * 0.5;
-            if area > 0.0 && cross.normalize().dot(up) >= min_facing - 1e-6 {
-                total += area;
-                faces.push((t, total));
-            }
-        }
-        let mut instances = Vec::new();
-        if faces.is_empty() {
-            return Ok(Self { bodies, instances });
-        }
-        // Clusters drop their members onto the gentle faces.
-        let columns = (cluster.stems > 1).then(|| Columns::new(&surface, &faces, up));
-
-        // Try random spots and keep those far enough from earlier ones. A
-        // grid of cells, each `min_spacing` wide, means only nearby spots
-        // need checking.
-        let mut rng = Rng::new(seed_for(options.default_seed, ATTACHMENT_SITES));
-        let embed = options.placement_for(mushroom).embed;
-        let cluster_seeds = seed_for(options.default_seed, ATTACHMENT_CLUSTER);
-        let wanted = ((options.density * total).round() as u32).min(MAX_SITES);
-        let cell = options.min_spacing.max(1e-4);
-        let mut grid: HashMap<[i32; 3], Vec<Vec3>> = HashMap::new();
-        let key = |p: Vec3| (p / cell).floor().as_ivec3().to_array();
-        let mut sites = 0;
-        for _ in 0..wanted * 8 {
-            if sites >= wanted {
-                break;
-            }
-            // Pick a face, with larger faces more likely, then a random point
-            // on it.
-            let pick = rng.next_f32() * total;
-            let index = faces
-                .partition_point(|&(_, cumulative)| cumulative < pick)
-                .min(faces.len() - 1);
-            let t = faces[index].0;
-            let [a, b, c] = surface.triangle_positions(t);
-            let (mut u, mut v) = (rng.next_f32(), rng.next_f32());
-            if u + v > 1.0 {
-                (u, v) = (1.0 - u, 1.0 - v);
-            }
-            let point = a + (b - a) * u + (c - a) * v;
-
-            let k = key(point);
-            let crowded = (-1..=1).any(|x| {
-                (-1..=1).any(|y| {
-                    (-1..=1).any(|z| {
-                        grid.get(&[k[0] + x, k[1] + y, k[2] + z])
-                            .is_some_and(|cell| {
-                                cell.iter().any(|q| q.distance(point) < options.min_spacing)
-                            })
-                    })
-                })
-            });
-            if crowded {
-                continue;
-            }
-            grid.entry(k).or_default().push(point);
-            sites += 1;
-
-            // Grow in a direction between straight up and square to the
-            // surface, turned randomly about that direction.
-            let [ia, ib, ic] = surface.triangle(t);
-            let normal = (surface.normal(ia) * (1.0 - u - v)
-                + surface.normal(ib) * u
-                + surface.normal(ic) * v)
-                .try_normalize()
-                .unwrap_or(up);
-            let grow = up
-                .lerp(normal, options.follow_surface)
-                .try_normalize()
-                .unwrap_or(up);
-            let rotation = Quat::from_rotation_arc(Vec3::Y, grow)
-                * Quat::from_rotation_y(rng.range(0.0, std::f32::consts::TAU));
-            let scale = rng.range(options.scale_min, options.scale_max);
-
-            // A single mushroom, sunk a little into the surface.
-            let Some(columns) = &columns else {
-                let variant = rng.int(0, bodies.len() as u32 - 1);
-                let sink = bodies[variant as usize].base_radius() * scale * embed;
-                instances.push(MushroomInstance {
-                    variant,
-                    translation: point - grow * sink,
-                    rotation,
-                    scale,
-                });
-                continue;
-            };
-
-            // A cluster around the spot, each member dropped onto the
-            // surface and sunk a little into it.
-            for member in arrange(&bodies, cluster, derive_seed(cluster_seeds, sites)) {
-                let planned = point + rotation * (member.translation * scale);
-                let Some(ground) = columns.drop(planned) else {
-                    continue;
-                };
-                let scale = member.scale * scale;
-                let sink = bodies[member.variant as usize].base_radius() * scale * embed;
-                instances.push(MushroomInstance {
-                    variant: member.variant,
-                    translation: ground - grow * sink,
-                    rotation: rotation * member.rotation,
-                    scale,
-                });
-            }
-        }
+        let instances = gpu::scatter(gpu, &surface, &bodies, mushroom, options)?;
         Ok(Self { bodies, instances })
     }
 
@@ -366,113 +265,26 @@ impl AttachedMushrooms {
     /// kind merged. This can be a large mesh; drawing
     /// [`instances`](Self::instances) is usually cheaper.
     pub fn specimen(&self) -> Specimen {
-        let meshes: Vec<[(Step, MushroomMesh); 2]> = self
-            .bodies
-            .iter()
-            .map(|body| {
-                let lod = body.options().game_level.lod();
-                lod.meshes()
-                    .map(|(step, detail)| (step, body.build(detail)))
-            })
-            .collect();
-        let levels = [0, 1].map(|l| {
-            let placed: Vec<(&MushroomMesh, Affine3A)> = self
-                .instances
-                .iter()
-                .map(|i| (&meshes[i.variant as usize][l].1, i.transform()))
-                .collect();
-            (Step::ALL[l], combine(&placed))
-        });
-        specimen_from_meshes(&levels)
-    }
-}
-
-/// The host's gentle faces sorted into columns along the up direction, for
-/// finding the surface straight above or below a point.
-struct Columns {
-    /// Up, as a unit vector.
-    up: Vec3,
-    /// Two unit directions across `up`, at right angles to each other.
-    across: [Vec3; 2],
-    /// Width of each column.
-    width: f32,
-    /// Corner positions of each gentle face.
-    triangles: Vec<[Vec3; 3]>,
-    /// The faces whose footprint touches each column, by column.
-    cells: HashMap<[i32; 2], Vec<u32>>,
-}
-
-impl Columns {
-    /// Sorts `faces` of `surface`, given as (triangle number, running area
-    /// total), into columns along the unit vector `up`.
-    fn new(surface: &Surface<'_>, faces: &[(usize, f32)], up: Vec3) -> Self {
-        let (a, b) = up.any_orthonormal_pair();
-        let triangles: Vec<[Vec3; 3]> = faces
-            .iter()
-            .map(|&(t, _)| surface.triangle_positions(t))
-            .collect();
-
-        // Columns about twice as wide as an average face, so each face
-        // touches only a few.
-        let area = faces.last().map_or(0.0, |&(_, total)| total);
-        let width = (area / faces.len() as f32).sqrt().max(1e-4) * 2.0;
-        let mut columns = Self {
-            up,
-            across: [a, b],
-            width,
-            triangles,
-            cells: HashMap::new(),
-        };
-        for (i, corners) in columns.triangles.iter().enumerate() {
-            let flat = corners.map(|p| columns.flatten(p));
-            let min = flat[0].min(flat[1]).min(flat[2]);
-            let max = flat[0].max(flat[1]).max(flat[2]);
-            let (lo, hi) = (columns.cell(min), columns.cell(max));
-            for x in lo[0]..=hi[0] {
-                for y in lo[1]..=hi[1] {
-                    columns.cells.entry([x, y]).or_default().push(i as u32);
-                }
-            }
-        }
-        columns
+        self.try_specimen()
+            .expect("attached mushroom mesh generation")
     }
 
-    /// Returns `p` seen from above: its position across the up direction.
-    fn flatten(&self, p: Vec3) -> Vec2 {
-        Vec2::new(p.dot(self.across[0]), p.dot(self.across[1]))
+    /// Build both placed levels and report device or capacity errors.
+    ///
+    /// # Errors
+    /// Returns a GPU error if either level cannot be emitted or read.
+    pub fn try_specimen(&self) -> Result<Specimen, OptionsError> {
+        let lod = self.bodies[0].options().game_level.lod();
+        let levels = [
+            (
+                Step::Game,
+                gpu::placed(&self.bodies, &self.instances, &lod.game, None)?,
+            ),
+            (
+                Step::Lower,
+                gpu::placed(&self.bodies, &self.instances, &lod.lower, None)?,
+            ),
+        ];
+        Ok(specimen_from_meshes(&levels))
     }
-
-    /// Returns the column holding flattened position `p`.
-    fn cell(&self, p: Vec2) -> [i32; 2] {
-        (p / self.width).floor().as_ivec2().to_array()
-    }
-
-    /// Returns the point of the gentle faces on the vertical line through
-    /// `p` that is nearest to `p`, or `None` if the line misses them all.
-    fn drop(&self, p: Vec3) -> Option<Vec3> {
-        let candidates = self.cells.get(&self.cell(self.flatten(p)))?;
-        candidates
-            .iter()
-            .filter_map(|&i| line_hit(p, self.up, self.triangles[i as usize]))
-            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
-            .map(|t| p + self.up * t)
-    }
-}
-
-/// Returns how far along `direction` from `origin`, forward or backward,
-/// the line through them crosses triangle `[a, b, c]`, or `None` if it
-/// misses or runs along it.
-fn line_hit(origin: Vec3, direction: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
-    let (e1, e2) = (b - a, c - a);
-    let h = direction.cross(e2);
-    let det = e1.dot(h);
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    let s = origin - a;
-    let u = s.dot(h) / det;
-    let q = s.cross(e1);
-    let v = direction.dot(q) / det;
-    let inside = (-1e-6..=1.0 + 1e-6).contains(&u) && v >= -1e-6 && u + v <= 1.0 + 1e-6;
-    inside.then(|| e2.dot(q) / det)
 }

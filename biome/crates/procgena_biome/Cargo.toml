@@ -7,14 +7,21 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytemuck = { version = "1", features = ["derive", "extern_crate_alloc"] }
+futures-lite = "2"
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_deadwood = { path = "../../../deadwood/crates/procgena_deadwood" }
 procgena_flora = { path = "../../../flora/crates/procgena_flora" }
 procgena_mushroom = { path = "../../../mushroom/crates/procgena_mushroom" }
 procgena_plant = { path = "../../../plant/crates/procgena_plant" }
+procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["gpu"] }
 procgena_stone = { path = "../../../stone/crates/procgena_stone" }
 procgena_terrain = { path = "../../../terrain/crates/procgena_terrain" }
-procgena_tree = { path = "../../../tree/crates/procgena_tree" }
+procgena_terrain_gpu = { path = "../../../terrain/crates/procgena_terrain_gpu" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+wgpu = { workspace = true, default-features = true }
+
+[build-dependencies]
+wesl = "0.6"

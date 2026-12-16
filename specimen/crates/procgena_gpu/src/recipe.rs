@@ -10,16 +10,14 @@ use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
 use procgena_texture::TextureRecipe;
-use procgena_tree::TreeRecipe;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
-pub const KINDS: [&str; 9] = [
-    "tree", "flora", "mushroom", "plant", "flower", "fruit", "deadwood", "stone", "texture",
+pub const KINDS: [&str; 8] = [
+    "flora", "mushroom", "plant", "flower", "fruit", "deadwood", "stone", "texture",
 ];
 pub fn family(kind: &str) -> &'static str {
     match kind {
-        "tree" => "Trees",
         "flora" => "Flora",
         "mushroom" => "Mushrooms",
         "plant" => "Plants",
@@ -34,8 +32,7 @@ pub fn family(kind: &str) -> &'static str {
 
 pub fn registry() -> Registry {
     let mut r = Registry::new();
-    r.register::<TreeRecipe>()
-        .register::<FloraRecipe>()
+    r.register::<FloraRecipe>()
         .register::<MushroomRecipe>()
         .register::<PlantRecipe>()
         .register::<FlowerRecipe>()
@@ -48,7 +45,6 @@ pub fn registry() -> Registry {
 pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     static META: LazyLock<Vec<(KindMeta, ChoiceLists)>> = LazyLock::new(|| {
         [
-            (procgena_tree::TREE_META, procgena_tree::meta_choices()),
             (procgena_flora::FLORA_META, ChoiceLists::new()),
             (procgena_texture::TEXTURE_META, ChoiceLists::new()),
             (
@@ -86,7 +82,7 @@ impl PartialEq for Specimen {
 }
 impl Default for Specimen {
     fn default() -> Self {
-        Self::of(TreeRecipe::oak_small())
+        Self::of(FloraRecipe::tg_english_oak_full())
     }
 }
 impl Specimen {
@@ -101,9 +97,7 @@ impl Specimen {
     }
     pub fn seeded(&self, seed: u32) -> Self {
         let mut next = self.clone();
-        Arc::make_mut(&mut next.value)["default_seed"] = if self.kind == "tree" {
-            (seed as i32).into()
-        } else if self.kind == "flora" && seed > 999_999 {
+        Arc::make_mut(&mut next.value)["default_seed"] = if self.kind == "flora" && seed > 999_999 {
             procgena_flora::slot_seed(seed).into()
         } else {
             seed.into()
@@ -116,7 +110,6 @@ impl Specimen {
             Ok(Specimen::of(&*p))
         }
         match kind {
-            "tree" => read::<TreeRecipe>(r, key, layer),
             "flora" => read::<FloraRecipe>(r, key, layer),
             "texture" => read::<TextureRecipe>(r, key, layer),
             "mushroom" => read::<MushroomRecipe>(r, key, layer),
@@ -135,9 +128,6 @@ impl Specimen {
     }
     pub fn validate(&self) -> Result<(), String> {
         match self.kind {
-            "tree" => self
-                .options::<TreeRecipe>()
-                .and_then(|o| super::tree::budget(&o)),
             "mushroom" => self.options::<MushroomRecipe>().map(drop),
             "flora" => self.options::<FloraRecipe>().map(drop),
             "texture" => self.options::<TextureRecipe>().map(drop),
@@ -151,17 +141,13 @@ impl Specimen {
     }
 }
 
-/// Map a GPU part tag to a native metadata key. Branch levels use four
-/// distinct tags so a hit can also open the correct generation of limbs.
+/// Map a botanical or material class to its inspector section.
 pub fn part(kind: &str, tag: u32) -> Option<&'static str> {
     let parts: &[&str] = match kind {
-        "tree" => &[
-            "branch", "branch", "branch", "branch", "leaf", "fruit", "flower", "trellis",
-        ],
         "plant" => &["stem", "primary", "secondary"],
         "flora" => match tag {
             1..=5 | 15 => return Some("wood"),
-            6..=14 => return Some("foliage"),
+            6..=14 | 16..=17 => return Some("foliage"),
             _ => return None,
         },
         "flower" => &["cluster", "flower"],

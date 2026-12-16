@@ -1,10 +1,10 @@
-//! Generate clumps with wgpu (requires the `gpu` feature).
+//! Generate clumps with wgpu.
 //!
 //! [`GpuClumpGenerator`] records compute work that builds a batch of clump
 //! meshes on top of input meshes that are already on the GPU, such as
 //! `procgena_stone`'s GPU rocks. The results stay on the GPU, ready for
 //! indirect drawing. For the same input and settings, a GPU clump describes
-//! the same surface as [`Clump::new`](crate::Clump::new) on the CPU, but not
+//! the same surface as the independent test reference, but not
 //! necessarily the same buffers: GPU rounding can change a few vertices, and
 //! a decision that falls right at a threshold can go the other way.
 //!
@@ -21,14 +21,24 @@
 //! [`Placement::Everywhere`]: crate::Placement::Everywhere
 
 mod batch;
+#[cfg(test)]
+pub(crate) use batch::field_words;
 mod params;
+mod readback;
 mod scan;
 mod sort;
 mod stages;
+mod triangle_list;
+
+pub use triangle_list::{GpuClumpPart, GpuTriangleList};
+pub use wgpu::Buffer as GpuBuffer;
 
 use std::fmt;
 
-use crate::blob::{BOTTOM_GAP, MIN_RINGS, MIN_SEGMENTS};
+pub(crate) const ATTEMPTS_PER_CLUMP: u32 = 64;
+pub(crate) const MIN_SEGMENTS: u32 = 4;
+pub(crate) const MIN_RINGS: u32 = 3;
+pub(crate) const BOTTOM_GAP: f32 = 0.25;
 use crate::options::{ClumpOptions, OptionsError, Placement};
 use batch::{OVERFLOW_INDICES, OVERFLOW_INPUT, OVERFLOW_VERTICES};
 use stages::{

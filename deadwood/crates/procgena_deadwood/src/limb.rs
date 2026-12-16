@@ -18,11 +18,14 @@
 use std::f32::consts::TAU;
 
 use glam::Vec3;
+#[cfg(test)]
 use procgena_core::Rng;
 use procgena_core::hash::seed_for;
 
 use crate::curve::{Curve, Frame, perpendicular};
-use crate::options::{EndKind, SNAP_BASE, SNAP_SPIKE};
+#[cfg(test)]
+use crate::options::SNAP_SPIKE;
+use crate::options::{EndKind, SNAP_BASE};
 use crate::rng::{cell_border, fbm, smoothstep, value_noise};
 use crate::seed_keys::{BARK_CRACKS, BARK_PATCHES, HOLLOW_WALL};
 
@@ -83,6 +86,7 @@ pub(crate) struct End {
 impl End {
     /// Prepares an end of `kind` on a stem of `radius`, with `seed` picking
     /// its random details and `soften` (0 to 1) wearing down a break.
+    #[cfg(test)]
     pub(crate) fn new(kind: EndKind, radius: f32, seed: u32, soften: f32) -> Self {
         let mut rng = Rng::new(seed);
         let phase = rng.range(0.0, TAU);
@@ -359,6 +363,7 @@ impl Limb {
     }
 
     /// Returns the point on the outer surface at `u`, `theta`.
+    #[cfg(test)]
     pub(crate) fn point(&self, u: f32, theta: f32) -> Vec3 {
         let frame = self.frame(u);
         frame.position + self.offset(&frame, theta, self.outer_radius(u, theta))
@@ -376,12 +381,6 @@ impl Limb {
         );
         let r = h.ratio * self.nominal_radius(u, theta) * (1.0 + h.roughness * n);
         r.min(0.9 * self.outer_radius(u, theta))
-    }
-
-    /// Returns the point on the hollow's inner wall at `u`, `theta`.
-    pub(crate) fn inner_point(&self, u: f32, theta: f32) -> Vec3 {
-        let frame = self.frame(u);
-        frame.position + self.offset(&frame, theta, self.inner_radius(u, theta))
     }
 
     /// Returns `u` at the middle plane of end `e` (0 base, 1 tip).
@@ -419,6 +418,7 @@ impl Limb {
     /// Returns the point on end `e`'s surface at fraction `rho` (0 middle, 1
     /// rim) and angle `theta`. At `rho = 1` it meets the wall, up to
     /// rounding; mesh builders reuse the wall's own rim points there.
+    #[cfg(test)]
     pub(crate) fn end_point(&self, e: usize, rho: f32, theta: f32) -> Vec3 {
         let plane = self.frame(self.end_plane(e));
         let out = plane.tangent * Self::end_sign(e);

@@ -150,8 +150,8 @@ impl Scratch {
             counts: words("seed counts", 2),
             // Pecania indexes the input triangles at the descriptor's face base.
             triangles: words("seed triangles", F * 3),
-            vertices: words("construction vertices", 4 * V),
-            samples: words("probes", 4 * 4225),
+            vertices: words("construction vertices", 8 * V),
+            samples: words("probes", 8 * 4225),
             dirty: words("dirty faces and candidates", 1 + 2 * F.div_ceil(32) + F),
             cache: words("face errors", 4 * F),
             state: storage(device, "refinement", 16 * slots, U::COPY_SRC),
@@ -394,14 +394,25 @@ impl Generator {
         let d = &self.device;
         let k = &self.k;
         let slots = chunks.len() as u32;
-        let tiles = chunks
+        let mut tiles = chunks
             .iter()
             .enumerate()
             .map(|(slot, chunk)| field.grid.tile(chunk.key, revision, slot as u32))
             .collect::<Result<Vec<_>, _>>()?;
+        for tile in &mut tiles {
+            tile[9..12].copy_from_slice(&field.domain);
+        }
         let tile = upload(d, "terrain slots", &tiles);
         k.gather
-            .bind(d, &[(0, &field.heights), (3, &tile), (4, &s.samples)])
+            .bind(
+                d,
+                &[
+                    (0, &field.heights),
+                    (3, &tile),
+                    (4, &s.samples),
+                    (17, field.water.as_ref().unwrap_or(&field.heights)),
+                ],
+            )
             .run(pass, (4225 * slots).div_ceil(64));
         k.seed_grid
             .bind(

@@ -10,6 +10,9 @@ keywords = ["grass", "foliage", "procedural", "gamedev"]
 categories = ["game-development"]
 
 [dependencies]
+bytemuck = "1"
+wgpu = { workspace = true, features = ["std", "wgsl"] }
+procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["gpu"] }
 glam = { workspace = true }
 # The `.plant.yml` and `.ecotope.yml` files: the YAML recipe layout
 # that every procgena generator shares (a base recipe, a name, and the

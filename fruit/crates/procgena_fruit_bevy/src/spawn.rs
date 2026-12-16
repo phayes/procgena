@@ -5,9 +5,12 @@ use std::sync::Arc;
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
+use procgena_core::chain::Lod;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, Quality};
 use procgena_core_bevy::{LodQuality, visibility_range};
+use procgena_fruit::gpu::Compute;
 use procgena_fruit::{Fruit, FruitOptions, FruitRecipe, OptionsError};
 
 use crate::{fruit_material, fruit_mesh};
@@ -72,14 +75,32 @@ pub(crate) fn build_changed(
     changed: Query<(Entity, &FruitParams, Option<&Children>), Changed<FruitParams>>,
     parts: Query<(), With<FruitPart>>,
     quality: Option<Res<LodQuality>>,
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
     let quality = quality.map_or(Quality::High, |q| q.0);
     for (entity, params, children) in &changed {
-        let fruit = match Fruit::new((*params.0).clone(), params.0.default_seed, 0) {
-            Ok(fruit) => fruit,
+        let result = (|| {
+            let gpu = match device.as_ref().zip(queue.as_ref()) {
+                Some((device, queue)) => compute
+                    .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
+                    .clone(),
+                None => Compute::headless().map_err(OptionsError::Gpu)?,
+            };
+            let fruit = Fruit::with_compute(&gpu, (*params.0).clone(), params.0.default_seed, 0)?;
+            let detail = fruit.lod();
+            let lod = Lod {
+                game: fruit.mesh_with(&gpu, &detail.game)?,
+                lower: fruit.mesh_with(&gpu, &detail.lower)?,
+            };
+            Ok((fruit, lod))
+        })();
+        let (fruit, lod) = match result {
+            Ok(pair) => pair,
             Err(error) => {
                 commands.trigger(FruitFinished {
                     entity,
@@ -99,7 +120,6 @@ pub(crate) fn build_changed(
         // One child per mesh step, fading by distance for this cluster's size.
         let ranges = mesh_ranges(fruit.size(), quality);
         let material = materials.add(fruit_material(fruit.options()));
-        let lod = fruit.meshes();
         for (step, mesh) in lod.meshes() {
             if mesh.indices.is_empty() {
                 continue;

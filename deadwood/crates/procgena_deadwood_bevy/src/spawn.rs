@@ -15,6 +15,7 @@ use bevy::camera::visibility::NoAutoAabb;
 use bevy::math::DVec2;
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 #[cfg(test)]
@@ -29,6 +30,7 @@ use procgena_core_bevy::instanced::{
     PartMesh, SpecimenCache,
 };
 use procgena_core_bevy::{LodQuality, visibility_range};
+use procgena_deadwood::gpu::Compute;
 use procgena_deadwood::{
     DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, FlatGround, Ground, HeightGrid, OptionsError,
     Piece, RestingPose, TextureSize, specimen_from_meshes,
@@ -548,6 +550,9 @@ enum Wanted {
     reason = "Bevy system parameters"
 )]
 pub(crate) fn start_generation(
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
     mut commands: Commands,
     singles: Query<(Entity, &DeadwoodParams)>,
     ecotopes: Query<(Entity, &DeadwoodLayerParams, Option<&ChildOf>)>,
@@ -678,7 +683,20 @@ pub(crate) fn start_generation(
             Wanted::Build(input) => input,
         };
         let task_input = input.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { build(&task_input) });
+        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
+            compute
+                .get_or_insert_with(|| {
+                    procgena_biome::set_placement_device(device.wgpu_device(), queue);
+                    Compute::new(device.wgpu_device(), queue)
+                })
+                .clone()
+        });
+        let task = AsyncComputeTaskPool::get().spawn(async move {
+            let gpu = gpu
+                .map_or_else(Compute::headless, Ok)
+                .map_err(OptionsError::Gpu)?;
+            build(&gpu, &task_input)
+        });
         commands
             .entity(entity)
             .remove::<(GeneratedSpecimen, DeadwoodPose)>()
@@ -714,11 +732,11 @@ impl Ground for ScaledGround {
 
 /// Builds the meshes and copy transforms for `input`. Runs on a background
 /// thread.
-fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
+fn build(gpu: &Compute, input: &Input) -> Result<Built, DeadwoodBuildError> {
     match input {
         Input::Single(options) => {
-            let piece = Piece::new((**options).clone())?;
-            let (variant, meshes) = build_variant(&piece);
+            let piece = Piece::with_compute(gpu, (**options).clone())?;
+            let (variant, meshes) = build_variant(&piece)?;
             let specimen = specimen_from_meshes(&meshes);
             Ok(Built {
                 variants: vec![variant],
@@ -727,8 +745,8 @@ fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
                 specimens: Vec::new(),
             })
         }
-        Input::FlatLayer(ecotope, size) => ecotope_sticks(ecotope, *size, &FlatGround, 1.0),
-        Input::Placed(sticks) => placed_sticks(sticks, 1.),
+        Input::FlatLayer(ecotope, size) => ecotope_sticks(gpu, ecotope, *size, &FlatGround, 1.0),
+        Input::Placed(sticks) => placed_sticks(gpu, sticks, 1.),
         Input::HostLayer {
             ecotope,
             size,
@@ -741,13 +759,14 @@ fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
             // world metres; the parts are scaled back down to the host's
             // units at the end.
             let grid = host
-                .height_grid(0, filter, cell / scale)
+                .height_grid_with_compute(gpu, 0, filter, cell / scale)
+                .map_err(OptionsError::Gpu)?
                 .ok_or(DeadwoodBuildError::NoGround)?;
             let ground = ScaledGround {
                 grid,
                 scale: *scale,
             };
-            ecotope_sticks(ecotope, *size, &ground, *scale)
+            ecotope_sticks(gpu, ecotope, *size, &ground, *scale)
         }
     }
 }
@@ -757,6 +776,7 @@ fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
 /// every variant. Each stick's transform is divided by `scale`, the
 /// parent's world scale, so it comes out in world metres.
 fn ecotope_sticks(
+    gpu: &Compute,
     ecotope: &Ecotope,
     size: Vec2,
     ground: &dyn Ground,
@@ -767,11 +787,15 @@ fn ecotope_sticks(
     let placed = ecotope
         .place(&input)
         .map_err(DeadwoodBuildError::Placement)?;
-    placed_sticks(&placed, scale)
+    placed_sticks(gpu, &placed, scale)
 }
 
 /// Upload one mesh per Ecotope specimen. Preserve the authoritative transforms.
-fn placed_sticks(placed: &EcotopePlacement, scale: f32) -> Result<Built, DeadwoodBuildError> {
+fn placed_sticks(
+    gpu: &Compute,
+    placed: &EcotopePlacement,
+    scale: f32,
+) -> Result<Built, DeadwoodBuildError> {
     let mut variants = Vec::new();
     let mut specimens = Vec::new();
     let mut instances = Vec::new();
@@ -786,7 +810,7 @@ fn placed_sticks(placed: &EcotopePlacement, scale: f32) -> Result<Built, Deadwoo
                 let mut options = base.clone();
                 let id = SpecimenId::new(layer.specimen_seed(key), base.pool_id(), slot);
                 options.default_seed = id.seed();
-                variants.push(build_variant(&Piece::new(options)?).0);
+                variants.push(build_variant(&Piece::with_compute(gpu, options)?)?.0);
                 specimens.push(id);
             }
             for copy in layer.copies().iter().filter(|c| c.entry == *key) {
@@ -808,9 +832,15 @@ fn placed_sticks(placed: &EcotopePlacement, scale: f32) -> Result<Built, Deadwoo
 /// Meshes `piece` at its game level and lower mesh (see
 /// [`Piece::lod_meshes`]) and converts the meshes for Bevy. Also returns
 /// the core meshes, for building the piece's specimen.
-fn build_variant(piece: &Piece) -> (BuiltVariant, [(Step, DeadwoodMesh); 2]) {
+type VariantMeshes = (BuiltVariant, [(Step, DeadwoodMesh); 2]);
+fn build_variant(piece: &Piece) -> Result<VariantMeshes, OptionsError> {
     let options = piece.options().clone();
-    let meshes = piece.lod_meshes();
+    let lod = piece.lod();
+    let [(a, game), (b, lower)] = lod.meshes();
+    let meshes = [
+        (a, piece.try_mesh_with_detail(game)?),
+        (b, piece.try_mesh_with_detail(lower)?),
+    ];
     let levels: Vec<BuiltLevel> = meshes
         .iter()
         .map(|(_, mesh)| BuiltLevel {
@@ -831,7 +861,7 @@ fn build_variant(piece: &Piece) -> (BuiltVariant, [(Step, DeadwoodMesh); 2]) {
             .chain(level.ribbon.as_ref().map(|(_, aabb)| *aabb))
     }));
     let (_, game_radius) = meshes[0].1.bounding_sphere();
-    (
+    Ok((
         BuiltVariant {
             key: VariantKey::of(&options),
             options,
@@ -840,7 +870,7 @@ fn build_variant(piece: &Piece) -> (BuiltVariant, [(Step, DeadwoodMesh); 2]) {
             size: 2.0 * game_radius,
         },
         meshes,
-    )
+    ))
 }
 
 /// The box around `mesh`'s positions, or `None` if it has none.

@@ -6,8 +6,7 @@ use super::biome::{Region, Survey, Window};
 use super::render::{Batch, Frame, Ground, Stage, View};
 use super::tiles::{Instances, Tiles};
 use glam::{DVec2, Mat4, Vec2, Vec3};
-use procgena_biome::{EcotopePlacement, PlacementArea, PlacementInput};
-use procgena_core::FlatGround;
+use procgena_biome::{EcotopePlacement, PlacementArea};
 use procgena_gpu::{Generator, GpuMesh, Specimen};
 use std::{
     collections::BTreeMap,
@@ -17,7 +16,7 @@ use wgpu::{util::DeviceExt, *};
 
 pub const WIDTH: f32 = 24.;
 
-/// CPU-only work. Fine levels can be prepared while the previous one draws.
+/// Placement workers submit compute while the previous level draws.
 pub(super) struct Prepared {
     survey: Option<Arc<Survey>>,
     sets: Vec<Instances>,
@@ -39,6 +38,7 @@ impl Prepared {
             let biome = crate::recipes::biome(spec)?;
             let region = match region {
                 Some(r) => r,
+                None if thumbnail => Region::with_detail(&biome, spec.seed(), true)?,
                 None => Region::new(&biome, spec.seed())?,
             };
             let survey = Survey::sample(region, &biome, window, thumbnail)?;
@@ -46,7 +46,7 @@ impl Prepared {
         } else {
             let eco = crate::recipes::ecotope(spec)?;
             let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(WIDTH));
-            let placed = eco.place(&PlacementInput::new(&FlatGround, area, eco.default_seed))?;
+            let placed = eco.place_flat(area, eco.default_seed)?;
             Ok(Self {
                 sets: Self::unpack(&placed, &BTreeMap::new(), Vec3::ZERO),
                 survey: None,

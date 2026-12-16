@@ -1,5 +1,5 @@
-// Atlas maps for the Western Sword Fern, ported from ProcThreeTree's
-// fern-surfaces.js and crop-atlas.js.
+// Projected ground cover atlases from ProcThreeTree's crop-atlas.js,
+// fern-surfaces.js, flower-surface.js and crop-surfaces.js.
 //
 // The atlas has four square cells. Cells 0 to 2 hold the close-up mesh seen
 // from three angles. Cell 3 holds the material swatch, split into three leaf
@@ -12,6 +12,7 @@
 // - depth: cleared to 0, compare `Greater`, with writes on
 // - culling: none
 // - colour targets: not sRGB formats, as albedo is already encoded
+import package::flora_cover::cover_panel;
 import package::flora_paint_common::{p, Texel, noise, PI};
 
 // Must match `Vertex` in flora_common.wesl.
@@ -23,8 +24,7 @@ struct Vertex {
 // Only x is used, the view index from 0 to 3.
 @group(0) @binding(1) var<uniform> view_id:vec4u;
 
-// The species' own spread, as in fern.rs.
-const SPREAD = 1.12;
+
 // Vein pairs along one leaf panel.
 const VEIN_PAIRS = 12.0;
 const STEM_PANEL = 2u;
@@ -52,6 +52,7 @@ fn fern_surface(pixel:vec2u) -> Texel {
     // The vein field continues through each panel's 5% border, so filtering
     // across a panel's edge stays seamless.
     let uv = (vec2f(local%side)+0.5)/f32(side);
+    if p.plant_kind!=6u {return cover_panel(panel,uv,vec2f(local%side));}
     let u = uv.x;
     let t = uv.y;
     // From 0 on the midrib to 1 at the margin.
@@ -120,14 +121,14 @@ fn cell_origin(view:u32) -> vec2u {
 
 // Pixels per mature height, across and up a cell. Leaves a two-pixel margin.
 fn cell_scale() -> vec2f {
-    return (f32(p.size/2u)-4.0)*vec2f(0.49/SPREAD,0.95);
+    return (f32(p.size/2u)-4.0)*vec2f(0.49/p.cover_spread,p.cover_scale);
 }
 
-// Undoes `scale_to_recipe` in fern.rs, back to the plant at unit height.
+// Undo the species scale so the projected geometry matches its card dimensions.
 fn unit_position(position:vec3f) -> vec3f {
     let q = position/p.height;
-    let width = p.spread/SPREAD;
-    return vec3f((q.x-q.y*p.lean)/width,q.y,q.z/width);
+    let width = p.spread/p.cover_spread;
+    return vec3f((q.x-q.y*(p.lean+p.cover_wind))/width,q.y/p.cover_height,q.z/width);
 }
 
 // Turns a unit position to face the view. Returns the pixel within the cell,
@@ -185,6 +186,7 @@ fn frond(in:Projected) -> Maps {
     // Take the nearest swatch texel, as the original does.
     let size = select(min(256u,p.size),p.size,p.close != 0u);
     let surface = fern_surface(vec2u(in.uv*f32(size)));
+    if surface.albedo.a<0.5 {discard;}
     let row = floor(in.clip.y)-f32(cell_origin(view_id.x).y);
     let occlusion = (196.0+56.0*row/f32(p.size/2u))/255.0;
 

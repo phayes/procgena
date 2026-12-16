@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       entries:
         shrubs:
-          tree: bush_3
+          flora: {base: tg_salal, game_level: game}
           density: 0.008
           spacing: 1.1
           size: [0.85, 1.15]
@@ -21,7 +21,7 @@ ecotope:
           clustering: 0.5
           variants: 3
         pines:
-          tree: pine_medium
+          flora: {base: tg_scots_pine, game_level: game}
           density: 0.0165
           spacing: 0.95
           size: [0.85, 1.15]
@@ -32,7 +32,7 @@ ecotope:
           clustering: 0.4
           variants: 4
         cedars:
-          tree: cedar
+          flora: {base: tg_western_redcedar, game_level: game}
           density: 0.0384
           spacing: 1.4
           size: [0.85, 1.15]

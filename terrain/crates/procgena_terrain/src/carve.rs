@@ -756,6 +756,65 @@ impl Features {
         parts
     }
 
+    /// Transfer only the nearby *plans*. The device selects the applicable
+    /// stations, evaluates the valley and holds the road cross-sections.
+    pub(crate) fn cuts(&self, min: DVec2, max: DVec2) -> Vec<crate::field::Cut> {
+        use crate::field::Cut;
+        self.index
+            .candidates(min, max)
+            .into_iter()
+            .map(|part| {
+                let line = part.index as usize;
+                let j = part.segment as usize;
+                let ends = [j, j + 1];
+                match part.id.kind {
+                    FeatureKind::River => {
+                        let river = &self.rivers[line];
+                        let shape = ends.map(|k| self.river_valleys[line][k]);
+                        Cut::Water {
+                            points: ends.map(|k| river.points[k]),
+                            levels: ends.map(|k| river.levels[k]),
+                            half_width: half_width(river, j) as f32,
+                            depth: river.depth,
+                            valley: shape
+                                .map(|v| [0, 1].map(|i| [v.floor[i], v.wall[i], v.reach[i]])),
+                            gullies: shape.iter().all(|v| v.gullies),
+                        }
+                    }
+                    FeatureKind::Pond => {
+                        let pond = self.ponds[line];
+                        Cut::Water {
+                            points: [pond.centre; 2],
+                            levels: [pond.level; 2],
+                            half_width: pond.radius as f32,
+                            depth: pond.depth,
+                            valley: [[[0., RIVER_BANK as f32, BANK_REACH as f32]; 2]; 2],
+                            gullies: false,
+                        }
+                    }
+                    FeatureKind::Road => {
+                        let road = &self.roads[line];
+                        let last = road.points.len() - 1;
+                        Cut::Road {
+                            road: part.index,
+                            points: ends.map(|k| road.points[k]),
+                            levels: ends.map(|k| road.levels[k]),
+                            half_widths: ends.map(|k| 0.5 * road.widths[k]),
+                            sections: ends.map(|k| self.road_sections[line][k].values()),
+                            ends: [0, 1].map(|i| {
+                                self.road_open[line][i].then(|| {
+                                    let (end, inner) = [(0, 1), (last, last - 1)][i];
+                                    let q = road.points[end];
+                                    (q, (q - road.points[inner]).normalize_or_zero())
+                                })
+                            }),
+                        }
+                    }
+                }
+            })
+            .collect()
+    }
+
     /// Every feature, in id order, with its bounds. Features without a
     /// piece (a line of one point) are left out: they change nothing.
     pub(crate) fn all(&self) -> impl Iterator<Item = TerrainFeature<'_>> + '_ {

@@ -1,0 +1,49 @@
+// Scalar profile resolved from the TreeGen catalogue by flora/woody.rs.
+// Species flags apply the source's exceptions independently of leaf grafts.
+struct Wood {
+    first:u32, habit:u32, palm:u32, whorls:u32,
+    envelope:u32, bottle:u32, tiers:u32, arms:u32,
+    architecture:u32, flower:u32, shrub_shoots:u32, shrub_flowers:u32,
+    berries:u32, nodes:u32, organ:u32, tree_flowers:u32,
+    pairs:u32, rosette:u32, cane:u32, canes:u32,
+    widths:array<f32,5>, bole:array<f32,5>,
+    stem:f32, arch:f32, fork_lift:f32, lower_drop:f32,
+    lower:f32, upper:f32, fork:f32, tip:f32,
+    reach:f32, drop:f32, bend:f32, exposure:f32, wind:f32,
+    low:f32, high:f32, rachis_arch:f32, pinna_start:f32,
+    pitch:f32, scatter:f32, stalk:f32, fingers:f32, split:f32,
+    blade_length:f32, aspect:f32, spray:f32, gum_scale:f32,
+    bloom:f32, bloom_scale:f32, organ_size:f32, organ_density:f32,
+    flower_scale:f32, frequency:f32, fruit_scale:f32,
+    flower_drop:f32, tube:f32, funnel:f32,
+    oak:u32, willow:u32, ghaf:u32, larch:u32, tamarack:u32, redwood:u32,
+    bald:u32, dawn:u32, giant:u32, layered:u32, white_pine:u32, black_pine:u32,
+    deodar:u32, cedar:u32, stone:u32, cypress:u32, yew:u32, yellowwood:u32,
+    umbrella:u32, silver:u32, birch:u32, river:u32, himalayan:u32, alder:u32,
+    mountain:u32, aspen:u32, ginkgo:u32, beech:u32, tulip:u32, snow_gum:u32,
+    gum:u32, lenga:u32, rainbow:u32, cherry:u32, sassafras:u32, sweetgum:u32,
+    magnolia:u32, mango:u32, tupelo:u32, tawa:u32, andean_oak:u32, baobab:u32,
+    grandidier:u32, boab:u32, olive:u32, banyan:u32, poinciana:u32, fig:u32,
+    cork:u32, floss:u32, kapok:u32, redbud:u32, chain:u32, mangrove:u32,
+    loop_root:u32, grey_mangrove:u32, stilt:u32, bristle:u32, swiss:u32, patula:u32,
+    norway:u32, jack:u32, coast:u32, rhodo:u32, quadrijuga:u32, andean:u32,
+    sea_grape:u32, argan:u32, apple:u32, orange:u32, high_crown:u32, guanacaste:u32,
+    kauri:u32, pohutukawa:u32, palo:u32, silk:u32, babul:u32, jujube:u32,
+    zigzag:u32, monkey:u32, norfolk:u32, parana:u32, quiver:u32, dragon:u32,
+    joshua:u32, cabbage:u32, doum:u32, acai:u32, royal:u32, wine:u32,
+    coconut:u32, wax:u32, date:u32, desert_date:u32, windmill:u32, washingtonia:u32,
+    fan:u32, pleated:u32, feather:u32, tree_fern:u32, silver_fern:u32, traveller:u32,
+    basal:u32, fill:u32, gum_crown:u32, gum_leaf:u32, opposite:u32, pine:u32,
+    tip_spray:u32, axillary:u32, coral:u32, banksia:u32, trumpet:u32, caudex:u32,
+    spike:u32, boxwood:u32, rosemary:u32, sage:u32, dwarf:u32, pilu:u32,
+    ber:u32, gugal:u32, sumac:u32, elder:u32, choke:u32, bare:u32,
+    service:u32, ninebark:u32,
+    stems:u32, stem_angle:f32, authored_card:u32, cone:u32, roots:u32,
+    peel_kind:u32, peels:u32, peel_lift:f32, buttress:u32, tingle:u32, hingot:u32, continuation:u32,
+}
+
+fn curve(stations:array<f32,5>, t:f32) -> f32 {
+    let x=clamp(t,0.0,1.0)*4.0;
+    let i=min(3u,u32(x));
+    return mix(stations[i],stations[i+1u],x-f32(i));
+}

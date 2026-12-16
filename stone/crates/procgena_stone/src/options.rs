@@ -266,6 +266,8 @@ impl Default for SurfaceOptions {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum OptionsError {
+    /// A GPU request could not be completed.
+    Gpu(String),
     /// A whole-number setting is below its minimum or above its maximum.
     IntOutOfRange {
         /// Name of the invalid setting, for example `"mesh.resolution"`.
@@ -291,6 +293,7 @@ pub enum OptionsError {
 impl fmt::Display for OptionsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Gpu(reason) => write!(f, "stone generation unavailable: {reason}"),
             Self::IntOutOfRange {
                 field,
                 value,

@@ -11,10 +11,10 @@
 //!
 //! This is an early version. It makes ground heights, joins regions, and
 //! cuts in rivers, ponds and roads, including rivers and roads that cross
-//! from one region into the next. It meshes the ground in chunks with
-//! levels of detail, for drawing (see [`ChunkSamples`] and
-//! [`ChunkSelection`]). Labels, lakes and caves come later (see
-//! `terrain/plan.md` in the repository). Rivers and roads are planned only
+//! from one region into the next. [`ChunkSelection`] selects draw levels.
+//! `procgena_terrain_gpu` samples fields and builds meshes from these plans.
+//! The `reference` feature exposes the CPU grid and TIN comparison tools.
+//! Rivers and roads are planned only
 //! for regions with a polygon boundary.
 //!
 //! ## Rivers and roads across borders
@@ -82,8 +82,7 @@
 //!
 //! Lengths and heights are in metres. The ground lies in the x–z plane with
 //! y up. World positions are `f64`, so the terrain stays exact far from the
-//! origin. [`HeightTile`] samples a grid of heights on the world lattice, so
-//! separately sampled tiles agree exactly where they share points.
+//! origin. GPU surveys accept regular grids and arbitrary positions.
 //!
 //! Everything here runs on the calling thread: the crate starts no threads
 //! of its own.
@@ -126,10 +125,12 @@ mod world;
 
 pub use carve::{FeatureKind, FeatureLine, PoiKind, PointOfInterest, Pond, RoadTags};
 pub use chunk::{
-    CHUNK_CELLS, CHUNK_SIZE, ChunkBlend, ChunkCorner, ChunkDetail, ChunkError, ChunkFeature,
-    ChunkFeatureShape, ChunkKey, ChunkMesh, ChunkSamples, ChunkSelection, ChunkSelectionError,
-    ChunkSide, ChunkSource, MAX_CHUNK_LEVEL, SurfacePoint, Transitions, WaterMesh, chunk_levels,
+    CHUNK_CELLS, CHUNK_SIZE, ChunkBlend, ChunkCorner, ChunkDetail, ChunkFeature, ChunkFeatureShape,
+    ChunkKey, ChunkMesh, ChunkSelection, ChunkSelectionError, ChunkSide, ChunkSource,
+    MAX_CHUNK_LEVEL, SurfacePoint, Transitions, WaterMesh, chunk_levels,
 };
+#[cfg(feature = "reference")]
+pub use chunk::{ChunkError, ChunkSamples};
 pub use chunk_levels::{ChunkLevel, ChunkLevels, ChunkLevelsError};
 pub use converge::{
     BorderTarget, Convergence, DEFAULT_RELIEF_MEETING, EdgeTarget, relief_meeting_is_valid,
@@ -178,9 +179,10 @@ pub use seam::{
     EDGE_STEP, EdgeAgreement, EdgeOffer, EdgeSample, SeamError, negotiate, sample_count,
 };
 pub use stitch::{RegionSpec, StitchError, StitchedWorld};
+#[cfg(feature = "reference")]
+pub use terrain::HeightTile;
 pub use terrain::{
-    HeightField, HeightTile, LabelField, RiverTrace, Terrain, TerrainError, TerrainGenerator,
-    TerrainSample,
+    HeightField, LabelField, RiverTrace, Terrain, TerrainError, TerrainGenerator, TerrainSample,
 };
 pub use warp::{BorderWarp, BorderWarpError, MIN_WARP_WAVELENGTH, warp_borders};
 pub use world::{

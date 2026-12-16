@@ -230,6 +230,7 @@ pub struct Elevation {
 #[derive(Debug)]
 struct Field {
     options: ElevationOptions,
+    seed: u32,
     continents_seed: u32,
     uplift_seed: u32,
 }
@@ -252,10 +253,15 @@ impl Elevation {
         Ok(Self {
             field: Some(Arc::new(Field {
                 options,
+                seed,
                 continents_seed: seed_for(seed, ELEVATION_CONTINENTS),
                 uplift_seed: seed_for(seed, ELEVATION_UPLIFT),
             })),
         })
+    }
+
+    pub(crate) fn source_seed(&self) -> u32 {
+        self.field.as_ref().map_or(0, |field| field.seed)
     }
 
     /// Whether this is [`flat`](Self::flat) land, where E is 0 everywhere.

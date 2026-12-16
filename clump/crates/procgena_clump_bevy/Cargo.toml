@@ -16,6 +16,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_asset",
     "bevy_log",
     "bevy_pbr",
+    "bevy_render",
     "ktx2",
     "zstd_rust",
 ] }
@@ -25,8 +26,9 @@ bevy = { version = "0.20.1", features = ["free_camera"] }
 # Rocks and trees to grow clumps on in the viewer example and tests.
 procgena_stone = { path = "../../../stone/crates/procgena_stone" }
 procgena_stone_bevy = { path = "../../../stone/crates/procgena_stone_bevy" }
-procgena_tree = { path = "../../../tree/crates/procgena_tree" }
-procgena_tree_bevy = { path = "../../../tree/crates/procgena_tree_bevy" }
+procgena_flora = { path = "../../../flora/crates/procgena_flora" }
+procgena_flora_bevy = { path = "../../../flora/crates/procgena_flora_bevy" }
+procgena_gpu = { path = "../../../specimen/crates/procgena_gpu" }
 # PNG support for saving viewer screenshots.
 image = { version = "0.25", default-features = false, features = ["png"] }
 

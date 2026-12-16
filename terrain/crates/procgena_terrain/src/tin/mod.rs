@@ -6,40 +6,50 @@
 //! ([`TinTolerance::at_level`]).
 //!
 //! Positions and heights are whole centimetres (see [`Cm`] and
-//! [`CmHeight`]). The ground is sampled with every feature
-//! ([`FeatureLevel::FINEST`](crate::FeatureLevel::FINEST)) through a
-//! [`ChunkSource`](crate::ChunkSource). Neighbouring chunks of one level
-//! share the vertices along their common edge (see [`EdgeContract`]), so
-//! they meet exactly; chunks of different levels share nothing.
-//!
-//! [`build_chunk`] builds one chunk's mesh.
+//! [`CmHeight`]). The streaming worker publishes GPU-built meshes and
+//! query indices. The `reference` feature supplies the CPU triangulation
+//! oracle, its edge contracts, and its probe readers for comparison.
 
+#[cfg(feature = "reference")]
 mod cache;
+#[cfg(feature = "reference")]
 mod cdt;
 mod contract;
 mod hash;
 mod mesh;
 mod numeric;
+#[cfg(feature = "reference")]
 mod probe;
 mod product;
+#[cfg(feature = "reference")]
 mod refine;
+#[cfg(feature = "reference")]
 mod resolve;
+#[cfg(feature = "reference")]
 mod sampling;
 mod surface;
 mod tolerance;
+#[cfg(feature = "reference")]
 mod water;
 
+#[cfg(feature = "reference")]
 pub use cache::ContractCache;
+#[cfg(feature = "reference")]
 pub use cdt::triangulate;
-pub use contract::{ChunkEdgeKey, EdgeAxis, EdgeContract, EdgeCrossing};
+pub use contract::{ChunkEdgeKey, EdgeAxis};
+#[cfg(feature = "reference")]
+pub use contract::{EdgeContract, EdgeCrossing};
+#[cfg(feature = "reference")]
 pub use hash::probes_hash;
 pub use mesh::{
     ConstraintKind, DroppedConstraint, TinChunk, TinConstraint, TinTriangle, TinVertex,
     UnmetTolerance,
 };
 pub use numeric::{CM_PER_M, Cm, CmHeight, MAX_CM, NumericProfile};
+#[cfg(feature = "reference")]
 pub use probe::{ProbeAddr, TinError, sample_heights};
 pub use product::TinCollider;
+#[cfg(feature = "reference")]
 pub use refine::{build_chunk, build_chunk_with};
 pub use surface::{GroundSample, GroundSurface, ResidentTins, TinIndex};
 pub use tolerance::{DomainTolerance, TinSampling, TinTolerance};

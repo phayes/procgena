@@ -843,6 +843,66 @@ impl Terrain {
         )
     }
 
+    /// Prepare the bounded, resolved inputs to a terrain field dispatch.
+    /// The spatial index contributes feature controls over the whole halo,
+    /// independently of the requested density of ground samples.
+    pub fn field_plan(&self, min: DVec2, max: DVec2) -> crate::field::RegionPlan {
+        use crate::field::{Agreement, PlannedEdge, RegionPlan};
+        let relief = &self.generator.relief;
+        let elevation = relief.elevation();
+        let halo = DVec2::splat(Shape::at(self.scale).step.max(0.03125));
+        let mut plan = RegionPlan {
+            terrain: self.generator.options.clone(),
+            elevation: elevation.options().cloned().unwrap_or_else(|| {
+                let mut e = crate::ElevationOptions::default();
+                e.continents.height = 0.;
+                e.uplift.height = 0.;
+                e
+            }),
+            world_seed: elevation.source_seed(),
+            scale: self.scale,
+            anchor: self
+                .region
+                .edges
+                .first()
+                .map_or_else(|| min.round(), |edge| edge.polyline[0].round()),
+            boundary: Vec::new(),
+            borders: Vec::new(),
+            fade: 0.,
+            strip: 0.,
+            cuts: self.features.cuts(min - halo, max + halo),
+        };
+        if let Some(field) = relief.field() {
+            plan.fade = field.fade() as f32;
+            plan.strip = field.strip() as f32;
+            for edge in field.edges() {
+                let path = self
+                    .region
+                    .edges
+                    .iter()
+                    .find(|r| r.id == edge.id)
+                    .expect("planned edge belongs to its region")
+                    .polyline
+                    .clone();
+                let agreement = relief
+                    .border(edge.id)
+                    .map_or(Agreement::Scales, |b| b.agreement());
+                let scales = edge
+                    .scales
+                    .samples
+                    .iter()
+                    .map(|s| s.map(|x| x as f32))
+                    .collect();
+                plan.borders.push(PlannedEdge {
+                    path,
+                    scales,
+                    agreement,
+                });
+            }
+        }
+        plan
+    }
+
     /// The terrain's region.
     pub fn region(&self) -> &Region {
         &self.region
@@ -1068,6 +1128,7 @@ impl Terrain {
     ///
     /// # Panics
     /// If `step` is not finite and positive.
+    #[cfg(feature = "reference")]
     pub fn label_grid(&self, origin: glam::I64Vec2, size: glam::UVec2, step: f64) -> Vec<Labels> {
         assert!(step.is_finite() && step > 0.);
         if size.min_element() == 0 {
@@ -1352,6 +1413,7 @@ impl HeightField for TerrainGenerator {
 /// j)·step)`. Positions are computed from integers, so two tiles with the
 /// same `step` that share lattice points have identical values there.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg(feature = "reference")]
 pub struct HeightTile {
     /// Lattice index of the first sample.
     pub origin: glam::I64Vec2,
@@ -1387,6 +1449,7 @@ impl LabelField for Terrain {
     }
 }
 
+#[cfg(feature = "reference")]
 impl HeightTile {
     /// Samples the heights of `field` on a `size` grid of lattice points
     /// starting at `origin`, `step` metres apart. `step` must be positive.

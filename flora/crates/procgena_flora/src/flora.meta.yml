@@ -7,23 +7,27 @@ parts:
 sections:
   - title: Form
     part: wood
-    settings: [game_level, recipe.height, recipe.lean, recipe.spread, recipe.branches, recipe.forks, recipe.radius, recipe.bend, recipe.flare]
+    settings: [game_level, recipe.height, recipe.lean, recipe.spread, recipe.stems, recipe.stemAngle, recipe.shoots, recipe.branches, recipe.forks, recipe.radius, recipe.bend, recipe.flare]
   - title: Leaves
     part: foliage
-    settings: [recipe.density, recipe.leafSize, recipe.droop, recipe.veins, recipe.variation]
+    settings: [recipe.density, recipe.leafCard, recipe.leafSize, recipe.droop, recipe.veins, recipe.variation]
 settings:
   default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
   game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
-  recipe.height: {label: Height, description: Mature height in metres., range: [0.08, 100], step: 0.01}
+  recipe.height: {label: Height, description: Mature height in metres., range: [0.002, 100], step: 0.001}
   recipe.lean: {label: Lean, description: Horizontal lean as a fraction of height., range: [-1, 1], step: 0.01}
-  recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.4], step: 0.01}
+  recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.5], step: 0.01}
+  recipe.stems: {label: Stems, description: Main stems at the base., range: [1, 16], step: 1}
+  recipe.stemAngle: {label: Stem angle, description: Angle from vertical in degrees., range: [0, 90], step: 1}
+  recipe.shoots: {label: Shoots, description: Shoots per fork. Zero uses the species value., range: [0, 12], step: 1}
+  recipe.leafCard: {label: Leaf card, description: Use the generated leaf or an authored cutout., choices: [{label: Native, value: native}, {label: "Ash", value: ash}, {label: "Aspen", value: aspen}, {label: "Oak", value: oak}, {label: "Pine", value: pine}, {label: "Aspen Autumn", value: aspen_autumn}, {label: "European Aspen", value: european_aspen}, {label: "Bigtooth Aspen", value: bigtooth_aspen}, {label: "Alder Buckthorn", value: alder_buckthorn}, {label: "Smoke Bush", value: smoke_bush}, {label: "Field Maple Autumn", value: field_maple_autumn}, {label: "Bamboo", value: bamboo}, {label: "Fir", value: fir}, {label: "White Pine", value: white_pine}, {label: "Arborvitae Autumn", value: arborvitae_autumn}, {label: "Birch Autumn", value: birch_autumn}, {label: "Larch", value: larch}, {label: "Black Locust", value: black_locust}, {label: "Olive", value: olive}, {label: "Cotoneaster", value: cotoneaster}, {label: "Bare Twig 1", value: bare_twig_1}, {label: "Bare Twig 2", value: bare_twig_2}, {label: "White Oak Autumn", value: white_oak_autumn}, {label: "White Oak", value: white_oak}, {label: "White Oak Dead", value: white_oak_dead}, {label: "Cedar", value: cedar}, {label: "Maple", value: maple}]}
   recipe.branches: {label: Branches, description: Primary limbs., range: [1, 56], step: 1}
   recipe.forks: {label: Forks, description: Secondary limbs per branch., range: [1, 10], step: 1}
   recipe.radius: {label: Radius, description: Trunk radius in metres., range: [0.002, 2.5], step: 0.001}
   recipe.bend: {label: Bend, description: Curvature of limbs., range: [0, 2], step: 0.01}
   recipe.flare: {label: Flare, description: Swelling at the base., range: [0, 2.5], step: 0.01}
   recipe.density: {label: Leaf density, description: Amount of foliage on this specimen., range: [0, 1.8], step: 0.01}
-  recipe.leafSize: {label: Leaf size, description: Size of a blade or spray., range: [0.04, 0.8], step: 0.01}
+  recipe.leafSize: {label: Leaf size, description: Size of a blade or spray., range: [0.04, 0.9], step: 0.01}
   recipe.droop: {label: Droop, description: How far the foliage hangs., range: [0, 2], step: 0.01}
   recipe.veins: {label: Veins, description: Relief of the leaf veins., range: [0, 1], step: 0.01}
   recipe.variation: {label: Variation, description: Variation across the crown., range: [0, 1], step: 0.01}

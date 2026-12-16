@@ -5,7 +5,7 @@
 //! render world. The GPU selects visible blades in `shaders/generate.wesl`.
 
 mod placed;
-pub use placed::{PlacedCrown, PlacedCrowns};
+pub use placed::{PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -228,6 +228,7 @@ impl FieldLook {
 #[derive(Debug, Clone, PartialEq)]
 struct ChunkKey {
     roots: Option<PlacedCrowns>,
+    clumps: Option<PlacedClumps>,
     size: Vec2,
     /// The field's minimum corner, which places its chunks on the World grid.
     corner: Vec3,
@@ -385,6 +386,7 @@ type FieldChanged = (
         Changed<PlantCover>,
         Changed<GlobalTransform>,
         Changed<PlacedCrowns>,
+        Changed<PlacedClumps>,
     )>,
 );
 
@@ -543,6 +545,7 @@ pub(crate) fn detect_changes(
     access_changed: Query<(), AccessChanged>,
     mut removed: RemovedComponents<PlantCover>,
     mut removed_roots: RemovedComponents<PlacedCrowns>,
+    mut removed_clumps: RemovedComponents<PlacedClumps>,
     mut images: MessageReader<AssetEvent<Image>>,
     fields: Query<&PlantCover>,
 ) {
@@ -560,7 +563,11 @@ pub(crate) fn detect_changes(
             dirty.images.insert(id);
         }
     }
-    if !changed.is_empty() || removed.read().count() > 0 || removed_roots.read().count() > 0 {
+    if !changed.is_empty()
+        || removed.read().count() > 0
+        || removed_roots.read().count() > 0
+        || removed_clumps.read().count() > 0
+    {
         dirty.fields = true;
     }
     if !access_changed.is_empty() {
@@ -576,6 +583,7 @@ type FieldInputs<'a> = (
     &'a InheritedVisibility,
     Option<&'a RenderLayers>,
     Option<&'a PlacedCrowns>,
+    Option<&'a PlacedClumps>,
 );
 
 /// Where a field is and which views draw it.
@@ -612,7 +620,7 @@ fn patch_access(tables: &mut FieldTables, fields: &Query<FieldInputs>) {
     let mut entries = tables.fields.as_ref().clone();
     let mut slots = tables.slots.as_ref().clone();
     for slot in &mut slots {
-        let Ok((_, _, _, visibility, layers, _)) = fields.get(slot.entity) else {
+        let Ok((_, _, _, visibility, layers, ..)) = fields.get(slot.entity) else {
             continue;
         };
         let bits = access(visibility.get(), layers);
@@ -629,6 +637,7 @@ fn patch_access(tables: &mut FieldTables, fields: &Query<FieldInputs>) {
 /// What `rebuild` reads of each field, once its images have loaded.
 struct Input<'a> {
     roots: Option<&'a PlacedCrowns>,
+    clumps: Option<&'a PlacedClumps>,
     entity: Entity,
     placement: Placement,
     field: &'a PlantCover,
@@ -703,6 +712,7 @@ impl Plan<'_> {
     fn chunk_key(&self) -> ChunkKey {
         ChunkKey {
             roots: self.input.roots.cloned(),
+            clumps: self.input.clumps.cloned(),
             size: self.input.placement.size,
             corner: self.input.placement.corner,
             axis: self.input.placement.axis,
@@ -740,7 +750,7 @@ fn gather<'a>(
     edits: &'a EditLayers,
 ) -> Option<Vec<Input<'a>>> {
     let mut inputs = Vec::with_capacity(sorted.len());
-    for (entity, field, transform, visibility, layers, roots) in sorted {
+    for (entity, field, transform, visibility, layers, roots, clumps) in sorted {
         let layer = edits.layer_of(*entity, field);
         let mask = match &field.density_map {
             Some(handle) => {
@@ -776,6 +786,7 @@ fn gather<'a>(
         };
         inputs.push(Input {
             roots: *roots,
+            clumps: *clumps,
             entity: *entity,
             placement: Placement::of(field, transform, **visibility, *layers),
             field,
@@ -950,6 +961,10 @@ fn chunks_for(
     let mut starts = Vec::with_capacity(plans.len() + 1);
     for plan in plans {
         starts.push(chunks.len() as u32);
+        if let Some(placed) = plan.input.clumps {
+            placed::append_clumps(plan, placed, &mut chunks, &mut words);
+            continue;
+        }
         if let Some(placed) = plan.input.roots {
             placed::append(plan, placed, &mut chunks, &mut words);
             continue;

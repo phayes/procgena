@@ -1,9 +1,9 @@
 // Compact, row-major samples. Only the exact predicates use centimetres.
-public struct Sample { point: vec3i, height: f32 }
+public struct Sample { point: vec3i, height: f32, limit_cm:u32 }
 public struct Tile {
     stride: u32, origin: u32, step: u32, revision: u32,
     edges: vec4u,
-    slot: u32,
+    slot: u32, general:u32, water:u32, band:f32,
 }
 // Perimeter vertices precede the 3 × 3 interior anchors in the seed.
 public const INNER_ANCHORS = 9u;
@@ -34,5 +34,3 @@ public fn finite_height(h: f32) -> bool {
 public fn centimetres(h: f32) -> i32 {
     return i32(round(select(0., h, finite_height(h))*100.));
 }
-
-public fn tolerance(step: u32) -> u32 { return 50u*step-1u; }

@@ -7,6 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytemuck = { version = "1", optional = true }
+futures-lite = { version = "2", optional = true }
+wgpu = { workspace = true, default-features = true, optional = true }
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 serde = { workspace = true }
@@ -15,6 +18,9 @@ serde = { workspace = true }
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std"], optional = true }
 
 [features]
+default = ["gpu"]
+# Shared compute context for generation, export and queries on native hosts.
+gpu = ["dep:wgpu", "dep:futures-lite", "dep:bytemuck"]
 # A `GeneratedSpecimen` component for putting a generated specimen on a Bevy entity.
 bevy = ["dep:bevy_ecs"]
 

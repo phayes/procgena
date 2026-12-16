@@ -69,6 +69,7 @@ mod colour;
 mod detail;
 #[cfg(any(feature = "export-obj", feature = "export-gltf"))]
 pub mod export;
+pub mod gpu;
 
 mod attachment;
 mod mesh;

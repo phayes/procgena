@@ -5,6 +5,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
+use bevy::render::{
+    RenderApp, RenderStartup,
+    renderer::{RenderDevice, RenderQueue},
+};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_biome::{
     Ecotope, EcotopeError, EcotopePlacement, Mask, PlacementArea, PlacementInput,
@@ -17,13 +21,21 @@ use crate::spawn_layer;
 /// The plain grey of the ground under an Ecotope.
 const GROUND_GREY: Color = Color::srgb(0.5, 0.5, 0.5);
 
-/// Places and draws [`EcotopeParams`] entities. Add it once, with the tree,
+/// Places and draws [`EcotopeParams`] entities. Add it once, with the
 /// flora, stone, dead wood and mushroom plugins that draw the copies. For plant
 /// layers, also install `procgena_plant_bevy::PlantPlugins`.
 pub struct EcotopePlugin;
 
 impl Plugin for EcotopePlugin {
     fn build(&self, app: &mut App) {
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.add_systems(
+                RenderStartup,
+                |device: Res<RenderDevice>, queue: Res<RenderQueue>| {
+                    procgena_biome::set_placement_device(device.wgpu_device(), &queue);
+                },
+            );
+        }
         app.add_systems(Update, (start_placing, finish_placing).chain());
         #[cfg(feature = "gpu")]
         app.init_resource::<crate::stones::ClassPools>()
@@ -678,7 +690,7 @@ mod tests {
                 layer
                     .copies()
                     .iter()
-                    .filter(move |c| layer.asset(c).kind() == "tree")
+                    .filter(move |c| layer.asset(c).is_tree())
             })
             .map(|tree| tree.transform.translation.into())
             .collect();

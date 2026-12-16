@@ -36,9 +36,8 @@ use procgena_flora::FloraRecipe;
 use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
-use procgena_tree::TreeRecipe;
 
-pub const KINDS: [&str; 6] = ["tree", "flora", "stone", "mushroom", "deadwood", "plant"];
+pub const KINDS: [&str; 5] = ["flora", "stone", "mushroom", "deadwood", "plant"];
 
 fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
     if source.get("base").is_some_and(|v| !v.is_string()) {
@@ -66,7 +65,6 @@ fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
 impl Asset {
     pub fn new(kind: &str, source: Value) -> Result<Self, String> {
         let options = Arc::new(match kind {
-            "tree" => AssetOptions::Tree(options::<TreeRecipe>(&source)?),
             "flora" => AssetOptions::Flora(options::<FloraRecipe>(&source)?),
             "stone" => AssetOptions::Stone(options::<StoneRecipe>(&source)?),
             "mushroom" => AssetOptions::Mushroom(options::<MushroomRecipe>(&source)?),
@@ -78,7 +76,6 @@ impl Asset {
     }
     pub fn kind(&self) -> &'static str {
         match &*self.options {
-            AssetOptions::Tree(_) => "tree",
             AssetOptions::Flora(_) => "flora",
             AssetOptions::Stone(_) => "stone",
             AssetOptions::Mushroom(_) => "mushroom",
@@ -86,12 +83,20 @@ impl Asset {
             AssetOptions::Plant(_) => "plant",
         }
     }
+    /// Whether a placement is a tree, including mixed flora layers.
+    pub fn is_tree(&self) -> bool {
+        match self.options() {
+            AssetOptions::Flora(o) => {
+                procgena_flora::profile(&o.recipe.species).is_some_and(|p| p["plantKind"] == "tree")
+            }
+            _ => false,
+        }
+    }
     pub fn options(&self) -> &AssetOptions {
         &self.options
     }
     pub fn settings(&self) -> Value {
         match &*self.options {
-            AssetOptions::Tree(o) => to_value(o),
             AssetOptions::Flora(o) => to_value(o),
             AssetOptions::Stone(o) => to_value(o),
             AssetOptions::Mushroom(o) => to_value(o),
@@ -121,7 +126,7 @@ impl<'de> Deserialize<'de> for Entry {
             .into_iter()
             .find_map(|k| map.remove(k).map(|v| (k, v)))
             .ok_or_else(|| {
-                D::Error::custom("Expected tree, flora, stone, deadwood, mushroom or plant")
+                D::Error::custom("Expected flora, stone, deadwood, mushroom or plant")
             })?;
         let asset = Asset::new(kind, source).map_err(D::Error::custom)?;
         if kind == "plant" {
@@ -165,7 +170,6 @@ fn expand(v: &mut Value, r: &Registry) -> Result<(), RecipeFileError> {
             value = &mut value[k];
         }
         match slot.kind {
-            "tree" => expand_slot::<TreeRecipe>(value, r).map(drop),
             "flora" => expand_slot::<FloraRecipe>(value, r).map(drop),
             "stone" => expand_slot::<StoneRecipe>(value, r).map(drop),
             "mushroom" => expand_slot::<MushroomRecipe>(value, r).map(drop),

@@ -1,7 +1,10 @@
 //! Ground heights read from a specimen's top surface.
 
+use crate::gpu::Compute;
+#[cfg(test)]
 use glam::{Vec2, Vec3};
 use procgena_core::HeightGrid;
+use wgpu::{Buffer, BufferUsages as U, CommandEncoder, ComputePipeline, Device, util::DeviceExt};
 
 use crate::{Specimen, TagFilter};
 
@@ -18,56 +21,267 @@ impl Specimen {
     ///
     /// # Panics
     ///
-    /// Panics if `cell` is not positive or `level` is out of range.
+    /// Panics on invalid arguments or a compute failure. Use
+    /// [`Self::height_grid_with_compute`] for a fallible operation.
     pub fn height_grid(&self, level: usize, filter: &TagFilter, cell: f32) -> Option<HeightGrid> {
-        assert!(cell > 0.0);
-        let part = self.merged(level, filter)?;
-        let mesh = &part.mesh;
-        if mesh.positions.is_empty() {
-            return None;
-        }
-        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
-        for p in &mesh.positions {
-            lo = lo.min(Vec2::new(p[0], p[2]));
-            hi = hi.max(Vec2::new(p[0], p[2]));
-        }
-        let columns = ((hi.x - lo.x) / cell).ceil() as u32 + 1;
-        let rows = ((hi.y - lo.y) / cell).ceil() as u32 + 1;
-        let mut heights = vec![f32::NAN; (columns * rows) as usize];
+        let gpu = Compute::headless().expect("height-grid compute adapter");
+        self.height_grid_with_compute(&gpu, level, filter, cell)
+            .expect("height-grid generation")
+    }
 
-        // Rasterise each triangle onto the grid, keeping the highest.
-        for t in mesh.indices.chunks(3) {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(mesh.positions[i as usize]));
-            let (tmin, tmax) = (
-                Vec2::new(a.x.min(b.x).min(c.x), a.z.min(b.z).min(c.z)),
-                Vec2::new(a.x.max(b.x).max(c.x), a.z.max(b.z).max(c.z)),
-            );
-            let c0 = ((tmin.x - lo.x) / cell).ceil().max(0.0) as u32;
-            let c1 = (((tmax.x - lo.x) / cell).floor() as u32).min(columns - 1);
-            let r0 = ((tmin.y - lo.y) / cell).ceil().max(0.0) as u32;
-            let r1 = (((tmax.y - lo.y) / cell).floor() as u32).min(rows - 1);
-            for r in r0..=r1 {
-                for col in c0..=c1 {
-                    let p = Vec2::new(lo.x + col as f32 * cell, lo.y + r as f32 * cell);
-                    if let Some(h) = height_in_triangle(p, a, b, c) {
-                        let slot = &mut heights[(r * columns + col) as usize];
-                        if slot.is_nan() || h > *slot {
-                            *slot = h;
-                        }
-                    }
-                }
-            }
+    /// Rasterise the top of all selected triangles on an existing device.
+    /// Each covered grid point keeps its highest interpolated height.
+    ///
+    /// # Errors
+    /// Reports invalid spacing, device capacity and readback failures.
+    pub fn height_grid_with_compute(
+        &self,
+        gpu: &Compute,
+        level: usize,
+        filter: &TagFilter,
+        cell: f32,
+    ) -> Result<Option<HeightGrid>, String> {
+        if !cell.is_finite() || cell <= 0. {
+            return Err("height grid needs finite, positive spacing".into());
         }
-        Some(HeightGrid::from_samples(
-            lo.as_dvec2(),
+        let Some(part) = self.merged(level, filter) else {
+            return Ok(None);
+        };
+        let mesh = part.mesh;
+        if mesh.positions.is_empty() {
+            return Ok(None);
+        }
+        let d = gpu.device();
+        let pipes = gpu.pipeline(Grid::new);
+        let max_groups = d.limits().max_compute_workgroups_per_dimension;
+        let limit = d
+            .limits()
+            .max_storage_buffer_binding_size
+            .min(d.limits().max_buffer_size);
+        let input = |data: &[u8], usage| {
+            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Ground mesh"),
+                contents: data,
+                usage,
+            })
+        };
+        let storage = |size| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Host height grid"),
+                size,
+                usage: U::STORAGE | U::COPY_SRC,
+                mapped_at_creation: false,
+            })
+        };
+        if mesh.positions.len() as u64 * 12 > limit || mesh.indices.len() as u64 * 4 > limit {
+            return Err("Ground mesh exceeds GPU storage capacity".into());
+        }
+        let positions = input(bytemuck::cast_slice(&mesh.positions), U::STORAGE);
+        let spacing = input(bytemuck::bytes_of(&cell), U::UNIFORM);
+        let grid = storage(32);
+        let mut e = d.create_command_encoder(&Default::default());
+        dispatch(
+            d,
+            &mut e,
+            &pipes.measure,
+            &[(0, &grid), (1, &positions)],
+            (mesh.positions.len() as u32).div_ceil(64).min(max_groups),
+        );
+        dispatch(d, &mut e, &pipes.layout, &[(0, &grid), (4, &spacing)], 1);
+        let bytes = gpu.read_slices(e, &[(&grid, 16, 16)])?;
+        let [columns, rows, x, z] = bytemuck::pod_read_unaligned::<[u32; 4]>(&bytes[0]);
+        let count = u64::from(columns) * u64::from(rows);
+        if count == 0 || count > limit / 4 || count > u64::from(u32::MAX) {
+            return Err("Ground height grid exceeds GPU storage capacity".into());
+        }
+        let heights = storage(count * 4);
+        let mut e = d.create_command_encoder(&Default::default());
+        if mesh.indices.len() >= 3 {
+            let indices = input(bytemuck::cast_slice(&mesh.indices), U::STORAGE);
+            dispatch(
+                d,
+                &mut e,
+                &pipes.raster,
+                &[
+                    (0, &grid),
+                    (1, &positions),
+                    (2, &indices),
+                    (3, &heights),
+                    (4, &spacing),
+                ],
+                (mesh.indices.len() as u32 / 3).min(max_groups),
+            );
+        }
+        dispatch(
+            d,
+            &mut e,
+            &pipes.resolve,
+            &[(3, &heights)],
+            (count as u32).div_ceil(64).min(max_groups),
+        );
+        let bytes = gpu.read(e, &[&heights])?;
+        let origin = glam::Vec2::new(f32::from_bits(x), f32::from_bits(z));
+        Ok(Some(HeightGrid::from_samples(
+            origin.as_dvec2(),
             f64::from(cell),
             columns,
             rows,
-            heights,
-        ))
+            bytemuck::cast_slice(&bytes[0]).to_vec(),
+        )))
     }
 }
 
+impl Compute {
+    /// Sample the highest triangle at each texel centre of a rectangular
+    /// field centred on the origin, starting with the row at negative Z.
+    /// Accepts an indexed or non-indexed triangle list or strip. Uncovered
+    /// texels get `hole`, the lower bound on heights in the output image.
+    ///
+    /// # Errors
+    /// Reports invalid image dimensions, device limits or readback failures.
+    pub fn mesh_heights(
+        &self,
+        positions: &[[f32; 3]],
+        indices: Option<&[u32]>,
+        strip: bool,
+        size: [f32; 2],
+        texels: [u32; 2],
+        hole: f32,
+    ) -> Result<Vec<f32>, String> {
+        let d = self.device();
+        let limits = d.limits();
+        let limit = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
+        let groups = limits.max_compute_workgroups_per_dimension;
+        let [columns, rows] = texels;
+        let count = u64::from(columns) * u64::from(rows);
+        if count == 0 || count > limit / 4 || count > u64::from(u32::MAX) {
+            return Err("Ground field exceeds GPU storage capacity".into());
+        }
+        let elements = indices.map_or(positions.len(), <[u32]>::len);
+        if positions.len() as u64 * 12 > limit || elements as u64 * 4 > limit {
+            return Err("Ground mesh exceeds GPU storage capacity".into());
+        }
+        let triangles = if strip {
+            elements.saturating_sub(2)
+        } else {
+            elements / 3
+        };
+        let input = |data: &[u8], usage| {
+            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Field mesh"),
+                contents: data,
+                usage,
+            })
+        };
+        let params = input(
+            bytemuck::cast_slice(&[
+                size[0].to_bits(),
+                size[1].to_bits(),
+                columns,
+                rows,
+                if strip { 1 } else { 3 },
+                u32::from(indices.is_some()),
+                hole.to_bits(),
+                triangles as u32,
+            ]),
+            U::UNIFORM,
+        );
+        let heights = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Field heights"),
+            size: count * 4,
+            usage: U::STORAGE | U::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let pipes = self.pipeline(Grid::new);
+        let mut e = d.create_command_encoder(&Default::default());
+        if triangles != 0 && !positions.is_empty() {
+            let vertices = input(bytemuck::cast_slice(positions), U::STORAGE);
+            // Non-indexed draws address vertices directly in the shader.
+            let order = input(bytemuck::cast_slice(indices.unwrap_or(&[0])), U::STORAGE);
+            dispatch(
+                d,
+                &mut e,
+                &pipes.raster_field,
+                &[(1, &vertices), (2, &order), (3, &heights), (5, &params)],
+                (triangles as u32).min(groups),
+            );
+        }
+        dispatch(
+            d,
+            &mut e,
+            &pipes.resolve_field,
+            &[(3, &heights), (5, &params)],
+            (count as u32).div_ceil(64).min(groups),
+        );
+        let bytes = self.read(e, &[&heights])?;
+        Ok(bytemuck::cast_slice(&bytes[0]).to_vec())
+    }
+}
+
+struct Grid {
+    measure: ComputePipeline,
+    layout: ComputePipeline,
+    raster: ComputePipeline,
+    resolve: ComputePipeline,
+    raster_field: ComputePipeline,
+    resolve_field: ComputePipeline,
+}
+
+impl Grid {
+    fn new(d: &Device) -> Self {
+        let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Ground height grid"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/height_grid.wesl").into()),
+        });
+        let compile = |entry| {
+            d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                module: &module,
+                entry_point: Some(entry),
+                layout: None,
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        Self {
+            measure: compile("measure"),
+            layout: compile("layout_grid"),
+            raster: compile("raster"),
+            resolve: compile("resolve"),
+            raster_field: compile("raster_field"),
+            resolve_field: compile("resolve_field"),
+        }
+    }
+}
+
+fn dispatch(
+    d: &Device,
+    e: &mut CommandEncoder,
+    p: &ComputePipeline,
+    bindings: &[(u32, &Buffer)],
+    groups: u32,
+) {
+    let entries: Vec<_> = bindings
+        .iter()
+        .map(|&(binding, b)| wgpu::BindGroupEntry {
+            binding,
+            resource: b.as_entire_binding(),
+        })
+        .collect();
+    let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Ground height grid"),
+        layout: &p.get_bind_group_layout(0),
+        entries: &entries,
+    });
+    let mut pass = e.begin_compute_pass(&Default::default());
+    pass.set_pipeline(p);
+    pass.set_bind_group(0, &group, &[]);
+    pass.dispatch_workgroups(groups, 1, 1);
+}
+
+#[cfg(test)]
 /// Returns the height of triangle `a`, `b`, `c` above point `p` (in X and
 /// Z), or `None` if `p` is outside it.
 fn height_in_triangle(p: Vec2, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {

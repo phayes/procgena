@@ -377,6 +377,8 @@ impl ItemShape {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum OptionsError {
+    /// Compute adapter, capacity or transfer error.
+    Gpu(String),
     /// A setting is out of range or not finite.
     InvalidSetting {
         /// The setting's name as files write it, such as `"cluster.items"`.
@@ -389,6 +391,7 @@ pub enum OptionsError {
 impl fmt::Display for OptionsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Gpu(error) => write!(f, "fruit GPU generation failed: {error}"),
             Self::InvalidSetting { field, requirement } => {
                 write!(f, "fruit setting {field} must be {requirement}")
             }

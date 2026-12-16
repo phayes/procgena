@@ -11,6 +11,7 @@
 //! The passes in `trample.wesl` update trampling before `cull`; `generate` samples
 //! the result at each blade's root.
 
+import package::shaders::crown::crown_at;
 import package::shaders::common::{
     Frame, View, Field, Chunk, ShapeTable, BladeData, TILE_POINTS, FILL_PARTS, NO_MAP, NO_CLASS, WIDTH_RANGE, TAU,
     is_placed,
@@ -157,7 +158,10 @@ fn cull(@builtin(global_invocation_id) id: vec3<u32>) {
     // Tufts pull blades up to one and a half tuft spacings from where they
     // were placed; `variation.w` is the widest pull of any of the field's
     // tufted plants, or 0.
-    let spread = tallest + field.variation.w;
+    var spread = tallest + field.variation.w;
+    if chunk.ids.w != 0u && (scene[chunk.ids.w - 1u] & 0x80000000u) != 0u {
+        spread += bitcast<f32>(scene[chunk.ids.w + 4u]);
+    }
     // The chunk's ground box, grown by the tallest blade: up for its height,
     // sideways for how far it can lean or bend.
     var lo = vec3<f32>(low.x - spread, chunk.bounds.z, low.y - spread);
@@ -192,7 +196,7 @@ fn cull(@builtin(global_invocation_id) id: vec3<u32>) {
     var needed = u32(ceil(keep * f32(TILE_POINTS))) * cells;
     if chunk.ids.w != 0u {
         // Explicit roots have already passed the Ecotope placement rules.
-        needed = scene[chunk.ids.w - 1u];
+        needed = scene[chunk.ids.w - 1u] & 0x7fffffffu;
     }
     if needed == 0u {
         return;
@@ -414,6 +418,20 @@ struct Candidate {
 
 fn candidate_at(chunk: Chunk, field: Field, index: u32) -> Candidate {
     if chunk.ids.w != 0u {
+        let start = chunk.ids.w;
+        if (scene[start - 1u] & 0x80000000u) != 0u {
+            let config = bitcast<vec4f>(vec4u(scene[start], scene[start + 1u], scene[start + 2u], scene[start + 3u]));
+            let count = u32(config.x);
+            let base = start + 5u + 12u * (index / count);
+            let crown = crown_at(scene[base + 3u], index % count, config);
+            let root = bitcast<vec3f>(vec3u(scene[base], scene[base + 1u], scene[base + 2u]));
+            let a = bitcast<vec3f>(vec3u(scene[base + 6u], scene[base + 7u], scene[base + 8u]));
+            let b = bitcast<vec3f>(vec3u(scene[base + 9u], scene[base + 10u], scene[base + 11u]));
+            let p = root + (a * crown.offset.x + b * crown.offset.y);
+            let rank = unit(hash2(bitcast<u32>(p.x), bitcast<u32>(p.z)));
+            return Candidate(p.xz, crown.seed, rank, 0u, p.y,
+                fract(crown.facing + bitcast<f32>(scene[base + 4u])), bitcast<f32>(scene[base + 5u]));
+        }
         // covers::placed stores six words per root. Copies of one specimen
         // share shape seeds but must thin independently in the distance.
         let base = chunk.ids.w + 6u * index;

@@ -190,7 +190,6 @@ fn evaluate(d: MeshDesc, f: u32) -> Cached {
     let hi = max(a.xy,max(b.xy,c.xy));
     let denominator = area2(a.xy,b.xy,c.xy);
     if denominator<=0 { atomicStore(&failed,1u); return best; }
-    let bound = mul_wide_i32(denominator,i32(state[slot].tolerance));
     let heights = vec3i(a.z,b.z,c.z);
     for (var z = lo.y; z <= hi.y; z++) {
         for (var x = lo.x; x <= hi.x; x++) {
@@ -201,8 +200,10 @@ fn evaluate(d: MeshDesc, f: u32) -> Cached {
             // Outside or an existing vertex. Reject before loading a sample.
             if min(u,min(v,w))<0 || max(u,max(v,w))==denominator { continue; }
             let index = offset(p);
-            let error = residual(vec3i(u,v,w),heights,samples[slot*PROBES+index].point.z,denominator);
-            if cmp_i64(error,bound)>0 {
+            let site=samples[slot*PROBES+index];
+            let bound=mul_wide_i32(denominator,i32(site.limit_cm));
+            let error = residual(vec3i(u,v,w),heights,site.point.z,denominator);
+            if site.limit_cm==0xffffffffu || cmp_i64(error,bound)>0 {
                 var edge = INTERIOR;
                 if u==0 { edge=1u; }
                 if v==0 { edge=2u; }

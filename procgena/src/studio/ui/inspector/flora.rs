@@ -1,0 +1,965 @@
+//! TreeGen inspector. Visibility, ranges, donors and variant choices all come
+//! from the same species profile used when reading a native document.
+use super::*;
+use crate::preview::View;
+use procgena_flora::{choices, donor_keys, is_integer, profile};
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Tab {
+    #[default]
+    Shape,
+    Material,
+    Scene,
+    Lods,
+    Raw,
+}
+
+struct Section {
+    tab: Tab,
+    part: &'static str,
+    title: &'static str,
+    fields: &'static str,
+}
+
+const fn section(
+    tab: Tab,
+    part: &'static str,
+    title: &'static str,
+    fields: &'static str,
+) -> Section {
+    Section {
+        tab,
+        part,
+        title,
+        fields,
+    }
+}
+
+const SECTIONS: &[Section] = &[
+    section(
+        Tab::Shape,
+        "wood",
+        "Growth & conditions",
+        "habit variant meshProfile height heightMode radius branching stems stemAngle bend lean",
+    ),
+    section(
+        Tab::Shape,
+        "wood",
+        "Crown & branches",
+        "branches forks shoots start spread lift twist irregularity tipRadius",
+    ),
+    section(
+        Tab::Shape,
+        "foliage",
+        "Foliage",
+        "density leafOpacity leafSize droop frondWidth frondArch unfurl",
+    ),
+    section(
+        Tab::Shape,
+        "wood",
+        "Trunk & roots",
+        "trunkNoise trunkNoiseScale trunkSmooth flare surfaceRoots",
+    ),
+    section(
+        Tab::Shape,
+        "wood",
+        "Coastal growth",
+        "coastalExposure windAngle",
+    ),
+    section(
+        Tab::Shape,
+        "foliage",
+        "Arrangement",
+        "arrangement whorlSize leafSpacing leafAge leafCurl leafTwist leafFold leafCup",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Leaves",
+        "leafCard leafSource shape leaf tips autumn autumnColour leafRoughness",
+    ),
+    section(
+        Tab::Material,
+        "wood",
+        "Bark",
+        "bark_texture barkSource barkType bark youngBark ridges barkScale roughness",
+    ),
+    section(
+        Tab::Material,
+        "wood",
+        "Grain & ageing",
+        "grooveScale grooveDepth grainLean peelLift peelAmount weathering lichen scars barkTransition twigSmooth",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Blade",
+        "leafForm leafWidth leafBend leafLobes lobeDepth margin leafTeeth toothDepth taper asymmetry apex splitTip basalNotch",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Leaflets & needles",
+        "leafPairs pinnae terminalLeaf leafFingers needleBundle needleRise scaleRows",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Veins & finish",
+        "venation leafRibs veinWidth veins variation spots underside undersideMix transmission",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Flowers, fruit & cones",
+        "organ organColour organDensity organSize",
+    ),
+    section(
+        Tab::Lods,
+        "",
+        "Mesh detail",
+        "game_level detail curveRes ringRes planes",
+    ),
+    section(Tab::Lods, "", "Texture size", "resolution barkResolution"),
+];
+
+// Non-woody TreeGen presets share several serialised defaults with trees.
+// Only expose the controls their card and nature generators actually use.
+const PATCH_SECTIONS: &[Section] = &[
+    section(
+        Tab::Shape,
+        "",
+        "Growth & form",
+        "variant meshProfile planes height spread lean density variation",
+    ),
+    section(
+        Tab::Shape,
+        "foliage",
+        "Fern crown",
+        "unfurl frondArch frondWidth",
+    ),
+    section(
+        Tab::Material,
+        "foliage",
+        "Foliage",
+        "leaf tips roughness veins spots variation",
+    ),
+    section(Tab::Lods, "", "Mesh detail", "game_level detail"),
+    section(Tab::Lods, "", "Texture size", "resolution"),
+];
+
+/// Hold uncommitted JSON outside undo history. A valid Apply is one ordinary
+/// draft edit. Changing a slider while the editor is hidden must not silently
+/// overwrite a pending text edit when the editor is reopened.
+pub(super) struct RawRecipe {
+    source: Arc<Value>,
+    text: String,
+    dirty: bool,
+    error: Option<String>,
+}
+
+impl RawRecipe {
+    fn from_specimen(s: &Specimen) -> Self {
+        Self {
+            source: s.value.clone(),
+            text: serde_json::to_string_pretty(&*s.value).expect("JSON settings"),
+            dirty: false,
+            error: None,
+        }
+    }
+
+    fn read(&self) -> Result<Specimen, String> {
+        let value: Value = serde_json::from_str(&self.text).map_err(|e| e.to_string())?;
+        let options: procgena_flora::FloraOptions =
+            procgena_core::recipe::from_value(value, "flora").map_err(|e| e.to_string())?;
+        options.validate()?;
+        let result = Specimen {
+            kind: "flora",
+            value: Arc::new(procgena_core::recipe::to_value(&options)),
+        };
+        validate(&result)?;
+        Ok(result)
+    }
+
+    fn show(&mut self, ui: &mut Ui, next: &mut Specimen) {
+        if !self.dirty && self.source != next.value {
+            *self = Self::from_specimen(next);
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(self.dirty, Button::new("Apply")).clicked() {
+                match self.read() {
+                    Ok(value) => {
+                        *next = value;
+                        *self = Self::from_specimen(next);
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            if ui
+                .button("Reload")
+                .on_hover_text("Replace the text with the current draft")
+                .clicked()
+            {
+                *self = Self::from_specimen(next);
+            }
+            if ui.button("Copy").clicked() {
+                ui.ctx().copy_text(self.text.clone());
+            }
+        });
+        if let Some(error) = &self.error {
+            ui.colored_label(Color32::LIGHT_RED, error);
+        } else if self.source != next.value {
+            ui.colored_label(
+                LIME,
+                "Draft changed. Apply will replace the current settings.",
+            );
+        } else if self.dirty {
+            ui.weak("Apply to update the specimen.");
+        } else {
+            ui.weak("Resolved flora recipe");
+        }
+        ScrollArea::vertical()
+            .id_salt("recipe-json")
+            .max_height((ui.available_height() - 46.).max(70.))
+            .show(ui, |ui| {
+                if ui
+                    .add(
+                        TextEdit::multiline(&mut self.text)
+                            .code_editor()
+                            .desired_rows(12)
+                            .desired_width(ui.available_width()),
+                    )
+                    .changed()
+                {
+                    self.dirty = true;
+                    self.error = None;
+                }
+            });
+    }
+}
+
+// Optional controls adopt the selected leaf donor's field when enabled.
+fn donor_default(next: &Specimen, info: &Value, key: &str, lo: f64, hi: f64) -> f64 {
+    let donor = next.value["recipe"]["leafSource"]
+        .as_str()
+        .and_then(profile)
+        .unwrap_or(info);
+    let name = match key {
+        "leafWidth" => "width",
+        "leafBend" => "bend",
+        "leafRibs" => "ribs",
+        "leafTeeth" => "teeth",
+        "leafLobes" => "lobes",
+        "lobeDepth" => "depth",
+        "leafPairs" => "pairs",
+        "leafFingers" => "fingers",
+        "needleBundle" => "tuft",
+        "needleRise" => "rise",
+        "scaleRows" => "rows",
+        other => other,
+    };
+    donor["foliage"][name]
+        .as_f64()
+        .unwrap_or((lo + hi) * 0.5)
+        .clamp(lo, hi)
+}
+
+pub(super) fn identity(ui: &mut Ui, item: &Draft, inspector: &mut Inspector) {
+    let Some(info) = item.current.value["recipe"]["species"]
+        .as_str()
+        .and_then(profile)
+    else {
+        return;
+    };
+    let catalog = &info["catalogue"];
+    trailing_row(ui, |ui| {
+        super::super::library::favourite(ui, item);
+        let raw = inspector.tab == Tab::Raw;
+        if ui
+            .selectable_label(raw, "JSON")
+            .on_hover_text("Inspect and edit the resolved recipe")
+            .clicked()
+        {
+            inspector.tab = if raw { Tab::Shape } else { Tab::Raw };
+            inspector.search.clear();
+            inspector.changed = false;
+            inspector.inherited = false;
+        }
+        let latin = catalog["botanicalName"].as_str().unwrap_or_default();
+        let recipe = &item.current.value["recipe"];
+        let mut sources = Vec::new();
+        for (key, name) in [("barkSource", "bark"), ("leafSource", "leaves")] {
+            if let Some(source) = recipe[key]
+                .as_str()
+                .filter(|s| *s != "native" && *s != recipe["species"])
+            {
+                sources.push(format!("{source} {name}"));
+            }
+        }
+        let name = if sources.is_empty() {
+            latin.to_owned()
+        } else {
+            sources.join(" · ")
+        };
+        ui.add(Label::new(RichText::new(&name).italics().color(MUTED)).truncate())
+            .on_hover_text(if name == latin {
+                name
+            } else {
+                format!("{latin}\n{name}")
+            });
+    });
+    if let Some(tags) = catalog["tags"].as_array() {
+        let words = tags
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("  ·  ");
+        ui.add(Label::new(RichText::new(&words).size(12.).color(LIME)).truncate())
+            .on_hover_text(&words);
+    }
+}
+
+fn scene(ui: &mut Ui, view: &mut View) {
+    use std::f32::consts::PI;
+    ui.spacing_mut().slider_width = (ui.available_width() - 135.).max(48.);
+    caption(ui, "Lighting");
+    ui.add(
+        Slider::new(&mut view.sun, -PI..=PI)
+            .text("Sun angle")
+            .custom_formatter(|v, _| format!("{:.0}°", v.to_degrees()))
+            .custom_parser(|s| {
+                s.trim_end_matches('°')
+                    .parse::<f64>()
+                    .ok()
+                    .map(f64::to_radians)
+            }),
+    );
+    ui.add(Slider::new(&mut view.power, 0.0..=2.0).text("Intensity"));
+    ui.checkbox(&mut view.paper, "Light backdrop");
+    ui.checkbox(&mut view.grid, "Ground grid");
+    ui.separator();
+    caption(ui, "Camera");
+    ui.add(
+        Slider::new(&mut view.yaw, -PI..=PI)
+            .text("Orbit")
+            .show_value(false),
+    );
+    ui.add(
+        Slider::new(&mut view.pitch, -1.55..=1.55)
+            .text("Elevation")
+            .show_value(false),
+    );
+    ui.add(
+        Slider::new(&mut view.zoom, 0.25..=12.)
+            .clamping(SliderClamping::Edits)
+            .logarithmic(true)
+            .text("Zoom"),
+    );
+    if ui.button("Reset scene").clicked() {
+        let defaults = View::default();
+        view.fit();
+        view.pitch = defaults.pitch;
+        view.yaw = defaults.yaw;
+        view.sun = defaults.sun;
+        view.power = defaults.power;
+        view.paper = defaults.paper;
+        view.grid = defaults.grid;
+    }
+}
+
+pub(super) fn show(
+    ui: &mut Ui,
+    inspector: &mut Inspector,
+    view: &mut View,
+    items: &[Draft],
+    key: &str,
+    next: &mut Specimen,
+    saved: &Specimen,
+) {
+    let Some(info) = next.value["recipe"]["species"].as_str().and_then(profile) else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.spacing_mut().button_padding = vec2(6., 4.);
+        for (tab, label) in [
+            (Tab::Shape, "Shape"),
+            (Tab::Material, "Material"),
+            (Tab::Scene, "Scene"),
+            (Tab::Lods, "LODs"),
+        ] {
+            if ui
+                .selectable_value(&mut inspector.tab, tab, label)
+                .clicked()
+            {
+                inspector.search.clear();
+                inspector.changed = false;
+                inspector.inherited = false;
+            }
+        }
+    });
+    let query = inspector.search.trim().to_lowercase();
+    let changed = inspector.changed || inspector.inherited;
+    let filtered = changed || !query.is_empty();
+    if inspector.tab == Tab::Raw && !filtered {
+        inspector
+            .raw
+            .get_or_insert_with(|| RawRecipe::from_specimen(next))
+            .show(ui, next);
+        return;
+    }
+    let id = (key, inspector.tab, inspector.scope, filtered);
+    ui.spacing_mut().item_spacing.y = 4.;
+    ScrollArea::vertical()
+        .id_salt(("flora", id))
+        .max_height((ui.available_height() - 46.).max(80.))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if inspector.tab == Tab::Scene && !filtered {
+                scene(ui, view);
+                return;
+            }
+            let mut found = false;
+            let woody = info["settings"].get("leafSource").is_some();
+            let sections = if woody { SECTIONS } else { PATCH_SECTIONS };
+            for section in sections {
+                if !filtered && section.tab != inspector.tab {
+                    continue;
+                }
+                if !section.part.is_empty()
+                    && inspector.scope.is_some_and(|scope| scope != section.part)
+                {
+                    continue;
+                }
+                let fields = section
+                    .fields
+                    .split_whitespace()
+                    .filter(|&k| {
+                        if (k == "meshProfile" && changed)
+                            || (k == "variation"
+                                && filtered
+                                && !woody
+                                && section.tab == Tab::Material)
+                            || !available(info, k)
+                        {
+                            return false;
+                        }
+                        if k == "surfaceRoots"
+                            && !procgena_flora::Settings::supports_surface_roots(
+                                next.value["recipe"]["species"].as_str().unwrap_or_default(),
+                                next.value["recipe"]["habit"].as_str().unwrap_or_default(),
+                            )
+                        {
+                            return false;
+                        }
+                        if changed && get(next, k) == get(saved, k) {
+                            return false;
+                        }
+                        query.is_empty()
+                            || format!("{} {} {k}", section.title, label(k))
+                                .to_lowercase()
+                                .contains(&query)
+                    })
+                    .collect::<Vec<_>>();
+                if fields.is_empty() {
+                    continue;
+                }
+                let count = fields
+                    .iter()
+                    .filter(|k| get(next, k) != get(saved, k))
+                    .count();
+                let title = heading(section, next, count, woody);
+                CollapsingHeader::new(
+                    RichText::new(title).strong().size(16.).color(if count > 0 {
+                        LIME
+                    } else {
+                        TEXT
+                    }),
+                )
+                .id_salt((id, section.title))
+                .default_open(
+                    !found
+                        || matches!(
+                            section.title,
+                            "Bark" | "Foliage" | "Mesh detail" | "Texture size"
+                        ),
+                )
+                .open(filtered.then_some(true))
+                .show_unindented(ui, |ui| {
+                    if !filtered && let Some(hint) = section_hint(section, next) {
+                        ui.weak(hint);
+                    }
+                    for field in fields {
+                        ui.push_id((key, field), |ui| row(ui, field, info, items, next, saved));
+                    }
+                    if !filtered {
+                        let donor = match section.title {
+                            "Bark" => Some(("barkSource", "Restore species bark")),
+                            "Leaves" => Some(("leafSource", "Restore species leaves")),
+                            _ => None,
+                        };
+                        if let Some((source, label)) = donor
+                            && available(info, source)
+                            && ui.small_button(label).clicked()
+                        {
+                            apply(next, source, "native".into());
+                        }
+                    }
+                });
+                ui.separator();
+                found = true;
+            }
+            if !found {
+                ui.weak(if changed {
+                    "No matching changes"
+                } else {
+                    "No settings found"
+                });
+                if ui.button("Show all").clicked() {
+                    *inspector = Inspector::default();
+                }
+            }
+        });
+}
+
+fn heading(section: &Section, next: &Specimen, count: usize, woody: bool) -> String {
+    if count > 0 {
+        return format!("{}  ·  {count}", section.title);
+    }
+    let r = &next.value["recipe"];
+    match section.title {
+        "Crown & branches" => {
+            let branches = if r["branching"] == "continuation" {
+                &r["stems"]
+            } else {
+                &r["branches"]
+            };
+            format!("Branches  ·  {branches} × {} forks", r["forks"])
+        }
+        "Foliage" if woody => format!(
+            "Foliage  ·  {:.2} density",
+            r["density"].as_f64().unwrap_or_default()
+        ),
+        _ => section.title.to_string(),
+    }
+}
+
+fn section_hint(section: &Section, next: &Specimen) -> Option<&'static str> {
+    match section.title {
+        "Leaves"
+            if next.value["recipe"]["leafCard"]
+                .as_str()
+                .is_some_and(procgena_flora::authored_card) =>
+        {
+            Some("Choose a leaf source or profile to replace the authored card.")
+        }
+        "Bark"
+            if next.value["bark_texture"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()) =>
+        {
+            Some("Choose a bark source or surface to replace the texture recipe.")
+        }
+        "Crown & branches" if next.value["recipe"]["branching"] == "continuation" => {
+            Some("Each stem has one leader. Editing the branch count switches to native branching.")
+        }
+        _ => None,
+    }
+}
+
+fn available(info: &Value, k: &str) -> bool {
+    if matches!(k, "game_level" | "meshProfile") {
+        return true;
+    }
+    if k == "bark_texture" {
+        return info["settings"].get("barkSource").is_some();
+    }
+    if k == "habit" && info["plantKind"] != "tree" {
+        return false;
+    }
+    if info["settings"].get(k).is_none() {
+        return false;
+    }
+    if info["settings"].get("leafSource").is_none()
+        && !matches!(
+            k,
+            "detail" | "resolution" | "planes" | "variant" | "leaf" | "tips" | "bark"
+        )
+    {
+        // Non-woody recipes inherit a common set of fields, but only a
+        // subset controls the geometry and material for this asset type.
+        return info["bounds"].get(k).is_some();
+    }
+    true
+}
+
+fn label(key: &str) -> String {
+    match key {
+        "game_level" => "Game level".into(),
+        "bark_texture" => "Texture recipe".into(),
+        "curveRes" => "Curve detail".into(),
+        "ringRes" => "Ring detail".into(),
+        "detail" => "Full detail".into(),
+        "meshProfile" => "Mesh profile".into(),
+        "shape" => "Leaf profile".into(),
+        "leafSource" => "Leaf source".into(),
+        "barkSource" => "Bark source".into(),
+        "barkType" => "Surface".into(),
+        "radius" => "Base radius".into(),
+        "planes" => "Card layout".into(),
+        "forks" => "Forks per limb".into(),
+        "lift" => "Upward growth".into(),
+        "variant" => "Growth variant".into(),
+        "start" => "Crown start".into(),
+        "habit" => "Growth form".into(),
+        "heightMode" => "Height mode".into(),
+        "density" => "Leaf density".into(),
+        "leaf" => "Leaf colour".into(),
+        "tips" => "Tips".into(),
+        "leafCard" => "Leaf card".into(),
+        "bark" => "Bark colour".into(),
+        "youngBark" => "Young bark".into(),
+        "resolution" => "Foliage".into(),
+        "barkResolution" => "Bark".into(),
+        _ => {
+            let mut text = String::new();
+            for (i, c) in key.chars().enumerate() {
+                if i == 0 {
+                    text.push(c.to_ascii_uppercase());
+                } else if c == '_' {
+                    text.push(' ');
+                } else {
+                    if c.is_ascii_uppercase() {
+                        text.push(' ');
+                    }
+                    text.push(c.to_ascii_lowercase());
+                }
+            }
+            text
+        }
+    }
+}
+
+fn get<'a>(s: &'a Specimen, k: &str) -> &'a Value {
+    match k {
+        "meshProfile" => {
+            if s.value["game_level"] == "full" {
+                &s.value["recipe"]["detail"]
+            } else {
+                &s.value["game_level"]
+            }
+        }
+        "game_level" | "bark_texture" => &s.value[k],
+        _ => &s.value["recipe"][k],
+    }
+}
+
+pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
+    let data = Arc::make_mut(&mut next.value);
+    if key == "meshProfile" {
+        if matches!(value.as_str(), Some("game" | "mobile")) {
+            data["game_level"] = value;
+            data["recipe"]["detail"] = "balanced".into();
+        } else {
+            data["game_level"] = "full".into();
+            data["recipe"]["detail"] = value;
+        }
+        return;
+    }
+    if matches!(key, "barkSource" | "barkType") {
+        data["bark_texture"] = "".into();
+    }
+    if matches!(key, "game_level" | "bark_texture") {
+        if key == "game_level" && value != "full" {
+            data["recipe"]["detail"] = "balanced".into();
+        }
+        data[key] = value;
+        return;
+    }
+    if key == "detail" && value == "closeup" {
+        data["game_level"] = "full".into();
+    }
+    let r = &mut data["recipe"];
+    if key == "branches" && r["branching"] == "continuation" {
+        r["branching"] = "native".into();
+    }
+    if matches!(key, "leafSource" | "shape") && r.get("leafCard").is_some() {
+        r["leafCard"] = "native".into();
+        if r["leafSize"].as_f64().is_some_and(|n| n > 0.8) {
+            r["leafSize"] = 0.8.into();
+        }
+    }
+    if matches!(key, "leafSource" | "barkSource") {
+        let species = if value == "native" {
+            &r["species"]
+        } else {
+            &value
+        };
+        if let Some(donor) = species.as_str().and_then(profile) {
+            for k in donor_keys(key) {
+                r[k] = donor["settings"][k].clone();
+            }
+            if key == "leafSource" {
+                r["shape"] = donor["settings"]["shape"].clone();
+            }
+        }
+    }
+    if key == "shape" && r.get("leafSource").is_some() {
+        r["leafSource"] = "native".into();
+        if let Some(host) = r["species"].as_str().and_then(profile) {
+            for field in donor_keys("leafSource") {
+                r[field] = host["settings"][field].clone();
+            }
+        }
+    }
+    if key == "leafCard"
+        && let Some(size) = r["leafSize"].as_f64()
+    {
+        let limit = if value == "native" { 0.8 } else { 0.9 };
+        r["leafSize"] = size.clamp(0.04, limit).into();
+    }
+    r[key] = value;
+}
+
+fn row(
+    ui: &mut Ui,
+    key: &str,
+    info: &Value,
+    items: &[Draft],
+    next: &mut Specimen,
+    saved: &Specimen,
+) {
+    let current = get(next, key);
+    let altered = current != get(saved, key);
+    let mut value = current.clone();
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
+    let split = rect.left() + (rect.width() * 0.37).clamp(80., 150.);
+    let reset = rect.right() - RESTORE_SIZE;
+    let mut cell = |a: f32, b: f32| {
+        let rect = Rect::from_x_y_ranges(a..=b, rect.y_range());
+        let mut field = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        field.shrink_clip_rect(rect.expand(1.));
+        field.spacing_mut().item_spacing.x = 4.;
+        field.spacing_mut().button_padding = vec2(4., 3.);
+        field
+    };
+    let authored = next.value["recipe"]["leafCard"]
+        .as_str()
+        .is_some_and(procgena_flora::authored_card);
+    let title = match (key, info["plantKind"].as_str()) {
+        ("leafSize", _) if authored => "Card size".to_owned(),
+        ("leafSize", _) => "Leaf scale".to_owned(),
+        ("tips", Some("fern")) => "New growth".to_owned(),
+        ("tips", Some("flower")) => "Flower colour".to_owned(),
+        ("tips", Some("grass")) => "Seed heads".to_owned(),
+        ("tips", Some("crop")) => "Produce".to_owned(),
+        _ => label(key),
+    };
+    let hint = match key {
+        "habit" => "Apply an age, growth habit or weather condition to the current tree",
+        "meshProfile" => {
+            "Balanced and close-up use full resolution. Game and mobile thin the same specimen."
+        }
+        "leafSource" => "Borrow the blade, shape and arrangement from another species",
+        "barkSource" => "Borrow the bark colours and structure from another species",
+        "leafSize" if authored => "Length of the authored foliage card in metres",
+        "leafSize" => "Scale of generated leaves relative to the plant’s height",
+        "variant" => "Species-specific growth form",
+        "heightMode" => {
+            "Natural changes the proportions as the plant grows. Uniform scales all dimensions together."
+        }
+        "surfaceRoots" => "Extend exposed roots and their forks from the trunk flare",
+        "peelLift" | "peelAmount" => {
+            "Applies to paper, scroll, ribbon, fibrous, stringybark and shaggy bark"
+        }
+        "start" => "Fraction of the stem below the crown",
+        "branching" => "Continuation grows a crooked leader from each stem tip before it forks",
+        "stems" => "Main stems sharing the same root system",
+        "stemAngle" => "Maximum angle of the stems from vertical",
+        "shoots" => "Shoots per fork. Set to zero for the species default.",
+        "bark_texture" => "Select a texture recipe or use the species bark settings",
+        "leafCard" => "Generated foliage or an authored branch, leaf or twig card",
+        _ => &title,
+    };
+    cell(rect.left(), split)
+        .add(Label::new(RichText::new(&title).color(if altered { LIME } else { TEXT })).truncate())
+        .on_hover_text(format!("{hint}\n{key}"));
+    let mut field = cell(split + 4., reset - 4.);
+    if key == "bark_texture" {
+        bark_picker(&mut field, items, &mut value);
+    } else if let Some(bounds) = info["bounds"][key].as_array() {
+        let lo = bounds[0].as_f64().unwrap();
+        let hi = if key == "leafSize"
+            && next.value["recipe"]["leafCard"]
+                .as_str()
+                .is_some_and(procgena_flora::authored_card)
+        {
+            0.9
+        } else {
+            bounds[1].as_f64().unwrap()
+        };
+        if info["settings"][key].is_null() {
+            let mut on = !value.is_null();
+            if field
+                .checkbox(&mut on, "")
+                .on_hover_text("Override species value")
+                .changed()
+            {
+                let n = donor_default(next, info, key, lo, hi);
+                value = if !on {
+                    Value::Null
+                } else if is_integer(key) {
+                    (n.round() as i64).into()
+                } else {
+                    n.into()
+                };
+            }
+        }
+        if let Some(mut n) = value.as_f64() {
+            let percent = key == "leafOpacity";
+            let multiplier = if percent { 100. } else { 1. };
+            n *= multiplier;
+            let integer = is_integer(key);
+            let suffix = match key {
+                "height" | "radius" => " m",
+                "leafSize" if authored => " m",
+                "leafOpacity" => "%",
+                "curveRes" | "ringRes" | "barkScale" | "grooveScale" => "×",
+                "stemAngle" | "windAngle" => "°",
+                _ => "",
+            };
+            let step = if integer || percent || matches!(key, "stemAngle" | "windAngle") {
+                1.
+            } else if matches!(key, "height" | "radius" | "leafSize" | "tipRadius") {
+                0.001
+            } else {
+                0.01
+            };
+            field.spacing_mut().interact_size = vec2(53., 22.);
+            field.spacing_mut().slider_width = (field.available_width() - 58.).max(18.);
+            if field
+                .add(
+                    Slider::new(&mut n, lo * multiplier..=hi * multiplier)
+                        .clamping(SliderClamping::Edits)
+                        .step_by(step)
+                        .max_decimals(if integer { 0 } else { 3 })
+                        .suffix(suffix)
+                        .update_while_editing(false),
+                )
+                .changed()
+            {
+                value = if integer {
+                    (n.round() as i64).into()
+                } else {
+                    (n / multiplier).clamp(lo, hi).into()
+                };
+            }
+        } else {
+            field.weak("Species default");
+        }
+    } else if value.as_str().is_some_and(|s| s.starts_with('#')) {
+        widgets::colour(&mut field, &mut value, false);
+        field.weak(value.as_str().unwrap_or_default());
+    } else {
+        let levels = [
+            Value::from("full"),
+            Value::from("game"),
+            Value::from("mobile"),
+        ];
+        let profiles = ["balanced", "closeup", "game", "mobile"].map(Value::from);
+        let values = match key {
+            "meshProfile" => Some(profiles.as_slice()),
+            "variant" | "habit" => info["catalogue"]["variants"].as_array().map(Vec::as_slice),
+            "game_level" => Some(levels.as_slice()),
+            _ => choices(key),
+        };
+        if let Some(values) = values {
+            enum_picker(&mut field, &mut value, values);
+        }
+    }
+    if altered && restore(&mut cell(reset, rect.right())) {
+        value = get(saved, key).clone();
+    }
+    if value != *current {
+        apply(next, key, value);
+    }
+}
+
+fn choice_label(v: &Value) -> String {
+    match v.as_str() {
+        Some("native") => "Native".into(),
+        Some("legacy") => "Uniform scaling".into(),
+        Some("natural") => "Natural".into(),
+        Some("closeup") => "Close-up".into(),
+        Some(s) if s.contains(' ') || s.starts_with(char::is_uppercase) => s.into(),
+        Some(s) => label(s),
+        None if v == 0 => "Automatic".into(),
+        None => v.to_string(),
+    }
+}
+
+fn enum_picker(ui: &mut Ui, value: &mut Value, options: &[Value]) {
+    ComboBox::from_id_salt("option")
+        .width(ui.available_width())
+        .selected_text(choice_label(value))
+        .truncate()
+        .show_ui(ui, |ui| {
+            let query = if options.len() > 20 {
+                search_picker(ui, "Filter options")
+            } else {
+                String::new()
+            };
+            for opt in options {
+                if !query.is_empty() && !choice_label(opt).to_lowercase().contains(&query) {
+                    continue;
+                }
+                if ui
+                    .selectable_label(value == opt, choice_label(opt))
+                    .clicked()
+                {
+                    *value = opt.clone();
+                }
+            }
+        });
+}
+
+fn bark_picker(ui: &mut Ui, items: &[Draft], value: &mut Value) {
+    let textures = items
+        .iter()
+        .filter(|d| d.current.kind == "texture" && !d.detached && d.prototype.is_none());
+    let source = textures
+        .clone()
+        .find(|d| value.as_str() == Some(d.key.as_str()));
+    let name = source.map_or("Species bark", |d| d.name.as_str());
+    ComboBox::from_id_salt("texture")
+        .width(ui.available_width())
+        .selected_text(name)
+        .truncate()
+        .show_ui(ui, |ui| {
+            let query = search_picker(ui, "Find texture");
+            if ui
+                .selectable_label(value.as_str() == Some(""), "Species bark")
+                .clicked()
+            {
+                *value = "".into();
+            }
+            for d in textures {
+                if !query.is_empty()
+                    && !d.name.to_lowercase().contains(&query)
+                    && !d.key.contains(&query)
+                {
+                    continue;
+                }
+                if ui
+                    .selectable_label(value.as_str() == Some(d.key.as_str()), &d.name)
+                    .clicked()
+                {
+                    *value = d.key.clone().into();
+                }
+            }
+        });
+}

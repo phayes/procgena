@@ -3,19 +3,29 @@
 //!
 //! None of these change the canonical mesh; they are derived from it.
 
-use std::collections::HashMap;
-
-use glam::{DVec2, DVec3, Vec3};
-
-use crate::chunk::{ChunkKey, ChunkMesh, ChunkSide, ChunkSource, Transitions};
-use crate::feature::FeatureLevel;
-
-use super::cache::ContractCache;
-use super::contract::{ChunkEdgeKey, border_normals, chunk_cm, step_cm};
-use super::mesh::{TinChunk, TinVertex};
-use super::numeric::{CM_PER_M, Cm};
-use super::probe::TinError;
-use super::tolerance::TinTolerance;
+use super::{
+    contract::{ChunkEdgeKey, chunk_cm},
+    mesh::TinChunk,
+    numeric::{CM_PER_M, Cm},
+};
+use crate::chunk::{ChunkKey, ChunkSide};
+use glam::{DVec2, Vec3};
+#[cfg(feature = "reference")]
+use {
+    super::{
+        cache::ContractCache,
+        contract::{border_normals, step_cm},
+        mesh::TinVertex,
+        probe::TinError,
+        tolerance::TinTolerance,
+    },
+    crate::{
+        chunk::{ChunkMesh, ChunkSource, Transitions},
+        feature::FeatureLevel,
+    },
+    glam::DVec3,
+    std::collections::HashMap,
+};
 
 /// A chunk's canonical ground as triangles for a physics engine: the
 /// canonical vertices and triangles, unchanged, in the chunk's own frame.
@@ -75,6 +85,7 @@ impl TinChunk {
     /// # Errors
     ///
     /// As [`shading_normals_with`](Self::shading_normals_with).
+    #[cfg(feature = "reference")]
     pub fn shading_normals(&self, source: &dyn ChunkSource) -> Result<Vec<Vec3>, TinError> {
         let tolerance = source.tin_tolerance();
         self.shading_normals_with(source, &tolerance, &ContractCache::new(&tolerance))
@@ -106,6 +117,7 @@ impl TinChunk {
     /// # Panics
     ///
     /// If `contracts` was made for another tolerance.
+    #[cfg(feature = "reference")]
     pub fn shading_normals_with(
         &self,
         source: &dyn ChunkSource,
@@ -184,10 +196,6 @@ impl TinChunk {
     /// or `None` if the point is not on the chunk's border. Along a side
     /// it is the straight line between the two border vertices either side
     /// of the point.
-    ///
-    /// [`render_mesh`](Self::render_mesh) and
-    /// [`fit_neighbour`](Self::fit_neighbour) both use these heights, so
-    /// they give the same `f32` at the same point.
     pub fn border_height(&self, x: Cm, z: Cm) -> Option<f64> {
         let (x0, z0) = self.origin_cm();
         let (u, v) = (x.0 - x0, z.0 - z0);
@@ -239,6 +247,7 @@ impl TinChunk {
     /// # Panics
     ///
     /// If `normals` doesn't have one normal for each vertex.
+    #[cfg(feature = "reference")]
     pub fn render_mesh(&self, normals: &[Vec3], split: &[ChunkSide], skirt: f32) -> ChunkMesh {
         assert_eq!(
             normals.len(),
@@ -396,6 +405,7 @@ impl TinChunk {
     /// with the shared side split (see [`render_mesh`](Self::render_mesh))
     /// so both have the same vertices along it. Vertices are matched to
     /// the border by their position rounded to whole centimetres.
+    #[cfg(feature = "reference")]
     pub fn fit_neighbour(&self, mesh: &mut ChunkMesh) -> usize {
         // The highest vertex at each border position is the edge itself;
         // any below it hang from it.
@@ -476,6 +486,7 @@ fn side_offset(side: ChunkSide, width: i64) -> i64 {
 
 /// The point `along` centimetres along `side`, as `(u, w)` centimetres from
 /// the chunk's corner.
+#[cfg(feature = "reference")]
 fn side_point(side: ChunkSide, along: i64, width: i64) -> (i64, i64) {
     match side {
         ChunkSide::MinX | ChunkSide::MaxX => (side_offset(side, width), along),
@@ -485,6 +496,7 @@ fn side_point(side: ChunkSide, along: i64, width: i64) -> (i64, i64) {
 
 /// The multiples of `spacing` strictly between `a` and `b` (all in
 /// centimetres), in order from `a` to `b`.
+#[cfg(feature = "reference")]
 fn steps_between(a: i64, b: i64, spacing: i64) -> Vec<i64> {
     let (lo, hi) = (a.min(b), a.max(b));
     let first = lo.div_euclid(spacing) * spacing + spacing;
@@ -510,6 +522,7 @@ fn polyline_height(line: &[(i64, i32)], along: i64) -> f64 {
 /// Adds a skirt to `mesh` along `side`: the vertices `edge` (sorted along
 /// the side) copied `depth` metres lower, joined to them by quads drawn
 /// with both windings, so they face out of the chunk and into it.
+#[cfg(feature = "reference")]
 fn add_skirt(mesh: &mut ChunkMesh, side: ChunkSide, edge: &[(i64, u32)], depth: f32) {
     let outward = {
         let (dx, dz) = side.direction();

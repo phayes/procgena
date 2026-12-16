@@ -1,0 +1,9 @@
+name: Copper beech
+group: Studio
+description: A spreading, low-forked tree with a burnished copper crown.
+base: builtin:tg_european_beech
+flora:
+  default_seed: 4837
+  recipe:
+    leaf: "#9f4937"
+    tips: "#df9663"

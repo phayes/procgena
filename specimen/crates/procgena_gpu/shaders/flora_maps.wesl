@@ -28,8 +28,8 @@ import package::texture_snow::paint_snow;
 import package::flora_paint_common::{p, Texel};
 import package::flora_bark::paint_bark;
 import package::flora_broadleaf::paint_leaves;
-import package::flora_needles::paint_needles;
 import package::flora_fern_maps::fern_surface;
+import package::flora_nature::nature_pixel;
 
 // Keep heights signed until both the normal and cavity passes have read them.
 @group(0) @binding(0) var colour: texture_storage_2d<rgba8unorm,write>;
@@ -56,7 +56,16 @@ fn broadleaf(@builtin(global_invocation_id) id:vec3u){
 }
 @compute @workgroup_size(8,8)
 fn needles(@builtin(global_invocation_id) id:vec3u){
-    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_needles(id.xy));}
+    if any(id.xy>=vec2u(p.size)){return;}
+    let tile=id.xy/(p.size/2u);
+    if p.blooms!=0u && tile.y==1u {write_pixel(id.xy,paint_leaves(id.xy));return;}
+    var background=Texel(vec4f(p.leaf,0.0),vec3f(239.0/255.0,sqrt(p.leaf_roughness),0.0),0.05);
+    if p.close!=0u && all(tile==vec2u(1)){background=Texel(vec4f(0),vec3f(0),0.0);}
+    write_pixel(id.xy,background);
+}
+@compute @workgroup_size(8,8)
+fn nature_atlas(@builtin(global_invocation_id) id:vec3u){
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,nature_pixel(id.xy));}
 }
 @compute @workgroup_size(8,8)
 fn fern_atlas(@builtin(global_invocation_id) id:vec3u){

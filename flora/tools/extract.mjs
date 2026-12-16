@@ -1,5 +1,5 @@
-// Run with Node against a local TreeGen checkout with its pinned dependencies installed.
-// The generated profiles are embedded by Rust. The application never calls Node.
+// Read configuration only. No generator, mesh, image or editor is invoked.
+// The application embeds the result and has no JavaScript dependency.
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 const revision = '255c8568de9326f328588ce5be78ea827061c4a4'
 const root = resolve(process.argv[2] ?? '../ProcThreeTree')
 const base = pathToFileURL(root + '/')
-const load = (path) => import(new URL(path, base))
+const load = (path) => import(new URL('src/' + path, base))
 const { version } = JSON.parse(readFileSync(new URL('package.json', base)))
 if (version !== '2.17.2') throw Error('Expected ProcThreeTree 2.17.2')
 if (
@@ -16,30 +16,133 @@ if (
     execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== revision
 )
     throw Error('Unexpected TreeGen revision')
-const { rules, plantLimits, limits } = await load('src/rules.js')
-const { integers, barkKeys, bladeDefaults } = await load('src/designer.js')
+
+const { speciesCatalog } = await load('catalog.js')
+const { rules, plantLimits, options } = await load('rules.js')
+const { integers, barkKeys, bladeDefaults, profileKeys } = await load('designer.js')
+const { shrubs, cover, plantKind } = await load('plants/catalog.js')
+const { woodlandCrowns } = await load('plants/woodlands.js')
+const { australianCrowns } = await load('plants/australian-trees.js')
+const { broadleaves } = await load('plants/broadleaves.js')
+const { fronds } = await load('plants/fronds.js')
+const { foliageProfile } = await load('foliage.js')
+const { nature } = await load('nature/catalog.js')
+const { meadowProfile } = await load('plants/meadow.js')
+const { wildflowerProfile } = await load('plants/wildflowers.js')
+const { fieldHeads, basalLeaves } = await load('plants/field-flowers.js')
+const { resolveSpecies } = await load('plants/names.js')
+
+// These numeric lookups are private to flowers.js. Parse only the two
+// object literals. The generator itself is never called.
+const flowers = readFileSync(new URL('src/plants/flowers.js', base), 'utf8')
+function numbers(key) {
+    const entries = flowers.split('const ' + key + ' = {\n')[1].split('\n}')[0]
+    return JSON.parse('{' + entries.replace(/(\w+):/g, '"$1":').replace(/,$/, '') + '}')
+}
+const petals = numbers('petalProfiles')
+const centres = numbers('centres')
+
+// Include only real botanical records. Missing recipes must fail here since
+// rules() silently falls back to English Oak for an unknown species.
 const profiles = {}
-const targets = ['English Oak', 'Douglas Fir', 'Salal', 'Western Sword Fern']
 const keys = new Set()
-for (const name of targets) {
+const bounds = {}
+for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
+    const { name, kind } = catalogue
     const settings = rules({ species: name })
-    const bounds = Object.fromEntries(
-        Object.keys(settings)
-            .filter((key) => Object.hasOwn(limits, key))
-            .map((key) => [key, plantLimits(name, key)]),
-    )
-    const key = 'tg_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    if (settings.species !== name) throw Error('Missing recipe for ' + name)
+    const key = 'tg_' + name.normalize('NFD').toLowerCase()
+        .replace(/[\p{M}'’]/gu, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
     if (keys.has(key)) throw Error('Duplicate recipe key ' + key)
     keys.add(key)
-    profiles[name] = { key, settings, bounds }
+    const woody = !settings.planes && !settings.asset
+    if (settings.planes && !cover[name]) throw Error('Missing cover profile for ' + name)
+    if (settings.asset && !nature[name]) throw Error('Missing nature profile for ' + name)
+    if (kind === 'shrub' && !shrubs[name]) throw Error('Missing shrub profile for ' + name)
+    // Store each set of shared limits once. Unavailable per-species fields
+    // are still determined by the keys of the resolved settings object.
+    const family = settings.asset ?? plantKind[name] ?? 'tree'
+    bounds[family] ??= {}
+    for (const field of Object.keys(settings)) {
+        const range = plantLimits(name, field)
+        if (range) bounds[family][field] = range
+    }
+    let plant
+    if (settings.asset) {
+        const { form, width, count, collection } = nature[name]
+        plant = { nature: { form, width, count, collection } }
+    } else if (woody) {
+        plant = {
+            shrub: shrubs[name],
+            crown: woodlandCrowns[name],
+            broadleaf: broadleaves[name]?.crown,
+            scaffold: australianCrowns[name],
+            frond: fronds[name],
+            foliage: foliageProfile(settings),
+        }
+    } else {
+        const s = cover[name]
+        plant = { cover: s }
+        if (kind === 'grass' && s.form !== 'paramo' && !s.tuft)
+            plant.meadow = meadowProfile(s)
+        if (kind === 'flower') {
+            plant.wild = wildflowerProfile(name)
+            const rays = s.form === 'spire' ? 3 : s.form === 'umbel' ? 5 : s.count
+            plant.petal = petals[s.form] ?? [2.3 / rays, s.form === 'cone' ? -0.43 : -0.04, 0.095]
+            plant.disc = name === 'Black-eyed Susan' ? 0.335 : centres[s.form] ?? 0.245
+            plant.clustered = Boolean(fieldHeads[s.form])
+                || ['bells', 'torch', 'trout', 'bract', 'raceme', 'spire', 'umbel', 'lily'].includes(s.form)
+            plant.basal = basalLeaves(s.form)
+        }
+    }
+    profiles[name] = {
+        key, plantKind: kind, settings, catalogue,
+        ...plant,
+    }
 }
-const result = {
-    revision,
-    version,
-    integers: [...integers],
-    barkKeys,
+if (keys.size !== 1459 || speciesCatalog.filter((p) => p.isTree).length !== 693)
+    throw Error('Unexpected botanical catalogue for TreeGen ' + version)
+
+// Preserve the exact spelling rules used by the v1 file reader. Collective
+// search terms such as Japanese Oak do not identify a unique species.
+const aliases = {}
+for (const { name, alias } of speciesCatalog) {
+    if (alias) aliases[alias] = name
+}
+for (const alias of ['Coigue', 'Ninebark', 'Spicebush', 'Lance-leaved Coreopsis',
+    ...speciesCatalog.map(({name}) => name + ' (Michigan)')]) {
+    const name = resolveSpecies(alias)
+    if (name !== alias) aliases[alias] = name
+}
+for (const [alias, name] of Object.entries(aliases)) {
+    if (!profiles[name] || resolveSpecies(alias) !== name) throw Error('Unknown alias ' + alias)
+}
+
+// Intern form names for selection in the compute shaders. Keep the original
+// strings on the material and catalogue records for inspectors and export.
+const formNames = [...new Set(Object.values(profiles).flatMap(({ nature, cover, meadow }) =>
+    [nature?.form, cover?.form, cover?.head, cover?.tuft, meadow?.form].filter(Boolean)))].sort()
+const constants = ['// Generated by flora/tools/extract.mjs with profiles.json.']
+for (const [index, label] of formNames.entries())
+    constants.push('const ' + label.replace(/([A-Z])/g, '_$1').toUpperCase() + ' = ' + (index + 1) + 'u;')
+writeFileSync(new URL('../../specimen/crates/procgena_gpu/shaders/flora_plants_forms.wesl', import.meta.url),
+    constants.join('\n') + '\n')
+for (const plant of Object.values(profiles)) {
+    if (plant.nature || plant.cover) {
+        plant.form = formNames.indexOf((plant.nature ?? plant.meadow ?? plant.cover).form) + 1
+        plant.head = formNames.indexOf(plant.cover?.head ?? plant.cover?.tuft) + 1
+    }
+}
+const header = {
+    revision, version,
+    integers: [...integers], barkKeys,
     bladeKeys: Object.keys(bladeDefaults),
-    profiles,
+    nullable: Object.keys(profileKeys),
+    bounds, options, aliases,
 }
 const out = new URL('../crates/procgena_flora/data/profiles.json', import.meta.url)
-writeFileSync(out, JSON.stringify(result, null, 2) + '\n')
+// One species per line keeps the generated file compact and diffs local.
+const rows = Object.entries(profiles).map(([name, value]) =>
+    '  ' + JSON.stringify(name) + ': ' + JSON.stringify(value))
+writeFileSync(out, JSON.stringify(header, null, 2).slice(0, -2)
+    + ',\n"profiles": {\n' + rows.join(',\n') + '\n}\n}\n')

@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       entries:
         willows:
-          tree: spring_pussy_willow
+          flora: {base: tg_pussy_willow, game_level: game}
           density: 0.013
           spacing: 0.6
           size: [0.85, 1.15]
@@ -21,7 +21,7 @@ ecotope:
           clustering: 0.5
           variants: 4
         dogwoods:
-          tree: flowering_dogwood
+          flora: {base: tg_flowering_dogwood, game_level: game}
           density: 0.0376
           spacing: 1.45
           size: [0.85, 1.15]

@@ -10,7 +10,7 @@ ecotope:
       placement_level: 1
       clearance: 0.16
       entries:
-        windbreak: { tree: pine_small, density: 0.009, spacing: 4.2, radius: 0.2, size: [0.65, 1.1] }
+        windbreak: { flora: {base: tg_scots_pine, game_level: game, recipe: {habit: sapling}}, density: 0.009, spacing: 4.2, radius: 0.2, size: [0.65, 1.1] }
         outcrops: { stone: river_stone, density: 0.019, spacing: 1.8, radius: 0.65, size: [0.5, 1.2] }
     wildflowers:
       algorithm: cover

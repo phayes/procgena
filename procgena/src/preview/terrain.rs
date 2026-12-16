@@ -24,7 +24,7 @@ use procgena_gpu::Specimen;
 use procgena_terrain::{Boundary, ChunkKey, RegionGraph};
 use procgena_terrain_gpu::{Chunk, Field, Generator, Grid, Info, Neighbourhood, Source};
 use refinement::Job;
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 use wgpu::{util::DeviceExt, *};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -58,11 +58,11 @@ pub struct TerrainView {
 
 // Use the shared settings themselves. A single key can represent many
 // unsaved edits, and project recipes can shadow built-in keys.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(super) struct TerrainKey {
     recipe: Specimen,
     neighbours: Specimen,
-    standalone: bool,
+    standalone: Option<Arc<procgena_biome::PlacementRegion>>,
     seed: u32,
     extent: u8,
 }
@@ -107,9 +107,18 @@ impl TerrainView {
         TerrainKey {
             recipe: centre.clone(),
             neighbours: outside.clone(),
-            standalone: self.biome,
+            standalone: None,
             seed: active.seed(),
             extent: self.extent,
+        }
+    }
+
+    // Keep the resolved source alive across refinement jobs. The mesh,
+    // camera and placement must all see the same roads, rivers and banks.
+    fn biome_key(self, region: &Region) -> TerrainKey {
+        TerrainKey {
+            standalone: Some(region.placement.clone()),
+            ..self.key(&region.recipe, None)
         }
     }
 
@@ -218,10 +227,16 @@ impl TerrainView {
     }
 }
 
+impl PartialEq for TerrainKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.extent == other.extent && self.same_source(other)
+    }
+}
+
 impl TerrainKey {
     fn same_source(&self, other: &Self) -> bool {
         self.seed == other.seed
-            && self.standalone == other.standalone
+            && self.standalone.is_some() == other.standalone.is_some()
             && self.recipe == other.recipe
             && self.neighbours == other.neighbours
     }
@@ -233,14 +248,10 @@ impl TerrainKey {
         grid: Grid,
         region: &Neighbourhood,
     ) -> Result<Field, String> {
-        let mut source = Source::new(recipes::terrain(&self.recipe)?, self.seed);
-        if self.standalone {
-            // Match Biome::build, which uses flat world elevation and
-            // has no neighbouring region to negotiate a border with.
-            source.elevation.continents.height = 0.;
-            source.elevation.uplift.height = 0.;
-            generator.sample(encoder, grid, &source)
+        if let Some(placement) = &self.standalone {
+            generator.sample_planned(encoder, grid, placement.terrain())
         } else {
+            let source = Source::new(recipes::terrain(&self.recipe)?, self.seed);
             generator.sample_region(encoder, grid, &source, region)
         }
     }
@@ -565,7 +576,7 @@ impl Stage {
     ) -> Result<bool, String> {
         let (view, key) = if let Some(region) = region {
             let view = TerrainView::biome(preview.view, size, region);
-            (view, view.key(&region.recipe, None))
+            (view, view.biome_key(region))
         } else {
             (preview.terrain, preview.terrain_key())
         };
@@ -594,7 +605,7 @@ impl Stage {
             let scene = if let Some(mut scene) = self.scene.take().filter(|s| {
                 s.key.seed == key.seed
                     && s.key.extent == key.extent
-                    && s.key.standalone == key.standalone
+                    && s.key.standalone.is_some() == key.standalone.is_some()
             }) {
                 // The world graph, visible tiles and outline index are
                 // independent of both recipes, including their borders.
@@ -765,7 +776,7 @@ impl Stage {
         region: &Region,
     ) -> Result<Scene, String> {
         let view = TerrainView::biome(View::default(), [1; 2], region);
-        self.build(d, encoder, view, view.key(&region.recipe, None))
+        self.build(d, encoder, view, view.biome_key(region))
     }
 
     // A stationary camera must still advance the worker. A completed

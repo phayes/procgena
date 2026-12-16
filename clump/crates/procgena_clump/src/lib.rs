@@ -42,18 +42,21 @@
 //!
 //! This crate is under construction; see `plan.md` in the repository.
 
+#[cfg(test)]
 mod blob;
 mod bvh;
 mod content;
+#[cfg(test)]
 mod field;
-#[cfg(feature = "gpu")]
 pub mod gpu;
 mod material;
 mod mesh;
 mod options;
+#[cfg(test)]
 mod patch;
 mod recipes;
 pub mod shaders;
+#[cfg(test)]
 mod shell;
 
 pub use content::CLUMP_KIND;
@@ -75,7 +78,9 @@ pub use recipes::ClumpRecipe;
 pub const CLUMP_META: &str = include_str!("../recipes/clump.meta.yml");
 pub use procgena_core::recipe::RecipeFileError;
 
+#[cfg(test)]
 use field::ClumpField;
+#[cfg(test)]
 use patch::Patch;
 use procgena_specimen::{Part, Specimen, Surface, SurfaceMesh};
 
@@ -94,30 +99,50 @@ impl Clump {
     /// surface passes the mask, the clump mesh is empty.
     pub fn new(surface: Surface, options: &ClumpOptions) -> Result<Self, ClumpError> {
         options.validate()?;
-        let field = ClumpField::new(surface, options);
-        let edge_length = options.mesh.edge_length * options.scale;
-        let (mesh, stats) = match options.placement.mode {
-            Placement::Everywhere => {
-                let patch = Patch::new(&field, edge_length);
-                if patch.is_empty() {
-                    (ClumpMesh::default(), BuildStats::default())
-                } else {
-                    shell::displaced_shell(
-                        &field,
-                        patch,
-                        edge_length,
-                        options.shape.max_slope,
-                        options.mesh.closed,
-                        options.mesh.strict,
-                    )
+        #[cfg(not(test))]
+        {
+            let gpu = procgena_specimen::gpu::Compute::headless().map_err(ClumpError::Gpu)?;
+            Self::with_compute(&gpu, surface, options)
+        }
+        #[cfg(test)]
+        {
+            let field = ClumpField::new(surface, options);
+            let edge_length = options.mesh.edge_length * options.scale;
+            let (mesh, stats) = match options.placement.mode {
+                Placement::Everywhere => {
+                    let patch = Patch::new(&field, edge_length);
+                    if patch.is_empty() {
+                        (ClumpMesh::default(), BuildStats::default())
+                    } else {
+                        shell::displaced_shell(
+                            &field,
+                            patch,
+                            edge_length,
+                            options.shape.max_slope,
+                            options.mesh.closed,
+                            options.mesh.strict,
+                        )
+                    }
                 }
-            }
-            Placement::Scatter => blob::scatter(&field, options),
-        };
-        Ok(Self {
-            options: options.clone(),
-            mesh,
-            stats,
+                Placement::Scatter => blob::scatter(&field, options),
+            };
+            Ok(Self {
+                options: options.clone(),
+                mesh,
+                stats,
+            })
+        }
+    }
+
+    /// Select the tagged game-level parts and grow on a supplied device.
+    /// Host part selection and input validation are shared with [`Self::on`].
+    pub fn on_with_compute(
+        gpu: &procgena_specimen::gpu::Compute,
+        specimen: &Specimen,
+        options: &ClumpOptions,
+    ) -> Result<Self, ClumpError> {
+        Self::on_parts(specimen, options, |surface| {
+            Self::with_compute(gpu, surface, options)
         })
     }
 
@@ -128,10 +153,18 @@ impl Clump {
     /// [`Specimen::validate`]) or a setting is out of range. If no part
     /// matches, or nothing on them passes the mask, the clump mesh is empty.
     pub fn on(specimen: &Specimen, options: &ClumpOptions) -> Result<Self, ClumpError> {
+        Self::on_parts(specimen, options, |surface| Self::new(surface, options))
+    }
+
+    fn on_parts(
+        specimen: &Specimen,
+        options: &ClumpOptions,
+        grow: impl FnOnce(Surface<'_>) -> Result<Self, ClumpError>,
+    ) -> Result<Self, ClumpError> {
         options.validate()?;
         specimen.validate()?;
         match specimen.merged(0, &options.grows_on) {
-            Some(part) => Self::new(part.surface()?, options),
+            Some(part) => grow(part.surface()?),
             None => Ok(Self {
                 options: options.clone(),
                 mesh: ClumpMesh::default(),
@@ -256,7 +289,7 @@ pub mod diagnostics {
     /// Counts the triangles of `mesh` that pass through another of its
     /// triangles, using the same test as strict mode.
     pub fn crossing_count(mesh: &crate::ClumpMesh) -> usize {
-        crate::shell::crossing_triangles(mesh).len()
+        crate::bvh::crossing_triangles(mesh).len()
     }
 
     /// Counts edges shared by other than exactly two triangles.

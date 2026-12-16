@@ -1,6 +1,8 @@
 import package::flora_common::{p, axes, vertices, draw, density, voxel};
-import package::flora_crown::{trunk,crown};
-import package::flora_leaves::{prepare_leaves, leaves};
+import package::flora_crown::crown;
+import package::flora_basal::trunk;
+import package::flora_buds::prepare_leaves;
+import package::flora_leaves::leaves;
 import package::flora_wood::{wood,prepare_trunk};
 import package::flora_fern::fern;
 

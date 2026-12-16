@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
+use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
+use procgena_clump::gpu::{GpuBuffer, GpuClumpPart, GpuTriangleList, GpuVertexFormat};
 use procgena_clump::{
     BuildStats, Clump, ClumpError, ClumpMesh, ClumpOptions, ClumpRecipe, MaterialOptions,
     TextureSize, texture_set,
 };
+use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
 use crate::material::{ClumpMaterial, ClumpTextures, clump_material};
@@ -136,11 +139,62 @@ pub(crate) struct SpawnSettings {
     pub texture_size: TextureSize,
 }
 
+/// An immutable GPU triangle stream for growing child clumps. Replacing
+/// this component starts generation again. A GPU host takes precedence
+/// when the entity also has a [`GeneratedSpecimen`].
+#[derive(Component, Clone)]
+pub struct GpuClumpHost(pub Arc<GpuTriangleList>);
+
+impl GpuClumpHost {
+    /// Wrap a Studio/Flora vertex stream and its indirect draw. Both
+    /// buffers must have storage usage. Buffer handles are shared.
+    pub fn new(
+        gpu: Compute,
+        vertices: &GpuBuffer,
+        draw_args: &GpuBuffer,
+        vertex_capacity: u32,
+        covered_area: f32,
+        parts: Vec<GpuClumpPart>,
+    ) -> Self {
+        Self(Arc::new(GpuTriangleList {
+            compute: gpu,
+            vertices: vertices.clone(),
+            draw_args: draw_args.clone(),
+            format: GpuVertexFormat {
+                stride: 64,
+                position_offset: 0,
+                normal_offset: 16,
+            },
+            part_offset: 12,
+            material_offset: 44,
+            vertex_capacity,
+            covered_area,
+            parts,
+        }))
+    }
+}
+
+#[derive(Clone)]
+enum Host {
+    Imported(Arc<Specimen>),
+    Resident(Arc<GpuTriangleList>),
+}
+
+impl PartialEq for Host {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Imported(a), Self::Imported(b)) => Arc::ptr_eq(a, b),
+            (Self::Resident(a), Self::Resident(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 /// Everything a clump build depends on.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct BuildInput {
     options: Arc<ClumpOptions>,
-    specimen: Arc<Specimen>,
+    specimen: Host,
     /// The host's world rotation.
     rotation: Quat,
     /// The host's world scale, the same along every axis.
@@ -152,7 +206,7 @@ impl PartialEq for BuildInput {
     /// changes. The options' material is ignored: it changes how the clump
     /// looks, not its mesh.
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.specimen, &other.specimen)
+        self.specimen == other.specimen
             && self.rotation == other.rotation
             && self.scale == other.scale
             && same_mesh_options(&self.options, &other.options)
@@ -260,7 +314,10 @@ pub(crate) fn start_generation(
         Option<&Children>,
         Has<ClumpGenerating>,
     )>,
-    hosts: Query<&GeneratedSpecimen>,
+    hosts: Query<(Option<&GeneratedSpecimen>, Option<&GpuClumpHost>)>,
+    device: Option<Res<RenderDevice>>,
+    queue: Option<Res<RenderQueue>>,
+    mut compute: Local<Option<Compute>>,
     transforms: TransformHelper,
     parts: Query<(), With<ClumpPart>>,
 ) {
@@ -270,10 +327,12 @@ pub(crate) fn start_generation(
         // hierarchy, as it may not have been propagated yet this frame.
         let host = parent.map(ChildOf::parent);
         let found = host.and_then(|h| {
-            Some((
-                hosts.get(h).ok()?,
-                transforms.compute_global_transform(h).ok()?,
-            ))
+            let (imported, resident) = hosts.get(h).ok()?;
+            let host = match resident {
+                Some(source) => Host::Resident(source.0.clone()),
+                None => Host::Imported(imported?.0.clone()),
+            };
+            Some((host, transforms.compute_global_transform(h).ok()?))
         });
         let Some((specimen, transform)) = found else {
             if attempted.is_some() || building.is_some() {
@@ -292,7 +351,7 @@ pub(crate) fn start_generation(
         let (scale, rotation, _) = transform.to_scale_rotation_translation();
         let input = BuildInput {
             options: params.0.clone(),
-            specimen: specimen.0.clone(),
+            specimen,
             rotation,
             scale: scale.x,
         };
@@ -321,7 +380,13 @@ pub(crate) fn start_generation(
         // Build in the host's coordinates, with world directions and lengths.
         let options = host_options(&input);
         let task_specimen = input.specimen.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { grow(&task_specimen, &options) });
+        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
+            compute
+                .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
+                .clone()
+        });
+        let task =
+            AsyncComputeTaskPool::get().spawn(async move { grow(gpu, &task_specimen, &options) });
         commands
             .entity(entity)
             .insert((ClumpGenerating, Building { input, task }));
@@ -348,9 +413,15 @@ fn host_options(input: &BuildInput) -> ClumpOptions {
 }
 
 /// Grows a clump on `specimen` and measures how long it took.
-fn grow(specimen: &Specimen, options: &ClumpOptions) -> Grown {
+fn grow(gpu: Option<Compute>, specimen: &Host, options: &ClumpOptions) -> Grown {
     let started = Instant::now();
-    let clump = Clump::on(specimen, options)?;
+    let clump = match specimen {
+        Host::Resident(source) => source.grow(options)?,
+        Host::Imported(specimen) => match gpu {
+            Some(gpu) => Clump::on_with_compute(&gpu, specimen, options)?,
+            None => Clump::on(specimen, options)?,
+        },
+    };
     let built = ClumpBuilt {
         stats: clump.stats(),
         build_time: started.elapsed(),

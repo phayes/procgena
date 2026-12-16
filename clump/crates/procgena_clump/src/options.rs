@@ -479,6 +479,8 @@ impl std::error::Error for OptionsError {}
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum ClumpError {
+    /// The GPU could not produce a complete clump.
+    Gpu(String),
     /// The input surface is invalid.
     Surface(SurfaceError),
     /// The input specimen is invalid.
@@ -490,6 +492,7 @@ pub enum ClumpError {
 impl fmt::Display for ClumpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Gpu(e) => write!(f, "clump generation unavailable: {e}"),
             Self::Surface(e) => write!(f, "invalid surface: {e}"),
             Self::Specimen(e) => write!(f, "invalid specimen: {e}"),
             Self::Options(e) => write!(f, "invalid options: {e}"),
@@ -500,6 +503,7 @@ impl fmt::Display for ClumpError {
 impl std::error::Error for ClumpError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
+            Self::Gpu(_) => None,
             Self::Surface(e) => Some(e),
             Self::Specimen(e) => Some(e),
             Self::Options(e) => Some(e),

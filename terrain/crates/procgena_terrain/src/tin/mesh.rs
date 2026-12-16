@@ -117,7 +117,7 @@ pub struct TinChunk {
     pub profile: NumericProfile,
     /// The [`content_hash`](super::TinTolerance::content_hash) of the
     /// tolerance it was built within, or `None` for a mesh triangulated
-    /// from given vertices (see [`triangulate`](super::triangulate)).
+    /// from given vertices.
     /// Part of the mesh's hash: the same chunk built within different
     /// tolerances hashes differently.
     pub tolerance: Option<u64>,

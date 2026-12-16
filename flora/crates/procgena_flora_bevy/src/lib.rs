@@ -24,9 +24,20 @@ use surface::Request;
 /// ends at the lower mesh.
 pub struct FloraPlugin;
 
+/// Asset path for authored branch cards shared with deadwood.
+#[derive(Resource)]
+pub struct FloraCardRoot(pub String);
+
+impl Default for FloraCardRoot {
+    fn default() -> Self {
+        Self("procgena_tree/textures".into())
+    }
+}
+
 impl Plugin for FloraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(InstancedPlugin)
+        app.init_resource::<FloraCardRoot>()
+            .add_plugins(InstancedPlugin)
             .add_systems(Update, (draw, publish, promote::sync).chain());
         if app.get_sub_app(RenderApp).is_some() {
             if !app.is_plugin_added::<ImpostorPlugin>() {
@@ -64,9 +75,24 @@ pub struct FloraFailed(pub String);
 
 fn publish(
     mut commands: Commands,
+    server: Option<Res<AssetServer>>,
     mut pending: Query<(Entity, &Job, &mut InstanceBatch), With<FloraGenerating>>,
 ) {
     for (entity, job, mut batch) in &mut pending {
+        if job.0.options.recipe.uses_card()
+            && let Some(server) = &server
+        {
+            for handle in &job.0.maps[1] {
+                if let Some(bevy::asset::LoadState::Failed(err)) =
+                    server.get_load_state(handle.id())
+                {
+                    let _ = job
+                        .0
+                        .submitted
+                        .set(Err(format!("Loading branch card: {err}")));
+                }
+            }
+        }
         if let Some(result) = job.0.submitted.get() {
             let mut e = commands.entity(entity);
             e.remove::<FloraGenerating>();
@@ -93,6 +119,8 @@ fn draw(
     mut removed: RemovedComponents<FloraBatch>,
     mut baked: Option<ResMut<Assets<ImpostorMaterial>>>,
     quad: Option<Res<ImpostorQuad>>,
+    root: Res<FloraCardRoot>,
+    server: Option<Res<AssetServer>>,
 ) {
     for entity in removed.read() {
         if !batches.contains(entity)
@@ -110,7 +138,14 @@ fn draw(
             }
             continue;
         }
-        if let Err(message) = validate(&batch.options) {
+        let card = batch.options.recipe.uses_card();
+        if let Err(message) = validate(&batch.options).and_then(|()| {
+            if card && server.is_none() {
+                Err("Authored branch cards require an AssetServer".into())
+            } else {
+                Ok(())
+            }
+        }) {
             commands
                 .entity(entity)
                 .insert(FloraFailed(message))
@@ -125,6 +160,30 @@ fn draw(
                 options,
                 &mut materials,
                 &mut images,
+                card.then(|| {
+                    let name = &batch.options.recipe.leaf_card;
+                    let count = if procgena_flora::leaf_has_normal_map(name) {
+                        2
+                    } else {
+                        1
+                    };
+                    ["color", "normal"]
+                        .into_iter()
+                        .take(count)
+                        .map(|map| {
+                            server
+                                .as_ref()
+                                .unwrap()
+                                .load_builder()
+                                .with_settings(
+                                    move |settings: &mut bevy::image::ImageLoaderSettings| {
+                                        settings.is_srgb = map == "color"
+                                    },
+                                )
+                                .load(format!("{}/leaves/{name}-{map}-bc7.ktx2", root.0))
+                        })
+                        .collect()
+                }),
                 baked.as_deref_mut().zip(quad.as_deref()),
             );
             (Job(Arc::new(request)), 60)

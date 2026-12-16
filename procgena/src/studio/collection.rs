@@ -7,29 +7,29 @@ use procgena_core::recipe::Layer;
 
 const RECIPES: &[(&str, &str, &str)] = &[
     (
-        "tree",
+        "flora",
         "copper_beech",
-        include_str!("../../recipes/tree/copper_beech.tree.yml"),
+        include_str!("../../recipes/flora/copper_beech.flora.yml"),
     ),
     (
-        "tree",
+        "flora",
         "field_maple",
-        include_str!("../../recipes/tree/field_maple.tree.yml"),
+        include_str!("../../recipes/flora/field_maple.flora.yml"),
     ),
     (
-        "tree",
+        "flora",
         "wild_cherry",
-        include_str!("../../recipes/tree/wild_cherry.tree.yml"),
+        include_str!("../../recipes/flora/wild_cherry.flora.yml"),
     ),
     (
-        "tree",
+        "flora",
         "black_spruce",
-        include_str!("../../recipes/tree/black_spruce.tree.yml"),
+        include_str!("../../recipes/flora/black_spruce.flora.yml"),
     ),
     (
-        "tree",
+        "flora",
         "alpine_fir",
-        include_str!("../../recipes/tree/alpine_fir.tree.yml"),
+        include_str!("../../recipes/flora/alpine_fir.flora.yml"),
     ),
     (
         "mushroom",

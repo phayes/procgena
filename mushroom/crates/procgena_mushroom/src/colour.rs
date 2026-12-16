@@ -65,17 +65,6 @@ impl Palette {
     }
 }
 
-/// Blends two colours: `t = 0` gives `a`, `t = 1` gives `b`, and values in
-/// between mix them.
-pub(crate) fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
-}
-
-/// Adds a fully opaque alpha (1) to a colour.
-pub(crate) fn rgba(c: [f32; 3]) -> [f32; 4] {
-    [c[0], c[1], c[2], 1.0]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

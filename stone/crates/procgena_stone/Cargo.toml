@@ -15,23 +15,21 @@ rayon = ["dep:rayon"]
 export-obj = []
 # Create glTF (.gltf + .bin) or GLB (.glb) contents, with optional textures and detail levels.
 export-gltf = ["dep:gltf-json"]
-# Generate rock meshes on the GPU with wgpu. Compiles the WESL shaders to WGSL
-# at build time. Enables no wgpu backends; the application that creates the
-# device chooses them.
-gpu = ["dep:wesl", "dep:wgpu"]
+# Compatibility flag for callers that already enable GPU generation.
+gpu = []
 
 [dependencies]
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
-procgena_specimen = { path = "../../../specimen/crates/procgena_specimen" }
+procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["gpu"] }
 gltf-json = { version = "1.4.1", optional = true, features = ["names", "extras"] }
 rayon = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-wgpu = { workspace = true, optional = true, features = ["std", "wgsl"] }
+wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [build-dependencies]
-wesl = { version = "0.6", optional = true }
+wesl = "0.6"
 
 [dev-dependencies]
 futures-lite = "2.6.1"

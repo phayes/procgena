@@ -13,10 +13,9 @@ use bevy::render::render_resource::binding_types::{
 };
 use bevy::render::render_resource::{
     AddressMode, BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
-    Buffer, BufferInitDescriptor, BufferUsages, Extent3d, FilterMode, PipelineCache, Sampler,
+    Buffer, BufferInitDescriptor, BufferUsages, FilterMode, PipelineCache, Sampler,
     SamplerBindingType, SamplerDescriptor, ShaderStages, ShaderType, StorageBuffer,
-    TextureDataOrder, TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType,
-    TextureUsages, TextureView, TextureViewDescriptor, UniformBuffer,
+    TextureSampleType, TextureView, UniformBuffer,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::view::{ViewUniform, ViewUniforms};
@@ -33,7 +32,7 @@ use crate::PlantSettings;
 use crate::covers::FieldTables;
 use crate::edit::PatchList;
 use crate::gpu_layout::{ChunkGpu, FieldGpu, MAX_BRANCHED_CLASSES, NO_MAP};
-use crate::shader_model::{self, GUST_SIZE, ShapeClass, gust_noise};
+use crate::shader_model::{self, ShapeClass};
 use crate::wind::PlantWindFrame;
 
 /// The embedded shaders, loaded in the main app and handed to the render app.
@@ -312,44 +311,11 @@ pub(crate) fn init_shared(
     let mut shapes = UniformBuffer::from(table);
     shapes.write_buffer(&device, &queue);
 
-    let tile = device.create_buffer_with_data(&BufferInitDescriptor {
-        label: Some("plant_blue_noise_tile"),
-        contents: bytemuck::cast_slice(shader_model::quantised_tile()),
-        usage: BufferUsages::STORAGE,
-    });
-
-    let clumps = device.create_buffer_with_data(&BufferInitDescriptor {
-        label: Some("plant_clumps"),
-        contents: bytemuck::cast_slice(shader_model::clump_table()),
-        usage: BufferUsages::STORAGE,
-    });
-
-    let tufts = device.create_buffer_with_data(&BufferInitDescriptor {
-        label: Some("plant_tufts"),
-        contents: bytemuck::cast_slice(shader_model::tuft_table()),
-        usage: BufferUsages::STORAGE,
-    });
-
-    let gust = device.create_texture_with_data(
-        &queue,
-        &TextureDescriptor {
-            label: Some("plant_gust_noise"),
-            size: Extent3d {
-                width: GUST_SIZE,
-                height: GUST_SIZE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::R8Unorm,
-            usage: TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        },
-        TextureDataOrder::LayerMajor,
-        &gust_noise(GUST_SIZE),
-    );
-    let gust_view = gust.create_view(&TextureViewDescriptor::default());
+    let tables = procgena_plant::tables::Tables::new(device.wgpu_device(), &queue);
+    let tile = Buffer::from(tables.tile);
+    let clumps = Buffer::from(tables.clumps);
+    let tufts = Buffer::from(tables.tufts);
+    let gust_view = TextureView::from(tables.gust);
     let gust_sampler = device.create_sampler(&SamplerDescriptor {
         label: Some("plant_gust_sampler"),
         address_mode_u: AddressMode::Repeat,

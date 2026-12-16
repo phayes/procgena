@@ -4,11 +4,10 @@
 
 use glam::{Mat3A, Vec3, Vec3A};
 
+use super::ATTEMPTS_PER_CLUMP;
 use super::GpuSurfaceInput;
 use super::scan::{ScanLevel, plan_scan, sums_words};
 use super::sort::{SortKey, SortPlan, hist_words, plan_sort};
-use crate::blob::ATTEMPTS_PER_CLUMP;
-use crate::field::{exposure_ray_dirs, field_words};
 use crate::options::{ClumpOptions, Placement};
 
 /// Byte sizes of `Request` and `Batch` in `batch.wesl`.
@@ -263,7 +262,7 @@ impl RequestShape {
             triangle_capacity: input.triangle_capacity,
             attempts,
             seeds,
-            rays: exposure_ray_dirs(options).len() as u32,
+            rays: ray_count(options).saturating_mul(options.directions.len() as u32),
             out_vertices,
             out_indices: out_indices - out_indices % 3,
             strict_scatter: options.mesh.strict && options.placement.mode == Placement::Scatter,
@@ -849,7 +848,7 @@ pub(crate) fn pack_request(
         Placement::Everywhere => 0,
         Placement::Scatter => 1,
     };
-    let rays = exposure_ray_dirs(options).len() as u32 / options.directions.len() as u32;
+    let rays = ray_count(options);
     let scale = options.scale;
     let mut words = vec![
         format.stride,
@@ -908,12 +907,46 @@ pub(crate) fn pack_request(
     bytes
 }
 
-/// Returns every request's exposure ray directions, request after request,
-/// packed as the `REGION_RAYS` words.
-pub(crate) fn pack_rays(options: &[&ClumpOptions]) -> Vec<u32> {
-    options
-        .iter()
-        .flat_map(|o| exposure_ray_dirs(o))
-        .flat_map(|d: Vec3| d.to_array().map(f32::to_bits))
-        .collect()
+fn ray_count(options: &ClumpOptions) -> u32 {
+    if options.mask.exposure_power == 0.0 {
+        0
+    } else {
+        options.mask.exposure_rays
+    }
+}
+
+/// Returns the coverage settings of `options` packed as the `Field` struct in
+/// `shaders/field.wesl`, as 48 little-endian words, with every length
+/// multiplied by `scale` as the reference does. `options` must be
+/// validated. The input-dependent `epsilon` and `closed_input` are left 0,
+/// for the GPU to fill in.
+pub(crate) fn field_words(options: &ClumpOptions) -> [u32; 48] {
+    let mut words = [0u32; 48];
+
+    // One vec4 per direction: the unit vector toward its source, then strength.
+    for (d, direction) in options.directions.iter().enumerate() {
+        let toward = -Vec3::from(direction.vector).normalize();
+        let v = toward.extend(direction.strength).to_array();
+        for (k, x) in v.iter().enumerate() {
+            words[4 * d + k] = x.to_bits();
+        }
+    }
+
+    // The scalars after the direction array.
+    let (mask, shape, scale) = (&options.mask, &options.shape, options.scale);
+    let scalars = [
+        options.directions.len() as u32,
+        mask.any_facing as u32,
+        mask.facing_min.to_bits(),
+        mask.facing_full.to_bits(),
+        mask.exposure_power.to_bits(),
+        (shape.min_support * scale).to_bits(),
+        (shape.thickness * scale).to_bits(),
+        (shape.sink * scale).to_bits(),
+        shape.lumpiness.to_bits(),
+        (shape.lump_size * scale).to_bits(),
+        options.default_seed,
+    ];
+    words[32..32 + scalars.len()].copy_from_slice(&scalars);
+    words
 }

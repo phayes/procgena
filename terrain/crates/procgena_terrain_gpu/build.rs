@@ -21,6 +21,8 @@ fn main() {
     let mut names = std::collections::HashSet::new();
     for name in [
         "field",
+        "carve",
+        "capture",
         "seed",
         "refine",
         "publish",

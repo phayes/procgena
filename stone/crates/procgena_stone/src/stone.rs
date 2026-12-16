@@ -6,7 +6,9 @@ use procgena_specimen::{Level, Part, Specimen, SurfaceMesh, tags};
 
 use crate::detail::StoneDetail;
 use crate::field::StoneField;
-use crate::mesh::{StoneMesh, mesh_field};
+use crate::mesh::StoneMesh;
+#[cfg(test)]
+use crate::mesh::mesh_field;
 use crate::options::{Mesher, OptionsError, StoneOptions};
 use crate::placement::StonePlacement;
 use crate::recipes::StoneRecipe;
@@ -47,23 +49,52 @@ impl Stone {
     ///
     /// Returns the first invalid setting found by [`StoneOptions::validate`].
     pub fn new(options: StoneOptions) -> Result<Self, OptionsError> {
-        let field = StoneField::new(&options)?;
-        let placement = StonePlacement::new(&field, &options.placement);
-        let mut stone = Self {
+        #[cfg(not(test))]
+        {
+            options.validate()?;
+            let gpu = procgena_specimen::gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+            Self::with_compute(&gpu, options)
+        }
+        #[cfg(test)]
+        {
+            let field = StoneField::new(&options)?;
+            let placement = StonePlacement::new(&field, &options.placement);
+            let mut stone = Self {
+                options,
+                field,
+                placement,
+                meshes: Default::default(),
+            };
+
+            // Mesh the same placed shape at the game level and the lower level.
+            let mesher = stone.options.mesh.mesher;
+            let lod = stone.lod();
+            stone.meshes = [
+                stone.mesh_with(mesher, lod.game.resolution)?,
+                stone.mesh_with(mesher, lod.lower.resolution)?,
+            ];
+            Ok(stone)
+        }
+    }
+
+    /// Generate both levels on an existing device and read back the placed
+    /// surfaces and analytic shape for queries, attachment and export.
+    pub fn with_compute(
+        gpu: &procgena_specimen::gpu::Compute,
+        options: StoneOptions,
+    ) -> Result<Self, OptionsError> {
+        let lod = options.mesh.game_level.lod();
+        let (field, placement, meshes) = crate::gpu::readback::levels(
+            gpu,
+            &options,
+            [lod.game.resolution, lod.lower.resolution],
+        )?;
+        Ok(Self {
             options,
             field,
             placement,
-            meshes: Default::default(),
-        };
-
-        // Mesh the same placed shape at the game level and the lower level.
-        let mesher = stone.options.mesh.mesher;
-        let lod = stone.lod();
-        stone.meshes = [
-            stone.mesh_with(mesher, lod.game.resolution)?,
-            stone.mesh_with(mesher, lod.lower.resolution)?,
-        ];
-        Ok(stone)
+            meshes,
+        })
     }
 
     /// Generates a rock, including its 3D mesh, from a recipe's settings.
@@ -204,10 +235,22 @@ impl Stone {
     /// Returns [`OptionsError::IntOutOfRange`] if `resolution` is outside
     /// [`crate::MIN_RESOLUTION`] through [`crate::MAX_RESOLUTION`].
     pub fn mesh_with(&self, mesher: Mesher, resolution: u32) -> Result<StoneMesh, OptionsError> {
-        let mut mesh = mesh_field(&self.field, mesher, resolution)?;
-        self.placement.apply(&mut mesh);
-        mesh.scale(self.options.scale);
-        Ok(mesh)
+        #[cfg(not(test))]
+        {
+            crate::options::check_resolution("resolution", resolution)?;
+            let mut options = self.options.clone();
+            options.mesh.mesher = mesher;
+            let gpu = procgena_specimen::gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+            let (_, _, [mesh]) = crate::gpu::readback::levels(&gpu, &options, [resolution])?;
+            Ok(mesh)
+        }
+        #[cfg(test)]
+        {
+            let mut mesh = mesh_field(&self.field, mesher, resolution)?;
+            self.placement.apply(&mut mesh);
+            mesh.scale(self.options.scale);
+            Ok(mesh)
+        }
     }
 
     /// Consumes the rock, returning its settings, original unscaled field,

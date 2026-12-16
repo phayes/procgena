@@ -6,7 +6,9 @@ use crate::carve::FeatureKind;
 use crate::feature::FeatureId;
 
 use super::mesh::{TinChunk, TinConstraint, TinTriangle, TinVertex};
+#[cfg(feature = "reference")]
 use super::numeric::CmHeight;
+#[cfg(feature = "reference")]
 use super::probe::ProbeAddr;
 
 impl TinChunk {
@@ -142,6 +144,7 @@ fn write_feature(h: &mut ContentHasher, feature: Option<FeatureId>) {
 
 /// A hash of heights sampled at probes: the first stage of building a
 /// canonical mesh. Equal on every platform for equal inputs.
+#[cfg(feature = "reference")]
 pub fn probes_hash(probes: &[ProbeAddr], heights: &[CmHeight]) -> u64 {
     let mut h = ContentHasher::new();
     h.write_str("procgena_terrain::probes");

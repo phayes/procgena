@@ -71,8 +71,8 @@
 //! - Clumps grow on the host's most detailed level and are drawn wherever
 //!   any of the host's levels is: they stay on when the host switches to a
 //!   simpler mesh, and fade out with the host's farthest level.
-//! - Rocks drawn from a GPU stone pool can't carry clumps: their meshes
-//!   exist only on the GPU.
+//! - A [`GpuClumpHost`] supplies a resident triangle stream and part tags
+//!   directly from the rendering device.
 //! - Clumps on trees don't sway in the wind.
 //!
 //! ## Textures
@@ -100,8 +100,10 @@ use procgena_clump::TextureSize;
 
 pub use material::{ClumpExtension, ClumpMaterial, ClumpSettings, ClumpTextures, clump_material};
 pub use mesh::clump_mesh;
+pub use procgena_clump::gpu::GpuClumpPart;
 pub use spawn::{
     ClumpBuildError, ClumpBuilt, ClumpFinished, ClumpGenerating, ClumpParams, ClumpPart,
+    GpuClumpHost,
 };
 pub use tagged::ObjectTags;
 

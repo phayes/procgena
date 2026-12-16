@@ -13,35 +13,35 @@ ecotope:
       clearance: 0.8
       entries:
         oak_large:
-          tree: oak_large
+          flora: {base: tg_english_oak, game_level: game, recipe: {habit: old}}
           density: 0.00455
           spacing: 2.7
           radius: 0.486
           max_slope: 35
           clustering: 0.0
         big_leaf_maple_large:
-          tree: big_leaf_maple_large
+          flora: {base: tg_bigleaf_maple, game_level: game}
           density: 0.0042
           spacing: 2.6
           radius: 0.468
           max_slope: 35
           clustering: 0.0
         oak_medium:
-          tree: oak_medium
+          flora: {base: tg_english_oak, game_level: game}
           density: 0.018
           spacing: 1.55
           radius: 0.279
           max_slope: 35
           clustering: 0.4
         big_leaf_maple_medium:
-          tree: big_leaf_maple_medium
+          flora: {base: tg_bigleaf_maple_medium, game_level: game}
           density: 0.0124
           spacing: 1.75
           radius: 0.315
           max_slope: 35
           clustering: 0.4
         cedar:
-          tree: cedar
+          flora: {base: tg_western_redcedar, game_level: game}
           density: 0.00288
           spacing: 1.4
           radius: 0.252
@@ -109,21 +109,21 @@ ecotope:
       clearance: 0.3
       entries:
         bush_1:
-          tree: bush_1
+          flora: {base: tg_common_hazel, game_level: game}
           density: 0.01056
           spacing: 1.05
           radius: 0.12
           max_slope: 45
           clustering: 0.6
         bush_2:
-          tree: bush_2
+          flora: {base: tg_red_huckleberry, game_level: game}
           density: 0.0099
           spacing: 0.95
           radius: 0.12
           max_slope: 45
           clustering: 0.6
         bush_3:
-          tree: bush_3
+          flora: {base: tg_salal, game_level: game}
           density: 0.0072
           spacing: 1.1
           radius: 0.12

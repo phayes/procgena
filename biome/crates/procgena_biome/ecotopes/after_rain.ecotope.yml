@@ -10,7 +10,7 @@ ecotope:
       placement_level: 2
       clearance: 0.25
       entries:
-        canopy: { tree: big_leaf_maple_medium, density: 0.014, spacing: 5.0, radius: 0.32 }
+        canopy: { flora: {base: tg_bigleaf_maple_medium, game_level: game}, density: 0.014, spacing: 5.0, radius: 0.32 }
     windthrow:
       algorithm: points
       priority: 820

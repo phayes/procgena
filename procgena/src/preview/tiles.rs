@@ -2,11 +2,10 @@
 //! halo, then keep only owned copies. Never use the camera to choose seeds.
 use super::biome::{Region, Survey};
 use glam::{DVec2, Mat4, Vec2, Vec3};
-use procgena_biome::{Algorithm, Biome, EcotopePlacement, PlacementArea, PlacementInput};
-use procgena_core::{
-    AddressPrefix, ChildKey, Ground,
-    placement::{Disc, Footprints},
+use procgena_biome::{
+    Algorithm, Biome, CachedFootprints, EcotopePlacement, PlacementArea, PlacementInput,
 };
+use procgena_core::{AddressPrefix, ChildKey, Ground};
 use procgena_gpu::Specimen;
 use std::{
     collections::BTreeMap,
@@ -78,6 +77,7 @@ fn group(placed: &EcotopePlacement) -> Groups {
 
 struct Tile {
     centre: DVec2,
+    footprints: CachedFootprints,
     groups: Groups,
 }
 
@@ -161,7 +161,14 @@ impl Tiles {
                     let placed = placer.place(request)?;
                     let groups = group(&placed);
                     if !groups.is_empty() {
-                        tiles.push((i, Tile { centre, groups }));
+                        tiles.push((
+                            i,
+                            Tile {
+                                centre,
+                                groups,
+                                footprints: CachedFootprints::from_placement(&placed),
+                            },
+                        ));
                     }
                 }
                 Ok(tiles)
@@ -209,12 +216,14 @@ impl Tiles {
                 .layers
                 .retain(|_, l| l.algorithm == Algorithm::Cover);
         }
+        let mut cached = CachedFootprints::default();
         let mut groups: Groups = Groups::new();
         for tile in &self.tiles {
             if (tile.centre - survey.centre).abs().max_element() > (SIDE + survey.span) * 0.5 + 32.
             {
                 continue;
             }
+            cached.include(&tile.footprints);
             for (key, cluster) in &tile.groups {
                 let (_, _, layer) = layers[&(key.0.ecotope, key.0.layer)];
                 let sink = layer.entries[&key.1].placement.sink;
@@ -239,7 +248,11 @@ impl Tiles {
         }
         // Apply the cached solid footprints in the same order as the
         // Ecotope evaluator. Dense, footprint-free cover can be sampled.
-        groups.extend(group(&survey.placement(&cover, seed)?));
+        groups.extend(group(&survey.placement_cached(
+            &cover,
+            seed,
+            Some(&cached),
+        )?));
         let mut ordered = groups.into_iter().collect::<Vec<_>>();
         ordered.sort_by_key(|(k, _)| {
             (
@@ -247,7 +260,7 @@ impl Tiles {
                 k.0,
             )
         });
-        let mut above = Footprints::new();
+
         let mut batches = Vec::new();
         let delta = (survey.centre - survey.region.centre).as_vec2();
         let offset = Vec3::new(delta.x, -survey.region.origin, delta.y).extend(0.);
@@ -256,16 +269,6 @@ impl Tiles {
             let entry = &layer.entries[&name];
             let mut matrices = Vec::new();
             for mut m in cluster.transforms {
-                let p = survey.centre + DVec2::new(m.w_axis.x.into(), m.w_axis.z.into());
-                if layer.algorithm == Algorithm::Points {
-                    let radius =
-                        entry.placement.radius * m.x_axis.truncate().length() + layer.clearance;
-                    if radius > 0. {
-                        above.insert(Disc::new(p, radius));
-                    }
-                } else if above.overlaps(&Disc::new(p, 0.)) {
-                    continue;
-                }
                 m.w_axis += offset;
                 matrices.push(m.to_cols_array());
             }

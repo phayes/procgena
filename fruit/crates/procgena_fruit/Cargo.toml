@@ -12,10 +12,15 @@ export-obj = []
 # Create glTF (.gltf + .bin) or GLB (.glb) contents, one node per detail level.
 export-gltf = ["dep:gltf-json"]
 
+[build-dependencies]
+wesl = "0.6"
+
 [dependencies]
+bytemuck = "1"
+wgpu = { workspace = true, features = ["std", "wgsl"] }
 glam = { workspace = true }
 procgena_core = { path = "../../../core/crates/procgena_core" }
-procgena_specimen = { path = "../../../specimen/crates/procgena_specimen" }
+procgena_specimen = { path = "../../../specimen/crates/procgena_specimen", features = ["gpu"] }
 gltf-json = { version = "1.4.1", optional = true, features = ["names", "extras"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -1,6 +1,8 @@
 //! The inspector is a view of native settings, never another recipe schema.
 //! Part selection narrows that view. Edits always address recipe parameters.
+#[cfg(test)]
 mod attachment;
+mod flora;
 mod widgets;
 use super::super::library::Draft;
 use super::*;
@@ -16,25 +18,20 @@ pub(super) use widgets::setting;
 pub(crate) struct Inspector {
     pub(crate) picked_entry: Option<String>,
     scope: Option<&'static str>,
-    level: usize,
+    tab: flora::Tab,
+    raw: Option<flora::RawRecipe>,
     search: String,
     changed: bool,
     pub(crate) inherited: bool,
     instance: Option<u32>,
     picked_class: Option<u32>,
 }
-const LEVELS: [&str; 4] = ["Trunk", "Level 1", "Level 2", "Level 3"];
-
 impl Inspector {
     pub fn select(&mut self, kind: &str, id: u32) {
         let tag = id >> 24;
         self.inherited = false;
         self.scope = part(kind, tag);
-        self.level = if self.scope == Some("branch") {
-            tag as usize - 1
-        } else {
-            0
-        };
+        self.tab = flora::Tab::Shape;
         self.instance = self.scope.map(|_| id & 0xffffff);
         self.picked_class = (kind == "flora" && self.scope.is_some()).then_some(tag);
         self.search.clear();
@@ -44,21 +41,13 @@ impl Inspector {
         let meta = &metadata(s.kind).0;
         let mut next = self.scope;
         let mut options = vec![(None, "All", "Inspect the whole specimen")];
-        if s.kind == "tree" {
-            for key in ["branch", "leaf", "bark", "flower", "fruit", "trellis"] {
-                let info = meta.part(key).unwrap();
-                options.push((Some(key), &info.name, &info.description));
-            }
-            options.push((Some("detail"), "Detail", "Mesh resolution and pruning"));
-        } else {
-            options.extend(meta.parts.iter().map(|(key, info)| {
-                (
-                    Some(key.as_str()),
-                    info.name.as_str(),
-                    info.description.as_str(),
-                )
-            }));
-        }
+        options.extend(meta.parts.iter().map(|(key, info)| {
+            (
+                Some(key.as_str()),
+                info.name.as_str(),
+                info.description.as_str(),
+            )
+        }));
         let columns = if options.len() > 4 {
             options.len().div_ceil(2)
         } else {
@@ -127,18 +116,6 @@ impl Inspector {
                 self.search.clear();
             }
         });
-        if self.scope == Some("branch") {
-            let last = (s.value["branch"]["levels"].as_u64().unwrap_or(0) as usize).min(3);
-            self.level = self.level.min(last);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().button_padding = vec2(6., 3.);
-                for (i, name) in LEVELS.iter().enumerate().take(last + 1) {
-                    if ui.selectable_value(&mut self.level, i, *name).changed() {
-                        self.instance = None;
-                    }
-                }
-            });
-        }
         if let (Some(id), Some(class)) = (self.instance, self.picked_class)
             && s.kind == "flora"
         {
@@ -149,13 +126,8 @@ impl Inspector {
             ));
         } else if let Some(id) = self.instance {
             ui.weak(format!(
-                "Picked #{}  ·  Edits apply to this {}",
-                id + 1,
-                if self.scope == Some("branch") {
-                    "level"
-                } else {
-                    "part type"
-                }
+                "Picked #{}  ·  Edits apply to this part type",
+                id + 1
             ));
         }
         self.focus_mask(s.kind)
@@ -170,9 +142,7 @@ impl Inspector {
         }
         match self.scope {
             None => 0,
-            Some("branch") => 1 << (1 + self.level),
-            Some("bark") => 30,
-            Some(key) => (1..=15)
+            Some(key) => (1..=17)
                 .filter(|&tag| part(kind, tag) == Some(key))
                 .fold(0, |m, t| m | (1 << t)),
         }
@@ -181,7 +151,6 @@ impl Inspector {
 
 fn project_textures(kind: &str, items: &[Draft], defaults: &ChoiceLists) -> Option<ChoiceLists> {
     let slot = match kind {
-        "tree" => "bark_kinds",
         "stone" => "texture_sets",
         _ => return None,
     };
@@ -248,6 +217,9 @@ impl Editor {
         });
         ui.add(Label::new(RichText::new(&d.name).strong().size(23.)).truncate())
             .on_hover_text(&d.description);
+        if kind == "flora" {
+            flora::identity(ui, d, &mut self.inspector);
+        }
         if let Some(parent) = base {
             trailing_row(ui, |ui| {
                 let i = &mut self.inspector;
@@ -283,12 +255,7 @@ impl Editor {
         ui.horizontal(|ui| {
             ui.label("Seed");
             let mut seed = next.seed();
-            let edit = if kind == "tree" {
-                let mut signed = seed as i32;
-                let r = ui.add(DragValue::new(&mut signed).speed(1.));
-                seed = signed as u32;
-                r
-            } else if kind == "flora" {
+            let edit = if kind == "flora" {
                 ui.add(
                     DragValue::new(&mut seed)
                         .range(0..=FLORA_SEEDS - 1)
@@ -320,229 +287,140 @@ impl Editor {
         if self.view.focus == 0 {
             self.view.isolate = false;
         }
-        let query = inspector.search.trim().to_lowercase();
-        let changes = inspector.changed || inspector.inherited;
-        let filtered = changes || !query.is_empty();
-        let scope = inspector.scope;
         let (meta, lists) = metadata(kind);
-        let extra = project_textures(kind, &self.library.items, lists);
-        let lists = extra.as_ref().unwrap_or(lists);
-        let mut layout = meta.layout(&initial.value);
-        for section in &mut layout {
-            if kind == "tree"
-                && section.section.title == "Branches"
-                && let Some(index) = section
-                    .groups
-                    .iter()
-                    .position(|g| g.group.title.as_deref() == Some("Growth Direction"))
-                && section
-                    .groups
-                    .get(index + 1)
-                    .is_some_and(|g| g.group.title.is_none())
-            {
-                let direction = section.groups.remove(index + 1);
-                section.groups[index].settings.extend(direction.settings);
-            }
-            for group in &mut section.groups {
-                let title = group.group.title.as_deref().unwrap_or("");
-                let different_level = scope == Some("branch")
-                    && LEVELS.contains(&title)
-                    && title != LEVELS[inspector.level];
-                group.settings.retain(|row| {
-                    let excluded = match scope {
-                        None => false,
-                        Some("detail") => section.section.title != "Detail",
-                        Some("flower")
-                            if kind == "tree"
-                                && row.path.to_string().starts_with("game_level.cluster_") =>
-                        {
-                            false
+        if kind == "flora" {
+            flora::show(
+                ui,
+                inspector,
+                &mut self.view,
+                &self.library.items,
+                &d.key,
+                &mut next,
+                saved,
+            );
+        } else {
+            let query = inspector.search.trim().to_lowercase();
+            let changes = inspector.changed || inspector.inherited;
+            let filtered = changes || !query.is_empty();
+            let scope = inspector.scope;
+            let extra = project_textures(kind, &self.library.items, lists);
+            let lists = extra.as_ref().unwrap_or(lists);
+            let mut layout = meta.layout(&initial.value);
+            for section in &mut layout {
+                for group in &mut section.groups {
+                    let title = group.group.title.as_deref().unwrap_or("");
+                    group.settings.retain(|row| {
+                        if scope.is_some() && scope != row.part {
+                            return false;
                         }
-                        Some(_) => scope != row.part,
-                    };
-                    if different_level || excluded {
-                        return false;
-                    }
-                    let altered = changed(row, initial, saved);
-                    if changes && !altered {
-                        return false;
-                    }
-                    if !row.shown && !(changes && altered) && group.group.custom.is_none() {
-                        return false;
-                    }
-                    query.is_empty()
-                        || format!(
-                            "{} {title} {} {}",
-                            section.section.title, row.meta.label, row.path
-                        )
-                        .to_lowercase()
-                        .contains(&query)
-                });
-            }
-            section.groups.retain(|g| !g.settings.is_empty());
-            if scope == Some("branch") {
-                section
-                    .groups
-                    .sort_by_key(|g| g.group.title.as_deref() != Some(LEVELS[inspector.level]));
-            }
-        }
-        layout.retain(|s| !s.groups.is_empty());
-        if scope.is_none() && kind == "tree" {
-            layout.sort_by_key(|s| match s.section.part.as_deref() {
-                Some("branch") => 0,
-                Some("leaf") => 1,
-                _ => 2,
-            });
-        }
-        let overview = kind == "tree" && scope.is_none() && !filtered;
-        let id = (kind, &d.key, d.builtin, scope, inspector.level, filtered);
-        ui.separator();
-        ui.spacing_mut().item_spacing.y = 4.;
-        ScrollArea::vertical()
-            .id_salt(("parameters", id))
-            .max_height((ui.available_height() - 46.).max(80.))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if layout.is_empty() {
-                    ui.weak(if changes {
-                        "No matching changes"
-                    } else {
-                        "No settings found"
+                        let altered = changed(row, initial, saved);
+                        if changes && !altered {
+                            return false;
+                        }
+                        if !row.shown && !(changes && altered) && group.group.custom.is_none() {
+                            return false;
+                        }
+                        query.is_empty()
+                            || format!(
+                                "{} {title} {} {}",
+                                section.section.title, row.meta.label, row.path
+                            )
+                            .to_lowercase()
+                            .contains(&query)
                     });
-                    if ui.button("Show all").clicked() {
-                        *inspector = Inspector::default();
-                    }
                 }
-                if overview {
-                    for (title, controls) in [
-                        (
-                            "Silhouette",
-                            &[
-                                ("branch.length.0", "Trunk length"),
-                                ("branch.radius.0", "Trunk radius"),
-                                ("branch.levels", "Branch levels"),
-                                ("branch.children.0", "Main limbs"),
-                                ("branch.angle.1", "Limb angle"),
-                            ][..],
-                        ),
-                        (
-                            "Canopy",
-                            &[
-                                ("leaves.count", "Leaves per tip"),
-                                ("leaves.size", "Leaf size"),
-                                ("leaves.angle", "Leaf angle"),
-                                ("leaves.tint", "Tint"),
-                            ][..],
-                        ),
-                    ] {
-                        ui.add_space(4.);
-                        caption(ui, title);
-                        for &(path, label) in controls {
-                            if let Some(row) = layout
-                                .iter()
-                                .flat_map(|s| &s.groups)
-                                .flat_map(|g| &g.settings)
-                                .find(|r| r.path.to_string() == path)
-                            {
-                                ui.push_id(("overview", id, path), |ui| {
-                                    setting(
-                                        ui,
-                                        row,
-                                        lists,
-                                        &self.library.items,
-                                        &mut next,
-                                        saved,
-                                        Some(label),
-                                    );
-                                });
+                section.groups.retain(|g| !g.settings.is_empty());
+            }
+            layout.retain(|s| !s.groups.is_empty());
+            let id = (kind, &d.key, d.builtin, scope, filtered);
+            ui.separator();
+            ui.spacing_mut().item_spacing.y = 4.;
+            ScrollArea::vertical()
+                .id_salt(("parameters", id))
+                .max_height((ui.available_height() - 46.).max(80.))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if layout.is_empty() {
+                        ui.weak(if changes {
+                            "No matching changes"
+                        } else {
+                            "No settings found"
+                        });
+                        if ui.button("Show all").clicked() {
+                            *inspector = Inspector::default();
+                        }
+                    }
+                    for (index, section) in layout.iter().enumerate() {
+                        let title = &section.section.title;
+                        let count = section
+                            .groups
+                            .iter()
+                            .flat_map(|g| &g.settings)
+                            .filter(|r| changed(r, initial, saved))
+                            .count();
+                        let mut heading = if count == 0 {
+                            title.clone()
+                        } else {
+                            format!("{title}  ·  {count}")
+                        };
+                        let open = if kind == TERRAIN {
+                            terrain::section(title, &mut heading, initial, &d.saved)
+                        } else {
+                            index == 0 || scope.is_some()
+                        };
+                        CollapsingHeader::new(
+                            RichText::new(heading)
+                                .strong()
+                                .size(16.)
+                                .color(if count > 0 { LIME } else { TEXT }),
+                        )
+                        .id_salt((id, title))
+                        .default_open(open)
+                        .open(filtered.then_some(true))
+                        .show_unindented(ui, |ui| {
+                            if kind == "plant" && title.starts_with("Cover") {
+                                ui.weak("Used when growing this plant in a field.");
                             }
-                        }
-                        ui.separator();
-                    }
-                    caption(ui, "All settings");
-                }
-                for (index, section) in layout.iter().enumerate() {
-                    let title = &section.section.title;
-                    let count = section
-                        .groups
-                        .iter()
-                        .flat_map(|g| &g.settings)
-                        .filter(|r| changed(r, initial, saved))
-                        .count();
-                    let mut heading = if count == 0 {
-                        title.clone()
-                    } else {
-                        format!("{title}  ·  {count}")
-                    };
-                    let open = if kind == TERRAIN {
-                        terrain::section(title, &mut heading, initial, &d.saved)
-                    } else {
-                        index == 0 && !overview || scope.is_some()
-                    };
-                    CollapsingHeader::new(
-                        RichText::new(heading)
-                            .strong()
-                            .size(16.)
-                            .color(if count > 0 { LIME } else { TEXT }),
-                    )
-                    .id_salt((id, title))
-                    .default_open(open)
-                    .open(filtered.then_some(true))
-                    .show_unindented(ui, |ui| {
-                        if kind == "plant" && title.starts_with("Cover") {
-                            ui.weak("Used when growing this plant in a field.");
-                        }
-                        if kind == TERRAIN
-                            && title == "Mountains"
-                            && initial.value["base"]["mountains"]["coverage"] == 0.0
-                        {
-                            ui.weak("Increase coverage to see ridges or trenches.");
-                        }
-                        for g in &section.groups {
-                            let group = g.group.title.as_deref().unwrap_or("");
-                            let mut body = |ui: &mut Ui| {
-                                for row in &g.settings {
-                                    ui.push_id((kind, &d.key, row.path.to_string()), |ui| {
-                                        setting(
-                                            ui,
-                                            row,
-                                            lists,
-                                            &self.library.items,
-                                            &mut next,
-                                            saved,
-                                            None,
-                                        );
-                                    });
-                                }
-                            };
-                            if group.is_empty()
-                                || scope == Some("branch") && LEVELS.contains(&group)
+                            if kind == TERRAIN
+                                && title == "Mountains"
+                                && initial.value["base"]["mountains"]["coverage"] == 0.0
                             {
-                                body(ui);
-                                if kind == "tree"
-                                    && g.group.custom.is_some()
-                                    && let Some(which @ ("fruit" | "flower")) = scope
-                                {
-                                    attachment::show(ui, which, &mut next, saved);
-                                }
-                            } else {
-                                CollapsingHeader::new(RichText::new(group).color(MUTED).strong())
-                                    .id_salt((id, title, group))
-                                    .default_open(
-                                        group == "Trunk"
-                                            || scope.is_some()
-                                            || index == 0
-                                                && !LEVELS.contains(&group)
-                                                && group != "Growth Direction",
+                                ui.weak("Increase coverage to see ridges or trenches.");
+                            }
+                            for g in &section.groups {
+                                let group = g.group.title.as_deref().unwrap_or("");
+                                let mut body = |ui: &mut Ui| {
+                                    for row in &g.settings {
+                                        ui.push_id((kind, &d.key, row.path.to_string()), |ui| {
+                                            setting(
+                                                ui,
+                                                row,
+                                                lists,
+                                                &self.library.items,
+                                                &mut next,
+                                                saved,
+                                                None,
+                                            );
+                                        });
+                                    }
+                                };
+                                if group.is_empty() {
+                                    body(ui);
+                                } else {
+                                    CollapsingHeader::new(
+                                        RichText::new(group).color(MUTED).strong(),
                                     )
+                                    .id_salt((id, title, group))
+                                    .default_open(scope.is_some() || index == 0)
                                     .open(filtered.then_some(true))
                                     .show_unindented(ui, body);
+                                }
                             }
-                        }
-                    });
-                    ui.separator();
-                }
-            });
+                        });
+                        ui.separator();
+                    }
+                });
+        }
         ui.add_space(5.);
         ui.horizontal(|ui| {
             if ui
@@ -571,7 +449,9 @@ impl Editor {
                 .is_pointer_button_down_on();
         });
         if next != *initial && next != *saved {
-            meta.revive(&initial.value, Arc::make_mut(&mut next.value));
+            if kind != "flora" {
+                meta.revive(&initial.value, Arc::make_mut(&mut next.value));
+            }
             if let Err(err) = validate(&next) {
                 next = initial.clone();
                 self.library.note = err;
@@ -757,15 +637,15 @@ mod tests {
             .library
             .items
             .iter()
-            .position(|d| d.key == "flowering_dogwood")
+            .position(|d| d.key == "tg_english_oak_full")
             .unwrap();
         let preview = Preview::new(&mut Default::default(), &mut Default::default());
         for (window, width, scale) in [(1440., 354., 1.), (1440., 480., 2.), (760., 284., 2.)] {
             let mut tree = editor.library.current().saved.clone();
-            let branch = &mut Arc::make_mut(&mut tree.value)["branch"];
-            branch["length"]["0"] = 0.7.into();
-            branch["radius"]["0"] = 0.033.into();
-            branch["sections"]["0"] = 7.into();
+            let recipe = &mut Arc::make_mut(&mut tree.value)["recipe"];
+            recipe["height"] = 7.0.into();
+            recipe["radius"] = 0.033.into();
+            recipe["stems"] = 5.into();
             editor.library.selected().edit(tree, false);
             editor.inspector = Inspector::default();
             let ctx = Context::default();
@@ -794,11 +674,11 @@ mod tests {
                 output.shapes
             };
             // egui uses the previous frame's content width to position the next.
-            // Check both the overview and the open trunk controls over time.
+            // Check both the whole specimen and the picked trunk controls over time.
             for _ in 0..3 {
                 frame(&mut editor, vec![]);
             }
-            editor.inspector.select("tree", 1 << 24);
+            editor.inspector.select("flora", 2 << 24);
             for _ in 0..3 {
                 frame(&mut editor, vec![]);
             }
@@ -831,9 +711,10 @@ mod tests {
                     ],
                 );
             }
-            let branch = &editor.library.current().current.value["branch"];
-            assert_eq!(branch["radius"]["0"], 0.11);
-            assert_eq!(branch["length"]["0"], 0.7);
+            let recipe = &editor.library.current().current.value["recipe"];
+            assert_eq!(recipe["radius"], 0.39);
+            assert_eq!(recipe["height"], 7.0);
+            assert_eq!(recipe["stems"], 5);
         }
     }
 
@@ -845,7 +726,7 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for i in 0..editor.library.items.len() {
             let kind = editor.library.items[i].current.kind;
-            if kind == "tree" && editor.library.items[i].key != "oak_medium" {
+            if kind == "flora" && editor.library.items[i].key != "tg_english_oak_full" {
                 continue;
             }
             if !seen.insert(kind) {
@@ -894,22 +775,23 @@ mod tests {
         inspector.select("flora", 0x0f00_0002);
         assert_eq!(inspector.scope, Some("wood"));
         assert_eq!(inspector.picked_class, Some(15));
-        inspector.select("tree", 0x0300_0001);
+        inspector.select("plant", 0x0300_0001);
         assert_eq!(inspector.picked_class, None);
     }
     #[test]
-    fn picking_a_branch_resets_search_and_selects_the_level() {
+    fn picking_a_branch_resets_search_and_selects_its_class() {
         let mut inspector = Inspector {
             search: "tint".into(),
             changed: true,
             ..Default::default()
         };
-        inspector.select("tree", 0x0300_0027);
-        assert_eq!(inspector.scope, Some("branch"));
-        assert_eq!(inspector.level, 2);
+        inspector.select("flora", 0x0400_0027);
+        assert_eq!(inspector.scope, Some("wood"));
+        assert_eq!(inspector.picked_class, Some(4));
+        assert_eq!(inspector.tab, flora::Tab::Shape);
         assert_eq!(inspector.instance, Some(39));
         assert!(inspector.search.is_empty() && !inspector.changed);
-        inspector.select("tree", 0);
+        inspector.select("flora", 0);
         assert!(inspector.scope.is_none());
     }
 }

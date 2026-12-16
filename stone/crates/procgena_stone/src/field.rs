@@ -8,12 +8,7 @@ use glam::Vec3;
 
 use crate::noise::Roughness;
 use crate::options::{CarveOptions, OptionsError, StoneOptions};
-use procgena_core::hash::pcg3d_unit;
 
-/// Fixed hash input that gives cut directions a separate random sequence from cut sizes.
-const CARVE_DIRECTION_SALT: u32 = 0x6361_7276;
-/// Fixed hash input that gives cut sizes a separate random sequence from cut directions.
-const CARVE_RADIUS_SALT: u32 = 0x6361_7277;
 /// Outward shift of the field’s surface level, measured in carve-space units.
 /// This slightly expands the shape after carving and roughening.
 pub(crate) const SURFACE_OFFSET: f32 = 0.025;
@@ -49,30 +44,24 @@ pub struct CarveSet {
 impl CarveSet {
     /// Creates a repeatable set of cuts from `seed` and the supplied carving settings.
     ///
-    /// The caller must supply valid settings; this constructor does not check them.
-    /// Use [`StoneOptions::validate`] to check the containing options first.
-    /// Invalid settings may produce unusable field values or excessive allocations.
+    /// # Panics
+    /// Panics on invalid controls or device failure. Use [`Self::try_new`]
+    /// to handle either error.
     pub fn new(seed: u32, options: &CarveOptions) -> Self {
-        let spheres = (0..options.steps)
-            .map(|i| {
-                // Normalizing a point sampled from a cube favors diagonal directions.
-                // Place the cut at the sampled distance in the opposite direction.
-                let d = Vec3::from(pcg3d_unit([i, seed, CARVE_DIRECTION_SALT]));
-                let direction = (d * 2.0 - Vec3::ONE).try_normalize().unwrap_or(Vec3::Y);
-                let direction = bend_toward_axis(direction, options.blockiness);
-                let jitter = pcg3d_unit([i, seed, CARVE_RADIUS_SALT])[0];
-                let r = options.radius_min + options.radius_jitter * jitter;
-                CarveSphere {
-                    center: -direction * r,
-                    radius: options.depth * r,
-                }
-            })
-            .collect();
-        Self {
-            base_radius: options.base_radius,
-            smoothness: options.smoothness,
-            spheres,
-        }
+        Self::try_new(seed, options).expect("stone cut generation")
+    }
+
+    /// Generate just the cutting spheres on the shared compute device.
+    ///
+    /// # Errors
+    /// Reports invalid controls or a GPU failure.
+    pub fn try_new(seed: u32, options: &CarveOptions) -> Result<Self, OptionsError> {
+        let full = StoneOptions {
+            default_seed: seed,
+            carve: options.clone(),
+            ..Default::default()
+        };
+        Ok(StoneField::new(&full)?.carve)
     }
 
     /// Radius of the starting sphere, in carve-space units.
@@ -129,6 +118,7 @@ impl CarveSet {
 /// the direction unchanged, 1 aligns it with the axis, and intermediate values
 /// turn it partway while keeping its length at 1. Equally close axes are chosen
 /// in x, y, z order.
+#[cfg(test)]
 fn bend_toward_axis(direction: Vec3, amount: f32) -> Vec3 {
     if amount <= 0.0 {
         return direction;
@@ -158,6 +148,7 @@ fn bend_toward_axis(direction: Vec3, amount: f32) -> Vec3 {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoneField {
     carve: CarveSet,
+    pub(crate) controls: StoneOptions,
     carve_scale: Vec3,
     roughness: Roughness,
     displacement: f32,
@@ -175,12 +166,35 @@ impl StoneField {
     /// Returns the first error reported by [`StoneOptions::validate`].
     pub fn new(options: &StoneOptions) -> Result<Self, OptionsError> {
         options.validate()?;
+        let gpu = procgena_specimen::gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+        Self::with_compute(&gpu, options)
+    }
+
+    /// Generate the sphere table without meshing the rock.
+    ///
+    /// # Errors
+    /// Reports invalid controls or a GPU failure.
+    pub fn with_compute(
+        gpu: &procgena_specimen::gpu::Compute,
+        options: &StoneOptions,
+    ) -> Result<Self, OptionsError> {
+        options.validate()?;
+        let spheres = crate::gpu::readback::cuts(gpu, options)?;
+        Ok(Self::from_gpu(options, spheres))
+    }
+
+    pub(crate) fn from_gpu(options: &StoneOptions, spheres: Vec<CarveSphere>) -> Self {
         // Larger coordinate factors compress the shape along shorter stretch
         // axes. The longest axis keeps the usual factor of two.
         let stretch = Vec3::from(options.stretch);
         let carve_scale = 2.0 * stretch.max_element() / stretch;
-        Ok(Self {
-            carve: CarveSet::new(options.default_seed, &options.carve),
+        Self {
+            controls: options.clone(),
+            carve: CarveSet {
+                base_radius: options.carve.base_radius,
+                smoothness: options.carve.smoothness,
+                spheres,
+            },
             carve_scale,
             roughness: Roughness {
                 seed: options.default_seed,
@@ -188,7 +202,7 @@ impl StoneField {
                 octaves: options.surface.octaves,
             },
             displacement: options.surface.displacement_scale,
-        })
+        }
     }
 
     /// Returns the basic cuts before stretching, roughness, and cube clipping.
@@ -198,13 +212,13 @@ impl StoneField {
     }
 
     /// Returns the seed, frequency, and layer count of the surface roughness.
-    #[cfg(any(test, feature = "gpu"))]
+    #[cfg(test)]
     pub(crate) fn roughness(&self) -> Roughness {
         self.roughness
     }
 
     /// Returns the roughness depth; zero or less disables roughness.
-    #[cfg(any(test, feature = "gpu"))]
+    #[cfg(test)]
     pub(crate) fn displacement(&self) -> f32 {
         self.displacement
     }

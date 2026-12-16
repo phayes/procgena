@@ -16,7 +16,7 @@ cargo run --locked -p procgena -- --biome
 cargo run --locked -p procgena -- --world
 ```
 
-The [studio](procgena/README.md) includes trees, [TreeGen flora](flora/README.md), mushrooms, plants,
+The [studio](procgena/README.md) includes [TreeGen trees and plants](flora/README.md), mushrooms, ground cover,
 flowers, fruit, deadwood, stones, [textures](texture/README.md), [Ecotopes](procgena/README.md#edit-an-ecotope), terrain,
 [Biomes](procgena/README.md#edit-a-biome) and a [World map editor](procgena/README.md#edit-a-world).
 Explore a World, tune its Biomes and pin individual regions. For assets
@@ -33,9 +33,8 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 
 | Folder   | Crates                                   | What it makes                                                   |
 |----------|------------------------------------------|-----------------------------------------------------------------|
-| `stone/` | `procgena_stone`, `procgena_stone_bevy`  | Procedural rocks, built on the CPU or the GPU, with a Bevy plugin |
-| `tree/`  | `procgena_tree`, `procgena_tree_bevy`    | Procedural trees and groves, with a Bevy plugin for wind and impostors |
-| [`flora/`](flora/README.md) | `procgena_flora`, `procgena_flora_bevy` | Import TreeGen recipes and grow individual trees, shrubs and ferns on the GPU |
+| `stone/` | `procgena_stone`, `procgena_stone_bevy`  | GPU-grown procedural rocks and Bevy stone pools |
+| [`flora/`](flora/README.md) | `procgena_flora`, `procgena_flora_bevy` | Import TreeGen recipes and grow trees, shrubs, flowers, crops and other individual plants on the GPU |
 | [`texture/`](texture/README.md) | `procgena_texture`, `procgena_texture_bevy` | Reusable GPU-generated surface maps |
 | `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches |
 | `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps |
@@ -65,7 +64,7 @@ deadwood materials from [texture recipes](texture/README.md). They use the
 GPU for surfaces. To edit one, open **Textures** in Studio or run
 `cargo run --locked -p procgena -- --kind texture --recipe bark001`.
 
-Native trees and deadwood use authored branch, twig and leaf cards.
+Flora and deadwood can use authored branch, twig and leaf cards.
 Studio loads them from disk or the verified download cache. Run
 `uv run --project tools textures download tree` for the Bevy biome viewer.
 See [the card paths and comparison tool](texture/README.md#authored-cards).

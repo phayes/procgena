@@ -1,9 +1,11 @@
 //! A plant cover layer's ground and density, sampled once over an area, so a
 //! renderer can grow grass there without asking the ground again.
 
-use glam::{DVec2, Vec2};
-use procgena_core::placement::lattice::to_metres;
-use procgena_core::placement::{Disc, PlacementInput};
+mod device;
+
+use glam::Vec2;
+use procgena_core::placement::PlacementInput;
+use procgena_specimen::gpu::Compute;
 
 use crate::cover::CoverBuffer;
 
@@ -56,83 +58,16 @@ impl CoverBuffer {
     ///   plant grows inside a trunk or a boulder. A texel only partly
     ///   covered is cleared too, which leaves a bare rim up to one texel
     ///   wide around each footprint.
+    ///
+    /// # Panics
+    ///
+    /// Panics on device or readback failure. [`Self::bake_with_compute`]
+    /// returns those errors and reuses an existing compute device.
     #[must_use]
     pub fn bake(&self, input: &PlacementInput<'_>, cell_size: f32) -> PlantBake {
-        // The grid: whole texels over the area.
-        let size = input.area.size.max(Vec2::ZERO);
-        let count =
-            |length: f32| ((length / cell_size.max(1e-3)).ceil() as u32).clamp(1, MAX_BAKE_TEXELS);
-        let texels = [count(size.x), count(size.y)];
-        let mut bake = PlantBake {
-            texels,
-            size,
-            heights: Vec::with_capacity((texels[0] * texels[1]) as usize),
-            density: Vec::with_capacity((texels[0] * texels[1]) as usize),
-        };
-
-        // Heights, holes, the slope limit and the mask, at each centre.
-        let steepest = self.max_slope.clamp(0.0, 90.0);
-        let max_rise = steepest.to_radians().tan();
-        for z in 0..texels[1] {
-            for x in 0..texels[0] {
-                let local = bake.texel_centre(x, z);
-                let ground = input.sample(local);
-                let rise = ground.gradient.length();
-                // An unknown slope (NaN) counts as not too steep.
-                let too_steep = steepest < 90.0 && rise > max_rise;
-                let grows = ground.height.is_finite() && !too_steep;
-                bake.heights.push(if ground.height.is_finite() {
-                    ground.height
-                } else {
-                    f32::NAN
-                });
-                bake.density
-                    .push(if grows { input.density(local) } else { 0.0 });
-            }
-        }
-
-        // Clear every texel a footprint touches.
-        if let Some(exclude) = input.exclude {
-            for disc in exclude.discs() {
-                clear_disc(&mut bake, input.area.centre, disc);
-            }
-        }
-        bake
-    }
-}
-
-/// Sets the density to 0 on every texel of `bake` that `disc` overlaps.
-/// `centre` is the World position of the bake's middle.
-fn clear_disc(bake: &mut PlantBake, centre: DVec2, disc: &Disc) {
-    let radius = to_metres(disc.radius);
-    if radius <= 0.0 {
-        return;
-    }
-    // The disc's centre from the bake's −X, −Z corner.
-    let middle = disc.centre.to_world() - centre + bake.size.as_dvec2() * 0.5;
-    let [columns, rows] = bake.texels.map(f64::from);
-    let cell = bake.size.as_dvec2() / DVec2::new(columns, rows);
-
-    // The texels the disc's bounds reach, clipped to the grid.
-    let first = ((middle - radius) / cell).floor();
-    let last = ((middle + radius) / cell).floor();
-    if last.x < 0.0 || last.y < 0.0 || first.x >= columns || first.y >= rows {
-        return;
-    }
-    let clip = |v: f64, n: f64| v.clamp(0.0, n - 1.0) as u32;
-    let (x0, x1) = (clip(first.x, columns), clip(last.x, columns));
-    let (z0, z1) = (clip(first.y, rows), clip(last.y, rows));
-
-    // A texel is touched when its nearest point to the disc's centre lies
-    // inside the disc.
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            let low = DVec2::new(f64::from(x), f64::from(z)) * cell;
-            let nearest = middle.clamp(low, low + cell);
-            if nearest.distance_squared(middle) < radius * radius {
-                bake.density[(z * bake.texels[0] + x) as usize] = 0.0;
-            }
-        }
+        let gpu = Compute::headless().expect("cover bake compute adapter");
+        self.bake_with_compute(&gpu, input, cell_size)
+            .expect("cover mask generation")
     }
 }
 

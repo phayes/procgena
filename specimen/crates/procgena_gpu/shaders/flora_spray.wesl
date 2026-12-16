@@ -1,0 +1,174 @@
+import package::flora_paint_common::{p as paint, noise};
+import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, reserve, deposit_leaf};
+
+var<private> carrier:u32;
+fn roll_about(v: vec3f, axis: vec3f, angle: f32) -> vec3f {
+    return v * cos(angle) + cross(axis,v) * sin(angle) + axis * dot(axis,v) * (1.0 - cos(angle));
+}
+
+struct Blade {
+    base: vec3f,
+    dir: vec3f,
+    side: vec3f,
+    size: f32,
+    width: f32,
+    normal: vec3f,
+    curl: f32,
+    tile: u32,
+    colour: vec3f,
+    twig: bool,
+    blossom: bool,
+}
+
+fn position(b: Blade, x: f32, y: f32) -> vec3f {
+    var pos = b.base + b.size * (b.dir * y + b.side * (b.width * x));
+    if p.s.authored_card!=0u {return pos;}
+    if b.twig {
+        let lift = b.width * y * (abs(x) * (0.32 + p.leaf_fold + p.leaf_cup * y) + p.leaf_twist * x);
+        pos += unit(cross(b.side,b.dir)) * (b.size * (lift - p.leaf_curl * y * y));
+    } else {
+        if !b.blossom {
+            let lift = b.width * (p.leaf_fold * abs(x) + p.leaf_cup * x*x * (0.5 + y)
+                + p.leaf_twist * x*y) - p.leaf_curl * y*y;
+            pos += b.normal * (b.size * lift);
+        }
+        pos.y += b.size * (abs(x)*b.width*(0.21+0.1*y)-y*b.curl+sin(PI*y)*(0.087+b.curl*0.22));
+    }
+    return pos;
+}
+
+// TreeGen samples fract(id * 0.61803398875). Fixed point prevents f32 from
+// losing the low bits of the fraction on large crowns.
+fn keep_leaf(id: u32) -> bool {
+    if p.lod == 0u { return true; }
+    let rank = id * 2654435769u + u32(f32(id) * 0.497682);
+    return rank < select(1407249242u, 546456924u, p.lod >= 2u);
+}
+
+fn expand(b: Blade, id: u32, support:vec3f) {
+    deposit_leaf(position(b, -1.0, 0.0));
+    if !keep_leaf(id) { return; }
+    let card=p.s.authored_card!=0u;
+    let rows = select(1u, 2u, !card && p.close != 0u && p.lod == 0u);
+    let columns = select(1u, 2u, !card && p.lod == 0u);
+    let scale = select(select(1.61574641, 2.42674246, p.lod >= 2u), 1.0, p.lod == 0u);
+    let start = reserve(rows * columns * 6u);
+    let tile = vec2f(f32(b.tile % 2u), f32(b.tile / 2u));
+    for (var i = 0u; i < rows * columns * 6u; i++) {
+        let corner = array<vec2u, 6>(
+            vec2u(0,0), vec2u(1,0), vec2u(1,1),
+            vec2u(0,0), vec2u(1,1), vec2u(0,1)
+        )[i % 6u];
+        let cell = i / 6u;
+        let x = 2.0 * f32(cell % columns + corner.x) / f32(columns) - 1.0;
+        let y = f32(cell / columns + corner.y) / f32(rows);
+        let original = position(b,x,y);
+        var pos = b.base + (original - b.base) * scale + support*(1.0-0.35*y);
+        let fold = x * (select(0.41,0.29,b.twig) + p.leaf_fold + p.leaf_cup*y) + p.leaf_twist*y;
+        var normal = unit(b.normal + b.side*fold + b.dir*((y-0.5)*0.38));
+        var uv = (tile + vec2f(0.5+x*0.495,0.005+y*0.99))*0.5;
+        if card {
+            // Hold the tip edge still as lower detail widens the spray.
+            pos+=b.dir*b.size*(1.0-scale);
+            normal=unit(cross(b.side,b.dir)*0.1+(pos-b.base));
+            uv=vec2f(0.5+0.5*x,1.0-y);
+        }
+        emit(start+i, 2u, id, Point(pos,normal,b.colour,uv,2u));
+        // Lighting is evaluated before the surviving blades are enlarged.
+        if start+i < arrayLength(&vertices) {
+            vertices[start+i].padding.x = voxel(original);
+        }
+    }
+}
+
+fn linear_colour(c:vec3f) -> vec3f {
+    return select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<vec3f(0.04045));
+}
+
+// The atlas fades toward parchment in sRGB. Divide out the resulting
+// linear colour when moving autumn pigments into the vertex tint.
+fn autumn_tint(base:vec3f,roll:f32,tint:vec3f,shade:f32,bloom:bool) -> vec3f {
+    let weight=smoothstep(0.0,0.32,paint.autumn);
+    let green=mix(p.leaf_colour,p.tip_colour,select(0.30,0.015,bloom));
+    let srgb=select(1.055*pow(green,vec3f(1.0/2.4))-0.055,12.92*green,green<vec3f(0.0031308));
+    let atlas=linear_colour(mix(srgb,vec3f(0.94,0.88,0.69),weight));
+    let gold=linear_colour(vec3f(232,184,46)/255.0);
+    let late=linear_colour(paint.autumn_colour);
+    let q=base/p.height;
+    let outer=min(1.0,length(vec2f(q.x-p.lean*q.y,q.z))/p.spread);
+    let high=clamp((q.y-p.start)/(1.0-p.start),0.0,1.0);
+    let mottling=noise(q.xy+q.z*vec2f(0.41,0.57),5u,5u);
+    let cluster=noise(q.zy+q.x*vec2f(-0.55,0.3),17u,15u);
+    let exposure=0.32*high+0.16*outer+0.38*mottling+0.2*cluster;
+    let onset=clamp(0.99-exposure-(roll-0.5)*0.13,0.105,0.77);
+    let t=paint.autumn-onset;
+    let dry=smoothstep(0.35,0.76,t);
+    let ochre=mix(gold,late,smoothstep(0.04,0.37,t+(cluster-0.5)*0.18));
+    let colour=mix(ochre,gold,0.16*(1.0-dry)*(1.0-roll*0.7))*shade*(0.85+0.21*roll)*(1.0-dry*0.41);
+    let value=mix(tint*green,colour,smoothstep(-0.09,0.12,t))/max(vec3f(0.001),atlas);
+    return value-weight*max(vec3f(0),value-1.0);
+}
+
+fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f,
+    span: f32, width: f32, cluster: vec3f, tint: f32, flower: u32, support:vec3f) {
+    var organs=p.seed+4127u+0x6d2b79f5u*id;
+    let custom=p.s.organ==10u && rng(&organs)<p.s.organ_density;
+    let blossom = flower >= 2u || custom;
+    var size=span;
+    let twig = p.conifer != 0u && !blossom;
+    var normal = unit(unit(base + dir * (size * 0.58) - cluster) + UP * 0.65 + dir * 0.32);
+    if twig {
+        normal = unit(unit(cross(side,dir))*0.43 + UP*0.77 + dir*0.29);
+    }
+    let shade = (0.945 + signed(state) * select(0.22,0.074,twig))*tint;
+    let ratio = (select(0.06,0.25,twig) + rng(state)*select(0.63,0.23,twig))*p.variation;
+    let bloom = p.s.organ!=0u;
+    let mean = max(vec3f(0.012), mix(p.leaf_colour,p.tip_colour,0.3));
+    var colour = min(vec3f(4.2),mix(p.leaf_colour,p.tip_colour,ratio)/mean)*shade;
+    if bloom { colour = vec3f(shade*(1.0+(ratio-0.3)*0.45)); }
+    let roll = rng(state);
+    let curl = (roll * 2.0 - 1.0) * 0.12 + 0.085;
+    var tile = id % select(4u,2u,bloom || p.organ_none != 0u);
+    var w = width;
+    if blossom {tile=flower;}
+    if custom {
+        tile=2u+id%2u;
+        w=select(0.5,0.294,p.s.cone!=0u);
+        size*=p.s.organ_size;
+    }
+    if p.s.organ==1u && p.bush==0u && p.s.cane==0u && p.s.axillary==0u {
+        var chance:f32;
+        if p.s.bloom_scale==1.0 {chance=rng(state);} else {chance=rng(&organs);}
+        if chance<p.s.bloom {tile=2u+id%2u; w=0.52; size*=p.s.bloom_scale;}
+    }
+    if p.s.organ==2u || p.s.organ==3u {
+        let magnolia=p.s.organ==3u;
+        let chance=select(select(0.16,0.67,tint>1.02),select(0.035,0.23,tint>1.03),magnolia);
+        if rng(state)<chance {tile=2u+id%2u; size*=select(0.83,1.23,magnolia);}
+    }
+    if twig { tile = min(3u,u32(roll*select(4.0,2.0,p.organ_none != 0u || p.s.organ==10u))); }
+    if p.s.gum_scale>0.0 && !blossom {
+        var spray=p.seed+93133u+0x6d2b79f5u*(id-1u);
+        tile=0u;
+        if id>0u && rng(&spray)<min(0.65,p.height/45.0){tile=1u;size*=p.s.gum_scale;w=0.42;}
+    }
+    if p.s.authored_card!=0u {
+        // The painted card already carries leaf and twig colour. Use the
+        // recipe tint directly, without normalising it to a generated atlas.
+        colour=mix(p.leaf_colour,p.tip_colour,ratio)*shade;
+    }
+    if flower==1u {colour*=vec3f(2.27,0.63,0.44);}
+    if paint.autumn>0.0 && !twig && !blossom && !(bloom && tile>=2u) {
+        colour=autumn_tint(base,roll,colour,shade,bloom);
+    }
+    var kind=select(7u,8u,twig);
+    if blossom || (bloom && tile>=2u) {
+        kind=select(9u,10u,flower==3u);
+        if paint.organ==2u || paint.organ==3u || (paint.organ_flags&1u)!=0u {kind=16u;}
+        if paint.organ==4u {kind=17u;}
+    }
+    if p.s.palm!=0u {kind=select(13u,11u,p.s.fan+p.s.traveller!=0u);}
+    if p.s.authored_card!=0u {kind=14u;}
+    tag(kind,id,carrier,1.0);
+    expand(Blade(base,dir,side,size,w,normal,curl,tile,colour,twig,blossom),id,support);
+}

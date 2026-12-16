@@ -1,5 +1,6 @@
 // Shared compute ABI for seeded growth, tessellation and canopy shading.
 // The host supplies recipe values only. Axis ids are stable at every LOD.
+import package::flora_form::Wood;
 import package::surface::{PI, UP, unit, Point};
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
 
@@ -22,8 +23,9 @@ struct Settings {
     leaf_colour:vec3f, tip_colour:vec3f, young:vec3f,
     surface_roots:f32, groove_scale:f32, groove_depth:f32, grain_lean:f32,
     scars:f32, bark_type:u32, frond_width:f32, frond_arch:f32,
-    unfurl:f32, variant:u32, cap_tips:u32, unused2:u32, planes:u32,
+    unfurl:f32, variant:u32, cap_tips:u32, grounded:u32, planes:u32,
     density_hi:f32, density_lo:f32, shrub_hi:f32, shrub_lo:f32, fork_hi:f32, fork_lo:f32,
+    plant:array<vec4u,8>, s:Wood,
 }
 struct Axis {
     points:array<vec4f,145>,
@@ -50,8 +52,48 @@ var<private> skin_tag:vec2u;
 fn tag(kind:u32,source:u32,joint:u32,weight:f32){
     skin_tag=vec2u(source,(kind<<24u)|(u32(round(255.0*clamp(weight,0.0,1.0)))<<16u)|joint);
 }
+// Conditions operate on the evaluated mesh. All joints must undergo the
+// same transformation as the surface, including the entire root plate.
+fn rotate_fallen(v:vec3f)->vec3f {
+    let c=cos(-1.32);
+    let s=sin(-1.32);
+    return vec3f(v.x*c-v.y*s,v.x*s+v.y*c,v.z);
+}
+fn topple(v:vec3f)->vec3f {
+    var q=rotate_fallen(v);
+    q.y+=max(0.075*p.height,1.35*p.radius);
+    let ground=0.015*p.height;
+    if q.y<ground {q.y=ground*exp(q.y/ground-1.0);}
+    return q;
+}
+fn deposit(pt:Point,foliage:bool)->Point {
+    let q=pt.p/p.height;
+    let grain=sin(67.0*q.x+19.0*q.z+sin(47.0*q.y))*cos(36.0*q.z+8.0*q.y)+0.38*sin(145.0*q.z+39.0*q.x);
+    let frost=p.s.habit==7u;
+    var mask=0.68-1.23*q.y+0.57*pt.n.y+0.72*grain+0.24*pt.n.z;
+    if frost {mask=(pt.n.y+select(-0.24,0.09,foliage)+0.26*grain)*2.6;}
+    mask=clamp(mask,0.0,1.0);
+    let thick=mask*select(0.0018,0.0031,frost)*p.height;
+    var out=pt;
+    if q.y>0.002 {out.p+=thick*vec3f(pt.n.x,max(0.0,pt.n.y),pt.n.z);}
+    let light=clamp(0.84+grain*0.13+0.22*q.y,0.0,1.0);
+    if frost {
+        let fade=select(vec3f(0.28,0.21,0.145),vec3f(0.095,0.21,0.06),foliage);
+        let tint=mask*light*select(1.31,0.94,foliage);
+        out.colour=pt.colour*(1.0-mask)*fade+vec3f(1,1,1.07)*tint;
+    } else {
+        out.colour=mix(pt.colour,vec3f(0.51,light*1.55,0.29),mask);
+    }
+    return out;
+}
 fn bone(slot:u32,parent:u32,kind:u32,a:vec3f,b:vec3f,base:vec3f,rest:f32,t:f32){
-    draw.bones[slot]=Bone(a,parent,unit(b-a),kind,a-base,rest,-a,t);
+    if p.s.habit==9u && p.fern==0u {
+        let pos=topple(a);
+        let local=pos-select(topple(base),vec3f(0),parent==0u);
+        draw.bones[slot]=Bone(pos,parent,unit(topple(b)-pos),kind,local,rest,-pos,t);
+    } else {
+        draw.bones[slot]=Bone(a,parent,unit(b-a),kind,a-base,rest,-a,t);
+    }
 }
 struct Draw {
     count:atomic<u32>, instances:u32, first:u32, base:u32, bones:array<Bone>,
@@ -79,8 +121,16 @@ fn rng(state:ptr<function,u32>) -> f32 {
 fn signed(state:ptr<function,u32>) -> f32 {return 2.0*rng(state)-1.0;}
 fn radial(a:f32) -> vec3f {return vec3f(cos(a),0,sin(a));}
 fn reserve(count:u32) -> u32 {return atomicAdd(&draw.count,count);}
-fn emit(index:u32,part:u32,instance:u32,pt:Point) {
+fn emit(index:u32,part:u32,instance:u32,sample:Point) {
     if index >= arrayLength(&vertices) {return;}
+    var pt=sample;
+    if p.fern==0u {
+        if p.s.habit==9u {
+            pt.p=topple(pt.p);pt.n=rotate_fallen(pt.n);
+        } else if p.s.habit==7u || (p.s.habit==8u && part==1u) {
+            pt=deposit(pt,part==2u);
+        }
+    }
     vertices[index] = Vertex(pt.p,part,pt.n,instance,pt.colour,pt.material,pt.uv,skin_tag);
     let lo = encode_ordered_vec3f(-pt.p);
     let hi = encode_ordered_vec3f(pt.p);
@@ -100,7 +150,7 @@ fn deposit_leaf(pos:vec3f){
 
 // The recipe supplies both resolution controls in units of 1/GRID_SCALE.
 // Match the reference's half-up rounding before applying each grid minimum.
-const GRID_SCALE:u32 = 524160u;
+const GRID_SCALE:u32 = 5765760u;
 fn grid_size(n:u32,resolution:u32) -> u32 {
     return (n*resolution+GRID_SCALE/2u)/GRID_SCALE;
 }

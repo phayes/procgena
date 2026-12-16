@@ -40,8 +40,8 @@ fn gallery() {
     }
     let skip = recipes.len();
     for tree in [
-        procgena_tree::TreeRecipe::oak_medium(),
-        procgena_tree::TreeRecipe::pine_medium(),
+        procgena_flora::FloraRecipe::tg_english_oak(),
+        procgena_flora::FloraRecipe::tg_douglas_fir(),
     ] {
         recipes.push((tree.key.to_string(), Specimen::of(tree)));
     }
@@ -146,7 +146,7 @@ fn pick_oak() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_tree::TreeRecipe::oak_medium());
+    let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
     let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = d.create_texture(&TextureDescriptor {
@@ -188,7 +188,7 @@ fn pick_oak() {
             &output.create_view(&Default::default()),
             View {
                 isolate: i == 8,
-                focus: 1 << 5,
+                focus: 1 << 7,
                 ..Default::default()
             },
             Some(Pick {
@@ -206,27 +206,31 @@ fn pick_oak() {
         "isolated leaves still hit the trunk {hits:?}"
     );
     assert!(hits.contains(&([0.02, 0.05], 0)), "sky {hits:?}");
-    assert!(hits.contains(&([0.525, 0.76], 1 << 24)), "trunk {hits:?}");
+    assert!(hits.contains(&([0.525, 0.76], 2 << 24)), "trunk {hits:?}");
     assert!(
         hits.iter()
-            .any(|(_, id)| id >> 24 == 5 && id & 0xffffff != 0),
+            .any(|(_, id)| id >> 24 == 7 && id & 0xffffff != 0),
         "leaf {hits:?}"
     );
 }
 
 #[test]
 #[ignore = "requires a GPU"]
-fn exported_oak_has_embedded_cutout_foliage() {
+fn exported_maple_has_embedded_cutout_foliage() {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut e = d.create_command_encoder(&Default::default());
     let mesh = Generator::new(&d)
-        .encode(&d, &mut e, &Specimen::default())
+        .encode(
+            &d,
+            &mut e,
+            &Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple()),
+        )
         .unwrap();
     q.submit([e.finish()]);
     let verts = mesh.read_vertices(&d, &q).unwrap();
-    let path = std::env::temp_dir().join(format!("procgena-oak-{}.glb", std::process::id()));
+    let path = std::env::temp_dir().join(format!("procgena-maple-{}.glb", std::process::id()));
     super::export::write(
         &path,
         &verts,
@@ -437,7 +441,7 @@ fn pick_translated_ecotope_instance() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_tree::TreeRecipe::oak_medium());
+    let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
     let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = attachment(&d, [256, 256], FORMAT, 1);
@@ -1255,10 +1259,9 @@ fn texture_preview_and_project_export() {
     let mut texture = Specimen::of(TextureRecipe::bark001());
     std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
     let tile = generator.encode(&d, &mut e, &texture).unwrap();
-    let mut oak = Specimen::default();
-    std::sync::Arc::make_mut(&mut oak.value)["bark"]["type"] = "project_bark".into();
-    std::sync::Arc::make_mut(&mut oak.value)["leaves"]["type"] = "maple".into();
-    let mut tree = generator.encode(&d, &mut e, &oak).unwrap();
+    let mut maple = Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple());
+    std::sync::Arc::make_mut(&mut maple.value)["bark_texture"] = "project_bark".into();
+    let mut tree = generator.encode(&d, &mut e, &maple).unwrap();
     q.submit([e.finish()]);
     assert_eq!(tile.read_vertices(&d, &q).unwrap().len(), 6);
     assert_eq!(
@@ -1275,9 +1278,16 @@ fn texture_preview_and_project_export() {
     assert_eq!(tree.materials.surface, tile.materials.leaf);
     let vertices = tree.read_vertices(&d, &q).unwrap();
     let path = std::env::temp_dir().join(format!("procgena-texture-{}.glb", std::process::id()));
-    super::export::write(&path, &vertices, &tree.materials, Some((&d, &q)), None).unwrap();
+    super::export::write(
+        &path,
+        &vertices,
+        &tree.materials,
+        Some((&d, &q)),
+        tree.indirect.as_ref(),
+    )
+    .unwrap();
     let file = gltf::Gltf::open(&path).unwrap();
-    assert_eq!(file.skins().len(), 0);
+    assert_eq!(file.skins().len(), 1);
     assert_eq!(file.images().len(), 4);
     let leaf = file
         .materials()

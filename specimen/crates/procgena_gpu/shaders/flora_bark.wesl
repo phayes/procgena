@@ -227,11 +227,6 @@ fn sample_bark(uv: vec2f) -> BarkSample {
     return furrow(s);
 }
 
-// Height of the bark surface for displacing the trunk mesh.
-fn relief(uv: vec2f) -> f32 {
-    return sample_bark(uv).relief;
-}
-
 // Paints one texel of the bark maps.
 fn paint_bark(pixel: vec2u) -> Texel {
     let uv = (vec2f(pixel) + 0.5) / f32(p.size);

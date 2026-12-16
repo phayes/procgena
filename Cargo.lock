@@ -5652,7 +5652,6 @@ dependencies = [
  "procgena_terrain",
  "procgena_terrain_gpu",
  "procgena_texture",
- "procgena_tree",
  "procgena_world",
  "rfd",
  "ruzstd 0.8.3",
@@ -5668,17 +5667,22 @@ dependencies = [
 name = "procgena_biome"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
+ "futures-lite",
  "glam 0.33.12",
  "procgena_core",
  "procgena_deadwood",
  "procgena_flora",
  "procgena_mushroom",
  "procgena_plant",
+ "procgena_specimen",
  "procgena_stone",
  "procgena_terrain",
- "procgena_tree",
+ "procgena_terrain_gpu",
  "serde",
  "serde_json",
+ "wesl",
+ "wgpu",
 ]
 
 [[package]]
@@ -5694,7 +5698,6 @@ dependencies = [
  "procgena_mushroom_bevy",
  "procgena_plant_bevy",
  "procgena_stone_bevy",
- "procgena_tree_bevy",
 ]
 
 [[package]]
@@ -5719,12 +5722,13 @@ dependencies = [
  "bevy",
  "image",
  "procgena_clump",
+ "procgena_flora",
+ "procgena_flora_bevy",
+ "procgena_gpu",
  "procgena_specimen",
  "procgena_stone",
  "procgena_stone_bevy",
  "procgena_texture_bevy",
- "procgena_tree",
- "procgena_tree_bevy",
 ]
 
 [[package]]
@@ -5753,14 +5757,18 @@ dependencies = [
 name = "procgena_deadwood"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "glam 0.33.12",
  "gltf",
  "gltf-json",
+ "pecania",
  "procgena_biome",
  "procgena_core",
  "procgena_specimen",
  "serde",
  "serde_json",
+ "wesl",
+ "wgpu",
 ]
 
 [[package]]
@@ -5806,6 +5814,7 @@ dependencies = [
 name = "procgena_fruit"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "glam 0.33.12",
  "gltf",
  "gltf-json",
@@ -5813,6 +5822,8 @@ dependencies = [
  "procgena_specimen",
  "serde",
  "serde_json",
+ "wesl",
+ "wgpu",
 ]
 
 [[package]]
@@ -5843,7 +5854,6 @@ dependencies = [
  "procgena_specimen",
  "procgena_stone",
  "procgena_texture",
- "procgena_tree",
  "serde_json",
  "wesl",
  "wgpu",
@@ -5864,13 +5874,17 @@ dependencies = [
 name = "procgena_mushroom"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "glam 0.33.12",
  "gltf",
  "gltf-json",
+ "pecania",
  "procgena_core",
  "procgena_specimen",
  "serde",
  "serde_json",
+ "wesl",
+ "wgpu",
 ]
 
 [[package]]
@@ -5892,10 +5906,13 @@ name = "procgena_plant"
 version = "0.20.6"
 dependencies = [
  "bevy_reflect",
+ "bytemuck",
  "glam 0.33.12",
  "procgena_core",
+ "procgena_specimen",
  "serde",
  "serde_json",
+ "wgpu",
 ]
 
 [[package]]
@@ -5921,9 +5938,12 @@ name = "procgena_specimen"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "bytemuck",
+ "futures-lite",
  "glam 0.33.12",
  "procgena_core",
  "serde",
+ "wgpu",
 ]
 
 [[package]]
@@ -5966,6 +5986,7 @@ version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
  "procgena_core",
+ "procgena_terrain",
  "serde",
  "spade",
 ]
@@ -5979,6 +6000,8 @@ dependencies = [
  "procgena_core",
  "procgena_core_bevy",
  "procgena_terrain",
+ "procgena_terrain_gpu",
+ "wgpu",
 ]
 
 [[package]]
@@ -6014,37 +6037,6 @@ dependencies = [
  "bevy",
  "procgena_gpu",
  "procgena_texture",
-]
-
-[[package]]
-name = "procgena_tree"
-version = "0.1.0"
-dependencies = [
- "glam 0.33.12",
- "gltf",
- "gltf-json",
- "naga 30.0.1",
- "procgena_core",
- "procgena_fruit",
- "procgena_specimen",
- "serde",
- "serde_json",
- "wesl",
-]
-
-[[package]]
-name = "procgena_tree_bevy"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "image",
- "procgena_biome",
- "procgena_core",
- "procgena_core_bevy",
- "procgena_impostor",
- "procgena_specimen",
- "procgena_texture_bevy",
- "procgena_tree",
 ]
 
 [[package]]

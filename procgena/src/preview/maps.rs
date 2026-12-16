@@ -47,7 +47,7 @@ fn card_path(key: &str) -> Result<(&str, std::path::PathBuf), String> {
         .strip_prefix("leaves/")
         .and_then(|s| s.strip_suffix("-color-bc7.ktx2"))
         .ok_or("Invalid card path")?;
-    if !procgena_tree::LEAF_KINDS.contains(&kind) {
+    if !procgena_flora::LEAF_KINDS.contains(&kind) {
         return Err(format!("Invalid foliage card {key}"));
     }
     let root = Path::new(concat!(
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn authored_cards_have_a_published_source_without_local_assets() {
-        for kind in procgena_tree::LEAF_KINDS {
+        for kind in procgena_flora::LEAF_KINDS {
             let key = format!("tree/leaves/{kind}-color-bc7.ktx2");
             let (relative, _) = card_path(&key).unwrap();
             let (base, hash) = card_source(relative).unwrap();

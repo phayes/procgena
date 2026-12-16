@@ -64,71 +64,6 @@ fn compare(name: &str, vertices: &[Vertex], positions: &[[f32; 3]], indices: &[u
 fn native_models() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    // Exercise controls beyond catalogue defaults, in particular the
-    // ordering of retained leaves and the handling of continuation caps.
-    let mut edited = procgena_tree::TreeRecipe::oak_small().clone();
-    edited.key = "edited_oak".into();
-    edited.tree.branch.stems = 2;
-    edited.tree.game_level.section_stride = 2;
-    edited.tree.game_level.segment_factor = 0.7;
-    edited.tree.game_level.leaf_stride = 3;
-    edited.tree.game_level.leaf_scale = 1.3;
-    edited.tree.game_level.closed = true;
-    let mut cases = procgena_tree::TreeRecipe::all().collect::<Vec<_>>();
-    cases.push(&edited);
-    for p in cases {
-        let t = procgena_tree::Tree::from_recipe(p).unwrap();
-        eprintln!("{} {}", p.key, t.triangle_count());
-        let mut verts = grow(&g, &d, &q, &Specimen::of(p));
-        verts.retain(|v| v.part != 8);
-        let m = t.mesh();
-        let mut left = verts.as_slice();
-        for b in [&m.branches, &m.leaves, &m.fruit, &m.flowers] {
-            let (v, rest) = left.split_at(b.indices.len());
-            compare(&p.key, v, &b.positions, &b.indices);
-            for (a, &idx) in v.iter().zip(&b.indices) {
-                if a.part > 5 {
-                    continue;
-                }
-                let i = idx as usize;
-                let [u, mut tex_v] = b.uvs[i];
-                if a.part < 5 {
-                    tex_v /= p.tree.bark.texture_scale.y;
-                }
-                assert!(
-                    (u - a.uv[0]).abs().max((tex_v - a.uv[1]).abs()) < 0.00002,
-                    "{} uv at {i} {:?} vs {u},{tex_v}",
-                    p.key,
-                    a.uv
-                );
-                if a.part == 5 || !p.tree.bark.flat_shading {
-                    let n = glam::Vec3::from(b.normals[i]);
-                    // At a crossed leaf's base, the outward offset can
-                    // nearly cancel the reference normal before normalization.
-                    // Bound error in the unnormalised vector in metres,
-                    // using the reference leaf frame and reference corner.
-                    let length = if a.part == 5 && p.tree.leaves.rounded_normals {
-                        let leaf = t.skeleton().leaves[a.instance as usize];
-                        (leaf.orientation * glam::Vec3::Z * 0.1 + glam::Vec3::from(b.positions[i])
-                            - leaf.origin)
-                            .length()
-                    } else {
-                        1.
-                    };
-                    assert!((glam::Vec3::from(a.normal).length() - 1.).abs() < 0.0001);
-                    assert!(
-                        n.distance(a.normal.into()) * length < 0.00002,
-                        "{} part {} normal at {i} {:?} vs {n:?}",
-                        p.key,
-                        a.part,
-                        a.normal
-                    );
-                }
-            }
-            left = rest;
-        }
-        assert!(left.is_empty());
-    }
     for s in procgena_fruit::FruitRecipe::all()
         .map(Specimen::of)
         .chain(procgena_fruit::FlowerRecipe::all().map(Specimen::of))
@@ -343,15 +278,19 @@ fn the_inspector_knows_the_native_catalogues() {
 
 #[test]
 fn flora_shader_validates() {
-    let source = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
-    let module = naga::front::wgsl::parse_str(source)
+    for source in [
+        include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl")),
+        include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl")),
+    ] {
+        let module = naga::front::wgsl::parse_str(source)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
-    naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::empty(),
-    )
-    .validate(&module)
-    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    }
 }
 
 #[test]
@@ -361,7 +300,14 @@ fn flora_growth() {
     use procgena_flora::FloraRecipe;
     let (d, q) = device();
     let generator = Generator::new(&d);
-    for recipe in FloraRecipe::all() {
+    // These are the species covered by the independent TreeGen reference.
+    for recipe in [
+        FloraRecipe::tg_english_oak(),
+        FloraRecipe::tg_english_oak_full(),
+        FloraRecipe::tg_douglas_fir(),
+        FloraRecipe::tg_salal(),
+        FloraRecipe::tg_western_sword_fern(),
+    ] {
         let spec = Specimen::of(recipe);
         for lower in [false, true] {
             let mut encoder = d.create_command_encoder(&Default::default());
@@ -430,9 +376,57 @@ fn flora_growth() {
 }
 
 #[test]
+#[ignore = "requires a GPU"]
+fn maple_stems_and_authored_branch_cards() {
+    use procgena_flora::FloraRecipe;
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for (recipe, trunks) in [
+        (FloraRecipe::tg_bigleaf_maple(), 5),
+        (FloraRecipe::tg_bigleaf_maple_medium(), 1),
+    ] {
+        let spec = Specimen::of(recipe);
+        for lower in [false, true] {
+            let mut e = d.create_command_encoder(&Default::default());
+            let mesh = if lower {
+                generator.encode_lower(&d, &mut e, &spec).unwrap().unwrap()
+            } else {
+                generator.encode(&d, &mut e, &spec).unwrap()
+            };
+            q.submit([e.finish()]);
+            assert_eq!(
+                mesh.materials.surface.as_deref(),
+                Some("texture/bigleaf_maple_bark")
+            );
+            assert_eq!(
+                mesh.materials.leaf.as_deref(),
+                Some("tree/leaves/maple-color-bc7.ktx2")
+            );
+            let joints = flora_rig::read_joints(&d, &q, mesh.indirect.as_ref().unwrap()).unwrap();
+            let stems: Vec<_> = joints.iter().filter(|j| j.kind == 2).collect();
+            assert_eq!(stems.len(), trunks);
+            assert!(stems.iter().all(|j| j.parent == 0 && j.rest_length > 1.));
+            if trunks > 1 {
+                assert!(
+                    stems
+                        .iter()
+                        .any(|j| j.origin[0].abs() > 0.04 || j.origin[2].abs() > 0.04)
+                );
+            }
+            // A quadrant UV here cuts the old branch spray into pieces.
+            let vertices = mesh.read_vertices(&d, &q).unwrap();
+            let leaves: Vec<_> = vertices.iter().filter(|v| v.material == 2).collect();
+            for corner in [[0., 0.], [1., 0.], [0., 1.], [1., 1.]] {
+                assert!(leaves.iter().any(|v| v.uv == corner));
+            }
+        }
+    }
+}
+
+#[test]
 fn native_card_selectors_are_separate_from_procedural_surfaces() {
     use procgena_texture::TextureOptions;
-    for id in procgena_tree::LEAF_KINDS
+    for id in procgena_flora::LEAF_KINDS
         .into_iter()
         .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
     {
@@ -442,7 +436,6 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
         );
     }
     for ids in [
-        procgena_tree::BARK_KINDS.as_slice(),
         procgena_deadwood::BARK_TEXTURE_SETS.as_slice(),
         procgena_deadwood::END_TEXTURE_SETS.as_slice(),
         procgena_mushroom::CAP_TEXTURE_SETS.as_slice(),
@@ -462,7 +455,7 @@ fn deadwood_uses_the_published_tree_card_catalogue() {
         std::sync::Arc::make_mut(&mut spec.value)["leaves"]["texture"] = kind.into();
         let mut plan = plan::Plan::default();
         deadwood::plan(&spec, &mut plan).unwrap();
-        assert!(procgena_tree::LEAF_KINDS.contains(&kind));
+        assert!(procgena_flora::LEAF_KINDS.contains(&kind));
         assert_eq!(
             plan.materials.leaf,
             Some(format!("tree/leaves/{kind}-color-bc7.ktx2"))

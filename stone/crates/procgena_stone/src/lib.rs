@@ -37,9 +37,8 @@
 //! [`STONE_META`] describes every setting for tools that edit recipes: its
 //! label, description, range and when it applies.
 //!
-//! The default `rayon` feature enables generation across multiple CPU threads.
-//! Disable default features for generation on the calling thread with the same
-//! mesh output.
+//! Generation requires a compute adapter. Use [`Stone::with_compute`] to share a device
+//! with a renderer. [`Stone::new`] uses a shared headless device.
 //!
 //! Enable an optional Cargo feature to turn meshes into 3D file contents:
 //!
@@ -85,14 +84,15 @@ mod detail;
 #[cfg(any(feature = "export-obj", feature = "export-gltf"))]
 pub mod export;
 mod field;
-#[cfg(feature = "gpu")]
 pub mod gpu;
+#[cfg(test)]
 mod grid;
 mod material;
 mod mesh;
 mod meta;
 mod noise;
 mod options;
+#[cfg(test)]
 mod parallel;
 mod placement;
 mod recipes;

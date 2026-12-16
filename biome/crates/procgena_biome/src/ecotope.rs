@@ -131,11 +131,10 @@ pub struct Asset {
 }
 #[derive(Debug, Clone, PartialEq)]
 // Each asset already lives behind a shared pointer. Boxing individual
-// variants would add a second allocation per tree.
+// variants would add a second allocation per asset.
 #[allow(clippy::large_enum_variant)]
 pub enum AssetOptions {
     Flora(procgena_flora::FloraOptions),
-    Tree(procgena_tree::TreeOptions),
     Stone(procgena_stone::StoneOptions),
     Mushroom(procgena_mushroom::MushroomOptions),
     Deadwood(procgena_deadwood::DeadwoodOptions),

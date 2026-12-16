@@ -653,6 +653,8 @@ impl Default for SettleOptions {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum OptionsError {
+    /// A compute device or GPU buffer was unavailable.
+    Gpu(String),
     /// A whole-number setting is outside `min..=max`.
     IntOutOfRange {
         /// The setting's name, such as `"roots.count"` or
@@ -716,6 +718,7 @@ pub enum OptionsError {
 impl fmt::Display for OptionsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            OptionsError::Gpu(message) => write!(f,"deadwood GPU generation failed: {message}"),
             OptionsError::IntOutOfRange {
                 field,
                 value,

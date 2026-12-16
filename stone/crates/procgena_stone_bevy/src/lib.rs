@@ -160,8 +160,8 @@
 //! on the GPU, and each `PooledStone` entity draws one of them at its
 //! transform. The GPU chooses which rocks each camera and shadow map draws,
 //! and at which detail level, so thousands of rocks cost little CPU time. The
-//! meshes stay on the GPU; for a collider, build the same shape on the CPU from
-//! `StonePool::variant_options`. Register this function as a startup system:
+//! meshes stay on the GPU. For a collider, request the exact game surface
+//! through `PoolDefinitions::game_surface`. Register this function as a startup system:
 //!
 //! ```no_run
 //! # #[cfg(feature = "gpu")]
@@ -237,7 +237,7 @@ pub use material::{
 };
 pub use mesh::stone_mesh;
 #[cfg(feature = "gpu")]
-pub use pool::{PooledStone, StonePool, StonePoolError};
+pub use pool::{PoolDefinitions, PoolSurface, PooledStone, StonePool, StonePoolError};
 pub use spawn::{
     StoneEmbedDepth, StoneFinished, StoneGenerating, StoneParams, StonePart, StoneRecipeAsset,
 };

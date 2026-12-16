@@ -1,17 +1,22 @@
 //! Builds triangle meshes of rock surfaces, with shared vertices and surface normals.
 
+#[cfg(test)]
 pub(crate) mod dc;
+#[cfg(test)]
 mod mc;
 pub(crate) mod tables;
 
 use glam::Vec3;
 
 use crate::field::StoneField;
+#[cfg(test)]
 use crate::grid::SampleGrid;
 use crate::options::{Mesher, OptionsError, check_resolution};
+#[cfg(test)]
 use crate::parallel;
 
 /// Positive unit directions for axis indices 0 (x), 1 (y), and 2 (z).
+#[cfg(test)]
 const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 
 /// A rock surface described by vertices, normals, and triangle indices.
@@ -90,16 +95,29 @@ pub fn mesh_field(
     resolution: u32,
 ) -> Result<StoneMesh, OptionsError> {
     check_resolution("resolution", resolution)?;
-    let grid = SampleGrid::sample(field, resolution);
-    let crossings = Crossings::find(field, &grid);
-    Ok(match mesher {
-        Mesher::MarchingCubes => mc::mesh(&grid, &crossings),
-        Mesher::DualContouring => dc::mesh(field, &grid, &crossings),
-    })
+    #[cfg(not(test))]
+    {
+        let mut options = field.controls.clone();
+        options.mesh.mesher = mesher;
+        options.scale = 1.0;
+        options.placement.settle = false;
+        let gpu = procgena_specimen::gpu::Compute::headless().map_err(OptionsError::Gpu)?;
+        crate::gpu::readback::unplaced(&gpu, &options, resolution)
+    }
+    #[cfg(test)]
+    {
+        let grid = SampleGrid::sample(field, resolution);
+        let crossings = Crossings::find(field, &grid);
+        Ok(match mesher {
+            Mesher::MarchingCubes => mc::mesh(&grid, &crossings),
+            Mesher::DualContouring => dc::mesh(field, &grid, &crossings),
+        })
+    }
 }
 
 /// An estimated surface position in stone space and its outward unit normal.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg(test)]
 struct SurfacePoint {
     position: Vec3,
     normal: Vec3,
@@ -109,6 +127,7 @@ struct SurfacePoint {
 ///
 /// An edge starts at its lower-coordinate sample and runs along x, y, or z.
 /// Its position in these buffers is its crossing ID.
+#[cfg(test)]
 struct Crossings {
     /// Sorted edge identifiers: three times the flat sample index, plus the axis
     /// index (0 for x, 1 for y, 2 for z).
@@ -117,6 +136,7 @@ struct Crossings {
     points: Vec<SurfacePoint>,
 }
 
+#[cfg(test)]
 impl Crossings {
     /// Finds edges with one endpoint inside the rock and one outside.
     ///
@@ -166,6 +186,7 @@ impl Crossings {
 ///
 /// Each edge has one inside and one outside endpoint. Results are ordered by
 /// lower endpoint, with x changing fastest, then by axis.
+#[cfg(test)]
 pub(crate) fn crossing_edges(grid: &SampleGrid) -> Vec<([u32; 3], usize)> {
     let n = grid.samples_per_axis();
     let mut edges = Vec::new();
@@ -188,6 +209,7 @@ pub(crate) fn crossing_edges(grid: &SampleGrid) -> Vec<([u32; 3], usize)> {
 ///
 /// Pass a lower endpoint `s` and `axis` from [`crossing_edges`] for this `grid`.
 /// The result is in the original stone space, before ground placement.
+#[cfg(test)]
 pub(crate) fn crossing_position(grid: &SampleGrid, s: [u32; 3], axis: usize) -> Vec3 {
     let a = grid.value(s);
     let b = grid.value(step(s, axis));
@@ -198,6 +220,7 @@ pub(crate) fn crossing_position(grid: &SampleGrid, s: [u32; 3], axis: usize) -> 
 /// Encodes an edge as a sortable identifier.
 ///
 /// `s` must be its lower endpoint in `grid`, and `axis` must be 0, 1, or 2.
+#[cfg(test)]
 fn edge_key(grid: &SampleGrid, s: [u32; 3], axis: usize) -> u64 {
     grid.index(s) as u64 * 3 + axis as u64
 }
@@ -205,6 +228,7 @@ fn edge_key(grid: &SampleGrid, s: [u32; 3], axis: usize) -> u64 {
 /// Returns `s` advanced by one sample along `axis` (0 = x, 1 = y, 2 = z).
 ///
 /// The coordinate must not overflow `u32`. Panics for an axis greater than 2.
+#[cfg(test)]
 fn step(s: [u32; 3], axis: usize) -> [u32; 3] {
     let mut t = s;
     t[axis] += 1;
@@ -214,6 +238,7 @@ fn step(s: [u32; 3], axis: usize) -> [u32; 3] {
 /// Adds a corner or edge offset to grid coordinates, component by component.
 ///
 /// The caller must ensure each sum fits in `u32`.
+#[cfg(test)]
 fn offset(c: [u32; 3], o: [u32; 3]) -> [u32; 3] {
     [c[0] + o[0], c[1] + o[1], c[2] + o[2]]
 }
@@ -222,6 +247,7 @@ fn offset(c: [u32; 3], o: [u32; 3]) -> [u32; 3] {
 ///
 /// Bit `i` corresponds to corner `i` in [`tables::MC_CORNERS`]. Each coordinate
 /// of `c` must be less than the grid resolution so all eight corners exist.
+#[cfg(test)]
 fn cell_case(grid: &SampleGrid, c: [u32; 3]) -> u8 {
     let mut case = 0;
     for (i, &corner) in tables::MC_CORNERS.iter().enumerate() {
@@ -236,6 +262,7 @@ fn cell_case(grid: &SampleGrid, c: [u32; 3]) -> u8 {
 ///
 /// Use a positive, finite sampling `step` and a unit-length `fallback`. Returns
 /// `fallback` if the field gradient cannot be normalized, including flat regions.
+#[cfg(test)]
 fn surface_normal(field: &StoneField, p: Vec3, step: f32, fallback: Vec3) -> Vec3 {
     field.gradient(p, step).try_normalize().unwrap_or(fallback)
 }

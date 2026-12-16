@@ -1,0 +1,44 @@
+// TreeGen nature/texture.js. Nature plants share four opaque tiles.
+// Their colours come from the mesh and the maps supply relief and grain.
+import package::flora_paint_common::{p, Texel, PI, noise, cells};
+
+fn nature_pixel(pixel:vec2u)->Texel {
+    let tile=u32(pixel.x>=p.size/2u)+2u*u32(pixel.y>=p.size/2u);
+    let uv=fract((vec2f(pixel)+0.5)*2.0/f32(p.size));
+    let q=abs(uv.x-0.5)*2.0;
+    let grain=noise(uv,89u,101u)-0.5;
+    let warp=noise(uv,6u,9u)-0.5;
+    let cloud=noise(uv,12u,19u)-0.5;
+    var elevation=0.49+0.083*grain+0.15*cloud+0.23*warp;
+    var shade=0.943+0.087*cloud+0.072*grain+0.096*warp;
+    switch tile {
+        case 0u:{
+            let fibre=noise(uv+vec2f(0.017*warp,0.0),43u,5u);
+            let crack=max(0.0,0.35-fibre);
+            elevation+=0.24*fibre-0.36*crack;
+            shade+=0.11*(fibre-0.55)-crack*0.3;
+        }
+        case 1u:{
+            let ribs=f32(6u+p.seed%8u);
+            let coord=select(uv.y*ribs-q*0.98-q*q*0.42,uv.x*18.0+0.13*sin(7.0*uv.y),p.parallel_ribs!=0u);
+            let rib=exp(-q*58.0)+pow(max(0.0,cos(2.0*PI*coord)),12.0)*0.54;
+            let network=exp(-cells(uv,27u,33u)*16.0);
+            elevation+=0.74*(0.26*rib+0.108*network);
+            shade+=p.veins*(0.124*rib+0.047*network-0.032);
+        }
+        case 2u:{
+            let pleat=sin(uv.x*95.0+5.0*uv.y+warp);
+            elevation+=pleat*0.097+grain*0.07;
+            shade+=0.045*pleat-0.048*pow(1.0-uv.y,3.0);
+            if p.epiphyte!=0u {
+                let freckles=max(0.0,noise(uv,34u,31u)-0.61)*pow(1.0-uv.y,2.0);
+                shade-=freckles*1.27;
+            }
+        }
+        default:{elevation+=0.22*grain;shade+=0.11*grain;}
+    }
+    let height=saturate(0.5+(elevation-0.5)*(p.veins/0.74));
+    let pigment=vec4f(shade,shade+0.015*cloud,shade-0.02*warp,1.0);
+    let orm=vec3f((205.0+height*55.0)/255.0,p.roughness+0.082*grain+0.11*cloud,0.0);
+    return Texel(saturate(pigment),saturate(orm),height);
+}

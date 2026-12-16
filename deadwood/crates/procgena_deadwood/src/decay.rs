@@ -6,7 +6,9 @@
 //! amount has its own optional setting, a `Some` value is used as given and
 //! the decay value is ignored for that amount.
 
+#[cfg(test)]
 use crate::options::{DeadwoodOptions, PieceKind};
+#[cfg(test)]
 use crate::rng::smoothstep;
 
 /// The effective amounts for one set of options.
@@ -34,6 +36,7 @@ pub(crate) struct Decay {
     pub weathering: f32,
 }
 
+#[cfg(test)]
 impl Decay {
     /// Works out the amounts for `o`, using its overrides where given.
     pub(crate) fn new(o: &DeadwoodOptions) -> Self {

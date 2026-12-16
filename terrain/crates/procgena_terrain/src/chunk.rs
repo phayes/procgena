@@ -7,44 +7,9 @@
 //! [`CHUNK_CELLS`] cells a side whatever its level, so a far chunk covers
 //! more ground with the same number of triangles.
 //!
-//! Building a chunk takes two steps:
-//!
-//! 1. [`ChunkSamples::sample`] reads the ground from a [`ChunkSource`]
-//!    (a [`Terrain`](crate::Terrain) or a [`WorldTerrain`](crate::WorldTerrain)).
-//!    This is the slow step.
-//! 2. [`ChunkSamples::mesh`] turns the samples into a [`ChunkMesh`] that
-//!    fits its neighbours, as given by its [`Transitions`]. It is cheap, so
-//!    when a neighbour changes level, only this step runs again.
-//!
-//! [`ChunkSelection::around`] picks which chunks to draw around one or more
-//! viewers, and each chunk's [`Transitions`].
-//!
-//! Chunk meshes are for drawing only. Placement, masks and queries read
-//! the terrain itself ([`Ground`](procgena_core::Ground),
-//! [`Terrain::query`](crate::Terrain::query)), never a mesh.
-//!
-//! ```
-//! use glam::DVec3;
-//! use procgena_terrain::{
-//!     Boundary, ChunkSamples, ChunkSelection, FeatureLevel, Region, RegionId, TerrainGenerator,
-//!     TerrainRecipe, chunk_levels,
-//! };
-//!
-//! // One unbounded region of rolling hills.
-//! let region = Region { id: RegionId(0), boundary: Boundary::Unbounded, edges: vec![], corners: vec![] };
-//! let terrain = TerrainGenerator::new(TerrainRecipe::rolling_hills().terrain.clone())?
-//!     .build(region, &[])?;
-//!
-//! // The chunks to draw for a viewer standing 2 m above the ground.
-//! let levels = chunk_levels(600.0);
-//! let chosen = ChunkSelection::around(&levels, 1.0, &[DVec3::new(0.0, 2.0, 0.0)], None)?;
-//! let (key, transitions) = chosen.iter().next().unwrap();
-//!
-//! let samples = ChunkSamples::sample(&terrain, key, FeatureLevel::of(key))?;
-//! let mesh = samples.mesh(transitions, 0.0);
-//! assert!(!mesh.indices.is_empty());
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
+//! [`ChunkSelection::around`] selects chunks for one or more viewers.
+//! The device samples their plans and publishes triangles. The `reference`
+//! feature enables the regular-grid comparison mesher.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -67,6 +32,7 @@ pub const CHUNK_CELLS: u32 = 64;
 pub const MAX_CHUNK_LEVEL: u8 = 16;
 
 /// `CHUNK_CELLS` as a signed index.
+#[cfg(feature = "reference")]
 const N: i64 = CHUNK_CELLS as i64;
 
 /// One chunk of the shared grid: its position in chunks of its level, and
@@ -171,6 +137,7 @@ impl ChunkKey {
     /// World position of the point `(u, v)` half steps from the chunk's
     /// smallest corner. Computed from integers, so every chunk that shares
     /// a point gives exactly the same position.
+    #[cfg(feature = "reference")]
     pub(crate) fn half_point(self, u: i64, v: i64) -> DVec2 {
         // A half step is 2^(level − 1) metres; at level 0, 0.5 m.
         let half = 0.5 * f64::from(1u32 << self.level);
@@ -392,6 +359,17 @@ impl ChunkFeature {
 
 /// Something chunks can be built from: a terrain, or a world of them.
 pub trait ChunkSource: Sync {
+    /// Field controls over an area including its halo. A custom sample-only
+    /// source cannot drive a GPU stream until it provides these controls.
+    fn field_plans(
+        &self,
+        _min: DVec2,
+        _max: DVec2,
+        _level: FeatureLevel,
+    ) -> Result<Vec<crate::field::RegionPlan>, String> {
+        Err("terrain source does not provide regional field descriptors".into())
+    }
+
     /// The ground at world position `p` (x and z, metres), carrying the
     /// features of `level`, or as near to them as the source has (see
     /// [`level`](Self::level)).
@@ -400,6 +378,7 @@ pub trait ChunkSource: Sync {
     /// Surfaces in the order of `points`, with exactly the same values as
     /// [`surface`](Self::surface). Worlds reuse region boundaries and
     /// terrains across the batch; other sources may use the default.
+    #[cfg(feature = "reference")]
     fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
         points.iter().map(|&p| self.surface(p, level)).collect()
     }
@@ -488,6 +467,15 @@ fn sorted_features(mut features: Vec<ChunkFeature>) -> Vec<ChunkFeature> {
 }
 
 impl ChunkSource for Terrain {
+    fn field_plans(
+        &self,
+        min: DVec2,
+        max: DVec2,
+        _: FeatureLevel,
+    ) -> Result<Vec<crate::field::RegionPlan>, String> {
+        Ok(vec![self.field_plan(min, max)])
+    }
+
     /// The terrain's own ground, whatever level is asked for.
     fn surface(&self, p: DVec2, _: FeatureLevel) -> SurfacePoint {
         let sample = self.query(p, SampleDetail::Height);
@@ -531,11 +519,38 @@ fn terrain_lines(terrain: &Terrain, min: DVec2, max: DVec2) -> Vec<ChunkFeature>
 }
 
 impl ChunkSource for WorldTerrain {
+    fn field_plans(
+        &self,
+        min: DVec2,
+        max: DVec2,
+        level: FeatureLevel,
+    ) -> Result<Vec<crate::field::RegionPlan>, String> {
+        let tier = self.tier_levels().tier(level);
+        let mut plans = Vec::new();
+        for id in regions_reaching(self, min, max) {
+            let terrain = self.terrain_tier(id, tier).map_err(|e| e.to_string())?;
+            let mut plan = terrain.field_plan(min, max);
+            // A region's ownership polygon comes from the graph. It can
+            // include edges with no active border condition.
+            if !plans.is_empty() {
+                plan.boundary = self
+                    .region(id)
+                    .edges
+                    .iter()
+                    .flat_map(|edge| edge.polyline.windows(2).map(|pair| [pair[0], pair[1]]))
+                    .collect();
+            }
+            plans.push(plan);
+        }
+        Ok(plans)
+    }
+
     /// The world's own [`WorldTerrainOptions::tin`](crate::WorldTerrainOptions::tin).
     fn tin_tolerance(&self) -> crate::tin::TinTolerance {
         self.options().tin
     }
 
+    #[cfg(feature = "reference")]
     fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
         let tier = self.tier_levels().tier(level);
         self.sample_batch(points, tier, |terrain, p| {
@@ -711,12 +726,14 @@ fn segment_meets_box(a: DVec2, b: DVec2, min: DVec2, max: DVec2) -> bool {
 /// A chunk that could not be built.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
+#[cfg(feature = "reference")]
 pub enum ChunkError {
     /// The source has no ground at this world position (x and z, metres),
     /// for example because a region there could not be built.
     NoGround(DVec2),
 }
 
+#[cfg(feature = "reference")]
 impl fmt::Display for ChunkError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -725,6 +742,7 @@ impl fmt::Display for ChunkError {
     }
 }
 
+#[cfg(feature = "reference")]
 impl std::error::Error for ChunkError {}
 
 /// The ground read for one chunk, ready to be meshed for any
@@ -733,6 +751,7 @@ impl std::error::Error for ChunkError {}
 /// It holds the chunk's vertices, a ring of samples just outside them for
 /// the normals, and the points a finer neighbour adds along each side.
 #[derive(Debug, Clone)]
+#[cfg(feature = "reference")]
 pub struct ChunkSamples {
     key: ChunkKey,
     level: FeatureLevel,
@@ -748,6 +767,7 @@ pub struct ChunkSamples {
     sides: [[Vec<SurfacePoint>; 3]; 4],
 }
 
+#[cfg(feature = "reference")]
 impl ChunkSamples {
     /// Reads the ground of chunk `key` from `source`, carrying the features
     /// of `level` (usually [`FeatureLevel::of`] `key`).
@@ -1048,6 +1068,7 @@ impl ChunkSamples {
 /// Where each vertex of a chunk mesh sits in its vertex list, for one set
 /// of transitions: the `(N + 1)²` lattice vertices row by row, then `N`
 /// half-step vertices along each split side, in [`ChunkSide::ALL`] order.
+#[cfg(feature = "reference")]
 struct VertexLayout {
     /// The index of each side's first half-step vertex, if it is split.
     sides: [Option<u32>; 4],
@@ -1055,6 +1076,7 @@ struct VertexLayout {
     count: u32,
 }
 
+#[cfg(feature = "reference")]
 impl VertexLayout {
     /// The layout for `transitions`.
     fn new(transitions: Transitions) -> Self {
@@ -1103,6 +1125,7 @@ impl VertexLayout {
 
 /// The point `k` half steps along `side` and `t` half steps inward from
 /// it, as `(u, v)` half steps from the chunk's smallest corner.
+#[cfg(feature = "reference")]
 fn side_point(side: ChunkSide, k: i64, t: i64) -> (i64, i64) {
     match side {
         ChunkSide::MinX => (t, k),
@@ -1115,6 +1138,7 @@ fn side_point(side: ChunkSide, k: i64, t: i64) -> (i64, i64) {
 /// The mesh vertices along `side`, in order of increasing x or z: every
 /// lattice vertex, and between them the half-step vertices when the
 /// neighbour on that side is finer.
+#[cfg(feature = "reference")]
 fn side_vertices(side: ChunkSide, finer: bool) -> Vec<(i64, i64)> {
     let stride = if finer { 1 } else { 2 };
     (0..=2 * N)
@@ -1129,6 +1153,7 @@ fn side_vertices(side: ChunkSide, finer: bool) -> Vec<(i64, i64)> {
 /// side with a finer neighbour also has that side's half-step vertex, and
 /// becomes a fan from a corner that isn't on such a side, so its edge
 /// matches the finer chunk's two edges exactly.
+#[cfg(feature = "reference")]
 fn cell_triangles(
     i: i64,
     j: i64,
@@ -1469,7 +1494,7 @@ impl ChunkSelection {
     /// chunks there are ready, and from `drawn` elsewhere. Where a ready
     /// chunk sits inside, or next to, a drawn chunk too coarse to sit
     /// beside it, the drawn chunk is split into stand-ins: finer chunks
-    /// that show the same ground (see [`ChunkSamples::stand_in`]). Ground
+    /// that show the same ground (see `ChunkSamples::stand_in`). Ground
     /// that neither can draw, or that only `drawn` covers, is left out.
     ///
     /// Like any selection, the result never overlaps itself, chunks that
@@ -1524,8 +1549,10 @@ impl ChunkSelection {
 /// The surface of a chunk's mesh, at full detail and with no transitions,
 /// read as a [`ChunkSource`]: what a stand-in inside it samples. It reaches
 /// one step past the chunk's sides, as far as the chunk's samples go.
+#[cfg(feature = "reference")]
 struct ParentSurface<'a>(&'a ChunkSamples);
 
+#[cfg(feature = "reference")]
 impl ChunkSource for ParentSurface<'_> {
     fn surface(&self, p: DVec2, _: FeatureLevel) -> SurfacePoint {
         let samples = self.0;
@@ -1584,7 +1611,7 @@ pub struct ChunkBlend {
     /// The chunks to draw, with their transitions.
     pub selection: ChunkSelection,
     /// The stand-ins among them, each with the drawn chunk it is split
-    /// from: build each with [`ChunkSamples::stand_in`] from that chunk's
+    /// from: build each with `ChunkSamples::stand_in` from that chunk's
     /// samples.
     pub stand_ins: BTreeMap<ChunkKey, ChunkKey>,
 }

@@ -6,7 +6,6 @@ use procgena_flora_bevy::FloraBatch;
 use procgena_mushroom_bevy::MushroomParams;
 #[cfg(not(feature = "gpu"))]
 use procgena_stone_bevy::StoneParams;
-use procgena_tree_bevy::TreeParams;
 mod cover;
 mod ground;
 mod placing;
@@ -127,11 +126,6 @@ fn spawn_layer(
             for transform in transforms {
                 let mut child = commands.spawn((transform, ChildOf(holder)));
                 match options {
-                    AssetOptions::Tree(o) => {
-                        let mut o = o.clone();
-                        o.default_seed = seed as i32;
-                        child.insert(TreeParams::new(o));
-                    }
                     AssetOptions::Deadwood(o) => {
                         let mut o = o.clone();
                         o.default_seed = seed;
