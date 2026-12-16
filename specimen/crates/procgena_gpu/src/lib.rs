@@ -42,11 +42,36 @@ pub struct Materials {
     pub leaf: Option<String>,
     pub cutoff: f32,
 }
+
+// Shared with generate.wesl and Studio's stage.wgsl. Keep the placement
+// separate from the vertices so exports and impostor bakes stay complete.
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+#[repr(C)]
+struct Bounds {
+    extrema: [u32; 6],
+    embed_depth: f32,
+    /// Metres per native unit, or zero for a specimen without a resting plane.
+    embed_scale: f32,
+}
+
+impl Bounds {
+    fn buffer(self, device: &wgpu::Device) -> wgpu::Buffer {
+        use wgpu::BufferUsages as U;
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Specimen bounds and placement"),
+            contents: bytemuck::bytes_of(&self),
+            usage: U::STORAGE | U::COPY_SRC | U::COPY_DST,
+        })
+    }
+}
+
 pub struct GpuMesh {
     pub vertices: wgpu::Buffer,
     /// Vertex capacity for indirect draws, live count otherwise.
     pub vertex_count: u32,
     pub indirect: Option<wgpu::Buffer>,
+    /// Six ordered extrema in metres, then native embed depth and its scale
+    /// in metres per unit (two `f32` values). A zero scale means no ground plane.
     pub bounds: wgpu::Buffer,
     pub materials: Materials,
 }
@@ -65,7 +90,7 @@ impl GpuMesh {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        encoder.copy_buffer_to_buffer(&self.bounds, 0, &staging, 0, self.bounds.size());
+        encoder.copy_buffer_to_buffer(&self.bounds, 0, &staging, 0, 24);
         let count = self.vertex_count;
         let indirect = self.indirect.is_some();
         if let Some(args) = &self.indirect {
@@ -242,7 +267,12 @@ impl Generator {
             })
         };
         let vertices = buffer(size, U::STORAGE | U::VERTEX | U::COPY_SRC);
-        let bounds = buffer(24, U::STORAGE | U::COPY_SRC);
+        let bounds = Bounds {
+            embed_depth: plan.embed_depth.unwrap_or_default(),
+            embed_scale: f32::from(plan.embed_depth.is_some()),
+            ..Default::default()
+        }
+        .buffer(device);
         let entries = [&headers, &params, &vertices, &bounds]
             .into_iter()
             .enumerate()

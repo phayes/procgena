@@ -258,7 +258,7 @@ pub struct Stage {
     downsample: RenderPipeline,
     cards: RenderPipeline,
     select_card: RenderPipeline,
-    patch_bounds: Buffer,
+    empty_bounds: Buffer,
     cast: RenderPipeline,
     cast_card: RenderPipeline,
     pick: RenderPipeline,
@@ -475,12 +475,11 @@ impl Stage {
                     .collect::<Vec<_>>(),
             ),
             identity: super::ecotope::buffer(device, &[glam::Mat4::IDENTITY.to_cols_array()]),
-            patch_bounds: device.create_buffer_init(&util::BufferInitDescriptor {
-                label: Some("Ecotope frame"),
-                contents: bytemuck::cast_slice(
-                    &[12.0f32, 0., 12., 12., 10., 12.].map(|x| x.to_bits() ^ 0x8000_0000),
-                ),
+            empty_bounds: device.create_buffer(&BufferDescriptor {
+                label: Some("Empty scene"),
+                size: 32,
                 usage: BufferUsages::STORAGE,
+                mapped_at_creation: false,
             }),
             cast: pipeline("shadow_vertex", Some("mask")),
             cast_card: pipeline("card_cast", Some("card_mask")),
@@ -727,9 +726,13 @@ impl Stage {
         });
         let mut mapped = cameras.get_mapped_range_mut(..).unwrap();
         let mut camera = view.uniform(target.size, pick.as_ref().map_or([0.; 2], |p| p.at), frame);
-        if let Frame::Biome { scale, span, .. } = frame {
-            camera.entry[1] = scale;
-            camera.entry[3] = span;
+        match frame {
+            Frame::Specimen => {}
+            Frame::Ecotope => camera.entry[3] = super::ecotope::WIDTH,
+            Frame::Biome { scale, span, .. } => {
+                camera.entry[1] = scale;
+                camera.entry[3] = span;
+            }
         }
         camera.lod = [pixels, fraction, shadow_texels, SHADOW_PIXELS];
         camera.tile = canopy.map_or([0.; 4], |c| c.grid);
@@ -763,13 +766,9 @@ impl Stage {
                 },
                 BindGroupEntry {
                     binding: 1,
-                    resource: match frame {
-                        Frame::Ecotope => &self.patch_bounds,
-                        // Empty asset lists still draw the backdrop. Actual
-                        // impostors need the bounds of their own specimen.
-                        _ => mesh.map_or(&self.patch_bounds, |m| &m.bounds),
-                    }
-                    .as_entire_binding(),
+                    resource: mesh
+                        .map_or(&self.empty_bounds, |m| &m.bounds)
+                        .as_entire_binding(),
                 },
                 BindGroupEntry {
                     binding: 2,

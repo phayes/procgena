@@ -185,6 +185,31 @@ fn native_deadwood() {
 }
 #[test]
 #[ignore = "requires a GPU"]
+fn stone_vertices_are_in_metres_before_burial() {
+    let (d, q) = device();
+    let mut preset = procgena_stone::StonePreset::boulder().clone();
+    let o = &mut preset.stone;
+    o.scale = 2.;
+    o.carve.steps = 0;
+    o.carve.base_radius = 0.775; // The field adds a 0.025 surface offset.
+    o.surface.displacement_scale = 0.;
+    o.placement.settle = false;
+    o.placement.min_embed_fraction = 0.25;
+    o.placement.max_embed_fraction = 0.25;
+    let vertices = grow(&Generator::new(&d), &d, &q, &Specimen::of(&preset));
+    // An uncut, smooth sphere spans 80% of the two-metre cube. Export
+    // keeps the whole sphere resting at zero, even with 40 cm of burial.
+    let ys = vertices.iter().map(|v| v.position[1]);
+    let low = ys.clone().fold(f32::INFINITY, f32::min);
+    let high = ys.fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        low.abs() < 0.01 && (high - 1.6).abs() < 0.01,
+        "{low}..{high}"
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn stones() {
     let (d, q) = device();
     let g = Generator::new(&d);
@@ -261,7 +286,12 @@ fn plants() {
             assert_eq!(vertices.len(), 5805 * 3);
             assert_eq!(reduced.len(), 441 * 3);
             assert!(bases[0].distance(bases[3]) > 0.01);
-            for tri in vertices.chunks_exact(3).chain(reduced.chunks_exact(3)) {
+            for tri in vertices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .chain(reduced.as_chunks::<3>().0)
+            {
                 let [a, b, c] = [0, 1, 2].map(|i| glam::Vec3::from(tri[i].position));
                 let normal: glam::Vec3 = tri.iter().map(|v| glam::Vec3::from(v.normal)).sum();
                 assert!((b - a).cross(c - a).dot(normal) > 0., "{tri:?}");

@@ -61,7 +61,7 @@ fn corner(i: u32) -> vec2f {
 fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
     let sphere = centre_extent();
     let size = sphere.w * length(t.x.xyz);
-    let centre = (transform(t) * vec4f(sphere.xyz, 1)).xyz;
+    let centre = placed(t, sphere.xyz);
     let axes = mat3x3f(normalize(t.x.xyz), normalize(t.y.xyz), normalize(t.z.xyz));
     let cell = view_cell(transpose(axes) * eye, FRAMES, 0.0);
     let basis = view_basis(view_direction(cell, FRAMES, 0.0));
@@ -186,7 +186,7 @@ fn tile_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     // A subtexel stone can fall entirely between raster samples. Deposit
     // its last mip at its centre, weighted by projected area below.
     if v.size_lod.x * camera.tile.w < 1.0 {
-        let centre = (transform(t) * vec4f(centre_extent().xyz, 1)).xz;
+        let centre = placed(t, centre_extent().xyz).xz;
         let pixel = floor((centre - camera.tile.xy) * camera.tile.w);
         uv = (pixel + 0.5 + p.xy) / (camera.tile.z * camera.tile.w);
         v.size_lod.y = log2(VIEW_TEXELS);
@@ -204,7 +204,8 @@ struct Crown {
 @fragment
 fn tile_pixel(v: Card) -> Crown {
     let s = read_specimen(v);
-    let height = max(0., v.height + s.offset);
+    let height = v.height + s.offset;
+    if height < 0.0 { discard; }
     let side = min(1.0, v.size_lod.x * camera.tile.w);
     let a = saturate(s.coverage * (1.0 + min(v.size_lod.y,4.0) * 0.32)) * side * side;
     if a < 0.5 / 255.0 { discard; }

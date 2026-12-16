@@ -96,12 +96,12 @@ settings:
   placement.max_embed_fraction:
     label: Max Embed
     description: "The most of the rock's height that may be sunk into the ground."
-    range: [0.05, 1]
+    range: [0, 1]
     step: 0.01
   placement.min_embed_fraction:
     label: Min Embed
     description: "The least of the rock's height that is sunk into the ground, so straight-sided rocks don't look set on top of it."
-    range: [0, 0.5]
+    range: [0, 1]
     step: 0.01
   surface.displacement_scale:
     label: Roughness Strength

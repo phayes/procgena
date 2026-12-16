@@ -2,7 +2,7 @@
 use super::*;
 use procgena_stone::{
     StonePreset, TextureCompression, TextureMap, TextureSize,
-    gpu::{GpuStoneGenerator, GpuStoneRequest},
+    gpu::{GpuStoneGenerator, GpuStoneRequest, GpuStoneStatus},
     texture_path,
 };
 use wgpu::BufferUsages as U;
@@ -67,7 +67,19 @@ impl Stones {
             })
         };
         let vertices = buffer(size, U::STORAGE | U::VERTEX | U::COPY_SRC);
-        let bounds = buffer(24, U::STORAGE | U::COPY_SRC);
+        let range = &batch.ranges[0];
+        let bounds = Bounds {
+            embed_scale: range.scale,
+            ..Default::default()
+        }
+        .buffer(d);
+        e.copy_buffer_to_buffer(
+            &batch.status,
+            range.status_offset + GpuStoneStatus::EMBED_DEPTH_OFFSET,
+            &bounds,
+            std::mem::offset_of!(Bounds, embed_depth) as u64,
+            size_of::<f32>() as u64,
+        );
         let entries = [
             &vertices,
             &bounds,

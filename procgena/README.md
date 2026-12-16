@@ -57,8 +57,8 @@ asset will leave that snapshot unchanged.
   to four seeded clumps. Each instance keeps its chosen slot when you
   adjust density. **Follow slope** ranges
   from upright (0) to aligned with the local surface normal (1). **Lean**
-  adds up to the chosen number of degrees and **Sink** lowers the origin
-  by the chosen distance in metres.
+  adds up to the chosen number of degrees. **Sink** lowers the instance
+  by a fixed distance in metres in addition to its preset's burial.
 
 For hand-authored files see [After rain](../biome/crates/procgena_biome/ecotopes/after_rain.ecotope.yml).
 Move old `scatters:` content to `layers:`, choose `points` or `cover`,
@@ -308,6 +308,23 @@ Neighbour choice, swap, extent, overlays and camera are preview settings.
 neighbouring land, with relief colours and no overlay lines or display joins.
 Zoom, pan and cached detail have no effect on the file. See the
 [profile limits and checks](../terrain/crates/procgena_terrain_gpu/README.md).
+
+## Set ground depth
+
+In the stone or deadwood inspector, open **Placement**. Each instance
+sinks by the preset depth scaled to its size. The preview hides the part
+below ground. Mesh export keeps the full specimen at its resting position.
+
+- **Stone** looks for a broad cross-section near the base and sinks
+  the rock to that depth. **Min Embed** and **Max Embed** limit the
+  depth as fractions of the rock's height.
+  Set both to the same value for a fixed fraction, or both to zero to
+  disable burial.
+- **Deadwood** uses **Burial** as a fraction of the base diameter. For
+  example, 0.25 sinks a 40 cm log by 10 cm at unit scale. Taper has no
+  effect on the amount. **Auto** sinks logs and branches by 5% to 30%
+  depending on decay and leaves stumps at their built depth. An explicit
+  value, including zero, overrides Auto for all three kinds.
 
 ## Try a variation
 

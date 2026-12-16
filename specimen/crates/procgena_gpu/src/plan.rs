@@ -40,6 +40,8 @@ pub struct Plan {
     pub patches: Vec<Patch>,
     pub data: Vec<Word>,
     pub materials: Materials,
+    /// Metres below the specimen's resting plane, if the generator supplies one.
+    pub embed_depth: Option<f32>,
     pub count: u32,
 }
 pub fn v(p: Vec3, w: f32) -> Word {

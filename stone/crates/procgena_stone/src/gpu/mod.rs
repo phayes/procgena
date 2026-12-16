@@ -210,6 +210,10 @@ pub struct GpuStoneStatus {
 }
 
 impl GpuStoneStatus {
+    /// Byte offset of the unscaled `f32` embed depth within one GPU status
+    /// entry. Renderers can copy it without reading the batch back to the CPU.
+    pub const EMBED_DEPTH_OFFSET: u64 = 19 * 4;
+
     /// Returns `true` when the mesh fitted and was drawn.
     pub fn fits(&self) -> bool {
         !self.vertex_overflow && !self.index_overflow
@@ -233,7 +237,7 @@ impl GpuStoneStatus {
                     index_overflow: overflow & (OVERFLOW_INDICES | OVERFLOW_CROSSINGS) != 0,
                     vertex_count: word(1),
                     index_count: word(2),
-                    embed_depth: float(19),
+                    embed_depth: float((Self::EMBED_DEPTH_OFFSET / 4) as usize),
                     bounding_diameter: float(20),
                 }
             })

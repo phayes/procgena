@@ -476,11 +476,11 @@ pub struct SettleOptions {
     /// 1 (lies fully on the ground). `None` takes it from decay: stiff until
     /// class 1, fully sagged by class 4. Stumps ignore it.
     pub sag: Option<f32>,
-    /// Suggested burial depth as a fraction of the diameter, from 0 through
-    /// 0.5. `None` takes it from decay: none until class 3.5, up to 0.3 at
-    /// class 5. The depth is only reported, in
-    /// [`crate::RestingPose::burial`]; lower the piece by it to sink it.
-    /// Stumps ignore it and always report 0.
+    /// Burial as a fraction of the base diameter, from 0 through 0.5.
+    /// An explicit fraction applies to every piece regardless of taper or decay.
+    /// With `None`, logs and branches sink by at least 0.05, rising with decay
+    /// to 0.3 at class 5. Stumps stay at their built depth.
+    /// Lower the resting piece by [`crate::RestingPose::burial`] metres.
     pub burial: Option<f32>,
 }
 

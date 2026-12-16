@@ -6,7 +6,7 @@
 //! amount has its own optional setting, a `Some` value is used as given and
 //! the decay value is ignored for that amount.
 
-use crate::options::DeadwoodOptions;
+use crate::options::{DeadwoodOptions, PieceKind};
 use crate::rng::smoothstep;
 
 /// The effective amounts for one set of options.
@@ -51,7 +51,10 @@ impl Decay {
                 .unwrap_or(1.0 - smoothstep(0.8, 2.2, d)),
             ovality: o.shape.ovality.unwrap_or(0.45 * smoothstep(3.0, 5.0, d)),
             sag: o.settle.sag.unwrap_or(smoothstep(1.0, 4.0, d)),
-            burial: o.settle.burial.unwrap_or(0.3 * smoothstep(3.5, 5.0, d)),
+            burial: o.settle.burial.unwrap_or_else(|| match o.kind {
+                PieceKind::Stump => 0.0,
+                PieceKind::Log | PieceKind::Branch => (0.3 * smoothstep(3.5, 5.0, d)).max(0.05),
+            }),
             soften: smoothstep(2.0, 5.0, d),
             rot: smoothstep(2.5, 5.0, d),
             weathering: smoothstep(1.0, 4.0, d),
@@ -72,7 +75,7 @@ mod tests {
         assert_eq!(fresh.stripped, 0.0);
         assert_eq!(fresh.twig_keep, 1.0);
         assert_eq!(fresh.sag, 0.0);
-        assert_eq!(fresh.burial, 0.0);
+        assert_eq!(fresh.burial, 0.05);
 
         let rotten = Decay::new(&DeadwoodOptions {
             decay: 5.0,

@@ -52,7 +52,7 @@ const ANALYSIS_SIDES: u32 = DeadwoodDetail::FULL.sides;
 /// flattening then bend the piece a little further, which this transform
 /// does not include, so it is close but not exact for a sagged piece.
 ///
-/// Stumps stand as built, so their pose is [`RestingPose::IDENTITY`].
+/// Stumps stand as built and can have an explicit burial depth.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RestingPose {
     /// Rotation onto the resting side.
@@ -79,8 +79,12 @@ impl RestingPose {
 /// Rests `limbs` on the ground, bending them in place, and returns the
 /// turn and move used. Stumps are left standing as built.
 pub(crate) fn settle(o: &DeadwoodOptions, decay: &Decay, limbs: &mut [Limb]) -> RestingPose {
+    let burial = decay.burial * o.diameter;
     if o.kind == PieceKind::Stump {
-        return RestingPose::IDENTITY;
+        return RestingPose {
+            burial,
+            ..RestingPose::IDENTITY
+        };
     }
 
     // Turn onto a resting side without bending, using the round, unsagged
@@ -123,7 +127,7 @@ pub(crate) fn settle(o: &DeadwoodOptions, decay: &Decay, limbs: &mut [Limb]) -> 
     RestingPose {
         rotation,
         translation,
-        burial: decay.burial * o.diameter,
+        burial,
     }
 }
 

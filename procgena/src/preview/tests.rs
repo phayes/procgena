@@ -253,6 +253,171 @@ fn exported_oak_has_embedded_cutout_foliage() {
     std::fs::remove_file(path).unwrap();
 }
 
+fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture {
+    d.create_texture(&TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        dimension: TextureDimension::D2,
+        format: FORMAT,
+        sample_count: 1,
+        mip_level_count: 1,
+        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn preset_burial_lowers_visible_and_pickable_surfaces() {
+    use super::ecotope::buffer;
+    use glam::{Mat4, Vec3};
+    use procgena_core::preset::Layer;
+    use std::sync::Arc;
+
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let generator = Generator::new(&d);
+    let target = Target::new(&d, [128, 128]);
+    let output = readable_output(&d, target.size);
+    let colour = output.create_view(&Default::default());
+    const STRIDE: u64 = COPY_BYTES_PER_ROW_ALIGNMENT as u64;
+    let pixels = d.create_buffer(&BufferDescriptor {
+        label: Some("One RGBA pixel per probe"),
+        size: 16 * STRIDE,
+        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let registry = registry();
+    let mut stone = Specimen::resolve(&registry, "stone", "boulder", Layer::BuiltIn).unwrap();
+    let o = Arc::make_mut(&mut stone.value);
+    // Smooth sphere 1.6 m across, resting on y = 0 before burial.
+    o["scale"] = 2.0.into();
+    o["carve"]["steps"] = 0.into();
+    o["carve"]["base_radius"] = 0.775.into();
+    o["surface"]["displacement_scale"] = 0.0.into();
+    o["placement"]["settle"] = false.into();
+    o["placement"]["min_embed_fraction"] = 0.25.into();
+    o["placement"]["max_embed_fraction"] = 0.25.into();
+    let rock = generator.encode(&d, &mut e, &stone).unwrap();
+    let atlas = stage.bake(&q, &d, &mut e, &rock);
+
+    let mut wood =
+        Specimen::resolve(&registry, "deadwood", "fresh_cut_log", Layer::BuiltIn).unwrap();
+    let o = Arc::make_mut(&mut wood.value);
+    o["settle"]["burial"] = 0.25.into();
+    o["settle"]["settle"] = false.into();
+    o["taper"] = 1.0.into();
+    o["stubs"]["per_metre"] = 0.0.into();
+    for key in ["bend", "wobble", "lumps"] {
+        o["shape"][key] = 0.0.into();
+    }
+    let log = generator.encode(&d, &mut e, &wood).unwrap();
+
+    let mut probes = Vec::new();
+    let mut probe = |batch: &Batch<'_>, frame, y, expected| {
+        let mut view = View {
+            yaw: 0.,
+            pitch: 0.,
+            zoom: 12.,
+            ..Default::default()
+        };
+        view.centre_on(Vec3::Y * y);
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            std::slice::from_ref(batch),
+            &target,
+            &colour,
+            view,
+            Some(Pick {
+                at: [0.5, 0.5],
+                done: Box::new(move |id| tx.send(id).unwrap()),
+            }),
+            frame,
+        );
+        let mut centre = output.as_image_copy();
+        centre.origin = Origin3d { x: 64, y: 64, z: 0 };
+        e.copy_texture_to_buffer(
+            centre,
+            TexelCopyBufferInfo {
+                buffer: &pixels,
+                layout: TexelCopyBufferLayout {
+                    offset: STRIDE * probes.len() as u64,
+                    bytes_per_row: Some(COPY_BYTES_PER_ROW_ALIGNMENT),
+                    ..Default::default()
+                },
+            },
+            Extent3d::default(),
+        );
+        probes.push((rx, y, expected));
+    };
+    let mut batch = Batch {
+        mesh: &rock,
+        transforms: buffer(&d, &[Mat4::IDENTITY.to_cols_array()]).into(),
+        cast_shadow: true,
+        card: None,
+        pick_id: 0,
+    };
+    // At zero pitch the centre backdrop colour is independent of pan.
+    probe(&batch, Frame::Specimen, 0.7, 0);
+    // The single specimen is framed by its full height. Its visible
+    // interval shrinks from [-0.5, 0.5] to [-0.5, 0.25].
+    probe(&batch, Frame::Specimen, 0.2, 1 << 24);
+    probe(&batch, Frame::Specimen, 0.3, 0);
+    probe(&batch, Frame::Specimen, -0.6, 0);
+
+    // At 1.5x size with a further 10 cm of entry sink the top is at
+    // 1.5 * (1.6 - 0.4) - 0.1 = 1.7 m. The patch is centred at y = 5 m.
+    let transform = Mat4::from_translation(Vec3::NEG_Y * 0.1) * Mat4::from_scale(Vec3::splat(1.5));
+    batch.transforms = buffer(&d, &[transform.to_cols_array()]).into();
+    batch.pick_id = 3;
+    for (height, id) in [(1.6, 3), (1.8, 0), (-0.3, 0)] {
+        probe(&batch, Frame::Ecotope, (height - 5.) / 24., id);
+    }
+    let biome = Frame::Biome {
+        span: 8.,
+        centre: Vec3::ZERO,
+        scale: 1.,
+        ground: None,
+    };
+    for card in [None, Some(&atlas)] {
+        batch.card = card;
+        probe(&batch, biome, 1.55 / 8., 3);
+        probe(&batch, biome, 1.85 / 8., 0);
+    }
+
+    // A straight 40 cm log with 10 cm of burial reaches 30 cm.
+    batch.mesh = &log;
+    batch.card = None;
+    batch.transforms = buffer(&d, &[Mat4::from_translation(-Vec3::X).to_cols_array()]).into();
+    probe(&batch, Frame::Ecotope, (0.25 - 5.) / 24., 3);
+    probe(&batch, Frame::Ecotope, (0.35 - 5.) / 24., 0);
+    q.submit([e.finish()]);
+    pixels.map_async(MapMode::Read, .., |r| r.unwrap());
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    let bytes = pixels.get_mapped_range(..).unwrap();
+    let samples = bytes.as_chunks::<{ STRIDE as usize }>().0;
+    let backdrop = &samples[0][..4];
+    for ((rx, y, expected), sample) in probes.into_iter().zip(samples).skip(1) {
+        let pixel = &sample[..4];
+        assert_eq!(rx.try_recv().unwrap(), expected, "at y = {y}");
+        assert_eq!(
+            pixel != backdrop,
+            expected != 0,
+            "colour {pixel:?} at y = {y}"
+        );
+    }
+}
+
 // The first entry and the first instance of the second entry are offscreen.
 // A hit requires the second translation, instance count and batch ID to agree.
 #[test]
@@ -787,6 +952,8 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         colour: [0.4; 3],
         ..Default::default()
     });
+    let mut bounds = [0; 8];
+    bounds[..6].copy_from_slice(&[1f32, 1., 0., 1., 1., 0.].map(|x| x.to_bits() ^ 0x80000000));
     let mesh = GpuMesh {
         vertices: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
@@ -795,9 +962,7 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         }),
         bounds: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(
-                &[1f32, 1., 0., 1., 1., 0.].map(|x| x.to_bits() ^ 0x80000000),
-            ),
+            contents: bytemuck::cast_slice(&bounds),
             usage: BufferUsages::STORAGE,
         }),
         vertex_count: 6,
@@ -808,20 +973,7 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
     assert_eq!(atlas.bytes(), 1_092_200); // Two RGBA8 targets, 25 views, 64 through 1 texel.
     let size = [128, 128];
     let target = Target::new(&d, size);
-    let output = d.create_texture(&TextureDescriptor {
-        label: None,
-        size: Extent3d {
-            width: 128,
-            height: 128,
-            depth_or_array_layers: 1,
-        },
-        dimension: TextureDimension::D2,
-        format: FORMAT,
-        sample_count: 1,
-        mip_level_count: 1,
-        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
+    let output = readable_output(&d, size);
     let view = View {
         yaw: 0.,
         pitch: 0.,

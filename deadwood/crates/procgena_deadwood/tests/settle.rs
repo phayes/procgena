@@ -57,7 +57,48 @@ fn logs_and_branches_rest_on_the_ground() {
             "{}: floats, main {main_lo}, all {all_lo}",
             preset.name
         );
-        assert!(piece.pose().burial >= 0.0);
+    }
+}
+
+#[test]
+fn automatic_burial_keeps_a_minimum_for_fallen_wood() {
+    for kind in [PieceKind::Log, PieceKind::Branch] {
+        for (decay, metres) in [(1.0, 0.025), (4.25, 0.075), (5.0, 0.15)] {
+            let piece = Piece::new(DeadwoodOptions {
+                kind,
+                diameter: 0.5,
+                decay,
+                ..Default::default()
+            })
+            .unwrap();
+            assert_eq!(piece.pose().burial, metres, "{kind:?} at decay {decay}");
+        }
+    }
+}
+
+#[test]
+fn burial_uses_the_base_diameter_for_every_piece() {
+    for kind in [PieceKind::Log, PieceKind::Branch, PieceKind::Stump] {
+        for (taper, decay, fraction, metres) in [
+            (0.1, 0.0, 0.25, 0.1),
+            (1.0, 5.0, 0.25, 0.1),
+            (0.5, 5.0, 0.0, 0.0),
+        ] {
+            let piece = Piece::new(DeadwoodOptions {
+                kind,
+                diameter: 0.4,
+                taper,
+                decay,
+                settle: SettleOptions {
+                    settle: false,
+                    burial: Some(fraction),
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .unwrap();
+            assert_eq!(piece.pose().burial, metres, "{kind:?} at taper {taper}");
+        }
     }
 }
 

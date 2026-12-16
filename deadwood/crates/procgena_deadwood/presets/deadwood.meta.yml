@@ -60,7 +60,7 @@ sections:
   - title: Textures
     part: wood
     settings: [material.bark_texture, material.bark_texture_size, material.end_texture]
-  - title: Resting
+  - title: Placement
     part: wood
     settings: [settle.settle, settle.sag, settle.burial]
 settings:
@@ -531,7 +531,7 @@ settings:
     optional: 0
   settle.burial:
     label: Burial
-    description: "How deep the piece is suggested to sink into the ground. Unset, it follows decay."
+    description: "Fraction of the base diameter to sink, regardless of taper. Auto sinks logs and branches by 5% to 30% with decay and leaves stumps at their built depth."
     range: [0, 0.5]
     step: 0.01
     optional: 0

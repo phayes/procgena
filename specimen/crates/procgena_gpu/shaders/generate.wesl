@@ -23,8 +23,13 @@ struct Vertex {
 var<storage, read> patches: array<Patch>;
 @group(0) @binding(2)
 var<storage, read_write> vertices: array<Vertex>;
+struct Bounds {
+    extrema: array<atomic<u32>, 6>,
+    embed_depth: f32,
+    embed_scale: f32,
+}
 @group(0) @binding(3)
-var<storage, read_write> bounds: array<atomic<u32>, 6>;
+var<storage, read_write> bounds: Bounds;
 fn corner(p: Patch, t: u32, j: u32) -> Point {
     if p.mode == 1u {
         let col = select(0u, t + j, j != 0u);
@@ -121,8 +126,8 @@ fn generate(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     let lo = encode_ordered_vec3f(-min(a.p, min(b.p, c.p)));
     let hi = encode_ordered_vec3f(max(a.p, max(b.p, c.p)));
     for(var d = 0u; d < 3u; d++) {
-        atomicMax(&bounds[d], lo[d]);
-        atomicMax(&bounds[d + 3u], hi[d]);
+        atomicMax(&bounds.extrema[d], lo[d]);
+        atomicMax(&bounds.extrema[d + 3u], hi[d]);
     }
 }
 
@@ -144,7 +149,7 @@ fn expand(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         return;
     }
     let j = indices[i] * 6u;
-    let pos = vec3f(rock[j], rock[j + 1u], rock[j + 2u]);
+    let pos = vec3f(rock[j], rock[j + 1u], rock[j + 2u]) * bounds.embed_scale;
     let n = vec3f(rock[j + 3u], rock[j + 4u], rock[j + 5u]);
     var uv = pos.xz;
     if abs(n.x) > max(abs(n.y), abs(n.z)) {
@@ -157,7 +162,7 @@ fn expand(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     let lo = encode_ordered_vec3f(-pos);
     let hi = encode_ordered_vec3f(pos);
     for(var d = 0u; d < 3u; d++) {
-        atomicMax(&bounds[d], lo[d]);
-        atomicMax(&bounds[d + 3u], hi[d]);
+        atomicMax(&bounds.extrema[d], lo[d]);
+        atomicMax(&bounds.extrema[d + 3u], hi[d]);
     }
 }

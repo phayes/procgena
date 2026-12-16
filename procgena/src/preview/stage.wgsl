@@ -11,7 +11,7 @@ struct Camera {
     pattern: vec4f,
     surface: vec4f,
     stem: vec4f,
-    // One-based scene label, shadow span (region fraction), billboard, region width in metres.
+    // One-based scene label, shadow span (Biome only), billboard, scene width in metres.
     entry: vec4f,
     // Pixels per metre, canopy fraction, shadow texels per metre, shadow cutoff in pixels.
     lod: vec4f,
@@ -20,8 +20,13 @@ struct Camera {
 }
 @group(0) @binding(0)
 var<uniform> camera: Camera;
+struct Bounds {
+    extrema: array<u32, 6>,
+    embed_depth: f32,
+    embed_scale: f32,
+}
 @group(0) @binding(1)
-var<storage, read> bounds: array<u32, 6>;
+var<storage, read> bounds: Bounds;
 @group(0) @binding(2)
 var shadow: texture_depth_2d;
 @group(0) @binding(3)
@@ -29,16 +34,32 @@ var comparison: sampler_comparison;
 
 // Undo the ordered keys in GpuMesh::bounds.
 fn decode(i: u32) -> f32 {
-    let key = bounds[i];
+    let key = bounds.extrema[i];
     return bitcast<f32>(select(~key, key ^ 0x80000000u, key >= 0x80000000u));
 }
 
 fn frame(p: vec3f) -> vec3f {
-    if camera.entry.w > 0.0 { return p / camera.entry.w; }
+    if camera.entry.w > 0.0 {
+        // The flat Ecotope patch looks five metres above its ground.
+        let centre_y = select(5.0, 0.0, camera.entry.y > 0.0);
+        return (p - vec3f(0, centre_y, 0)) / camera.entry.w;
+    }
     let low = -vec3f(decode(0u), decode(1u), decode(2u));
     let high = vec3f(decode(3u), decode(4u), decode(5u));
     let d = high - low;
     return (p - 0.5 * (low + high)) / max(max(d.x, d.y), d.z);
+}
+
+// Rocks and deadwood have a resting plane at zero, even when their
+// lowest vertex is a buried root. Other single specimens sit on the grid.
+fn grounded() -> bool {
+    return camera.entry.w > 0.0 || bounds.embed_scale > 0.0;
+}
+
+// The flat backdrop has no depth buffer of its own. A Biome's terrain
+// already occludes buried surfaces in all three passes.
+fn clip_ground(y: f32) {
+    if camera.entry.y == 0.0 && grounded() && y < frame(vec3f(0)).y { discard; }
 }
 
 @group(0) @binding(4)
@@ -58,6 +79,7 @@ struct Mask {
     @interpolate(flat)
     @location(2) id: u32,
     @location(3) @interpolate(flat) fade: f32,
+    @location(4) y: f32,
 }
 
 fn flip(uv: vec2f) -> vec2f {
@@ -107,8 +129,12 @@ fn transform(t: InstanceTransform) -> mat4x4f {
     return mat4x4f(t.x, t.y, t.z, t.w);
 }
 
+// The entry's sink is already in the translation. Lower the instance
+// vertically by its scaled specimen depth, including on sloping ground.
 fn placed(t: InstanceTransform, p: vec3f) -> vec3f {
-    return frame((transform(t) * vec4f(p, 1)).xyz);
+    var pos = (transform(t) * vec4f(p, 1)).xyz;
+    pos.y -= bounds.embed_depth * bounds.embed_scale * length(t.y.xyz);
+    return pos;
 }
 
 @vertex
@@ -119,11 +145,13 @@ fn shadow_vertex(
     @location(4) mat: u32,
     @location(5) uv: vec2f,
 ) -> Mask {
-    return Mask(visible(camera.light * vec4f(placed(t, p), 1), part), flip(uv), mat, 0u, t.x.w);
+    let pos = frame(placed(t, p));
+    return Mask(visible(camera.light * vec4f(pos, 1), part), flip(uv), mat, 0u, t.x.w, pos.y);
 }
 
 @fragment
 fn mask(v: Mask) {
+    clip_ground(v.y);
     transition(v.fade, v.clip.xy);
     _ = cutout(v.material, v.uv);
 }
@@ -137,16 +165,18 @@ fn pick_vertex(
     @location(5) uv: vec2f,
     @location(6) instance: u32,
 ) -> Mask {
-    var clip = camera.view * vec4f(placed(t, p), 1);
+    let pos = frame(placed(t, p));
+    var clip = camera.view * vec4f(pos, 1);
     // Recenter the original viewport at the requested pixel and clip
     // everything but that one pixel. Retain the original depth range.
     clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
     let id = select((part << 24u) | (instance & 0xffffffu), u32(camera.entry.x), camera.entry.x > 0.0);
-    return Mask(visible(clip, part), flip(uv), mat, id, t.x.w);
+    return Mask(visible(clip, part), flip(uv), mat, id, t.x.w, pos.y);
 }
 
 @fragment
 fn id_at(v: Mask) -> @location(0) u32 {
+    clip_ground(v.y);
     transition(v.fade, picked_pixel());
     _ = cutout(v.material, v.uv);
     return v.id;
@@ -178,7 +208,7 @@ fn model(
     @location(4) mat: u32,
     @location(5) uv: vec2f,
 ) -> Varyings {
-    let pos = placed(t, p);
+    let pos = frame(placed(t, p));
     let bary = vec3f(vec3u(i % 3u) == vec3u(0, 1, 2));
     return Varyings(
             visible(camera.view * vec4f(pos, 1), part),
@@ -309,6 +339,7 @@ fn pigment(v: Varyings, n: vec3f) -> vec3f {
 
 @fragment
 fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    clip_ground(v.p.y);
     transition(v.fade, v.clip.xy);
     let n = select(-v.normal, v.normal, front);
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
@@ -372,10 +403,10 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
         return vec4f(c, 1);
     }
     let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
-    let floor_y = frame(vec3f(0, -decode(1u), 0)).y;
+    let floor_y = frame(vec3f(0, select(-decode(1u), 0.0, grounded()), 0)).y;
     let p = origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
     let r = length(p.xz);
-    if camera.entry.x > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
+    if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
         c = vec3f(0.19, 0.205, 0.16);
     }
     let grid = p.xz * 8.0;

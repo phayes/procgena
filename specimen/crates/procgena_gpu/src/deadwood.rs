@@ -8,6 +8,7 @@ use std::f32::consts::TAU;
 
 pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
     let piece = Piece::new(spec.options::<DeadwoodPreset>()?).map_err(|e| e.to_string())?;
+    out.embed_depth = Some(piece.pose().burial);
     let o = piece.options();
     let d = o.game_level.sized_for(o);
     let main = piece
