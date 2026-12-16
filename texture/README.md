@@ -136,6 +136,7 @@ the reference maps. They are independent additions to the TreeGen ports.
 | `flaky` | Layers of bark with curled lips, fibres and remnants of the older skin |
 | `encrusted` | Patchy growth and mineral crusts over fractured stone |
 | `outcrop`, `jointed` | Pitted ledges and inclined slabs with intersecting hairline cracks |
+| `cliff` | Broad angular faces with stepped edges, deep faults and small mineral deposits |
 | `aggregate`, `breccia` | Dissolved pits in a granular bed and raised fragments in a harder matrix |
 | `grained`, `striated` | Clustered minerals in granite and diagonal bedding with fine pores |
 | `spalled`, `pumice` | Broken layers of stone and chipped walls around gas pockets |

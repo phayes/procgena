@@ -1105,7 +1105,7 @@ shared rest mesh. The reduced fern cards bind to the origin.
 
 #### TX1: Procedural texture recipes
 
-The [texture library](texture/README.md) provides 72 surface recipes and 42
+The [texture library](texture/README.md) provides 72 surface recipes and 43
 GPU patterns. Of the recipes, 69 cover 101 entries in six family catalogues.
 Arbutus bark, polished marble and clouded ice are standalone recipes.
 The [comparison tool](texture/README.md#compare-surface-maps) renders the

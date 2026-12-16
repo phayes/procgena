@@ -13,6 +13,7 @@ import package::texture_grained::paint_grained;
 import package::texture_striated::paint_striated;
 import package::texture_spalled::paint_spalled;
 import package::texture_pumice::paint_pumice;
+import package::texture_cliff::paint_cliff;
 import package::texture_bark::paint_bark_finish;
 import package::texture_rock::paint_rock;
 import package::texture_facets::paint_facets;
@@ -107,6 +108,13 @@ fn finish_maps(@builtin(global_invocation_id) id:vec3u){
 // Each surface kernel can be compiled on demand and tuned independently.
 fn surface_uv(pixel: vec2u) -> vec2f {
     return (vec2f(pixel) + 0.5) / f32(p.size);
+}
+
+@compute @workgroup_size(8,8)
+fn surface_cliff(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_cliff(surface_uv(id.xy)));
+    }
 }
 
 @compute @workgroup_size(8,8)

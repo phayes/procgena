@@ -78,3 +78,4 @@ settings:
       - {label: Striated stone, value: striated}
       - {label: Spalled stone, value: spalled}
       - {label: Pumice, value: pumice}
+      - {label: Fractured cliff, value: cliff}

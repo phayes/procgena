@@ -164,6 +164,7 @@ pub struct Painter {
     striated: OnceLock<ComputePipeline>,
     spalled: OnceLock<ComputePipeline>,
     pumice: OnceLock<ComputePipeline>,
+    cliff: OnceLock<ComputePipeline>,
     bark_finish: OnceLock<ComputePipeline>,
     rock: OnceLock<ComputePipeline>,
     facets: OnceLock<ComputePipeline>,
@@ -404,6 +405,7 @@ fn encode(
             Striated => (&painter.striated, "surface_striated"),
             Spalled => (&painter.spalled, "surface_spalled"),
             Pumice => (&painter.pumice, "surface_pumice"),
+            Cliff => (&painter.cliff, "surface_cliff"),
             Bark | Scaly => (&painter.bark, "bark"),
             Fibrous | FineGrain | Banded | Patchy | Smooth | Lenticel | Reticulate | Block
             | Horizontal => (&painter.bark_finish, "surface_bark_finish"),
@@ -904,6 +906,7 @@ mod tests {
             ("lichen_rock_02", [110, 108, 88], 205, 27.0),
             ("marble_rock_01", [152, 138, 122], 230, 27.0),
             ("rock_05", [130, 108, 86], 132, 20.0),
+            ("rock_face_03", [131, 105, 81], 209, 35.0),
             ("rock_pitted_mossy", [196, 157, 119], 172, 54.0),
             ("rock_ore_002", [51, 63, 76], 128, 60.0),
             ("dark_rock", [33, 28, 24], 203, 34.0),
@@ -980,6 +983,8 @@ mod tests {
         // distances. Broad slopes alone lose the pits of the seaside stone.
         for (key, expected) in [
             ("rock_04", [2., 11., 36.]),
+            ("rock_face_03", [3., 17., 39.]),
+            ("marble_rock_01", [3., 18., 37.]),
             ("lichen_rock_02", [2., 12., 37.]),
             ("rock_pitted_mossy", [3., 21., 53.]),
             ("dark_rock", [3., 20., 47.]),

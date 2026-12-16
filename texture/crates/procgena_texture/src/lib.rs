@@ -53,6 +53,7 @@ pub enum Pattern {
     Striated = 40,
     Spalled = 41,
     Pumice = 42,
+    Cliff = 43,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -81,7 +82,7 @@ pub struct TextureOptions {
     pub height_contrast: f32,
     pub relief: f32,
     pub scale: f32,
-    /// Vertical stretch of bark sheets, lichen beds and outcrops. One preserves the base aspect.
+    /// Vertical stretch of bark sheets, lichen beds and rock fractures. One preserves the base aspect.
     pub aspect: f32,
     pub weathering: f32,
 }

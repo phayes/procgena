@@ -2,21 +2,21 @@ name: Marble Rock 01
 texture:
   pattern: weathered_marble
   default_seed: 409846
-  color: [0.7305, 0.6741, 0.61]
-  accent: [0.2115, 0.1721, 0.143]
-  roughness: 0.8839
+  color: [0.7007, 0.6329, 0.56]
+  accent: [0.2162, 0.1698, 0.13]
+  roughness: 0.8637
   scale: 1.0
-  relief: 1.3681
+  relief: 1.2768
   weathering: 0.95
-  grain: 0.59
+  grain: 0.68
   coverage: 0.71
   cracks: 0.83
-  scars: 0.36
+  scars: 0.45
   contrast: 1.51
   lichen: 0.0
-  highlight: [0.7585, 0.7061, 0.58]
-  height_center: 0.4985
-  height_contrast: 2.7626
-  occlusion_strength: 1.127
-  occlusion_bias: -0.0068
-  roughness_variation: 0.6595
+  highlight: [0.7287, 0.6649, 0.53]
+  height_center: 0.4872
+  height_contrast: 2.6482
+  occlusion_strength: 0.6982
+  occlusion_bias: -0.0071
+  roughness_variation: 0.8323
