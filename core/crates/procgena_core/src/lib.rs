@@ -23,6 +23,8 @@
 //! - [`choose_slot`]: which specimen of a pool a placed copy draws.
 //! - [`recipe`]: named, ready-made options in catalogues, and `.<kind>.yml`
 //!   recipe files that name a base recipe and give only what differs.
+//! - [`library`]: the folder of built-in assets, and searching assets in
+//!   memory.
 //! - [`meta`]: each kind's names, parts and settings metadata, read from
 //!   `<kind>.meta.yml` files, for tools that edit recipes.
 //! - [`texture`]: the tiling texture sets each crate lists in its
@@ -37,6 +39,7 @@ pub mod chain;
 mod content_hash;
 mod ground;
 pub mod hash;
+pub mod library;
 mod lod;
 pub mod meta;
 pub mod placement;

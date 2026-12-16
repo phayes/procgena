@@ -254,6 +254,9 @@ a folder the size of the full catalogue is measured and recorded in ROADMAP.
 
 ### AL2: Remove global lookups
 
+Starts after the impostor overhaul's step 1, which edits Studio's preview code
+and `procgena_flora_bevy`.
+
 Change each row of the table above: Biome and World first, then textures and
 the GPU painter, then the Bevy plugins, then Studio.
 
@@ -325,6 +328,9 @@ ROADMAP's ST2, and the Studio collection in ARCHITECTURE and Studio's README.
 
 *Done when* a search of the workspace finds no `include_str!` of a recipe.
 
+After AL4 the impostor overhaul renames `game_level` in every recipe. It waits
+for AL4 so that each recipe exists once, as a file.
+
 ### AL5: Studio uses the index
 
 1. List library entries directly and make a `Draft` only when a recipe is
@@ -359,7 +365,8 @@ it, and again offline from the saved file.
 ### AL7: Derived files
 
 1. **Keys and store.** Add the hash described above, plus listing and pruning.
-   Fix the three impostor key problems.
+   The impostor overhaul fixes the three impostor key problems when it rewrites
+   its baker (agreed 2026-12-16).
 2. **Previews.** Studio's library pictures are read back from the GPU, saved
    as 256-pixel PNGs in the background, and loaded next time. Unsaved edits
    are never written. Project recipes save to the project's `.cache/`.

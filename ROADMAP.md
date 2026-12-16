@@ -3166,6 +3166,24 @@ summary below is for ordering.
   `procgena/src/studio/`, so up to three lanes run at once; the plan's
   "Running them in parallel" gives the waves.
 
+### Asset library track
+
+Built-in recipes move out of the crates into one `assets/` folder, which a
+library scans into memory for lookup, search and loading. The design, the
+decisions and each step's "done when" are in
+[docs/asset-library-plan.md](docs/asset-library-plan.md).
+
+| Milestone | Covers | Needs |
+|---|---|---|
+| **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: in progress.** Churn window | None |
+| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in | AL1; step 1 of the impostor overhaul |
+| **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
+| **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
+| **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed | AL4 |
+| **AL6** Cards | Leaf and twig card images in `assets/textures/` | AL1 |
+| **AL7** Derived files | Previews, impostors and generated textures in `assets/derived/`, and the build command | AL4 |
+| **AL8** Final sweep | Remaining document echoes; the plan is deleted | AL5, AL6, AL7 |
+
 ### Documentation
 
 #### DS: Documentation clean-up (high priority)
