@@ -1,0 +1,71 @@
+import package::flora_paint_common::{p, Texel};
+import package::flora_bark::paint_bark;
+import package::flora_broadleaf::paint_leaves;
+import package::flora_needles::paint_needles;
+import package::flora_fern_maps::fern_surface;
+
+// Keep heights signed until both the normal and cavity passes have read them.
+@group(0) @binding(0) var colour: texture_storage_2d<rgba8unorm,write>;
+@group(0) @binding(1) var fields: texture_storage_2d<rgba16float,write>;
+@group(0) @binding(2) var field: texture_2d<f32>;
+@group(0) @binding(3) var normal: texture_storage_2d<rgba8unorm,write>;
+@group(0) @binding(4) var orm: texture_storage_2d<rgba8unorm,write>;
+@group(0) @binding(5) var detail: texture_storage_2d<rgba8unorm,write>;
+
+fn write_pixel(at:vec2u, t:Texel) {
+    textureStore(colour, at, t.albedo);
+    textureStore(fields, at, vec4f(t.orm, t.height));
+}
+
+// Use distinct entry points. A conifer atlas needs a much larger kernel
+// than the other painters and should never affect their register pressure.
+@compute @workgroup_size(8,8)
+fn bark(@builtin(global_invocation_id) id:vec3u){
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_bark(id.xy));}
+}
+@compute @workgroup_size(8,8)
+fn broadleaf(@builtin(global_invocation_id) id:vec3u){
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_leaves(id.xy));}
+}
+@compute @workgroup_size(8,8)
+fn needles(@builtin(global_invocation_id) id:vec3u){
+    if all(id.xy<vec2u(p.size)){write_pixel(id.xy,paint_needles(id.xy));}
+}
+@compute @workgroup_size(8,8)
+fn fern_atlas(@builtin(global_invocation_id) id:vec3u){
+    if any(id.xy>=vec2u(p.size)){return;}
+    var pixel:Texel;
+    if p.close != 0u {pixel=fern_surface(id.xy);}
+    write_pixel(id.xy,pixel);
+}
+
+fn elevation(at:vec2i) -> f32 {
+    return textureLoad(field, at & vec2i(i32(p.size)-1), 0).a;
+}
+@compute @workgroup_size(8,8)
+fn finish_maps(@builtin(global_invocation_id) id:vec3u){
+    if any(id.xy >= vec2u(p.size)){ return; }
+    let at=vec2i(id.xy);
+    let x=vec2i(1,0);
+    let y=vec2i(0,1);
+    let scale=f32(p.size)*select(0.008,0.009,p.foliage!=0u);
+    let dx=(elevation(at-x)-elevation(at+x))*scale;
+    let dy=(elevation(at-y)-elevation(at+y))*scale;
+    let n=(128.0+127.0*normalize(vec3f(dx,dy,1.0)))/255.0;
+    var texel=textureLoad(field,at,0);
+    if p.foliage==0u {
+        let steps=vec3i(1,max(2,i32(p.size>>8u)),max(4,i32(p.size>>6u)));
+        var occlusion=0.0;
+        for(var k=0u;k<3u;k++){
+            let d=steps[k];
+            let near=(elevation(at-d*x)+elevation(at+d*x)+elevation(at-d*y)+elevation(at+d*y))*0.25;
+            occlusion+=saturate(((near-texel.a)*f32(p.size)*0.013)/f32(d))*0.22;
+        }
+        texel.r*=1.0-occlusion;
+        // TreeGen stores the unscaled bark elevation in ORM alpha.
+        texel.a=0.23+0.61*texel.a/max(p.ridges,0.0001);
+    }
+    textureStore(normal,at,vec4f(n,1));
+    textureStore(orm,at,texel);
+    textureStore(detail,at,vec4f(n.xy,texel.g,texel.r));
+}

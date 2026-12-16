@@ -1,0 +1,262 @@
+//! Bake from the same indirect game draws as the main pass. The ordinary
+//! Bevy bake queue takes Mesh assets, which would need a vertex readback.
+use super::surface::{COVERAGE, FRAMES, TILE};
+use bevy::math::{UVec2, Vec3};
+use procgena_core_bevy::instanced::ExternalMesh;
+use procgena_impostor::{view_basis, view_direction};
+use wgpu::{util::DeviceExt, *};
+
+pub fn pipeline(d: &Device) -> RenderPipeline {
+    let module = d.create_shader_module(include_wgsl!("bake.wgsl"));
+    let attributes = vertex_attr_array![
+        0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4
+    ];
+    let views = vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4];
+    d.create_render_pipeline(&RenderPipelineDescriptor {
+        label: Some("Flora octahedral bake"),
+        layout: None,
+        vertex: VertexState {
+            module: &module,
+            entry_point: Some("vertex"),
+            buffers: &[
+                Some(VertexBufferLayout {
+                    array_stride: 64,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &attributes,
+                }),
+                Some(VertexBufferLayout {
+                    array_stride: 64,
+                    step_mode: VertexStepMode::Instance,
+                    attributes: &views,
+                }),
+            ],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(FragmentState {
+            module: &module,
+            entry_point: Some("fragment"),
+            targets: &[
+                Some(TextureFormat::Rgba8UnormSrgb.into()),
+                Some(TextureFormat::Rgba8Unorm.into()),
+            ],
+            compilation_options: Default::default(),
+        }),
+        primitive: Default::default(),
+        depth_stencil: Some(DepthStencilState {
+            format: TextureFormat::Depth32Float,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+pub fn encode(
+    d: &Device,
+    e: &mut CommandEncoder,
+    pipeline: &RenderPipeline,
+    bounds: (Vec3, f32),
+    parts: &[ExternalMesh; 2],
+    targets: [&TextureView; 2],
+    colors: [&TextureView; 2],
+) {
+    let side = FRAMES * TILE;
+    let depth = d
+        .create_texture(&TextureDescriptor {
+            label: Some("Flora depth"),
+            size: Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Depth32Float,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
+    let views = (0..FRAMES * FRAMES)
+        .map(|i| {
+            let cell = UVec2::new(i % FRAMES, i / FRAMES);
+            let basis = view_basis(view_direction(cell, FRAMES, COVERAGE));
+            [
+                basis.x_axis.extend(0.).to_array(),
+                basis.y_axis.extend(0.).to_array(),
+                basis.z_axis.extend(0.).to_array(),
+                bounds.0.extend(bounds.1).to_array(),
+            ]
+        })
+        .collect::<Vec<_>>();
+    let frames = d.create_buffer_init(&util::BufferInitDescriptor {
+        label: Some("Flora bake views"),
+        contents: bytemuck::cast_slice(&views),
+        usage: BufferUsages::VERTEX,
+    });
+    let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+        label: Some("Flora bake"),
+        color_attachments: &targets.map(|view| {
+            Some(RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: Operations {
+                    load: LoadOp::Clear(Color::TRANSPARENT),
+                    store: StoreOp::Store,
+                },
+            })
+        }),
+        depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+            view: &depth,
+            depth_ops: Some(Operations {
+                load: LoadOp::Clear(1.),
+                store: StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        ..Default::default()
+    });
+    pass.set_pipeline(pipeline);
+    for (i, part) in parts.iter().enumerate() {
+        let mode = if i == 0 {
+            AddressMode::Repeat
+        } else {
+            AddressMode::ClampToEdge
+        };
+        let sampler = d.create_sampler(&SamplerDescriptor {
+            address_mode_u: mode,
+            address_mode_v: mode,
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            mipmap_filter: MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let group = d.create_bind_group(&BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                BindGroupEntry {
+                    binding: 0,
+                    resource: BindingResource::TextureView(colors[i]),
+                },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: BindingResource::Sampler(&sampler),
+                },
+            ],
+        });
+        pass.set_bind_group(0, &group, &[]);
+        pass.set_vertex_buffer(0, *part.vertices.slice(..));
+        pass.set_index_buffer(*part.indices.slice(..), IndexFormat::Uint32);
+        for j in 0..FRAMES * FRAMES {
+            let x = j % FRAMES * TILE;
+            let y = j / FRAMES * TILE;
+            pass.set_viewport(x as f32, y as f32, TILE as f32, TILE as f32, 0., 1.);
+            pass.set_scissor_rect(x, y, TILE, TILE);
+            pass.set_vertex_buffer(1, frames.slice(u64::from(j) * 64..));
+            pass.draw_indexed_indirect(&part.args, part.args_offset);
+        }
+    }
+}
+
+/// Pad the base level before filtering so transparent texels retain nearby
+/// colour, depth and normal. Each successive level halves every view.
+pub struct Filter([RenderPipeline; 2]);
+
+impl Filter {
+    pub fn new(d: &Device) -> Self {
+        let module = d.create_shader_module(include_wgsl!("atlas.wgsl"));
+        Self(["pad", "reduce"].map(|entry| {
+            d.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some("Flora atlas filtering"),
+                layout: None,
+                vertex: VertexState {
+                    module: &module,
+                    entry_point: Some("screen"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(FragmentState {
+                    module: &module,
+                    entry_point: Some(entry),
+                    targets: &[
+                        Some(TextureFormat::Rgba8UnormSrgb.into()),
+                        Some(TextureFormat::Rgba8Unorm.into()),
+                    ],
+                    compilation_options: Default::default(),
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        }))
+    }
+
+    pub fn encode(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        targets: [&Texture; 2],
+        draw: impl FnOnce(&mut CommandEncoder, [&TextureView; 2]),
+    ) {
+        let mut input = targets.map(|t| {
+            d.create_texture(&TextureDescriptor {
+                label: Some("Unfiltered flora atlas"),
+                size: t.size(),
+                format: t.format(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                usage: TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            })
+            .create_view(&Default::default())
+        });
+        draw(e, input.each_ref());
+        for level in 0..targets[0].mip_level_count() {
+            let pipeline = &self.0[usize::from(level != 0)];
+            let group = d.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &[0, 1].map(|i| BindGroupEntry {
+                    binding: i as u32,
+                    resource: BindingResource::TextureView(&input[i]),
+                }),
+            });
+            let output = targets.map(|t| {
+                t.create_view(&TextureViewDescriptor {
+                    base_mip_level: level,
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                })
+            });
+            let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Flora atlas filtering"),
+                color_attachments: &output.each_ref().map(|view| {
+                    Some(RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: Operations {
+                            load: LoadOp::Clear(Color::TRANSPARENT),
+                            store: StoreOp::Store,
+                        },
+                    })
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+            drop(pass);
+            input = output;
+        }
+    }
+}

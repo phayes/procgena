@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 use wgpu::{BufferDescriptor, BufferUsages, Device};
 
 const VERTICES: u32 = 2_000_000;
-// Stone issues one indirect draw per copy, even for a very small mesh.
+// Stone and flora issue one indirect draw per copy, even for a very small mesh.
 const INDIRECT_DRAWS: u32 = 200;
 const FADE_START: f32 = 16.;
 const FADE_END: f32 = 22.;

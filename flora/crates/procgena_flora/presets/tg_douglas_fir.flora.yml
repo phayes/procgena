@@ -1,0 +1,8 @@
+name: Douglas Fir
+flora:
+  profile: treegen_2_17_2
+  default_seed: 2274
+  game_level: game
+  recipe:
+    species: Douglas Fir
+    detail: balanced

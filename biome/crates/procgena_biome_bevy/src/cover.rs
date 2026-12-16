@@ -94,7 +94,7 @@ mod tests {
             .unwrap();
         assert_eq!(cover.options.variation.patch_amount, 0.35);
         assert_eq!(roots.0.len(), copies.len() * 3);
-        for (clump, copy) in roots.0.chunks_exact(3).zip(copies) {
+        for (clump, copy) in roots.0.as_chunks::<3>().0.iter().zip(copies) {
             let centre = Vec3::from(copy.transform.translation);
             assert!(
                 clump

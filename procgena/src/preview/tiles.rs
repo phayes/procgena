@@ -21,11 +21,31 @@ struct Key(AddressPrefix, ChildKey, u32);
 /// An instancing batch has one stable pick label and specimen seed.
 pub struct Instances {
     pub item: Specimen,
+    pub flora_id: Option<procgena_core::SpecimenId>,
     pub label: String,
     pub matrices: Vec<[f32; 16]>,
 }
 
+// Keep the full identity for caching, even when two slots map to the same
+// six-digit generator seed.
+pub(super) fn slot_identity(
+    layer: &procgena_biome::PlacedLayer,
+    key: &ChildKey,
+    slot: u32,
+) -> (u32, Option<procgena_core::SpecimenId>) {
+    let seed = layer.variant_seed(key, slot);
+    if let procgena_biome::AssetOptions::Flora(o) = layer.settings.entries[key].asset.options() {
+        (
+            procgena_flora::slot_seed(seed),
+            Some(o.specimen_id(layer.specimen_seed(key), slot)),
+        )
+    } else {
+        (seed, None)
+    }
+}
+
 struct Cluster {
+    flora_id: Option<procgena_core::SpecimenId>,
     seed: u32,
     transforms: Vec<Mat4>,
 }
@@ -41,10 +61,12 @@ fn group(placed: &EcotopePlacement) -> Groups {
             }
             for (slot, transforms) in slots.into_iter().enumerate().filter(|(_, v)| !v.is_empty()) {
                 let slot = slot as u32;
+                let (seed, flora_id) = slot_identity(layer, name, slot);
                 groups.insert(
                     Key(layer.prefix, name.clone(), slot),
                     Cluster {
-                        seed: layer.variant_seed(name, slot),
+                        seed,
+                        flora_id,
                         transforms,
                     },
                 );
@@ -198,6 +220,7 @@ impl Tiles {
                 let sink = layer.entries[&key.1].placement.sink;
                 let group = groups.entry(key.clone()).or_insert_with(|| Cluster {
                     seed: cluster.seed,
+                    flora_id: cluster.flora_id,
                     transforms: Vec::new(),
                 });
                 for &m in &cluster.transforms {
@@ -253,6 +276,7 @@ impl Tiles {
                 }
                 .seeded(cluster.seed);
                 batches.push(Instances {
+                    flora_id: cluster.flora_id,
                     item,
                     label: format!("{rule} / {key} / {name}"),
                     matrices,

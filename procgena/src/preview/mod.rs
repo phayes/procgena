@@ -436,14 +436,14 @@ impl Renderer {
             Export::Terrain(key, faces) => {
                 let stage = self.terrain.as_ref().ok_or("Terrain preview unavailable")?;
                 let bytes = stage.read_vertices(device, queue, &key, faces)?;
-                export::write(path, bytemuck::cast_slice(&bytes), &default())
+                export::write(path, bytemuck::cast_slice(&bytes), &default(), None)
             }
             Export::Asset(spec) => {
                 let mut encoder = device.create_command_encoder(&default());
                 let mesh = self.generator.encode(device, &mut encoder, &spec)?;
                 queue.submit([encoder.finish()]);
                 let vertices = mesh.read_vertices(device, queue)?;
-                export::write(path, &vertices, &mesh.materials)
+                export::write(path, &vertices, &mesh.materials, Some((device, queue)))
             }
         }
         .map_err(|e| e.to_string())
@@ -485,6 +485,7 @@ impl Renderer {
                 if let Some(fine) = &self.refined {
                     fine.refresh_cards(device, queue, &mut encoder, &mut self.stage);
                 }
+                self.stage.maps.check_paint()?;
                 queue.submit([encoder.finish()]);
             }
         }
@@ -762,6 +763,18 @@ impl Renderer {
                         pick,
                     );
                 }
+                if let Err(error) = self.stage.maps.check_paint() {
+                    // The encoder may also contain the generation commands
+                    // for these meshes. Don't reuse them after dropping it.
+                    self.drawn = None;
+                    self.mesh = None;
+                    self.overview = None;
+                    self.refined = None;
+                    let mut feedback = preview.feedback.lock().unwrap();
+                    feedback.failure = Some((spec.clone(), error.clone()));
+                    feedback.dimensions = None;
+                    return Err(error);
+                }
                 queue.submit([encoder.finish()]);
                 self.drawn = (!measuring).then_some(stamp);
             }
@@ -879,6 +892,11 @@ impl Renderer {
                 );
             } else {
                 self.thumbnails.insert(id, pic.specimen.clone());
+                continue;
+            }
+            if let Err(error) = self.stage.maps.check_paint() {
+                self.thumbnails.insert(id, pic.specimen.clone());
+                preview.feedback.lock().unwrap().note = Some(error);
                 continue;
             }
             queue.submit([encoder.finish()]);

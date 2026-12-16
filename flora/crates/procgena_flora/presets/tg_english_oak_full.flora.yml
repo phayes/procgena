@@ -1,0 +1,8 @@
+name: English Oak
+flora:
+  profile: treegen_2_17_2
+  default_seed: 334
+  game_level: full
+  recipe:
+    species: English Oak
+    detail: balanced

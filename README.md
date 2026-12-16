@@ -16,7 +16,7 @@ cargo run --locked -p procgena -- --biome
 cargo run --locked -p procgena -- --world
 ```
 
-The [studio](procgena/README.md) includes trees, mushrooms, plants,
+The [studio](procgena/README.md) includes trees, [TreeGen flora](flora/README.md), mushrooms, plants,
 flowers, fruit, deadwood, stones, [Ecotopes](procgena/README.md#edit-an-ecotope), terrain,
 [Biomes](procgena/README.md#edit-a-biome) and a [World map editor](procgena/README.md#edit-a-world).
 Explore a World, tune its Biomes and pin individual regions. For assets
@@ -35,6 +35,7 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 |----------|------------------------------------------|-----------------------------------------------------------------|
 | `stone/` | `procgena_stone`, `procgena_stone_bevy`  | Procedural rocks, built on the CPU or the GPU, with a Bevy plugin |
 | `tree/`  | `procgena_tree`, `procgena_tree_bevy`    | Procedural trees and groves, with a Bevy plugin for wind and impostors |
+| [`flora/`](flora/README.md) | `procgena_flora`, `procgena_flora_bevy` | Import TreeGen recipes and grow individual trees, shrubs and ferns on the GPU |
 | `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches |
 | `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps |
 | `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings |

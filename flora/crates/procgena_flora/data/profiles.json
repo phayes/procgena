@@ -1,0 +1,1431 @@
+{
+  "revision": "255c8568de9326f328588ce5be78ea827061c4a4",
+  "version": "2.17.2",
+  "integers": [
+    "seed",
+    "branches",
+    "forks",
+    "leafRibs",
+    "leafTeeth",
+    "leafLobes",
+    "leafPairs",
+    "pinnae",
+    "leafFingers",
+    "needleBundle",
+    "scaleRows",
+    "whorlSize"
+  ],
+  "barkKeys": [
+    "barkType",
+    "bark",
+    "barkScale",
+    "ridges",
+    "roughness",
+    "grooveScale",
+    "grooveDepth",
+    "grainLean",
+    "peelAmount",
+    "peelLift",
+    "weathering",
+    "lichen",
+    "scars",
+    "barkTransition",
+    "twigSmooth",
+    "youngBark"
+  ],
+  "bladeKeys": [
+    "leafWidth",
+    "leafBend",
+    "leafRibs",
+    "leafTeeth",
+    "leafLobes",
+    "lobeDepth",
+    "leafPairs",
+    "pinnae",
+    "leafFingers",
+    "needleBundle",
+    "needleRise",
+    "scaleRows",
+    "leafForm",
+    "margin",
+    "toothDepth",
+    "asymmetry",
+    "apex",
+    "basalNotch",
+    "splitTip",
+    "taper",
+    "venation",
+    "veinWidth",
+    "arrangement",
+    "whorlSize",
+    "leafSpacing",
+    "terminalLeaf",
+    "leafCurl",
+    "leafTwist",
+    "leafFold",
+    "leafCup",
+    "leafAge"
+  ],
+  "profiles": {
+    "English Oak": {
+      "key": "tg_english_oak",
+      "settings": {
+        "seed": 334,
+        "detail": "balanced",
+        "curveRes": 1,
+        "ringRes": 1,
+        "barkType": "furrowed",
+        "weathering": 0.62,
+        "spots": 0.17,
+        "lean": 0,
+        "irregularity": 0.5,
+        "habit": "natural",
+        "height": 10,
+        "radius": 0.39,
+        "bend": 0.75,
+        "trunkNoise": 0,
+        "trunkNoiseScale": 4,
+        "trunkSmooth": 1,
+        "flare": 0.65,
+        "surfaceRoots": 0,
+        "branches": 21,
+        "start": 0.235,
+        "spread": 0.615,
+        "lift": 0.52,
+        "twist": 0.77,
+        "forks": 8,
+        "tipRadius": 0.027,
+        "density": 1.33,
+        "leafSize": 0.182,
+        "droop": 0.12,
+        "shape": "oak",
+        "leaf": "#4e752d",
+        "tips": "#bdda58",
+        "bark": "#776854",
+        "ridges": 1,
+        "barkScale": 1,
+        "scars": 0.38,
+        "lichen": 0.21,
+        "roughness": 0.88,
+        "veins": 0.82,
+        "variation": 0.6,
+        "resolution": 512,
+        "barkResolution": 0,
+        "leafWidth": null,
+        "leafBend": null,
+        "leafRibs": null,
+        "leafTeeth": null,
+        "leafLobes": null,
+        "lobeDepth": null,
+        "leafPairs": null,
+        "pinnae": null,
+        "leafFingers": null,
+        "needleBundle": null,
+        "needleRise": null,
+        "scaleRows": null,
+        "leafForm": "native",
+        "margin": "native",
+        "toothDepth": 0.05,
+        "asymmetry": 0,
+        "apex": 0,
+        "basalNotch": 0,
+        "splitTip": 0,
+        "taper": 0,
+        "venation": "native",
+        "veinWidth": 1,
+        "arrangement": "native",
+        "whorlSize": 4,
+        "leafSpacing": 1,
+        "terminalLeaf": "native",
+        "leafCurl": 0.06,
+        "leafTwist": 0,
+        "leafFold": 0.07,
+        "leafCup": 0,
+        "leafAge": 1,
+        "leafSource": "native",
+        "barkSource": "native",
+        "autumn": 0,
+        "autumnColour": "#c43e16",
+        "leafRoughness": 0.57,
+        "underside": "#d8ebbc",
+        "undersideMix": 0.15,
+        "transmission": 1.26,
+        "organ": "native",
+        "organDensity": 0.12,
+        "organSize": 1,
+        "organColour": "#e5b149",
+        "grooveScale": 1.21,
+        "grooveDepth": 1.19,
+        "grainLean": 0,
+        "peelLift": 0.65,
+        "peelAmount": 0.45,
+        "barkTransition": 1,
+        "twigSmooth": 0.39,
+        "youngBark": "#b9aa8c",
+        "heightMode": "natural",
+        "species": "English Oak",
+        "leafOpacity": 1
+      },
+      "bounds": {
+        "seed": [
+          0,
+          999999
+        ],
+        "curveRes": [
+          0.25,
+          2
+        ],
+        "ringRes": [
+          0.25,
+          2
+        ],
+        "weathering": [
+          0,
+          1
+        ],
+        "spots": [
+          0,
+          1
+        ],
+        "lean": [
+          -1,
+          1
+        ],
+        "irregularity": [
+          0,
+          2
+        ],
+        "height": [
+          1,
+          100
+        ],
+        "radius": [
+          0.02,
+          2.5
+        ],
+        "bend": [
+          0,
+          2
+        ],
+        "trunkNoise": [
+          0,
+          2
+        ],
+        "trunkNoiseScale": [
+          0.25,
+          8
+        ],
+        "trunkSmooth": [
+          0,
+          1
+        ],
+        "flare": [
+          0,
+          2.5
+        ],
+        "surfaceRoots": [
+          0,
+          1
+        ],
+        "branches": [
+          1,
+          56
+        ],
+        "start": [
+          0.02,
+          0.85
+        ],
+        "spread": [
+          0.05,
+          1.5
+        ],
+        "lift": [
+          0,
+          1.5
+        ],
+        "twist": [
+          0,
+          2
+        ],
+        "forks": [
+          1,
+          10
+        ],
+        "tipRadius": [
+          0.01,
+          0.5
+        ],
+        "density": [
+          0,
+          1.8
+        ],
+        "leafSize": [
+          0.04,
+          0.8
+        ],
+        "droop": [
+          0,
+          2
+        ],
+        "ridges": [
+          0.1,
+          2
+        ],
+        "barkScale": [
+          0.45,
+          2.5
+        ],
+        "scars": [
+          0,
+          1
+        ],
+        "lichen": [
+          0,
+          1
+        ],
+        "roughness": [
+          0.25,
+          1
+        ],
+        "veins": [
+          0,
+          1
+        ],
+        "variation": [
+          0,
+          1
+        ],
+        "leafWidth": [
+          0.03,
+          0.86
+        ],
+        "leafBend": [
+          0,
+          0.36
+        ],
+        "leafRibs": [
+          2,
+          36
+        ],
+        "leafTeeth": [
+          0,
+          42
+        ],
+        "leafLobes": [
+          3,
+          11
+        ],
+        "lobeDepth": [
+          0.06,
+          0.88
+        ],
+        "leafPairs": [
+          1,
+          24
+        ],
+        "pinnae": [
+          0,
+          16
+        ],
+        "leafFingers": [
+          3,
+          35
+        ],
+        "needleBundle": [
+          1,
+          8
+        ],
+        "needleRise": [
+          0.05,
+          0.8
+        ],
+        "scaleRows": [
+          4,
+          20
+        ],
+        "toothDepth": [
+          0,
+          0.23
+        ],
+        "asymmetry": [
+          -0.23,
+          0.23
+        ],
+        "apex": [
+          0,
+          0.44
+        ],
+        "basalNotch": [
+          0,
+          0.3
+        ],
+        "splitTip": [
+          0,
+          0.46
+        ],
+        "taper": [
+          -0.65,
+          0.65
+        ],
+        "veinWidth": [
+          0.35,
+          2.5
+        ],
+        "whorlSize": [
+          3,
+          14
+        ],
+        "leafSpacing": [
+          0.55,
+          1.8
+        ],
+        "leafCurl": [
+          -0.4,
+          0.45
+        ],
+        "leafTwist": [
+          -1,
+          1
+        ],
+        "leafFold": [
+          -0.45,
+          0.65
+        ],
+        "leafCup": [
+          -0.45,
+          0.55
+        ],
+        "leafAge": [
+          0,
+          1
+        ],
+        "autumn": [
+          0,
+          1
+        ],
+        "leafRoughness": [
+          0.08,
+          1
+        ],
+        "undersideMix": [
+          0,
+          1
+        ],
+        "transmission": [
+          0,
+          3
+        ],
+        "organDensity": [
+          0,
+          0.8
+        ],
+        "organSize": [
+          0.3,
+          2
+        ],
+        "grooveScale": [
+          0.4,
+          2.5
+        ],
+        "grooveDepth": [
+          0,
+          2
+        ],
+        "grainLean": [
+          -0.5,
+          0.5
+        ],
+        "peelLift": [
+          0,
+          1.5
+        ],
+        "peelAmount": [
+          0,
+          1
+        ],
+        "barkTransition": [
+          0.04,
+          1
+        ],
+        "twigSmooth": [
+          0,
+          1
+        ],
+        "leafOpacity": [
+          0,
+          1
+        ]
+      }
+    },
+    "Douglas Fir": {
+      "key": "tg_douglas_fir",
+      "settings": {
+        "seed": 2274,
+        "detail": "balanced",
+        "curveRes": 1,
+        "ringRes": 1,
+        "barkType": "furrowed",
+        "weathering": 0.5,
+        "spots": 0.12,
+        "lean": 0,
+        "irregularity": 0.5,
+        "habit": "natural",
+        "height": 29,
+        "radius": 0.75,
+        "bend": 0.3,
+        "trunkNoise": 0,
+        "trunkNoiseScale": 4,
+        "trunkSmooth": 1,
+        "flare": 0.65,
+        "surfaceRoots": 0,
+        "branches": 47,
+        "start": 0.21,
+        "spread": 0.19,
+        "lift": 0.23,
+        "twist": 0.54,
+        "forks": 7,
+        "tipRadius": 0.027,
+        "density": 1.11,
+        "leafSize": 0.174,
+        "droop": 0.23,
+        "shape": "needle",
+        "leaf": "#224538",
+        "tips": "#75a772",
+        "bark": "#584336",
+        "ridges": 1.86,
+        "barkScale": 1,
+        "scars": 0.43,
+        "lichen": 0.35,
+        "roughness": 0.88,
+        "veins": 0.43,
+        "variation": 0.6,
+        "resolution": 512,
+        "barkResolution": 0,
+        "leafWidth": null,
+        "leafBend": null,
+        "leafRibs": null,
+        "leafTeeth": null,
+        "leafLobes": null,
+        "lobeDepth": null,
+        "leafPairs": null,
+        "pinnae": null,
+        "leafFingers": null,
+        "needleBundle": null,
+        "needleRise": null,
+        "scaleRows": null,
+        "leafForm": "native",
+        "margin": "native",
+        "toothDepth": 0.05,
+        "asymmetry": 0,
+        "apex": 0,
+        "basalNotch": 0,
+        "splitTip": 0,
+        "taper": 0,
+        "venation": "native",
+        "veinWidth": 1,
+        "arrangement": "native",
+        "whorlSize": 4,
+        "leafSpacing": 1,
+        "terminalLeaf": "native",
+        "leafCurl": 0,
+        "leafTwist": 0,
+        "leafFold": 0,
+        "leafCup": 0,
+        "leafAge": 1,
+        "leafSource": "native",
+        "barkSource": "native",
+        "autumn": 0,
+        "autumnColour": "#c43e16",
+        "leafRoughness": 0.48,
+        "underside": "#d8ebbc",
+        "undersideMix": 0.15,
+        "transmission": 0.51,
+        "organ": "native",
+        "organDensity": 0.12,
+        "organSize": 1,
+        "organColour": "#e5b149",
+        "grooveScale": 1,
+        "grooveDepth": 1,
+        "grainLean": 0,
+        "peelLift": 0.65,
+        "peelAmount": 0.45,
+        "barkTransition": 1,
+        "twigSmooth": 0.39,
+        "youngBark": "#b9aa8c",
+        "heightMode": "natural",
+        "species": "Douglas Fir",
+        "leafOpacity": 1
+      },
+      "bounds": {
+        "seed": [
+          0,
+          999999
+        ],
+        "curveRes": [
+          0.25,
+          2
+        ],
+        "ringRes": [
+          0.25,
+          2
+        ],
+        "weathering": [
+          0,
+          1
+        ],
+        "spots": [
+          0,
+          1
+        ],
+        "lean": [
+          -1,
+          1
+        ],
+        "irregularity": [
+          0,
+          2
+        ],
+        "height": [
+          1,
+          100
+        ],
+        "radius": [
+          0.02,
+          2.5
+        ],
+        "bend": [
+          0,
+          2
+        ],
+        "trunkNoise": [
+          0,
+          2
+        ],
+        "trunkNoiseScale": [
+          0.25,
+          8
+        ],
+        "trunkSmooth": [
+          0,
+          1
+        ],
+        "flare": [
+          0,
+          2.5
+        ],
+        "surfaceRoots": [
+          0,
+          1
+        ],
+        "branches": [
+          1,
+          56
+        ],
+        "start": [
+          0.02,
+          0.85
+        ],
+        "spread": [
+          0.05,
+          1.5
+        ],
+        "lift": [
+          0,
+          1.5
+        ],
+        "twist": [
+          0,
+          2
+        ],
+        "forks": [
+          1,
+          10
+        ],
+        "tipRadius": [
+          0.01,
+          0.5
+        ],
+        "density": [
+          0,
+          1.8
+        ],
+        "leafSize": [
+          0.04,
+          0.8
+        ],
+        "droop": [
+          0,
+          2
+        ],
+        "ridges": [
+          0.1,
+          2
+        ],
+        "barkScale": [
+          0.45,
+          2.5
+        ],
+        "scars": [
+          0,
+          1
+        ],
+        "lichen": [
+          0,
+          1
+        ],
+        "roughness": [
+          0.25,
+          1
+        ],
+        "veins": [
+          0,
+          1
+        ],
+        "variation": [
+          0,
+          1
+        ],
+        "leafWidth": [
+          0.03,
+          0.86
+        ],
+        "leafBend": [
+          0,
+          0.36
+        ],
+        "leafRibs": [
+          2,
+          36
+        ],
+        "leafTeeth": [
+          0,
+          42
+        ],
+        "leafLobes": [
+          3,
+          11
+        ],
+        "lobeDepth": [
+          0.06,
+          0.88
+        ],
+        "leafPairs": [
+          1,
+          24
+        ],
+        "pinnae": [
+          0,
+          16
+        ],
+        "leafFingers": [
+          3,
+          35
+        ],
+        "needleBundle": [
+          1,
+          8
+        ],
+        "needleRise": [
+          0.05,
+          0.8
+        ],
+        "scaleRows": [
+          4,
+          20
+        ],
+        "toothDepth": [
+          0,
+          0.23
+        ],
+        "asymmetry": [
+          -0.23,
+          0.23
+        ],
+        "apex": [
+          0,
+          0.44
+        ],
+        "basalNotch": [
+          0,
+          0.3
+        ],
+        "splitTip": [
+          0,
+          0.46
+        ],
+        "taper": [
+          -0.65,
+          0.65
+        ],
+        "veinWidth": [
+          0.35,
+          2.5
+        ],
+        "whorlSize": [
+          3,
+          14
+        ],
+        "leafSpacing": [
+          0.55,
+          1.8
+        ],
+        "leafCurl": [
+          -0.4,
+          0.45
+        ],
+        "leafTwist": [
+          -1,
+          1
+        ],
+        "leafFold": [
+          -0.45,
+          0.65
+        ],
+        "leafCup": [
+          -0.45,
+          0.55
+        ],
+        "leafAge": [
+          0,
+          1
+        ],
+        "autumn": [
+          0,
+          1
+        ],
+        "leafRoughness": [
+          0.08,
+          1
+        ],
+        "undersideMix": [
+          0,
+          1
+        ],
+        "transmission": [
+          0,
+          3
+        ],
+        "organDensity": [
+          0,
+          0.8
+        ],
+        "organSize": [
+          0.3,
+          2
+        ],
+        "grooveScale": [
+          0.4,
+          2.5
+        ],
+        "grooveDepth": [
+          0,
+          2
+        ],
+        "grainLean": [
+          -0.5,
+          0.5
+        ],
+        "peelLift": [
+          0,
+          1.5
+        ],
+        "peelAmount": [
+          0,
+          1
+        ],
+        "barkTransition": [
+          0.04,
+          1
+        ],
+        "twigSmooth": [
+          0,
+          1
+        ],
+        "leafOpacity": [
+          0,
+          1
+        ]
+      }
+    },
+    "Salal": {
+      "key": "tg_salal",
+      "settings": {
+        "seed": 51436,
+        "detail": "balanced",
+        "curveRes": 1,
+        "ringRes": 1,
+        "barkType": "scaly",
+        "weathering": 0.43,
+        "spots": 0.21,
+        "lean": 0,
+        "irregularity": 0.5,
+        "habit": "natural",
+        "height": 1.04,
+        "radius": 0.02288,
+        "bend": 0.46,
+        "trunkNoise": 0,
+        "trunkNoiseScale": 4,
+        "trunkSmooth": 1,
+        "flare": 0.65,
+        "surfaceRoots": 0,
+        "branches": 19,
+        "start": 0.09,
+        "spread": 0.71,
+        "lift": 0.58,
+        "twist": 0.66,
+        "forks": 6,
+        "tipRadius": 0.027,
+        "density": 1.15,
+        "leafSize": 0.383,
+        "droop": 0.12,
+        "shape": "bloom",
+        "leaf": "#254931",
+        "tips": "#ffe1dd",
+        "bark": "#91745c",
+        "ridges": 0.85,
+        "barkScale": 0.54,
+        "scars": 0.28,
+        "lichen": 0.258,
+        "roughness": 0.83,
+        "veins": 0.68,
+        "variation": 0.6,
+        "resolution": 512,
+        "barkResolution": 0,
+        "leafWidth": null,
+        "leafBend": null,
+        "leafRibs": null,
+        "leafTeeth": null,
+        "leafLobes": null,
+        "lobeDepth": null,
+        "leafPairs": null,
+        "pinnae": null,
+        "leafFingers": null,
+        "needleBundle": null,
+        "needleRise": null,
+        "scaleRows": null,
+        "leafForm": "native",
+        "margin": "native",
+        "toothDepth": 0.05,
+        "asymmetry": 0,
+        "apex": 0,
+        "basalNotch": 0,
+        "splitTip": 0,
+        "taper": 0,
+        "venation": "native",
+        "veinWidth": 1,
+        "arrangement": "native",
+        "whorlSize": 4,
+        "leafSpacing": 1,
+        "terminalLeaf": "native",
+        "leafCurl": 0,
+        "leafTwist": 0,
+        "leafFold": 0,
+        "leafCup": 0,
+        "leafAge": 1,
+        "leafSource": "native",
+        "barkSource": "native",
+        "autumn": 0,
+        "autumnColour": "#c43e16",
+        "leafRoughness": 0.52,
+        "underside": "#d8ebbc",
+        "undersideMix": 0.15,
+        "transmission": 1,
+        "organ": "native",
+        "organDensity": 0.12,
+        "organSize": 1,
+        "organColour": "#e5b149",
+        "grooveScale": 1,
+        "grooveDepth": 1,
+        "grainLean": 0,
+        "peelLift": 0.65,
+        "peelAmount": 0.45,
+        "barkTransition": 1,
+        "twigSmooth": 0.45,
+        "youngBark": "#b9aa8c",
+        "variant": "natural",
+        "heightMode": "natural",
+        "species": "Salal"
+      },
+      "bounds": {
+        "seed": [
+          0,
+          999999
+        ],
+        "curveRes": [
+          0.25,
+          2
+        ],
+        "ringRes": [
+          0.25,
+          2
+        ],
+        "weathering": [
+          0,
+          1
+        ],
+        "spots": [
+          0,
+          1
+        ],
+        "lean": [
+          -1,
+          1
+        ],
+        "irregularity": [
+          0,
+          2
+        ],
+        "height": [
+          0.15,
+          6
+        ],
+        "radius": [
+          0.002,
+          0.2
+        ],
+        "bend": [
+          0,
+          2
+        ],
+        "trunkNoise": [
+          0,
+          2
+        ],
+        "trunkNoiseScale": [
+          0.25,
+          8
+        ],
+        "trunkSmooth": [
+          0,
+          1
+        ],
+        "flare": [
+          0,
+          2.5
+        ],
+        "surfaceRoots": [
+          0,
+          1
+        ],
+        "branches": [
+          1,
+          56
+        ],
+        "start": [
+          0.02,
+          0.85
+        ],
+        "spread": [
+          0.05,
+          1.5
+        ],
+        "lift": [
+          0,
+          1.5
+        ],
+        "twist": [
+          0,
+          2
+        ],
+        "forks": [
+          1,
+          10
+        ],
+        "tipRadius": [
+          0.01,
+          0.5
+        ],
+        "density": [
+          0,
+          1.8
+        ],
+        "leafSize": [
+          0.04,
+          0.8
+        ],
+        "droop": [
+          0,
+          2
+        ],
+        "ridges": [
+          0.1,
+          2
+        ],
+        "barkScale": [
+          0.45,
+          2.5
+        ],
+        "scars": [
+          0,
+          1
+        ],
+        "lichen": [
+          0,
+          1
+        ],
+        "roughness": [
+          0.25,
+          1
+        ],
+        "veins": [
+          0,
+          1
+        ],
+        "variation": [
+          0,
+          1
+        ],
+        "leafWidth": [
+          0.03,
+          0.86
+        ],
+        "leafBend": [
+          0,
+          0.36
+        ],
+        "leafRibs": [
+          2,
+          36
+        ],
+        "leafTeeth": [
+          0,
+          42
+        ],
+        "leafLobes": [
+          3,
+          11
+        ],
+        "lobeDepth": [
+          0.06,
+          0.88
+        ],
+        "leafPairs": [
+          1,
+          24
+        ],
+        "pinnae": [
+          0,
+          16
+        ],
+        "leafFingers": [
+          3,
+          35
+        ],
+        "needleBundle": [
+          1,
+          8
+        ],
+        "needleRise": [
+          0.05,
+          0.8
+        ],
+        "scaleRows": [
+          4,
+          20
+        ],
+        "toothDepth": [
+          0,
+          0.23
+        ],
+        "asymmetry": [
+          -0.23,
+          0.23
+        ],
+        "apex": [
+          0,
+          0.44
+        ],
+        "basalNotch": [
+          0,
+          0.3
+        ],
+        "splitTip": [
+          0,
+          0.46
+        ],
+        "taper": [
+          -0.65,
+          0.65
+        ],
+        "veinWidth": [
+          0.35,
+          2.5
+        ],
+        "whorlSize": [
+          3,
+          14
+        ],
+        "leafSpacing": [
+          0.55,
+          1.8
+        ],
+        "leafCurl": [
+          -0.4,
+          0.45
+        ],
+        "leafTwist": [
+          -1,
+          1
+        ],
+        "leafFold": [
+          -0.45,
+          0.65
+        ],
+        "leafCup": [
+          -0.45,
+          0.55
+        ],
+        "leafAge": [
+          0,
+          1
+        ],
+        "autumn": [
+          0,
+          1
+        ],
+        "leafRoughness": [
+          0.08,
+          1
+        ],
+        "undersideMix": [
+          0,
+          1
+        ],
+        "transmission": [
+          0,
+          3
+        ],
+        "organDensity": [
+          0,
+          0.8
+        ],
+        "organSize": [
+          0.3,
+          2
+        ],
+        "grooveScale": [
+          0.4,
+          2.5
+        ],
+        "grooveDepth": [
+          0,
+          2
+        ],
+        "grainLean": [
+          -0.5,
+          0.5
+        ],
+        "peelLift": [
+          0,
+          1.5
+        ],
+        "peelAmount": [
+          0,
+          1
+        ],
+        "barkTransition": [
+          0.04,
+          1
+        ],
+        "twigSmooth": [
+          0,
+          1
+        ]
+      }
+    },
+    "Western Sword Fern": {
+      "key": "tg_western_sword_fern",
+      "settings": {
+        "seed": 83656,
+        "detail": "balanced",
+        "curveRes": 1,
+        "ringRes": 1,
+        "barkType": "furrowed",
+        "weathering": 0.38,
+        "spots": 0.3,
+        "lean": 0,
+        "irregularity": 0.5,
+        "habit": "natural",
+        "height": 0.93,
+        "radius": 0.005,
+        "bend": 0.46,
+        "trunkNoise": 0,
+        "trunkNoiseScale": 4,
+        "trunkSmooth": 1,
+        "flare": 0.65,
+        "surfaceRoots": 0,
+        "branches": 17,
+        "start": 0.27,
+        "spread": 1.12,
+        "lift": 0.43,
+        "twist": 0.54,
+        "forks": 7,
+        "tipRadius": 0.027,
+        "density": 1,
+        "leafSize": 0.22,
+        "droop": 0.12,
+        "shape": "lance",
+        "leaf": "#315f28",
+        "tips": "#91b646",
+        "bark": "#816953",
+        "ridges": 1,
+        "barkScale": 1,
+        "scars": 0.38,
+        "lichen": 0.35,
+        "roughness": 0.82,
+        "veins": 0.72,
+        "variation": 0.58,
+        "resolution": 512,
+        "barkResolution": 0,
+        "frondWidth": 1,
+        "frondArch": 1,
+        "unfurl": 1,
+        "variant": "natural",
+        "planes": "star",
+        "species": "Western Sword Fern"
+      },
+      "bounds": {
+        "seed": [
+          0,
+          999999
+        ],
+        "curveRes": [
+          0.25,
+          2
+        ],
+        "ringRes": [
+          0.25,
+          2
+        ],
+        "weathering": [
+          0,
+          1
+        ],
+        "spots": [
+          0,
+          1
+        ],
+        "lean": [
+          -1,
+          1
+        ],
+        "irregularity": [
+          0,
+          2
+        ],
+        "height": [
+          0.08,
+          3
+        ],
+        "radius": [
+          0.002,
+          0.2
+        ],
+        "bend": [
+          0,
+          2
+        ],
+        "trunkNoise": [
+          0,
+          2
+        ],
+        "trunkNoiseScale": [
+          0.25,
+          8
+        ],
+        "trunkSmooth": [
+          0,
+          1
+        ],
+        "flare": [
+          0,
+          2.5
+        ],
+        "surfaceRoots": [
+          0,
+          1
+        ],
+        "branches": [
+          1,
+          56
+        ],
+        "start": [
+          0.02,
+          0.85
+        ],
+        "spread": [
+          0.08,
+          2.4
+        ],
+        "lift": [
+          0,
+          1.5
+        ],
+        "twist": [
+          0,
+          2
+        ],
+        "forks": [
+          1,
+          10
+        ],
+        "tipRadius": [
+          0.01,
+          0.5
+        ],
+        "density": [
+          0,
+          1.8
+        ],
+        "leafSize": [
+          0.04,
+          0.8
+        ],
+        "droop": [
+          0,
+          2
+        ],
+        "ridges": [
+          0.1,
+          2
+        ],
+        "barkScale": [
+          0.45,
+          2.5
+        ],
+        "scars": [
+          0,
+          1
+        ],
+        "lichen": [
+          0,
+          1
+        ],
+        "roughness": [
+          0.25,
+          1
+        ],
+        "veins": [
+          0,
+          1
+        ],
+        "variation": [
+          0,
+          1
+        ],
+        "frondWidth": [
+          0.4,
+          1.6
+        ],
+        "frondArch": [
+          0.3,
+          1.5
+        ],
+        "unfurl": [
+          0,
+          1
+        ]
+      }
+    }
+  }
+}

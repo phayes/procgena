@@ -4,6 +4,7 @@ use procgena_core::{
     preset::{Layer, Preset, Registry, from_value, to_value},
 };
 use procgena_deadwood::DeadwoodPreset;
+use procgena_flora::FloraPreset;
 use procgena_fruit::{FlowerPreset, FruitPreset};
 use procgena_mushroom::MushroomPreset;
 use procgena_plant::PlantPreset;
@@ -12,12 +13,13 @@ use procgena_tree::TreePreset;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
-pub const KINDS: [&str; 7] = [
-    "tree", "mushroom", "plant", "flower", "fruit", "deadwood", "stone",
+pub const KINDS: [&str; 8] = [
+    "tree", "flora", "mushroom", "plant", "flower", "fruit", "deadwood", "stone",
 ];
 pub fn family(kind: &str) -> &'static str {
     match kind {
         "tree" => "Trees",
+        "flora" => "Flora",
         "mushroom" => "Mushrooms",
         "plant" => "Plants",
         "flower" => "Flowers",
@@ -31,6 +33,7 @@ pub fn family(kind: &str) -> &'static str {
 pub fn registry() -> Registry {
     let mut r = Registry::new();
     r.register::<TreePreset>()
+        .register::<FloraPreset>()
         .register::<MushroomPreset>()
         .register::<PlantPreset>()
         .register::<FlowerPreset>()
@@ -43,6 +46,7 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     static META: LazyLock<Vec<(KindMeta, ChoiceLists)>> = LazyLock::new(|| {
         [
             (procgena_tree::TREE_META, procgena_tree::meta_choices()),
+            (procgena_flora::FLORA_META, ChoiceLists::new()),
             (
                 procgena_mushroom::MUSHROOM_META,
                 procgena_mushroom::meta_choices(),
@@ -95,6 +99,8 @@ impl Specimen {
         let mut next = self.clone();
         Arc::make_mut(&mut next.value)["default_seed"] = if self.kind == "tree" {
             (seed as i32).into()
+        } else if self.kind == "flora" && seed > 999_999 {
+            procgena_flora::slot_seed(seed).into()
         } else {
             seed.into()
         };
@@ -107,6 +113,7 @@ impl Specimen {
         }
         match kind {
             "tree" => read::<TreePreset>(r, key, layer),
+            "flora" => read::<FloraPreset>(r, key, layer),
             "mushroom" => read::<MushroomPreset>(r, key, layer),
             "flower" => read::<FlowerPreset>(r, key, layer),
             "fruit" => read::<FruitPreset>(r, key, layer),
@@ -127,6 +134,7 @@ impl Specimen {
                 .options::<TreePreset>()
                 .and_then(|o| super::tree::budget(&o)),
             "mushroom" => self.options::<MushroomPreset>().map(drop),
+            "flora" => self.options::<FloraPreset>().map(drop),
             "flower" => self.options::<FlowerPreset>().map(drop),
             "fruit" => self.options::<FruitPreset>().map(drop),
             "deadwood" => self.options::<DeadwoodPreset>().map(drop),
@@ -145,6 +153,7 @@ pub fn part(kind: &str, tag: u32) -> Option<&'static str> {
             "branch", "branch", "branch", "branch", "leaf", "fruit", "flower", "trellis",
         ],
         "plant" => &["stem", "primary", "secondary"],
+        "flora" => &["wood", "foliage"],
         "flower" => &["cluster", "flower"],
         "fruit" => &["cluster", "fruit"],
         "mushroom" => &["cap", "stem", "annulus"],

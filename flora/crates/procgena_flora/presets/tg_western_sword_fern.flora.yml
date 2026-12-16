@@ -1,0 +1,8 @@
+name: Western Sword Fern
+flora:
+  profile: treegen_2_17_2
+  default_seed: 83656
+  game_level: full
+  recipe:
+    species: Western Sword Fern
+    detail: closeup

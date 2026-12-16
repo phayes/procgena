@@ -10,7 +10,7 @@ pub(super) use world::WorldView;
 
 #[cfg(test)]
 use super::Library;
-use super::{Dialog, Editor};
+use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::presets::{TERRAIN, family, kinds, metadata, validate};
 use crate::preview::Preview;
 use bevy_egui::egui::{self, *};
@@ -99,7 +99,11 @@ impl Editor {
         if copy || !item.can_update() {
             if self.library.project.is_some() {
                 self.dialog = Dialog::Save {
-                    name: format!("{} variation", item.name),
+                    name: if item.imported {
+                        item.name.clone()
+                    } else {
+                        format!("{} variation", item.name)
+                    },
                     error: None,
                 };
             } else {
@@ -156,6 +160,30 @@ impl Editor {
                 if ui.button("Open project…").clicked() {
                     ui.close();
                     self.open_project();
+                }
+                if ui.button("Import TreeGen plant…").clicked() {
+                    ui.close();
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("TreeGen plant", &["json"])
+                        .pick_file()
+                    {
+                        let confirm_base = || {
+                            rfd::MessageDialog::new()
+                                .set_title("Import the base plant?")
+                                .set_description("This file uses a TreeGen shader graph. Procgena can open the base recipe, but its geometry and colours may differ. The graph stays in the original JSON and will be omitted from the new preset.")
+                                .set_buttons(rfd::MessageButtons::OkCancel)
+                                .show() == rfd::MessageDialogResult::Ok
+                        };
+                        match self.library.import_treegen(&path, confirm_base) {
+                            Ok(index) => {
+                                self.select(index);
+                                self.search.clear();
+                                self.group.clear();
+                                self.reveal = true;
+                            }
+                            Err(message) => self.library.note = message,
+                        }
+                    }
                 }
                 if ui
                     .add_enabled(self.library.project.is_some(), Button::new("Reload"))
@@ -296,7 +324,8 @@ impl Editor {
             std::sync::Arc::make_mut(&mut next.value)["seed"] = next_seed(seed).into();
             next
         } else {
-            item.current.seeded(next_seed(item.current.seed()))
+            item.current
+                .seeded(next_specimen_seed(item.current.kind, item.current.seed()))
         };
         item.edit(v, false);
     }
@@ -534,6 +563,15 @@ impl Editor {
             .inner;
         self.modal(ctx, preview);
         size
+    }
+}
+
+fn next_specimen_seed(kind: &str, seed: u32) -> u32 {
+    let draw = next_seed(seed);
+    if kind == "flora" {
+        procgena_flora::slot_seed(draw)
+    } else {
+        draw
     }
 }
 

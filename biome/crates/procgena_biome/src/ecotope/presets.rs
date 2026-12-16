@@ -68,6 +68,10 @@ procgena_core::catalogue! {
         check: |ecotope| ecotope.validate().map_err(|error| error.to_string()),
     }
     "Forest" {
+        tg_coastal_forest {
+            name: "Coastal Forest",
+            description: "Douglas firs above salal and sword ferns, with a floor of native moss and litter.",
+        } => ecotope_file!(tg_coastal_forest);
         pine_forest_floor {
             name: "Pine forest floor",
             description: "Pines of three sizes over boulders, mossy fallen logs, porcini, a few \
@@ -91,6 +95,10 @@ procgena_core::catalogue! {
         } => ecotope_file!(sunbreak_meadow);
     }
     "Woodland" {
+        tg_oak_woodland {
+            name: "TreeGen Oak Woodland",
+            description: "English oaks on the same sites as the medium oaks in Oak Woodland.",
+        } => ecotope_file!(tg_oak_woodland);
         aspen_stand { name: "Aspen Stand", description: "Aspens of three sizes, the young ones in dense clumps.", } => ecotope_file!(aspen_stand);
         mixed_deciduous { name: "Mixed Deciduous", description: "Big-leaf maple, ash, aspen and oak, each in loose stands.", } => ecotope_file!(mixed_deciduous);
         oak_woodland { name: "Oak Woodland", description: "Medium oaks with a few large ones, small stands of ash and scattered bushes.", } => ecotope_file!(oak_woodland);

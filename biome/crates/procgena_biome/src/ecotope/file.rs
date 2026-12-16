@@ -32,12 +32,13 @@ pub(crate) mod keyed {
 }
 
 use procgena_deadwood::DeadwoodPreset;
+use procgena_flora::FloraPreset;
 use procgena_mushroom::MushroomPreset;
 use procgena_plant::PlantPreset;
 use procgena_stone::StonePreset;
 use procgena_tree::TreePreset;
 
-pub const KINDS: [&str; 5] = ["tree", "stone", "mushroom", "deadwood", "plant"];
+pub const KINDS: [&str; 6] = ["tree", "flora", "stone", "mushroom", "deadwood", "plant"];
 
 fn options<P: Preset>(source: &Value) -> Result<P::Options, String> {
     if source.get("base").is_some_and(|v| !v.is_string()) {
@@ -66,6 +67,7 @@ impl Asset {
     pub fn new(kind: &str, source: Value) -> Result<Self, String> {
         let options = Arc::new(match kind {
             "tree" => AssetOptions::Tree(options::<TreePreset>(&source)?),
+            "flora" => AssetOptions::Flora(options::<FloraPreset>(&source)?),
             "stone" => AssetOptions::Stone(options::<StonePreset>(&source)?),
             "mushroom" => AssetOptions::Mushroom(options::<MushroomPreset>(&source)?),
             "deadwood" => AssetOptions::Deadwood(options::<DeadwoodPreset>(&source)?),
@@ -77,6 +79,7 @@ impl Asset {
     pub fn kind(&self) -> &'static str {
         match &*self.options {
             AssetOptions::Tree(_) => "tree",
+            AssetOptions::Flora(_) => "flora",
             AssetOptions::Stone(_) => "stone",
             AssetOptions::Mushroom(_) => "mushroom",
             AssetOptions::Deadwood(_) => "deadwood",
@@ -89,6 +92,7 @@ impl Asset {
     pub fn settings(&self) -> Value {
         match &*self.options {
             AssetOptions::Tree(o) => to_value(o),
+            AssetOptions::Flora(o) => to_value(o),
             AssetOptions::Stone(o) => to_value(o),
             AssetOptions::Mushroom(o) => to_value(o),
             AssetOptions::Deadwood(o) => to_value(o),
@@ -116,7 +120,9 @@ impl<'de> Deserialize<'de> for Entry {
         let (kind, source) = KINDS
             .into_iter()
             .find_map(|k| map.remove(k).map(|v| (k, v)))
-            .ok_or_else(|| D::Error::custom("Expected tree, stone, deadwood, mushroom or plant"))?;
+            .ok_or_else(|| {
+                D::Error::custom("Expected tree, flora, stone, deadwood, mushroom or plant")
+            })?;
         let asset = Asset::new(kind, source).map_err(D::Error::custom)?;
         if kind == "plant" {
             map.entry("variants").or_insert(4.into());
@@ -160,6 +166,7 @@ fn expand(v: &mut Value, r: &Registry) -> Result<(), PresetFileError> {
         }
         match slot.kind {
             "tree" => expand_slot::<TreePreset>(value, r).map(drop),
+            "flora" => expand_slot::<FloraPreset>(value, r).map(drop),
             "stone" => expand_slot::<StonePreset>(value, r).map(drop),
             "mushroom" => expand_slot::<MushroomPreset>(value, r).map(drop),
             "deadwood" => expand_slot::<DeadwoodPreset>(value, r).map(drop),

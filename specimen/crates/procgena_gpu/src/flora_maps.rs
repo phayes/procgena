@@ -1,0 +1,686 @@
+//! Procedural material generation for TreeGen specimens.
+use procgena_flora::{FloraOptions, Maps, srgb};
+use std::sync::OnceLock;
+use wgpu::{util::DeviceExt, *};
+
+pub struct GpuMaps {
+    pub size: u32,
+    pub albedo: Texture,
+    pub normal: Texture,
+    pub orm: Texture,
+    detail: Texture,
+}
+
+pub fn size(o: &FloraOptions, foliage: bool) -> u32 {
+    let r = &o.recipe;
+    if !foliage && r.bark_resolution != 0 {
+        r.bark_resolution
+    } else {
+        r.resolution
+    }
+}
+pub(crate) fn settings(d: &Device, o: &FloraOptions, foliage: bool) -> Buffer {
+    let r = &o.recipe;
+    let species = |s: &str| match s {
+        "Douglas Fir" => 1,
+        "Salal" => 2,
+        "Western Sword Fern" => 3,
+        _ => 0,
+    };
+    let leaf = if r.leaf_source == "native" || r.leaf_source.is_empty() {
+        &r.species
+    } else {
+        &r.leaf_source
+    };
+    let mut words = vec![
+        o.default_seed,
+        size(o, foliage),
+        species(&r.species),
+        species(leaf),
+        u32::from(r.bark_type == "scaly"),
+        u32::from(r.detail == "closeup"),
+        match r.variant.as_str() {
+            "sparse" => 1,
+            "lush" => 2,
+            "dry" => 3,
+            "unfurling" => 4,
+            _ => 0,
+        },
+        u32::from(foliage),
+    ];
+    words.extend(
+        [
+            r.height,
+            r.spread,
+            r.lean,
+            r.variation,
+            r.groove_scale,
+            r.groove_depth,
+            r.grain_lean,
+            r.scars,
+            r.weathering,
+            r.roughness,
+            r.ridges,
+            r.lichen,
+            r.leaf_bend.unwrap_or(-1.),
+            r.leaf_ribs.unwrap_or(-1.),
+            r.leaf_lobes.unwrap_or(-1.),
+            r.lobe_depth.unwrap_or(-1.),
+            r.leaf_teeth.unwrap_or(-1.),
+            r.vein_width,
+            r.veins,
+            r.spots,
+            r.leaf_roughness,
+            r.leaf_size,
+            r.leaf_width.unwrap_or(-1.),
+            r.leaf_opacity,
+        ]
+        .map(|v| (v as f32).to_bits()),
+    );
+    for c in [&r.leaf, &r.bark, &r.tips] {
+        words.extend(srgb(c).map(|v| (v as f32).to_bits()));
+        words.push(0);
+    }
+    words[43] = (r.autumn as f32).to_bits();
+    words.extend(srgb(&r.autumn_colour).map(|v| (v as f32).to_bits()));
+    words.push(u32::from(r.shape == "bloom" && r.organ == "native"));
+    d.create_buffer_init(&util::BufferInitDescriptor {
+        label: Some("Flora painter settings"),
+        contents: bytemuck::cast_slice(&words),
+        usage: BufferUsages::STORAGE,
+    })
+}
+
+/// Reuse on one device across seeds, specimens, resolution and detail changes.
+/// A scene only compiles the painters for its own vegetation.
+#[derive(Default)]
+pub struct Painter {
+    material: OnceLock<ShaderModule>,
+    bark: OnceLock<ComputePipeline>,
+    broadleaf: OnceLock<ComputePipeline>,
+    needles: OnceLock<ComputePipeline>,
+    fern: OnceLock<ComputePipeline>,
+    finish: OnceLock<ComputePipeline>,
+    mips: OnceLock<[ComputePipeline; 4]>,
+    growth: OnceLock<crate::flora::Flora>,
+    projection: OnceLock<RenderPipeline>,
+}
+
+impl Painter {
+    pub fn paint(
+        &self,
+        d: &Device,
+        q: &Queue,
+        o: &FloraOptions,
+        foliage: bool,
+    ) -> Result<(TextureView, TextureView), String> {
+        let mut e = d.create_command_encoder(&Default::default());
+        let maps = self.encode(d, &mut e, o, foliage)?;
+        q.submit([e.finish()]);
+        Ok((
+            maps.albedo.create_view(&Default::default()),
+            maps.detail.create_view(&Default::default()),
+        ))
+    }
+
+    pub fn encode(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        o: &FloraOptions,
+        foliage: bool,
+    ) -> Result<GpuMaps, String> {
+        o.validate()?;
+        encode(self, d, e, o, foliage)
+    }
+
+    pub fn readback(
+        &self,
+        d: &Device,
+        q: &Queue,
+        o: &FloraOptions,
+        foliage: bool,
+    ) -> Result<Maps, String> {
+        let mut e = d.create_command_encoder(&Default::default());
+        let maps = self.encode(d, &mut e, o, foliage)?;
+        maps.download(d, q, e)
+    }
+}
+
+const MATERIAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_maps.wgsl"));
+const MIPS: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_mips.wgsl"));
+const FERN: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_fern_maps.wgsl"));
+const RGBA: TextureFormat = TextureFormat::Rgba8Unorm;
+const FIELD: TextureFormat = TextureFormat::Rgba16Float;
+
+fn texture(
+    d: &Device,
+    n: u32,
+    levels: u32,
+    format: TextureFormat,
+    usage: TextureUsages,
+) -> Texture {
+    d.create_texture(&TextureDescriptor {
+        label: Some("TreeGen surface"),
+        dimension: TextureDimension::D2,
+        size: Extent3d {
+            width: n,
+            height: n,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels,
+        sample_count: 1,
+        format,
+        usage,
+        view_formats: &[],
+    })
+}
+fn module(d: &Device, src: &'static str) -> ShaderModule {
+    d.create_shader_module(ShaderModuleDescriptor {
+        label: Some("TreeGen material"),
+        source: ShaderSource::Wgsl(src.into()),
+    })
+}
+fn kernel(d: &Device, shader: &ShaderModule, entry: &'static str) -> ComputePipeline {
+    d.create_compute_pipeline(&ComputePipelineDescriptor {
+        label: Some(entry),
+        layout: None,
+        module: shader,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+fn buf(binding: u32, b: &Buffer) -> BindGroupEntry<'_> {
+    BindGroupEntry {
+        binding,
+        resource: b.as_entire_binding(),
+    }
+}
+fn view(binding: u32, t: &TextureView) -> BindGroupEntry<'_> {
+    BindGroupEntry {
+        binding,
+        resource: BindingResource::TextureView(t),
+    }
+}
+fn run(
+    d: &Device,
+    e: &mut CommandEncoder,
+    k: &ComputePipeline,
+    entries: &[BindGroupEntry],
+    groups: [u32; 2],
+) {
+    let group = d.create_bind_group(&BindGroupDescriptor {
+        label: Some("Flora painter"),
+        layout: &k.get_bind_group_layout(0),
+        entries,
+    });
+    let mut pass = e.begin_compute_pass(&Default::default());
+    pass.set_pipeline(k);
+    pass.set_bind_group(0, &group, &[]);
+    pass.dispatch_workgroups(groups[0], groups[1], 1);
+}
+
+fn encode(
+    painter: &Painter,
+    d: &Device,
+    e: &mut CommandEncoder,
+    o: &FloraOptions,
+    foliage: bool,
+) -> Result<GpuMaps, String> {
+    use TextureUsages as U;
+    let n = size(o, foliage);
+    if n < 8 || !n.is_power_of_two() || n > d.limits().max_texture_dimension_2d {
+        return Err(format!("Unsupported flora map size {n}"));
+    }
+    let level_count = n.ilog2() + 1;
+    let params = settings(d, o, foliage);
+    let controls = buf(6, &params);
+    let output = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
+    let flat = || texture(d, n, 1, RGBA, output);
+    let maps = GpuMaps {
+        size: n,
+        albedo: texture(
+            d,
+            n,
+            level_count,
+            TextureFormat::Rgba8UnormSrgb,
+            U::COPY_SRC | U::TEXTURE_BINDING | U::COPY_DST,
+        ),
+        normal: flat(),
+        orm: flat(),
+        detail: flat(),
+    };
+    let colour = texture(d, n, 1, RGBA, output | U::RENDER_ATTACHMENT);
+    let field = texture(
+        d,
+        n,
+        1,
+        FIELD,
+        U::STORAGE_BINDING | U::TEXTURE_BINDING | U::RENDER_ATTACHMENT,
+    );
+    let base = colour.create_view(&Default::default());
+    let fields = field.create_view(&Default::default());
+    let r = &o.recipe;
+    let shader = painter.material.get_or_init(|| module(d, MATERIAL));
+    let pipeline = if !foliage {
+        painter.bark.get_or_init(|| kernel(d, shader, "bark"))
+    } else if !r.planes.is_empty() {
+        painter.fern.get_or_init(|| kernel(d, shader, "fern_atlas"))
+    } else if r.shape == "needle" {
+        painter.needles.get_or_init(|| kernel(d, shader, "needles"))
+    } else {
+        painter
+            .broadleaf
+            .get_or_init(|| kernel(d, shader, "broadleaf"))
+    };
+    let groups = [n.div_ceil(8); 2];
+    run(
+        d,
+        e,
+        pipeline,
+        &[view(0, &base), view(1, &fields), controls],
+        groups,
+    );
+    if foliage && !r.planes.is_empty() {
+        project_fern(painter, d, e, o, &params, [&base, &fields])?;
+    }
+    let [normal, orm, detail] =
+        [&maps.normal, &maps.orm, &maps.detail].map(|t| t.create_view(&Default::default()));
+    run(
+        d,
+        e,
+        painter
+            .finish
+            .get_or_init(|| kernel(d, shader, "finish_maps")),
+        &[
+            view(2, &fields),
+            view(3, &normal),
+            view(4, &orm),
+            view(5, &detail),
+            buf(6, &params),
+        ],
+        groups,
+    );
+    let tree = matches!(r.species.as_str(), "English Oak" | "Douglas Fir");
+    mips(painter, d, e, &colour, &maps.albedo, tree, foliage);
+    Ok(maps)
+}
+
+fn words(d: &Device, data: [u32; 4]) -> Buffer {
+    d.create_buffer_init(&util::BufferInitDescriptor {
+        label: Some("Flora settings"),
+        contents: bytemuck::cast_slice(&data),
+        usage: BufferUsages::UNIFORM,
+    })
+}
+
+fn mips(
+    painter: &Painter,
+    d: &Device,
+    e: &mut CommandEncoder,
+    colour: &Texture,
+    output: &Texture,
+    tree: bool,
+    foliage: bool,
+) {
+    use TextureUsages as U;
+    let n = colour.width();
+    let level_count = output.mip_level_count();
+    let [coverage, filter, gains, correct] = painter.mips.get_or_init(|| {
+        let shader = module(d, MIPS);
+        ["coverage", "filter_level", "gains", "correct"].map(|entry| kernel(d, &shader, entry))
+    });
+    let scratch = |size| {
+        d.create_buffer(&BufferDescriptor {
+            label: Some("Alpha histogram"),
+            size,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        })
+    };
+    let stats = scratch(256);
+    let cfg = words(d, [n, tree as u32, foliage as u32, 0]);
+    let mut previous = colour.create_view(&Default::default());
+    run(
+        d,
+        e,
+        coverage,
+        &[view(0, &previous), buf(2, &stats)],
+        [n.div_ceil(8); 2],
+    );
+    e.copy_texture_to_texture(
+        colour.as_image_copy(),
+        output.as_image_copy(),
+        colour.size(),
+    );
+    // Filter the unscaled alphas all the way down. Otherwise each correction
+    // feeds the next and a sparse canopy turns into a solid mass at distance.
+    let mut levels = vec![];
+    for level in 1..level_count {
+        let width = n >> level;
+        let bins = scratch(8192);
+        let raw = texture(d, width, 1, RGBA, U::STORAGE_BINDING | U::TEXTURE_BINDING)
+            .create_view(&Default::default());
+        run(
+            d,
+            e,
+            filter,
+            &[
+                view(0, &previous),
+                view(1, &raw),
+                buf(2, &stats),
+                buf(3, &bins),
+            ],
+            [width.div_ceil(8); 2],
+        );
+        previous = raw.clone();
+        levels.push((level, raw, bins));
+    }
+    for (level, src, bins) in levels {
+        let width = n >> level;
+        let dst = texture(d, width, 1, RGBA, U::STORAGE_BINDING | U::COPY_SRC);
+        let out = dst.create_view(&Default::default());
+        run(
+            d,
+            e,
+            gains,
+            &[view(0, &src), buf(2, &stats), buf(3, &bins), buf(4, &cfg)],
+            [4, 1],
+        );
+        run(
+            d,
+            e,
+            correct,
+            &[
+                view(0, &src),
+                view(1, &out),
+                buf(2, &stats),
+                buf(3, &bins),
+                buf(4, &cfg),
+            ],
+            [width.div_ceil(8); 2],
+        );
+        let mut to = output.as_image_copy();
+        to.mip_level = level;
+        e.copy_texture_to_texture(dst.as_image_copy(), to, dst.size());
+    }
+}
+
+/// Project fronds into three cells for a close-up preset or four for cards alone.
+fn project_fern(
+    painter: &Painter,
+    d: &Device,
+    e: &mut CommandEncoder,
+    o: &FloraOptions,
+    params: &Buffer,
+    views: [&TextureView; 2],
+) -> Result<(), String> {
+    let n = size(o, true);
+    let mut full = o.clone();
+    full.game_level = procgena_flora::GameLevel::Full;
+    full.recipe.detail = "closeup".into();
+    let spec = crate::Specimen {
+        kind: "flora",
+        value: std::sync::Arc::new(procgena_core::preset::to_value(&full)),
+    };
+    let growth = painter.growth.get_or_init(|| crate::flora::Flora::new(d));
+    let mesh = growth.encode(d, e, &spec, false)?;
+    let pipeline = painter.projection.get_or_init(|| {
+        let shader = module(d, FERN);
+        d.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("Frond projections"),
+            layout: None,
+            vertex: VertexState {
+                module: &shader,
+                entry_point: Some("project"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(FragmentState {
+                module: &shader,
+                entry_point: Some("frond"),
+                targets: &[Some(RGBA.into()), Some(FIELD.into())],
+                compilation_options: Default::default(),
+            }),
+            primitive: Default::default(),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+            depth_stencil: Some(DepthStencilState {
+                format: TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+        })
+    });
+    let depth = texture(
+        d,
+        n,
+        1,
+        TextureFormat::Depth32Float,
+        TextureUsages::RENDER_ATTACHMENT,
+    )
+    .create_view(&Default::default());
+    let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+        label: Some("Fern card atlas"),
+        color_attachments: &views.map(|v| {
+            Some(RenderPassColorAttachment {
+                view: v,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations {
+                    load: LoadOp::Load,
+                    store: StoreOp::Store,
+                },
+            })
+        }),
+        depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+            view: &depth,
+            depth_ops: Some(Operations {
+                load: LoadOp::Clear(0.),
+                store: StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        ..Default::default()
+    });
+    pass.set_pipeline(pipeline);
+    let view_count = if o.recipe.detail == "closeup" { 3 } else { 4 };
+    for i in 0..view_count {
+        let id = words(d, [i, 0, 0, 0]);
+        let bindings = d.create_bind_group(&BindGroupDescriptor {
+            label: Some("Frond view"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[buf(0, &mesh.vertices), buf(1, &id), buf(6, params)],
+        });
+        pass.set_bind_group(0, &bindings, &[]);
+        let side = n / 2;
+        pass.set_scissor_rect((i % 2) * side + 1, (i / 2) * side + 1, side - 2, side - 2);
+        pass.draw_indirect(
+            mesh.indirect
+                .as_ref()
+                .ok_or("Missing flora indirect draw")?,
+            0,
+        );
+    }
+    Ok(())
+}
+
+impl GpuMaps {
+    fn download(self, d: &Device, q: &Queue, mut e: CommandEncoder) -> Result<Maps, String> {
+        let row = (self.size * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+        let bytes = u64::from(row) * u64::from(self.size);
+        let mut total = bytes * 3;
+        let mut levels = Vec::new();
+        for level in 1..self.albedo.mip_level_count() {
+            let width = self.size >> level;
+            let stride = (4 * width).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+            levels.push((level, width, stride, total));
+            total += u64::from(stride) * u64::from(width);
+        }
+        let staging = d.create_buffer(&BufferDescriptor {
+            label: Some("Flora map readback"),
+            size: total,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        for (i, t) in [&self.albedo, &self.normal, &self.orm]
+            .into_iter()
+            .enumerate()
+        {
+            e.copy_texture_to_buffer(
+                t.as_image_copy(),
+                TexelCopyBufferInfo {
+                    buffer: &staging,
+                    layout: TexelCopyBufferLayout {
+                        offset: bytes * i as u64,
+                        bytes_per_row: Some(row),
+                        rows_per_image: None,
+                    },
+                },
+                t.size(),
+            );
+        }
+        for &(level, width, stride, offset) in &levels {
+            let mut from = self.albedo.as_image_copy();
+            from.mip_level = level;
+            e.copy_texture_to_buffer(
+                from,
+                TexelCopyBufferInfo {
+                    buffer: &staging,
+                    layout: TexelCopyBufferLayout {
+                        offset,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: None,
+                    },
+                },
+                Extent3d {
+                    width,
+                    height: width,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        q.submit([e.finish()]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        staging.map_async(MapMode::Read, .., move |result| {
+            let _ = tx.send(result);
+        });
+        d.poll(PollType::wait_indefinitely())
+            .map_err(|e| e.to_string())?;
+        rx.recv()
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let pixels = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+        let [albedo, normal, orm] = [0, 1, 2].map(|i| {
+            pixels[i * bytes as usize..(i + 1) * bytes as usize]
+                .chunks_exact(row as usize)
+                .flat_map(|line| line[..4 * self.size as usize].iter().copied())
+                .collect()
+        });
+        let mips = levels
+            .into_iter()
+            .map(|(_, width, stride, offset)| {
+                pixels[offset as usize..]
+                    .chunks_exact(stride as usize)
+                    .take(width as usize)
+                    .flat_map(|line| line[..4 * width as usize].iter().copied())
+                    .collect()
+            })
+            .collect();
+        Ok(Maps {
+            size: self.size,
+            albedo,
+            normal,
+            orm,
+            mips,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires compute adapter"]
+    fn gpu_material_probes() {
+        use futures_lite::future::block_on;
+        let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+        let a = block_on(i.request_adapter(&Default::default())).unwrap();
+        let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../flora/crates/procgena_flora/data/reference.json"
+        ))
+        .unwrap();
+        let painter = Painter::default();
+        for row in oracle["rows"].as_array().unwrap() {
+            let input = &row["input"];
+            let species = input["species"].as_str().unwrap();
+            let options = procgena_flora::import_treegen(&input.to_string())
+                .unwrap()
+                .options;
+            for (slot, expected) in row["maps"].as_object().unwrap() {
+                let m = painter.readback(&d, &q, &options, slot == "leaf").unwrap();
+                let visible =
+                    |p: &[u8]| p.as_chunks::<4>().0.iter().filter(|c| c[3] >= 110).count();
+                let reference = expected["visible"].as_u64().unwrap() as usize;
+                let count = visible(&m.albedo);
+                let mut error = [0usize; 3];
+                for probe in expected["probes"].as_array().unwrap() {
+                    let index = probe[0].as_u64().unwrap() as usize * 4;
+                    for (j, bytes) in [&m.albedo, &m.normal, &m.orm].iter().enumerate() {
+                        for c in 0..4 {
+                            let target = probe[1 + 4 * j + c].as_u64().unwrap() as u8;
+                            error[j] += bytes[index + c].abs_diff(target) as usize;
+                        }
+                    }
+                }
+                eprintln!(
+                    "{input} {slot} coverage {count}/{reference} abs error {error:?} mips {:?}",
+                    m.mips.iter().map(|p| visible(p)).collect::<Vec<_>>()
+                );
+                // Allow for half-float heights and subpixel differences when
+                // rasterising fronds. Each map has nine RGBA reference pixels.
+                assert!(count.abs_diff(reference) <= 12, "{species} {slot} coverage");
+                assert!(error.iter().all(|&e| e <= 72), "{species} {slot} {error:?}");
+                if slot == "leaf" {
+                    let levels = expected["levels"].as_array().unwrap();
+                    assert_eq!(m.mips.len(), levels.len());
+                    for (mip, n) in m.mips.iter().zip(levels) {
+                        assert!(
+                            visible(mip).abs_diff(n.as_u64().unwrap() as usize) <= 3,
+                            "{species} mip coverage {} vs {n}",
+                            visible(mip)
+                        );
+                    }
+                    let tree = matches!(species, "English Oak" | "Douglas Fir");
+                    let cpu = procgena_flora::foliage_mips(&m.albedo, m.size, tree);
+                    assert_eq!(cpu.len(), m.mips.len());
+                    for (a, b) in m.mips.iter().zip(cpu) {
+                        assert!(
+                            a.iter().skip(3).step_by(4).eq(b.iter().skip(3).step_by(4)),
+                            "{species}, {} texels",
+                            a.len() / 4
+                        );
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn painters_link_and_validate() {
+        for shader in [MATERIAL, MIPS, FERN] {
+            let module = naga::front::wgsl::parse_str(shader)
+                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(shader)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::empty(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(shader)));
+        }
+    }
+}

@@ -178,6 +178,7 @@ fn main() {
             texture_root: root("mushroom"),
             ..default()
         },
+        procgena_flora_bevy::FloraPlugin,
         PlantPlugins,
         EcotopePlugin,
     ))
@@ -304,6 +305,7 @@ fn log_placement(finished: On<EcotopeFinished>, mut exit: MessageWriter<AppExit>
 /// Entities whose asset is still being built, or Ecotopes being placed.
 type Generating = Or<(
     With<EcotopePlacing>,
+    With<procgena_flora_bevy::FloraGenerating>,
     With<TreeGenerating>,
     With<StoneGenerating>,
     With<DeadwoodGenerating>,
@@ -313,6 +315,7 @@ type Generating = Or<(
 /// Entities that draw a part of a built asset.
 type Drawn = Or<(
     With<PlacedCrowns>,
+    With<procgena_flora_bevy::FloraBatch>,
     With<TreePart>,
     With<StonePart>,
     With<DeadwoodPart>,
@@ -329,11 +332,17 @@ fn screenshot(
     offscreen: Option<Res<Offscreen>>,
     time: Res<Time>,
     generating: Query<(), Generating>,
+    failed: Query<&procgena_flora_bevy::FloraFailed>,
     parts: Query<(), Drawn>,
     mut settled: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(path) = &path.0 else { return };
+    if let Some(failure) = failed.iter().next() {
+        error!("screenshot failed: flora generation failed: {}", failure.0);
+        exit.write(AppExit::error());
+        return;
+    }
     if !generating.is_empty() || parts.is_empty() {
         *settled = 0;
         if time.elapsed_secs() > SCREENSHOT_TIMEOUT {

@@ -9,10 +9,18 @@ fn main() {
         resolver.add_package(package);
     }
     let compiler = wesl::Compiler::default().with_resolver(resolver);
-    let wgsl = compiler
-        .compile_module(&"package::generate".parse().unwrap())
-        .unwrap_or_else(|e| panic!("linking the specimen generator\n{e}"));
-    fs::write(out.join("generate.wgsl"), wgsl.to_string()).unwrap();
+    for module in [
+        "generate",
+        "flora",
+        "flora_maps",
+        "flora_fern_maps",
+        "flora_mips",
+    ] {
+        let wgsl = compiler
+            .compile_module(&format!("package::{module}").parse().unwrap())
+            .unwrap_or_else(|e| panic!("linking {module}\n{e}"));
+        fs::write(out.join(format!("{module}.wgsl")), wgsl.to_string()).unwrap();
+    }
 
     let config = WorkgroupConfig::linear(64);
     let constants = config

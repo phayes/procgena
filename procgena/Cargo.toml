@@ -13,6 +13,7 @@ bcdec_rs = "0.2"
 ruzstd = "0.8"
 ktx2 = "0.5"
 procgena_tree = { path = "../tree/crates/procgena_tree" }
+procgena_flora = { path = "../flora/crates/procgena_flora" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std", "multi_threaded", "async_executor", "bevy_asset", "bevy_log",

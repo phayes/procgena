@@ -196,7 +196,7 @@ impl Editor {
         let draft = self.library.selected();
         ui.horizontal(|ui| {
             for k in 0..5 {
-                let seed = start.wrapping_add(k);
+                let seed = seed_offset(draft.current.kind, start, k);
                 let (rect, click) = ui.allocate_exact_size(vec2(tile, tile + 21.), Sense::click());
                 let p = ui.painter();
                 let photo = Rect::from_min_size(rect.min, Vec2::splat(tile));
@@ -246,10 +246,10 @@ impl Editor {
             }
             ui.vertical(|ui| {
                 if ui.button("Next 5").clicked() {
-                    self.variations = Some(start.wrapping_add(5));
+                    self.variations = Some(seed_offset(draft.current.kind, start, 5));
                 }
                 if ui.button("Back 5").clicked() {
-                    self.variations = Some(start.wrapping_sub(5));
+                    self.variations = Some(seed_offset(draft.current.kind, start, -5));
                 }
             });
         });

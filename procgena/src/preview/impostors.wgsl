@@ -35,8 +35,9 @@ struct Baked {
 
 @fragment
 fn bake_pixel(v: Varyings, @builtin(front_facing) front: bool) -> Baked {
-    let n = normalize(select(-v.normal, v.normal, front));
-    return Baked(vec4f(pigment(v,n),1), vec4f(n * 0.5 + 0.5, v.clip.z));
+    let surface_detail = finish(v,normalize(select(-v.normal, v.normal, front)));
+    let n = surface_detail.n;
+    return Baked(vec4f(pigment(v,n)*surface_detail.ao,1), vec4f(n * 0.5 + 0.5, v.clip.z));
 }
 
 struct Card {

@@ -1,0 +1,190 @@
+//! Draw already placed flora. Each occupied slot has one batch per patch.
+//! Patches share generation work, both mesh levels, textures and the bake.
+use std::{collections::HashMap, sync::Arc};
+
+use bevy::{
+    math::Affine3A,
+    pbr::StandardMaterialKey,
+    prelude::*,
+    render::{RenderApp, combined_bind_group::CombinedBindGroupData},
+};
+use procgena_core::{CopyAddress, SpecimenId};
+use procgena_core_bevy::instanced::*;
+use procgena_flora::{FloraOptions, GameLevel};
+use procgena_impostor::*;
+
+mod promote;
+pub use promote::PromotedFlora;
+mod bake;
+mod gpu;
+mod surface;
+use surface::Request;
+
+/// Add alongside the other asset plugins. Without a render app the chain
+/// ends at the lower mesh.
+pub struct FloraPlugin;
+
+impl Plugin for FloraPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(InstancedPlugin)
+            .add_systems(Update, (draw, publish, promote::sync).chain());
+        if app.get_sub_app(RenderApp).is_some() {
+            if !app.is_plugin_added::<ImpostorPlugin>() {
+                app.add_plugins(ImpostorPlugin::default());
+            }
+            type Key = CombinedBindGroupData<StandardMaterialKey, ImpostorPipelineKey>;
+            app.add_plugins(InstancedMaterialPlugin::<ImpostorMaterial, Key>::new(
+                |key| key.extension.instanced = true,
+            ));
+            gpu::install(app);
+        }
+    }
+}
+
+/// One occupied slot. Transforms are relative to this entity's frame.
+/// Change the specimen id together with edits to the recipe.
+#[derive(Component)]
+#[require(Transform, Visibility)]
+pub struct FloraBatch {
+    pub options: FloraOptions,
+    pub specimen: SpecimenId,
+    pub copies: Vec<(CopyAddress, Affine3A)>,
+}
+
+#[derive(Component, Clone)]
+struct Job(Arc<Request>);
+
+/// The game, lower and impostor draws are awaiting GPU submission.
+#[derive(Component)]
+pub struct FloraGenerating;
+
+/// The recipe was invalid or the GPU could not generate this specimen.
+#[derive(Component, Debug)]
+pub struct FloraFailed(pub String);
+
+fn publish(
+    mut commands: Commands,
+    mut pending: Query<(Entity, &Job, &mut InstanceBatch), With<FloraGenerating>>,
+) {
+    for (entity, job, mut batch) in &mut pending {
+        if let Some(result) = job.0.submitted.get() {
+            let mut e = commands.entity(entity);
+            e.remove::<FloraGenerating>();
+            match result {
+                Ok(()) => batch.slots = [job.0.slot.clone()].into(),
+                Err(message) => {
+                    e.insert(FloraFailed(message.clone()))
+                        .remove::<InstanceBatch>();
+                }
+            }
+        }
+    }
+}
+
+type Cache = HashMap<(SpecimenId, GameLevel), (Job, u8)>;
+
+#[expect(clippy::too_many_arguments, reason = "one Bevy system")]
+fn draw(
+    mut commands: Commands,
+    batches: Query<(Entity, Ref<FloraBatch>)>,
+    mut cache: Local<Cache>,
+    mut materials: ResMut<Assets<InstancedStandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut removed: RemovedComponents<FloraBatch>,
+    mut baked: Option<ResMut<Assets<ImpostorMaterial>>>,
+    quad: Option<Res<ImpostorQuad>>,
+) {
+    for entity in removed.read() {
+        if !batches.contains(entity)
+            && let Ok(mut e) = commands.get_entity(entity)
+        {
+            e.remove::<(InstanceBatch, Job, FloraGenerating, FloraFailed)>();
+        }
+    }
+    for (entity, batch) in &batches {
+        let id = batch.specimen;
+        let detail = batch.options.game_level;
+        if !batch.is_changed() {
+            if let Some((_, life)) = cache.get_mut(&(id, detail)) {
+                *life = 60;
+            }
+            continue;
+        }
+        if let Err(message) = validate(&batch.options) {
+            commands
+                .entity(entity)
+                .insert(FloraFailed(message))
+                .remove::<(InstanceBatch, Job, FloraGenerating)>();
+            continue;
+        }
+        let (job, life) = cache.entry((id, detail)).or_insert_with(|| {
+            let mut options = batch.options.clone();
+            options.default_seed = procgena_flora::slot_seed(id.seed());
+            let request = Request::new(
+                id,
+                options,
+                &mut materials,
+                &mut images,
+                baked.as_deref_mut().zip(quad.as_deref()),
+            );
+            (Job(Arc::new(request)), 60)
+        });
+        *life = 60;
+        let slot = &job.0.slot;
+        let copies = batch
+            .copies
+            .iter()
+            .map(|&(_, t)| instance(t, &batch.options))
+            .collect();
+        let mut slot = slot.clone();
+        let mut e = commands.entity(entity);
+        e.remove::<FloraFailed>();
+        if slot.impostor && !matches!(job.0.submitted.get(), Some(Ok(()))) {
+            slot.impostor = false;
+            slot.parts.retain(|p| p.step.is_mesh());
+            e.insert(FloraGenerating);
+        } else {
+            e.remove::<FloraGenerating>();
+        }
+        e.insert((
+            job.clone(),
+            InstanceBatch {
+                slots: [slot].into(),
+                copies,
+            },
+        ));
+    }
+    cache.retain(|_, (_, life)| {
+        *life -= 1;
+        *life > 0
+    });
+}
+
+fn validate(options: &FloraOptions) -> Result<(), String> {
+    options.validate()?;
+    for foliage in [false, true] {
+        let size = procgena_gpu::flora_maps::size(options, foliage);
+        if size < 8 || !size.is_power_of_two() {
+            return Err(format!("Unsupported flora map size {size}"));
+        }
+    }
+    Ok(())
+}
+
+fn instance(transform: Affine3A, options: &FloraOptions) -> InstancedCopy {
+    // The culling volume includes worst-case lean and overhang. Estimate
+    // the visible diameter from the crown's height and width instead.
+    let height = options.recipe.height as f32;
+    let width = 2. * height * options.recipe.spread as f32;
+    let diameter = height.hypot(width);
+    let (scale, _, _) = transform.to_scale_rotation_translation();
+    InstancedCopy {
+        slot: 0,
+        transform,
+        size: diameter * scale.abs().max_element(),
+        wind_phase: 0.,
+    }
+}
+
+#[cfg(test)]
+mod tests;

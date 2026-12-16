@@ -1,0 +1,70 @@
+import package::flora_common::{p, axes, vertices, draw, density, voxel};
+import package::flora_crown::{trunk,crown};
+import package::flora_leaves::{prepare_leaves, leaves};
+import package::flora_wood::{wood,prepare_trunk};
+import package::flora_fern::fern;
+
+@compute @workgroup_size(1)
+fn start_tree() { trunk(); }
+
+@compute @workgroup_size(1)
+fn grow_crown(@builtin(workgroup_id) group:vec3u) { crown(group.x); }
+
+@compute @workgroup_size(1)
+fn count_sprays(){prepare_leaves();}
+
+@compute @workgroup_size(32)
+fn unfold(@builtin(global_invocation_id) id:vec3u) {
+    if id.x < p.axis_count && axes[id.x].spray > 0.0 { leaves(id.x); }
+}
+
+@compute @workgroup_size(32)
+fn rings(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
+    wood(group.x,lane);
+}
+
+@compute @workgroup_size(1)
+fn grow_fern(@builtin(workgroup_id) group:vec3u){fern(group.x);}
+
+// One workgroup sweeps the 48^3 density volume from top to bottom.
+// Each layer depends only on the previous one.
+@compute @workgroup_size(128)
+fn integrate(@builtin(local_invocation_index) lane:u32) {
+    let scale = p.leaf_size*p.leaf_size*0.48;
+    for(var y=48u;y>0u;y--){
+        for(var xz=lane;xz<2304u;xz+=128u){
+            let i=(y-1u)*2304u+xz;
+            var d=f32(atomicLoad(&density[i]))*scale;
+            let x=xz%48u;
+            let z=xz/48u;
+            if y<48u && x>0u && x<47u && z>0u && z<47u {
+                let a=i+2304u;
+                let sides=bitcast<f32>(atomicLoad(&density[a-1u]))+bitcast<f32>(atomicLoad(&density[a+1u]))
+                    +bitcast<f32>(atomicLoad(&density[a-48u]))+bitcast<f32>(atomicLoad(&density[a+48u]));
+                d+=0.86*(0.4*bitcast<f32>(atomicLoad(&density[a]))+0.15*sides);
+            }
+            atomicStore(&density[i],bitcast<u32>(d));
+        }
+        storageBarrier();
+    }
+}
+
+@compute @workgroup_size(64)
+fn shade_canopy(@builtin(global_invocation_id) id:vec3u){
+    let count=atomicLoad(&draw.count);
+    if count>arrayLength(&vertices) {
+        atomicStore(&draw.count,0u);
+        return;
+    }
+    if id.x>=count || p.fern!=0u {return;}
+    let cell=select(voxel(vertices[id.x].position),vertices[id.x].padding.x,vertices[id.x].part==2u);
+    let d=bitcast<f32>(atomicLoad(&density[cell]));
+    vertices[id.x].colour *= 0.18+0.82*exp(-1.28*d);
+    // Heartwood is exposed after canopy shading.
+    if vertices[id.x].part==1u && vertices[id.x].padding.y==1u {
+        vertices[id.x].colour=mix(vertices[id.x].colour,vec3f(1.35,1.05,0.72),0.58);
+    }
+}
+
+@compute @workgroup_size(32)
+fn trunk_cache(@builtin(local_invocation_index) lane:u32){prepare_trunk(lane);}

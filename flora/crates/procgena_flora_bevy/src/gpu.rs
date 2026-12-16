@@ -1,0 +1,284 @@
+//! Submit generated buffers directly to the shared renderer. A single
+//! command buffer orders painting, both levels and the game-level bake
+//! before any camera can use the resulting draw calls.
+use super::{Job, Request};
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
+    prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        mesh::MeshVertexBufferLayouts,
+        render_asset::RenderAssets,
+        renderer::{RenderDevice, RenderQueue},
+        texture::GpuImage,
+    },
+};
+use procgena_core_bevy::instanced::*;
+use procgena_gpu::{Generator, GpuMesh, Specimen, flora_maps::Painter};
+use std::collections::HashMap;
+use wgpu::{BufferUsages as U, util::DeviceExt};
+
+#[derive(Resource, Default)]
+struct Jobs(HashMap<ExternalMeshId, Job>);
+
+#[derive(Default)]
+struct Resident {
+    jobs: HashMap<ExternalMeshId, Job>,
+    pipelines: Option<Pipelines>,
+}
+
+struct Pipelines {
+    generator: Generator,
+    painter: Painter,
+    split: wgpu::ComputePipeline,
+    bake: wgpu::RenderPipeline,
+    filter: super::bake::Filter,
+    layout: MeshVertexBufferLayoutRef,
+}
+
+pub(super) fn install(app: &mut App) {
+    app.sub_app_mut(RenderApp)
+        .init_resource::<Jobs>()
+        .add_systems(ExtractSchedule, extract)
+        .add_systems(
+            Render,
+            prepare
+                .in_set(RenderSystems::Queue)
+                .before(InstancedSystems::Prepare),
+        );
+}
+
+fn extract(mut jobs: ResMut<Jobs>, batches: Extract<Query<&Job>>) {
+    jobs.0.clear();
+    for job in &batches {
+        jobs.0.insert(job.0.ids[0][0], job.clone());
+    }
+}
+
+fn prepare(
+    jobs: Res<Jobs>,
+    mut resident: Local<Resident>,
+    mut external: ResMut<ExternalMeshes>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    images: Res<RenderAssets<GpuImage>>,
+    mut layouts: ResMut<MeshVertexBufferLayouts>,
+) {
+    let Resident {
+        jobs: ready,
+        pipelines,
+    } = &mut *resident;
+    ready.retain(|id, job| {
+        if jobs
+            .0
+            .get(id)
+            .is_some_and(|next| std::sync::Arc::ptr_eq(&next.0, &job.0))
+        {
+            return true;
+        }
+        for part in job.0.ids.into_iter().flatten() {
+            external.0.remove(&part);
+        }
+        false
+    });
+    let d = device.wgpu_device();
+    for (id, job) in &jobs.0 {
+        if ready.contains_key(id) {
+            continue;
+        }
+        let request = &job.0;
+        if request
+            .maps
+            .iter()
+            .flatten()
+            .chain(request.atlas.iter().flatten())
+            .any(|h| images.get(h).is_none())
+        {
+            continue;
+        }
+        let pipelines = pipelines.get_or_insert_with(|| Pipelines::new(d, &mut layouts));
+        let mut encoder = d.create_command_encoder(&Default::default());
+        match pipelines.encode(d, &mut encoder, request, &images) {
+            Ok(parts) => {
+                queue.submit([encoder.finish()]);
+                let _ = request.submitted.set(Ok(()));
+                external.0.extend(
+                    request
+                        .ids
+                        .into_iter()
+                        .flatten()
+                        .zip(parts.into_iter().flatten()),
+                );
+            }
+            Err(message) => {
+                error!(
+                    "Flora generation failed for {:?}: {message}",
+                    request.slot.specimen
+                );
+                let _ = request.submitted.set(Err(message));
+            }
+        }
+        ready.insert(*id, job.clone());
+    }
+}
+
+impl Pipelines {
+    fn new(d: &wgpu::Device, layouts: &mut MeshVertexBufferLayouts) -> Self {
+        let template = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0f32; 3]])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0f32; 3]])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[0f32; 4]])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0f32; 4]]);
+        let shader = d.create_shader_module(wgpu::include_wgsl!("split.wgsl"));
+        let split = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Flora tangents and draw lists"),
+            layout: None,
+            module: &shader,
+            entry_point: Some("split"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        Self {
+            generator: Generator::new(d),
+            painter: Painter::default(),
+            split,
+            bake: super::bake::pipeline(d),
+            filter: super::bake::Filter::new(d),
+            layout: template.get_mesh_vertex_buffer_layout(layouts),
+        }
+    }
+
+    fn encode(
+        &self,
+        d: &wgpu::Device,
+        e: &mut wgpu::CommandEncoder,
+        r: &Request,
+        images: &RenderAssets<GpuImage>,
+    ) -> Result<[[ExternalMesh; 2]; 2], String> {
+        let spec = Specimen {
+            kind: "flora",
+            value: procgena_core::preset::to_value(&r.options).into(),
+        };
+        let game = self.generator.encode(d, e, &spec)?;
+        let lower = self
+            .generator
+            .encode_lower(d, e, &spec)?
+            .ok_or("missing flora lower level")?;
+        for (i, handles) in r.maps.iter().enumerate() {
+            let maps = self.painter.encode(d, e, &r.options, i == 1)?;
+            for (src, h) in [&maps.albedo, &maps.normal, &maps.orm]
+                .into_iter()
+                .zip(handles)
+            {
+                let dest = &images.get(h).unwrap().texture;
+                if src.size() != dest.size() || src.mip_level_count() != dest.mip_level_count() {
+                    return Err("unexpected flora map size".into());
+                }
+                for mip_level in 0..src.mip_level_count() {
+                    let mut from = src.as_image_copy();
+                    let mut to = dest.as_image_copy();
+                    from.mip_level = mip_level;
+                    to.mip_level = mip_level;
+                    e.copy_texture_to_texture(
+                        from,
+                        to,
+                        src.size()
+                            .mip_level_size(mip_level, wgpu::TextureDimension::D2),
+                    );
+                }
+            }
+        }
+        let levels = [self.parts(d, e, &game)?, self.parts(d, e, &lower)?];
+        if let Some(atlas) = &r.atlas {
+            let targets = atlas.each_ref().map(|h| &*images.get(h).unwrap().texture);
+            let colors = r
+                .maps
+                .each_ref()
+                .map(|m| &*images.get(&m[0]).unwrap().texture_view);
+            self.filter.encode(d, e, targets, |e, targets| {
+                super::bake::encode(
+                    d,
+                    e,
+                    &self.bake,
+                    (r.slot.bounds.0, r.bake_radius),
+                    &levels[0],
+                    targets,
+                    colors,
+                )
+            });
+        }
+        Ok(levels)
+    }
+
+    fn parts(
+        &self,
+        d: &wgpu::Device,
+        e: &mut wgpu::CommandEncoder,
+        mesh: &GpuMesh,
+    ) -> Result<[ExternalMesh; 2], String> {
+        let n = mesh.vertex_count;
+        let groups = n.div_ceil(192);
+        if groups > d.limits().max_compute_workgroups_per_dimension
+            || mesh.vertices.size() > d.limits().max_storage_buffer_binding_size
+        {
+            return Err("flora mesh exceeds device limits".into());
+        }
+        let allocate = |size, usage| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                size,
+                usage,
+                mapped_at_creation: false,
+                label: Some("Flora draw buffer"),
+            })
+        };
+        let vertices = allocate(mesh.vertices.size(), U::STORAGE | U::VERTEX);
+        let indices = allocate(u64::from(n) * 8, U::STORAGE | U::INDEX);
+        // Two indexed indirect draws followed by the live source vertex count.
+        let args = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Flora indexed draws"),
+            contents: bytemuck::cast_slice(&[0, 1, 0, 0, 0, 0, 1, n, 0, 0, n]),
+            usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | U::INDIRECT,
+        });
+        if let Some(live) = &mesh.indirect {
+            e.copy_buffer_to_buffer(live, 0, &args, 40, 4);
+        }
+        let entries = [&mesh.vertices, &vertices, &indices, &args]
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| wgpu::BindGroupEntry {
+                binding: i as u32,
+                resource: b.as_entire_binding(),
+            })
+            .collect::<Vec<_>>();
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            layout: &self.split.get_bind_group_layout(0),
+            entries: &entries,
+            label: None,
+        });
+        let mut pass = e.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.split);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(groups, 1, 1);
+        drop(pass);
+        let part = ExternalMesh {
+            vertices: vertices.into(),
+            indices: indices.into(),
+            args: args.into(),
+            args_offset: 0,
+            index_format: wgpu::IndexFormat::Uint32,
+            layout: self.layout.clone(),
+        };
+        Ok([
+            part.clone(),
+            ExternalMesh {
+                args_offset: 20,
+                ..part
+            },
+        ])
+    }
+}

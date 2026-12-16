@@ -183,6 +183,11 @@ impl Preset for BiomeFile {
                     include_str!("../biomes/rock_garden.biome.yml"),
                 )
                 .expect("rock_garden"),
+                preset::read(
+                    "tg_coastal_glade",
+                    include_str!("../biomes/tg_coastal_glade.biome.yml"),
+                )
+                .expect("tg_coastal_glade"),
             ];
             files.extend(BiomePreset::BARE_LAND.into_iter().map(|p| BiomeFile {
                 meta: PresetMeta {

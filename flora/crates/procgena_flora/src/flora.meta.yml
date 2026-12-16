@@ -1,0 +1,29 @@
+kind: flora
+name: Flora
+description: A single plant grown from a TreeGen recipe.
+parts:
+  wood: {name: Wood, description: Trunk and branches.}
+  foliage: {name: Foliage, description: Leaf blades and fronds.}
+sections:
+  - title: Form
+    part: wood
+    settings: [game_level, recipe.height, recipe.lean, recipe.spread, recipe.branches, recipe.forks, recipe.radius, recipe.bend, recipe.flare]
+  - title: Leaves
+    part: foliage
+    settings: [recipe.density, recipe.leafSize, recipe.droop, recipe.veins, recipe.variation]
+settings:
+  default_seed: {label: Seed, description: The TreeGen specimen seed., hidden: true}
+  game_level: {label: Game level, description: Highest detail to draw., choices: [{label: Full, value: full}, {label: Game, value: game}, {label: Mobile, value: mobile}]}
+  recipe.height: {label: Height, description: Mature height in metres., range: [0.08, 100], step: 0.01}
+  recipe.lean: {label: Lean, description: Horizontal lean as a fraction of height., range: [-1, 1], step: 0.01}
+  recipe.spread: {label: Spread, description: Width of the crown., range: [0.05, 2.4], step: 0.01}
+  recipe.branches: {label: Branches, description: Primary limbs., range: [1, 56], step: 1}
+  recipe.forks: {label: Forks, description: Secondary limbs per branch., range: [1, 10], step: 1}
+  recipe.radius: {label: Radius, description: Trunk radius in metres., range: [0.002, 2.5], step: 0.001}
+  recipe.bend: {label: Bend, description: Curvature of limbs., range: [0, 2], step: 0.01}
+  recipe.flare: {label: Flare, description: Swelling at the base., range: [0, 2.5], step: 0.01}
+  recipe.density: {label: Leaf density, description: Amount of foliage on this specimen., range: [0, 1.8], step: 0.01}
+  recipe.leafSize: {label: Leaf size, description: Size of a blade or spray., range: [0.04, 0.8], step: 0.01}
+  recipe.droop: {label: Droop, description: How far the foliage hangs., range: [0, 2], step: 0.01}
+  recipe.veins: {label: Veins, description: Relief of the leaf veins., range: [0, 1], step: 0.01}
+  recipe.variation: {label: Variation, description: Variation across the crown., range: [0, 1], step: 0.01}

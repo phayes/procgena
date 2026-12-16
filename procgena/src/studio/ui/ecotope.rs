@@ -4,7 +4,7 @@ use procgena_core::ChildKey;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
-const POINTS: [&str; 4] = ["tree", "stone", "deadwood", "mushroom"];
+const POINTS: [&str; 5] = ["tree", "flora", "stone", "deadwood", "mushroom"];
 pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
     for n in 1.. {
         let key = format!("{prefix}_{n}");

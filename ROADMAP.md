@@ -107,6 +107,8 @@ flowchart TD
     R1["R1 Shared LOD, dither, quality"]
     R2["R2 Shared renderer and specimen cache"]
     R3["R3 CPU and GPU building, plant alignment"]
+    FL1["FL1 TreeGen vegetation on the GPU"]
+    FL2["FL2 Plant classification and skeletal rigging"]
     R4["R4 Promotion and Bevy queries"]
     I1["I1 Impostors per specimen"]
     I1b["I1b Fruit as an attached asset"]
@@ -210,6 +212,9 @@ flowchart TD
     F1 --> R3
     F2 --> R3
     F3 --> R3
+    R2 --> FL1
+    FL1 --> FL2
+    C2 --> FL2
     R2 --> R4
     C2 --> R4
     R1 --> I1
@@ -1050,6 +1055,58 @@ in `procgena_core::chain`.
   - P4: GPU realization of Ecotope cover in C3.
   - The CPU path, export, promotion, hash, shared LOD, Bevy pattern,
     wind and edits come after.
+
+#### FL1: TreeGen vegetation on the GPU
+
+**First four species integrated.** See the [port plan](docs/treegen-port-plan.md)
+and [recipe guide](flora/README.md). English Oak, Douglas Fir, Salal and
+Western Sword Fern share the `flora` preset kind. Studio imports their
+supported TreeGen settings. It offers base-plant import for a project
+with an unsupported v1 shader graph. Studio and Bevy generate geometry, reductions,
+atlases, normal and material maps and foliage mips on the GPU. The Rust
+reference supplies conformance tests and explicit specimen queries.
+The oak woodland and coastal forest exercise point placement alongside
+native `plant` cover. Existing `tree` presets retain their own generator.
+
+- Compare the crowns and trunk flares against the source at close range.
+  Check fir spray attachments, blend bark across branch collars and add
+  young bark, underside lighting and transmission. Check wind with FL2.
+  Resolve local canopy tint differences at voxel boundaries. Improve the
+  sword fern transition from detailed fronds to six triangles, especially
+  in views looking down on the cards.
+- Port close-up woody organs, remaining tree and shrub forms, flowering
+  plants, crops, grasses and specialist forms by generator. Expand the
+  pinned recipe catalogue with geometry, material and distance tests for
+  each group. Preserve diagnostics for unsupported inputs including
+  sketches, seasonal state, custom paint, epiphytes and shader graphs.
+- Measure cold generation, memory, transitions and overdraw on the mixed
+  forest and a ground-cover control before changing default worlds.
+
+#### FL2: Plant classification and skeletal rigging
+
+**Follow-up across all vegetation.** Reuse the [tree part model](tree/crates/procgena_tree/src/specimen.rs)
+and [tree rig](tree/crates/procgena_tree/src/rig.rs). FL1 exposes bark and
+foliage surfaces. Its growth buffers contain parent links and attachment
+frames during generation. They need durable part and joint records.
+
+- Classify roots, flares, trunks, stems, branches, twigs, shoots, petioles,
+  fronds, leaflets, blades, needles, buds, flowers and fruit where present.
+  Apply the same vocabulary to native trees, attached assets and efficient
+  ground cover. Keep material batches independent from semantic tags.
+  Share part tables across instances so dense cover stays instanced.
+- Emit stable part paths, source IDs, parents, attachment frames and
+  rest lengths on the GPU. Resolve a hit via `CopyAddress` plus its part
+  path in Studio and Bevy. Preserve IDs through pruning, rebatching,
+  promotion and reloading. Map collapsed parts to surviving ancestors.
+- Derive parent-before-child joints, local rest transforms, inverse bind
+  matrices and normalised vertex weights from the same growth data. Pin
+  roots, blend branch junctions and keep leaves, flowers and fruit on their
+  attachment joints. Support shared wind and local bending on the GPU.
+  Export the skin with `JOINTS_0`, `WEIGHTS_0` and attachment transforms.
+- Check selected part IDs against fixed fixtures. Require an unchanged
+  bind pose, bounded indices and unit weight sums. Bend a known branch
+  and a frond, confirm descendants follow while siblings and roots stay
+  put, and compare GPU deformation, picking and a reloaded GLB across LODs.
 
 #### R4: Promotion and Bevy queries everywhere
 

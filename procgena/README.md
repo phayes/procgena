@@ -9,12 +9,25 @@ cargo run --locked -p procgena -- --preset oak_medium --seeds
 
 The default is Oak Medium. Omit `--seeds` for a larger viewport. Use
 `--kind tree --preset apple` or `--kind fruit --preset apple` for keys
-shared by several families. Trees, mushrooms, plants, flowers, fruit,
+shared by several families. Trees, flora, mushrooms, plants, flowers, fruit,
 deadwood, stones, Ecotopes, terrain, Biomes and Worlds use the generators' native presets and settings.
 
 A **preset** is a reusable configuration. Generating it with a seed gives
 you a **specimen**, a mesh or similar representation with its metadata.
 Each occurrence of that specimen in a scene is an **instance**.
+
+## Import a TreeGen plant
+
+Open the project menu (**Open project** or the project name), choose
+**Import TreeGen plant…** and select a plant JSON file. Edit the draft,
+then use **Save preset** to write a project `.flora.yml`. The original JSON
+stays untouched. See [Flora](../flora/README.md) for recipe fields and seeds.
+
+```sh
+cargo run --locked -p procgena -- --kind flora --preset tg_english_oak_full
+cargo run --locked -p procgena -- --ecotope --preset tg_coastal_forest
+cargo run --locked -p procgena -- --biome --preset tg_coastal_glade
+```
 
 ## Edit an Ecotope
 
@@ -33,7 +46,7 @@ preset so the base cannot bring them back. The editor embeds settings when
 you choose a project asset marked **inline**. Later changes to the source
 asset will leave that snapshot unchanged.
 
-- **+ Points** adds a layer where trees, stones, mushrooms and deadwood
+- **+ Points** adds a layer where trees, flora, stones, mushrooms and deadwood
   compete for space. **+ Cover** adds plants that respect higher layers'
   footprints and leave no footprints of their own.
 - Use **+ Entry** and the asset picker to change the mix. Each layer and

@@ -259,6 +259,18 @@ fn close(
     }
 }
 
+const FLORA_SEEDS: u32 = 1_000_000;
+
+// Use the same seed for generation, thumbnail matching and selection.
+// Backwards navigation wraps in the generator's own domain.
+fn seed_offset(kind: &str, start: u32, offset: i32) -> u32 {
+    if kind == "flora" {
+        (i64::from(start) + i64::from(offset)).rem_euclid(i64::from(FLORA_SEEDS)) as u32
+    } else {
+        start.wrapping_add_signed(offset)
+    }
+}
+
 // Five native options documents can be large. Reuse their shared values
 // while the camera moves or the user inspects the same page of seeds.
 struct SeedPage {
@@ -313,7 +325,9 @@ fn editor(
             .is_none_or(|p| p.start != start || p.original != specimen)
         {
             *page = Some(SeedPage {
-                variants: std::array::from_fn(|i| specimen.seeded(start.wrapping_add(i as u32))),
+                variants: std::array::from_fn(|i| {
+                    specimen.seeded(seed_offset(specimen.kind, start, i as i32))
+                }),
                 original: specimen,
                 start,
             });
@@ -352,4 +366,18 @@ fn editor(
     );
     preview.main.specimen = editor.displayed().clone();
     preview.view = editor.view;
+}
+
+#[cfg(test)]
+mod seed_tests {
+    use super::*;
+
+    #[test]
+    fn neighbouring_flora_seeds_wrap_across_both_ends() {
+        let page: [u32; 5] = std::array::from_fn(|i| seed_offset("flora", 999_998, i as i32));
+        assert_eq!(page, [999_998, 999_999, 0, 1, 2]);
+        assert_eq!(seed_offset("flora", 999_998, 5), 3);
+        assert_eq!(seed_offset("flora", 3, -5), 999_998);
+        assert_eq!(seed_offset("tree", 0, -1), u32::MAX);
+    }
 }

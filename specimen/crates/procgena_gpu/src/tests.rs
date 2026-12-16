@@ -340,3 +340,90 @@ fn the_inspector_knows_the_native_catalogues() {
         }
     }
 }
+
+#[test]
+fn flora_shader_validates() {
+    let source = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
+    let module = naga::front::wgsl::parse_str(source)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::empty(),
+    )
+    .validate(&module)
+    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn flora_growth() {
+    use procgena_flora::FloraPreset;
+    let (d, q) = device();
+    let generator = Generator::new(&d);
+    for preset in FloraPreset::all() {
+        let spec = Specimen::of(preset);
+        for lower in [false, true] {
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let mesh = if lower {
+                generator
+                    .encode_lower(&d, &mut encoder, &spec)
+                    .unwrap()
+                    .unwrap()
+            } else {
+                generator.encode(&d, &mut encoder, &spec).unwrap()
+            };
+            q.submit([encoder.finish()]);
+            let vertices = mesh.read_vertices(&d, &q).unwrap();
+            let reference = preset.flora.plan(lower).unwrap();
+            let leaves = vertices.iter().filter(|v| v.part == 2).count();
+            assert_eq!(
+                vertices.len() - leaves,
+                reference.wood.idx.len(),
+                "{} lower={lower} wood",
+                preset.key
+            );
+            assert_eq!(
+                leaves,
+                reference.foliage.idx.len(),
+                "{} lower={lower} foliage",
+                preset.key
+            );
+            assert!(vertices.iter().all(|v| {
+                v.material == v.part
+                    && v.position
+                        .iter()
+                        .chain(&v.normal)
+                        .chain(&v.uv)
+                        .chain(&v.colour)
+                        .all(|x| x.is_finite())
+            }));
+            assert!(leaves > 0);
+            if preset.key == "tg_western_sword_fern" {
+                let mut ordered = vertices;
+                ordered.sort_by_key(|v| v.instance);
+                if lower {
+                    for (v, &i) in ordered.iter().zip(&reference.foliage.idx) {
+                        let [u, w] = reference.foliage.uv[i as usize];
+                        assert!((v.uv[0] - u).abs().max((v.uv[1] - w).abs()) < 1e-6);
+                        assert!(
+                            v.uv[0] < 0.5 || v.uv[1] < 0.5,
+                            "card samples the pigment swatch"
+                        );
+                    }
+                }
+                compare(
+                    &preset.key,
+                    &ordered,
+                    &reference.foliage.pos,
+                    &reference.foliage.idx,
+                );
+            } else {
+                assert!(vertices.len() > leaves);
+                if preset.key == "tg_english_oak_full" && !lower {
+                    assert_eq!(vertices.len() - leaves, 63_088 * 3);
+                    assert_eq!(leaves, 153_108 * 3);
+                }
+            }
+        }
+    }
+}

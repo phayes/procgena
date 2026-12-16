@@ -6,7 +6,12 @@ use std::{
     path::Path,
 };
 
-pub fn write(path: &Path, vertices: &[Vertex], maps: &Materials) -> io::Result<()> {
+pub fn write(
+    path: &Path,
+    vertices: &[Vertex],
+    maps: &Materials,
+    gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
+) -> io::Result<()> {
     crate::files::write_with(path, |out| {
         if path
             .extension()
@@ -32,7 +37,7 @@ pub fn write(path: &Path, vertices: &[Vertex], maps: &Materials) -> io::Result<(
                 writeln!(out, "f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}")?;
             }
         } else {
-            glb(out, vertices, maps)?;
+            glb(out, vertices, maps, gpu)?;
         }
         Ok(())
     })
@@ -40,7 +45,12 @@ pub fn write(path: &Path, vertices: &[Vertex], maps: &Materials) -> io::Result<(
 
 // One primitive per part and material. Keep the textures in the GLB so
 // moving the file preserves leaf cutouts. The OBJ path uses UVs and RGB.
-fn glb(out: &mut impl Write, vertices: &[Vertex], maps: &Materials) -> io::Result<()> {
+fn glb(
+    out: &mut impl Write,
+    vertices: &[Vertex],
+    maps: &Materials,
+    gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
+) -> io::Result<()> {
     let mut groups = std::collections::BTreeMap::new();
     for triangle in vertices.as_chunks::<3>().0 {
         let v = &triangle[0];
@@ -57,6 +67,7 @@ fn glb(out: &mut impl Write, vertices: &[Vertex], maps: &Materials) -> io::Resul
     let mut images = vec![];
     let mut textures = vec![];
     let mut slots = std::collections::BTreeMap::new();
+    let painter = procgena_gpu::flora_maps::Painter::default();
     for ((part, mat), verts) in groups {
         let mut low = [f32::MAX; 3];
         let mut high = [f32::MIN; 3];
@@ -72,7 +83,11 @@ fn glb(out: &mut impl Write, vertices: &[Vertex], maps: &Materials) -> io::Resul
                 .into_iter()
                 .chain(v.normal)
                 .chain(v.colour.map(|c| c.clamp(0., 1.)))
-                .chain([v.uv[0], 1. - v.uv[1]])
+                .chain(if maps.projection[0] < 0. {
+                    v.uv
+                } else {
+                    [v.uv[0], 1. - v.uv[1]]
+                })
             {
                 data.extend(f.to_le_bytes());
             }
@@ -96,18 +111,43 @@ fn glb(out: &mut impl Write, vertices: &[Vertex], maps: &Materials) -> io::Resul
                 _ => &None,
             };
             if let Some(path) = path {
-                let pixels = super::maps::decode(path).map_err(io::Error::other)?;
-                let offset = data.len();
-                let mut cursor = io::Cursor::new(&mut data);
-                cursor.set_position(offset as u64);
-                pixels
-                    .write_to(&mut cursor, image::ImageFormat::Png)
-                    .map_err(io::Error::other)?;
-                let texture = images.len();
-                images.push(json!({"mimeType":"image/png","bufferView":views.len()}));
-                views.push(json!({"buffer":0,"byteOffset":offset,"byteLength":data.len()-offset}));
-                data.resize(data.len().next_multiple_of(4), 0);
-                textures.push(json!({"source":texture}));
+                let mut embed = |pixels: image::RgbaImage| -> io::Result<usize> {
+                    let offset = data.len();
+                    let mut cursor = io::Cursor::new(&mut data);
+                    cursor.set_position(offset as u64);
+                    pixels
+                        .write_to(&mut cursor, image::ImageFormat::Png)
+                        .map_err(io::Error::other)?;
+                    let texture = images.len();
+                    images.push(json!({"mimeType":"image/png","bufferView":views.len()}));
+                    views.push(
+                        json!({"buffer":0,"byteOffset":offset,"byteLength":data.len()-offset}),
+                    );
+                    data.resize(data.len().next_multiple_of(4), 0);
+                    textures.push(json!({"source":texture}));
+                    Ok(texture)
+                };
+                let texture = if path.starts_with("flora/") {
+                    let (d, q) =
+                        gpu.ok_or_else(|| io::Error::other("Flora export needs a compute device"))?;
+                    let (options, leaf) = super::maps::generated(path).map_err(io::Error::other)?;
+                    let generated = painter
+                        .readback(d, q, &options, leaf)
+                        .map_err(io::Error::other)?;
+                    let image = |bytes| {
+                        image::RgbaImage::from_raw(generated.size, generated.size, bytes)
+                            .ok_or_else(|| io::Error::other("Invalid flora map dimensions"))
+                    };
+                    let normal = embed(image(generated.normal)?)?;
+                    let orm = embed(image(generated.orm)?)?;
+                    m["normalTexture"] = json!({"index":normal});
+                    m["occlusionTexture"] = json!({"index":orm});
+                    m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index":orm});
+                    m["pbrMetallicRoughness"]["roughnessFactor"] = json!(1.0);
+                    embed(image(generated.albedo)?)?
+                } else {
+                    embed(super::maps::decode(path).map_err(io::Error::other)?)?
+                };
                 m["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index":texture});
                 if mat == 2 {
                     m["alphaMode"] = json!("MASK");
@@ -161,7 +201,7 @@ mod tests {
             leaf: Some("invalid/missing.ktx2".into()),
             ..Default::default()
         };
-        assert!(write(&path, &tri, &maps).is_err());
+        assert!(write(&path, &tri, &maps, None).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
         std::fs::remove_file(path).unwrap();
     }
@@ -177,7 +217,7 @@ mod tests {
             ..Default::default()
         });
         let mut bytes = Vec::new();
-        glb(&mut bytes, &tri, &Materials::default()).unwrap();
+        glb(&mut bytes, &tri, &Materials::default(), None).unwrap();
         let file = gltf::Gltf::from_slice(&bytes).unwrap();
         let primitive = file.meshes().next().unwrap().primitives().next().unwrap();
         let bounds = primitive.bounding_box();
@@ -192,7 +232,7 @@ mod tests {
         );
 
         let path = std::env::temp_dir().join(format!("procgena-export-{}.obj", std::process::id()));
-        write(&path, &tri, &Materials::default()).unwrap();
+        write(&path, &tri, &Materials::default(), None).unwrap();
         let file = std::fs::read_to_string(&path).unwrap();
         assert!(file.contains("v -2 0 0 "));
         assert!(file.ends_with("g part_3\nf 1/1/1 2/2/2 3/3/3\n"));

@@ -184,7 +184,9 @@ impl Editor {
                 &format!(
                     "{}  /  {}",
                     family(kind),
-                    if d.prototype.is_some() {
+                    if d.imported {
+                        "TreeGen import"
+                    } else if d.prototype.is_some() {
                         "Studio collection"
                     } else if d.builtin {
                         "Built-in"
@@ -226,7 +228,9 @@ impl Editor {
         let comparison =
             |inherited: bool| base.filter(|_| inherited).map_or(&d.saved, |p| &p.saved);
         let saved = comparison(self.inspector.inherited);
-        if d.detached {
+        if d.imported {
+            ui.colored_label(LIME, "Save as a preset to place this plant in an Ecotope.");
+        } else if d.detached {
             ui.colored_label(LIME, "Source unavailable. Save as a new preset.");
         }
         ui.horizontal(|ui| {
@@ -237,6 +241,12 @@ impl Editor {
                 let r = ui.add(DragValue::new(&mut signed).speed(1.));
                 seed = signed as u32;
                 r
+            } else if kind == "flora" {
+                ui.add(
+                    DragValue::new(&mut seed)
+                        .range(0..=FLORA_SEEDS - 1)
+                        .speed(1.),
+                )
             } else {
                 ui.add(DragValue::new(&mut seed).speed(1.))
             };
@@ -252,7 +262,7 @@ impl Editor {
                     .on_hover_text("New seed  ·  R")
                     .clicked()
                 {
-                    next = next.seeded(next_seed(seed));
+                    next = next.seeded(next_specimen_seed(kind, seed));
                 }
             });
         });

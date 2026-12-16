@@ -71,6 +71,9 @@ var secondary: texture_2d<f32>;
 @group(0) @binding(7)
 var repeat_sampler: sampler;
 
+@group(0) @binding(8) var bark_detail: texture_2d<f32>;
+@group(0) @binding(9) var leaf_detail: texture_2d<f32>;
+
 struct Mask {
     @builtin(position) clip: vec4f,
     @location(0) uv: vec2f,
@@ -83,12 +86,16 @@ struct Mask {
 }
 
 fn flip(uv: vec2f) -> vec2f {
-    return vec2f(uv.x, 1.0 - uv.y);
+    // Generated maps start at the petiole in row zero. Downloaded
+    // textures use the opposite image origin.
+    return select(vec2f(uv.x, 1.0 - uv.y), uv, camera.surface.x < 0.0);
 }
 
 fn cutout(material: u32, uv: vec2f) -> vec3f {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
     if material == 2u {
-        let sample = textureSampleLevel(leaf, repeat_sampler, uv, 0.0);
+        let sample = textureSampleGrad(leaf, repeat_sampler, uv, dx, dy);
         if sample.a < camera.selection.x {
             discard;
         }
@@ -300,10 +307,39 @@ fn projected(map: texture_2d<f32>, p: vec3f, n: vec3f, size: f32) -> vec3f {
         / max(w.x + w.y + w.z, 0.001);
 }
 
+// Generated maps pack tangent normal XY, roughness and occlusion. Build
+// the frame after instancing so it also works on mirrored leaf charts.
+struct Finish { n: vec3f, rough: f32, ao: f32 }
+fn finish(v: Varyings, n: vec3f) -> Finish {
+    let dx = dpdx(v.p);
+    let dy = dpdy(v.p);
+    let du = dpdx(v.uv);
+    let dv = dpdy(v.uv);
+    if camera.surface.x >= 0.0 {
+        return Finish(n, camera.surface.z, 1.0);
+    }
+    var detail = vec4f(0);
+    if v.material == 2u {
+        detail = textureSampleGrad(leaf_detail,repeat_sampler,v.uv,du,dv);
+    } else {
+        detail = textureSampleGrad(bark_detail,repeat_sampler,v.uv,du,dv);
+    }
+    let a = cross(dy,n);
+    let b = cross(n,dx);
+    let t = a * du.x + b * dv.x;
+    let h = a * du.y + b * dv.y;
+    let scale = inverseSqrt(max(max(dot(t,t),dot(h,h)),1e-24));
+    let xy = detail.xy*2.0-1.0;
+    let z = sqrt(max(0.01,1.0-dot(xy,xy)));
+    return Finish(normalize(n*z + scale*(t*xy.x+h*xy.y)),detail.z,detail.w);
+}
+
 fn pigment(v: Varyings, n: vec3f) -> vec3f {
+    let dx = dpdx(v.uv);
+    let dy = dpdy(v.uv);
     var texture = cutout(v.material, v.uv);
     if v.material == 1u {
-        texture = textureSampleLevel(surface, repeat_sampler, v.uv, 0.0).rgb;
+        texture = textureSampleGrad(surface, repeat_sampler, v.uv, dx, dy).rgb;
     }
     if v.material == 3u {
         texture = textureSampleLevel(secondary, repeat_sampler, v.uv, 0.0).rgb;
@@ -341,7 +377,8 @@ fn pigment(v: Varyings, n: vec3f) -> vec3f {
 fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     clip_ground(v.p.y);
     transition(v.fade, v.clip.xy);
-    let n = select(-v.normal, v.normal, front);
+    let surface_detail = finish(v,select(-v.normal, v.normal, front));
+    let n = surface_detail.n;
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
     let sun = camera.sun.xyz;
     let eye = camera.eye.xyz;
@@ -352,7 +389,7 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     let fill = vec3f(0.21, 0.13, 0.08) * (1.0 - n.y);
     let diffuse = sky + fill + light * camera.sun.w * vec3f(1.0, 0.91, 0.79);
     let mode = camera.settings.z;
-    var albedo = pigment(v, n);
+    var albedo = pigment(v, n) * surface_detail.ao;
     if mode == 1.0 {
         albedo = vec3f(0.64, 0.57, 0.48);
     }
@@ -370,10 +407,12 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
             );
         albedo = tags[v.part];
     }
-    let rough = clamp(camera.surface.z, 0.0, 1.0);
+    let rough = clamp(surface_detail.rough, 0.0, 1.0);
     let gloss = pow(saturate(dot(normalize(eye + sun), n)), mix(120.0, 9.0, rough)) * light;
     let reflection = mix(vec3f(0.31 - 0.26 * rough), albedo, camera.surface.w);
-    let back = camera.stem.w * max(-dot(n, sun), 0.0) * camera.sun.w;
+    let bark = camera.surface.x < 0.0 && v.material != 2u;
+    let transmission = select(camera.stem.w, 0.0, bark);
+    let back = transmission * max(-dot(n, sun), 0.0) * camera.sun.w;
     var c = albedo * (diffuse + back) + reflection * gloss + vec3f(0.06 * rim);
     let focus = u32(abs(camera.selection.y));
     if focus != 0u && (focus & (1u << v.part)) == 0u {

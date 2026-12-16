@@ -10,7 +10,9 @@ use wgpu::{util::DeviceExt, *};
 
 #[derive(Default)]
 pub struct Maps {
-    textures: HashMap<String, TextureView>,
+    flora: procgena_gpu::flora_maps::Painter,
+    paint_error: Option<String>,
+    textures: HashMap<String, (TextureView, Option<TextureView>)>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
 }
 fn published(family: &str, path: &str) -> Result<Vec<u8>, String> {
@@ -89,7 +91,7 @@ impl Maps {
     #[cfg(test)]
     pub fn finish_loading(&mut self, d: &Device, q: &Queue) -> bool {
         let mut refreshed = false;
-        while !self.pending.is_empty() {
+        while !self.pending.is_empty() || self.paint_error.is_some() {
             let (changed, error) = self.poll(d, q);
             assert!(error.is_none(), "{error:?}");
             refreshed |= changed;
@@ -116,14 +118,32 @@ impl Maps {
                 Err(e) => error = Some(format!("Texture unavailable · {key} · {e}")),
             }
         }
-        (changed, error)
+        (changed, self.paint_error.take().or(error))
     }
+    // Rendering records commands before submission. A failed painter must
+    // invalidate the entire draw or bake, including its temporary bindings.
+    pub fn check_paint(&mut self) -> Result<(), String> {
+        self.paint_error.take().map_or(Ok(()), Err)
+    }
+
     pub fn get(&mut self, d: &Device, q: &Queue, key: Option<&str>) -> TextureView {
         let name = key.unwrap_or("");
         if let Some(map) = self.textures.get(name) {
-            return map.clone();
+            return map.0.clone();
         }
-        if let Some((family, path)) = name.split_once('/') {
+        // A bake may run immediately after generation. Paint locally before
+        // binding the atlas so no placeholder is captured in an impostor.
+        if name.starts_with("flora/") {
+            match generated(name).and_then(|(o, leaf)| self.flora.paint(d, q, &o, leaf)) {
+                Ok((base, detail)) => return self.insert(name, base, Some(detail)),
+                Err(e) => {
+                    self.paint_error = Some(format!("Flora texture unavailable · {e}"));
+                    // Satisfy the bind group layout while the caller finishes
+                    // encoding. Never cache this view under the failed key.
+                    return self.get(d, q, None);
+                }
+            }
+        } else if let Some((family, path)) = name.split_once('/') {
             if root()
                 .join(family)
                 .join("assets/textures")
@@ -154,27 +174,61 @@ impl Maps {
     }
     fn upload(&mut self, d: &Device, q: &Queue, name: &str, image: RgbaImage) -> TextureView {
         let (w, h) = image.dimensions();
-        let descriptor = TextureDescriptor {
-            label: Some(name),
-            size: Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba8UnormSrgb,
-            usage: TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        };
-        let view = d
-            .create_texture_with_data(q, &descriptor, util::TextureDataOrder::LayerMajor, &image)
-            .create_view(&Default::default());
+        let base = texture(d, q, [w, h], 1, TextureFormat::Rgba8UnormSrgb, &image);
+        self.insert(name, base, None)
+    }
+    fn insert(
+        &mut self,
+        name: &str,
+        view: TextureView,
+        detail: Option<TextureView>,
+    ) -> TextureView {
         if self.textures.len() >= 64 {
             self.textures.clear();
         }
-        self.textures.insert(name.into(), view.clone());
+        self.textures.insert(name.into(), (view.clone(), detail));
         view
     }
+
+    pub fn detail(&self, key: Option<&str>, fallback: &TextureView) -> TextureView {
+        key.and_then(|key| self.textures.get(key))
+            .and_then(|pair| pair.1.as_ref())
+            .unwrap_or(fallback)
+            .clone()
+    }
+}
+
+fn texture(
+    d: &Device,
+    q: &Queue,
+    [w, h]: [u32; 2],
+    mip_level_count: u32,
+    format: TextureFormat,
+    data: &[u8],
+) -> TextureView {
+    let descriptor = TextureDescriptor {
+        label: Some("Specimen map"),
+        size: Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format,
+        usage: TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    };
+    d.create_texture_with_data(q, &descriptor, util::TextureDataOrder::LayerMajor, data)
+        .create_view(&Default::default())
+}
+pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, bool), String> {
+    let (kind, json) = key
+        .strip_prefix("flora/")
+        .and_then(|s| s.split_once('/'))
+        .ok_or("Invalid flora texture")?;
+    let options: procgena_flora::FloraOptions =
+        serde_json::from_str(json).map_err(|e| e.to_string())?;
+    Ok((options, kind == "leaf"))
 }

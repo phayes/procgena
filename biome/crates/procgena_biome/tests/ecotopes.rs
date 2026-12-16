@@ -41,8 +41,30 @@ fn catalogue_round_trips_and_places_all_families() {
     }
     assert_eq!(
         kinds.into_iter().collect::<Vec<_>>(),
-        ["deadwood", "mushroom", "plant", "stone", "tree"]
+        ["deadwood", "flora", "mushroom", "plant", "stone", "tree"]
     );
+}
+
+#[test]
+fn replacing_oak_changes_only_the_specimen() {
+    let original = EcotopePreset::oak_woodland()
+        .ecotope
+        .place(&patch())
+        .unwrap();
+    let changed = EcotopePreset::tg_oak_woodland()
+        .ecotope
+        .place(&patch())
+        .unwrap();
+    let before = &original.layers()[0];
+    let after = &changed.layers()[0];
+    // Includes addresses, positions, entry selection, slot and exclusion radius.
+    assert_eq!(before.copies(), after.copies());
+    let oak = key("oaks");
+    let sample = after.copies().iter().find(|c| c.entry == oak).unwrap();
+    assert_eq!(after.asset(sample).kind(), "flora");
+    assert_ne!(before.variant_seed(&oak, 0), after.variant_seed(&oak, 0));
+    assert_ne!(after.variant_seed(&oak, 0), after.variant_seed(&oak, 1));
+    assert!(EcotopePreset::from_yaml("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
 }
 
 #[test]

@@ -227,7 +227,7 @@ fn exported_oak_has_embedded_cutout_foliage() {
     q.submit([e.finish()]);
     let verts = mesh.read_vertices(&d, &q).unwrap();
     let path = std::env::temp_dir().join(format!("procgena-oak-{}.glb", std::process::id()));
-    super::export::write(&path, &verts, &mesh.materials).unwrap();
+    super::export::write(&path, &verts, &mesh.materials, Some((&d, &q))).unwrap();
     let doc = gltf::Gltf::open(&path).unwrap();
     let leaf = doc
         .meshes()
@@ -1110,3 +1110,53 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
     assert_eq!(mid.len(), 4);
     assert_eq!(mid, count(16., 5805));
 }
+
+#[test]
+#[ignore = "requires a GPU"]
+fn flora_preview_bake_and_export() {
+    use procgena_flora::FloraPreset;
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let spec = Specimen::of(FloraPreset::tg_english_oak());
+    let mesh = Generator::new(&d).encode(&d, &mut e, &spec).unwrap();
+    let _atlas = stage.bake(&q, &d, &mut e, &mesh);
+    let target = Target::new(&d, [256, 256]);
+    let output = readable_output(&d, [256, 256]);
+    stage.draw(
+        &q,
+        &d,
+        &mut e,
+        &mesh,
+        &target,
+        &output.create_view(&Default::default()),
+        View::default(),
+        None,
+    );
+    q.submit([e.finish()]);
+    let texture = stage.maps.get(&d, &q, mesh.materials.leaf.as_deref());
+    assert!(texture.texture().mip_level_count() > 1);
+    assert!(!stage.maps.finish_loading(&d, &q));
+    let verts = mesh.read_vertices(&d, &q).unwrap();
+    let path = std::env::temp_dir().join(format!("procgena-flora-{}.glb", std::process::id()));
+    super::export::write(&path, &verts, &mesh.materials, Some((&d, &q))).unwrap();
+    let file = gltf::Gltf::open(&path).unwrap();
+    assert_eq!(file.images().len(), 6);
+    let leaf = file
+        .materials()
+        .find(|m| m.alpha_mode() == gltf::material::AlphaMode::Mask)
+        .unwrap();
+    assert_eq!(leaf.alpha_cutoff(), Some(0.43));
+    assert!(leaf.normal_texture().is_some() && leaf.occlusion_texture().is_some());
+    let tex = leaf.pbr_metallic_roughness().base_color_texture().unwrap();
+    let gltf::image::Source::View { view, .. } = tex.texture().source().source() else {
+        panic!("missing atlas")
+    };
+    let data = &file.blob.as_ref().unwrap()[view.offset()..view.offset() + view.length()];
+    let image = image::load_from_memory(data).unwrap().into_rgba8();
+    assert!(image.pixels().any(|p| p[3] == 0) && image.pixels().any(|p| p[3] > 240));
+    std::fs::remove_file(path).unwrap();
+}
+mod flora_views;

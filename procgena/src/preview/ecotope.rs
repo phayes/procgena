@@ -108,7 +108,7 @@ impl Prepared {
                     if transforms.is_empty() {
                         continue;
                     }
-                    let seed = layer.variant_seed(key, slot);
+                    let (seed, flora_id) = super::tiles::slot_identity(layer, key, slot);
                     let item = Specimen {
                         kind: entry.asset.kind(),
                         value: Arc::new(entry.asset.settings()),
@@ -117,6 +117,7 @@ impl Prepared {
 
                     let prefix = names.get(&layer.prefix.ecotope).map_or("", String::as_str);
                     sets.push(Instances {
+                        flora_id,
                         item,
                         label: format!("{prefix}{} / {}", layer.key(), key),
                         matrices: transforms,
@@ -168,6 +169,7 @@ impl Land {
 }
 
 struct Variant {
+    flora_id: Option<procgena_core::SpecimenId>,
     item: Specimen,
     mesh: GpuMesh,
     lower: Option<GpuMesh>,
@@ -236,6 +238,7 @@ impl Scene {
             labels: vec![],
         };
         for Instances {
+            flora_id,
             item,
             label,
             matrices: transforms,
@@ -247,13 +250,16 @@ impl Scene {
                 .flat_map(|s| &s.groups)
                 .chain(&scene.groups)
                 .map(|g| &g.variant)
-                .find(|v| v.item == item && v.cards.is_some() == regional);
+                .find(|v| {
+                    v.flora_id == flora_id && v.item == item && v.cards.is_some() == regional
+                });
             let variant = if let Some(v) = cached {
                 v.clone()
             } else {
                 let mesh = generator.encode(device, encoder, &item)?;
                 let lower = generator.encode_lower(device, encoder, &item)?;
                 let cards = regional.then(|| stage.bake(queue, device, encoder, &mesh));
+                stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
                 if regional || lower.is_some() {
                     let measured = geometry.clone();
@@ -265,6 +271,7 @@ impl Scene {
                     });
                 }
                 Arc::new(Variant {
+                    flora_id,
                     item,
                     mesh,
                     lower,

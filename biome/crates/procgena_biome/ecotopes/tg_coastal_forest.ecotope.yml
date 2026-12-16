@@ -1,0 +1,28 @@
+name: Coastal Forest
+description: Douglas firs above salal and sword ferns, with a floor of native moss and litter.
+group: Forest
+ecotope:
+  default_seed: 11
+  layers:
+    canopy:
+      algorithm: points
+      priority: 900
+      placement_level: 2
+      clearance: 0.6
+      entries:
+        firs: { flora: tg_douglas_fir, density: 0.014, spacing: 4, radius: 0.4, variants: 3 }
+    understory:
+      algorithm: points
+      priority: 300
+      placement_level: 0
+      entries:
+        shrubs: { flora: tg_salal, density: 0.06, spacing: 1, radius: 0.35, variants: 2 }
+        fronds: { flora: tg_western_sword_fern, density: 0.04, spacing: 0.8, radius: 0.3 }
+    floor:
+      algorithm: cover
+      priority: 120
+      placement_level: 0
+      cell: 0.125
+      entries:
+        moss: { plant: moss, density: 12 }
+        litter: { plant: leaf_litter, density: 4 }

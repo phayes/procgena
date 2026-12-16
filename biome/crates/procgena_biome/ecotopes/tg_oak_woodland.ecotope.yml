@@ -1,0 +1,56 @@
+name: TreeGen Oak Woodland
+description: Medium oaks with a few large ones, small stands of ash and scattered
+  bushes.
+group: Woodland
+ecotope:
+  default_seed: 1
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        shrubs:
+          tree: bush_1
+          density: 0.0088
+          spacing: 1.05
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.189
+          max_slope: 45
+          clustering: 0.6
+          variants: 3
+        ashes:
+          tree: ash_medium
+          density: 0.0052
+          spacing: 1.9
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.342
+          max_slope: 35
+          clustering: 0.4
+          variants: 4
+        old_oaks:
+          tree: oak_large
+          density: 0.0039
+          spacing: 2.7
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.486
+          max_slope: 35
+          clustering: 0.0
+          variants: 3
+        oaks:
+          flora: tg_english_oak
+          density: 0.024
+          spacing: 1.55
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.279
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

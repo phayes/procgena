@@ -410,11 +410,14 @@ An Asset generator owns its options, geometry construction, materials, tagged pa
 | Asset family | Responsibility |
 |---|---|
 | Tree | Trunk, branches, foliage, tagged skeleton and attached copies |
+| [Flora](flora/README.md) | TreeGen trees, shrubs and individual plants placed by point layers |
 | Plant | Grass, foliage and small plant geometry or patches |
 | Stone | Rock forms, materials and surface geometry |
 | Deadwood | Logs, branches, sticks and related pieces |
 | Mushroom | Whole growth, including clusters and fairy-ring layouts |
 | Fruit / flower | Attached clusters, with their own specimen geometry and detail |
+
+Flora uses a versioned recipe and a seed. Studio and Bevy submit scalar controls to the same GPU growth and material passes. Those passes build the plant structure, detailed and reduced geometry, projected cutouts, surface maps and mip levels. The Rust reference supplies explicit queries and conformance tests. Dense ground cover uses the Plant generator and the cover placement algorithm at every distance.
 
 A mushroom fairy ring is one asset-defined growth: members are structural parts of that copy, although each member can settle against the ground. A group of independently placed assets is distinct from the structural parts of a single specimen.
 
@@ -598,7 +601,7 @@ The metadata system (`procgena_core::meta` and `<kind>.meta.yml`) describes sett
 
 The [desktop studio](procgena/README.md) uses `bevy_egui`. It reads the
 shared `procgena.yml` manifest and ordinary `presets/<kind>/<key>.<kind>.yml`
-files for seven asset families, terrain and Worlds. Each draft tracks saved options, current
+files for eight asset families, terrain and Worlds. Each draft tracks saved options, current
 options and an undo history. A project variant records differences from
 its parent. If a World removes an inherited map key that a difference
 cannot express, Studio writes the complete settings without a parent.

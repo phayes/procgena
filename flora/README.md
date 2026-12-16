@@ -1,0 +1,117 @@
+# TreeGen flora
+
+The `flora` family grows individual plants from TreeGen recipes. Use it in
+an Ecotope's `points` layer. The Ecotope still owns placement and
+the Biome still determines where that Ecotope occurs on the terrain.
+Use `plant` on `cover` for dense ground cover and `tree` for existing tree
+presets. See [the port plan](../docs/treegen-port-plan.md) for design and
+[the roadmap](../ROADMAP.md#fl1-treegen-vegetation-on-the-gpu) for coverage.
+
+## Open a recipe
+
+In [Studio](../procgena/README.md#import-a-treegen-plant) choose
+**Import TreeGen plant…** in the project menu. The reader accepts a
+`treegen-plant` v1 JSON project or a sparse recipe with an explicit species.
+
+```json
+{"kind":"treegen-plant","version":1,"species":"English Oak","seed":334,"detail":"balanced"}
+```
+
+Studio creates an editable draft and leaves the source file intact.
+Use **Save preset** to write a native preset under `presets/flora/`.
+The same reader is available as `procgena_flora::import_treegen`.
+It resolves defaults, donors and overrides, reports numeric adjustments
+and ignores export-only `lod` settings with a diagnostic. A recipe that
+requests an unsupported feature returns an error identifying the field.
+A saved project with an edited height and no `heightMode` uses TreeGen's
+legacy height rule. A sparse API recipe uses the species default.
+
+For a plant project with a v1 editor shader graph, such as
+`woodland-oak.json`, Studio offers to open the base plant. Accepting
+omits the graph's geometry and material changes from the draft and saved
+preset. Cancelling leaves the library untouched. In code, use
+`import_treegen_base` for this explicit option and check `omitted_shader`.
+The strict `import_treegen` reader rejects the graph.
+
+```yaml
+name: English Oak
+flora:
+  profile: treegen_2_17_2
+  default_seed: 334
+  game_level: full
+  recipe:
+    species: English Oak
+    detail: balanced
+```
+
+TreeGen `detail` chooses the authored form of the plant. For a sword fern,
+`closeup` builds individual fronds and leaflets and reserves one atlas
+quadrant for their pigments. The lower mesh reuses the three projected
+views in that atlas. A card-only `balanced` recipe uses all four views.
+Procgena's `game_level` selects the first mesh in the distance chain.
+`full` reduces to `game`, and `game` reduces to `mobile`.
+
+Standalone seeds cover 0 through 999,999. Placement derives a full
+32-bit seed from the specimen pool and slot. Keep that identity for the
+cache and use the high 32 bits of `seed * 1_000_000` for generation.
+The pool hash includes the profile and effective recipe. The standalone
+seed, file name and mesh level are separate from that hash.
+
+## Run examples
+
+```sh
+cargo run --locked -p procgena -- --kind flora --preset tg_english_oak_full
+cargo run --locked -p procgena -- --ecotope --preset tg_oak_woodland
+cargo run --locked -p procgena -- --ecotope --preset tg_coastal_forest
+cargo run --locked -p procgena -- --biome --preset tg_coastal_glade
+cargo run --locked -p procgena_biome_bevy --example viewer -- --preset tg_coastal_forest
+```
+
+[Coastal Forest](../biome/crates/procgena_biome/ecotopes/tg_coastal_forest.ecotope.yml)
+places `tg_douglas_fir`, `tg_salal` and `tg_western_sword_fern` over
+native moss and litter. The oak woodland uses `tg_english_oak` at game
+detail. Add `procgena_flora_bevy::FloraPlugin` to a Bevy app alongside
+the Ecotope and cover plugins. Instances share a generated specimen,
+its lower mesh, its maps and its impostor.
+
+## Generation and checks
+
+[GPU growth](../specimen/crates/procgena_gpu/src/flora.rs) takes scalar
+settings and a seed. Compute passes generate structure, surfaces, canopy
+occlusion and draw counts. [GPU material passes](../specimen/crates/procgena_gpu/src/flora_maps.rs)
+paint bark and leaves, project fronds, derive surface normals and packed
+occlusion, roughness and metalness, and preserve alpha coverage in the
+foliage mip chain. Export reads the generated buffers and maps back.
+The independent Rust implementation serves explicit specimen queries
+and tests. The runtime has no Node, Three.js or network dependency for flora.
+
+Run from the workspace root with a compute-capable adapter.
+
+```sh
+cargo test -p procgena_flora
+cargo test -p procgena_gpu flora -- --ignored --test-threads 1
+cargo test -p procgena_flora_bevy -- --ignored
+PROCGENA_FLORA_GALLERY=/tmp/vegetation.png cargo test -p procgena flora_ -- --ignored
+```
+
+Each consecutive pair of rows in the gallery shows the chosen game mesh
+and its lower mesh from eight angles. The test compares their rendered
+coverage and shadows to an empty frame. The GPU tests separately check
+triangle streams, selected texture samples and mip coverage.
+
+## Upstream data
+
+This port uses [ProcThreeTree 2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)
+under its [MIT licence](LICENSE-TreeGen). The tools read the pinned
+generator's species defaults and limits and record small conformance
+fixtures. The woodland oak fixture keeps the project intact so the tests
+exercise both strict and base-plant import.
+No geographic range or study data is required.
+
+To reproduce the embedded data, install the pinned checkout's dependencies
+with `npm ci --ignore-scripts` there. Then run these commands from Procgena.
+
+```sh
+node flora/tools/extract.mjs /opt/ProcThreeTree --check-revision
+node flora/tools/reference.mjs /opt/ProcThreeTree --check-revision
+```

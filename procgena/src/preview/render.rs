@@ -536,7 +536,7 @@ impl Stage {
         );
     }
 
-    /// Bake all views in one instanced draw. The indirect stone path
+    /// Bake all views in one instanced draw. The indirect path
     /// issues one draw for each view, using the same GPU-generated mesh.
     pub fn bake(
         &mut self,
@@ -572,7 +572,9 @@ impl Stage {
             contents: bytemuck::bytes_of(&camera),
         });
         let base = self.maps.get(device, queue, maps.surface.as_deref());
+        let bark_detail = self.maps.detail(maps.surface.as_deref(), &base);
         let leaf = self.maps.get(device, queue, maps.leaf.as_deref());
+        let leaf_detail = self.maps.detail(maps.leaf.as_deref(), &leaf);
         let other = self.maps.get(device, queue, maps.secondary.as_deref());
         let group = device.create_bind_group(&BindGroupDescriptor {
             label: Some("Specimen bake"),
@@ -601,6 +603,14 @@ impl Stage {
                 BindGroupEntry {
                     binding: 7,
                     resource: BindingResource::Sampler(&self.repeat),
+                },
+                BindGroupEntry {
+                    binding: 8,
+                    resource: BindingResource::TextureView(&bark_detail),
+                },
+                BindGroupEntry {
+                    binding: 9,
+                    resource: BindingResource::TextureView(&leaf_detail),
                 },
             ],
         });
@@ -741,10 +751,12 @@ impl Stage {
             let mesh = batches.get(i).map(|b| b.mesh);
             let maps = mesh.map_or(&fallback, |m| &m.materials);
             let base = self.maps.get(device, queue, maps.surface.as_deref());
+            let bark_detail = self.maps.detail(maps.surface.as_deref(), &base);
             let card = batches.get(i).and_then(|b| b.card);
             let leaf = card
                 .map(|a| a.colour.clone())
                 .unwrap_or_else(|| self.maps.get(device, queue, maps.leaf.as_deref()));
+            let leaf_detail = self.maps.detail(maps.leaf.as_deref(), &leaf);
             let other = card
                 .map(|a| a.detail.clone())
                 .unwrap_or_else(|| self.maps.get(device, queue, maps.secondary.as_deref()));
@@ -794,6 +806,14 @@ impl Stage {
                     binding: 7,
                     resource: BindingResource::Sampler(&self.repeat),
                 },
+                BindGroupEntry {
+                    binding: 8,
+                    resource: BindingResource::TextureView(&bark_detail),
+                },
+                BindGroupEntry {
+                    binding: 9,
+                    resource: BindingResource::TextureView(&leaf_detail),
+                },
             ];
             let group = |pipeline: &RenderPipeline, bindings: &[usize]| {
                 device.create_bind_group(&BindGroupDescriptor {
@@ -818,7 +838,7 @@ impl Stage {
                 if card.is_some() {
                     group(&self.cards, &[0, 1, 5, 6, 7])
                 } else {
-                    group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7])
+                    group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
                 },
                 pick.as_ref().map(|_| {
                     if card.is_some() {
@@ -1014,7 +1034,7 @@ fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
     let mesh = batch.mesh;
     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
     if let Some(args) = &mesh.indirect {
-        // Stone's GPU mesher supplies a single-instance indirect draw.
+        // Each GPU mesher supplies a single-instance indirect draw.
         for i in 0..count {
             pass.set_vertex_buffer(1, batch.transforms.slice_from(i));
             pass.draw_indirect(args, 0);

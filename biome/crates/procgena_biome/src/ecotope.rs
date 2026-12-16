@@ -134,6 +134,7 @@ pub struct Asset {
 // variants would add a second allocation per tree.
 #[allow(clippy::large_enum_variant)]
 pub enum AssetOptions {
+    Flora(procgena_flora::FloraOptions),
     Tree(procgena_tree::TreeOptions),
     Stone(procgena_stone::StoneOptions),
     Mushroom(procgena_mushroom::MushroomOptions),

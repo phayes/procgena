@@ -18,7 +18,7 @@ use crate::spawn_layer;
 const GROUND_GREY: Color = Color::srgb(0.5, 0.5, 0.5);
 
 /// Places and draws [`EcotopeParams`] entities. Add it once, with the tree,
-/// stone, dead wood and mushroom plugins that draw the copies. For plant
+/// flora, stone, dead wood and mushroom plugins that draw the copies. For plant
 /// layers, also install `procgena_plant_bevy::PlantPlugins`.
 pub struct EcotopePlugin;
 
@@ -782,5 +782,67 @@ mod tests {
         finish(&mut app, 3).expect("the same Ecotope places");
         app.update();
         assert!(patches(&mut app, entity).is_empty());
+    }
+
+    #[test]
+    fn flora_batches_keep_placed_addresses_slots_and_transforms() {
+        use procgena_flora_bevy::FloraBatch;
+        use std::collections::BTreeMap;
+        let (mut app, entity) = app();
+        let preset = EcotopePreset::from_yaml(
+            "test",
+            r#"
+name: Flora
+ecotope:
+  default_seed: 4
+  layers:
+    shrubs:
+      priority: 300
+      algorithm: points
+      placement_level: 0
+      entries:
+        bushes: {flora: tg_salal, density: 0.12, spacing: 1, radius: 0.3, variants: 2}
+"#,
+        )
+        .unwrap();
+        app.world_mut()
+            .get_mut::<EcotopeParams>(entity)
+            .unwrap()
+            .ecotope = Arc::new(preset.ecotope);
+        finish(&mut app, 1).unwrap();
+        let world = app.world_mut();
+        let mut batches = world.query::<&FloraBatch>();
+        let layer = world
+            .get::<EcotopeCopies>(entity)
+            .unwrap()
+            .placement()
+            .get("shrubs")
+            .unwrap();
+        let expected: BTreeMap<_, _> = layer
+            .copies()
+            .iter()
+            .map(|copy| {
+                (
+                    copy.address,
+                    (
+                        layer.variant_seed(&copy.entry, copy.variant),
+                        copy.transform,
+                    ),
+                )
+            })
+            .collect();
+        assert!(expected.len() > 2);
+        assert_eq!(batches.iter(world).count(), 2);
+        let mut actual = BTreeMap::new();
+        for batch in batches.iter(world) {
+            for &(address, transform) in &batch.copies {
+                assert!(
+                    actual
+                        .insert(address, (batch.specimen.seed(), transform))
+                        .is_none()
+                );
+            }
+        }
+        assert_eq!(actual, expected);
     }
 }

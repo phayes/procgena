@@ -2,6 +2,7 @@
 use bevy::prelude::*;
 use procgena_biome::{AssetOptions, EcotopePlacement, PlacedLayer, PlacementArea};
 use procgena_deadwood_bevy::DeadwoodParams;
+use procgena_flora_bevy::FloraBatch;
 use procgena_mushroom_bevy::MushroomParams;
 #[cfg(not(feature = "gpu"))]
 use procgena_stone_bevy::StoneParams;
@@ -34,6 +35,7 @@ pub struct EcotopeLayer {
 }
 
 /// Plant layers use the field renderer provided by `procgena_plant_bevy::PlantPlugins`.
+/// Flora entries use procgena_flora_bevy::FloraPlugin.
 /// Spawn a previously placed patch. The renderer never requests another placement.
 pub fn spawn_ecotope(
     commands: &mut Commands,
@@ -94,6 +96,27 @@ fn spawn_layer(
             cover::draw(commands, holder, area.size, layer, key, plant);
             continue;
         }
+        if let AssetOptions::Flora(options) = options {
+            let mut slots = std::collections::BTreeMap::new();
+            for copy in layer.copies().iter().filter(|c| c.entry == *key) {
+                slots
+                    .entry(copy.variant)
+                    .or_insert_with(Vec::new)
+                    .push((copy.address, copy.transform));
+            }
+            let seed = layer.specimen_seed(key);
+            for (slot, copies) in slots {
+                commands.spawn((
+                    FloraBatch {
+                        options: options.clone(),
+                        specimen: options.specimen_id(seed, slot),
+                        copies,
+                    },
+                    ChildOf(holder),
+                ));
+            }
+            continue;
+        }
         for slot in 0..entry.placement.variants {
             let seed = layer.variant_seed(key, slot);
             let copies = layer
@@ -129,7 +152,7 @@ fn spawn_layer(
                     }
                     #[cfg(feature = "gpu")]
                     AssetOptions::Stone(_) => unreachable!(),
-                    AssetOptions::Plant(_) => unreachable!(),
+                    AssetOptions::Plant(_) | AssetOptions::Flora(_) => unreachable!(),
                 }
             }
         }

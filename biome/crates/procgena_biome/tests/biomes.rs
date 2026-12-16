@@ -19,7 +19,7 @@ fn square() -> Region {
 
 #[test]
 fn covered_presets_place_each_rule_and_respect_outer_masks() {
-    for name in ["pine_glade", "rock_garden"] {
+    for name in ["pine_glade", "rock_garden", "tg_coastal_glade"] {
         let p = BiomePreset::named(name).unwrap();
         let terrain = p.biome.build(p.default_seed, square(), &[]).unwrap();
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(24.));
@@ -154,12 +154,10 @@ fn region_preview_preserves_placements_when_adding_detail() {
             count += 1;
         }
     }
-    assert!(count > 20 && count < 1024);
-    assert!(
-        fine.layers()
-            .iter()
-            .map(|l| l.copies().len())
-            .sum::<usize>()
-            > 20_000
-    );
+    // Meadow grass has 12 crowns per placed clump. A 24 m square at
+    // 60 crowns/m² should contain about 2,880 clumps at full density.
+    // The coarse preview visits one candidate per 16 × 16 block.
+    let full: usize = fine.layers().iter().map(|l| l.copies().len()).sum();
+    assert!((2..=32).contains(&count), "{count} coarse meadow clumps");
+    assert!((2_592..=3_168).contains(&full), "{full} meadow clumps");
 }

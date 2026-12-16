@@ -3,6 +3,9 @@
 mod preset;
 pub use preset::{KINDS, Specimen, family, metadata, part, registry};
 mod deadwood;
+mod flora;
+pub mod flora_maps;
+pub use flora::flora_limits;
 mod fruit;
 mod mushroom;
 mod plan;
@@ -107,7 +110,8 @@ impl GpuMesh {
                 let live = if indirect { keys[6] } else { count };
                 if live == 0 {
                     return Err(
-                        "Stone output exceeded capacity. Reduce detail or displacement.".into(),
+                        "Output exceeded capacity or is empty. Reduce detail or check density."
+                            .into(),
                     );
                 }
                 Ok((
@@ -159,7 +163,11 @@ impl GpuMesh {
     }
 }
 
-pub struct Generator(wgpu::ComputePipeline, std::sync::OnceLock<stone::Stones>);
+pub struct Generator(
+    wgpu::ComputePipeline,
+    std::sync::OnceLock<stone::Stones>,
+    std::sync::OnceLock<flora::Flora>,
+);
 
 fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
     let label = Some("Procgena specimen");
@@ -181,7 +189,11 @@ fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
 }
 impl Generator {
     pub fn new(device: &wgpu::Device) -> Self {
-        Self(pipeline(device, "generate"), Default::default())
+        Self(
+            pipeline(device, "generate"),
+            Default::default(),
+            Default::default(),
+        )
     }
 
     pub fn encode(
@@ -197,6 +209,12 @@ impl Generator {
                     .1
                     .get_or_init(|| stone::Stones::new(device))
                     .encode(device, encoder, spec);
+            }
+            "flora" => {
+                return self
+                    .2
+                    .get_or_init(|| flora::Flora::new(device))
+                    .encode(device, encoder, spec, false);
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "tree" => tree::plan(spec, &mut plan)?,
@@ -216,11 +234,18 @@ impl Generator {
         encoder: &mut wgpu::CommandEncoder,
         spec: &Specimen,
     ) -> Result<Option<GpuMesh>, String> {
-        if spec.kind != "plant" {
-            return Ok(None);
-        }
         let mut plan = plan::Plan::default();
-        plant::plan(spec, &mut plan, true)?;
+        match spec.kind {
+            "plant" => plant::plan(spec, &mut plan, true)?,
+            "flora" => {
+                return self
+                    .2
+                    .get_or_init(|| flora::Flora::new(device))
+                    .encode(device, encoder, spec, true)
+                    .map(Some);
+            }
+            _ => return Ok(None),
+        }
         self.encode_plan(device, encoder, plan).map(Some)
     }
 
@@ -301,3 +326,6 @@ impl Generator {
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod flora_parity;

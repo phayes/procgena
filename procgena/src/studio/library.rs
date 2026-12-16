@@ -12,6 +12,7 @@ pub struct Draft {
     pub description: String,
     pub builtin: bool,
     pub detached: bool,
+    pub imported: bool,
     pub prototype: Option<String>,
     pub saved: Specimen,
     pub current: Specimen,
@@ -29,6 +30,7 @@ impl Draft {
             description: p.description.to_string(),
             builtin: p.layer == Layer::BuiltIn,
             detached: false,
+            imported: false,
             prototype: None,
             saved: value.clone(),
             current: value,
@@ -173,6 +175,46 @@ impl Library {
     pub fn current(&self) -> &Draft {
         &self.items[self.active]
     }
+
+    /// A TreeGen file is a source for a new draft. Save always writes a
+    /// project preset, so loading the same JSON twice is harmless.
+    pub fn import_treegen(
+        &mut self,
+        path: &Path,
+        accept_base: impl FnOnce() -> bool,
+    ) -> Result<usize, String> {
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        use std::io::Read;
+        let mut text = String::new();
+        file.take(3 * 1024 * 1024 + 1)
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
+        let imported = procgena_flora::import_treegen_base(&text)?;
+        if imported.omitted_shader && !accept_base() {
+            return Err("TreeGen import cancelled.".into());
+        }
+        let species = &imported.options.recipe.species;
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or(species);
+        let entry = Entry {
+            layer: Layer::Project,
+            key: format!("@treegen/{}", self.items.len()),
+            name: name.to_owned(),
+            description: format!("{species} from a TreeGen plant file."),
+            group: "TreeGen imports".into(),
+            base: None,
+        };
+        let specimen = Specimen {
+            kind: "flora",
+            value: std::sync::Arc::new(procgena_core::preset::to_value(&imported.options)),
+        };
+        validate(&specimen)?;
+        let mut draft = Draft::new(entry, specimen);
+        draft.detached = true;
+        draft.imported = true;
+        self.note = imported.diagnostics.join("\n");
+        self.items.push(draft);
+        Ok(self.items.len() - 1)
+    }
     /// Return the saved parent. An unsaved edit to a different draft
     /// must never change the controls on this one.
     pub fn base(&self) -> Option<&Draft> {
@@ -212,21 +254,37 @@ impl Library {
     /// Built-in and Studio drafts have no project dependencies. Let the
     /// user try an idea first and choose a destination afterwards.
     pub fn switch_project(&mut self, root: &Path) -> Result<(), String> {
-        if self.items.iter().any(|d| !d.builtin && d.dirty()) {
+        if self
+            .items
+            .iter()
+            .any(|d| !d.builtin && !d.imported && d.dirty())
+        {
             return Err("Save or reset edits to project presets before switching folders".into());
         }
         let mut fresh = Self::open(Some(root));
         if fresh.project.is_none() {
             return Err(fresh.note);
         }
-        for (i, draft) in self.items.iter_mut().enumerate().filter(|(_, d)| d.builtin) {
+        for (i, draft) in self
+            .items
+            .drain(..)
+            .enumerate()
+            .filter(|(_, d)| d.builtin || d.imported)
+        {
+            if draft.imported {
+                if i == self.active {
+                    fresh.active = fresh.items.len();
+                }
+                fresh.items.push(draft);
+                continue;
+            }
             if let Some(j) = fresh.items.iter().position(|other| {
                 other.builtin
                     && other.current.kind == draft.current.kind
                     && other.key == draft.key
                     && other.prototype == draft.prototype
             }) {
-                std::mem::swap(&mut fresh.items[j], draft);
+                fresh.items[j] = draft;
                 if i == self.active {
                     fresh.active = j;
                 }
@@ -259,7 +317,7 @@ impl Library {
                 new.undo = item.undo;
                 new.redo = item.redo;
                 index
-            } else if item.dirty() {
+            } else if item.dirty() || item.imported {
                 item.detached = true;
                 fresh.items.push(item);
                 fresh.items.len() - 1
@@ -521,5 +579,54 @@ fn studio_copies_reopen_in_an_ordinary_project() {
         let restored = resolve(project.registry(), spec.kind, &key, Layer::Project).unwrap();
         assert_eq!(restored, spec, "{key}");
     }
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn import_treegen_edit_undo_and_save() {
+    let folder = std::env::temp_dir().join(format!("procgena-treegen-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let source = folder.join("river oak.json");
+    let json =
+        r#"{"kind":"treegen-plant","version":1,"species":"English Oak","height":12,"seed":0}"#;
+    std::fs::write(&source, json).unwrap();
+    let mut lib = Library::open(None);
+    lib.active = lib
+        .import_treegen(&source, || panic!("plain recipe"))
+        .unwrap();
+    let imported = lib.current().current.clone();
+    assert_eq!(imported.value["recipe"]["heightMode"], "legacy");
+    lib.selected().edit(imported.seeded(23), false);
+    lib.selected().undo();
+    assert_eq!(lib.current().current.seed(), 0);
+    lib.selected().redo();
+    let project = folder.join("Forest");
+    lib.switch_project(&project).unwrap();
+    lib.save(Some("River Oak")).unwrap();
+    let restored = Library::open(Some(&project));
+    let oak = restored
+        .items
+        .iter()
+        .find(|d| d.key == "river_oak" && d.current.kind == "flora")
+        .unwrap();
+    assert_eq!(oak.current.seed(), 23);
+    assert_eq!(oak.current.value["recipe"]["height"].as_f64(), Some(12.));
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), json);
+    let graph = r#"{"kind":"treegen-plant","version":1,"species":"English Oak","shader":{"version":1,"vertex":[]}}"#;
+    std::fs::write(&source, graph).unwrap();
+    let count = lib.items.len();
+    assert!(lib.import_treegen(&source, || false).is_err());
+    assert_eq!(lib.items.len(), count);
+    let draft = lib.import_treegen(&source, || true).unwrap();
+    assert!(lib.items[draft].detached && lib.note.contains("shader graph"));
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), graph);
+    let invalid = folder.join("scene.json");
+    std::fs::write(&invalid, r#"{"kind":"treegen-scene"}"#).unwrap();
+    let selected = lib.active;
+    assert!(
+        lib.import_treegen(&invalid, || panic!("invalid recipe"))
+            .is_err()
+    );
+    assert_eq!(lib.active, selected);
     std::fs::remove_dir_all(folder).unwrap();
 }

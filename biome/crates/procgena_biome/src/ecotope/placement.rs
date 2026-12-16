@@ -56,6 +56,7 @@ impl PlacedLayer {
         use procgena_core::SpecimenId;
         match self.settings.entries[key].asset.options() {
             AssetOptions::Tree(o) => o.specimen_id(seed, slot).seed(),
+            AssetOptions::Flora(o) => o.specimen_id(seed, slot).seed(),
             AssetOptions::Stone(o) => o.variant_id(seed, slot, 0.).seed(),
             AssetOptions::Deadwood(o) => SpecimenId::new(seed, o.pool_id(), slot).seed(),
             AssetOptions::Mushroom(o) => SpecimenId::new(seed, o.pool(), slot).seed(),

@@ -5775,6 +5775,7 @@ dependencies = [
  "ktx2",
  "procgena_biome",
  "procgena_core",
+ "procgena_flora",
  "procgena_gpu",
  "procgena_terrain",
  "procgena_terrain_gpu",
@@ -5797,6 +5798,7 @@ dependencies = [
  "glam 0.33.12",
  "procgena_core",
  "procgena_deadwood",
+ "procgena_flora",
  "procgena_mushroom",
  "procgena_plant",
  "procgena_stone",
@@ -5814,6 +5816,7 @@ dependencies = [
  "procgena_biome",
  "procgena_core",
  "procgena_deadwood_bevy",
+ "procgena_flora_bevy",
  "procgena_mushroom",
  "procgena_mushroom_bevy",
  "procgena_plant_bevy",
@@ -5925,6 +5928,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "procgena_flora"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "procgena_core",
+ "procgena_specimen",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "procgena_flora_bevy"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bytemuck",
+ "naga 30.0.1",
+ "procgena_core",
+ "procgena_core_bevy",
+ "procgena_flora",
+ "procgena_gpu",
+ "procgena_impostor",
+ "wgpu",
+]
+
+[[package]]
 name = "procgena_fruit"
 version = "0.1.0"
 dependencies = [
@@ -5958,6 +5987,7 @@ dependencies = [
  "pecania",
  "procgena_core",
  "procgena_deadwood",
+ "procgena_flora",
  "procgena_fruit",
  "procgena_mushroom",
  "procgena_plant",

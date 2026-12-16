@@ -1,10 +1,11 @@
 //! Ecotope presets read through a preset registry, so a project's Ecotope
-//! can use the project's trees, stones, dead wood and mushrooms.
+//! can use the project's flora, trees, plants, stones, dead wood and mushrooms.
 
 use procgena_biome::{AssetOptions, EcotopePreset};
 use procgena_core::ChildKey;
 use procgena_core::preset::{Layer, PresetFileError, Registry};
 use procgena_deadwood::DeadwoodPreset;
+use procgena_flora::FloraPreset;
 use procgena_mushroom::MushroomPreset;
 use procgena_plant::PlantPreset;
 use procgena_stone::StonePreset;
@@ -14,6 +15,7 @@ fn registry() -> Registry {
     let mut registry = Registry::new();
     registry
         .register::<TreePreset>()
+        .register::<FloraPreset>()
         .register::<PlantPreset>()
         .register::<StonePreset>()
         .register::<DeadwoodPreset>()
@@ -35,6 +37,49 @@ fn a_built_in_ecotope_reads_the_same_through_a_registry() {
         let read: EcotopePreset = registry.read(&builtin.key, &text).unwrap();
         assert_eq!(read.ecotope, builtin.ecotope, "{}", builtin.key);
     }
+}
+
+#[test]
+fn coastal_forest_resolves_a_project_fir() {
+    let mut registry = registry();
+    registry
+        .add(
+            "flora",
+            "short_fir",
+            "base: tg_douglas_fir\nflora:\n  recipe: {height: 12.5}\n",
+            None,
+        )
+        .unwrap();
+    registry
+        .add(
+            "ecotope",
+            "young_forest",
+            "base: tg_coastal_forest
+ecotope:
+  layers:
+    canopy:
+      entries:
+        firs: {flora: short_fir}
+",
+            None,
+        )
+        .unwrap();
+    let forest = registry.resolve::<EcotopePreset>("young_forest").unwrap();
+    let canopy = &forest.ecotope.layers[&ChildKey::from_static("canopy")];
+    let firs = &canopy.entries[&ChildKey::from_static("firs")];
+    let AssetOptions::Flora(fir) = firs.asset.options() else {
+        panic!("expected flora");
+    };
+    assert_eq!(fir.recipe.species, "Douglas Fir");
+    assert_eq!(fir.recipe.height, 12.5);
+    assert_eq!(firs.placement.spacing, 4.);
+    let uses = registry.used_by("flora", Layer::Project, "short_fir");
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].key, "young_forest");
+    assert_eq!(
+        uses[0].path.as_deref(),
+        Some("layers.canopy.entries.firs.flora")
+    );
 }
 
 #[test]
