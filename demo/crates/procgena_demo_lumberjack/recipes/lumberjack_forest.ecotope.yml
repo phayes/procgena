@@ -1,9 +1,0 @@
-base: pine_forest_floor
-name: Lumberjack forest
-description: The pine forest the lumberjack walks in.
-ecotope:
-  layers:
-    porcini:
-      entries:
-        growth:
-          density: 0.075

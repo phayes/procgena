@@ -205,7 +205,6 @@ Preserve D2's bounded dependency and discrete placement contract: world-anchored
 
 The conversation adds an explicit separation: **far vegetation tints, canopy surfaces and grouped vegetation impostors are cover rendering products**, not authoritative ground-material layers. They may derive from realized copies where affordable, or deterministic Ecotope coverage for distant approximations, without generating individual objects beyond placement range. A renderer may composite the cover colour into the visible terrain, but this must not change the Biome material definition, material queries or placement. A vegetation edit can invalidate affected cover proxies, not Biome paint. The exact far-cover approximation and edit rebake policy remain open.
 
-**Affected:** ROADMAP BP, FF, CT-T stage 2, GPU-T3, retired GM0–GM5/GPU2, demo far forest tint; `docs/decisions/ground-materials.md` (keep superseded header/history); `docs/decisions/terrain-gpu.md` painter inputs; `terrain/plan.md` terrain appearance; `docs/decisions/ecotope-layers.md`, `procgena/studio_plan.md` ground-layer editing bones and texture library; `docs/demo-lumberjack-plan.md`. Do not restore the old paint model just because disconnected studio editing or texture catalogues remain. Material ownership, far-cover rendering and texture infrastructure are separate concerns.
 
 ### A12. Classification at explicit spatial scales
 
@@ -379,7 +378,6 @@ This index consolidates the affected active documentation. Use the IDs above for
 | `plant/docs/terrain.md`, `plant/alignment_plan.md`, `plant/docs/scatters.md`, `tree/docs/scatters.md` | Ground inputs, legacy Scatter APIs, placement/LOD and GPU coordinates | A02/A07/A09/A10/A12; document new layer integration without prematurely removing legacy APIs. |
 | `tree/PLAN-tree-grove.md`, asset plans/READMEs, fruit/plant rendering docs | Standalone scattering, draw range, attachments and runtime integration | A09/A10/A11; audit examples and terminology, preserve asset-specific algorithms. |
 | `procgena/studio_plan.md` | Editing, layer schema, paint and World preview | A09–A12/A15; keep project/bundle/texture infrastructure. |
-| `docs/demo-lumberjack-plan.md` | Ground/placement and far forest tint | A01/A02/A10/A11; consume canonical terrain and independent cover appearance. |
 | `docs/procgena-mopmesh-terrain-plan.md` (**new**) | Earlier conversation plan (not yet in repo) | Revise `procgena-mopmesh-terrain-plan-v2.md` before adding: replace single-fine-level authority, old tiers and GPU2/paint assumptions; add parent ancestry, EL, BP, TF, CT-T and new decision references. |
 | `docs/coordination/architecture-reconciliation-2026-11-26.md` (**new**) | This change record | Retain as dated history and implementation handoff. |
 

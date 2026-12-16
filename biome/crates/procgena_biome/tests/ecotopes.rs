@@ -93,16 +93,6 @@ fn edits_and_removals_survive_inheritance() {
             .density,
         0.5
     );
-    let demo = load(include_str!(
-        "../../../../demo/crates/procgena_demo_lumberjack/recipes/lumberjack_forest.ecotope.yml"
-    ));
-    assert_eq!(
-        demo.layers[&key("porcini")].entries[&key("growth")]
-            .placement
-            .density,
-        0.075
-    );
-    assert_eq!(demo.layers.len(), 6);
 }
 
 const MIX: &str = r#"

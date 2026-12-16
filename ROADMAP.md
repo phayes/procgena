@@ -960,7 +960,7 @@ algorithm may replace it):
 - **Status (2026-12-16):** keyed Ecotope files, mixed points, plant
   cover, per-layer placement levels, the Bevy adapter and Studio editing
   are built. Studio instances GPU specimens over a 24 m flat patch.
-  The two forest recipes and Lumberjack use layers. After Rain and
+  The two forest recipes use layers. After Rain and
   Sunbreak Meadow are additional examples. This supersedes C3a's adapters.
   The asset consumers now use Ecotopes. The 8 tree mixes, 40 plant
   fields, boulder field and 3 deadwood mixes are Ecotope recipes.
@@ -1232,11 +1232,7 @@ Asked for by the user 2026-11-24, instead of a harsher quality level:
 find out how far impostors can carry the scene, so that detail budgets
 go to the few copies near the camera.
 
-- **Kept at high priority for the demo (the user, 2026-11-25, demo request
-  R1).** IX adds an item: impostors sway in the wind, with a cheap vertex
-  wobble driven by the wind. From the demo's glider almost every tree is
-  an impostor, so a forest that stands still in a whistled gale breaks
-  the experience. See [docs/demo-lumberjack-plan.md](docs/demo-lumberjack-plan.md).
+- Keep distant tree impostors moving with the wind using a vertex offset.
 
 - **Planning step first (with the user).** Before any build work, a
   planning session talks the experiment through in detail with the user
@@ -1551,9 +1547,8 @@ only from the edited layer down" were built first; the rest follows.
     2026-11-24: the Ecotope's logs draw through `DeadwoodPlacedParams`).
   - The render pipelines an Ecotope needs are warmed up when one opens.
     macOS compiles them synchronously, which stalls frames (with warm
-    caches the stalls are 0.3–1.6 s, mostly first compiles). Un-deferred
-    for the demo (the user, 2026-11-25, demo request R4): a warm-up API a
-    game calls behind its loading screen, so no stall comes after it.
+    caches the stalls are 0.3–1.6 s, mostly first compiles). Add a warm-up API that
+    games can run behind a loading screen.
     It should cover Bevy's own first-frame setup too: a terrain load
     stalls 0.5–1.6 s in its first seconds, before any terrain is drawn
     (buffers, bind groups and prepass specialisation, 2026-11-26).
@@ -1702,11 +1697,6 @@ R3.
   Whether single-Biome streaming may start on CPU placement before GP is
   open (question 4 in [docs/decisions/ecotope-gpu.md](docs/decisions/ecotope-gpu.md);
   the recommendation is yes).
-- **Demo slice, later (the user, 2026-11-25, demo request R6):**
-  single-Biome streaming over one Terrain on CPU placement, ahead of GP,
-  so the demo's play area loses its edge. This moves GP, and R3's GPU
-  building for deadwood, mushroom and tree, later. It is approved, but
-  not scheduled yet.
 - **Done when:** these twelve user stories pass, as tests where they can
   be:
   1. **Far mountain.** "I see impostor trees on a ridge 2 km away, and
@@ -1794,9 +1784,7 @@ Ecotope and Biome ground layers, far tints) and GPU2 are gone from the
 code. The terrain, the studio's terrain view and an Ecotope's ground
 patch draw flat grey. The design record is
 [docs/decisions/ground-materials.md](docs/decisions/ground-materials.md),
-now superseded. The demo's request R5 (a far forest tint outside its
-play area) waits for FF's far tint: since 2026-11-26 far tints are cover
-rendering products, not ground paint (A11).
+now superseded. Far vegetation tints belong to cover rendering (A11).
 
 #### BP: Biome ground paint from labels and segmentation
 
@@ -2802,10 +2790,7 @@ core `ContentHasher` for hashes, in a `tin` module of
   - frame times on a quiet machine;
   - deciding whether TIN streaming becomes the default (not before CT3,
     CT4 and a measure of mixed tiers).
-- **For the demo (the user, 2026-11-25, demo request R8):** the collision
-  product should be easy for a game to turn into one physics collider per
-  chunk. Until then, the demo walks on colliders built from the drawn
-  chunk meshes.
+- Expose one terrain collision product per chunk to game clients.
 
 #### CT-T: Every chunk level is a canonical TIN level
 
@@ -3149,54 +3134,11 @@ and carve levels wait on it.
     gully cost in the route search, and moves the labels and measures
     figures.
 
-### Demo: the lumberjack and the wind
-
-Asked for by the user 2026-11-25. The plan is
-[docs/demo-lumberjack-plan.md](docs/demo-lumberjack-plan.md). It is an
-experience more than a game: wander, glide when the wind is high, and
-whistle to call it, with full atmospherics (light shafts through the
-canopy, drifting leaves, the sun's lens flare, animal calls, gentle
-music).
-
-#### DM: Lumberjack demo
-
-- **Covers:** a standalone binary, `procgena_demo_lumberjack`, built only
-  on procgena's public APIs. The plan's milestones L0–L8 run from a
-  walkable slice to full atmospherics. The user's decisions (2026-11-25):
-  - a bounded play area now, replaced by streaming later;
-  - chopping deferred;
-  - third-person, with a first-person toggle;
-  - Creative Commons music stems;
-  - new dependencies allowed;
-  - macOS only for now;
-  - a painterly-realistic look;
-  - the demo may make its own recipes, starting from the built-in ones;
-  - one shared wind (demo request R3) deferred, so wind may differ
-    between assets at first.
-- **Character (chosen by the demo planner 2026-11-25):** the Quaternius
-  CC0 packs, which share one 65-bone skeleton and include a chopping
-  clip. The files live in `demo/assets/`, which git ignores.
-- **Needs:** nothing blocking to start. It uses IX (R1), EP (R2), ED's
-  warm-up (R4), a far forest tint (R5, waiting for FF's tint), CT5's collision (R8), and later S1's
-  slice (R6) and the chopping slice of R4 and X1 (R7).
-- **Done when:** the plan's milestones are met.
-- **Status (2026-11-26): L0 built; L1 built but not yet done.** The
-  lumberjack walks, runs and jumps over a 7 × 7 grid of 220 m forest tiles
-  on chunk-mesh colliders. The scripted `--autowalk` runs 1.5 km of loops
-  around the start, across tile borders, without falling through, getting
-  stuck or entering a trunk. Still open
-  for L1:
-  - loading takes about 6 minutes, not 30 s: the keep-off mask's
-    `annotate` per candidate spot is most of each tile's placing time
-    (to re-measure after TB, then ED or an engine labels raster);
-  - frame times are not yet measured on a quiet machine;
-  - the demo runs without roads or rivers (the user's choice, 2026-11-26),
-    so the walk along a road is untested;
-  - foot sliding and tile borders still need a look in motion.
+### Game integration
 
 #### EP: Placed Ecotope copies for games
 
-- **Covers:** demo request R2 (approved by the user 2026-11-25).
+- **Covers**
   `procgena_biome_bevy` gives games read access to a placed Ecotope's
   copies once placing finishes: the engine-free `EcotopePlacement`, with
   each copy's position, scale, specimen bounds and kind. Games build
@@ -3205,9 +3147,7 @@ music).
 - **Needs:** C3a.
 - **Done when:** a game system gets every copy of a placed Ecotope after
   placing finishes and again after each edit, with a test.
-- **Status (2026-11-26): done.** `EcotopeCopies` sits beside each placed
-  Ecotope; the lumberjack demo builds its trunk and stone colliders from
-  it.
+- **Done.** `EcotopeCopies` sits beside each placed Ecotope.
 
 ### Studio track
 

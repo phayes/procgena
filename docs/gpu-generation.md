@@ -67,9 +67,7 @@ native Bevy consumer separately before removing its CPU builder.
    instead expands placed variants into explicit crown roots on CPU.
    Feed those placements directly into GPU expansion exactly once. Preserve
    imported mesh support when adding resident ground sampling.
-5. The Lumberjack demo enables GPU stone pools through Biome Bevy and
-   uses terrain streaming and Ecotope placement. Exercise it alongside
-   standalone clients. GPU culling in `procgena_core_bevy` and the shared
+5. GPU culling in `procgena_core_bevy` and the shared
    `procgena_specimen` surface data do not replace any of these producers.
    [Studio atlases](../procgena/src/preview/atlas.rs) filter on device.
    [Bevy impostor cache](../impostor/crates/procgena_impostor/src/cache.rs)

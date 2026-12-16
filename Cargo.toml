@@ -9,7 +9,6 @@ members = [
     "core/crates/procgena_core_bevy",
     "deadwood/crates/procgena_deadwood",
     "deadwood/crates/procgena_deadwood_bevy",
-    "demo/crates/procgena_demo_lumberjack",
     "flora/crates/procgena_flora",
     "flora/crates/procgena_flora_bevy",
     "fruit/crates/procgena_fruit",
