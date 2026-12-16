@@ -7,5 +7,8 @@
 mod folder;
 mod search;
 
-pub use folder::{ASSETS_ENV, FolderScan, RecipeFile, assets_dir, scan_recipes};
+pub use folder::{
+    ASSETS_ENV, FolderScan, ManifestError, RecipeFile, assets_dir, check_assets_manifest,
+    scan_recipes,
+};
 pub use search::{Counts, Query, SearchIndex, Searchable};
