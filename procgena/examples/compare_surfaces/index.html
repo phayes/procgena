@@ -85,9 +85,14 @@ const usage = r => rows.filter(s => s.id === r.id).map(s => names(s.family)).joi
 const maps = [...document.querySelectorAll("[data-map]")];
 const has = (r, m) => r.packed || !["occlusion","height"].includes(m);
 const png = (r, side) => r.id + "/" + side + "-" + channel + ".png";
-const provenance = r => ["bark","scaly"].includes(r.options.pattern)
-  ? "ProcThreeTree bark shader subset · Procgena settings"
-  : "Procgena approximation";
+function provenance(r) {
+  const p = r.options.pattern;
+  if (["bark","scaly","smooth","fine_grain","fibrous","lenticel","horizontal","banded","patchy","block","reticulate"].includes(p))
+    return "ProcThreeTree bark treatments · Procgena settings";
+  if (["rock","granite","marble","iron","ore","clasts","strata"].includes(p))
+    return "ProcThreeTree mineral shading adapted to repeating tiles";
+  return "Procgena surface painter";
+}
 let list = unique, position = 0, channel = "color", overview = false, tiled = false;
 el("summary").textContent = unique.length + " recipes · " + rows.length + " family entries · original BC7 and GPU readback";
 el("family").add(new Option("All recipes (" + unique.length + ")", ""));
@@ -163,7 +168,15 @@ function draw() {
   el("source").href = r.url;
   el("source").textContent = r.source;
   el("credit").textContent = [...r.authors, r.license].join(" · ");
-  el("recipe").textContent = "Seed " + o.default_seed + " · Scale " + o.scale + " · Roughness " + o.roughness + " · Relief " + o.relief + " · Weathering " + o.weathering;
+  const controls = {
+    color: [["Contrast", o.contrast], ["Grain", o.grain], ["Weathering", o.weathering]],
+    normal: [["Relief", o.relief]],
+    roughness: [["Roughness", o.roughness], ["Variation", o.roughness_variation]],
+    occlusion: [["Strength", o.occlusion_strength], ["Bias", o.occlusion_bias]],
+    height: [["Midpoint", o.height_center], ["Contrast", o.height_contrast]]
+  };
+  el("recipe").textContent = [["Seed", o.default_seed], ["Scale", o.scale], ...controls[channel]]
+    .map(([label,value]) => label + " " + Number(value.toFixed(4))).join(" · ");
   el("note").textContent = r.packed ? "Scalar maps show the unadjusted occlusion, roughness and height values." : "This original set supplies color, normal and roughness only.";
 }
 el("family").onchange = chooseFamily;

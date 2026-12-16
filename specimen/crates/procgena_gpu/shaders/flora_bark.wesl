@@ -169,7 +169,7 @@ fn scale(base: BarkSample) -> BarkSample {
 
 // Evaluates the bark at `uv.x` around and `uv.y` along the trunk. Both wrap at
 // whole numbers.
-fn sample_bark(uv: vec2f) -> BarkSample {
+fn bark_fields(uv: vec2f) -> BarkSample {
     let drift = noise(uv, 5u, 3u) - 0.5;
     let grain = noise(uv, 15u, 8u) - 0.5;
     let chip = noise(uv, 47u, 31u) - 0.5;
@@ -216,6 +216,11 @@ fn sample_bark(uv: vec2f) -> BarkSample {
     s.rings = rings;
     s.collar = collar;
     s.scar = 0.41 * collar - 0.39 * wound - 0.32 * core;
+    return s;
+}
+
+fn sample_bark(uv: vec2f) -> BarkSample {
+    let s = bark_fields(uv);
     if p.bark_type == SCALY {
         return scale(s);
     }
@@ -230,8 +235,31 @@ fn relief(uv: vec2f) -> f32 {
 // Paints one texel of the bark maps.
 fn paint_bark(pixel: vec2u) -> Texel {
     let uv = (vec2f(pixel) + 0.5) / f32(p.size);
-    let s = sample_bark(uv);
+    var s = sample_bark(uv);
+    if p.pattern != 0u {
+        // Groove depth already scales displacement. Match the painted openings.
+        s.groove = saturate(s.groove * p.groove_depth);
+    }
+    let texel = finish_bark(pixel, uv, s);
+    if p.pattern == 0u { return texel; }
+    // Native bark recipes can soften grooves and expose a second colour
+    // independently of the depth used to derive normals.
+    let tone = mix(p.bark, texel.albedo.rgb, p.contrast);
+    let tint = mix(tone, p.accent, saturate(s.groove * p.coverage * 0.55));
+    let worn = smoothstep(0.56, 0.83, noise(uv, 9u, 15u) + 0.4 * s.grit);
+    let pigment = mix(tint, p.highlight, worn * p.weathering * 0.45);
+    let grit = noise(uv, 203u, 247u) - 0.5;
+    return Texel(vec4f(pigment + (p.grain - 0.5) * grit * 0.23, 1.0),
+                 texel.orm, texel.height + (p.grain - 0.5) * p.ridges * grit * 0.1);
+}
+
+fn finish_bark(pixel:vec2u, uv:vec2f, s:BarkSample)->Texel {
     let position = s.position;
+    let custom = p.pattern >= 19u && p.pattern <= 27u;
+    let fine_skin = p.pattern == 23u || p.pattern == 24u;
+    let micro = select(1.0, 2.0 * p.grain, custom);
+    let fibre_strength = micro * select(1.0, 0.24, fine_skin);
+    let wear = micro * select(1.0, 0.25, fine_skin);
     // The CPU draws one random number per texel, in row order.
     let dust = rand(p.seed, pixel.y * p.size + pixel.x) - 0.5;
     let fibre = noise(position, 98u, 18u) - 0.5;
@@ -243,9 +271,9 @@ fn paint_bark(pixel: vec2u) -> Texel {
 
     // Darken the cracks, expose inner bark and grey the weathered faces.
     let fissure = smooth_unit((s.groove - 0.36) * 2.4);
-    let fibres = 0.21 * fibre + 0.16 * thread + 0.1 * streak;
-    var h = 0.46 + s.relief - s.scar + fibres + 0.07 * pore - 0.12 * fissure;
-    var cavity = saturate(0.51 * s.groove + 0.39 * fissure + 0.1 * flake);
+    let fibres = fibre_strength * (0.21 * fibre + 0.16 * thread + 0.1 * streak);
+    var h = 0.46 + s.relief - s.scar + fibres + 0.07 * pore * micro - 0.12 * fissure;
+    var cavity = saturate(0.51 * s.groove + 0.39 * fissure + 0.1 * flake * fibre_strength);
     var exposed = saturate(0.48 * s.groove + 0.72 * s.fleck + 0.11 * s.grain);
     let ash = saturate(0.21 + 0.29 * s.grain + 0.27 * s.drift - 0.51 * cavity) * 0.74;
     var value = 0.94
@@ -253,7 +281,7 @@ fn paint_bark(pixel: vec2u) -> Texel {
         + 0.16 * s.grain
         + 0.11 * s.drift
         + fibres
-        + 0.11 * flake
+        + 0.11 * flake * micro
         + 0.12 * s.chip
         + 0.32 * s.relief;
     h += s.scar;
@@ -272,18 +300,23 @@ fn paint_bark(pixel: vec2u) -> Texel {
         * worn;
     let splinters = 0.36 * hair + 0.28 * fleck + 0.18 * dust - 0.27 * crack - 0.39 * pit
         + 0.28 * scuff;
-    let weathered = (0.48 + 0.54 * worn) * (1.0 - 0.55 * cavity);
+    let weathered = wear * (0.48 + 0.54 * worn) * (1.0 - 0.55 * cavity);
     h += (0.26 * splinters + 0.11 * scuff) * weathered + 0.09 * s.rings;
     value += (splinters + 0.13 * scuff) * weathered + 0.13 * s.rings + 0.17 * s.collar
         - 0.21 * s.core;
-    cavity = saturate(cavity + 0.42 * s.wound + 0.34 * s.core + 0.18 * pit);
+    cavity = saturate(cavity + 0.42 * s.wound + 0.34 * s.core + 0.18 * pit * wear);
     exposed = saturate(exposed + 0.24 * scuff + 0.46 * s.core + 0.19 * s.collar);
 
     // Lichen grows in islands with broken, raised and paler margins. Pores and
     // cracks stay visible in the centre.
-    let island = 0.61 * noise(uv, 11u, 13u)
+    var island = 0.61 * noise(uv, 11u, 13u)
         + 0.24 * noise(uv, 34u, 39u)
         + 0.15 * noise(uv, 71u, 85u);
+    if p.pattern != 0u {
+        // Surface lichen tends to follow the damp side of a trunk.
+        let damp = noise(position, 5u, 2u);
+        island = mix(island, damp, 0.43) + 0.12 * s.drift + 0.08 * pore;
+    }
     let border = island + 0.14 * s.grit + 0.11 * fine + 0.05 * pore - (0.83 - p.lichen * 0.39);
     let spread = min(p.lichen * 4.0, 1.0) * (1.0 - 0.78 * cavity);
     let colony = smooth_unit(border * 28.0) * spread;
@@ -292,22 +325,43 @@ fn paint_bark(pixel: vec2u) -> Texel {
         0.41 + 0.9 * flake + 0.42 * pore + 0.6 * mottling + 0.43 * margin + 0.7 * fine
     );
 
-    let speckle = 0.115 * s.grit + 0.16 * pore + 0.09 * dust + 0.09 * flake;
+    let speckle = micro * (0.115 * s.grit + 0.16 * pore + 0.09 * dust + 0.09 * flake);
     let faded = p.weathering
         * smooth_unit(0.56 + 1.4 * s.drift + 0.85 * mottling + 0.66 * thread - 0.61 * cavity);
     let tone = (value + speckle + 0.21 * ash + 0.17 * faded) * (1.0 - cavity * 0.58);
     let warmth = 0.19 * exposed - 0.115 * ash - 0.21 * faded;
     // Warmth raises red and lowers blue.
     let base = p.bark * (1.0 + vec3f(1.0, 0.0, -1.0) * warmth);
-    let lichen = LICHEN + 0.43 * chalk;
-    let crust = CRUST + 0.13 * fine;
-    let colour = tone * base * (1.0 - 0.89 * colony) + 0.89 * colony * (lichen + speckle);
+    var lichen = LICHEN + 0.43 * chalk;
+    var crust = CRUST + 0.13 * fine;
+    if p.pattern != 0u {
+        lichen = p.highlight + 0.37 * (chalk - 0.54);
+        crust = mix(lichen, p.bark, 0.31) + 0.16 * fine + 0.067;
+    }
+    var pigment = tone * base;
+    if custom {
+        let shade = 1.0 + p.contrast * (tone - 1.0);
+        var tint = mix(p.bark, p.accent, saturate(2.0 * p.coverage * cavity));
+        tint = mix(tint, p.highlight, saturate(0.35 * s.fleck + 0.22 * ash + 0.19 * scuff));
+        if p.pattern == 22u {
+            // The youngest exposed patches are pale, with older, warmer skin below.
+            tint = mix(p.bark, p.accent, saturate(2.0 * p.coverage * s.fleck));
+            tint = mix(tint, p.highlight, smoothstep(0.72, 1.0, s.fleck) * p.coverage);
+        }
+        pigment = shade * tint * (1.0 + vec3f(1.0, 0.0, -1.0) * (0.25 * warmth));
+    }
+    if p.pattern != 0u {
+        let streaks = noise(uv, 5u, 2u) - 0.5;
+        pigment *= 1.0 + p.weathering * (0.65 * streaks + 0.34 * s.drift);
+    }
+    let colour = pigment * (1.0 - 0.89 * colony) + 0.89 * colony * (lichen + speckle);
     let albedo = saturate(colour + (crust - colour) * margin * 0.76);
 
     let elevation = h + 0.14 * speckle + 0.084 * margin + 0.138 * colony;
     let occlusion = saturate(0.99 - 0.39 * cavity + 0.05 * s.grit);
     let roughness = saturate(
-        p.roughness + 0.16 * cavity - 0.19 * exposed + 0.13 * ash + speckle + 0.12 * fine
+        p.roughness + 0.16 * cavity - 0.19 * exposed * select(1.0, 0.25, p.pattern == 22u)
+            + 0.13 * ash + speckle + 0.12 * fine * micro
             - 0.12 * colony
     );
 

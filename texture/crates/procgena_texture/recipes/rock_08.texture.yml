@@ -1,9 +1,22 @@
 name: Rock 08
 texture:
-  pattern: rock
+  pattern: granite
   default_seed: 352922
-  color: [0.585, 0.555, 0.525]
-  roughness: 0.8
-  scale: 0.96
-  relief: 1.00
-  weathering: 0.35
+  color: [0.597, 0.531, 0.436]
+  accent: [0.682, 0.621, 0.524]
+  roughness: 0.54
+  scale: 0.68
+  relief: 1.013
+  weathering: 0.72
+  grain: 0.43
+  coverage: 0.46
+  contrast: 0.63
+  scars: 0.1
+  cracks: 0.14
+  lichen: 0.0
+  highlight: [0.749, 0.7, 0.57]
+  roughness_variation: 0.39
+  height_center: 0.5649
+  height_contrast: 12.93
+  occlusion_strength: 2.51
+  occlusion_bias: -0.181

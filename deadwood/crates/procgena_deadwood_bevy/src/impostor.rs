@@ -115,6 +115,7 @@ fn variant_key(key: VariantKey, bake: BakeSettings, settings: &SpawnSettings) ->
             &key.seed.to_le_bytes(),
             &key.game_level.to_le_bytes(),
             textures.as_bytes(),
+            procgena_texture_bevy::surface_fingerprint(),
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )

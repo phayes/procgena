@@ -1,9 +1,22 @@
 name: Rock 05
 texture:
-  pattern: rock
+  pattern: clasts
   default_seed: 972586
-  color: [0.448, 0.425, 0.402]
-  roughness: 0.8
-  scale: 0.97
-  relief: 1.06
-  weathering: 0.17
+  color: [0.557, 0.476, 0.392]
+  accent: [0.761, 0.562, 0.396]
+  roughness: 0.513
+  scale: 0.56
+  relief: 0.606
+  weathering: 0.82
+  grain: 0.94
+  coverage: 0.25
+  contrast: 0.84
+  cracks: 0.22
+  scars: 0.17
+  lichen: 0.0
+  highlight: [0.754, 0.709, 0.582]
+  roughness_variation: 0.62
+  height_center: 0.5651
+  height_contrast: 6.02
+  occlusion_strength: 1.2
+  occlusion_bias: -0.16

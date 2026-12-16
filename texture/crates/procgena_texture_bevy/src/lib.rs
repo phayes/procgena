@@ -13,6 +13,7 @@ use bevy::{
     },
 };
 use procgena_gpu::flora_maps::Painter;
+pub use procgena_gpu::flora_maps::surface_fingerprint;
 use procgena_texture::TextureOptions;
 use std::sync::{Arc, Mutex};
 

@@ -1,9 +1,22 @@
 name: Rock 3
 texture:
-  pattern: rock
+  pattern: clasts
   default_seed: 519117
-  color: [0.54, 0.512, 0.485]
-  roughness: 0.8
-  scale: 0.78
-  relief: 0.80
-  weathering: 0.57
+  color: [0.451, 0.403, 0.35]
+  accent: [0.801, 0.693, 0.548]
+  highlight: [0.793, 0.498, 0.257]
+  roughness: 0.509
+  scale: 0.41
+  relief: 0.575
+  weathering: 0.86
+  coverage: 0.69
+  grain: 0.98
+  contrast: 0.87
+  scars: 0.28
+  cracks: 0.06
+  lichen: 0.29
+  roughness_variation: 0.67
+  height_center: 0.5731
+  height_contrast: 5.86
+  occlusion_strength: 1.83
+  occlusion_bias: -0.239

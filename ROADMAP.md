@@ -1106,8 +1106,10 @@ shared rest mesh. The reduced fern cards bind to the origin.
 #### TX1: Procedural texture recipes
 
 The [texture library](texture/README.md) provides 69 surface recipes covering
-101 entries in six family catalogues. The 29 bark recipes use two modes of
-the TreeGen port with Procgena settings. The other 40 use Procgena patterns.
+101 entries in six family catalogues. The 27 available patterns include
+11 bark treatments and seven rock treatments, plus Procgena's cut wood,
+cap, netted stem, snow, moss, litter, soil, metal and crystal surfaces.
+The rock field uses a periodic projection for tiling.
 The [comparison tool](texture/README.md#compare-surface-maps) renders each
 pair for review. Native tree and deadwood cards keep their authored images.
 Studio embeds them in GLB and exposes project recipes for bark and stone.
@@ -1117,9 +1119,9 @@ plugins. Terrain arrays and standalone export clients still need integration.
 
 - Review each pair at the intended physical scale. Preserve the aspect ratio
   of tall bark maps. Check wrapping, colour, relief and roughness.
-- Port and test additional bark patterns, the rock field and material atlas,
-  nature organ maps and shader graphs against the pinned reference. Keep
-  the surface UV layout and its painter together.
+- Check additional bark and rock treatments against the pinned reference.
+  Port the six-face rock atlas, nature organ maps and shader graphs with
+  their corresponding UV layouts.
 - Use the [library metadata review](docs/library-metadata.md) to guide
   aliases, facets, dependency search and collection attribution.
 

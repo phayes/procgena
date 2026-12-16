@@ -1,9 +1,22 @@
 name: Rock 04
 texture:
-  pattern: rock
+  pattern: granite
   default_seed: 832790
-  color: [0.524, 0.497, 0.47]
-  roughness: 0.8
-  scale: 0.86
-  relief: 0.90
-  weathering: 0.60
+  color: [0.563, 0.488, 0.395]
+  accent: [0.792, 0.658, 0.55]
+  roughness: 0.989
+  scale: 0.76
+  relief: 1.195
+  weathering: 0.82
+  grain: 0.4
+  coverage: 0.59
+  contrast: 0.97
+  cracks: 0.17
+  scars: 0.21
+  lichen: 0.0
+  highlight: [0.738, 0.694, 0.568]
+  roughness_variation: 0.55
+  height_center: 0.5733
+  height_contrast: 11.26
+  occlusion_strength: 2.21
+  occlusion_bias: -0.24

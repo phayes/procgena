@@ -2,8 +2,19 @@ name: Rock Face
 texture:
   pattern: rock
   default_seed: 578426
-  color: [0.596, 0.565, 0.534]
-  roughness: 0.8
-  scale: 1.10
-  relief: 0.65
-  weathering: 0.57
+  color: [0.393, 0.287, 0.205]
+  accent: [0.47, 0.337, 0.248]
+  roughness: 0.835
+  scale: 1.17
+  relief: 1.674
+  weathering: 0.93
+  coverage: 0.45
+  grain: 0.78
+  contrast: 1.05
+  cracks: 0.36
+  scars: 0.065
+  lichen: 0.0
+  highlight: [0.753, 0.707, 0.576]
+  roughness_variation: 0.09
+  height_center: 0.5601
+  height_contrast: 10.79

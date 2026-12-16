@@ -67,6 +67,7 @@ pub(crate) fn impostor_key(
             baked_as.as_bytes(),
             &game_level.to_le_bytes(),
             textures.as_bytes(),
+            procgena_texture_bevy::surface_fingerprint(),
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )

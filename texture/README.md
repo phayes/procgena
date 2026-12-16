@@ -1,7 +1,11 @@
 # Texture recipes
 
 A texture specimen is an image set. Choose a pattern, a seed and a resolution,
-then edit the base sRGB colour, feature scale, relief, roughness and weathering.
+then edit its palette, feature scale, relief, roughness and weathering.
+The library groups help you browse. The `pattern` field chooses the GPU
+function, and multiple recipes can share a pattern. A pattern can serve
+several groups. For example, amethyst and ice use the same facet generator
+with different crystal sizes, pigments and weathering.
 A small example for a project file named `sandstone.texture.yml` follows.
 
 ```yaml
@@ -52,14 +56,27 @@ in the workspace, then uses a checksum-verified cache and download.
 
 The [catalogue](crates/procgena_texture/recipes) uses lowercase set IDs.
 For example, tree and deadwood share `bark_brown_02` and `Bark001` resolves
-to `bark001`. The source records are in
+to `bark001`. Clump’s `leaves_dry_decay` and terrain’s `dry_decay_leaves`
+refer to the same source maps and share one recipe file. The source records are in
 [tree](../tree/textures.yml), [deadwood](../deadwood/textures.yml),
 [stone](../stone/textures.yml), [terrain](../terrain/textures.yml),
 [mushroom](../mushroom/textures.yml) and [clump](../clump/textures.yml).
 A matching ID associates the material with a reference, without implying
-visual equivalence. Terrain colours start from recorded linear averages
-converted to sRGB. Other sets use category colours and individual seeds
-and surface settings. The painter never samples the photographs.
+visual equivalence. Individual settings target the original palette, feature size, surface
+relief and roughness. The painter never samples the photographs.
+`color` sets the base sRGB colour. `accent` and `highlight` control
+secondary pigments such as exposed bark and lichen. On bark with lichen,
+`highlight` sets the colony colour. The meaning of
+`coverage`, `cracks`, `grain` and `scars` depends on the pattern.
+For example, coverage controls mineral inclusions in rock, the density
+of leaves in litter and the width of raised cords on a mushroom stem.
+
+Under **Material maps**, roughness variation scales local changes around
+the base roughness. Occlusion strength adjusts cavity shadows and bias
+shifts the ambient level. The height midpoint and contrast determine
+how elevations fill the packed height channel. These settings are
+applied after normals are calculated, so a stone can have gentle slopes
+and still provide a strong height mask for triplanar blending.
 
 Run the following from the workspace root with a fresh output directory
 and a GPU. The tool reads each family's 512-size BC7 maps locally or
@@ -86,11 +103,12 @@ checkout's `src/` and the [GPU shader directory](../specimen/crates/procgena_gpu
 
 | Source | GPU implementation and scope |
 | --- | --- |
-| `bark.js`, `bark-patterns.js`, `noise.js` | `flora_bark.wesl` and `flora_paint_common.wesl` implement furrowed and scaly relief. Surface recipes pass their own colours, seeds and controls through `TextureOptions::paint_settings` using an English Oak base. |
+| `bark.js`, `bark-patterns.js`, `noise.js` | `flora_bark.wesl` implements furrowed and scaly relief. `texture_bark.wesl` adapts nine more treatments to periodic surface coordinates and shares the bark field and finish. Surface controls are separate from imported plants. |
+| `rocks/field.js`, `rocks/material.js` | `texture_rock_field.wesl` and `texture_rock.wesl` adapt the 3D field, fracture, grain, clast, bedding, granite, marble and quartz treatments. An oblique plane with blended borders makes a repeating tile from the field used by the six-face atlas. The ore treatment adds metallic inclusions. |
 | `maps.js`, `conifer.js`, `foliage.js` | `flora_broadleaf.wesl` and `flora_needles.wesl` paint the plant-specific atlases used by imported flora. |
 | `plants/fern-surfaces.js`, `plants/crop-atlas.js` | `flora_fern_maps.wesl` and the projection pass in `flora_maps.rs` paint the Western Sword Fern atlas. |
 | `maps.js`, `foliage-mips.js` | The GPU pass finishes normals, cavities and coverage-preserving mips from the fields. |
-| Procgena surface patterns | `surface` in `flora_maps.wesl` uses periodic 2D noise for stone, cut wood, mushrooms, snow, moss, litter, soil, metal, ice and marble. These are independent approximations. TreeGen's `rocks/material.js` samples a 3D field on a six-face atlas. Its `nature/texture.js` assigns relief to organ tiles. Neither layout is interchangeable with a tiling surface. |
+| Procgena surface patterns | Shared `texture_facets.wesl`, `texture_litter.wesl` and `texture_stem.wesl` synthesize crystal faces, layers of leaves and twigs, and raised netting. Separate shaders handle cut wood, mushroom caps, snow, moss, soil and metal. These are Procgena designs. TreeGen’s `nature/texture.js` paints organ tiles and is outside this surface library. |
 
 The [reference test](../specimen/crates/procgena_gpu/src/flora_maps.rs)
 compares sampled pixels and alpha coverage against the [TreeGen fixture](../flora/crates/procgena_flora/data/reference.json).
@@ -100,7 +118,8 @@ See [TX1](../ROADMAP.md#tx1-procedural-texture-recipes) for coverage.
 
 For a new surface pattern, add a choice to `texture.meta.yml`, a Rust
 `Pattern` variant and a matching paint buffer selector. Implement the
-height and colour function in `flora_maps.wesl`. Sample periodic fields
+height and colour function in a shader module and connect its compute
+entry in `flora_maps.wesl` and `flora_maps.rs`. Sample periodic fields
 for tiling, keeping signed elevation until the shared normal and cavity
 pass. Albedo has sRGB storage and coverage-preserving alpha mips.
 Normal is encoded XYZ, ORM is occlusion, roughness, metalness and

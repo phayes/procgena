@@ -1,9 +1,20 @@
 name: Forrest Ground 03
 texture:
-  pattern: litter
+  pattern: soil
   default_seed: 390927
-  color: [0.631, 0.522, 0.421]
-  roughness: 0.8
-  scale: 1.19
-  relief: 1.12
-  weathering: 0.16
+  color: [0.627, 0.518, 0.416]
+  accent: [0.39, 0.28, 0.20]
+  highlight: [0.81, 0.72, 0.64]
+  roughness: 0.887
+  scale: 0.65
+  relief: 0.792
+  weathering: 0.4
+  grain: 0.9
+  coverage: 0.18
+  lichen: 0.0
+  contrast: 1.0
+  roughness_variation: 5.7
+  height_center: 0.5679
+  height_contrast: 2.99
+  occlusion_strength: 1.73
+  occlusion_bias: -0.252

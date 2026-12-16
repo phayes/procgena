@@ -1,9 +1,22 @@
 name: Rock 06
 texture:
-  pattern: rock
+  pattern: iron
   default_seed: 694131
-  color: [0.593, 0.562, 0.532]
-  roughness: 0.8
-  scale: 0.85
-  relief: 0.89
-  weathering: 0.33
+  color: [0.61, 0.474, 0.354]
+  accent: [0.959, 0.667, 0.409]
+  highlight: [0.135, 0.115, 0.096]
+  roughness: 0.508
+  scale: 0.64
+  relief: 0.894
+  weathering: 0.96
+  grain: 0.84
+  coverage: 0.34
+  contrast: 1.26
+  cracks: 0.88
+  scars: 0.12
+  lichen: 0.95
+  roughness_variation: 0.35
+  height_center: 0.5471
+  height_contrast: 5.58
+  occlusion_strength: 0.8
+  occlusion_bias: -0.06

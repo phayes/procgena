@@ -1,9 +1,18 @@
 name: Japanese Camphor Bark
 texture:
-  pattern: bark
+  pattern: fine_grain
   default_seed: 206863
-  color: [0.417, 0.306, 0.229]
-  roughness: 0.8
-  scale: 0.79
-  relief: 1.07
-  weathering: 0.64
+  color: [0.689, 0.567, 0.467]
+  accent: [0.447, 0.338, 0.261]
+  highlight: [0.791, 0.68, 0.578]
+  roughness: 0.678
+  scale: 0.47
+  relief: 0.659
+  weathering: 0.18
+  grain: 0.42
+  cracks: 0.57
+  contrast: 0.65
+  coverage: 0.5
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 0.28

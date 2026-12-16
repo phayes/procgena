@@ -7,20 +7,37 @@ pub const TEXTURE_META: &str = include_str!("texture.meta.yml");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
+// These discriminants are part of the GPU paint buffer. Zero is reserved
+// for imported TreeGen materials, whose parameters come from the plant.
+#[repr(u32)]
 pub enum Pattern {
-    Bark,
-    Scaly,
-    Rock,
-    End,
-    Cap,
-    Stem,
-    Snow,
-    Moss,
-    Litter,
-    Soil,
-    Metal,
-    Ice,
-    Marble,
+    Bark = 1,
+    Rock = 2,
+    End = 3,
+    Cap = 4,
+    Stem = 5,
+    Snow = 6,
+    Moss = 7,
+    Litter = 8,
+    Soil = 9,
+    Metal = 10,
+    Facets = 11,
+    Marble = 12,
+    Granite = 13,
+    Clasts = 14,
+    Iron = 15,
+    Strata = 16,
+    Ore = 17,
+    Scaly = 18,
+    Fibrous = 19,
+    FineGrain = 20,
+    Banded = 21,
+    Patchy = 22,
+    Smooth = 23,
+    Lenticel = 24,
+    Reticulate = 25,
+    Block = 26,
+    Horizontal = 27,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -31,7 +48,22 @@ pub struct TextureOptions {
     pub resolution: u32,
     /// Unit sRGB.
     pub color: [f32; 3],
+    /// Secondary material and bright inclusions, both encoded sRGB.
+    pub accent: [f32; 3],
+    pub highlight: [f32; 3],
+    pub contrast: f32,
+    pub grain: f32,
+    pub coverage: f32,
+    pub cracks: f32,
+    pub lichen: f32,
+    pub scars: f32,
     pub roughness: f32,
+    pub roughness_variation: f32,
+    pub occlusion_strength: f32,
+    pub occlusion_bias: f32,
+    /// Input elevation mapped to mid-grey in the packed height channel.
+    pub height_center: f32,
+    pub height_contrast: f32,
     pub relief: f32,
     pub scale: f32,
     pub weathering: f32,
@@ -43,7 +75,20 @@ impl Default for TextureOptions {
             default_seed: 334,
             resolution: 512,
             color: [0.4, 0.31, 0.24],
+            accent: [0.28, 0.21, 0.16],
+            highlight: [0.76, 0.71, 0.58],
+            contrast: 1.0,
+            grain: 0.5,
+            coverage: 0.5,
+            cracks: 0.5,
+            lichen: 0.0,
+            scars: 0.1,
             roughness: 0.72,
+            roughness_variation: 1.,
+            occlusion_strength: 1.,
+            occlusion_bias: 0.,
+            height_center: 0.5,
+            height_contrast: 1.,
             relief: 1.,
             scale: 1.,
             weathering: 0.2,
@@ -59,12 +104,28 @@ impl TextureOptions {
         if !self
             .color
             .into_iter()
-            .chain([self.roughness, self.weathering])
+            .chain(self.accent)
+            .chain(self.highlight)
+            .chain([
+                self.roughness,
+                self.height_center,
+                self.weathering,
+                self.grain,
+                self.coverage,
+                self.cracks,
+                self.lichen,
+                self.scars,
+            ])
             .all(|x| (0.0..=1.).contains(&x))
+            || !(0.0..=2.).contains(&self.contrast)
+            || !(0.0..=8.).contains(&self.roughness_variation)
+            || !(0.0..=8.).contains(&self.occlusion_strength)
+            || !(-1.0..=1.).contains(&self.occlusion_bias)
+            || !(0.0..=64.).contains(&self.height_contrast)
             || !(0.0..=2.).contains(&self.relief)
             || !(0.25..=4.).contains(&self.scale)
         {
-            return Err("Invalid texture colour, roughness, relief, scale or weathering".into());
+            return Err("Invalid surface colour or pattern control".into());
         }
         Ok(())
     }
@@ -100,16 +161,13 @@ impl TextureOptions {
         r.bark_resolution = self.resolution;
         let [red, green, blue] = self.color.map(|c| (255. * c).round() as u8);
         r.bark = format!("#{red:02x}{green:02x}{blue:02x}");
-        r.leaf = r.bark.clone();
-        r.tips = r.leaf.clone();
         r.roughness = self.roughness.into();
-        r.leaf_roughness = r.roughness;
         r.groove_scale = self.scale.into();
-        r.vein_width = r.groove_scale;
+        r.groove_depth = (2.0 * self.cracks).into();
         r.ridges = self.relief.into();
-        r.veins = r.ridges * 0.5;
+        r.lichen = self.lichen.into();
         r.weathering = self.weathering.into();
-        r.spots = r.weathering;
+        r.scars = self.scars.into();
         r.bark_type = if self.pattern == Pattern::Scaly {
             "scaly"
         } else {
@@ -154,6 +212,11 @@ mod tests {
                 .pattern,
             Pattern::End
         );
+        for key in ["leaves_dry_decay", "dry_decay_leaves"] {
+            let duff = TextureOptions::from_reference(key).unwrap();
+            assert_eq!(duff.pattern, Pattern::Litter);
+            assert_eq!(duff.default_seed, 778937);
+        }
         for key in ["pine", "ash", "maple", "bare_twig_1"] {
             assert!(TextureOptions::from_reference(key).is_err());
         }
@@ -163,6 +226,20 @@ mod tests {
         let saved = TextureOptions::from_reference(&o.reference()).unwrap();
         assert_eq!(saved.paint_settings().recipe.bark, "#e6400d");
         assert_eq!(saved.resolution, 256);
+        for invalid in [
+            r#"texture:{"contrast":-0.1}"#,
+            r#"texture:{"accent":[0.2,1.2,0.0]}"#,
+            r#"texture:{"cracks":1.2}"#,
+            r#"texture:{"grain":-0.1}"#,
+            r#"texture:{"coverage":1.1}"#,
+            r#"texture:{"height_contrast":-0.1}"#,
+            r#"texture:{"occlusion_bias":1.1}"#,
+        ] {
+            assert!(
+                TextureOptions::from_reference(invalid).is_err(),
+                "{invalid}"
+            );
+        }
         assert!(TextureOptions::from_reference("texture:{\"resolution\":1000}").is_err());
         assert!(TextureOptions::from_reference("missing").is_err());
     }

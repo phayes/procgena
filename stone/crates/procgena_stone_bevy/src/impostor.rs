@@ -85,6 +85,7 @@ fn stone_key(key: &StoneKey, bake: BakeSettings, settings: &SpawnSettings) -> Im
         &[
             &detail,
             textures.as_bytes(),
+            procgena_texture_bevy::surface_fingerprint(),
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )

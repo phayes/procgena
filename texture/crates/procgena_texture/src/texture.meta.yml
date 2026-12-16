@@ -3,29 +3,62 @@ name: Texture
 description: Procedural colour, normal and material maps.
 sections:
   - title: Surface
-    settings: [pattern, resolution, color, scale, relief, roughness, weathering]
+    settings: [pattern, resolution, scale, relief, roughness]
+  - title: Palette
+    settings: [color, accent, highlight, contrast]
+  - title: Detail
+    settings: [grain, coverage, cracks, weathering, lichen, scars]
+  - title: Material maps
+    settings: [roughness_variation, occlusion_strength, occlusion_bias, height_center, height_contrast]
 settings:
   default_seed: {label: Seed, description: Noise seed., hidden: true}
   resolution: {label: Resolution, description: Pixels along each edge., choices: [{label: 128 px, value: 128}, {label: 256 px, value: 256}, {label: 512 px, value: 512}, {label: 1k, value: 1024}, {label: 2k, value: 2048}, {label: 4k, value: 4096}]}
   color: {label: Colour, description: Base sRGB colour., color: true}
+  accent: {label: Accent, description: Secondary material colour., color: true}
+  highlight: {label: Highlight, description: Light inclusions and exposed edges., color: true}
+  contrast: {label: Contrast, description: Tonal variation around the base colour., range: [0, 2], step: 0.01}
+  grain: {label: Grain, description: Fine surface variation., range: [0, 1], step: 0.01}
+  coverage: {label: Coverage, description: Amount of the secondary material., range: [0, 1], step: 0.01}
+  cracks: {label: Cracks, description: Split depth or density of interruptions., range: [0, 1], step: 0.01}
+  lichen: {label: Lichen, description: Colony coverage on stone and bark., range: [0, 1], step: 0.01}
+  scars: {label: Scars, description: Bark knots or stone pores., range: [0, 1], step: 0.01}
   scale: {label: Scale, description: Feature size or vein width., range: [0.25, 4], step: 0.05}
   relief: {label: Relief, description: Surface depth or vein intensity., range: [0, 2], step: 0.01}
   roughness: {label: Roughness, description: Base microsurface roughness., range: [0, 1], step: 0.01}
   weathering: {label: Weathering, description: Fading and surface marks., range: [0, 1], step: 0.01}
+  roughness_variation: {label: Roughness variation, description: Spread around the base roughness., range: [0, 8], step: 0.01}
+  occlusion_strength: {label: Occlusion strength, description: Depth of shadows in cavities., range: [0, 8], step: 0.01}
+  occlusion_bias: {label: Occlusion bias, description: Lighten or darken ambient occlusion., range: [-1, 1], step: 0.001}
+  height_center: {label: Height midpoint, description: Elevation mapped to mid-grey in the height map., range: [0, 1], step: 0.001}
+  height_contrast: {label: Height contrast, description: Range of packed heights independent of the normal map., range: [0, 64], step: 0.01}
   pattern:
     label: Pattern
     description: Surface painter.
     choices:
-      - {label: Bark, value: bark}
-      - {label: Scaly, value: scaly}
+      - {label: Furrowed bark, value: bark}
       - {label: Rock, value: rock}
-      - {label: End, value: end}
-      - {label: Cap, value: cap}
-      - {label: Stem, value: stem}
+      - {label: End grain, value: end}
+      - {label: Spotted cap, value: cap}
+      - {label: Netted stem, value: stem}
       - {label: Snow, value: snow}
       - {label: Moss, value: moss}
-      - {label: Litter, value: litter}
+      - {label: Leaf litter, value: litter}
       - {label: Soil, value: soil}
       - {label: Metal, value: metal}
-      - {label: Ice, value: ice}
+      - {label: Crystal facets, value: facets}
       - {label: Marble, value: marble}
+      - {label: Granite, value: granite}
+      - {label: Clasts, value: clasts}
+      - {label: Iron, value: iron}
+      - {label: Strata, value: strata}
+      - {label: Ore, value: ore}
+      - {label: Scaly, value: scaly}
+      - {label: Fibrous, value: fibrous}
+      - {label: Fine grain, value: fine_grain}
+      - {label: Banded, value: banded}
+      - {label: Patchy, value: patchy}
+      - {label: Smooth, value: smooth}
+      - {label: Lenticel, value: lenticel}
+      - {label: Reticulate, value: reticulate}
+      - {label: Block, value: block}
+      - {label: Horizontal, value: horizontal}

@@ -1,9 +1,18 @@
 name: Bark Willow 02
 texture:
-  pattern: scaly
+  pattern: fibrous
   default_seed: 535071
-  color: [0.457, 0.336, 0.251]
-  roughness: 0.8
-  scale: 0.74
-  relief: 0.99
-  weathering: 0.29
+  color: [0.597, 0.531, 0.468]
+  accent: [0.435, 0.383, 0.331]
+  highlight: [0.762, 0.704, 0.648]
+  roughness: 0.69
+  scale: 0.78
+  relief: 0.775
+  weathering: 0.22
+  grain: 0.49
+  cracks: 0.5
+  contrast: 0.83
+  coverage: 0.5
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 0.32

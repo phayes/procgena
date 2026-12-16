@@ -168,6 +168,7 @@ fn variant_key(
             b"pool",
             &game_level,
             textures.as_bytes(),
+            procgena_texture_bevy::surface_fingerprint(),
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )

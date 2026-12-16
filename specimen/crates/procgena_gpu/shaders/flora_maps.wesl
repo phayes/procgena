@@ -1,4 +1,15 @@
-import package::flora_paint_common::{p, Texel, noise};
+import package::texture_bark::paint_bark_finish;
+import package::texture_rock::paint_rock;
+import package::texture_facets::paint_facets;
+import package::texture_end::paint_end;
+import package::texture_stem::paint_stem;
+import package::texture_litter::paint_litter;
+import package::texture_moss::paint_moss;
+import package::texture_cap::paint_cap;
+import package::texture_metal::paint_metal;
+import package::texture_soil::paint_soil;
+import package::texture_snow::paint_snow;
+import package::flora_paint_common::{p, Texel};
 import package::flora_bark::paint_bark;
 import package::flora_broadleaf::paint_leaves;
 import package::flora_needles::paint_needles;
@@ -64,6 +75,13 @@ fn finish_maps(@builtin(global_invocation_id) id:vec3u){
         texel.r*=1.0-occlusion;
         // TreeGen stores the unscaled bark elevation in ORM alpha.
         texel.a=0.23+0.61*texel.a/max(p.ridges,0.0001);
+        if p.pattern != 0u {
+            // Map levels apply after differentiation. Raising the contrast of
+            // triplanar height blending must not amplify the normal slopes.
+            texel.a = select(0.5, 0.5 + (texel.a-p.height_center)*p.height_contrast, p.ridges > 0.0);
+            texel.r = 1.0 + p.occlusion_bias - (1.0-texel.r)*p.occlusion_strength;
+            texel.g = p.roughness + (texel.g-p.roughness)*p.roughness_variation;
+        }
     }
     textureStore(normal,at,vec4f(n,1));
     if p.pack_height != 0u {texel.b = texel.a;}
@@ -71,53 +89,84 @@ fn finish_maps(@builtin(global_invocation_id) id:vec3u){
     textureStore(detail,at,vec4f(n.xy,texel.g,texel.r));
 }
 
-// Continuous, periodic coordinates for terrain, cut wood and mineral surfaces.
-// Pattern numbers match paint_buffer. Normal and cavity share this elevation.
+// Each surface kernel can be compiled on demand and tuned independently.
+fn surface_uv(pixel: vec2u) -> vec2f {
+    return (vec2f(pixel) + 0.5) / f32(p.size);
+}
+
 @compute @workgroup_size(8,8)
-fn surface(@builtin(global_invocation_id) id:vec3u) {
-    if any(id.xy>=vec2u(p.size)){return;}
-    let uv=(vec2f(id.xy)+0.5)/f32(p.size);
-    let width=u32(round(12.0/p.groove_scale));
-    let warp=noise(uv,4u,5u)-0.5;
-    let at=uv+vec2f(warp,noise(uv,5u,4u)-0.5)*0.06;
-    let cloud=noise(at,width,width);
-    let grit=noise(at,7u*width,7u*width);
-    let dust=noise(uv,241u,243u);
-    let ridge=abs(2.0*cloud-1.0);
-    var h=0.16+0.24*warp+0.48*ridge+0.25*grit+0.10*dust;
-    var base=p.bark;
-    var metal=0.0;
-    switch p.pattern {
-        case 3u: { // cut wood
-            let radius=length(at-0.5);
-            let ring=pow(0.5+0.5*cos(radius*f32(width)*16.0),6.0);
-            h=0.65-0.24*ring+0.10*grit;
-            base*=1.0-0.35*ring;
-        }
-        case 4u: { // raised warts
-            let spots=smoothstep(0.72,0.79,cloud+0.13*(grit-0.5));
-            base=mix(base,vec3f(0.99,0.93,0.78),spots);
-            h=0.22+0.54*spots+0.09*grit;
-        }
-        case 5u: {
-            h=0.25+0.4*noise(at,width*6u,3u)+0.12*grit;
-        }
-        case 6u: {h=0.58+0.2*warp+0.06*dust;}
-        case 7u: {h=0.3+0.33*cloud+0.26*grit+0.13*dust;}
-        case 8u: {
-            let blade=noise(at,width,width*4u);
-            h=0.18+0.38*smoothstep(0.42,0.55,blade)+0.23*grit;
-            base*=mix(vec3f(0.7,0.66,0.5),vec3f(1.4,1.1,0.84),cloud);
-        }
-        case 9u: {h=0.13+0.52*cloud+0.18*grit+0.17*dust;}
-        case 10u: {metal=1.0;h=0.49+0.07*noise(uv,width,231u);}
-        case 11u,12u: {
-            let vein=1.0-smoothstep(0.0,0.075,ridge);
-            base=mix(base,vec3f(select(0.22,1.0,p.pattern==11u)),vein*0.62);
-            h=0.52+0.03*grit+0.05*vein;
-        }
-        default: {}
+fn surface_bark_finish(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_bark_finish(surface_uv(id.xy)));
     }
-    let colour=base*(0.77+0.42*h+p.weathering*warp);
-    write_pixel(id.xy,Texel(vec4f(colour,1.0),vec3f(1.0,p.roughness+0.11*(grit-0.5),metal),h*p.ridges));
+}
+
+@compute @workgroup_size(8,8)
+fn surface_rock(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_rock(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_facets(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_facets(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_end(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_end(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_stem(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_stem(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_litter(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_litter(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_moss(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_moss(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_cap(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_cap(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_metal(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_metal(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_soil(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_soil(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_snow(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_snow(surface_uv(id.xy)));
+    }
 }

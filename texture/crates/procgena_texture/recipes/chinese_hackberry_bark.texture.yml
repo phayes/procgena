@@ -1,9 +1,18 @@
 name: Chinese Hackberry Bark
 texture:
-  pattern: bark
+  pattern: smooth
   default_seed: 46320
-  color: [0.449, 0.33, 0.247]
-  roughness: 0.8
-  scale: 0.76
-  relief: 0.67
-  weathering: 0.43
+  color: [0.334, 0.275, 0.194]
+  accent: [0.295, 0.227, 0.15]
+  highlight: [0.48, 0.43, 0.347]
+  roughness: 0.925
+  scale: 0.8
+  relief: 0.394
+  weathering: 0.05
+  contrast: 0.68
+  grain: 0.32
+  coverage: 0.5
+  cracks: 0.38
+  lichen: 0.25
+  scars: 0.0
+  roughness_variation: 0.05

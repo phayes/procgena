@@ -1,9 +1,22 @@
 name: Rock 01
 texture:
-  pattern: rock
+  pattern: granite
   default_seed: 457400
-  color: [0.573, 0.543, 0.514]
-  roughness: 0.8
-  scale: 0.93
-  relief: 0.89
-  weathering: 0.55
+  color: [0.486, 0.451, 0.404]
+  accent: [0.681, 0.598, 0.487]
+  roughness: 0.537
+  scale: 0.68
+  relief: 0.969
+  weathering: 0.41
+  grain: 0.49
+  coverage: 0.34
+  contrast: 0.74
+  scars: 0.08
+  cracks: 0.015
+  lichen: 0.0
+  highlight: [0.756, 0.712, 0.587]
+  roughness_variation: 0.32
+  height_center: 0.5621
+  height_contrast: 23.14
+  occlusion_strength: 4.18
+  occlusion_bias: -0.185

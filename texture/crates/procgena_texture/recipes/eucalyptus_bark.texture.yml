@@ -1,9 +1,18 @@
 name: Eucalyptus Bark
 texture:
-  pattern: bark
+  pattern: smooth
   default_seed: 647020
-  color: [0.369, 0.271, 0.203]
-  roughness: 0.8
-  scale: 1.28
-  relief: 1.20
-  weathering: 0.51
+  color: [0.329, 0.271, 0.192]
+  accent: [0.242, 0.174, 0.106]
+  highlight: [0.401, 0.344, 0.258]
+  roughness: 0.977
+  scale: 0.87
+  relief: 1.223
+  weathering: 0.05
+  grain: 0.61
+  cracks: 0.37
+  contrast: 0.9
+  coverage: 0.45
+  lichen: 0.08
+  scars: 0.04
+  roughness_variation: 0.05

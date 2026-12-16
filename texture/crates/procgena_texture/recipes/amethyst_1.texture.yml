@@ -1,9 +1,19 @@
 name: Amethyst 1
 texture:
-  pattern: marble
+  pattern: facets
   default_seed: 326566
-  color: [0.465, 0.286, 0.592]
-  roughness: 0.2
-  scale: 1.06
-  relief: 0.63
-  weathering: 0.53
+  color: [0.498, 0.383, 0.554]
+  accent: [0.785, 0.461, 0.161]
+  highlight: [0.996, 0.978, 1]
+  roughness: 0.92
+  scale: 1.0
+  relief: 1.686
+  weathering: 0.11
+  grain: 0.7
+  coverage: 0.22
+  cracks: 0.86
+  contrast: 0.92
+  height_center: 0.3191
+  height_contrast: 0.84
+  occlusion_strength: 0.55
+  occlusion_bias: -0.004

@@ -1,9 +1,22 @@
 name: Rock Boulder Dry
 texture:
-  pattern: rock
+  pattern: granite
   default_seed: 975435
-  color: [0.448, 0.425, 0.402]
-  roughness: 0.8
-  scale: 1.40
-  relief: 0.84
-  weathering: 0.24
+  color: [0.682, 0.635, 0.579]
+  accent: [0.831, 0.807, 0.767]
+  highlight: [0.805, 0.739, 0.626]
+  roughness: 0.673
+  scale: 1.25
+  relief: 0.988
+  weathering: 0.76
+  grain: 0.27
+  coverage: 0.51
+  contrast: 0.72
+  cracks: 0.18
+  scars: 0.08
+  lichen: 0.32
+  roughness_variation: 0.89
+  height_center: 0.5673
+  height_contrast: 10.55
+  occlusion_strength: 1.43
+  occlusion_bias: -0.041

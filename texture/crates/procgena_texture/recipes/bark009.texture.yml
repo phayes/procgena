@@ -1,9 +1,18 @@
 name: Bark009
 texture:
-  pattern: scaly
+  pattern: patchy
   default_seed: 636233
-  color: [0.433, 0.318, 0.237]
-  roughness: 0.8
-  scale: 1.16
-  relief: 0.75
-  weathering: 0.49
+  color: [0.708, 0.71, 0.563]
+  accent: [0.846, 0.846, 0.759]
+  highlight: [0.926, 0.921, 0.823]
+  roughness: 0.507
+  scale: 0.85
+  relief: 1.028
+  weathering: 0.05
+  grain: 0.38
+  coverage: 0.48
+  cracks: 0.26
+  contrast: 0.28
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 0.51

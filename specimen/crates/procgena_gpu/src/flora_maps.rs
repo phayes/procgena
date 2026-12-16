@@ -27,7 +27,7 @@ fn paint_buffer(
     d: &Device,
     o: &FloraOptions,
     foliage: bool,
-    pattern: Option<Pattern>,
+    surface: Option<&TextureOptions>,
     height: bool,
 ) -> Buffer {
     let r = &o.recipe;
@@ -94,26 +94,33 @@ fn paint_buffer(
     words[43] = (r.autumn as f32).to_bits();
     words.extend(srgb(&r.autumn_colour).map(|v| (v as f32).to_bits()));
     words.push(u32::from(r.shape == "bloom" && r.organ == "native"));
-    // Zero keeps the original TreeGen painter for bark and plant atlases.
+    // The original TreeGen settings end at word 48. Keep vec3 fields
+    // aligned to four words, even when the plant needs no surface override.
     words.extend([
-        match pattern {
-            None | Some(Pattern::Bark | Pattern::Scaly) => 0u32,
-            Some(Pattern::Rock) => 2,
-            Some(Pattern::End) => 3,
-            Some(Pattern::Cap) => 4,
-            Some(Pattern::Stem) => 5,
-            Some(Pattern::Snow) => 6,
-            Some(Pattern::Moss) => 7,
-            Some(Pattern::Litter) => 8,
-            Some(Pattern::Soil) => 9,
-            Some(Pattern::Metal) => 10,
-            Some(Pattern::Ice) => 11,
-            Some(Pattern::Marble) => 12,
-        },
+        surface.map_or(0, |s| s.pattern as u32),
         u32::from(height),
         0,
         0,
     ]);
+    if let Some(s) = surface {
+        words.extend(s.accent.map(f32::to_bits));
+        words.push(s.contrast.to_bits());
+        words.extend(s.highlight.map(f32::to_bits));
+        words.extend(
+            [
+                s.grain,
+                s.coverage,
+                s.cracks,
+                s.roughness_variation,
+                s.occlusion_strength,
+                s.occlusion_bias,
+                s.height_center,
+                s.height_contrast,
+            ]
+            .map(f32::to_bits),
+        );
+    }
+    words.resize(68, 0);
     d.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Flora painter settings"),
         contents: bytemuck::cast_slice(&words),
@@ -121,11 +128,37 @@ fn paint_buffer(
     })
 }
 
+/// Impostors contain baked pixels. A recipe or shader edit must invalidate
+/// them even when shape, draw settings and the crate version stay constant.
+pub fn surface_fingerprint() -> &'static [u8; 8] {
+    static ID: OnceLock<[u8; 8]> = OnceLock::new();
+    ID.get_or_init(|| {
+        let mut hash = procgena_core::ContentHasher::new();
+        hash.write_str(MATERIAL);
+        hash.write_str(MIPS);
+        for recipe in procgena_texture::TextureRecipe::all() {
+            hash.write_str(&recipe.key);
+            hash.write_str(&recipe.texture.reference());
+        }
+        hash.finish().to_le_bytes()
+    })
+}
+
 /// Reuse on one device across seeds, specimens, resolution and detail changes.
 /// A scene only compiles the painters for its own vegetation.
 #[derive(Default)]
 pub struct Painter {
-    surface: OnceLock<ComputePipeline>,
+    bark_finish: OnceLock<ComputePipeline>,
+    rock: OnceLock<ComputePipeline>,
+    facets: OnceLock<ComputePipeline>,
+    end: OnceLock<ComputePipeline>,
+    stem: OnceLock<ComputePipeline>,
+    litter: OnceLock<ComputePipeline>,
+    moss: OnceLock<ComputePipeline>,
+    cap: OnceLock<ComputePipeline>,
+    metal: OnceLock<ComputePipeline>,
+    soil: OnceLock<ComputePipeline>,
+    snow: OnceLock<ComputePipeline>,
     material: OnceLock<ShaderModule>,
     bark: OnceLock<ComputePipeline>,
     broadleaf: OnceLock<ComputePipeline>,
@@ -163,7 +196,7 @@ impl Painter {
             e,
             &options.paint_settings(),
             false,
-            Some(options.pattern),
+            Some(options),
             height,
         )
     }
@@ -299,7 +332,7 @@ fn encode(
     e: &mut CommandEncoder,
     o: &FloraOptions,
     foliage: bool,
-    pattern: Option<Pattern>,
+    surface: Option<&TextureOptions>,
     height: bool,
 ) -> Result<GpuMaps, String> {
     use TextureUsages as U;
@@ -308,7 +341,7 @@ fn encode(
         return Err(format!("Unsupported flora map size {n}"));
     }
     let level_count = n.ilog2() + 1;
-    let params = paint_buffer(d, o, foliage, pattern, height);
+    let params = paint_buffer(d, o, foliage, surface, height);
     let controls = buf(6, &params);
     let output = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
     let flat = || texture(d, n, 1, RGBA, output);
@@ -337,10 +370,26 @@ fn encode(
     let fields = field.create_view(&Default::default());
     let r = &o.recipe;
     let shader = painter.material.get_or_init(|| module(d, MATERIAL));
-    let pipeline = if !foliage && !matches!(pattern, None | Some(Pattern::Bark | Pattern::Scaly)) {
-        painter.surface.get_or_init(|| kernel(d, shader, "surface"))
-    } else if !foliage {
-        painter.bark.get_or_init(|| kernel(d, shader, "bark"))
+    let pipeline = if !foliage {
+        use Pattern::*;
+        let (cache, entry) = match surface.map_or(Bark, |s| s.pattern) {
+            Bark | Scaly => (&painter.bark, "bark"),
+            Fibrous | FineGrain | Banded | Patchy | Smooth | Lenticel | Reticulate | Block
+            | Horizontal => (&painter.bark_finish, "surface_bark_finish"),
+            Rock | Granite | Marble | Clasts | Iron | Strata | Ore => {
+                (&painter.rock, "surface_rock")
+            }
+            Facets => (&painter.facets, "surface_facets"),
+            End => (&painter.end, "surface_end"),
+            Stem => (&painter.stem, "surface_stem"),
+            Litter => (&painter.litter, "surface_litter"),
+            Moss => (&painter.moss, "surface_moss"),
+            Cap => (&painter.cap, "surface_cap"),
+            Metal => (&painter.metal, "surface_metal"),
+            Soil => (&painter.soil, "surface_soil"),
+            Snow => (&painter.snow, "surface_snow"),
+        };
+        cache.get_or_init(|| kernel(d, shader, entry))
     } else if !r.planes.is_empty() {
         painter.fern.get_or_init(|| kernel(d, shader, "fern_atlas"))
     } else if r.shape == "needle" {
@@ -760,6 +809,18 @@ mod tests {
             painter.readback_texture(&d, &q, &o).unwrap()
         };
         let rock = read("rock_01");
+        let ore = read("rock_ore_002");
+        let grains = ore
+            .orm
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[2] > 128)
+            .count();
+        assert!(
+            grains > 128 && grains < 15_000,
+            "metallic inclusions {grains}"
+        );
         assert!(rock.orm.as_chunks::<4>().0.iter().all(|p| p[2] == 0));
         assert!(rock.normal.as_chunks::<4>().0.iter().any(|p| p[0] < 120));
         assert!(
@@ -790,6 +851,78 @@ mod tests {
                 .zip(rock.orm.as_chunks::<4>().0)
                 .all(|(h, m)| h[2] == m[3] && h[..2] == m[..2])
         );
+    }
+
+    #[test]
+    #[ignore = "requires compute adapter"]
+    fn texture_surface_profiles() {
+        use futures_lite::future::block_on;
+        let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+        let a = block_on(i.request_adapter(&Default::default())).unwrap();
+        let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
+        let painter = Painter::default();
+
+        // Independent targets from the original 512-size BC7 maps. The
+        // location of individual features depends on the procedural seed.
+        // Check mean sRGB, roughness and RMS normal deflection in byte units.
+        for (key, rgb, roughness, slope) in [
+            ("amethyst_1", [138, 114, 146], 229, 92.0),
+            ("brown_net", [170, 127, 96], 205, 55.0),
+            ("leaves_forest_ground", [115, 89, 50], 182, 58.0),
+            ("japanese_sycamore", [156, 147, 131], 172, 24.0),
+            ("rock_04", [142, 120, 97], 244, 25.0),
+            ("snow_005", [148, 149, 150], 73, 13.0),
+        ] {
+            let options = TextureOptions::from_reference(key).unwrap();
+            let maps = painter.readback_texture(&d, &q, &options).unwrap();
+            let count = maps.size.pow(2);
+            let mean = |bytes: &[u8], channel: usize| {
+                bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| u32::from(p[channel]))
+                    .sum::<u32>()
+                    / count
+            };
+            for (channel, expected) in rgb.into_iter().enumerate() {
+                let actual = mean(&maps.albedo, channel);
+                assert!(
+                    actual.abs_diff(expected) < 16,
+                    "{key} RGB[{channel}] {actual}"
+                );
+            }
+            let actual = mean(&maps.orm, 1);
+            assert!(actual.abs_diff(roughness) < 18, "{key} roughness {actual}");
+            // Original stone has deep relief in its blending mask even though
+            // its normals are relatively gentle. A flat height channel loses that.
+            if key == "rock_04" {
+                let ao = mean(&maps.orm, 0);
+                assert!(ao.abs_diff(175) < 25, "stone occlusion {ao}");
+                let height = mean(&maps.orm, 3);
+                assert!(height.abs_diff(97) < 22, "stone height {height}");
+                let range = maps
+                    .orm
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[3] < 65 || p[3] > 175)
+                    .count();
+                assert!(range > 25_000, "stone height extremes {range}");
+            }
+            let energy: f64 = maps
+                .normal
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|n| (f64::from(n[0]) - 128.).powi(2) + (f64::from(n[1]) - 128.).powi(2))
+                .sum();
+            let rms = (energy / f64::from(count)).sqrt();
+            assert!(
+                (0.6..1.5).contains(&(rms / slope)),
+                "{key} normal RMS {rms}"
+            );
+        }
     }
 
     #[test]

@@ -1,9 +1,18 @@
 name: Jolcham Oak Bark 01
 texture:
-  pattern: scaly
+  pattern: bark
   default_seed: 812171
-  color: [0.374, 0.274, 0.205]
-  roughness: 0.8
-  scale: 1.09
-  relief: 0.98
-  weathering: 0.46
+  color: [0.361, 0.286, 0.198]
+  accent: [0.198, 0.155, 0.044]
+  highlight: [0.456, 0.443, 0.333]
+  roughness: 0.949
+  scale: 0.84
+  relief: 0.431
+  weathering: 0.51
+  grain: 0.66
+  coverage: 0.58
+  cracks: 0.28
+  contrast: 1.0
+  lichen: 0.47
+  scars: 0.0
+  roughness_variation: 0.27

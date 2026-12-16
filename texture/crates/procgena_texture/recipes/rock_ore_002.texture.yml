@@ -1,9 +1,20 @@
 name: Rock Ore 002
 texture:
-  pattern: rock
+  pattern: ore
   default_seed: 171806
-  color: [0.45, 0.427, 0.404]
-  roughness: 0.8
-  scale: 1.01
-  relief: 0.64
-  weathering: 0.40
+  color: [0.141, 0.104, 0.079]
+  accent: [0.332, 0.51, 0.686]
+  roughness: 0.595
+  scale: 0.93
+  relief: 1.88
+  weathering: 0.94
+  grain: 0.27
+  coverage: 0.84
+  contrast: 1.1
+  cracks: 0.36
+  scars: 0.16
+  lichen: 0.0
+  highlight: [0.756, 0.697, 0.563]
+  roughness_variation: 0.68
+  height_center: 0.6235
+  height_contrast: 4.98

@@ -2,8 +2,16 @@ name: Snow 005
 texture:
   pattern: snow
   default_seed: 803919
-  color: [0.911, 0.949, 0.98]
-  roughness: 0.8
-  scale: 0.81
-  relief: 0.77
-  weathering: 0.65
+  color: [0.58, 0.584, 0.587]
+  roughness: 0.288
+  scale: 1.0
+  relief: 1.242
+  weathering: 0.02
+  coverage: 0.0
+  grain: 0.75
+  contrast: 0.31
+  roughness_variation: 0.72
+  height_center: 0.5605
+  height_contrast: 2.09
+  occlusion_strength: 0.15
+  occlusion_bias: 0.001

@@ -1,9 +1,18 @@
 name: Bark Platanus
 texture:
-  pattern: scaly
+  pattern: patchy
   default_seed: 870480
-  color: [0.344, 0.253, 0.189]
-  roughness: 0.8
-  scale: 1.01
-  relief: 0.64
-  weathering: 0.37
+  color: [0.323, 0.266, 0.223]
+  accent: [0.403, 0.345, 0.299]
+  highlight: [0.465, 0.404, 0.349]
+  roughness: 0.876
+  scale: 0.25
+  relief: 0.734
+  weathering: 0.08
+  coverage: 0.34
+  grain: 0.68
+  cracks: 0.44
+  contrast: 0.72
+  lichen: 0.0
+  scars: 0.0
+  roughness_variation: 0.14
