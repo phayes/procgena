@@ -55,6 +55,9 @@ struct Thing {
     name: Cow<'static, str>,
     description: Cow<'static, str>,
     group: Cow<'static, str>,
+    /// The file's tags and aliases, as `read` passes them on.
+    tags: Vec<String>,
+    aliases: Vec<String>,
     thing: Options,
 }
 
@@ -65,6 +68,8 @@ static ALL: LazyLock<Vec<Thing>> = LazyLock::new(|| {
             name: "Tall".into(),
             description: "A tall thing.".into(),
             group: "Big".into(),
+            tags: Vec::new(),
+            aliases: Vec::new(),
             thing: Options {
                 height: 3.0,
                 ..Options::default()
@@ -75,6 +80,8 @@ static ALL: LazyLock<Vec<Thing>> = LazyLock::new(|| {
             name: "Small".into(),
             description: "A small thing.".into(),
             group: "Little".into(),
+            tags: Vec::new(),
+            aliases: Vec::new(),
             thing: Options::default(),
         },
         Thing {
@@ -82,6 +89,8 @@ static ALL: LazyLock<Vec<Thing>> = LazyLock::new(|| {
             name: "Huge".into(),
             description: "A huge thing.".into(),
             group: "Big".into(),
+            tags: Vec::new(),
+            aliases: Vec::new(),
             thing: Options {
                 height: 9.0,
                 ..Options::default()
@@ -117,6 +126,8 @@ impl Recipe for Thing {
             name: meta.name.into(),
             description: meta.description.into(),
             group: meta.group.into(),
+            tags: meta.tags,
+            aliases: meta.aliases,
             thing,
         }
     }
@@ -256,6 +267,7 @@ fn a_written_file_holds_only_what_differs_and_reads_back() {
             name: "Mine".to_owned(),
             description: "My own.".to_owned(),
             group: FILE_GROUP.to_owned(),
+            ..RecipeMeta::default()
         },
         ALL[0].thing.clone(),
         None,
@@ -277,6 +289,87 @@ fn a_written_file_holds_only_what_differs_and_reads_back() {
     // Without a base, the file is relative to the defaults.
     let text = write(&thing, None);
     assert_eq!(read::<Thing>("mine", &text).unwrap(), thing);
+}
+
+#[test]
+fn tags_and_aliases_round_trip_after_the_group() {
+    let document = Document {
+        base: Some("tall".to_owned()),
+        group: Some("Mine".to_owned()),
+        tags: vec!["conifer".to_owned(), "tall".to_owned()],
+        aliases: vec!["big_pine".to_owned()],
+        settings: Some(json!({ "height": 4.0 })),
+        ..Document::default()
+    };
+    let text = document.to_yaml("thing");
+    assert_eq!(
+        text,
+        "base: tall\ngroup: Mine\ntags:\n- conifer\n- tall\naliases:\n- big_pine\n\
+         thing:\n  height: 4.0\n"
+    );
+    assert_eq!(Document::parse("thing", &text).unwrap(), document);
+}
+
+#[test]
+fn empty_tags_and_aliases_are_not_written() {
+    let document = Document {
+        name: Some("Mine".to_owned()),
+        ..Document::default()
+    };
+    assert_eq!(document.to_yaml("thing"), "name: Mine\n");
+
+    // Missing, null and empty lists all read as empty.
+    for text in [
+        "name: Mine\n",
+        "name: Mine\ntags:\naliases: null\n",
+        "name: Mine\ntags: []\n",
+    ] {
+        assert_eq!(Document::parse("thing", text).unwrap(), document, "{text}");
+    }
+}
+
+#[test]
+fn bad_tags_and_aliases_name_the_path() {
+    let error = Document::parse("thing", "tags: conifer\n").unwrap_err();
+    assert!(
+        matches!(&error, RecipeFileError::Setting { path, .. } if path == "tags"),
+        "{error:?}"
+    );
+    let error = Document::parse("thing", "aliases:\n  old: pine\n").unwrap_err();
+    assert!(
+        matches!(&error, RecipeFileError::Setting { path, .. } if path == "aliases"),
+        "{error:?}"
+    );
+    let error = Document::parse("thing", "tags: [a, b, 3]\n").unwrap_err();
+    assert!(
+        matches!(&error, RecipeFileError::Setting { path, .. } if path == "tags.2"),
+        "{error:?}"
+    );
+    let error = Document::parse("thing", "aliases: [old, [pine]]\n").unwrap_err();
+    assert!(
+        matches!(&error, RecipeFileError::Setting { path, .. } if path == "aliases.1"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn read_passes_on_tags_and_aliases_without_changing_the_options() {
+    let plain = read::<Thing>("mine", "base: tall\nthing:\n  height: 4.0\n").unwrap();
+    let tagged = read::<Thing>(
+        "mine",
+        "base: tall\ntags: [conifer]\naliases: [old_mine]\nthing:\n  height: 4.0\n",
+    )
+    .unwrap();
+    assert_eq!(tagged.tags, ["conifer"]);
+    assert_eq!(tagged.aliases, ["old_mine"]);
+    assert_eq!(tagged.thing, plain.thing);
+
+    // A typed recipe carries no tags, so writing it leaves them out.
+    let text = write(&tagged, Some(&ALL[0]));
+    assert!(
+        !text.contains("tags") && !text.contains("aliases"),
+        "{text}"
+    );
 }
 
 #[test]

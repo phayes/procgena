@@ -10,12 +10,13 @@ use super::merge::to_yaml;
 pub const FILE_GROUP: &str = "File";
 
 /// The keys a recipe file has besides its kind.
-const META_KEYS: [&str; 4] = ["base", "name", "description", "group"];
+const META_KEYS: [&str; 6] = ["base", "name", "description", "group", "tags", "aliases"];
 
 /// A recipe file's parts, before its settings are laid over a base.
 ///
 /// Build one with [`Document::parse`], or by hand to write a file with
-/// [`Document::to_yaml`]. Every part may be missing.
+/// [`Document::to_yaml`]. Every part may be missing; missing lists are
+/// empty.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Document {
     /// The key of the built-in recipe the settings are laid over.
@@ -26,6 +27,13 @@ pub struct Document {
     pub description: Option<String>,
     /// The group the recipe is listed under.
     pub group: Option<String>,
+    /// Words to find the recipe by, such as `"conifer"`. They belong to
+    /// this file alone: a recipe does not take its base's tags, and tags
+    /// never change the settings.
+    pub tags: Vec<String>,
+    /// Other names to find the recipe by, such as an old key. Like tags,
+    /// they belong to this file alone and never change the settings.
+    pub aliases: Vec<String>,
     /// The settings under the file's kind: a map, or `None` when the file
     /// changes nothing.
     pub settings: Option<Value>,
@@ -42,8 +50,10 @@ impl Document {
     /// Returns [`RecipeFileError::Yaml`] for text that isn't YAML,
     /// [`RecipeFileError::NotAMap`] when the file or its settings aren't
     /// maps, [`RecipeFileError::UnknownKey`] for a top-level key other than
-    /// `base`, `name`, `description`, `group` and `kind`, and
-    /// [`RecipeFileError::Setting`] when one of the first four isn't text.
+    /// `base`, `name`, `description`, `group`, `tags`, `aliases` and
+    /// `kind`, and [`RecipeFileError::Setting`] when one of the first four
+    /// isn't text, or `tags` or `aliases` isn't a list of text. The error's
+    /// path names the bad item, such as `tags.2`.
     pub fn parse(kind: &str, text: &str) -> Result<Self, RecipeFileError> {
         let value: Value = serde_saphyr::from_str(text).map_err(|error| RecipeFileError::Yaml {
             message: error.to_string(),
@@ -84,6 +94,8 @@ impl Document {
         let name = text_part("name")?;
         let description = text_part("description")?;
         let group = text_part("group")?;
+        let tags = text_list(map.remove("tags"), "tags")?;
+        let aliases = text_list(map.remove("aliases"), "aliases")?;
         let settings = match map.remove(kind) {
             None | Some(Value::Null) => None,
             Some(settings @ Value::Object(_)) => Some(settings),
@@ -98,6 +110,8 @@ impl Document {
             name,
             description,
             group,
+            tags,
+            aliases,
             settings,
         })
     }
@@ -105,7 +119,7 @@ impl Document {
     /// Writes the document as the text of a `.<kind>.yml` file, which
     /// [`parse`](Self::parse) reads back to an equal document.
     ///
-    /// Missing parts are left out.
+    /// Missing parts and empty lists are left out.
     #[must_use]
     pub fn to_yaml(&self, kind: &str) -> String {
         let mut map = Map::new();
@@ -120,6 +134,12 @@ impl Document {
                 map.insert(key.to_owned(), Value::String(text.clone()));
             }
         }
+        for (key, list) in [("tags", &self.tags), ("aliases", &self.aliases)] {
+            if !list.is_empty() {
+                let items = list.iter().cloned().map(Value::String).collect();
+                map.insert(key.to_owned(), Value::Array(items));
+            }
+        }
         if let Some(settings) = &self.settings {
             map.insert(kind.to_owned(), settings.clone());
         }
@@ -128,4 +148,34 @@ impl Document {
         }
         to_yaml(&Value::Object(map))
     }
+}
+
+/// Reads the top-level list `key` of a file: empty when missing or null.
+///
+/// # Errors
+///
+/// Returns [`RecipeFileError::Setting`] at `key` when the value isn't a
+/// list, or at `key.<index>` for an item that isn't text.
+fn text_list(value: Option<Value>, key: &str) -> Result<Vec<String>, RecipeFileError> {
+    let items = match value {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(items)) => items,
+        Some(_) => {
+            return Err(RecipeFileError::Setting {
+                path: key.to_owned(),
+                message: "must be a list of text".to_owned(),
+            });
+        }
+    };
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| match item {
+            Value::String(text) => Ok(text),
+            _ => Err(RecipeFileError::Setting {
+                path: format!("{key}.{index}"),
+                message: "must be text".to_owned(),
+            }),
+        })
+        .collect()
 }

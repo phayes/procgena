@@ -202,6 +202,8 @@ impl Library {
             description: format!("{species} from a TreeGen plant file."),
             group: "TreeGen imports".into(),
             base: None,
+            tags: Vec::new(),
+            aliases: Vec::new(),
         };
         let specimen = Specimen {
             kind: "flora",

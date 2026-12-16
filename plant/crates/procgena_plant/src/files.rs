@@ -138,6 +138,8 @@ fn document(
         name: Some(name.to_owned()),
         description: (!description.is_empty()).then(|| description.to_owned()),
         group: (group != FILE_GROUP).then(|| group.to_owned()),
+        tags: Vec::new(),
+        aliases: Vec::new(),
         settings: diff(base_settings, settings),
     }
 }
@@ -780,7 +782,8 @@ pub enum PlantFileError {
     Io(std::io::Error),
     /// The text is not a plant or cover layer file: it isn't YAML (the message
     /// gives the line and column), it has a top-level key other than
-    /// `base`, `name`, `description`, `group` and its kind, or a setting is
+    /// `base`, `name`, `description`, `group`, `tags`, `aliases` and its
+    /// kind, `tags` or `aliases` is not a list of text, or a setting is
     /// unknown or of the wrong type (the message names its path, such as
     /// `plant.segment.tip_colour`).
     File(RecipeFileError),

@@ -195,6 +195,7 @@ impl Recipe for BiomeFile {
                     name: p.name.into_owned(),
                     description: p.description.into_owned(),
                     group: p.group.into_owned(),
+                    ..RecipeMeta::default()
                 },
                 options: BiomeOptions {
                     terrain: p.biome.terrain,

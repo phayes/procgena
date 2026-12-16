@@ -18,6 +18,8 @@
 //! name: Tall pine          # optional: the key when not given
 //! description: A pine stretched to twice its height.   # optional
 //! group: My trees          # optional: "File" when not given
+//! tags: [conifer, tall]    # optional: words to find the recipe by
+//! aliases: [big_pine]      # optional: other names to find it by
 //! tree:                    # the options, under the file's kind
 //!   branch:
 //!     length:
@@ -37,6 +39,11 @@
 //!   not linger. The key `kind` is kept for this: an options type whose
 //!   setting is a plain value named `kind` writes it under another name.
 //! - Without a `base`, the settings are laid over the options' defaults.
+//!
+//! `name`, `description` and `group` are not taken from the base either,
+//! and neither are `tags` and `aliases`: each file lists its own. Tags and
+//! aliases only help people find a recipe; they never change its settings,
+//! its seeds or its content hash.
 //!
 //! A setting the options don't have, or a value of the wrong type, is an
 //! error that names the setting's path, such as `tree.branch.lengths`.

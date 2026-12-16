@@ -263,6 +263,11 @@ pub struct Entry {
     /// The reference to its base recipe, as its file writes it. `None` for
     /// built-in recipes and files without a base.
     pub base: Option<String>,
+    /// Words to find it by, from its own file. Empty for built-in recipes.
+    pub tags: Vec<String>,
+    /// Other names to find it by, from its own file. Empty for built-in
+    /// recipes.
+    pub aliases: Vec<String>,
 }
 
 /// A recipe file in a registry's project layer.
@@ -409,6 +414,8 @@ fn builtin_entries<P: Recipe>() -> Vec<Entry> {
             description: recipe.description().to_owned(),
             group: recipe.group().to_owned(),
             base: None,
+            tags: Vec::new(),
+            aliases: Vec::new(),
         })
         .collect()
 }
@@ -793,6 +800,8 @@ impl Registry {
                     .clone()
                     .unwrap_or_else(|| FILE_GROUP.to_owned()),
                 base: recipe.document.base.clone(),
+                tags: recipe.document.tags.clone(),
+                aliases: recipe.document.aliases.clone(),
             })
             .collect();
         entries.extend((entry.builtin_entries)());
@@ -1245,6 +1254,8 @@ impl Registry {
                 .group
                 .clone()
                 .unwrap_or_else(|| FILE_GROUP.to_owned()),
+            tags: document.tags.clone(),
+            aliases: document.aliases.clone(),
         };
         Ok(P::from_parts(
             meta,

@@ -430,6 +430,54 @@ fn entries_list_the_project_before_the_built_ins() {
 }
 
 #[test]
+fn entries_list_each_file_s_own_tags_and_aliases() {
+    let mut registry = registry();
+    registry
+        .add(
+            "rock",
+            "tall",
+            "base: boulder\ntags: [granite, tall]\naliases: [big_rock]\n",
+            None,
+        )
+        .unwrap();
+    registry
+        .add("rock", "taller", "base: tall\nrock:\n  size: 9.0\n", None)
+        .unwrap();
+    let entries = registry.entries("rock");
+    let lists: Vec<(&str, &[String], &[String])> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.key.as_str(),
+                entry.tags.as_slice(),
+                entry.aliases.as_slice(),
+            )
+        })
+        .collect();
+
+    // `taller` does not take its base's tags, and built-ins have none.
+    let tall_tags = ["granite".to_owned(), "tall".to_owned()];
+    let tall_aliases = ["big_rock".to_owned()];
+    assert_eq!(
+        lists,
+        [
+            ("tall", &tall_tags[..], &tall_aliases[..]),
+            ("taller", &[][..], &[][..]),
+            ("boulder", &[][..], &[][..]),
+            ("pebble", &[][..], &[][..]),
+        ]
+    );
+    let taller = registry.project_recipe("rock", "taller").unwrap();
+    assert!(taller.document.tags.is_empty() && taller.document.aliases.is_empty());
+
+    // Tags change no settings.
+    assert_eq!(
+        registry.settings("rock", "tall").unwrap(),
+        registry.settings("rock", "boulder").unwrap()
+    );
+}
+
+#[test]
 fn adding_rejects_bad_keys_unknown_kinds_and_bad_text() {
     let mut registry = registry();
     assert!(matches!(
