@@ -720,6 +720,18 @@ mod tests {
             }
         );
 
+        let by_layer = query.clone().layer(Layer::BuiltIn);
+        assert_eq!(index.search(&by_layer), [0, 6]);
+        assert_eq!(
+            index.counts(&by_layer),
+            Counts {
+                kinds: counted([("stone", 2), ("texture", 1)]),
+                groups: counted([("Pebbles", 1), ("Rocks", 2)]),
+                tags: counted([("dark", 2), ("volcanic", 1)]),
+                layers: [(Layer::Project, 1), (Layer::BuiltIn, 2)].into(),
+            }
+        );
+
         let query = query.tag("dark");
         assert_eq!(index.search(&query), [0, 6]);
         assert_eq!(
