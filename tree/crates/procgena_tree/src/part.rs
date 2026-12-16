@@ -202,10 +202,10 @@ impl PartMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{LodDetail, Skeleton, TreeOptions, TreePreset};
+    use crate::{LodDetail, Skeleton, TreeOptions, TreeRecipe};
 
     fn mesh() -> TreeMesh {
-        let options = TreePreset::oak_medium().tree.clone();
+        let options = TreeRecipe::oak_medium().tree.clone();
         Skeleton::generate(&options)
             .unwrap()
             .mesh(&options, &LodDetail::default())
@@ -257,7 +257,7 @@ mod tests {
             assert_eq!(parts.last(), Some(&MeshPart::Leaves));
         }
 
-        // This oak preset has three branch depths beyond the trunk.
+        // This oak recipe has three branch depths beyond the trunk.
         assert_eq!(
             BranchGrouping::PerLevel.parts(&mesh),
             [

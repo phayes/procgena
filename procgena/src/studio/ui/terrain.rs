@@ -182,13 +182,13 @@ impl Editor {
                 }
             })
             .response
-            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved preset");
+            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved recipe");
         if self.neighbour.is_none() {
             self.terrain.swap = false;
         }
         ui.add_enabled_ui(self.neighbour.is_some(), |ui| {
             ui.toggle_value(&mut self.terrain.swap, "Swap")
-                .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same preset.");
+                .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same recipe.");
         });
     }
 
@@ -294,7 +294,7 @@ impl Editor {
             view.pick_pivot(preview, [delta.x, delta.y]);
         }
         // A resting cursor requests one pixel. Do not keep rendering
-        // picks during a drag, a camera animation or a preset edit.
+        // picks during a drag, a camera animation or a recipe edit.
         let cursor = response
             .hover_pos()
             .filter(|_| {
@@ -492,7 +492,7 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
-    fn self_and_a_saved_copy_of_the_active_preset_are_different_choices() {
+    fn self_and_a_saved_copy_of_the_active_recipe_are_different_choices() {
         for choice in ["self", "mountains"] {
             let mut editor = Editor::launch(
                 Library::open(None),
@@ -524,7 +524,7 @@ mod tests {
             [
                 "--kind",
                 "terrain",
-                "--preset",
+                "--recipe",
                 "rolling_hills",
                 "--wide",
                 "--map",
@@ -545,7 +545,7 @@ mod tests {
         settings["edges"]["margin"] = 265.0.into();
         editor.library.selected().edit(land, false);
         editor.library.save(Some("Chalk Downs")).unwrap();
-        let file = root.join("presets/terrain/chalk_downs.terrain.yml");
+        let file = root.join("recipes/terrain/chalk_downs.terrain.yml");
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("base: rolling_hills") && text.contains("height: -19.5"));
         for excluded in [
@@ -575,7 +575,7 @@ mod tests {
         );
         assert_eq!(reopened.library.current().key, "mountains");
         let other = &reopened.neighbour().unwrap().saved;
-        let options = crate::presets::terrain(other).unwrap();
+        let options = crate::recipes::terrain(other).unwrap();
         assert_eq!(options.default_seed, 712);
         assert_eq!(options.base.swells.height, -7.);
         assert_eq!(options.base.hills.height, -19.5);

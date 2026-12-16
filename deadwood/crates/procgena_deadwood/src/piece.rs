@@ -10,7 +10,7 @@ use crate::leaves::{Card, mesh_cards, place};
 use crate::limb::Limb;
 use crate::mesh::{DeadwoodMesh, Shade, build_mesh};
 use crate::options::{DeadwoodOptions, OptionsError};
-use crate::presets::DeadwoodPreset;
+use crate::recipes::DeadwoodRecipe;
 use crate::settle::{RestingPose, settle};
 
 /// A generated piece of dead wood: a log, a fallen branch or a stump.
@@ -52,17 +52,17 @@ impl Piece {
         })
     }
 
-    /// Builds a piece from a preset's settings. To adjust settings first,
-    /// clone [`DeadwoodPreset::deadwood`], edit it, and pass it to
+    /// Builds a piece from a recipe's settings. To adjust settings first,
+    /// clone [`DeadwoodRecipe::deadwood`], edit it, and pass it to
     /// [`Self::new`] instead.
     ///
     /// # Errors
     ///
     /// Returns the first invalid setting; see [`DeadwoodOptions::validate`].
-    /// Built-in presets always pass; a preset read from a file was checked
+    /// Built-in recipes always pass; a recipe read from a file was checked
     /// when it was read.
-    pub fn from_preset(preset: &DeadwoodPreset) -> Result<Self, OptionsError> {
-        Self::new(preset.deadwood.clone())
+    pub fn from_recipe(recipe: &DeadwoodRecipe) -> Result<Self, OptionsError> {
+        Self::new(recipe.deadwood.clone())
     }
 
     /// The options the piece was built from.

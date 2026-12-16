@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+procgena_texture_bevy = { path = "../../../texture/crates/procgena_texture_bevy" }
 procgena_biome = { path = "../../../biome/crates/procgena_biome" }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
@@ -19,6 +20,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_asset",
     "bevy_log",
     "bevy_pbr",
+    "ktx2",
+    "zstd_rust",
 ] }
 
 [dev-dependencies]

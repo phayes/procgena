@@ -14,9 +14,7 @@ use procgena_core::{LodRange, PoolId, Quality, SpecimenId, content_hash};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
-use procgena_stone::{
-    OptionsError, Stone, StoneDetail, StoneOptions, StonePreset, TextureCompression, TextureSize,
-};
+use procgena_stone::{OptionsError, Stone, StoneDetail, StoneOptions, StoneRecipe, TextureSize};
 
 use crate::impostor::{StoneImpostorAssets, StoneImpostorShown};
 use crate::material::{StoneMaterial, StoneTextures, stone_material};
@@ -48,10 +46,10 @@ use crate::mesh::stone_mesh;
 pub enum StoneParams {
     /// Generate from options supplied in memory. Use [`StoneParams::new`] to wrap owned options.
     Options(Arc<StoneOptions>),
-    /// Load a preset from a `.stone.yml` file and build its options.
+    /// Load a recipe from a `.stone.yml` file and build its options.
     /// The rock waits for the asset to load and rebuilds when Bevy reports it modified.
     /// Live file edits require Bevy asset watching to be enabled.
-    Asset(Handle<StonePresetAsset>),
+    Asset(Handle<StoneRecipeAsset>),
 }
 
 impl StoneParams {
@@ -61,14 +59,14 @@ impl StoneParams {
     }
 }
 
-/// A rock preset loaded from a `.stone.yml` file for [`StoneParams::Asset`].
+/// A rock recipe loaded from a `.stone.yml` file for [`StoneParams::Asset`].
 ///
-/// The file names a built-in preset as its `base` and gives only what
-/// differs; see [`StonePreset::from_yaml`](procgena_stone::StonePreset::from_yaml).
+/// The file names a built-in recipe as its `base` and gives only what
+/// differs; see [`StoneRecipe::from_yaml`](procgena_stone::StoneRecipe::from_yaml).
 /// Its key is the file name without `.stone.yml`. The loader checks the
 /// settings before making the asset available.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct StonePresetAsset(pub StonePreset);
+pub struct StoneRecipeAsset(pub StoneRecipe);
 
 /// Suggested burial depth for a generated [`StoneParams`], including its option scale.
 ///
@@ -90,12 +88,12 @@ pub struct StonePart {
     pub step: Step,
 }
 
-/// Reads and checks rock preset files with the `.stone.yml` extension.
+/// Reads and checks rock recipe files with the `.stone.yml` extension.
 #[derive(Debug, Default, TypePath)]
-pub(crate) struct StonePresetLoader;
+pub(crate) struct StoneRecipeLoader;
 
-impl AssetLoader for StonePresetLoader {
-    type Asset = StonePresetAsset;
+impl AssetLoader for StoneRecipeLoader {
+    type Asset = StoneRecipeAsset;
     type Settings = ();
     type Error = BevyError;
 
@@ -104,7 +102,7 @@ impl AssetLoader for StonePresetLoader {
         reader: &mut dyn Reader,
         _settings: &(),
         context: &mut LoadContext<'_>,
-    ) -> Result<StonePresetAsset, BevyError> {
+    ) -> Result<StoneRecipeAsset, BevyError> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
         let file_name = context
@@ -114,8 +112,8 @@ impl AssetLoader for StonePresetLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".stone.yml").unwrap_or(file_name);
-        let preset = StonePreset::from_yaml(key, std::str::from_utf8(&bytes)?)?;
-        Ok(StonePresetAsset(preset))
+        let recipe = StoneRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        Ok(StoneRecipeAsset(recipe))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -127,8 +125,8 @@ impl AssetLoader for StonePresetLoader {
 /// configuration.
 #[derive(Resource, Debug, Clone)]
 pub(crate) struct SpawnSettings {
-    pub texture_root: Option<String>,
-    pub texture_compression: TextureCompression,
+    pub textures: bool,
+
     pub impostor: Option<BakeSettings>,
 }
 
@@ -363,7 +361,7 @@ pub(crate) fn reset_changed_stones(
 
 /// Marks rocks for rebuilding when Bevy reports a change to their options asset.
 pub(crate) fn reload_modified_options(
-    mut events: MessageReader<AssetEvent<StonePresetAsset>>,
+    mut events: MessageReader<AssetEvent<StoneRecipeAsset>>,
     mut stones: Query<&mut StoneParams>,
 ) {
     for event in events.read() {
@@ -385,7 +383,7 @@ type AwaitingKey = (With<StoneGenerating>, Without<StoneKey>);
 pub(crate) fn start_generation(
     mut commands: Commands,
     waiting: Query<(Entity, &StoneParams), AwaitingKey>,
-    options_assets: Res<Assets<StonePresetAsset>>,
+    options_assets: Res<Assets<StoneRecipeAsset>>,
     mut cache: ResMut<StoneCache>,
 ) {
     for (entity, stone) in &waiting {
@@ -429,7 +427,7 @@ pub(crate) fn finish_generation(
     mut cache: ResMut<StoneCache>,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StoneMaterial>>,
 ) {
@@ -457,23 +455,29 @@ pub(crate) fn finish_generation(
 
         // Share matching materials across rocks and their two meshes. Match
         // texture images, image resolution, colour, roughness and pattern
-        // scale. Reuse texture images; without a texture folder, use plain
+        // scale. Reuse texture images; with textures disabled, use plain
         // colours.
-        let compression = settings.texture_compression;
         let [game, lower] = levels;
         let [game_range, lower_range] = mesh_ranges(size, quality.0);
         let level_assets = [(game, game_range), (lower, lower_range)].map(|(l, range)| {
             let size = l.level.texture_size;
             let set = &options.material.texture;
-            let textured = settings.texture_root.is_some().then(|| (set.clone(), size));
+            let textured = settings.textures.then(|| (set.clone(), size));
             let key = MaterialKey::new(&options.material, textured);
             let material = cache.materials.entry(key).or_insert_with(|| {
-                let textures = settings.texture_root.as_ref().map(|root| {
+                let textures = settings.textures.then(|| {
                     cache
                         .textures
                         .entry((set.clone(), size))
                         .or_insert_with(|| {
-                            StoneTextures::load(&asset_server, root, set, size, compression)
+                            let [color, normal, orh] = procgena_texture_bevy::generate(
+                                procedural.as_deref(),
+                                &asset_server,
+                                set,
+                                size.as_str(),
+                                procgena_texture_bevy::Layout::Orh,
+                            );
+                            StoneTextures { color, normal, orh }
                         })
                         .clone()
                 });
@@ -574,7 +578,7 @@ pub(crate) fn prune_cache(
     mut removed: RemovedComponents<StoneKey>,
     keys: Query<&StoneKey>,
     unkeyed: Query<&StoneParams, Without<StoneKey>>,
-    options_assets: Res<Assets<StonePresetAsset>>,
+    options_assets: Res<Assets<StoneRecipeAsset>>,
     mut cache: ResMut<StoneCache>,
 ) {
     if removed.read().count() == 0 {
@@ -643,14 +647,14 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<Image>()
             .init_asset::<StoneMaterial>()
-            .init_asset::<StonePresetAsset>()
-            .register_asset_loader(StonePresetLoader)
+            .init_asset::<StoneRecipeAsset>()
+            .register_asset_loader(StoneRecipeLoader)
             .init_resource::<StoneCache>()
             .init_resource::<LodQuality>()
             .init_resource::<Finished>()
             .insert_resource(SpawnSettings {
-                texture_root: None,
-                texture_compression: TextureCompression::Bc7,
+                textures: false,
+
                 impostor: None,
             })
             .add_systems(
@@ -887,7 +891,7 @@ mod tests {
     }
 
     #[test]
-    fn preset_files_load_partial_options() {
+    fn recipe_files_load_partial_options() {
         // Write a partial settings file into a fresh asset folder.
         let dir =
             std::env::temp_dir().join(format!("procgena_stone_bevy_assets_{}", std::process::id()));
@@ -905,7 +909,7 @@ mod tests {
         let handle = app
             .world()
             .resource::<AssetServer>()
-            .load::<StonePresetAsset>("rock.stone.yml");
+            .load::<StoneRecipeAsset>("rock.stone.yml");
         let stone = app
             .world_mut()
             .spawn(StoneParams::Asset(handle.clone()))
@@ -919,10 +923,10 @@ mod tests {
             ..StoneOptions::default()
         };
         expected.material.texture = "lichen_rock_02".to_owned();
-        let assets = app.world().resource::<Assets<StonePresetAsset>>();
-        let preset = &assets.get(&handle).unwrap().0;
-        assert_eq!(preset.stone, expected);
-        assert_eq!(preset.key, "rock");
+        let assets = app.world().resource::<Assets<StoneRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.stone, expected);
+        assert_eq!(recipe.key, "rock");
         assert_eq!(part_lods(&mut app, stone), MESHES);
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
     }

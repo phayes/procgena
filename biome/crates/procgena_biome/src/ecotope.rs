@@ -1,11 +1,11 @@
 //! Ecotopes own the distribution of assets and the order in which they compete.
 pub(crate) mod file;
 mod placement;
-mod presets;
+mod recipes;
 
 pub use placement::*;
-pub use presets::EcotopePreset;
 use procgena_core::ChildKey;
+pub use recipes::EcotopeRecipe;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},

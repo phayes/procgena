@@ -16,7 +16,7 @@ procgena_stone, procgena_tree, Bevy or zeapp.
   and no z-fighting. Fusing only works on closed meshes. Input meshes such as
   trees, with overlapping tubes and leaf cards, aren't closed. A fused mode for
   closed inputs is listed under later work.
-- **Triplanar texturing, like procgena_stone.** Clump shells have no UVs. Each preset
+- **Triplanar texturing, like procgena_stone.** Clump shells have no UVs. Each recipe
   names a CC0 texture set (snow, moss, mud, soil, leaf litter), fetched with
   procgena_stone-style `tools/textures` scripts. The shell carries a per-vertex
   `fade` value (0 at the edge, 1 at full thickness) that a material can use to
@@ -31,7 +31,7 @@ procgena_stone, procgena_tree, Bevy or zeapp.
   procgena_tree's `LEAF_KINDS`.
 - **Levels of detail (LOD) work like procgena_stone's.** A `DetailLevel { resolution,
   distance, hysteresis, texture_size }` and a `ClumpDetail` set with `LOW`,
-  `MEDIUM`, `HIGH` and `ULTRA` presets (most detailed first, at least one
+  `MEDIUM`, `HIGH` and `ULTRA` recipes (most detailed first, at least one
   level). Each LOD re-meshes the same clump with a longer target edge length
   and thins the stalks with a stride. Seeds and thickness are computed once,
   so clumps don't move between levels. The clump equivalent of `resolution`
@@ -39,7 +39,7 @@ procgena_stone, procgena_tree, Bevy or zeapp.
 - **Metres with a `scale` setting.** All lengths (radius, thickness,
   sink, stalk size, spacing) are in metres, like the input mesh (every
   procgena crate outputs metres). `ClumpOptions::scale` (default 1.0)
-  multiplies them all, so you can make a preset's clump bigger or smaller in
+  multiplies them all, so you can make a recipe's clump bigger or smaller in
   one step.
 - **No new dependencies.** We hand-roll the following in procgena_stone's style,
   without depending on procgena_stone:
@@ -52,7 +52,7 @@ procgena_stone, procgena_tree, Bevy or zeapp.
   plus wgpu for the GPU twin.
 - **A GPU twin behind the `gpu` feature.** See "GPU twin" below.
 - **Same house pattern as the siblings.** A `crates/procgena_clump` workspace member
-  with options, YAML presets, `validate()` and `OptionsError`, and
+  with options, YAML recipes, `validate()` and `OptionsError`, and
   deterministic output for a given seed. OBJ and glTF export behind
   features is still to come (phase 5).
 
@@ -67,7 +67,7 @@ Surface (borrowed positions/normals/u32 indices, or SurfaceMesh::ground)
              openness toward each direction's source (hemisphere rays, one
              set per direction) and cavity (short-range occlusion).
 2. Mask      Summed over directions: strength × facing (n · toward source) ×
-             openness. Within each, the preset's weighted product of facing, openness, cavity,
+             openness. Within each, the recipe’s weighted product of facing, openness, cavity,
              height and noise, giving 0..1. It is evaluated at every vertex of
              the refined clump mesh (step 5). The ray-cast attributes are
              blended from the input vertices. Up-ness, falloff and noise use
@@ -100,7 +100,7 @@ ClumpMesh { positions, normals, fade, clump, indices,     // the sheet (spike: n
 Clump::stalks() -> &[ClumpStalk]
 ```
 
-Snow and moss on the same input are two passes with two presets, giving two
+Snow and moss on the same input are two passes with two recipes, giving two
 `Clump` results. The input mesh must already be in its final orientation.
 `directions` defaults to straight down (`[0, -1, 0]`, strength 1).
 
@@ -249,7 +249,7 @@ pub struct SurfaceMesh { positions, normals, indices }   // SurfaceMesh::ground(
 pub struct Clump { options: ClumpOptions, levels: Vec<ClumpMesh>, stalks: Vec<ClumpStalk> }
 impl Clump {
     pub fn new(surface: Surface, options: &ClumpOptions) -> Result<Self, ClumpError>; // (spike)
-    pub fn from_preset(surface: Surface, preset: ClumpPreset) -> Self;
+    pub fn from_recipe(surface: Surface, recipe: ClumpRecipe) -> Self;
     pub fn from_json(surface: Surface, json: &str) -> Result<Self, ClumpError>;
     pub fn stats(&self) -> BuildStats;      // (spike) folded and thinned counts
     pub fn levels(&self) -> &[ClumpMesh];   // one per DetailLevel, most detailed first
@@ -268,12 +268,12 @@ pub struct ClumpOptions { seed: u32, directions: Vec<Direction>, scale: f32, mas
 //         `at` moves into Seeding::Single in phase 3.
 // (spike) MeshOptions { edge_length }   // clumps always grow along the (blurred) surface normal
 pub enum Seeding { Single { at: Option<[f32; 3]> }, Scatter { count: u32, min_spacing: f32 } }
-pub enum ClumpPreset { SnowCap, SnowPatches, MossCushions, MossCarpet, Mud, Clods, LeafPile }
+pub enum ClumpRecipe { SnowCap, SnowPatches, MossCushions, MossCarpet, Mud, Clods, LeafPile }
 ```
 
-Preset intent:
+Recipe intent:
 
-| Preset | Seeding | Mask | Shape | Stalks |
+| Recipe | Seeding | Mask | Shape | Stalks |
 |---|---|---|---|---|
 | SnowCap | Single | up-ness, exposure | wide, smooth, steep edge falloff | twigs (sparse) |
 | SnowPatches | Scatter | up-ness, exposure, noise | medium, smooth | none |
@@ -290,7 +290,7 @@ Preset intent:
 |---|---|---|
 | 0 | Workspace restructure into `crates/procgena_clump`, README, this plan | ✅ |
 | 1 | **Spike:** `Surface`, ground, BVH, up-ness and exposure masks, and a single snow cap. Decision gate on the geometry approach. | ✅ subdivide-then-displace (see "Geometry: decisions and limits") |
-| 2 | Options, presets, `validate()`, `OptionsError` and `ClumpError` | ✅ presets are YAML in a `catalogue!` (fresh and dirty snow caps, moss patches and cushions, burl, and more) |
+| 2 | Options, recipes, `validate()`, `OptionsError` and `ClumpError` | ✅ recipes are YAML in a `catalogue!` (fresh and dirty snow caps, moss patches and cushions, burl, and more) |
 | 3 | Masks, scatter placement, lumpiness, neck, edge sink, and the `fade` attribute | 🟡 facing and exposure masks, scattered clumps with spacing, lumpiness, neck and `fade` are built; cavity, height and noise masks and clump groups are not |
 | 4 | Stalks: `ClumpStalk` records, procgena_tree-style single and crossed cards, stalk texture kinds | ⬜ (stalk textures are sourced; see "Open items") |
 | 5 | Detail levels on the shared LOD type, OBJ and glTF export, determinism and geometry tests | ⬜ |
@@ -410,7 +410,7 @@ rocks. Output stays on the GPU, ready for indirect drawing.
 
 - Integration: done in `procgena_clump_bevy` and the studio's Clumps tab.
   Stone and tree describe their meshes as tagged
-  `procgena_specimen::Specimen`s, and presets choose what they grow on with
+  `procgena_specimen::Specimen`s, and recipes choose what they grow on with
   `ClumpOptions::grows_on`. Still open there:
   - using `Part::shells` in the "inside another part" checks (needs
     per-shell ray queries in the BVH; measure folds and crossings on the

@@ -1,7 +1,7 @@
 //! Check that tree variations respect the requested amount and preserve fixed settings.
 
 use procgena_core::Rng;
-use procgena_tree::{PerLevel, Skeleton, TreeOptions, TreePreset};
+use procgena_tree::{PerLevel, Skeleton, TreeOptions, TreeRecipe};
 
 /// Checks that the change is no larger than the given fraction of the original value.
 /// Allows a small tolerance for floating-point calculations.
@@ -28,7 +28,7 @@ fn assert_levels_near(before: &PerLevel<f32>, after: &PerLevel<f32>, amount: f32
 
 #[test]
 fn zero_amount_changes_only_the_seed() {
-    let original = TreePreset::oak_medium().tree.clone();
+    let original = TreeRecipe::oak_medium().tree.clone();
     let mut jiggled = original.clone();
     jiggled.jiggle(0.0, &mut Rng::new(1));
 
@@ -40,7 +40,7 @@ fn zero_amount_changes_only_the_seed() {
 #[test]
 fn same_generator_state_gives_same_result() {
     let jiggle = |seed| {
-        let mut options = TreePreset::ash_large().tree.clone();
+        let mut options = TreeRecipe::ash_large().tree.clone();
         options.jiggle(0.15, &mut Rng::new(seed));
         options
     };
@@ -49,11 +49,11 @@ fn same_generator_state_gives_same_result() {
 }
 
 #[test]
-fn every_preset_stays_within_the_amount() {
+fn every_recipe_stays_within_the_amount() {
     let amount = 0.2;
     let mut rng = Rng::new(42);
-    for preset in TreePreset::all() {
-        let before = preset.tree.clone();
+    for recipe in TreeRecipe::all() {
+        let before = recipe.tree.clone();
         for _ in 0..25 {
             let mut after = before.clone();
             after.jiggle(amount, &mut rng);

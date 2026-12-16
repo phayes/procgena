@@ -700,8 +700,8 @@ mod tests {
     #[test]
     fn far_detail_keeps_the_level_with_the_most_area() {
         // (stalk length and width, drawn children, relative lengths and widths) for
-        // presets at a typical height, and the level they keep.
-        let presets = [
+        // recipes at a typical height, and the level they keep.
+        let recipes = [
             ("fern", 0.725, 0.007, [28, 0], [0.3, 0.0], [0.22, 0.0], 1),
             ("nettle", 0.8, 0.006, [16, 0], [0.2, 0.0], [0.55, 0.0], 1),
             ("salal", 0.65, 0.005, [5, 7], [0.4, 0.38], [0.03, 0.6], 2),
@@ -718,7 +718,7 @@ mod tests {
             ("broom", 0.475, 0.02, [6, 3], [2.2, 0.35], [0.012, 0.025], 1),
             ("bare stalk", 0.5, 0.01, [0, 0], [0.0, 0.0], [0.0, 0.0], 0),
         ];
-        for (name, length, width, children, lengths, widths, level) in presets {
+        for (name, length, width, children, lengths, widths, level) in recipes {
             assert_eq!(
                 far_level(length, width, children, lengths, widths),
                 level,

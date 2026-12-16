@@ -495,18 +495,18 @@ fn gpu_meshes_match_cpu() {
 }
 
 /// The shapes an Ecotope's stone classes draw through a GPU pool: each
-/// variant of the boulder and river-stone presets, in one World, drawn in
+/// variant of the boulder and river-stone recipes, in one World, drawn in
 /// the pool's unit-cube units.
 fn ecotope_stone_options() -> Vec<StoneOptions> {
     let world_seed = 11;
     [
-        (crate::StonePreset::lichen_boulder(), 4),
-        (crate::StonePreset::river_stone(), 3),
+        (crate::StoneRecipe::lichen_boulder(), 4),
+        (crate::StoneRecipe::river_stone(), 3),
     ]
     .into_iter()
-    .flat_map(|(preset, variants)| {
+    .flat_map(|(recipe, variants)| {
         (0..variants).map(move |v| {
-            let mut options = preset.stone.variant(world_seed, v, 0.0);
+            let mut options = recipe.stone.variant(world_seed, v, 0.0);
             options.scale = 1.0;
             options
         })

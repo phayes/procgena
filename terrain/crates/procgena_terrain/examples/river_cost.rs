@@ -7,14 +7,14 @@
 //! cargo run --release -p procgena_terrain --example river_cost
 //! ```
 //!
-//! Options: `--preset <key>` (default: every shipped preset), `--seed <n>`
+//! Options: `--recipe <key>` (default: every shipped recipe), `--seed <n>`
 //! world seed (default 1), `--spacing <m>` the probe grid's spacing in
 //! metres (default 8), `--repeat <n>` timing passes, the fastest kept
 //! (default 3), `--no-build` skips the cold build of the region's
 //! neighbours and builds only the region at the origin, `--no-probe` skips
 //! the per-point times, `--chunks <n>` reads an n × n block of chunks round
-//! a river (round the origin if there is none), and `--features-on` switches each preset's rivers and roads
-//! back on (the presets ship without them).
+//! a river (round the origin if there is none), and `--features-on` switches each recipe's rivers and roads
+//! back on (the recipes ship without them).
 //!
 //! It prints fingerprints of the built regions' rivers and ponds, and of
 //! their roads plus the ground, water and slope every 16 m, which stay the same
@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use glam::DVec2;
 use procgena_terrain::{
     Boundary, ChunkSource, Elevation, FeatureKind, FeatureLevel, RegionId, RegionProgress,
-    RegionStage, Terrain, TerrainPreset, WorldTerrain, WorldTerrainOptions,
+    RegionStage, Terrain, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 };
 
 fn main() {
@@ -45,7 +45,7 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let only = option("--preset");
+    let only = option("--recipe");
     let seed: u32 = option("--seed").map_or(1, |s| s.parse().expect("--seed <n>"));
     let spacing: f64 = option("--spacing").map_or(8.0, |s| s.parse().expect("--spacing <m>"));
     let repeat: usize = option("--repeat").map_or(3, |s| s.parse().expect("--repeat <n>"));
@@ -54,13 +54,13 @@ fn main() {
     let chunks: i64 = option("--chunks").map_or(0, |s| s.parse().expect("--chunks <n>"));
     let features_on = args.iter().any(|a| a == "--features-on");
 
-    for preset in TerrainPreset::all() {
-        if only.as_deref().is_some_and(|key| key != preset.key) {
+    for recipe in TerrainRecipe::all() {
+        if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
         println!(
             "== {} (seed {seed}){}",
-            preset.key,
+            recipe.key,
             if features_on {
                 ", rivers and roads on"
             } else {
@@ -68,9 +68,9 @@ fn main() {
             }
         );
         let options = if features_on {
-            procgena_terrain::fixtures::with_features(preset)
+            procgena_terrain::fixtures::with_features(recipe)
         } else {
-            preset.terrain.clone()
+            recipe.terrain.clone()
         };
         let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
 

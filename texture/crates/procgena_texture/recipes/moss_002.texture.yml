@@ -1,0 +1,9 @@
+name: Moss 002
+texture:
+  pattern: moss
+  default_seed: 775686
+  color: [0.306, 0.413, 0.11]
+  roughness: 0.8
+  scale: 0.77
+  relief: 0.57
+  weathering: 0.22

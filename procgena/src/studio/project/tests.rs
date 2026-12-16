@@ -1,5 +1,5 @@
 use super::*;
-use procgena_core::preset::Layer;
+use procgena_core::recipe::Layer;
 use procgena_gpu::Specimen;
 
 /// A new, missing folder for one test.
@@ -19,7 +19,7 @@ fn a_new_project_has_its_file_folders_and_gitignore() {
         project.registry().namespace(Layer::Project),
         Some("my_forest")
     );
-    assert!(project.presets().is_dir());
+    assert!(root.join("recipes").is_dir());
     assert_eq!(
         std::fs::read_to_string(root.join(MANIFEST)).unwrap(),
         "format: 1\nid: my_forest\nname: My forest\n"
@@ -84,6 +84,7 @@ fn gpu_variants_survive_reopening_and_external_edits_are_protected() {
         ..Default::default()
     };
     let path = project.save_new("tree", "spiky", &doc).unwrap();
+    assert_eq!(path, root.join("recipes/tree/spiky.tree.yml"));
     assert!(project.save_new("tree", "spiky", &doc).is_err());
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("seed: 989") && !text.contains("palette"));

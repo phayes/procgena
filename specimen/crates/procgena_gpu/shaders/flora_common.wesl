@@ -37,8 +37,24 @@ struct Vertex {
     position:vec3f, part:u32, normal:vec3f, instance:u32,
     colour:vec3f, material:u32, uv:vec2f, padding:vec2u,
 }
+// Slot zero is the pinned specimen origin. Each growth axis owns slot
+// id+1 even if a lower level drops its geometry. Axes use world-aligned
+// rest frames, so translation alone gives the bind and its inverse.
+struct Bone {
+    origin:vec3f, parent:u32,
+    tangent:vec3f, kind:u32,
+    local:vec3f, rest:f32,
+    inverse:vec3f, along:f32,
+}
+var<private> skin_tag:vec2u;
+fn tag(kind:u32,source:u32,joint:u32,weight:f32){
+    skin_tag=vec2u(source,(kind<<24u)|(u32(round(255.0*clamp(weight,0.0,1.0)))<<16u)|joint);
+}
+fn bone(slot:u32,parent:u32,kind:u32,a:vec3f,b:vec3f,base:vec3f,rest:f32,t:f32){
+    draw.bones[slot]=Bone(a,parent,unit(b-a),kind,a-base,rest,-a,t);
+}
 struct Draw {
-    count:atomic<u32>, instances:u32, first:u32, base:u32,
+    count:atomic<u32>, instances:u32, first:u32, base:u32, bones:array<Bone>,
 }
 struct Bounds {
     extrema:array<atomic<u32>,6>, depth:f32, scale:f32,
@@ -65,7 +81,7 @@ fn radial(a:f32) -> vec3f {return vec3f(cos(a),0,sin(a));}
 fn reserve(count:u32) -> u32 {return atomicAdd(&draw.count,count);}
 fn emit(index:u32,part:u32,instance:u32,pt:Point) {
     if index >= arrayLength(&vertices) {return;}
-    vertices[index] = Vertex(pt.p,part,pt.n,instance,pt.colour,pt.material,pt.uv,vec2u(0));
+    vertices[index] = Vertex(pt.p,part,pt.n,instance,pt.colour,pt.material,pt.uv,skin_tag);
     let lo = encode_ordered_vec3f(-pt.p);
     let hi = encode_ordered_vec3f(pt.p);
     for(var d=0u;d<3u;d++){

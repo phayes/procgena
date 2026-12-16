@@ -1,0 +1,9 @@
+name: Dark Rock
+texture:
+  pattern: rock
+  default_seed: 100187
+  color: [0.226, 0.211, 0.215]
+  roughness: 0.8
+  scale: 1.37
+  relief: 1.05
+  weathering: 0.12

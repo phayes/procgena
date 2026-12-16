@@ -262,7 +262,7 @@ impl Grower<'_> {
         // but checks 'Deciduous' (capital D), which never matches the tree type.
         // Keep that behaviour for compatibility. Enabling the division requires
         // handling `levels <= 1` (for example with `max(1, levels - 1)`) and
-        // retuning the deciduous presets, which would otherwise grow much shorter.
+        // retuning the deciduous recipes, which would otherwise grow much shorter.
         let section_length = bud.length / bud.section_count as f32;
 
         // Store each slice before advancing and bending toward the following slice.

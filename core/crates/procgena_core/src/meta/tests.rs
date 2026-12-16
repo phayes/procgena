@@ -222,10 +222,10 @@ fn numbers_keep_their_kind_and_the_shortest_f32_form() {
     // A fractional setting written as a whole number in a file is not
     // stuck on whole numbers.
     assert_eq!(entry("size").number_value(&json!(2), 2.6), json!(2.6));
-    // A slider's f32 is stored as preset::to_value writes it.
+    // A slider's f32 is stored as recipe::to_value writes it.
     let slider = f64::from(0.6_f32);
     assert_eq!(entry("size").number_value(&json!(1.0), slider), json!(0.6));
-    let written = crate::preset::to_value(&0.6_f32);
+    let written = crate::recipe::to_value(&0.6_f32);
     assert_eq!(entry("size").number_value(&written, slider), written);
 }
 

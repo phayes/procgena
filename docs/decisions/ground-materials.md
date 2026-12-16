@@ -16,7 +16,7 @@
 > questions"). Since it was written: "GM6" became GPU2, built early by
 > the user's choice; plant joined the Ecotope in P2; the decision-7
 > rule "level 1 is the default for everything" applies to ground textures
-> only, since IX gives meshes a per-preset `game_level`; studio "tabs" are
+> only, since IX gives meshes a per-recipe `game_level`; studio "tabs" are
 > now kinds and documents; G6 has merged.
 
 Written from ARCHITECTURE.md ("3. Ecotope", "4. Biome and Terrain",
@@ -113,7 +113,7 @@ identity.
 | `blend_height` | Optional: use the height map to sharpen transitions (GM2). |
 
 The catalogue lives in the engine-free terrain crate
-(`procgena_terrain::ground`), with presets and `.ground_material.yml`
+(`procgena_terrain::ground`), with recipes and `.ground_material.yml`
 files in the F3 pattern. Its textures are listed in
 `terrain/textures.yml` and fetched with the existing
 `uv run --project tools textures` tool. The terrain crate holds it because
@@ -390,7 +390,7 @@ on a branch from before the merge and read G6 from its branch.
   `standard()` holds `grass`, `cliff_rock`, `snow`, `gravel_road`,
   `riverbed`, `bare_dirt`, `forest_soil`, `needle_litter`, `moss` and
   `mud`. A `MaterialId` is a material's index in key order. Texture
-  fields wait for GM2; material presets and `.ground_material.yml`
+  fields wait for GM2; material recipes and `.ground_material.yml`
   files are not built yet and no stage lists them.
 - `GroundLayer { material, order, opacity, when, noise, under }`. A
   `Ramp` is `{ rise: [a, b], fall: [c, d] }`, both optional smoothsteps,
@@ -721,7 +721,7 @@ The user, 2026-11-24:
    density rules get the same condition types instead.
 6. **Heights in rules: both forms, as an enum** (2026-11-24). A rule's
    height is either absolute (written at scale 1, multiplied by the
-   World's `vertical`, like Terrain presets) or relative to the region's
+   World's `vertical`, like Terrain recipes) or relative to the region's
    relief (0 valley floor, 1 highest peak, never scaled), whichever the
    author wants to say.
 7. **Texture defaults go well down** (2026-11-24). 1024 px is far too high

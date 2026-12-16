@@ -1,8 +1,9 @@
-//! A preset editor with GPU previews of individual specimens.
+//! A recipe editor with GPU previews of individual specimens.
+mod bc7;
 mod download;
 mod files;
-mod presets;
 mod preview;
+mod recipes;
 mod studio;
 
 use bevy::{prelude::*, window::WindowResizeConstraints};
@@ -52,9 +53,9 @@ fn main() -> AppExit {
                 let elapsed = started
                     .get_or_insert_with(std::time::Instant::now)
                     .elapsed();
-                let pending = (preview.main.specimen.kind == presets::TERRAIN
+                let pending = (preview.main.specimen.kind == recipes::TERRAIN
                     && preview.terrain_stats().is_none())
-                    || (preview.main.specimen.kind == presets::BIOME && preview.refining());
+                    || (preview.main.specimen.kind == recipes::BIOME && preview.refining());
                 // Give egui time to upload newly used glyphs in the footer.
                 if *frames >= 51 && capture_frame.is_none() && (!pending || elapsed.as_secs() >= 90)
                 {

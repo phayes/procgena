@@ -32,11 +32,11 @@ use clock::WindClock;
 
 /// The wind, shared by every field.
 ///
-/// The presets are constants, so a wind is changed like a style, by struct
+/// The recipes are constants, so a wind is changed like a style, by struct
 /// update: `PlantWind { strength: 0.8, ..PlantWind::GUSTY }`.
 ///
 /// `strength` and the gusts decide how far the grass leans; the last four
-/// settings shape how it moves, and are 1 in every preset (the wind as it
+/// settings shape how it moves, and are 1 in every recipe (the wind as it
 /// was designed). `PlantWind { sway: 2.0, ..PlantWind::BREEZE }` is a field
 /// that shivers more, `flutter: 0.0` one whose tips hold still.
 ///

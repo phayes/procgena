@@ -1,10 +1,10 @@
 use glam::{DVec2, Vec2, Vec3};
-use procgena_biome::{Asset, Ecotope, EcotopePreset, PlacementArea, PlacementInput, place_layers};
+use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea, PlacementInput, place_layers};
 use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
 use std::collections::BTreeMap;
 
 fn load(text: &str) -> Ecotope {
-    EcotopePreset::from_yaml("test", text).unwrap().ecotope
+    EcotopeRecipe::from_yaml("test", text).unwrap().ecotope
 }
 fn patch() -> PlacementInput<'static> {
     PlacementInput::new(
@@ -20,7 +20,7 @@ fn key(k: &str) -> ChildKey {
 #[test]
 fn catalogue_round_trips_and_places_all_families() {
     let mut kinds = std::collections::BTreeSet::new();
-    for p in EcotopePreset::all() {
+    for p in EcotopeRecipe::all() {
         let text = p.to_file(None);
         assert!(!text.contains("scatters:"));
         assert_eq!(load(&text), p.ecotope);
@@ -47,11 +47,11 @@ fn catalogue_round_trips_and_places_all_families() {
 
 #[test]
 fn replacing_oak_changes_only_the_specimen() {
-    let original = EcotopePreset::oak_woodland()
+    let original = EcotopeRecipe::oak_woodland()
         .ecotope
         .place(&patch())
         .unwrap();
-    let changed = EcotopePreset::tg_oak_woodland()
+    let changed = EcotopeRecipe::tg_oak_woodland()
         .ecotope
         .place(&patch())
         .unwrap();
@@ -64,12 +64,12 @@ fn replacing_oak_changes_only_the_specimen() {
     assert_eq!(after.asset(sample).kind(), "flora");
     assert_ne!(before.variant_seed(&oak, 0), after.variant_seed(&oak, 0));
     assert_ne!(after.variant_seed(&oak, 0), after.variant_seed(&oak, 1));
-    assert!(EcotopePreset::from_yaml("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
+    assert!(EcotopeRecipe::from_yaml("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
 }
 
 #[test]
 fn edits_and_removals_survive_inheritance() {
-    let base = EcotopePreset::pine_forest_floor();
+    let base = EcotopeRecipe::pine_forest_floor();
     let mut edited = base.clone();
     edited.ecotope.layers.remove(&key("logs"));
     let trees = &mut edited
@@ -94,7 +94,7 @@ fn edits_and_removals_survive_inheritance() {
         0.5
     );
     let demo = load(include_str!(
-        "../../../../demo/crates/procgena_demo_lumberjack/presets/lumberjack_forest.ecotope.yml"
+        "../../../../demo/crates/procgena_demo_lumberjack/recipes/lumberjack_forest.ecotope.yml"
     ));
     assert_eq!(
         demo.layers[&key("porcini")].entries[&key("growth")]
@@ -170,7 +170,7 @@ fn priority_and_footprints_cross_region_boundaries() {
 
 #[test]
 fn splitting_a_forest_into_tiles_preserves_addresses_positions_and_entries() {
-    let eco = &EcotopePreset::pine_forest_floor().ecotope;
+    let eco = &EcotopeRecipe::pine_forest_floor().ecotope;
     let placed = |x, width| {
         let mut input = patch();
         input.area = PlacementArea::new(DVec2::new(x, 0.), Vec2::new(width, 24.));
@@ -205,7 +205,7 @@ fn malformed_entries_and_ambiguous_orders_are_rejected() {
             "extra: { priority: 800, algorithm: points, entries: {} }\n    mixed:",
         ),
     ] {
-        assert!(EcotopePreset::from_yaml("bad", &bad).is_err(), "{bad}");
+        assert!(EcotopeRecipe::from_yaml("bad", &bad).is_err(), "{bad}");
     }
 }
 
@@ -228,9 +228,9 @@ fn per_layer_ground_and_slope_limit() {
 
 #[test]
 fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
-    use procgena_biome::{BiomePreset, CoverageAgreement, EcotopeRule, place_coverage};
+    use procgena_biome::{BiomeRecipe, CoverageAgreement, EcotopeRule, place_coverage};
     use procgena_terrain::{Flags, Labels, Landform};
-    let mut biome = BiomePreset::PLAINS.biome;
+    let mut biome = BiomeRecipe::PLAINS.biome;
     for (name, width) in [("west", 2.), ("east", 8.)] {
         biome.ecotope_rules.push(EcotopeRule {
             key: key(name),
@@ -305,7 +305,7 @@ fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
 
 #[test]
 fn canopy_slots_survive_density_edits_and_share_tree_identity() {
-    let mut ecotope = EcotopePreset::pine_stand().ecotope.clone();
+    let mut ecotope = EcotopeRecipe::pine_stand().ecotope.clone();
     let placed = ecotope.place(&patch()).unwrap();
     let layer = &placed.layers()[0];
     let pines = key("young_pines");
@@ -355,12 +355,12 @@ fn point_entries_set_tilt_and_sink_on_a_ramp() {
     let ramp = |p: DVec2| (0.25 * p.x) as f32;
     let mut input = patch();
     input.ground = &ramp;
-    let logs = EcotopePreset::fallen_logs().ecotope.place(&input).unwrap();
+    let logs = EcotopeRecipe::fallen_logs().ecotope.place(&input).unwrap();
     let log = &logs.layers()[0].copies()[0];
     let up = log.transform.transform_vector3(Vec3::Y).normalize();
     assert!(up.distance(Vec3::new(-0.25, 1., 0.).normalize()) < 0.001);
 
-    let orchard = EcotopePreset::orchard().ecotope.place(&input).unwrap();
+    let orchard = EcotopeRecipe::orchard().ecotope.place(&input).unwrap();
     let mut tilted = false;
     for apple in orchard.layers()[0].copies() {
         let at = apple.transform.translation;
@@ -414,7 +414,7 @@ fn cover_mixes_whole_clumps_at_the_authored_crown_densities() {
 
 #[test]
 fn pampas_places_one_named_tussock_per_tuft_cell() {
-    let eco = &EcotopePreset::pampas().ecotope;
+    let eco = &EcotopeRecipe::pampas().ecotope;
     let layer = &eco.layers[&key("foliage")];
     let entry = &layer.entries[&key("p01_plant_1")];
     assert_eq!(entry.asset.source(), "pampas");

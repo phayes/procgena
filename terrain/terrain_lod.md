@@ -150,12 +150,12 @@ canonical level 0 out to 20 km would be about 307,000 chunks.
 Measured with `--example tin_levels`, which builds each level's chunks
 for real (`build_chunk_with`, a fresh contract cache per chunk, so the
 four edge contracts and their border normals are built with it). Setup:
-the shipped presets on the default world, seed 1, 3 × 3 chunks round the
+the shipped recipes on the default world, seed 1, 3 × 3 chunks round the
 origin, `GENERAL`, regions already built, fastest of 3 builds, one
 thread, load average 4–8. Reads are heights read from `H*` per build;
 errors are against `H*` at 256 × 256 points per chunk.
 
-| Level | Preset | Triangles | Reads | Build | Error p50 / p95 / max |
+| Level | Recipe | Triangles | Reads | Build | Error p50 / p95 / max |
 |---|---|---|---|---|---|
 | 0 | plains | 26 | 402 | 0.34 ms | 0.03 / 0.11 / 0.34 m |
 | | rolling hills | 98 | 2,322 | 1.70 ms | 0.07 / 0.24 / 0.54 m |
@@ -231,7 +231,7 @@ as proper features):
   (`lines_within`) directly, never the TIN. So they hold at every
   placement level, including levels above the feature's edge level.
 - **Until TF lands,** roads and rivers stay embedded in the terrain plan
-  and carve, and stay off by default in the built-in presets. Level-0
+  and carve, and stay off by default in the built-in recipes. Level-0
   TINs keep river and pond lines as edges, as today. Above level 0 a TIN
   keeps no feature line and holds no ground to the water's tolerance, but
   samples the carved ground, so a river or road shows only as far as the

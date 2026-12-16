@@ -1,6 +1,6 @@
-//! The shipped, Valheim-sized presets on the default world layout (2 km
+//! The shipped, Valheim-sized recipes on the default world layout (2 km
 //! regions, the default border warp and world elevation): borders join,
-//! the presets make no rivers, ponds or roads, with rivers and roads
+//! the recipes make no rivers, ponds or roads, with rivers and roads
 //! switched back on they carry on across borders, and relief stays within
 //! about 500 m.
 
@@ -9,25 +9,25 @@ use std::sync::Arc;
 use glam::DVec2;
 use procgena_terrain::{
     Elevation, FeatureKind, FeatureLine, RegionCorner, RegionId, Terrain, TerrainOptions,
-    TerrainPreset, WorldTerrain, WorldTerrainOptions,
+    TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 };
 
 /// The world seeds tried.
 const SEEDS: [u32; 3] = [1, 2, 3];
 
-/// The shipped preset for `region`, picked by a hash of its id.
-fn mixed_preset(region: RegionId) -> &'static TerrainPreset {
-    let presets: Vec<&TerrainPreset> = TerrainPreset::all().collect();
+/// The shipped recipe for `region`, picked by a hash of its id.
+fn mixed_recipe(region: RegionId) -> &'static TerrainRecipe {
+    let recipes: Vec<&TerrainRecipe> = TerrainRecipe::all().collect();
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    presets[hash as usize % presets.len()]
+    recipes[hash as usize % recipes.len()]
 }
 
-/// The settings of [`mixed_preset`].
+/// The settings of [`mixed_recipe`].
 fn mixed(region: RegionId) -> TerrainOptions {
-    mixed_preset(region).terrain.clone()
+    mixed_recipe(region).terrain.clone()
 }
 
-/// A default world seeded with `seed`, each region with a shipped preset.
+/// A default world seeded with `seed`, each region with a shipped recipe.
 fn world(seed: u32) -> WorldTerrain {
     let source = |region: RegionId, _: DVec2, _: &Elevation| mixed(region);
     let options = WorldTerrainOptions {
@@ -37,10 +37,10 @@ fn world(seed: u32) -> WorldTerrain {
     WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
 }
 
-/// [`world`] with each preset's rivers and roads switched back on.
+/// [`world`] with each recipe's rivers and roads switched back on.
 fn world_with_features(seed: u32) -> WorldTerrain {
     let source = |region: RegionId, _: DVec2, _: &Elevation| {
-        procgena_terrain::fixtures::with_features(mixed_preset(region))
+        procgena_terrain::fixtures::with_features(mixed_recipe(region))
     };
     let options = WorldTerrainOptions {
         seed,
@@ -49,9 +49,9 @@ fn world_with_features(seed: u32) -> WorldTerrain {
     WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
 }
 
-/// A default world seeded with `seed`, with `preset` in every region.
-fn world_of(preset: &'static TerrainPreset, seed: u32) -> WorldTerrain {
-    let source = move |_: RegionId, _: DVec2, _: &Elevation| preset.terrain.clone();
+/// A default world seeded with `seed`, with `recipe` in every region.
+fn world_of(recipe: &'static TerrainRecipe, seed: u32) -> WorldTerrain {
+    let source = move |_: RegionId, _: DVec2, _: &Elevation| recipe.terrain.clone();
     let options = WorldTerrainOptions {
         seed,
         ..WorldTerrainOptions::default()
@@ -174,7 +174,7 @@ fn outside_point(terrain: &Terrain, line: &FeatureLine) -> Option<DVec2> {
 }
 
 #[test]
-fn the_presets_make_no_rivers_ponds_or_roads() {
+fn the_recipes_make_no_rivers_ponds_or_roads() {
     for seed in SEEDS {
         let world = world(seed);
         for id in patch(&world) {
@@ -259,7 +259,7 @@ fn relief_stays_within_about_500_m() {
     // Mountains everywhere, and the mixed world: no region's ground spans
     // more than 550 m above E. Mountains still make real mountains, more
     // than 150 m of relief in some region.
-    let mountains = TerrainPreset::mountains();
+    let mountains = TerrainRecipe::mountains();
     let (mut tallest, mut highest_mixed) = (0.0f32, 0.0f32);
     for seed in SEEDS {
         for (label, world) in [

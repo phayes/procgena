@@ -101,7 +101,7 @@ pub(crate) fn request_impostors(
 /// version.
 fn variant_key(key: VariantKey, bake: BakeSettings, settings: &SpawnSettings) -> ImpostorKey {
     let textures = format!(
-        "{:?}",
+        "recipe-bark-authored-cards-{:?}",
         settings
             .textures
             .as_ref()

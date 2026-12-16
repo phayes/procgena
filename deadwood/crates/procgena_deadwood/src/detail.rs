@@ -103,7 +103,7 @@ impl DeadwoodDetail {
     };
 
     /// The named details, most detailed first, for menus.
-    pub const PRESETS: [(&'static str, Self); 3] = [
+    pub const RECIPES: [(&'static str, Self); 3] = [
         ("Full", Self::FULL),
         ("High", Self::HIGH),
         ("Low", Self::LOW),
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_lower_mesh_is_coarser_and_valid() {
-        for (name, detail) in DeadwoodDetail::PRESETS {
+        for (name, detail) in DeadwoodDetail::RECIPES {
             let lower = detail.lod().lower;
             lower.validate().unwrap();
             assert!(lower.sides <= detail.sides, "{name}");
@@ -235,8 +235,8 @@ mod tests {
     }
 
     #[test]
-    fn presets_are_valid() {
-        for (_, d) in DeadwoodDetail::PRESETS {
+    fn recipes_are_valid() {
+        for (_, d) in DeadwoodDetail::RECIPES {
             d.validate().unwrap();
         }
     }

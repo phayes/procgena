@@ -101,7 +101,7 @@ How it was measured:
 
 - **Example:** `load_timeline` with the default viewer camera and view
   4000 m, on 252 chunks.
-- **Features on:** `--roads --rivers 1.0` in every region. The presets
+- **Features on:** `--roads --rivers 1.0` in every region. The recipes
   themselves ship with both off.
 - **Load:** 15–30. Read the worker's busy time as the solid figure.
 
@@ -157,7 +157,7 @@ How it was measured:
 | Query with slope / measures | 1,186 / 2,949 | 2,225 / 4,155 | 3,254 / 6,927 |
 
 - **The border:** points it changes are 14.3% in the mixed world, and 0% in a
-  one-preset world. Same-settings edges no longer move heights at all
+  one-recipe world. Same-settings edges no longer move heights at all
   (0.000 m), and the border field costs 0.03–0.2 µs a height.
 - **Owner lookup:** finding the region that owns a point is now the largest
   part of a point-by-point height, 0.6–1.4 µs. Chunk reads batch it, but it
@@ -195,7 +195,7 @@ full table, with counts and budgets, is in the shared notes folder at
 |---|---|---|---|---|
 | 1 | **Stop reading the curvature stencil nobody uses.** Let `HeightAboveWater` need nearby water without the 4 curvature heights, or sample at the detail each layer really needs. | **32%** | Small | [GPU2](../ROADMAP.md#gpu2-ground-weights-on-the-gpu) (step 1a of `terrain/gpu_plan.md`) |
 | 2 | **Paint from a grid of heights only.** Take slope (and curvature, if a layer wants it) by differences on the 129² grid, and let the mesh reuse those points. | The analytic slopes are about **53%**. With #1, per chunk drops from about 197k to 18.5k height evaluations (about **10×**). | Medium: measure the visual error of grid slopes first | [GPU2](../ROADMAP.md#gpu2-ground-weights-on-the-gpu) |
-| 3 | **Skip border maths where both regions share their settings.** Relief seeds come from the world seed, so both sides already compute the same relief. 19 of 24 edges round the origin are like this, and all of them in a one-preset world such as the studio. Today the border still runs there, and bends heights by up to 13.6 m (hills) and 152 m (mountains). | The fade and pulls are **81% of a height evaluation** on hills (5.8 of 7.2 µs) and about 62% on mountains. Points the border touches cost 23–40 µs more than the 0.5–0.9 µs relief. | Small to medium for same-settings edges: skip the edge. A design decision for the rest: a plain blend plus TIN seams. | [Border-pull cost (unscheduled)](../ROADMAP.md#border-pull-cost-unscheduled) |
+| 3 | **Skip border maths where both regions share their settings.** Relief seeds come from the world seed, so both sides already compute the same relief. 19 of 24 edges round the origin are like this, and all of them in a one-recipe world such as the studio. Today the border still runs there, and bends heights by up to 13.6 m (hills) and 152 m (mountains). | The fade and pulls are **81% of a height evaluation** on hills (5.8 of 7.2 µs) and about 62% on mountains. Points the border touches cost 23–40 µs more than the 0.5–0.9 µs relief. | Small to medium for same-settings edges: skip the edge. A design decision for the rest: a plain blend plus TIN seams. | [Border-pull cost (unscheduled)](../ROADMAP.md#border-pull-cost-unscheduled) |
 | 4 | **Cheaper plans.** The 9 plans before the first chunk take 0.18–0.27 s each, 1.9 s in all. Most of a plan is the offers, inside them the fade and pulls again. At river density 0 they still build the 25 m grid, run the trace and bend it (about 0.8%). | Plans are 3.1% of the whole load, but **~90% of the time before the first chunk**. The 2 s first-picture budget leaves about 55 ms per plan. | Medium; much of it comes free with #3 | [TE2](../ROADMAP.md#te2-first-picture-fast) |
 | 5 | **No second read for identical ground.** With features off, every Rough → Fine (or Mid) re-read gives the same ground, yet all 252 chunks are read twice in the viewer default. With features on, see #2 of the first ranking. | **About 50% of a default (coarse-first) load**: the default view did the Rough pass, then re-read all 252 chunks. Mid builds still cost 0.14 s each. | Small: no upgrade when the tiers can't differ | [TE3b](../ROADMAP.md#te3b-chunk-reuse-by-feature-footprint) |
 
@@ -252,7 +252,7 @@ full table, with counts and budgets, is in the shared notes folder at
 
 ### Roads and rivers on against off
 
-- **Single thread:** not measured yet. Since 55b5638 the built-in presets
+- **Single thread:** not measured yet. Since 55b5638 the built-in recipes
   have roads and rivers switched off, so those runs had none
   (`--footprint` counted 0 of 252). A comparison needs the features
   switched on explicitly in the measuring example: river densities
@@ -277,7 +277,7 @@ full table, with counts and budgets, is in the shared notes folder at
 
 - **Tool:** a new example,
   `procgena_terrain_bevy --example load_timeline -- <dir>`. It takes the
-  viewer's flags (`--preset`, `--seed`, `--eye`, `--target`, `--view`,
+  viewer's flags (`--recipe`, `--seed`, `--eye`, `--target`, `--view`,
   `--rough-from`, `--mid-from`, `--tin`, `--reads`), plus:
   - `--pool <n>`: async pool threads;
   - `--footprint`: count the chunks a road reaches;
@@ -323,7 +323,7 @@ Default world (a mix by elevation), default camera, view 4000 m: 252 chunks
 |---|---|---|---|---|---|---|
 | default, 4 reads | 35–50 | 62.7 s | 158.9 s | hung at ~260 s (41 refining) | 1,011 s in 404 s | 4.47 T |
 | `--tin` | 40–70 | 53.6 s | 154.8 s | hung at ~280 s (34 refining) | 900 s in 360 s | 4.44 T |
-| `--preset mountains` | 40–70 | 166.9 s | 351.8 s | not within 360 s (170 refining) | 1,237 s in 360 s | 7.81 T |
+| `--recipe mountains` | 40–70 | 166.9 s | 351.8 s | not within 360 s (170 refining) | 1,237 s in 360 s | 7.81 T |
 | mixed, Rough only (`--rough-from 0`, a setting since refused) | 25–34 | 43.1 s | 47.2 s | **106.9 s** | 445 s | 2.32 T |
 | mountains, Rough only | 30–110 | 207.9 s | 216.6 s | **450.5 s** | 1,249 s | 6.75 T |
 | studio replica: hills, view 3000, Rough from 4, Mid from 2, 8 reads, 5 pool threads | 32–60 | never | never | hung from ~23 s, nothing drawn | — | — |

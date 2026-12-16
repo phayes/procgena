@@ -153,7 +153,7 @@ mod tests {
     use crate::carve::FeatureKind;
     use crate::region::{Boundary, RegionId};
     use crate::stitch::{RegionSpec, StitchedWorld};
-    use crate::{Convergence, Elevation, Terrain, TerrainPreset, fixtures};
+    use crate::{Convergence, Elevation, Terrain, TerrainRecipe, fixtures};
 
     /// A square of `half` metres either side of the origin.
     fn square(half: f64) -> Vec<DVec2> {
@@ -237,9 +237,9 @@ mod tests {
         assert!(concavity(&points, &profile) > 3.0);
     }
 
-    /// A world of one region, 4 km square, with `preset` and `seed`.
-    fn one_region(preset: &TerrainPreset, seed: u32) -> StitchedWorld {
-        let mut options = preset.terrain.clone();
+    /// A world of one region, 4 km square, with `recipe` and `seed`.
+    fn one_region(recipe: &TerrainRecipe, seed: u32) -> StitchedWorld {
+        let mut options = recipe.terrain.clone();
         options.default_seed = seed;
         StitchedWorld::build(
             vec![RegionSpec {
@@ -262,7 +262,7 @@ mod tests {
     }
 
     /// The Phase 2.8 exit measurements, on one-region 4 km worlds, seeds 1
-    /// to 6, per preset: how deep rivers cut below the natural ground, how
+    /// to 6, per recipe: how deep rivers cut below the natural ground, how
     /// concave the longest rivers' profiles are against the steady-state
     /// stream-power profile through their ends, how much deeper that
     /// profile would cut if kept under today's levels, and what drainage
@@ -270,7 +270,7 @@ mod tests {
     #[test]
     #[ignore]
     fn measure_phase_2_8_exit() {
-        for (name, preset) in [
+        for (name, recipe) in [
             ("plains", fixtures::plains_medium()),
             ("rolling hills", fixtures::rolling_hills_medium()),
             ("mountains", fixtures::mountains_medium()),
@@ -281,7 +281,7 @@ mod tests {
             let mut costs: Vec<f64> = Vec::new();
             let mut monotone = true;
             for seed in 1..=6 {
-                let world = one_region(preset, seed);
+                let world = one_region(recipe, seed);
                 let t = &world.terrains()[0];
                 let started = std::time::Instant::now();
                 let grid = Grid::new(polygon(t), |p| t.uncarved_height(p));

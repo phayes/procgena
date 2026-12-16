@@ -17,7 +17,7 @@ use crate::bvh::triangles_cross;
 use crate::field::{ClumpField, LUMP_HEIGHT_MIN, LUMP_RADIUS_MAX, LUMP_RADIUS_MIN, SurfacePoint};
 use crate::options::{ClumpOptions, Direction, MAX_DIRECTIONS};
 use crate::patch::{MIN_CORNER_COS, MIN_QUALITY, Placement, border_stays_near, collapse_quality};
-use crate::presets::ClumpPreset;
+use crate::recipes::ClumpRecipe;
 use crate::shell::{layer_top, limit_tilt, lowered};
 use procgena_core::Rng;
 use procgena_core::hash::{pcg3d, unit_float};
@@ -384,9 +384,9 @@ fn constants_match_rust() {
     assert_eq!(out, expected);
 }
 
-/// Fields for every preset plus a few direction setups, built on a ground patch.
+/// Fields for every recipe plus a few direction setups, built on a ground patch.
 fn test_fields(ground: &SurfaceMesh) -> Vec<(String, ClumpField<'_>)> {
-    let mut options: Vec<(String, ClumpOptions)> = ClumpPreset::all()
+    let mut options: Vec<(String, ClumpOptions)> = ClumpRecipe::all()
         .map(|p| (p.key.to_string(), p.clump.clone()))
         .collect();
     let mut sideways = ClumpOptions {
@@ -420,7 +420,7 @@ fn test_fields(ground: &SurfaceMesh) -> Vec<(String, ClumpField<'_>)> {
 #[test]
 fn options_pack_like_a_prepared_field() {
     let ground = SurfaceMesh::ground(1.0, 2);
-    let mut all: Vec<ClumpOptions> = ClumpPreset::all().map(|p| p.clump.clone()).collect();
+    let mut all: Vec<ClumpOptions> = ClumpRecipe::all().map(|p| p.clump.clone()).collect();
     all.push(ClumpOptions {
         directions: vec![Direction::DOWN, Direction::new([1.0, -0.3, 0.2])],
         scale: 2.5,

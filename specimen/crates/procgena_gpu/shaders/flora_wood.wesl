@@ -1,6 +1,6 @@
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
-import package::flora_common::{grid_size,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples};
+import package::flora_common::{skin_tag,tag,bone,grid_size,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples};
 import package::flora_socket::{sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
 import package::flora_bark::relief;
 import package::flora_paint_common::noise;
@@ -141,6 +141,18 @@ fn wood(id:u32,lane:u32){
         return;
     }
     let ordinal=axes[id].ordinal;
+    var kind=select(select(6u,5u,level==2u),4u,level==1u);
+    if stem {kind=2u;}
+    if p.bush!=0u && level<=1u {kind=3u;}
+    if lane==0u {
+        var rest=0.0;
+        for(var i=1u;i<=segments;i++){
+            rest+=distance(axes[id].points[i-1u].xyz,axes[id].points[i].xyz);
+        }
+        let parent=axes[id].parent;
+        bone(id+1u,select(parent+1u,0u,stem),kind,axes[id].points[0].xyz,
+             axes[id].points[1].xyz,select(axes[parent].points[0].xyz,vec3f(0),stem),rest,axes[id].t);
+    }
     for(var x=lane;x<w;x+=32u){
         let left=station(x,cols,w);
         let right=station(x+1u,cols,w);
@@ -165,7 +177,21 @@ fn wood(id:u32,lane:u32){
                 c=collar(joint,c,ring.center,tile,t);
                 d=collar(joint,d,ring.center,tile,t);
             }
-            if y>0u {quad(start+6u*((y-1u)*w+x),ordinal,a,b,c,d);}
+            if y>0u {
+                let first=start+6u*((y-1u)*w+x);
+                let flare=stem && p.bush==0u && y==1u && p.flare>0.0;
+                tag(select(kind,15u,flare),id,id+1u,1.0);
+                quad(first,ordinal,a,b,c,d);
+                // Both copies of a shared ring must use identical weights.
+                for(var j=0u;j<6u;j++){
+                    let row_id=select(y-1u,y,j==2u || j>=4u);
+                    let bend=smoothstep(0.0,select(0.35,0.16,stem),f32(row_id)/f32(h));
+                    tag(select(kind,15u,flare),id,id+1u,bend);
+                    if first+j<arrayLength(&vertices){
+                        vertices[first+j].padding=skin_tag;
+                    }
+                }
+            }
             if y==h && cap_tri {
                 let pts=array<Point,3>(sample_ring(id,ring,0.0),d,c);
                 for(var j=0u;j<3u;j++){
@@ -175,7 +201,7 @@ fn wood(id:u32,lane:u32){
                     let dst=start+6u*h*w+3u*(x-1u)+j;
                     emit(dst,1u,ordinal,pt);
                     // Heartwood is tinted after the canopy pass.
-                    if dst<arrayLength(&vertices) {vertices[dst].padding.y=1u;}
+                    if dst<arrayLength(&vertices) {vertices[dst].padding.x=0xffffffffu;}
                 }
             }
             a=d;

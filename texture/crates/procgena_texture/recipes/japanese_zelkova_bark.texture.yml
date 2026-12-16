@@ -1,0 +1,9 @@
+name: Japanese Zelkova Bark
+texture:
+  pattern: bark
+  default_seed: 768855
+  color: [0.397, 0.292, 0.218]
+  roughness: 0.8
+  scale: 1.40
+  relief: 0.71
+  weathering: 0.64

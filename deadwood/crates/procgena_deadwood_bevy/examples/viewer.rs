@@ -1,4 +1,4 @@
-//! Shows every dead wood preset laid out on the ground, with kindling and
+//! Shows every dead wood recipe laid out on the ground, with kindling and
 //! twig litter instanced behind them.
 //!
 //! ```bash
@@ -12,7 +12,7 @@
 //!
 //! Options:
 //!
-//! - `--preset <name>`: show only one preset, such as `hollow_log`, with
+//! - `--recipe <name>`: show only one recipe, such as `hollow_log`, with
 //!   the camera framed on it;
 //! - `--ecotope <kindling|twig_litter|fallen_logs>`: show only that
 //!   ecotope;
@@ -21,15 +21,13 @@
 //! - `--orbit <degrees>`: start the camera turned around what it looks at;
 //! - `--no-impostors`: draw each piece's lower mesh until it is culled
 //!   instead of switching to its impostor;
-//! - `--no-textures`: use vertex colours instead of bark images;
+//! - `--no-textures`: use plain colours and skip authored cards.
 //! - `--screenshot <file.png>`: save an image once everything has been
 //!   generated, then exit;
 //! - `--headless`: with `--screenshot`, render a 1280 × 720 image without
 //!   opening a window.
 //!
-//! Bark and end-grain images are read from the repository's
-//! `deadwood/assets/textures` when
-//! `uv run --project tools textures download deadwood` has filled it.
+//! The GPU paints the textures by default.
 
 use std::time::Duration;
 
@@ -41,9 +39,9 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core_bevy::instanced::InstanceBatch;
-use procgena_deadwood::{DeadwoodPreset, PieceKind};
+use procgena_deadwood::{DeadwoodRecipe, PieceKind};
 use procgena_deadwood_bevy::{
     DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams, DeadwoodPart, DeadwoodPlugin,
     LayerGround,
@@ -53,7 +51,7 @@ use procgena_deadwood_bevy::{
 /// textures and shaders are ready.
 const SETTLE_FRAMES: u32 = 90;
 
-/// Gap between pieces in the preset layout, in metres.
+/// Gap between pieces in the recipe layout, in metres.
 const SPACING: f32 = 1.2;
 
 /// Seconds to wait for every piece before a screenshot gives up.
@@ -70,8 +68,8 @@ struct Offscreen(Handle<Image>);
 /// What to show and where the camera starts, from the command line.
 #[derive(Resource)]
 struct Scene {
-    /// The one preset to show, from `--preset`, or `None` for all.
-    preset: Option<&'static DeadwoodPreset>,
+    /// The one recipe to show, from `--recipe`, or `None` for all.
+    recipe: Option<&'static DeadwoodRecipe>,
     /// Angle around the target in degrees, from `--orbit`.
     orbit: f32,
     /// The one ecotope to show, from `--ecotope`, and the width of its
@@ -94,28 +92,16 @@ fn main() {
             .and_then(|i| args.get(i + 1).cloned())
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
-    let preset = value("--preset").map(|name| {
-        DeadwoodPreset::named(&name).unwrap_or_else(|| panic!("no preset called {name:?}"))
+    let recipe = value("--recipe").map(|name| {
+        DeadwoodRecipe::named(&name).unwrap_or_else(|| panic!("no recipe called {name:?}"))
     });
 
-    // Read bark and end-grain images from the repository's dead wood
-    // assets when they are there; otherwise every piece uses vertex colours.
-    let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../deadwood/assets");
-    let textured = !has("--no-textures")
-        && [
-            "textures/bark/bark_brown_02-1k-color-bc7.ktx2",
-            "textures/end/TreeEnd003-1k-color-bc7.ktx2",
-            "textures/end/TreeEnd005-1k-color-bc7.ktx2",
-        ]
-        .iter()
-        .all(|file| std::path::Path::new(assets).join(file).exists());
-    if !textured {
-        info!("no textures; run `uv run --project tools textures download deadwood`");
-    }
+    let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tree/assets");
     let plugin_defaults = DeadwoodPlugin::default();
     let plugin = DeadwoodPlugin {
         impostor: plugin_defaults.impostor.filter(|_| !has("--no-impostors")),
-        texture_root: textured.then(|| "textures".to_owned()),
+        textures: !has("--no-textures"),
+        card_root: "textures".into(),
         ..plugin_defaults
     };
     // With `--headless`, run without a window on a fixed 60 Hz loop.
@@ -147,12 +133,12 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.62, 0.72, 0.8)))
         .insert_resource(ScreenshotPath(value("--screenshot")))
         .insert_resource(Scene {
-            preset,
+            recipe,
             orbit: value("--orbit").and_then(|v| v.parse().ok()).unwrap_or(0.0),
             ecotope: value("--ecotope").map(|name| match name.as_str() {
-                "kindling" => (EcotopePreset::kindling().ecotope.clone(), 6.0),
-                "twig_litter" => (EcotopePreset::twig_litter().ecotope.clone(), 4.0),
-                "fallen_logs" => (EcotopePreset::fallen_logs().ecotope.clone(), 20.0),
+                "kindling" => (EcotopeRecipe::kindling().ecotope.clone(), 6.0),
+                "twig_litter" => (EcotopeRecipe::twig_litter().ecotope.clone(), 4.0),
+                "fallen_logs" => (EcotopeRecipe::fallen_logs().ecotope.clone(), 20.0),
                 _ => panic!("no ecotope called {name:?}"),
             }),
             closeup: has("--closeup"),
@@ -218,7 +204,7 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     scene: Res<Scene>,
 ) {
-    // The pieces: one preset at the origin, or every preset in rows of
+    // The pieces: one recipe at the origin, or every recipe in rows of
     // logs, branches and stumps.
     // Each layout gives the point to look at, the direction from it to the
     // camera, and the camera's distance.
@@ -231,9 +217,9 @@ fn setup(
         });
         let distance = if scene.closeup { 1.0 } else { *size };
         (Vec3::ZERO, Vec3::new(0.0, 0.45, 1.0), distance)
-    } else if let Some(preset) = scene.preset {
-        commands.spawn(DeadwoodParams::preset(preset));
-        let o = &preset.deadwood;
+    } else if let Some(recipe) = scene.recipe {
+        commands.spawn(DeadwoodParams::recipe(recipe));
+        let o = &recipe.deadwood;
         let (d, l) = (o.diameter, o.length);
         match (o.kind == PieceKind::Stump, scene.closeup) {
             // Stumps: from above, to see the top.
@@ -266,10 +252,10 @@ fn setup(
                 Vec3::X * SPACING,
             ),
         ] {
-            let presets = DeadwoodPreset::all().filter(|p| p.deadwood.kind == kind);
-            for (i, preset) in presets.enumerate() {
+            let recipes = DeadwoodRecipe::all().filter(|p| p.deadwood.kind == kind);
+            for (i, recipe) in recipes.enumerate() {
                 commands.spawn((
-                    DeadwoodParams::preset(preset),
+                    DeadwoodParams::recipe(recipe),
                     Transform::from_translation(start + step * i as f32),
                 ));
             }
@@ -278,7 +264,7 @@ fn setup(
         // Kindling and twig litter behind the pieces.
         commands.spawn((
             DeadwoodLayerParams {
-                ecotope: EcotopePreset::kindling().ecotope.clone(),
+                ecotope: EcotopeRecipe::kindling().ecotope.clone(),
                 size: Vec2::splat(6.0),
                 ground: LayerGround::Flat,
             },
@@ -286,7 +272,7 @@ fn setup(
         ));
         commands.spawn((
             DeadwoodLayerParams {
-                ecotope: EcotopePreset::twig_litter().ecotope.clone(),
+                ecotope: EcotopeRecipe::twig_litter().ecotope.clone(),
                 size: Vec2::splat(4.0),
                 ground: LayerGround::Flat,
             },

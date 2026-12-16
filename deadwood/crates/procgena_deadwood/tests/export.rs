@@ -3,18 +3,18 @@
 #![cfg(all(feature = "export-obj", feature = "export-gltf"))]
 
 use procgena_deadwood::export::{gltf::to_glb, obj::to_obj};
-use procgena_deadwood::{DeadwoodPreset, Piece};
+use procgena_deadwood::{DeadwoodRecipe, Piece};
 
-/// Builds `preset` and its game-level and lower meshes.
-fn meshes(preset: &DeadwoodPreset) -> (Piece, Vec<procgena_deadwood::DeadwoodMesh>) {
-    let piece = Piece::from_preset(preset).unwrap();
+/// Builds `recipe` and its game-level and lower meshes.
+fn meshes(recipe: &DeadwoodRecipe) -> (Piece, Vec<procgena_deadwood::DeadwoodMesh>) {
+    let piece = Piece::from_recipe(recipe).unwrap();
     let meshes = piece.lod_meshes().into_iter().map(|(_, m)| m).collect();
     (piece, meshes)
 }
 
 #[test]
 fn glb_has_one_node_per_level_and_wood_values() {
-    let (piece, meshes) = meshes(DeadwoodPreset::fallen_limb());
+    let (piece, meshes) = meshes(DeadwoodRecipe::fallen_limb());
     let glb = to_glb(&meshes, piece.options()).unwrap();
     let doc = gltf::Gltf::from_slice(&glb).unwrap();
     let names: Vec<_> = doc
@@ -36,7 +36,7 @@ fn glb_has_one_node_per_level_and_wood_values() {
 
 #[test]
 fn strips_get_a_two_sided_material() {
-    let (piece, meshes) = meshes(DeadwoodPreset::fallen_limb());
+    let (piece, meshes) = meshes(DeadwoodRecipe::fallen_limb());
     assert!(meshes.iter().any(|m| m.ribbons.is_some()));
     let glb = to_glb(&meshes, piece.options()).unwrap();
     let doc = gltf::Gltf::from_slice(&glb).unwrap();
@@ -49,7 +49,7 @@ fn strips_get_a_two_sided_material() {
 
 #[test]
 fn obj_has_one_object_per_level() {
-    let (piece, meshes) = meshes(DeadwoodPreset::hollow_log());
+    let (piece, meshes) = meshes(DeadwoodRecipe::hollow_log());
     let files = to_obj(&meshes, piece.options(), "log.mtl");
     let objects = files.obj.lines().filter(|l| l.starts_with("o ")).count();
     assert_eq!(objects, meshes.len());

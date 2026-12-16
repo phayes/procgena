@@ -13,13 +13,13 @@
 //! the rock, zero on the surface, and positive outside. Field coordinates use a
 //! unit-width cube, before the world scale is applied.
 //!
-//! Start from a [`StonePreset`], or from a `.stone.yml` file that names a
-//! preset as its `base` and gives only the settings it changes:
+//! Start from a [`StoneRecipe`], or from a `.stone.yml` file that names a
+//! recipe as its `base` and gives only the settings it changes:
 //!
 //! ```
-//! use procgena_stone::{Stone, StonePreset};
+//! use procgena_stone::{Stone, StoneRecipe};
 //!
-//! let preset = StonePreset::from_yaml(
+//! let recipe = StoneRecipe::from_yaml(
 //!     "small_boulder",
 //!     "base: boulder\n\
 //!      stone:\n  \
@@ -27,14 +27,14 @@
 //!        mesh:\n    \
 //!          game_level: { resolution: 32, texture_size: 1k }\n",
 //! )?;
-//! let stone = Stone::from_preset(&preset)?;
+//! let stone = Stone::from_recipe(&recipe)?;
 //! let mesh = stone.mesh();
 //! assert!(mesh.triangle_count() > 0);
 //! assert_eq!(mesh.positions.len(), mesh.normals.len());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`STONE_META`] describes every setting for tools that edit presets: its
+//! [`STONE_META`] describes every setting for tools that edit recipes: its
 //! label, description, range and when it applies.
 //!
 //! The default `rayon` feature enables generation across multiple CPU threads.
@@ -95,7 +95,7 @@ mod noise;
 mod options;
 mod parallel;
 mod placement;
-mod presets;
+mod recipes;
 pub mod shaders;
 mod stone;
 
@@ -112,10 +112,10 @@ pub use options::{
     MeshOptions, Mesher, OptionsError, PlacementOptions, StoneOptions, SurfaceOptions,
 };
 pub use placement::StonePlacement;
-pub use presets::StonePreset;
 pub use procgena_core::placement::{Mask, Placement, Rest};
-pub use procgena_core::preset::PresetFileError;
+pub use procgena_core::recipe::RecipeFileError;
 pub use procgena_core::{
     ContentHash, FlatGround, Ground, HeightGrid, OptionsHash, PoolId, SpecimenId, content_hash,
 };
+pub use recipes::StoneRecipe;
 pub use stone::Stone;

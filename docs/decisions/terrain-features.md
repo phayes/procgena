@@ -74,7 +74,7 @@ World
     Ecotope -> Scatter -> Asset
 ```
 
-The engine-free terrain crate owns feature options, presets, planning, evaluation, annotation and geometry output. The eventual Bevy crate owns streaming, scheduling, draw LOD and rendering. WorldTerrain remains unaware of Biomes and Ecotopes. A feature's geometry and effects must be queryable without drawing it.
+The engine-free terrain crate owns feature options, recipes, planning, evaluation, annotation and geometry output. The eventual Bevy crate owns streaming, scheduling, draw LOD and rendering. WorldTerrain remains unaware of Biomes and Ecotopes. A feature's geometry and effects must be queryable without drawing it.
 
 TerrainFeature and Scatter have different contracts:
 
@@ -89,7 +89,7 @@ The existing pure, keyed, Send + Sync hook rules apply to feature extensions. Bi
 
 ## 4. Feature families
 
-Each family owns its options, presets, planning and composition rules. Use a family when there is a substantially distinct planning algorithm or geometric model, not for every visually distinguishable feature.
+Each family owns its options, recipes, planning and composition rules. Use a family when there is a substantially distinct planning algorithm or geometric model, not for every visually distinguishable feature.
 
 | Family | Variants | Main rules |
 |---|---|---|
@@ -129,7 +129,7 @@ This is the general-purpose family, implemented initially as a small set of comp
 
 Examples: mesa = flat-topped lift with a steep edge; outcrop = angular solid plus terrain foundation blend; basin = bounded depression; terrace = remapped distance/elevation profile; clearing = flatten plus semantic annotation.
 
-Compile preset compositions into a small, validated, bounded set of operators at planning time. No recursive graph interpretation in the inner sampling loop. A feature may compose other primitives without becoming a new family.
+Compile recipe compositions into a small, validated, bounded set of operators at planning time. No recursive graph interpretation in the inner sampling loop. A feature may compose other primitives without becoming a new family.
 
 ## 5. Spatial form, placement and orientation
 
@@ -372,11 +372,11 @@ Expose features intersecting a rectangle or volume, stable feature lookup, and p
 
 1. **Behavior-preserving extraction.** Move/generalize the current Features representation, index and typed plans. Preserve seeds, public accessors, river reductions, road ordering, port behavior and existing fixtures. Keep River, Road and Pond as first concrete feature types.
 2. **Planning and evaluation split.** Add stable ids, bounds, reusable own-river plans, independently cached planning stages and unified/batch sampling. Add cold and warm benchmarks before new complexity. Make coarse relief/seam display possible without inland road routing.
-3. **First structural features.** Add bounded Landform presets for plateau/mesa and a Cliff profile generator, initially heightfield-only. Establish before/after-hydrology placement rules. Add semantic labels and protected corridors.
+3. **First structural features.** Add bounded Landform recipes for plateau/mesa and a Cliff profile generator, initially heightfield-only. Establish before/after-hydrology placement rules. Add semantic labels and protected corridors.
 4. **Heightfield realization and LOD.** Implement regular chunk meshes, coarse vistas, canonical/provisional distinction and transition tests. Establish the performance envelope on target hardware.
 5. **Parametric geometry.** Add rock outcrops, cliff faces and exposed strata with local terrain integration and direct LOD. Implement road/river bridge interaction when infrastructure realization is ready (can proceed independently of rock meshes); preserve water at crossings.
 6. **Localized volume.** Add Cave/cavern/crevice and connected overhangs, bounded implicit fields and heightfield-volume transitions. Benchmark before making volumetric work part of normal chunk generation.
-7. **Further hydrology and generalization.** Lake containment and spill planning, macro-cell networks if needed, more presets and optional geological field; introduce specialized Lake only as warranted by the implementation.
+7. **Further hydrology and generalization.** Lake containment and spill planning, macro-cell networks if needed, more recipes and optional geological field; introduce specialized Lake only as warranted by the implementation.
 
 Suggested module layout (incremental, not a compulsory file move):
 

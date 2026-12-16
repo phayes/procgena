@@ -1,7 +1,7 @@
-//! What tools that edit stone presets need to know about each setting.
+//! What tools that edit stone recipes need to know about each setting.
 
 use procgena_core::meta::{Choice, ChoiceLists};
-use procgena_core::preset::to_value;
+use procgena_core::recipe::to_value;
 
 use crate::{StoneDetail, TEXTURE_SETS};
 
@@ -9,10 +9,10 @@ use crate::{StoneDetail, TEXTURE_SETS};
 /// setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const STONE_META: &str = include_str!("../presets/stone.meta.yml");
+pub const STONE_META: &str = include_str!("../recipes/stone.meta.yml");
 
 /// The choice lists `stone.meta.yml` names: `texture_sets` (the shipped
-/// texture sets) and `details` (the [`StoneDetail`] presets).
+/// texture sets) and `details` (the [`StoneDetail`] recipes).
 #[must_use]
 pub fn meta_choices() -> ChoiceLists {
     let textures = TEXTURE_SETS
@@ -22,7 +22,7 @@ pub fn meta_choices() -> ChoiceLists {
             label: (*set).to_owned(),
         })
         .collect();
-    let details = StoneDetail::PRESETS
+    let details = StoneDetail::RECIPES
         .iter()
         .map(|(name, detail)| Choice {
             value: to_value(detail),

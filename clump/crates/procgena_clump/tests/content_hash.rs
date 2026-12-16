@@ -1,6 +1,6 @@
 //! Stable hashes of clump settings.
 
-use procgena_clump::{CLUMP_KIND, ClumpOptions, ClumpPreset, Direction, Placement};
+use procgena_clump::{CLUMP_KIND, ClumpOptions, ClumpRecipe, Direction, Placement};
 use procgena_core::OptionsHash;
 use procgena_specimen::tags;
 
@@ -14,7 +14,7 @@ fn hashes_match_pinned_values() {
         OptionsHash(0x950b_9b8a_fbfd_afcd)
     );
     assert_eq!(
-        ClumpPreset::moss_cushions().clump.pool_id().options,
+        ClumpRecipe::moss_cushions().clump.pool_id().options,
         OptionsHash(0x1bea_8826_9ac8_39f9)
     );
 }

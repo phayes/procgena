@@ -3,7 +3,7 @@
 
 use glam::{Mat4, Quat, Vec3};
 use procgena_tree::{
-    MAX_RIG_JOINTS, MeshSkin, Rig, RigError, RigOptions, SkinWeights, Tree, TreeMesh, TreePreset,
+    MAX_RIG_JOINTS, MeshSkin, Rig, RigError, RigOptions, SkinWeights, Tree, TreeMesh, TreeRecipe,
 };
 
 /// Computes each joint's transform in tree coordinates, including its ancestors.
@@ -74,12 +74,12 @@ fn check_rest_pose(rig: &Rig, mesh: &TreeMesh, skin: &MeshSkin) {
 }
 
 #[test]
-fn every_preset_rigs_within_budget_and_holds_its_rest_pose() {
-    for preset in TreePreset::all() {
-        let tree = Tree::from_preset(preset).unwrap();
+fn every_recipe_rigs_within_budget_and_holds_its_rest_pose() {
+    for recipe in TreeRecipe::all() {
+        let tree = Tree::from_recipe(recipe).unwrap();
         let rig = tree.rig(&RigOptions::default()).unwrap();
-        let name = &preset.name;
-        // Every preset has enough branches to use the whole default limit.
+        let name = &recipe.name;
+        // Every recipe has enough branches to use the whole default limit.
         assert_eq!(rig.joint_count(), 64, "{name}");
         assert!(!rig.level_strides().is_empty(), "{name}");
 
@@ -111,7 +111,7 @@ fn every_preset_rigs_within_budget_and_holds_its_rest_pose() {
 
 #[test]
 fn simpler_meshes_share_the_rig() {
-    let tree = Tree::from_preset(TreePreset::oak_large()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_large()).unwrap();
     let rig = tree
         .rig(&RigOptions {
             max_joints: MAX_RIG_JOINTS,
@@ -132,7 +132,7 @@ fn simpler_meshes_share_the_rig() {
 
 #[test]
 fn joint_limit_and_stride_are_checked() {
-    let tree = Tree::from_preset(TreePreset::ash_medium()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::ash_medium()).unwrap();
     for max_joints in [0, MAX_RIG_JOINTS + 1] {
         let options = RigOptions {
             max_joints,
@@ -144,7 +144,7 @@ fn joint_limit_and_stride_are_checked() {
         );
     }
 
-    // One joint per non-tip section exceeds this preset's default budget.
+    // One joint per non-tip section exceeds this recipe's default budget.
     let every_section = RigOptions {
         section_stride: Some(1),
         ..RigOptions::default()
@@ -168,7 +168,7 @@ fn joint_limit_and_stride_are_checked() {
 
 #[test]
 fn leftover_joints_rig_the_largest_pine_limbs() {
-    let tree = Tree::from_preset(TreePreset::pine_medium()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::pine_medium()).unwrap();
     let rig = tree.rig(&RigOptions::default()).unwrap();
     let branches = &tree.skeleton().branches;
     let limbs: Vec<usize> = (0..branches.len())
@@ -212,7 +212,7 @@ fn leftover_joints_rig_the_largest_pine_limbs() {
 
 #[test]
 fn leaves_move_rigidly_with_their_branch() {
-    let tree = Tree::from_preset(TreePreset::aspen_medium()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::aspen_medium()).unwrap();
     let rig = tree.rig(&RigOptions::default()).unwrap();
     let skin = rig.skin(tree.mesh());
 
@@ -229,7 +229,7 @@ fn leaves_move_rigidly_with_their_branch() {
 
 #[test]
 fn rotating_a_joint_moves_what_grows_beyond_it() {
-    let tree = Tree::from_preset(TreePreset::oak_medium()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_medium()).unwrap();
     let mesh = tree.mesh();
     let rig = tree.rig(&RigOptions::default()).unwrap();
     let skin = rig.skin(mesh);
@@ -273,7 +273,7 @@ fn rotating_a_joint_moves_what_grows_beyond_it() {
 /// its largest branches closer spacing, so the rig fills the limit.
 #[test]
 fn spare_joints_refine_the_largest_branches() {
-    let tree = Tree::from_preset(TreePreset::bush_2()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::bush_2()).unwrap();
     let rig = tree.rig(&RigOptions::default()).unwrap();
     let branches = &tree.skeleton().branches;
     assert_eq!(rig.joint_count(), 64);

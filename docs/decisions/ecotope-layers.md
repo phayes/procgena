@@ -10,13 +10,13 @@
 > and [EL](../../ROADMAP.md#el-ecotope-layers) for the current contract and progress.
 >
 > The original decision of 2026-11-26 supersedes ROADMAP item 9 (tree
-> species keys), C2's preset-key fallback and the open Scatter trait.
+> species keys), C2's recipe-key fallback and the open Scatter trait.
 
 ## Bottom line
 
 - **A Scatter stops being its own thing.** It becomes a **layer** of an
-  Ecotope preset, written inside the `.ecotope.yml` file. There is no
-  Scatter preset, no Scatter file kind and no `Box<dyn Scatter>` slot in
+  Ecotope recipe, written inside the `.ecotope.yml` file. There is no
+  Scatter recipe, no Scatter file kind and no `Box<dyn Scatter>` slot in
   an Ecotope.
 - **A closed set of placement algorithms.** Each layer picks one:
   - `points`: copies on the World lattice: density rank, exact disc
@@ -28,7 +28,7 @@
   A new algorithm is a change to procgena, not a hook.
 - **One identity rule at every level.** A parent names each child with a
   frozen local key: the key of a YAML map. Seeds and addresses come from
-  that key alone. What a child points at (a preset or an asset) is a
+  that key alone. What a child points at (a recipe or an asset) is a
   value, never its identity, and neither falls back to the other.
 
 ## The rule
@@ -38,28 +38,28 @@ asset, which is built from options and a seed.
 
 | Level | Named by | Points at (a value) |
 |-------|----------|---------------------|
-| Ecotope in a Biome | its key in the Biome | an Ecotope preset |
+| Ecotope in a Biome | its key in the Biome | an Ecotope recipe |
 | Layer in an Ecotope | its map key under `layers:` | an algorithm |
-| Entry in a layer | its map key under `entries:` | an asset preset, or inline options |
+| Entry in a layer | its map key under `entries:` | an asset recipe, or inline options |
 
 - **Seeds** chain through keys only:
   `entry seed = child_seed(child_seed(ecotope seed, layer kind, layer key), entry kind, entry key)`.
 - **Addresses** are (region, Ecotope, layer, cell, index). The entry is
   decided from the address, not part of it (D3, section 7b).
-- **Asset crates take a seed and options, never a key or a preset.** A
-  preset key is only for looking a preset up in a catalogue. Renaming a
-  preset never reseeds anything.
+- **Asset crates take a seed and options, never a key or a recipe.** A
+  recipe key is only for looking a recipe up in a catalogue. Renaming a
+  recipe never reseeds anything.
 - **Order is not identity.** `priority` is a value on one World-wide
   scale (D3), so reordering layers changes nothing.
 - **Every key is explicit.** Layers and entries are maps even when a
-  layer has one entry, so a file built on a `base` preset can override one
+  layer has one entry, so a file built on a `base` recipe can override one
   entry by its key. This replaces today's mix: trees as a list with an
   optional `key`, stone classes as a list with a required `key:`, and dead
   wood and mushrooms with no entry key at all.
 
 What this buys:
 
-- Swap `pine_large` for another tree preset and every tree stands where
+- Swap `pine_large` for another tree recipe and every tree stands where
   it stood.
 - Rename an entry and only that entry's own streams (rank, clustering,
   variant choice) change, so only the cells it wins or loses move.
@@ -72,7 +72,7 @@ What this buys:
 - **An entry owns** its asset and how that asset is placed: `density`,
   `spacing`, slope limit, size range, cluster members, patches. Placement
   belongs to the Ecotope, so `TreeStand` (density, spacing, slope limit)
-  leaves the tree preset and becomes entry settings.
+  leaves the tree recipe and becomes entry settings.
 - **One `points` layer may mix asset kinds** (the user, 2026-11-26): trees
   and boulders can share one lattice and space against each other. The
   lattice cell is the smallest entry spacing, narrowed so the summed
@@ -130,7 +130,7 @@ ecotope:
 ```
 
 The tree densities and spacings are placeholders for what the tree
-presets' stands give today. The two mushroom Scatters become one layer,
+recipes' stands give today. The two mushroom Scatters become one layer,
 which the old shape could not express.
 
 ## Code shape
@@ -140,7 +140,7 @@ struct Layer { algorithm: Algorithm, priority: u32, clearance: f32, entries: BTr
 enum Algorithm { Points(PointsSettings), Cover(CoverSettings) }
 struct Entry { asset: AssetRef, placement: EntryPlacement }
 enum AssetRef { Tree(TreeOptions), Stone(StoneOptions), Deadwood(PieceOptions), Mushroom(MushroomOptions), Plant(PlantOptions), Mesh(MeshRef), Custom(Box<dyn Asset>) }
-// asset crates: build(&options, seed); no key, no preset
+// asset crates: build(&options, seed); no key, no recipe
 ```
 
 `ScatterKind` (an algorithm and an asset fused) and the per-asset
@@ -153,10 +153,10 @@ Whether `cover` runs on the CPU or the GPU is the algorithm's business
 
 - **ROADMAP item 9 and its follow-up** ("tree species keys are
   required"): covered by the general rule; species are entries.
-- **C2's species key fallback** (a missing key takes the preset's key):
-  gone; `ScatterTree::new(preset)` reading `preset.key` goes with it.
+- **C2's species key fallback** (a missing key takes the recipe's key):
+  gone; `ScatterTree::new(recipe)` reading `recipe.key` goes with it.
 - **Scatter file kinds** (ARCHITECTURE "Decisions to make", F3's
-  `.<asset>_scatter.yml`): no Scatter presets. What happens to the eight
+  `.<asset>_scatter.yml`): no Scatter recipes. What happens to the eight
   built-in `.tree_scatter.yml` files and the asset crates' own Scatter
   APIs (`TreeScatter`, `StoneScatter`, `StickScatter`, `MushroomScatter`,
   `PlantScatter`) is decided when EL is built.

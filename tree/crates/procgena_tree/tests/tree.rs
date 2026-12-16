@@ -3,12 +3,12 @@
 
 use procgena_core::chain::LowerDetail;
 use procgena_tree::{
-    LodDetail, OptionsError, PresetFileError, Skeleton, Tree, TreeOptions, TreePreset,
+    LodDetail, OptionsError, RecipeFileError, Skeleton, Tree, TreeOptions, TreeRecipe,
 };
 
 #[test]
 fn new_combines_skeleton_and_full_detail_mesh() {
-    let options = TreePreset::oak_small().tree.clone();
+    let options = TreeRecipe::oak_small().tree.clone();
     let tree = Tree::new(options.clone()).unwrap();
 
     let skeleton = Skeleton::generate(&options).unwrap();
@@ -28,7 +28,7 @@ fn new_combines_skeleton_and_full_detail_mesh() {
 
 #[test]
 fn the_lower_mesh_is_built_from_the_lower_detail() {
-    let tree = Tree::from_preset(TreePreset::aspen_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::aspen_small()).unwrap();
     let lod = tree.lod();
     assert_eq!(lod.game, tree.options().game_level);
     assert_eq!(lod.lower, tree.options().game_level.lower());
@@ -41,28 +41,28 @@ fn the_lower_mesh_is_built_from_the_lower_detail() {
 
 #[test]
 fn the_game_level_sets_the_stored_mesh() {
-    let mut options = TreePreset::aspen_small().tree.clone();
+    let mut options = TreeRecipe::aspen_small().tree.clone();
     options.game_level.leaf_stride = 2;
     let tree = Tree::new(options.clone()).unwrap();
     assert_eq!(tree.mesh(), &tree.mesh_with_detail(&options.game_level));
 }
 
 #[test]
-fn every_preset_builds() {
-    for preset in TreePreset::all() {
-        let tree = Tree::from_preset(preset).unwrap();
-        assert!(tree.triangle_count() > 0, "{}", preset.name);
+fn every_recipe_builds() {
+    for recipe in TreeRecipe::all() {
+        let tree = Tree::from_recipe(recipe).unwrap();
+        assert!(tree.triangle_count() > 0, "{}", recipe.name);
     }
 }
 
 #[test]
-fn a_preset_file_without_a_base_merges_onto_defaults() {
-    let preset = TreePreset::from_yaml(
+fn a_recipe_file_without_a_base_merges_onto_defaults() {
+    let recipe = TreeRecipe::from_yaml(
         "test",
         "tree:\n  default_seed: 7\n  branch: { levels: 1 }\n",
     )
     .unwrap();
-    let tree = Tree::from_preset(&preset).unwrap();
+    let tree = Tree::from_recipe(&recipe).unwrap();
     let mut expected = TreeOptions {
         default_seed: 7,
         ..TreeOptions::default()
@@ -72,20 +72,20 @@ fn a_preset_file_without_a_base_merges_onto_defaults() {
 }
 
 #[test]
-fn preset_files_and_presets_report_each_kind_of_error() {
-    let err = TreePreset::from_yaml("test", "tree: {").unwrap_err();
-    assert!(matches!(err, PresetFileError::Yaml { .. }), "{err:?}");
+fn recipe_files_and_recipes_report_each_kind_of_error() {
+    let err = TreeRecipe::from_yaml("test", "tree: {").unwrap_err();
+    assert!(matches!(err, RecipeFileError::Yaml { .. }), "{err:?}");
 
-    let err = TreePreset::from_yaml("test", "tree:\n  branch: { levels: 4 }\n").unwrap_err();
+    let err = TreeRecipe::from_yaml("test", "tree:\n  branch: { levels: 4 }\n").unwrap_err();
     assert!(
-        matches!(&err, PresetFileError::Invalid { message } if message.contains("branch.levels is 4")),
+        matches!(&err, RecipeFileError::Invalid { message } if message.contains("branch.levels is 4")),
         "{err:?}"
     );
 
-    let mut preset = TreePreset::oak_small().clone();
-    preset.tree.branch.levels = 4;
+    let mut recipe = TreeRecipe::oak_small().clone();
+    recipe.tree.branch.levels = 4;
     assert_eq!(
-        Tree::from_preset(&preset),
+        Tree::from_recipe(&recipe),
         Err(OptionsError::TooManyLevels { levels: 4 })
     );
 }

@@ -2,11 +2,11 @@
 #![cfg(all(feature = "export-obj", feature = "export-gltf"))]
 
 use procgena_fruit::export::{gltf, obj};
-use procgena_fruit::{Fruit, cluster_presets};
+use procgena_fruit::{Fruit, cluster_recipes};
 
 #[test]
-fn every_preset_exports_each_level() {
-    for (key, options) in cluster_presets() {
+fn every_recipe_exports_each_level() {
+    for (key, options) in cluster_recipes() {
         let fruit = Fruit::new(options.clone(), options.default_seed, 0).unwrap();
         let chain = fruit.meshes();
         let meshes = vec![chain.game, chain.lower];

@@ -1,6 +1,6 @@
 //! Create wind-animated bark and leaf materials, load textures, and style trellis wires.
 
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::ImageLoaderSettings;
 use bevy::math::Vec3;
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
@@ -15,10 +15,10 @@ use procgena_core_bevy::instanced::attached_vertex;
 use procgena_impostor::{BakeOutput, instance_buffer_layout, use_bake_shader};
 use procgena_tree::procgena_fruit::FruitMaterial;
 use procgena_tree::{
-    BarkMap, BarkMaterial, BarkOptions, BarkUvMode, LeafMap, LeafMaterial, LeafOptions,
-    TextureCompression, TextureSize, TrellisMaterial, TrellisOptions, WindParams,
-    bark_texture_path, leaf_has_normal_map, leaf_texture_path,
+    BarkMaterial, BarkOptions, BarkUvMode, LeafMaterial, LeafOptions, TrellisMaterial,
+    TrellisOptions, WindParams,
 };
+use procgena_tree::{LeafMap, TextureCompression, leaf_has_normal_map, leaf_texture_path};
 
 use crate::mesh::ATTRIBUTE_WIND;
 
@@ -177,37 +177,8 @@ pub struct BarkTextures {
     pub color: Handle<Image>,
     /// Surface detail normal map, using OpenGL directions and linear colour space.
     pub normal: Handle<Image>,
-    /// Roughness map, with the same value in every channel and linear colour space.
+    /// Linear surface map with roughness in green.
     pub roughness: Handle<Image>,
-}
-
-impl BarkTextures {
-    /// Requests the colour, normal and roughness images for a bark kind.
-    ///
-    /// `root` is a folder relative to Bevy's asset directory, such as a copy of the
-    /// repository's `assets/textures` folder. The files are loaded from
-    /// `<root>/<path>`, where `path` comes from [`bark_texture_path`]. Use
-    /// [`BarkOptions::kind`] for `kind`; see [`procgena_tree::BARK_KINDS`] for available
-    /// names. UASTC files need Bevy's `basis-universal` feature. Images repeat across
-    /// the bark and load in the background; the returned handles do not mean
-    /// loading is complete.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        kind: &str,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: BarkMap| {
-            let path = bark_texture_path(kind, size, map, compression);
-            load_repeating(asset_server, format!("{root}/{path}"), map.is_srgb())
-        };
-        Self {
-            color: load(BarkMap::Color),
-            normal: load(BarkMap::Normal),
-            roughness: load(BarkMap::Roughness),
-        }
-    }
 }
 
 /// Image handles for a leaf kind's colour and optional surface lighting detail.
@@ -263,21 +234,6 @@ fn load_leaf_map(
             "{root}/{}",
             leaf_texture_path(kind, map, compression)
         ))
-}
-
-/// Requests an image with linear filtering and repetition in both texture directions.
-fn load_repeating(asset_server: &AssetServer, path: String, srgb: bool) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            settings.is_srgb = srgb;
-            settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::Repeat,
-                address_mode_v: ImageAddressMode::Repeat,
-                ..ImageSamplerDescriptor::linear()
-            });
-        })
-        .load(path)
 }
 
 /// Creates a bark material with the requested appearance and initial wind settings.

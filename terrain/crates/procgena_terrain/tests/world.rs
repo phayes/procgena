@@ -7,7 +7,7 @@ use glam::{DVec2, I64Vec2, IVec2, UVec2};
 use procgena_terrain::{
     BorderWarp, Convergence, Elevation, ElevationOptions, HeightBump, HeightField, HeightTile,
     NoiseLayer, OptionsError, RegionCorner, RegionId, RegionKey, RegionSpec, StitchedWorld,
-    TerrainOptions, TerrainPreset, WorldError, WorldTerrain, WorldTerrainOptions, fixtures,
+    TerrainOptions, TerrainRecipe, WorldError, WorldTerrain, WorldTerrainOptions, fixtures,
 };
 
 /// The world seed of every test world.
@@ -60,17 +60,17 @@ impl Land {
     }
 }
 
-/// Every medium-scale fixture preset, picked for a region by a hash of its
+/// Every medium-scale fixture recipe, picked for a region by a hash of its
 /// id.
-fn preset_for(region: RegionId) -> TerrainOptions {
-    let presets: Vec<&TerrainPreset> = fixtures::all().collect();
+fn recipe_for(region: RegionId) -> TerrainOptions {
+    let recipes: Vec<&TerrainRecipe> = fixtures::all().collect();
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    presets[hash as usize % presets.len()].terrain.clone()
+    recipes[hash as usize % recipes.len()].terrain.clone()
 }
 
 /// The closure source of the test worlds.
 fn source(region: RegionId, _site: DVec2, _elevation: &Elevation) -> TerrainOptions {
-    preset_for(region)
+    recipe_for(region)
 }
 
 /// The settings of a test world on `land`, keeping `cache` terrains, with
@@ -166,9 +166,9 @@ fn lattice_borders_join_continuously() {
         let regions = patch(&world);
         let kinds: std::collections::BTreeSet<_> = regions
             .iter()
-            .map(|&r| preset_for(r).base.elevation.to_bits())
+            .map(|&r| recipe_for(r).base.elevation.to_bits())
             .collect();
-        assert!(kinds.len() >= 2, "the patch should mix presets");
+        assert!(kinds.len() >= 2, "the patch should mix recipes");
         assert_edges_join(&world, &regions, &format!("{land:?}"));
     }
 }

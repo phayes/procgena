@@ -1,0 +1,9 @@
+name: Rock Face
+texture:
+  pattern: rock
+  default_seed: 578426
+  color: [0.596, 0.565, 0.534]
+  roughness: 0.8
+  scale: 1.10
+  relief: 0.65
+  weathering: 0.57

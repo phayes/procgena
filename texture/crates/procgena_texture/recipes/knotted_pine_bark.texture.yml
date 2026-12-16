@@ -1,0 +1,9 @@
+name: Knotted Pine Bark
+texture:
+  pattern: scaly
+  default_seed: 826658
+  color: [0.379, 0.279, 0.208]
+  roughness: 0.8
+  scale: 0.80
+  relief: 0.94
+  weathering: 0.12

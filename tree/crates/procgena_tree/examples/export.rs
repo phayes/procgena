@@ -1,16 +1,16 @@
-//! Export every built-in tree preset as OBJ and GLB files for other 3D tools.
+//! Export every built-in tree recipe as OBJ and GLB files for other 3D tools.
 //!
 //! ```text
 //! cargo run -p procgena_tree --example export --features export-obj,export-gltf -- [OUT_DIR] [TEXTURE_DIR]
 //! ```
 //!
 //! Files are saved in `OUT_DIR`, which defaults to `target/procgena_tree_export` in
-//! this workspace. Each preset produces:
+//! this workspace. Each recipe produces:
 //!
-//! - `<preset>.obj` and `<preset>.mtl`: the game-level model and its material
+//! - `<recipe>.obj` and `<recipe>.mtl`: the game-level model and its material
 //!   description. Available texture images are copied to `OUT_DIR/textures/`.
 //!   Keep these files together when moving or sharing the export.
-//! - `<preset>.glb`: one file with the game-level mesh and the coarser lower
+//! - `<recipe>.glb`: one file with the game-level mesh and the coarser lower
 //!   mesh for farther viewing, available texture images and a rig of up to 64 joints for
 //!   animating bark and leaves. Animation
 //!   clips are not included, and fruit and flowers do not move with the joints.
@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 use procgena_tree::export::TextureRef;
 use procgena_tree::export::gltf::{EmbeddedImage, GltfOptions, GltfTextures, ImageFormat, to_glb};
 use procgena_tree::export::obj::{ObjOptions, to_obj};
-use procgena_tree::{RigOptions, TextureSize, Tree, TreePreset};
+use procgena_tree::{RigOptions, TextureSize, Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn Error>> {
     // Use command-line folders when supplied, otherwise the workspace defaults.
@@ -85,9 +85,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
     };
 
-    for preset in TreePreset::all() {
-        let tree = Tree::from_preset(preset)?;
-        let stem = &preset.key;
+    for recipe in TreeRecipe::all() {
+        let tree = Tree::from_recipe(recipe)?;
+        let stem = &recipe.key;
 
         // Save full-detail geometry with relative paths to the copied images.
         let mtl_name = format!("{stem}.mtl");
@@ -120,7 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         println!(
             "{:14} {:>7} triangles, {:>2} joints, {:>5.1} MB glb",
-            preset.name,
+            recipe.name,
             tree.triangle_count(),
             rig.joint_count(),
             glb.len() as f64 / 1e6

@@ -1,0 +1,9 @@
+name: Bark Bluegum
+texture:
+  pattern: scaly
+  default_seed: 348857
+  color: [0.37, 0.272, 0.203]
+  roughness: 0.8
+  scale: 1.01
+  relief: 1.16
+  weathering: 0.53

@@ -1,8 +1,8 @@
-//! Studio projects use the shared preset registry and format-1 manifest.
+//! Studio projects use the shared recipe registry and format-1 manifest.
 //! Only editable families participate in external change detection.
-use crate::presets::{kinds, registry};
-use procgena_core::preset::{
-    Document, PresetFileError, Problem, Registry, check_namespace, preset_path,
+use crate::recipes::{kinds, registry};
+use procgena_core::recipe::{
+    Document, Problem, RecipeFileError, Registry, check_namespace, recipe_path,
 };
 use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ pub struct Manifest {
     /// The project format; only [`FORMAT`] is read.
     pub format: u32,
     /// The project's namespace: what references write before a key to
-    /// name this project's preset, as in `my_forest:tall_pine`. Lower
+    /// name this project's recipe, as in `my_forest:tall_pine`. Lower
     /// case, digits and underscores; never `builtin`.
     pub id: String,
     /// The project's display name.
@@ -41,7 +41,7 @@ pub struct Manifest {
     /// What the project holds, in a sentence or two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// The licence its presets are shared under, as an SPDX id such as
+    /// The licence its recipes are shared under, as an SPDX id such as
     /// `CC0-1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<String>,
@@ -51,13 +51,13 @@ pub struct Manifest {
     /// The procgena version that last exported it as a bundle, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_with: Option<String>,
-    /// The presets an exported bundle was made from, such as
+    /// The recipes an exported bundle was made from, such as
     /// `biome/alpine`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roots: Vec<String>,
 }
 
-/// Why a project could not be opened or a preset could not be saved.
+/// Why a project could not be opened or a recipe could not be saved.
 #[derive(Debug)]
 pub enum ProjectError {
     /// A file or folder could not be read or written.
@@ -75,9 +75,9 @@ pub enum ProjectError {
     /// The folder to make a new project in is not empty.
     NotEmpty(PathBuf),
     ChangedOnDisk,
-    /// The key is not a valid preset key.
+    /// The key is not a valid recipe key.
     BadKey(String),
-    /// A project preset of the kind already has the key. Choose another,
+    /// A project recipe of the kind already has the key. Choose another,
     /// such as [`Project::free_key`] gives.
     KeyTaken {
         /// The kind.
@@ -85,15 +85,15 @@ pub enum ProjectError {
         /// The key.
         key: String,
     },
-    /// The project has no preset of the kind with the key to update.
+    /// The project has no recipe of the kind with the key to update.
     NotInProject {
         /// The kind.
         kind: String,
         /// The key.
         key: String,
     },
-    /// The preset's settings could not be written over its base.
-    Preset(PresetFileError),
+    /// The recipe's settings could not be written over its base.
+    Recipe(RecipeFileError),
 }
 
 impl fmt::Display for ProjectError {
@@ -102,7 +102,7 @@ impl fmt::Display for ProjectError {
             Self::Io { path, error } => write!(f, "{}: {error}", path.display()),
             Self::ChangedOnDisk => write!(
                 f,
-                "Presets changed on disk. Choose Reload from the project menu to keep your drafts."
+                "Recipes changed on disk. Choose Reload from the project menu to keep your drafts."
             ),
             Self::Manifest { message } => write!(f, "{MANIFEST}: {message}"),
             Self::NotEmpty(path) => write!(
@@ -116,30 +116,31 @@ impl fmt::Display for ProjectError {
                  starting with a letter, at most {CHILD_KEY_MAX_LEN} bytes"
             ),
             Self::KeyTaken { kind, key } => {
-                write!(f, "the project already has a {kind} preset named {key:?}")
+                write!(f, "the project already has a {kind} recipe named {key:?}")
             }
             Self::NotInProject { kind, key } => {
-                write!(f, "the project has no {kind} preset {key:?}")
+                write!(f, "the project has no {kind} recipe {key:?}")
             }
-            Self::Preset(error) => write!(f, "{error}"),
+            Self::Recipe(error) => write!(f, "{error}"),
         }
     }
 }
 
 impl std::error::Error for ProjectError {}
 
-/// An open project: its folder, its `procgena.yml`, and its presets over
+/// An open project: its folder, its `procgena.yml`, and its recipes over
 /// the built-in ones.
 #[derive(Debug)]
 pub struct Project {
     root: PathBuf,
+    recipes: PathBuf,
     manifest: Manifest,
     registry: Registry,
     /// Content fingerprints as last read, including edits that keep the same timestamp.
     stamps: Vec<(PathBuf, Option<u64>)>,
 }
 
-/// A registry with every kind of preset the studio can save.
+/// A registry with every kind of recipe the studio can save.
 impl Project {
     /// Makes a new project in the folder `root`, which may be missing or
     /// empty, and opens it. `id` is its namespace (see [`Manifest::id`])
@@ -165,7 +166,7 @@ impl Project {
             return Err(ProjectError::NotEmpty(root.to_owned()));
         }
 
-        // The project file, the presets folder and what git ignores.
+        // The project file, the recipes folder and what git ignores.
         let manifest = Manifest {
             format: FORMAT,
             id: id.to_owned(),
@@ -177,8 +178,8 @@ impl Project {
             made_with: None,
             roots: Vec::new(),
         };
-        let presets = root.join("presets");
-        std::fs::create_dir_all(&presets).map_err(io(&presets))?;
+        let recipes = root.join("recipes");
+        std::fs::create_dir_all(&recipes).map_err(io(&recipes))?;
         let text = serde_saphyr::to_string(&manifest).expect("a manifest always writes as YAML");
         write_file(&root.join(MANIFEST), &text)?;
         write_file(&root.join(".gitignore"), GITIGNORE)?;
@@ -187,12 +188,12 @@ impl Project {
 
     /// Opens the project in the folder `root`.
     ///
-    /// Preset files that can't be read are listed in
+    /// Recipe files that can't be read are listed in
     /// [`problems`](Self::problems); the rest of the project opens.
     ///
     /// # Errors
     ///
-    /// Returns [`ProjectError::Io`] if `procgena.yml` or the presets folder
+    /// Returns [`ProjectError::Io`] if `procgena.yml` or the recipes folder
     /// can't be read, and [`ProjectError::Manifest`] if `procgena.yml` isn't
     /// a project file of [`FORMAT`] or its `id` can't be a namespace, such
     /// as `builtin`.
@@ -222,6 +223,7 @@ impl Project {
             })?;
         let mut project = Self {
             root: root.to_owned(),
+            recipes: root.join("recipes"),
             manifest,
             registry,
             stamps: Vec::new(),
@@ -254,18 +256,18 @@ impl Project {
         &self.manifest
     }
 
-    /// The project's `presets` folder.
-    pub fn presets(&self) -> PathBuf {
-        self.root.join("presets")
+    /// The folder containing the loaded project's recipes.
+    pub fn recipes(&self) -> &Path {
+        &self.recipes
     }
 
-    /// The project's presets over the built-in ones.
+    /// The project's recipes over the built-in ones.
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
 
-    /// What is wrong with the project's presets: files that can't be read
-    /// or are misplaced, and keys a newer built-in preset now has too.
+    /// What is wrong with the project's recipes: files that can't be read
+    /// or are misplaced, and keys a newer built-in recipe now has too.
     pub fn problems(&self) -> Vec<Problem> {
         self.registry
             .problems()
@@ -274,31 +276,31 @@ impl Project {
             .collect()
     }
 
-    /// Reads the presets folder again.
+    /// Reads the recipes folder again.
     ///
     /// # Errors
     ///
-    /// Returns [`ProjectError::Io`] if the presets folder can't be read.
+    /// Returns [`ProjectError::Io`] if the recipes folder can't be read.
     pub fn reload(&mut self) -> Result<(), ProjectError> {
-        let presets = self.presets();
+        let recipes = &self.recipes;
         self.registry
-            .load_folder(&presets)
+            .load_folder(recipes)
             .map_err(|error| ProjectError::Io {
-                path: presets.clone(),
+                path: recipes.clone(),
                 error,
             })?;
-        self.stamps = stamps(&presets);
+        self.stamps = stamps(recipes);
         Ok(())
     }
 
-    /// Whether a preset file was added, removed or changed since the
-    /// project last read or wrote its presets, such as by a text editor or
+    /// Whether a recipe file was added, removed or changed since the
+    /// project last read or wrote its recipes, such as by a text editor or
     /// `git pull`.
     pub fn changed_on_disk(&self) -> bool {
-        stamps(&self.presets()) != self.stamps
+        stamps(self.recipes()) != self.stamps
     }
 
-    /// Whether `key` is a valid preset key that no preset of kind `kind`
+    /// Whether `key` is a valid recipe key that no recipe of kind `kind`
     /// has, in the project or built in, so a bare reference to it stays
     /// unambiguous.
     pub fn is_free(&self, kind: &str, key: &str) -> bool {
@@ -313,12 +315,12 @@ impl Project {
     /// The first free key of kind `kind` made from `stem`: `stem` itself,
     /// then `stem_2`, `stem_3` and so on, shortened to fit a key's length.
     /// A stem that can't start a key, such as an empty one, gives keys
-    /// made from `preset`.
+    /// made from `recipe`.
     pub fn free_key(&self, kind: &str, stem: &str) -> String {
         let stem = if ChildKey::new(stem).is_ok() {
             stem
         } else {
-            "preset"
+            "recipe"
         };
         if self.is_free(kind, stem) {
             return stem.to_owned();
@@ -333,19 +335,19 @@ impl Project {
             .expect("some numbered key is free")
     }
 
-    /// Saves a new project preset of kind `kind` named `key`, holding
-    /// `document`, whose settings are the preset's full settings, and
+    /// Saves a new project recipe of kind `kind` named `key`, holding
+    /// `document`, whose settings are the recipe's full settings, and
     /// returns its file.
     ///
     /// The file holds only what differs from the document's `base`. The key
-    /// may be a built-in preset's; bare references to it then become
+    /// may be a built-in recipe's; bare references to it then become
     /// ambiguous, and [`problems`](Self::problems) lists it.
     ///
     /// # Errors
     ///
     /// Returns [`ProjectError::BadKey`] for a key that isn't valid,
-    /// [`ProjectError::KeyTaken`] for a project preset's key,
-    /// [`ProjectError::Preset`] if the base can't be found, and
+    /// [`ProjectError::KeyTaken`] for a project recipe's key,
+    /// [`ProjectError::Recipe`] if the base can't be found, and
     /// [`ProjectError::Io`] if the file can't be written.
     pub fn save_new(
         &mut self,
@@ -356,8 +358,8 @@ impl Project {
         if ChildKey::new(key).is_err() {
             return Err(ProjectError::BadKey(key.to_owned()));
         }
-        if self.registry.project_preset(kind, key).is_some()
-            || preset_path(&self.presets(), kind, key).exists()
+        if self.registry.project_recipe(kind, key).is_some()
+            || recipe_path(self.recipes(), kind, key).exists()
         {
             return Err(ProjectError::KeyTaken {
                 kind: kind.to_owned(),
@@ -367,15 +369,15 @@ impl Project {
         self.write(kind, key, document)
     }
 
-    /// Saves the project preset `key` of kind `kind` again, holding
-    /// `document`, whose settings are the preset's full settings, and
+    /// Saves the project recipe `key` of kind `kind` again, holding
+    /// `document`, whose settings are the recipe's full settings, and
     /// returns its file. The file is written whole: comments and layout it
     /// had are lost.
     ///
     /// # Errors
     ///
     /// Returns [`ProjectError::NotInProject`] if the project has no such
-    /// preset, [`ProjectError::Preset`] if the base can't be found, and
+    /// recipe, [`ProjectError::Recipe`] if the base can't be found, and
     /// [`ProjectError::Io`] if the file can't be written.
     pub fn update(
         &mut self,
@@ -383,7 +385,7 @@ impl Project {
         key: &str,
         document: &Document,
     ) -> Result<PathBuf, ProjectError> {
-        if self.registry.project_preset(kind, key).is_none() {
+        if self.registry.project_recipe(kind, key).is_none() {
             return Err(ProjectError::NotInProject {
                 kind: kind.to_owned(),
                 key: key.to_owned(),
@@ -392,7 +394,7 @@ impl Project {
         self.write(kind, key, document)
     }
 
-    /// Writes the file of the preset `key` and adds it to the registry.
+    /// Writes the file of the recipe `key` and adds it to the registry.
     fn write(
         &mut self,
         kind: &str,
@@ -405,13 +407,13 @@ impl Project {
         let text = self
             .registry
             .file_text(kind, key, document)
-            .map_err(ProjectError::Preset)?;
-        let path = preset_path(&self.presets(), kind, key);
+            .map_err(ProjectError::Recipe)?;
+        let path = recipe_path(self.recipes(), kind, key);
         write_file(&path, &text)?;
         self.registry
             .add(kind, key, &text, Some(path.clone()))
             .expect("a file the registry wrote reads back");
-        self.stamps = stamps(&self.presets());
+        self.stamps = stamps(self.recipes());
         Ok(path)
     }
 }
@@ -428,10 +430,10 @@ fn write_file(path: &Path, text: &str) -> Result<(), ProjectError> {
 
 /// Only files editable by this studio can invalidate its registry.
 /// In particular, Finder metadata and other generators' files are unrelated.
-fn stamps(presets: &Path) -> Vec<(PathBuf, Option<u64>)> {
+fn stamps(recipes: &Path) -> Vec<(PathBuf, Option<u64>)> {
     let mut paths: Vec<_> = kinds()
         .flat_map(|kind| {
-            std::fs::read_dir(presets.join(kind))
+            std::fs::read_dir(recipes.join(kind))
                 .into_iter()
                 .flatten()
                 .flatten()

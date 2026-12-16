@@ -65,10 +65,10 @@ pub fn branch_fork() -> SurfaceMesh {
     finish(positions, indices)
 }
 
-/// A procgena_stone rock from `preset`, in metres and resting on y = 0, with
+/// A procgena_stone rock from `recipe`, in metres and resting on y = 0, with
 /// the name of its procgena_stone texture set.
-pub fn stone(preset: &procgena_stone::StonePreset) -> (SurfaceMesh, String) {
-    let stone = procgena_stone::Stone::from_preset(preset).expect("built-in presets are valid");
+pub fn stone(recipe: &procgena_stone::StoneRecipe) -> (SurfaceMesh, String) {
+    let stone = procgena_stone::Stone::from_recipe(recipe).expect("built-in recipes are valid");
     let mesh = stone.mesh();
     let surface = SurfaceMesh {
         positions: mesh.positions.clone(),

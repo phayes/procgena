@@ -26,17 +26,15 @@ Each crate also has things worth spreading:
 
 ## The rules
 
-1. **Both CPU and GPU building.** Every asset builds on the CPU and on the
-   GPU. The CPU path is the reference: it serves export, colliders, queries
-   and tests, and parity tests hold the GPU to it (plant's CPU oracle and
-   stone's settle parity are the models). The GPU path is how Ecotope
-   layers build at scale.
-   - Change: tree, deadwood and mushroom gain a GPU path; plant gains a
-     production CPU path; clump's Bevy crate uses its existing GPU path.
-     This is the largest item here.
+1. **GPU generation.** Author each production generator once on the GPU.
+   Share its results across the renderer, impostor baker, export, queries
+   and colliders. Use explicit, bounded transfers for host consumers.
+   Keep independent test references where they catch regressions. Only
+   retire a CPU implementation once every live consumer has a replacement.
+   See [the generator audit](gpu-generation.md) for the migration order.
 2. **One LOD model** (decided by the user 2026-11-25; see
    [IX](decisions/IX-plan.md)).
-   - **A preset is content; drawing is presentation.** A preset carries
+   - **A recipe is content; drawing is presentation.** A recipe carries
      its `game_level`: the one detail that is the object's real geometry,
      which colliders, picking, CPU queries and impostor bakes read. Its
      default is per kind (level 0 for trees, Medium Low for stone, `HIGH`
@@ -48,7 +46,7 @@ Each crate also has things worth spreading:
      impostors do not.
    - **Steps switch by size on screen**: a copy's bounding-sphere
      diameter as a share of the screen's height, with one
-     `DistanceChain` of thresholds for every kind, not on the preset. The
+     `DistanceChain` of thresholds for every kind, not on the recipe. The
      chain resolves to metre fade bands per view (`ViewScale`) and copy.
    - One transition: dither, the same in every render pass, from one shared
      shader module.
@@ -69,7 +67,7 @@ Each crate also has things worth spreading:
      attached step, a fine check per attached copy on the GPU.
    - The cull ends the layer's draw range. An attached asset's chain ends
      where its host's impostor begins, and the host's impostor includes
-     it. Every impostor covers the viewer elevations its preset declares,
+     it. Every impostor covers the viewer elevations its recipe declares,
      from straight above down to a lowest elevation: −90° (the full
      sphere) by default. Trees declare −45°, so they look right from below
      on a mountain slope.
@@ -125,7 +123,7 @@ Each crate also has things worth spreading:
 7. **Promotion and queries everywhere.** Every placed copy supports
    `within`, ray casts and promotion, generalising `GroveTrees` and
    `PromotedTree`.
-   - Change: all but tree. Plant needs its CPU path first.
+   - Change: all but tree. Plant needs stable GPU copy and part identifiers first.
 8. **`procgena_specimen` everywhere.** Every asset returns a tagged
    `Specimen`, and every tag lives in `procgena_specimen::tags`. Every
    single asset carries a `GeneratedSpecimen`. A layer is too big for one
@@ -135,21 +133,21 @@ Each crate also has things worth spreading:
 9. **One wind.** One wind resource and one shader module, for every asset
    that sways. Clumps on a tree sway with it.
    - Change: plant and tree merge their wind; clump follows its host.
-10. **One preset and file pattern.** Presets are structs in plant's style:
+10. **One recipe and file pattern.** Recipes are structs in plant's style:
     a key, name, description, group and the options, gathered in a
-    catalogue with groups, a list of all presets and lookup by key. Every
-    level uses the same shape, so an Ecotope or Biome preset reads like an
-    asset preset. Placement has no preset kind of its own: layers and
-    entries live inside their Ecotope's preset (EL). Every file is YAML,
+    catalogue with groups, a list of all recipes and lookup by key. Every
+    level uses the same shape, so an Ecotope or Biome recipe reads like an
+    asset recipe. Placement has no recipe kind of its own: layers and
+    entries live inside their Ecotope's recipe (EL). Every file is YAML,
     named `.<kind>.yml` (`.tree.yml`, `.stone.yml`, `.ecotope.yml` and so
-    on), so people can read and hand-edit their presets. Files hold a
-    `base` preset plus only what differs. Serde on every public options
+    on), so people can read and hand-edit their recipes. Files hold a
+    `base` recipe plus only what differs. Serde on every public options
     type, entry placement options included. `default_seed` in every
-    preset. Author placement in `.ecotope.yml` files. Tree mixes
+    recipe. Author placement in `.ecotope.yml` files. Tree mixes
     and plant fields belong in the Ecotope catalogue.
-    - The shared code is `procgena_core::preset`: the `Preset` trait, the
-      `catalogue!` macro that declares a crate's presets, and reading and
-      writing files. A file is the preset written out: optional `base`,
+    - The shared code is `procgena_core::recipe`: the `Recipe` trait, the
+      `catalogue!` macro that declares a crate's recipes, and reading and
+      writing files. A file is the recipe written out: optional `base`,
       `name`, `description` and `group`, then the options under the kind's
       key (`tree:`, `ecotope:`). Its settings merge into the base's:
       groups key by key (so an Ecotope file overrides one layer or entry
@@ -157,8 +155,8 @@ Each crate also has things worth spreading:
       whose `kind` changes replaced whole (`kind` is kept for that; a plain
       setting named `kind` is written under another name). Unknown and
       wrongly typed settings are errors that name their path.
-    - **Metadata beside the presets.** Each kind ships a
-      `presets/<kind>.meta.yml` (read by `procgena_core::meta`) giving its
+    - **Metadata beside the recipes.** Each kind ships a
+      `recipes/<kind>.meta.yml` (read by `procgena_core::meta`) giving its
       name, parts, and each setting's label, description, unit, range,
       conditions and revive value, and the crate exports it as a
       `<KIND>_META` constant with any choice lists it names
@@ -170,37 +168,36 @@ Each crate also has things worth spreading:
       order, so hand-written comments and layout in an updated file are
       lost. Keeping them is a long-term goal (`procgena/studio_plan.md`,
       decision 5).
-    - **The registry** (`procgena_core::preset::Registry`): the built-in
+    - **The registry** (`procgena_core::recipe::Registry`): the built-in
       catalogues of every registered kind, with a project's files
-      (`presets/<kind>/<key>.<kind>.yml`) over them. A project preset may
+      (`recipes/<kind>/<key>.<kind>.yml`) over them. A project recipe may
       name another as its `base` (a loop is an error), and a kind whose
-      settings name other presets by key (Ecotope entries) gives a
+      settings name other recipes by key (Ecotope entries) gives a
       `References` through `catalogue!`'s `references:`, so those
-      references resolve through the registry. Built-in presets refer only
-      to built-in presets. The registry answers "used by".
+      references resolve through the registry. Built-in recipes refer only
+      to built-in recipes. The registry answers "used by".
     - **Namespaced keys** (user decision, 2026-11-24): every layer of the
       registry has a namespace, `builtin` (reserved) for the built-in
-      presets and the project's or bundle's `id` from its `procgena.yml`.
+      recipes and the project's or bundle's `id` from its `procgena.yml`.
       References are bare keys while only one layer has the key, and
       `namespace:key` (`builtin:pine_small`, `my_forest:pine_small`)
       otherwise; a shared key is reported as a problem. The namespace is
-      never part of a preset's key, so it never reaches child keys or
+      never part of a recipe's key, so it never reaches child keys or
       seeds.
     - **A reference resolves first in the namespace of the file that
       wrote it** (user decision, 2026-11-24): names in a built-in file
-      always mean built-in presets, and a project file sees the project's
-      presets first; a bare key goes to the general lookup only when that
+      always mean built-in recipes, and a project file sees the project's
+      recipes first; a bare key goes to the general lookup only when that
       file's layer lacks it. A file's `base` never names the file itself.
 11. **Export everywhere.** Every asset, and a patch of a placed Ecotope,
-    exports OBJ and glTF from its CPU path.
+    exports OBJ and glTF from its generated buffers.
     - Change: plant and clump; Ecotope patches as a whole.
 12. **One Bevy pattern.** `XParams::{Options, Asset}`, `XGenerating`,
-    `XFinished`, `XPart`, a plugin with texture root, size and compression,
+    `XFinished`, `XPart`, a plugin with texture recipes and quality settings,
     and stats. Errors come from `validate()`, not from clamping.
     - Change: plant moves to this pattern.
 13. **Shared plumbing.** One hashing and random-number module
-    (`procgena_core`), one texture loader with `TextureSize` and
-    `TextureCompression` (`procgena_core_bevy::texture`), texture size per
+    (`procgena_core`), a shared [texture recipe](../texture/README.md) library, texture size per
     detail level (stone's), one set of test helpers (CPU/GPU parity,
     silhouette IoU per level, goldens, bench).
     - Change: the assets move onto the shared texture loader (clump and
@@ -240,8 +237,8 @@ contract. It is split into an engine-free core and a Bevy crate, takes a
 seed, and places on World-fixed cells ([plant/alignment_plan.md](../plant/alignment_plan.md)).
 To finish aligning it:
 
-- Promote its CPU copy of the shader logic from tests to a real CPU path:
-  placement and geometry, producing a tagged `Specimen`.
+- Publish tagged GPU geometry and placements for explicit queries and
+  export. Keep the independent reference in tests.
 - Add copy ids.
 - Use the shared `Ground` instead of `PlantGround`, and take slope from
   it so blades can follow the ground.
@@ -261,7 +258,7 @@ Three shared crates (decided by the user 2026-11-23, gate D1, see
 - **`procgena_core`** (`core/crates/procgena_core`), engine-free, for the
   rules: content hash, seeds and ids, the specimen budget, the LOD chain,
   `Ground`, the shared placement pieces the layer algorithms use, masks,
-  edits and queries, and presets with their `.<kind>.yml` files. It uses
+  edits and queries, and recipes with their `.<kind>.yml` files. It uses
   no game engine, and `procgena_specimen` depends on it, not the other way
   round.
 - **`procgena_core_bevy`** (`core/crates/procgena_core_bevy`), for shared
@@ -274,7 +271,7 @@ into an octahedral impostor, the last step of the shared LOD chain
 (rule 2). A bake is keyed by the specimen's `SpecimenId` and its bake
 settings. Baking ahead is done per Ecotope: every specimen slot its
 layers can draw (ROADMAP I2). Each bake sets its own view count and frame
-size, and its view coverage, which its preset declares as the lowest
+size, and its view coverage, which its recipe declares as the lowest
 viewer elevation baked (`ViewCoverage`, −90°, the full sphere, by
 default). The octahedral layout is warped so that the whole atlas covers
 only the declared views. Views below the lowest elevation show the

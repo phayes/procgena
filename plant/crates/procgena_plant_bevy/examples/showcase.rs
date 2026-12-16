@@ -1,11 +1,11 @@
-//! Browse 40 field presets in two-row pages using an ARPG-style camera (orthographic,
+//! Browse 40 field recipes in two-row pages using an ARPG-style camera (orthographic,
 //! 30° below the horizon, a 45° yaw), each with its name in large type under
 //! it. Six pages let you compare plants without shrinking the plots until the
 //! names stop being readable.
 //!
 //! The patches sit on a straight grid of the screen, three or four across and
 //! two deep; each is a square of its own ground, so it shows as a diamond.
-//! Every preset is shown where it grows (`common::setting`): marram on sand,
+//! Every recipe is shown where it grows (`common::setting`): marram on sand,
 //! reeds in standing water, frost on snow, kelp under the sea.
 //!
 //! ```text
@@ -32,7 +32,7 @@ const CAMERA_DISTANCE: f32 = 46.0;
 const BACKDROP: Color = Color::srgb(0.12, 0.12, 0.13);
 
 /// The pages, row by row from the back (top of the screen) to the front. Five
-/// to eight presets fit on each page, in two rows of two to four. Shorter rows are
+/// to eight recipes fit on each page, in two rows of two to four. Shorter rows are
 /// centred; taller plants sit at the back to keep labels visible.
 const PAGES: [&[&[&str]]; 6] = [
     &[
@@ -71,7 +71,7 @@ const PAGES: [&[&[&str]]; 6] = [
     ],
 ];
 
-/// How big a patch and the layout are, for the number of presets in a row.
+/// How big a patch and the layout are, for the number of recipes in a row.
 struct Layout {
     /// Side of each patch of grass, in metres.
     patch: f32,
@@ -101,7 +101,7 @@ impl Layout {
                 label_width: 460.0,
                 label_font: 34.0,
             },
-            _ => unreachable!("a showcase page has three or four presets in a row"),
+            _ => unreachable!("a showcase page has three or four recipes in a row"),
         }
     }
 }
@@ -166,7 +166,7 @@ fn setup(
         for (column, name) in names.iter().enumerate() {
             let across = (column as f32 - (names.len() as f32 - 1.0) * 0.5) * layout.across;
             let center = right * across + away * (up / pitch);
-            let preset = CompiledCover::named(name).expect("a field preset");
+            let recipe = CompiledCover::named(name).expect("a field recipe");
             let density_map = common::setting::spawn_setting(
                 &mut commands,
                 &mut meshes,
@@ -179,7 +179,7 @@ fn setup(
             commands.spawn((
                 PlantCover {
                     density_map,
-                    ..PlantCover::from_preset(preset, Vec2::splat(layout.patch))
+                    ..PlantCover::from_recipe(recipe, Vec2::splat(layout.patch))
                 },
                 Transform::from_translation(center),
             ));
@@ -199,7 +199,7 @@ fn setup(
                     },
                 ))
                 .with_child((
-                    // The preset's constant, as the README's pictures show it.
+                    // The recipe's constant, as the README's pictures show it.
                     Text::new(name.to_ascii_uppercase()),
                     TextFont {
                         font_size: layout.label_font.into(),

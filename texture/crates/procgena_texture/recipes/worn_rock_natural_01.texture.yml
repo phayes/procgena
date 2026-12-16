@@ -1,0 +1,9 @@
+name: Worn Rock Natural 01
+texture:
+  pattern: rock
+  default_seed: 11665
+  color: [0.589, 0.558, 0.528]
+  roughness: 0.8
+  scale: 0.81
+  relief: 1.04
+  weathering: 0.62

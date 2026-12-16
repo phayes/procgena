@@ -3,10 +3,10 @@
 //! shapes are tested in `procgena_fruit`.
 
 use glam::Vec3;
-use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerPreset, FruitOptions, FruitPreset};
+use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerRecipe, FruitOptions, FruitRecipe};
 use procgena_tree::{
     AttachedFruit, ClusterPart, ClusterPlacement, Skeleton, SkeletonCluster, TreeOptions,
-    TreePreset, TreeType,
+    TreeRecipe, TreeType,
 };
 
 /// Fruit clusters with `fruit` settings, two per branch at level 2 or deeper.
@@ -24,7 +24,7 @@ fn attached(fruit: FruitOptions) -> AttachedFruit {
 /// A small broadleaf tree with two default fruit clusters on each branch at
 /// level 2 or deeper.
 fn fruiting() -> TreeOptions {
-    let mut options = TreePreset::ash_small().tree.clone();
+    let mut options = TreeRecipe::ash_small().tree.clone();
     options.fruit = Some(attached(FruitOptions::default()));
     options
 }
@@ -42,7 +42,7 @@ fn flowers(options: &mut TreeOptions) -> &mut AttachedFruit {
             ..ClusterPlacement::default()
         },
         ..AttachedFruit::new(
-            FlowerPreset::dogwood_bloom().flower.clone(),
+            FlowerRecipe::dogwood_bloom().flower.clone(),
             Default::default(),
         )
     })
@@ -82,20 +82,20 @@ fn assert_well_formed(skeleton: &Skeleton, part: ClusterPart) {
 }
 
 #[test]
-fn ez_tree_presets_grow_no_fruit_or_flowers() {
-    for preset in TreePreset::ez_tree() {
-        let skeleton = Skeleton::generate(&preset.tree).unwrap();
-        assert!(skeleton.fruit.is_empty(), "{}", preset.name);
-        assert!(skeleton.flowers.is_empty(), "{}", preset.name);
+fn ez_tree_recipes_grow_no_fruit_or_flowers() {
+    for recipe in TreeRecipe::ez_tree() {
+        let skeleton = Skeleton::generate(&recipe.tree).unwrap();
+        assert!(skeleton.fruit.is_empty(), "{}", recipe.name);
+        assert!(skeleton.flowers.is_empty(), "{}", recipe.name);
         assert!(skeleton.fruit_slots.is_empty() && skeleton.flower_slots.is_empty());
     }
 }
 
 #[test]
 fn fruit_and_flowers_leave_branches_and_leaves_unchanged() {
-    let plain = Skeleton::generate(&TreePreset::oak_medium().tree).unwrap();
+    let plain = Skeleton::generate(&TreeRecipe::oak_medium().tree).unwrap();
 
-    let mut options = TreePreset::oak_medium().tree.clone();
+    let mut options = TreeRecipe::oak_medium().tree.clone();
     options.fruit = Some(attached(FruitOptions::default()));
     fruit(&mut options).placement.count = 3;
     flowers(&mut options).placement.tips = 1.0;
@@ -174,7 +174,7 @@ fn side_clusters_start_on_the_branch_surface() {
 #[test]
 fn tips_grow_only_on_branch_ends_without_a_continuation() {
     // Only the deepest branches of a deciduous tree have tips without continuations.
-    let mut options = TreePreset::ash_small().tree.clone();
+    let mut options = TreeRecipe::ash_small().tree.clone();
     let added = flowers(&mut options);
     added.placement.tips = 1.0;
     added.placement.min_level = 0;
@@ -194,7 +194,7 @@ fn tips_grow_only_on_branch_ends_without_a_continuation() {
     }
 
     // Evergreen branches have no tip continuations, so every eligible level can flower.
-    let mut options = TreePreset::pine_small().tree.clone();
+    let mut options = TreeRecipe::pine_small().tree.clone();
     assert_eq!(options.tree_type, TreeType::Evergreen);
     let added = flowers(&mut options);
     added.placement.tips = 1.0;
@@ -206,7 +206,7 @@ fn tips_grow_only_on_branch_ends_without_a_continuation() {
 
 #[test]
 fn tip_chance_thins_out_tip_clusters() {
-    let mut options = TreePreset::oak_medium().tree.clone();
+    let mut options = TreeRecipe::oak_medium().tree.clone();
     flowers(&mut options).placement.tips = 0.3;
     let skeleton = grow(&options);
     let levels = options.branch.levels;
@@ -237,7 +237,7 @@ fn hanging_clusters_face_down_and_upright_ones_up() {
 fn a_hanging_apple_hangs_below_its_branch() {
     let mut options = fruiting();
     let added = fruit(&mut options);
-    added.fruit = FruitPreset::apple().fruit.clone();
+    added.fruit = FruitRecipe::apple().fruit.clone();
     added.placement.facing_jitter = 0.0;
     let skeleton = grow(&options);
     for cluster in &skeleton.fruit {
@@ -400,7 +400,7 @@ fn a_part_path_resolves_to_a_fruit_item_on_every_level() {
     use procgena_tree::procgena_fruit::FruitPart;
     use procgena_tree::{FRUIT_PART, LodDetail};
 
-    let options = TreePreset::spring_pussy_willow().tree.clone();
+    let options = TreeRecipe::spring_pussy_willow().tree.clone();
     let skeleton = Skeleton::generate(&options).unwrap();
     let tree = options.specimen_id(options.default_seed as u32, 0);
     let step = skeleton.cluster_step(ClusterPart::Fruit, 17, tree);

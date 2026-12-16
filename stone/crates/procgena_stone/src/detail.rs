@@ -9,7 +9,7 @@ use crate::options::MIN_RESOLUTION;
 
 /// How finely one rock mesh is built, and the texture size to draw it with.
 ///
-/// A preset's [`MeshOptions::game_level`](crate::MeshOptions::game_level) is
+/// A recipe's [`MeshOptions::game_level`](crate::MeshOptions::game_level) is
 /// one of these: the rock's real shape, which the game uses for collisions,
 /// picking and its impostor. Renderers also draw a coarser mesh when the
 /// rock is small on screen; [`lod`](Self::lod) gives both.
@@ -55,7 +55,7 @@ impl StoneDetail {
     pub const ULTRA: Self = Self::new(240, TextureSize::Size2k);
 
     /// Every named detail with its display name, least detailed first.
-    pub const PRESETS: [(&'static str, Self); 6] = [
+    pub const RECIPES: [(&'static str, Self); 6] = [
         ("Ultra Low", Self::ULTRA_LOW),
         ("Low", Self::LOW),
         ("Medium Low", Self::MEDIUM_LOW),
@@ -75,10 +75,10 @@ impl StoneDetail {
 
     /// The display name of the named detail equal to this one, or `None` for
     /// a custom detail.
-    pub fn preset_name(&self) -> Option<&'static str> {
-        Self::PRESETS
+    pub fn recipe_name(&self) -> Option<&'static str> {
+        Self::RECIPES
             .iter()
-            .find(|(_, preset)| preset == self)
+            .find(|(_, recipe)| recipe == self)
             .map(|(name, _)| *name)
     }
 
@@ -112,12 +112,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn presets_are_named_and_custom_details_are_not() {
-        assert_eq!(StoneDetail::HIGH.preset_name(), Some("High"));
+    fn recipes_are_named_and_custom_details_are_not() {
+        assert_eq!(StoneDetail::HIGH.recipe_name(), Some("High"));
         let copy = StoneDetail::new(32, TextureSize::Size512);
-        assert_eq!(copy.preset_name(), Some("Low"));
+        assert_eq!(copy.recipe_name(), Some("Low"));
         let custom = StoneDetail::new(33, TextureSize::Size512);
-        assert_eq!(custom.preset_name(), None);
+        assert_eq!(custom.recipe_name(), None);
     }
 
     #[test]

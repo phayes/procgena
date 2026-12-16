@@ -1,6 +1,6 @@
 # API overview
 
-Plant comes as two crates: `procgena_plant` holds the settings, presets and files with no game engine, and `procgena_plant_bevy` draws them, re-exporting every settings type by name. Everything a game needs is in `procgena_plant_bevy::prelude`. Every item also has
+Plant comes as two crates: `procgena_plant` holds the settings, recipes and files with no game engine, and `procgena_plant_bevy` draws them, re-exporting every settings type by name. Everything a game needs is in `procgena_plant_bevy::prelude`. Every item also has
 rustdoc (`cargo doc --open --features debug,rapier,avian`); this page is the
 map. The plant and field settings are in [Plants and Ecotope cover](cover.md#reference), the far-grass
 material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-past-the-last-blade).
@@ -10,13 +10,13 @@ material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-pa
 | Item | Kind | What it does |
 | --- | --- | --- |
 | `PlantPlugins` | Plugin group | `PlantPlugin`, `FarPlantPlugin` and `PlantFilePlugin`. Add it after `DefaultPlugins`; `.set(PlantPlugin { settings, ..default() })` starts from other settings, `.disable::<FarPlantPlugin>()` leaves one out |
-| `PlantPlugin` | Plugin | The grass itself (fields, presets, interaction, rendering). `settings: PlantSettings` (`High` by default), `wind: bool` (the built-in `PlantWindPlugin`, on by default) and `lights: bool` (the built-in `PlantLightPlugin`, on by default) |
+| `PlantPlugin` | Plugin | The grass itself (fields, recipes, interaction, rendering). `settings: PlantSettings` (`High` by default), `wind: bool` (the built-in `PlantWindPlugin`, on by default) and `lights: bool` (the built-in `PlantLightPlugin`, on by default) |
 | `PlantWindPlugin` | Plugin | The built-in wind model. Part of `PlantPlugin`; leave it out with `wind: false` and write `PlantWindFrame` yourself |
 | `PlantWindFrame` | Resource | The wind the shaders read this frame: direction, strength, gust size and scroll, sway, flutter and gust contrast. The built-in model or your own source writes it in `PlantWindSystems::Sample`; `advance(delta, gust_speed)` scrolls the gusts as the built-in model does |
 | `PlantLightPlugin` | Plugin | The built-in light adapter: Bevy's directional lights into `PlantLightFrame`. Part of `PlantPlugin`; leave it out with `lights: false` and write `PlantLightFrame` yourself |
 | `PlantLightFrame` | Resource | The light grass follows this frame: `shadow_direction` (the shadow-casting light, for keeping blades whose shadows fall into view) and `sun_direction` (what a deferred camera lights the far side of blades by), each an `Option<Vec3>`, the way the light shines |
 | `PlantLightSystems` | System set (`PostUpdate`, after transform propagation) | `Sample`: where `PlantLightFrame` is written, by the built-in adapter or your own system |
-| `PlantSettings` | Resource | Reach, density, shadows, buffer sizes, levels of detail and trampling; every setting is in the [settings table](settings.md#tune-the-distances-the-blades-and-the-trampling). Presets `COMPETITIVE`, `LOW`, `MEDIUM`, `HIGH` (default), `ULTRA`. Change it at any time |
+| `PlantSettings` | Resource | Reach, density, shadows, buffer sizes, levels of detail and trampling; every setting is in the [settings table](settings.md#tune-the-distances-the-blades-and-the-trampling). Recipes `COMPETITIVE`, `LOW`, `MEDIUM`, `HIGH` (default), `ULTRA`. Change it at any time |
 | `PlantQuality` | Enum | `Competitive`, `Low`, `Medium`, `High` (default), `Ultra`: a hardware tier for a graphics menu. `PlantSettings::from(PlantQuality::High)` |
 | `PlantShadows` | Enum | `Off`, `Near` (full-detail blades into the first shadow cascade; default), `Full` (also mid-range blades into the second). `PlantSettings::shadows` |
 
@@ -24,7 +24,7 @@ material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-pa
 
 | Item | Kind | What it does |
 | --- | --- | --- |
-| `PlantCover` | Component (requires `Transform` and `Visibility`; honours `RenderLayers`) | One rectangle of grass, turned with the transform's rotation about Y. `size: Vec2` (metres, X and Z, times the transform's scale), `ground: PlantGround`, `density_map: Option<Handle<Image>>` (mask: red density, green height multiplier), and `options: CoverBuffer`, what grows there. `PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), size)` starts from a preset, `PlantCover::new(size, plants)` from a list of plants and `PlantCover::with_options(size, options)` from settings; `seed: Option<u32>` is the seed it is placed with (`None` uses `options.default_seed`); `.with_bake(&mut images, &bake)` takes a `PlantBake`'s size, heights and density; `.with_ground_from_fn(&mut images, cell_size, height)` and `.with_density_from_fn(&mut images, cell_size, density)` sample a function once into a heightmap or a mask, for terrain built from code |
+| `PlantCover` | Component (requires `Transform` and `Visibility`; honours `RenderLayers`) | One rectangle of grass, turned with the transform's rotation about Y. `size: Vec2` (metres, X and Z, times the transform's scale), `ground: PlantGround`, `density_map: Option<Handle<Image>>` (mask: red density, green height multiplier), and `options: CoverBuffer`, what grows there. `PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), size)` starts from a recipe, `PlantCover::new(size, plants)` from a list of plants and `PlantCover::with_options(size, options)` from settings; `seed: Option<u32>` is the seed it is placed with (`None` uses `options.default_seed`); `.with_bake(&mut images, &bake)` takes a `PlantBake`'s size, heights and density; `.with_ground_from_fn(&mut images, cell_size, height)` and `.with_density_from_fn(&mut images, cell_size, density)` sample a function once into a heightmap or a mask, for terrain built from code |
 | `PlantGround` | Enum | `Flat` (default; at the field's height), `Heightmap { image, height_scale }`, or `Mesh { mesh, cell_size }`: the top of a mesh, drawn with the field's transform, baked once into a heightmap. `PlantGround::mesh(handle)` bakes at 0.5 m |
 | `PlantInteractor` | Component (requires `Transform`) | Flattens grass around the entity. `radius` (metres, default 0.6, up to `PlantSettings::max_interactor_radius`, 2 by default), `strength` (0–1, default 1), `max_height: Option<f32>` (only while within this height of the ground). One disc; add a `PlantInteractorFootprint` for one large object |
 | `PlantInteractorSpread` | Component (requires `PlantInteractor`) | Extra disc centres in the interactor's local space, for a few separate contacts (feet, wheels); each disc pushes away from its own centre. `covering_aabb(center, half_extents, max_radius)` covers a local AABB with at most 32 discs |
@@ -33,7 +33,7 @@ material in [Fields, terrain and visibility](terrain.md#keep-the-grass-colour-pa
 | `PlantColliderBounds` | Component | The collider `PlantInteractorFromCollider` flattens under: `center`, `half_extents` (metres along the entity's axes, scale applied), `rounding`, `active`. The physics features write it; write it yourself for another collider type |
 | `PlantColliderSystems` | System set (`Update`) | `Bounds` (backends write `PlantColliderBounds`), then `Fit` (the adapters are fitted) |
 | `PlantSystems` | System set | `DetectChanges`, `Edit`, then `Rebuild`, in `PostUpdate`: order your systems against them |
-| `PlantWind` | Resource | `direction: Vec2` (XZ; any length, normalized on use; `.toward(Dir2)` sets it from a `Dir2`), `strength` (0–1), `gust_scale` (metres), `gust_speed` (m/s), and the multipliers `sway`, `sway_speed`, `flutter`, `gust_contrast` (1 in every preset). Presets `CALM`, `BREEZE` (default), `GUSTY`, `STORM` |
+| `PlantWind` | Resource | `direction: Vec2` (XZ; any length, normalized on use; `.toward(Dir2)` sets it from a `Dir2`), `strength` (0–1), `gust_scale` (metres), `gust_speed` (m/s), and the multipliers `sway`, `sway_speed`, `flutter`, `gust_contrast` (1 in every recipe). Recipes `CALM`, `BREEZE` (default), `GUSTY`, `STORM` |
 | `PlantStats` | Resource | What grass is doing: `tables` (fields, chunks, rebuilds and their time, what limits dropped), `gpu` (blades and branched stems per level of detail, `total_blades()` and `total_stems()`, slices, overflows) and `edits` (`EditStats`: edits applied, texels changed, bytes uploaded, edits waiting, this frame's time) |
 | `PlantSupport` | Resource | Whether this GPU can draw grass: `Unknown` until the renderer starts, then `Supported`, or why not (`NoComputeShaders`, as in WebGL2; `NoIndirectExecution`; `NoVertexStorage`; `TooFewStorageBuffers { needed, limit }`; `StorageBindingTooSmall { needed, limit }`). `is_supported()`; its `Display` is a sentence for a log or a menu. A device that cannot draw grass gets one warning and no grass; see [WebGPU support](../README.md#platforms) |
 | `PlantDiagnostics` | Diagnostic paths | `grass/blades/near`, `mid`, `far`, `grass/visible_slices`, `grass/overflows`, `grass/table_rebuilds`, `grass/rebuild_time` |
@@ -57,7 +57,7 @@ See [Editing and reading the grass](editing.md).
 | `PlantSampler` | System parameter | `sample(point)`, `samples(point)`: a `PlantSample` per field; `mask_image(field)`: the mask with edits, as an image |
 | `PlantSample` | Struct | `field`, `density` (0–1), `blades_per_m2`, `height_scale`, `height` (metres, a typical blade), `tallest` (metres) |
 
-## Plants, presets and files
+## Plants, recipes and files
 
 | Item | Kind | What it does |
 | --- | --- | --- |
@@ -74,9 +74,9 @@ See [Editing and reading the grass](editing.md).
 | `PlantArrangement` | Enum | How a level's children sit along their parent: `Opposite` (in pairs) or `Alternate` |
 | `PlantVariation`, `GroundTint` | Structs | The cover's variation and ground tint, inside `CoverBuffer` |
 | `MAX_PLANTS` | Constant | 16: the plants a field grows at most |
-| `CompiledCover` | Struct | One Ecotope cover layer compiled for the GPU, with metadata and a `buffer`. Use `from_layer(preset, key)`, `named(key)` or `all()`. |
-| `PlantPreset` | Struct | A named plant: `key` (lower case, such as `"fern"`), `name`, `description`, `group` and `plant`. Each built-in preset is a constant (`PlantPreset::FERN`, the same plant as `PlantParams::FERN`); `GROUPS`, `all()` and `named(key)` list them. `from_yaml(key, text)` reads a `.plant.yml` file and `to_yaml(base)` writes one |
-| `PlantFilePlugin` | Plugin | Registers the loaders, and every preset as `embedded://procgena_plant/ecotopes/<key>.ecotope.yml` and `embedded://procgena_plant/plants/<key>.plant.yml`. Part of `PlantPlugins` |
-| `CoverAsset`, `PlantPresetAsset` | Assets | A `CompiledCover` or `PlantPreset` loaded from a file, in its field `.0` |
-| `CoverLoader`, `PlantParamsLoader` | Asset loaders | Load `.ecotope.yml` as a `CoverAsset` and `.plant.yml` as a `PlantPresetAsset`, keyed by the file's name |
-| `PlantFileError` | Enum | `Io`, `File(PresetFileError)` (not YAML, with its line and column, or an unknown or mistyped setting, named by its path), `UnknownPlant`, `Invalid`: why a file could not be read |
+| `CompiledCover` | Struct | One Ecotope cover layer compiled for the GPU, with metadata and a `buffer`. Use `from_layer(recipe, key)`, `named(key)` or `all()`. |
+| `PlantRecipe` | Struct | A named plant: `key` (lower case, such as `"fern"`), `name`, `description`, `group` and `plant`. Each built-in recipe is a constant (`PlantRecipe::FERN`, the same plant as `PlantParams::FERN`); `GROUPS`, `all()` and `named(key)` list them. `from_yaml(key, text)` reads a `.plant.yml` file and `to_yaml(base)` writes one |
+| `PlantFilePlugin` | Plugin | Registers the loaders, and every recipe as `embedded://procgena_plant/ecotopes/<key>.ecotope.yml` and `embedded://procgena_plant/plants/<key>.plant.yml`. Part of `PlantPlugins` |
+| `CoverAsset`, `PlantRecipeAsset` | Assets | A `CompiledCover` or `PlantRecipe` loaded from a file, in its field `.0` |
+| `CoverLoader`, `PlantParamsLoader` | Asset loaders | Load `.ecotope.yml` as a `CoverAsset` and `.plant.yml` as a `PlantRecipeAsset`, keyed by the file's name |
+| `PlantFileError` | Enum | `Io`, `File(RecipeFileError)` (not YAML, with its line and column, or an unknown or mistyped setting, named by its path), `UnknownPlant`, `Invalid`: why a file could not be read |

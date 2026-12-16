@@ -47,13 +47,13 @@ list was not kept.
 - `biome/crates/procgena_biome/src/lib.rs`: crate docs, including the
   doctest's prose
 - `src/biome.rs`: module doc; `Biome` and its fields `terrain`,
-  `ecotope_rules`; `BiomeTerrain` with `Preset`, `Inline`; `EcotopeRule`;
+  `ecotope_rules`; `BiomeTerrain` with `Recipe`, `Inline`; `EcotopeRule`;
   `BiomeError` with `Options`, `Terrain`; `terrain_seed`; `Biome::empty`,
   `Biome::is_empty`, `Biome::terrain_options`, `Biome::build`
-- `src/presets.rs`: module doc; `BiomePreset` and its fields `key`, `name`,
-  `description`, `group`, `biome`, `default_seed`; `bare_preset`; `PLAINS`,
+- `src/recipes.rs`: module doc; `BiomeRecipe` and its fields `key`, `name`,
+  `description`, `group`, `biome`, `default_seed`; `bare_recipe`; `PLAINS`,
   `ROLLING_HILLS`, `MOUNTAINS` (each doc must match its `description`),
-  `BARE_LAND`, `GROUPS`; `BiomePreset::all`, `named`, `bare`
+  `BARE_LAND`, `GROUPS`; `BiomeRecipe::all`, `named`, `bare`
 - `tests/empty_biomes.rs`: module doc; `SEEDS`, `SIDE`, `GRID`; `region`,
   `square`, `reference`, `assert_same_land`; `Covered` and its fields; the
   inline comments in `assert_same_land`,
@@ -340,67 +340,67 @@ first list, the C1 additions and the placement additions.
   comment; the ground patch comments; `GROUND_SIZE`, `GROUND_CELL`,
   `GROUND_Z`; `rolling`; `ground_mesh`
 
-## procgena_core, procgena_stone, procgena_stone_bevy, procgena_tree, procgena_tree_bevy, procgena_deadwood, procgena_deadwood_bevy, procgena_mushroom, procgena_mushroom_bevy, procgena_clump, procgena_clump_bevy, procgena_terrain, procgena_biome, procgena_plant, procgena_plant_web and procgena (F3 presets and YAML files)
+## procgena_core, procgena_stone, procgena_stone_bevy, procgena_tree, procgena_tree_bevy, procgena_deadwood, procgena_deadwood_bevy, procgena_mushroom, procgena_mushroom_bevy, procgena_clump, procgena_clump_bevy, procgena_terrain, procgena_biome, procgena_plant, procgena_plant_web and procgena (F3 recipes and YAML files)
 
 The lead's own list:
 
-- `core/crates/procgena_core/src/preset/`: every item in every file (the
+- `core/crates/procgena_core/src/recipe/`: every item in every file (the
   crate doc in `lib.rs` is in the F1 block)
-- `stone/crates/procgena_stone/src/presets.rs`: all items
+- `stone/crates/procgena_stone/src/recipes.rs`: all items
 - `stone/crates/procgena_stone/src/options.rs`: module doc; `StoneOptions`;
   `default_seed`; `MeshOptions::detail`; the `Mesher` doc (the `variant` doc
   is in the C1 block)
-- `stone/crates/procgena_stone/src/stone.rs`: `from_preset`
+- `stone/crates/procgena_stone/src/stone.rs`: `from_recipe`
 - `stone/crates/procgena_stone/src/lib.rs`: the crate example
 - `stone/crates/procgena_stone_bevy/src/spawn.rs`: `StoneParams::Asset`,
-  `StonePresetAsset`, `StonePresetLoader`, `StoneGenerating`
+  `StoneRecipeAsset`, `StoneRecipeLoader`, `StoneGenerating`
 - `stone/crates/procgena_stone_bevy/src/lib.rs`: crate docs; `StonePlugin`
-- `tree/crates/procgena_tree/src/presets.rs`: all items
+- `tree/crates/procgena_tree/src/recipes.rs`: all items
 - `tree/crates/procgena_tree/src/scatter.rs`: module doc; `ScatterTree`,
   `ScatterTree::new`, `variant`; `TreeScatterVariation`; `TreeScatter` and
   its `default_seed`, `Default`, `new`; `TreeScatterPlacement::new`
 - `tree/crates/procgena_tree/src/scatter/file.rs` and
-  `src/scatter/presets.rs`: all items
+  `src/scatter/recipes.rs`: all items
 - `tree/crates/procgena_tree/src/options.rs`: module doc; `TreeOptions`;
   `default_seed`; `PerLevel`; the `OptionsError::InvalidSetting::field`
   doc; the `PerLevel` deserialize doc; `ClusterShape::kind`
 - `tree/crates/procgena_tree/src/mesh.rs`: the `LodDetail` doc
 - `tree/crates/procgena_tree/src/content_hash.rs`: the `options_hash`,
   `specimen_id` and `cache_key` docs
-- `tree/crates/procgena_tree/src/tree.rs`: module doc; `from_preset`; the
+- `tree/crates/procgena_tree/src/tree.rs`: module doc; `from_recipe`; the
   `Tree` example
-- `tree/crates/procgena_tree/src/lib.rs`: the crate doc's presets, preset
+- `tree/crates/procgena_tree/src/lib.rs`: the crate doc's recipes, recipe
   files and Scatter sections
-- `tree/crates/procgena_tree/presets/README.md`
+- `tree/crates/procgena_tree/recipes/README.md`
 - `deadwood/crates/procgena_deadwood/src/options.rs`:
   `DeadwoodOptions::kind`
-- `procgena/src/export/mod.rs`: `preset_key`, `save_preset`, `read_preset`
+- `procgena/src/export/mod.rs`: `recipe_key`, `save_recipe`, `read_recipe`
 - The studio's stone, deadwood and mushroom export panels in
   `procgena/src/export/`: module docs, the save and load functions,
   `read_options`
-- `procgena/src/{stones,deadwood,mushrooms,clump}/mod.rs`: `START_PRESET`,
-  `start_preset`, `Subject::start`, `settings`; and the editors'
-  `file_stem` and `preset`
+- `procgena/src/{stones,deadwood,mushrooms,clump}/mod.rs`: `START_RECIPE`,
+  `start_recipe`, `Subject::start`, `settings`; and the editors'
+  `file_stem` and `recipe`
 - Prose: `ARCHITECTURE.md` (rule 10, "Decisions to make", the TODOs, the
   survey table and two names); `CLAUDE.md` (the `procgena_core` row)
 
 The sub-agents' lists, file level:
 
-- clump: `clump/crates/procgena_clump/src/{lib,options,presets}.rs`;
+- clump: `clump/crates/procgena_clump/src/{lib,options,recipes}.rs`;
   `clump/crates/procgena_clump_bevy/src/lib.rs`
-- mushroom: `mushroom/crates/procgena_mushroom/src/{options,presets,mushroom,scatter,ground,specimen_id,lib}.rs`;
+- mushroom: `mushroom/crates/procgena_mushroom/src/{options,recipes,mushroom,scatter,ground,specimen_id,lib}.rs`;
   its tests; `procgena_mushroom_bevy/src/{lib,spawn}.rs`; its viewer;
   `mushroom/README.md`
-- deadwood: `deadwood/crates/procgena_deadwood/src/{presets,options,detail,piece,lib,settle,content_hash}.rs`;
+- deadwood: `deadwood/crates/procgena_deadwood/src/{recipes,options,detail,piece,lib,settle,content_hash}.rs`;
   its tests; `procgena_deadwood_bevy/src/{spawn,lib}.rs`
 - terrain and biome:
-  `terrain/crates/procgena_terrain/src/{presets,options,lib,relief,elevation}.rs`;
+  `terrain/crates/procgena_terrain/src/{recipes,options,lib,relief,elevation}.rs`;
   `terrain/crates/procgena_terrain/tests/common/`;
-  `biome/crates/procgena_biome/src/{biome,presets}.rs`
+  `biome/crates/procgena_biome/src/{biome,recipes}.rs`
 - tree_bevy: `tree/crates/procgena_tree_bevy/src/{lib,spawn,scatter}.rs`,
   `src/scatter/*.rs`; its examples
 - plant: `plant/crates/procgena_plant/src/{files,look,lib}.rs` and
-  `src/presets/mod.rs`; `plant/crates/procgena_plant_bevy/src/{api,lib}.rs`
+  `src/recipes/mod.rs`; `plant/crates/procgena_plant_bevy/src/{api,lib}.rs`
   and its examples; `plant/web`; both crates' `Cargo.toml`
 - studio: the tree, grove, plant and field tabs
   (`procgena/src/{tree,grove,plant,field}/`); `procgena/src/studio/`;
@@ -576,16 +576,16 @@ lists its comments by file and item:
   `terrain/crates/procgena_terrain_bevy/src/shaders/terrain_fragment.wesl`.
 - **ED Ecotope draw** (`b9b2f40`, `78ae0a9`, `70f01ff`, `c9eb45e`):
   `ecotope-gpu-profile/comment-rewrite-queue.md`.
-- **Valheim-sized terrain presets** (`6574da4`, `e3976ec`):
-  `valheim-presets-report.md`.
+- **Valheim-sized terrain recipes** (`6574da4`, `e3976ec`):
+  `valheim-recipes-report.md`.
 
-## procgena and procgena_core (ST2 saving presets)
+## procgena and procgena_core (ST2 saving recipes)
 
 - `procgena/src/studio/documents/{history,panels,pickers,save}.rs`: every item
-- `procgena/src/studio/project/mod.rs`: `Presets`, `ProjectPlugin`
-- `core/crates/procgena_core/src/preset/registry.rs`: `builtin_root`,
+- `procgena/src/studio/project/mod.rs`: `Recipes`, `ProjectPlugin`
+- `core/crates/procgena_core/src/recipe/registry.rs`: `builtin_root`,
   `base_for`, `find_from`, `resolve_from`
-- `core/crates/procgena_core/src/preset/merge.rs`: `diff`
+- `core/crates/procgena_core/src/recipe/merge.rs`: `diff`
 - `procgena/src/grove/mod.rs`: `choice_of`, `custom_choice`
 - `procgena/src/ecotope/editor.rs`: `forward_tree_picks`
 - `procgena/src/studio/kinds/mod.rs`: `Kind::settings`
@@ -598,7 +598,7 @@ in these files (`git show <commits> -- <file>` shows which).
 
 - **C3a, early Ecotope** (commits `8175cba`, `224de7b`, `9bd317e`, and the
   merge fix `b683fc3`): `biome/crates/procgena_biome/src/{lib,ecotope}.rs`,
-  `src/ecotope/{file,footprints,presets,scatters}.rs`,
+  `src/ecotope/{file,footprints,recipes,scatters}.rs`,
   `tests/ecotopes.rs`; `biome/crates/procgena_biome_bevy/src/lib.rs` and
   `examples/viewer.rs`.
 - **Terrain G2, G1 and G3 steps 1 and 2** (commits `f86a9a4`, `a081d93`,
@@ -713,7 +713,7 @@ in these files (`git show <commits> -- <file>` shows which).
   `add_piece`), `src/terrain.rs` (`Terrain::road_earthworks`,
   `Terrain::height_before_roads`), `src/options.rs` (`RoadOptions::shoulder`,
   `crossfall`, `cut_slope`, `fill_slope`, `MAX_ROAD_SHOULDER`,
-  `MAX_ROAD_CROSSFALL`, `MAX_ROAD_SIDE_SLOPE`), `presets/terrain.meta.yml`
+  `MAX_ROAD_CROSSFALL`, `MAX_ROAD_SIDE_SLOPE`), `recipes/terrain.meta.yml`
   (the four road settings), `tests/features.rs` (`segments_cross`,
   `first_crossing`, `first_tangle`,
   `road_earthworks_are_valid_and_leave_crossings_untouched`),

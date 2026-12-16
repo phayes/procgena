@@ -577,7 +577,7 @@ fn add_roots(o: &DeadwoodOptions, decay: &Decay, limbs: &mut Vec<Limb>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DeadwoodPreset, Piece};
+    use crate::{DeadwoodRecipe, Piece};
 
     /// The length both ends of `ends` take up, for radii `r0` and `r1`.
     fn spans(ends: (EndKind, EndKind), r0: f32, r1: f32) -> f32 {
@@ -663,7 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn every_preset_builds_with_any_end_shape() {
+    fn every_recipe_builds_with_any_end_shape() {
         let shapes = [
             EndKind::Saw { tilt: 45.0 },
             EndKind::Chainsaw {
@@ -678,13 +678,13 @@ mod tests {
             },
             EndKind::Taper {},
         ];
-        for preset in DeadwoodPreset::all() {
+        for recipe in DeadwoodRecipe::all() {
             for base in shapes {
                 for tip in shapes {
-                    let mut o = preset.deadwood.clone();
+                    let mut o = recipe.deadwood.clone();
                     o.ends = crate::EndsOptions { base, tip };
                     let piece = Piece::new(o);
-                    assert!(piece.is_ok(), "{}: {base:?} {tip:?}", preset.name);
+                    assert!(piece.is_ok(), "{}: {base:?} {tip:?}", recipe.name);
                 }
             }
         }

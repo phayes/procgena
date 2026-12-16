@@ -1,0 +1,9 @@
+name: Chinese Cedar Bark
+texture:
+  pattern: scaly
+  default_seed: 453706
+  color: [0.373, 0.274, 0.205]
+  roughness: 0.8
+  scale: 1.13
+  relief: 1.12
+  weathering: 0.53

@@ -11,7 +11,7 @@ This complete example includes a camera and light and runs without texture files
 
 ```no_run
 use bevy::prelude::*;
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::{TreeParams, TreePlugin};
 
 fn main() {
@@ -19,7 +19,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins,
             TreePlugin {
-                texture_root: None,
+                textures: false,
                 ..default()
             },
         ))
@@ -28,7 +28,7 @@ fn main() {
 }
 
 fn setup(mut commands: Commands) {
-    commands.spawn(TreeParams::preset(TreePreset::oak_small()));
+    commands.spawn(TreeParams::recipe(TreeRecipe::oak_small()));
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(3.5, 2.5, 5.5)
@@ -49,28 +49,15 @@ The tree appears when background generation finishes. Bark, leaves, and any
 visible trellis support wires are spawned as child entities. Trees with identical
 options share meshes and materials.
 
-With `texture_root: None`, trees use material colours and leaves are solid
+With `textures: false`, trees use material colours and leaves are solid
 rectangles. Add textures to give leaves their outline and bark its surface detail.
 
-## Add textures
+## Textures
 
-Bark and leaf textures are not stored in the repository. Download them first:
-
-```sh
-uv run --project tools textures download tree
-```
-
-This fetches every leaf into `assets/textures/leaves/` and the 512 and 1k bark
-sizes into `assets/textures/bark/`; add `--sizes 512,1k,2k` to include 2k bark.
-Then copy the repository's `assets/textures`
-directory to `assets/procgena_tree/textures` in your app and use
-`TreePlugin::default()`. The default texture root is `procgena_tree/textures`,
-relative to Bevy's asset directory. Set `texture_root` to another path if you
-store textures elsewhere. Missing textures cause asset-loading errors.
-
-Every texture comes in two formats. The default, BC7, requires GPU support for
-that compression format. For other GPUs, set `texture_compression` to
-`TextureCompression::Uastc` and enable Bevy's `basis-universal` feature.
+The plugin paints bark on the GPU. Set `card_root` to the asset folder
+containing `leaves/` for the authored cards. It defaults to
+`procgena_tree/textures`. Select BC7 or UASTC with `card_compression`.
+Use `textures: false` for plain colours.
 
 Bark normal maps add lighting detail without extra geometry. Keep the default
 `BarkUvMode::Continuous` to use them. With `BarkUvMode::Mirrored`, Bevy omits
@@ -83,17 +70,17 @@ automatically for leaf kinds that have one, such as `white_oak`; see
 
 ## Customize and position trees
 
-Edit a preset's options and wrap them with `TreeParams::new`. Add a `Transform` to
+Edit a recipe's options and wrap them with `TreeParams::new`. Add a `Transform` to
 position each tree. Register this function as a startup system in your app:
 
 ```no_run
 use bevy::prelude::*;
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::TreeParams;
 
 fn plant_trees(mut commands: Commands) {
     for i in 0..5 {
-        let mut options = TreePreset::oak_small().tree.clone();
+        let mut options = TreeRecipe::oak_small().tree.clone();
         options.default_seed = i;
         options.branch.length[0] = 12.0; // Trunk length.
 
@@ -109,9 +96,9 @@ The same options and seed produce the same shape. Changing a tree's `TreeParams`
 component rebuilds its generated parts; removing the component removes those
 children. Moving the parent entity moves the whole tree.
 
-## Load a preset file
+## Load a recipe file
 
-Save a tree preset to `assets/trees/oak.tree.yml`. It names a built-in preset
+Save a tree recipe to `assets/trees/oak.tree.yml`. It names a built-in recipe
 as its `base` and gives only the settings that differ. For example:
 
 ```yaml
@@ -136,7 +123,7 @@ fn load_tree(mut commands: Commands, asset_server: Res<AssetServer>) {
 }
 ```
 
-The filename must end in `.tree.yml`; the name before that is the preset's
+The filename must end in `.tree.yml`; the name before that is the recipe's
 key. A file with an invalid setting fails to load. The tree waits for the asset to load,
 then generates in the background. It rebuilds when Bevy reports that the asset
 has changed; detecting live file edits requires Bevy asset watching to be enabled.
@@ -144,17 +131,17 @@ has changed; detecting live file edits requires Bevy asset watching to be enable
 ## Plant a grove
 
 Spawn a `GroveParams` to spread a mix of trees over the ground around an
-entity. Start from a `procgena_biome::EcotopePreset`, or build a
+entity. Start from a `procgena_biome::EcotopeRecipe`, or build a
 `procgena_biome::Ecotope` of your own:
 
 ```no_run
 use bevy::prelude::*;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_tree_bevy::GroveParams;
 
 fn plant_grove(mut commands: Commands) {
     commands.spawn((
-        GroveParams::preset(EcotopePreset::oak_woodland(), Vec2::new(60.0, 40.0)),
+        GroveParams::recipe(EcotopeRecipe::oak_woodland(), Vec2::new(60.0, 40.0)),
         Transform::from_xyz(0.0, 0.0, -30.0),
     ));
 }
@@ -204,12 +191,12 @@ as ground:
 ```no_run
 use bevy::prelude::*;
 use procgena_specimen::{TagFilter, tags};
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_tree_bevy::GroveParams;
 
 fn plant_on(terrain: Entity, mut commands: Commands) {
     commands.spawn((
-        GroveParams::preset(EcotopePreset::pine_stand(), Vec2::splat(50.0))
+        GroveParams::recipe(EcotopeRecipe::pine_stand(), Vec2::splat(50.0))
             .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
         ChildOf(terrain),
     ));
@@ -219,7 +206,7 @@ fn plant_on(terrain: Entity, mut commands: Commands) {
 The ground is sampled every 0.5 m here. Trees are left out where the host has
 no surface or the slope is too steep.
 
-Groves also load from files. Save a grove preset as
+Groves also load from files. Save a grove recipe as
 `assets/ecotopes/woods.ecotope.yml` (see
 [the grove guide](../../docs/groves.md) for the format), and load it
 with `GroveSource::Asset`:
@@ -279,10 +266,10 @@ For a lighter tree that keeps every second leaf card, and every second
 bark section, even when it is close:
 
 ```rust
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::TreeParams;
 
-let mut options = TreePreset::oak_small().tree.clone();
+let mut options = TreeRecipe::oak_small().tree.clone();
 options.game_level.leaf_stride = 2;
 options.game_level.section_stride = 2;
 let tree = TreeParams::new(options);
@@ -301,8 +288,7 @@ From the repository, run:
 cargo run -p procgena_tree_bevy --example viewer
 ```
 
-The viewer uses the repository's textures; run `uv run --project tools textures download tree`
-first to fetch the bark textures. Press Left/Right to switch presets,
+Press Left/Right to switch recipes,
 F to toggle a forest, Space to toggle trunk and branch movement, and N to toggle
 bark normal maps. Hold the left mouse button to look around and use WASD and Q/E
 to fly. Press J to toggle shape variation and R to generate new variations.
@@ -312,7 +298,7 @@ This is useful when running the viewer from a script or on a remote machine:
 
 ```sh
 cargo run -p procgena_tree_bevy --example viewer -- --headless --screenshot tree.png \
-    --preset oak_medium --eye 0 3 11 --target 0 2.8 0 --resolution 1280 720
+    --recipe oak_medium --eye 0 3 11 --target 0 2.8 0 --resolution 1280 720
 ```
 
 This saves `tree.png` at 1280 × 720 pixels and closes the viewer. Change
@@ -331,10 +317,10 @@ To try groves, run:
 cargo run -p procgena_tree_bevy --example grove -- --textures
 ```
 
-Press Left/Right to switch grove presets, Up/Down to make the grove
+Press Left/Right to switch grove recipes, Up/Down to make the grove
 denser or sparser, and F to switch between flat ground and hills. Leave out
-`--textures` to use plain colours instead of the downloaded bark and leaf
-textures. See the top of `examples/grove.rs` for all options.
+`--textures` to use plain colours instead of the procedural bark and authored
+leaf cards. See the top of `examples/grove.rs` for all options.
 
 ## Build your own entities
 

@@ -1,7 +1,7 @@
 use glam::Vec3;
 
 use super::*;
-use crate::{Mesher, StoneOptions, StonePreset, mesh_field};
+use crate::{Mesher, StoneOptions, StoneRecipe, mesh_field};
 
 /// Creates settings for a smooth, uncut sphere with unscaled radius 0.4.
 fn sphere_options() -> StoneOptions {
@@ -219,11 +219,11 @@ fn the_embed_limit_caps_the_search() {
 }
 
 #[test]
-fn every_preset_sinks_partway() {
-    // Each preset should suggest partial burial within its configured cap,
+fn every_recipe_sinks_partway() {
+    // Each recipe should suggest partial burial within its configured cap,
     // allowing for the difference between mesh and placement estimates.
-    for preset in StonePreset::all() {
-        let options = &preset.stone;
+    for recipe in StoneRecipe::all() {
+        let options = &recipe.stone;
         let (_, max) = placed_mesh(options, Mesher::MarchingCubes, 48)
             .bounds()
             .unwrap();
@@ -232,7 +232,7 @@ fn every_preset_sinks_partway() {
         assert!(
             embed > 0.0 && embed < max[1] && embed <= limit + 1.0 / 48.0,
             "{}: embed {embed}, height {}",
-            preset.name,
+            recipe.name,
             max[1]
         );
     }

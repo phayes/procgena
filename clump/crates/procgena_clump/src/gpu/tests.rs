@@ -438,7 +438,7 @@ fn crevice() -> SurfaceMesh {
 
 /// A procgena_stone flat slab at `resolution` cells per axis.
 fn slab(resolution: u32) -> SurfaceMesh {
-    let mut options = procgena_stone::StonePreset::flat_slab().stone.clone();
+    let mut options = procgena_stone::StoneRecipe::flat_slab().stone.clone();
     options.mesh.game_level =
         procgena_stone::StoneDetail::new(resolution, procgena_stone::TextureSize::Size1k);
     let stone = procgena_stone::Stone::new(options).unwrap();
@@ -687,7 +687,7 @@ fn run_batch(
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_scattered_clumps_match_the_cpu() {
-    use crate::{Clump, ClumpPreset, Direction, Placement};
+    use crate::{Clump, ClumpRecipe, Direction, Placement};
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
@@ -700,18 +700,18 @@ fn gpu_scattered_clumps_match_the_cpu() {
         let slope = Vec3::new(-(x * 3.1).cos() * 0.465, 1.0, (z * 2.3).sin() * 0.23);
         *n = slope.normalize().to_array();
     }
-    let mut exposed = ClumpPreset::moss_cushions().clump.clone();
+    let mut exposed = ClumpRecipe::moss_cushions().clump.clone();
     exposed.directions = vec![Direction::DOWN, Direction::new([1.0, -0.5, 0.0])];
     exposed.mask.exposure_rays = 16;
     exposed.mask.exposure_power = 1.0;
     exposed.mesh.closed = false;
     exposed.placement.count = 30;
     exposed.default_seed = 7;
-    let mut many = ClumpPreset::moss_cushions().clump.clone();
+    let mut many = ClumpRecipe::moss_cushions().clump.clone();
     many.placement.count = 60;
     many.placement.min_spacing = 0.05;
     // Overlapping cushions, so strict mode leaves some out.
-    let mut crowded = ClumpPreset::moss_cushions().clump.clone();
+    let mut crowded = ClumpRecipe::moss_cushions().clump.clone();
     crowded.placement.count = 40;
     crowded.placement.min_spacing = 0.0;
     crowded.placement.radius = 0.12;
@@ -720,9 +720,9 @@ fn gpu_scattered_clumps_match_the_cpu() {
         (
             "cushions on ground",
             SurfaceMesh::ground(1.0, 8),
-            ClumpPreset::moss_cushions().clump.clone(),
+            ClumpRecipe::moss_cushions().clump.clone(),
         ),
-        ("burl on slab", slab(48), ClumpPreset::burl().clump.clone()),
+        ("burl on slab", slab(48), ClumpRecipe::burl().clump.clone()),
         ("exposed cushions on bumpy ground", bumpy.clone(), exposed),
         ("many cushions on slab", slab(48), many),
         (
@@ -846,14 +846,14 @@ fn gpu_scattered_clumps_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_overflowing_clumps_draw_nothing_until_grown_and_batches_repeat() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
     let ground = SurfaceMesh::ground(1.0, 8);
     let up = GpuMesh::upload(&device, &ground, 0, 0);
     let input = up.input(&ground, Affine3A::IDENTITY, None);
-    let options = ClumpPreset::moss_cushions().clump.clone();
+    let options = ClumpRecipe::moss_cushions().clump.clone();
 
     // Too little room: the clump reports what it needs and draws nothing,
     // while a request beside it is unaffected.
@@ -999,7 +999,7 @@ fn vec3_at(words: &[u32], at: u32) -> Vec3 {
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_facing_triangles_match_the_cpu() {
     use crate::patch::{facing_triangles, welded_normals};
-    use crate::{ClumpPreset, Direction};
+    use crate::{ClumpRecipe, Direction};
 
     let (device, queue) = device();
     let mut bumpy = SurfaceMesh::ground(2.0, 24);
@@ -1012,11 +1012,11 @@ fn gpu_facing_triangles_match_the_cpu() {
     };
     let cases = vec![
         (SurfaceMesh::ground(1.0, 8), ClumpOptions::default()),
-        (bumpy, ClumpPreset::moss_patches().clump.clone()),
+        (bumpy, ClumpRecipe::moss_patches().clump.clone()),
         (slab(48), ClumpOptions::default()),
         (seamed(&sharp_box(0.3)), sideways),
         // A scattered request alongside makes no working surface.
-        (slab(32), ClumpPreset::moss_cushions().clump.clone()),
+        (slab(32), ClumpRecipe::moss_cushions().clump.clone()),
     ];
     let (plan, counters, arena) = run_stages(&device, &queue, &cases);
     let regions = &plan.regions;
@@ -1164,7 +1164,7 @@ fn gpu_simplified_surfaces_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_working_surfaces_match_the_cpu() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
     use crate::options::MAX_DIRECTIONS;
     use crate::patch::Patch;
 
@@ -1187,12 +1187,12 @@ fn gpu_working_surfaces_match_the_cpu() {
     let cases = [
         (
             bumpy.clone(),
-            with(ClumpPreset::dirty_snow_cap().clump.clone(), 0.1),
+            with(ClumpRecipe::dirty_snow_cap().clump.clone(), 0.1),
         ),
         (bumpy, with(ClumpOptions::default(), 0.04)),
         (
             slab(64),
-            with(ClumpPreset::dirty_snow_cap().clump.clone(), 0.3),
+            with(ClumpRecipe::dirty_snow_cap().clump.clone(), 0.3),
         ),
         (slab(64), with(ClumpOptions::default(), 0.1)),
         (
@@ -1294,17 +1294,17 @@ fn gpu_working_surfaces_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_mixed_batches_and_grown_layers_match_the_cpu() {
-    use crate::{Clump, ClumpPreset};
+    use crate::{Clump, ClumpRecipe};
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
-    let mut snow = ClumpPreset::dirty_snow_cap().clump.clone();
+    let mut snow = ClumpRecipe::dirty_snow_cap().clump.clone();
     snow.mesh.closed = false;
-    let mut closed_snow = ClumpPreset::dirty_snow_cap().clump.clone();
+    let mut closed_snow = ClumpRecipe::dirty_snow_cap().clump.clone();
     closed_snow.mesh.closed = true;
     let mut strict = ClumpOptions::default();
     strict.mesh.strict = true;
-    let mut crowded = ClumpPreset::moss_cushions().clump.clone();
+    let mut crowded = ClumpRecipe::moss_cushions().clump.clone();
     crowded.placement.count = 40;
     crowded.placement.min_spacing = 0.0;
     crowded.placement.radius = 0.12;
@@ -1314,7 +1314,7 @@ fn gpu_mixed_batches_and_grown_layers_match_the_cpu() {
         (
             "cushions on ground",
             SurfaceMesh::ground(1.0, 8),
-            ClumpPreset::moss_cushions().clump.clone(),
+            ClumpRecipe::moss_cushions().clump.clone(),
         ),
         (
             "strict crowded cushions",
@@ -1399,7 +1399,7 @@ fn gpu_mixed_batches_and_grown_layers_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_layers_at_the_facing_limit_stay_close_to_the_cpu() {
-    use crate::{Clump, ClumpPreset};
+    use crate::{Clump, ClumpRecipe};
 
     // Moss patches start covering at a facing of exactly 0, which is where a
     // box's sides face, so whether they may be covered rests on the last bit
@@ -1407,7 +1407,7 @@ fn gpu_layers_at_the_facing_limit_stay_close_to_the_cpu() {
     // input normal down by 1e-7 changes the CPU's own clump, so the GPU,
     // which rounds normals differently, can only match it closely, not
     // exactly.
-    let mut options = ClumpPreset::moss_patches().clump.clone();
+    let mut options = ClumpRecipe::moss_patches().clump.clone();
     options.mesh.closed = false;
     let mesh = seamed(&sharp_box(0.3));
     let mut tilted = mesh.clone();
@@ -1495,7 +1495,7 @@ fn only_batches_with_layers_reserve_sheet_space() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_open_layers_match_the_cpu() {
-    use crate::{Clump, ClumpPreset};
+    use crate::{Clump, ClumpRecipe};
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
@@ -1506,8 +1506,8 @@ fn gpu_open_layers_match_the_cpu() {
         let slope = Vec3::new(-(x * 3.1).cos() * 0.465, 1.0, (z * 2.3).sin() * 0.23);
         *n = slope.normalize().to_array();
     }
-    let open = |preset: &ClumpPreset| {
-        let mut options = preset.clump.clone();
+    let open = |recipe: &ClumpRecipe| {
+        let mut options = recipe.clump.clone();
         options.mesh.closed = false;
         options
     };
@@ -1518,26 +1518,26 @@ fn gpu_open_layers_match_the_cpu() {
         (
             "snow cap on bumpy ground",
             bumpy.clone(),
-            open(ClumpPreset::dirty_snow_cap()),
+            open(ClumpRecipe::dirty_snow_cap()),
         ),
         (
             "moss patches on bumpy ground",
             bumpy,
-            open(ClumpPreset::moss_patches()),
+            open(ClumpRecipe::moss_patches()),
         ),
         (
             "snow cap on slab",
             slab(48),
-            open(ClumpPreset::dirty_snow_cap()),
+            open(ClumpRecipe::dirty_snow_cap()),
         ),
         // See `gpu_open_sheets_match_the_cpu` for why `facing_min` is lifted.
         ("moss patches on a box", seamed(&sharp_box(0.3)), {
-            let mut clear_of_sides = open(ClumpPreset::moss_patches());
+            let mut clear_of_sides = open(ClumpRecipe::moss_patches());
             clear_of_sides.mask.facing_min = 0.01;
             clear_of_sides
         }),
         ("deep moss in a crevice", crevice(), {
-            let mut deep = open(ClumpPreset::moss_patches());
+            let mut deep = open(ClumpRecipe::moss_patches());
             deep.shape.thickness = 0.2;
             deep.mask.any_facing = true;
             deep
@@ -1808,7 +1808,7 @@ fn clump_mesh(got: &GpuClumpMesh) -> crate::ClumpMesh {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_strict_layers_match_the_cpu() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
@@ -1817,7 +1817,7 @@ fn gpu_strict_layers_match_the_cpu() {
         options.mesh.strict = true;
         options
     };
-    let mut deep = ClumpPreset::moss_patches().clump.clone();
+    let mut deep = ClumpRecipe::moss_patches().clump.clone();
     deep.shape.thickness = 0.2;
     deep.mask.any_facing = true;
     let mut flat_cap = ClumpOptions::default();
@@ -1916,7 +1916,7 @@ fn gpu_strict_layers_match_the_cpu() {
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_closed_layers_match_the_cpu() {
     use super::batch::{REGION_CLOSE_COPIES, REGION_CLOSE_KEPT};
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
 
     let (device, queue) = device();
     let generator = super::GpuClumpGenerator::new(&device);
@@ -1927,8 +1927,8 @@ fn gpu_closed_layers_match_the_cpu() {
         let slope = Vec3::new(-(x * 3.1).cos() * 0.465, 1.0, (z * 2.3).sin() * 0.23);
         *n = slope.normalize().to_array();
     }
-    let closed = |preset: &ClumpPreset| {
-        let mut options = preset.clump.clone();
+    let closed = |recipe: &ClumpRecipe| {
+        let mut options = recipe.clump.clone();
         options.mesh.closed = true;
         options
     };
@@ -1947,26 +1947,26 @@ fn gpu_closed_layers_match_the_cpu() {
         (
             "snow cap on bumpy ground",
             bumpy.clone(),
-            closed(ClumpPreset::dirty_snow_cap()),
+            closed(ClumpRecipe::dirty_snow_cap()),
         ),
         (
             "moss patches on bumpy ground",
             bumpy,
-            closed(ClumpPreset::moss_patches()),
+            closed(ClumpRecipe::moss_patches()),
         ),
         (
             "snow cap on slab",
             slab(48),
-            closed(ClumpPreset::dirty_snow_cap()),
+            closed(ClumpRecipe::dirty_snow_cap()),
         ),
         // See `gpu_open_sheets_match_the_cpu` for why `facing_min` is lifted.
         ("moss patches on a box", seamed(&sharp_box(0.3)), {
-            let mut clear_of_sides = closed(ClumpPreset::moss_patches());
+            let mut clear_of_sides = closed(ClumpRecipe::moss_patches());
             clear_of_sides.mask.facing_min = 0.01;
             clear_of_sides
         }),
         ("deep moss in a crevice", crevice(), {
-            let mut deep = closed(ClumpPreset::moss_patches());
+            let mut deep = closed(ClumpRecipe::moss_patches());
             deep.shape.thickness = 0.2;
             deep.mask.any_facing = true;
             deep
@@ -2071,20 +2071,20 @@ fn gpu_closed_layers_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_open_sheets_match_the_cpu() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
     use crate::patch::Patch;
     use crate::shell::open_sheet;
 
     let (device, queue) = device();
-    let open = |preset: &ClumpPreset| {
-        let mut options = preset.clump.clone();
+    let open = |recipe: &ClumpRecipe| {
+        let mut options = recipe.clump.clone();
         options.mesh.closed = false;
         options
     };
     // The box's sides face exactly sideways, so with a `facing_min` of 0,
     // whether they may be covered rests on the last bit of their normals,
     // which the GPU rounds differently; lifting it keeps them clear.
-    let mut clear_of_sides = open(ClumpPreset::moss_patches());
+    let mut clear_of_sides = open(ClumpRecipe::moss_patches());
     clear_of_sides.mask.facing_min = 0.01;
     let cases = [(seamed(&sharp_box(0.3)), clear_of_sides)];
     let (plan, counters, arena, flags) = run_stages_sized(&device, &queue, &cases, 8.0);
@@ -2213,7 +2213,7 @@ fn working_mesh(
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_strict_crossings_match_the_cpu() {
     use super::batch::REGION_STRICT_CROSSING;
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
     use crate::shell::crossing_triangles;
 
     // The first check only, before anything is thinned: the GPU's crossing
@@ -2225,7 +2225,7 @@ fn gpu_strict_crossings_match_the_cpu() {
         options.mesh.strict = true;
         options
     };
-    let mut deep = ClumpPreset::moss_patches().clump.clone();
+    let mut deep = ClumpRecipe::moss_patches().clump.clone();
     deep.shape.thickness = 0.2;
     deep.mask.any_facing = true;
     deep.mesh.closed = true;
@@ -2269,12 +2269,12 @@ fn gpu_strict_crossings_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_strict_layers_out_of_passes_report_their_crossings() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
 
     // The deep crevice needs 10 passes; with 2 it still crosses itself, and
     // the count is that of the mesh it outputs.
     let (device, queue) = device();
-    let mut deep = ClumpPreset::moss_patches().clump.clone();
+    let mut deep = ClumpRecipe::moss_patches().clump.clone();
     deep.shape.thickness = 0.2;
     deep.mask.any_facing = true;
     deep.mesh.closed = true;
@@ -2299,12 +2299,12 @@ fn gpu_strict_layers_out_of_passes_report_their_crossings() {
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_closed_undersides_match_the_cpu() {
     use super::batch::{REGION_CLOSE_DEPTHS, REGION_CLOSE_SINK_DIRS};
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
     use crate::patch::Patch;
     use crate::shell::{BOTTOM_GAP, open_sheet, sink};
 
     let (device, queue) = device();
-    let mut options = ClumpPreset::moss_patches().clump.clone();
+    let mut options = ClumpRecipe::moss_patches().clump.clone();
     options.mesh.closed = true;
     options.mask.facing_min = 0.01;
     let cases = [(seamed(&sharp_box(0.3)), options)];
@@ -2369,7 +2369,7 @@ fn gpu_closed_undersides_match_the_cpu() {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_refined_sheets_match_the_cpu() {
-    use crate::ClumpPreset;
+    use crate::ClumpRecipe;
     use crate::patch::Patch;
     use crate::shell::refine;
 
@@ -2391,15 +2391,15 @@ fn gpu_refined_sheets_match_the_cpu() {
         ),
         (
             slab(24),
-            with(ClumpPreset::dirty_snow_cap().clump.clone(), 0.03),
+            with(ClumpRecipe::dirty_snow_cap().clump.clone(), 0.03),
         ),
         (
             bumpy.clone(),
-            with(ClumpPreset::moss_patches().clump.clone(), 0.05),
+            with(ClumpRecipe::moss_patches().clump.clone(), 0.05),
         ),
         (
             bumpy,
-            with(ClumpPreset::dirty_snow_cap().clump.clone(), 0.1),
+            with(ClumpRecipe::dirty_snow_cap().clump.clone(), 0.1),
         ),
     ];
     let (plan, counters, arena, _) = run_stages_sized(&device, &queue, &cases, 12.0);

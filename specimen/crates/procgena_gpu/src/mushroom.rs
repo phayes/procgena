@@ -5,7 +5,7 @@ use glam::{Quat, Vec2, Vec3};
 use procgena_mushroom::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
-    let m = Mushroom::new(spec.options::<MushroomPreset>()?).map_err(|e| e.to_string())?;
+    let m = Mushroom::new(spec.options::<MushroomRecipe>()?).map_err(|e| e.to_string())?;
     let d = &m.options().game_level;
     let solid = d.shape == BodyShape::Solid;
     let mat = &m.options().material;
@@ -32,20 +32,16 @@ pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
         if mat.gills { mat.gill_lines as f32 } else { 0. },
         mat.gill_strength,
     ];
-    let tex = |part, set: &str| {
-        format!(
-            "mushroom/{}",
-            texture_path(
-                part,
-                set,
-                TextureSize::Size512,
-                TextureMap::Color,
-                TextureCompression::Bc7
-            )
-        )
-    };
-    out.materials.surface = mat.cap_texture.as_ref().map(|s| tex(TexturePart::Cap, s));
-    out.materials.secondary = mat.stem_texture.as_ref().map(|s| tex(TexturePart::Stem, s));
+    out.materials.surface = mat
+        .cap_texture
+        .as_deref()
+        .map(super::recipe::surface)
+        .transpose()?;
+    out.materials.secondary = mat
+        .stem_texture
+        .as_deref()
+        .map(super::recipe::surface)
+        .transpose()?;
     let even = |n: u32| (0..=n).map(|j| j as f32 / n as f32).collect::<Vec<_>>();
     for part in 1..=3 {
         for (index, member) in m.members().iter().enumerate() {

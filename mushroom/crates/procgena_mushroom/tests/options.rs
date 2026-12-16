@@ -1,30 +1,30 @@
-//! Options validation and `.mushroom.yml` preset files.
+//! Options validation and `.mushroom.yml` recipe files.
 
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, ViewScale};
 use procgena_mushroom::{
-    AttachmentOptions, CapFamily, Mushroom, MushroomDetail, MushroomOptions, MushroomPreset,
-    OptionsError, PresetFileError,
+    AttachmentOptions, CapFamily, Mushroom, MushroomDetail, MushroomOptions, MushroomRecipe,
+    OptionsError, RecipeFileError,
 };
 
 /// Reads the options of a `.mushroom.yml` file.
-fn read(text: &str) -> Result<MushroomOptions, PresetFileError> {
-    MushroomPreset::from_yaml("test", text).map(|preset| preset.mushroom)
+fn read(text: &str) -> Result<MushroomOptions, RecipeFileError> {
+    MushroomRecipe::from_yaml("test", text).map(|recipe| recipe.mushroom)
 }
 
 #[test]
-fn defaults_and_presets_validate() {
+fn defaults_and_recipes_validate() {
     MushroomOptions::default().validate().unwrap();
-    for preset in MushroomPreset::all() {
-        preset.mushroom.validate().unwrap();
+    for recipe in MushroomRecipe::all() {
+        recipe.mushroom.validate().unwrap();
     }
 }
 
 #[test]
 fn a_file_round_trips() {
-    for preset in MushroomPreset::all() {
-        let back = read(&preset.to_yaml(None)).unwrap();
-        assert_eq!(back, preset.mushroom, "{}", preset.name);
+    for recipe in MushroomRecipe::all() {
+        let back = read(&recipe.to_yaml(None)).unwrap();
+        assert_eq!(back, recipe.mushroom, "{}", recipe.name);
     }
 }
 
@@ -44,7 +44,7 @@ fn a_partial_file_keeps_nested_defaults() {
 fn a_file_with_a_base_keeps_the_base_settings() {
     let options =
         read("base: porcini\nmushroom:\n  material:\n    cap_rim: \"#102030\"\n").unwrap();
-    let mut expected = MushroomPreset::porcini().mushroom.clone();
+    let mut expected = MushroomRecipe::porcini().mushroom.clone();
     expected.material.cap_rim = "#102030".into();
     assert_eq!(options, expected);
 }
@@ -80,11 +80,11 @@ fn a_file_rejects_bad_values() {
 fn a_file_reports_unreadable_text_and_out_of_range_settings() {
     assert!(matches!(
         read("mushroom: {"),
-        Err(PresetFileError::Yaml { .. })
+        Err(RecipeFileError::Yaml { .. })
     ));
     assert!(matches!(
         read("mushroom:\n  size: 0\n"),
-        Err(PresetFileError::Invalid { .. })
+        Err(RecipeFileError::Invalid { .. })
     ));
     let options = read("mushroom:\n  size: 0.05\n").unwrap();
     assert!(Mushroom::new(options).is_ok());

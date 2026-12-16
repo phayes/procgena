@@ -5,7 +5,7 @@ import package::flora_wood::{wood,prepare_trunk};
 import package::flora_fern::fern;
 
 @compute @workgroup_size(1)
-fn start_tree() { trunk(); }
+fn start_tree() { draw.instances=1u; trunk(); }
 
 @compute @workgroup_size(1)
 fn grow_crown(@builtin(workgroup_id) group:vec3u) { crown(group.x); }
@@ -24,7 +24,10 @@ fn rings(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lan
 }
 
 @compute @workgroup_size(1)
-fn grow_fern(@builtin(workgroup_id) group:vec3u){fern(group.x);}
+fn grow_fern(@builtin(workgroup_id) group:vec3u){
+    if group.x==0u {draw.instances=1u;}
+    fern(group.x);
+}
 
 // One workgroup sweeps the 48^3 density volume from top to bottom.
 // Each layer depends only on the previous one.
@@ -60,8 +63,10 @@ fn shade_canopy(@builtin(global_invocation_id) id:vec3u){
     let cell=select(voxel(vertices[id.x].position),vertices[id.x].padding.x,vertices[id.x].part==2u);
     let d=bitcast<f32>(atomicLoad(&density[cell]));
     vertices[id.x].colour *= 0.18+0.82*exp(-1.28*d);
+    if vertices[id.x].part==2u {vertices[id.x].padding.x=vertices[id.x].instance;}
     // Heartwood is exposed after canopy shading.
-    if vertices[id.x].part==1u && vertices[id.x].padding.y==1u {
+    if vertices[id.x].part==1u && vertices[id.x].padding.x==0xffffffffu {
+        vertices[id.x].padding.x=(vertices[id.x].padding.y&65535u)-1u;
         vertices[id.x].colour=mix(vertices[id.x].colour,vec3f(1.35,1.05,0.72),0.58);
     }
 }

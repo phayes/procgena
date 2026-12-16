@@ -40,7 +40,7 @@ impl Editor {
                     response.rect.center_top() + vec2(0., 18.),
                     Align2::CENTER_TOP,
                     if self.inspector.inherited {
-                        "BASE PRESET"
+                        "BASE RECIPE"
                     } else {
                         "SAVED ORIGINAL"
                     },
@@ -103,7 +103,7 @@ impl Editor {
                 ui.selectable_value(&mut self.view.mode, i, label);
             }
             ui.separator();
-            if self.library.current().current.kind == crate::presets::BIOME {
+            if self.library.current().current.kind == crate::recipes::BIOME {
                 if ui
                     .toggle_value(&mut self.view.coverage, "Coverage")
                     .on_hover_text("Show blended Ecotope weights")
@@ -133,6 +133,18 @@ impl Editor {
                 ui.checkbox(&mut self.view.paper, "Light backdrop");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
             });
+            if self.library.current().current.kind == "texture"
+                && ui
+                    .button("Front view")
+                    .on_hover_text("Face the texture directly and restore shaded colours")
+                    .clicked()
+            {
+                self.rotating = false;
+                self.view.fit();
+                self.view.yaw = 0.;
+                self.view.pitch = 0.;
+                self.view.mode = 0;
+            }
             if self.view.focus != 0 {
                 ui.separator();
                 ui.toggle_value(&mut self.view.isolate, "Isolate")
@@ -151,7 +163,7 @@ impl Editor {
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {
-        let biome = self.library.current().current.kind == crate::presets::BIOME;
+        let biome = self.library.current().current.kind == crate::recipes::BIOME;
         let size = response.rect.size();
         let delta = response.drag_delta();
         if response.dragged_by(PointerButton::Primary) {

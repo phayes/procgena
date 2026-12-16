@@ -65,7 +65,7 @@ pub const MAX_BRANCHES: u32 = 32;
 /// or fern stalk. Up to two [`levels`](PlantParams::levels) add branches to that segment
 /// and then to its children. Disable both levels for an unbranched blade.
 ///
-/// Start from a plant preset such as [`PlantParams::MEADOW_GRASS`],
+/// Start from a plant recipe such as [`PlantParams::MEADOW_GRASS`],
 /// [`PlantParams::SEED_HEADS`] or [`PlantParams::FERN`].
 ///
 /// With serde, a plant and each of its parts read and write the same
@@ -481,7 +481,7 @@ pub struct PlantVariation {
 pub struct CoverEntry {
     /// The plant's shape, appearance and natural density.
     ///
-    /// Use a [`PlantParams`] preset or provide customised plant settings.
+    /// Use a [`PlantParams`] recipe or provide customised plant settings.
     pub plant: PlantParams,
     /// Multiplies this plant's natural density in this field.
     ///

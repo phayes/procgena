@@ -377,6 +377,11 @@ impl Stage {
                         offset: 28,
                         shader_location: 6,
                     },
+                    VertexAttribute {
+                        format: VertexFormat::Uint32x2,
+                        offset: 56,
+                        shader_location: 11,
+                    },
                 ],
             }),
             Some(VertexBufferLayout {

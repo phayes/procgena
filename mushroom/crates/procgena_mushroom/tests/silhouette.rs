@@ -6,7 +6,7 @@
 //! identical outlines.
 
 use glam::{Vec2, Vec3};
-use procgena_mushroom::{MushroomDetail, MushroomMesh, MushroomPreset};
+use procgena_mushroom::{MushroomDetail, MushroomMesh, MushroomRecipe};
 
 /// Mask resolution along each side.
 const GRID: usize = 96;
@@ -91,8 +91,8 @@ fn overlap(a: &[bool], b: &[bool]) -> f32 {
 #[test]
 fn coarse_levels_keep_the_outline() {
     let mut failures = Vec::new();
-    for preset in MushroomPreset::all() {
-        let mushroom = procgena_mushroom::Mushroom::from_preset(preset).unwrap();
+    for recipe in MushroomRecipe::all() {
+        let mushroom = procgena_mushroom::Mushroom::from_recipe(recipe).unwrap();
         let full = mushroom.mesh_with_detail(&MushroomDetail::FULL).unwrap();
         for view in &VIEWS {
             // Frame the full mesh with a small margin.
@@ -111,7 +111,7 @@ fn coarse_levels_keep_the_outline() {
                 if score < required {
                     failures.push(format!(
                         "{} {name} from the {}: {score:.3} < {required}",
-                        preset.name, view.name
+                        recipe.name, view.name
                     ));
                 }
             }

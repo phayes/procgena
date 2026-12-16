@@ -24,24 +24,19 @@ pub fn budget(o: &TreeOptions) -> Result<(), String> {
 }
 
 pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
-    let o = spec.options::<TreePreset>()?;
+    let o = spec.options::<TreeRecipe>()?;
     budget(&o)?;
     let tree = Skeleton::generate(&o).map_err(|e| e.to_string())?;
     let d = &o.game_level;
     let bark = BarkMaterial::new(&o.bark);
     let leaf = LeafMaterial::new(&o.leaves);
     if bark.textured {
-        out.materials.surface = Some(format!(
-            "tree/{}",
-            bark_texture_path(
-                &o.bark.kind,
-                TextureSize::Size512,
-                BarkMap::Color,
-                TextureCompression::Bc7
-            )
-        ));
+        out.materials.surface = Some(super::recipe::surface(&o.bark.kind)?);
     }
     if !tree.leaves.is_empty() {
+        if !LEAF_KINDS.contains(&o.leaves.kind.as_str()) {
+            return Err(format!("Unknown tree card {}", o.leaves.kind));
+        }
         out.materials.leaf = Some(format!(
             "tree/{}",
             leaf_texture_path(&o.leaves.kind, LeafMap::Color, TextureCompression::Bc7)

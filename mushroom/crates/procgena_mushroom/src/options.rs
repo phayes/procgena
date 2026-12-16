@@ -1,7 +1,7 @@
 //! Settings for a mushroom's shape, colours, grouping and mesh detail.
 //!
-//! Start with [`MushroomOptions::default()`], a [`crate::MushroomPreset`], or
-//! a `.mushroom.yml` file read with [`crate::MushroomPreset::from_yaml`].
+//! Start with [`MushroomOptions::default()`], a [`crate::MushroomRecipe`], or
+//! a `.mushroom.yml` file read with [`crate::MushroomRecipe::from_yaml`].
 //! Creating a [`crate::Mushroom`] validates the settings; call
 //! [`MushroomOptions::validate`] to check edits before that.
 
@@ -71,7 +71,7 @@ pub struct MushroomOptions {
     /// [`crate::Mushroom::mesh`] builds. Renderers draw a coarser mesh
     /// derived from it when the mushroom is small on screen (see
     /// [`MushroomDetail::lod`]). Defaults to [`MushroomDetail::HIGH`]; a
-    /// preset file may leave it out.
+    /// recipe file may leave it out.
     #[serde(default)]
     pub game_level: MushroomDetail,
 }
@@ -452,7 +452,7 @@ impl Default for MaterialOptions {
 /// A setting with a value outside its allowed range.
 ///
 /// Every variant names the setting by its path in the options, such as
-/// `"cap.lobes"`, so you can show it to a user or find it in a preset file.
+/// `"cap.lobes"`, so you can show it to a user or find it in a recipe file.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum OptionsError {

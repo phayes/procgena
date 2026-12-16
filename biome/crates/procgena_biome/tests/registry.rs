@@ -1,40 +1,40 @@
-//! Ecotope presets read through a preset registry, so a project's Ecotope
+//! Ecotope recipes read through a recipe registry, so a project's Ecotope
 //! can use the project's flora, trees, plants, stones, dead wood and mushrooms.
 
-use procgena_biome::{AssetOptions, EcotopePreset};
+use procgena_biome::{AssetOptions, EcotopeRecipe};
 use procgena_core::ChildKey;
-use procgena_core::preset::{Layer, PresetFileError, Registry};
-use procgena_deadwood::DeadwoodPreset;
-use procgena_flora::FloraPreset;
-use procgena_mushroom::MushroomPreset;
-use procgena_plant::PlantPreset;
-use procgena_stone::StonePreset;
-use procgena_tree::TreePreset;
+use procgena_core::recipe::{Layer, RecipeFileError, Registry};
+use procgena_deadwood::DeadwoodRecipe;
+use procgena_flora::FloraRecipe;
+use procgena_mushroom::MushroomRecipe;
+use procgena_plant::PlantRecipe;
+use procgena_stone::StoneRecipe;
+use procgena_tree::TreeRecipe;
 
 fn registry() -> Registry {
     let mut registry = Registry::new();
     registry
-        .register::<TreePreset>()
-        .register::<FloraPreset>()
-        .register::<PlantPreset>()
-        .register::<StonePreset>()
-        .register::<DeadwoodPreset>()
-        .register::<MushroomPreset>()
-        .register::<EcotopePreset>();
+        .register::<TreeRecipe>()
+        .register::<FloraRecipe>()
+        .register::<PlantRecipe>()
+        .register::<StoneRecipe>()
+        .register::<DeadwoodRecipe>()
+        .register::<MushroomRecipe>()
+        .register::<EcotopeRecipe>();
     registry
 }
 
 #[test]
 fn a_built_in_ecotope_reads_the_same_through_a_registry() {
     let registry = registry();
-    for builtin in EcotopePreset::all() {
+    for builtin in EcotopeRecipe::all() {
         let text = std::fs::read_to_string(format!(
             "{}/ecotopes/{}.ecotope.yml",
             env!("CARGO_MANIFEST_DIR"),
             builtin.key
         ))
         .unwrap();
-        let read: EcotopePreset = registry.read(&builtin.key, &text).unwrap();
+        let read: EcotopeRecipe = registry.read(&builtin.key, &text).unwrap();
         assert_eq!(read.ecotope, builtin.ecotope, "{}", builtin.key);
     }
 }
@@ -64,7 +64,7 @@ ecotope:
             None,
         )
         .unwrap();
-    let forest = registry.resolve::<EcotopePreset>("young_forest").unwrap();
+    let forest = registry.resolve::<EcotopeRecipe>("young_forest").unwrap();
     let canopy = &forest.ecotope.layers[&ChildKey::from_static("canopy")];
     let firs = &canopy.entries[&ChildKey::from_static("firs")];
     let AssetOptions::Flora(fir) = firs.asset.options() else {
@@ -117,8 +117,8 @@ ecotope:
         )
         .unwrap();
 
-    let forest = registry.resolve::<EcotopePreset>("dark_forest").unwrap();
-    let taller = registry.resolve::<TreePreset>("taller_pine").unwrap();
+    let forest = registry.resolve::<EcotopeRecipe>("dark_forest").unwrap();
+    let taller = registry.resolve::<TreeRecipe>("taller_pine").unwrap();
 
     let pines = &forest.ecotope.layers[&ChildKey::from_static("pines")];
     let pine = &pines.entries[&ChildKey::from_static("pine_small")];
@@ -132,11 +132,11 @@ ecotope:
     let rock = &boulders.entries[&ChildKey::from_static("boulders")];
     assert_eq!(
         rock.asset.options(),
-        &AssetOptions::Stone(StonePreset::lichen_boulder().stone.clone())
+        &AssetOptions::Stone(StoneRecipe::lichen_boulder().stone.clone())
     );
     assert_eq!(rock.placement.spacing, 5.);
     // Everything else comes from the base.
-    let base = EcotopePreset::pine_forest_floor();
+    let base = EcotopeRecipe::pine_forest_floor();
     assert_eq!(forest.ecotope.layers.len(), base.ecotope.layers.len());
 
     // "Used by" finds the Ecotope from each asset.
@@ -167,13 +167,13 @@ fn an_unknown_asset_names_its_setting() {
             None,
         )
         .unwrap();
-    let error = registry.resolve::<EcotopePreset>("bad").unwrap_err();
-    let PresetFileError::Setting { path, message } = error else {
+    let error = registry.resolve::<EcotopeRecipe>("bad").unwrap_err();
+    let RecipeFileError::Setting { path, message } = error else {
         panic!("expected a setting error, got {error:?}");
     };
     assert_eq!(path, "ecotope.layers.logs.entries.wood.deadwood");
     assert!(
-        message.contains("unknown deadwood preset \"nope\""),
+        message.contains("unknown deadwood recipe \"nope\""),
         "{message}"
     );
 }
@@ -181,9 +181,9 @@ fn an_unknown_asset_names_its_setting() {
 #[test]
 fn project_terrain_and_ecotope_resolve_together() {
     use procgena_biome::BiomeFile;
-    use procgena_terrain::TerrainPreset;
+    use procgena_terrain::TerrainRecipe;
     let mut r = registry();
-    r.register::<TerrainPreset>().register::<BiomeFile>();
+    r.register::<TerrainRecipe>().register::<BiomeFile>();
     r.add(
         "terrain",
         "bluffs",

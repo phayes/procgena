@@ -1,7 +1,7 @@
 //! Native growth on the device. Only a fixed-size recipe crosses the bus.
 //! Capacities bound allocation; the compute passes own the live draw count.
 use super::{Bounds, GpuMesh, Materials, Specimen, Vertex};
-use procgena_flora::{FloraOptions, FloraPreset, GameLevel, Settings, growth_settings};
+use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
 use wgpu::{util::DeviceExt, *};
 
 const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
@@ -421,7 +421,7 @@ impl Flora {
         spec: &Specimen,
         lower: bool,
     ) -> Result<GpuMesh, String> {
-        let o = spec.options::<FloraPreset>()?;
+        let o = spec.options::<FloraRecipe>()?;
         let r = Request::new(&o, lower)?;
         check_maps(&o, d.limits().max_texture_dimension_2d)?;
         let [wood, leaves] = r.vertices();
@@ -439,7 +439,8 @@ impl Flora {
                 * (1 + (144. * r.p.curve_res).ceil().max(2.) as u64)
         };
         let l = d.limits();
-        if count == 0
+        if r.axes > 65530
+            || count == 0
             || bytes.max(axis_bytes).max(samples)
                 > l.max_storage_buffer_binding_size.min(l.max_buffer_size)
             || count.div_ceil(64).max(r.axes) > l.max_compute_workgroups_per_dimension
@@ -466,11 +467,18 @@ impl Flora {
         let density = buffer(48 * 48 * 48 * 4, U::STORAGE);
         let vertices = buffer(bytes, U::STORAGE | U::VERTEX | U::COPY_SRC);
         let bounds = Bounds::default().buffer(d);
-        let args = d.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Flora draw"),
-            contents: bytemuck::cast_slice(&[0u32, 1, 0, 0]),
-            usage: U::STORAGE | U::INDIRECT | U::COPY_SRC,
-        });
+        // The draw command and the specimen's rig share a storage binding.
+        let slots = 1
+            + r.axes
+            + if !r.fern && !r.p.bush && r.p.surface_roots > 0. {
+                5
+            } else {
+                0
+            };
+        let args = buffer(
+            16 + u64::from(slots) * 64,
+            U::STORAGE | U::INDIRECT | U::COPY_SRC,
+        );
         let paint = crate::flora_maps::settings(d, &o, false);
         let trunk = buffer(samples, U::STORAGE);
         let resources = [
@@ -553,7 +561,7 @@ mod tests {
 
     #[test]
     fn map_limits_apply_to_both_materials() {
-        let mut o = FloraPreset::tg_english_oak_full().flora.clone();
+        let mut o = FloraRecipe::tg_english_oak_full().flora.clone();
         o.recipe.resolution = 512;
         o.recipe.bark_resolution = 1024;
         assert!(check_maps(&o, 1024).is_ok());

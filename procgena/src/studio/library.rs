@@ -1,7 +1,7 @@
-//! Per-preset drafts. View and lighting state never enter the history.
+//! Per-recipe drafts. View and lighting state never enter the history.
 use super::project::Project;
-use crate::presets::{registry, resolve, validate};
-use procgena_core::preset::{Document, Entry, Layer};
+use crate::recipes::{registry, resolve, validate};
+use procgena_core::recipe::{Document, Entry, Layer};
 use procgena_gpu::Specimen;
 use std::path::Path;
 
@@ -48,8 +48,8 @@ impl Draft {
         let before = &self.saved;
         let apply = |v: &mut Specimen| {
             let mut next = saved.clone();
-            if let Some(delta) = procgena_core::preset::diff(&before.value, &v.value) {
-                procgena_core::preset::merge(std::sync::Arc::make_mut(&mut next.value), delta);
+            if let Some(delta) = procgena_core::recipe::diff(&before.value, &v.value) {
+                procgena_core::recipe::merge(std::sync::Arc::make_mut(&mut next.value), delta);
             }
             if validate(&next).is_ok() {
                 *v = next;
@@ -131,7 +131,7 @@ impl Library {
                 .filter(|s| *s != "default" && !s.trim().is_empty())
                 .unwrap_or("Default");
             let id = slug(name);
-            let id = if procgena_core::preset::check_namespace(&id).is_ok() {
+            let id = if procgena_core::recipe::check_namespace(&id).is_ok() {
                 &id
             } else {
                 "project"
@@ -177,7 +177,7 @@ impl Library {
     }
 
     /// A TreeGen file is a source for a new draft. Save always writes a
-    /// project preset, so loading the same JSON twice is harmless.
+    /// project recipe, so loading the same JSON twice is harmless.
     pub fn import_treegen(
         &mut self,
         path: &Path,
@@ -205,7 +205,7 @@ impl Library {
         };
         let specimen = Specimen {
             kind: "flora",
-            value: std::sync::Arc::new(procgena_core::preset::to_value(&imported.options)),
+            value: std::sync::Arc::new(procgena_core::recipe::to_value(&imported.options)),
         };
         validate(&specimen)?;
         let mut draft = Draft::new(entry, specimen);
@@ -225,7 +225,7 @@ impl Library {
         } else if item.can_update() {
             let r = self.project.as_ref()?.registry();
             let base = r
-                .project_preset(kind, &item.key)?
+                .project_recipe(kind, &item.key)?
                 .document
                 .base
                 .as_deref()?;
@@ -259,7 +259,7 @@ impl Library {
             .iter()
             .any(|d| !d.builtin && !d.imported && d.dirty())
         {
-            return Err("Save or reset edits to project presets before switching folders".into());
+            return Err("Save or reset edits to project recipes before switching folders".into());
         }
         let mut fresh = Self::open(Some(root));
         if fresh.project.is_none() {
@@ -365,20 +365,20 @@ impl Library {
             }
         } else {
             if !item.can_update() {
-                return Err("Save as a new preset to keep these edits".into());
+                return Err("Save as a new recipe to keep these edits".into());
             }
             registry
-                .project_preset(kind, key)
-                .ok_or("Missing project preset")?
+                .project_recipe(kind, key)
+                .ok_or("Missing project recipe")?
                 .document
                 .clone()
         };
         // A map diff cannot remove inherited keys. In that case save a
-        // standalone preset so removed candidates, layers and entries stay removed.
-        doc.settings = Some(crate::presets::document_value(&item.current));
+        // standalone recipe so removed candidates, layers and entries stay removed.
+        doc.settings = Some(crate::recipes::document_value(&item.current));
         if matches!(
             kind,
-            crate::presets::WORLD | crate::presets::ECOTOPE | crate::presets::BIOME
+            crate::recipes::WORLD | crate::recipes::ECOTOPE | crate::recipes::BIOME
         ) && doc.base.is_some()
             && registry
                 .document_settings(kind, key, &doc)
@@ -387,7 +387,7 @@ impl Library {
         {
             doc.base = None;
         }
-        if kind == crate::presets::BIOME {
+        if kind == crate::recipes::BIOME {
             // Recheck references against the destination before writing.
             let text = registry
                 .file_text(kind, key, &doc)
@@ -403,14 +403,14 @@ impl Library {
         }
         .map_err(|e| e.to_string())?;
         if let Some(key) = new_key {
-            let preset = resolve(project.registry(), kind, &key, Layer::Project)?;
+            let recipe = resolve(project.registry(), kind, &key, Layer::Project)?;
             let entry = project
                 .registry()
                 .entries(kind)
                 .into_iter()
                 .find(|e| e.layer == Layer::Project && e.key == key)
-                .ok_or("Saved preset could not be reloaded")?;
-            let mut new = Draft::new(entry, preset);
+                .ok_or("Saved recipe could not be reloaded")?;
+            let mut new = Draft::new(entry, recipe);
             std::mem::swap(&mut new.undo, &mut item.undo);
             std::mem::swap(&mut new.redo, &mut item.redo);
             if item.detached {
@@ -526,7 +526,7 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     lib.selected().redo();
     lib.save(None).unwrap();
     assert!(
-        !std::fs::read_to_string(folder.join("presets/tree/city_oak_2.tree.yml"))
+        !std::fs::read_to_string(folder.join("recipes/tree/city_oak_2.tree.yml"))
             .unwrap()
             .contains("default_seed")
     );
@@ -534,7 +534,7 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     let mut edited = spec.seeded(22);
     std::sync::Arc::make_mut(&mut edited.value)["leaves"]["count"] = 33.into();
     lib.selected().edit(edited, false);
-    let path = folder.join("presets/tree/city_oak_2.tree.yml");
+    let path = folder.join("recipes/tree/city_oak_2.tree.yml");
     std::fs::write(&path, "base: city_oak\ntree:\n  default_seed: 91\n").unwrap();
     assert!(lib.save(None).is_err());
     lib.refresh();

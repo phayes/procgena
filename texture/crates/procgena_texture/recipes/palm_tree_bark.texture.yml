@@ -1,0 +1,9 @@
+name: Palm Tree Bark
+texture:
+  pattern: bark
+  default_seed: 97839
+  color: [0.531, 0.39, 0.291]
+  roughness: 0.8
+  scale: 1.40
+  relief: 0.68
+  weathering: 0.22

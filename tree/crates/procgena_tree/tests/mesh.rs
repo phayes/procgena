@@ -3,7 +3,7 @@
 use glam::{Quat, Vec3};
 use procgena_core::chain::LowerDetail;
 use procgena_tree::{
-    BarkUvMode, Billboard, LodDetail, MeshBuffers, Section, Skeleton, TreeOptions, TreePreset,
+    BarkUvMode, Billboard, LodDetail, MeshBuffers, Section, Skeleton, TreeOptions, TreeRecipe,
 };
 
 /// The default game-level detail and its lower detail.
@@ -12,13 +12,13 @@ fn details() -> [LodDetail; 2] {
     [game, game.lower()]
 }
 
-/// No preset's nearest-level branches or leaves reach above its
+/// No recipe's nearest-level branches or leaves reach above its
 /// [`TreeOptions::height_bound`].
 #[test]
-fn presets_stay_below_their_height_bound() {
-    for preset in TreePreset::all() {
-        let bound = preset.tree.height_bound();
-        let mesh = procgena_tree::Tree::new(preset.tree.clone()).unwrap();
+fn recipes_stay_below_their_height_bound() {
+    for recipe in TreeRecipe::all() {
+        let bound = recipe.tree.height_bound();
+        let mesh = procgena_tree::Tree::new(recipe.tree.clone()).unwrap();
         let mesh = mesh.mesh();
         let top = mesh
             .branches
@@ -27,11 +27,11 @@ fn presets_stay_below_their_height_bound() {
             .chain(&mesh.leaves.positions)
             .map(|p| p[1])
             .fold(0.0_f32, f32::max);
-        assert!(top > 0.0, "{}: no geometry", preset.key);
+        assert!(top > 0.0, "{}: no geometry", recipe.key);
         assert!(
             top <= bound,
             "{}: {top} m above its bound {bound} m",
-            preset.key
+            recipe.key
         );
     }
 }
@@ -153,12 +153,12 @@ fn kept_leaves(skeleton: &Skeleton, stride: usize) -> Vec<usize> {
 /// rounds the retained count up when `n` leaves are divided by the stride.
 #[test]
 fn leaf_stride_keeps_each_branch_tip() {
-    for preset in [
-        TreePreset::aspen_small(),
-        TreePreset::oak_medium(),
-        TreePreset::pine_medium(),
+    for recipe in [
+        TreeRecipe::aspen_small(),
+        TreeRecipe::oak_medium(),
+        TreeRecipe::pine_medium(),
     ] {
-        let options = preset.tree.clone();
+        let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         for stride in [2, 3, 4, 7] {
             let detail = LodDetail {
@@ -171,7 +171,7 @@ fn leaf_stride_keeps_each_branch_tip() {
                 kept,
                 kept_leaves(&skeleton, stride as usize),
                 "{} {stride}",
-                preset.key
+                recipe.key
             );
 
             let mut counts: std::collections::BTreeMap<usize, (usize, usize)> = Default::default();
@@ -182,7 +182,7 @@ fn leaf_stride_keeps_each_branch_tip() {
                 }
             }
             for (branch, (all, kept_here)) in counts {
-                let case = format!("{} stride {stride} branch {branch}", preset.key);
+                let case = format!("{} stride {stride} branch {branch}", recipe.key);
                 assert_eq!(kept_here, all.div_ceil(stride as usize), "{case}");
                 let outermost = (0..skeleton.leaves.len())
                     .filter(|&i| skeleton.leaves[i].parent.branch == branch)
@@ -205,7 +205,7 @@ fn leaf_stride_keeps_each_branch_tip() {
 /// corners.
 #[test]
 fn scaled_leaves_keep_their_tip() {
-    let options = TreePreset::oak_small().tree.clone();
+    let options = TreeRecipe::oak_small().tree.clone();
     let skeleton = Skeleton::generate(&options).unwrap();
     let mesh_at = |leaf_scale| {
         let detail = LodDetail {
@@ -314,11 +314,11 @@ fn rounded_leaf_normals_are_unit_at_size_two() {
 
 /// Checks the lighting directions used by bark and leaf normal maps: tangents
 /// are unit length and perpendicular to normals, with handedness +1 or -1.
-/// Checks this on both meshes of every preset.
+/// Checks this on both meshes of every recipe.
 #[test]
 fn bark_and_leaf_tangents_are_unit_and_perpendicular() {
-    for preset in TreePreset::all() {
-        let mut options = preset.tree.clone();
+    for recipe in TreeRecipe::all() {
+        let mut options = recipe.tree.clone();
         options.bark.uv_mode = BarkUvMode::Continuous;
         let skeleton = Skeleton::generate(&options).unwrap();
         for detail in details() {
@@ -404,18 +404,18 @@ fn bark_tangents_follow_the_texture_coordinates() {
     }
 }
 
-/// Checks every preset's lower mesh: thin branches are omitted, the trunk and
+/// Checks every recipe's lower mesh: thin branches are omitted, the trunk and
 /// every second leaf remain, and it has less than half the game level's
 /// triangles.
 #[test]
 fn the_lower_mesh_keeps_the_trunk_and_halves_the_triangles() {
-    for preset in TreePreset::all() {
-        let options = preset.tree.clone();
+    for recipe in TreeRecipe::all() {
+        let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         let game = options.game_level;
         let lower = game.lower();
         let mesh = skeleton.mesh(&options, &lower);
-        let name = &preset.name;
+        let name = &recipe.name;
 
         // Keep the trunk and omit exactly those other branches below the radius threshold.
         assert!(!mesh.branch_spans[0].indices.is_empty(), "{name}");
@@ -523,7 +523,7 @@ fn shell_volumes(bark: &MeshBuffers, triangles: &[[u32; 3]]) -> Vec<f64> {
     volumes.into_values().collect()
 }
 
-/// Checks that closed bark is watertight and outward-facing for every preset
+/// Checks that closed bark is watertight and outward-facing for every recipe
 /// at full detail, at a coarser game level, and at a similar level with thin
 /// branches omitted.
 #[test]
@@ -540,12 +540,12 @@ fn closed_bark_is_watertight_and_faces_outward() {
         min_branch_radius: 0.01,
         ..LodDetail::default()
     };
-    for preset in TreePreset::all() {
-        let options = preset.tree.clone();
+    for recipe in TreeRecipe::all() {
+        let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         for (level, detail) in [full, near, thinned].iter().enumerate() {
             assert!(detail.closed);
-            let what = format!("{} detail {level}", preset.name);
+            let what = format!("{} detail {level}", recipe.name);
             let bark = skeleton.mesh(&options, detail).branches;
             let triangles = welded_triangles(&bark);
             assert_eq!(unpaired_edges(&triangles), (0, 0), "{what}");

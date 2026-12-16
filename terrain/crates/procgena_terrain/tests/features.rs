@@ -292,9 +292,9 @@ fn close_mountain_rivers(seed: u32) -> StitchedWorld {
             .to_vec(),
     };
     let elevation = Elevation::new(land, 1).expect("valid land");
-    let mut plains = common::preset(fixtures::plains_medium(), seed);
+    let mut plains = common::recipe(fixtures::plains_medium(), seed);
     plains.features.rivers.density = 2.0;
-    let mut mountains = common::preset(fixtures::mountains_medium(), seed);
+    let mut mountains = common::recipe(fixtures::mountains_medium(), seed);
     mountains.features.rivers.density = 4.0;
     mountains.features.rivers.spacing = 250.0;
     common::two_regions(

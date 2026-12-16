@@ -23,21 +23,21 @@ fn shipped(folder: &str, extension: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn every_plant_preset_is_shipped_as_a_file_that_reads_back_as_it() {
+fn every_plant_recipe_is_shipped_as_a_file_that_reads_back_as_it() {
     let files = shipped("plants", "plant.yml");
-    for preset in PlantPreset::all() {
+    for recipe in PlantRecipe::all() {
         let (_, text) = files
             .iter()
-            .find(|(key, _)| *key == preset.key)
-            .unwrap_or_else(|| panic!("assets/plants has no {}.plant.yml", preset.key));
-        let read = PlantPreset::from_yaml(&preset.key, text)
-            .unwrap_or_else(|e| panic!("{}: {e}", preset.key));
-        assert_eq!(read, *preset, "{}", preset.key);
+            .find(|(key, _)| *key == recipe.key)
+            .unwrap_or_else(|| panic!("assets/plants has no {}.plant.yml", recipe.key));
+        let read = PlantRecipe::from_yaml(&recipe.key, text)
+            .unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
+        assert_eq!(read, *recipe, "{}", recipe.key);
     }
     for (key, _) in &files {
         assert!(
-            PlantPreset::named(key).is_some(),
-            "assets/plants/{key}.plant.yml is no built-in preset"
+            PlantRecipe::named(key).is_some(),
+            "assets/plants/{key}.plant.yml is no built-in recipe"
         );
     }
 }
@@ -61,7 +61,7 @@ fn odd_segment(k: f32) -> PlantSegment {
     }
 }
 
-/// A plant whose every setting differs from every preset's.
+/// A plant whose every setting differs from every recipe's.
 fn odd_plant() -> PlantParams {
     let level = |k: f32, arrangement| PlantBranches {
         count: 7 + k as u32,
@@ -151,18 +151,18 @@ plant:
     assert_eq!(plant.accent.segment, PlantAccent::NONE.segment);
 
     // Written over a base, a plant names its accent only when it differs.
-    let grass = PlantPreset::MEADOW_GRASS;
-    let accented = PlantPreset {
+    let grass = PlantRecipe::MEADOW_GRASS;
+    let accented = PlantRecipe {
         plant,
         ..grass.clone()
     };
-    let lawn = PlantPreset::LAWN_GRASS;
+    let lawn = PlantRecipe::LAWN_GRASS;
     assert!(!lawn.to_yaml(Some(&grass)).contains("accent"));
     let text = accented.to_yaml(Some(&grass));
     assert!(text.contains("accent"), "{text}");
     assert!(!text.contains("width"), "only what differs: {text}");
     assert_eq!(
-        PlantPreset::from_yaml("meadow_grass", &text).unwrap(),
+        PlantRecipe::from_yaml("meadow_grass", &text).unwrap(),
         accented
     );
 }
@@ -203,7 +203,7 @@ fn plant(settings: &str) -> Result<PlantParams, PlantFileError> {
 #[test]
 fn mistakes_are_reported() {
     assert!(matches!(
-        PlantParams::from_yaml("base: not_a_preset"),
+        PlantParams::from_yaml("base: not_a_recipe"),
         Err(PlantFileError::UnknownPlant(_))
     ));
     // Keys are lower case, with no other spellings.
@@ -291,20 +291,20 @@ fn settings_the_plant_does_not_draw_are_kept_not_rejected() {
 }
 
 #[test]
-fn every_preset_reads_back_from_a_file_with_or_without_a_base() {
-    for preset in PlantPreset::all() {
-        for base in [None, Some(&PlantPreset::FERN)] {
-            let text = preset.to_yaml(base);
-            let read = PlantPreset::from_yaml(&preset.key, &text)
-                .unwrap_or_else(|e| panic!("{}: {e}\n{text}", preset.key));
-            assert_eq!(read, *preset, "{}\n{text}", preset.key);
+fn every_recipe_reads_back_from_a_file_with_or_without_a_base() {
+    for recipe in PlantRecipe::all() {
+        for base in [None, Some(&PlantRecipe::FERN)] {
+            let text = recipe.to_yaml(base);
+            let read = PlantRecipe::from_yaml(&recipe.key, &text)
+                .unwrap_or_else(|e| panic!("{}: {e}\n{text}", recipe.key));
+            assert_eq!(read, *recipe, "{}\n{text}", recipe.key);
         }
     }
 }
 
 #[test]
-fn a_preset_file_keeps_its_name_description_and_group() {
-    let plant = PlantPreset::from_yaml(
+fn a_recipe_file_keeps_its_name_description_and_group() {
+    let plant = PlantRecipe::from_yaml(
         "blue_fern",
         "base: fern\nname: Blue fern\ndescription: A fern, but blue.\n",
     )
@@ -314,7 +314,7 @@ fn a_preset_file_keeps_its_name_description_and_group() {
     assert_eq!(plant.description, "A fern, but blue.");
     assert_eq!(plant.group, FILE_GROUP);
     assert_eq!(plant.plant, PlantParams::FERN);
-    let again = PlantPreset::from_yaml("blue_fern", &plant.to_yaml(None)).unwrap();
+    let again = PlantRecipe::from_yaml("blue_fern", &plant.to_yaml(None)).unwrap();
     assert_eq!(again, plant);
 }
 #[test]

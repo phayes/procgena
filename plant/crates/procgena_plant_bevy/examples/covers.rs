@@ -1,9 +1,9 @@
-//! Browse all field presets side by side and edit their appearance live.
+//! Browse all field recipes side by side and edit their appearance live.
 //! Each plot follows its `.ecotope.yml` file in `assets/covers`; save a
 //! file to update the plot while the example runs with file watching enabled.
 //!
-//! The rows are the preset groups of `CompiledCover::all`, near to far, each
-//! left to right, so a preset added to a group shows up here without editing
+//! The rows are the recipe groups of `CompiledCover::all`, near to far, each
+//! left to right, so a recipe added to a group shows up here without editing
 //! the example. Each patch sits on its own ground (`common::setting`), and a
 //! 1.8 m figure stands in front for scale.
 //!
@@ -22,7 +22,7 @@ use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
 use procgena_plant_bevy::prelude::*;
 
-/// Side of each preset's patch, and the gap between patches, in metres.
+/// Side of each recipe's patch, and the gap between patches, in metres.
 const PATCH: f32 = 7.0;
 const GAP: f32 = 1.5;
 
@@ -92,8 +92,8 @@ fn pick_wind(
     .iter()
     .position(|key| keys.just_pressed(*key));
     if let Some(index) = picked {
-        let (name, preset) = &WINDS[index];
-        *wind = *preset;
+        let (name, recipe) = &WINDS[index];
+        *wind = *recipe;
         for mut window in &mut windows {
             window.title = format!("procgena_plant: fields (wind: {name})");
         }
@@ -151,26 +151,26 @@ fn setup(
     {
         let z = -(row as f32) * (PATCH + GAP);
         let width = group.len() as f32 * (PATCH + GAP) - GAP;
-        for (column, preset) in group.iter().enumerate() {
+        for (column, recipe) in group.iter().enumerate() {
             let x = -width * 0.5 + PATCH * 0.5 + column as f32 * (PATCH + GAP);
             let density_map = common::setting::spawn_setting(
                 &mut commands,
                 &mut meshes,
                 &mut materials,
                 &mut images,
-                &common::setting::setting(&preset.key),
+                &common::setting::setting(&recipe.key),
                 Vec3::new(x, 0.0, z),
                 Vec2::splat(PATCH),
             );
-            // The preset's own field until its file has loaded.
+            // The recipe's own field until its file has loaded.
             commands.spawn((
                 PlantCover {
                     density_map,
-                    ..PlantCover::from_preset(preset, Vec2::splat(PATCH))
+                    ..PlantCover::from_recipe(recipe, Vec2::splat(PATCH))
                 },
                 common::CoverFile(assets.load(format!(
                     "embedded://procgena_plant/ecotopes/{}.ecotope.yml",
-                    preset.key
+                    recipe.key
                 ))),
                 Transform::from_xyz(x, 0.0, z),
             ));

@@ -147,8 +147,8 @@ preview and cancelling come first, and the cache second.
 
 - Throwaway harness (not committed; source in the shared notes folder,
   `edit-cache-harness/`):
-  - It builds the studio's world: the `rolling_hills` preset (the
-    studio's start preset) in every region, the world seed from
+  - It builds the studio's world: the `rolling_hills` recipe (the
+    studio's start recipe) in every region, the world seed from
     `default_seed`, and default world settings.
   - It picks chunks for the studio's opening camera: focus at the origin,
     yaw 0.6, pitch 0.35, 900 m out, view distance 3000 m, `ROUGH_FROM` 3.
@@ -438,7 +438,7 @@ not from the stage names. Then checked with a probe:
 The probe:
 
 - Studio world, centre region.
-- Two presets: rolling hills (the studio's start), and mountains. The
+- Two recipes: rolling hills (the studio's start), and mountains. The
   same world seed. Hills ran in dev and again in release, with the same
   counts of changed chunks.
 - Its level-2 chunks (256 m) that lie wholly inside the region: 177 of
@@ -519,7 +519,7 @@ Reading the table:
   must come from per-stage keys (keeping the stages an edit doesn't
   reach) and per-chunk reuse (keeping chunks whose heights didn't move).
 - **A World of Biomes.** Each region's options come from its Biome.
-  Changing one Biome's Terrain preset invalidates:
+  Changing one Biome's Terrain recipe invalidates:
   - the Settings of the regions using it;
   - the Plans of those regions and every region touching them (one ring);
   - the Rough and Fine builds of every region touching any of those
@@ -851,12 +851,12 @@ exactly, by construction, not by filtering:
   - Any later change that lets fine octaves feed back must be refused
     by a test: for example domain warp of the low band by high octaves,
     or erosion computed from the full gradient.
-- **The presets name the split.**
+- **The recipes name the split.**
   - Each `NoiseLayer` and the `MountainLayer` gets a band cut: the octaves
     whose wavelength is at least the rough tier's cut-off.
   - With a cut at about 225 m:
 
-    | Preset | Low-band octaves | Detail octaves | Detail amplitude (est.) |
+    | Recipe | Low-band octaves | Detail octaves | Detail amplitude (est.) |
     |---|---|---|---|
     | Rolling hills | 5 (swells 3; hills 450 and 225 m) | 4 (hills 112 m down to 14 m) | about 24% of the hill height, ±6 m |
     | Mountains | 9 (swells 3; ridges 1800 to 225 m; hills 500 and 250 m) | 7 | about 11% of the ridge relief, about ±25 m |
@@ -954,7 +954,7 @@ exactly, by construction, not by filtering:
     first", which per-tier borders give anyway.
 - **TE4** becomes the per-tier negotiation. It splits into:
   - **TE4a, relief bands:**
-    - the band cut in the presets;
+    - the band cut in the recipes;
     - low-band and detail evaluation paths;
     - the one-way flow test;
     - the rough tier draws the low band.
@@ -972,8 +972,8 @@ exactly, by construction, not by filtering:
 
 ### Risks
 
-- **Look.** Splitting erosion and ridges by band changes how presets
-  look, and the presets need retuning. Results move (allowed in this
+- **Look.** Splitting erosion and ridges by band changes how recipes
+  look, and the recipes need retuning. Results move (allowed in this
   repo, reported).
 - **River routes over the low band** may run up detail-band bumps. The
   carving must cut through up to the detail amplitude: about 6 m on
@@ -1305,7 +1305,7 @@ Each stage stands alone and is worth doing even if the next never comes.
   - **Since the per-tier decision, TE4 is built as two steps** (see
     "Border negotiation per tier"):
     - **TE4a, relief bands.**
-      - A band cut per relief layer in the presets, and low-band and
+      - A band cut per relief layer in the recipes, and low-band and
         detail evaluation paths.
       - A test that detail octaves never change the low band.
       - The rough tier draws the low band.
@@ -1366,7 +1366,7 @@ Each stage stands alone and is worth doing even if the next never comes.
    - Context: the opening view (3000 m view distance) touches 9 regions
      and needs 23 region plans, because each region reads its
      neighbours' plans. Only 9 are drawn.
-     - A preset is about its own land, so the studio could show the
+     - A recipe is about its own land, so the studio could show the
        centre region at full quality and the rest at the preview tier
        (W2).
      - Or it could draw out to a shorter distance while editing.

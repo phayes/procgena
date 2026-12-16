@@ -1,4 +1,4 @@
-//! Explore biome, fantasy, toon and forest presets on matching terrain.
+//! Explore biome, fantasy, toon and forest recipes on matching terrain.
 //! Fly around each plot to inspect plants up close, from sand and snow to
 //! forest floor and seabed. With file watching enabled, saving its
 //! `.ecotope.yml` file in `assets/covers` updates the plot live.
@@ -27,7 +27,7 @@ use bevy::prelude::*;
 use common::setting::{setting, spawn_setting};
 use procgena_plant_bevy::prelude::*;
 
-/// The plots, near to far and left to right, four to a row: the preset and
+/// The plots, near to far and left to right, four to a row: the recipe and
 /// one line on what to look for.
 const PLOTS: [(&str, &str); 28] = [
     (
@@ -313,12 +313,12 @@ fn setup(
             center,
             Vec2::splat(PLOT),
         );
-        // The preset's own field until its file has loaded.
-        let preset = CompiledCover::named(name).expect("every plot is a field preset");
+        // The recipe's own field until its file has loaded.
+        let recipe = CompiledCover::named(name).expect("every plot is a field recipe");
         commands.spawn((
             PlantCover {
                 density_map,
-                ..PlantCover::from_preset(preset, Vec2::splat(PLOT))
+                ..PlantCover::from_recipe(recipe, Vec2::splat(PLOT))
             },
             common::CoverFile(assets.load(format!(
                 "embedded://procgena_plant/ecotopes/{name}.ecotope.yml"

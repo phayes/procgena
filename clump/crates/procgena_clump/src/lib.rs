@@ -17,15 +17,15 @@
 //! # }
 //! ```
 //!
-//! Start from a [`ClumpPreset`], or from a `.clump.yml` file that names a
-//! preset as its `base` and gives only the settings it changes:
+//! Start from a [`ClumpRecipe`], or from a `.clump.yml` file that names a
+//! recipe as its `base` and gives only the settings it changes:
 //!
 //! ```
-//! use procgena_clump::{Clump, ClumpPreset};
+//! use procgena_clump::{Clump, ClumpRecipe};
 //! use procgena_specimen::SurfaceMesh;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let preset = ClumpPreset::from_yaml(
+//! let recipe = ClumpRecipe::from_yaml(
 //!     "deep_snow",
 //!     "base: fresh_snow_cap\n\
 //!      clump:\n  \
@@ -34,7 +34,7 @@
 //!          thickness: 0.3\n",
 //! )?;
 //! let ground = SurfaceMesh::ground(2.0, 8);
-//! let clump = Clump::from_preset(ground.surface()?, &preset)?;
+//! let clump = Clump::from_recipe(ground.surface()?, &recipe)?;
 //! assert!(!clump.mesh().is_empty());
 //! # Ok(())
 //! # }
@@ -52,7 +52,7 @@ mod material;
 mod mesh;
 mod options;
 mod patch;
-mod presets;
+mod recipes;
 pub mod shaders;
 mod shell;
 
@@ -66,14 +66,14 @@ pub use options::{
     ClumpError, ClumpOptions, Direction, MAX_DIRECTIONS, MAX_NECK, MaskOptions, MeshOptions,
     OptionsError, Placement, PlacementOptions, ShapeOptions,
 };
-pub use presets::ClumpPreset;
+pub use recipes::ClumpRecipe;
 
 /// The text of `clump.meta.yml`: the clump kind's name, parts, and each
 /// setting's label, description, range and conditions, for tools that edit
-/// clump presets. Read it with
+/// clump recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const CLUMP_META: &str = include_str!("../presets/clump.meta.yml");
-pub use procgena_core::preset::PresetFileError;
+pub const CLUMP_META: &str = include_str!("../recipes/clump.meta.yml");
+pub use procgena_core::recipe::RecipeFileError;
 
 use field::ClumpField;
 use patch::Patch;
@@ -140,12 +140,12 @@ impl Clump {
         }
     }
 
-    /// Generates a clump on `surface` with a preset's settings.
+    /// Generates a clump on `surface` with a recipe's settings.
     ///
     /// Returns an error if a setting is out of range, which can happen only
-    /// for a preset whose [`ClumpPreset::clump`] options were edited.
-    pub fn from_preset(surface: Surface, preset: &ClumpPreset) -> Result<Self, ClumpError> {
-        Self::new(surface, &preset.clump)
+    /// for a recipe whose [`ClumpRecipe::clump`] options were edited.
+    pub fn from_recipe(surface: Surface, recipe: &ClumpRecipe) -> Result<Self, ClumpError> {
+        Self::new(surface, &recipe.clump)
     }
 
     /// Returns the clump as a tagged [`Specimen`], so other clumps can grow on
@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(snow.mesh(), bare.mesh());
 
         // A clump that grows only on bark finds nothing here.
-        let burl = Clump::on(&specimen, &ClumpPreset::burl().clump).unwrap();
+        let burl = Clump::on(&specimen, &ClumpRecipe::burl().clump).unwrap();
         assert!(burl.mesh().is_empty());
         assert!(burl.specimen().levels[0].parts.is_empty());
     }
@@ -325,7 +325,7 @@ mod tests {
     #[test]
     fn a_clump_is_a_specimen_other_clumps_grow_on() {
         let ground = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(1.0, 4))]);
-        let moss = Clump::on(&ground, &ClumpPreset::moss_patches().clump).unwrap();
+        let moss = Clump::on(&ground, &ClumpRecipe::moss_patches().clump).unwrap();
         let specimen = moss.specimen();
         specimen.validate().unwrap();
         let [part] = &specimen.levels[0].parts[..] else {
@@ -362,11 +362,11 @@ mod tests {
     }
 
     #[test]
-    fn every_preset_covers_the_ground() {
+    fn every_recipe_covers_the_ground() {
         let ground = SurfaceMesh::ground(1.0, 4);
-        for preset in ClumpPreset::all() {
-            let clump = Clump::from_preset(ground.surface().unwrap(), preset).unwrap();
-            assert!(!clump.mesh().is_empty(), "{}", preset.key);
+        for recipe in ClumpRecipe::all() {
+            let clump = Clump::from_recipe(ground.surface().unwrap(), recipe).unwrap();
+            assert!(!clump.mesh().is_empty(), "{}", recipe.key);
         }
     }
 
@@ -653,7 +653,7 @@ mod tests {
 
     /// A procgena_stone flat slab meshed at a low resolution, as a surface mesh.
     fn low_detail_slab() -> SurfaceMesh {
-        let mut options = procgena_stone::StonePreset::flat_slab().stone.clone();
+        let mut options = procgena_stone::StoneRecipe::flat_slab().stone.clone();
         options.mesh.game_level =
             procgena_stone::StoneDetail::new(48, procgena_stone::TextureSize::Size1k);
         let stone = procgena_stone::Stone::new(options).unwrap();

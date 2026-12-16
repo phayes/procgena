@@ -42,9 +42,9 @@
 //! grass's twist, droop and fold, `--variation` its colour patches, dry tips
 //! and dead blades. They change the field's last plant, its main one.
 //!
-//! Use `--field <preset>` to measure a particular field preset, for example
+//! Use `--field <recipe>` to measure a particular field recipe, for example
 //! `--field forest_ferns`. Names are case-insensitive. Look and variation flags
-//! still override the selected preset.
+//! still override the selected recipe.
 //!
 //! Columns: frame, frame time, and the GPU time of trampling, grass culling,
 //! blade generation and the whole main opaque pass (terrain included), in ms. The
@@ -133,7 +133,7 @@ struct Bench {
     tufts: bool,
     shape: bool,
     variation: bool,
-    /// Optional `--field` preset used in place of the benchmark's default field.
+    /// Optional `--field` recipe used in place of the benchmark's default field.
     field: Option<&'static CompiledCover>,
     /// Distances marked by `--lod-rings`, in metres from the camera.
     ///
@@ -235,11 +235,11 @@ fn parse_cli() -> Cli {
             "--shape" => cli.shape = true,
             "--variation" => cli.variation = true,
             "--field" => {
-                let name = args.next().expect("--field needs a preset name");
-                let preset = named_field(&name).unwrap_or_else(|| {
+                let name = args.next().expect("--field needs a recipe name");
+                let recipe = named_field(&name).unwrap_or_else(|| {
                     panic!("unknown field {name}; use a CompiledCover, such as forest_ferns")
                 });
-                cli.field = Some(preset);
+                cli.field = Some(recipe);
             }
             "--lod-rings" => cli.lod_rings = true,
             "--single-threaded" => cli.single_threaded = true,
@@ -285,7 +285,7 @@ fn parse_cli() -> Cli {
     cli
 }
 
-/// Finds a Cover preset case-insensitively; `Forest_Ferns` selects
+/// Finds a Cover recipe case-insensitively; `Forest_Ferns` selects
 /// `forest_ferns`.
 fn named_field(name: &str) -> Option<&'static CompiledCover> {
     CompiledCover::named(&name.to_ascii_lowercase())
@@ -465,13 +465,13 @@ fn terrain_mesh() -> Mesh {
     .with_inserted_indices(Indices::U32(indices))
 }
 
-/// Selects the requested preset or the camera mode's default benchmark field,
+/// Selects the requested recipe or the camera mode's default benchmark field,
 /// then applies the look and variation flags.
 fn bench_field(bench: &Bench) -> CoverBuffer {
     // DEMO ARPG GAME's blades are wider and fewer than a perspective game's (the
     // `arpg_camera` example's field); its camera asks for 2-pixel minimum width.
-    let mut field = if let Some(preset) = bench.field {
-        preset.buffer.clone()
+    let mut field = if let Some(recipe) = bench.field {
+        recipe.buffer.clone()
     } else if bench.orthographic {
         let prairie = &CompiledCover::named("tall_prairie").unwrap().clone().buffer;
         let plant = PlantParams {

@@ -1,5 +1,5 @@
 //! A GPU terrain study on Studio's render device. Only changes to the
-//! graph, presets or extent rebuild the resident chunks.
+//! graph, recipes or extent rebuild the resident chunks.
 mod cache;
 mod export;
 mod hover;
@@ -17,7 +17,7 @@ use super::{
     biome::Region,
     render::{DEPTH, FORMAT, Target, View},
 };
-use crate::presets;
+use crate::recipes;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
 use glam::{DVec2, Vec2, Vec4};
 use procgena_gpu::Specimen;
@@ -57,10 +57,10 @@ pub struct TerrainView {
 }
 
 // Use the shared settings themselves. A single key can represent many
-// unsaved edits, and project presets can shadow built-in keys.
+// unsaved edits, and project recipes can shadow built-in keys.
 #[derive(Clone, PartialEq)]
 pub(super) struct TerrainKey {
-    preset: Specimen,
+    recipe: Specimen,
     neighbours: Specimen,
     standalone: bool,
     seed: u32,
@@ -105,7 +105,7 @@ impl TerrainView {
             (active, other)
         };
         TerrainKey {
-            preset: centre.clone(),
+            recipe: centre.clone(),
             neighbours: outside.clone(),
             standalone: self.biome,
             seed: active.seed(),
@@ -222,7 +222,7 @@ impl TerrainKey {
     fn same_source(&self, other: &Self) -> bool {
         self.seed == other.seed
             && self.standalone == other.standalone
-            && self.preset == other.preset
+            && self.recipe == other.recipe
             && self.neighbours == other.neighbours
     }
 
@@ -233,7 +233,7 @@ impl TerrainKey {
         grid: Grid,
         region: &Neighbourhood,
     ) -> Result<Field, String> {
-        let mut source = Source::new(presets::terrain(&self.preset)?, self.seed);
+        let mut source = Source::new(recipes::terrain(&self.recipe)?, self.seed);
         if self.standalone {
             // Match Biome::build, which uses flat world elevation and
             // has no neighbouring region to negotiate a border with.
@@ -250,7 +250,7 @@ impl TerrainKey {
         Ok(Neighbourhood::new(
             &graph,
             graph.region_at(DVec2::ZERO),
-            presets::terrain(&self.neighbours)?,
+            recipes::terrain(&self.neighbours)?,
         ))
     }
 }
@@ -565,7 +565,7 @@ impl Stage {
     ) -> Result<bool, String> {
         let (view, key) = if let Some(region) = region {
             let view = TerrainView::biome(preview.view, size, region);
-            (view, view.key(&region.preset, None))
+            (view, view.key(&region.recipe, None))
         } else {
             (preview.terrain, preview.terrain_key())
         };
@@ -597,8 +597,8 @@ impl Stage {
                     && s.key.standalone == key.standalone
             }) {
                 // The world graph, visible tiles and outline index are
-                // independent of both presets, including their borders.
-                scene.neighbourhood.neighbours = presets::terrain(&key.neighbours)?;
+                // independent of both recipes, including their borders.
+                scene.neighbourhood.neighbours = recipes::terrain(&key.neighbours)?;
                 scene.surface =
                     self.sample(d, encoder, &key, scene.region.grid, &scene.neighbourhood)?;
                 scene.key = key;
@@ -765,7 +765,7 @@ impl Stage {
         region: &Region,
     ) -> Result<Scene, String> {
         let view = TerrainView::biome(View::default(), [1; 2], region);
-        self.build(d, encoder, view, view.key(&region.preset, None))
+        self.build(d, encoder, view, view.key(&region.recipe, None))
     }
 
     // A stationary camera must still advance the worker. A completed
@@ -840,7 +840,7 @@ impl Stage {
         Ok(())
     }
 
-    // A thumbnail shows this preset on its own at a fixed scale. It must
+    // A thumbnail shows this recipe on its own at a fixed scale. It must
     // never replace the editor's resident chunks, shadows or diagnostics.
     pub fn thumbnail(
         &self,

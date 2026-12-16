@@ -3,7 +3,7 @@
 //! Most lengths come from [`TreeOptions`](crate::TreeOptions). These few are
 //! built into formulas instead, so they are defined here from one base length.
 
-/// One ez-tree unit, in metres. ez-tree's original formulas and presets were
+/// One ez-tree unit, in metres. ez-tree's original formulas and recipes were
 /// written in ez-tree units.
 pub(crate) const TREE_UNIT: f32 = 0.1;
 
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn scaling_back_restores_the_options() {
-        let original = crate::TreePreset::ash_small().tree.clone();
+        let original = crate::TreeRecipe::ash_small().tree.clone();
         let mut options = original.clone();
         options.scale_lengths(4.0);
         options.scale_lengths(0.25);

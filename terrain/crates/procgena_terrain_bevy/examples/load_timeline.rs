@@ -15,7 +15,7 @@
 //! Times start at entry to `main`, including world creation and camera placement.
 //!
 //! Options:
-//! - `--preset <key>` selects a terrain preset; by default, terrain varies with
+//! - `--recipe <key>` selects a terrain recipe; by default, terrain varies with
 //!   elevation. `--seed <n>` sets the world seed (default: 1).
 //! - `--eye x y z` and `--target x y z` set the camera position and look-at point.
 //!   Their y values are heights above the ground. Defaults are `0 120 0` and
@@ -27,7 +27,7 @@
 //!   uses coarse road routes. Rough takes precedence; other levels finish at
 //!   fine detail.
 //! - `--roads` turns roads on in every region, and `--rivers <n>` gives
-//!   every region `n` river sources per km². The built-in presets have
+//!   every region `n` river sources per km². The built-in recipes have
 //!   neither.
 //! - `--timeout <s>` stops recording after this many seconds (default: 900),
 //!   checked each frame. This is not a hard deadline for the process.
@@ -66,7 +66,7 @@ use glam::DVec2;
 use procgena_terrain::tin::TinTolerance;
 use procgena_terrain::{
     ChunkDetail, ChunkFeature, ChunkKey, ChunkSource, Elevation, FeatureKind, FeatureLevel,
-    FeatureTier, RegionId, RegionProgress, RegionStage, SurfacePoint, TerrainPreset, TierLevels,
+    FeatureTier, RegionId, RegionProgress, RegionStage, SurfacePoint, TerrainRecipe, TierLevels,
     WorldTerrain, WorldTerrainOptions,
 };
 use procgena_terrain_bevy::{
@@ -194,10 +194,10 @@ fn main() {
         .expect("usage: load_timeline <dir> [options]");
     std::fs::create_dir_all(&dir).expect("an output folder");
 
-    // Choose one preset, or vary terrain with elevation as in the viewer example.
-    let preset = value("--preset").map(|key| {
-        TerrainPreset::named(&key)
-            .unwrap_or_else(|| panic!("no terrain preset called {key:?}"))
+    // Choose one recipe, or vary terrain with elevation as in the viewer example.
+    let recipe = value("--recipe").map(|key| {
+        TerrainRecipe::named(&key)
+            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
             .terrain
             .clone()
     });
@@ -205,12 +205,12 @@ fn main() {
     let rivers: Option<f32> =
         value("--rivers").map(|d| d.parse().expect("--rivers needs sources per km²"));
     let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
-        let mut options = preset
+        let mut options = recipe
             .clone()
             .unwrap_or_else(|| match elevation.height(site) {
-                h if h < 0.0 => TerrainPreset::plains().terrain.clone(),
-                h if h < 150.0 => TerrainPreset::rolling_hills().terrain.clone(),
-                _ => TerrainPreset::mountains().terrain.clone(),
+                h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
+                h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
+                _ => TerrainRecipe::mountains().terrain.clone(),
             });
         if roads {
             options.features.roads.enabled = true;

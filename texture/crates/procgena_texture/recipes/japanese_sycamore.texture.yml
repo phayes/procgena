@@ -1,0 +1,9 @@
+name: Japanese Sycamore
+texture:
+  pattern: bark
+  default_seed: 166644
+  color: [0.354, 0.26, 0.194]
+  roughness: 0.8
+  scale: 0.92
+  relief: 0.81
+  weathering: 0.25

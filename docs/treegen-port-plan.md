@@ -7,7 +7,7 @@ Port the recipe reader, plant generators and materials from
 [ProcThreeTree v2.17.2](https://github.com/SamG-Coder/ProcThreeTree/tree/255c8568de9326f328588ce5be78ea827061c4a4)
 to Rust and WESL. Run growth, mesh construction, detail reduction and
 texture synthesis on the GPU in Studio and Bevy. Use Rust to validate
-settings, schedule work, answer explicit queries and independently check
+settings, schedule work, schedule readbacks and independently check
 the compute output. Make flora the first choice for new trees, shrubs and
 distinctive individual plants once they pass the tests below. Keep Procgena's
 plant fields for dense ground cover. Start with one oak that can be imported,
@@ -15,10 +15,10 @@ edited, placed, drawn and exported before translating hundreds of species.
 
 ## Where the port belongs
 
-Keep **World → Terrain → Biome → Ecotope → preset** as the way to follow
+Keep **World → Terrain → Biome → Ecotope → recipe** as the way to follow
 the content. The World still selects a regional Biome, the Biome binds a
 reusable Terrain and uses its classification to select Ecotopes, and each
-Ecotope places its entries. A preset and seed produce a specimen. Many
+Ecotope places its entries. A recipe and seed produce a specimen. Many
 instances share it. The port only changes how that specimen is made.
 
 | Use | Ecotope entry | Recommendation |
@@ -26,12 +26,12 @@ instances share it. The port only changes how that specimen is made.
 | Canopy, saplings, individual shrubs | `points` with `flora:` | Port TreeGen wood, shoots, foliage, roots and materials together. |
 | Distinctive ferns, flowers, crops, tussocks and other plants | `points` with `flora:` | Use detailed near geometry and derive a cheaper representation from the same recipe. |
 | Lawns, meadow fill, moss, litter and dense low foliage | `cover` with `plant:` | Keep seeded clumps, ground following, thinning, wind, mowing and trampling. |
-| Existing trees, trellises and interactive fruit trees | `points` with `tree:` | Keep loading and generating existing worlds. Migrate selected presets only after comparing them. |
+| Trellises and interactive fruit trees | `points` with `tree:` | Use the native generator for its trellis constraints and fruit attachments. |
 
 Use **one `flora` asset kind** for the TreeGen families. It is a
-sibling of `tree` and `plant` at the preset level. This keeps the shared
-woody generator for trees and shrubs together and avoids changing the
-meaning of existing files. In the library, group by botanical type. A
+sibling of `tree` and `plant` at the recipe level. Trees and shrubs share the
+same woody generator. The native tree family owns trellises and attached
+fruit. In the library, group by botanical type. A
 whole flowering plant is distinct from Procgena's attached `flower` clusters.
 An artist can use both a prominent sword fern and a carpet of cheaper ferns.
 Never change between the two placement algorithms as the camera moves.
@@ -110,7 +110,7 @@ I built the reduced meshes and generated maps for nine sample species,
 including the four in the first two scenes. The Procgena memory and draw
 figures are estimates from the buffer layout and the preview budget.
 
-| Generator path | Presets | Why it matters |
+| Generator path | Recipes | Why it matters |
 | --- | ---: | --- |
 | Woody | 693 trees + 192 shrubs | 885 share a growth path with many species branches. The editor selects close-up detail for 127 trees and 3 shrubs. |
 | Cutout or detailed patch | 98 grasses + 160 flowers + 32 crops + 19 ferns | All 309 use cards by default in the basic API. The full editor requests detailed meshes. Some seasonal inputs also select meshes. |
@@ -152,7 +152,7 @@ Two consequences drive the port order.
 ## Direct recipe compatibility
 
 **An artist should be able to open an unmodified TreeGen plant JSON file
-in Studio, change a setting, save a project preset and use it in an
+in Studio, change a setting, save a project recipe and use it in an
 Ecotope.** Also accept sparse API recipes with an explicit species. For
 example, this input should reproduce the catalogue oak in isolation.
 
@@ -161,8 +161,8 @@ example, this input should reproduce the catalogue oak in isolation.
 ```
 
 Use a typed, versioned reader in a new engine-independent `procgena_flora`
-crate. Store the result through the [preset registry](../core/crates/procgena_core/src/preset/)
-as `presets/flora/<key>.flora.yml`. Keep the original JSON unchanged.
+crate. Store the result through the [recipe registry](../core/crates/procgena_core/src/recipe/)
+as `recipes/flora/<key>.flora.yml`. Keep the original JSON unchanged.
 Save the imported oak at its authored detail as `tg_english_oak_full.flora.yml`.
 
 ```yaml
@@ -177,7 +177,7 @@ flora:
 ```
 
 For the woodland comparison, derive `tg_english_oak.flora.yml` from it.
-This changes the reference mesh explicitly. The same preset always has the
+This changes the reference mesh explicitly. The same recipe always has the
 same game level in isolation and in a World.
 
 ```yaml
@@ -191,7 +191,7 @@ flora:
   species defaults with a small offline Node tool against the pinned source.
   Include aliases, donor profiles, crown and bark tables and dispatch keys.
   Port computations that depend on inputs. Keep a stable mapping from
-  canonical species names to preset keys and detect collisions. Catalogue
+  canonical species names to recipe keys and detect collisions. Catalogue
   order and thumbnail IDs can change. Ship data and native code so Studio
   and games need neither Node nor a local TreeGen checkout.
 * **Match the file reader first.** Follow [`readProject`](https://github.com/SamG-Coder/ProcThreeTree/blob/255c8568de9326f328588ce5be78ea827061c4a4/editor/projects.js)
@@ -226,7 +226,7 @@ flora:
   Hash the generator revision and resolved
   effective options, excluding standalone seed, file name and game level.
   Key meshes by identity and detail, and bakes by identity, game level and
-  bake settings. Never hash raw JSON or use the preset key as a seed.
+  bake settings. Never hash raw JSON or use the recipe key as a seed.
 
 ## Implementation order and acceptance tests
 
@@ -266,12 +266,12 @@ unsupported field must yield a useful error.
    with scalar recipe controls and a seed. Construct parented axes, rings,
    sockets, blade frames, atlas coordinates and attachment sites on the
    device. Use indirect draws from the live GPU counts. Keep independent
-   [Rust reference surfaces](../flora/crates/procgena_flora/src/lib.rs)
+   [Rust reference surfaces](../specimen/crates/procgena_gpu/src/flora_reference/)
    and tagged [`Specimen`](../specimen/crates/procgena_specimen/src/specimen.rs)
-   levels for conformance tests and explicit queries. Export the actual GPU
+   levels for conformance tests. Export the actual GPU
    mesh. Keep the structural records for FL2 separate from the material split.
-2. Register `FloraPreset`, settings metadata and part picking in
-   [`procgena_gpu`](../specimen/crates/procgena_gpu/src/preset.rs). Add
+2. Register `FloraRecipe`, settings metadata and part picking in
+   [`procgena_gpu`](../specimen/crates/procgena_gpu/src/recipe.rs). Add
    an import action to [Studio's library](../procgena/src/studio/library.rs).
    Load catalogue metadata up front and generate thumbnails on demand. Extend
    [growth kernels](../specimen/crates/procgena_gpu/shaders/flora.wesl)
@@ -349,15 +349,15 @@ preserve addresses, slots, placement levels and ground exclusions.
   Deliberately break a donor, a parent link and an
   atlas tile to confirm that the tests catch each failure. Publish per-species
   support for import, geometry, materials and reduced detail separately.
-* Offer new Ecotope variants first. Keep old saves, hashes and presets
+* Offer new Ecotope variants first. Keep old saves, hashes and recipes
   available. Change defaults only after side-by-side review and measured
   costs at the intended density. Rolling back should require switching
-  preset references without rewriting Worlds or reassigning existing keys.
+  recipe references without rewriting Worlds or reassigning existing keys.
 
 ## Provenance and project boundaries
 
 Retain the upstream [MIT notice](https://github.com/SamG-Coder/ProcThreeTree/blob/255c8568de9326f328588ce5be78ea827061c4a4/LICENSE)
-for translated source and copied preset data, with the source revision and
+for translated source and copied recipe data, with the source revision and
 an extraction manifest. Exclude range and study data from the initial import.
 `src/plants/country-ranges.js` cites Kew's WCVP under CC BY 3.0,
 `src/plants/brazil-domains.js` cites Flora e Funga do Brasil under CC BY 4.0,
@@ -367,5 +367,5 @@ without importing those reference tables.
 
 Follow [asset alignment](asset-alignment.md) and the [architecture](../ARCHITECTURE.md).
 Related milestones are [EL](../ROADMAP.md#el-ecotope-layers),
-[R3](../ROADMAP.md#r3-cpu-and-gpu-building-plant-alignment) and
+[R3](../ROADMAP.md#r3-gpu-generation-and-plant-alignment) and
 [I1b](../ROADMAP.md#i1b-fruit-as-an-attached-asset).

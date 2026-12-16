@@ -27,7 +27,7 @@ stays as a small test fixture.
     high there, not because they ramp up from the plains. A plains region
     on high E is a high steppe.
   - Its slope `∇E` is the **drainage tilt**: it is part of the ground the
-    rivers trace over. Whether that is enough is a hypothesis: preset
+    rivers trace over. Whether that is enough is a hypothesis: recipe
     relief slopes are several times any allowed `|∇E|`, so hollows will
     still catch many rivers. Phase W1 ends by measuring the crossing rate
     on a sloped E; if the gain is small, a separate drainage hint (for
@@ -45,7 +45,7 @@ stays as a small test fixture.
     agreement is E plus the agreed relief exactly, on bent edges and
     curved land too; each terrain keeps its border profiles as heights
     above E and adds E at the point itself.
-- **Preset base offsets are local.** Each terrain adds its signed
+- **Recipe base offsets are local.** Each terrain adds its signed
   `base.elevation` to local relief. E remains shared and independent
   of the chosen terrain. Neighbours agree on the border profile.
 - **Relief convergence (terrain Phase 2.5) handles the rest of the wall.**
@@ -235,14 +235,14 @@ rules are open in
 [the world-generation plan](../docs/procgena-world-generation-plan.md);
 today's rule mode stays until a versioned switch exists.
 
-- The World's Biome rules map field values to Biome presets, for example:
+- The World's Biome rules map field values to Biome recipes, for example:
   - high E with high ruggedness → an alpine Biome on mountains;
-  - high E with low ruggedness → a steppe Biome on the plains preset;
+  - high E with low ruggedness → a steppe Biome on the plains recipe;
   - mid E → a Biome on rolling hills;
   - E near zero → a coast Biome;
   - below zero → an ocean-floor Biome.
 
-  Each Biome names its `TerrainOptions` preset, and the World hands
+  Each Biome names its `TerrainOptions` recipe, and the World hands
   WorldTerrain a terrain source that returns it per region. Until
   Ecotopes exist, every rule names an **empty Biome**: a Terrain and no
   Ecotopes. WorldTerrain gives every region the world seed, so all regions
@@ -493,7 +493,7 @@ warped borders still cost about 2.7× straight ones.
 Built as ROADMAP milestone W0, in `procgena_world`
 (`world/crates/procgena_world`); its README and the W0 block describe it.
 Still open from it: designer polygons with stable ids (open question 4),
-scaling Terrain presets (G7), the drainage half of W6, and Biomes from
+scaling Terrain recipes (G7), the drainage half of W6, and Biomes from
 files.
 
 ## Open questions
@@ -504,7 +504,7 @@ files.
 2. ~~**Region size and shape.**~~ Settled by ROADMAP milestone RS (the
    user, 2026-11-25), which closed decision gate D4: region size is a
    World setting, regions can be about 1 km, and larger Biome areas are
-   same-preset neighbours. Planning stays per region; macro cells were
+   same-recipe neighbours. Planning stays per region; macro cells were
    dropped.
 3. ~~**Moisture:** include it now as a Biome selector (deserts, wetlands)
    or later?~~ Included in W0 (2026-11-24) as a World selector field

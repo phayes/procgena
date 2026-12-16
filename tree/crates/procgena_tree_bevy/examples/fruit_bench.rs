@@ -31,12 +31,12 @@ use bevy::render::renderer::RenderDevice;
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core::ChildKey;
 use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedSlot, InstancedTimings, read_instance_counts,
 };
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::{GroveGenerating, GroveInstances, GroveParams, TreePlugin};
 
 /// Trees per hectare.
@@ -86,19 +86,19 @@ fn main() {
     let mut app = headless_app();
 
     // The grove, a camera and a shadow-casting sun.
-    let mut willow = TreePreset::spring_pussy_willow().tree.clone();
+    let mut willow = TreeRecipe::spring_pussy_willow().tree.clone();
     if !options.fruit {
         willow.fruit = None;
     }
     let key = ChildKey::new("willows").expect("a child key");
-    let mut grove = EcotopePreset::spring_blossom().ecotope.clone();
+    let mut grove = EcotopeRecipe::spring_blossom().ecotope.clone();
     let entries = &mut grove.layers.values_mut().next().unwrap().entries;
     entries.retain(|k, _| k == &key);
     let entry = entries.get_mut(&key).unwrap();
     entry.placement.density = DENSITY / 10000.;
     entry.placement.spacing = SPACING;
     entry.asset =
-        procgena_biome::Asset::new("tree", procgena_core::preset::to_value(&willow)).unwrap();
+        procgena_biome::Asset::new("tree", procgena_core::recipe::to_value(&willow)).unwrap();
     let image = Image::new_target_texture(1280, 720, TextureFormat::Rgba8UnormSrgb, None);
     let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     let camera = app
@@ -162,7 +162,8 @@ fn headless_app() -> App {
                 ..default()
             }),
         TreePlugin {
-            texture_root: None,
+            card_root: "textures".into(),
+            textures: false,
             ..TreePlugin::default()
         },
     ));

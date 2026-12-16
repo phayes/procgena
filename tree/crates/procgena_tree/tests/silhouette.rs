@@ -1,6 +1,6 @@
 //! Compare the outline of each tree's lower mesh with its game level.
 //!
-//! Each preset is projected into a small black-and-white mask from eight directions
+//! Each recipe is projected into a small black-and-white mask from eight directions
 //! around the trunk, then pooled into 4 × 4 pixel blocks so thin twigs and small
 //! flowers count by where they are, not by which pixel centres they happen to
 //! cover. Intersection over union (IoU) measures shared area divided by
@@ -9,7 +9,7 @@
 
 use glam::{Vec2, Vec3};
 use procgena_core::chain::LowerDetail;
-use procgena_tree::{LodDetail, MeshBuffers, Skeleton, TreeMesh, TreePreset};
+use procgena_tree::{LodDetail, MeshBuffers, Skeleton, TreeMesh, TreeRecipe};
 
 /// Width and height of each square mask, in pixels.
 const RESOLUTION: usize = 96;
@@ -122,7 +122,7 @@ fn stored(buffers: &MeshBuffers, out: &mut Vec<Triangle>) {
 
 /// Collects bark, leaf, fruit and flower triangles. Fruit and flowers are
 /// each kept cluster's own `procgena_fruit` mesh at the matching step, moved
-/// into place. Flowers count because some presets, such as Flowering
+/// into place. Flowers count because some recipes, such as Flowering
 /// Dogwood, have no leaves and their flowers make the canopy.
 fn mesh_triangles(mesh: &TreeMesh) -> Vec<Triangle> {
     let mut out = Vec::new();
@@ -133,7 +133,7 @@ fn mesh_triangles(mesh: &TreeMesh) -> Vec<Triangle> {
 }
 
 /// Outline overlap of the lower mesh with the game level, averaged over the
-/// sampled views, and over presets for the whole set.
+/// sampled views, and over recipes for the whole set.
 #[derive(Debug, Default, Clone, Copy)]
 struct Scores {
     lower: f32,
@@ -141,7 +141,7 @@ struct Scores {
 
 impl Scores {
     /// The checked scores, each with its name and the minimum the average
-    /// over every preset must reach.
+    /// over every recipe must reach.
     fn checks(&self) -> [(&'static str, f32, f32); 1] {
         [("lower vs game", self.lower, 0.88)]
     }
@@ -153,14 +153,14 @@ fn default_details() -> [LodDetail; 2] {
     [game, game.lower()]
 }
 
-/// Measures each preset's overlap for `levels` (the game level, then the
+/// Measures each recipe's overlap for `levels` (the game level, then the
 /// lower mesh), using the game level to frame every comparison. `change`
 /// receives each level's number and mesh, and may alter the mesh before it
 /// is measured.
 fn measure(
     levels: [LodDetail; 2],
     change: impl Fn(usize, &mut TreeMesh),
-) -> Vec<(&'static TreePreset, Scores)> {
+) -> Vec<(&'static TreeRecipe, Scores)> {
     let directions: Vec<Vec3> = (0..DIRECTIONS)
         .map(|k| {
             let angle = std::f32::consts::TAU * k as f32 / DIRECTIONS as f32;
@@ -169,8 +169,8 @@ fn measure(
         .collect();
 
     let mut all = Vec::new();
-    for preset in TreePreset::all() {
-        let options = preset.tree.clone();
+    for recipe in TreeRecipe::all() {
+        let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         let meshes: Vec<TreeMesh> = levels
             .iter()
@@ -189,28 +189,28 @@ fn measure(
             scores.lower += iou(&masks[0], &masks[1]);
         }
         scores.lower /= DIRECTIONS as f32;
-        all.push((preset, scores));
+        all.push((recipe, scores));
     }
     all
 }
 
-/// The lowest score any one preset may have on any check, so a preset that
+/// The lowest score any one recipe may have on any check, so a recipe that
 /// loses its outline can't hide in the average. A tree whose lower mesh
 /// drops everything but its twigs scores about 0.5.
-const PRESET_MINIMUM: f32 = 0.7;
+const RECIPE_MINIMUM: f32 = 0.7;
 
-/// Prints every preset's scores and their average, and returns each check
-/// that fails: an average below its minimum, or a preset below
-/// [`PRESET_MINIMUM`].
-fn failures(presets: &[(&'static TreePreset, Scores)]) -> Vec<String> {
+/// Prints every recipe's scores and their average, and returns each check
+/// that fails: an average below its minimum, or a recipe below
+/// [`RECIPE_MINIMUM`].
+fn failures(recipes: &[(&'static TreeRecipe, Scores)]) -> Vec<String> {
     let mut average = Scores::default();
-    for (preset, scores) in presets {
+    for (recipe, scores) in recipes {
         eprintln!(
             "{:<22} {}",
-            preset.name,
+            recipe.name,
             scores.checks().map(|(_, s, _)| format!("{s:.3}")).join(" ")
         );
-        average.lower += scores.lower / presets.len() as f32;
+        average.lower += scores.lower / recipes.len() as f32;
     }
     eprintln!("{average:#?}");
 
@@ -220,12 +220,12 @@ fn failures(presets: &[(&'static TreePreset, Scores)]) -> Vec<String> {
             failed.push(format!("average {name}: {score:.3} is below {minimum}"));
         }
     }
-    for (preset, scores) in presets {
+    for (recipe, scores) in recipes {
         for (name, score, _) in scores.checks() {
-            if score < PRESET_MINIMUM {
-                let preset = &preset.name;
+            if score < RECIPE_MINIMUM {
+                let recipe = &recipe.name;
                 failed.push(format!(
-                    "{preset} {name}: {score:.3} is below {PRESET_MINIMUM}"
+                    "{recipe} {name}: {score:.3} is below {RECIPE_MINIMUM}"
                 ));
             }
         }
@@ -234,7 +234,7 @@ fn failures(presets: &[(&'static TreePreset, Scores)]) -> Vec<String> {
 }
 
 /// Checks a minimum average outline overlap of the lower mesh with the game
-/// level, and a lower minimum for every preset.
+/// level, and a lower minimum for every recipe.
 #[test]
 fn the_lower_mesh_keeps_the_outline() {
     let failed = failures(&measure(default_details(), |_, _| {}));

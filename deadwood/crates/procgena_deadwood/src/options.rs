@@ -1,8 +1,8 @@
 //! Settings for a piece of dead wood: its kind, size, shape, ends, decay,
 //! colours and mesh detail.
 //!
-//! Start with [`DeadwoodOptions::default()`], a [`crate::DeadwoodPreset`], or
-//! a `.deadwood.yml` file read with [`crate::DeadwoodPreset::from_yaml`].
+//! Start with [`DeadwoodOptions::default()`], a [`crate::DeadwoodRecipe`], or
+//! a `.deadwood.yml` file read with [`crate::DeadwoodRecipe::from_yaml`].
 //! Creating a [`crate::Piece`] validates the settings; call
 //! [`DeadwoodOptions::validate`] to check edits before that.
 
@@ -60,7 +60,7 @@ pub enum PieceKind {
 /// Everything that describes one piece of dead wood.
 ///
 /// Lengths are in metres where the field says so; others are fractions or
-/// multiples of the piece's diameter or radius, so presets keep their
+/// multiples of the piece's diameter or radius, so recipes keep their
 /// proportions when you change the size.
 ///
 /// Setting fields does not check the values. Call
@@ -1098,7 +1098,7 @@ fn optional_within(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DeadwoodPreset;
+    use crate::DeadwoodRecipe;
 
     #[test]
     fn defaults_are_valid() {
@@ -1106,8 +1106,8 @@ mod tests {
     }
 
     /// Reads the options of a `.deadwood.yml` file with no base.
-    fn read(text: &str) -> Result<DeadwoodOptions, procgena_core::preset::PresetFileError> {
-        DeadwoodPreset::from_yaml("test", text).map(|preset| preset.deadwood)
+    fn read(text: &str) -> Result<DeadwoodOptions, procgena_core::recipe::RecipeFileError> {
+        DeadwoodRecipe::from_yaml("test", text).map(|recipe| recipe.deadwood)
     }
 
     #[test]
@@ -1116,11 +1116,11 @@ mod tests {
         assert_eq!(o.bark.cracks, 0.8);
         assert_eq!(o.decay, 3.0);
         assert_eq!(o.bark.thickness, BarkOptions::default().thickness);
-        let preset = DeadwoodPreset {
+        let recipe = DeadwoodRecipe {
             deadwood: o.clone(),
-            ..DeadwoodPreset::fresh_cut_log().clone()
+            ..DeadwoodRecipe::fresh_cut_log().clone()
         };
-        assert_eq!(read(&preset.to_yaml(None)).unwrap(), o);
+        assert_eq!(read(&recipe.to_yaml(None)).unwrap(), o);
     }
 
     #[test]
@@ -1149,7 +1149,7 @@ mod tests {
 
     #[test]
     fn a_file_can_switch_piece_and_keep_the_rest_of_its_base() {
-        let base = DeadwoodPreset::fresh_cut_log();
+        let base = DeadwoodRecipe::fresh_cut_log();
         let o = read("base: fresh_cut_log\ndeadwood:\n  piece: stump\n").unwrap();
         assert_eq!(o.kind, PieceKind::Stump);
         assert_eq!(o.decay, base.deadwood.decay);

@@ -12,9 +12,9 @@ use crate::material::{MaterialOptions, texture_set};
 
 /// Settings for one generation pass, such as a snow cap.
 ///
-/// Start from [`Self::default()`] or a [`crate::ClumpPreset`] and edit
+/// Start from [`Self::default()`] or a [`crate::ClumpRecipe`] and edit
 /// fields, or read a `.clump.yml` file with
-/// [`crate::ClumpPreset::from_yaml`]. Assigning fields does not check them;
+/// [`crate::ClumpRecipe::from_yaml`]. Assigning fields does not check them;
 /// call [`validate`](Self::validate) or build a [`crate::Clump`] to do so.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,7 +49,7 @@ pub struct ClumpOptions {
 }
 
 impl Default for ClumpOptions {
-    /// The [`ClumpPreset::fresh_snow_cap`](crate::ClumpPreset::fresh_snow_cap) settings.
+    /// The [`ClumpRecipe::fresh_snow_cap`](crate::ClumpRecipe::fresh_snow_cap) settings.
     fn default() -> Self {
         Self {
             default_seed: 0,
@@ -535,8 +535,8 @@ mod tests {
     }
 
     /// Reads the options of a `.clump.yml` file with no base.
-    fn read(text: &str) -> Result<ClumpOptions, procgena_core::preset::PresetFileError> {
-        crate::ClumpPreset::from_yaml("test", text).map(|preset| preset.clump)
+    fn read(text: &str) -> Result<ClumpOptions, procgena_core::recipe::RecipeFileError> {
+        crate::ClumpRecipe::from_yaml("test", text).map(|recipe| recipe.clump)
     }
 
     #[test]
@@ -580,11 +580,11 @@ mod tests {
         };
         options.placement.mode = Placement::Scatter;
         options.material.texture = Some("moss_003".to_owned());
-        let preset = crate::ClumpPreset {
+        let recipe = crate::ClumpRecipe {
             clump: options.clone(),
-            ..crate::ClumpPreset::fresh_snow_cap().clone()
+            ..crate::ClumpRecipe::fresh_snow_cap().clone()
         };
-        let text = preset.to_yaml(None);
+        let text = recipe.to_yaml(None);
         assert!(text.contains("mode: scatter"), "{text}");
         assert!(text.contains("texture: moss_003"), "{text}");
         assert_eq!(read(&text).unwrap(), options);

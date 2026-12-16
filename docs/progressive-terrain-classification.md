@@ -21,11 +21,11 @@ fixed meshes before any refinement optimization lands.
 
 **No user settings for classification.** Keep thresholds and source policies
 in a versioned internal profile. Studio can inspect the result without
-changing the rules. Terrain presets on opposite sides of a region boundary
+changing the rules. Terrain recipes on opposite sides of a region boundary
 must share a vocabulary. If tuning becomes necessary, resolve a single
 World profile into the same internal parameters. Preserve the distinction
 between measuring shape, assigning bits and choosing which tags a consumer
-accepts. The worked rules below are design examples, not a preset format.
+accepts. The worked rules below are design examples, not a recipe format.
 
 Profile 1 reads the committed triangle surface at the 16 × 16 cell centres
 of each chunk. The inner and outer stencil steps are four and eight probe
@@ -166,7 +166,7 @@ flowchart TD
 ### When an extra pass is justified
 
 A rule may only read an earlier, immutable stage. Validate the dependency
-graph when resolving the preset. Reject cycles, same-stage reads, absent
+graph when resolving the recipe. Reject cycles, same-stage reads, absent
 required sources and unbounded searches. A finer level cannot decide whether
 a coarser feature exists. A generator planned from a finer surface cannot
 retroactively add a carve or edge to a coarser one.
@@ -647,7 +647,7 @@ selecting the World profile.
   with realized classification, and gated with exhaustive detection.
   Report skipped work, lost candidates and downstream changes to generated
   geometry. Measure area, not triangle count. Review overlays on the
-  medium fixtures and shipped presets with deliberate examples of cliffs,
+  medium fixtures and shipped recipes with deliberate examples of cliffs,
   road cuts, valley floors and gullies.
 - **Correctness.** Use independent analytic fixtures. A tilted plane has
   zero bend. A rotated parabolic trench has one negative bend. A convex

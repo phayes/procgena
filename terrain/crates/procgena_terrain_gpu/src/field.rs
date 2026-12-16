@@ -271,7 +271,7 @@ impl Generator {
     }
 
     /// Sample a complete region of the world graph with a uniform choice of
-    /// terrain preset for all neighbours. The source controls the centre,
+    /// terrain recipe for all neighbours. The source controls the centre,
     /// both relief seeds and world elevation. Leave its open border unset.
     pub fn sample_region(
         &self,

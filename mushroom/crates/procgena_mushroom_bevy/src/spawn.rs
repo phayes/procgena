@@ -25,8 +25,8 @@ use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentError, AttachmentOptions, BodyId, Mushroom, MushroomBody,
-    MushroomDetail, MushroomInstance, MushroomOptions, MushroomPreset, OptionsError,
-    TextureCompression, TexturePart, TextureSize,
+    MushroomDetail, MushroomInstance, MushroomOptions, MushroomRecipe, OptionsError, TexturePart,
+    TextureSize,
 };
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
@@ -55,10 +55,10 @@ use crate::mesh::mushroom_mesh;
 pub enum MushroomParams {
     /// Options held in memory. [`MushroomParams::new`] wraps them for you.
     Options(Arc<MushroomOptions>),
-    /// A preset loaded from a `.mushroom.yml` file. The mushroom waits for
+    /// A recipe loaded from a `.mushroom.yml` file. The mushroom waits for
     /// the file to load, and rebuilds when the file changes if Bevy is
     /// watching asset files.
-    Asset(Handle<MushroomPresetAsset>),
+    Asset(Handle<MushroomRecipeAsset>),
 }
 
 impl MushroomParams {
@@ -67,9 +67,9 @@ impl MushroomParams {
         Self::Options(Arc::new(options))
     }
 
-    /// Asks for a mushroom made from a preset's options.
-    pub fn preset(preset: &MushroomPreset) -> Self {
-        Self::new(preset.mushroom.clone())
+    /// Asks for a mushroom made from a recipe's options.
+    pub fn recipe(recipe: &MushroomRecipe) -> Self {
+        Self::new(recipe.mushroom.clone())
     }
 }
 
@@ -119,15 +119,15 @@ impl fmt::Debug for MushroomLayerParams {
     }
 }
 
-/// A mushroom preset loaded from a `.mushroom.yml` file for
+/// A mushroom recipe loaded from a `.mushroom.yml` file for
 /// [`MushroomParams::Asset`].
 ///
-/// The file names a built-in preset as its `base` and gives only what
-/// differs; see [`MushroomPreset::from_yaml`]. Its key is the file name
+/// The file names a built-in recipe as its `base` and gives only what
+/// differs; see [`MushroomRecipe::from_yaml`]. Its key is the file name
 /// without `.mushroom.yml`. Files with unknown or out-of-range settings
 /// fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct MushroomPresetAsset(pub MushroomPreset);
+pub struct MushroomRecipeAsset(pub MushroomRecipe);
 
 /// Marks a child entity that draws one step of a single mushroom or
 /// cluster: one member's game-level or lower mesh, or the impostor of the
@@ -199,13 +199,13 @@ impl From<OptionsError> for MushroomBuildError {
     }
 }
 
-/// Loads `.mushroom.yml` preset files, rejecting text that isn't a preset
+/// Loads `.mushroom.yml` recipe files, rejecting text that isn't a recipe
 /// file and unknown or out-of-range settings.
 #[derive(Debug, Default, TypePath)]
-pub(crate) struct MushroomPresetLoader;
+pub(crate) struct MushroomRecipeLoader;
 
-impl AssetLoader for MushroomPresetLoader {
-    type Asset = MushroomPresetAsset;
+impl AssetLoader for MushroomRecipeLoader {
+    type Asset = MushroomRecipeAsset;
     type Settings = ();
     type Error = BevyError;
 
@@ -214,7 +214,7 @@ impl AssetLoader for MushroomPresetLoader {
         reader: &mut dyn Reader,
         _settings: &(),
         context: &mut LoadContext<'_>,
-    ) -> Result<MushroomPresetAsset, BevyError> {
+    ) -> Result<MushroomRecipeAsset, BevyError> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
         let file_name = context
@@ -224,8 +224,8 @@ impl AssetLoader for MushroomPresetLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".mushroom.yml").unwrap_or(file_name);
-        let preset = MushroomPreset::from_yaml(key, std::str::from_utf8(&bytes)?)?;
-        Ok(MushroomPresetAsset(preset))
+        let recipe = MushroomRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        Ok(MushroomRecipeAsset(recipe))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -239,20 +239,8 @@ pub(crate) struct SpawnSettings {
     /// How impostors are baked, or `None` to draw each mushroom's lower
     /// mesh until it is culled.
     pub impostor: Option<BakeSettings>,
-    /// Where to load cap textures from, or `None` for vertex colours only.
-    pub textures: Option<TextureSettings>,
-}
-
-/// Where and in what form to load cap and stem textures.
-#[derive(Debug, Clone)]
-pub(crate) struct TextureSettings {
-    /// Folder relative to Bevy's asset folder that holds `cap/` and
-    /// `stem/`.
-    pub root: String,
-    /// Image size to load.
-    pub size: TextureSize,
-    /// File format to load.
-    pub compression: TextureCompression,
+    /// Resolution for GPU textures, or None for plain colours.
+    pub textures: Option<TextureSize>,
 }
 
 // --------------------------------------------------------------------------
@@ -497,7 +485,7 @@ pub(crate) fn start_generation(
     )>,
     hosts: Query<&GeneratedSpecimen>,
     transforms: TransformHelper,
-    assets: Res<Assets<MushroomPresetAsset>>,
+    assets: Res<Assets<MushroomRecipeAsset>>,
     parts: Query<(), With<MushroomPart>>,
 ) {
     // Work out what each entity needs.
@@ -863,7 +851,7 @@ pub(crate) fn finish_generation(
     mut specimens: ResMut<SpecimenCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<MushroomMaterial>>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
 ) {
@@ -891,7 +879,11 @@ pub(crate) fn finish_generation(
             }
         };
 
-        let textures = (&*asset_server, settings.textures.as_ref());
+        let textures = (
+            &*asset_server,
+            settings.textures.as_ref(),
+            procedural.as_deref(),
+        );
         let Some(single) = built.single.take() else {
             // An attachment draws through the shared instanced renderer, and
             // waits for each body's impostor when impostors are on.
@@ -1008,7 +1000,11 @@ pub(crate) fn bevy_range(range: &LodRange) -> Option<VisibilityRange> {
 }
 
 /// The asset server, and where to load textures from when they are wanted.
-type TextureSource<'a> = (&'a AssetServer, Option<&'a TextureSettings>);
+type TextureSource<'a> = (
+    &'a AssetServer,
+    Option<&'a TextureSize>,
+    Option<&'a procgena_texture_bevy::TextureQueue>,
+);
 
 /// Builds the shared renderer's view of a built attachment: a slot per body,
 /// with its game-level and lower parts from `specimens` (uploading bodies
@@ -1103,7 +1099,7 @@ fn upload(
     cache: &mut MushroomCache,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<MushroomMaterial>,
-    (asset_server, textures): TextureSource,
+    (asset_server, textures, procedural): TextureSource,
 ) -> Arc<VariantAssets> {
     if let Some(found) = cache.variants.get(&variant.key) {
         return found.clone();
@@ -1118,7 +1114,14 @@ fn upload(
                 .texture_sets
                 .entry((part, set.clone()))
                 .or_insert_with(|| {
-                    TextureSet::load(asset_server, &t.root, part, set, t.size, t.compression)
+                    let [color, normal, orh] = procgena_texture_bevy::generate(
+                        procedural,
+                        asset_server,
+                        set,
+                        t.as_str(),
+                        procgena_texture_bevy::Layout::Orh,
+                    );
+                    TextureSet { color, normal, orh }
                 })
                 .clone(),
         ),
@@ -1284,7 +1287,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(MushroomParams::preset(MushroomPreset::fly_agaric()))
+            .spawn(MushroomParams::recipe(MushroomRecipe::fly_agaric()))
             .id();
         run_until_finished(&mut app, entity);
 
@@ -1319,7 +1322,7 @@ mod tests {
         crate::add_systems(&mut app, None);
         let entity = app
             .world_mut()
-            .spawn(MushroomParams::preset(MushroomPreset::button()))
+            .spawn(MushroomParams::recipe(MushroomRecipe::button()))
             .id();
         run_until_finished(&mut app, entity);
         assert!(!parts(&mut app, entity).is_empty());
@@ -1331,11 +1334,11 @@ mod tests {
         let mut app = app();
         let a = app
             .world_mut()
-            .spawn(MushroomParams::preset(MushroomPreset::button()))
+            .spawn(MushroomParams::recipe(MushroomRecipe::button()))
             .id();
         let b = app
             .world_mut()
-            .spawn(MushroomParams::preset(MushroomPreset::button()))
+            .spawn(MushroomParams::recipe(MushroomRecipe::button()))
             .id();
         run_until_finished(&mut app, a);
         run_until_finished(&mut app, b);
@@ -1352,7 +1355,7 @@ mod tests {
         assert_eq!(meshes(&mut app, a), meshes(&mut app, b));
 
         // New options rebuild.
-        let mut options = MushroomPreset::button().mushroom.clone();
+        let mut options = MushroomRecipe::button().mushroom.clone();
         options.default_seed = 9;
         *app.world_mut().get_mut::<MushroomParams>(a).unwrap() = MushroomParams::new(options);
         run_until_finished(&mut app, a);
@@ -1361,8 +1364,8 @@ mod tests {
     }
 
     #[test]
-    fn preset_files_load_on_their_base() {
-        // Write a preset file into a fresh asset folder.
+    fn recipe_files_load_on_their_base() {
+        // Write a recipe file into a fresh asset folder.
         let dir = std::env::temp_dir().join(format!(
             "procgena_mushroom_bevy_assets_{}",
             std::process::id()
@@ -1381,7 +1384,7 @@ mod tests {
         let handle = app
             .world()
             .resource::<AssetServer>()
-            .load::<MushroomPresetAsset>("pale.mushroom.yml");
+            .load::<MushroomRecipeAsset>("pale.mushroom.yml");
         let entity = app
             .world_mut()
             .spawn(MushroomParams::Asset(handle.clone()))
@@ -1389,14 +1392,14 @@ mod tests {
         run_until_finished(&mut app, entity);
         std::fs::remove_dir_all(&dir).unwrap();
 
-        // Settings the file leaves out keep the base preset's values.
-        let mut expected = MushroomPreset::button().mushroom.clone();
+        // Settings the file leaves out keep the base recipe's values.
+        let mut expected = MushroomRecipe::button().mushroom.clone();
         expected.default_seed = 9;
         expected.material.cap_centre = "#c09060".into();
-        let assets = app.world().resource::<Assets<MushroomPresetAsset>>();
-        let preset = &assets.get(&handle).unwrap().0;
-        assert_eq!(preset.mushroom, expected);
-        assert_eq!(preset.key, "pale");
+        let assets = app.world().resource::<Assets<MushroomRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.mushroom, expected);
+        assert_eq!(recipe.key, "pale");
         assert!(!parts(&mut app, entity).is_empty());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
     }
@@ -1420,7 +1423,7 @@ mod tests {
     #[test]
     fn a_cluster_spawns_every_member() {
         let mut app = app();
-        let mut options = MushroomPreset::button().mushroom.clone();
+        let mut options = MushroomRecipe::button().mushroom.clone();
         options.cluster.stems = 4;
         let entity = app.world_mut().spawn(MushroomParams::new(options)).id();
         run_until_finished(&mut app, entity);
@@ -1458,7 +1461,7 @@ mod tests {
 
     fn attachment() -> MushroomAttachmentParams {
         MushroomAttachmentParams {
-            mushroom: Arc::new(MushroomPreset::porcini().mushroom.clone()),
+            mushroom: Arc::new(MushroomRecipe::porcini().mushroom.clone()),
             attachment: AttachmentOptions {
                 density: 20.0,
                 ..AttachmentOptions::default()
@@ -1523,7 +1526,7 @@ mod tests {
         let ground: Arc<dyn Ground> =
             Arc::new(|p: bevy::math::DVec2| 0.3 * (p.x as f32 * 0.8).sin());
         let params = MushroomLayerParams {
-            ecotope: procgena_biome::EcotopePreset::from_yaml(
+            ecotope: procgena_biome::EcotopeRecipe::from_yaml(
                 "fungi",
                 r"
 ecotope:
@@ -1608,7 +1611,7 @@ ecotope:
     #[test]
     fn steps_follow_the_chain_and_the_lower_mesh_fades_out_at_the_cull() {
         let mut app = app();
-        let options = MushroomPreset::porcini().mushroom.clone();
+        let options = MushroomRecipe::porcini().mushroom.clone();
         let entity = app
             .world_mut()
             .spawn(MushroomParams::new(options.clone()))
@@ -1641,7 +1644,7 @@ ecotope:
     fn the_quality_setting_scales_every_band() {
         let mut app = app();
         app.insert_resource(LodQuality(Quality::Low));
-        let options = MushroomPreset::porcini().mushroom.clone();
+        let options = MushroomRecipe::porcini().mushroom.clone();
         let entity = app
             .world_mut()
             .spawn(MushroomParams::new(options.clone()))

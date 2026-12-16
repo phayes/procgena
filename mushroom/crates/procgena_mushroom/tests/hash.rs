@@ -3,7 +3,7 @@
 use procgena_core::{OptionsHash, SpecimenId};
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentOptions, BodyId, CapFamily, ClusterLayout, GENERATOR_KIND,
-    Mushroom, MushroomDetail, MushroomOptions, MushroomPreset, Pattern,
+    Mushroom, MushroomDetail, MushroomOptions, MushroomRecipe, Pattern,
 };
 use procgena_specimen::{Part, Specimen, SurfaceMesh, tags};
 
@@ -19,7 +19,7 @@ fn hashes_are_pinned() {
     // FNV-1a of "mushroom.generator.kind", checked by hand.
     assert_eq!(GENERATOR_KIND.salt(), 0x93d1_50bc);
     assert_eq!(hash(&MushroomOptions::default()), 0x51e3_65fa_2708_f856);
-    // In the order of `MushroomPreset::all()`.
+    // In the order of `MushroomRecipe::all()`.
     let pinned: [u64; 11] = [
         0x1d5c_8771_b967_fedb, // Fly agaric
         0xce23_c528_4586_9a83, // Porcini
@@ -33,9 +33,9 @@ fn hashes_are_pinned() {
         0x5d5d_dfd0_6eb9_efc6, // Storybook
         0x31de_f8e5_14c8_df28, // Fairy ring
     ];
-    assert_eq!(MushroomPreset::all().count(), pinned.len());
-    for (preset, value) in MushroomPreset::all().zip(pinned) {
-        assert_eq!(hash(&preset.mushroom), value, "{}", preset.name);
+    assert_eq!(MushroomRecipe::all().count(), pinned.len());
+    for (recipe, value) in MushroomRecipe::all().zip(pinned) {
+        assert_eq!(hash(&recipe.mushroom), value, "{}", recipe.name);
     }
     // The seed of slot 0 of the default pool in a World (or attachment) seeded
     // with 1.
@@ -44,8 +44,8 @@ fn hashes_are_pinned() {
 }
 
 #[test]
-fn every_preset_has_its_own_pool() {
-    let all: Vec<_> = MushroomPreset::all().collect();
+fn every_recipe_has_its_own_pool() {
+    let all: Vec<_> = MushroomRecipe::all().collect();
     for (i, a) in all.iter().enumerate() {
         for b in &all[i + 1..] {
             assert_ne!(a.mushroom.pool(), b.mushroom.pool(), "{} {}", a.key, b.key);
@@ -190,8 +190,8 @@ fn every_field_changes_the_hash() {
 fn equal_body_ids_mean_equal_bodies() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
     let attachment_options = AttachmentOptions::default();
-    for preset in [MushroomPreset::enoki(), MushroomPreset::porcini()] {
-        let mut options = preset.mushroom.clone();
+    for recipe in [MushroomRecipe::enoki(), MushroomRecipe::porcini()] {
+        let mut options = recipe.mushroom.clone();
         let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
         // The attachment's slot-0 specimen, grown on its own from its seed.
         options.default_seed =
@@ -202,15 +202,15 @@ fn equal_body_ids_mean_equal_bodies() {
                 .bodies()
                 .iter()
                 .find(|b| b.id() == body.id())
-                .unwrap_or_else(|| panic!("{}: no matching body", preset.name));
-            assert_eq!(twin.options(), body.options(), "{}", preset.name);
+                .unwrap_or_else(|| panic!("{}: no matching body", recipe.name));
+            assert_eq!(twin.options(), body.options(), "{}", recipe.name);
         }
     }
 }
 
 #[test]
 fn a_mushroom_is_shaped_from_its_own_seed() {
-    let options = MushroomPreset::enoki().mushroom.clone();
+    let options = MushroomRecipe::enoki().mushroom.clone();
     assert!(options.cluster.stems > 1);
     let mushroom = Mushroom::new(options.clone()).unwrap();
     for (i, body) in mushroom.bodies().iter().enumerate() {
@@ -229,7 +229,7 @@ fn a_mushroom_is_shaped_from_its_own_seed() {
 #[test]
 fn a_attachment_seeds_its_variants_from_specimen_ids() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
-    let options = MushroomPreset::porcini().mushroom.clone();
+    let options = MushroomRecipe::porcini().mushroom.clone();
     let attachment_options = AttachmentOptions {
         default_seed: 7,
         ..AttachmentOptions::default()

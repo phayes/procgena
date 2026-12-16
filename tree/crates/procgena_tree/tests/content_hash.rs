@@ -1,30 +1,30 @@
 //! Checks that tree content hashes and keys are repeatable and reflect
-//! changes to settings. Covers presets, saved settings, the seed, and the
+//! changes to settings. Covers recipes, saved settings, the seed, and the
 //! relationship between a tree and its options.
 
 use std::collections::HashSet;
 
 use procgena_core::content_hash;
-use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerPreset};
+use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerRecipe};
 use procgena_tree::{
-    AttachedFruit, GrowthForce, TREE_KIND, Tree, TreeOptions, TreePreset, TreeType, TrellisForce,
+    AttachedFruit, GrowthForce, TREE_KIND, Tree, TreeOptions, TreeRecipe, TreeType, TrellisForce,
 };
 
 #[test]
 fn equal_options_share_a_hash() {
-    for preset in TreePreset::all() {
-        let a = preset.tree.clone();
-        let b = preset.tree.clone();
-        assert_eq!(a.options_hash(), b.options_hash(), "{}", preset.name);
-        assert_eq!(a.pool_id(), b.pool_id(), "{}", preset.name);
-        assert_eq!(a.cache_key(), b.cache_key(), "{}", preset.name);
+    for recipe in TreeRecipe::all() {
+        let a = recipe.tree.clone();
+        let b = recipe.tree.clone();
+        assert_eq!(a.options_hash(), b.options_hash(), "{}", recipe.name);
+        assert_eq!(a.pool_id(), b.pool_id(), "{}", recipe.name);
+        assert_eq!(a.cache_key(), b.cache_key(), "{}", recipe.name);
     }
 }
 
 #[test]
-fn presets_have_distinct_pools() {
-    let pools: HashSet<_> = TreePreset::all().map(|p| p.tree.pool_id()).collect();
-    assert_eq!(pools.len(), TreePreset::all().count());
+fn recipes_have_distinct_pools() {
+    let pools: HashSet<_> = TreeRecipe::all().map(|p| p.tree.pool_id()).collect();
+    assert_eq!(pools.len(), TreeRecipe::all().count());
 }
 
 #[test]
@@ -34,18 +34,18 @@ fn pools_are_tree_pools() {
 
 #[test]
 fn cache_key_matches_its_options() {
-    let tree = Tree::from_preset(TreePreset::ash_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::ash_small()).unwrap();
     assert_eq!(tree.cache_key(), tree.options().cache_key());
 }
 
 #[test]
 fn yaml_round_trip_keeps_the_hash() {
-    for preset in TreePreset::all() {
-        let options = &preset.tree;
-        let restored = TreePreset::from_yaml(&preset.key, &preset.to_yaml(None))
+    for recipe in TreeRecipe::all() {
+        let options = &recipe.tree;
+        let restored = TreeRecipe::from_yaml(&recipe.key, &recipe.to_yaml(None))
             .unwrap()
             .tree;
-        assert_eq!(options.cache_key(), restored.cache_key(), "{}", preset.name);
+        assert_eq!(options.cache_key(), restored.cache_key(), "{}", recipe.name);
     }
 }
 
@@ -95,7 +95,7 @@ fn every_kind_of_setting_changes_the_hash() {
         }),
         ("fruit.fruit.maturity", |o| fruit(o).fruit.maturity = 0.5),
         ("flowers.fruit", |o| {
-            flowers(o).fruit = FlowerPreset::dogwood_bloom().flower.clone()
+            flowers(o).fruit = FlowerRecipe::dogwood_bloom().flower.clone()
         }),
         ("flowers.fruit.variation", |o| {
             flowers(o).fruit.variation.hue_spread = 0.75
@@ -210,7 +210,7 @@ fn default_hashes_are_pinned() {
 /// hash or the tree's pool.
 #[test]
 fn fruit_slots_and_seed_change_the_key_but_not_the_pool() {
-    let a = TreePreset::apple().tree.clone();
+    let a = TreeRecipe::apple().tree.clone();
     let mut b = a.clone();
     b.fruit.as_mut().unwrap().default_slots += 1;
     let mut c = a.clone();

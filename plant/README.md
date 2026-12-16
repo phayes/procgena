@@ -20,7 +20,7 @@ every blade lit by Bevy's own PBR.
 > not yet Safari, which rejects a shader in Bevy 0.20 itself.
 > [Platforms](#platforms) has what is tested.
 
-All 40 field presets are in docs/presets.md.
+All 40 field recipes are in docs/recipes.md.
 
 - **No blades are stored.** Every frame, compute shaders decide which blades
   exist near each camera and build them on the GPU. A 4 km field costs what a
@@ -47,7 +47,7 @@ All 40 field presets are in docs/presets.md.
 - **Editable while the game runs.** Clear paths and plots, mow, burn, grow
   and regrow grass, and read it back on the CPU for stealth and footsteps,
   with no cost per frame while nothing is edited.
-- **40 field presets and 27 plant presets**, from lawn to prairie to
+- **40 field recipes and 27 plant recipes**, from lawn to prairie to
   wildflower meadow, forest-floor moss and ferns, salal, huckleberry, nettles
   and head-high bracken, a Baltic bog, a reed marsh, dunes, pampas, spinifex,
   frost, kelp, crystal and cel-shaded fields, also shipped as
@@ -73,7 +73,7 @@ All 40 field presets are in docs/presets.md.
 ## Installation
 
 Plant comes as two crates: `procgena_plant_bevy` draws the grass in Bevy,
-and `procgena_plant` holds the plant and GPU cover settings, presets and their
+and `procgena_plant` holds the plant and GPU cover settings, recipes and their
 files with no game engine. A game adds the Bevy crate, which re-exports
 every settings type. Neither is published on crates.io yet, so take them by
 path or git from the procgena repository:
@@ -166,7 +166,7 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
-    commands.spawn(PlantCover::from_preset(
+    commands.spawn(PlantCover::from_recipe(
         CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));
@@ -177,14 +177,14 @@ A field is a rectangle centred on its `Transform`, lying in the XZ plane. A
 scene needs a camera, a light and something to stand on, as here. The light
 casts the grass's shadows too: `PlantSun` is only for choosing one when there
 are several.
-A field holds its plants and look itself: `PlantCover::from_preset` copies a
-preset's field and gives it a size, and changing the component changes that
+A field holds its plants and look itself: `PlantCover::from_recipe` copies a
+recipe's field and gives it a size, and changing the component changes that
 field on the next frame.
 
 `PlantPlugins` is a plugin group: `PlantPlugin` (the grass itself),
 `FarPlantPlugin` (the terrain material for ground past the last blade) and
 `PlantFilePlugin` (`.ecotope.yml` and `.plant.yml` files, and the
-presets as assets). Leave
+recipes as assets). Leave
 out what you do not use:
 
 ```rust
@@ -204,7 +204,7 @@ not, and each difference is one setting:
 | Hills | `PlantGround::Heightmap` or `PlantGround::mesh`; a flat field lies at its transform's height and is buried under them | Terrain |
 | Terrain built from code, or in chunks | `.with_ground_from_fn(&mut images, 0.5, height)`: the field samples your height function once | Terrain |
 | Water, roads or cliffs inside the field | A density mask, red 0 where no grass grows, or `.with_density_from_fn` | Terrain |
-| Units that must stay visible | A shorter preset, or shorter plants in the field | Presets, Plants and Ecotope cover |
+| Units that must stay visible | A shorter recipe, or shorter plants in the field | Recipes, Plants and Ecotope cover |
 | Wind that changes with the weather | Change the `PlantWind` resource, or drive the grass yourself | Wind |
 | Characters or vehicles | `PlantInteractor`, or the `rapier`/`avian` feature | Trampling |
 | A loading screen | Spawn the field when the level is ready, or hidden | Terrain |
@@ -250,13 +250,13 @@ Each feature has a page in `docs/` with full examples.
 ### Quality and settings
 
 `PlantSettings` sets how far grass reaches, how dense it is, which blades cast
-shadows, and how much each camera's buffers hold. It has a preset per hardware
+shadows, and how much each camera's buffers hold. It has a recipe per hardware
 tier (`COMPETITIVE`, `LOW`, `MEDIUM`, `HIGH`, `ULTRA`) for a graphics menu,
 and every setting, down to the level-of-detail distances and blade rows, can
 change at runtime. `PlantCamera` overrides some of them for one camera, such
 as a minimap. **Quality and settings**
 
-### Plants, fields and presets
+### Plants, fields and recipes
 
 A `PlantParams` is one plant: a blade's or a fern's shape and colours, its
 branches, its tufts, accents such as plumes rising from a tussock, and the
@@ -264,10 +264,10 @@ density it looks right at. A `PlantCover` grows one or more plants, each at
 its own density or scaled up or down (grass with flowers, seed heads, ferns
 and bushes among it), and adds what belongs to the whole field: a density
 scale, colour patches, dry tips, bare patches. Start from one of the
-40 field presets or 27 plant presets and change what you need; editing a field
+40 field recipes or 27 plant recipes and change what you need; editing a field
 at runtime changes it on the next frame, cheaply enough for a season blend.
 Plants and Ecotope cover also load from `.plant.yml` and `.ecotope.yml`
-files that reload while the game runs. **Plants and Ecotope cover**, **Presets**
+files that reload while the game runs. **Plants and Ecotope cover**, **Recipes**
 
 ### Terrain and visibility
 
@@ -282,7 +282,7 @@ past the last blade, so there is no seam. Fields and cameras follow Bevy's
 ### Wind
 
 Three layers of wind (rolling gusts, per-blade sway and tip flutter), with the
-presets `CALM`, `BREEZE`, `GUSTY` and `STORM` and a multiplier for each layer.
+recipes `CALM`, `BREEZE`, `GUSTY` and `STORM` and a multiplier for each layer.
 Or turn the built-in model off and drive the grass from your own weather.
 **Wind**
 
@@ -329,13 +329,13 @@ cargo run --release --example meadow
 | --- | --- |
 | `minimal` | The quick start: a camera, a light, some ground and a field, in 40 lines |
 | `webgpu_minimal` | The quick start, ready for the browser |
-| `meadow` | A flying camera over a meadow with a density-mask clearing, two field presets and `FarPlantMaterial`. F3 shows the debug gizmos; F4 steps through other `PlantSettings` |
-| `walk` | The film at the top of this page: a person walks through three presets (`--fields A,B,C` picks others). `uv run --project tools python tools/plant/record_walk.py` records it |
-| `showcase` | The 40 field presets on six pages under an ARPG camera, each on its own ground (`--page 1` to `--page 6`) |
-| `gallery` | The forest, understory, biome, fantasy and toon presets as walkable plots with a flying camera. Tab flies from plot to plot, G drops to eye level, 1–6 pick the wind |
-| `covers` | All 40 cover presets side by side, following their files (edit one and it changes live). Keys 1–6 pick the wind, S toggles grass shadows |
+| `meadow` | A flying camera over a meadow with a density-mask clearing, two field recipes and `FarPlantMaterial`. F3 shows the debug gizmos; F4 steps through other `PlantSettings` |
+| `walk` | The film at the top of this page: a person walks through three recipes (`--fields A,B,C` picks others). `uv run --project tools python tools/plant/record_walk.py` records it |
+| `showcase` | The 40 field recipes on six pages under an ARPG camera, each on its own ground (`--page 1` to `--page 6`) |
+| `gallery` | The forest, understory, biome, fantasy and toon recipes as walkable plots with a flying camera. Tab flies from plot to plot, G drops to eye level, 1–6 pick the wind |
+| `covers` | All 40 cover recipes side by side, following their files (edit one and it changes live). Keys 1–6 pick the wind, S toggles grass shadows |
 | `variation` | A wild field with each kind of variation switched on and off: P plants, T tufts and bare patches, B blade shape, C colour (`--walk` sends a person through it) |
-| `forest_floor` | The four forest-floor presets side by side |
+| `forest_floor` | The four forest-floor recipes side by side |
 | `arpg_camera` | A top-down orthographic camera, a walking hero and monsters trampling the grass |
 | `rts_camera` | A strategy camera that zooms from 15 to 200 m over an 800 m map, with `radius_from_ground` and tanks trampling the grass (`--height`, F to compare) |
 | `avian`, `rapier` | Physics bodies trampling a meadow: a capsule character, a vehicle, a crate scaled to 2.5 m and a thrown log (`--features avian` or `--features rapier`) |
@@ -347,7 +347,7 @@ cargo run --release --example meadow
 | `custom_terrain` | A terrain material with its own shader that carries the grass colour past the last blade through `plant_far_color` |
 | `passes` | Grass with SSAO (`--ssao`), TAA (`--taa`) and deferred rendering (`--deferred`), and the prepass textures (`--show depth\|normals\|motion`) |
 | `bench` | The benchmark: a 2 × 2 km heightmap, a flythrough or the top-down camera (`--ortho`), with a CSV of every frame's timings |
-| `golden` | Every preset rendered headless and compared with reference images (`--bless` to update them) |
+| `golden` | Every recipe rendered headless and compared with reference images (`--bless` to update them) |
 
 Every example also takes `--frames N --perf` (p50 and p95 frame time and GPU
 time per grass pass), `--fixed-time --screenshot PATH` (repeatable
@@ -372,7 +372,7 @@ every idea that was tried, kept or dropped.
 ## Documentation
 
 - Guides: Quality and settings, Plants and Ecotope cover,
-  Presets, Fields, terrain and visibility,
+  Recipes, Fields, terrain and visibility,
   Wind, Trampling,
   Editing and reading the grass,
   Shadows and rendering paths,

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, Quality};
 use procgena_core_bevy::{LodQuality, visibility_range};
-use procgena_fruit::{Fruit, FruitOptions, FruitPreset, OptionsError};
+use procgena_fruit::{Fruit, FruitOptions, FruitRecipe, OptionsError};
 
 use crate::{fruit_material, fruit_mesh};
 
@@ -27,9 +27,9 @@ impl FruitParams {
         Self(Arc::new(options))
     }
 
-    /// Draws the cluster of a built-in or loaded preset.
-    pub fn preset(preset: &FruitPreset) -> Self {
-        Self::new(preset.fruit.clone())
+    /// Draws the cluster of a built-in or loaded recipe.
+    pub fn recipe(recipe: &FruitRecipe) -> Self {
+        Self::new(recipe.fruit.clone())
     }
 }
 
@@ -158,14 +158,14 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(FruitParams::preset(FruitPreset::apple()))
+            .spawn(FruitParams::recipe(FruitRecipe::apple()))
             .id();
         app.update();
         let both = vec![Step::Game, Step::Lower];
         assert_eq!(parts(&mut app), both);
 
         app.world_mut().entity_mut(entity).insert(FruitParams::new(
-            procgena_fruit::FlowerPreset::dogwood_bloom().flower.clone(),
+            procgena_fruit::FlowerRecipe::dogwood_bloom().flower.clone(),
         ));
         app.update();
         app.update();
@@ -191,7 +191,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(FruitParams::preset(FruitPreset::apple()))
+            .spawn(FruitParams::recipe(FruitRecipe::apple()))
             .id();
         app.update();
         let before = parts(&mut app);
@@ -205,7 +205,7 @@ mod tests {
                     *seen.lock().unwrap() += 1;
                 }
             });
-        let mut bad = FruitPreset::apple().fruit.clone();
+        let mut bad = FruitRecipe::apple().fruit.clone();
         bad.maturity = 2.0;
         app.world_mut()
             .entity_mut(entity)

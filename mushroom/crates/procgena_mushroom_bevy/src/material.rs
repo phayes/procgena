@@ -2,7 +2,6 @@
 //! gill lines, warts and cap patterns, and the bake copies impostors are
 //! baked with.
 
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
@@ -16,10 +15,7 @@ use bevy::render::render_resource::{
 use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::instanced_vertex;
 use procgena_impostor::BakeOutput;
-use procgena_mushroom::{
-    MushroomOptions, Pattern, TextureCompression, TextureMap, TexturePart, TextureSize,
-    linear_from_hex, stem_texture_average, texture_path,
-};
+use procgena_mushroom::{MushroomOptions, Pattern, linear_from_hex};
 
 /// Vertex shader for the main (visible) pass.
 pub(crate) const VERTEX_SHADER: &str =
@@ -237,46 +233,6 @@ pub struct TextureSet {
     pub orh: Handle<Image>,
 }
 
-impl TextureSet {
-    /// Starts loading texture set `set`, made for `part` (one of
-    /// [`TexturePart::sets`]), at `size`.
-    ///
-    /// `root` is a folder relative to Bevy's asset folder that holds a copy
-    /// of the repository's `mushroom/assets/textures`; files are read from
-    /// `<root>/<path>`, with paths from [`texture_path`]. UASTC files need
-    /// Bevy's `basis-universal` feature. The images repeat in both
-    /// directions and load in the background.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        part: TexturePart,
-        set: &str,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: TextureMap| {
-            let path = format!("{root}/{}", texture_path(part, set, size, map, compression));
-            let srgb = map.is_srgb();
-            asset_server
-                .load_builder()
-                .with_settings(move |settings: &mut ImageLoaderSettings| {
-                    settings.is_srgb = srgb;
-                    settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                        address_mode_u: ImageAddressMode::Repeat,
-                        address_mode_v: ImageAddressMode::Repeat,
-                        ..ImageSamplerDescriptor::linear()
-                    });
-                })
-                .load(path)
-        };
-        Self {
-            color: load(TextureMap::Color),
-            normal: load(TextureMap::Normal),
-            orh: load(TextureMap::Orh),
-        }
-    }
-}
-
 /// Creates a material for the meshes of a mushroom made from `options`.
 ///
 /// Set `double_sided` to draw both sides of every triangle. Use it for
@@ -312,7 +268,10 @@ pub fn mushroom_material(
 ) -> MushroomMaterial {
     let m = &options.material;
     // The stem texture needs its set's average colour for the tint.
-    let stem_average = m.stem_texture.as_deref().and_then(stem_texture_average);
+    let stem_average = m
+        .stem_texture
+        .as_deref()
+        .map(procgena_texture_bevy::base_color);
     let stem = stem.filter(|_| stem_average.is_some());
     let [r, g, b] = linear_from_hex(&m.pattern_colour).unwrap_or([1.0; 3]);
     let base = StandardMaterial {
@@ -353,7 +312,7 @@ pub fn mushroom_material(
             gill_strength: m.gill_strength,
             cap_textured: u32::from(cap.is_some()),
             cap_texture_size: m.cap_texture_size,
-            stem_texture_average: Vec3::from(stem_average.unwrap_or([1.0; 3])),
+            stem_texture_average: stem_average.unwrap_or(Vec3::ONE),
             stem_textured: u32::from(stem.is_some()),
             stem_texture_size: m.stem_texture_size,
             wart_colour: Vec4::new(wr, wg, wb, if w.count > 0 { 1.0 } else { 0.0 }),

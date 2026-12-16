@@ -18,21 +18,21 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_mushroom::MushroomPreset;
+//! use procgena_mushroom::MushroomRecipe;
 //! use procgena_mushroom_bevy::{MushroomParams, MushroomPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, MushroomPlugin::default()))
 //!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(MushroomParams::preset(MushroomPreset::fly_agaric()));
+//!         commands.spawn(MushroomParams::recipe(MushroomRecipe::fly_agaric()));
 //!     })
 //!     .run();
 //! ```
 //!
-//! ## Load a preset file
+//! ## Load a recipe file
 //!
-//! Save a mushroom preset to `assets/mushrooms/pale_porcini.mushroom.yml`.
-//! It names a built-in preset as its `base` and gives only the settings
+//! Save a mushroom recipe to `assets/mushrooms/pale_porcini.mushroom.yml`.
+//! It names a built-in recipe as its `base` and gives only the settings
 //! that differ; without a `base`, missing settings use their defaults.
 //! Colours start with `#`, so quote them:
 //!
@@ -105,7 +105,7 @@ use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
 use procgena_core_bevy::{LodPlugin, LodQuality};
 use procgena_impostor::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
-use procgena_mushroom::{TextureCompression, TextureSize};
+use procgena_mushroom::TextureSize;
 
 pub use impostor::default_mushroom_impostor;
 pub use material::{
@@ -117,40 +117,26 @@ use material::MushroomMaterialKey;
 pub use mesh::mushroom_mesh;
 pub use spawn::{
     MushroomAttachmentParams, MushroomBuildError, MushroomFinished, MushroomGenerating,
-    MushroomLayerParams, MushroomParams, MushroomPart, MushroomPresetAsset,
+    MushroomLayerParams, MushroomParams, MushroomPart, MushroomRecipeAsset,
 };
 
-use spawn::{MushroomCache, MushroomPresetLoader, SpawnSettings, TextureSettings};
+use spawn::{MushroomCache, MushroomRecipeLoader, SpawnSettings};
 
 /// The key Bevy specializes impostor materials by, which the shared
 /// instanced renderer marks for drawn copies.
 type ImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, ImpostorPipelineKey>;
 
 /// Adds mushroom building and drawing, and loading of `.mushroom.yml`
-/// preset files, to a Bevy app. It also adds [`LodPlugin`], which holds the
+/// recipe files, to a Bevy app. It also adds [`LodPlugin`], which holds the
 /// [`LodQuality`] setting and the shared dither shader, and, while
 /// [`impostor`](Self::impostor) is set, [`ImpostorPlugin`] unless the app
 /// already has it.
 #[derive(Debug, Clone)]
 pub struct MushroomPlugin {
-    /// Folder holding the `cap/` and `stem/` texture folders, relative to
-    /// Bevy's asset folder, for mushrooms whose options name a
-    /// [`cap_texture`](procgena_mushroom::MaterialOptions::cap_texture) or
-    /// [`stem_texture`](procgena_mushroom::MaterialOptions::stem_texture),
-    /// such as the fly agaric and porcini presets. Defaults to
-    /// `procgena_mushroom/textures`: copy the repository's
-    /// `mushroom/assets/textures` folder there after
-    /// `uv run --project tools textures download mushroom`.
-    ///
-    /// A textured mushroom is not drawn until its textures load, so use
-    /// `None` when the files aren't there: every mushroom then uses its
-    /// vertex colours.
-    pub texture_root: Option<String>,
+    /// Generate texture recipes on the GPU. Disable for plain colours.
+    pub textures: bool,
     /// Size of the texture images to load. Defaults to 1k.
     pub texture_size: TextureSize,
-    /// Which texture files to load. Defaults to BC7; UASTC needs Bevy's
-    /// `basis-universal` feature.
-    pub texture_compression: TextureCompression,
     /// How mushrooms' impostors are baked; mushrooms are drawn as their
     /// impostor when small on screen, after their game-level and lower
     /// meshes. Defaults to [`default_mushroom_impostor`]. `None` draws each
@@ -161,9 +147,9 @@ pub struct MushroomPlugin {
 impl Default for MushroomPlugin {
     fn default() -> Self {
         Self {
-            texture_root: Some("procgena_mushroom/textures".to_owned()),
+            textures: true,
             texture_size: TextureSize::Size1k,
-            texture_compression: TextureCompression::Bc7,
+
             impostor: Some(default_mushroom_impostor()),
         }
     }
@@ -171,6 +157,7 @@ impl Default for MushroomPlugin {
 
 impl Plugin for MushroomPlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/mushroom_triplanar.wesl");
         embedded_asset!(app, "shaders/mushroom_vertex.wesl");
         embedded_asset!(app, "shaders/mushroom_prepass.wesl");
@@ -201,21 +188,17 @@ impl Plugin for MushroomPlugin {
         }
         add_systems(app, self.impostor);
         app.world_mut().resource_mut::<SpawnSettings>().textures =
-            self.texture_root.clone().map(|root| TextureSettings {
-                root,
-                size: self.texture_size,
-                compression: self.texture_compression,
-            });
+            self.textures.then_some(self.texture_size);
     }
 }
 
-/// Registers the preset file loader, the shared cache and the build
+/// Registers the recipe file loader, the shared cache and the build
 /// systems, baking impostors with `impostor` when set, but nothing for
 /// drawing. The plugin and the tests (which run without a renderer) both
 /// use it. Impostors wait until the impostor plugin's resources exist.
 pub(crate) fn add_systems(app: &mut App, impostor: Option<BakeSettings>) {
-    app.init_asset::<MushroomPresetAsset>()
-        .register_asset_loader(MushroomPresetLoader)
+    app.init_asset::<MushroomRecipeAsset>()
+        .register_asset_loader(MushroomRecipeLoader)
         .init_resource::<MushroomCache>()
         .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()

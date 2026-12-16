@@ -844,7 +844,7 @@ The expected architectural benefit is feature fidelity and a unified ground repr
 
 ## 21. Review against the code and the architecture (2026-11-25)
 
-Checked against `procgena_terrain` (`chunk.rs`, `chunk_levels.rs`, `region.rs`, `graph.rs`, `relief.rs`, `converge.rs`, `border.rs`), `procgena_terrain_bevy`'s `stream.rs`, the World presets, [ARCHITECTURE.md](../ARCHITECTURE.md) and [ROADMAP.md](../ROADMAP.md) at `a5b4131`. The small factual fixes are made inline above: region size, the Mid tier, the vertex encoding in the storage estimate, and "hydrology and erosion" reworded to the project's rule. This section lists what is left.
+Checked against `procgena_terrain` (`chunk.rs`, `chunk_levels.rs`, `region.rs`, `graph.rs`, `relief.rs`, `converge.rs`, `border.rs`), `procgena_terrain_bevy`'s `stream.rs`, the World recipes, [ARCHITECTURE.md](../ARCHITECTURE.md) and [ROADMAP.md](../ROADMAP.md) at `a5b4131`. The small factual fixes are made inline above: region size, the Mid tier, the vertex encoding in the storage estimate, and "hydrology and erosion" reworded to the project's rule. This section lists what is left.
 
 ### 21.1 Confirmed
 

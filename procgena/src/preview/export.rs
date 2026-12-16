@@ -1,5 +1,5 @@
 //! Export the generated triangles in metres with their linear vertex colours.
-use procgena_gpu::{Materials, Vertex};
+use procgena_gpu::{Materials, Vertex, flora_rig};
 use serde_json::json;
 use std::{
     io::{self, Write},
@@ -11,6 +11,7 @@ pub fn write(
     vertices: &[Vertex],
     maps: &Materials,
     gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
+    draw: Option<&wgpu::Buffer>,
 ) -> io::Result<()> {
     crate::files::write_with(path, |out| {
         if path
@@ -37,7 +38,7 @@ pub fn write(
                 writeln!(out, "f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}")?;
             }
         } else {
-            glb(out, vertices, maps, gpu)?;
+            glb(out, vertices, maps, gpu, draw)?;
         }
         Ok(())
     })
@@ -50,7 +51,28 @@ fn glb(
     vertices: &[Vertex],
     maps: &Materials,
     gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
+    draw: Option<&wgpu::Buffer>,
 ) -> io::Result<()> {
+    let mut joints = vec![];
+    if [&maps.surface, &maps.leaf]
+        .into_iter()
+        .flatten()
+        .any(|key| key.starts_with("flora/"))
+        && let (Some((d, q)), Some(draw)) = (gpu, draw)
+    {
+        joints = flora_rig::read_joints(d, q, draw).map_err(io::Error::other)?;
+    }
+    // The skin palette omits empty growth slots. Keep source IDs in the
+    // custom attribute so packing never changes part addresses.
+    let mut palette = vec![0u16; joints.len()];
+    let mut active = vec![];
+    for (id, j) in joints.iter().enumerate() {
+        if id == 0 || j.kind != 0 {
+            palette[id] = active.len() as u16;
+            active.push(id);
+        }
+    }
+    let stride = if active.is_empty() { 44 } else { 76 };
     let mut groups = std::collections::BTreeMap::new();
     for triangle in vertices.as_chunks::<3>().0 {
         let v = &triangle[0];
@@ -91,9 +113,31 @@ fn glb(
             {
                 data.extend(f.to_le_bytes());
             }
+            if !active.is_empty() {
+                let b = flora_rig::binding(&v);
+                let id = usize::from(b.joint);
+                let j = joints
+                    .get(id)
+                    .filter(|j| id == 0 || j.kind != 0)
+                    .ok_or_else(|| io::Error::other("Missing flora joint"))?;
+                for x in [palette[id], palette[j.parent as usize], 0, 0] {
+                    data.extend(x.to_le_bytes());
+                }
+                for x in [b.weight, 1. - b.weight, 0., 0.] {
+                    data.extend(x.to_le_bytes());
+                }
+                for x in [
+                    b.kind as u16,
+                    b.joint,
+                    b.source as u16,
+                    (b.source >> 16) as u16,
+                ] {
+                    data.extend(x.to_le_bytes());
+                }
+            }
         }
         let view = views.len();
-        views.push(json!({"buffer":0,"byteOffset":offset,"byteLength":n*44,"byteStride":44,"target":34962}));
+        views.push(json!({"buffer":0,"byteOffset":offset,"byteLength":n*stride,"byteStride":stride,"target":34962}));
         let idx = accessors.len();
         for byte in [0, 12, 24, 36] {
             accessors.push(json!({"bufferView":view,"byteOffset":byte,"componentType":5126,"count":n,"type":if byte==36{"VEC2"}else{"VEC3"}}));
@@ -127,16 +171,26 @@ fn glb(
                     textures.push(json!({"source":texture}));
                     Ok(texture)
                 };
-                let texture = if path.starts_with("flora/") {
-                    let (d, q) =
-                        gpu.ok_or_else(|| io::Error::other("Flora export needs a compute device"))?;
-                    let (options, leaf) = super::maps::generated(path).map_err(io::Error::other)?;
-                    let generated = painter
-                        .readback(d, q, &options, leaf)
+                let texture = if super::maps::is_card(path) {
+                    embed(super::maps::decode(path).map_err(io::Error::other)?)?
+                } else {
+                    let (d, q) = gpu
+                        .ok_or_else(|| io::Error::other("Texture export needs a compute device"))?;
+                    let generated = if !path.starts_with("flora/") {
+                        let options = procgena_texture::TextureOptions::from_reference(
+                            path.strip_prefix("texture/").unwrap_or(path),
+                        )
                         .map_err(io::Error::other)?;
+                        painter.readback_texture(d, q, &options)
+                    } else {
+                        let (options, leaf) =
+                            super::maps::generated(path).map_err(io::Error::other)?;
+                        painter.readback(d, q, &options, leaf)
+                    }
+                    .map_err(io::Error::other)?;
                     let image = |bytes| {
                         image::RgbaImage::from_raw(generated.size, generated.size, bytes)
-                            .ok_or_else(|| io::Error::other("Invalid flora map dimensions"))
+                            .ok_or_else(|| io::Error::other("Invalid generated map dimensions"))
                     };
                     let normal = embed(image(generated.normal)?)?;
                     let orm = embed(image(generated.orm)?)?;
@@ -145,11 +199,9 @@ fn glb(
                     m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index":orm});
                     m["pbrMetallicRoughness"]["roughnessFactor"] = json!(1.0);
                     embed(image(generated.albedo)?)?
-                } else {
-                    embed(super::maps::decode(path).map_err(io::Error::other)?)?
                 };
                 m["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index":texture});
-                if mat == 2 {
+                if mat == 2 && maps.cutoff > 0. {
                     m["alphaMode"] = json!("MASK");
                     m["alphaCutoff"] = json!(maps.cutoff);
                 }
@@ -159,14 +211,55 @@ fn glb(
             materials.len() - 1
         };
         primitives.push(json!({"attributes":{"POSITION":idx,"NORMAL":idx+1,"COLOR_0":idx+2,"TEXCOORD_0":idx+3},"material":index,"extras":{"procgenaPart":part}}));
+        if !active.is_empty() {
+            for (name, byte, component) in [
+                ("JOINTS_0", 44, 5123),
+                ("WEIGHTS_0", 52, 5126),
+                ("_PROCGENA_PART", 68, 5123),
+            ] {
+                primitives.last_mut().unwrap()["attributes"][name] = json!(accessors.len());
+                accessors.push(json!({"bufferView":view,"byteOffset":byte,"componentType":component,"count":n,"type":"VEC4"}));
+            }
+        }
+    }
+    let mut nodes = vec![json!({"mesh":0})];
+    let mut roots = vec![0];
+    let mut skins = vec![];
+    if !active.is_empty() {
+        let offset = data.len();
+        roots.push(1);
+        nodes[0]["skin"] = json!(0);
+        let mut children = vec![vec![]; active.len()];
+        for &id in &active {
+            let j = &joints[id];
+            if id != 0 {
+                children[palette[j.parent as usize] as usize].push(nodes.len());
+            }
+            nodes.push(json!({"name":format!("{} {id}",flora_rig::class_name(j.kind)),"translation":j.local,"extras":{"source":id,"tangent":j.tangent,"length":j.rest_length,"along":j.along_parent}}));
+            let [x, y, z] = j.inverse_translation;
+            for f in [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., x, y, z, 1.] {
+                data.extend(f.to_le_bytes());
+            }
+        }
+        for (node, list) in nodes[1..].iter_mut().zip(children) {
+            if !list.is_empty() {
+                node["children"] = json!(list);
+            }
+        }
+        skins.push(json!({"joints":(1..nodes.len()).collect::<Vec<_>>(),"skeleton":1,"inverseBindMatrices":accessors.len()}));
+        accessors.push(json!({"bufferView":views.len(),"componentType":5126,"count":active.len(),"type":"MAT4"}));
+        views.push(json!({"buffer":0,"byteOffset":offset,"byteLength":data.len()-offset}));
     }
     let len = data.len();
     let mut doc = json!({
         "asset":{"version":"2.0","generator":"Procgena"},
-        "scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+        "scene":0,"scenes":[{"nodes":roots}],"nodes":nodes,
         "meshes":[{"primitives":primitives}],"materials":materials,
         "buffers":[{"byteLength":len}],"bufferViews":views,"accessors":accessors
     });
+    if !skins.is_empty() {
+        doc["skins"] = json!(skins);
+    }
     if !images.is_empty() {
         doc["images"] = json!(images);
         doc["textures"] = json!(textures);
@@ -198,10 +291,10 @@ mod tests {
             ..Default::default()
         }; 3];
         let maps = Materials {
-            leaf: Some("invalid/missing.ktx2".into()),
+            leaf: Some("texture/missing".into()),
             ..Default::default()
         };
-        assert!(write(&path, &tri, &maps, None).is_err());
+        assert!(write(&path, &tri, &maps, None, None).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
         std::fs::remove_file(path).unwrap();
     }
@@ -217,7 +310,7 @@ mod tests {
             ..Default::default()
         });
         let mut bytes = Vec::new();
-        glb(&mut bytes, &tri, &Materials::default(), None).unwrap();
+        glb(&mut bytes, &tri, &Materials::default(), None, None).unwrap();
         let file = gltf::Gltf::from_slice(&bytes).unwrap();
         let primitive = file.meshes().next().unwrap().primitives().next().unwrap();
         let bounds = primitive.bounding_box();
@@ -232,7 +325,7 @@ mod tests {
         );
 
         let path = std::env::temp_dir().join(format!("procgena-export-{}.obj", std::process::id()));
-        write(&path, &tri, &Materials::default(), None).unwrap();
+        write(&path, &tri, &Materials::default(), None, None).unwrap();
         let file = std::fs::read_to_string(&path).unwrap();
         assert!(file.contains("v -2 0 0 "));
         assert!(file.ends_with("g part_3\nf 1/1/1 2/2/2 3/3/3\n"));

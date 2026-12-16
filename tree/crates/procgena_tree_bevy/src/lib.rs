@@ -11,7 +11,7 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_tree::TreePreset;
+//! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::{TreeParams, TreePlugin};
 //!
 //! fn main() {
@@ -19,7 +19,7 @@
 //!         .add_plugins((
 //!             DefaultPlugins,
 //!             TreePlugin {
-//!                 texture_root: None,
+//!                 textures: false,
 //!                 ..default()
 //!             },
 //!         ))
@@ -28,7 +28,7 @@
 //! }
 //!
 //! fn setup(mut commands: Commands) {
-//!     commands.spawn(TreeParams::preset(TreePreset::oak_small()));
+//!     commands.spawn(TreeParams::recipe(TreeRecipe::oak_small()));
 //!     commands.spawn((
 //!         Camera3d::default(),
 //!         Transform::from_xyz(3.5, 2.5, 5.5)
@@ -49,27 +49,15 @@
 //! visible trellis support wires are spawned as child entities. Trees with identical
 //! options share meshes and materials.
 //!
-//! With `texture_root: None`, trees use material colours and leaves are solid
+//! With `textures: false`, trees use material colours and leaves are solid
 //! rectangles. Add textures to give leaves their outline and bark its surface detail.
 //!
-//! ## Add textures
+//! ## Textures
 //!
-//! Bark textures are not stored in the repository. Download them first:
-//!
-//! ```sh
-//! uv run --project tools textures download tree
-//! ```
-//!
-//! This fetches the 512 and 1k sizes into `assets/textures/bark/`; add
-//! `--sizes 512,1k,2k` to include 2k. Then copy the repository's `assets/textures`
-//! directory to `assets/procgena_tree/textures` in your app and use
-//! `TreePlugin::default()`. The default texture root is `procgena_tree/textures`,
-//! relative to Bevy's asset directory. Set `texture_root` to another path if you
-//! store textures elsewhere. Missing textures cause asset-loading errors.
-//!
-//! Every texture comes in two formats. The default, BC7, requires GPU support for
-//! that compression format. For other GPUs, set `texture_compression` to
-//! `TextureCompression::Uastc` and enable Bevy's `basis-universal` feature.
+//! The plugin paints bark on the GPU. Set `card_root` to the asset folder
+//! containing `leaves/` for the authored cards. It defaults to
+//! `procgena_tree/textures`. Select BC7 or UASTC with `card_compression`.
+//! Use `textures: false` to draw plain colours.
 //!
 //! Bark normal maps add lighting detail without extra geometry. Keep the default
 //! `BarkUvMode::Continuous` to use them. With `BarkUvMode::Mirrored`, Bevy omits
@@ -78,17 +66,17 @@
 //!
 //! ## Customize and position trees
 //!
-//! Edit a preset's options and wrap them with `TreeParams::new`. Add a `Transform` to
+//! Edit a recipe's options and wrap them with `TreeParams::new`. Add a `Transform` to
 //! position each tree. Register this function as a startup system in your app:
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_tree::TreePreset;
+//! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::TreeParams;
 //!
 //! fn plant_trees(mut commands: Commands) {
 //!     for i in 0..5 {
-//!         let mut options = TreePreset::oak_small().tree.clone();
+//!         let mut options = TreeRecipe::oak_small().tree.clone();
 //!         options.default_seed = i;
 //!         options.branch.length[0] = 12.0; // Trunk length.
 //!
@@ -107,17 +95,17 @@
 //! ## Plant a grove
 //!
 //! Spawn a `GroveParams` to spread a mix of trees over the ground around an
-//! entity. Start from a `procgena_biome::EcotopePreset`, or build a
+//! entity. Start from a `procgena_biome::EcotopeRecipe`, or build a
 //! `procgena_tree::Ecotope` of your own:
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_biome::EcotopePreset;
+//! use procgena_biome::EcotopeRecipe;
 //! use procgena_tree_bevy::GroveParams;
 //!
 //! fn plant_grove(mut commands: Commands) {
 //!     commands.spawn((
-//!         GroveParams::preset(EcotopePreset::oak_woodland(), Vec2::new(60.0, 40.0)),
+//!         GroveParams::recipe(EcotopeRecipe::oak_woodland(), Vec2::new(60.0, 40.0)),
 //!         Transform::from_xyz(0.0, 0.0, -30.0),
 //!     ));
 //! }
@@ -167,12 +155,12 @@
 //! ```no_run
 //! use bevy::prelude::*;
 //! use procgena_specimen::{TagFilter, tags};
-//! use procgena_biome::EcotopePreset;
+//! use procgena_biome::EcotopeRecipe;
 //! use procgena_tree_bevy::GroveParams;
 //!
 //! fn plant_on(terrain: Entity, mut commands: Commands) {
 //!     commands.spawn((
-//!         GroveParams::preset(EcotopePreset::pine_stand(), Vec2::splat(50.0))
+//!         GroveParams::recipe(EcotopeRecipe::pine_stand(), Vec2::splat(50.0))
 //!             .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
 //!         ChildOf(terrain),
 //!     ));
@@ -187,9 +175,9 @@
 //! grove's trees and bake their impostors before the grove appears, for example
 //! behind a loading screen, spawn a `PrepareGrove` first.
 //!
-//! ## Load a preset file
+//! ## Load a recipe file
 //!
-//! Save a tree preset to `assets/trees/oak.tree.yml`. It names a built-in preset as
+//! Save a tree recipe to `assets/trees/oak.tree.yml`. It names a built-in recipe as
 //! its `base` and gives only the settings that differ. For example:
 //!
 //! ```yaml
@@ -254,16 +242,16 @@
 //! bark section, even when it is close:
 //!
 //! ```rust
-//! use procgena_tree::TreePreset;
+//! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::TreeParams;
 //!
-//! let mut options = TreePreset::oak_small().tree.clone();
+//! let mut options = TreeRecipe::oak_small().tree.clone();
 //! options.game_level.leaf_stride = 2;
 //! options.game_level.section_stride = 2;
 //! let tree = TreeParams::new(options);
 //! ```
 //!
-//! With a texture folder configured, the game-level mesh uses 1k bark
+//! With textures enabled, the game-level mesh uses 1k bark
 //! textures and the lower mesh 512 ones. Generated children have a
 //! `TreePart` component naming the step they draw and whether they draw
 //! bark, leaves, fruit and flowers, the impostor, or a trellis wire.
@@ -276,8 +264,7 @@
 //! cargo run -p procgena_tree_bevy --example viewer
 //! ```
 //!
-//! The viewer uses the repository's textures; run `uv run --project tools textures download tree`
-//! first to fetch the bark textures. Press Left/Right to switch presets,
+//! Press Left/Right to switch recipes,
 //! F to toggle a forest, Space to toggle trunk and branch movement, and N to toggle
 //! bark normal maps. Hold the left mouse button to look around and use WASD and Q/E
 //! to fly. Press J to toggle shape variation and R to generate new variations.
@@ -303,7 +290,7 @@ use bevy::asset::embedded_asset;
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::{Shader, load_shader_library};
-use procgena_tree::{TextureCompression, WIND_WESL};
+use procgena_tree::WIND_WESL;
 
 pub use fruit_impostor::default_fruit_impostor;
 pub use grove::{
@@ -319,7 +306,7 @@ pub use material::{
 };
 pub use mesh::{ATTRIBUTE_WIND, bark_mesh, cluster_mesh, leaf_mesh};
 pub use spawn::{
-    TreeFinished, TreeGenerating, TreeParams, TreePart, TreePartKind, TreePresetAsset,
+    TreeFinished, TreeGenerating, TreeParams, TreePart, TreePartKind, TreeRecipeAsset,
 };
 pub use wind::Wind;
 
@@ -340,7 +327,7 @@ type FruitImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, Fruit
 use fruit_impostor::{FruitImpostorKey, FruitImpostorMaterial};
 
 use grove::GroveLoader;
-use spawn::{SpawnSettings, TreeCache, TreePresetLoader};
+use spawn::{SpawnSettings, TreeCache, TreeRecipeLoader};
 
 /// Enables tree generation, rendering, wind, groves, and `.tree.yml` and
 /// `.ecotope.yml` loading.
@@ -349,14 +336,12 @@ use spawn::{SpawnSettings, TreeCache, TreePresetLoader};
 /// or [`GroveParams`].
 #[derive(Debug, Clone)]
 pub struct TreePlugin {
-    /// Folder holding the `bark/` and `leaves/` texture folders, relative to Bevy's
-    /// asset directory. Defaults to `procgena_tree/textures`; copy the repository's
-    /// `assets/textures` folder there after downloading the bark textures.
-    /// Use `None` for tint colours only.
-    pub texture_root: Option<String>,
-    /// Which texture files to load. Defaults to BC7; UASTC needs Bevy's
-    /// `basis-universal` feature.
-    pub texture_compression: TextureCompression,
+    /// Paint surfaces and load authored foliage cards. Disable for plain colours.
+    pub textures: bool,
+    /// Asset folder containing `leaves/`. Cards carry the authored silhouette.
+    pub card_root: String,
+    /// Select the BC7 or UASTC edition of each card.
+    pub card_compression: procgena_tree::TextureCompression,
     /// How trees' impostors are baked; trees are drawn as their impostor
     /// when they are small on screen, the last step of the shared drawing
     /// chain. Defaults to [`default_tree_impostor`]. `None` draws each
@@ -374,8 +359,10 @@ pub struct TreePlugin {
 impl Default for TreePlugin {
     fn default() -> Self {
         Self {
-            texture_root: Some("procgena_tree/textures".to_owned()),
-            texture_compression: TextureCompression::Bc7,
+            textures: true,
+            card_root: "procgena_tree/textures".into(),
+            card_compression: procgena_tree::TextureCompression::Bc7,
+
             impostor: Some(default_tree_impostor()),
             fruit_impostor: Some(default_fruit_impostor()),
         }
@@ -388,6 +375,7 @@ struct WindShader(#[allow(dead_code)] Handle<Shader>);
 
 impl Plugin for TreePlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::install(app);
         // Register the shared wind module under the path imported by the tree shaders.
         let wind_shader = app
             .world_mut()
@@ -406,8 +394,10 @@ impl Plugin for TreePlugin {
         embedded_asset!(app, "shaders/fruit_impostor_prepass.wesl");
 
         let settings = SpawnSettings {
-            texture_root: self.texture_root.clone(),
-            texture_compression: self.texture_compression,
+            textures: self.textures,
+            card_root: self.card_root.clone(),
+            card_compression: self.card_compression,
+
             impostor: self.impostor,
             fruit_impostor: self.fruit_impostor,
         };
@@ -439,8 +429,8 @@ impl Plugin for TreePlugin {
             ),
         ))
         .init_resource::<impostor::FruitImpostorMaterials>()
-        .init_asset::<TreePresetAsset>()
-        .register_asset_loader(TreePresetLoader)
+        .init_asset::<TreeRecipeAsset>()
+        .register_asset_loader(TreeRecipeLoader)
         .init_asset::<GroveAsset>()
         .register_asset_loader(GroveLoader)
         .init_resource::<Wind>()

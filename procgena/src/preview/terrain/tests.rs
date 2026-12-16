@@ -1,5 +1,5 @@
 use super::*;
-use procgena_terrain::TerrainPreset;
+use procgena_terrain::TerrainRecipe;
 
 #[test]
 #[ignore = "requires a GPU"]
@@ -32,8 +32,8 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     };
     let wait = || device.poll(PollType::wait_indefinitely()).unwrap();
     preview.terrain.extent = 0;
-    // Replace a mountain job mid-slice with a drag on the same preset.
-    preview.main.specimen = Specimen::of(TerrainPreset::mountains());
+    // Replace a mountain job mid-slice with a drag on the same recipe.
+    preview.main.specimen = Specimen::of(TerrainRecipe::mountains());
     preview.neighbour = Some(preview.main.specimen.clone());
     assert!(tick(&mut stage, &preview, 0));
     assert!(tick(&mut stage, &preview, 200));
@@ -44,7 +44,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
         assert!(tick(&mut stage, &preview, height as u64));
         let scene = stage.scene.as_ref().unwrap();
         assert_eq!(
-            scene.key.preset.value["base"]["mountains"]["height"],
+            scene.key.recipe.value["base"]["mountains"]["height"],
             height
         );
         assert_eq!(scene.neighbourhood.neighbours.base.mountains.height, 350.);
@@ -72,7 +72,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     assert!(tick(&mut stage, &preview, 1200));
     wait();
     assert!(preview.terrain_stats().is_none());
-    preview.main.specimen = Specimen::of(TerrainPreset::plains());
+    preview.main.specimen = Specimen::of(TerrainRecipe::plains());
     let mut corners = Vec::new();
     let mut pivot = None;
     for (pass, elevation) in [-30., 93.].into_iter().enumerate() {
@@ -128,7 +128,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
         assert!(!tick(&mut stage, &inspection, start_ms + 95001));
         check_sea_level(&device, &queue, &stage, preview.terrain, elevation < 0.);
         if let Some(point) = pivot {
-            // Raising this preset by 123 m should carry the anchor with
+            // Raising this recipe by 123 m should carry the anchor with
             // the new surface while preserving its horizontal position.
             let mut pinned = preview.clone();
             pinned.terrain.pivot = Some(point);
@@ -184,7 +184,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     );
 
     // The same preview also needs to mark actual zero crossings.
-    let mut trench = TerrainPreset::mountains().clone();
+    let mut trench = TerrainRecipe::mountains().clone();
     trench.terrain.base.swells.height = -35.;
     trench.terrain.base.hills.height = -12.;
     trench.terrain.base.mountains.height = -285.;
@@ -266,7 +266,7 @@ fn shallow_water_transmits_more_ground_detail_than_deep_water() {
     // depths. It should still be visible through shallow water.
     preview.terrain.zoom = 16.;
     let mut sample = |elevation| {
-        let mut land = TerrainPreset::plains().clone();
+        let mut land = TerrainRecipe::plains().clone();
         land.terrain.base.elevation = elevation;
         preview.main.specimen = Specimen::of(&land);
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -307,9 +307,9 @@ fn shallow_water_transmits_more_ground_detail_than_deep_water() {
 }
 
 #[test]
-fn swap_and_self_preserve_the_edited_presets_seed() {
-    let active = Specimen::of(TerrainPreset::mountains()).seeded(23);
-    let outside = Specimen::of(TerrainPreset::plains()).seeded(11);
+fn swap_and_self_preserve_the_edited_recipes_seed() {
+    let active = Specimen::of(TerrainRecipe::mountains()).seeded(23);
+    let outside = Specimen::of(TerrainRecipe::plains()).seeded(11);
     let mut view = TerrainView::default();
     let fixed = view.key(&active, Some(&outside));
     assert_eq!(
@@ -324,7 +324,7 @@ fn swap_and_self_preserve_the_edited_presets_seed() {
         60.
     );
     assert_eq!(
-        presets::terrain(&swapped.preset).unwrap().base.elevation,
+        recipes::terrain(&swapped.recipe).unwrap().base.elevation,
         10.
     );
     let matched = view.key(&active, None);
@@ -333,7 +333,7 @@ fn swap_and_self_preserve_the_edited_presets_seed() {
         60.
     );
     assert_eq!(
-        presets::terrain(&matched.preset).unwrap().base.elevation,
+        recipes::terrain(&matched.recipe).unwrap().base.elevation,
         60.
     );
 }
@@ -341,9 +341,9 @@ fn swap_and_self_preserve_the_edited_presets_seed() {
 #[test]
 fn region_and_wide_show_the_same_place_at_two_densities() {
     let mut view = TerrainView::default();
-    let preset = Specimen::of(TerrainPreset::mountains()).seeded(1);
-    let plains = Specimen::of(TerrainPreset::plains());
-    let region = view.key(&preset, Some(&plains)).neighbourhood().unwrap();
+    let recipe = Specimen::of(TerrainRecipe::mountains()).seeded(1);
+    let plains = Specimen::of(TerrainRecipe::plains());
+    let region = view.key(&recipe, Some(&plains)).neighbourhood().unwrap();
     let grid = view.grid(&region);
     assert_eq!(grid.first.min_corner(), DVec2::splat(-2048.));
     assert_eq!(grid.first.step(), 16.);
@@ -353,24 +353,24 @@ fn region_and_wide_show_the_same_place_at_two_densities() {
     assert_eq!(view.grid(&region).first.step(), 32.);
     assert!((view.zoom - 1.8).abs() < 0.0001);
     assert!(view.pan.distance(Vec2::new(0.025, -0.02)) < 0.0001);
-    let key = view.key(&preset, Some(&plains));
+    let key = view.key(&recipe, Some(&plains));
     view.set_map(true);
     view.edges = true;
     view.borders = false;
     view.pan([0.1, 0.1]);
     view.zoom_at(1.5, [0., 0.]);
-    assert!(view.key(&preset, Some(&plains)) == key);
-    let hills = Specimen::of(TerrainPreset::rolling_hills());
-    let other = view.key(&preset, Some(&hills));
+    assert!(view.key(&recipe, Some(&plains)) == key);
+    let hills = Specimen::of(TerrainRecipe::rolling_hills());
+    let other = view.key(&recipe, Some(&hills));
     assert!(other != key);
     let ring = other.neighbourhood().unwrap();
     assert_eq!(
         ring.neighbours.base,
-        TerrainPreset::rolling_hills().terrain.base
+        TerrainRecipe::rolling_hills().terrain.base
     );
     assert_eq!(ring.centre().edges.len(), 5);
     assert_eq!(
-        presets::terrain(&other.preset)
+        recipes::terrain(&other.recipe)
             .unwrap()
             .base
             .mountains
@@ -399,8 +399,8 @@ fn extent_follows_the_actual_outline() {
     // Seed 104 extends 50 m beyond the nominal 4.096 km square.
     for seed in [0, 1, 5, 31, 104, 2718, 99999, u32::MAX] {
         let mut view = TerrainView::default();
-        let preset = Specimen::of(TerrainPreset::mountains()).seeded(seed);
-        let ring = view.key(&preset, None).neighbourhood().unwrap();
+        let recipe = Specimen::of(TerrainRecipe::mountains()).seeded(seed);
+        let ring = view.key(&recipe, None).neighbourhood().unwrap();
         for extent in [TerrainView::REGION, TerrainView::WIDE] {
             view.extent = extent;
             let grid = view.grid(&ring);
@@ -438,7 +438,7 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d, &q).unwrap();
     let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
-    preview.main.specimen = Specimen::of(TerrainPreset::mountains()).seeded(0);
+    preview.main.specimen = Specimen::of(TerrainRecipe::mountains()).seeded(0);
     preview.neighbour = None;
     preview.terrain.set_map(true);
     let size = [768; 2];

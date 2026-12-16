@@ -1,6 +1,6 @@
-# The `poppy` plant preset as a file. Copy it, edit it, and load it with
+# The `poppy` plant recipe as a file. Copy it, edit it, and load it with
 # `asset_server.load("path/to/copy.plant.yml")`. Every setting is
-# optional: a missing one comes from `base`, a built-in preset's key.
+# optional: a missing one comes from `base`, a built-in recipe's key.
 name: Poppy
 description: Red flowers on tall stems, like field poppies.
 group: Ground cover

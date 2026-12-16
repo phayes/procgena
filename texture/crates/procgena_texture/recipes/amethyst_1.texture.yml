@@ -1,0 +1,9 @@
+name: Amethyst 1
+texture:
+  pattern: marble
+  default_seed: 326566
+  color: [0.465, 0.286, 0.592]
+  roughness: 0.2
+  scale: 1.06
+  relief: 0.63
+  weathering: 0.53

@@ -7,7 +7,7 @@ use procgena_deadwood::*;
 use std::f32::consts::TAU;
 
 pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
-    let piece = Piece::new(spec.options::<DeadwoodPreset>()?).map_err(|e| e.to_string())?;
+    let piece = Piece::new(spec.options::<DeadwoodRecipe>()?).map_err(|e| e.to_string())?;
     out.embed_depth = Some(piece.pose().burial);
     let o = piece.options();
     let d = o.game_level.sized_for(o);
@@ -21,23 +21,16 @@ pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
     out.materials.roughness = Some(c.roughness);
     let col = |s: &str| linear_from_hex(s).unwrap_or([0.4; 3]);
     let (weather, rot) = piece.decay_factors();
-    let path = |file| format!("deadwood/{file}");
-    out.materials.surface = c.bark_texture.as_ref().map(|s| {
-        path(bark_texture_path(
-            s,
-            TextureSize::Size512,
-            TextureMap::Color,
-            TextureCompression::Bc7,
-        ))
-    });
-    out.materials.secondary = c.end_texture.as_ref().map(|s| {
-        path(end_texture_path(
-            s,
-            TextureSize::Size512,
-            TextureMap::Color,
-            TextureCompression::Bc7,
-        ))
-    });
+    out.materials.surface = c
+        .bark_texture
+        .as_deref()
+        .map(super::recipe::surface)
+        .transpose()?;
+    out.materials.secondary = c
+        .end_texture
+        .as_deref()
+        .map(super::recipe::surface)
+        .transpose()?;
     let mut ribbons = Vec::new();
     for (i, l) in piece.sweeps() {
         if !l.is_main() && l.radius() < d.min_radius {
@@ -148,11 +141,16 @@ pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
         }
     }
     for (i, (origin, q, size)) in piece.leaf_frames(d.leaf_share).enumerate() {
-        out.materials.leaf = Some(path(leaf_texture_path(
-            &o.leaves.texture,
-            LeafMap::Color,
-            TextureCompression::Bc7,
-        )));
+        if i == 0 {
+            if !LEAF_TEXTURE_SETS.contains(&o.leaves.texture.as_str()) {
+                return Err(format!("Unknown deadwood card {}", o.leaves.texture));
+            }
+            // The tree catalogue publishes the original branch and twig cards.
+            out.materials.leaf = Some(format!(
+                "tree/{}",
+                leaf_texture_path(&o.leaves.texture, LeafMap::Color, TextureCompression::Bc7)
+            ));
+        }
         out.materials.cutoff = 0.5;
         out.patch(
             CARD,

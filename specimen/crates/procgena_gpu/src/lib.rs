@@ -1,10 +1,11 @@
 //! GPU meshing from the original generator options and structural plans.
 //! Only export and conformance tests request a vertex readback.
-mod preset;
-pub use preset::{KINDS, Specimen, family, metadata, part, registry};
+mod recipe;
+pub use recipe::{KINDS, Specimen, family, metadata, part, registry};
 mod deadwood;
 mod flora;
 pub mod flora_maps;
+pub mod flora_rig;
 pub use flora::flora_limits;
 mod fruit;
 mod mushroom;
@@ -217,6 +218,7 @@ impl Generator {
                     .encode(device, encoder, spec, false);
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
+            "texture" => recipe::texture(spec, &mut plan)?,
             "tree" => tree::plan(spec, &mut plan)?,
             "mushroom" => mushroom::plan(spec, &mut plan)?,
             "deadwood" => deadwood::plan(spec, &mut plan)?,
@@ -329,3 +331,7 @@ mod tests;
 
 #[cfg(test)]
 mod flora_parity;
+#[cfg(test)]
+mod flora_reference;
+#[cfg(test)]
+mod foliage_mips;

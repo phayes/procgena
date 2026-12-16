@@ -1,8 +1,8 @@
 //! Settings for one fruit or flower cluster: its arrangement, its items'
 //! shape and colour, and how much the specimens of one pool differ.
 //!
-//! Use [`FruitOptions::default()`] or a [`crate::FruitPreset`] as a starting
-//! point, or read a `.fruit.yml` file with [`crate::FruitPreset::from_yaml`].
+//! Use [`FruitOptions::default()`] or a [`crate::FruitRecipe`] as a starting
+//! point, or read a `.fruit.yml` file with [`crate::FruitRecipe::from_yaml`].
 
 use std::fmt;
 
@@ -19,7 +19,7 @@ use crate::ClusterDetail;
 /// Lengths are in metres. Colours are sRGB values written as `0xRRGGBB`.
 ///
 /// Deserializing directly with serde requires every field; a `.fruit.yml`
-/// preset file read with [`crate::FruitPreset::from_yaml`] gives only what
+/// recipe file read with [`crate::FruitRecipe::from_yaml`] gives only what
 /// differs from a base.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

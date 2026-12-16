@@ -1,4 +1,4 @@
-//! Saves every preset as OBJ and GLB files, each holding its game-level and
+//! Saves every recipe as OBJ and GLB files, each holding its game-level and
 //! lower meshes, plus a kindling Ecotope as one GLB file. The files go
 //! in `target/procgena_deadwood_export/` at the top of the workspace.
 //!
@@ -10,20 +10,20 @@ use std::fs;
 use std::path::Path;
 
 use glam::{DVec2, Vec2};
-use procgena_biome::{AssetOptions, EcotopePreset, PlacementArea, PlacementInput};
+use procgena_biome::{AssetOptions, EcotopeRecipe, PlacementArea, PlacementInput};
 use procgena_deadwood::export::{gltf, obj};
-use procgena_deadwood::{DeadwoodPreset, Piece};
+use procgena_deadwood::{DeadwoodRecipe, Piece};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/procgena_deadwood_export");
     fs::create_dir_all(&dir)?;
 
-    // Every preset, one object per level of detail.
-    for preset in DeadwoodPreset::all() {
-        let piece = Piece::from_preset(preset)?;
+    // Every recipe, one object per level of detail.
+    for recipe in DeadwoodRecipe::all() {
+        let piece = Piece::from_recipe(recipe)?;
         let meshes: Vec<_> = piece.lod_meshes().into_iter().map(|(_, m)| m).collect();
-        let name = &preset.key;
+        let name = &recipe.key;
 
         let files = obj::to_obj(&meshes, piece.options(), &format!("{name}.mtl"));
         fs::write(dir.join(format!("{name}.obj")), files.obj)?;
@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (x, z) = (p.x as f32, p.y as f32);
         0.15 * (x * 0.8).sin() + 0.1 * (z * 1.1).cos()
     };
-    let kindling = &EcotopePreset::kindling().ecotope;
+    let kindling = &EcotopeRecipe::kindling().ecotope;
     let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(6.0));
     let input = PlacementInput::new(&ground, area, kindling.default_seed);
     let placed = kindling.place(&input)?;

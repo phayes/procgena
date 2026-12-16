@@ -3,8 +3,8 @@
 //! screen, the last step of the drawing chain, as single rocks are.
 //!
 //! The pool's own meshes never reach the CPU, so the bake draws the
-//! variant's game-level mesh built on the CPU, the reference path, which the
-//! GPU meshes match.
+//! variant's game-level reference mesh built on the CPU. Reuse a cached
+//! impostor before scheduling any CPU work.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ use procgena_core_bevy::instanced::{InstancedPart, PartMesh};
 use procgena_impostor::{
     BakeOutput, BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
 };
-use procgena_stone::Stone;
+use procgena_stone::{StoneField, StonePlacement, mesh_field};
 
 use super::{PoolDefinitions, StonePool};
 use crate::material::{StoneMaterial, bake_copy};
@@ -33,9 +33,9 @@ pub(crate) struct PoolImpostors(HashMap<AssetId<StonePool>, (u64, Vec<VariantImp
 /// One pool variant on its way to an impostor.
 enum VariantImpostor {
     /// Its game-level mesh is being built on the CPU in the background.
-    Building(Task<Option<Mesh>>),
-    /// Its game-level mesh is built, and its impostor asked for.
-    Baking(Handle<Mesh>),
+    Building(ImpostorKey, Task<Option<Mesh>>),
+    /// A shared bake is pending or already cached.
+    Baking(ImpostorKey),
     /// Its impostor is drawn as the slot's last level, or it has none.
     Done,
 }
@@ -76,10 +76,15 @@ pub(crate) fn bake_pool_impostors(
         }
         let variants = (0..definition.pool.variants)
             .map(|variant| {
+                let slot = &definition.slots[variant as usize];
+                let key = variant_key(&definition.pool, slot.specimen, bake, &settings);
+                if impostors.material(key).is_some() {
+                    return VariantImpostor::Baking(key);
+                }
                 let pool = definition.pool.clone();
                 let task =
                     AsyncComputeTaskPool::get().spawn(async move { game_mesh(&pool, variant) });
-                VariantImpostor::Building(task)
+                VariantImpostor::Building(key, task)
             })
             .collect();
         state.0.insert(*id, (definition.version, variants));
@@ -88,36 +93,32 @@ pub(crate) fn bake_pool_impostors(
     // Move each variant along, and give finished ones their impostor level.
     for (id, (_, variants)) in &mut state.0 {
         for (variant, step) in variants.iter_mut().enumerate() {
-            if let VariantImpostor::Building(task) = step {
+            if let VariantImpostor::Building(key, task) = step {
                 let Some(built) = block_on(poll_once(task)) else {
                     continue;
                 };
-                *step = match built {
-                    Some(mesh) => VariantImpostor::Baking(meshes.add(mesh)),
-                    None => VariantImpostor::Done,
+                let Some(mesh) = built else {
+                    *step = VariantImpostor::Done;
+                    continue;
                 };
+                let slot = &definitions.pools[id].slots[variant];
+                let key = *key;
+                impostors.request(&mut commands, key, || {
+                    let source = slot.parts[0].material.clone().typed::<StoneMaterial>();
+                    bake_request(key, meshes.add(mesh), &source, &mut materials)
+                });
+                *step = VariantImpostor::Baking(key);
             }
-            let VariantImpostor::Baking(mesh) = step else {
+            let VariantImpostor::Baking(key) = step else {
                 continue;
             };
-            let Some(definition) = definitions.pools.get(id) else {
-                continue;
-            };
-            let slot = &definition.slots[variant];
-            let key = variant_key(&definition.pool, slot.specimen, bake, &settings);
-            let source = slot.parts[0].material.clone().typed::<StoneMaterial>();
-            let ready = impostors
-                .request(&mut commands, key, || {
-                    bake_request(key, mesh.clone(), &source, &mut materials)
-                })
-                .is_some();
-            let Some(material) = impostors.material(key).filter(|_| ready).cloned() else {
+            let Some(material) = impostors.material(*key).cloned() else {
                 continue;
             };
 
             // The baked impostor becomes the slot's last step, and the lower
             // mesh now ends where it takes over.
-            let definition = definitions.pools.get_mut(id).expect("checked above");
+            let definition = definitions.pools.get_mut(id).expect("retained pool");
             let mut slots = definition.slots.to_vec();
             slots[variant].parts.push(InstancedPart {
                 step: Step::Impostor,
@@ -137,8 +138,17 @@ pub(crate) fn bake_pool_impostors(
 fn game_mesh(pool: &StonePool, variant: u32) -> Option<Mesh> {
     let mut options = pool.variant_options(variant);
     options.scale = 1.0;
-    let stone = Stone::new(options).ok()?;
-    Some(stone_mesh(stone.mesh()))
+    // The bake takes a Bevy mesh. Build only its game surface, leaving
+    // the lower level exclusively in the GPU pool.
+    let field = StoneField::new(&options).ok()?;
+    let mut mesh = mesh_field(
+        &field,
+        options.mesh.mesher,
+        options.mesh.game_level.resolution,
+    )
+    .ok()?;
+    StonePlacement::new(&field, &options.placement).apply(&mut mesh);
+    Some(stone_mesh(&mesh))
 }
 
 /// The impostor key of a pool variant: its specimen, baked with `bake` from
@@ -150,10 +160,7 @@ fn variant_key(
     settings: &SpawnSettings,
 ) -> ImpostorKey {
     let game_level = content_hash(&pool.options.mesh.game_level).to_le_bytes();
-    let textures = format!(
-        "{:?} {:?}",
-        settings.texture_root, settings.texture_compression
-    );
+    let textures = if settings.textures { "recipe" } else { "plain" };
     ImpostorKey::specimen(
         specimen,
         bake,
@@ -192,5 +199,44 @@ fn bake_request(
         key,
         parts,
         wait_for,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use procgena_stone::{Mesher, Stone, StoneOptions};
+
+    #[test]
+    fn bake_uses_the_placed_game_surface_in_pool_units() {
+        let mut pool = StonePool::new(StoneOptions::default(), 2);
+        pool.options.scale = 4.0;
+        pool.stretch_jitter = 0.25;
+        pool.options.mesh.game_level.resolution = 24;
+        pool.options.mesh.mesher = Mesher::DualContouring;
+        pool.options.placement.settle = true;
+
+        let baked = game_mesh(&pool, 1).unwrap();
+        let mut options = pool.variant_options(1);
+        options.scale = 1.0;
+        let reference = Stone::new(options).unwrap();
+        let game = reference.mesh();
+        assert!(!game.indices.is_empty());
+        for (attribute, expected) in [
+            (Mesh::ATTRIBUTE_POSITION, &game.positions),
+            (Mesh::ATTRIBUTE_NORMAL, &game.normals),
+        ] {
+            assert_eq!(
+                baked.attribute(attribute).unwrap().as_float3().unwrap(),
+                expected.as_slice()
+            );
+        }
+        assert!(
+            baked
+                .indices()
+                .unwrap()
+                .iter()
+                .eq(game.indices.iter().map(|&i| i as usize))
+        );
     }
 }

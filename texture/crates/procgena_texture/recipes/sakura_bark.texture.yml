@@ -1,0 +1,9 @@
+name: Sakura Bark
+texture:
+  pattern: bark
+  default_seed: 103303
+  color: [0.387, 0.284, 0.212]
+  roughness: 0.8
+  scale: 1.11
+  relief: 0.98
+  weathering: 0.43

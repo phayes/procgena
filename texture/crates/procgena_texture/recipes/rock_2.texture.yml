@@ -1,0 +1,9 @@
+name: Rock 2
+texture:
+  pattern: rock
+  default_seed: 52095
+  color: [0.557, 0.528, 0.5]
+  roughness: 0.8
+  scale: 1.03
+  relief: 1.03
+  weathering: 0.53

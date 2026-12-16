@@ -4,7 +4,7 @@ Grow procedural clumps of snow, moss and other materials on top of a surface
 mesh in Rust. `procgena_clump` takes a triangle mesh, such as a rock or a tree's
 bark, or a tagged object from another procgena generator, and builds a
 separate clump mesh that sits on it. The input is never changed: the clump's
-edges thin out and sink just below the surface, so no seam shows. Presets
+edges thin out and sink just below the surface, so no seam shows. Recipes
 cover snow caps, moss carpets and cushions, and burls.
 
 The workspace also includes `procgena_clump_bevy`, a Bevy plugin: spawn a
@@ -17,11 +17,8 @@ documentation, and try it with:
 cargo run -p procgena_clump_bevy --example viewer
 ```
 
-Clump textures are not in the repository. Download them with:
-
-```bash
-uv run --project tools textures download clump
-```
+The viewer paints [texture recipes](../texture/README.md) on the GPU.
+Use `--untextured` for plain colours.
 
 This project is under construction. See [plan.md](plan.md) for the clump
 algorithm's plan and what is still open, and

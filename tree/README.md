@@ -7,13 +7,13 @@ distant trees. Your application supplies the renderer.
 
 ## Generate a tree
 
-Start with a built-in preset:
+Start with a built-in recipe:
 
 ```rust
-use procgena_tree::{Tree, TreePreset};
+use procgena_tree::{Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let tree = Tree::from_preset(TreePreset::oak_small())?;
+    let tree = Tree::from_recipe(TreeRecipe::oak_small())?;
     let mesh = tree.mesh();
 
     println!("{} triangles", tree.triangle_count());
@@ -25,21 +25,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `mesh.branches` and `mesh.leaves` contain positions, normals, texture coordinates,
 and triangle indices. Upload these buffers to your renderer and give each mesh
-its own material. Presets include ash, aspen, oak, pine, bushes, a tree trained
+its own material. Recipes include ash, aspen, oak, pine, bushes, a tree trained
 along a trellis, a cedar, and flowering and fruiting trees such as apple and
-flowering dogwood. `TreePreset::all()` lists them all, and `TreePreset::named`
+flowering dogwood. `TreeRecipe::all()` lists them all, and `TreeRecipe::named`
 finds one by its key, such as `"oak_small"`.
 
 ## Customize the shape
 
-Edit a preset's options, then generate a new tree. The same options and seed
+Edit a recipe's options, then generate a new tree. The same options and seed
 produce the same shape; change the seed for another variation.
 
 ```rust
-use procgena_tree::{Tree, TreePreset};
+use procgena_tree::{Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = TreePreset::oak_small().tree.clone();
+    let mut options = TreeRecipe::oak_small().tree.clone();
     options.default_seed = 42;
     options.branch.length[0] = 1.2; // Trunk length, in metres.
     options.leaves.size = 0.15;
@@ -55,19 +55,19 @@ successive branch levels. You can also start with `TreeOptions::default()`.
 `Tree::new` checks branch depth and section counts; it does not validate every
 numeric setting, so use sensible dimensions and counts.
 
-## Load and save preset files
+## Load and save recipe files
 
-Presets are saved as `.tree.yml` files. A file names a built-in preset as its
+Recipes are saved as `.tree.yml` files. A file names a built-in recipe as its
 `base` and gives only the settings that differ, in snake case. Settings under
 the `tree` key merge into the base's, so nested settings may be partial; lists
 replace the base's list whole. Lengths are in metres. Settings a file doesn't
 know are errors.
 
 ```rust
-use procgena_tree::{Tree, TreePreset};
+use procgena_tree::{Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let preset = TreePreset::from_yaml(
+    let recipe = TreeRecipe::from_yaml(
         "tall_oak",
         "base: oak_small\n\
          name: Tall oak\n\
@@ -76,18 +76,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
            branch:\n    \
              length: { \"0\": 1.2 }\n",
     )?;
-    let tree = Tree::from_preset(&preset)?;
+    let tree = Tree::from_recipe(&recipe)?;
 
     // Write it back, as only what differs from the base.
-    let text = preset.to_yaml(Some(TreePreset::oak_small()));
-    assert_eq!(TreePreset::from_yaml("tall_oak", &text)?, preset);
-    assert_eq!(tree.options(), &preset.tree);
+    let text = recipe.to_yaml(Some(TreeRecipe::oak_small()));
+    assert_eq!(TreeRecipe::from_yaml("tall_oak", &text)?, recipe);
+    assert_eq!(tree.options(), &recipe.tree);
     Ok(())
 }
 ```
 
 The key, here `tall_oak`, is the file's name without `.tree.yml`. Every
-built-in preset is a file in `crates/procgena_tree/presets/` to copy from.
+built-in recipe is a file in `crates/procgena_tree/recipes/` to copy from.
 Deserializing `TreeOptions` directly with serde requires every field.
 
 ## Create simpler meshes
@@ -99,10 +99,10 @@ when the tree is small on screen; beyond that, a renderer draws an impostor
 (see `procgena_tree_bevy`).
 
 ```rust
-use procgena_tree::{Tree, TreePreset};
+use procgena_tree::{Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let tree = Tree::from_preset(TreePreset::ash_small())?;
+    let tree = Tree::from_recipe(TreeRecipe::ash_small())?;
     println!("Game level: {} triangles", tree.triangle_count());
     println!("Lower mesh: {} triangles", tree.lower_mesh().triangle_count());
     Ok(())
@@ -128,11 +128,11 @@ Optional Cargo features enable file export:
 With `export-gltf` enabled, save a tree as GLB:
 
 ```no_run
-use procgena_tree::{Tree, TreePreset};
+use procgena_tree::{Tree, TreeRecipe};
 use procgena_tree::export::gltf::{GltfOptions, to_glb};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let tree = Tree::from_preset(TreePreset::pine_small())?;
+    let tree = Tree::from_recipe(TreeRecipe::pine_small())?;
     let bytes = to_glb(
         std::slice::from_ref(tree.mesh()),
         tree.options(),
@@ -149,7 +149,7 @@ their outline. Use `GltfOptions::textures` to reference or embed PNG/JPEG images
 An optional rig prepares a model for bending animation, but does not add animation
 clips. Exported LOD meshes require the receiving tool to choose which to display.
 
-To export every preset as OBJ and GLB from this repository:
+To export every recipe as OBJ and GLB from this repository:
 
 ```sh
 cargo run -p procgena_tree --example export --features export-obj,export-gltf
@@ -161,7 +161,9 @@ output directory and an optional source texture directory as positional argument
 ## Materials and animation
 
 `BarkMaterial` and `LeafMaterial` describe the appearance settings for a renderer.
-The repository's `assets/textures/` directory holds KTX2 textures, which are not
+Studio and Bevy generate [texture recipes](../texture/README.md) from the selected IDs.
+
+For standalone image export, the optional `assets/textures/` directory holds KTX2 textures, which are not
 included in the crate. Download them with `uv run --project tools textures download tree`, which
 fetches every leaf and the 512 and 1k bark sizes (add `--sizes 512,1k,2k` for
 2k bark). Every texture comes in two formats:
@@ -175,7 +177,7 @@ and `leaves.kind` select the texture names; bark comes in three sizes.
 `LEAF_KINDS` lists 26 leaf textures: four single leaves from ez-tree, and 22
 leafy branch tips from Nobiax's CC0 packs, which also have normal maps
 (`leaf_has_normal_map`). Two of these, `cedar` and `maple`, are recoloured
-arborvitae and field maple branches in a bright green that presets can darken
+arborvitae and field maple branches in a bright green that recipes can darken
 or shift with a leaf tint. Every leaf kind also has a 256 × 256 clump image
 (`LeafMap::Clump`), showing several leaves on one flat card. Use it with fewer,
 larger cards for distant trees. For bark without texture images, multiply the
@@ -206,10 +208,10 @@ in each entry of an Ecotope. For example, to get copies on flat ground,
 
 ```rust
 use glam::{DVec2, Vec2};
-use procgena_biome::{EcotopePreset, PlacementArea, PlacementInput};
+use procgena_biome::{EcotopeRecipe, PlacementArea, PlacementInput};
 use procgena_core::FlatGround;
 
-let grove = &EcotopePreset::oak_woodland().ecotope;
+let grove = &EcotopeRecipe::oak_woodland().ecotope;
 let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(40.0));
 let input = PlacementInput::new(&FlatGround, area, grove.default_seed);
 let placed = grove.place(&input).unwrap();

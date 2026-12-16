@@ -19,10 +19,8 @@ use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::{
     InstancedStandard, InstancedStandardMaterial, instanced_vertex,
 };
-use procgena_deadwood::{
-    DeadwoodOptions, END_TEXTURE_SETS, LeafMap, TextureCompression, TextureMap, TextureSize,
-    bark_texture_path, end_texture_path, leaf_texture_path,
-};
+use procgena_deadwood::DeadwoodOptions;
+use procgena_deadwood::{LeafMap, TextureCompression, leaf_texture_path};
 use procgena_impostor::BakeOutput;
 
 use crate::mesh::{ATTRIBUTE_BILLBOARD_AXIS, ATTRIBUTE_BILLBOARD_PIVOT};
@@ -83,7 +81,7 @@ pub struct DeadwoodExtension {
     #[texture(105)]
     #[sampler(106)]
     pub bark_roughness: Option<Handle<Image>>,
-    /// End-grain photo, loaded as sRGB, drawn on sawn ends.
+    /// End-grain pattern, loaded as sRGB, drawn on sawn ends.
     #[texture(107)]
     #[sampler(108)]
     pub end_color: Option<Handle<Image>>,
@@ -120,16 +118,16 @@ pub struct DeadwoodSurface {
     pub grain_strength: f32,
     /// Any number; different values give different ring wobble and cracks.
     pub seed: f32,
-    /// 1 to draw the end-grain photo on sawn ends, 0 for drawn rings only.
+    /// 1 to draw the end-grain pattern on sawn ends, 0 for drawn rings only.
     pub end_textured: u32,
-    /// Where the photo's pith lies in its texture coordinates; the middle
+    /// Where the pith lies in its texture coordinates; the middle
     /// of each sawn end is drawn from here.
     pub end_centre: Vec2,
     /// Radius around [`end_centre`](Self::end_centre), in texture
-    /// coordinates, of a circle that lies within the photo's wood. Each
+    /// coordinates, of a circle that lies within the usable area. Each
     /// sawn end's outline is drawn from this circle.
     pub end_radius: f32,
-    /// The photo's average linear colour within that circle. Dividing by it
+    /// The recipe's base colour in linear space. Dividing by it
     /// keeps the vertex colour as the end's overall colour.
     pub end_average: Vec3,
 }
@@ -233,107 +231,15 @@ pub struct BarkTextures {
     pub roughness: Handle<Image>,
 }
 
-impl BarkTextures {
-    /// Starts loading bark texture set `set`, one of
-    /// [`BARK_TEXTURE_SETS`](procgena_deadwood::BARK_TEXTURE_SETS), at
-    /// `size`.
-    ///
-    /// `root` is a folder relative to Bevy's asset folder that holds a copy
-    /// of the repository's `deadwood/assets/textures`; files are read from
-    /// `<root>/<path>`, with paths from [`bark_texture_path`]. UASTC files
-    /// need Bevy's `basis-universal` feature. The images repeat in both
-    /// directions and load in the background.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        set: &str,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: TextureMap| {
-            let path = format!("{root}/{}", bark_texture_path(set, size, map, compression));
-            load_image(asset_server, path, map.is_srgb(), ImageAddressMode::Repeat)
-        };
-        Self {
-            color: load(TextureMap::Color),
-            normal: load(TextureMap::Normal),
-            roughness: load(TextureMap::Roughness),
-        }
-    }
-}
-
 /// The images of one end-grain texture set, for [`deadwood_material`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct EndTextures {
-    /// Colour photo, loaded as sRGB.
+    /// Colour map, loaded as sRGB.
     pub color: Handle<Image>,
     /// Normal map in the OpenGL (+Y) convention, loaded as linear data.
     pub normal: Handle<Image>,
-    /// Where the wood lies in the photo.
-    photo: EndPhoto,
-}
-
-/// Where the wood lies in an end-grain photo, measured by hand.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct EndPhoto {
-    /// The pith, in texture coordinates.
-    centre: Vec2,
-    /// Radius of a circle around the pith that stays within the wood.
-    radius: f32,
-    /// Average linear colour within that circle.
-    average: Vec3,
-}
-
-/// Measurements for each of [`END_TEXTURE_SETS`], in the same order.
-const END_PHOTOS: [EndPhoto; END_TEXTURE_SETS.len()] = [
-    // TreeEnd003
-    EndPhoto {
-        centre: Vec2::new(0.565, 0.51),
-        radius: 0.37,
-        average: Vec3::new(0.4171, 0.2544, 0.1067),
-    },
-    // TreeEnd005
-    EndPhoto {
-        centre: Vec2::new(0.565, 0.47),
-        radius: 0.37,
-        average: Vec3::new(0.6024, 0.4168, 0.1808),
-    },
-];
-
-impl EndTextures {
-    /// Starts loading end-grain texture set `set` at `size`, from the same
-    /// folder as [`BarkTextures::load`], with paths from
-    /// [`end_texture_path`].
-    ///
-    /// # Panics
-    ///
-    /// Panics if `set` is not one of [`END_TEXTURE_SETS`].
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        set: &str,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let index = END_TEXTURE_SETS
-            .iter()
-            .position(|&s| s == set)
-            .unwrap_or_else(|| panic!("{set:?} is not one of END_TEXTURE_SETS"));
-        let load = |map: TextureMap| {
-            let path = format!("{root}/{}", end_texture_path(set, size, map, compression));
-            load_image(
-                asset_server,
-                path,
-                map.is_srgb(),
-                ImageAddressMode::ClampToEdge,
-            )
-        };
-        Self {
-            color: load(TextureMap::Color),
-            normal: load(TextureMap::Normal),
-            photo: END_PHOTOS[index],
-        }
-    }
+    /// Linear base colour for applying the piece's vertex tint.
+    pub average: Vec3,
 }
 
 /// The two images of one leaf card texture set, for [`leaf_material`].
@@ -348,7 +254,7 @@ pub struct LeafTextures {
 impl LeafTextures {
     /// Starts loading leaf card texture set `set`, one of
     /// [`LEAF_TEXTURE_SETS`](procgena_deadwood::LEAF_TEXTURE_SETS), from
-    /// the same folder as [`BarkTextures::load`], with paths from
+    /// the configured card root, with paths from
     /// [`leaf_texture_path`]. Leaf cards come in one size only.
     pub fn load(
         asset_server: &AssetServer,
@@ -434,7 +340,7 @@ fn load_image(
 /// Ends get growth rings and drying cracks; the cracks grow with decay and
 /// soften again, with the rings, as the wood rots.
 ///
-/// `end` draws an end-grain photo, usually the set named by
+/// `end` draws a generated end-grain pattern, usually the set named by
 /// [`MaterialOptions::end_texture`], on sawn ends, stretched to fit each
 /// one. As with bark, the vertex colours keep the end's overall colour.
 /// Strips ignore it.
@@ -461,7 +367,6 @@ pub fn deadwood_material(
     // close up and the rings fade as it rots.
     let bark = bark.filter(|_| !ribbon);
     let end = end.filter(|_| !ribbon);
-    let photo = end.map(|e| e.photo);
     let decay = options.decay;
     let rotten = smoothstep(3.0, 5.0, decay);
     let circumference = PI * options.diameter;
@@ -476,10 +381,10 @@ pub fn deadwood_material(
             crack_strength: smoothstep(0.3, 2.5, decay) * (1.0 - 0.6 * rotten),
             grain_strength: 1.0 - 0.5 * rotten,
             seed: (options.default_seed % 1000) as f32 * 7.31,
-            end_textured: u32::from(photo.is_some()),
-            end_centre: photo.map_or(Vec2::splat(0.5), |p| p.centre),
-            end_radius: photo.map_or(0.5, |p| p.radius),
-            end_average: photo.map_or(Vec3::ONE, |p| p.average),
+            end_textured: u32::from(end.is_some()),
+            end_centre: Vec2::splat(0.5),
+            end_radius: 0.48,
+            end_average: end.map_or(Vec3::ONE, |p| p.average),
         },
         bark_color: bark.map(|b| b.color.clone()),
         bark_normal: bark.map(|b| b.normal.clone()),

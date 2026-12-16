@@ -1,7 +1,7 @@
 //! Stable hashes of rock settings and the ids built from them.
 
 use procgena_stone::{
-    Mesher, OptionsHash, PoolId, STONE_KIND, SpecimenId, StoneDetail, StoneOptions, StonePreset,
+    Mesher, OptionsHash, PoolId, STONE_KIND, SpecimenId, StoneDetail, StoneOptions, StoneRecipe,
     TextureSize, content_hash,
 };
 
@@ -16,7 +16,7 @@ fn hashes_match_pinned_values() {
         OptionsHash(0x33b4_334c_d7bb_f01a)
     );
     assert_eq!(
-        StonePreset::boulder().stone.pool_id().options,
+        StoneRecipe::boulder().stone.pool_id().options,
         OptionsHash(0x3dfb_05a8_763c_5bec)
     );
     assert_eq!(content_hash(&StoneDetail::MEDIUM), 0x120f_6b32_3e4f_5043);

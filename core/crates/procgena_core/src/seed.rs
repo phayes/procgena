@@ -36,7 +36,7 @@ impl ChildKey {
         Self(Cow::Borrowed(key))
     }
 
-    /// Makes a key from a string read at run time, such as from a preset
+    /// Makes a key from a string read at run time, such as from a recipe
     /// file or a hook.
     ///
     /// # Errors

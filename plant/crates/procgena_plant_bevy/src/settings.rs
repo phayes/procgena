@@ -514,7 +514,7 @@ impl From<PlantQuality> for PlantSettings {
 /// A hardware tier, for a graphics menu that offers "Competitive / Low /
 /// Medium / High / Ultra". [`PlantSettings`] is what the plugin uses;
 /// `PlantSettings::from` turns a tier into one, and `PlantSettings::LOW` and
-/// the others are the same presets without the enum.
+/// the others are the same recipes without the enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Reflect)]
 #[reflect(Default, Debug, PartialEq)]
 pub enum PlantQuality {

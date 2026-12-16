@@ -1,0 +1,9 @@
+name: Japanese Camphor Bark
+texture:
+  pattern: bark
+  default_seed: 206863
+  color: [0.417, 0.306, 0.229]
+  roughness: 0.8
+  scale: 0.79
+  relief: 1.07
+  weathering: 0.64

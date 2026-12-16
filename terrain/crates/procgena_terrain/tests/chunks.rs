@@ -805,12 +805,12 @@ fn a_chunk_the_later_tier_leaves_alone_reads_the_same_at_rough() {
 
     // Medium fixtures with rivers and roads switched on.
     let featured = |id: RegionId, _: DVec2, _: &Elevation| {
-        let preset = if id.0.is_multiple_of(2) {
+        let recipe = if id.0.is_multiple_of(2) {
             fixtures::plains_medium()
         } else {
             fixtures::rolling_hills_medium()
         };
-        let mut options = preset.terrain.clone();
+        let mut options = recipe.terrain.clone();
         options.features.roads.enabled = true;
         options.features.rivers.density = 1.0;
         options

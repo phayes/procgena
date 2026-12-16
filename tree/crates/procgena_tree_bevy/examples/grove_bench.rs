@@ -7,11 +7,11 @@
 //! ```
 //!
 //! - `--size <m>`: width and depth of the grove, in metres (default 120).
-//! - `--preset <key>`: the tree Ecotope preset (default `oak_woodland`).
+//! - `--recipe <key>`: the tree Ecotope recipe (default `oak_woodland`).
 //! - `--frames <n>`: frames to measure after the warm-up (default 600).
 //! - `--csv <file>`: also write every measured frame time to a CSV file.
 //! - `--screenshot <file.png>`: also save the last frame.
-//! - `--textures`: use the repository's bark and leaf textures.
+//! - `--textures`: paint bark and load authored leaf cards.
 //! - `--entities`: draw the same trees as one tree entity each instead of
 //!   through the grove, to compare the two.
 //! - `--no-impostor`: draw far trees with their lower mesh instead of as
@@ -48,7 +48,7 @@ use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::time::Real;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_impostor::{BakeSettings, ImpostorBakeCamera, ImpostorPlugin, ImpostorSettings};
@@ -69,7 +69,7 @@ const CIRCLE_FRAMES: f32 = 600.0;
 #[derive(Resource)]
 struct Bench {
     size: f32,
-    preset: &'static EcotopePreset,
+    recipe: &'static EcotopeRecipe,
     frames: u32,
     csv: Option<String>,
     screenshot: Option<String>,
@@ -131,7 +131,7 @@ fn main() -> AppExit {
     // Read the command line.
     let mut bench = Bench {
         size: 120.0,
-        preset: EcotopePreset::oak_woodland(),
+        recipe: EcotopeRecipe::oak_woodland(),
         frames: 600,
         csv: None,
         screenshot: None,
@@ -145,8 +145,8 @@ fn main() -> AppExit {
         let mut value = || args.next().expect("a value after the option");
         match arg.as_str() {
             "--size" => bench.size = value().parse().expect("--size needs metres"),
-            "--preset" => {
-                bench.preset = EcotopePreset::named(&value()).expect("a tree Ecotope preset key");
+            "--recipe" => {
+                bench.recipe = EcotopeRecipe::named(&value()).expect("a tree Ecotope recipe key");
             }
             "--frames" => bench.frames = value().parse().expect("--frames needs a count"),
             "--csv" => bench.csv = Some(value()),
@@ -182,7 +182,8 @@ fn main() -> AppExit {
             },
         },
         TreePlugin {
-            texture_root: textures.then(|| "textures".to_owned()),
+            card_root: "textures".into(),
+            textures,
             impostor: bench.impostor,
             ..default()
         },
@@ -249,7 +250,7 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(bench.size, bench.size))),
         MeshMaterial3d(materials.add(Color::srgb(0.32, 0.42, 0.22))),
     ));
-    commands.spawn(GroveParams::preset(bench.preset, Vec2::splat(bench.size)));
+    commands.spawn(GroveParams::recipe(bench.recipe, Vec2::splat(bench.size)));
 }
 
 /// Counts the grove's trees when it is ready, or exits if it failed. With
@@ -347,7 +348,7 @@ fn record(
     // Summarise and finish.
     let mut summary = format!(
         "{} on {} m: {trees} trees, {} entities, {} frames",
-        bench.preset.name,
+        bench.recipe.name,
         bench.size,
         entities.iter().count(),
         run.rows.len()

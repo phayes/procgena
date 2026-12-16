@@ -7,7 +7,7 @@
 //! cargo run -p procgena_tree_bevy --example grove_loading -- --cache target/impostors
 //! ```
 //!
-//! - `--preset <key>`: the tree Ecotope preset (default `oak_woodland`).
+//! - `--recipe <key>`: the tree Ecotope recipe (default `oak_woodland`).
 //! - `--size <m>`: width and depth of the grove, in metres (default 240).
 //! - `--cache <dir>`: keep baked impostors in this folder. Later runs read
 //!   them back instead of baking, so preparing is quicker.
@@ -26,7 +26,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_impostor::{ImpostorPlugin, ImpostorSettings};
 use procgena_tree_bevy::{
     GroveFinished, GroveParams, GrovePreparing, GroveReady, PrepareGrove, TreePlugin,
@@ -40,7 +40,7 @@ const PICTURE: UVec2 = UVec2::new(1280, 720);
 /// What the example does, from the command line.
 #[derive(Resource)]
 struct Options {
-    preset: &'static EcotopePreset,
+    recipe: &'static EcotopeRecipe,
     size: f32,
     screenshot: Option<String>,
 }
@@ -66,7 +66,7 @@ struct Offscreen(Handle<Image>);
 fn main() -> AppExit {
     // Read the command line.
     let mut options = Options {
-        preset: EcotopePreset::oak_woodland(),
+        recipe: EcotopeRecipe::oak_woodland(),
         size: 240.0,
         screenshot: None,
     };
@@ -76,8 +76,8 @@ fn main() -> AppExit {
     while let Some(arg) = args.next() {
         let mut value = || args.next().expect("a value after the option");
         match arg.as_str() {
-            "--preset" => {
-                options.preset = EcotopePreset::named(&value()).expect("a tree Ecotope preset key");
+            "--recipe" => {
+                options.recipe = EcotopeRecipe::named(&value()).expect("a tree Ecotope recipe key");
             }
             "--size" => options.size = value().parse().expect("--size needs metres"),
             "--cache" => cache = Some(PathBuf::from(value())),
@@ -122,7 +122,8 @@ fn main() -> AppExit {
             },
         },
         TreePlugin {
-            texture_root: Some("textures".to_owned()),
+            card_root: "textures".into(),
+            textures: true,
             ..default()
         },
     ))
@@ -199,7 +200,7 @@ fn setup(
         UiTargetCamera(camera),
         LoadingText,
     ));
-    commands.spawn(PrepareGrove::preset(options.preset));
+    commands.spawn(PrepareGrove::recipe(options.recipe));
 }
 
 /// Shows how far preparing has got.
@@ -233,8 +234,8 @@ fn plant(
         (now - progress.started).as_secs_f32()
     );
     progress.prepared = Some(now);
-    commands.spawn(GroveParams::preset(
-        options.preset,
+    commands.spawn(GroveParams::recipe(
+        options.recipe,
         Vec2::splat(options.size),
     ));
     for entity in &text {

@@ -1,7 +1,7 @@
 //! Opt-in timings. Each stage includes encoding, submission and completion.
 //! Keep this separate from the GPU correctness suite.
 use futures_lite::future::block_on;
-use procgena_terrain::{ChunkKey, TerrainPreset};
+use procgena_terrain::{ChunkKey, TerrainRecipe};
 use procgena_terrain_gpu::{
     BuildProgress, Chunk, ClassificationInput, Generator, Grid, Info, Source,
 };
@@ -104,7 +104,7 @@ fn terrain_stages() {
             contents: bytemuck::cast_slice(&sites),
         });
         for name in ["plains", "rolling_hills", "mountains"] {
-            let source = Source::new(TerrainPreset::named(name).unwrap().terrain.clone(), 1);
+            let source = Source::new(TerrainRecipe::named(name).unwrap().terrain.clone(), 1);
             let chunks: Vec<_> = (0..16)
                 .map(|i| Chunk::new(&d, ChunkKey::new(i % 4 - 2, i / 4 - 2, level)))
                 .collect();
@@ -256,7 +256,7 @@ fn plains_incisions() {
                 width: 4,
                 depth: 4,
             };
-            let source = Source::new(TerrainPreset::plains().terrain.clone(), seed);
+            let source = Source::new(TerrainRecipe::plains().terrain.clone(), seed);
             let mut e = d.create_command_encoder(&Default::default());
             let field = g.sample(&mut e, grid, &source).unwrap();
             let chunks: Vec<_> = (0..16)

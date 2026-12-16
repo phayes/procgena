@@ -1,9 +1,9 @@
 # Groves and woodlands
 
 Use an Ecotope to place trees. The [built-in Ecotopes](../../biome/crates/procgena_biome/ecotopes)
-include `pine_stand` and `oak_woodland`. Each tree entry names a tree preset
+include `pine_stand` and `oak_woodland`. Each tree entry names a tree recipe
 or contains inline tree options. Its key identifies the entry independently
-of the tree preset name.
+of the tree recipe name.
 
 For a sparser stand, save this as `assets/ecotopes/open_pines.ecotope.yml`.
 
@@ -24,7 +24,7 @@ hectare by 10,000. Spacing and radius are metres, slope limits are degrees,
 and `variants` selects 1 through 32 specimens. Keep layer and entry keys
 fixed when adjusting the mix. Changing a key changes its seed stream.
 
-Use `EcotopePreset::from_yaml` and `to_file` to read and save a file.
+Use `EcotopeRecipe::from_yaml` and `to_file` to read and save a file.
 [The Bevy integration](../crates/procgena_tree_bevy/README.md#plant-a-grove)
 shows how to load a file through `GroveSource::Asset` or draw the built-in
 recipe. A grove draws only trees, after the Ecotope has placed all its layers.
@@ -123,19 +123,19 @@ frames.
 
 ```rust
 use bevy::prelude::*;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_tree_bevy::{
     PrepareGrove, GroveFinished, GroveParams, GroveReady,
 };
 
 fn start_loading(mut commands: Commands) {
     commands
-        .spawn(PrepareGrove::preset(EcotopePreset::pine_stand()))
+        .spawn(PrepareGrove::recipe(EcotopeRecipe::pine_stand()))
         .observe(|ready: On<GroveReady>, mut commands: Commands| {
             let preparer = ready.entity;
-            let stand = EcotopePreset::pine_stand();
+            let stand = EcotopeRecipe::pine_stand();
             commands
-                .spawn(GroveParams::preset(stand, Vec2::splat(200.0)))
+                .spawn(GroveParams::recipe(stand, Vec2::splat(200.0)))
                 // The grove holds its own trees once it is built.
                 .observe(move |_: On<GroveFinished>, mut commands: Commands| {
                     commands.entity(preparer).despawn();

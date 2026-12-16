@@ -2,13 +2,13 @@
 //! fields that chose it, and the land in the middle.
 //!
 //! ```text
-//! cargo run -p procgena_world --example large_world -- <dir> [--seed N] [--preset KEY]
+//! cargo run -p procgena_world --example large_world -- <dir> [--seed N] [--recipe KEY]
 //!     [--span KM] [--land KM] [--centre X Z] [--size PX] [--weighted]
 //!     [--iterations K] [--temperature T] [--strength S]
 //! ```
 //!
 //! `--weighted` enables default weighted selection for a rule-based
-//! preset. Landscape presets keep their candidates and affinities.
+//! recipe. Landscape recipes keep their candidates and affinities.
 //! `--iterations`, `--temperature` and `--strength` (neighbour strength)
 //! change those settings, and imply `--weighted`.
 //!
@@ -35,19 +35,19 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec3};
 use procgena_terrain::{FeatureTier, RegionId};
-use procgena_world::{BiomePin, World, WorldPreset};
+use procgena_world::{BiomePin, World, WorldRecipe};
 
 /// The settings read from the command line.
 struct Args {
     dir: PathBuf,
     seed: Option<u32>,
-    preset: String,
+    recipe: String,
     span_km: f64,
     land_km: f64,
     /// The middle of the land image, in km.
     centre_km: DVec2,
     size: usize,
-    /// Weighted selection instead of the preset's rules.
+    /// Weighted selection instead of the recipe's rules.
     weighted: bool,
     iterations: Option<u32>,
     temperature: Option<f64>,
@@ -58,7 +58,7 @@ fn args() -> Args {
     let mut args = Args {
         dir: PathBuf::new(),
         seed: None,
-        preset: "medium_small".to_owned(),
+        recipe: "medium_small".to_owned(),
         span_km: 96.0,
         land_km: 12.0,
         centre_km: DVec2::ZERO,
@@ -73,7 +73,7 @@ fn args() -> Args {
         let mut value = || it.next().expect("a value after the flag");
         match arg.as_str() {
             "--seed" => args.seed = Some(value().parse().expect("a whole number")),
-            "--preset" => args.preset = value(),
+            "--recipe" => args.recipe = value(),
             "--span" => args.span_km = value().parse().expect("a number"),
             "--land" => args.land_km = value().parse().expect("a number"),
             "--centre" => {
@@ -91,7 +91,7 @@ fn args() -> Args {
     }
     assert!(
         !args.dir.as_os_str().is_empty(),
-        "usage: large_world <dir> [--seed N] [--preset KEY] [--span KM] [--land KM] \
+        "usage: large_world <dir> [--seed N] [--recipe KEY] [--span KM] [--land KM] \
          [--centre X Z] [--size PX] [--weighted] [--iterations K] [--temperature T] \
          [--strength S]"
     );
@@ -188,8 +188,8 @@ fn main() -> std::io::Result<()> {
     let args = args();
     std::fs::create_dir_all(&args.dir)?;
 
-    let mut options = WorldPreset::named(&args.preset)
-        .unwrap_or_else(|| panic!("no World preset is named {:?}", args.preset))
+    let mut options = WorldRecipe::named(&args.recipe)
+        .unwrap_or_else(|| panic!("no World recipe is named {:?}", args.recipe))
         .world
         .clone();
     options.seed = args.seed.unwrap_or(options.seed);
@@ -215,8 +215,8 @@ fn main() -> std::io::Result<()> {
     let world = World::new(options).expect("valid World");
     let scale = world.options().scale;
     println!(
-        "preset {}, seed {}, scale {} × {}, regions {} m, {}",
-        args.preset,
+        "recipe {}, seed {}, scale {} × {}, regions {} m, {}",
+        args.recipe,
         world.options().seed,
         scale.horizontal,
         scale.vertical,
@@ -258,7 +258,7 @@ fn main() -> std::io::Result<()> {
     // The same regions one query at a time, as the land asks for them.
     let started = Instant::now();
     for &region in &unique {
-        assert_eq!(world.biome(region).preset.key, biomes[&region].preset.key);
+        assert_eq!(world.biome(region).recipe.key, biomes[&region].recipe.key);
     }
     println!(
         "one at a time: {:.1} µs per region",
@@ -298,7 +298,7 @@ fn main() -> std::io::Result<()> {
         let biome = &biomes[&owners[k]];
         let e = fields[k].elevation / scale.vertical as f32;
         let shade = 0.8 + 0.2 * (e / 400.0).clamp(-1.0, 1.0);
-        let mut c = biome_colour(&biome.preset.key) * shade;
+        let mut c = biome_colour(&biome.recipe.key) * shade;
         if border(k) {
             c = if biome.pinned {
                 Vec3::new(0.9, 0.1, 0.1)
@@ -313,7 +313,7 @@ fn main() -> std::io::Result<()> {
     // How many regions each Biome got, and how often neighbours match.
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for biome in biomes.values() {
-        *counts.entry(&biome.preset.key).or_default() += 1;
+        *counts.entry(&biome.recipe.key).or_default() += 1;
     }
     let mut counts: Vec<_> = counts.into_iter().collect();
     counts.sort();
@@ -323,7 +323,7 @@ fn main() -> std::io::Result<()> {
         for edge in &world.terrain().region(region).edges {
             if let Some(other) = edge.neighbor.and_then(|n| biomes.get(&n)) {
                 pairs += 1;
-                if other.preset.key == biome.preset.key {
+                if other.recipe.key == biome.recipe.key {
                     same += 1;
                 }
             }
@@ -344,14 +344,14 @@ fn main() -> std::io::Result<()> {
         if patch_of.contains_key(&start) {
             continue;
         }
-        let key: &str = &biomes[&start].preset.key;
+        let key: &str = &biomes[&start].recipe.key;
         let (index, mut size, mut todo) = (patches.len(), 0, vec![start]);
         patch_of.insert(start, index);
         while let Some(region) = todo.pop() {
             size += 1;
             for edge in &world.terrain().region(region).edges {
                 let Some(n) = edge.neighbor else { continue };
-                if biomes.get(&n).is_some_and(|b| b.preset.key == key) && !patch_of.contains_key(&n)
+                if biomes.get(&n).is_some_and(|b| b.recipe.key == key) && !patch_of.contains_key(&n)
                 {
                     patch_of.insert(n, index);
                     todo.push(n);
@@ -429,7 +429,7 @@ fn main() -> std::io::Result<()> {
         let normal = Vec3::new(-dx, step as f32, -dz).normalize();
         let lit = 0.35 + 0.65 * normal.dot(light).max(0.0);
         let biome = &land_biomes[&land_owners[k]];
-        let mut c = biome_colour(&biome.preset.key) * lit;
+        let mut c = biome_colour(&biome.recipe.key) * lit;
         if water.is_some_and(|w| w > h) {
             c = Vec3::new(0.2, 0.4, 0.8) * (0.6 + 0.4 * lit);
         }

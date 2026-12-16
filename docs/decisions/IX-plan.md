@@ -23,7 +23,7 @@ worker or coordinator, waiting for a yes) or an **open question**.
 
 ## Bottom line
 
-- **The model (decided).** A preset is content: what the thing is, its
+- **The model (decided).** A recipe is content: what the thing is, its
   shape, its style and its `game_level`, the one detail level that is the
   object's real geometry. Drawing is presentation, the same for every
   kind. Every copy is drawn through one chain:
@@ -31,12 +31,12 @@ worker or coordinator, waiting for a yes) or an **open question**.
   kind's default rule) → impostor (baked from `game_level`). Steps switch
   by size on screen alone (a copy's bounding-sphere diameter as a
   fraction of the screen's height), with the same thresholds for every kind; the quality setting
-  scales the thresholds. The chain is not on the preset: one project
+  scales the thresholds. The chain is not on the recipe: one project
   default for now, Bevy hooks to change it later. A game cannot override
   `game_level`.
 - **Dropped (decided).** The ribbon far forms `FarForm::Strips`,
   `BillboardLeaves`, `Card` and `FlatCapRibbon`, the levels that use them,
-  per-level metre distances and hysteresis on presets, and the up-to-8
+  per-level metre distances and hysteresis on recipes, and the up-to-8
   level table. `GroundMaterial` stays for grass, which keeps its own
   thinning for now.
 - **API changes (agreed 2026-11-25).** In `procgena_core::chain` (a new
@@ -83,18 +83,18 @@ worker or coordinator, waiting for a yes) or an **open question**.
 
 From ROADMAP IX, the user, 2026-11-25:
 
-- **`game_level` is a setting of the preset.** It is a style: each preset
+- **`game_level` is a setting of the recipe.** It is a style: each recipe
   says which detail is its real geometry. The default is per kind
   (the user, 2026-11-25): trees default to level 0 (full detail); every
   other kind defaults to level 1 (today's second level), with level 0
-  opt-in per preset. Colliders, picking, CPU
+  opt-in per recipe. Colliders, picking, CPU
   queries and impostor bakes all read it. Coarser geometry exists only for
   drawing far away.
-- **The preset carries only its `game_level` detail.** The lower mesh is
-  derived by a default rule per kind, not listed in the preset.
+- **The recipe carries only its `game_level` detail.** The lower mesh is
+  derived by a default rule per kind, not listed in the recipe.
 - **At most one lower mesh, and every kind has one.** Mushrooms and small
   dead wood pass through their lower mesh too, just quickly.
-- **The distance chain is not on the preset.** One default for now,
+- **The distance chain is not on the recipe.** One default for now,
   scaled by quality.
 - **Switching is by size on screen**, a copy's largest dimension (its
   bounding-sphere diameter) over the screen's height, the same thresholds
@@ -103,8 +103,8 @@ From ROADMAP IX, the user, 2026-11-25:
   early.)
 - **Impostors are baked from `game_level`**, carry normals (they do
   today) and cast no shadows. They bake while loading and are cached on
-  disk, keyed by the preset's content hash plus the impostor settings.
-  The studio pre-bakes every preset's impostors in a low-priority
+  disk, keyed by the recipe's content hash plus the impostor settings.
+  The studio pre-bakes every recipe's impostors in a low-priority
   background task.
 - **A cluster is just a specimen** and gets one impostor.
 - **One churn window, no compatibility layer.**
@@ -125,7 +125,7 @@ re-exports the new ones. `LodRange` stays in `lod` and is shared by both.
 ```rust
 /// One step of the drawing chain, nearest first.
 pub enum Step {
-    /// The preset's `game_level` mesh: the object's real geometry.
+    /// The recipe's `game_level` mesh: the object's real geometry.
     Game,
     /// The coarser mesh derived from `game_level`.
     Lower,
@@ -267,7 +267,7 @@ later milestone: the impostor switch fixed for every quality, Quality
 moving only `lower_below` and `cull_below`) changes only
 `DistanceChain::thresholds` and what callers pass here.
 
-**Decided (the user, 2026-11-25): one bake per preset**, sized for the
+**Decided (the user, 2026-11-25): one bake per recipe**, sized for the
 largest on-screen size any quality can show (`Quality::Low`, where the
 impostor threshold is largest), with mipmaps so higher qualities sample a
 smaller mip. A quality change never rebakes, and an impostor is never
@@ -281,7 +281,7 @@ experiment reports it.
 
 ### How an asset declares `game_level` and derives its lower mesh
 
-Each kind's preset gets a `game_level` field holding its detail type (it
+Each kind's recipe gets a `game_level` field holding its detail type (it
 replaces `detail` where there is one). The kind implements
 `LowerDetail` for its detail type. The Bevy crate builds
 `Lod::from_game(options.game_level)`, builds those two meshes, bakes the
@@ -289,7 +289,7 @@ impostor from `game_level`, and draws through the shared chain.
 
 **The default `game_level` is per kind** (decided: trees level 0, the
 rest level 1). Each kind says it in one place: the `Default` of its
-detail type, which the preset's `game_level` field uses when a preset
+detail type, which the recipe's `game_level` field uses when a recipe
 file leaves it out (`#[serde(default)]`). So `LodDetail::default()` is
 full detail for trees, and `StoneDetail`, `DeadwoodDetail`,
 `MushroomDetail` and `ClusterDetail` default to today's level 1. Core
@@ -312,7 +312,7 @@ mesh level) is not one of the dropped far forms, so it stays unless the
 user says otherwise.
 
 Tree gaining `game_level` on its options changes its content hash and its
-preset files; that touches ST2's preset registry, so Step 3's tree part
+recipe files; that touches ST2's recipe registry, so Step 3's tree part
 is coordinated with ST2.
 
 ### Size on screen: today's distances converted
@@ -380,10 +380,10 @@ reported to the coordinator ready to merge.
    times it.
 2. **Stone** (after R3a lands). `StoneDetail` becomes one
    `{ resolution, texture_size }`; the six names stay as choices;
-   `distance`, `hysteresis` and the level list leave the preset;
+   `distance`, `hysteresis` and the level list leave the recipe;
    `LowerDetail for StoneDetail`; `procgena_stone_bevy` draws game →
    lower → impostor by size on screen, impostor baked from the game mesh.
-   Stone preset YAML files change (`detail:` → `game_level:`).
+   Stone recipe YAML files change (`detail:` → `game_level:`).
    **As built (Step 2):**
    - `MeshOptions::game_level: StoneDetail` (`{ resolution, texture_size }`,
      default `MEDIUM_LOW`); `DetailLevel`, `StoneLevel`,
@@ -401,7 +401,7 @@ reported to the coordinator ready to merge.
      in a `measure_mc` / `measure_dc` pass into
      `GpuStoneStatus::bounding_diameter`, which the render world reads back
      and hands to the main world's copies (until then, the settings' bound
-     `StoneOptions::bounding_diameter()` stands in). On the presets it is
+     `StoneOptions::bounding_diameter()` stands in). On the recipes it is
      1.04–1.43× the mesh's widest span; the settings' bound was 1.5–1.9×
      (4.5× for `ore`). The pool still culls with a fixed radius.
    - The specimen's lower level keeps `Level::start` until the last asset
@@ -529,10 +529,10 @@ reported to the coordinator ready to merge.
      chosen are unchanged.
 4. **Renderers and the studio.** `procgena_core_bevy`'s instanced renderer
    takes three steps and per-view bands; impostors bake from `game_level`,
-   with normals and no shadows; the disk cache (key: preset content hash +
+   with normals and no shadows; the disk cache (key: recipe content hash +
    `BakeSettings`, which includes the frame size); the studio's
    low-priority background pre-bake; ST7b's chain preview. Studio edits
-   are coordinated with ST2. "The preset content hash" in the IX
+   are coordinated with ST2. "The recipe content hash" in the IX
    decision means the bake key: the specimen id plus the game level's hash
    plus `BakeSettings`. Step 4 also deletes the stone bridge.
    - **Bake only impostors that can be on screen** (from the ED worker,
@@ -655,7 +655,7 @@ Kept as asked; the answers follow.
 4. **Default thresholds.** Proposed 0.10 / 0.04 / 0.002 with hysteresis
    0.1, at a 45° field of view. Fine as a starting point?
 5. **Stone's six names.** Keep today's level-0 resolutions (Medium = 96)
-   and change the default preset choice to Medium Low (48, today's
+   and change the default recipe choice to Medium Low (48, today's
    Medium level 1), or shift every name down one level so "Medium" stays
    the default and means 48? Proposed: keep the resolutions, default
    Medium Low.
@@ -680,7 +680,7 @@ Kept as asked; the answers follow.
    `game_level` is Medium Low (48).
 6. **Yes:** new types beside the old; the last asset step deletes the old
    ones; the workspace builds after every step.
-7. **Changed:** one bake per preset, sized for the largest on-screen size
+7. **Changed:** one bake per recipe, sized for the largest on-screen size
    any quality can show (`Quality::Low`), with mipmaps so higher
    qualities sample a smaller mip. No rebake on a quality change, never
    shown larger than its frame, clamped to 32–512. The frame size is in

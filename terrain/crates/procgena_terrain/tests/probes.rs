@@ -27,7 +27,7 @@ fn label(config: Config) -> String {
 
 /// How far the mountains' own ground lies above the plains' own ground
 /// along the two-terrain border (mean and largest, with the part of the mean
-/// that comes from the presets' mean elevations), and how far the
+/// that comes from the recipes' mean elevations), and how far the
 /// negotiated border moves each side's own ground (mean).
 #[test]
 #[ignore]
@@ -165,8 +165,8 @@ fn river_crossings_on_a_slope() {
             .filter(|&s| {
                 let world = common::two_regions(
                     DVec2::ZERO,
-                    common::preset(fixtures::plains_medium(), s),
-                    common::preset(fixtures::rolling_hills_medium(), s),
+                    common::recipe(fixtures::plains_medium(), s),
+                    common::recipe(fixtures::rolling_hills_medium(), s),
                     DEFAULT.convergence(),
                     &elevation,
                 );
@@ -338,8 +338,8 @@ fn scene_dump() {
             "Mountain road close-up, seed 62",
             common::two_regions(
                 DVec2::ZERO,
-                common::preset(fixtures::plains_medium(), 62),
-                common::preset(fixtures::mountains_medium(), 62),
+                common::recipe(fixtures::plains_medium(), 62),
+                common::recipe(fixtures::mountains_medium(), 62),
                 default.convergence(),
                 &Elevation::flat(),
             ),

@@ -59,7 +59,7 @@ const CREASE_CLEARANCE: f64 = 1.5;
 /// its worst sample. Samples that stand for ground left coarse are held
 /// to a tighter height (by a share of `tolerance.general.height`), so the
 /// ground between them stays within the tolerance. That is checked by
-/// measurement on the shipped presets, not proven: ground that bends
+/// measurement on the shipped recipes, not proven: ground that bends
 /// sharply within a few metres yet looks flat at the samples can still
 /// be missed by a little more. Samples within `tolerance.water_band` of
 /// water follow `tolerance.water` (and a triangle touching one takes the

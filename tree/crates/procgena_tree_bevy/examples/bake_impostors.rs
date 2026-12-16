@@ -14,13 +14,13 @@
 //!   compressed (KTX2 files of BC7 texels with mip levels) into this
 //!   folder, with [`compress_impostors`]. Ship that folder instead: it is
 //!   smaller on the GPU and looks smoother far away. It may be `--out`.
-//! - `--ecotope <key>`: bake every tree of this tree Ecotope preset. Repeat
+//! - `--ecotope <key>`: bake every tree of this tree Ecotope recipe. Repeat
 //!   for more.
-//! - `--tree <key>`: bake this tree preset. Repeat for more.
+//! - `--tree <key>`: bake this tree recipe. Repeat for more.
 //!
-//! Without `--ecotope` or `--tree`, every tree Ecotope preset is baked. The trees are
+//! Without `--ecotope` or `--tree`, every tree Ecotope recipe is baked. The trees are
 //! generated with [`TreePlugin`]'s default bake settings and the
-//! repository's textures; impostors baked with other settings are different
+//! built-in texture recipes. Impostors baked with other settings are different
 //! impostors, so bake with the settings your game uses.
 //!
 //! Runs without a window and exits once every impostor is saved.
@@ -32,9 +32,9 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_impostor::{ImpostorPlugin, ImpostorSettings, ImpostorWrites, compress_impostors};
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::{GrovePreparing, GroveReady, PrepareGrove, TreePlugin};
 
 /// Seconds to wait for every impostor before giving up.
@@ -64,29 +64,29 @@ fn main() -> AppExit {
             "--compress" => compress = Some(PathBuf::from(value())),
             "--ecotope" => {
                 let key = value();
-                let preset = EcotopePreset::named(&key)
-                    .unwrap_or_else(|| panic!("{key} is not a tree Ecotope preset"));
-                groves.push(PrepareGrove::preset(preset));
+                let recipe = EcotopeRecipe::named(&key)
+                    .unwrap_or_else(|| panic!("{key} is not a tree Ecotope recipe"));
+                groves.push(PrepareGrove::recipe(recipe));
             }
             "--tree" => {
                 let key = value();
-                let preset =
-                    TreePreset::named(&key).unwrap_or_else(|| panic!("{key} is not a tree preset"));
-                groves.push(PrepareGrove::Tree(preset.tree.clone().into()));
+                let recipe =
+                    TreeRecipe::named(&key).unwrap_or_else(|| panic!("{key} is not a tree recipe"));
+                groves.push(PrepareGrove::Tree(recipe.tree.clone().into()));
             }
             other => panic!("unknown argument {other}"),
         }
     }
     let out = out.expect("--out <dir> names the folder to fill");
     if groves.is_empty() {
-        groves = EcotopePreset::all()
+        groves = EcotopeRecipe::all()
             .filter(|p| {
                 p.ecotope
                     .layers
                     .values()
                     .any(|layer| layer.entries.values().any(|e| e.asset.kind() == "tree"))
             })
-            .map(PrepareGrove::preset)
+            .map(PrepareGrove::recipe)
             .collect();
     }
 
@@ -112,7 +112,8 @@ fn main() -> AppExit {
             },
         },
         TreePlugin {
-            texture_root: Some("textures".to_owned()),
+            card_root: "textures".into(),
+            textures: true,
             ..default()
         },
     ))

@@ -1,0 +1,9 @@
+name: Metal
+texture:
+  pattern: metal
+  default_seed: 355911
+  color: [0.738, 0.752, 0.78]
+  roughness: 0.2
+  scale: 0.81
+  relief: 1.14
+  weathering: 0.42

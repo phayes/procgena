@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use procgena_biome::{Ecotope, EcotopePreset};
+use procgena_biome::{Ecotope, EcotopeRecipe};
 use procgena_tree::TreeOptions;
 
 use super::{GroveAsset, GroveSource};
@@ -43,19 +43,19 @@ pub fn grove_variants(ecotope: &Ecotope) -> Vec<Arc<TreeOptions>> {
 ///
 /// ```
 /// use bevy::prelude::*;
-/// use procgena_biome::EcotopePreset;
+/// use procgena_biome::EcotopeRecipe;
 /// use procgena_tree_bevy::{
 ///     PrepareGrove, GroveFinished, GroveParams, GroveReady,
 /// };
 ///
 /// fn start_loading(mut commands: Commands) {
 ///     commands
-///         .spawn(PrepareGrove::preset(EcotopePreset::pine_stand()))
+///         .spawn(PrepareGrove::recipe(EcotopeRecipe::pine_stand()))
 ///         .observe(|ready: On<GroveReady>, mut commands: Commands| {
 ///             let preparer = ready.entity;
-///             let stand = EcotopePreset::pine_stand();
+///             let stand = EcotopeRecipe::pine_stand();
 ///             commands
-///                 .spawn(GroveParams::preset(stand, Vec2::splat(200.0)))
+///                 .spawn(GroveParams::recipe(stand, Vec2::splat(200.0)))
 ///                 // The grove holds its own trees once it is built.
 ///                 .observe(move |_: On<GroveFinished>, mut commands: Commands| {
 ///                     commands.entity(preparer).despawn();
@@ -77,9 +77,9 @@ impl PrepareGrove {
         Self::Ecotope(GroveSource::Options(Arc::new(ecotope)))
     }
 
-    /// Prepares a preset's Ecotope.
-    pub fn preset(preset: &EcotopePreset) -> Self {
-        Self::new(preset.ecotope.clone())
+    /// Prepares a recipe's Ecotope.
+    pub fn recipe(recipe: &EcotopeRecipe) -> Self {
+        Self::new(recipe.ecotope.clone())
     }
 }
 

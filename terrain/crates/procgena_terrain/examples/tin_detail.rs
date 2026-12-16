@@ -23,7 +23,7 @@ use std::sync::Arc;
 use glam::DVec2;
 use procgena_terrain::tin::{Cm, ProbeAddr, sample_heights};
 use procgena_terrain::{
-    ChunkKey, Elevation, RegionId, TerrainPreset, WorldTerrain, WorldTerrainOptions, fixtures,
+    ChunkKey, Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions, fixtures,
 };
 
 /// Lattice points along a chunk's side.
@@ -49,22 +49,22 @@ fn main() {
     );
     println!(
         "{:<22} {:>5} {}",
-        "preset",
+        "recipe",
         "size",
         BUCKETS.map(|b| format!("{:>16}", format!("≤{b}"))).join("")
     );
 
-    let presets: Vec<&TerrainPreset> = if use_fixtures {
+    let recipes: Vec<&TerrainRecipe> = if use_fixtures {
         fixtures::all().collect()
     } else {
-        TerrainPreset::all().collect()
+        TerrainRecipe::all().collect()
     };
-    for preset in presets {
+    for recipe in recipes {
         // Per cell size, per bucket: how many cells, and the worst hidden.
         let sizes = [4usize, 8, 16, 32];
         let mut found = [[(0usize, 0.0f64); BUCKETS.len()]; 4];
         for seed in 1..=seeds {
-            let options = preset.terrain.clone();
+            let options = recipe.terrain.clone();
             let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
             let world_options = if use_fixtures {
                 fixtures::world_medium()
@@ -104,7 +104,7 @@ fn main() {
         for (k, size) in sizes.iter().enumerate() {
             println!(
                 "{:<22} {:>5} {}",
-                preset.key,
+                recipe.key,
                 size,
                 found[k]
                     .map(|(count, worst)| format!("{:>16}", format!("{count} / {worst:.0}")))

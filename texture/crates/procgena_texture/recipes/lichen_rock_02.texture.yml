@@ -1,0 +1,9 @@
+name: Lichen Rock 02
+texture:
+  pattern: rock
+  default_seed: 494673
+  color: [0.365, 0.365, 0.247]
+  roughness: 0.8
+  scale: 1.29
+  relief: 1.17
+  weathering: 0.29

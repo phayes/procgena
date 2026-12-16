@@ -13,7 +13,7 @@ pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
-use crate::presets::{BIOME, ECOTOPE, TERRAIN};
+use crate::recipes::{BIOME, ECOTOPE, TERRAIN};
 use bevy::prelude::*;
 use bevy::render::{
     Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -105,6 +105,7 @@ struct Feedback {
 
 #[derive(Resource, Clone)]
 pub struct Preview {
+    pub project_textures: HashMap<String, Specimen>,
     pub main: Picture,
     pub terrain: TerrainView,
     pub neighbour: Option<Specimen>,
@@ -156,6 +157,7 @@ impl Preview {
     pub(crate) fn new(images: &mut Assets<Image>, textures: &mut EguiUserTextures) -> Self {
         Self {
             main: Picture::new(images, textures, 256, Specimen::default()),
+            project_textures: default(),
             terrain: default(),
             neighbour: None,
             thumbnails: Vec::new(),
@@ -322,7 +324,7 @@ impl Refinement {
         let spec = recipe.clone();
         std::thread::spawn(move || {
             let build = || {
-                let biome = crate::presets::biome(&spec)?;
+                let biome = crate::recipes::biome(&spec)?;
                 let cache = if window == default() {
                     let now = std::time::Instant::now();
                     let tiles =
@@ -436,14 +438,21 @@ impl Renderer {
             Export::Terrain(key, faces) => {
                 let stage = self.terrain.as_ref().ok_or("Terrain preview unavailable")?;
                 let bytes = stage.read_vertices(device, queue, &key, faces)?;
-                export::write(path, bytemuck::cast_slice(&bytes), &default(), None)
+                export::write(path, bytemuck::cast_slice(&bytes), &default(), None, None)
             }
             Export::Asset(spec) => {
                 let mut encoder = device.create_command_encoder(&default());
-                let mesh = self.generator.encode(device, &mut encoder, &spec)?;
+                let mut mesh = self.generator.encode(device, &mut encoder, &spec)?;
+                self.stage.maps.freeze(&mut mesh.materials)?;
                 queue.submit([encoder.finish()]);
                 let vertices = mesh.read_vertices(device, queue)?;
-                export::write(path, &vertices, &mesh.materials, Some((device, queue)))
+                export::write(
+                    path,
+                    &vertices,
+                    &mesh.materials,
+                    Some((device, queue)),
+                    mesh.indirect.as_ref(),
+                )
             }
         }
         .map_err(|e| e.to_string())
@@ -456,6 +465,7 @@ impl Renderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<(), String> {
+        let changed = self.stage.maps.project(&preview.project_textures);
         let pending = preview.feedback.lock().unwrap().export.take();
         if let Some((request, path)) = pending {
             let result = self.export(device, queue, request, &path);
@@ -470,13 +480,13 @@ impl Renderer {
             self.job = None;
         }
         let (loaded, error) = self.stage.maps.poll(device, queue);
-        if let Some(error) = error {
-            preview.feedback.lock().unwrap().note = Some(error);
+        if let Some(message) = error {
+            preview.feedback.lock().unwrap().note = Some(message);
         }
-        if loaded {
+        if changed || loaded {
             self.drawn = None;
             self.thumbnails.retain(|_, s| s.kind == TERRAIN);
-            // Downloads can finish after baking an initial image with fallback materials.
+            // Refresh cached impostors when cards arrive or a surface changes.
             if let Some(scene) = &self.overview
                 && scene.region().is_some()
             {
@@ -513,7 +523,7 @@ impl Renderer {
             stage.invalidate();
         }
         if spec.kind != TERRAIN
-            && spec.kind != crate::presets::WORLD
+            && spec.kind != crate::recipes::WORLD
             && let Some(image) = images.get(preview.main.handle.id())
             && preview.failure(spec).is_none()
         {
@@ -796,7 +806,7 @@ impl Renderer {
             let Some(pic) = preview.thumbnails.get(i) else {
                 continue;
             };
-            if pic.specimen.kind == crate::presets::WORLD {
+            if pic.specimen.kind == crate::recipes::WORLD {
                 continue;
             }
             let id = pic.handle.id();

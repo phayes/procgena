@@ -7,7 +7,7 @@
 //!
 //! [`Biome::build`] builds the ground. [`Biome::place`] reads its tags,
 //! blends neighbouring landforms and places the selected Ecotopes together.
-//! [`BiomeFile`] reads `.biome.yml` settings through the preset registry.
+//! [`BiomeFile`] reads `.biome.yml` settings through the recipe registry.
 //! For custom surfaces and borders, pass [`Biome::offers`] and canonical
 //! terrain labels to [`place_coverage`].
 //!
@@ -18,15 +18,15 @@
 //!
 //! ```
 //! use glam::{DVec2, Vec2};
-//! use procgena_biome::EcotopePreset;
+//! use procgena_biome::EcotopeRecipe;
 //! use procgena_core::FlatGround;
 //! use procgena_biome::{PlacementArea, PlacementInput};
 //!
-//! let preset = EcotopePreset::pine_forest_floor();
+//! let recipe = EcotopeRecipe::pine_forest_floor();
 //! let ground = FlatGround;
 //! let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0));
-//! let input = PlacementInput::new(&ground, area, preset.ecotope.default_seed);
-//! let placed = preset.ecotope.place(&input)?;
+//! let input = PlacementInput::new(&ground, area, recipe.ecotope.default_seed);
+//! let placed = recipe.ecotope.place(&input)?;
 //! for layer in placed.layers() {
 //!     println!("{}: {} copies", layer.key(), layer.copies().len());
 //! }
@@ -34,11 +34,11 @@
 //! ```
 //!
 //! ```
-//! use procgena_biome::{BiomePreset, PlacementArea, PlacementInput};
+//! use procgena_biome::{BiomeRecipe, PlacementArea, PlacementInput};
 //! use procgena_terrain::{Boundary, Region, RegionId};
 //! use glam::DVec2;
 //!
-//! let preset = BiomePreset::named("pine_glade").expect("built-in preset");
+//! let recipe = BiomeRecipe::named("pine_glade").expect("built-in recipe");
 //!
 //! // A square region with no neighbours.
 //! let region = Region {
@@ -52,10 +52,10 @@
 //!     edges: Vec::new(),
 //!     corners: Vec::new(),
 //! };
-//! let terrain = preset.biome.build(preset.default_seed, region, &[])?;
+//! let terrain = recipe.biome.build(recipe.default_seed, region, &[])?;
 //! let area = PlacementArea::new(DVec2::splat(500.), glam::Vec2::splat(24.));
-//! let request = PlacementInput::new(&terrain, area, preset.default_seed);
-//! let placed = preset.biome.place(&terrain, request)?;
+//! let request = PlacementInput::new(&terrain, area, recipe.default_seed);
+//! let placed = recipe.biome.place(&terrain, request)?;
 //! assert!(placed.layers().len() >= 2);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -64,10 +64,10 @@ mod biome;
 mod coverage;
 mod ecotope;
 mod file;
-mod presets;
+mod recipes;
 
 pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, biome_seed};
 pub use coverage::*;
 pub use ecotope::*;
 pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
-pub use presets::BiomePreset;
+pub use recipes::BiomeRecipe;

@@ -1,0 +1,9 @@
+name: Tree Bark 03
+texture:
+  pattern: scaly
+  default_seed: 800211
+  color: [0.411, 0.302, 0.225]
+  roughness: 0.8
+  scale: 1.13
+  relief: 1.12
+  weathering: 0.27

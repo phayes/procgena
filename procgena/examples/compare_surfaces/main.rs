@@ -1,0 +1,179 @@
+//! Export the original map planes and the live GPU replacements for inspection.
+//! Run with a fresh output directory. All inputs are local and checksum verified.
+#[path = "../../src/bc7.rs"]
+mod bc7;
+
+use futures_lite::future::block_on;
+use image::{ColorType, RgbaImage};
+use procgena_gpu::flora_maps::Painter;
+use procgena_texture::TextureOptions;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn original(family: &str, file: &Value) -> Result<RgbaImage> {
+    let name = file["path"].as_str().ok_or("Missing path")?;
+    let local = root(family).join(name);
+    let path = if local.exists() {
+        local
+    } else {
+        dirs::cache_dir()
+            .ok_or("No texture cache")?
+            .join("procgena/textures")
+            .join(family)
+            .join(name)
+    };
+    let bytes = fs::read(&path).map_err(|e| format!("{} {e}", path.display()))?;
+    let hash: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if file["sha256"] != hash {
+        return Err(format!("Checksum mismatch in {}", path.display()).into());
+    }
+    let pixels = bc7::decode(&bytes, name)?;
+    if file["width"] != pixels.width() || file["height"] != pixels.height() {
+        return Err(format!("Wrong size for {name}").into());
+    }
+    Ok(pixels)
+}
+
+fn root(family: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(family)
+        .join("assets/textures")
+}
+
+// RGB planes retain their encoded values. Split scalar channels without a
+// colour transform. The GPU readback stores height in A, metallic in B.
+fn plane(
+    dir: &Path,
+    name: &str,
+    (w, h): (u32, u32),
+    rgba: &[u8],
+    channel: Option<usize>,
+) -> Result<()> {
+    let path = dir.join(format!("{name}.png"));
+    if let Some(c) = channel {
+        let data: Vec<_> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| pixel[c])
+            .collect();
+        image::save_buffer(path, &data, w, h, ColorType::L8)?;
+    } else {
+        image::save_buffer(path, rgba, w, h, ColorType::Rgba8)?;
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let out = PathBuf::from(
+        std::env::args_os()
+            .nth(1)
+            .ok_or("Expected output directory")?,
+    );
+    fs::create_dir(&out)?;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default()))?;
+    let (device, queue) = block_on(adapter.request_device(&Default::default()))?;
+    let painter = Painter::default();
+    let mut rows = vec![];
+    let mut processed = BTreeMap::new();
+    for family in ["tree", "deadwood", "stone", "terrain", "clump", "mushroom"] {
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(root(family).join("assets_manifest.json"))?)?;
+        for asset in manifest["assets"].as_array().ok_or("Missing assets")? {
+            let category = asset["category"].as_str().ok_or("Missing category")?;
+            if category == "stalks" || (category == "leaves" && family != "clump") {
+                continue;
+            }
+            let id = asset["id"]
+                .as_str()
+                .ok_or("Missing ID")?
+                .to_ascii_lowercase();
+            let options = TextureOptions::from_reference(&id)?;
+            let files: BTreeMap<_, _> = asset["files"]
+                .as_array()
+                .ok_or("Missing files")?
+                .iter()
+                .filter(|f| f["size"] == "512" && f["format"] == "bc7")
+                .map(|f| (f["map"].as_str().unwrap_or_default(), f))
+                .collect();
+            let packed = files.contains_key("orh");
+            let shape = if packed { "orh" } else { "roughness" };
+            let mut maps = BTreeMap::new();
+            let mut hashes = BTreeMap::new();
+            for name in ["color", "normal", shape] {
+                let file = files
+                    .get(name)
+                    .ok_or_else(|| format!("Missing {family}/{id} {name}"))?;
+                maps.insert(name, original(family, file)?);
+                hashes.insert(name, file["sha256"].clone());
+            }
+            let size = maps["color"].dimensions();
+            if maps.values().any(|image| image.dimensions() != size) {
+                return Err(format!("Mismatched dimensions for {id}").into());
+            }
+            rows.push(json!({
+                "family":family, "category":category, "id":id, "original":asset["id"],
+                "title":asset["title"], "authors":asset["authors"], "source":asset["source"],
+                "url":asset["sourceUrl"], "license":asset["license"], "size":size,
+                "packed":packed, "options":options, "sha256":hashes
+            }));
+            // Share output only if all original hashes agree across families.
+            if let Some(first) = processed.get(&id) {
+                if first != &hashes {
+                    return Err(format!("Distinct inputs share the key {id}").into());
+                }
+                continue;
+            }
+            let dir = out.join(&id);
+            fs::create_dir(&dir)?;
+            let gpu = painter.readback_texture(&device, &queue, &options)?;
+            let res = (gpu.size, gpu.size);
+            for (name, bytes) in [("color", &gpu.albedo), ("normal", &gpu.normal)] {
+                plane(&dir, &format!("original-{name}"), size, &maps[name], None)?;
+                plane(&dir, &format!("gpu-{name}"), res, bytes, None)?;
+            }
+            for (name, src, dst) in [("roughness", 1, 1), ("occlusion", 0, 0), ("height", 2, 3)] {
+                if packed || name == "roughness" {
+                    plane(
+                        &dir,
+                        &format!("original-{name}"),
+                        size,
+                        &maps[shape],
+                        Some(src),
+                    )?;
+                    plane(&dir, &format!("gpu-{name}"), res, &gpu.orm, Some(dst))?;
+                }
+            }
+            processed.insert(id.clone(), hashes);
+            println!("{} • {id}", processed.len());
+        }
+    }
+    let data = serde_json::to_string(&rows)?.replace('<', "\\u003c");
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&rows)?,
+    )?;
+    fs::write(
+        out.join("index.html"),
+        include_str!("index.html").replace("__MANIFEST__", &data),
+    )?;
+    println!(
+        "{} family entries, {} recipe IDs",
+        rows.len(),
+        processed.len()
+    );
+    Ok(())
+}

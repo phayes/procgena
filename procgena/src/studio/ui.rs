@@ -11,8 +11,8 @@ pub(super) use world::WorldView;
 #[cfg(test)]
 use super::Library;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
-use crate::presets::{TERRAIN, family, kinds, metadata, validate};
 use crate::preview::Preview;
+use crate::recipes::{TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
 use procgena_gpu::Specimen;
 
@@ -140,7 +140,11 @@ impl Editor {
 
     fn bar(&mut self, ui: &mut Ui, preview: &Preview, narrow: bool) {
         ui.horizontal_centered(|ui| {
-            brand(ui);
+            if ui.available_width() > 820. {
+                brand(ui);
+            } else {
+                ui.spacing_mut().button_padding.x = 7.;
+            }
             ui.separator();
             if narrow && ui.button("Library").clicked() {
                 self.dialog = Dialog::Library;
@@ -170,7 +174,7 @@ impl Editor {
                         let confirm_base = || {
                             rfd::MessageDialog::new()
                                 .set_title("Import the base plant?")
-                                .set_description("This file uses a TreeGen shader graph. Procgena can open the base recipe, but its geometry and colours may differ. The graph stays in the original JSON and will be omitted from the new preset.")
+                                .set_description("This file uses a TreeGen shader graph. Procgena can open the base recipe, but its geometry and colours may differ. The graph stays in the original JSON and will be omitted from the new recipe.")
                                 .set_buttons(rfd::MessageButtons::OkCancel)
                                 .show() == rfd::MessageDialogResult::Ok
                         };
@@ -210,7 +214,7 @@ impl Editor {
                 let key = item.key.clone();
                 let specimen = item.current.clone();
                 if ui
-                    .add(action(if update { "Update" } else { "Save preset…" }))
+                    .add(action(if update { "Update" } else { "Save recipe…" }))
                     .clicked()
                 {
                     self.save(false);
@@ -318,7 +322,7 @@ impl Editor {
 
     fn reroll(&mut self) {
         let item = self.library.selected();
-        let v = if item.current.kind == crate::presets::WORLD {
+        let v = if item.current.kind == crate::recipes::WORLD {
             let mut next = item.current.clone();
             let seed = next.value["seed"].as_u64().unwrap_or_default() as u32;
             std::sync::Arc::make_mut(&mut next.value)["seed"] = next_seed(seed).into();
@@ -373,12 +377,12 @@ impl Editor {
                 let response = Modal::new("save".into()).show(ctx, |ui| {
                     ui.set_width(332.);
                     let kind = self.library.current().current.kind;
-                    ui.heading("Save preset to project");
+                    ui.heading("Save recipe to project");
                     ui.add_space(5.);
                     let enter = ui.input(|i| i.key_pressed(Key::Enter));
                     let edit = ui.add(
                         TextEdit::singleline(&mut name)
-                            .hint_text("Name your preset")
+                            .hint_text("Name your recipe")
                             .desired_width(f32::INFINITY)
                             .margin(Margin::symmetric(8, 7)),
                     );
@@ -434,6 +438,10 @@ impl Editor {
 
     pub fn show(&mut self, ctx: &Context, preview: &Preview) -> Vec2 {
         self.shortcuts(ctx);
+        let dock_id = Id::new("hide studio panels");
+        let mut focus = ctx
+            .data(|data| data.get_temp::<bool>(dock_id))
+            .unwrap_or(false);
         let narrow = ctx.content_rect().width() < 1040.;
         let mut root = Ui::new(
             ctx.clone(),
@@ -446,20 +454,31 @@ impl Editor {
             .exact_size(54.)
             .resizable(false)
             .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(16, 0)))
-            .show(&mut root, |ui| self.bar(ui, preview, narrow));
+            .show(&mut root, |ui| self.bar(ui, preview, narrow || focus));
         Panel::bottom("status")
             .exact_size(32.)
             .resizable(false)
             .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(16, 0)))
             .show(&mut root, |ui| {
                 ui.horizontal_centered(|ui| {
+                    if ui
+                        .small_button(if focus { "Show panels" } else { "Hide panels" })
+                        .on_hover_text("Toggle the inspector and library for a larger preview")
+                        .clicked()
+                    {
+                        focus = !focus;
+                        ctx.data_mut(|data| data.insert_temp(dock_id, focus));
+                        self.compare = false;
+                        self.reveal = true;
+                    }
+                    ui.separator();
                     ui.colored_label(LIME, if self.is_world() { "World" } else { "GPU" });
                     let item = self.library.current();
                     let displayed = self.displayed();
                     let terrain = self.is_terrain();
                     if self.is_world() {
                         self.world.status(ui);
-                    } else if displayed.kind == crate::presets::BIOME {
+                    } else if displayed.kind == crate::recipes::BIOME {
                         if let Some(km) = preview.region_area() {
                             let layer = if preview.refining() {
                                 "Refining…".into()
@@ -491,6 +510,10 @@ impl Editor {
                             narrow || !self.library.note.is_empty(),
                             &mut self.terrain.detail,
                         );
+                    } else if displayed.kind == "texture" {
+                        if let Some(px) = displayed.value["resolution"].as_u64() {
+                            ui.weak(format!("{px} × {px} px"));
+                        }
                     } else if let Some(([width, height, depth], triangles)) =
                         preview.dimensions(displayed)
                     {
@@ -514,7 +537,11 @@ impl Editor {
                     }
                     ui.separator();
                     if !self.library.note.is_empty() {
-                        if ui.small_button("×").clicked() {
+                        if ui
+                            .small_button("Dismiss")
+                            .on_hover_text("Dismiss this message")
+                            .clicked()
+                        {
                             self.library.note.clear();
                         }
                         ui.add(Label::new(&self.library.note).truncate())
@@ -522,35 +549,47 @@ impl Editor {
                     } else if item.dirty() {
                         ui.colored_label(LIME, "Unsaved changes");
                     } else {
-                        ui.weak(format!("{}   /   {}", item.group, item.key));
+                        let identity = format!("{}   /   {}", item.group, item.key);
+                        ui.add(Label::new(RichText::new(&identity).weak()).truncate())
+                            .on_hover_text(identity);
                     }
                 });
             });
-        if !narrow {
-            Panel::left("library")
-                .default_size(244.)
-                .min_size(206.)
-                .max_size(340.)
-                .frame(
-                    Frame::NONE
-                        .fill(PANEL)
-                        .inner_margin(Margin::symmetric(12, 16)),
-                )
-                .show(&mut root, |ui| self.browser(ui, preview));
-        }
-        // Even with the Library fully expanded, leave the centre room
-        // for the compact viewport controls when the window shrinks.
-        let max_inspector = if narrow {
-            320.
+        if !focus {
+            if !narrow {
+                Panel::left("library")
+                    .default_size(244.)
+                    .min_size(206.)
+                    .max_size(340.)
+                    .frame(
+                        Frame::NONE
+                            .fill(PANEL)
+                            .inner_margin(Margin::symmetric(12, 16)),
+                    )
+                    .show(&mut root, |ui| self.browser(ui, preview));
+            }
+            // Even with the Library fully expanded, leave the centre room
+            // for the compact viewport controls when the window shrinks.
+            let max_inspector = if narrow {
+                320.
+            } else {
+                (root.available_width() - 420.).clamp(284., 480.)
+            };
+            Panel::right("inspector")
+                .default_size(if narrow { 298. } else { 354. })
+                .min_size(284.)
+                .max_size(max_inspector)
+                .frame(Frame::NONE.fill(PANEL).inner_margin(14))
+                .show(&mut root, |ui| self.inspector(ui));
         } else {
-            (root.available_width() - 420.).clamp(284., 480.)
-        };
-        Panel::right("inspector")
-            .default_size(if narrow { 298. } else { 354. })
-            .min_size(284.)
-            .max_size(max_inspector)
-            .frame(Frame::NONE.fill(PANEL).inner_margin(14))
-            .show(&mut root, |ui| self.inspector(ui));
+            // Picking and Escape still change the selection while the dock is hidden.
+            self.view.focus = self
+                .inspector
+                .focus_mask(self.library.current().current.kind);
+            if self.view.focus == 0 {
+                self.view.isolate = false;
+            }
+        }
         let size = CentralPanel::default()
             .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(10, 8)))
             .show(&mut root, |ui| {
@@ -584,7 +623,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn naming_a_preset_with_enter_saves_and_selects_it_in_the_project() {
+    fn naming_a_recipe_with_enter_saves_and_selects_it_in_the_project() {
         let folder = std::env::temp_dir().join(format!("procgena-dialog-{}", std::process::id()));
         let mut editor = Editor::new(Library::open(Some(&folder)));
         let ctx = Context::default();

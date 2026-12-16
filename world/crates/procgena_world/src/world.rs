@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use glam::DVec2;
-use procgena_biome::{BiomeError, BiomePreset, biome_seed};
+use procgena_biome::{BiomeError, BiomeRecipe, biome_seed};
 use procgena_core::hash::seed_for;
 use procgena_terrain::{
     DEFAULT_CACHE, Elevation, ProgressHook, RegionGraph, RegionId, RegionKey, TerrainOptions,
@@ -95,11 +95,11 @@ impl std::error::Error for WorldError {
 pub struct RegionBiome<'a> {
     /// The region.
     pub region: RegionId,
-    /// The Biome preset the region uses. Neighbouring regions may use the
+    /// The Biome recipe the region uses. Neighbouring regions may use the
     /// same one.
-    pub preset: &'a BiomePreset,
+    pub recipe: &'a BiomeRecipe,
     /// This region's own seed for its Biome (see [`World::biome_seed`]):
-    /// two regions on the same preset differ through it.
+    /// two regions on the same recipe differ through it.
     pub seed: u32,
     /// Whether a pin chose the Biome, rather than the rules or weighted
     /// selection.
@@ -135,7 +135,7 @@ pub struct RegionBiome<'a> {
 /// let world = World::new(WorldOptions::default())?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
-/// println!("{} at {p}", biome.preset.name);
+/// println!("{} at {p}", biome.recipe.name);
 /// assert!(world.terrain().height(p).is_finite());
 /// # Ok::<(), procgena_world::WorldError>(())
 /// ```
@@ -160,7 +160,7 @@ impl fmt::Debug for World {
 struct Choice {
     /// The Biomes the World may use, with their Terrain settings resolved
     /// for the World seed.
-    biomes: Vec<(BiomePreset, TerrainOptions)>,
+    biomes: Vec<(BiomeRecipe, TerrainOptions)>,
     /// E and the selector fields.
     fields: FieldSampler,
     /// The region graph without its edge policy: jittered for the rules,
@@ -236,14 +236,14 @@ impl Choice {
 }
 
 impl World {
-    /// The World for `options`, choosing among the built-in Biome presets
-    /// ([`BiomePreset::all`]). Builds no land yet.
+    /// The World for `options`, choosing among the built-in Biome recipes
+    /// ([`BiomeRecipe::all`]). Builds no land yet.
     ///
     /// # Errors
     ///
     /// See [`with_biomes`](Self::with_biomes).
     pub fn new(options: WorldOptions) -> Result<Self, WorldError> {
-        Self::with_biomes(options, BiomePreset::all().cloned().collect())
+        Self::with_biomes(options, BiomeRecipe::all().cloned().collect())
     }
 
     /// The World for `options`, choosing among `biomes` only: the rules,
@@ -263,7 +263,7 @@ impl World {
     /// Terrain that can't be resolved or isn't valid.
     pub fn with_biomes(
         options: WorldOptions,
-        biomes: Vec<BiomePreset>,
+        biomes: Vec<BiomeRecipe>,
     ) -> Result<Self, WorldError> {
         options.validate().map_err(WorldError::Options)?;
 
@@ -271,21 +271,21 @@ impl World {
         // for a region can't fail.
         let mut keys = BTreeSet::new();
         let mut resolved = Vec::with_capacity(biomes.len());
-        for preset in biomes {
-            if !keys.insert(preset.key.to_string()) {
-                return Err(WorldError::DuplicateBiome(preset.key.to_string()));
+        for recipe in biomes {
+            if !keys.insert(recipe.key.to_string()) {
+                return Err(WorldError::DuplicateBiome(recipe.key.to_string()));
             }
-            let terrain = preset
+            let terrain = recipe
                 .biome
                 .terrain_options(options.seed)
                 .and_then(|terrain| terrain.validate().map(|()| terrain).map_err(Into::into))
-                .map_err(|e| WorldError::Biome(preset.key.to_string(), e))?;
-            resolved.push((preset, terrain));
+                .map_err(|e| WorldError::Biome(recipe.key.to_string(), e))?;
+            resolved.push((recipe, terrain));
         }
         let index = |key: &str| {
             resolved
                 .iter()
-                .position(|(preset, _)| preset.key == key)
+                .position(|(recipe, _)| recipe.key == key)
                 .ok_or_else(|| WorldError::UnknownBiome(key.to_owned()))
         };
 
@@ -494,9 +494,9 @@ impl World {
     /// Candidate probabilities at the final draw, conditional on the
     /// preceding pass. A pin or a first-match rule gives a single result.
     /// This is a local explanation, not a prediction across World seeds.
-    pub fn biome_probabilities(&self, region: RegionId) -> Vec<(&BiomePreset, f64)> {
+    pub fn biome_probabilities(&self, region: RegionId) -> Vec<(&BiomeRecipe, f64)> {
         match &self.choice.mode {
-            Mode::Rules { .. } => vec![(self.biome(region).preset, 1.)],
+            Mode::Rules { .. } => vec![(self.biome(region).recipe, 1.)],
             Mode::Weighted(selector) => selector
                 .probabilities(region, &self.choice.fields)
                 .into_iter()
@@ -519,7 +519,7 @@ impl World {
     fn region_biome(&self, region: RegionId, selected: Selected) -> RegionBiome<'_> {
         RegionBiome {
             region,
-            preset: &self.choice.biomes[selected.biome].0,
+            recipe: &self.choice.biomes[selected.biome].0,
             seed: self.biome_seed(region),
             pinned: selected.pinned,
             fields: selected.fields,

@@ -5,7 +5,7 @@
 use glam::Vec3;
 use procgena_tree::export::obj::{ObjOptions, to_obj};
 use procgena_tree::export::{TextureMap, TextureRef};
-use procgena_tree::{BranchGrouping, LodDetail, MeshPart, Tree, TreePreset};
+use procgena_tree::{BranchGrouping, LodDetail, MeshPart, Tree, TreeRecipe};
 
 /// Counts lines whose first space-separated field equals `prefix`.
 fn count(text: &str, prefix: &str) -> usize {
@@ -16,7 +16,7 @@ fn count(text: &str, prefix: &str) -> usize {
 
 #[test]
 fn obj_contains_every_vertex_and_triangle() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let mesh = tree.mesh();
     let files = to_obj(mesh, tree.options(), &ObjOptions::default());
     let obj = &files.obj;
@@ -52,7 +52,7 @@ fn obj_contains_every_vertex_and_triangle() {
 /// with every vertex, normal and triangle written once.
 #[test]
 fn the_lower_mesh_exports_the_same_objects() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let mesh = tree.lower_mesh();
     let obj = to_obj(&mesh, tree.options(), &ObjOptions::default()).obj;
 
@@ -66,7 +66,7 @@ fn the_lower_mesh_exports_the_same_objects() {
 
 #[test]
 fn per_level_grouping_names_each_level() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let options = ObjOptions {
         grouping: BranchGrouping::PerLevel,
         material_library: "oak.mtl",
@@ -87,7 +87,7 @@ fn per_level_grouping_names_each_level() {
 
 #[test]
 fn bark_texture_coordinates_include_the_texture_scale() {
-    let mut options = TreePreset::ash_small().tree.clone();
+    let mut options = TreeRecipe::ash_small().tree.clone();
     options.bark.texture_scale.y = 4.0;
     let tree = Tree::new(options).unwrap();
     let files = to_obj(tree.mesh(), tree.options(), &ObjOptions::default());
@@ -111,7 +111,7 @@ fn bark_texture_coordinates_include_the_texture_scale() {
 
 #[test]
 fn mtl_lists_textures_from_the_path_function() {
-    let tree = Tree::from_preset(TreePreset::ash_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::ash_small()).unwrap();
     let paths = |t: TextureRef<'_>| match t.map {
         TextureMap::BarkColor => Some(format!("{}_color.jpg", t.kind)),
         TextureMap::BarkNormal => Some(format!("{}_normal.jpg", t.kind)),
@@ -153,7 +153,7 @@ fn mtl_lists_textures_from_the_path_function() {
 /// Flat-shaded bark gets one outward normal per triangle; leaves keep vertex normals.
 #[test]
 fn flat_shaded_bark_gets_face_normals() {
-    let mut options = TreePreset::oak_small().tree.clone();
+    let mut options = TreeRecipe::oak_small().tree.clone();
     options.bark.flat_shading = true;
     let tree = Tree::new(options).unwrap();
     // Open tubes, so every bark triangle is a side whose smooth normals point outward.
@@ -227,13 +227,13 @@ fn srgb(c: f32) -> f32 {
 /// A small tree with umbels of five apples and of five dogwood blooms, two
 /// of each on every branch at level 2 or deeper.
 fn fruiting_options() -> procgena_tree::TreeOptions {
-    use procgena_tree::procgena_fruit::{ClusterKind, FlowerPreset, FruitPreset};
+    use procgena_tree::procgena_fruit::{ClusterKind, FlowerRecipe, FruitRecipe};
     use procgena_tree::{AttachedFruit, ClusterPlacement};
 
-    let mut options = TreePreset::ash_small().tree.clone();
+    let mut options = TreeRecipe::ash_small().tree.clone();
     for (part, cluster) in [
-        (&mut options.fruit, &FruitPreset::apple().fruit),
-        (&mut options.flowers, &FlowerPreset::dogwood_bloom().flower),
+        (&mut options.fruit, &FruitRecipe::apple().fruit),
+        (&mut options.flowers, &FlowerRecipe::dogwood_bloom().flower),
     ] {
         let mut fruit = cluster.clone();
         fruit.cluster.kind = ClusterKind::Umbel;
@@ -301,7 +301,7 @@ fn fruit_and_flowers_carry_vertex_colours() {
 /// Checks that trees without fruit or flowers have no corresponding materials.
 #[test]
 fn trees_without_fruit_get_no_fruit_material() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let files = to_obj(tree.mesh(), tree.options(), &ObjOptions::default());
     assert!(!files.mtl.contains("fruit") && !files.mtl.contains("flowers"));
 }

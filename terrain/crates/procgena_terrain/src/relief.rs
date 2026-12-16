@@ -495,7 +495,7 @@ impl Targets for EdgeTargets<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::presets::TerrainPreset;
+    use crate::recipes::TerrainRecipe;
 
     /// Checks `relief`'s slope against central differences of its heights
     /// `half` metres either side of a grid of points, in x and in z: each
@@ -504,10 +504,10 @@ mod tests {
     /// between neighbouring samples, are skipped: mountain ridges have them
     /// every few metres, so up to a quarter of the spans.
     ///
-    /// `half` follows the preset's scale: 2 m for medium-scale presets,
+    /// `half` follows the recipe's scale: 2 m for medium-scale recipes,
     /// whose mountain heights carry up to about 5e-3 m of f32 rounding (too
     /// much for shorter spans, and it sets the tolerance), and 1 m for the
-    /// shipped presets at half that scale, whose ridges are twice as close
+    /// shipped recipes at half that scale, whose ridges are twice as close
     /// and whose rounding is half as large.
     fn assert_slope_matches(relief: &Relief, half: f64, label: &str) {
         const STEPS: i32 = 128;
@@ -556,17 +556,17 @@ mod tests {
 
     #[test]
     fn slopes_match_the_heights() {
-        for preset in TerrainPreset::all() {
-            assert_slope_matches(&Relief::new(&preset.terrain), 1.0, &preset.name);
+        for recipe in TerrainRecipe::all() {
+            assert_slope_matches(&Relief::new(&recipe.terrain), 1.0, &recipe.name);
         }
-        for preset in crate::fixtures::all() {
-            assert_slope_matches(&Relief::new(&preset.terrain), 2.0, &preset.name);
+        for recipe in crate::fixtures::all() {
+            assert_slope_matches(&Relief::new(&recipe.terrain), 2.0, &recipe.name);
         }
     }
 
     #[test]
     fn relief_repeats_and_follows_seed() {
-        let mut options = TerrainPreset::rolling_hills().terrain.clone();
+        let mut options = TerrainRecipe::rolling_hills().terrain.clone();
         let a = Relief::new(&options);
         options.default_seed = 1;
         let b = Relief::new(&options);
@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn signed_relief_inverts_gradients_but_preserves_border_spread() {
-        let mut options = TerrainPreset::mountains().terrain.clone();
+        let mut options = TerrainRecipe::mountains().terrain.clone();
         options.base.elevation = 60.;
         options.base.erosion = 0.;
         options.base.mountains.coverage = 1.;
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn mountain_coverage_means_area() {
-        let mut options = TerrainPreset::mountains().terrain.clone();
+        let mut options = TerrainRecipe::mountains().terrain.clone();
         options.base.mountains.coverage = 0.3;
         let relief = Relief::new(&options);
         let wavelength = f64::from(options.base.mountains.wavelength) * RANGE_SCALE;

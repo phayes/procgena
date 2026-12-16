@@ -167,17 +167,17 @@ impl std::error::Error for WorldError {}
 /// use std::sync::Arc;
 /// use glam::DVec2;
 /// use procgena_terrain::{
-///     Elevation, HeightField, RegionId, TerrainPreset, WorldTerrain, WorldTerrainOptions,
+///     Elevation, HeightField, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 /// };
 ///
 /// // Plains wherever the land stands low, rolling hills elsewhere.
 /// let source = |_: RegionId, site: DVec2, elevation: &Elevation| {
-///     let preset = if elevation.height(site) < 0.0 {
-///         TerrainPreset::plains()
+///     let recipe = if elevation.height(site) < 0.0 {
+///         TerrainRecipe::plains()
 ///     } else {
-///         TerrainPreset::rolling_hills()
+///         TerrainRecipe::rolling_hills()
 ///     };
-///     preset.terrain.clone()
+///     recipe.terrain.clone()
 /// };
 /// let world = WorldTerrain::new(WorldTerrainOptions::default(), Arc::new(source))?;
 /// let p = DVec2::new(1200.0, -300.0);

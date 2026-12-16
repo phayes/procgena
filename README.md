@@ -1,6 +1,6 @@
 # procgena
 
-Edit presets and generate seeded 3D specimens on the GPU with Rust and Bevy.
+Edit recipes and generate seeded 3D specimens on the GPU with Rust and Bevy.
 
 The workspace uses two sibling checkouts for shader packages. Place
 [Pecania](https://github.com/phayes/pecania) at `../pecania` (tested with
@@ -17,10 +17,10 @@ cargo run --locked -p procgena -- --world
 ```
 
 The [studio](procgena/README.md) includes trees, [TreeGen flora](flora/README.md), mushrooms, plants,
-flowers, fruit, deadwood, stones, [Ecotopes](procgena/README.md#edit-an-ecotope), terrain,
+flowers, fruit, deadwood, stones, [textures](texture/README.md), [Ecotopes](procgena/README.md#edit-an-ecotope), terrain,
 [Biomes](procgena/README.md#edit-a-biome) and a [World map editor](procgena/README.md#edit-a-world).
 Explore a World, tune its Biomes and pin individual regions. For assets
-and terrain, edit a preset in the inspector,
+and terrain, edit a recipe in the inspector,
 browse nearby seeds and save variants directly to a project. Export a
 GLB or OBJ for use in other tools. The studio's compute shaders
 run on the same device as the preview. The workspace also contains
@@ -36,6 +36,7 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | `stone/` | `procgena_stone`, `procgena_stone_bevy`  | Procedural rocks, built on the CPU or the GPU, with a Bevy plugin |
 | `tree/`  | `procgena_tree`, `procgena_tree_bevy`    | Procedural trees and groves, with a Bevy plugin for wind and impostors |
 | [`flora/`](flora/README.md) | `procgena_flora`, `procgena_flora_bevy` | Import TreeGen recipes and grow individual trees, shrubs and ferns on the GPU |
+| [`texture/`](texture/README.md) | `procgena_texture`, `procgena_texture_bevy` | Reusable GPU-generated surface maps |
 | `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches |
 | `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps |
 | `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings |
@@ -45,9 +46,9 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: keyed layers of placed assets over the same ground |
 | `world/` | `procgena_world`                         | A World of regions, each with its own Biome |
 | `impostor/` | `procgena_impostor`                   | Octahedral impostors baked from any specimen |
-| `specimen/` | `procgena_gpu` | GPU specimen presets, WESL mesh generation and wgpu buffers |
+| `specimen/` | `procgena_gpu` | GPU specimen recipes, WESL mesh generation and wgpu buffers |
 | `specimen/` | `procgena_specimen`                   | The tagged specimens generators hand to each other, so one can build on another's result |
-| `core/`  | `procgena_core`, `procgena_core_bevy`    | Rules every level shares: hashing, seeds, ids, ground, placement, the LOD chain, presets; and the shared Bevy renderer, dither and textures |
+| `core/`  | `procgena_core`, `procgena_core_bevy`    | Rules every level shares: hashing, seeds, ids, ground, placement, the LOD chain, recipes; and the shared Bevy renderer, dither and textures |
 | `procgena/` | `procgena`                            | The bevy_egui desktop editor for GPU specimens |
 
 ## Units
@@ -59,16 +60,15 @@ rescaling. Detail levels switch by size on screen, not by distance. Docs write "
 
 ## Assets
 
-Each folder keeps its own `assets/` and docs. The large texture sets are not
-in the repository. The studio looks in each family's assets folder, then
-checks the texture cache. It fetches missing published maps on demand and
-verifies downloads against the family's SHA-256 manifest. For offline use,
-standalone viewers, examples and texture tests, download a project's textures from the
-workspace root with the shared tools in `tools/` (see `tools/README.md`):
+Studio and the Bevy plugins paint vegetation, stone, clump, mushroom and
+deadwood materials from [texture recipes](texture/README.md). They use the
+GPU for surfaces. To edit one, open **Textures** in Studio or run
+`cargo run --locked -p procgena -- --kind texture --recipe bark001`.
 
-```bash
-uv run --project tools textures download tree
-```
+Native trees and deadwood use authored branch, twig and leaf cards.
+Studio loads them from disk or the verified download cache. Run
+`uv run --project tools textures download tree` for the Bevy biome viewer.
+See [the card paths and comparison tool](texture/README.md#authored-cards).
 
 ```bash
 cargo build --workspace

@@ -1,0 +1,9 @@
+name: Bark014
+texture:
+  pattern: scaly
+  default_seed: 936712
+  color: [0.431, 0.317, 0.237]
+  roughness: 0.8
+  scale: 1.12
+  relief: 0.67
+  weathering: 0.18

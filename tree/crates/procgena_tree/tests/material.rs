@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use procgena_tree::{
     BARK_KINDS, BarkMap, BarkMaterial, LEAF_KINDS, LeafMap, LeafMaterial, TextureCompression,
-    TextureSize, TreeOptions, TreePreset, TrellisMaterial, bark_average_color, bark_texture_path,
+    TextureSize, TreeOptions, TreeRecipe, TrellisMaterial, bark_average_color, bark_texture_path,
     leaf_has_normal_map, leaf_texture_path,
 };
 use serde_json::Value;
@@ -176,19 +176,19 @@ fn compression_from(name: &str) -> TextureCompression {
 }
 
 #[test]
-fn every_preset_texture_kind_is_provided() {
-    for preset in TreePreset::all() {
-        let options = &preset.tree;
+fn every_recipe_texture_kind_is_provided() {
+    for recipe in TreeRecipe::all() {
+        let options = &recipe.tree;
         assert!(
             BARK_KINDS.contains(&options.bark.kind.as_str()),
             "{}: {}",
-            preset.name,
+            recipe.name,
             options.bark.kind
         );
         assert!(
             LEAF_KINDS.contains(&options.leaves.kind.as_str()),
             "{}: {}",
-            preset.name,
+            recipe.name,
             options.leaves.kind
         );
     }

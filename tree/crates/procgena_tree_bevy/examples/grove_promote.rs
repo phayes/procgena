@@ -27,7 +27,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::{ExitCondition, PrimaryWindow};
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core::chain::Step;
 use procgena_impostor::ImpostorBakeCamera;
 use procgena_tree_bevy::{
@@ -118,7 +118,8 @@ fn main() -> AppExit {
     }
     let click_mode = options.click_mode;
     app.add_plugins(TreePlugin {
-        texture_root: Some("textures".to_owned()),
+        card_root: "textures".into(),
+        textures: true,
         ..default()
     })
     .insert_resource(options)
@@ -182,8 +183,8 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(GROVE_SIZE, GROVE_SIZE))),
         MeshMaterial3d(materials.add(Color::srgb(0.32, 0.42, 0.22))),
     ));
-    commands.spawn(GroveParams::preset(
-        EcotopePreset::oak_woodland(),
+    commands.spawn(GroveParams::recipe(
+        EcotopeRecipe::oak_woodland(),
         Vec2::splat(GROVE_SIZE),
     ));
 }

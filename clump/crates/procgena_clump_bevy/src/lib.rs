@@ -12,7 +12,7 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_clump::ClumpPreset;
+//! use procgena_clump::ClumpRecipe;
 //! use procgena_clump_bevy::{ClumpParams, ClumpPlugin};
 //! use procgena_stone::StoneOptions;
 //! use procgena_stone_bevy::{StoneParams, StonePlugin};
@@ -21,8 +21,8 @@
 //!     App::new()
 //!         .add_plugins((
 //!             DefaultPlugins,
-//!             StonePlugin { texture_root: None, ..default() },
-//!             ClumpPlugin { texture_root: None, ..default() },
+//!             StonePlugin { textures: false, ..default() },
+//!             ClumpPlugin { textures: false, ..default() },
 //!         ))
 //!         .add_systems(Startup, setup)
 //!         .run();
@@ -33,7 +33,7 @@
 //!     rock.material.color = [0.35, 0.33, 0.3];
 //!     commands
 //!         .spawn(StoneParams::new(rock))
-//!         .with_child(ClumpParams::preset(ClumpPreset::fresh_snow_cap()));
+//!         .with_child(ClumpParams::recipe(ClumpRecipe::fresh_snow_cap()));
 //!     commands.spawn((
 //!         Camera3d::default(),
 //!         Transform::from_xyz(3.0, 2.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
@@ -54,7 +54,7 @@
 //! Generated rocks and trees describe their meshes with tags, such as `rock`,
 //! or `bark` and `trunk` for a tree's trunk. Each clump's
 //! [`ClumpOptions::grows_on`](procgena_clump::ClumpOptions::grows_on) picks
-//! the parts to grow on; the presets already choose sensible ones, such as
+//! the parts to grow on; the recipes already choose sensible ones, such as
 //! snow on rock, bark and ground but never on leaves. See
 //! [`procgena_specimen::tags`] for the tags in use.
 //!
@@ -75,25 +75,16 @@
 //!   exist only on the GPU.
 //! - Clumps on trees don't sway in the wind.
 //!
-//! ## Add textures
+//! ## Textures
 //!
-//! Clump textures are not stored in the repository. Download them first:
-//!
-//! ```sh
-//! uv run --project tools textures download clump
-//! ```
-//!
-//! Then copy the repository's `clump/assets/textures` folder to
-//! `assets/procgena_clump/textures` in your app and use
-//! `ClumpPlugin::default()`. Set `texture_root` to another folder relative
-//! to Bevy's asset directory if you store them elsewhere, or to `None` for
-//! plain colours. Missing textures cause asset-loading errors.
+//! The plugin paints the named texture recipes on the GPU by default.
+//! Use `textures: false` to draw plain colours.
 //!
 //! ## Build your own entities
 //!
 //! For direct control, grow a [`procgena_clump::Clump`] yourself, convert
 //! its mesh with [`clump_mesh`], create a material with [`clump_material`]
-//! and [`ClumpTextures::load`], and attach them to your entities. Keep
+//! and [`ClumpTextures`], and attach them to your entities. Keep
 //! `ClumpPlugin` installed to register the material's shaders.
 
 mod material;
@@ -105,7 +96,7 @@ use bevy::asset::embedded_asset;
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::load_shader_library;
-use procgena_clump::{TextureCompression, TextureSize};
+use procgena_clump::TextureSize;
 
 pub use material::{ClumpExtension, ClumpMaterial, ClumpSettings, ClumpTextures, clump_material};
 pub use mesh::clump_mesh;
@@ -122,15 +113,8 @@ use spawn::{ClumpMaterials, SpawnSettings};
 /// children of their hosts.
 #[derive(Debug, Clone)]
 pub struct ClumpPlugin {
-    /// Folder holding the clump texture folders (`snow/`, `moss/` and so on),
-    /// relative to Bevy's asset directory. Defaults to
-    /// `procgena_clump/textures`; copy the repository's
-    /// `clump/assets/textures` folder there after downloading the textures.
-    /// Use `None` for plain colours only.
-    pub texture_root: Option<String>,
-    /// Which texture files to load. Defaults to BC7; UASTC needs Bevy's
-    /// `basis-universal` feature.
-    pub texture_compression: TextureCompression,
+    /// Generate texture recipes on the GPU. Disable for plain colours.
+    pub textures: bool,
     /// Texture image size. Defaults to 1k.
     pub texture_size: TextureSize,
 }
@@ -138,8 +122,8 @@ pub struct ClumpPlugin {
 impl Default for ClumpPlugin {
     fn default() -> Self {
         Self {
-            texture_root: Some("procgena_clump/textures".to_owned()),
-            texture_compression: TextureCompression::Bc7,
+            textures: true,
+
             texture_size: TextureSize::Size1k,
         }
     }
@@ -147,6 +131,7 @@ impl Default for ClumpPlugin {
 
 impl Plugin for ClumpPlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/clump_triplanar.wesl");
         load_shader_library!(app, "shaders/clump_material.wesl");
         embedded_asset!(app, "shaders/clump.wesl");
@@ -155,8 +140,8 @@ impl Plugin for ClumpPlugin {
         app.add_plugins(MaterialPlugin::<ClumpMaterial>::default())
             .init_resource::<ClumpMaterials>()
             .insert_resource(SpawnSettings {
-                texture_root: self.texture_root.clone(),
-                texture_compression: self.texture_compression,
+                textures: self.textures,
+
                 texture_size: self.texture_size,
             })
             .add_systems(Update, spawn_systems());

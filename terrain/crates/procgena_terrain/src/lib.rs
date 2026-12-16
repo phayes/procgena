@@ -60,14 +60,14 @@
 //! ```
 //! use glam::DVec2;
 //! use procgena_terrain::{
-//!     Convergence, Elevation, HeightField, RegionId, RegionSpec, StitchedWorld, TerrainPreset,
+//!     Convergence, Elevation, HeightField, RegionId, RegionSpec, StitchedWorld, TerrainRecipe,
 //! };
 //!
 //! let west = vec![DVec2::new(-500.0, -500.0), DVec2::new(0.0, -500.0), DVec2::new(0.0, 500.0), DVec2::new(-500.0, 500.0)];
 //! let east = vec![DVec2::new(0.0, -500.0), DVec2::new(500.0, -500.0), DVec2::new(500.0, 500.0), DVec2::new(0.0, 500.0)];
 //! let world = StitchedWorld::build(vec![
-//!     RegionSpec { id: RegionId(1), polygon: west, options: TerrainPreset::plains().terrain.clone() },
-//!     RegionSpec { id: RegionId(2), polygon: east, options: TerrainPreset::mountains().terrain.clone() },
+//!     RegionSpec { id: RegionId(1), polygon: west, options: TerrainRecipe::plains().terrain.clone() },
+//!     RegionSpec { id: RegionId(2), polygon: east, options: TerrainRecipe::mountains().terrain.clone() },
 //! ], &Convergence::default(), &Elevation::flat())?;
 //!
 //! // Both sides meet at the same height on their shared border.
@@ -111,7 +111,7 @@ mod noise;
 mod options;
 mod plan;
 mod ports;
-mod presets;
+mod recipes;
 mod region;
 mod relief;
 mod river;
@@ -157,7 +157,7 @@ pub use options::{
 pub use ports::{
     FEATURE_CLEARANCE, INNER_DEPTHS, MAX_PORT_WIDTH, Port, PortKind, PortWish, Side, inner_depth,
 };
-pub use presets::TerrainPreset;
+pub use recipes::TerrainRecipe;
 pub use road::{
     Alignment, AlignmentPiece, BreaklineKind, Earthwork, JunctionFootprint, RiverCrossing,
     RoadBreakline, RoadEarthworks, RoadId, RoadNetwork, RoadNode, RoadNodeId, RoadNodeKind,
@@ -165,11 +165,11 @@ pub use road::{
     SideSection, StationSection, road_quality,
 };
 /// The text of `terrain.meta.yml`: each Terrain setting's label,
-/// description and range, for tools that edit Terrain presets. Read it with
+/// description and range, for tools that edit Terrain recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const TERRAIN_META: &str = include_str!("../presets/terrain.meta.yml");
+pub const TERRAIN_META: &str = include_str!("../recipes/terrain.meta.yml");
 pub use border::BorderProfile;
-pub use procgena_core::preset::PresetFileError;
+pub use procgena_core::recipe::RecipeFileError;
 pub use region::{
     Boundary, CornerId, EdgeId, Region, RegionCorner, RegionEdge, RegionError, RegionId, corner_id,
 };

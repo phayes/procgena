@@ -6,7 +6,7 @@
 //! cargo run --release -p procgena_terrain --example height_parts
 //! ```
 //!
-//! Options: `--preset <key>` one preset everywhere (default: the viewer's
+//! Options: `--recipe <key>` one recipe everywhere (default: the viewer's
 //! mix by elevation), `--seed <n>` (default 1), `--step <m>` grid spacing
 //! of the probe points (default 8), `--features` keeps rivers and roads.
 //!
@@ -35,7 +35,7 @@ use std::time::Instant;
 use glam::DVec2;
 use procgena_terrain::{
     Boundary, Elevation, FeatureTier, RegionId, SampleDetail, Terrain, TerrainGenerator,
-    TerrainOptions, TerrainPreset, WorldTerrain, WorldTerrainOptions,
+    TerrainOptions, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 };
 
 fn main() {
@@ -46,9 +46,9 @@ fn main() {
             .position(|a| a == flag)
             .and_then(|i| args.get(i + 1).cloned())
     };
-    let preset = value("--preset").map(|key| {
-        TerrainPreset::named(&key)
-            .unwrap_or_else(|| panic!("no terrain preset called {key:?}"))
+    let recipe = value("--recipe").map(|key| {
+        TerrainRecipe::named(&key)
+            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
             .terrain
             .clone()
     });
@@ -59,12 +59,12 @@ fn main() {
     // The world, as the viewer builds it, with rivers and roads off.
     let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
         let mut options: TerrainOptions =
-            preset
+            recipe
                 .clone()
                 .unwrap_or_else(|| match elevation.height(site) {
-                    h if h < 0.0 => TerrainPreset::plains().terrain.clone(),
-                    h if h < 150.0 => TerrainPreset::rolling_hills().terrain.clone(),
-                    _ => TerrainPreset::mountains().terrain.clone(),
+                    h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
+                    h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
+                    _ => TerrainRecipe::mountains().terrain.clone(),
                 });
         if !features {
             options.features.roads.enabled = false;

@@ -4,7 +4,7 @@ use bevy::mesh::{Mesh, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::render_resource::encase::UniformBuffer;
 use bevy::render::render_resource::{Face, ShaderType};
-use procgena_tree::{BarkMaterial, BarkUvMode, Tree, TreePreset, WindParams};
+use procgena_tree::{BarkMaterial, BarkUvMode, Tree, TreeRecipe, WindParams};
 use procgena_tree_bevy::{
     ATTRIBUTE_WIND, BarkTextures, LeafTextures, WindUniform, bark_material, bark_mesh,
     cluster_mesh, flower_material, fruit_material, leaf_material, leaf_mesh,
@@ -26,7 +26,7 @@ fn float4(mesh: &Mesh, id: impl Into<bevy::mesh::MeshVertexAttributeId>) -> Vec<
 
 #[test]
 fn bark_mesh_keeps_vertices_and_flips_scaled_texture_coordinates() {
-    let mut options = TreePreset::oak_small().tree.clone();
+    let mut options = TreeRecipe::oak_small().tree.clone();
     options.bark.uv_mode = BarkUvMode::Continuous;
     options.bark.texture_scale.y = 4.0;
     let tree = Tree::new(options).unwrap();
@@ -47,7 +47,7 @@ fn bark_mesh_keeps_vertices_and_flips_scaled_texture_coordinates() {
 
 #[test]
 fn flat_shaded_bark_has_one_normal_per_triangle() {
-    let mut options = TreePreset::ash_small().tree.clone();
+    let mut options = TreeRecipe::ash_small().tree.clone();
     options.bark.flat_shading = true;
     options.bark.uv_mode = BarkUvMode::Continuous;
     let tree = Tree::new(options).unwrap();
@@ -73,7 +73,7 @@ fn flat_shaded_bark_has_one_normal_per_triangle() {
 
 #[test]
 fn cluster_mesh_keeps_vertex_colours_and_wind() {
-    let tree = Tree::from_preset(TreePreset::apple()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::apple()).unwrap();
     let fruit = &tree.mesh().fruit;
     assert!(fruit.vertex_count() > 0);
     let mesh = cluster_mesh(fruit);
@@ -99,7 +99,7 @@ fn fruit_and_flower_materials_take_colour_from_vertices_and_show_both_sides() {
 
 #[test]
 fn leaf_mesh_puts_the_leaf_tip_at_the_top_of_the_image() {
-    let tree = Tree::from_preset(TreePreset::aspen_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::aspen_small()).unwrap();
     let leaves = &tree.mesh().leaves;
     let mesh = leaf_mesh(leaves);
     assert_eq!(mesh.count_vertices(), leaves.vertex_count());
@@ -112,7 +112,7 @@ fn leaf_mesh_puts_the_leaf_tip_at_the_top_of_the_image() {
 
 #[test]
 fn leaf_material_uses_the_supplied_leaf_textures() {
-    let leaves = TreePreset::oak_small().tree.leaves.clone();
+    let leaves = TreeRecipe::oak_small().tree.leaves.clone();
     let wind = WindParams::default();
 
     // Colour-only textures must leave the material without a normal map.
@@ -140,7 +140,7 @@ fn bark_normal_map_needs_continuous_texture_coordinates() {
         normal: Handle::default(),
         roughness: Handle::default(),
     };
-    let mut bark = TreePreset::oak_small().tree.bark.clone();
+    let mut bark = TreeRecipe::oak_small().tree.bark.clone();
     let wind = WindParams::default();
 
     bark.uv_mode = BarkUvMode::Mirrored;
@@ -161,7 +161,7 @@ fn bark_normal_map_needs_continuous_texture_coordinates() {
 
 #[test]
 fn leaves_draw_both_sides_and_cut_out_their_shape() {
-    let mut leaves = TreePreset::oak_small().tree.leaves.clone();
+    let mut leaves = TreeRecipe::oak_small().tree.leaves.clone();
     leaves.alpha_test = 0.4;
 
     leaves.rounded_normals = false;

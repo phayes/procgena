@@ -15,7 +15,7 @@ Each milestone becomes its own plan when it starts.
 
 - **Three tracks run side by side, then meet.**
   - **Foundations**: shared crates, the `procgena_specimen` rename, `Ground`
-    with slope, the content hash and specimen id, seeds, the preset
+    with slope, the content hash and specimen id, seeds, the recipe
     pattern.
   - **Ground**: finish the terrain, give it slope and labels, then
     WorldTerrain, then its mesher and Bevy crate.
@@ -88,7 +88,7 @@ flowchart TD
 
     F1["F1 Shared crates, specimen rename, Ground slope"]
     F2["F2 Content hash, SpecimenId, seed hashing"]
-    F3["F3 Presets, YAML files, default_seed"]
+    F3["F3 Recipes, YAML files, default_seed"]
 
     G1["G1 Finish terrain 2.8"]
     G2["G2 Terrain as Ground"]
@@ -106,7 +106,7 @@ flowchart TD
 
     R1["R1 Shared LOD, dither, quality"]
     R2["R2 Shared renderer and specimen cache"]
-    R3["R3 CPU and GPU building, plant alignment"]
+    R3["R3 GPU generation and plant alignment"]
     FL1["FL1 TreeGen vegetation on the GPU"]
     FL2["FL2 Plant classification and skeletal rigging"]
     R4["R4 Promotion and Bevy queries"]
@@ -164,7 +164,7 @@ flowchart TD
 
     ST0["ST0 Studio shell"]
     ST1["ST1 Settings metadata, Inspector"]
-    ST2["ST2 Saving presets, project folder"]
+    ST2["ST2 Saving recipes, project folder"]
     ST3["ST3 Library and Outline"]
     ST4["ST4 Capture and thumbnails"]
     ST5a["ST5a Picking by tags"]
@@ -338,8 +338,8 @@ blocks. Until then, nothing that depends on it starts.
 | D1 | Names of the engine-free core crate and the shared Bevy crate; the YAML crate; whether `Ground` takes chunk-local `f32` or World `f64` coordinates (open question 8) | F1 (names, coordinates), F3 (YAML) | Decided 2026-11-23 ([docs/decisions/D1.md](docs/decisions/D1.md)): `procgena_core` and `procgena_core_bevy`, core at the bottom, `serde-saphyr` 2.2 (added in F3), `Ground` on World `f64` positions with `height`, `gradient` and `sample`. |
 | D2 | **Masks on the GPU** (TODO, open question 1): how masks live on the GPU and how layers place there; tree's lattice or plant's blue-noise tiles; each layer's reach across chunks, and how grove spacing stays chunk-local (open question 6) | C2, D3 | Research and design decided 2026-11-23 ([docs/decisions/D2.md](docs/decisions/D2.md); ARCHITECTURE "Placement contracts"). The GPU spike passed on an M1 Max (parity, build order, the stack budget with window B); a timing run on a low-end integrated GPU and on a discrete GPU is still owed. |
 | D3 | Stable named keys for layers and Ecotopes, instead of list positions (open question 4); a Terrain id distinct from its Biome's (open question 5); jump or rendezvous hashing for slots; hook keys in the specimen id (open question 7); addresses | C2 (ids), W0 (Biome and Terrain seeds), W1 (budget) | Decided 2026-11-23 ([docs/decisions/D3.md](docs/decisions/D3.md)): frozen `ChildKey`s with no aliases; seeds chained World → region's Biome → Ecotope → layer; the Terrain's noise on the World seed plus sibling region seeds for the Terrain and the Biome; `priority` on one World-wide scale; rendezvous slots with `N` ≤ 256 and no excluded slots; no hook keys (pool id = generator kind plus options hash); integer `CopyAddress` plus pinned part paths, with batched `resolve`; groups addressed where they are defined. It also decided that each region has its own Biome instance, seeded per region (corrected 2026-11-24: neighbours never share an instance but may share a Biome type), which opened D4. |
-| D4 | **Region size and shape** (world_plan open question 2): how large regions are, and whether they are even or a multi-scale mix | Nothing now | **Settled by milestone RS** (the user, 2026-11-25): region size is a World setting, regions can be about 1 km, and larger Biome areas are same-preset neighbours with invisible borders (see RS and the world-generation plan). Research record: [docs/decisions/D4.md](docs/decisions/D4.md). |
-| D5 | **World and Biome scale:** how a World sets its scale, from Minecraft-like to Valheim-like and the large open-world games (required), up to real-life (a stretch goal) | G7 (scale-aware terrain lengths), and W0's scale pair and class presets (built at scale 1; its image examples tune the class numbers) | Mechanism decided by the user 2026-11-24 ([docs/decisions/D5.md](docs/decisions/D5.md)): a World scale pair `{ horizontal, vertical }` stretches landscape lengths (Terrain presets written at scale 1, E, selector fields), with only E's background slope limit checked (cliffs and relief are not capped); World presets per class; objects, road and river widths, chunks, LOD and masks never scale; no landscape length fixed in metres; huge Biomes from many same-type regions. Scale 1 is the Valheim-like medium-small class and the default World (the user, 2026-11-24): small 0.5, medium 2, large 6 × 4, real-life 20 × 8; the earlier presets are test fixtures. Draft: the other class numbers. Open: a World-level river-size field, whether the bank reach scales (the rest of the region floor is settled by RS), Ecotope geometry, floating origin. |
+| D4 | **Region size and shape** (world_plan open question 2): how large regions are, and whether they are even or a multi-scale mix | Nothing now | **Settled by milestone RS** (the user, 2026-11-25): region size is a World setting, regions can be about 1 km, and larger Biome areas are same-recipe neighbours with invisible borders (see RS and the world-generation plan). Research record: [docs/decisions/D4.md](docs/decisions/D4.md). |
+| D5 | **World and Biome scale:** how a World sets its scale, from Minecraft-like to Valheim-like and the large open-world games (required), up to real-life (a stretch goal) | G7 (scale-aware terrain lengths), and W0's scale pair and class recipes (built at scale 1; its image examples tune the class numbers) | Mechanism decided by the user 2026-11-24 ([docs/decisions/D5.md](docs/decisions/D5.md)): a World scale pair `{ horizontal, vertical }` stretches landscape lengths (Terrain recipes written at scale 1, E, selector fields), with only E's background slope limit checked (cliffs and relief are not capped); World recipes per class; objects, road and river widths, chunks, LOD and masks never scale; no landscape length fixed in metres; huge Biomes from many same-type regions. Scale 1 is the Valheim-like medium-small class and the default World (the user, 2026-11-24): small 0.5, medium 2, large 6 × 4, real-life 20 × 8; the earlier recipes are test fixtures. Draft: the other class numbers. Open: a World-level river-size field, whether the bank reach scales (the rest of the region floor is settled by RS), Ecotope geometry, floating origin. |
 | D6 | **Canonical ground** (opened 2026-11-25 by the reviews of the road and TIN plans): D6a the deterministic profile (cross-platform bitwise with pinned maths, or same-platform first); D6b what is authoritative at a distance (TIN, `H*`, or `H*` for placement and labels with the TIN for physical ground); D6c whether region borders are mesh constraints; D6d coordinate units and range | CT0 and RB4, and everything after them. RB0–RB3 are not gated | **Decided 2026-11-25:** same-platform bitwise first; `H*` for spots, masks, slope and labels with the TIN for collision and near rest heights (revised by the user 2026-11-26: the TIN is the ground at every chunk level, `H*` only its generator; CT-T); chunk borders only; integer centimetres (`i64` x/z, `i32` heights; decided by the user 2026-11-26: cm, superseding mm). **Amended 2026-11-26 with the new architecture:** D6a a qualified float profile for GPU `H*` and topology, no fixed-point prerequisite; D6b each finer level refined from its parent, copies re-rest on the drawn TIN; D6d chunk-local `f32` metres, superseding cm. Details under "D6 (gate)". |
 
 Questions that wait for later milestones, and are decided inside them:
@@ -423,11 +423,11 @@ goldens, which have no baseline on this machine).
 - **Done when:** each options type has a stable hash tested across runs,
   and each generator's cache is keyed by its `SpecimenId`.
 
-#### F3: Presets, YAML files and `default_seed`
+#### F3: Recipes, YAML files and `default_seed`
 
 - **Done.** Asset files describe specimens. Ecotope files describe placement
   using keyed layers and entries. The registry resolves built-in and project
-  presets. See [EL](#el-ecotope-layers).
+  recipes. See [EL](#el-ecotope-layers).
 - **Needs:** F1, M0, D1 (YAML crate).
 
 #### F4: Coordinate contract and scene bridge (proposed, not accepted)
@@ -491,7 +491,7 @@ A05, A09); the user has not accepted it as a milestone yet.
 
 #### G3: Terrain Phases 3 and 4
 
-- **Covers:** Phase 3 (options and presets as data, base relief,
+- **Covers:** Phase 3 (options and recipes as data, base relief,
   landforms, analytic erosion) and Phase 4 (rivers, roads, bridges).
   Lakes are milestone LK.
 - **Needs:** G1. Not `Ground` or slope.
@@ -680,7 +680,7 @@ A05, A09); the user has not accepted it as a milestone yet.
   plan.md "Chunks and meshing", "As built"); `procgena_terrain_bevy`
   streams them around the camera with a slope- and height-coloured
   material, a cull-distance dither and a chunk-level debug overlay, with a
-  headless viewer; the studio edits Terrains (presets, `.terrain.yml`
+  headless viewer; the studio edits Terrains (recipes, `.terrain.yml`
   save and load, seed, every setting). Labels (G4b) are built since; the
   ground textures were built and then removed with ground paint (see
   "Ground paint"). Not done: Phase 6 volume patches, parts by label, and
@@ -696,10 +696,10 @@ From D5 (decided by the user 2026-11-24; see
   derived instead from the World's scale pair and the local size; noise
   octaves scaled with their wavelength; the border, seam and feature
   suites re-run at the small and large scale classes. Object sizes, road
-  and river widths, chunks, LOD and masks never scale. Terrain presets
+  and river widths, chunks, LOD and masks never scale. Terrain recipes
   are written at scale 1, the medium-small (Valheim) class since
   2026-11-24; until G7 lands, the medium, large and real-life classes
-  build those Valheim-sized presets on their larger regions.
+  build those Valheim-sized recipes on their larger regions.
 - **Needs:** D5. Runs before or with W0.
 - **Churn:** it changes terrain results everywhere, so it runs in a wave
   where no other terrain work is in flight.
@@ -715,7 +715,7 @@ From D5 (decided by the user 2026-11-24; see
 
 Decided by the user 2026-11-25; it settles gate D4. Each region holds
 one Biome instance. A larger Biome area is not a thing of its own: it is
-what appears where neighbouring regions pick the same Biome preset, and
+what appears where neighbouring regions pick the same Biome recipe, and
 [docs/procgena-world-generation-plan.md](docs/procgena-world-generation-plan.md)
 (the guide for how regions and Biomes relate) makes the borders between
 them invisible. The goal is regions that can be smaller (about 1 km,
@@ -736,7 +736,7 @@ level.
     irregular outlines is wanted.
   - **No compound regions.** Regions are never merged into larger
     addressable units; elongated or irregular Biome areas come from
-    same-preset neighbours meeting across invisible borders.
+    same-recipe neighbours meeting across invisible borders.
   - **Stronger border warp** on borders between different Biomes or
     Terrains: larger amplitude and a second, longer wavelength on the
     existing border wiggle, so borders meander, limited only by the
@@ -744,7 +744,7 @@ level.
     regions stay straight, as the world-generation plan specifies.
   - **Rivers and roads on small regions:** revisit whether they can
     cross smaller regions (for example, sizing the crossing clearance
-    from the widest river or road this World's presets make, not a fixed
+    from the widest river or road this World's recipes make, not a fixed
     worst case). Where they can't, they don't go there; that is
     acceptable. Short borders simply carry no crossing.
 - **Also covers:**
@@ -811,7 +811,7 @@ algorithm may replace it):
   (later).
 - **Needs:** nothing blocking; keeps to the river, plan and carve files,
   so it is sequenced with TE5 and TE6, which also edit them.
-- **Done when:** basins in the shipped presets fill as lakes with rivers
+- **Done when:** basins in the shipped recipes fill as lakes with rivers
   in and out, terminal lakes appear where a limit applies, mountain
   rivers no longer cut deep trenches, the labels
   and overlay show lakebed, and the seam, feature and shipped suites
@@ -824,19 +824,19 @@ algorithm may replace it):
 **Done** (`procgena_biome`, tests in `tests/empty_biomes.rs`).
 
 - **Covers:** TODO "Empty Biomes": the Biome crate's first version, a
-  Biome holding exactly one Terrain (by preset or inline) and an empty
+  Biome holding exactly one Terrain (by recipe or inline) and an empty
   list of Ecotope rules, with a default empty Biome for each Terrain
-  preset. Presets in the new struct style from the start.
+  recipe. Recipes in the new struct style from the start.
 - **Needs:** M0. Adding the crate edits the root `Cargo.toml`, a shared
   file: one agent, coordinator told first.
-- **Done when:** each Terrain preset has an empty Biome, and building it
+- **Done when:** each Terrain recipe has an empty Biome, and building it
   gives the same land as building the Terrain alone.
 
 #### W0: World of bare land
 
 - **Covers:** the first part of TODO "World crate": region graph options,
   Biome choice per region (selector fields such as ruggedness and
-  moisture, rules from field values to Biome presets, pins), seed
+  moisture, rules from field values to Biome recipes, pins), seed
   derivation for each Biome and its Terrain, and the terrain source it
   hands WorldTerrain. This is world_plan's former phase W5. The large-world
   image example, redone through the World. A Studio World editor with
@@ -857,7 +857,7 @@ algorithm may replace it):
   scale pair, region graph, E, convergence, ruggedness and moisture
   fields, ordered Biome rules with a fallback, pins by a point or a
   region id) in F3's
-  preset pattern, with one `WorldPreset` per D5 scale class
+  recipe pattern, with one `WorldRecipe` per D5 scale class
   (`.world.yml`); `World` picks each region's Biome (pin, else the first
   matching rule at the region's site, else the fallback; neighbours may
   share a type), gives each region its own Biome seed
@@ -868,7 +868,7 @@ algorithm may replace it):
   the World seed. The scale pair stretches E's layers and tilt (hand-placed bumps and pins
   stay in real metres, decided by the user 2026-11-24) and the
   selector fields, and the rules' elevation bounds follow `vertical`;
-  Terrain presets, region size and border warp are not scaled (G7). Image
+  Terrain recipes, region size and border warp are not scaled (G7). Image
   example `--example large_world`; see world_plan.md, "W0 as built", for
   what it shows and what is left.
 - **Weighted selection (2026-11-25, plan
@@ -887,7 +887,7 @@ algorithm may replace it):
   2026-11-25: corners always drift by a seed-only offset; point pins use
   that straight, Biome-independent outline (`World::pin_region_at`),
   while `region_at` and `biome_at` give the region whose land is there;
-  an edge stays straight when both sides share a Biome preset key;
+  an edge stays straight when both sides share a Biome recipe key;
   version 1 takes the new geometry in place, and rule-based worlds keep
   today's. Built as `RegionGraph::lattice` (sites on the lattice, corners
   drifting up to a quarter of a lattice edge at full `jitter`), an
@@ -904,12 +904,12 @@ algorithm may replace it):
   local choices, so it needs a proof and measurements first), and tuning
   the default selection settings (W0g).
 - **Interactive World editor (W0f.1) built.** Studio opens native World
-  presets with a pannable regional map, field overlays, initial draw,
+  recipes with a pannable regional map, field overlays, initial draw,
   region inspection and pins. The inspector edits first-match rules,
   weighted candidates, suitability, symmetric affinity and geography.
   Project saves, reset and undo use the shared Studio library. Archipelago,
   Rain Shadow and Headlands use weighted selection. The five scale
-  classes keep their rules. Seven new Terrain presets and matching bare
+  classes keep their rules. Seven new Terrain recipes and matching bare
   Biomes cover Desert, Dunes, Badlands, Tidal Flats, Islands, Shallow
   Ocean and Deep Ocean. The map displays assignments. Terrain previews
   open separately.
@@ -960,10 +960,10 @@ algorithm may replace it):
 - **Status (2026-12-16):** keyed Ecotope files, mixed points, plant
   cover, per-layer placement levels, the Bevy adapter and Studio editing
   are built. Studio instances GPU specimens over a 24 m flat patch.
-  The two forest presets and Lumberjack use layers. After Rain and
+  The two forest recipes and Lumberjack use layers. After Rain and
   Sunbreak Meadow are additional examples. This supersedes C3a's adapters.
   The asset consumers now use Ecotopes. The 8 tree mixes, 40 plant
-  fields, boulder field and 3 deadwood mixes are Ecotope presets.
+  fields, boulder field and 3 deadwood mixes are Ecotope recipes.
   Each entry owns its density, spacing, orientation and specimen count.
   Placement selects a stable specimen slot for each copy. Cover places
   seeded clumps at authored crown densities. Studio shares full and reduced
@@ -974,7 +974,7 @@ algorithm may replace it):
   roots on the CPU for Bevy.
 - **Done when:** the shipped `.ecotope.yml` files use `layers:` and
   `entries:` maps, all five asset families use those layers,
-  renaming a tree preset leaves every tree where it stood, and the
+  renaming a tree recipe leaves every tree where it stood, and the
   studio's Ecotope document edits layers and entries by key.
 
 #### C3: Ecotope
@@ -995,7 +995,7 @@ algorithm may replace it):
   joins through P4: a sibling trait inside the `cover` algorithm, for
   placement on the GPU, with addresses but no listed copies. That changes `procgena_core`, so the
   coordinator agrees it first.
-- **Done when:** a "pine forest floor" preset shows trees, boulders, logs and
+- **Done when:** a "pine forest floor" recipe shows trees, boulders, logs and
   grass on uneven ground, and no lower-priority copy stands inside a
   higher one.
 
@@ -1034,39 +1034,41 @@ in `procgena_core::chain`.
   the last level), stone's pool, deadwood's stick layers and mushroom's
   layers draw through it; single pieces stay entities. Done.
 
-#### R3: CPU and GPU building, plant alignment
+#### R3: GPU generation and plant alignment
 
-- **Covers:** TODO "CPU and GPU building for every asset" (rule 1, the
-  largest item): GPU paths for tree, deadwood and mushroom with parity
-  tests; clump's Bevy crate uses its GPU path. TODO "Plant alignment":
-  core and Bevy split, a production CPU path, seed, copy ids, `Ground`,
-  `validate()`, hash, export and the shared Bevy pattern. Also TODOs
-  "Export" and "Shared plumbing".
+- Follow [the generator audit](docs/gpu-generation.md). Move structural
+  generation, meshing, procedural materials and detail reduction to the GPU.
+  Reuse device buffers in Studio, Bevy, export and impostor baking.
+- Preserve query and collision behavior while moving clients to bounded
+  result reads. Keep independent fixtures and test oracles. Retire a
+  production CPU path only when those clients have moved.
+- Finish plant alignment with stable copy IDs, `Ground`, validation, content
+  hashes, export and the shared Bevy model.
 - **Needs:** F1, F2, and F3 for plant.
 - **Parallel:** one worker per asset; none blocks the others.
 - **Plant's part is staged** ([plant/alignment_plan.md](plant/alignment_plan.md),
   decided with the user 2026-11-24), so Ecotopes get grass before the full
   move-over:
-  - P1: split into the engine-free `procgena_plant` (settings, presets,
+  - P1: split into the engine-free `procgena_plant` (settings, recipes,
     files, with an optional `reflect` feature) and `procgena_plant_bevy`,
     under `plant/crates/`.
   - P2: Ecotope cover layers, compiled plant parameters and a ground bake.
   - P3: World tile cells and integer placement.
   - P4: GPU realization of Ecotope cover in C3.
-  - The CPU path, export, promotion, hash, shared LOD, Bevy pattern,
+  - GPU export, promotion, hash, shared LOD, the Bevy pattern,
     wind and edits come after.
 
 #### FL1: TreeGen vegetation on the GPU
 
 **First four species integrated.** See the [port plan](docs/treegen-port-plan.md)
 and [recipe guide](flora/README.md). English Oak, Douglas Fir, Salal and
-Western Sword Fern share the `flora` preset kind. Studio imports their
+Western Sword Fern share the `flora` recipe kind. Studio imports their
 supported TreeGen settings. It offers base-plant import for a project
 with an unsupported v1 shader graph. Studio and Bevy generate geometry, reductions,
 atlases, normal and material maps and foliage mips on the GPU. The Rust
-reference supplies conformance tests and explicit specimen queries.
+geometry reference is compiled only for conformance tests.
 The oak woodland and coastal forest exercise point placement alongside
-native `plant` cover. Existing `tree` presets retain their own generator.
+native `plant` cover. Existing `tree` recipes retain their own generator.
 
 - Compare the crowns and trunk flares against the source at close range.
   Check fir spray attachments, blend bark across branch collars and add
@@ -1084,36 +1086,49 @@ native `plant` cover. Existing `tree` presets retain their own generator.
 
 #### FL2: Plant classification and skeletal rigging
 
-**Follow-up across all vegetation.** Reuse the [tree part model](tree/crates/procgena_tree/src/specimen.rs)
-and [tree rig](tree/crates/procgena_tree/src/rig.rs). FL1 exposes bark and
-foliage surfaces. Its growth buffers contain parent links and attachment
-frames during generation. They need durable part and joint records.
+**GPU rig for TreeGen flora.** The [rig](specimen/crates/procgena_gpu/src/flora_rig.rs)
+holds one joint per woody axis or frond. Leaves and leaflets follow the
+carrier. Studio reads a class and source ordinal when picking a specimen.
+The GLB includes the hierarchy, inverse bind matrices, weights and
+`_PROCGENA_PART`. The GPU bend pass poses one subtree without mutating the
+shared rest mesh. The reduced fern cards bind to the origin.
 
-- Classify roots, flares, trunks, stems, branches, twigs, shoots, petioles,
-  fronds, leaflets, blades, needles, buds, flowers and fruit where present.
-  Apply the same vocabulary to native trees, attached assets and efficient
-  ground cover. Keep material batches independent from semantic tags.
-  Share part tables across instances so dense cover stays instanced.
-- Emit stable part paths, source IDs, parents, attachment frames and
-  rest lengths on the GPU. Resolve a hit via `CopyAddress` plus its part
-  path in Studio and Bevy. Preserve IDs through pruning, rebatching,
-  promotion and reloading. Map collapsed parts to surviving ancestors.
-- Derive parent-before-child joints, local rest transforms, inverse bind
-  matrices and normalised vertex weights from the same growth data. Pin
-  roots, blend branch junctions and keep leaves, flowers and fruit on their
-  attachment joints. Support shared wind and local bending on the GPU.
-  Export the skin with `JOINTS_0`, `WEIGHTS_0` and attachment transforms.
-- Check selected part IDs against fixed fixtures. Require an unchanged
-  bind pose, bounded indices and unit weight sums. Bend a known branch
-  and a frond, confirm descendants follow while siblings and roots stay
-  put, and compare GPU deformation, picking and a reloaded GLB across LODs.
+- Align the [native tree model](tree/crates/procgena_tree/src/specimen.rs),
+  [tree rig](tree/crates/procgena_tree/src/rig.rs), attached assets and
+  ground cover with the same vocabulary. Keep dense cover instanced.
+- Resolve a hit via `CopyAddress` and part path in Studio and Bevy.
+  Preserve IDs through pruning, promotion and reloading. Map collapsed
+  parts to surviving ancestors. Add part-level wind controls, conservative
+  culling bounds and animation for promoted instances.
+- Check reloaded GLBs and picking across levels of detail. Extend the
+  classification to new organs when their generators arrive.
+
+#### TX1: Procedural texture recipes
+
+The [texture library](texture/README.md) provides 69 surface recipes covering
+101 entries in six family catalogues. The 29 bark recipes use two modes of
+the TreeGen port with Procgena settings. The other 40 use Procgena patterns.
+The [comparison tool](texture/README.md#compare-surface-maps) renders each
+pair for review. Native tree and deadwood cards keep their authored images.
+Studio embeds them in GLB and exposes project recipes for bark and stone.
+
+Bevy queues surfaces in the tree, stone, deadwood, mushroom and clump
+plugins. Terrain arrays and standalone export clients still need integration.
+
+- Review each pair at the intended physical scale. Preserve the aspect ratio
+  of tall bark maps. Check wrapping, colour, relief and roughness.
+- Port and test additional bark patterns, the rock field and material atlas,
+  nature organ maps and shader graphs against the pinned reference. Keep
+  the surface UV layout and its painter together.
+- Use the [library metadata review](docs/library-metadata.md) to guide
+  aliases, facets, dependency search and collection attribution.
 
 #### R4: Promotion and Bevy queries everywhere
 
 - **Covers:** TODO "Bevy queries and promotion" (rule 7), generalising
   `GroveTrees` and `PromotedTree`. Picking returns a `DrawHandle`, turned
   into an address through each loaded chunk's map (D3).
-- **Needs:** R2, C2 (copy ids). Plant's part needs its CPU path from R3.
+- **Needs:** R2, C2 (copy ids). Plant needs stable GPU identifiers from R3.
 
 #### I1: Impostors per specimen
 
@@ -1131,7 +1146,7 @@ LOD model: the impostor is the last step of every asset's chain
   budget's `N` slots (ARCHITECTURE "Specimen pools").
   View coverage becomes a lowest viewer elevation, in the bake key, with
   the octahedral layout warped so the atlas covers only that range. The
-  default is −90°, the full sphere. Tree presets declare −45° at 10×10
+  default is −90°, the full sphere. Tree recipes declare −45° at 10×10
   views, so trees look right from below on a mountain slope, at today's
   view density. 0° reproduces today's layout exactly. Stone declares its
   own value, and so do deadwood and mushroom if they ever gain an
@@ -1174,8 +1189,8 @@ confused with the B1 milestone or the D1 and D2 gates.
     `N` changes.
   - A part path `/ fruit i / item k` resolves on every level.
 - **Studio (decided by the user 2026-11-24):** fruit and flowers are
-  each a kind of their own, Fruit and Flower, with their own presets and
-  viewer, and the tree's settings pick a fruit preset and a flower preset
+  each a kind of their own, Fruit and Flower, with their own recipes and
+  viewer, and the tree's settings pick a fruit recipe and a flower recipe
   by key.
 - **Status: done** (see the "As built" sections in
   [fruit/plan.md](fruit/plan.md)).
@@ -1237,7 +1252,7 @@ go to the few copies near the camera.
     moves each. It replaces or extends today's shared LOD type and
     quality factors (R1), so the plan says what changes there.
   - **Default detail per kind** (superseded the early "level 1 is the
-    default for everything", the user, 2026-11-25): each preset names its
+    default for everything", the user, 2026-11-25): each recipe names its
     own `game_level`, and different kinds default differently (see
     "Decided by the user" below).
   - **The question and the measures:** how close impostors can come
@@ -1271,24 +1286,24 @@ go to the few copies near the camera.
     `game_level` also shortens loads and edits when level 0 is never
     built.
 - **Decided by the user (2026-11-25), ahead of the planning talk:**
-  - **The game level (`game_level`) is a setting of the preset** (named
+  - **The game level (`game_level`) is a setting of the recipe** (named
     by the user 2026-11-25; first called the "near level"). It is a style, and different kinds
-    of object may want different ones, so each preset says which built
+    of object may want different ones, so each recipe says which built
     level is the object's game level. Defaults differ by kind: trees
     level 0, stone Medium Low, mushroom and dead wood `HIGH`. It
     is more than the level drawn nearest the camera: it is
     the shape the rest of the game uses, so physics colliders, picking,
     CPU queries and impostor bakes all read it, and coarser levels exist
     only for drawing at a distance.
-  - **The distance chain is not part of the preset** (the user,
-    2026-11-25): a preset says what the thing's shape and style are, not
+  - **The distance chain is not part of the recipe** (the user,
+    2026-11-25): a recipe says what the thing's shape and style are, not
     how far away it is drawn. For now one default distance chain, from
     the game level out to the impostor, is worked out and used,
     scaled by the quality level; how a Bevy game hooks in to change it
     comes later.
-  - **A game cannot override a preset's game level** (the user,
+  - **A game cannot override a recipe's game level** (the user,
     2026-11-25); a game that wants a different look uses different
-    presets.
+    recipes.
   - **The chain is `game_level` → a lower mesh level (if there is one)
     → impostor** (the user, 2026-11-25). The ribbon-like far forms are
     dropped in favour of impostors: `FarForm::Strips`,
@@ -1303,9 +1318,9 @@ go to the few copies near the camera.
       size on screen. The switches are based on size on screen alone,
       with the same thresholds for every kind; no kind has its own
       switching rule.
-    - **The preset carries only its `game_level` detail.** The lower
+    - **The recipe carries only its `game_level` detail.** The lower
       mesh level is derived from it by a default rule, not listed in
-      the preset.
+      the recipe.
     - **One table, not many:** the shared LOD type shrinks from up to 8
       levels to these three steps.
   - **Levels switch by size on screen, not by metres.** Thresholds are
@@ -1329,7 +1344,7 @@ go to the few copies near the camera.
       fraction of the screen's height, so the chain is the same at any
       resolution. Good enough to build on; follow-up: revisit the unit
       after the experiment.
-    - **Impostor frames are baked once per preset**, sized for the
+    - **Impostor frames are baked once per recipe**, sized for the
       largest on-screen size any quality level can show (at
       `Quality::Low`, where the impostor takes over soonest), with
       mipmaps so higher quality levels sample a smaller copy. A quality
@@ -1355,10 +1370,10 @@ go to the few copies near the camera.
       distance becomes previewing the chain: pretend a distance, force
       the lower mesh or the impostor, and read back which is drawn and
       why.
-    - **Impostors bake while loading**, cached on disk by the preset's
+    - **Impostors bake while loading**, cached on disk by the recipe's
       content hash plus the impostor settings. The studio runs a
       low-priority background task that pre-bakes the impostors of every
-      preset. Shipping pre-baked impostors with a game is a later option.
+      recipe. Shipping pre-baked impostors with a game is a later option.
     - **Grass is deferred**: it keeps its own thinning and far ground
       colour for now.
     - **Machine:** this Mac only, since there is no low-end machine.
@@ -1410,7 +1425,7 @@ go to the few copies near the camera.
   bounding-box diagonal, measured on the CPU for single rocks
   (`Stone::bounding_diameter`) and by a GPU pass for pooled rocks
   (`GpuStoneStatus::bounding_diameter`, handed back to the pool's copies).
-  On the presets it is 1.04–1.43 times the mesh's widest span (it was
+  On the recipes it is 1.04–1.43 times the mesh's widest span (it was
   1.5–4.5 times). The pool still culls with a fixed radius.
 - **Follow-up TODO (deferred from IX Step 4 by the user, 2026-11-25):
   bake only impostors that can be on screen.** A farthest-view-distance
@@ -1570,7 +1585,7 @@ R3.
   - The pool gains an impostor level, baked from the CPU-built baked
     level.
   - `procgena_biome_bevy`'s stone layer spawns pooled stones.
-  - The CPU path stays the reference.
+  - Keep the independent CPU reference for conformance tests.
   - The footprint measure stays on the CPU, kept across edits.
 - **Needs:** R2. Its `procgena_biome_bevy` part waits for plant P2, as
   ED's does.
@@ -1636,7 +1651,7 @@ R3.
 
 #### B1: Biome with Ecotopes
 
-- **2026-12-15:** Studio edits `.biome.yml` presets and previews one
+- **2026-12-15:** Studio edits `.biome.yml` recipes and previews one
   complete region with continuous zoom. Solid layers use full-density
   world tiles after an initial sample. Plant cover remains sampled.
   Coverage and landform views share the same camera. Pine glade and Rock garden exercise
@@ -1646,7 +1661,7 @@ R3.
   Authored edge noise and shapes remain open. Cross-region cover is W1.
 
 - **Covers:** the rest of TODO "Biome crate" on top of B0 (Ecotope rules on
-  labels, border noise and shapes, presets with cover) and TODO "Ecotope
+  labels, border noise and shapes, recipes with cover) and TODO "Ecotope
   border protocol" (offers, a symmetric agreement, one merged priority
   order), used first between Ecotopes inside one Biome. The Biome as a
   studio kind.
@@ -1822,7 +1837,7 @@ recommendations accepted).
 
 - **Studio update, 2026-12-15.** The GPU terrain preview now shows a
   region from the world graph. **Self** applies live edits across all
-  neighbours. A named preset holds the surrounding land at its saved settings.
+  neighbours. A named recipe holds the surrounding land at its saved settings.
   Swells, hills and mountains accept signed heights. Negative swells and
   hills reverse the relief. Negative mountains cut trenches. The optional
   sea-level overlay draws a translucent plane at 0 m, with colour and
@@ -1832,7 +1847,7 @@ recommendations accepted).
   The camera, map view and region outlines reuse the resident mesh.
   The [Tags overlay](procgena/README.md#edit-terrain) works in both
   views. Filter changes and hover reuse the resident classifications.
-  The inspector edits the active preset. While dragging and in thumbnails,
+  The inspector edits the active recipe. While dragging and in thumbnails,
   Studio draws the GPU height grid directly. The grid stays visible
   through the base build. New edits cancel unfinished work and reuse
   the region outlines when the seed and extent stay the same.
@@ -1935,7 +1950,7 @@ the first. If it is ever unparked, "tier" now means chunk level: CT-T
 replaces feature tiers with a highest level per feature type.
 
 - **Covers:**
-  - Each relief layer in the presets gets a band cut: low-band octaves,
+  - Each relief layer in the recipes gets a band cut: low-band octaves,
     then detail octaves. The cut is a landscape length, so it scales
     with D5.
   - Low-band and detail evaluation paths.
@@ -1943,13 +1958,13 @@ replaces feature tiers with a highest level per feature type.
     erosion and `ridged`'s weights already flow only from low octaves to
     high.
   - The rough tier draws the low band.
-  - Presets retuned where their look moves.
+  - Recipes retuned where their look moves.
 - **Needs:** TE3.
 - **Done when:**
   - on hills and mountains, rough-tier heights equal the fine relief's
     low-band octaves bit for bit;
   - far chunks read the low band only;
-  - the change in each preset's look is reported.
+  - the change in each recipe's look is reported.
 
 #### TE4b: Per-tier border negotiation
 
@@ -2156,7 +2171,7 @@ assigned 2026-11-26 while the user was away.
   - Plans are lazy: a neighbour builds only the offer for the edge it
     shares.
 - **Needs:** TS.
-- **Done when:** output is bitwise identical to the featureless presets
+- **Done when:** output is bitwise identical to the featureless recipes
   and the fixtures suites still pass, and the single-thread cost of
   plans before the first picture is measured before and after.
 - **Status (2026-11-26):** done. Fingerprints of every built region's
@@ -2224,7 +2239,7 @@ Decided by the user 2026-11-26. The design is in
 - **Direction since 2026-11-26 (A14, not yet decided in detail):** three
   separate continuity policies. The World owns region geometry and edge
   warp, WorldTerrain owns height continuity (TB), and the Biome and
-  Ecotope own cover continuity. Same Biome preset with equivalent
+  Ecotope own cover continuity. Same Biome recipe with equivalent
   terrain would elide both warp and stitching; equivalent terrain alone
   elides stitching; Ecotope negotiation stays on every edge. Still to
   decide: the effective-terrain equivalence test (TB's
@@ -2400,7 +2415,7 @@ core `ContentHasher` for hashes, in a `tin` module of
   checked in.
 - **Status: done 2026-11-25.** `road_cost --corpus --scale --stats`,
   `RouteStats` (`Terrain::road_stats`) and `road_quality`; the corpus is
-  the shipped presets × seeds 1–3 × 3 regions, recorded in
+  the shipped recipes × seeds 1–3 × 3 regions, recorded in
   [terrain/roads_baseline.md](terrain/roads_baseline.md). It found that
   route searches are about 6% of the fine tier at 2 km: ground sampling
   and carving dominate. The larger classes are not in the recorded
@@ -2500,7 +2515,7 @@ core `ContentHasher` for hashes, in a `tin` module of
   regular mesh's 8,192 triangles, as built in CT2 (for today's figures
   see CT-A):
 
-  | Preset | Triangles | Error between samples, p95 / max | Build per chunk |
+  | Recipe | Triangles | Error between samples, p95 / max | Build per chunk |
   |---|---|---|---|
   | plains | 27 | 0.10 / 0.31 m | 2.4 ms |
   | rolling hills | 66 | 0.33 / 0.54 m | 2.5 ms |
@@ -2551,7 +2566,7 @@ core `ContentHasher` for hashes, in a `tin` module of
   - **`tin_cost --along-river`** (seed 1, 16 chunks; error between
     samples near water, p95 / max, against the 1 m grid):
 
-    | Preset | Triangles | Near water | Grid near water |
+    | Recipe | Triangles | Near water | Grid near water |
     |---|---|---|---|
     | plains | 408 | 50 / 187 mm | 51 / 172 mm |
     | rolling hills | 447 | 67 / 239 mm | 91 / 271 mm |
@@ -2585,19 +2600,19 @@ core `ContentHasher` for hashes, in a `tin` module of
   `EveryMetre`) and named levels. One tolerance serves a whole world, so
   edges match: `WorldTerrainOptions::tin`, which every `ChunkSource`
   gives as `tin_tolerance()` (so physics and non-Bevy users build with
-  it too), set in a World preset as `ground_mesh` (a `level` and an
+  it too), set in a World recipe as `ground_mesh` (a `level` and an
   optional open-land `error`, in `world.meta.yml`). The river and pond
   band keeps 0.10 m at every level. **Default `GENERAL`, chosen by the
   coordinator 2026-11-26 while the user was away, for the user's
   review.** The viewer takes `--tin-level <name>` and `--tin-error <m>`.
 - **The curve** (`tin_cost`, 4 seeds × 8 × 8 chunks of the shipped
-  presets and the fixtures; reads per chunk; open-land error on
+  recipes and the fixtures; reads per chunk; open-land error on
   independent half-metre probes, p95 / max in mm; "over" counts 1 m
   lattice points beyond the level's own tolerance, worst excess in mm).
   Dense reads were 4,485 before CT-A; edges handing on their samples
   gives 4,229.
 
-  | Level (open land, max edge) | Preset | Reads | Triangles | p95 / max | Over (worst) |
+  | Level (open land, max edge) | Recipe | Reads | Triangles | p95 / max | Over (worst) |
   |---|---|---|---|---|---|
   | `DENSE` (0.5 m, 32 m, every metre) | plains | 4,229 | 25 | 109 / 359 | 0 |
   | | rolling hills | 4,229 | 65 | 326 / 644 | 0 |
@@ -2625,7 +2640,7 @@ core `ContentHasher` for hashes, in a `tin` module of
 - **Contract cache:** `ContractCache` with `build_chunk_with` builds each
   edge contract once for the chunks either side (a plain map behind a
   mutex; two tasks asking for one new edge may both build it). Over an
-  8 × 8 block of the shipped presets (seed 1) reads per chunk fall from
+  8 × 8 block of the shipped recipes (seed 1) reads per chunk fall from
   356 to 242 (plains), 2,334 to 2,220 (rolling hills) and 3,634 to 3,520
   (mountains). The tolerance's hash is part of each chunk's hash.
 - **Streaming:** the stream shares one `ContractCache` (cleared when it
@@ -3023,7 +3038,7 @@ and carve levels wait on it.
   So further kinds (gullies, stamps, paths, and later cliffs and lakes)
   are added the same way.
 - **Until then:** roads and rivers stay embedded, and stay off by default
-  in the built-in presets.
+  in the built-in recipes.
 - **Needs:** the initial interface can reorganize `plan.rs`, `carve.rs`,
   `river.rs` and `road/` independently. Classification-driven generators
   need TG inputs.
@@ -3072,7 +3087,7 @@ and carve levels wait on it.
   it lands.
 - **GPU construction (CT6–CT9, CT-T stage 6) — in progress.** Studio's
   Terrain view builds the chunks covering a whole region or its ring
-  with one preset for all neighbours. [Profile 1](terrain/crates/procgena_terrain_gpu/README.md)
+  with one recipe for all neighbours. [Profile 1](terrain/crates/procgena_terrain_gpu/README.md)
   is for preview only. The legacy world streamer still uses its CPU
   builder. Roads and rivers stay out of this pass.
   See [GPU terrain performance](#gpu-terrain-performance) for optimization
@@ -3081,7 +3096,7 @@ and carve levels wait on it.
     and PCG3D. Procgena preserves its signed corner fold, separate seeds,
     coverage, ridges, erosion, elevation, tilt and bumps. GPU profiles
     handle an open divider or a closed world region with warped borders,
-    multi-way corners and one surrounding preset. Independent settings
+    multi-way corners and one surrounding recipe. Independent settings
     per neighbour, adaptive probes and TF carving remain open.
   - **CT7, GPU-resident products.** Studio draws validated buffers and
     queries read the same triangles. Asynchronous tile reports drive
@@ -3154,7 +3169,7 @@ music).
   - new dependencies allowed;
   - macOS only for now;
   - a painterly-realistic look;
-  - the demo may make its own presets, starting from the built-in ones;
+  - the demo may make its own recipes, starting from the built-in ones;
   - one shared wind (demo request R3) deferred, so wind may differ
     between assets at first.
 - **Character (chosen by the demo planner 2026-11-25):** the Quaternius
@@ -3198,7 +3213,7 @@ music).
 **Desktop update, 2026-12-15.** The [current editor](procgena/README.md)
 focuses on individual GPU specimens. The historical milestones below
 still give the design context. The new shell, metadata and inspector
-(ST0–1) use bevy_egui. Project presets (ST2) have named copies, updates,
+(ST0–1) use bevy_egui. Project recipes (ST2) have named copies, updates,
 undo, reload, per-setting resets and a comparison with their saved parent.
 The searchable library, GPU thumbnails and part picks (ST3–5) share the
 active draft. Editing a cluster in context affects only its tree. The
@@ -3208,7 +3223,7 @@ hold-to-compare controls bring two ST9 experiments forward.
 
 Terrain shares the library, inspector, project saves, seed browser and
 mesh export. Sixteen settings cover elevation, erosion, relief layers
-and border blending. The viewport can use any saved terrain preset for
+and border blending. The viewport can use any saved terrain recipe for
 all neighbours or extend the active draft. Roads and rivers remain
 outside the GPU preview and inspector.
 
@@ -3221,7 +3236,7 @@ Planned with the user 2026-11-24 in
 [procgena/studio_plan.md](procgena/studio_plan.md): one window with a
 Library, an Outline, a view frame and one Inspector replaces the tabs;
 settings metadata lives in `<kind>.meta.yml` beside each crate's
-presets; user presets live in a project folder over the built-in
+recipes; user recipes live in a project folder over the built-in
 catalogues. Each milestone's needs and done-when are in the plan; the
 summary below is for ordering.
 
@@ -3229,14 +3244,14 @@ summary below is for ordering.
 |---|---|---|
 | **ST0** Studio shell | Kind registry replacing the per-kind enumerations, documents, the new layout, environment and detail on the view frame, headless `type`/`hover`/`select`/`command` | I1b's Fruit and Flower kinds merged; runs alone in `procgena/src/` (churn window) |
 | **ST1** Metadata | `procgena_core::meta`, a `<kind>.meta.yml` and drift test per crate, the generated Inspector with parts and tooltips. **Status (2026-11-24): mostly built.** Core module, metadata for tree, tree layer, stone, clump, mushroom, dead wood, fruit, flower, terrain and World; the generated Inspector for every kind but plant, plant layer and Ecotope (later, with their metadata) | Core module, then per-crate workers beside ST0; studio half after ST0 |
-| **ST2** Saving presets | Runtime preset registry (user bases, references resolved through it), project folder, Save as new and Update (whole-file rewrite, lossy for comments for now), namespaced keys (`builtin:` or the project/bundle id), undo, unsaved state, reset to base, used by. **Status (2026-11-25): built** (see the plan's "ST2 as built"): the registry, the project folder, documents with undo, redo and unsaved state, Save, Save as new with a key dialog, Reset to base, the Library and the Ecotope's and tree layer's preset pickers listing project presets, and saved presets picked in an Ecotope still resolving after reopening. **Left:** the per-setting "differs from base" mark and reset in the Inspector (ST1's Inspector), renaming an existing preset with its references, autosave, reloading open documents after outside edits, the Biome's Terrain reference; plant and plant layer are in the registry and save (2026-11-25), but plant files read through it lay a file over its base with the shared merge, not plant's own reader (the F3 follow-up "Plant: implement core's `Preset` trait, and replace its `levels` list whole in files" is otherwise still open), and the Plant layer's plant pickers list built-in plants only (waits for `.biome.yml`). **Follow-ups:** comment-keeping saves (long-term goal, plan decision 5); the full GPU suite is slow on a loaded machine (headless `settle` timeouts at load averages near 235) | Registry beside ST0; studio half after ST0; new dependency through the coordinator |
-| **ST3** Library and Outline | Search, filters, shared selection, editing a referenced preset in context | ST1, ST2 |
+| **ST2** Saving recipes | Runtime recipe registry (user bases, references resolved through it), project folder, Save as new and Update (whole-file rewrite, lossy for comments for now), namespaced keys (`builtin:` or the project/bundle id), undo, unsaved state, reset to base, used by. **Status (2026-11-25): built** (see the plan's "ST2 as built"): the registry, the project folder, documents with undo, redo and unsaved state, Save, Save as new with a key dialog, Reset to base, the Library and the Ecotope's and tree layer's recipe pickers listing project recipes, and saved recipes picked in an Ecotope still resolving after reopening. **Left:** the per-setting "differs from base" mark and reset in the Inspector (ST1's Inspector), renaming an existing recipe with its references, autosave, reloading open documents after outside edits, the Biome's Terrain reference; plant and plant layer are in the registry and save (2026-11-25), but plant files read through it lay a file over its base with the shared merge, not plant's own reader (the F3 follow-up "Plant: implement core's `Recipe` trait, and replace its `levels` list whole in files" is otherwise still open), and the Plant layer's plant pickers list built-in plants only (waits for `.biome.yml`). **Follow-ups:** comment-keeping saves (long-term goal, plan decision 5); the full GPU suite is slow on a loaded machine (headless `settle` timeouts at load averages near 235) | Registry beside ST0; studio half after ST0; new dependency through the coordinator |
+| **ST3** Library and Outline | Search, filters, shared selection, editing a referenced recipe in context | ST1, ST2 |
 | **ST4** Capture and thumbnails | `procgena_core_bevy::capture`, the impostor bake on it, cached thumbnails | ST0; `procgena_impostor` agreed with fruit D2 and IX; studio half after ST3 |
 | **ST5a** Picking by tags | CPU ray picks to parts, hover, highlight | ST3; R4 for layers other than trees |
 | **ST5b** Picking by part paths | D3 part paths for single parts | X1's `part()`, fruit AC1 |
 | **ST6** Texture library | One `TextureCatalogue` for every crate's texture list, import to BC7 KTX2 with `ctt` | ST2, ST3, ST4 |
 | **ST7a** Problems, overlays, stats | Problems panel, debug overlays, live stats, one Detail and Quality control | ST0, ST1 |
-| **ST7b** Chain preview | IX's chain preview on the view frame: pretend a distance in metres, force the lower mesh or the impostor, and read back the size on screen, the next threshold and the step drawn. The studio shows each preset's `game_level` | IX Step 4's chain preview |
+| **ST7b** Chain preview | IX's chain preview on the view frame: pretend a distance in metres, force the lower mesh or the impostor, and read back the size on screen, the next threshold and the step drawn. The studio shows each recipe's `game_level` | IX Step 4's chain preview |
 | **ST8** Export and commands | One Export, screenshot, turntable, command palette, shortcuts | ST0; turntable after ST4 |
 | **ST9** Later | A/B compare, seed browser, node diagram, preview contexts, Biome editing and World cover | B1, W1 for their kinds |
 | Far future | The studio as an extension of the Bevy editor (decided by the user 2026-11-24: not planned until Bevy offers editor extensions; research in the plan's "Bevy editor") | Bevy editor extensions |
@@ -3248,8 +3263,8 @@ summary below is for ordering.
 - **ST6's texture catalogue** lives in `procgena_core` (decided
   2026-11-24), over every crate's `textures.yml`, the terrain's ground
   list (kept for BP) included.
-- **A churn window inside ST2, if needed:** moving `Preset` and the
-  `catalogue!` macro from `&'static` presets to owned ones rebuilds the
+- **A churn window inside ST2, if needed:** moving `Recipe` and the
+  `catalogue!` macro from `&'static` recipes to owned ones rebuilds the
   workspace and runs alone.
 - **In parallel:** after ST0, each milestone adds its own folder under
   `procgena/src/studio/`, so up to three lanes run at once; the plan's
@@ -3320,7 +3335,7 @@ document is treated by its class:
   - stone's draw range still uses a fixed stand-in instead of its
     size-scaled cull distance (TODO "Per-layer ranges", with C3);
   - impostor view coverage is declared in each asset's `BakeSettings`,
-    not yet in its preset files;
+    not yet in its recipe files;
   - plant and clumps don't share the one wind yet (rule 9; tree reads
     the per-copy phase since R2);
   - proposed, not decided: local terrain features sit on World cells
@@ -3356,12 +3371,12 @@ document is treated by its class:
   - overlap with `MushroomGrowth` and `PlantGrowth`.
   Ends in a recommendation for the user, and an ARCHITECTURE change if
   accepted.
-- Five flowering tree presets: cherry blossom, magnolia, laburnum,
+- Five flowering tree recipes: cherry blossom, magnolia, laburnum,
   oceanspray and grape vine (kept by the user 2026-11-26). The fruit
   crate already has the cluster kinds they need (umbel, raceme,
   panicle). Grape vine needs a new tree shape type, a Vine, to grow
   along its trellis. Magnolia flowers before its leaves come out, so it
-  wants few leaves or none. Each preset is tuned in the viewer and its
+  wants few leaves or none. Each recipe is tuned in the viewer and its
   triangle count checked. Fruit ideas not planned yet: falling petals
   or fruit, seasonal blending from flower to fruit, and several fruit
   kinds on one tree.
@@ -3377,7 +3392,7 @@ a cell run in order within the wave.
 | Wave | Run together | Notes |
 |------|--------------|-------|
 | 1–7 | Landed | Every milestone in them is done except R3 (plant P1–P3 only), C3, R4, B1, I2 and X1, which carry over to wave 8; D4 is settled by RS. |
-| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5 | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` presets to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
+| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5 | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
 | 9 | S1 (World-wide); X1 (Biome and World hooks); ST3; ST5a; ST6; ST7b (after IX's chain preview); IX2 and FF (after IX's experiment); Later | ST5b follows X1's `part()`; ST9 follows B1 and W1. |
 | Terrain results (any wave with no other terrain work in flight) | G7 → RS; LK; TE7 | Each changes terrain results everywhere, so each runs in a wave of its own. LK and CT3 share the river, plan and carve files, so they run one at a time. (TE6 is done and left the results bitwise identical.) |
 | TE (from wave 8) | TE1 → TE2 → TE3 → TE3b; GPU1 (after TE2); TE4a → TE4b parked, only if needed | The terrain editing track, decided 2026-11-24. TE1–TE3 all edit `world.rs`, `procgena_terrain_bevy`'s stream and the studio's terrain scene, so they run one at a time. |
@@ -3421,12 +3436,12 @@ where the details are.
    scope, set by `LodDetail::cluster_cards`, off by default) are removed
    in the fruit crate's first step, and fruit's own levels and impostor
    replace them. In the studio, fruit and flowers each get their own tab,
-   and the tree panels pick a fruit preset and a flower preset by key.
+   and the tree panels pick a fruit recipe and a flower recipe by key.
    See the "I1b" milestone above.
 22. **World and Biome scale (D5): what is still open.**
     - *Decided by the user 2026-11-24:*
       - Game scales first; real-life is a stretch goal.
-      - A World scale pair `{ horizontal, vertical }` with World presets
+      - A World scale pair `{ horizontal, vertical }` with World recipes
         per class.
       - No landscape length fixed in metres: fades, margins, ramps and
         clearances derive from scale and local size, which will lower
@@ -3452,7 +3467,7 @@ where the details are.
 24. **Studio revamp: what is still open.**
     - *Decided by the user 2026-11-24:* Library, Outline, view frame and
       one Inspector replace the tabs; an outliner first, a diagram later;
-      metadata in `<kind>.meta.yml` beside each crate's presets; a
+      metadata in `<kind>.meta.yml` beside each crate's recipes; a
       project folder; updates rewrite the whole file and lose comments for
       now (keeping them is a long-term goal); namespaced keys
       (`builtin` or the project/bundle id, bare when unambiguous;
@@ -3461,9 +3476,9 @@ where the details are.
       first use); textures converted on import
       with `ctt` (BC7); one texture catalogue in `procgena_core`;
       viewing distance a requirement on IX; editing in context edits the
-      referenced preset; which extras come early.
+      referenced recipe; which extras come early.
     - *Proposed, not decided:* the kind registry, document and selection
-      model, the runtime preset registry and the `Preset` change, the
+      model, the runtime recipe registry and the `Recipe` change, the
       capture service's home, and the "what is saved where" table.
     - *Open:* whether a reference written in a built-in file always
       means `builtin:` (see item 30), enum
@@ -3537,7 +3552,7 @@ where the details are.
 28. **Ground look choices.** *Retired 2026-11-26:* ground paint was
     removed (see "Ground paint").
 
-29. **Saved-file format (preset bundles).** The proposal is a zipped
+29. **Saved-file format (recipe bundles).** The proposal is a zipped
     project folder with every entry stored uncompressed, named
     `.procgena`, and mounted in Bevy as `procgena://<bundle>/<path>`.
     **Decided by the user (2026-11-24):**
@@ -3555,7 +3570,7 @@ where the details are.
     [docs/decisions/saved-file-format.md](docs/decisions/saved-file-format.md),
     "Questions for the user".
 
-30. **What a name inside a built-in preset means (ST2).** A project saves
+30. **What a name inside a built-in recipe means (ST2).** A project saves
     its own `pine_small`. The built-in `pine_forest_floor` Ecotope says
     `tree: pine_small`, meaning the built-in tree. A project Ecotope based
     on `pine_forest_floor` inherits that line. Today the bare name is then
@@ -3564,7 +3579,7 @@ where the details are.
     (2026-11-24):** a name resolves first in the namespace of the file it
     was written in, so
     names in built-in files always mean `builtin:`, and project files see
-    their own presets first. This needs the merge to remember which file
+    their own recipes first. This needs the merge to remember which file
     each line came from. The alternative is to keep it ambiguous and make
     the user override the line in their own file.
 31. **Relief height for ground rules.** *Retired 2026-11-26:* ground
@@ -3588,7 +3603,7 @@ where the details are.
    scheme). Details: [docs/decisions/C2-plan.md](docs/decisions/C2-plan.md).
 9. ~~**Tree species keys in files (C2).**~~ Decided by the user
    2026-11-26: species become keyed entries of an Ecotope layer, with no
-   fallback to the preset's key (milestone EL).
+   fallback to the recipe's key (milestone EL).
 10. ~~**Shared renderer (R2).**~~ Decided by the user 2026-11-24:
     - *Shadows:* keep one undithered level per copy in shadow maps.
       Shadows are expensive, and the switch is unlikely to be noticed.
@@ -3599,7 +3614,7 @@ where the details are.
       individuality. **Built (2026-11-24):** each tree is shifted by up to
       0.15 of a sway cycle (`WIND_PHASE_SPREAD` in `tree_wind.wesl`);
       promoted trees and single trees' fruit keep their grove copy's phase.
-11. **Terrain base elevation (W4).** Each Terrain preset keeps its own
+11. **Terrain base elevation (W4).** Each Terrain recipe keeps its own
     signed `base.elevation` in metres. This contributes to local relief
     and blends at borders. The World elevation field and sea level stay
     independent. World suitability can use elevation to select a Biome.
@@ -3644,7 +3659,7 @@ where the details are.
       `FlatCapRibbon` is gone with the other ribbon forms; only
       `GroundMaterial` is left, unused for now.
     - ~~*In files, every detail level must spell out `form` and
-      `casts_shadows`.*~~ Moot under IX: presets no longer hold detail
+      `casts_shadows`.*~~ Moot under IX: recipes no longer hold detail
       levels.
 16. ~~**Tree sizes for detail distances.**~~ Decided by the user
     2026-11-24: **by each tree's actual height**, the shared rule every
@@ -3659,7 +3674,7 @@ where the details are.
     with the before/after shots and the 0.15-cycle wind spread,
     2026-11-24), and a tree layer's draw range is that distance for
     its tallest possible tree (`TreeOptions::height_bound` times the
-    largest scale). The preset trees are 1.3 to 10 m tall, so every one
+    largest scale). The recipe trees are 1.3 to 10 m tall, so every one
     now switches detail sooner than before.
 
 #### Decided, to build
@@ -3668,7 +3683,7 @@ Done (2026-11-24): items 10, 15 and 16 above.
 17. **Releasing plant and core.** `procgena_plant` is marked
     `publish = false` because it now depends on `procgena_core`, which is
     not on crates.io. Before the next plant release: publish
-    `procgena_core` too, or move the shared preset code it uses back into
+    `procgena_core` too, or move the shared recipe code it uses back into
     plant.
 18. **Test machines and performance budgets.** The D2 GPU spike passed on
     an M1 Max, but its timing run on a low-end integrated GPU and on a
@@ -3735,8 +3750,8 @@ Done (2026-11-24): items 10, 15 and 16 above.
   - take a Landform shot and record its cost per chunk;
   - the comment pass (item 21; the item list is in the overlay
     worker's report, `seg-overlay-report.md`).
-- Long term: keep comments and layout when the studio updates a preset
-  file. Decided by the user on 2026-11-24: for now, writing a preset is
+- Long term: keep comments and layout when the studio updates a recipe
+  file. Decided by the user on 2026-11-24: for now, writing a recipe is
   lossy for comments (a full rewrite through serde). The ST2 spike
   compared `yamlpatch` + `yamlpath` (about 11 new crates, including C
   builds through tree-sitter), `yaml-edit` (reported to misplace
@@ -3779,7 +3794,7 @@ Done (2026-11-24): items 10, 15 and 16 above.
     infinite texture coordinates). A feature map against ez-tree in the
     README, and `jiggle` in its "Customize the shape" section. Possible:
     an optional per-level `LodDetail::max_leaf_growth` for large-leaf
-    presets; a shared overall size factor and leaf tint variation in
+    recipes; a shared overall size factor and leaf tint variation in
     `jiggle`; trellis wires and a per-copy colour tint in tree layers;
     alpha coverage of leaf mips at distance; BC5 normal maps; a
     `basis-universal` feature for the UASTC set.

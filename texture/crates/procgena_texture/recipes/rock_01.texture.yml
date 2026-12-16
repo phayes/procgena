@@ -1,0 +1,9 @@
+name: Rock 01
+texture:
+  pattern: rock
+  default_seed: 457400
+  color: [0.573, 0.543, 0.514]
+  roughness: 0.8
+  scale: 0.93
+  relief: 0.89
+  weathering: 0.55

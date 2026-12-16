@@ -2,7 +2,7 @@
 
 `PlantSettings` sets how far grass reaches, how dense it is, which blades cast
 shadows, and how many blades and interactors each camera's buffers hold. It
-has a preset per hardware tier, every setting can change at runtime, and
+has a recipe per hardware tier, every setting can change at runtime, and
 `PlantCamera` overrides some of them for one camera.
 
 ## Pick a quality tier
@@ -66,7 +66,7 @@ a warning that names the setting.
 ## Tune the distances, the blades and the trampling
 
 Nothing about how far grass reaches, how it thins or how it is trampled is
-fixed in the code. The tier presets set the first eight settings below; every
+fixed in the code. The tier recipes set the first eight settings below; every
 other setting is the same in all of them, and **its default is the number the
 crate was designed and measured with**, so you only set one when your game is
 not that game. A small-grass game seen from a few metres, a strategy map seen

@@ -3,7 +3,7 @@
 //
 // The atlas has four square cells. Cells 0 to 2 hold the close-up mesh seen
 // from three angles. Cell 3 holds the material swatch, split into three leaf
-// panels and one stem panel. Card-only presets use cell 3 for a fourth view.
+// panels and one stem panel. Card-only recipes use cell 3 for a fourth view.
 // Row 0 is v = 0, so plants grow towards higher rows.
 //
 // Host state for the projection, with one draw per view:

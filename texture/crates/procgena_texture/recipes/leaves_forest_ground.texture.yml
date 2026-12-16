@@ -1,0 +1,9 @@
+name: Leaves Forest Ground
+texture:
+  pattern: litter
+  default_seed: 503299
+  color: [0.485, 0.381, 0.24]
+  roughness: 0.8
+  scale: 1.35
+  relief: 0.56
+  weathering: 0.61

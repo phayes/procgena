@@ -1,4 +1,4 @@
-# Saved-file format: preset bundles
+# Saved-file format: recipe bundles
 
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
@@ -10,17 +10,17 @@
 > marked "(proposed)" were decided with the rest. Since it was written:
 > ST0 split the flower kind out, and "level 1 by default" applies to
 > textures only (trees default to `game_level` 0 under IX). Under
-> [ecotope-layers](ecotope-layers.md) (milestone EL) a preset's key is
+> [ecotope-layers](ecotope-layers.md) (milestone EL) a recipe's key is
 > never a seed, so step 4 "Keep seeds" and the `key` lines Import writes
-> are dropped, and Scatter presets (`tree_scatter/`) fold into Ecotope
-> presets.
+> are dropped, and Scatter recipes (`tree_scatter/`) fold into Ecotope
+> recipes.
 
-Written from ARCHITECTURE.md ("Seeds", rule 10 "One preset and file
+Written from ARCHITECTURE.md ("Seeds", rule 10 "One recipe and file
 pattern", "Bringing your own assets"),
-[studio_plan.md](../../procgena/studio_plan.md) ("Preset registry and the
+[studio_plan.md](../../procgena/studio_plan.md) ("Recipe registry and the
 project folder", "Documents and the edit model", "The texture library",
 "Stages", open question 1), [ground-materials](ground-materials.md)
-(texture sizes, level 1 as the default), `procgena_core::preset`,
+(texture sizes, level 1 as the default), `procgena_core::recipe`,
 `procgena_core::seed`, `plant/crates/procgena_plant/src/files.rs`,
 `procgena_tree/src/scatter.rs` and `scatter/file.rs`,
 `procgena_biome/src/ecotope/file.rs`, `tree/textures.yml`, the `bevy_asset`
@@ -29,7 +29,7 @@ under "Why zip".
 
 One correction to the first brief: plant no longer has `.plant.ron` or
 `.field.ron` files. `plant/crates/procgena_plant/src/files.rs` reads `.plant.yml` and
-`.plant_scatter.yml` through `procgena_core::preset`, like every other
+`.plant_scatter.yml` through `procgena_core::recipe`, like every other
 kind.
 
 ## Decisions
@@ -40,7 +40,7 @@ question numbers.
 1. **The folder is the working form; a `.procgena` file is for sharing**
    (Q1 a). The studio saves into the project folder.
    - **Export takes a subset.** Pick, for example, a Biome. Export
-     gathers everything it depends on (presets, textures, models) by
+     gathers everything it depends on (recipes, textures, models) by
      following `base` and references, and writes a `.procgena` with just
      that.
    - **Two ways in.** "Open" opens a bundle as a project. "Import" copies
@@ -51,20 +51,20 @@ question numbers.
    loader are later options, not in the build plan.
 3. **Namespaced keys, written only when needed** (user decision,
    2026-11-24, refining Q3 a). Every layer has a namespace: `builtin` for
-   the built-in presets, and the project's or bundle's own `id` from its
+   the built-in recipes, and the project's or bundle's own `id` from its
    `procgena.yml`, as in `builtin:pine_small`, `foo:pine_small` or
    `alpine_pack:pine_small`. There is no generic `project:` or `bundle:`
    prefix. A bare key works when only one layer has it; a key in two or
    more layers is a problem, fixed by writing the namespace. The rename
    dialog is a convenience, not a requirement. The namespace is never part
-   of a preset's key, so it never reaches child keys or seeds. `builtin`
+   of a recipe's key, so it never reaches child keys or seeds. `builtin`
    is reserved: a project or bundle whose id is `builtin` is refused when
    its `procgena.yml` is read or the project is made. Two loaded layers
    with the same id: the second is refused with a problem and not loaded.
 4. **No entry list in the manifest** (Q4 a).
 5. **Export has a checkbox to flatten built-in bases,** off by default:
    files keep `base` (Q5 c).
-6. **Bundles may carry one small thumbnail per preset,** optionally (Q6 b).
+6. **Bundles may carry one small thumbnail per recipe,** optionally (Q6 b).
 7. **`.yml` only.** JSON content inside a `.yml` file still reads (Q7 a).
 8. **BC7 KTX2 only** for textures (Q8 a).
 9. **The plant web demo is deferred,** and with it the wasm check (Q9).
@@ -81,7 +81,7 @@ question numbers.
 
 - **A bundle is a subset of a project folder, packed into one zip file.**
   The layout inside is the project folder's (`procgena.yml`,
-  `presets/<kind>/<key>.<kind>.yml`, `textures/`), so packing and
+  `recipes/<kind>/<key>.<kind>.yml`, `textures/`), so packing and
   unpacking are copies, and the folder stays the git-friendly working
   form.
 - **The bundle zip profile** keeps every bundle easy to read lazily:
@@ -99,7 +99,7 @@ question numbers.
   Finder or Explorer is compressed, so it is rejected with a message
   saying to unzip it and open the folder (question 3).
 - **Export gathers a closure; Open unpacks; Import copies with
-  renames.** Export follows `base`, preset references, texture ids and
+  renames.** Export follows `base`, recipe references, texture ids and
   model paths from the chosen roots and copies everything but built-ins.
   "Open" unpacks into a new project folder (proposed; question 1).
   "Import" copies into the current project. It skips identical items and,
@@ -118,7 +118,7 @@ question numbers.
 
 This section is kept as the record of the decision.
 
-- **Lazy reading** means listing a bundle's presets and reading one
+- **Lazy reading** means listing a bundle's recipes and reading one
   without reading the whole file. On a local file, which is how the
   studio uses bundles, any format with an index costs one or two seeks.
 - **Round trips** matter later, for HTTP range requests.
@@ -130,7 +130,7 @@ This section is kept as the record of the decision.
   - Requests that don't depend on each other go out in parallel, so the
     table counts sequential trips.
 - **Compression doesn't decide it.** The textures are BC7 KTX2, already
-  supercompressed with Zstandard. A bundle of 20 presets and one 512 px
+  supercompressed with Zstandard. A bundle of 20 recipes and one 512 px
   texture set holds about 50 KiB of YAML beside about 1 MiB of KTX2.
   Deflating the YAML would save 35–40 KiB.
 
@@ -165,7 +165,7 @@ record** (EOCD).
 | Item | Rule |
 |---|---|
 | Compression | Every entry is STORED (method 0): compressed size equals uncompressed size. |
-| Order | `procgena.yml` first, then every other `.yml` sorted by path, then `thumbnails/`, then textures and models sorted by path. A front fetch therefore holds the manifest and the presets. |
+| Order | `procgena.yml` first, then every other `.yml` sorted by path, then `thumbnails/`, then textures and models sorted by path. A front fetch therefore holds the manifest and the recipes. |
 | Layout | The first local header at offset 0. Each local header follows the previous entry's data directly. The central directory follows the last entry's data. The EOCD is the last 22 bytes, as there is no comment. No other bytes anywhere. |
 | Names | UTF-8, with general-purpose flag bit 11 set. The path rules under "Size and security" make names ASCII in practice. Folders are implicit: no folder entries. |
 | Flags | Only bit 11. No bit 3 (data descriptor), no bit 0 (encryption). |
@@ -203,7 +203,7 @@ skipping them, so it is not used.
 - **Rejected:**
   - 4 bytes (zipalign) is too small for 8-byte and SIMD reads.
   - 4096 bytes (a page) would allow mapping each entry directly. It costs
-    about 2 KiB of padding per entry, so a 1 KiB preset file would take
+    about 2 KiB of padding per entry, so a 1 KiB recipe file would take
     three times its size.
 - **The honest note.** Today's textures are Zstandard-supercompressed and
   decoded on load, so nothing uses the alignment yet. It is cheap, and it
@@ -274,7 +274,7 @@ alpine_pack.procgena            (or the folder it unpacks to)
   procgena.yml                  # first entry: the manifest
   README.md                     # optional
   LICENSE                       # optional; the licence named in procgena.yml
-  presets/
+  recipes/
     biome/       alpine.biome.yml
     ecotope/     alpine_floor.ecotope.yml
     tree_scatter/ pine_belt.tree_scatter.yml
@@ -292,12 +292,12 @@ alpine_pack.procgena            (or the folder it unpacks to)
 - **The same tree as the project folder** in studio_plan.md, holding only
   what Export gathered. `.cache/`, `.gitignore`, `.git/` and texture
   source images are never packed.
-- **Presets are today's F3 files, unchanged.** The key comes from the
+- **Recipes are today's F3 files, unchanged.** The key comes from the
   file name; the kind comes from the folder and the extension, and a
   mismatch is a problem.
 - **Kinds come from paths, so a new kind needs no format change.**
   `.flower.yml`, which ST0 is splitting out of fruit, is simply
-  `presets/flower/`. A kind folder this procgena doesn't know is reported
+  `recipes/flower/`. A kind folder this procgena doesn't know is reported
   and skipped; the rest of the bundle still opens.
 - **Allowed file types:** `.yml`, `.ktx2`, `.glb`, `.png` (only under
   `thumbnails/`), `README.md` and `LICENSE`. Anything else is reported
@@ -317,13 +317,13 @@ made_with: 0.1.0                # procgena version that exported it; for message
 roots: [biome/alpine]           # what the author picked; the rest came with them
 ```
 
-- **Preset kinds** come from the paths. **The entry list** is the zip's
+- **Recipe kinds** come from the paths. **The entry list** is the zip's
   central directory (decision 4). **Hashes:** each entry's CRC-32 is
   checked on read; content hashes for caches and for Import's "identical"
   test are computed on load with `blake3`, already in the tree through
   `bevy_asset`.
 - **`roots`** (proposed, new) records what the author picked, so the
-  studio can open the bundle on its main preset and Import can offer
+  studio can open the bundle on its main recipe and Import can offer
   "just the roots".
 - **`requires`** (bundles depending on other bundles) is dropped for now.
   Export copies everything a bundle needs except built-ins, so each
@@ -335,19 +335,19 @@ roots: [biome/alpine]           # what the author picked; the rest came with the
 
 ### Export a subset
 
-1. **Pick the roots** in the Library: one or more presets of any kind,
+1. **Pick the roots** in the Library: one or more recipes of any kind,
    such as a Biome.
 2. **Gather the closure** by following:
-   - `base` chains, through project presets only;
-   - preset references in Scatter, Ecotope, Biome and Terrain files, and
+   - `base` chains, through project recipes only;
+   - recipe references in Scatter, Ecotope, Biome and Terrain files, and
      attached assets (a tree's fruit and flowers);
    - texture ids;
    - model paths.
 
    ST1's metadata `ref` and `texture:` fields name where references sit,
-   and ST2's "used by" index already follows them. **Built-in presets
+   and ST2's "used by" index already follows them. **Built-in recipes
    and built-in textures are not copied:** every procgena has them.
-   Presets from an earlier Import are ordinary project presets by then,
+   Recipes from an earlier Import are ordinary project recipes by then,
    so they are copied.
 3. **Review** in a dialog:
    - the gathered list, with each item's size and why it was included;
@@ -372,7 +372,7 @@ So **Open unpacks into a new project folder and opens it** (proposed):
   and re-exporting makes a new bundle.
 
 The alternative, a read-only view straight from the file with "Unpack to
-edit", needs the studio to read presets and textures from inside a zip,
+edit", needs the studio to read recipes and textures from inside a zip,
 which only the deferred mount source would give. That is question 1.
 
 ### Import into the current project
@@ -382,14 +382,14 @@ which only the deferred mount source would give. That is question 1.
 2. **Plan each item** against the project and the built-ins:
    - **New key:** copied.
    - **Same key, identical content:** skipped, and the project's copy is
-     used. Presets are compared as settings trees after parsing, so
+     used. Recipes are compared as settings trees after parsing, so
      comments and layout don't count. Textures are compared by `blake3`.
    - **Same key, different content, or a built-in's key:** a conflict.
      Under decision 3 the key may stay shared, with references written as
      `<bundle id>:<key>`, but renaming keeps bare references working.
      Each conflict offers:
      - **Rename.** The default name is `<key>_<bundle id>`, which can be
-       edited. Like every preset key, the new name must be a valid child
+       edited. Like every recipe key, the new name must be a valid child
        key: `[a-z][a-z0-9_]*`, at most 32 bytes (`procgena_core::seed`).
        So it is shortened and numbered (`_2`, `_3`) when needed.
      - **Use mine:** skip it and point the imported files at the
@@ -397,12 +397,12 @@ which only the deferred mount source would give. That is question 1.
      - **Replace:** overwrite the project's copy, showing its "used by"
        first.
 3. **Rewrite references to renamed items** inside the imported files:
-   `base:`, preset keys in Scatter, Ecotope and Biome files, and texture
+   `base:`, recipe keys in Scatter, Ecotope and Biome files, and texture
    ids. Until comment-keeping edits exist (a long-term goal, user
    decision 2026-11-24 in studio_plan.md decision 5), a rewritten file is
    written whole like ST2's Update, and its comments are lost.
 4. **Keep seeds.** A tree Scatter species with no `key` takes its tree
-   preset's key as its child key, and the child key salts its seed
+   recipe's key as its child key, and the child key salts its seed
    (`procgena_tree/src/scatter/file.rs`, `scatter.rs`; ARCHITECTURE.md
    "Seeds"). When Import renames that tree, it writes `key: <old key>`
    into the species entry, so the Scatter places exactly as it did in the
@@ -431,7 +431,7 @@ A new engine-free crate, `core/crates/procgena_bundle`:
 - `Bundle::open(path)` reads a `.procgena` file or a folder;
   `Bundle::from_bytes` reads one in memory. Both read the index once,
   check the profile, every path and every limit, read `procgena.yml`, and
-  list presets by kind and key. No other entry is read yet.
+  list recipes by kind and key. No other entry is read yet.
 - `bundle.read(path)` reads one entry: a slice, checked against its CRC.
 - `export(project, roots, options, out)`, `unpack(bundle, dir)` and
   `plan_import` / `apply_import` hold the logic above, so the studio and a
@@ -440,7 +440,7 @@ A new engine-free crate, `core/crates/procgena_bundle`:
 It stays out of `procgena_core`, so that only crates that read bundles
 build the container code; `procgena_core` rebuilds most of the workspace.
 The closure walk needs the registry's reference index (ST2), so this
-crate depends on `procgena_core::preset` and receives the per-kind
+crate depends on `procgena_core::recipe` and receives the per-kind
 reference finders from the studio's kind registry.
 
 ### Bevy and games: later
@@ -456,7 +456,7 @@ for bundles. Two options are kept for later, with facts from the
   loader reads by path, and only what is asked for is read. A missing
   `.meta` falls back to the loader's defaults (`server/mod.rs`), so the
   source needs to serve no meta files.
-- **A `#label` loader,** `pack.procgena#presets/tree/tall_pine.tree.yml`.
+- **A `#label` loader,** `pack.procgena#recipes/tree/tall_pine.tree.yml`.
   A loader can run nested loaders on in-memory readers
   (`load_value_from_reader`, `add_loaded_labeled_asset`), but it reads
   the whole bundle at once, and entries can't load other entries by path.
@@ -509,7 +509,7 @@ enforces:
   `made_with`. No migration code (the user's standing rule).
 - The profile belongs to `format: 1`. A later format may change it, and a
   reader rejects formats it doesn't know.
-- Preset files carry no version. An options change makes an old file fail
+- Recipe files carry no version. An options change makes an old file fail
   with the setting's path, as a loose `.tree.yml` does today.
 
 ## Dependencies
@@ -527,13 +527,13 @@ All licences are on `deny.toml`'s allow list.
 
 ## Staged build plan
 
-Names are **PB1–PB4** (preset bundles). They follow ST2, ST3 and ST6 and
+Names are **PB1–PB4** (recipe bundles). They follow ST2, ST3 and ST6 and
 don't run beside them.
 
 | Stage | Covers | Needs | Done when |
 |---|---|---|---|
 | **PB1: container and crate** | `procgena_bundle`: choose the zip code (decision 11); the profile writer and the strict reader; path rules and limits; `procgena.yml`; `unpack`. A spike first on `serde_saphyr`'s alias limits. Fuzz the reader. | Question 3; a dependency, if one is chosen, through the coordinator | Tests write a folder and read it back from the file and from the folder with equal results, with every data offset a multiple of 64. They reject the hostile corpus with the right messages: traversal, symlink, duplicate, gap, overlap, mismatched headers, DEFLATE, zip64, data descriptor, comment, wrong `format`. The interop test opens a written bundle with `unzip -t`, Python's `zipfile`, Archive Utility and Explorer. |
-| **PB2: Export** | The closure walk, the export dialog, the manifest from the project's `procgena.yml`, flattening, thumbnails | PB1; ST2 (registry, "used by"); ST1's `ref` metadata; ST8's export panel for the dialog | A headless script exports a project Ecotope and gets a bundle holding exactly its project presets, with no built-ins. Biome roots wait for `.biome.yml` files (B1/W0). |
+| **PB2: Export** | The closure walk, the export dialog, the manifest from the project's `procgena.yml`, flattening, thumbnails | PB1; ST2 (registry, "used by"); ST1's `ref` metadata; ST8's export panel for the dialog | A headless script exports a project Ecotope and gets a bundle holding exactly its project recipes, with no built-ins. Biome roots wait for `.biome.yml` files (B1/W0). |
 | **PB3: Open and Import** | Open by unpacking; Import with the plan, conflicts (rename, or keep the key and write namespaced references), renames with files rewritten whole, and seed-keeping `key` lines | PB1; ST2 (registry, namespaces, rename dialog); ST3 (Library) | A headless script imports a bundle whose tree clashes with a project tree. Import renames it, and the imported Scatter places the same copies as in the bundle. |
 | **PB4: textures** | Texture ids in the closure; the bundle's `textures.yml` merged on Import and Open; KTX2 sizes on Export | PB2, PB3; ST6 (catalogue, `ctt`) | A bundle's bark draws in another project at 128 px with no other size present |
 | **Later** | Mount source or `#label` loader for games; HTTP range reading; wasm; bundles that require other bundles (keys stay unique across them, decision 3); models in `MeshScatter`; a `procgena bundle pack` command | Decisions 2 and 9 revisited; `MeshScatter` | — |
@@ -547,17 +547,17 @@ Proposed only; ST0 is active, so none is edited here.
   gains "Export bundle", and open question 1 is answered by decision 3.
   ST6's "project as an asset source" has the startup conflict noted
   under "Bevy and games: later".
-- **ARCHITECTURE.md:** rule 10 gains "presets travel in bundles: a
+- **ARCHITECTURE.md:** rule 10 gains "recipes travel in bundles: a
   subset of a project folder, in a stored, aligned zip". "Seeds" notes
-  that a tree Scatter species' default child key is its preset's key, so
-  tools that rename presets must write the key out.
+  that a tree Scatter species' default child key is its recipe's key, so
+  tools that rename recipes must write the key out.
 - **ROADMAP.md:** PB1–PB4 after ST2, ST3 and ST6.
 - **A risk ST2 already has, found here:** `ScatterTree` built from a
-  preset calls `ChildKey::new(preset.key).expect(...)`
+  recipe calls `ChildKey::new(recipe.key).expect(...)`
   (`procgena_tree/src/scatter.rs`), and the studio's `free_key` also
-  panics on a bad stem. Built-in keys always pass, but user preset keys
+  panics on a bad stem. Built-in keys always pass, but user recipe keys
   from file names may not, for example one longer than 32 bytes. ST2
-  should require preset keys to be valid child keys, or turn these into
+  should require recipe keys to be valid child keys, or turn these into
   errors.
 
 ## Questions for the user
@@ -572,7 +572,7 @@ the reader rejects compressed zips.
    - **(a) unpack into a new project folder,** asking where: one code
      path, edits work at once, and it costs a copy on disk;
    - (b) a read-only view first, with "Unpack to edit": quick browsing
-     with no disk writes, but a second way to read presets and textures
+     with no disk writes, but a second way to read recipes and textures
      in the studio;
    - (c) read-only, unpacking on the first edit: the same cost as (b),
      with a surprise prompt.
@@ -590,12 +590,12 @@ the reader rejects compressed zips.
    to the zip's stored entries. An edit writes only that file into the
    temporary folder, which shadows the zip. Save writes a new archive
    from the changed files plus the untouched entries copied byte for
-   byte. Editing one preset in a large project then never unpacks or
+   byte. Editing one recipe in a large project then never unpacks or
    copies the whole project. This is an optimisation for later, not
    planned work.
 
 2. **What should Import do by default on a conflict?** *Context:* a
-   bundle's preset or texture has the same key as one in the project or a
+   bundle's recipe or texture has the same key as one in the project or a
    built-in, with different content. *Options:*
    - **(a) rename the imported item** to `<key>_<bundle id>`, shortened to
      a valid key, and rewrite its references, with Use mine and Replace

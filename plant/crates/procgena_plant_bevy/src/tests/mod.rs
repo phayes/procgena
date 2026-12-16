@@ -11,7 +11,7 @@ use serde::de::DeserializeSeed;
 
 use super::*;
 
-mod presets;
+mod recipes;
 
 /// An app with exactly what the plugin registers for reflection.
 fn app() -> App {
@@ -71,7 +71,7 @@ fn the_readme_quick_start_is_the_minimal_example() {
 }
 
 #[test]
-fn fields_and_presets_can_be_compared() {
+fn fields_and_recipes_can_be_compared() {
     // `set_if_neq` and plain `==` in games and tests.
     let field = PlantCover {
         size: Vec2::splat(8.0),
@@ -99,8 +99,8 @@ fn fields_and_presets_can_be_compared() {
 }
 
 #[test]
-fn a_field_can_be_built_from_a_preset_or_plants_in_one_call() {
-    let field = PlantCover::from_preset(CompiledCover::named("wheat").unwrap(), Vec2::splat(8.0));
+fn a_field_can_be_built_from_a_recipe_or_plants_in_one_call() {
+    let field = PlantCover::from_recipe(CompiledCover::named("wheat").unwrap(), Vec2::splat(8.0));
     assert_eq!(field.size, Vec2::splat(8.0));
     assert_eq!(field.ground, PlantGround::Flat);
     assert_eq!(field.density_map, None);
@@ -158,11 +158,11 @@ fn every_public_type_has_the_type_data_tools_look_for() {
     check!(PlantWind: ReflectResource, ReflectComponent, ReflectDefault);
     check!(PlantWindFrame: ReflectResource, ReflectDefault);
     check!(PlantSettings: ReflectResource, ReflectComponent, ReflectDefault);
-    // The preset assets: inspector asset panels.
+    // The recipe assets: inspector asset panels.
     check!(CoverAsset: ReflectAsset);
-    check!(PlantPresetAsset: ReflectAsset);
+    check!(PlantRecipeAsset: ReflectAsset);
     check!(CompiledCover:);
-    check!(PlantPreset:);
+    check!(PlantRecipe:);
     check!(CoverBuffer: ReflectDefault);
     check!(Srgb: ReflectDefault);
     // What they contain.
@@ -256,20 +256,20 @@ fn the_small_components_and_the_settings_round_trip() {
 }
 
 #[test]
-fn every_preset_survives_a_save_file_and_can_be_edited_like_an_inspector_does() {
+fn every_recipe_survives_a_save_file_and_can_be_edited_like_an_inspector_does() {
     let mut app = app();
-    // Every field preset, mixed ones with all their plants included.
+    // Every field recipe, mixed ones with all their plants included.
     {
         let registry = app.world().resource::<AppTypeRegistry>().read();
-        for preset in CompiledCover::all() {
-            let read = through_text(preset.as_partial_reflect(), &registry);
-            let read = CompiledCover::from_reflect(read.as_ref()).expect(&preset.key);
-            assert_eq!(&read, preset);
+        for recipe in CompiledCover::all() {
+            let read = through_text(recipe.as_partial_reflect(), &registry);
+            let read = CompiledCover::from_reflect(read.as_ref()).expect(&recipe.key);
+            assert_eq!(&read, recipe);
         }
-        for preset in PlantPreset::all() {
-            let read = through_text(preset.as_partial_reflect(), &registry);
-            let read = PlantPreset::from_reflect(read.as_ref()).expect(&preset.key);
-            assert_eq!(&read, preset);
+        for recipe in PlantRecipe::all() {
+            let read = through_text(recipe.as_partial_reflect(), &registry);
+            let read = PlantRecipe::from_reflect(read.as_ref()).expect(&recipe.key);
+            assert_eq!(&read, recipe);
         }
     }
 
@@ -297,8 +297,8 @@ fn every_preset_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
         .unwrap()
         .try_downcast_mut::<f32>()
         .unwrap() = 0.7;
-    let presets = app.world().resource::<Assets<CoverAsset>>();
-    let edited = &presets
+    let recipes = app.world().resource::<Assets<CoverAsset>>();
+    let edited = &recipes
         .get(handle.id().typed::<CoverAsset>())
         .unwrap()
         .0

@@ -1,0 +1,9 @@
+name: Moss 003
+texture:
+  pattern: moss
+  default_seed: 594628
+  color: [0.279, 0.391, 0.149]
+  roughness: 0.8
+  scale: 1.41
+  relief: 1.05
+  weathering: 0.13

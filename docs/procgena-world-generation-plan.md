@@ -6,25 +6,25 @@
 
 ## 1. Purpose and architectural decision
 
-Generate an effectively unbounded world of regions, each containing exactly one Biome instance. A Biome selects a Terrain preset (or inline terrain settings) and eventually determines its Ecotopes and their placement layers. The world must support Minecraft-style random access: requesting a region at any location must return the same result regardless of exploration order, thread scheduling, cache contents or previous queries.
+Generate an effectively unbounded world of regions, each containing exactly one Biome instance. A Biome selects a Terrain recipe (or inline terrain settings) and eventually determines its Ecotopes and their placement layers. The world must support Minecraft-style random access: requesting a region at any location must return the same result regardless of exploration order, thread scheduling, cache contents or previous queries.
 
 Use **field-conditioned probabilistic biome selection with a fixed number of deterministic synchronous neighbourhood updates**. Geographical fields establish large-scale structure; weighted adjacency preferences encourage locally coherent geography. A rare juxtaposition is natural variation, not a failure to solve a constraint. Do not implement conventional Wave Function Collapse, backtracking, global convergence, or a mutable world-generation frontier.
 
-Keep biome selection separate from terrain construction. The World chooses the Biome; WorldTerrain constructs continuous land. Biome preferences are soft, while physical continuity remains a hard requirement. Homogeneous boundaries should elide unnecessary terrain stitching; Ecotope negotiation remains independent and is retained even between identical Biome presets.
+Keep biome selection separate from terrain construction. The World chooses the Biome; WorldTerrain constructs continuous land. Biome preferences are soft, while physical continuity remains a hard requirement. Homogeneous boundaries should elide unnecessary terrain stitching; Ecotope negotiation remains independent and is retained even between identical Biome recipes.
 
 ### Acceptance requirements
 
-- Identical world seed, generation version, configuration, preset catalogue and RegionId produce identical Biome selection.
+- Identical world seed, generation version, configuration, recipe catalogue and RegionId produce identical Biome selection.
 - A query uses a bounded neighbourhood independent of distance from the origin and the number of regions already visited.
-- Every region has exactly one Biome instance; adjacent regions can share the same preset without sharing instance identity.
+- Every region has exactly one Biome instance; adjacent regions can share the same recipe without sharing instance identity.
 - Selection requires no terrain mesh, river plan or Ecotope placement.
 - Neighbour compatibility is probabilistic; finite positive weights do not prohibit a combination.
 - Authored pins remain fixed throughout selection and influence their neighbours.
 - World and TerrainSource always agree on a region's final Biome and terrain settings.
 - The existing terrain seam, corner, shared noise and feature-crossing guarantees remain intact, including on boundaries using the homogeneous-terrain fast path.
-- Same-Biome, same-Terrain boundaries are unwarped; redundant terrain negotiation is elided wherever continuity is established by construction. Ecotope border negotiation is retained for every adjacent Biome instance, including identical presets.
+- Same-Biome, same-Terrain boundaries are unwarped; redundant terrain negotiation is elided wherever continuity is established by construction. Ecotope border negotiation is retained for every adjacent Biome instance, including identical recipes.
 - Cache eviction, parallel execution and repeated requests cannot change results.
-- Biome candidate selection, prevalence, geographical suitability, pairwise affinity and relaxation controls are first-class World settings, editable in Studio and persisted in World presets.
+- Biome candidate selection, prevalence, geographical suitability, pairwise affinity and relaxation controls are first-class World settings, editable in Studio and persisted in World recipes.
 - The Studio regional preview uses the production selector and updates without generating Terrain or Ecotopes.
 
 ## 2. Repository baseline and scope
@@ -37,7 +37,7 @@ The current implementation was reviewed through the repository's `master` branch
 | `world.rs::Choice` | Holds resolved Biomes and TerrainOptions, rules, pins and selector fields. Currently chooses first matching rule, otherwise fallback. Extend with a shared deterministic selector. |
 | `options.rs::WorldOptions` | Contains seed (`u32`), scale, region graph, elevation, convergence, selector fields, BiomeRules and pins. Add versioned optional selection settings. |
 | `procgena_terrain::WorldTerrain` | Owns region graph, shared elevation, terrain source and lazy terrain construction. Keep independent of biome concepts. |
-| `procgena_biome` | Biome references Terrain preset or inline settings. Preserve independent region-specific Biome seed and world-seeded terrain noise. |
+| `procgena_biome` | Biome references Terrain recipe or inline settings. Preserve independent region-specific Biome seed and world-seeded terrain noise. |
 | `procgena_core` | Stable hashes, `region_seed`, named seed roles and stable identifiers. Reuse rather than introduce unrelated random functions. |
 
 Current field selection uses E (world elevation), ruggedness and moisture sampled at the region site. `Choice::choose` is called from both `World::biome` and the terrain-source closure. Both paths must continue to use the same final choice. The current defaults use bare-land Biomes `plains`, `rolling_hills` and `mountains`; more ecological or marine Biomes in this document are illustrative, not assumed implemented.
@@ -50,7 +50,7 @@ This work extends W0 (World of bare land), including the terrain boundary fast p
 
 Use the existing region graph: a staggered lattice of sites, jittered Voronoi polygons, short-edge collapse and conditionally warped shared borders. Site jitter is retained; edge warp is disabled on homogeneous Biome/Terrain boundaries as specified in section 6.1. The logical arrangement is hexagonal, but actual regions need not have exactly six edges. Define neighbours as regions sharing an actual edge, not merely a corner and not six hard-coded axial offsets. If strictly regular hexagons are later required, that is a separate geometry decision.
 
-Retain RegionId and canonical site positions. A region is a geographical unit, not a render chunk or individual mesh tile. Several neighbouring regions with the same preset form a larger biome area. Use the graph's existing finite local construction and stable identifiers; verify actual adjacency is reciprocal and bounded for all supported jitter settings.
+Retain RegionId and canonical site positions. A region is a geographical unit, not a render chunk or individual mesh tile. Several neighbouring regions with the same recipe form a larger biome area. Use the graph's existing finite local construction and stable identifiers; verify actual adjacency is reciprocal and bounded for all supported jitter settings.
 
 | World class | Region spacing | Horizontal scale | Vertical scale |
 |---|---:|---:|---:|
@@ -60,7 +60,7 @@ Retain RegionId and canonical site positions. A region is a geographical unit, n
 | Large | 8 km | 6 | 4 |
 | Real life (stretch goal) | 16 km | 20 | 8 |
 
-These are existing draft values in `presets.rs`, not performance targets or a new scale decision. All field wavelengths continue to follow horizontal scale; elevation preferences follow vertical scale. Region spacing is in real metres. Objects, LOD and render chunks must not be scaled by this selector.
+These are existing draft values in `recipes.rs`, not performance targets or a new scale decision. All field wavelengths continue to follow horizontal scale; elevation preferences follow vertical scale. Region spacing is in real metres. Objects, LOD and render chunks must not be scaled by this selector.
 
 ## 4. Mathematical model
 
@@ -78,7 +78,7 @@ For each candidate b, define a positive prevalence w_b and optional field prefer
 
 Omitted fields contribute zero. All spreads must be finite and strictly positive. Evaluate elevation in reference-scale metres (divide sampled elevation by vertical scale), or equivalently scale both centre and spread. Ruggedness and moisture remain in their native dimensionless units. Prevalence is a relative prior, not a guaranteed global frequency. Support one-sided preferences later if needed; do not implement arbitrary scripting in the first version.
 
-The original field ranges are not automatically equivalent to Gaussian preferences. Preserve the original selector as a legacy mode until weighted presets are authored and reviewed. If physical constraints require a genuinely unavailable candidate, represent eligibility separately from preferences; e.g. a terrain type that cannot be constructed in a supported world configuration. Validate that at least one eligible candidate exists. Do not turn ordinary geographical improbability into hard rejection.
+The original field ranges are not automatically equivalent to Gaussian preferences. Preserve the original selector as a legacy mode until weighted recipes are authored and reviewed. If physical constraints require a genuinely unavailable candidate, represent eligibility separately from preferences; e.g. a terrain type that cannot be constructed in a supported world configuration. Validate that at least one eligible candidate exists. Do not turn ordinary geographical improbability into hard rejection.
 
 ### 4.3 Compatibility
 
@@ -103,7 +103,7 @@ For every unpinned region, draw B_0(i) from softmax(U_i / T). At each subsequent
 
 For degree zero, the neighbour term is zero. T>0 is temperature; lambda>=0 is neighbourhood strength. The degree normalization prevents regions with extra Voronoi neighbours from automatically receiving stronger adjacency influence. This is a synchronous probabilistic cellular update inspired by generalized Potts/Markov random field models; it is not claimed to sample the equilibrium distribution of a Potts model or monotonically optimize a global energy.
 
-Draw a categorical sample with a deterministic, region-and-pass-specific random value. A pinned region returns its specified key at every pass, including pass zero, even if its suitability is low. Pin validity means the preset exists and its terrain settings resolve, not that it wins field scoring.
+Draw a categorical sample with a deterministic, region-and-pass-specific random value. A pinned region returns its specified key at every pass, including pass zero, even if its suitability is low. Pin validity means the recipe exists and its terrain settings resolve, not that it wins field scoring.
 
 Use f64 internally for score accumulation and stable softmax. Subtract the maximum before exponentiation. Extremely small positive mathematical probabilities can underflow to zero in finite precision; document this, bound unreasonable configuration ranges if needed, and do not promise that every nonzero affinity yields a representable probability. No convergence stopping rule: K is fixed in the versioned configuration.
 
@@ -111,7 +111,7 @@ Use f64 internally for score accumulation and stable softmax. Subtract the maxim
 
 Use `procgena_core::region_seed(world_seed, "world.biome.selection", region_id)` and derive a pass-specific seed via an existing stable core hash helper. Freeze the role string and pass derivation; add it to the repository's seed-key checks. Do not consume RNG state shared across regions or across passes. Map the hash to a specified uniform interval such as [0,1), then choose using cumulative weights in canonical candidate-key order. Specify the boundary convention and last-positive-weight fallback for rounding.
 
-Sort neighbours by RegionId before accumulation; avoid depending on HashMap iteration order, input catalogue ordering or parallel reduction order. Retain existing Biome instance and Terrain local seed roles. A selector change may change the chosen preset, but it must not change the seed derivation for the region's instance. Cross-platform bitwise guarantees require explicit numerical implementation and golden tests; until then promise order independence on the supported numerical implementation, not identical transcendental rounding on every platform.
+Sort neighbours by RegionId before accumulation; avoid depending on HashMap iteration order, input catalogue ordering or parallel reduction order. Retain existing Biome instance and Terrain local seed roles. A selector change may change the chosen recipe, but it must not change the seed derivation for the region's instance. Cross-platform bitwise guarantees require explicit numerical implementation and golden tests; until then promise order independence on the supported numerical implementation, not identical transcendental rounding on every platform.
 
 ## 5. Bounded random access
 
@@ -180,7 +180,7 @@ Suggested structure within `world/crates/procgena_world/src/`:
 ```text
 world.rs                 existing World, shared Choice and TerrainSource
 options.rs               existing WorldOptions + versioned selection config
-presets.rs               existing WorldPreset catalogue
+recipes.rs               existing WorldRecipe catalogue
 selection/mod.rs         validated selector and shared entry point
 selection/suitability.rs field scores and candidate resolution
 selection/compatibility.rs dense affinity matrix and validation
@@ -189,7 +189,7 @@ selection/sampling.rs    stable seeded categorical draws
 selection/cache.rs       optional bounded derived-data cache
 ```
 
-Keep the selector engine-free. Do not add Bevy or GPU dependencies. Reuse existing core hashing and terrain graph. `World::with_biomes` should resolve presets, validate the selector, resolve pins and construct a graph/elevation context before exposing the World. Use a shared immutable selector/context (e.g. Arc) for both public World queries and TerrainSource. The existing terrain closure receives RegionId, site and `&Elevation`; the selector will additionally require access to geometry-only neighbour/site lookup. Inspect RegionGraph ownership/API; share the same graph or construct an identical immutable graph using exactly the same seed/options. Never ask WorldTerrain to build terrain during selection and never create a reference cycle from the selector to WorldTerrain.
+Keep the selector engine-free. Do not add Bevy or GPU dependencies. Reuse existing core hashing and terrain graph. `World::with_biomes` should resolve recipes, validate the selector, resolve pins and construct a graph/elevation context before exposing the World. Use a shared immutable selector/context (e.g. Arc) for both public World queries and TerrainSource. The existing terrain closure receives RegionId, site and `&Elevation`; the selector will additionally require access to geometry-only neighbour/site lookup. Inspect RegionGraph ownership/API; share the same graph or construct an identical immutable graph using exactly the same seed/options. Never ask WorldTerrain to build terrain during selection and never create a reference cycle from the selector to WorldTerrain.
 
 Proposed internal interface:
 
@@ -202,7 +202,7 @@ impl BiomeSelector {
 }
 ```
 
-`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, preset, existing biome_seed, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
+`select_many` preserves input order, including duplicates, and is optional for the first correctness milestone. Ensure the elevation argument cannot vary inconsistently with the selector's fixed World; if necessary bind one immutable elevation context instead of accepting arbitrary elevation. Return `RegionBiome` as today: region, recipe, existing biome_seed, pinned flag and FieldValues. Selection errors belong at World construction; valid queries should not silently fall back due to an invalid configuration.
 
 ### Terrain integration sequence
 
@@ -212,12 +212,12 @@ Resolve the canonical unwarped region graph and neighbours; obtain final Biome a
 
 ### Decision
 
-Regions are independent administrative and streaming units, not necessarily distinct landscapes. Where adjacent regions use the same Biome preset and equivalent effective Terrain settings, the boundary should be invisible to the player. Skip edge warp and redundant terrain seam negotiation wherever continuity is guaranteed by construction. **Do not skip Ecotope negotiation on the basis of Biome or Terrain equality.** Each region has its own Biome instance, seed and independently generated Ecotope arrangement.
+Regions are independent administrative and streaming units, not necessarily distinct landscapes. Where adjacent regions use the same Biome recipe and equivalent effective Terrain settings, the boundary should be invisible to the player. Skip edge warp and redundant terrain seam negotiation wherever continuity is guaranteed by construction. **Do not skip Ecotope negotiation on the basis of Biome or Terrain equality.** Each region has its own Biome instance, seed and independently generated Ecotope arrangement.
 
 | Adjacent regions | Edge warp | Base terrain / relief negotiation | Ecotope negotiation |
 |---|---|---|---|
-| Same Biome preset, equivalent Terrain | Skip | Skip when continuity is proven | Retain |
-| Different Biome presets, equivalent Terrain | Retain | Skip when continuity is proven | Retain |
+| Same Biome recipe, equivalent Terrain | Skip | Skip when continuity is proven | Retain |
+| Different Biome recipes, equivalent Terrain | Retain | Skip when continuity is proven | Retain |
 | Different effective Terrain settings | Retain | Retain | Retain |
 
 Feature crossings and corner continuity are independent of this table. Keep any river, road, local feature or junction processing required for correctness, even on homogeneous edges. An unwarped edge is still a real shared boundary with a stable EdgeId, two incident regions and canonical endpoints. No regions are merged and no Biome instance identities or seeds change.
@@ -238,7 +238,7 @@ Terrain should remain unaware of Biome concepts. The World computes classificati
 
 ### Terrain equivalence and seam eligibility
 
-Use a conservative equivalence check on resolved, effective Terrain settings, including scale, shared noise roles and every parameter that contributes to the continuous height/relief field. Do not compare only preset display names or rely on a hash collision being impossible. Exclude region identity and local seed from the equivalence signature only where those inputs provably cannot affect the relevant boundary field.
+Use a conservative equivalence check on resolved, effective Terrain settings, including scale, shared noise roles and every parameter that contributes to the continuous height/relief field. Do not compare only recipe display names or rely on a hash collision being impossible. Exclude region identity and local seed from the equivalence signature only where those inputs provably cannot affect the relevant boundary field.
 
 Equivalent settings alone are not sufficient to skip every operation: verify that the shared world-space field evaluates to the same height and required gradient on both sides, and that region-local variations, features, edge fades and neighbouring heterogeneous boundaries cannot invalidate the equality. If any condition fails, use the existing negotiation path for the affected stage or segment. No special seam profile should be imposed merely because two same-type regions meet; where the fast path is valid, sample the shared field directly and bypass redundant offer construction, smoothing, relief convergence and transition blending.
 
@@ -246,7 +246,7 @@ Keep mixed junctions safe. A homogeneous edge meeting a heterogeneous edge may n
 
 ### Ecotope boundary contract (W1)
 
-Every region remains a separately seeded Biome instance. Identical Biome presets can produce different Ecotope arrangements, vegetation densities, species mixes, ground materials and scatter placement at their shared border. Ecotope negotiation must therefore remain available and be executed where needed on all boundaries, including unwarped homogeneous edges. It must not inherit a terrain seam-elision flag as permission to skip its own processing.
+Every region remains a separately seeded Biome instance. Identical Biome recipes can produce different Ecotope arrangements, vegetation densities, species mixes, ground materials and scatter placement at their shared border. Ecotope negotiation must therefore remain available and be executed where needed on all boundaries, including unwarped homogeneous edges. It must not inherit a terrain seam-elision flag as permission to skip its own processing.
 
 The goal is visual continuity, not identical Ecotope layouts: independently generated forests, clearings and other cover may differ naturally across the region, while abrupt boundary-aligned changes and placement artifacts should be avoided. Later Ecotope work should negotiate compatible boundary cover, density/material transitions and cross-boundary placement/exclusion as appropriate, using stable shared identities and deterministic inputs. The exact Ecotope negotiation algorithm, blend widths and ownership of cross-border assets remain W1/streaming design work; this plan establishes the interface and requirement rather than prescribing an unverified implementation. Preserve region-local seeds and avoid order-dependent placement.
 
@@ -256,9 +256,9 @@ Cache derived edge policy and any equivalent-terrain signatures under the immuta
 
 ## 7. Configuration and migration
 
-Add optional `biome_selection` to WorldOptions with serde defaults so existing `.world.yml` files and built-in presets remain valid. When absent, retain the current first-match `BiomeRules`/fallback semantics. When present, weighted mode uses its explicit candidate list; legacy rules remain stored for compatibility but are not consulted for selection. Document this precedence and reject conflicting/ambiguous entries within weighted configuration. Version the boundary policy separately or as part of the World generation version; absent policy settings should preserve legacy geometry and seam behaviour. New weighted-world presets may explicitly opt into homogeneous border elision. The exact schema is a developer decision. A later explicit migration may make weighted selection default after tuning; do not silently change existing seeded worlds.
+Add optional `biome_selection` to WorldOptions with serde defaults so existing `.world.yml` files and built-in recipes remain valid. When absent, retain the current first-match `BiomeRules`/fallback semantics. When present, weighted mode uses its explicit candidate list; legacy rules remain stored for compatibility but are not consulted for selection. Document this precedence and reject conflicting/ambiguous entries within weighted configuration. Version the boundary policy separately or as part of the World generation version; absent policy settings should preserve legacy geometry and seam behaviour. New weighted-world recipes may explicitly opt into homogeneous border elision. The exact schema is a developer decision. A later explicit migration may make weighted selection default after tuning; do not silently change existing seeded worlds.
 
-Proposed configuration example (extension to a complete existing World preset, not a standalone currently valid file):
+Proposed configuration example (extension to a complete existing World recipe, not a standalone currently valid file):
 
 ```yaml
 biome_selection:
@@ -288,7 +288,7 @@ biome_selection:
       - { a: mountains, b: mountains, weight: 1.0 }
 ```
 
-Use serde types consistent with the existing `serde-saphyr` preset pattern; reject unknown fields. Proposed types: `BiomeSelectionOptions`, `BiomeSuitability`, `FieldPreference`, `BiomeCompatibility`, `CompatibilityPair`. At construction validate known keys, uniqueness, nonempty candidates, finite positive prevalence/spread/temperature/affinity, finite nonnegative lambda, bounded K, and valid version. Pins may name any resolved Biome, even if not in the weighted candidate list: include pinned-only keys in the affinity lookup but never sample them as free candidates. Validate compatibility pair endpoints against the resolved catalogue; require explicit treatment of unspecified affinities through the default. Preserve legacy pin errors and duplicate detection.
+Use serde types consistent with the existing `serde-saphyr` recipe pattern; reject unknown fields. Proposed types: `BiomeSelectionOptions`, `BiomeSuitability`, `FieldPreference`, `BiomeCompatibility`, `CompatibilityPair`. At construction validate known keys, uniqueness, nonempty candidates, finite positive prevalence/spread/temperature/affinity, finite nonnegative lambda, bounded K, and valid version. Pins may name any resolved Biome, even if not in the weighted candidate list: include pinned-only keys in the affinity lookup but never sample them as free candidates. Validate compatibility pair endpoints against the resolved catalogue; require explicit treatment of unspecified affinities through the default. Preserve legacy pin errors and duplicate detection.
 
 Initial experimental settings: K=3, T=0.8, lambda=1.5. Propose maximum K=8 for v1 to cap cost; confirm with benchmarks. The default maximum is not an artistic requirement. All values and suitability centres above require visual and statistical tuning.
 
@@ -296,40 +296,40 @@ Initial experimental settings: K=3, T=0.8, lambda=1.5. Propose maximum K=8 for v
 
 ### Architectural decision
 
-All settings that determine the distribution and relationships of Biomes belong to `WorldOptions` and the World preset/editor. A Biome describes what a region contains, not how frequently it occurs in a particular World or which other Biomes it prefers. A Biome preset must not depend on a World-specific candidate catalogue. The same Biome catalogue can be reused in different Worlds without modifying any Biome files.
+All settings that determine the distribution and relationships of Biomes belong to `WorldOptions` and the World recipe/editor. A Biome describes what a region contains, not how frequently it occurs in a particular World or which other Biomes it prefers. A Biome recipe must not depend on a World-specific candidate catalogue. The same Biome catalogue can be reused in different Worlds without modifying any Biome files.
 
 | Owner | Responsibility |
 |---|---|
 | World | Seed, scales, region geometry, geographical fields, eligible Biomes, prevalence, suitability, affinity, relaxation controls and pins. |
-| Biome | Terrain preset or inline options, Ecotope rules, ground materials (independent of placement) and local composition. |
+| Biome | Terrain recipe or inline options, Ecotope rules, ground materials (independent of placement) and local composition. |
 | Terrain | Physical landscape, relief, waterways and features. |
 | Ecotope | Local ecological composition: keyed placement layers and their asset entries (2026-11-26, EL; placement is no longer a level of its own). |
 
-Keep the versioned `biome_selection` configuration in section 7 as the single source of truth. The existing `suitability` keys form the selectable candidate set: disabling a Biome removes it from this set, not from the reusable catalogue. The Studio may keep disabled entries in its transient editing state to preserve values while editing; only active candidates participate in sampling. Pinned-only Biomes remain supported as defined in section 7. Affinity is the UI term for the mathematical compatibility weights; keep one persisted representation (`compatibility`) rather than duplicate matrices. Do not store these controls in Biome presets, render settings or a separate UI-only configuration.
+Keep the versioned `biome_selection` configuration in section 7 as the single source of truth. The existing `suitability` keys form the selectable candidate set: disabling a Biome removes it from this set, not from the reusable catalogue. The Studio may keep disabled entries in its transient editing state to preserve values while editing; only active candidates participate in sampling. Pinned-only Biomes remain supported as defined in section 7. Affinity is the UI term for the mathematical compatibility weights; keep one persisted representation (`compatibility`) rather than duplicate matrices. Do not store these controls in Biome recipes, render settings or a separate UI-only configuration.
 
 ### World inspector organization
 
 | Group | Editable controls |
 |---|---|
-| World | Seed, horizontal and vertical scale, World preset selection. |
+| World | Seed, horizontal and vertical scale, World recipe selection. |
 | Regions | Region spacing, site jitter, border warp amplitude and wavelength, boundary policy. |
 | Geographical fields | Elevation layers and authored bumps; ruggedness and moisture wavelength, octaves and roughness; future selector fields as supported. |
-| Biome selection | Enable/disable candidate Biome presets; relative prevalence; per-field suitability centre/spread or supported curve parameters; pins. |
+| Biome selection | Enable/disable candidate Biome recipes; relative prevalence; per-field suitability centre/spread or supported curve parameters; pins. |
 | Biome affinity | Symmetric pairwise affinity matrix, default affinity, neighbour strength, temperature, relaxation passes. |
 
-Use the existing World preset serialization and Studio inspector conventions. A change to any generation setting is a change to the World configuration, not an edit to a shared Biome asset. Distinguish persisted generator settings from editor-only viewport, selected matrix cell, zoom and display overlays. Existing scale semantics remain unchanged.
+Use the existing World recipe serialization and Studio inspector conventions. A change to any generation setting is a change to the World configuration, not an edit to a shared Biome asset. Distinguish persisted generator settings from editor-only viewport, selected matrix cell, zoom and display overlays. Existing scale semantics remain unchanged.
 
 ### Interactive regional preview
 
-Provide a lightweight top-down regional map beside the inspector, with pan and zoom, seed editing/randomization, stable per-Biome colours and legend. Display the actual region assignments at the selected world coordinates, ideally with the production region boundaries; a regular-hex overview may be offered as an explicitly labelled display approximation, not an alternative selector. Clicking a region should show its RegionId, Biome preset, field values, pin state and, where useful, the suitability/affinity contributions at the final selection pass. No Terrain plan, border height agreement, mesh or Ecotope placement is needed to render the map.
+Provide a lightweight top-down regional map beside the inspector, with pan and zoom, seed editing/randomization, stable per-Biome colours and legend. Display the actual region assignments at the selected world coordinates, ideally with the production region boundaries; a regular-hex overview may be offered as an explicitly labelled display approximation, not an alternative selector. Clicking a region should show its RegionId, Biome recipe, field values, pin state and, where useful, the suitability/affinity contributions at the final selection pass. No Terrain plan, border height agreement, mesh or Ecotope placement is needed to render the map.
 
 The minimum interactive editor has three closely related panels:
 
 - **Generation:** sliders and numeric inputs for neighbour strength, temperature and relaxation passes. Label strength as influence relative to field suitability; temperature as stochastic variation; passes as dependency radius in graph steps, not a guaranteed quality level. Include a zero-pass view of the initial map for comparison. Use K=0–8 initially, with temperature 0.1–3 and strength 0–8 as illustrative slider ranges only; persisted validation governs allowed values. Defaults are the experimental values from section 7.
-- **Biomes:** show the available preset catalogue with enable controls, prevalence weights and an expandable geographical suitability editor. Prevent disabling the last eligible candidate. Clearly distinguish prevalence weights from realized map percentages. Display pinned-only presets separately if they are not eligible for free selection.
+- **Biomes:** show the available recipe catalogue with enable controls, prevalence weights and an expandable geographical suitability editor. Prevent disabling the last eligible candidate. Clearly distinguish prevalence weights from realized map percentages. Display pinned-only recipes separately if they are not eligible for free selection.
 - **Affinity:** show a labelled matrix with Biome colours, editable diagonal and off-diagonal cells, a default value and a numeric editor for the selected pair. Editing A/B also edits B/A atomically. Mark inherited default values versus explicit overrides. Positive finite weights are relative preferences, not probabilities; do not imply that 1 means a guaranteed neighbour. Use a colour scale and textual values so interpretation does not rely on colour alone. Preserve settings for pairs outside the active candidate set when they are needed by pins or saved configuration.
 
-Expose the other World/Regions/Fields settings in the same World editor, not as duplicate generation controls. Provide load/save using the existing `.world.yml` workflow, reset to preset defaults, and optionally copy/export the selection configuration. Persist the actual schema in section 7 rather than a prototype-specific JSON format. Validate candidate keys and affinity references before committing a configuration; show actionable errors inline. A legacy World should show its existing rule-based mode and require explicit migration to weighted selection; do not silently regenerate it on opening the editor.
+Expose the other World/Regions/Fields settings in the same World editor, not as duplicate generation controls. Provide load/save using the existing `.world.yml` workflow, reset to recipe defaults, and optionally copy/export the selection configuration. Persist the actual schema in section 7 rather than a prototype-specific JSON format. Validate candidate keys and affinity references before committing a configuration; show actionable errors inline. A legacy World should show its existing rule-based mode and require explicit migration to weighted selection; do not silently regenerate it on opening the editor.
 
 ### Production preview execution
 
@@ -339,7 +339,7 @@ On valid setting changes, construct an immutable selection context and request a
 
 ### World styles and tuning
 
-World presets can express different geographical styles independently of Biome assets. Examples for tuning, not mandatory built-in presets: continental (long field wavelengths and strong self-affinity), fragmented (weaker neighbour influence and greater variation), mountainous (higher mountain prevalence and mountain–hill affinity), archipelago (ocean/coast suitability and affinity once marine Biomes exist), and ecologically diverse (broad candidate set and moderate affinity). Keep the existing scale classes; style presets or variants are an additional authoring dimension, not replacements for scale. Assess realized frequencies, cluster sizes, rare adjacencies and visual quality across seeds. Do not optimize exclusively for maximum affinity.
+World recipes can express different geographical styles independently of Biome assets. Examples for tuning, not mandatory built-in recipes: continental (long field wavelengths and strong self-affinity), fragmented (weaker neighbour influence and greater variation), mountainous (higher mountain prevalence and mountain–hill affinity), archipelago (ocean/coast suitability and affinity once marine Biomes exist), and ecologically diverse (broad candidate set and moderate affinity). Keep the existing scale classes; style recipes or variants are an additional authoring dimension, not replacements for scale. Assess realized frequencies, cluster sizes, rare adjacencies and visual quality across seeds. Do not optimize exclusively for maximum affinity.
 
 ## 8. Performance, caches and streaming
 
@@ -360,29 +360,29 @@ For regional map previews, batch queries over the viewport plus K-step dependenc
 - Reference simulation over a large graph with sufficient halo: compare every interior region against independent `select`; repeat for varied K, seeds, scale, jitter, negative coordinates and far-from-origin positions.
 - Actual graph neighbour reciprocity, corner-only non-adjacency and graph-radius correctness for short-edge collapse and warped borders.
 - Different query sequences, threads, cache capacities/eviction and batch partitions produce identical selections. Pins are immutable and their influence cannot propagate beyond K steps with other inputs fixed.
-- Legacy mode retains existing golden outputs and old `.world.yml` deserialization. Weighted schema round-trips through the existing preset loader.
+- Legacy mode retains existing golden outputs and old `.world.yml` deserialization. Weighted schema round-trips through the existing recipe loader.
 
 ### Integration tests
 
-- `World::biome`, `biome_at` and the TerrainSource choose identical presets/options at the same region.
+- `World::biome`, `biome_at` and the TerrainSource choose identical recipes/options at the same region.
 - Selection produces no Terrain build; validate using a build counter or test seam.
 - Adjacent different and same Biome types preserve existing seam and corner checks with E, relief convergence and border negotiation.
 - Verify the complete section 6.1 boundary-policy matrix: same Biome/equivalent Terrain, different Biome/equivalent Terrain, and differing Terrain. Assert identical EdgeId, endpoints, policy and polyline from both sides, including concurrent and reversed-order queries.
 - Confirm homogeneous edges remain straight, heterogeneous edges retain configured warp, canonical adjacency is unchanged and final polygons tile the plane without gaps, overlaps or crossings. Exercise point ownership near borders and canonical point-pin semantics.
 - Compare fast-path and full-path height/gradient samples, including nonflat E, region-local variation, mixed corners, warped adjacent edges and feature crossings. Assert the fast path falls back when continuity cannot be established. Instrument redundant operations to verify they are actually skipped.
-- Verify river and road crossings remain consistent across homogeneous edges; no feature disappears merely because its Terrain preset matches.
-- For W1, add same-preset neighbouring Biomes with distinct Ecotope seeds and layouts: verify the Ecotope negotiation path is retained, cover transitions are visually seamless, and scatter ownership/exclusion is deterministic across borders. Until W1 exists, test the independent policy contract rather than claiming Ecotope continuity is implemented.
+- Verify river and road crossings remain consistent across homogeneous edges; no feature disappears merely because its Terrain recipe matches.
+- For W1, add same-recipe neighbouring Biomes with distinct Ecotope seeds and layouts: verify the Ecotope negotiation path is retained, cover transitions are visually seamless, and scatter ownership/exclusion is deterministic across borders. Until W1 exists, test the independent policy contract rather than claiming Ecotope continuity is implemented.
 - Terrain and Biome instance seed derivations are unchanged; same-type adjacent regions remain distinct instances (seed collisions remain theoretically possible).
 - Run relevant crate tests and the workspace's established CI commands; document any pre-existing failures rather than treating them as passing.
 
 ### World editor and preview acceptance tests
 
-- Edit each selection control, save a World preset, reload it and reproduce the same assignments; ensure reusable Biome presets are unchanged.
+- Edit each selection control, save a World recipe, reload it and reproduce the same assignments; ensure reusable Biome recipes are unchanged.
 - Enable/disable candidates, validate the last-candidate guard, edit prevalence and field suitability, and verify the saved schema matches the production selector inputs.
 - Edit diagonal and off-diagonal affinities, verify symmetry and default inheritance, and round-trip explicit overrides and pinned-only references.
 - Compare every visible preview region with an independent production selection query; repeat while panning, zooming, changing seeds, parameters and batch boundaries. Verify no Terrain builds occur.
 - Confirm stale worker results never overwrite a newer configuration or viewport, and invalid drafts do not replace the last valid preview.
-- Verify legacy mode is unchanged until explicit migration; confirm World preset reset and save/reload preserve generation settings and version.
+- Verify legacy mode is unchanged until explicit migration; confirm World recipe reset and save/reload preserve generation settings and version.
 
 ### Statistical and visual evaluation
 
@@ -399,9 +399,9 @@ Generate reproducible preview maps across a fixed seed set and scale classes. Re
 | W0d.1 | Homogeneous border classification, conditional edge warp and terrain fast paths | Policy, topology, seam, feature and mixed-corner tests pass; legacy worlds unchanged; Ecotope negotiation remains independent. |
 | W0e | Profiling, batching and bounded cache if justified | Parallel/order/cache invariants pass; measured latency and memory reported. |
 | W0f | Production batch preview API and existing large-world example | Preview maps and metrics agree with independent queries without building terrain. |
-| W0f.1 / Studio | World inspector, candidate/suitability editor, symmetric affinity matrix, live regional preview and preset persistence (coordinate with Studio roadmap) | Editor acceptance tests pass; saved settings reproduce runtime selection; preview latency measured. |
-| W0g | Tune weighted presets, migration review | Developer and project owner review visual/statistical outcomes before changing defaults. |
-| W1 follow-on | Ecotope border negotiation across all region relationships | Same-preset independently seeded Ecotopes meet without visible seams; deterministic cross-border placement and transitions. |
+| W0f.1 / Studio | World inspector, candidate/suitability editor, symmetric affinity matrix, live regional preview and recipe persistence (coordinate with Studio roadmap) | Editor acceptance tests pass; saved settings reproduce runtime selection; preview latency measured. |
+| W0g | Tune weighted recipes, migration review | Developer and project owner review visual/statistical outcomes before changing defaults. |
+| W1 follow-on | Ecotope border negotiation across all region relationships | Same-recipe independently seeded Ecotopes meet without visible seams; deterministic cross-border placement and transitions. |
 
 Deliver code, configuration documentation, unit/integration tests, benchmark results, representative map previews and a short architectural decision record. Update `ARCHITECTURE.md`, `ROADMAP.md` and `terrain/world_plan.md` to reflect the weighted mode while preserving field-first ownership. Do not mark the original W0 implementation as absent; these milestones are extensions to it.
 
@@ -409,7 +409,7 @@ Deliver code, configuration documentation, unit/integration tests, benchmark res
 
 - Geometry: preserve current jittered polygons (recommended here) or require exactly six logical neighbours independent of physical edges. The plan assumes actual shared-edge adjacency; confirm with project owner.
 - Boundary elision: the same-Biome/equivalent-Terrain warp policy and independent Ecotope negotiation are agreed requirements. Confirm the effective terrain equivalence signature, corner/feature fallback granularity, canonical position-pin semantics and migration/versioning before implementation.
-- Default migration: legacy mode remains default until weighted presets are tuned; confirm whether new worlds should opt in automatically after that point.
+- Default migration: legacy mode remains default until weighted recipes are tuned; confirm whether new worlds should opt in automatically after that point.
 - Suitability representation: Gaussian scores are the smallest useful first implementation; one-sided ranges or authored curves may be necessary for ocean/coast and extreme elevations.
 - Numerical contract: define supported platform reproducibility and whether a deterministic approximation to exp/log is warranted.
 - Studio: confirm placement within the existing Studio inspector and scheduling against Studio milestones; slider ranges and preview latency budgets require measurement. The ownership of selection and affinity by World settings is decided.
@@ -426,7 +426,7 @@ The intended outcome is geographically coherent, naturally varied worlds, not ma
 - WorldTerrain plan: https://github.com/phayes/procgena/blob/master/terrain/world_plan.md
 - World implementation: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/world.rs
 - World settings: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/options.rs
-- World presets: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/presets.rs
+- World recipes: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/recipes.rs
 - Biome: https://github.com/phayes/procgena/blob/master/biome/crates/procgena_biome/src/biome.rs
 - Seed derivation: https://github.com/phayes/procgena/blob/master/core/crates/procgena_core/src/seed.rs
 

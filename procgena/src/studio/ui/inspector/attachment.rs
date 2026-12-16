@@ -1,7 +1,7 @@
-//! Local edits to a cluster belong to the tree. Referenced presets remain
+//! Local edits to a cluster belong to the tree. Referenced recipes remain
 //! untouched. Expand the reference only when an actual edit is made.
 use super::*;
-use procgena_core::preset::{from_value, to_value};
+use procgena_core::recipe::{from_value, to_value};
 
 fn slot(kind: &str) -> &'static str {
     if kind == "flower" { "flowers" } else { "fruit" }
@@ -45,7 +45,7 @@ pub(super) fn show(ui: &mut Ui, kind: &'static str, tree: &mut Specimen, saved: 
     CollapsingHeader::new(RichText::new(label).color(LIME))
         .id_salt(("attached", kind))
         .show_unindented(ui, |ui| {
-            ui.weak("Changes stay on this tree. The source preset stays intact.");
+            ui.weak("Changes stay on this tree. The source recipe stays intact.");
             for section in meta.layout(&initial.value) {
                 let title = &section.section.title;
                 caption(ui, title);

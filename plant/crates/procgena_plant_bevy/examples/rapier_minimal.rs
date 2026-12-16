@@ -71,7 +71,7 @@ fn setup(
         Transform::from_xyz(0.0, -0.5, 0.0),
     ));
 
-    commands.spawn(PlantCover::from_preset(
+    commands.spawn(PlantCover::from_recipe(
         CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));

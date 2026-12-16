@@ -1,0 +1,9 @@
+name: Eucalyptus Bark
+texture:
+  pattern: bark
+  default_seed: 647020
+  color: [0.369, 0.271, 0.203]
+  roughness: 0.8
+  scale: 1.28
+  relief: 1.20
+  weathering: 0.51

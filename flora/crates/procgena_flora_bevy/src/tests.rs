@@ -4,7 +4,7 @@ use bevy::{
     shader::{Shader, ShaderLoader},
 };
 use procgena_core::chain::Step;
-use procgena_flora::FloraPreset;
+use procgena_flora::FloraRecipe;
 
 #[test]
 fn patches_share_levels_and_promote_one_address() {
@@ -15,7 +15,7 @@ fn patches_share_levels_and_promote_one_address() {
         .init_asset::<Mesh>()
         .init_asset::<Image>()
         .add_plugins(FloraPlugin);
-    let options = FloraPreset::named("tg_english_oak").unwrap().flora.clone();
+    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
     let address = CopyAddress {
         index: 3,
         ..default()
@@ -196,7 +196,7 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
         "tg_salal",
         "tg_western_sword_fern",
     ] {
-        let options = FloraPreset::named(key).unwrap().flora.clone();
+        let options = FloraRecipe::named(key).unwrap().flora.clone();
         let entity = app
             .world_mut()
             .spawn(FloraBatch {

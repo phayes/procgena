@@ -8,8 +8,8 @@ use serde_json::Value;
 /// `branch.length.0` or `layers.pines.density_scale`.
 ///
 /// Each segment is a map key or, inside a list, the item's index. The empty
-/// path names the whole tree. Paths are the same ones that preset files,
-/// [`preset::diff`](crate::preset::diff) and the metadata files use.
+/// path names the whole tree. Paths are the same ones that recipe files,
+/// [`recipe::diff`](crate::recipe::diff) and the metadata files use.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SettingPath(Vec<String>);
 

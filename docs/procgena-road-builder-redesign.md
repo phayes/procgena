@@ -384,7 +384,7 @@ The strongest architectural opportunity is to exploit the growing road network a
 
 ## 17. Review against the code (2026-11-25)
 
-Checked against `road.rs`, `plan.rs`, `terrain.rs`, the World presets, [ARCHITECTURE.md](../ARCHITECTURE.md) and [ROADMAP.md](../ROADMAP.md) at `a5b4131`. Sections 1–16 stand except where this section corrects them.
+Checked against `road.rs`, `plan.rs`, `terrain.rs`, the World recipes, [ARCHITECTURE.md](../ARCHITECTURE.md) and [ROADMAP.md](../ROADMAP.md) at `a5b4131`. Sections 1–16 stand except where this section corrects them.
 
 ### 17.1 Claims checked and confirmed
 

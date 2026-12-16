@@ -7,7 +7,7 @@ use std::sync::Arc;
 use avian3d::prelude::*;
 use bevy::math::DVec2;
 use bevy::prelude::*;
-use procgena_biome::{BiomePreset, BiomeTerrain, Ecotope, EcotopePreset, Mask, PlacementArea};
+use procgena_biome::{BiomeRecipe, BiomeTerrain, Ecotope, EcotopeRecipe, Mask, PlacementArea};
 use procgena_biome_bevy::{EcotopeCopies, EcotopeFinished, EcotopeParams, EcotopePlugin};
 use procgena_core::Ground;
 use procgena_core_bevy::LodQuality;
@@ -15,12 +15,12 @@ use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPlugin};
 use procgena_plant_bevy::PlantPlugins;
 use procgena_stone_bevy::{StoneGenerating, StonePlugin};
-use procgena_terrain::{ChunkDetail, Flags, Landform, TerrainOptions, TerrainPreset, WorldTerrain};
+use procgena_terrain::{ChunkDetail, Flags, Landform, TerrainOptions, TerrainRecipe, WorldTerrain};
 use procgena_terrain_bevy::{
     RegionTracker, TerrainChunk, TerrainPlugin, TerrainProgress, TerrainStream, TerrainWater,
 };
 use procgena_tree_bevy::{TreeGenerating, TreePlugin};
-use procgena_world::{World, WorldPreset};
+use procgena_world::{World, WorldRecipe};
 
 use crate::camera::MainCamera;
 use crate::player::{Player, Spawn};
@@ -46,9 +46,9 @@ const MIN_STONE_RADIUS: f32 = 0.35;
 /// gathered again.
 const RESCAN_STEP: f32 = 8.0;
 
-/// The demo's World and forest presets, built into the binary.
-const WORLD_FILE: &str = include_str!("../presets/lumberjack.world.yml");
-const FOREST_FILE: &str = include_str!("../presets/lumberjack_forest.ecotope.yml");
+/// The demo's World and forest recipes, built into the binary.
+const WORLD_FILE: &str = include_str!("../recipes/lumberjack.world.yml");
+const FOREST_FILE: &str = include_str!("../recipes/lumberjack_forest.ecotope.yml");
 
 /// Builds the land and places the forest, then starts play.
 pub struct LandPlugin;
@@ -63,21 +63,15 @@ impl Plugin for LandPlugin {
         app.add_plugins((
             plugin,
             TreePlugin {
-                texture_root: Some("tree/assets/textures".to_owned()),
+                card_root: "tree/assets/textures".into(),
                 ..default()
             },
-            StonePlugin {
-                texture_root: Some("stone/assets/textures".to_owned()),
-                ..default()
-            },
+            StonePlugin::default(),
             DeadwoodPlugin {
-                texture_root: Some("deadwood/assets/textures".to_owned()),
+                card_root: "tree/assets/textures".into(),
                 ..default()
             },
-            MushroomPlugin {
-                texture_root: Some("mushroom/assets/textures".to_owned()),
-                ..default()
-            },
+            MushroomPlugin::default(),
             PlantPlugins,
             EcotopePlugin,
         ))
@@ -121,8 +115,8 @@ impl Land {
     ///
     /// Panics if the launch leaves out a layer the forest doesn't have.
     pub fn new(launch: &Launch, features: &LandFeatures) -> Self {
-        let mut options = WorldPreset::from_yaml("lumberjack", WORLD_FILE)
-            .expect("the demo's World preset is valid")
+        let mut options = WorldRecipe::from_yaml("lumberjack", WORLD_FILE)
+            .expect("the demo's World recipe is valid")
             .world;
         if let Some(seed) = launch.seed {
             options.seed = seed;
@@ -133,8 +127,8 @@ impl Land {
             .with_progress(regions.hook());
 
         // The forest, less the layers left out.
-        let mut forest = EcotopePreset::from_yaml("lumberjack_forest", FOREST_FILE)
-            .expect("the demo's forest preset is valid")
+        let mut forest = EcotopeRecipe::from_yaml("lumberjack_forest", FOREST_FILE)
+            .expect("the demo's forest recipe is valid")
             .ecotope;
         let known: Vec<_> = forest
             .layers
@@ -166,20 +160,20 @@ impl Land {
 
 /// The built-in Biomes, each with its terrain's roads and rivers set as
 /// `features` asks.
-fn biomes(features: &LandFeatures) -> Vec<BiomePreset> {
-    BiomePreset::all()
-        .map(|preset| {
-            let mut options = match &preset.biome.terrain {
-                BiomeTerrain::Preset(key) => TerrainPreset::named(key)
-                    .unwrap_or_else(|| panic!("Biome {} names no terrain preset {key}", preset.key))
+fn biomes(features: &LandFeatures) -> Vec<BiomeRecipe> {
+    BiomeRecipe::all()
+        .map(|recipe| {
+            let mut options = match &recipe.biome.terrain {
+                BiomeTerrain::Recipe(key) => TerrainRecipe::named(key)
+                    .unwrap_or_else(|| panic!("Biome {} names no terrain recipe {key}", recipe.key))
                     .terrain
                     .clone(),
                 BiomeTerrain::Inline(options) => options.clone(),
             };
             switch_features(&mut options, features);
-            let mut preset = preset.clone();
-            preset.biome.terrain = BiomeTerrain::Inline(options);
-            preset
+            let mut recipe = recipe.clone();
+            recipe.biome.terrain = BiomeTerrain::Inline(options);
+            recipe
         })
         .collect()
 }

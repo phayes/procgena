@@ -10,27 +10,27 @@
 //! region, rules that turn those values into Biomes or, optionally,
 //! [weighted selection](BiomeSelectionOptions) that draws Biomes by how
 //! well they suit the fields and their neighbours, and pins that set a
-//! region's Biome by hand. [`WorldPreset`] has ready-made settings for
+//! region's Biome by hand. [`WorldRecipe`] has ready-made settings for
 //! archipelagos, drylands and headlands, plus five scale classes.
 //!
-//! World selection returns a Biome preset for each region. Build its
+//! World selection returns a Biome recipe for each region. Build its
 //! ground through [`World::terrain`] and evaluate the Biome's Ecotope rules
 //! separately for a bounded placement request.
 //!
 //! ```
 //! use glam::DVec2;
-//! use procgena_world::{World, WorldPreset};
+//! use procgena_world::{World, WorldRecipe};
 //!
-//! let world = World::new(WorldPreset::medium().world.clone())?;
+//! let world = World::new(WorldRecipe::medium().world.clone())?;
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
-//! println!("{} (seed {}) on E = {} m", biome.preset.name, biome.seed, biome.fields.elevation);
+//! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);
 //! // `world.terrain()` builds the land of a region when it is first asked for.
 //! # Ok::<(), procgena_world::WorldError>(())
 //! ```
 
 mod options;
-mod presets;
+mod recipes;
 mod selection;
 mod world;
 
@@ -40,10 +40,10 @@ pub use options::{
     GroundMesh, GroundMeshLevel, MAX_ITERATIONS, SelectionError, SelectorField, SelectorFields,
     WorldOptions, WorldOptionsError, WorldScale,
 };
-pub use presets::WorldPreset;
+pub use recipes::WorldRecipe;
 
 /// The text of `world.meta.yml`: each World setting's label, description
-/// and range, for tools that edit World presets. Read it with
+/// and range, for tools that edit World recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const WORLD_META: &str = include_str!("../presets/world.meta.yml");
+pub const WORLD_META: &str = include_str!("../recipes/world.meta.yml");
 pub use world::{FieldValues, RegionBiome, World, WorldError};

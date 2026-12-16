@@ -13,14 +13,14 @@
 //! }
 //!
 //! fn setup(mut commands: Commands) {
-//!     commands.spawn(PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
+//!     commands.spawn(PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
 //! }
 //! ```
 //!
 //! [`PlantPlugins`] is a plugin group: [`PlantPlugin`] (the grass itself),
 //! [`FarPlantPlugin`] (the terrain material for ground past the last blade)
 //! and [`PlantFilePlugin`] (`.plant.yml` and `.ecotope.yml` files, and
-//! the presets as assets). Turn one off with `PlantPlugins.build().disable::<FarPlantPlugin>()`,
+//! the recipes as assets). Turn one off with `PlantPlugins.build().disable::<FarPlantPlugin>()`,
 //! or add only the ones you want. `PlantDebugPlugin` (cargo feature
 //! `debug`) is always added by hand.
 //!
@@ -33,7 +33,7 @@
 //! grow in it, each a [`PlantParams`] at its own density, scaled by a
 //! [`CoverEntry`], and
 //! the settings they share. Start from a [`CompiledCover`] or build one in
-//! code from [`PlantPreset`]s. [`FarPlantMaterial`] carries the grass's
+//! code from [`PlantRecipe`]s. [`FarPlantMaterial`] carries the grass's
 //! colour onto the ground beyond the last blade.
 //!
 //! A field can vary its grass the way real fields do: several plants
@@ -41,7 +41,7 @@
 //! tufts, bare patches, blades that twist, droop and fold, and colour
 //! patches, dry tips and dead blades. Every kind is off at 0 and costs
 //! nothing while no field uses it. Browse [`CompiledCover::all`] and the
-//! forest-floor presets for examples of these effects.
+//! forest-floor recipes for examples of these effects.
 //!
 //! Plants use curved strips ([`PlantSegment`]) for blades, stalks and leaves. A
 //! [`PlantParams`] can add two levels of [`PlantBranches`], from leaflets on a fern
@@ -84,13 +84,13 @@ pub use edit::{
     PlantRegrowth, PlantSample, PlantSampler,
 };
 pub use far::{FarPlantMaterial, FarPlantPlugin, FarPlantUniform, FarPlants};
-pub use files::{CoverAsset, CoverLoader, PlantFilePlugin, PlantParamsLoader, PlantPresetAsset};
+pub use files::{CoverAsset, CoverLoader, PlantFilePlugin, PlantParamsLoader, PlantRecipeAsset};
 pub use physics::{PlantColliderBounds, PlantColliderSystems, PlantInteractorFromCollider};
-/// The engine-free settings, presets and files, from `procgena_plant`.
+/// The engine-free settings, recipes and files, from `procgena_plant`.
 pub use procgena_plant::{
     CoverBuffer, CoverEntry, GroundTint, MAX_BAKE_TEXELS, MAX_BRANCHES, MAX_PLANTS,
     MAX_STEMS_PER_PLANT, PlantAccent, PlantArrangement, PlantBake, PlantBranches, PlantFileError,
-    PlantParams, PlantPreset, PlantSegment, PlantSettingsError, PlantVariation, PresetFileError,
+    PlantParams, PlantRecipe, PlantSegment, PlantSettingsError, PlantVariation, RecipeFileError,
     Srgb,
 };
 pub use render::platform::PlantSupport;
@@ -116,8 +116,8 @@ pub mod prelude {
         PlantColliderBounds, PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp,
         PlantFilePlugin, PlantGround, PlantInteractor, PlantInteractorFootprint,
         PlantInteractorFromCollider, PlantInteractorSpread, PlantLightFrame, PlantLightPlugin,
-        PlantLightSystems, PlantParams, PlantPlugin, PlantPlugins, PlantPreset, PlantPresetAsset,
-        PlantQuality, PlantRegrowth, PlantSample, PlantSampler, PlantSegment, PlantSettings,
+        PlantLightSystems, PlantParams, PlantPlugin, PlantPlugins, PlantQuality, PlantRecipe,
+        PlantRecipeAsset, PlantRegrowth, PlantSample, PlantSampler, PlantSegment, PlantSettings,
         PlantShadows, PlantStats, PlantSun, PlantSupport, PlantSystems, PlantVariation, PlantWind,
         PlantWindFrame, PlantWindPlugin, PlantWindSystems, Srgb,
     };
@@ -209,11 +209,11 @@ pub enum PlantSystems {
 ///     .run();
 /// ```
 ///
-/// - [`PlantPlugin`]: fields, presets, wind, interaction and the rendering.
+/// - [`PlantPlugin`]: fields, recipes, wind, interaction and the rendering.
 ///   The only one that is required.
 /// - [`FarPlantPlugin`]: [`FarPlantMaterial`], for ground past the last blade.
 /// - [`PlantFilePlugin`]: `.plant.yml` and `.ecotope.yml` files, and the
-///   presets as assets.
+///   recipes as assets.
 ///
 /// `PlantDebugPlugin` (cargo feature `debug`)
 /// is not in the group; add it by hand.
@@ -229,7 +229,7 @@ impl PluginGroup for PlantPlugins {
     }
 }
 
-/// Registers grass rendering: fields, presets, wind, interaction, settings and
+/// Registers grass rendering: fields, recipes, wind, interaction, settings and
 /// the passes that draw them. Part of [`PlantPlugins`]; add it alone to leave
 /// out the far-grass material or plant and field file loading.
 ///
@@ -324,13 +324,13 @@ impl Plugin for PlantPlugin {
 
 /// Registers everything a game puts in a scene, an inspector or a save file,
 /// with the type data to match: components with `ReflectComponent`,
-/// resources with `ReflectResource`, the preset assets with `ReflectAsset`.
+/// resources with `ReflectResource`, the recipe assets with `ReflectAsset`.
 fn register_types(app: &mut App) {
-    app.init_asset::<PlantPresetAsset>()
-        .register_asset_reflect::<PlantPresetAsset>()
+    app.init_asset::<PlantRecipeAsset>()
+        .register_asset_reflect::<PlantRecipeAsset>()
         .init_asset::<CoverAsset>()
         .register_asset_reflect::<CoverAsset>()
-        .register_type::<PlantPreset>()
+        .register_type::<PlantRecipe>()
         .register_type::<CompiledCover>()
         .register_type::<CoverBuffer>()
         .register_type::<PlantParams>()

@@ -6,12 +6,12 @@
 //! cargo run --release -p procgena_terrain --example tin_levels
 //! ```
 //!
-//! Options: `--levels <a>-<b>` (default `0-6`), `--preset <key>` (default:
-//! every shipped preset), `--seed <n>` (default 1), `--chunks <n>` an n × n
+//! Options: `--levels <a>-<b>` (default `0-6`), `--recipe <key>` (default:
+//! every shipped recipe), `--seed <n>` (default 1), `--chunks <n>` an n × n
 //! block round the origin (default 3), `--level-name <name>` the base
 //! tolerance (default `general`).
 //!
-//! Each chunk is built for real at its level from the shipped preset on the
+//! Each chunk is built for real at its level from the shipped recipe on the
 //! default world, with a fresh contract cache, so its four edge contracts
 //! (and their border normals) are built with it. Regions are built before
 //! timing, and the fastest of 3 builds is reported, with the heights read
@@ -26,7 +26,7 @@ use std::time::Instant;
 use glam::DVec2;
 use procgena_terrain::tin::{ContractCache, TinIndex, TinTolerance, build_chunk_with};
 use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainPreset,
+    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainRecipe,
     WorldTerrain, WorldTerrainOptions,
 };
 
@@ -72,7 +72,7 @@ fn main() {
         let (a, b) = s.split_once('-').expect("--levels <a>-<b>");
         (a.parse().expect("a level"), b.parse().expect("a level"))
     });
-    let only = option("--preset");
+    let only = option("--recipe");
     let seed: u32 = option("--seed").map_or(1, |s| s.parse().expect("--seed <n>"));
     let n: i64 = option("--chunks").map_or(3, |s| s.parse().expect("--chunks <n>"));
     let tolerance = option("--level-name").map_or(TinTolerance::GENERAL, |name| {
@@ -81,13 +81,13 @@ fn main() {
     println!("seed {seed}, {n} × {n} chunks round the origin, fastest of 3, one thread");
     println!(
         "{:>5} {:<14} {:>6} {:>7} {:>9} {:>22}",
-        "level", "preset", "tris", "reads", "build ms", "error p50/p95/max m"
+        "level", "recipe", "tris", "reads", "build ms", "error p50/p95/max m"
     );
-    for preset in TerrainPreset::all() {
-        if only.as_deref().is_some_and(|key| key != preset.key) {
+    for recipe in TerrainRecipe::all() {
+        if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let options = preset.terrain.clone();
+        let options = recipe.terrain.clone();
         let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
         let world = WorldTerrain::new(
             WorldTerrainOptions {
@@ -134,7 +134,7 @@ fn main() {
             println!(
                 "{:>5} {:<14} {:>6.0} {:>7.0} {:>9.2} {:>22}",
                 level,
-                preset.key,
+                recipe.key,
                 tris / count,
                 reads / count,
                 ms / count,

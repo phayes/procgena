@@ -21,7 +21,7 @@ use bevy::camera::primitives::Aabb;
 use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
-use procgena_biome::{AssetOptions, Ecotope, EcotopePreset, PlacementArea, PlacementInput};
+use procgena_biome::{AssetOptions, Ecotope, EcotopeRecipe, PlacementArea, PlacementInput};
 use procgena_core::chain::{Lod, Step};
 use procgena_core::{CopyAddress, FlatGround, Ground, HeightGrid, child_seed};
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
@@ -117,9 +117,9 @@ impl GroveParams {
         }
     }
 
-    /// A preset's Ecotope on flat ground, `size` metres across.
-    pub fn preset(preset: &EcotopePreset, size: Vec2) -> Self {
-        Self::new(preset.ecotope.clone(), size)
+    /// A recipe's Ecotope on flat ground, `size` metres across.
+    pub fn recipe(recipe: &EcotopeRecipe, size: Vec2) -> Self {
+        Self::new(recipe.ecotope.clone(), size)
     }
 
     /// The same Ecotope, standing on its parent's surface instead; see
@@ -135,7 +135,7 @@ impl GroveParams {
 pub enum GroveSource {
     /// An Ecotope held in memory.
     Options(Arc<Ecotope>),
-    /// An Ecotope preset loaded from a `.ecotope.yml` file. The trees
+    /// An Ecotope recipe loaded from a `.ecotope.yml` file. The trees
     /// wait for the file to load, and update when the file changes if Bevy
     /// is watching asset files.
     Asset(Handle<GroveAsset>),
@@ -170,14 +170,14 @@ pub enum GroveGround {
     },
 }
 
-/// A tree Ecotope preset loaded from a `.ecotope.yml` file for
+/// A tree Ecotope recipe loaded from a `.ecotope.yml` file for
 /// [`GroveSource::Asset`].
 ///
-/// The file may name a built-in preset as its `base` and give only what
-/// differs; see [`EcotopePreset::from_yaml`]. Its key is the file name
+/// The file may name a built-in recipe as its `base` and give only what
+/// differs; see [`EcotopeRecipe::from_yaml`]. Its key is the file name
 /// without `.ecotope.yml`. Files with invalid settings fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct GroveAsset(pub EcotopePreset);
+pub struct GroveAsset(pub EcotopeRecipe);
 
 /// One tree of a grove, where it was placed.
 #[derive(Debug, Clone, PartialEq)]
@@ -481,7 +481,7 @@ impl fmt::Display for GroveBuildError {
 
 impl std::error::Error for GroveBuildError {}
 
-/// Reads and checks tree Ecotope preset files with the `.ecotope.yml`
+/// Reads and checks tree Ecotope recipe files with the `.ecotope.yml`
 /// extension.
 #[derive(Debug, Default, TypePath)]
 pub(crate) struct GroveLoader;
@@ -506,8 +506,8 @@ impl AssetLoader for GroveLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".ecotope.yml").unwrap_or(file_name);
-        let preset = EcotopePreset::from_yaml(key, std::str::from_utf8(&bytes)?)?;
-        Ok(GroveAsset(preset))
+        let recipe = EcotopeRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        Ok(GroveAsset(recipe))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -1021,14 +1021,14 @@ mod tests {
     use procgena_core_bevy::LodQuality;
     use procgena_core_bevy::instanced::{InstanceBatch, InstancedAttached, SpecimenCache};
     use procgena_specimen::{Part, SurfaceMesh, tags};
-    use procgena_tree::{AddressPrefix, TextureCompression, TreePreset};
+    use procgena_tree::{AddressPrefix, TreeRecipe};
 
     use super::*;
     use bevy::camera::visibility::VisibilityRange;
     use bevy::mesh::MeshTag;
 
     use crate::spawn::{
-        SpawnSettings, TreeGenerating, TreeParams, TreePart, TreePartKind, TreePresetAsset,
+        SpawnSettings, TreeGenerating, TreeParams, TreePart, TreePartKind, TreeRecipeAsset,
         finish_generation, mesh_ranges, part_range, prune_cache, reset_changed_trees, spawn_parts,
         start_generation,
     };
@@ -1047,15 +1047,17 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<StandardMaterial>()
             .init_asset::<TreeMaterial>()
-            .init_asset::<TreePresetAsset>()
+            .init_asset::<TreeRecipeAsset>()
             .init_asset::<GroveAsset>()
             .init_resource::<Wind>()
             .init_resource::<TreeCache>()
             .init_resource::<Finished>()
             .init_resource::<LodQuality>()
             .insert_resource(SpawnSettings {
-                texture_root: None,
-                texture_compression: TextureCompression::Bc7,
+                textures: false,
+                card_root: "textures".into(),
+                card_compression: procgena_tree::TextureCompression::Bc7,
+
                 impostor: None,
                 fruit_impostor: None,
             })
@@ -1090,7 +1092,7 @@ mod tests {
 
     /// A small grove of two quick-to-build species, two variants each.
     fn small_grove() -> Ecotope {
-        EcotopePreset::from_yaml(
+        EcotopeRecipe::from_yaml(
             "small",
             "ecotope:
   layers:
@@ -1277,7 +1279,7 @@ mod tests {
         // variants stay.
         let tree = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::bush_1()))
+            .spawn(TreeParams::recipe(TreeRecipe::bush_1()))
             .id();
         app.update();
         app.world_mut().entity_mut(tree).despawn();
@@ -1564,7 +1566,7 @@ mod tests {
         let handle = app
             .world_mut()
             .resource_mut::<Assets<GroveAsset>>()
-            .add(GroveAsset(EcotopePreset {
+            .add(GroveAsset(EcotopeRecipe {
                 key: "small".into(),
                 name: "Small".into(),
                 description: "".into(),
@@ -1636,13 +1638,13 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
 
         // Omitted settings keep the base's.
-        let mut expected = EcotopePreset::pine_stand().ecotope.clone();
+        let mut expected = EcotopeRecipe::pine_stand().ecotope.clone();
         expected.default_seed = 9;
 
         let assets = app.world().resource::<Assets<GroveAsset>>();
-        let preset = &assets.get(&handle).unwrap().0;
-        assert_eq!(preset.ecotope, expected);
-        assert_eq!(preset.key, "woods");
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.ecotope, expected);
+        assert_eq!(recipe.key, "woods");
     }
 
     /// Marks a host's own component on a promoted tree.
@@ -1674,7 +1676,7 @@ mod tests {
     #[test]
     fn grove_fruit_is_drawn_as_rows_on_its_variants() {
         let mut app = grove_app();
-        let ecotope = EcotopePreset::from_yaml(
+        let ecotope = EcotopeRecipe::from_yaml(
             "apples",
             "ecotope:
   layers:
@@ -1699,7 +1701,7 @@ mod tests {
 
         // Both variants grow apples from the same fruit settings, so they
         // share one slot per fruit specimen.
-        let fruit_slots = TreePreset::apple()
+        let fruit_slots = TreeRecipe::apple()
             .tree
             .fruit
             .as_ref()
@@ -1965,7 +1967,7 @@ mod tests {
         assert_ne!(variants[0].default_seed, variants[1].default_seed);
         assert_eq!(
             variants[2].bark,
-            procgena_tree::TreePreset::pine_small().tree.bark
+            procgena_tree::TreeRecipe::pine_small().tree.bark
         );
     }
 
@@ -2004,7 +2006,7 @@ mod tests {
         // trees stay.
         let tree = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::bush_1()))
+            .spawn(TreeParams::recipe(TreeRecipe::bush_1()))
             .id();
         app.update();
         app.world_mut().entity_mut(tree).despawn();

@@ -3,7 +3,7 @@
 //! Run `cargo run --release -p procgena_clump --example bench_gpu --features gpu`.
 //!
 //! Generates a batch of rocks with `procgena_stone` on the GPU, then grows
-//! each clump preset on every rock twice: on the GPU, straight from the
+//! each clump recipe on every rock twice: on the GPU, straight from the
 //! rocks' GPU buffers, and on the CPU, from the same rocks read back. GPU
 //! time runs from recording the commands until the GPU has finished, the
 //! median of several runs once the batch fits. CPU time is one run per rock,
@@ -20,7 +20,7 @@ use procgena_clump::gpu::{
     GPU_STATUS_SIZE, GpuClumpGenerator, GpuClumpRequest, GpuClumpStatus, GpuError, GpuSurfaceInput,
     GpuVertexFormat,
 };
-use procgena_clump::{Clump, ClumpOptions, ClumpPreset};
+use procgena_clump::{Clump, ClumpOptions, ClumpRecipe};
 use procgena_specimen::SurfaceMesh;
 use procgena_stone::StoneOptions;
 use procgena_stone::gpu::{
@@ -60,18 +60,18 @@ fn main() {
     queue.submit([encoder.finish()]);
     let meshes = read_rocks(&device, &queue, &rocks);
 
-    // Each preset, and the snow cap in strict mode.
-    let mut cases: Vec<(String, ClumpOptions)> = ClumpPreset::all()
+    // Each recipe, and the snow cap in strict mode.
+    let mut cases: Vec<(String, ClumpOptions)> = ClumpRecipe::all()
         .map(|p| (p.key.to_string(), p.clump.clone()))
         .collect();
-    let mut strict = ClumpPreset::dirty_snow_cap().clump.clone();
+    let mut strict = ClumpRecipe::dirty_snow_cap().clump.clone();
     strict.mesh.strict = true;
     cases.push(("dirty_snow_cap strict".to_string(), strict));
 
     let generator = GpuClumpGenerator::new(&device);
     println!(
         "{:<22} {:>6} {:>6} {:>10} {:>10} {:>8} {:>7}",
-        "preset", "tries", "batch", "GPU ms", "CPU ms", "speedup", "same"
+        "recipe", "tries", "batch", "GPU ms", "CPU ms", "speedup", "same"
     );
     for (name, options) in &cases {
         // Grow the requests until every clump fits.

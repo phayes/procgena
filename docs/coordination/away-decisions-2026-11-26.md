@@ -135,7 +135,7 @@ are the ones most worth a look.
     - **Area:** the plan's 1.5 km area (7×7 tiles of 220 m) stays.
     - **Start:** play starts once the 3×3 tiles around the start are
       placed, and the rest load in the background.
-    - **Porcini:** halved, in the demo's own Ecotope preset only.
+    - **Porcini:** halved, in the demo's own Ecotope recipe only.
     - **The keep-off mask:** a cached per-tile label raster in the engine,
       if one is needed, waits for re-measuring after TB.
 

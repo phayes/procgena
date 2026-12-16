@@ -9,11 +9,11 @@ follows the same gusts.
 
 ## Pick and tune a wind
 
-`PlantWind` has the presets `CALM`, `BREEZE` (the default), `GUSTY` and
+`PlantWind` has the recipes `CALM`, `BREEZE` (the default), `GUSTY` and
 `STORM`. Its fields are `direction` (XZ; any length, normalized on use;
 `.toward(Dir2)` sets it from a `Dir2`), `strength` (0–1), `gust_scale`
 (metres) and `gust_speed` (m/s), and four multipliers that are 1 in every
-preset: `sway` (how far each blade sways on its own), `sway_speed` (how fast),
+recipe: `sway` (how far each blade sways on its own), `sway_speed` (how fast),
 `flutter` (the shiver of the tips of near blades) and `gust_contrast` (how
 much stronger the gusts are than the wind between them; 0 is a steady wind).
 

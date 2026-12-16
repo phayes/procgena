@@ -1,0 +1,9 @@
+name: Rock Pitted Mossy
+texture:
+  pattern: rock
+  default_seed: 235620
+  color: [0.329, 0.389, 0.273]
+  roughness: 0.8
+  scale: 0.72
+  relief: 1.16
+  weathering: 0.11

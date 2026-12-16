@@ -8,7 +8,7 @@
 > region geometry and edge warp, WorldTerrain owns height continuity (this
 > design), and the Biome and Ecotope own cover continuity, which is
 > negotiated on every edge, equivalent or not. Equivalent neighbours
-> would also elide edge warp when they share a Biome preset (a direction,
+> would also elide edge warp when they share a Biome recipe (a direction,
 > designed in [the world-generation plan](../docs/procgena-world-generation-plan.md)).
 > The equivalence test below, `(default_seed, base)`, is not by itself
 > enough to skip feature or geometric processing; widening it is open.
@@ -17,7 +17,7 @@
 > in a World read the canonical TIN at an explicit level.
 
 Decided by the user 2026-11-26: "the cheap borders" and "no blending at all
-between same-preset neighbours. Lets start there." Options 6 and 7 of
+between same-recipe neighbours. Lets start there." Options 6 and 7 of
 [terrain-speedup-options.md](../docs/decisions/terrain-speedup-options.md). Status lives in
 [ROADMAP.md](../ROADMAP.md#tb-cheap-borders). Paths are relative to
 `terrain/crates/procgena_terrain/src/`.
@@ -151,7 +151,7 @@ wider margin, plus border detail tapering to 0 at the corners.
   relief, exactly. No offers are needed for the height (they stay for
   ports while features may be on).
 - In `WorldTerrain` the graph already keeps edges between equal Biome
-  presets straight (W0d.1, `EdgePolicy`). Equivalence here is on relief
+  recipes straight (W0d.1, `EdgePolicy`). Equivalence here is on relief
   settings, not Biome keys, so it is correct for any graph, warped or not.
 
 ### Edge coordinates
@@ -369,7 +369,7 @@ only if it matters.
 - Seams: both sides' `H` equal bit for bit at edge points (existing
   `seams.rs` and `world.rs` seam tests, now with exact equality), corners
   equal to `H_c`.
-- No-op: in a world of one preset, `H` equals `R + E` at every point.
+- No-op: in a world of one recipe, `H` equals `R + E` at every point.
   A mixed corner of two equivalent regions and a third: exact on all three
   edges. Two mountain regions meeting plains at a corner: no
   full-amplitude ridge along the mountains' shared edge (a test and a

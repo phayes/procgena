@@ -1,6 +1,6 @@
 //! Render the material cutouts, shadows and two distances in a fixed camera sweep.
 use super::*;
-use procgena_flora::FloraPreset;
+use procgena_flora::FloraRecipe;
 
 #[test]
 #[ignore = "requires a GPU"]
@@ -21,8 +21,8 @@ fn flora_views() {
     });
     let mut stage = Stage::new(&device);
     let mut sheet = image::RgbaImage::new(8 * N, 10 * N);
-    for (row, preset) in FloraPreset::all().enumerate() {
-        let s = Specimen::of(preset);
+    for (row, recipe) in FloraRecipe::all().enumerate() {
+        let s = Specimen::of(recipe);
         let mut e = device.create_command_encoder(&Default::default());
         let mut high = generator.encode(&device, &mut e, &s).unwrap();
         let low = generator
@@ -79,7 +79,7 @@ fn flora_views() {
                 both += usize::from(a != c && b != c);
                 either += usize::from(a != c || b != c);
             }
-            assert!(both > 100, "{} view {angle} disappeared", preset.key);
+            assert!(both > 100, "{} view {angle} disappeared", recipe.key);
             scores.push(both as f32 / either as f32);
             for (level, pic) in [&a, &b].into_iter().enumerate() {
                 image::imageops::replace(
@@ -90,10 +90,10 @@ fn flora_views() {
                 );
             }
         }
-        eprintln!("{} lit pixel overlap {scores:.2?}", preset.key);
+        eprintln!("{} lit pixel overlap {scores:.2?}", recipe.key);
         // A fern reduces from individual pinnae to three projected planes.
         // A wrong atlas cell exposed a solid square and drove overlap to 0.33.
-        let floor = if preset.key == "tg_western_sword_fern" {
+        let floor = if recipe.key == "tg_western_sword_fern" {
             0.38
         } else {
             0.70
@@ -101,7 +101,7 @@ fn flora_views() {
         assert!(
             scores.iter().all(|&s| s >= floor),
             "{} {scores:.2?}",
-            preset.key
+            recipe.key
         );
     }
     if let Some(path) = std::env::var_os("PROCGENA_FLORA_GALLERY") {

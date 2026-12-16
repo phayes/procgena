@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 /// and border warp are in real metres and never scaled.
 ///
 /// Start from [`Self::default()`] (the medium-small scale class) or a
-/// [`WorldPreset`](crate::WorldPreset), or read a `.world.yml` file with
-/// [`WorldPreset::from_yaml`](crate::WorldPreset::from_yaml).
+/// [`WorldRecipe`](crate::WorldRecipe), or read a `.world.yml` file with
+/// [`WorldRecipe::from_yaml`](crate::WorldRecipe::from_yaml).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldOptions {
@@ -114,7 +114,7 @@ impl GroundMesh {
 
 impl Default for WorldOptions {
     /// The Valheim-like medium-small scale class (scale 1): 2 km regions on
-    /// the built-in Terrain presets, with the built-in bare-land Biomes.
+    /// the built-in Terrain recipes, with the built-in bare-land Biomes.
     fn default() -> Self {
         Self {
             seed: 0,

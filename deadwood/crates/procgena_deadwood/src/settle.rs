@@ -36,8 +36,8 @@ const REFINE_SPREAD: f32 = 0.157;
 /// by this much spreads candidate directions evenly, with no two lining up.
 const GOLDEN_FRACTION: f32 = 0.381_966_02;
 /// Directions sampled around a stem when measuring its surface: one per
-/// side of the most detailed preset mesh, so every vertex angle of
-/// [`DeadwoodDetail::FULL`] and the coarser presets is checked against the
+/// side of the most detailed recipe mesh, so every vertex angle of
+/// [`DeadwoodDetail::FULL`] and the coarser recipes is checked against the
 /// ground.
 const ANALYSIS_SIDES: u32 = DeadwoodDetail::FULL.sides;
 

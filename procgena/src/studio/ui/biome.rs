@@ -1,7 +1,7 @@
 //! Author keyed terrain filters. Placement and specimen settings stay in the Ecotope.
 use super::ecotope::{add, change_key, key_controls, number};
 use super::*;
-use crate::presets::ECOTOPE;
+use crate::recipes::ECOTOPE;
 use procgena_terrain::{Flags, Landform};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -45,7 +45,7 @@ fn tags(
 fn source_name(source: &Value) -> &str {
     source
         .as_str()
-        .or_else(|| procgena_core::preset::slot_reference(&source["$reference"]))
+        .or_else(|| procgena_core::recipe::slot_reference(&source["$reference"]))
         .unwrap_or("Inline settings")
 }
 
@@ -78,7 +78,7 @@ impl Editor {
                         replacement = Some(if inline {
                             (*d.current.value).clone()
                         } else if !d.builtin {
-                            crate::presets::biome_link(&json!(d.key), &d.saved.value)
+                            crate::recipes::biome_link(&json!(d.key), &d.saved.value)
                         } else if self.library.items.iter().any(|other| {
                             !other.builtin && other.key == d.key && other.current.kind == kind
                         }) {
@@ -248,7 +248,7 @@ fn edit_and_reopen_biome() {
         .unwrap();
     let spec = &item.current;
     assert_eq!(spec.value["terrain"], "dunes");
-    let biome = crate::presets::biome(spec).unwrap();
+    let biome = crate::recipes::biome(spec).unwrap();
     assert_eq!(biome.ecotope_rules.len(), 1);
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Basin]);
     assert_eq!(biome.ecotope_rules[0].weight, 0.25);
@@ -257,10 +257,10 @@ fn edit_and_reopen_biome() {
 
 #[test]
 fn editing_tags_preserves_project_links() {
-    use procgena_core::preset::preset_path;
+    use procgena_core::recipe::recipe_path;
     let folder = std::env::temp_dir().join(format!("procgena-bio-links-{}", std::process::id()));
     let lib = Library::open(Some(&folder));
-    let presets = lib.project.as_ref().unwrap().presets();
+    let recipes = lib.project.as_ref().unwrap().recipes();
     for (kind, key, text) in [
         ("terrain", "my_hills", "base: rolling_hills"),
         ("ecotope", "my_grass", "base: meadow"),
@@ -270,7 +270,7 @@ fn editing_tags_preserves_project_links() {
             "biome:\n  terrain: my_hills\n  ecotopes:\n    lawn: { ecotope: my_grass }",
         ),
     ] {
-        let path = preset_path(&presets, kind, key);
+        let path = recipe_path(recipes, kind, key);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
@@ -283,7 +283,7 @@ fn editing_tags_preserves_project_links() {
     rule["landforms"] = json!(["plain"]);
     lib.selected().edit(spec, false);
     lib.save(None).unwrap();
-    let text = std::fs::read_to_string(preset_path(&presets, "biome", "my_valley")).unwrap();
+    let text = std::fs::read_to_string(recipe_path(recipes, "biome", "my_valley")).unwrap();
     assert!(
         text.contains("my_grass") && text.contains("my_hills") && !text.contains("$resolved"),
         "{text}"
@@ -294,7 +294,7 @@ fn editing_tags_preserves_project_links() {
         .iter()
         .find(|d| d.key == "my_valley")
         .unwrap();
-    let biome = crate::presets::biome(&item.current).unwrap();
+    let biome = crate::recipes::biome(&item.current).unwrap();
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Plain]);
     std::fs::remove_dir_all(folder).unwrap();
 }

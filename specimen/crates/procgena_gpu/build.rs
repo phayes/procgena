@@ -12,6 +12,7 @@ fn main() {
     for module in [
         "generate",
         "flora",
+        "flora_bend",
         "flora_maps",
         "flora_fern_maps",
         "flora_mips",

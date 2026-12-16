@@ -1,6 +1,6 @@
-//! The forest-floor presets side by side, each following its `.ecotope.yml`
+//! The forest-floor recipes side by side, each following its `.ecotope.yml`
 //! file: a moss carpet, fern clumps, the whole floor mixed, and autumn
-//! bracken. A 1.8 m figure stands in front for scale. The presets come from
+//! bracken. A 1.8 m figure stands in front for scale. The recipes come from
 //! `forest`, so a new one appears here without editing the
 //! example.
 //!
@@ -20,7 +20,7 @@ use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
 use procgena_plant_bevy::prelude::*;
 
-/// Side of each preset's patch, and the gap between patches, in metres.
+/// Side of each recipe's patch, and the gap between patches, in metres.
 const PATCH: f32 = 7.0;
 const GAP: f32 = 1.5;
 
@@ -69,26 +69,26 @@ fn setup(
         })),
     ));
 
-    // The file names of the presets, which `--only` takes.
+    // The file names of the recipes, which `--only` takes.
     let forest: Vec<_> = CompiledCover::all()
         .filter(|p| p.group == "Forest")
         .collect();
-    let names: Vec<String> = forest.iter().map(|preset| preset.key.to_string()).collect();
-    // Show the built-in preset immediately, then follow its file when it loads.
-    let field = |preset: &CompiledCover, size: f32| {
+    let names: Vec<String> = forest.iter().map(|recipe| recipe.key.to_string()).collect();
+    // Show the built-in recipe immediately, then follow its file when it loads.
+    let field = |recipe: &CompiledCover, size: f32| {
         (
-            PlantCover::from_preset(preset, Vec2::splat(size)),
+            PlantCover::from_recipe(recipe, Vec2::splat(size)),
             common::CoverFile(assets.load(format!(
                 "embedded://procgena_plant/ecotopes/{}.ecotope.yml",
-                preset.key
+                recipe.key
             ))),
         )
     };
 
     if let Some(name) = args.value("--only") {
-        let Some(index) = names.iter().position(|preset| preset == name) else {
+        let Some(index) = names.iter().position(|recipe| recipe == name) else {
             panic!(
-                "unknown preset {name:?}; the presets are {}",
+                "unknown recipe {name:?}; the recipes are {}",
                 names.join(", ")
             );
         };
@@ -118,13 +118,13 @@ fn setup(
     );
 
     let columns = 2;
-    for (index, (preset, name)) in forest.iter().zip(&names).enumerate() {
+    for (index, (recipe, name)) in forest.iter().zip(&names).enumerate() {
         let row = index / columns;
         let column = index % columns;
         let width = columns as f32 * (PATCH + GAP) - GAP;
         let x = -width * 0.5 + PATCH * 0.5 + column as f32 * (PATCH + GAP);
         let z = -(row as f32) * (PATCH + GAP);
-        commands.spawn((field(preset, PATCH), Transform::from_xyz(x, 0.0, z)));
+        commands.spawn((field(recipe, PATCH), Transform::from_xyz(x, 0.0, z)));
         // The patch is a square of ground: its nearest corner is half a
         // diagonal toward the camera.
         let corner = Vec3::new(x, 0.0, z) - Vec3::new(1.0, 0.0, 1.0).normalize() * (PATCH * 0.5);

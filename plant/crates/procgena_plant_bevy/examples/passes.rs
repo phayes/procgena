@@ -156,12 +156,12 @@ fn setup(
         Transform::from_xyz(-1.5, 0.5, -1.0).with_rotation(Quat::from_rotation_y(0.5)),
     ));
 
-    commands.spawn(PlantCover::from_preset(
+    commands.spawn(PlantCover::from_recipe(
         CompiledCover::named("meadow").unwrap(),
         Vec2::splat(60.0),
     ));
     commands.spawn((
-        PlantCover::from_preset(
+        PlantCover::from_recipe(
             CompiledCover::named("tall_prairie").unwrap(),
             Vec2::new(8.0, 6.0),
         ),

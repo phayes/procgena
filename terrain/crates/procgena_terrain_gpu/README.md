@@ -102,12 +102,12 @@ previews. Keep this profile out of persistent world identity.
 
 - Swells, hills and mountains accept signed heights in metres. A negative
   height reverses that layer's contribution at every level. The world
-  elevation and preset offset stay unchanged. Border negotiation uses
+  elevation and recipe offset stay unchanged. Border negotiation uses
   absolute amplitudes for spread and signed contributions for the mean
   height and the shared profile. The ground may pass below sea level (0 m).
 - `sample_region` takes a `Source` without a border and a
   `Neighbourhood::new(&graph, key, neighbours)`. The source fills the
-  centre polygon. One neighbour preset with the same relief seed fills
+  centre polygon. One neighbour recipe with the same relief seed fills
   every other region. The graph supplies the warped edges and the set of
   regions touching each corner. The GPU evaluates the agreed corner
   heights and shared profiles. Where two neighbours meet, the local
@@ -115,7 +115,7 @@ previews. Keep this profile out of persistent world identity.
   The centre and its ring may contain up to 32 regions, 16 sides per
   region, 128 distinct edges and 8,192 segments in total. Each edge can
   span up to 65,536 m.
-- `sample` takes a single preset or a west/east pair. For a pair, supply
+- `sample` takes a single recipe or a west/east pair. For a pair, supply
   a strictly Z-monotone polyline in either direction spanning the grid
   and halo, with up to 1,024 segments and 65,536 m of arc length. Both
   endpoints must involve only those two regions.

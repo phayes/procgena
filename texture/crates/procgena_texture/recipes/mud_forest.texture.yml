@@ -1,0 +1,9 @@
+name: Mud Forest
+texture:
+  pattern: soil
+  default_seed: 517720
+  color: [0.23, 0.162, 0.088]
+  roughness: 0.8
+  scale: 0.89
+  relief: 0.64
+  weathering: 0.42

@@ -1,0 +1,9 @@
+name: Marble Rock 01
+texture:
+  pattern: marble
+  default_seed: 409846
+  color: [0.73, 0.711, 0.68]
+  roughness: 0.2
+  scale: 1.03
+  relief: 0.92
+  weathering: 0.26

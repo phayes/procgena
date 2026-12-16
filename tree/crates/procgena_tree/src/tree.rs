@@ -1,14 +1,14 @@
-//! Generate a tree from settings or a preset, and access its shape and meshes.
+//! Generate a tree from settings or a recipe, and access its shape and meshes.
 
 use procgena_core::chain::Lod;
 
 use crate::{
-    LodDetail, OptionsError, Rig, RigError, RigOptions, Skeleton, TreeMesh, TreeOptions, TreePreset,
+    LodDetail, OptionsError, Rig, RigError, RigOptions, Skeleton, TreeMesh, TreeOptions, TreeRecipe,
 };
 
 /// A generated tree with settings, a branch and leaf layout, and triangles for rendering.
 ///
-/// Create a tree from custom [`TreeOptions`], a built-in [`TreePreset`], or JSON
+/// Create a tree from custom [`TreeOptions`], a built-in [`TreeRecipe`], or JSON
 /// settings. Use [`Tree::mesh`] to access its game-level geometry (its real
 /// shape, at [`TreeOptions::game_level`]), [`Tree::lower_mesh`] for the
 /// coarser mesh drawn when it is small on screen, or [`Tree::mesh_with_detail`]
@@ -21,9 +21,9 @@ use crate::{
 /// Generate an ash tree and check that its lower mesh uses fewer triangles:
 ///
 /// ```
-/// use procgena_tree::{Tree, TreePreset};
+/// use procgena_tree::{Tree, TreeRecipe};
 ///
-/// let tree = Tree::from_preset(TreePreset::ash_small())?;
+/// let tree = Tree::from_recipe(TreeRecipe::ash_small())?;
 /// assert!(tree.lower_mesh().triangle_count() < tree.triangle_count());
 /// # Ok::<(), procgena_tree::OptionsError>(())
 /// ```
@@ -53,14 +53,14 @@ impl Tree {
         })
     }
 
-    /// Generates a tree and its game-level mesh from a preset's settings.
+    /// Generates a tree and its game-level mesh from a recipe's settings.
     ///
     /// # Errors
     ///
-    /// Returns an [`OptionsError`] as [`Tree::new`] does. Built-in presets,
-    /// and presets read from files, always pass.
-    pub fn from_preset(preset: &TreePreset) -> Result<Self, OptionsError> {
-        Self::new(preset.tree.clone())
+    /// Returns an [`OptionsError`] as [`Tree::new`] does. Built-in recipes,
+    /// and recipes read from files, always pass.
+    pub fn from_recipe(recipe: &TreeRecipe) -> Result<Self, OptionsError> {
+        Self::new(recipe.tree.clone())
     }
 
     /// Borrows the settings used to generate this tree.

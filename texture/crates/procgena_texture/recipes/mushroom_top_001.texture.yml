@@ -1,0 +1,9 @@
+name: Mushroom Top 001
+texture:
+  pattern: cap
+  default_seed: 260988
+  color: [0.816, 0.211, 0.143]
+  roughness: 0.44
+  scale: 1.23
+  relief: 1.12
+  weathering: 0.27

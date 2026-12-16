@@ -1,7 +1,7 @@
-//! Metadata about each kind of preset: names, descriptions, parts, and how
+//! Metadata about each kind of recipe: names, descriptions, parts, and how
 //! each setting is labelled, ranged and shown.
 //!
-//! Each generator crate ships one `<kind>.meta.yml` beside its presets.
+//! Each generator crate ships one `<kind>.meta.yml` beside its recipes.
 //! Tools such as the studio build their settings panels, tooltips and part
 //! filters from it, so a new setting needs no hand-written UI. Games can
 //! use it for their own tools.
@@ -45,7 +45,7 @@
 //! `optional: <start>` for a number that may be unset (`null`), and one
 //! control override: `color: true`, `choices` (a list of `{value, label}`,
 //! or the name of a list the crate supplies through [`ChoiceLists`]), or
-//! `ref: <kind>` for a preset key of another kind. `revive` is a number or
+//! `ref: <kind>` for a recipe key of another kind. `revive` is a number or
 //! `{from: <path>, times, min, if_zero}`. A `*` in an entry's path matches
 //! any one segment, such as `branch.length.*` for every branch level, and
 //! fills `{index}` in its conditions. An entry also covers every setting
@@ -55,7 +55,7 @@
 //! # Keeping it in step
 //!
 //! Each crate calls [`assert_in_step`] from one test, with its defaults and
-//! built-in presets as samples, so a renamed or added setting fails in the
+//! built-in recipes as samples, so a renamed or added setting fails in the
 //! crate that changed it.
 
 mod check;

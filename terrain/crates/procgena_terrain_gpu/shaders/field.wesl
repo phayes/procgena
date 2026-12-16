@@ -143,7 +143,7 @@ fn weighted_mean(a: f32, b: f32) -> f32 {
 
 // The first four floats per edge hold the agreed height above world
 // elevation and its offset from that edge's own profile, at both ends.
-// Include every region incident at the corner, even on like-preset edges.
+// Include every region incident at the corner, even on like-recipe edges.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn corner_pins(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x/2u;

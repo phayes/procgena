@@ -32,16 +32,16 @@ fn error(message: impl Into<String>) -> MetaError {
     }
 }
 
-/// Everything a metadata file says about one kind of preset: its name,
+/// Everything a metadata file says about one kind of recipe: its name,
 /// its parts, how the Inspector lays out its settings, and each setting's
 /// label, description, range and conditions.
 #[derive(Debug, Clone)]
 pub struct KindMeta {
-    /// The preset file kind, such as `tree` for `.tree.yml` files.
+    /// The recipe file kind, such as `tree` for `.tree.yml` files.
     pub kind: String,
     /// The kind's display name, such as `Tree`.
     pub name: String,
-    /// What a preset of this kind is, for people using the studio.
+    /// What a recipe of this kind is, for people using the studio.
     pub description: String,
     /// The parts settings can target, in display order, by key.
     pub parts: Vec<(String, PartMeta)>,
@@ -64,7 +64,7 @@ pub struct PartMeta {
     /// in the viewport.
     #[serde(default)]
     pub tags: Vec<String>,
-    /// The kind of preset attached here, such as `fruit`, when the part is
+    /// The kind of recipe attached here, such as `fruit`, when the part is
     /// an attached asset.
     #[serde(default)]
     pub attached: Option<String>,
@@ -159,7 +159,7 @@ pub enum ControlKind {
     Color,
     /// One of a list of values.
     Choice(Choices),
-    /// The key of a preset of the named kind.
+    /// The key of a recipe of the named kind.
     Ref(String),
 }
 
@@ -176,7 +176,7 @@ pub enum Choices {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
-    /// The value the setting takes, as the preset file writes it.
+    /// The value the setting takes, as the recipe file writes it.
     pub value: Value,
     /// The option's display name.
     pub label: String,
@@ -755,7 +755,7 @@ impl SettingMeta {
     /// It is a whole number, rounded, when `current` is one and the
     /// setting's step is whole (or not given), so whole-number options
     /// still read. Otherwise it is `new` in the shortest form an `f32`
-    /// writes, as [`preset::to_value`](crate::preset::to_value) gives it,
+    /// writes, as [`recipe::to_value`](crate::recipe::to_value) gives it,
     /// so that an unchanged value compares equal.
     #[must_use]
     pub fn number_value(&self, current: &Value, new: f64) -> Value {

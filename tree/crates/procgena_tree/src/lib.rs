@@ -9,12 +9,12 @@
 //!
 //! ## Generate a tree
 //!
-//! Start with a built-in preset:
+//! Start with a built-in recipe:
 //!
 //! ```rust
-//! use procgena_tree::{Tree, TreePreset};
+//! use procgena_tree::{Tree, TreeRecipe};
 //!
-//! let tree = Tree::from_preset(TreePreset::oak_small())?;
+//! let tree = Tree::from_recipe(TreeRecipe::oak_small())?;
 //! let mesh = tree.mesh();
 //!
 //! println!("{} triangles", tree.triangle_count());
@@ -25,20 +25,20 @@
 //!
 //! `mesh.branches` and `mesh.leaves` contain positions, normals, texture coordinates,
 //! and triangle indices. Upload these buffers to your renderer and give each mesh
-//! its own material. Presets include ash, aspen, oak, pine, bushes, a tree trained
+//! its own material. Recipes include ash, aspen, oak, pine, bushes, a tree trained
 //! along a trellis, and flowering and fruiting trees such as apple and flowering
-//! dogwood. `TreePreset::all()` lists them all.
+//! dogwood. `TreeRecipe::all()` lists them all.
 //!
 //! ## Customize the shape
 //!
-//! Edit a preset's options, then generate a new tree. The same options and seed
+//! Edit a recipe's options, then generate a new tree. The same options and seed
 //! produce the same shape; change the seed for another variation.
 //!
 //! ```rust
-//! use procgena_tree::{Tree, TreePreset};
+//! use procgena_tree::{Tree, TreeRecipe};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let mut options = TreePreset::oak_small().tree.clone();
+//!     let mut options = TreeRecipe::oak_small().tree.clone();
 //!     options.default_seed = 42;
 //!     options.branch.length[0] = 1.2; // Trunk length, in metres.
 //!     options.leaves.size = 0.15;
@@ -54,18 +54,18 @@
 //! `Tree::new` checks branch depth and section counts; it does not validate every
 //! numeric setting, so use sensible dimensions and counts.
 //!
-//! ## Load and save preset files
+//! ## Load and save recipe files
 //!
-//! A `.tree.yml` file names a built-in preset as its `base` and gives only the
+//! A `.tree.yml` file names a built-in recipe as its `base` and gives only the
 //! settings that differ, using ez-tree's settings in snake case. Lengths are in
 //! metres. Settings under the `tree` key merge into the base's, so nested
 //! settings may be partial; lists replace the base's list whole.
 //!
 //! ```rust
-//! use procgena_tree::{Tree, TreePreset};
+//! use procgena_tree::{Tree, TreeRecipe};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let preset = TreePreset::from_yaml(
+//!     let recipe = TreeRecipe::from_yaml(
 //!         "tall_oak",
 //!         "base: oak_small\n\
 //!          name: Tall oak\n\
@@ -74,17 +74,17 @@
 //!            branch:\n    \
 //!              length: { \"0\": 1.2 }\n",
 //!     )?;
-//!     let tree = Tree::from_preset(&preset)?;
+//!     let tree = Tree::from_recipe(&recipe)?;
 //!
 //!     // Write it back, as only what differs from the base.
-//!     let text = preset.to_yaml(Some(TreePreset::oak_small()));
-//!     assert_eq!(TreePreset::from_yaml("tall_oak", &text)?, preset);
-//!     assert_eq!(tree.options(), &preset.tree);
+//!     let text = recipe.to_yaml(Some(TreeRecipe::oak_small()));
+//!     assert_eq!(TreeRecipe::from_yaml("tall_oak", &text)?, recipe);
+//!     assert_eq!(tree.options(), &recipe.tree);
 //!     Ok(())
 //! }
 //! ```
 //!
-//! The crate's `presets` folder holds every built-in preset as a file to copy
+//! The crate's `recipes` folder holds every built-in recipe as a file to copy
 //! from. Deserializing `TreeOptions` directly with serde requires every field.
 //!
 //! ## Create simpler meshes
@@ -96,9 +96,9 @@
 //! between them by the tree's size on screen.
 //!
 //! ```rust
-//! use procgena_tree::{Tree, TreePreset};
+//! use procgena_tree::{Tree, TreeRecipe};
 //!
-//! let tree = Tree::from_preset(TreePreset::ash_small())?;
+//! let tree = Tree::from_recipe(TreeRecipe::ash_small())?;
 //! println!("Game level: {} triangles", tree.triangle_count());
 //! println!("Lower mesh: {} triangles", tree.lower_mesh().triangle_count());
 //! # Ok::<(), procgena_tree::OptionsError>(())
@@ -127,11 +127,11 @@
 //! ```no_run
 //! # #[cfg(feature = "export-gltf")]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! use procgena_tree::{Tree, TreePreset};
+//! use procgena_tree::{Tree, TreeRecipe};
 //! use procgena_tree::export::gltf::{GltfOptions, to_glb};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let tree = Tree::from_preset(TreePreset::pine_small())?;
+//!     let tree = Tree::from_recipe(TreeRecipe::pine_small())?;
 //!     let bytes = to_glb(
 //!         std::slice::from_ref(tree.mesh()),
 //!         tree.options(),
@@ -152,7 +152,7 @@
 //! An optional rig prepares a model for bending animation, but does not add animation
 //! clips. Exported LOD meshes require the receiving tool to choose which to display.
 //!
-//! To export every preset as OBJ and GLB from this repository:
+//! To export every recipe as OBJ and GLB from this repository:
 //!
 //! ```sh
 //! cargo run -p procgena_tree --example export --features export-obj,export-gltf
@@ -219,7 +219,7 @@ mod mesh;
 mod meta;
 mod options;
 mod part;
-mod presets;
+mod recipes;
 mod rig;
 mod skeleton;
 mod specimen;
@@ -244,11 +244,11 @@ pub use options::{
     OptionsError, PerLevel, TreeOptions, TreeType, TrellisForce, TrellisOptions,
 };
 pub use part::{BranchGrouping, MeshPart, PartMesh};
-pub use presets::TreePreset;
 pub use procgena_core::placement::{Footprints, Mask, Placement, Rest};
-pub use procgena_core::preset::PresetFileError;
+pub use procgena_core::recipe::RecipeFileError;
 pub use procgena_core::{AddressPrefix, ChildKey, CopyAddress, FlatGround, Ground, HeightGrid};
 pub use procgena_fruit;
+pub use recipes::TreeRecipe;
 pub use rig::{Joint, MAX_RIG_JOINTS, MeshSkin, Rig, RigError, RigOptions, SkinWeights};
 pub use skeleton::{Attachment, Section, Skeleton, SkeletonBranch, SkeletonLeaf};
 pub use tree::Tree;

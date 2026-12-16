@@ -31,25 +31,25 @@ fn gallery() {
     // Exercise every native rendering family, then the entire studio
     // collection. Only the collection and two original trees go on the sheet.
     let registry = registry();
-    let mut presets = Vec::new();
+    let mut recipes = Vec::new();
     for kind in KINDS {
         for p in registry.entries(kind).into_iter().take(4) {
             let spec = Specimen::resolve(&registry, kind, &p.key, p.layer).unwrap();
-            presets.push((p.key, spec));
+            recipes.push((p.key, spec));
         }
     }
-    let skip = presets.len();
+    let skip = recipes.len();
     for tree in [
-        procgena_tree::TreePreset::oak_medium(),
-        procgena_tree::TreePreset::pine_medium(),
+        procgena_tree::TreeRecipe::oak_medium(),
+        procgena_tree::TreeRecipe::pine_medium(),
     ] {
-        presets.push((tree.key.to_string(), Specimen::of(tree)));
+        recipes.push((tree.key.to_string(), Specimen::of(tree)));
     }
     for d in crate::studio::collection::variations().unwrap() {
-        presets.push((d.key, d.current));
+        recipes.push((d.key, d.current));
     }
-    let mut sheet = image::RgbaImage::new(n * 4, n * (presets.len() - skip).div_ceil(4) as u32);
-    for (ordinal, (key, spec)) in presets.into_iter().enumerate() {
+    let mut sheet = image::RgbaImage::new(n * 4, n * (recipes.len() - skip).div_ceil(4) as u32);
+    for (ordinal, (key, spec)) in recipes.into_iter().enumerate() {
         let mut encoder = device.create_command_encoder(&Default::default());
         let mut mesh = generator.encode(&device, &mut encoder, &spec).unwrap();
         let count = mesh.vertex_count;
@@ -146,7 +146,7 @@ fn pick_oak() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_tree::TreePreset::oak_medium());
+    let s = Specimen::of(procgena_tree::TreeRecipe::oak_medium());
     let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = d.create_texture(&TextureDescriptor {
@@ -215,7 +215,7 @@ fn pick_oak() {
 }
 
 #[test]
-#[ignore = "requires a GPU and the tree textures"]
+#[ignore = "requires a GPU"]
 fn exported_oak_has_embedded_cutout_foliage() {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -227,7 +227,14 @@ fn exported_oak_has_embedded_cutout_foliage() {
     q.submit([e.finish()]);
     let verts = mesh.read_vertices(&d, &q).unwrap();
     let path = std::env::temp_dir().join(format!("procgena-oak-{}.glb", std::process::id()));
-    super::export::write(&path, &verts, &mesh.materials, Some((&d, &q))).unwrap();
+    super::export::write(
+        &path,
+        &verts,
+        &mesh.materials,
+        Some((&d, &q)),
+        mesh.indirect.as_ref(),
+    )
+    .unwrap();
     let doc = gltf::Gltf::open(&path).unwrap();
     let leaf = doc
         .meshes()
@@ -272,10 +279,10 @@ fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture {
 
 #[test]
 #[ignore = "requires a GPU"]
-fn preset_burial_lowers_visible_and_pickable_surfaces() {
+fn recipe_burial_lowers_visible_and_pickable_surfaces() {
     use super::ecotope::buffer;
     use glam::{Mat4, Vec3};
-    use procgena_core::preset::Layer;
+    use procgena_core::recipe::Layer;
     use std::sync::Arc;
 
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
@@ -430,7 +437,7 @@ fn pick_translated_ecotope_instance() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_tree::TreePreset::oak_medium());
+    let s = Specimen::of(procgena_tree::TreeRecipe::oak_medium());
     let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = attachment(&d, [256, 256], FORMAT, 1);
@@ -481,7 +488,7 @@ fn pick_translated_ecotope_instance() {
 #[test]
 #[ignore = "requires a GPU"]
 fn draw_biome_at_region_and_specimen_scales() {
-    use procgena_core::preset::Preset;
+    use procgena_core::recipe::Recipe;
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
@@ -667,7 +674,7 @@ fn measure_regional_drawing() {
         ecotope::{Prepared, Scene, Upload},
         tiles::Tiles,
     };
-    use procgena_core::preset::Preset;
+    use procgena_core::recipe::Recipe;
     use std::{
         sync::{Arc, atomic::AtomicBool},
         time::Instant,
@@ -697,7 +704,7 @@ fn measure_regional_drawing() {
         .create_view(&Default::default());
     for name in ["pine_glade", "rock_garden"] {
         let spec = Specimen::of(procgena_biome::BiomeFile::named(name).unwrap());
-        let biome = crate::presets::biome(&spec).unwrap();
+        let biome = crate::recipes::biome(&spec).unwrap();
         let region = Region::new(&biome, spec.seed()).unwrap();
         let cache = Arc::new(
             Tiles::populate(biome.clone(), &region, spec.seed(), &AtomicBool::new(false)).unwrap(),
@@ -732,13 +739,7 @@ fn measure_regional_drawing() {
         q.submit([e.finish()]);
         d.poll(PollType::wait_indefinitely()).unwrap();
         let bake = now.elapsed();
-        // Finish any asynchronously fetched textures before measuring.
-        if stage.maps.finish_loading(&d, &q) {
-            let mut e = d.create_command_encoder(&Default::default());
-            scene.refresh_cards(&d, &q, &mut e, &mut stage);
-            q.submit([e.finish()]);
-            d.poll(PollType::wait_indefinitely()).unwrap();
-        }
+        stage.maps.check_paint().unwrap();
         let view = View {
             pitch: 1.05,
             zoom: 0.8,
@@ -1070,7 +1071,7 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut encoder = d.create_command_encoder(&Default::default());
-    let spec = Specimen::of(procgena_biome::EcotopePreset::mature_bracken());
+    let spec = Specimen::of(procgena_biome::EcotopeRecipe::mature_bracken());
     let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
     let scene = Scene::upload(
         Upload {
@@ -1114,13 +1115,13 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
 #[test]
 #[ignore = "requires a GPU"]
 fn flora_preview_bake_and_export() {
-    use procgena_flora::FloraPreset;
+    use procgena_flora::FloraRecipe;
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let spec = Specimen::of(FloraPreset::tg_english_oak());
+    let spec = Specimen::of(FloraRecipe::tg_english_oak());
     let mesh = Generator::new(&d).encode(&d, &mut e, &spec).unwrap();
     let _atlas = stage.bake(&q, &d, &mut e, &mesh);
     let target = Target::new(&d, [256, 256]);
@@ -1138,12 +1139,65 @@ fn flora_preview_bake_and_export() {
     q.submit([e.finish()]);
     let texture = stage.maps.get(&d, &q, mesh.materials.leaf.as_deref());
     assert!(texture.texture().mip_level_count() > 1);
-    assert!(!stage.maps.finish_loading(&d, &q));
+    stage.maps.check_paint().unwrap();
     let verts = mesh.read_vertices(&d, &q).unwrap();
     let path = std::env::temp_dir().join(format!("procgena-flora-{}.glb", std::process::id()));
-    super::export::write(&path, &verts, &mesh.materials, Some((&d, &q))).unwrap();
+    super::export::write(
+        &path,
+        &verts,
+        &mesh.materials,
+        Some((&d, &q)),
+        mesh.indirect.as_ref(),
+    )
+    .unwrap();
     let file = gltf::Gltf::open(&path).unwrap();
     assert_eq!(file.images().len(), 6);
+    assert_eq!(file.skins().len(), 1);
+    let skin = file.skins().next().unwrap();
+    let bytes = |_: gltf::Buffer<'_>| file.blob.as_deref();
+    let count = skin.joints().len();
+    assert!(count > 100);
+    assert_eq!(file.nodes().next().unwrap().skin().unwrap().index(), 0);
+    let inverse: Vec<_> = skin
+        .reader(bytes)
+        .read_inverse_bind_matrices()
+        .unwrap()
+        .map(|m| glam::Mat4::from_cols_array_2d(&m))
+        .collect();
+    assert_eq!(inverse.len(), count);
+    // Compose the exported local transforms independently of the generator.
+    // The skin must reproduce the geometry in the bind pose on every branch.
+    let mut stack = vec![(skin.skeleton().unwrap(), glam::Mat4::IDENTITY)];
+    let mut visited = std::collections::HashMap::new();
+    while let Some((node, parent)) = stack.pop() {
+        let global = parent * glam::Mat4::from_cols_array_2d(&node.transform().matrix());
+        assert!(visited.insert(node.index(), global).is_none());
+        stack.extend(node.children().map(|child| (child, global)));
+    }
+    assert_eq!(visited.len(), count);
+    for (joint, inverse) in skin.joints().zip(inverse) {
+        let bind = visited[&joint.index()] * inverse;
+        assert!(bind.abs_diff_eq(glam::Mat4::IDENTITY, 0.0001));
+    }
+    let mut affected = 0;
+    for primitive in file.meshes().next().unwrap().primitives() {
+        let reader = primitive.reader(bytes);
+        let part = primitive
+            .get(&gltf::Semantic::Extras("PROCGENA_PART".into()))
+            .unwrap();
+        assert_eq!(part.count(), reader.read_positions().unwrap().len());
+        let indices = reader.read_joints(0).unwrap().into_u16();
+        let weights = reader.read_weights(0).unwrap().into_f32();
+        assert_eq!(indices.len(), reader.read_positions().unwrap().len());
+        assert_eq!(indices.len(), weights.len());
+        for (group, values) in indices.zip(weights) {
+            assert!(group.iter().all(|&id| usize::from(id) < count));
+            assert!(values.iter().all(|&w| (0.0..=1.0).contains(&w)));
+            assert!((values.iter().sum::<f32>() - 1.).abs() < 1e-5);
+            affected += usize::from(group[0] != 0 && values[0] > 0.);
+        }
+    }
+    assert!(affected > verts.len() / 2);
     let leaf = file
         .materials()
         .find(|m| m.alpha_mode() == gltf::material::AlphaMode::Mask)
@@ -1160,3 +1214,95 @@ fn flora_preview_bake_and_export() {
     std::fs::remove_file(path).unwrap();
 }
 mod flora_views;
+
+#[test]
+fn texture_references_follow_project_changes_and_respect_builtin_scope() {
+    use procgena_texture::{TextureOptions, TextureRecipe};
+    let mut maps = super::maps::Maps::default();
+    let custom = Specimen::of(TextureRecipe::bark001()).seeded(7654);
+    let project = [("bark001".to_owned(), custom)].into_iter().collect();
+    assert!(maps.project(&project));
+    assert!(!maps.project(&project));
+    let mut m = procgena_gpu::Materials {
+        surface: Some("texture/builtin:bark001".into()),
+        secondary: Some("texture/bark001".into()),
+        leaf: Some("tree/leaves/maple-color-bc7.ktx2".into()),
+        ..Default::default()
+    };
+    maps.freeze(&mut m).unwrap();
+    let read = |key: &str| TextureOptions::from_reference(key).unwrap();
+    assert_eq!(read(m.secondary.as_deref().unwrap()).default_seed, 7654);
+    assert_eq!(
+        read(m.surface.as_deref().unwrap()),
+        TextureRecipe::bark001().texture
+    );
+    assert_eq!(m.leaf.as_deref(), Some("tree/leaves/maple-color-bc7.ktx2"));
+    maps.project(&Default::default());
+    m.surface = Some("texture/unknown".into());
+    assert!(maps.freeze(&mut m).unwrap_err().contains("unknown"));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn texture_preview_and_project_export() {
+    use procgena_texture::TextureRecipe;
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let mut stage = Stage::new(&d);
+    let mut texture = Specimen::of(TextureRecipe::bark001());
+    std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
+    let tile = generator.encode(&d, &mut e, &texture).unwrap();
+    let mut oak = Specimen::default();
+    std::sync::Arc::make_mut(&mut oak.value)["bark"]["type"] = "project_bark".into();
+    std::sync::Arc::make_mut(&mut oak.value)["leaves"]["type"] = "maple".into();
+    let mut tree = generator.encode(&d, &mut e, &oak).unwrap();
+    q.submit([e.finish()]);
+    assert_eq!(tile.read_vertices(&d, &q).unwrap().len(), 6);
+    assert_eq!(
+        tree.materials.surface.as_deref(),
+        Some("texture/project_bark")
+    );
+    stage
+        .maps
+        .project(&[("project_bark".to_owned(), texture)].into_iter().collect());
+    let picture = stage.maps.get(&d, &q, tree.materials.surface.as_deref());
+    stage.maps.check_paint().unwrap();
+    assert_eq!(picture.texture().width(), 128);
+    stage.maps.freeze(&mut tree.materials).unwrap();
+    assert_eq!(tree.materials.surface, tile.materials.leaf);
+    let vertices = tree.read_vertices(&d, &q).unwrap();
+    let path = std::env::temp_dir().join(format!("procgena-texture-{}.glb", std::process::id()));
+    super::export::write(&path, &vertices, &tree.materials, Some((&d, &q)), None).unwrap();
+    let file = gltf::Gltf::open(&path).unwrap();
+    assert_eq!(file.skins().len(), 0);
+    assert_eq!(file.images().len(), 4);
+    let leaf = file
+        .materials()
+        .find(|m| m.alpha_mode() == gltf::material::AlphaMode::Mask)
+        .unwrap();
+    let tex = leaf.pbr_metallic_roughness().base_color_texture().unwrap();
+    let gltf::image::Source::View { view, .. } = tex.texture().source().source() else {
+        panic!("missing texture")
+    };
+    let pixels = image::load_from_memory(
+        &file.blob.as_ref().unwrap()[view.offset()..view.offset() + view.length()],
+    )
+    .unwrap()
+    .into_rgba8();
+    assert_eq!(
+        tree.materials.leaf.as_deref(),
+        Some("tree/leaves/maple-color-bc7.ktx2")
+    );
+    // Independently decoded top-level RGBA8 plane from the published maple BC7.
+    // A different branch silhouette or colour must fail even at the same size.
+    assert_eq!(pixels.dimensions(), (1024, 1024));
+    assert_eq!(
+        crate::download::hex_sha256(pixels.as_raw()),
+        "b3fbc9791bd20e3498b8df63d488e9f5790aebd31aa989311ad6a411c3b0c104"
+    );
+    assert!(pixels.pixels().any(|p| p[3] == 0) && pixels.pixels().any(|p| p[3] > 240));
+    std::fs::remove_file(path).unwrap();
+}

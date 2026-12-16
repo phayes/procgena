@@ -1,18 +1,18 @@
 //! Measures canonical chunk meshes against the regular 1 m chunk mesh:
 //! triangles per chunk, how far each misses the ground between samples,
 //! on open land and near rivers and ponds, and what building one costs, on
-//! the shipped presets and the default world.
+//! the shipped recipes and the default world.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example tin_cost
 //! ```
 //!
-//! Options: `--preset <key>` (default: every shipped preset), `--seed <n>`
+//! Options: `--recipe <key>` (default: every shipped recipe), `--seed <n>`
 //! world seed (default 1), `--chunks <n>` an n × n block of chunks
 //! (default 4), round the origin, or with `--along-river` (or
 //! `--along-road`) round the middle of the longest river (or road) of the
 //! region at the origin; `--fixtures` uses the medium-scale fixtures on
-//! their world, with rivers and roads on, instead of the shipped presets;
+//! their world, with rivers and roads on, instead of the shipped recipes;
 //! `--gradient <g>` checks open land's slope to `g` (rise over run) while
 //! refining, which [`TinTolerance::GENERAL`] leaves unchecked (and which
 //! samples every metre); `--level <name>` starts from a named tolerance
@@ -45,7 +45,7 @@ use procgena_terrain::tin::{
 };
 use procgena_terrain::{
     ChunkFeature, ChunkFeatureShape, ChunkKey, ChunkSource, Elevation, FeatureKind, FeatureLevel,
-    RegionId, SurfacePoint, TerrainPreset, WorldTerrain, WorldTerrainOptions, fixtures,
+    RegionId, SurfacePoint, TerrainRecipe, WorldTerrain, WorldTerrainOptions, fixtures,
 };
 
 /// A finest-level chunk's width in centimetres.
@@ -123,7 +123,7 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let only = option("--preset");
+    let only = option("--recipe");
     let seed: u32 = option("--seed").map_or(1, |s| s.parse().expect("--seed <n>"));
     let n: i64 = option("--chunks").map_or(4, |s| s.parse().expect("--chunks <n>"));
     let along_river = args.iter().any(|a| a == "--along-river");
@@ -154,7 +154,7 @@ fn main() {
     );
     println!(
         "{:<16} {:>6} {:>6} {:>5} {:>18} {:>25} {:>13} {:>18} {:>18} {:>7} {:>7}",
-        "preset",
+        "recipe",
         "tris",
         "verts",
         "unmet",
@@ -171,16 +171,16 @@ fn main() {
         "", "reads", "edge rd", "edge ms", "1m over", "worst", "norm rd", "norm ms", "H* ms"
     );
 
-    let presets: Vec<&TerrainPreset> = if use_fixtures {
+    let recipes: Vec<&TerrainRecipe> = if use_fixtures {
         fixtures::all().collect()
     } else {
-        TerrainPreset::all().collect()
+        TerrainRecipe::all().collect()
     };
-    for preset in presets {
-        if only.as_deref().is_some_and(|key| key != preset.key) {
+    for recipe in recipes {
+        if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let options = preset.terrain.clone();
+        let options = recipe.terrain.clone();
         let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
         let world_options = if use_fixtures {
             fixtures::world_medium()
@@ -211,7 +211,7 @@ fn main() {
             else {
                 println!(
                     "{:<16} no such line in the region at the origin",
-                    preset.key
+                    recipe.key
                 );
                 continue;
             };
@@ -228,11 +228,11 @@ fn main() {
             for x in -n / 2..n - n / 2 {
                 let key = ChunkKey::new(centre.0 + x, centre.1 + z, 0);
                 if let Err(why) = stats.measure(&world, key, &tolerance) {
-                    println!("{:<16} chunk {key:?}: {why}", preset.key);
+                    println!("{:<16} chunk {key:?}: {why}", recipe.key);
                 }
             }
         }
-        stats.print(&preset.key);
+        stats.print(&recipe.key);
 
         // The block again, all through one contract cache, so neighbours
         // sample their shared edges once.
@@ -398,7 +398,7 @@ impl Stats {
         Ok(())
     }
 
-    /// Prints one line for preset `key`.
+    /// Prints one line for recipe `key`.
     fn print(mut self, key: &str) {
         if self.triangles.is_empty() {
             return;

@@ -1,0 +1,9 @@
+name: Rock Boulder Dry
+texture:
+  pattern: rock
+  default_seed: 975435
+  color: [0.448, 0.425, 0.402]
+  roughness: 0.8
+  scale: 1.40
+  relief: 0.84
+  weathering: 0.24

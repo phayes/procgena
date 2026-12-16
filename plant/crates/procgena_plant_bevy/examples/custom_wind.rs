@@ -92,7 +92,7 @@ fn setup(
     ));
 
     let field =
-        PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(100.0));
+        PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(100.0));
     let soil = StandardMaterial {
         base_color: Color::srgb(0.2, 0.15, 0.09),
         perceptual_roughness: 0.95,

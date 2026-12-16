@@ -1,12 +1,11 @@
 //! Create clump materials: textures projected without texture coordinates,
 //! and edges that break up along the texture.
 
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, Face, ShaderType};
 use bevy::shader::ShaderRef;
-use procgena_clump::{MaterialOptions, TextureCompression, TextureMap, TextureSet, TextureSize};
+use procgena_clump::MaterialOptions;
 
 /// Fragment shader for clumps in the main pass and in deferred rendering.
 pub(crate) const CLUMP_SHADER: &str = "embedded://procgena_clump_bevy/shaders/clump.wesl";
@@ -48,7 +47,7 @@ pub struct ClumpExtension {
     #[texture(103)]
     #[sampler(104)]
     pub normal: Option<Handle<Image>>,
-    /// Combined occlusion, roughness and height image ([`TextureMap::Orh`]),
+    /// Combined occlusion, roughness and height image,
     /// loaded as linear data. Height also shapes where the edges break up.
     #[texture(105)]
     #[sampler(106)]
@@ -97,56 +96,9 @@ pub struct ClumpTextures {
     pub color: Handle<Image>,
     /// Normal map using OpenGL directions, in linear colour space.
     pub normal: Handle<Image>,
-    /// Combined occlusion, roughness and height image ([`TextureMap::Orh`]),
+    /// Combined occlusion, roughness and height image,
     /// in linear colour space.
     pub orh: Handle<Image>,
-}
-
-impl ClumpTextures {
-    /// Requests the images of texture set `set` at `size`.
-    ///
-    /// `root` is a folder relative to Bevy's asset directory, such as a copy
-    /// of the repository's `clump/assets/textures` folder. Files are loaded
-    /// from `<root>/<path>`, where `path` comes from [`TextureSet::path`].
-    /// UASTC files need Bevy's `basis-universal` feature. Images repeat and
-    /// load in the background; the returned handles do not mean loading is
-    /// complete.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        set: &TextureSet,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: TextureMap| {
-            let path = set.path(size, map, compression);
-            load_repeating(
-                asset_server,
-                format!("{root}/{path}"),
-                map == TextureMap::Color,
-            )
-        };
-        Self {
-            color: load(TextureMap::Color),
-            normal: load(TextureMap::Normal),
-            orh: load(TextureMap::Orh),
-        }
-    }
-}
-
-/// Requests an image with linear filtering and repetition in both texture directions.
-fn load_repeating(asset_server: &AssetServer, path: String, srgb: bool) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            settings.is_srgb = srgb;
-            settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::Repeat,
-                address_mode_v: ImageAddressMode::Repeat,
-                ..ImageSamplerDescriptor::linear()
-            });
-        })
-        .load(path)
 }
 
 /// Creates a clump material from `material` and optional textures.

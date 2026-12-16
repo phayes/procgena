@@ -9,7 +9,7 @@
 > point 1 is done (`RegionId` is in `procgena_core/src/address.rs`);
 > points 2 and 3 are ROADMAP follow-ups, and point 4 landed with C2.
 > Since it was built: [ecotope-layers](ecotope-layers.md) (milestone EL,
-> 2026-11-26) supersedes the fallback from a species key to its preset's
+> 2026-11-26) supersedes the fallback from a species key to its recipe's
 > key, the open `Scatter` trait as a user hook (it becomes the inside of
 > the `points` algorithm), and stone's "first class in list order" rule.
 > Since 2026-11-26 (reconciliation A02, A07): placement reads the
@@ -88,7 +88,7 @@ D3 and C1. Plant is out (R3).
     `address: CopyAddress`. Species (`ScatterTree`) get a `key: ChildKey`;
     per-species streams (clustering, patches) are salted by the key, not
     the list index. Keys are written in `.tree_scatter.yml` (explicit in
-    the 8 built-in files; a missing key defaults to the named tree preset's
+    the 8 built-in files; a missing key defaults to the named tree recipe's
     key) and validated unique with distinct salts.
   - **Stone**: **one lattice for all classes** (D3: the address has one
     cell and an index, and the mix entry is decided from the address, not
@@ -140,9 +140,9 @@ What landed, where it differs from the first plan or needs the user's eye:
 - **Mix entries are keyed.** `ScatterTree` and `StoneClass` have a
   `key: ChildKey`; their own random choices are salted by it. The 8
   built-in `.tree_scatter.yml` files now give explicit keys (`maples`,
-  `old_oaks`, ...). In a file, an entry whose tree names a preset may leave
-  `key` out and takes the preset's key; an inline tree with no `base` must
-  give one. `ScatterTree::new(preset)` takes the preset's key;
+  `old_oaks`, ...). In a file, an entry whose tree names a recipe may leave
+  `key` out and takes the recipe's key; an inline tree with no `base` must
+  give one. `ScatterTree::new(recipe)` takes the recipe's key;
   `ScatterTree::custom` and `StoneClass::new` take a key. Duplicate keys
   (or keys sharing a salt) are errors (`KeyClash`).
 - **Mushroom copies are thinned by `K_5` after their members are set on

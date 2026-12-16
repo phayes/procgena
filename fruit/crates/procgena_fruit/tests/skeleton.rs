@@ -3,8 +3,8 @@
 
 use glam::Vec3;
 use procgena_fruit::{
-    ClusterDetail, ClusterKind, Facing, Fruit, FruitOptions, FruitPreset, FruitSkeleton, ItemShape,
-    cluster_presets,
+    ClusterDetail, ClusterKind, Facing, Fruit, FruitOptions, FruitRecipe, FruitSkeleton, ItemShape,
+    cluster_recipes,
 };
 
 /// Default fruit settings arranged as `kind`.
@@ -245,7 +245,7 @@ fn clusters_are_repeatable_and_follow_the_slot() {
 #[test]
 fn variation_never_moves_items() {
     // Grow both from one seed: the settings alone name different pools.
-    let plain = FruitPreset::apple().fruit.clone();
+    let plain = FruitRecipe::apple().fruit.clone();
     let mut still = plain.clone();
     still.variation = Default::default();
     let (a, b) = (
@@ -288,12 +288,12 @@ fn same_shape(a: &[Vec3], b: &[Vec3]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.abs_diff_eq(*q, 1e-4))
 }
 
-/// Every preset's slots differ. For single-item clusters only the
+/// Every recipe's slots differ. For single-item clusters only the
 /// variation sets them apart: without it, every slot's item is the same
 /// shape, merely scaled and turned.
 #[test]
-fn every_presets_slots_differ() {
-    for (key, options) in cluster_presets() {
+fn every_recipes_slots_differ() {
+    for (key, options) in cluster_recipes() {
         let skeletons: Vec<_> = (0..6).map(|slot| grow_slot(options, slot)).collect();
         for (i, a) in skeletons.iter().enumerate() {
             for b in &skeletons[i + 1..] {

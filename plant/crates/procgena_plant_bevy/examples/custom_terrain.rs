@@ -119,7 +119,7 @@ fn setup(
             }),
         ),
     ));
-    commands.spawn(PlantCover::from_preset(
+    commands.spawn(PlantCover::from_recipe(
         CompiledCover::named("meadow").unwrap(),
         Vec2::splat(400.0),
     ));

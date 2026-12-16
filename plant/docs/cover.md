@@ -1,6 +1,6 @@
 # Plants and Ecotope cover
 
-A `.plant.yml` preset generates a small clump. Each crown has a separate
+A `.plant.yml` recipe generates a small clump. Each crown has a separate
 root, and `stems_per_plant` stems share that root. Set `crowns_per_clump`
 and `clump_radius` (metres) to change the group. A clump holds up to
 256 stems across all its roots. One crown puts
@@ -55,22 +55,22 @@ A standalone `PlantCover` without `PlacedCrowns` continues to scatter
 individual crowns on the GPU, including its own tufting and clustering.
 It uses the same density units and ignores the specimen layout settings.
 With `PlantPlugins` installed, load a single-layer file as a `Handle<CoverAsset>`.
-Once loaded, use `PlantCover::from_preset(&asset.0, size)`. To select a keyed
+Once loaded, use `PlantCover::from_recipe(&asset.0, size)`. To select a keyed
 layer from an Ecotope already in memory, use
 
 ```rust
 use bevy::prelude::*;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_plant_bevy::prelude::*;
 
 let field = PlantCover::from_ecotope(
-    EcotopePreset::meadow(), "foliage", Vec2::splat(64.0)
+    EcotopeRecipe::meadow(), "foliage", Vec2::splat(64.0)
 ).unwrap();
 ```
 
 A GPU field supports up to 16 plant entries with a common slope limit.
 `CompiledCover` translates Ecotope entries into a `CoverBuffer` in key order.
-Changes to the buffer affect that field alone. Use `EcotopePreset::to_file`
+Changes to the buffer affect that field alone. Use `EcotopeRecipe::to_file`
 to persist edits to the source Ecotope.
 
 ## Change a field at runtime
@@ -111,12 +111,12 @@ narrowest one that does what you need:
 | in places within a field | the density mask's green channel | Each texel of the mask |
 | where the game cuts it, while it runs | `PlantEdit::mow`, or a `PlantBrush` with `PlantEditOp::Mow` | The grass under the edit, until restored or regrown |
 
-[Presets](presets.md#sizes) lists each preset's tallest plant. Units 2 m tall
+[Recipes](recipes.md#sizes) lists each recipe's tallest plant. Units 2 m tall
 stand well above `MEADOW` (0.6 m at most); to keep grass under 0.4 m there as
 well, scale the heights of the field's plants:
 
 ```rust
-let mut field = PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(800.0));
+let mut field = PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(800.0));
 for entry in field.options.plants.to_mut() {
     entry.plant.height *= 0.4 / 0.6;
     entry.plant.accent.height *= 0.4 / 0.6;
@@ -124,7 +124,7 @@ for entry in field.options.plants.to_mut() {
 commands.spawn(field);
 ```
 
-`PlantCover::from_preset` gives each field its own editable buffer.
+`PlantCover::from_recipe` gives each field its own editable buffer.
 
 ## Mix plants
 
@@ -301,8 +301,8 @@ plant:
       segment: { profile: 0.3, droop: 0.25, tip_color: [0.22, 0.44, 0.14] }
 ```
 
-Every branched plant preset (`FERN`, `SALAL`, `MATURE_BRACKEN` and the others
-in [Presets](presets.md)) has its settings written out this way in its file
+Every branched plant recipe (`FERN`, `SALAL`, `MATURE_BRACKEN` and the others
+in [Recipes](recipes.md)) has its settings written out this way in its file
 in [`assets/plants`](../crates/procgena_plant/assets/plants), to copy from.
 
 What to know about branched plants:
@@ -392,7 +392,7 @@ Units are metres unless stated.
 
 | Item | What it does |
 | --- | --- |
-| `plant` | What it looks like: a `PlantParams`. In a file, a plant preset's key or the plant's settings |
+| `plant` | What it looks like: a `PlantParams`. In a file, a plant recipe's key or the plant's settings |
 | `density_scale` | Multiplies the plant's own `density` in this field: 1 as it is, 0.5 half as dense, 0 removes it |
 | `clustering` | 0: scattered evenly. 1: grows in patches about a metre across. Unused on the last plant |
 | `CoverEntry::new(plant)` | A scattered plant at its own density (`const`) |
@@ -422,7 +422,7 @@ accents) is off at 0, and costs nothing while no field uses it.
 | Method | What it does |
 | --- | --- |
 | `PlantCover::new(size, plants)` | A field of these plants, with the `MEADOW` field's look |
-| `PlantCover::from_preset(&preset, size)` | A preset's field at this size |
+| `PlantCover::from_recipe(&recipe, size)` | A recipe's field at this size |
 | `density()` | Plants per m² of all its plants together at full density; a plant with several stems counts once |
 | `spacing()` | Average distance between neighbouring plants at full density (`1 / √density()`) |
 | `with_spacing(metres)`, `with_density(per_m2)` | The same field and mix, denser or sparser (sets `density_scale`) |

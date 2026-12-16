@@ -1,13 +1,13 @@
-//! Check defaults, presets, `.tree.yml` files and option validation.
+//! Check defaults, recipes, `.tree.yml` files and option validation.
 
 use std::path::Path;
 
 use glam::Vec3;
 use procgena_tree::procgena_fruit::{
-    ClusterKind, Facing, FlowerPreset, FruitOptions, FruitPreset, ItemShape,
+    ClusterKind, Facing, FlowerRecipe, FruitOptions, FruitRecipe, ItemShape,
 };
 use procgena_tree::{
-    AttachedFruit, BarkUvMode, OptionsError, PresetFileError, Tree, TreeOptions, TreePreset,
+    AttachedFruit, BarkUvMode, OptionsError, RecipeFileError, Tree, TreeOptions, TreeRecipe,
 };
 
 /// Default tree settings that grow default fruit and flowers.
@@ -48,50 +48,50 @@ fn files_ending(folder: &str, suffix: &str) -> Vec<String> {
     names
 }
 
-/// Reads tree preset file text with the default key used by these tests.
-fn tree_yaml(text: &str) -> Result<TreeOptions, PresetFileError> {
-    TreePreset::from_yaml("test", text).map(|preset| preset.tree)
+/// Reads tree recipe file text with the default key used by these tests.
+fn tree_yaml(text: &str) -> Result<TreeOptions, RecipeFileError> {
+    TreeRecipe::from_yaml("test", text).map(|recipe| recipe.tree)
 }
 
-/// Each preset is its file in `presets/`, and writes and reads back equal.
+/// Each recipe is its file in `recipes/`, and writes and reads back equal.
 #[test]
-fn preset_files_match_the_catalogue() {
-    let mut expected: Vec<String> = TreePreset::all()
-        .map(|preset| format!("{}.tree.yml", preset.key))
+fn recipe_files_match_the_catalogue() {
+    let mut expected: Vec<String> = TreeRecipe::all()
+        .map(|recipe| format!("{}.tree.yml", recipe.key))
         .collect();
     expected.sort();
-    assert_eq!(files_ending("presets", ".tree.yml"), expected);
+    assert_eq!(files_ending("recipes", ".tree.yml"), expected);
 
-    let other = TreePreset::oak_medium();
-    for preset in TreePreset::all() {
-        let key = &preset.key;
-        let file = TreePreset::from_yaml(key, &crate_file(&format!("presets/{key}.tree.yml")))
+    let other = TreeRecipe::oak_medium();
+    for recipe in TreeRecipe::all() {
+        let key = &recipe.key;
+        let file = TreeRecipe::from_yaml(key, &crate_file(&format!("recipes/{key}.tree.yml")))
             .unwrap_or_else(|error| panic!("{key}: {error}"));
-        assert_eq!(file.key, preset.key);
-        assert_eq!(file.tree, preset.tree, "{key}");
-        assert_eq!(file.name, preset.name, "{key}");
-        assert_eq!(file.description, preset.description, "{key}");
-        assert_eq!(file.group, preset.group, "{key}");
+        assert_eq!(file.key, recipe.key);
+        assert_eq!(file.tree, recipe.tree, "{key}");
+        assert_eq!(file.name, recipe.name, "{key}");
+        assert_eq!(file.description, recipe.description, "{key}");
+        assert_eq!(file.group, recipe.group, "{key}");
 
         for base in [None, Some(other)] {
-            let text = preset.to_yaml(base);
-            let read = TreePreset::from_yaml(key, &text)
+            let text = recipe.to_yaml(base);
+            let read = TreeRecipe::from_yaml(key, &text)
                 .unwrap_or_else(|error| panic!("{key}: {error}\n{text}"));
-            assert_eq!(read.tree, preset.tree, "{key}\n{text}");
-            assert_eq!(read.name, preset.name, "{key}");
-            assert_eq!(read.description, preset.description, "{key}");
-            assert_eq!(read.group, preset.group, "{key}");
+            assert_eq!(read.tree, recipe.tree, "{key}\n{text}");
+            assert_eq!(read.name, recipe.name, "{key}");
+            assert_eq!(read.description, recipe.description, "{key}");
+            assert_eq!(read.group, recipe.group, "{key}");
         }
     }
 }
 
 #[test]
-fn presets_are_valid_and_found_by_key() {
-    for preset in TreePreset::all() {
-        assert_eq!(preset.tree.validate(), Ok(()), "{}", preset.name);
-        assert_eq!(TreePreset::named(&preset.key), Some(preset));
+fn recipes_are_valid_and_found_by_key() {
+    for recipe in TreeRecipe::all() {
+        assert_eq!(recipe.tree.validate(), Ok(()), "{}", recipe.name);
+        assert_eq!(TreeRecipe::named(&recipe.key), Some(recipe));
     }
-    assert_eq!(TreePreset::named("maple"), None);
+    assert_eq!(TreeRecipe::named("maple"), None);
 }
 
 #[test]
@@ -115,8 +115,8 @@ fn partial_yaml_keeps_nested_defaults() {
 #[test]
 fn bark_uv_mode_defaults_to_continuous_and_reads_from_yaml() {
     assert_eq!(TreeOptions::default().bark.uv_mode, BarkUvMode::Continuous);
-    for preset in TreePreset::all() {
-        assert_eq!(preset.tree.bark.uv_mode, BarkUvMode::Continuous);
+    for recipe in TreeRecipe::all() {
+        assert_eq!(recipe.tree.bark.uv_mode, BarkUvMode::Continuous);
     }
     let options = tree_yaml("tree:\n  bark: { uv_mode: mirrored }\n").unwrap();
     assert_eq!(options.bark.uv_mode, BarkUvMode::Mirrored);
@@ -137,29 +137,29 @@ fn cluster_density_reads_from_yaml() {
     assert_eq!(fruit.placement.density, 1.5);
     assert_eq!(fruit.fruit, FruitOptions::default());
 
-    // The pussy willow preset is leafless and places catkins by density.
-    let willow = &TreePreset::spring_pussy_willow().tree;
+    // The pussy willow recipe is leafless and places catkins by density.
+    let willow = &TreeRecipe::spring_pussy_willow().tree;
     assert_eq!(willow.leaves.count, 0);
     assert!(willow.fruit.as_ref().unwrap().placement.density > 0.0);
 }
 
-/// A tree file names its fruit by a fruit preset key, or gives settings over
-/// a `base` fruit preset; an unknown key is an error.
+/// A tree file names its fruit by a fruit recipe key, or gives settings over
+/// a `base` fruit recipe; an unknown key is an error.
 #[test]
-fn fruit_reads_as_a_preset_key_or_settings_over_a_base() {
+fn fruit_reads_as_a_recipe_key_or_settings_over_a_base() {
     let options = tree_yaml("tree:\n  fruit: { fruit: apple }\n").unwrap();
-    assert_eq!(options.fruit.unwrap().fruit, FruitPreset::apple().fruit);
+    assert_eq!(options.fruit.unwrap().fruit, FruitRecipe::apple().fruit);
 
     let options =
         tree_yaml("tree:\n  flowers: { fruit: { base: dogwood_bloom, maturity: 0.2 } }\n").unwrap();
     let flowers = options.flowers.unwrap().fruit;
     assert_eq!(flowers.maturity, 0.2);
-    assert_eq!(flowers.item, FlowerPreset::dogwood_bloom().flower.item);
+    assert_eq!(flowers.item, FlowerRecipe::dogwood_bloom().flower.item);
 
     assert!(tree_yaml("tree:\n  fruit: { fruit: quince }\n").is_err());
 
-    // A tree whose fruit is a built-in preset writes the preset's key.
-    let value = serde_json::to_value(&TreePreset::apple().tree).unwrap();
+    // A tree whose fruit is a built-in recipe writes the recipe's key.
+    let value = serde_json::to_value(&TreeRecipe::apple().tree).unwrap();
     assert_eq!(value["fruit"]["fruit"], "apple");
 }
 
@@ -178,19 +178,19 @@ fn unknown_settings_are_rejected() {
         "tree:\n  branch: { angle: { \"7\": 1 } }\n",
     ] {
         assert!(
-            matches!(tree_yaml(text), Err(PresetFileError::Setting { .. })),
+            matches!(tree_yaml(text), Err(RecipeFileError::Setting { .. })),
             "{text}"
         );
     }
     assert!(matches!(
         tree_yaml("colour: 1\n"),
-        Err(PresetFileError::UnknownKey { .. })
+        Err(RecipeFileError::UnknownKey { .. })
     ));
 }
 
 #[test]
 fn serde_deserialize_requires_complete_options() {
-    let options = &TreePreset::oak_medium().tree;
+    let options = &TreeRecipe::oak_medium().tree;
     let complete: TreeOptions =
         serde_json::from_str(&serde_json::to_string(options).unwrap()).unwrap();
     assert_eq!(&complete, options);
@@ -206,17 +206,17 @@ fn wrong_types_are_errors() {
         "tree:\n  branch: { levels: -1 }\n",
     ] {
         assert!(
-            matches!(tree_yaml(text), Err(PresetFileError::Setting { .. })),
+            matches!(tree_yaml(text), Err(RecipeFileError::Setting { .. })),
             "{text}"
         );
     }
     assert!(matches!(
         tree_yaml("tree: {"),
-        Err(PresetFileError::Yaml { .. })
+        Err(RecipeFileError::Yaml { .. })
     ));
     assert!(matches!(
         tree_yaml("not yaml settings"),
-        Err(PresetFileError::NotAMap { .. })
+        Err(RecipeFileError::NotAMap { .. })
     ));
 }
 
@@ -231,7 +231,7 @@ fn default_seed_is_a_whole_32_bit_number() {
         "tree:\n  default_seed: -2.7\n",
     ] {
         assert!(
-            matches!(seed(text), Err(PresetFileError::Setting { .. })),
+            matches!(seed(text), Err(RecipeFileError::Setting { .. })),
             "{text}"
         );
     }
@@ -251,7 +251,7 @@ fn too_many_levels_is_rejected() {
     // A file with too many levels reports the same problem.
     assert!(matches!(
         tree_yaml("tree:\n  branch: { levels: 4 }\n"),
-        Err(PresetFileError::Invalid { .. })
+        Err(RecipeFileError::Invalid { .. })
     ));
 }
 
@@ -317,13 +317,13 @@ fn partial_fruit_and_flower_yaml_keeps_nested_defaults() {
 
 #[test]
 fn fruit_and_flower_settings_round_trip() {
-    let mut preset = TreePreset::oak_medium().clone();
-    preset.tree.fruit = Some(AttachedFruit::default());
-    preset.tree.flowers = Some(AttachedFruit::new(
-        FlowerPreset::dogwood_bloom().flower.clone(),
+    let mut recipe = TreeRecipe::oak_medium().clone();
+    recipe.tree.fruit = Some(AttachedFruit::default());
+    recipe.tree.flowers = Some(AttachedFruit::new(
+        FlowerRecipe::dogwood_bloom().flower.clone(),
         Default::default(),
     ));
-    let options = &mut preset.tree;
+    let options = &mut recipe.tree;
     fruit(options).placement.count = 4;
     fruit(options).fruit.facing = Facing::Outward;
     fruit(options).fruit.cluster.kind = ClusterKind::Umbel;
@@ -334,15 +334,15 @@ fn fruit_and_flower_settings_round_trip() {
 
     for base in [
         None,
-        Some(TreePreset::oak_medium()),
-        Some(TreePreset::apple()),
+        Some(TreeRecipe::oak_medium()),
+        Some(TreeRecipe::apple()),
     ] {
-        let text = preset.to_yaml(base);
-        assert_eq!(tree_yaml(&text).unwrap(), preset.tree, "{text}");
+        let text = recipe.to_yaml(base);
+        assert_eq!(tree_yaml(&text).unwrap(), recipe.tree, "{text}");
     }
 
     // Serialized settings should use the documented file names and enum values.
-    let value: Value = serde_json::to_value(&preset.tree).unwrap();
+    let value: Value = serde_json::to_value(&recipe.tree).unwrap();
     assert_eq!(value["fruit"]["fruit"]["facing"], "outward");
     assert_eq!(value["fruit"]["fruit"]["cluster"]["arrangement"], "umbel");
     assert_eq!(value["fruit"]["default_slots"], 3);
@@ -393,7 +393,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     };
     let check = |change: fn(&mut TreeOptions), error: OptionsError| {
         let mut options = with_clusters();
-        flowers(&mut options).fruit = FlowerPreset::dogwood_bloom().flower.clone();
+        flowers(&mut options).fruit = FlowerRecipe::dogwood_bloom().flower.clone();
         change(&mut options);
         assert_eq!(options.validate(), Err(error));
     };

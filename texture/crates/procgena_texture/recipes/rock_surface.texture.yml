@@ -1,0 +1,9 @@
+name: Rock Surface
+texture:
+  pattern: rock
+  default_seed: 74735
+  color: [0.468, 0.444, 0.42]
+  roughness: 0.8
+  scale: 1.19
+  relief: 0.62
+  weathering: 0.60

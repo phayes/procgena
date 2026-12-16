@@ -1487,14 +1487,14 @@ mod tests {
     use super::*;
     use crate::carve::FeatureKind;
     use crate::feature::FeatureShape;
-    use crate::{Convergence, Elevation, RegionSpec, StitchedWorld, TerrainPreset, fixtures};
+    use crate::{Convergence, Elevation, RegionSpec, StitchedWorld, TerrainRecipe, fixtures};
 
     /// Plains in the west and rolling hills in the east (hill seed 102),
     /// split by a bent border: the plains get rivers, a pond and roads.
     fn hills_into_plains() -> StitchedWorld {
         let points = |v: &[(f64, f64)]| v.iter().map(|&(x, z)| DVec2::new(x, z)).collect();
-        let options = |preset: &TerrainPreset, seed| {
-            let mut o = preset.terrain.clone();
+        let options = |recipe: &TerrainRecipe, seed| {
+            let mut o = recipe.terrain.clone();
             o.default_seed = seed;
             o
         };

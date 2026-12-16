@@ -9,7 +9,7 @@ use crate::field::StoneField;
 use crate::mesh::{StoneMesh, mesh_field};
 use crate::options::{Mesher, OptionsError, StoneOptions};
 use crate::placement::StonePlacement;
-use crate::presets::StonePreset;
+use crate::recipes::StoneRecipe;
 
 /// A generated rock with validated settings, a sampleable shape, and a grounded mesh.
 ///
@@ -66,17 +66,17 @@ impl Stone {
         Ok(stone)
     }
 
-    /// Generates a rock, including its 3D mesh, from a preset's settings.
-    /// To adjust settings before generation, clone [`StonePreset::stone`],
+    /// Generates a rock, including its 3D mesh, from a recipe's settings.
+    /// To adjust settings before generation, clone [`StoneRecipe::stone`],
     /// edit it, and pass it to [`Self::new`] instead.
     ///
     /// # Errors
     ///
-    /// Returns [`OptionsError`] if the preset's settings fail
-    /// [`StoneOptions::validate`]. Built-in presets always pass; a preset
+    /// Returns [`OptionsError`] if the recipe's settings fail
+    /// [`StoneOptions::validate`]. Built-in recipes always pass; a recipe
     /// read from a file was checked when it was read.
-    pub fn from_preset(preset: &StonePreset) -> Result<Self, OptionsError> {
-        Self::new(preset.stone.clone())
+    pub fn from_recipe(recipe: &StoneRecipe) -> Result<Self, OptionsError> {
+        Self::new(recipe.stone.clone())
     }
 
     /// Returns the validated settings used to create this rock.
@@ -306,14 +306,14 @@ mod tests {
         }
     }
 
-    /// Every preset's mesh fits inside both its rock's bounding diameter
+    /// Every recipe's mesh fits inside both its rock's bounding diameter
     /// and its settings' bound: no two of its vertices are further apart.
     /// The rock's own measure, a box diagonal, is at most √3 times the
     /// widest span. Prints how much larger each is than the widest span.
     #[test]
-    fn the_bounding_diameters_enclose_every_preset() {
-        for preset in crate::StonePreset::all() {
-            let mut options = preset.stone.clone();
+    fn the_bounding_diameters_enclose_every_recipe() {
+        for recipe in crate::StoneRecipe::all() {
+            let mut options = recipe.stone.clone();
             options.mesh.game_level = StoneDetail::new(32, TextureSize::Size512);
             let stone = Stone::new(options).unwrap();
             let positions = &stone.mesh().positions;
@@ -328,17 +328,17 @@ mod tests {
             assert!(
                 span <= sphere,
                 "{}: span {span} > sphere {sphere}",
-                preset.key
+                recipe.key
             );
-            assert!(span <= bound, "{}: span {span} > bound {bound}", preset.key);
+            assert!(span <= bound, "{}: span {span} > bound {bound}", recipe.key);
             assert!(
                 sphere <= 3f32.sqrt() * span,
                 "{}: sphere {sphere} > √3 × span {span}",
-                preset.key
+                recipe.key
             );
             eprintln!(
                 "{}: sphere / widest span = {:.2}, bound / widest span = {:.2}",
-                preset.key,
+                recipe.key,
                 sphere / span,
                 bound / span
             );

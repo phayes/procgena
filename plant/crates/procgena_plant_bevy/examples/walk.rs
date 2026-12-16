@@ -1,6 +1,6 @@
-//! The walk at the top of the README: a person walks through three presets,
+//! The walk at the top of the README: a person walks through three recipes,
 //! a few seconds each, parting the grass, with the camera following 30° down
-//! like DEMO ARPG GAME's. Each preset grows in a field of its own, on its own
+//! like DEMO ARPG GAME's. Each recipe grows in a field of its own, on its own
 //! ground (`common::setting`), and the film cuts from one to the next.
 //!
 //! Every field has its own walker and its own camera, all walking the whole
@@ -12,7 +12,7 @@
 //! stronger than the default breeze, for a film rather than a game. The
 //! reeds stand in almost still air instead, against the waving fields.
 //!
-//! `--fields A,B,C` picks the Cover presets by key, in any case (any number), `--shot SECONDS` how long
+//! `--fields A,B,C` picks the Cover recipes by key, in any case (any number), `--shot SECONDS` how long
 //! each is shown (3). `tools/plant/record_walk.py` records the film and makes the
 //! WebP.
 //!
@@ -29,7 +29,7 @@ use bevy::prelude::*;
 use common::setting::{setting, spawn_setting};
 use procgena_plant_bevy::prelude::*;
 
-const PRESETS: [&str; 3] = ["wildflower_meadow", "rye_and_cornflowers", "reed_marsh"];
+const RECIPES: [&str; 3] = ["wildflower_meadow", "rye_and_cornflowers", "reed_marsh"];
 
 /// The fields sit this far apart along Z, further than grass reaches, so a
 /// camera sees only its own.
@@ -37,7 +37,7 @@ const FIELD_SPACING: f32 = 1000.0;
 /// Side of each field of grass, and of its ground, in metres.
 const FIELD: f32 = 120.0;
 const GROUND: f32 = 300.0;
-/// Presets are filmed at this many times their density, and at least
+/// Recipes are filmed at this many times their density, and at least
 /// `MIN_DENSITY` blades a square metre before it: from 4.5 m up, a short
 /// meadow at its own 60 shows its soil between the blades. (The field's
 /// density, not `PlantSettings::density_scale`, which cannot add blades
@@ -54,7 +54,7 @@ const WIND: PlantWind = PlantWind {
     ..PlantWind::BREEZE
 };
 
-/// Almost still air, for presets that should stand against the waving
+/// Almost still air, for recipes that should stand against the waving
 /// ones: the reeds barely sway.
 const STILL: PlantWind = PlantWind {
     strength: 0.04,
@@ -65,7 +65,7 @@ const STILL: PlantWind = PlantWind {
     ..PlantWind::CALM
 };
 
-/// The wind preset `name` is filmed in. One wind blows on every field, so
+/// The wind recipe `name` is filmed in. One wind blows on every field, so
 /// it changes at each cut.
 fn wind_for(name: &str) -> PlantWind {
     match name {
@@ -74,12 +74,12 @@ fn wind_for(name: &str) -> PlantWind {
     }
 }
 
-/// The presets filmed, how long each is shown, and when the first shot
+/// The recipes filmed, how long each is shown, and when the first shot
 /// starts.
 #[derive(Resource)]
 struct Film {
-    presets: Vec<String>,
-    /// The wind of each preset, in the same order.
+    recipes: Vec<String>,
+    /// The wind of each recipe, in the same order.
     winds: Vec<PlantWind>,
     shot: f32,
     /// Seconds of game time before the first shot: when `--record` starts
@@ -91,13 +91,13 @@ impl Film {
     /// The shot `t` seconds in: the first until the film starts, and round
     /// again after the last.
     fn shot_at(&self, t: f32) -> usize {
-        ((t - self.lead).max(0.0) / self.shot) as usize % self.presets.len()
+        ((t - self.lead).max(0.0) / self.shot) as usize % self.recipes.len()
     }
 
     /// Where field `index`'s walker is on its path `t` seconds in: in the
     /// middle of the field halfway through its shot.
     fn walked(&self, index: usize, t: f32) -> f32 {
-        let cycle = self.shot * self.presets.len() as f32;
+        let cycle = self.shot * self.recipes.len() as f32;
         let middle = self.lead + self.shot * (index as f32 + 0.5);
         // Round the field again once a cycle, while another field is shown.
         (t - middle + cycle * 0.5).rem_euclid(cycle) - cycle * 0.5
@@ -111,21 +111,21 @@ struct Walker(usize);
 #[derive(Component)]
 struct Follower(usize);
 
-/// The preset's name at the bottom of the screen.
+/// The recipe's name at the bottom of the screen.
 #[derive(Component)]
 struct Caption;
 
 fn main() {
     let args = common::ExampleArgs::parse();
-    let presets: Vec<String> = args.value("--fields").map_or_else(
-        || PRESETS.iter().map(|name| (*name).to_owned()).collect(),
+    let recipes: Vec<String> = args.value("--fields").map_or_else(
+        || RECIPES.iter().map(|name| (*name).to_owned()).collect(),
         |list| list.split(',').map(str::to_ascii_lowercase).collect(),
     );
-    for name in &presets {
+    for name in &recipes {
         assert!(
             CompiledCover::named(name).is_some(),
-            "--fields takes field preset names, such as {}; {name} is not one",
-            PRESETS.join(",")
+            "--fields takes field recipe names, such as {}; {name} is not one",
+            RECIPES.join(",")
         );
     }
     let shot = args
@@ -136,12 +136,12 @@ fn main() {
         (Some(frames), Some((_, count))) => frames.saturating_sub(*count) as f32 / 60.0,
         _ => 0.0,
     };
-    let winds = presets.iter().map(|name| wind_for(name)).collect();
+    let winds = recipes.iter().map(|name| wind_for(name)).collect();
     let mut app = App::new();
     args.install(&mut app, "procgena_plant: walk");
     app.add_plugins(PlantPlugins)
         .insert_resource(Film {
-            presets,
+            recipes,
             winds,
             shot,
             lead,
@@ -188,7 +188,7 @@ fn setup(
         }
         .build(),
     ));
-    for (index, name) in film.presets.iter().enumerate() {
+    for (index, name) in film.recipes.iter().enumerate() {
         let center = field_center(index);
         let density_map = spawn_setting(
             &mut commands,
@@ -199,8 +199,8 @@ fn setup(
             center,
             Vec2::splat(GROUND),
         );
-        let preset = CompiledCover::named(name).expect("checked in main");
-        let options = preset.buffer.clone();
+        let recipe = CompiledCover::named(name).expect("checked in main");
+        let options = recipe.buffer.clone();
         let density = options.density().max(MIN_DENSITY) * DENSITY;
         commands.spawn((
             PlantCover {
@@ -270,7 +270,7 @@ fn walk(
     }
 }
 
-/// Puts the camera of the shot on top of the others, its preset in the
+/// Puts the camera of the shot on top of the others, its recipe in the
 /// caption, and its wind over the fields.
 fn cut(
     time: Res<Time>,
@@ -285,7 +285,7 @@ fn cut(
     }
     for (mut camera, follower) in &mut cameras {
         let order = if follower.0 == shot {
-            film.presets.len()
+            film.recipes.len()
         } else {
             follower.0
         } as isize;
@@ -294,8 +294,8 @@ fn cut(
         }
     }
     for mut text in &mut captions {
-        if text.0 != film.presets[shot] {
-            text.0.clone_from(&film.presets[shot]);
+        if text.0 != film.recipes[shot] {
+            text.0.clone_from(&film.recipes[shot]);
         }
     }
 }

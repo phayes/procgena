@@ -5,7 +5,7 @@
 use glam::DVec2;
 use procgena_terrain::{
     BorderWarp, Convergence, Elevation, ElevationOptions, HeightBump, HeightField, NoiseLayer,
-    RegionId, RegionSpec, StitchedWorld, TerrainOptions, TerrainPreset, fixtures, warp_borders,
+    RegionId, RegionSpec, StitchedWorld, TerrainOptions, TerrainRecipe, fixtures, warp_borders,
 };
 
 /// The largest height change between neighbouring samples along `path`
@@ -235,9 +235,9 @@ pub const WITH_LAND: [Config; 10] = {
     out
 };
 
-/// Settings for `preset` with `seed` as their default seed.
-pub fn preset(preset: &TerrainPreset, seed: u32) -> TerrainOptions {
-    let mut options = preset.terrain.clone();
+/// Settings for `recipe` with `seed` as their default seed.
+pub fn recipe(recipe: &TerrainRecipe, seed: u32) -> TerrainOptions {
+    let mut options = recipe.terrain.clone();
     options.default_seed = seed;
     options
 }
@@ -255,8 +255,8 @@ fn shifted(points: &[(f64, f64)], offset: DVec2) -> Vec<DVec2> {
 pub fn two_terrains(offset: DVec2, config: Config) -> StitchedWorld {
     two_regions_warped(
         offset,
-        preset(fixtures::plains_medium(), config.seed(1, 1)),
-        preset(fixtures::mountains_medium(), config.seed(1, 2)),
+        recipe(fixtures::plains_medium(), config.seed(1, 1)),
+        recipe(fixtures::mountains_medium(), config.seed(1, 2)),
         config.convergence(),
         &config.elevation(),
         config.warp,
@@ -341,8 +341,8 @@ pub const JOIN_SEEDS: [u32; 2] = [56, 65];
 pub fn hills_into_plains(seed: u32, config: Config) -> StitchedWorld {
     two_regions_warped(
         DVec2::ZERO,
-        preset(fixtures::plains_medium(), config.seed(seed, seed + 100)),
-        preset(fixtures::rolling_hills_medium(), seed),
+        recipe(fixtures::plains_medium(), config.seed(seed, seed + 100)),
+        recipe(fixtures::rolling_hills_medium(), seed),
         config.convergence(),
         &config.elevation(),
         config.warp,
@@ -366,9 +366,9 @@ pub const JUNCTION: (f64, f64) = (100.0, -50.0);
 pub fn triple_junction(config: Config) -> StitchedWorld {
     three_regions_warped(
         [
-            preset(fixtures::plains_medium(), config.seed(3, 3)),
-            preset(fixtures::mountains_medium(), config.seed(3, 4)),
-            preset(fixtures::rolling_hills_medium(), config.seed(3, 5)),
+            recipe(fixtures::plains_medium(), config.seed(3, 3)),
+            recipe(fixtures::mountains_medium(), config.seed(3, 4)),
+            recipe(fixtures::rolling_hills_medium(), config.seed(3, 5)),
         ],
         config.convergence(),
         &config.elevation(),

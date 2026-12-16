@@ -1,6 +1,6 @@
-# The `moss` plant preset as a file. Copy it, edit it, and load it with
+# The `moss` plant recipe as a file. Copy it, edit it, and load it with
 # `asset_server.load("path/to/copy.plant.yml")`. Every setting is
-# optional: a missing one comes from `base`, a built-in preset's key.
+# optional: a missing one comes from `base`, a built-in recipe's key.
 name: Moss
 description: "Very short, wide and folded: a moss or lichen carpet, gathered into small cushions."
 group: Ground cover

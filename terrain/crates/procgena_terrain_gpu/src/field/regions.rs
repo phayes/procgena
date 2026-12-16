@@ -8,7 +8,7 @@ use procgena_terrain::{
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A focus region and every region that touches it, including at a corner.
-/// All surrounding land uses the same preset and the focus terrain's seed.
+/// All surrounding land uses the same recipe and the focus terrain's seed.
 #[derive(Clone, Debug)]
 pub struct Neighbourhood {
     regions: Vec<Region>,

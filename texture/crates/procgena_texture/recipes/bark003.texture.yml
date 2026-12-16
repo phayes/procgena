@@ -1,0 +1,9 @@
+name: Bark003
+texture:
+  pattern: bark
+  default_seed: 226172
+  color: [0.357, 0.263, 0.196]
+  roughness: 0.8
+  scale: 0.90
+  relief: 0.65
+  weathering: 0.58

@@ -33,7 +33,7 @@ bevy = { version = "0.20", default-features = false, features = [
 # Already in Bevy's dependency tree; used only through its safe API
 # (`cast_slice`), so the crate stays `forbid(unsafe_code)`.
 bytemuck = "1"
-# The engine-free settings, presets and files, with Bevy's `Reflect` on
+# The engine-free settings, recipes and files, with Bevy's `Reflect` on
 # them so scenes and inspectors can edit grass.
 procgena_plant = { path = "../procgena_plant", features = ["reflect"] }
 # Optional physics bridges. `default-features = false` is deliberate: the
@@ -74,7 +74,7 @@ bevy = { version = "0.20", default-features = false, features = [
   "3d",
   "tonemapping_luts",
   "free_camera",
-  # The showcase example writes each preset's name on the screen.
+  # The showcase example writes each recipe's name on the screen.
   "ui",
   "default_font",
 ] }

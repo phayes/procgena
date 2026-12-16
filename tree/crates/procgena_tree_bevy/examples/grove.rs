@@ -1,20 +1,19 @@
-//! Grows a grove of trees from a preset, on flat or hilly ground.
+//! Grows a grove of trees from a recipe, on flat or hilly ground.
 //!
 //! ```sh
 //! cargo run -p procgena_tree_bevy --example grove
-//! cargo run -p procgena_tree_bevy --example grove -- --preset pine_stand --hills
+//! cargo run -p procgena_tree_bevy --example grove -- --recipe pine_stand --hills
 //! ```
 //!
-//! - Left/Right: switch tree Ecotope preset.
+//! - Left/Right: switch tree Ecotope recipe.
 //! - F: switch between flat ground and a hilly host mesh.
 //! - Up/Down: make the grove denser or sparser.
 //! - Hold the left mouse button to look around; WASD and Q/E to fly.
 //!
-//! `--preset <key>` starts from a tree Ecotope preset key, such as `orchard`.
-//! `--hills` starts on the hilly ground. `--textures` loads the repository's
-//! bark and leaf textures (download them first with
-//! `uv run --project tools textures download tree`); without it, trees use
-//! plain colours. `--screenshot <file.png>` saves a picture once the grove is
+//! `--recipe <key>` starts from a tree Ecotope recipe key, such as `orchard`.
+//! `--hills` starts on the hilly ground.
+//! `--textures` paints bark on the GPU and loads authored cards.
+//! Without it, trees use plain colours. `--screenshot <file.png>` saves a picture once the grove is
 //! ready and exits.
 
 use std::sync::Arc;
@@ -24,7 +23,7 @@ use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_specimen::{GeneratedSpecimen, Part, Specimen, SurfaceMesh, TagFilter, tags};
 use procgena_tree_bevy::{GroveFinished, GroveParams, TreePlugin};
 
@@ -38,7 +37,7 @@ const SETTLE_FRAMES: u32 = 10;
 
 #[derive(Resource)]
 struct Viewer {
-    preset: usize,
+    recipe: usize,
     hills: bool,
     density_scale: f32,
     screenshot: Option<String>,
@@ -62,7 +61,7 @@ struct GroveEntity(Entity);
 fn main() -> AppExit {
     // Read the command line.
     let mut viewer = Viewer {
-        preset: 0,
+        recipe: 0,
         hills: false,
         density_scale: 1.0,
         screenshot: None,
@@ -72,8 +71,8 @@ fn main() -> AppExit {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--preset" => {
-                viewer.preset = EcotopePreset::all()
+            "--recipe" => {
+                viewer.recipe = EcotopeRecipe::all()
                     .filter(|p| {
                         p.ecotope
                             .layers
@@ -81,7 +80,7 @@ fn main() -> AppExit {
                             .all(|layer| layer.entries.values().all(|e| e.asset.kind() == "tree"))
                     })
                     .position(|p| p.key == args[i + 1])
-                    .expect("a tree Ecotope preset key");
+                    .expect("a tree Ecotope recipe key");
                 i += 1;
             }
             "--hills" => viewer.hills = true,
@@ -103,7 +102,8 @@ fn main() -> AppExit {
             }),
             FreeCameraPlugin,
             TreePlugin {
-                texture_root: textures.then(|| "textures".to_owned()),
+                card_root: "textures".into(),
+                textures,
                 ..default()
             },
         ))
@@ -186,17 +186,17 @@ fn spawn_grove(commands: &mut Commands, viewer: &Viewer, grounds: &Grounds) -> E
 
 /// The grove the viewer's settings ask for.
 fn grove_params(viewer: &Viewer) -> GroveParams {
-    let preset = EcotopePreset::all()
+    let recipe = EcotopeRecipe::all()
         .filter(|p| {
             p.ecotope
                 .layers
                 .values()
                 .all(|layer| layer.entries.values().all(|e| e.asset.kind() == "tree"))
         })
-        .nth(viewer.preset)
-        .expect("a preset index");
-    info!("grove: {}", preset.name);
-    let mut grove = preset.ecotope.clone();
+        .nth(viewer.recipe)
+        .expect("a recipe index");
+    info!("grove: {}", recipe.name);
+    let mut grove = recipe.ecotope.clone();
     for e in grove
         .layers
         .values_mut()
@@ -242,7 +242,7 @@ fn controls(
     grounds: Res<Grounds>,
     mut grove: ResMut<GroveEntity>,
 ) {
-    let count = EcotopePreset::all()
+    let count = EcotopeRecipe::all()
         .filter(|p| {
             p.ecotope
                 .layers
@@ -250,12 +250,12 @@ fn controls(
                 .all(|layer| layer.entries.values().all(|e| e.asset.kind() == "tree"))
         })
         .count();
-    let before = (viewer.preset, viewer.hills, viewer.density_scale);
+    let before = (viewer.recipe, viewer.hills, viewer.density_scale);
     if keys.just_pressed(KeyCode::ArrowRight) {
-        viewer.preset = (viewer.preset + 1) % count;
+        viewer.recipe = (viewer.recipe + 1) % count;
     }
     if keys.just_pressed(KeyCode::ArrowLeft) {
-        viewer.preset = (viewer.preset + count - 1) % count;
+        viewer.recipe = (viewer.recipe + count - 1) % count;
     }
     if keys.just_pressed(KeyCode::ArrowUp) {
         viewer.density_scale = (viewer.density_scale * 1.25).min(4.0);
@@ -266,7 +266,7 @@ fn controls(
     if keys.just_pressed(KeyCode::KeyF) {
         viewer.hills = !viewer.hills;
     }
-    if before == (viewer.preset, viewer.hills, viewer.density_scale) {
+    if before == (viewer.recipe, viewer.hills, viewer.density_scale) {
         return;
     }
 

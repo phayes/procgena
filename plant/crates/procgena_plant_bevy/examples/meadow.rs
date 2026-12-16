@@ -208,11 +208,11 @@ fn setup(
     // The meadow, with a clearing 12 m across at its centre.
     commands.spawn(PlantCover {
         density_map: Some(images.add(clearing_mask(1024, Vec2::splat(0.5), 6.0 / MEADOW))),
-        ..PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(MEADOW))
+        ..PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(MEADOW))
     });
     // A patch of tall prairie beyond the clearing.
     commands.spawn((
-        PlantCover::from_preset(
+        PlantCover::from_recipe(
             CompiledCover::named("tall_prairie").unwrap(),
             Vec2::new(24.0, 16.0),
         ),

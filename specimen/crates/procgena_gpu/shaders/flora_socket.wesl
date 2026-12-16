@@ -1,6 +1,6 @@
 // The bark cache is indexed at the original resolution at every LOD.
 // A collar and a root both interpolate the two triangles of each bark cell.
-import package::flora_common::{grid_size,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
+import package::flora_common::{tag,bone,grid_size,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
 
 fn sample_path(id:u32,t:f32)->vec3f {
     let last=axes[id].segments;
@@ -253,6 +253,12 @@ fn sweep(run:Run,id:u32,lane:u32,start:u32) {
     let grid=root_grid(run.segments,run.sides,run.fork);
     let w=grid.x;
     let h=grid.y;
+    let slot=select(id+1u,p.axis_count+1u+id/2u,run.fork);
+    let parent=select(0u,id+1u,run.fork);
+    let start_pos=section(run,0u).center;
+    var base=vec3f(0);
+    if run.fork {base=section(anchor(id),0u).center;}
+    tag(1u,slot,slot,0.0);
     if lane>=w {return;}
     let f = f32((2u*lane*run.sides+w)/(2u*w))/f32(run.sides);
     let g = f32((2u*(lane+1u)*run.sides+w)/(2u*w))/f32(run.sides);
@@ -265,19 +271,21 @@ fn sweep(run:Run,id:u32,lane:u32,start:u32) {
         if i!=(2u*y*run.segments+h)/(2u*h) {continue;}
         let c = root_point(run,i,g,dist);
         let d = root_point(run,i,f,dist);
-        quad(start+((y-1u)*w+lane)*6u,id,a,b,c,d);
+        quad(start+((y-1u)*w+lane)*6u,axes[id].ordinal+u32(run.fork),a,b,c,d);
         a=d;
         b=c;
         y++;
+    }
+    if lane==0u {
+        bone(slot,parent,1u,start_pos,section(run,1u).center,base,dist,select(axes[id].t,0.5,run.fork));
     }
 }
 
 fn roots(id:u32,lane:u32,start:u32) {
     let run = anchor(id);
-    let ordinal=axes[id].ordinal;
-    sweep(run,ordinal,lane,start);
+    sweep(run,id,lane,start);
     if p.surface_roots>0.0 && id%2u==1u {
         let grid=root_grid(run.segments,run.sides,false);
-        sweep(fork_run(id,run),ordinal+1u,lane,start+6u*grid.x*grid.y);
+        sweep(fork_run(id,run),id,lane,start+6u*grid.x*grid.y);
     }
 }

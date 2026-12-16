@@ -55,7 +55,7 @@ struct Start {
     switches: Switches,
 }
 
-/// The loaded field preset and the variation switches applied to its settings.
+/// The loaded field recipe and the variation switches applied to its settings.
 #[derive(Resource)]
 struct Shown {
     files: Vec<Handle<CoverAsset>>,
@@ -248,7 +248,7 @@ fn switch(
 fn refresh(
     mut shown: ResMut<Shown>,
     mut events: MessageReader<AssetEvent<CoverAsset>>,
-    presets: Res<Assets<CoverAsset>>,
+    recipes: Res<Assets<CoverAsset>>,
     mut fields: Query<&mut PlantCover>,
 ) {
     let file = shown.files[shown.file].id();
@@ -261,11 +261,11 @@ fn refresh(
     if !shown.dirty {
         return;
     }
-    let Some(CoverAsset(preset)) = presets.get(file) else {
+    let Some(CoverAsset(recipe)) = recipes.get(file) else {
         return;
     };
     for mut field in &mut fields {
-        field.options = apply(&preset.buffer, shown.switches);
+        field.options = apply(&recipe.buffer, shown.switches);
     }
     shown.dirty = false;
 }

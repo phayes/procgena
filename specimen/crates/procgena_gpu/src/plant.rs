@@ -2,7 +2,7 @@
 //! Branch attachment and all strip vertices are evaluated by the shader.
 use super::{Specimen, plan::*};
 use procgena_plant::{
-    PlantArrangement, PlantPreset, Srgb,
+    PlantArrangement, PlantRecipe, Srgb,
     detail::{CHILD_ROWS, GRANDCHILD_ROWS, PLANT_ROWS, drawn_children, mid_child, mid_children},
 };
 fn linear(s: Srgb) -> [f32; 3] {
@@ -15,7 +15,7 @@ fn linear(s: Srgb) -> [f32; 3] {
     })
 }
 pub fn plan(s: &Specimen, out: &mut Plan, reduced: bool) -> Result<(), String> {
-    let plant = s.options::<PlantPreset>()?;
+    let plant = s.options::<PlantRecipe>()?;
     out.materials.roughness = Some(1. - plant.specular.clamp(0., 1.));
     out.materials.translucency = plant.translucency;
     let lod = usize::from(reduced);

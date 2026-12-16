@@ -1,9 +1,9 @@
 //! Test fixtures: the medium-scale (Skyrim-like) settings that were the
-//! defaults before the shipped presets became Valheim-sized.
+//! defaults before the shipped recipes became Valheim-sized.
 //!
 //! Tests and examples use them so that their recorded figures keep the
-//! meaning they were measured with. They are not presets: they are not in
-//! [`TerrainPreset::all`] and the studio doesn't list them. They may be
+//! meaning they were measured with. They are not recipes: they are not in
+//! [`TerrainRecipe::all`] and the studio doesn't list them. They may be
 //! removed once no test needs them.
 
 use std::borrow::Cow;
@@ -14,14 +14,14 @@ use glam::DVec2;
 use crate::elevation::ElevationOptions;
 use crate::graph::{MIN_EDGE, RegionGraphOptions};
 use crate::options::{BaseOptions, EdgeOptions, MountainLayer, NoiseLayer, TerrainOptions};
-use crate::presets::{TerrainPreset, features, no_mountains};
+use crate::recipes::{TerrainRecipe, features, no_mountains};
 use crate::scale::WorldScale;
 use crate::warp::BorderWarp;
 use crate::world::WorldTerrainOptions;
 
 /// The medium-scale plains, rolling hills and mountains, in that order.
-static PRESETS: LazyLock<[TerrainPreset; 3]> = LazyLock::new(|| {
-    let preset = |key, name, description, terrain| TerrainPreset {
+static RECIPES: LazyLock<[TerrainRecipe; 3]> = LazyLock::new(|| {
+    let recipe = |key, name, description, terrain| TerrainRecipe {
         key: Cow::Borrowed(key),
         name: Cow::Borrowed(name),
         description: Cow::Borrowed(description),
@@ -29,19 +29,19 @@ static PRESETS: LazyLock<[TerrainPreset; 3]> = LazyLock::new(|| {
         terrain,
     };
     [
-        preset(
+        recipe(
             "plains_medium",
             "Plains (medium)",
             "Nearly flat land with slow swells and small bumps, at medium scale.",
             plains(),
         ),
-        preset(
+        recipe(
             "rolling_hills_medium",
             "Rolling hills (medium)",
             "Hills a few tens of metres high, with worn slopes, at medium scale.",
             rolling_hills(),
         ),
-        preset(
+        recipe(
             "mountains_medium",
             "Mountains (medium)",
             "Ridged mountain ranges up to about a kilometre above their foothills, \
@@ -51,25 +51,25 @@ static PRESETS: LazyLock<[TerrainPreset; 3]> = LazyLock::new(|| {
     ]
 });
 
-/// Every fixture preset: plains, rolling hills and mountains at medium
+/// Every fixture recipe: plains, rolling hills and mountains at medium
 /// scale.
-pub fn all() -> impl Iterator<Item = &'static TerrainPreset> {
-    PRESETS.iter()
+pub fn all() -> impl Iterator<Item = &'static TerrainRecipe> {
+    RECIPES.iter()
 }
 
 /// Plains at medium scale: 20 m up, 6 m swells 2 km apart.
-pub fn plains_medium() -> &'static TerrainPreset {
-    &PRESETS[0]
+pub fn plains_medium() -> &'static TerrainRecipe {
+    &RECIPES[0]
 }
 
 /// Rolling hills at medium scale: 25 m hills 450 m apart.
-pub fn rolling_hills_medium() -> &'static TerrainPreset {
-    &PRESETS[1]
+pub fn rolling_hills_medium() -> &'static TerrainRecipe {
+    &RECIPES[1]
 }
 
 /// Mountains at medium scale: 900 m ridges 1.8 km apart.
-pub fn mountains_medium() -> &'static TerrainPreset {
-    &PRESETS[2]
+pub fn mountains_medium() -> &'static TerrainRecipe {
+    &RECIPES[2]
 }
 
 /// Medium-scale region layout: 4 km regions with borders warped by up to
@@ -219,9 +219,9 @@ fn mountains() -> TerrainOptions {
 
 /// Enable the feature test workloads for a shipped terrain. Drylands
 /// have sparse sources and the sea floor has no local rivers or roads.
-pub fn with_features(preset: &TerrainPreset) -> TerrainOptions {
-    let mut options = preset.terrain.clone();
-    options.features.rivers.density = match preset.key.as_ref() {
+pub fn with_features(recipe: &TerrainRecipe) -> TerrainOptions {
+    let mut options = recipe.terrain.clone();
+    options.features.rivers.density = match recipe.key.as_ref() {
         "plains" => 0.6,
         "rolling_hills" => 1.,
         "mountains" => 1.2,
@@ -245,7 +245,7 @@ mod tests {
     fn fixtures_are_valid_and_unlisted() {
         for fixture in all() {
             assert_eq!(fixture.terrain.validate(), Ok(()), "{}", fixture.key);
-            assert!(TerrainPreset::named(&fixture.key).is_none());
+            assert!(TerrainRecipe::named(&fixture.key).is_none());
         }
         assert_eq!(regions_medium().validate(), Ok(()));
         assert_eq!(elevation_medium().validate(), Ok(()));

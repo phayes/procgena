@@ -1,7 +1,7 @@
 //! Check the tagged specimen a tree hands to other generators.
 
 use procgena_specimen::{Part, SurfaceMesh, TagSet, tags};
-use procgena_tree::{MeshPart, Tree, TreePreset};
+use procgena_tree::{MeshPart, Tree, TreeRecipe};
 
 /// The parts of `parts` with exactly `wanted` tags.
 fn find<'a>(parts: &'a [Part], wanted: &TagSet) -> Option<&'a Part> {
@@ -20,7 +20,7 @@ fn shell_mesh(part: &Part, shell: std::ops::Range<u32>) -> SurfaceMesh {
 
 #[test]
 fn the_specimen_holds_the_game_level_then_the_lower_mesh() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let specimen = tree.specimen();
     specimen.validate().unwrap();
     assert_eq!(specimen.levels.len(), 2);
@@ -42,7 +42,7 @@ fn the_specimen_holds_the_game_level_then_the_lower_mesh() {
 
 #[test]
 fn bark_splits_into_closed_trunk_limb_and_branch_parts() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let mesh = tree.mesh();
     let parts = &tree.specimen().levels.remove(0).parts;
 
@@ -79,7 +79,7 @@ fn bark_splits_into_closed_trunk_limb_and_branch_parts() {
 
 #[test]
 fn leaves_are_open_cards() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let specimen = tree.specimen();
     let leaves = find(&specimen.levels[0].parts, &[tags::LEAF, tags::CARD].into()).unwrap();
     assert!(!leaves.closed);
@@ -92,7 +92,7 @@ fn leaves_are_open_cards() {
 
 #[test]
 fn the_lower_level_has_open_bark_and_leaf_cards() {
-    let tree = Tree::from_preset(TreePreset::oak_small()).unwrap();
+    let tree = Tree::from_recipe(TreeRecipe::oak_small()).unwrap();
     let specimen = tree.specimen();
     let lower = &specimen.levels[1].parts;
     let trunk = find(lower, &[tags::BARK, tags::TRUNK].into()).unwrap();

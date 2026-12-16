@@ -75,7 +75,7 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
-    commands.spawn(PlantCover::from_preset(
+    commands.spawn(PlantCover::from_recipe(
         CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));

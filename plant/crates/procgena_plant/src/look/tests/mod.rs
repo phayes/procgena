@@ -1,6 +1,6 @@
 use super::*;
 use crate::cover::CoverBuffer;
-use crate::presets::PlantPreset;
+use crate::recipes::PlantRecipe;
 fn assert_unit_segment(segment: &PlantSegment, name: &str, main_stem: bool) {
     for unit in [segment.profile, segment.stiffness, segment.fold] {
         assert!((0.0..=1.0).contains(&unit), "{name}");
@@ -41,17 +41,17 @@ fn assert_valid_plant(plant: &PlantParams, name: &str) {
 }
 
 #[test]
-fn every_preset_is_valid_and_looks_like_no_other() {
-    let plants: Vec<_> = PlantPreset::all().collect();
-    for preset in &plants {
-        assert_valid_plant(&preset.plant, &preset.key);
+fn every_recipe_is_valid_and_looks_like_no_other() {
+    let plants: Vec<_> = PlantRecipe::all().collect();
+    for recipe in &plants {
+        assert_valid_plant(&recipe.plant, &recipe.key);
     }
-    for (index, preset) in plants.iter().enumerate() {
+    for (index, recipe) in plants.iter().enumerate() {
         for other in &plants[index + 1..] {
             assert_ne!(
-                preset.plant, other.plant,
+                recipe.plant, other.plant,
                 "{} and {}",
-                preset.key, other.key
+                recipe.key, other.key
             );
         }
     }

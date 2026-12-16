@@ -1,0 +1,9 @@
+name: Rock 08
+texture:
+  pattern: rock
+  default_seed: 352922
+  color: [0.585, 0.555, 0.525]
+  roughness: 0.8
+  scale: 0.96
+  relief: 1.00
+  weathering: 0.35

@@ -507,9 +507,9 @@ fn labels_agree_across_borders() {
 #[test]
 fn a_world_gives_its_scale_to_every_terrain() {
     use procgena_terrain::{
-        Elevation, RegionId, TerrainPreset, WorldError, WorldTerrain, WorldTerrainOptions,
+        Elevation, RegionId, TerrainRecipe, WorldError, WorldTerrain, WorldTerrainOptions,
     };
-    let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainPreset::plains().terrain.clone();
+    let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainRecipe::plains().terrain.clone();
     let source = std::sync::Arc::new(source);
 
     // Unspecified, it is scale 1; given, every terrain has it.

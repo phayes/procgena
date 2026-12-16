@@ -1,11 +1,11 @@
 //! Measures ground queries on loaded canonical chunks against reading the
-//! terrain's own ground, on the shipped presets and the default world.
+//! terrain's own ground, on the shipped recipes and the default world.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example tin_query
 //! ```
 //!
-//! Options: `--preset <key>` (default: every shipped preset), `--seed <n>`
+//! Options: `--recipe <key>` (default: every shipped recipe), `--seed <n>`
 //! world seed (default 1), `--chunks <n>` an n × n block of loaded chunks
 //! round the origin (default 4), `--points <n>` queries per run (default
 //! 200,000).
@@ -24,7 +24,7 @@ use std::time::Instant;
 use glam::DVec2;
 use procgena_terrain::tin::{GroundSurface, ResidentTins, TinIndex, TinTolerance, build_chunk};
 use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, TerrainPreset, WorldTerrain,
+    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, TerrainRecipe, WorldTerrain,
     WorldTerrainOptions,
 };
 
@@ -37,14 +37,14 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let only = option("--preset");
+    let only = option("--recipe");
     let seed: u32 = option("--seed").map_or(1, |s| s.parse().expect("--seed <n>"));
     let n: i64 = option("--chunks").map_or(4, |s| s.parse().expect("--chunks <n>"));
     let count: usize = option("--points").map_or(200_000, |s| s.parse().expect("--points <n>"));
     println!("seed {seed}, {n} × {n} chunks, {count} points");
     println!(
         "{:<16} {:>10} {:>14} {:>14} {:>14} {:>14} {:>14} {:>14}",
-        "preset",
+        "recipe",
         "index µs",
         "TIN scattered",
         "TIN batch",
@@ -54,11 +54,11 @@ fn main() {
         "H* line batch"
     );
 
-    for preset in TerrainPreset::all() {
-        if only.as_deref().is_some_and(|key| key != preset.key) {
+    for recipe in TerrainRecipe::all() {
+        if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let options = preset.terrain.clone();
+        let options = recipe.terrain.clone();
         let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
         let world = WorldTerrain::new(
             WorldTerrainOptions {
@@ -133,7 +133,7 @@ fn main() {
         index_us.sort_by(f64::total_cmp);
         println!(
             "{:<16} {:>10.1} {:>11.0} ns {:>11.0} ns {:>11.0} ns {:>11.0} ns {:>11.0} ns {:>11.0} ns",
-            preset.key,
+            recipe.key,
             index_us[index_us.len() / 2],
             time(&tin_one, &scattered),
             time(&tin_batch, &scattered),

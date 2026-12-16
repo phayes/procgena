@@ -1,0 +1,9 @@
+name: Leaves Forest 03
+texture:
+  pattern: litter
+  default_seed: 853120
+  color: [0.582, 0.406, 0.209]
+  roughness: 0.8
+  scale: 1.40
+  relief: 0.58
+  weathering: 0.16

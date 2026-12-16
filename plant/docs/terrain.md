@@ -58,7 +58,7 @@ off cliffs, with no mask to paint:
 ```rust
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     commands.spawn(
-        PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(240.0))
+        PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(240.0))
             // Metres above the field's own height; NaN is no ground at all.
             .with_ground_from_fn(&mut images, 0.5, |point| island.height(point))
             // 0 bare to 1 full: nothing below the tide line or on cliffs.
@@ -103,7 +103,7 @@ fn setup(
         PlantCover {
             ground: PlantGround::mesh(terrain),
             // The mesh's extent in X and Z.
-            ..PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+            ..PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
         },
         Transform::from_rotation(Quat::from_rotation_y(0.5)),
     ));
@@ -231,7 +231,7 @@ commands.entity(field).insert(Visibility::Hidden);
 // Split-screen, a minimap, a mirror: a camera draws the fields it shares a
 // render layer with. A field or camera without `RenderLayers` is on layer 0.
 commands.spawn((Camera3d::default(), RenderLayers::layer(1))); // a minimap
-commands.spawn((PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)),
+commands.spawn((PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)),
                 RenderLayers::from_layers(&[0, 1])));          // seen by both
 
 // Or keep a camera from drawing any grass at all.

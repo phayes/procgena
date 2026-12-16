@@ -1,0 +1,9 @@
+name: Treeend003
+texture:
+  pattern: end
+  default_seed: 127557
+  color: [0.89, 0.684, 0.445]
+  roughness: 0.8
+  scale: 0.93
+  relief: 0.97
+  weathering: 0.25

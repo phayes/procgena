@@ -25,7 +25,7 @@ use procgena_core::FlatGround;
 use procgena_core::chain::Step;
 use procgena_core::placement::PlacementArea;
 use procgena_core_bevy::instanced::InstanceBatch;
-use procgena_mushroom::{MushroomOptions, MushroomPreset};
+use procgena_mushroom::{MushroomOptions, MushroomRecipe};
 use procgena_mushroom_bevy::{
     MushroomGenerating, MushroomLayerParams, MushroomPart, MushroomPlugin,
 };
@@ -84,16 +84,16 @@ fn spawn_scene(app: &mut App) -> usize {
     // 8 cm mushrooms from near to far, so every step is on screen. The fly
     // agaric adds an annulus and warts; the porcini a cap pattern and no
     // gills.
-    let near = |preset: &MushroomPreset| MushroomOptions {
+    let near = |recipe: &MushroomRecipe| MushroomOptions {
         size: 0.08,
-        ..preset.mushroom.clone()
+        ..recipe.mushroom.clone()
     };
     let singles = [
-        (0.0, near(MushroomPreset::fly_agaric())),
-        (-2.5, near(MushroomPreset::porcini())),
-        (-6.0, near(MushroomPreset::fly_agaric())),
-        (-15.0, near(MushroomPreset::porcini())),
-        (-25.0, near(MushroomPreset::fly_agaric())),
+        (0.0, near(MushroomRecipe::fly_agaric())),
+        (-2.5, near(MushroomRecipe::porcini())),
+        (-6.0, near(MushroomRecipe::fly_agaric())),
+        (-15.0, near(MushroomRecipe::porcini())),
+        (-25.0, near(MushroomRecipe::fly_agaric())),
     ];
     let count = singles.len();
     for (z, options) in singles {
@@ -107,7 +107,7 @@ fn spawn_scene(app: &mut App) -> usize {
         app.world_mut().spawn((
             MushroomLayerParams {
                 ecotope: {
-                    let mut patch = procgena_biome::EcotopePreset::from_yaml(
+                    let mut patch = procgena_biome::EcotopeRecipe::from_yaml(
                         "fungi",
                         r"
 ecotope:
@@ -126,7 +126,7 @@ ecotope:
                     let growth = layer.entries.values_mut().next().unwrap();
                     growth.asset = procgena_biome::Asset::new(
                         "mushroom",
-                        procgena_core::preset::to_value(&options),
+                        procgena_core::recipe::to_value(&options),
                     )
                     .unwrap();
                     patch

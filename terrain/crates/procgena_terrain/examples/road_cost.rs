@@ -1,5 +1,5 @@
 //! Measures what planning a region's roads costs, beside the rest of
-//! building the region, on the shipped presets and the default world.
+//! building the region, on the shipped recipes and the default world.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example road_cost
@@ -8,13 +8,13 @@
 //!
 //! Options:
 //!
-//! - `--preset <key>`: only this preset (default: every shipped preset).
+//! - `--recipe <key>`: only this recipe (default: every shipped recipe).
 //! - `--seeds <n>`: world seeds 1 to n (default 3).
 //! - `--regions <n>`: regions timed per world, nearest the origin first
 //!   (default 3).
 //! - `--repeat <n>`: how many times each region's roads are planned again
 //!   for the median (default 1).
-//! - `--corpus`: the fixed benchmark corpus: every shipped preset, seeds 1
+//! - `--corpus`: the fixed benchmark corpus: every shipped recipe, seeds 1
 //!   to 3, 3 regions each (the defaults above, which it overrides).
 //! - `--scale <class>`: the World scale class, `small`, `medium_small`
 //!   (default), `medium`, `large` or `real_life`, with its region size,
@@ -35,10 +35,10 @@ use std::time::{Duration, Instant};
 use glam::DVec2;
 use procgena_terrain::{
     BorderWarp, Elevation, FeatureTier, RegionGraphOptions, RegionId, RoadQuality, RouteStats,
-    Terrain, TerrainPreset, WorldScale, WorldTerrain, WorldTerrainOptions, road_quality,
+    Terrain, TerrainRecipe, WorldScale, WorldTerrain, WorldTerrainOptions, road_quality,
 };
 
-/// One World scale class, as `procgena_world`'s presets set it.
+/// One World scale class, as `procgena_world`'s recipes set it.
 struct ScaleClass {
     key: &'static str,
     /// Horizontal and vertical landscape stretch.
@@ -102,7 +102,7 @@ fn main() {
     let flag = |name: &str| args.iter().any(|a| a == name);
     let corpus = flag("--corpus");
     let show_stats = flag("--stats");
-    let only = if corpus { None } else { option("--preset") };
+    let only = if corpus { None } else { option("--recipe") };
     let seeds: u32 = if corpus {
         3
     } else {
@@ -128,19 +128,19 @@ fn main() {
     println!("scale {scale_key}, seeds 1..={seeds}, {regions} regions per world, repeat {repeat}");
     println!(
         "{:<16} {:>4} {:>8} {:>9} {:>9} {:>6} {:>8}",
-        "preset", "seed", "region", "rough ms", "roads ms", "lines", "length m"
+        "recipe", "seed", "region", "rough ms", "roads ms", "lines", "length m"
     );
 
-    // Each preset over every seed.
+    // Each recipe over every seed.
     let mut all_roads = Vec::new();
     let mut summary = Summary::default();
-    for preset in TerrainPreset::all() {
-        if only.as_deref().is_some_and(|key| key != preset.key) {
+    for recipe in TerrainRecipe::all() {
+        if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let mut preset_roads = Vec::new();
+        let mut recipe_roads = Vec::new();
         for seed in 1..=seeds {
-            let options = preset.terrain.clone();
+            let options = recipe.terrain.clone();
             let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
             let world_options = WorldTerrainOptions {
                 seed,
@@ -224,13 +224,13 @@ fn main() {
                     }
                 }
                 if roads.is_empty() {
-                    println!("{:<16} {seed:>4} {rank:>8} could not be built", preset.key);
+                    println!("{:<16} {seed:>4} {rank:>8} could not be built", recipe.key);
                     continue;
                 }
                 let roads_ms = median(&mut roads);
                 println!(
                     "{:<16} {seed:>4} {rank:>8} {:>9.0} {:>9.0} {lines:>6} {length:>8.0}",
-                    preset.key,
+                    recipe.key,
                     median(&mut rough),
                     roads_ms,
                 );
@@ -242,22 +242,22 @@ fn main() {
                     summary.add(&outline, &fine, &quality);
                     summary.earthworks.add(&earthworks);
                 }
-                preset_roads.push(roads_ms);
+                recipe_roads.push(roads_ms);
             }
         }
-        if !preset_roads.is_empty() {
+        if !recipe_roads.is_empty() {
             println!(
                 "{:<16} roads median {:.0} ms, max {:.0} ms",
-                preset.key,
-                median_ms(&mut preset_roads.clone()),
-                preset_roads.iter().copied().fold(0.0, f64::max)
+                recipe.key,
+                median_ms(&mut recipe_roads.clone()),
+                recipe_roads.iter().copied().fold(0.0, f64::max)
             );
         }
-        all_roads.extend(preset_roads);
+        all_roads.extend(recipe_roads);
     }
     if !all_roads.is_empty() {
         println!(
-            "all presets: roads median {:.0} ms, max {:.0} ms over {} regions",
+            "all recipes: roads median {:.0} ms, max {:.0} ms over {} regions",
             median_ms(&mut all_roads.clone()),
             all_roads.iter().copied().fold(0.0, f64::max),
             all_roads.len()

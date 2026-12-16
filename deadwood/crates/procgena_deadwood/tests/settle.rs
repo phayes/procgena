@@ -2,7 +2,7 @@
 //! it, and every level of detail shares one position.
 
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodPreset, Piece, PieceKind, SettleOptions,
+    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, Piece, PieceKind, SettleOptions,
     SizeClass, StubOptions,
 };
 
@@ -36,8 +36,8 @@ fn main_size(piece: &Piece) -> SizeClass {
 
 #[test]
 fn logs_and_branches_rest_on_the_ground() {
-    for preset in DeadwoodPreset::all() {
-        let piece = Piece::from_preset(preset).unwrap();
+    for recipe in DeadwoodRecipe::all() {
+        let piece = Piece::from_recipe(recipe).unwrap();
         if piece.options().kind == PieceKind::Stump {
             continue;
         }
@@ -50,12 +50,12 @@ fn logs_and_branches_rest_on_the_ground() {
         assert!(
             main_lo > -tolerance,
             "{}: main stem lowest {main_lo}",
-            preset.name
+            recipe.name
         );
         assert!(
             main_lo.abs() < tolerance || all_lo.abs() < tolerance,
             "{}: floats, main {main_lo}, all {all_lo}",
-            preset.name
+            recipe.name
         );
     }
 }
@@ -104,7 +104,7 @@ fn burial_uses_the_base_diameter_for_every_piece() {
 
 #[test]
 fn stiff_wood_stays_above_the_ground() {
-    let mut o = DeadwoodPreset::windthrow_log().deadwood.clone();
+    let mut o = DeadwoodRecipe::windthrow_log().deadwood.clone();
     o.decay = 0.0;
     let piece = Piece::new(o).unwrap();
     let low = lowest(&piece.mesh_with_detail(&DeadwoodDetail::FULL));
@@ -167,13 +167,13 @@ fn decay_flattens_and_lowers() {
 
 #[test]
 fn every_level_shares_the_resting_position() {
-    for preset in [
-        DeadwoodPreset::windthrow_log(),
-        DeadwoodPreset::fallen_limb(),
+    for recipe in [
+        DeadwoodRecipe::windthrow_log(),
+        DeadwoodRecipe::fallen_limb(),
     ] {
-        let piece = Piece::from_preset(preset).unwrap();
+        let piece = Piece::from_recipe(recipe).unwrap();
         let size = main_size(&piece);
-        let ranges: Vec<(f32, f32)> = DeadwoodDetail::PRESETS
+        let ranges: Vec<(f32, f32)> = DeadwoodDetail::RECIPES
             .iter()
             .map(|(_, d)| y_range(&piece.mesh_with_detail(d), size))
             .chain(
@@ -188,12 +188,12 @@ fn every_level_shares_the_resting_position() {
             assert!(
                 (r.0 - ranges[0].0).abs() < tolerance,
                 "{}: {ranges:?}",
-                preset.name
+                recipe.name
             );
             assert!(
                 (r.1 - ranges[0].1).abs() < tolerance,
                 "{}: {ranges:?}",
-                preset.name
+                recipe.name
             );
         }
     }
@@ -238,30 +238,30 @@ fn without_settling_the_log_keeps_its_direction() {
 
 #[test]
 fn stumps_stand_in_the_ground() {
-    for preset in [
-        DeadwoodPreset::felled_stump(),
-        DeadwoodPreset::notched_stump(),
-        DeadwoodPreset::snapped_stump(),
-        DeadwoodPreset::rotten_stump(),
+    for recipe in [
+        DeadwoodRecipe::felled_stump(),
+        DeadwoodRecipe::notched_stump(),
+        DeadwoodRecipe::snapped_stump(),
+        DeadwoodRecipe::rotten_stump(),
     ] {
-        let piece = Piece::from_preset(preset).unwrap();
+        let piece = Piece::from_recipe(recipe).unwrap();
         let o = piece.options();
         let mesh = piece.mesh_with_detail(&DeadwoodDetail::FULL);
         let (lo, hi) = y_range(&mesh, SizeClass::Trunk);
         assert!(
             lo < -0.5 * o.roots.depth * o.diameter,
             "{}: base {lo}",
-            preset.name
+            recipe.name
         );
         let reach = o.ends.tip.reach(o.tip_radius());
         assert!(
             (hi - o.length).abs() <= reach + 0.1 * o.length,
             "{}: top {hi}",
-            preset.name
+            recipe.name
         );
         if o.roots.count > 0 {
             let (root_lo, _) = y_range(&mesh, SizeClass::Branch);
-            assert!(root_lo < 0.0, "{}: roots don't reach the soil", preset.name);
+            assert!(root_lo < 0.0, "{}: roots don't reach the soil", recipe.name);
         }
         assert_eq!(piece.pose().burial, 0.0);
     }
@@ -269,7 +269,7 @@ fn stumps_stand_in_the_ground() {
 
 #[test]
 fn stump_flare_widens_the_base() {
-    let piece = Piece::from_preset(DeadwoodPreset::notched_stump()).unwrap();
+    let piece = Piece::from_recipe(DeadwoodRecipe::notched_stump()).unwrap();
     let o = piece.options();
     let mesh = piece.mesh_with_detail(&DeadwoodDetail::FULL);
     let part = mesh

@@ -71,7 +71,7 @@ fn setup(
     let terrain = meshes.add(hills());
     let field = PlantCover {
         ground: PlantGround::mesh(terrain.clone()),
-        ..PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(SIZE))
+        ..PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(SIZE))
     };
     commands.spawn((
         Mesh3d(terrain.clone()),

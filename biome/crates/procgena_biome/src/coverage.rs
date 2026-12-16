@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
-/// A local key identifies a use of an Ecotope, independently of its preset.
+/// A local key identifies a use of an Ecotope, independently of its recipe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EcotopeRule {
     pub key: ChildKey,
@@ -747,7 +747,7 @@ impl<'a> Transition<'a> {
 
 #[test]
 fn negotiated_landform_field_crosses_a_straight_edge() {
-    let biome = &crate::BiomePreset::named("pine_glade").unwrap().biome;
+    let biome = &crate::BiomeRecipe::named("pine_glade").unwrap().biome;
     let offers: Vec<_> = biome.offers(1, RegionId(1)).collect();
     let field = |key: &str| {
         Transition::new(
@@ -782,8 +782,8 @@ fn negotiated_landform_field_crosses_a_straight_edge() {
 #[test]
 fn bounded_distance_transform_matches_the_negotiated_stencil() {
     use glam::I64Vec2;
-    let preset = crate::BiomePreset::named("pine_glade").unwrap();
-    let offers: Vec<_> = preset.biome.offers(1, RegionId(1)).collect();
+    let recipe = crate::BiomeRecipe::named("pine_glade").unwrap();
+    let offers: Vec<_> = recipe.biome.offers(1, RegionId(1)).collect();
     let offer = |key: &str| *offers.iter().find(|o| o.rule.key.as_str() == key).unwrap();
     let field = Transition::new(offer("pines"), &offers).unwrap();
     let step = field.width / 4.;
@@ -823,8 +823,8 @@ fn bounded_distance_transform_matches_the_negotiated_stencil() {
 #[test]
 fn cached_terrain_survives_a_rule_change_without_reusing_its_weights() {
     use procgena_terrain::{Boundary, Region};
-    let preset = crate::BiomePreset::named("pine_glade").unwrap();
-    let mut biome = preset.biome.clone();
+    let recipe = crate::BiomeRecipe::named("pine_glade").unwrap();
+    let mut biome = recipe.biome.clone();
     let region = Region {
         id: RegionId(12),
         boundary: Boundary::Unbounded,
@@ -864,7 +864,7 @@ fn cached_terrain_survives_a_rule_change_without_reusing_its_weights() {
 
 #[test]
 fn coverage_grid_matches_scalar_negotiation_at_edges_and_on_flagged_sites() {
-    let mut biome = crate::BiomePreset::named("rock_garden")
+    let mut biome = crate::BiomeRecipe::named("rock_garden")
         .unwrap()
         .biome
         .clone();

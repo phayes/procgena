@@ -1,15 +1,15 @@
 //! Preserve authored references separately from resolved placement data.
 use crate::{
-    Biome, BiomePreset, BiomeTerrain, Ecotope, EcotopePreset, EcotopeRule, ecotope::file::keyed,
+    Biome, BiomeRecipe, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed,
 };
 use procgena_core::{
     ChildKey,
-    preset::{
-        self, Layer, Preset, PresetFileError, PresetMeta, ReferenceSlot, References, Registry,
+    recipe::{
+        self, Layer, Recipe, RecipeFileError, RecipeMeta, ReferenceSlot, References, Registry,
         expand_slot, slot_reference,
     },
 };
-use procgena_terrain::{Flags, Landform, TerrainPreset};
+use procgena_terrain::{Flags, Landform, TerrainRecipe};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -20,7 +20,7 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum EcotopeSource {
-    Preset(String),
+    Recipe(String),
     Inline(Ecotope),
 }
 
@@ -55,7 +55,7 @@ impl Default for BiomeOptions {
     fn default() -> Self {
         Self {
             default_seed: 0,
-            terrain: BiomeTerrain::Preset("plains".into()),
+            terrain: BiomeTerrain::Recipe("plains".into()),
             ecotopes: BTreeMap::new(),
         }
     }
@@ -79,8 +79,8 @@ fn flags(names: &[String]) -> Result<Flags, String> {
 impl RuleOptions {
     fn resolve(&self, key: &ChildKey) -> Result<EcotopeRule, String> {
         let ecotope = match &self.ecotope {
-            EcotopeSource::Preset(name) => {
-                EcotopePreset::named(name.strip_prefix("builtin:").unwrap_or(name))
+            EcotopeSource::Recipe(name) => {
+                EcotopeRecipe::named(name.strip_prefix("builtin:").unwrap_or(name))
                     .ok_or_else(|| format!("Unknown Ecotope {name}"))?
                     .ecotope
                     .clone()
@@ -117,12 +117,12 @@ impl BiomeOptions {
     /// Resolve a checked terrain and a set of independently addressed Ecotopes.
     pub fn resolve(&self) -> Result<Biome, String> {
         let mut biome = Biome::empty(self.terrain.clone());
-        if let BiomeTerrain::Preset(key) = &mut biome.terrain
+        if let BiomeTerrain::Recipe(key) = &mut biome.terrain
             && let Some(name) = key.strip_prefix("builtin:")
         {
             *key = name.to_owned().into();
         }
-        TerrainPreset::check(
+        TerrainRecipe::check(
             &biome
                 .terrain_options(self.default_seed)
                 .map_err(|e| e.to_string())?,
@@ -145,11 +145,11 @@ impl BiomeOptions {
 /// A `.biome.yml` document. Resolve its options to obtain the runtime [`Biome`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeFile {
-    pub meta: PresetMeta,
+    pub meta: RecipeMeta,
     pub options: BiomeOptions,
 }
 
-impl Preset for BiomeFile {
+impl Recipe for BiomeFile {
     type Options = BiomeOptions;
     const KIND: &'static str = "biome";
     fn key(&self) -> &str {
@@ -170,27 +170,27 @@ impl Preset for BiomeFile {
     fn into_options(self) -> Self::Options {
         self.options
     }
-    fn from_parts(meta: PresetMeta, options: Self::Options, _: Option<&'static Self>) -> Self {
+    fn from_parts(meta: RecipeMeta, options: Self::Options, _: Option<&'static Self>) -> Self {
         Self { meta, options }
     }
     fn all() -> impl Iterator<Item = &'static Self> {
         static FILES: LazyLock<Vec<BiomeFile>> = LazyLock::new(|| {
             let mut files = vec![
-                preset::read("pine_glade", include_str!("../biomes/pine_glade.biome.yml"))
+                recipe::read("pine_glade", include_str!("../biomes/pine_glade.biome.yml"))
                     .expect("pine_glade"),
-                preset::read(
+                recipe::read(
                     "rock_garden",
                     include_str!("../biomes/rock_garden.biome.yml"),
                 )
                 .expect("rock_garden"),
-                preset::read(
+                recipe::read(
                     "tg_coastal_glade",
                     include_str!("../biomes/tg_coastal_glade.biome.yml"),
                 )
                 .expect("tg_coastal_glade"),
             ];
-            files.extend(BiomePreset::BARE_LAND.into_iter().map(|p| BiomeFile {
-                meta: PresetMeta {
+            files.extend(BiomeRecipe::BARE_LAND.into_iter().map(|p| BiomeFile {
+                meta: RecipeMeta {
                     key: p.key.into_owned(),
                     name: p.name.into_owned(),
                     description: p.description.into_owned(),
@@ -231,7 +231,7 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
                 reference: name.to_owned(),
             });
         }
-        for mut slot in (EcotopePreset::references().slots)(&rule["ecotope"]) {
+        for mut slot in (EcotopeRecipe::references().slots)(&rule["ecotope"]) {
             slot.path = format!("ecotopes.{key}.ecotope.{}", slot.path);
             result.push(slot);
         }
@@ -239,14 +239,14 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
     result
 }
 
-fn expand(v: &mut Value, r: &Registry) -> Result<(), PresetFileError> {
-    fn needs_expansion<P: Preset>(v: &Value, r: &Registry) -> bool {
+fn expand(v: &mut Value, r: &Registry) -> Result<(), RecipeFileError> {
+    fn needs_expansion<P: Recipe>(v: &Value, r: &Registry) -> bool {
         slot_reference(v).is_some_and(|name| {
             !v.is_string() || !matches!(r.find(P::KIND, name), Ok((Layer::BuiltIn, _)))
         })
     }
-    if needs_expansion::<TerrainPreset>(&v["terrain"], r) {
-        expand_slot::<TerrainPreset>(&mut v["terrain"], r).map_err(|e| e.at("terrain"))?;
+    if needs_expansion::<TerrainRecipe>(&v["terrain"], r) {
+        expand_slot::<TerrainRecipe>(&mut v["terrain"], r).map_err(|e| e.at("terrain"))?;
     }
     for (key, rule) in v
         .get_mut("ecotopes")
@@ -258,11 +258,11 @@ fn expand(v: &mut Value, r: &Registry) -> Result<(), PresetFileError> {
             continue;
         };
         let path = format!("ecotopes.{key}.ecotope");
-        if needs_expansion::<EcotopePreset>(source, r) {
-            expand_slot::<EcotopePreset>(source, r).map_err(|e| e.at(&path))?;
+        if needs_expansion::<EcotopeRecipe>(source, r) {
+            expand_slot::<EcotopeRecipe>(source, r).map_err(|e| e.at(&path))?;
         }
         if source.is_object() {
-            (EcotopePreset::references().expand)(source, r).map_err(|e| e.at(&path))?;
+            (EcotopeRecipe::references().expand)(source, r).map_err(|e| e.at(&path))?;
         }
     }
     Ok(())

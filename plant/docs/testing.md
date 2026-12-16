@@ -1,6 +1,6 @@
 # Testing
 
-- **Unit tests and doctests.** `cargo test` covers settings and presets, the
+- **Unit tests and doctests.** `cargo test` covers settings and recipes, the
   plant and field file formats, visibility and render layers, reflection (scene-style
   inserts and inspector-style edits), the sun and cascade warnings,
   statistics, trampling and footprints, the physics bridge, and incremental
@@ -22,7 +22,7 @@
   fragment stage. The GPU tests run on a device lowered to 10, and
   `cargo run --example golden -- --max-storage-buffers 10` renders the
   goldens on one.
-- **Golden images.** Every preset is rendered headless at a fixed time and
+- **Golden images.** Every recipe is rendered headless at a fixed time and
   compared with reference images in `tests/golden/`, on a hardware GPU and on
   two software renderers, WARP (Windows) and llvmpipe (Linux, in CI).
   `cargo run --example golden -- --bless` updates them. The same run draws
@@ -32,7 +32,7 @@
   These are the paths a Bevy release breaks first, and a broken shader or
   pipeline there draws nothing and logs an `ERROR` rather than failing, so
   the run also fails on any `ERROR` in the log. Metal has no
-  references of its own: on an Apple M2 Pro every preset came within a mean
+  references of its own: on an Apple M2 Pro every recipe came within a mean
   PSNR of 40.5 dB of WARP's (lowest 29.14 dB, `elephant_grass`), and the
   unit, doc and GPU tests pass there.
 - **240 Hz gate.** `tools/plant/bench_240.py` runs High, Competitive and no-plants on

@@ -5,7 +5,7 @@ mod common;
 
 use common::{
     CONFIGS, CURVED, FOUR_REGION_ENDS, JUNCTION, RIVER_SEEDS, TWO_REGION_BORDER, WARPED, WITH_LAND,
-    assert_no_crack, four_regions, hills_into_plains, preset, triple_junction, two_regions,
+    assert_no_crack, four_regions, hills_into_plains, recipe, triple_junction, two_regions,
     two_regions_warped, two_terrains,
 };
 use glam::{DVec2, I64Vec2, UVec2};
@@ -92,14 +92,14 @@ fn border(offset: DVec2) -> Vec<DVec2> {
 }
 
 #[test]
-fn every_preset_pair_joins_continuously() {
+fn every_recipe_pair_joins_continuously() {
     for config in WITH_LAND {
         for (i, west) in fixtures::all().enumerate() {
             for (j, east) in fixtures::all().enumerate() {
                 let world = two_regions(
                     DVec2::ZERO,
-                    preset(west, config.seed(1, i as u32 + 1)),
-                    preset(east, config.seed(1, j as u32 + 11)),
+                    recipe(west, config.seed(1, i as u32 + 1)),
+                    recipe(east, config.seed(1, j as u32 + 11)),
                     config.convergence(),
                     &config.elevation(),
                 );
@@ -178,14 +178,14 @@ fn assert_no_cracks(world: &StitchedWorld, area: (DVec2, DVec2), vertices: &[DVe
 
 #[test]
 fn warped_borders_join_continuously() {
-    // Every preset pair on flat land, and the fixtures on every land.
+    // Every recipe pair on flat land, and the fixtures on every land.
     let flat = WARPED[0];
     for (i, west) in fixtures::all().enumerate() {
         for (j, east) in fixtures::all().enumerate() {
             let world = two_regions_warped(
                 DVec2::ZERO,
-                preset(west, flat.seed(1, i as u32 + 1)),
-                preset(east, flat.seed(1, j as u32 + 11)),
+                recipe(west, flat.seed(1, i as u32 + 1)),
+                recipe(east, flat.seed(1, j as u32 + 11)),
                 flat.convergence(),
                 &flat.elevation(),
                 flat.warp,
@@ -291,10 +291,10 @@ fn four_regions_meet_at_one_corner() {
     for config in WITH_LAND {
         let world = four_regions(
             [
-                preset(fixtures::plains_medium(), config.seed(5, 1)),
-                preset(fixtures::mountains_medium(), config.seed(5, 2)),
-                preset(fixtures::rolling_hills_medium(), config.seed(5, 3)),
-                preset(fixtures::plains_medium(), config.seed(5, 4)),
+                recipe(fixtures::plains_medium(), config.seed(5, 1)),
+                recipe(fixtures::mountains_medium(), config.seed(5, 2)),
+                recipe(fixtures::rolling_hills_medium(), config.seed(5, 3)),
+                recipe(fixtures::plains_medium(), config.seed(5, 4)),
             ],
             config.convergence(),
             &config.elevation(),

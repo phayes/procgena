@@ -11,13 +11,13 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_fruit::FruitPreset;
+//! use procgena_fruit::FruitRecipe;
 //! use procgena_fruit_bevy::{FruitParams, FruitPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, FruitPlugin))
 //!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(FruitParams::preset(FruitPreset::apple()));
+//!         commands.spawn(FruitParams::recipe(FruitRecipe::apple()));
 //!     })
 //!     .run();
 //! ```

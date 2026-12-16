@@ -5,10 +5,10 @@ break the API; each breaking change below says what to write instead.
 
 ## Unreleased
 
-### Plant presets join the preset registry
+### Plant recipes join the recipe registry
 
-`PlantPreset` and `PlantScatterPreset` implement `procgena_core::preset::Preset`,
-so a `procgena_core::preset::Registry` reads `.plant.yml` and
+`PlantRecipe` and `PlantScatterRecipe` implement `procgena_core::recipe::Recipe`,
+so a `procgena_core::recipe::Registry` reads `.plant.yml` and
 `.plant_scatter.yml` files beside the other kinds. A project's plant can be
 the `base` of another, and a project Scatter can name a project plant in
 its `plants` list. Reading without a registry is unchanged.
@@ -38,7 +38,7 @@ so every golden image changes.
 
 Plant Scatters can now grow in a procgena Ecotope (see
 [`alignment_plan.md`](alignment_plan.md), stage P2). Nothing drawn changes for
-a field with seed 0, which every preset has.
+a field with seed 0, which every recipe has.
 
 - `PlantScatterOptions::bake(&input, cell_size)` samples a Scatter's ground and
   density over a `procgena_core` `ScatterInput` into a `PlantBake`: heights,
@@ -61,7 +61,7 @@ a field with seed 0, which every preset has.
 ### Two crates: `procgena_plant` and `procgena_plant_bevy`
 
 Plant is now an engine-free crate, `procgena_plant`, with the plant and
-Scatter settings, the presets and their YAML files, and a Bevy crate,
+Scatter settings, the recipes and their YAML files, and a Bevy crate,
 `procgena_plant_bevy`, that draws them and re-exports every settings type.
 Nothing drawn changes. The settings types derive Bevy's `Reflect` through
 `procgena_plant`'s `reflect` feature, which `procgena_plant_bevy` turns on.
@@ -72,13 +72,13 @@ See [`alignment_plan.md`](alignment_plan.md), stage P1.
 | Before | Now |
 |--------|-----|
 | `procgena_plant = "0.20.6"`, `use procgena_plant::prelude::*` | `procgena_plant_bevy`, `use procgena_plant_bevy::prelude::*` |
-| `PlantScatter { density_scale: 0.75, ..PlantScatter::from_preset(&preset, size) }` | `let mut field = PlantScatter::from_preset(&preset, size); field.options.density_scale = 0.75;` |
+| `PlantScatter { density_scale: 0.75, ..PlantScatter::from_recipe(&recipe, size) }` | `let mut field = PlantScatter::from_recipe(&recipe, size); field.options.density_scale = 0.75;` |
 | `field.plants`, `field.density_scale`, `field.variation`, `field.ground_tint`, `field.toon_bands`, `field.wind_scale`, `field.default_seed` on a `PlantScatter` | `field.options.plants` and so on: the settings are a `PlantScatterOptions` |
 | `PlantScatter::density`, `spacing`, `with_density`, `with_spacing`, `with_plants`, `from_yaml`, `to_yaml` | The same methods on `PlantScatterOptions`; `PlantScatter::with_options(size, options)` makes a field of them |
-| `PlantScatterPreset::plant_scatter` is a `PlantScatter` | It is a `PlantScatterOptions` (no size, ground or density map) |
+| `PlantScatterRecipe::plant_scatter` is a `PlantScatter` | It is a `PlantScatterOptions` (no size, ground or density map) |
 | `PlantScatter` with serde | `PlantScatterOptions` with serde; the component has none |
 | Colours as `Color` (`Color::srgb(r, g, b)`) | `Srgb::new(r, g, b)`; `Color::srgb_from_array(colour.0)` gives a Bevy `Color` |
-| `Assets<PlantScatterPreset>`, `Assets<PlantPreset>`, `Handle<PlantScatterPreset>` | `PlantScatterPresetAsset` and `PlantPresetAsset`, each holding the preset in `.0` |
+| `Assets<PlantScatterRecipe>`, `Assets<PlantRecipe>`, `Handle<PlantScatterRecipe>` | `PlantScatterRecipeAsset` and `PlantRecipeAsset`, each holding the recipe in `.0` |
 | `plant.mesh_size(lod, &settings)` | `settings.mesh_size(&plant, lod)` |
 | `FarPlants::new(&field)` | `FarPlants::new(&field.options)` |
 | WESL `import procgena_plant::shaders::far::...` | `import procgena_plant_bevy::shaders::far::...` |
@@ -87,10 +87,10 @@ See [`alignment_plan.md`](alignment_plan.md), stage P1.
 `PlantParams::validate` and `PlantScatterOptions::validate` check settings as
 a file is checked.
 
-### Scatters, YAML preset files and `default_seed`
+### Scatters, YAML recipe files and `default_seed`
 
 A field of plants is now a Scatter, as in every procgena generator, and
-preset files are YAML in the layout every generator shares: a `base`, a
+recipe files are YAML in the layout every generator shares: a `base`, a
 `name`, a `description`, a `group`, and the settings under the file's kind.
 
 **Breaking, and what to write instead**
@@ -99,12 +99,12 @@ preset files are YAML in the layout every generator shares: a `base`, a
 |--------|-----|
 | `PlantField` | `PlantScatter` |
 | `FieldPlant` | `ScatterPlant` |
-| `FieldPreset` | `PlantScatterPreset` |
-| `FieldPreset::field` | `PlantScatterPreset::plant_scatter` |
+| `FieldRecipe` | `PlantScatterRecipe` |
+| `FieldRecipe::field` | `PlantScatterRecipe::plant_scatter` |
 | `PlantFieldLoader` | `PlantScatterLoader` |
 | `PlantFileError::UnknownField` | `PlantFileError::UnknownScatter` |
-| `PlantFileError::Parse { line, column, message }` | `PlantFileError::File(PresetFileError)`: YAML errors give the line and column in their message, and setting errors name the setting's path, such as `plant.segment.tip_colour` |
-| Preset keys `"FERN"`, `"MEADOW"` | `"fern"`, `"meadow"`: the constant's name in lower case. The constants keep their names (`PlantPreset::FERN`) |
+| `PlantFileError::Parse { line, column, message }` | `PlantFileError::File(RecipeFileError)`: YAML errors give the line and column in their message, and setting errors name the setting's path, such as `plant.segment.tip_colour` |
+| Recipe keys `"FERN"`, `"MEADOW"` | `"fern"`, `"meadow"`: the constant's name in lower case. The constants keep their names (`PlantRecipe::FERN`) |
 | `.plant.ron` files | `.plant.yml` files, with the settings under `plant:` |
 | `.field.ron` files | `.plant_scatter.yml` files, with the settings under `plant_scatter:` |
 | `ground_color`, `ground_tint` in a field file | `ground_tint: { color, amount }` |
@@ -112,12 +112,12 @@ preset files are YAML in the layout every generator shares: a `base`, a
 | `arrangement: Opposite` / `Alternate` in a file | `arrangement: opposite` / `alternate` |
 | `PlantParams::from_ron`, `to_ron`, `from_json`, `to_json` | `PlantParams::from_yaml`, `to_yaml`, or serde |
 | `PlantField::from_ron`, `to_ron`, `from_json`, `to_json` | `PlantScatter::from_yaml`, `to_yaml`, or serde |
-| `PlantPreset::from_ron(key, text)`, `to_ron()` | `PlantPreset::from_yaml(key, text)`, `to_yaml(base)` |
-| `FieldPreset::from_ron(key, text)`, `to_ron()` | `PlantScatterPreset::from_yaml(key, text)`, `to_yaml(base)` |
+| `PlantRecipe::from_ron(key, text)`, `to_ron()` | `PlantRecipe::from_yaml(key, text)`, `to_yaml(base)` |
+| `FieldRecipe::from_ron(key, text)`, `to_ron()` | `PlantScatterRecipe::from_yaml(key, text)`, `to_yaml(base)` |
 | `assets/fields`, `embedded://procgena_plant/fields/<key>.field.ron` | `assets/scatters`, `embedded://procgena_plant/scatters/<key>.plant_scatter.yml` |
 | `embedded://procgena_plant/plants/<key>.plant.ron` | `embedded://procgena_plant/plants/<key>.plant.yml` |
 | `docs/fields.md`, `--example fields` | `docs/scatters.md`, `--example scatters` |
-| `BLESS_PRESETS=1 cargo test` | Tests check the shipped files and the preset table in `docs/presets.md` against the constants; write a new preset's file with `to_yaml(None)` |
+| `BLESS_RECIPES=1 cargo test` | Tests check the shipped files and the recipe table in `docs/recipes.md` against the constants; write a new recipe's file with `to_yaml(None)` |
 | A struct literal of `PlantParams` or `PlantScatter` | Add `default_seed: 0`, or end it with `..default()` |
 
 **Added**
@@ -130,8 +130,8 @@ preset files are YAML in the layout every generator shares: a `base`, a
   `ScatterPlant`, `PlantVariation` and `GroundTint`, with the same settings
   as the files. A deserialized `PlantScatter` has size 0, flat ground and no
   density map.
-- A preset file may set its `group`; a loaded preset keeps it.
-- `PlantPreset::to_yaml(Some(base))` and `PlantScatterPreset::to_yaml(Some(base))`
+- A recipe file may set its `group`; a loaded recipe keeps it.
+- `PlantRecipe::to_yaml(Some(base))` and `PlantScatterRecipe::to_yaml(Some(base))`
   write only what differs from `base`.
 
 ### The crate renamed
@@ -203,8 +203,8 @@ its own plants and look instead of pointing at a shared `GrassStyle` asset.
 Each plant has the density it looks right at on its own, and a field grows
 any mix of up to 16 plants, each at its own density scaled up or down, with
 its own tufts. A plant can have an accent: a share of its stems that grow differently,
-such as the plumes of pampas grass or the floats on kelp. The presets are
-split into 40 `FieldPreset`s and 26 `PlantPreset`s, each with a key, a
+such as the plumes of pampas grass or the floats on kelp. The recipes are
+split into 40 `FieldRecipe`s and 26 `PlantRecipe`s, each with a key, a
 display name, a description and a group, and the files into `.field.ron`
 and `.plant.ron`.
 
@@ -213,29 +213,29 @@ and `.plant.ron`.
 | Before | Now |
 | --- | --- |
 | `GrassStyle`, `Assets<GrassStyle>`, `GrassField::style` | Gone: `GrassField` holds its plants and look itself |
-| `GrassField::new(size, GrassStyle::X, &mut styles)`, `GrassField { style: styles.add(GrassStyle::X), .. }` | `GrassField::from_preset(&FieldPreset::X, size)` |
-| `GrassStyle::X` (any preset) | `FieldPreset::X`; its `.field` is the `GrassField`, with size 0 |
+| `GrassField::new(size, GrassStyle::X, &mut styles)`, `GrassField { style: styles.add(GrassStyle::X), .. }` | `GrassField::from_recipe(&FieldRecipe::X, size)` |
+| `GrassStyle::X` (any recipe) | `FieldRecipe::X`; its `.field` is the `GrassField`, with size 0 |
 | `style.variation`, `ground_tint`, `toon_bands`, `spacing()`, `with_spacing`, `with_density` | The same on `GrassField`; `with_density` and `with_spacing` set its new `density_scale` |
 | `style.density` (plants per m²) | Each plant's own `GrassPlant::density`, times its `FieldPlant::density_scale`, times the field's `density_scale`; read the total with `GrassField::density()`. To keep a style's density, set the plants' scales so their densities add up to it |
-| `style.plant` | A plant in `field.plants`; a one-plant preset's is `field.plants[0].plant`, and a mixed preset's main plant is the last |
+| `style.plant` | A plant in `field.plants`; a one-plant recipe's is `field.plants[0].plant`, and a mixed recipe's main plant is the last |
 | `GrassSpecies { plant, share, clustering }`, `GrassSpecies::new(plant, share)` | `FieldPlant { plant, density_scale, clustering }`, `FieldPlant::new(plant).scaled(density_scale)`: the plant grows at its own density times the scale, so a species at share `s` in a style of density `d` becomes a scale of `s × d / plant.density` |
 | `style.species` beside `style.plant`, `with_species(list)` | `field.plants`, every plant the field grows, `with_plants(list)`: list the species first and the old main plant last. The densities add up, and the last plant fills what the others leave |
 | `variation.tufts`, `variation.tuft_spacing` (and `tufts`, `tuft_spacing` in a file) | `GrassPlant::tufts` and `GrassPlant::tuft_size`, on each plant that gathers into tufts |
 | `GrassFieldOverrides { wind_scale, .. }` | `GrassField::wind_scale` |
 | `GrassFieldOverrides::tint`, `height_scale` | Removed: change the field's plants' colours or `height` |
 | `GrassFieldOverrides::density_scale` | `GrassField::density_scale` |
-| `GrassStyle::preset(name)`, `GrassStyle::presets()`, `GrassStyle::GENERAL` and the other groups | `FieldPreset::named(key)`, `FieldPreset::all()`, `FieldPreset::GENERAL`, and `FieldPreset::GROUPS` for every group |
-| The `PLANTS` presets: `SEED_HEADS`, `WHITE_FLOWERS`, `YELLOW_FLOWERS`, `CLOVER`, `BROAD_LEAF` | Plant presets (`PlantPreset::CLOVER`, the same plant as `GrassPlant::CLOVER`). For a field of one: `GrassField::new(size, vec![FieldPlant::new(GrassPlant::CLOVER)])` |
+| `GrassStyle::recipe(name)`, `GrassStyle::recipes()`, `GrassStyle::GENERAL` and the other groups | `FieldRecipe::named(key)`, `FieldRecipe::all()`, `FieldRecipe::GENERAL`, and `FieldRecipe::GROUPS` for every group |
+| The `PLANTS` recipes: `SEED_HEADS`, `WHITE_FLOWERS`, `YELLOW_FLOWERS`, `CLOVER`, `BROAD_LEAF` | Plant recipes (`PlantRecipe::CLOVER`, the same plant as `GrassPlant::CLOVER`). For a field of one: `GrassField::new(size, vec![FieldPlant::new(GrassPlant::CLOVER)])` |
 | `GrassField::default()` waits for a style | `GrassField::default()` is the `MEADOW` field, 0 m across |
 | `FarGrass::new(&style)` | `FarGrass::new(&field)` |
-| `.grass.ron` files, `GrassStyleLoader`, `assets/grass_styles` | `.field.ron` files (`GrassFieldLoader`, which loads a `FieldPreset`) and `.plant.ron` files (`GrassPlantLoader`, a `PlantPreset`); `assets/grass_fields` and `assets/grass_plants` |
-| A field with a `Handle<GrassStyle>` follows its file as it reloads | Copy the loaded `FieldPreset`'s `field` onto the field on its `AssetEvent`; see [Plants and fields](docs/fields.md#load-plants-and-fields-from-files-and-edit-them-live) |
+| `.grass.ron` files, `GrassStyleLoader`, `assets/grass_styles` | `.field.ron` files (`GrassFieldLoader`, which loads a `FieldRecipe`) and `.plant.ron` files (`GrassPlantLoader`, a `PlantRecipe`); `assets/grass_fields` and `assets/grass_plants` |
+| A field with a `Handle<GrassStyle>` follows its file as it reloads | Copy the loaded `FieldRecipe`'s `field` onto the field on its `AssetEvent`; see [Plants and fields](docs/fields.md#load-plants-and-fields-from-files-and-edit-them-live) |
 | `GrassStyleFilePlugin` | `GrassFilePlugin` |
-| `GrassStyleFileError`, `UnknownBase` | `GrassFileError`, `UnknownField` (a field preset key) and `UnknownPlant` (a plant preset key) |
+| `GrassStyleFileError`, `UnknownBase` | `GrassFileError`, `UnknownField` (a field recipe key) and `UnknownPlant` (a plant recipe key) |
 | `embedded://procgena_plant/styles/<name>.grass.ron` | `embedded://procgena_plant/fields/<key>.field.ron` and `embedded://procgena_plant/plants/<key>.plant.ron` |
 | `GrassStyle::from_ron`, `to_ron` | `GrassField::from_ron`, `to_ron` (the plants and look; not `size`, `ground` or `density_map`) and `GrassPlant::from_ron`, `to_ron` |
 | `TableStats::species_dropped` | `TableStats::plants_dropped` |
-| `BLESS_STYLES=1 cargo test` | `BLESS_PRESETS=1 cargo test` |
+| `BLESS_STYLES=1 cargo test` | `BLESS_RECIPES=1 cargo test` |
 | The `styles` example; `--styles` (`walk`), `--style` (`bench`, `variation`) | The `fields` example; `--fields`, `--field` |
 | `docs/styles.md` | [Plants and fields](docs/fields.md) |
 
@@ -260,12 +260,12 @@ commands.spawn(GrassField {
         FieldPlant::new(GrassPlant::MEADOW_GRASS).scaled(1.2),
     ]
     .into(),
-    ..GrassField::from_preset(&FieldPreset::MEADOW, Vec2::splat(64.0))
+    ..GrassField::from_recipe(&FieldRecipe::MEADOW, Vec2::splat(64.0))
 });
 ```
 
 In a file, the field's settings stay at the top level, and every plant, the
-main one included, is an entry of `plants`, named by a plant preset's key or
+main one included, is an entry of `plants`, named by a plant recipe's key or
 written out:
 
 ```ron
@@ -303,16 +303,16 @@ look as before.
   and head, in place of the plant's own stems and in its tufts. `PAMPAS`,
   `KELP_BED`, `CRYSTAL_SPIRES`, `BLIGHTED` and `FROSTED_MEADOW` use them. See
   [Accents](docs/fields.md#accents).
-- `FieldPreset` and `PlantPreset`: every preset with its `key`, `name`,
+- `FieldRecipe` and `PlantRecipe`: every recipe with its `key`, `name`,
   `description` and `group`, as assets, with `GROUPS`, `all()` and
-  `named(key)`. New plant presets: `MEADOW_GRASS`, `SUMMER_TALL_GRASS`,
+  `named(key)`. New plant recipes: `MEADOW_GRASS`, `SUMMER_TALL_GRASS`,
   `LAWN_GRASS`, `WHEAT` and `MARRAM`.
-- `.plant.ron` files, and `.field.ron` files whose plants name a plant preset
+- `.plant.ron` files, and `.field.ron` files whose plants name a plant recipe
   or are written out; both may set a `name` and a `description`.
 - `GrassPlant::from_ron`, `to_ron`, `from_json` and `to_json`.
 - `GrassPlant::density`, the plants per m² a plant looks right at on its
-  own, set on every plant preset (60 for `MEADOW_GRASS`, 2 for `FERN`; see
-  [Presets](docs/presets.md#sizes)); `FieldPlant::density_scale` and
+  own, set on every plant recipe (60 for `MEADOW_GRASS`, 2 for `FERN`; see
+  [Recipes](docs/recipes.md#sizes)); `FieldPlant::density_scale` and
   `GrassField::density_scale`, which scale it; `FieldPlant::density()` and
   `GrassField::density()`, the plants per m² that result.
 - `MAX_PLANTS`, the 16 plants a field grows at most.
@@ -326,7 +326,7 @@ look as before.
 
 Ferns and bushes. A plant is no longer one blade but a stalk with up to two
 levels of branches, so `GrassPlant::FERN` is a ring of fronds with fourteen
-pairs of leaflets each, and new understory presets grow salal, huckleberry,
+pairs of leaflets each, and new understory recipes grow salal, huckleberry,
 Oregon grape, nettles, saplings and head-high bracken over moss. Branching
 plants are built on the GPU like grass, sway branch by branch, go through
 every pass and shadow, and cost nothing while no field has them. Grass alone
@@ -398,20 +398,20 @@ every field without `..GrassSettings::HIGH` (or another tier) needs
   like a fern, 0.5 crossed pairs like a nettle). `stems_per_plant` grows
   several stems from one root. See
   [Plants that branch](docs/fields.md#plants-that-branch).
-- The `UNDERSTORY` presets: `SALAL`, `SAPLING`, `HUCKLEBERRY`,
+- The `UNDERSTORY` recipes: `SALAL`, `SAPLING`, `HUCKLEBERRY`,
   `OREGON_GRAPE`, `NETTLE` and `MATURE_BRACKEN`, one plant each over moss,
   and `FOREST_UNDERSTORY` with all of them, ferns and fallen leaves. The
-  plants are also `GrassPlant` and `PlantPreset` constants of the same names.
-- `BRAMBLE`, in the `UNDERSTORY` presets: bramble canes that arch over and
+  plants are also `GrassPlant` and `PlantRecipe` constants of the same names.
+- `BRAMBLE`, in the `UNDERSTORY` recipes: bramble canes that arch over and
   root their tips in the ground, with clusters of leaves on short side
   shoots, over moss. The plant is also `GrassPlant::BRAMBLE`.
 - A main stem's `GrassSegment::droop` now goes from 1 to 2, lowering every
   stem's tip until, at 2, it rests on the ground in an arch. Values up to 1
   look as before.
-- The `SHRUBS` presets: `BROOM`, clumps of broom (a short brown trunk under
+- The `SHRUBS` recipes: `BROOM`, clumps of broom (a short brown trunk under
   tall, upright green rods) through meadow grass. The plant is also
   `GrassPlant::BROOM`.
-- The size table in [Presets](docs/presets.md#sizes) gives a fern or bush's
+- The size table in [Recipes](docs/recipes.md#sizes) gives a fern or bush's
   real height at rest, branches included, instead of its main stem's length.
 - `GrassSettings::plant_capacity` and `GrassQuality::plant_capacity()`: the
   visible stems of branched plants each camera holds, shared between the
@@ -420,12 +420,12 @@ every field without `..GrassSettings::HIGH` (or another tier) needs
   `total_stems()` and the `grass/stems` diagnostic count them, and
   `TableStats::branched_dropped` counts plants left out because more than
   32 kinds were in use or one was too big to draw.
-- The `bench` example's `--field <preset>` measures a preset's cost, such
+- The `bench` example's `--field <recipe>` measures a recipe's cost, such
   as `--field forest_understory`.
-- The `showcase` example has a sixth page, the understory presets.
+- The `showcase` example has a sixth page, the understory recipes.
 - `GrassField::to_json` and `GrassField::from_json` (and the same on
   `GrassPlant`): the `.field.ron` and `.plant.ron` formats as JSON, with the
-  same optional fields, `base` presets, hex colours and checks, for apps that
+  same optional fields, `base` recipes, hex colours and checks, for apps that
   save and load fields and plants.
 
 **Changed**
@@ -511,10 +511,10 @@ jump each time they cross a repeat.
 
 - The web demo's panel has every public setting of the crate, built from
   the types' `Reflect` data and their doc comments: `GrassSettings`,
-  `GrassStyle` with its species, `GrassWind` and its presets, `FarGrass`,
+  `GrassStyle` with its species, `GrassWind` and its recipes, `FarGrass`,
   `GrassFieldOverrides`, `GrassRegrowth`, `GrassInteractor`, `GrassCamera`,
   a `GrassBrush` on the left mouse button, `GrassDebug` and `GrassStats`.
-  Each section copies as Rust (only what differs from its tier or preset),
+  Each section copies as Rust (only what differs from its tier or recipe),
   the style also as a `.grass.ron`, and a `.grass.ron` can be pasted in. The
   address keeps the changes, so a link shares them. It replaces the
   wind-strength slider.
@@ -633,7 +633,7 @@ action game on a procedural island:
 
 - The README has a "Fit it to your game" table after the quick start: the
   setting each kind of camera, ground and game needs, and its page.
-- [Presets](docs/presets.md#sizes) lists every preset's blade heights, its
+- [Recipes](docs/recipes.md#sizes) lists every recipe's blade heights, its
   tallest plant, density, spacing and the plants mixed in. A test keeps the
   table equal to the constants (`BLESS_STYLES=1 cargo test` rewrites it).
 - [Styles](docs/styles.md#how-tall-the-grass-grows) puts the four ways to
@@ -698,7 +698,7 @@ start of the span) instead of the `ron` error.
   `python tools/web_example.py` builds and serves them, and CI checks the
   wasm build. [docs/web.md](docs/web.md) lists the browsers tested.
 - A web demo for GitHub Pages (`web/`, a package of its own that is not
-  published): a meadow with a quality switch, starting at `ULTRA`, a preset
+  published): a meadow with a quality switch, starting at `ULTRA`, a recipe
   picker, a wind-strength slider, and toggles for shadows and antialiasing.
   `python tools/web_demo.py` builds it for size, serves it, and smoke-tests it
   in a browser.
@@ -738,7 +738,7 @@ start of the span) instead of the `ron` error.
   heightmaps together are larger than one storage binding (128 MiB in
   WebGPU) log a warning and draw no grass, where before each had a binding
   of its own.
-- The web demo starts at `ULTRA` and the `WILDFLOWER_MEADOW` preset, and its
+- The web demo starts at `ULTRA` and the `WILDFLOWER_MEADOW` recipe, and its
   page has sliders and toggles for wind strength, shadows and antialiasing.
   The bare circle in the middle of the field is gone, so the grass covers the
   whole meadow.
@@ -872,7 +872,7 @@ the way it drives, and only the grass along its sides is pushed out.
 
 ### A new walk film for the README (October 20, 2026)
 
-The film at the top of the README now walks through three presets, three
+The film at the top of the README now walks through three recipes, three
 seconds each: `WILDFLOWER_MEADOW`, `RYE_AND_CORNFLOWERS` and `REED_MARSH`,
 at twice their density, with Ultra shadows in a 4096 map. The meadow and
 the rye wave in a stronger wind than the breeze; the reeds stand in almost
@@ -880,9 +880,9 @@ still air, for the contrast.
 
 **Added**
 
-- The `walk` example, which films it: a field per preset, each with its own
+- The `walk` example, which films it: a field per recipe, each with its own
   walker and following camera, and cuts between them. `--styles` and
-  `--shot` pick the presets and how long each is shown.
+  `--shot` pick the recipes and how long each is shown.
 - `tools/record_walk.py`, which records `walk` and encodes
   `docs/images/walk.webp`.
 
@@ -893,9 +893,9 @@ still air, for the contrast.
   z-fought: in some frames the floor hid the shadows on the ground under a
   second layer of water. The box now reaches 5 cm below the ground.
 
-### Sixteen distinct presets, and fewer near-duplicates (October 19, 2026)
+### Sixteen distinct recipes, and fewer near-duplicates (October 19, 2026)
 
-Fourteen of the 26 presets were the same blade in another colour or height.
+Fourteen of the 26 recipes were the same blade in another colour or height.
 Six of them are gone, and sixteen new ones each push a setting the others
 leave alone: tufts and droop to their limits, stiffness at 0 or 1, twist of
 two turns, fold into facets, toon shading on mixed fields, heads as the main
@@ -911,11 +911,11 @@ feature, and colours outside green and brown.
 - `GrassStyle::TOON`: `CEL_FIELD` and `COZY_PASTEL`.
 - `GrassBlade::{COTTON_GRASS, CATTAIL, CORNFLOWER, POPPY}`, to mix into any
   style as species.
-- All of them as `.grass.ron` files and embedded assets, like every preset.
-- `examples/gallery.rs`: the sixteen new presets on 18 m plots of their own
+- All of them as `.grass.ron` files and embedded assets, like every recipe.
+- `examples/gallery.rs`: the sixteen new recipes on 18 m plots of their own
   ground, to fly around, with a walker trampling each plot and a wind per
   plot (a slow current over the kelp).
-- `showcase` and `styles` show every preset on its own ground (sand, snow,
+- `showcase` and `styles` show every recipe on its own ground (sand, snow,
   peat, a pond, the seabed, rows for lavender), from
   `examples/common/setting.rs`; `showcase` has a fifth page.
 
@@ -943,9 +943,9 @@ style at all.
 
 - The golden scene gives each camera room for 24,000 blades instead of
   60,000 (the densest patch has 16,000). With 60,000, WARP crashed once there
-  were 34 cameras. Every golden was re-blessed: removing six presets moved
+  were 34 cameras. Every golden was re-blessed: removing six recipes moved
   the later patches along the row, onto other wind and noise. Rendered at
-  their old places, all twenty kept presets matched their old goldens
+  their old places, all twenty kept recipes matched their old goldens
   exactly, so none of them changed.
 
 ### Optional Rapier interaction bridge (October 19, 2026)
@@ -978,9 +978,9 @@ arrived with `avian3d` 0.8, above.
 
 **Added**
 
-- `GrassField::new(size, style, &mut styles)` adds a style (usually a preset)
-  and returns the field in one call. `GrassField::from_preset` is the same
-  constructor under a preset-flavoured name.
+- `GrassField::new(size, style, &mut styles)` adds a style (usually a recipe)
+  and returns the field in one call. `GrassField::from_recipe` is the same
+  constructor under a recipe-flavoured name.
 - A field with the empty default style handle now logs one warning after a few
   frames, naming the entity and how to give it a style, instead of waiting
   forever with no visible feedback.
@@ -1021,26 +1021,26 @@ can be replaced without touching the grass renderer.
   model can therefore be extracted or replaced without changing the blades'
   layout.
 
-### Forest-floor presets (October 18, 2026)
+### Forest-floor recipes (October 18, 2026)
 
 **Added**
 
-- Four forest-floor `GrassStyle` presets, also shipped as `.grass.ron` files:
+- Four forest-floor `GrassStyle` recipes, also shipped as `.grass.ron` files:
   `FOREST_MOSS` (a short, wide moss carpet), `FOREST_FERNS` (arching fern
   clumps), `FOREST_FLOOR` (moss with ferns, fallen leaves, clover and broad
   leaves mixed in) and `FOREST_BRACKEN` (rusty autumn ferns over leaf litter).
 - `GrassStyle::FOREST`, the group holding the four.
 - `GrassBlade::{MOSS, FERN, BRACKEN, LEAF_LITTER}`, for building a forest floor
   of your own or mixing one of its plants into another style.
-- `examples/forest_floor.rs`, the four presets side by side.
-- `showcase` and `styles` now show the forest-floor presets too.
+- `examples/forest_floor.rs`, the four recipes side by side.
+- `showcase` and `styles` now show the forest-floor recipes too.
 
 **Internal**
 
-- Every preset definition and the one preset list now live in `src/presets/`, one file per group.
-  One entry generates the constant, the group array, `PRESETS` and the embedded
-  asset, so adding a preset no longer means editing a second list in
-  `style_file.rs`. Presets ship as `.grass.ron` files generated from the same
+- Every recipe definition and the one recipe list now live in `src/recipes/`, one file per group.
+  One entry generates the constant, the group array, `RECIPES` and the embedded
+  asset, so adding a recipe no longer means editing a second list in
+  `style_file.rs`. Recipes ship as `.grass.ron` files generated from the same
   constants by `BLESS_STYLES=1 cargo test`.
 
 ### The 240 Hz gate (October 17, 2026)
@@ -1082,7 +1082,7 @@ Built from a review of the crate's API and developer experience, items P1-1 to P
 
 **Added**
 
-- `GrassSettings`, a resource with a preset per hardware tier; every setting
+- `GrassSettings`, a resource with a recipe per hardware tier; every setting
   changes at runtime.
 - `GrassCamera`: per-camera overrides of `radius`, `density_scale`,
   `min_width_px` and `shadows`.
@@ -1127,7 +1127,7 @@ files are written with the new ones.
 
 - `GrassPlugins`, a plugin group, with `FarGrassPlugin` and
   `GrassStyleFilePlugin` to leave out what a game does not use.
-- The presets as assets: `assets.load("embedded://procgena_plant/styles/meadow.grass.ron")`.
+- The recipes as assets: `assets.load("embedded://procgena_plant/styles/meadow.grass.ron")`.
 - Hex colours in `.grass.ron` files: `tip_color: "#5c8f24"`. Tuples still work.
 - `GrassFieldOverrides` (`tint`, `density_scale`, `height_scale`) on a field,
   to change one field without a style asset of its own.
@@ -1187,14 +1187,14 @@ see the README's table for each range and default):
   `max_interactor_radius` (metres, was 2).
 
 **Added to `GrassWind`**: `sway`, `sway_speed`, `flutter` and `gust_contrast`,
-multipliers of the wind's movement that are 1 in every preset.
+multipliers of the wind's movement that are 1 in every recipe.
 
 **Breaking**
 
 | Before | Now |
 | --- | --- |
 | `GrassSettings { radius, density_scale, min_width_px, shadows, orthographic_lod, instance_capacity, max_interactors }` written out in full | add `..GrassSettings::HIGH` (or any tier): the struct has more settings, all with defaults. Code that starts from a tier is unaffected |
-| `GrassWind { direction, strength, gust_scale, gust_speed }` written out in full | add `..GrassWind::BREEZE` (or any preset) |
+| `GrassWind { direction, strength, gust_scale, gust_speed }` written out in full | add `..GrassWind::BREEZE` (or any recipe) |
 
 **Internal**
 
@@ -1210,5 +1210,5 @@ multipliers of the wind's movement that are 1 in every preset.
 
 Never released; the version the first milestones were built as. The first
 version: GPU-driven grass with levels of detail, wind, trampling, shadows, the
-prepass and deferred paths, flowers and other species, 22 presets, and
+prepass and deferred paths, flowers and other species, 22 recipes, and
 `FarGrassMaterial`.

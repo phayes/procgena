@@ -1,0 +1,9 @@
+name: Rock 04
+texture:
+  pattern: rock
+  default_seed: 832790
+  color: [0.524, 0.497, 0.47]
+  roughness: 0.8
+  scale: 0.86
+  relief: 0.90
+  weathering: 0.60

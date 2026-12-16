@@ -1,0 +1,9 @@
+name: Trident Maple Bark
+texture:
+  pattern: scaly
+  default_seed: 699560
+  color: [0.529, 0.388, 0.29]
+  roughness: 0.8
+  scale: 0.92
+  relief: 1.20
+  weathering: 0.44

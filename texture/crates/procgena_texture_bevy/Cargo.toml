@@ -1,0 +1,12 @@
+[package]
+name = "procgena_texture_bevy"
+version = "0.1.0"
+description = "GPU texture recipes shared by Bevy asset renderers"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+procgena_texture = { path = "../procgena_texture" }
+procgena_gpu = { path = "../../../specimen/crates/procgena_gpu" }
+bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_render", "bevy_asset", "bevy_log"] }

@@ -27,12 +27,12 @@
 //! use glam::DVec3;
 //! use procgena_terrain::{
 //!     Boundary, ChunkSamples, ChunkSelection, FeatureLevel, Region, RegionId, TerrainGenerator,
-//!     TerrainPreset, chunk_levels,
+//!     TerrainRecipe, chunk_levels,
 //! };
 //!
 //! // One unbounded region of rolling hills.
 //! let region = Region { id: RegionId(0), boundary: Boundary::Unbounded, edges: vec![], corners: vec![] };
-//! let terrain = TerrainGenerator::new(TerrainPreset::rolling_hills().terrain.clone())?
+//! let terrain = TerrainGenerator::new(TerrainRecipe::rolling_hills().terrain.clone())?
 //!     .build(region, &[])?;
 //!
 //! // The chunks to draw for a viewer standing 2 m above the ground.

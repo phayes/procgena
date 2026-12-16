@@ -49,7 +49,7 @@ Sources for this reconciliation:
 | A07 | Preserve deterministic CPU reference/fallback; no mandatory fixed-point H* prerequisite | Confirmed; qualification remains open | D6a, CT9, GPU parity, queries |
 | A08 | Hierarchical adaptive probes, shared contracts, GPU-resident batches and spatial queries | Implementation proposal supporting confirmed direction | CT-A, CT6–CT9, TIN construction and products |
 | A09 | Align coordinates for eventual optional `big_space` integration | Confirmed direction; new | Foundations, shared Bevy runtime, S1, physics |
-| A10 | Scatters cease to be independent content types; Ecotopes own keyed layers and entries | Confirmed; already recorded in EL | C1/C2/C3, EL, D3, presets, studio, hooks |
+| A10 | Scatters cease to be independent content types; Ecotopes own keyed layers and entries | Confirmed; already recorded in EL | C1/C2/C3, EL, D3, recipes, studio, hooks |
 | A11 | Biome-owned ground painting is independent of placement; distant cover is a separate visual product | Already recorded BP; separation extension is direction | BP, GM0–GM5, FF, terrain GPU, materials |
 | A12 | Scale-aware classification; placement and display classification may use different explicit levels | Direction; shared coverage level unresolved | CT-T stage 2, G4, B1/W1, BP, GP |
 | A13 | Terrain features expose edge/carve levels and vector keep-off, not Rough/Mid/Fine tiers | Confirmed; already recorded TF | TF, CT3/CT4, RB, terrain plans |
@@ -179,21 +179,21 @@ TINs remain resident for draw, height/slope queries, classification, placement a
 
 ### A10. Ecotopes own placement layers and entries (EL)
 
-**Before:** five compositional levels (World, Biome/Terrain, Ecotope, Scatter, Asset); separate `.<asset>_scatter.yml` presets, per-asset Scatter adapters, user-defined Scatter trait as extension point, and placement options such as `TreeStand` on asset presets. This changed independently in the repo's 26 November EL decision and was explicitly confirmed in this conversation.
+**Before:** five compositional levels (World, Biome/Terrain, Ecotope, Scatter, Asset); separate `.<asset>_scatter.yml` recipes, per-asset Scatter adapters, user-defined Scatter trait as extension point, and placement options such as `TreeStand` on asset recipes. This changed independently in the repo's 26 November EL decision and was explicitly confirmed in this conversation.
 
 **Replacement:** four compositional levels: World → Biome/Terrain → Ecotope → Asset. The Ecotope's `layers:` map contains keyed placement layers, each with one of the closed set of algorithms (`points`, `cover`). Its keyed `entries:` map associates assets with their placement options. A `points` layer may mix kinds, for example trees and boulders sharing spacing and exclusion. Candidate selection is order-independent, driven by entry-specific ranks and density margins under the EL contract. `cover` draws a density field (plants) and does not leave footprints. Layers own algorithm settings, priority and clearance; entries own asset references, density, spacing, slope and other placement settings. New placement algorithms are changes to Procgena, not user-supplied Scatter hooks. Users extend content through mesh entries or custom asset generators returning specimens from options and seed.
 
-Identity chain: World → region/Biome → Ecotope key → layer key → entry key. Each named child is explicit; preset references are values, not identities. Copy addresses use region, Ecotope, layer, world cell and index; the winning entry is derived from the address, not stored as another identity component. Preserve stable part paths and shared specimen pools. A preset rename with references updated does not reseed placement; a child-key rename changes the named child's identity. Changing asset characteristics or placement settings can legitimately change survival/spacing/footprints; a preset swap does not by itself reseed candidates, but is not a promise of identical realized placement if inputs differ.
+Identity chain: World → region/Biome → Ecotope key → layer key → entry key. Each named child is explicit; recipe references are values, not identities. Copy addresses use region, Ecotope, layer, world cell and index; the winning entry is derived from the address, not stored as another identity component. Preserve stable part paths and shared specimen pools. A recipe rename with references updated does not reseed placement; a child-key rename changes the named child's identity. Changing asset characteristics or placement settings can legitimately change survival/spacing/footprints; a recipe swap does not by itself reseed candidates, but is not a promise of identical realized placement if inputs differ.
 
-Preserve D2's bounded dependency and discrete placement contract: world-anchored cells, rank-based candidate filtering, exact hard exclusion, bounded K_d spacing, mask reach and cross-region priority ordering. Move those rules inside the algorithms instead of erasing them. Mixed layers require an explicit level policy; do not silently let entries compete using camera-dependent ground. No general `Box<dyn Scatter>` slot remains in Ecotope. Legacy standalone Scatter APIs and old preset migration remain undecided in EL; do not delete them merely from this architecture change. The exact settings structs, `cover` execution mechanism and attraction to higher layers remain subsystem decisions.
+Preserve D2's bounded dependency and discrete placement contract: world-anchored cells, rank-based candidate filtering, exact hard exclusion, bounded K_d spacing, mask reach and cross-region priority ordering. Move those rules inside the algorithms instead of erasing them. Mixed layers require an explicit level policy; do not silently let entries compete using camera-dependent ground. No general `Box<dyn Scatter>` slot remains in Ecotope. Legacy standalone Scatter APIs and old recipe migration remain undecided in EL; do not delete them merely from this architecture change. The exact settings structs, `cover` execution mechanism and attraction to higher layers remain subsystem decisions.
 
 **Affected:**
 
-- `ARCHITECTURE.md`: hierarchy, Scatter/Ecotope descriptions, interfaces, seeds, placement/loading, extensions, presets, copy address terminology, examples, naming and architectural TODOs.
-- `ROADMAP.md`: C1/C2/C3a status remains history; EL and C3 define the target; revise F3 Scatter preset references, B1/W1/S1, GP and R3 interfaces, X1 hooks, studio editor milestones, and dependencies. Do not resurrect the `Scatter` extension hook in C3/P4 or GP. Preserve legacy asset API decision as open.
+- `ARCHITECTURE.md`: hierarchy, Scatter/Ecotope descriptions, interfaces, seeds, placement/loading, extensions, recipes, copy address terminology, examples, naming and architectural TODOs.
+- `ROADMAP.md`: C1/C2/C3a status remains history; EL and C3 define the target; revise F3 Scatter recipe references, B1/W1/S1, GP and R3 interfaces, X1 hooks, studio editor milestones, and dependencies. Do not resurrect the `Scatter` extension hook in C3/P4 or GP. Preserve legacy asset API decision as open.
 - `docs/decisions/ecotope-layers.md`: retain as the primary EL record; amend it only for placement-level policy and integration with the new TINs when those details are settled.
 - `docs/decisions/D3.md`, `C2-plan.md`, `C1.md`, `D2.md`: note supersession of Scatter-as-type, identity fallback and extension API. Keep spacing, deterministic placement, seed salts, stable-address rationale, priorities and specimen budgets.
-- `docs/decisions/saved-file-format.md`, `procgena/studio_plan.md`, preset catalogue and metadata docs: remove standalone Scatter file kind from the target; represent layers/entries inside Ecotope YAML; import/rename does not rewrite keys to keep seeds. Preserve old bundle and file migration questions.
+- `docs/decisions/saved-file-format.md`, `procgena/studio_plan.md`, recipe catalogue and metadata docs: remove standalone Scatter file kind from the target; represent layers/entries inside Ecotope YAML; import/rename does not rewrite keys to keep seeds. Preserve old bundle and file migration questions.
 - `tree/docs/scatters.md`, `plant/docs/scatters.md`, `plant/alignment_plan.md`, asset crate plans and `procgena_biome/src/ecotope/`: distinguish legacy APIs from composition target. `TreeStand` moves into entry options. Reusable placement code stays useful. Custom mesh/generator extensions now use entries.
 - `docs/decisions/ecotope-gpu.md`: update execution unit to Ecotope algorithms/layers and specimen generation, without discarding measurements or reopening the general GPU placement direction.
 
@@ -233,8 +233,8 @@ Road/river semantics and pre-construction plans remain independent of final terr
 
 | Adjacent regions | Edge warp direction | Relief stitching | Ecological negotiation |
 |---|---|---|---|
-| Same Biome preset and equivalent Terrain | Elide | Elide where continuity is established | Retain |
-| Different Biome presets, equivalent Terrain | Retain where useful | Elide where continuity is established | Retain |
+| Same Biome recipe and equivalent Terrain | Elide | Elide where continuity is established | Retain |
+| Different Biome recipes, equivalent Terrain | Retain where useful | Elide where continuity is established | Retain |
 | Different effective Terrain | Retain where useful | Shared profiles and corner agreements | Retain |
 
 Do not merge regions. Same Biome type does not mean same Biome instance or regional seed. The geometry policy does not disable feature ports or Ecotope spacing/exclusion. Effective terrain equivalence, corner fallback scope, migration/versioning and point-pin ownership require explicit decisions. In particular, TB's current relief equivalence `(default_seed, base)` is not automatically a sufficient test for skipping every kind of feature or geometric processing. Site jitter is separate from edge warp and stays.
@@ -245,11 +245,11 @@ Do not merge regions. Same Biome type does not mean same Biome instance or regio
 
 **Before:** W0 selects region Biomes using authored pins, ordered field rules and fallback. The current world-generation proposal introduces weighted suitability and bounded deterministic synchronous neighbourhood updates. It is not yet a replacement implemented by the existing selector.
 
-**Replacement direction:** broad world-seeded fields (E, ruggedness, moisture and any explicitly configured climate selectors) feed suitability/prevalence and soft neighbour preferences. A fixed, finite number of synchronous updates produces regional assignments. Selection runs on the unwarped canonical region graph, before final warp/terrain construction; it is not a mutable global solver, hard WFC constraint or exploration frontier. Authored pins remain fixed, elevation bumps remain separate, and a region can be requested alone with a bounded dependency neighbourhood. Same-preset neighbouring regions retain independent instances and seed chains. World owns the selection settings and production Studio preview; `WorldTerrain` gets resolved terrain and boundary policy without depending on Biome types.
+**Replacement direction:** broad world-seeded fields (E, ruggedness, moisture and any explicitly configured climate selectors) feed suitability/prevalence and soft neighbour preferences. A fixed, finite number of synchronous updates produces regional assignments. Selection runs on the unwarped canonical region graph, before final warp/terrain construction; it is not a mutable global solver, hard WFC constraint or exploration frontier. Authored pins remain fixed, elevation bumps remain separate, and a region can be requested alone with a bounded dependency neighbourhood. Same-recipe neighbouring regions retain independent instances and seed chains. World owns the selection settings and production Studio preview; `WorldTerrain` gets resolved terrain and boundary policy without depending on Biome types.
 
 The exact weighting, affinity table, number of iterations, compatibility/migration mode, and position-pin ownership are not settled in the conversation. The repo's proposal to resolve point pins on the unwarped graph is a sensible way to avoid cycles, but is not approved as the final semantics. Retain legacy rule mode until a versioned switch is defined. Do not infer that climate simulation is required.
 
-**Affected:** `docs/procgena-world-generation-plan.md` (keep primary selector design), `terrain/world_plan.md` Choosing biomes, `ROADMAP.md` W0/B1/W1/D4, `docs/decisions/D4.md`, `D5.md`, `procgena/studio_plan.md`, WorldOptions/World presets and regional preview. This is an integration of the proposal with the target architecture, not a new selection algorithm chosen here.
+**Affected:** `docs/procgena-world-generation-plan.md` (keep primary selector design), `terrain/world_plan.md` Choosing biomes, `ROADMAP.md` W0/B1/W1/D4, `docs/decisions/D4.md`, `D5.md`, `procgena/studio_plan.md`, WorldOptions/World recipes and regional preview. This is an integration of the proposal with the target architecture, not a new selection algorithm chosen here.
 
 ### A16. Scheduling, cache, streaming and publication rules
 
@@ -312,7 +312,7 @@ Do not reset completed CPU milestones. Record the new target and add dependencie
 | G4/BP/B1/W1 | Share classification definition; separate placement-level queries from render-level attributes and Biome paint. Decide coverage-level policy. |
 | W0/D4/D5 | Integrate bounded selector and conditional-warp direction after confirming pin/equivalence/migration details; preserve region/scale semantics. |
 | S1, R2/R4, FF | Shared request graph, render-origin bridge, GPU-resident terrain/placement, stable copy re-resting and independent far-cover products. Keep asset identity, promotion and specimen chain. |
-| Studio / saved-file formats | Ecotope map-key editing, World settings/preview, migrate legacy presets explicitly, preserve texture/project infrastructure, distinguish view controls from content settings. |
+| Studio / saved-file formats | Ecotope map-key editing, World settings/preview, migrate legacy recipes explicitly, preserve texture/project infrastructure, distinguish view controls from content settings. |
 
 Suggested dependency order:
 
@@ -365,11 +365,11 @@ This index consolidates the affected active documentation. Use the IDs above for
 | `docs/decisions/ecotope-gpu.md` | Pipeline and execution ownership | A04/A07/A08/A10/A16; preserve profile measurements. |
 | `docs/decisions/D1.md` | World coordinate and shared crate rules | A05/A09; f64 world Ground contract remains. |
 | `docs/decisions/D2.md`, `C1.md`, `C2-plan.md` | Placement primitives, Scatter trait, CPU queries | A02/A07/A10; retain algorithms and exact discrete rules, retire standalone abstraction as target. |
-| `docs/decisions/D3.md` | Child keys, mix entries, identities, seed and specimen rules | A10; EL takes precedence over preset-key fallback and Scatter terminology. |
+| `docs/decisions/D3.md` | Child keys, mix entries, identities, seed and specimen rules | A10; EL takes precedence over recipe-key fallback and Scatter terminology. |
 | `docs/decisions/D4.md`, `D5.md` | Regions, shape, scale and selection | A14/A15; no new scale-class numbers or hard selector settings. |
 | `docs/decisions/IX-plan.md` | Asset LOD and distant cover integration | A09/A10/A11/A16; retain game_level, specimen/LOD identity and bake chain. |
 | `docs/decisions/ground-materials.md` | Historical GM model | A11; already superseded, retain its history; link BP and separate far cover. |
-| `docs/decisions/saved-file-format.md` | File kinds, import/rename, identity | A10; keyed entries not preset-derived identity, migration still open. |
+| `docs/decisions/saved-file-format.md` | File kinds, import/rename, identity | A10; keyed entries not recipe-derived identity, migration still open. |
 | `terrain/terrain_lod.md` | Model, stream, rest height, open choices, migration | A01–A05/A08/A12/A13/A16; preserve default radii and existing CPU results, add inheritance. |
 | `terrain/plan.md` | Coordinates, seams, labels, chunks, Bevy, phases | A01–A09/A11–A14/A16; source vs TIN, float profile, feature levels, new shader construction. |
 | `terrain/world_plan.md` | World fields, region selection, seam and terrain-source API | A01/A10/A14/A15; keep WorldTerrain independent. |
@@ -402,7 +402,7 @@ The architecture change is not a request to implement everything in one commit. 
 | Planning | `graph.rs`, `world.rs`, `procgena_world`, `RegionId`, `BiomeRules`, `ports`, `seam`, `FeatureLevel` | World selection before geometry, boundary policy, independent feature semantics, no neighbouring full-plan dependency. |
 | Studio and content | `procgena/`, `.ecotope.yml`, `.<asset>_scatter.yml`, project/manifest and metadata | EL editing, explicit child keys, preview, migration and optional positioning integration. |
 
-Search active docs for `H* decides`, `only Fine`, `Rough`, `Mid`, `integer centimetres`, `integer millimetres`, `fixed-point H*`, `GPU CDT research`, `R ∩ C`, `no cross-level refinement`, `Scatter preset`, `your own Scatter`, `ground weights`, `GM0`, `GPU2`, `far forest tint`, `Rayon`, and `GlobalTransform`. Many hits describe valid historical work or retained discrete arithmetic. Review context; do not globally replace words such as Scatter, centimetres, promotion or analytic. Asset promotion, integer placement, pre-construction H*, old benchmark profiles and documented history remain valid.
+Search active docs for `H* decides`, `only Fine`, `Rough`, `Mid`, `integer centimetres`, `integer millimetres`, `fixed-point H*`, `GPU CDT research`, `R ∩ C`, `no cross-level refinement`, `Scatter recipe`, `your own Scatter`, `ground weights`, `GM0`, `GPU2`, `far forest tint`, `Rayon`, and `GlobalTransform`. Many hits describe valid historical work or retained discrete arithmetic. Review context; do not globally replace words such as Scatter, centimetres, promotion or analytic. Asset promotion, integer placement, pre-construction H*, old benchmark profiles and documented history remain valid.
 
 ## 8. Qualification and remaining decisions
 
@@ -418,7 +418,7 @@ The direction is agreed, but the following are not established implementations. 
 | Same-level seams | Shared samples/edge contracts, corner and feature intersection agreement, consistent local-coordinate conversions and normals. |
 | Classification | Exact physical scales, ecological slope estimator, shared Biome/Ecotope coverage level, labels at edges and mixed-entry layer placement-level schema. |
 | Biome selection and seams | Effective terrain equivalence signature, mixed-corner fallback, weighted selector parameters, point-pin ownership, old-world migration/versioning. |
-| Ecotope internals | Exact layer settings, old standalone APIs/preset migration, attraction policy, `cover` execution and per-layer query products. |
+| Ecotope internals | Exact layer settings, old standalone APIs/recipe migration, attraction policy, `cover` execution and per-layer query products. |
 | Far cover and materials | Cover proxy source, transition and edit rebake policy; whether BP needs raw shape or coarse raster; no placed-copy dependency for ground paint. |
 | big_space | Compatible Bevy version, cell size, grid roots, origin and physics adapter, multi-view/custom GPU buffer integration. |
 | Budgets | Real CPU/GPU time, memory, queue latency, off-camera build/query demand and frame budgets. Defaults are tuning, not measured MopMesh claims. |
@@ -433,7 +433,7 @@ Benchmark existing CPU `tin_cost` and `tin_levels` and proposed GPU versions on 
 - [ ] H* GPU port and MopMesh are central planned work, not contingent on CPU speed or wholesale fixed-point H*.
 - [ ] Old integer cm/mm CPU milestones and benchmark results remain accurate historical records; new numeric profile work is separately tracked.
 - [ ] TF, EL and BP are retained and linked as primary records, with their superseded legacy assumptions annotated.
-- [ ] Ecotopes have keyed layers/entries, not independent Scatter presets or arbitrary Scatter extension slots. Legacy APIs are not prematurely deleted.
+- [ ] Ecotopes have keyed layers/entries, not independent Scatter recipes or arbitrary Scatter extension slots. Legacy APIs are not prematurely deleted.
 - [ ] Ground paint is Biome-owned and independent of placement; separate far-cover render products are documented.
 - [ ] World/terrain/ecological continuity are distinct; proposed selector and warp details remain explicitly open where not settled.
 - [ ] Optional big_space integration is isolated to the Bevy coordinate bridge; no dependency/version promise before qualification.

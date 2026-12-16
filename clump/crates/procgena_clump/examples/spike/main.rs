@@ -8,9 +8,9 @@ use std::fmt::Write as _;
 use std::time::Instant;
 
 use procgena_clump::diagnostics::{edge_defects, signed_distances};
-use procgena_clump::{Clump, ClumpMesh, ClumpOptions, ClumpPreset, Direction};
+use procgena_clump::{Clump, ClumpMesh, ClumpOptions, ClumpRecipe, Direction};
 use procgena_specimen::SurfaceMesh;
-use procgena_stone::StonePreset;
+use procgena_stone::StoneRecipe;
 
 /// One test: an input and how to adjust the default snow cap.
 struct Case {
@@ -89,32 +89,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     ];
     let stones = [
-        ("stone_boulder", StonePreset::boulder()),
-        ("stone_lichen_boulder", StonePreset::lichen_boulder()),
-        ("stone_river_stone", StonePreset::river_stone()),
-        ("stone_flat_slab", StonePreset::flat_slab()),
-        ("stone_cliff_chunk", StonePreset::cliff_chunk()),
-        ("stone_standing_stone", StonePreset::standing_stone()),
-        ("stone_shard", StonePreset::shard()),
-        ("stone_pebble", StonePreset::pebble()),
+        ("stone_boulder", StoneRecipe::boulder()),
+        ("stone_lichen_boulder", StoneRecipe::lichen_boulder()),
+        ("stone_river_stone", StoneRecipe::river_stone()),
+        ("stone_flat_slab", StoneRecipe::flat_slab()),
+        ("stone_cliff_chunk", StoneRecipe::cliff_chunk()),
+        ("stone_standing_stone", StoneRecipe::standing_stone()),
+        ("stone_shard", StoneRecipe::shard()),
+        ("stone_pebble", StoneRecipe::pebble()),
     ];
     let strict_stones = [
-        ("strict_boulder", StonePreset::boulder()),
-        ("strict_lichen_boulder", StonePreset::lichen_boulder()),
-        ("strict_flat_slab", StonePreset::flat_slab()),
-        ("strict_cliff_chunk", StonePreset::cliff_chunk()),
-        ("strict_pebble", StonePreset::pebble()),
+        ("strict_boulder", StoneRecipe::boulder()),
+        ("strict_lichen_boulder", StoneRecipe::lichen_boulder()),
+        ("strict_flat_slab", StoneRecipe::flat_slab()),
+        ("strict_cliff_chunk", StoneRecipe::cliff_chunk()),
+        ("strict_pebble", StoneRecipe::pebble()),
     ];
     let cases: Vec<Case> = cases
         .into_iter()
-        .chain(stones.map(|(name, preset)| Case {
+        .chain(stones.map(|(name, recipe)| Case {
             name,
-            input: shapes::stone(preset).0,
+            input: shapes::stone(recipe).0,
             adjust: |_| {},
         }))
-        .chain(strict_stones.map(|(name, preset)| Case {
+        .chain(strict_stones.map(|(name, recipe)| Case {
             name,
-            input: shapes::stone(preset).0,
+            input: shapes::stone(recipe).0,
             adjust: |o| o.mesh.strict = true,
         }))
         .collect();
@@ -307,16 +307,16 @@ fn shifted_clump(clump: &ClumpMesh, dx: f32) -> ClumpMesh {
 /// with a snow cap or a moss layer. Each rock's OBJ object is named
 /// `input:<procgena_stone texture set>`, so the viewer can texture it.
 fn write_gallery(out_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let presets = [
-        StonePreset::boulder(),
-        StonePreset::lichen_boulder(),
-        StonePreset::cliff_chunk(),
-        StonePreset::river_stone(),
+    let recipes = [
+        StoneRecipe::boulder(),
+        StoneRecipe::lichen_boulder(),
+        StoneRecipe::cliff_chunk(),
+        StoneRecipe::river_stone(),
     ];
-    let rocks: Vec<(SurfaceMesh, String)> = presets.map(shapes::stone).into_iter().collect();
+    let rocks: Vec<(SurfaceMesh, String)> = recipes.map(shapes::stone).into_iter().collect();
     let spacing = 3.2;
     // Snow falling from above plus wind-blown snow arriving from -X.
-    let mut wind = ClumpPreset::dirty_snow_cap().clump.clone();
+    let mut wind = ClumpRecipe::dirty_snow_cap().clump.clone();
     wind.directions.push(Direction {
         vector: [1.0, -0.3, 0.2],
         strength: 0.8,
@@ -324,9 +324,9 @@ fn write_gallery(out_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Er
     for (file, options) in [
         (
             "stones_snow.obj",
-            ClumpPreset::dirty_snow_cap().clump.clone(),
+            ClumpRecipe::dirty_snow_cap().clump.clone(),
         ),
-        ("stones_moss.obj", ClumpPreset::moss_patches().clump.clone()),
+        ("stones_moss.obj", ClumpRecipe::moss_patches().clump.clone()),
         ("stones_wind.obj", wind),
     ] {
         let mut placed = Vec::new();

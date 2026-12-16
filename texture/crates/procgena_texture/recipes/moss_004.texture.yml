@@ -1,0 +1,9 @@
+name: Moss 004
+texture:
+  pattern: moss
+  default_seed: 765807
+  color: [0.327, 0.459, 0.175]
+  roughness: 0.8
+  scale: 1.08
+  relief: 0.87
+  weathering: 0.57

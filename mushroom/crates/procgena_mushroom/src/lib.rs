@@ -1,7 +1,7 @@
 //! Procedural mushrooms: single mushrooms, clusters and attachments to host surfaces.
 //!
 //! Describe a mushroom with [`MushroomOptions`], or start from a
-//! [`MushroomPreset`] such as a fly agaric, then create a [`Mushroom`]. Its
+//! [`MushroomRecipe`] such as a fly agaric, then create a [`Mushroom`]. Its
 //! cap and stem are smooth side-view outlines spun around a curved stem, so
 //! it can be meshed at any [`MushroomDetail`], from closed, smooth meshes
 //! for close-ups to coarse open ones.
@@ -15,9 +15,9 @@
 //! ```
 //! use procgena_core::Quality;
 //! use procgena_core::chain::{DistanceChain, ViewScale};
-//! use procgena_mushroom::{Mushroom, MushroomPreset};
+//! use procgena_mushroom::{Mushroom, MushroomRecipe};
 //!
-//! let mushroom = Mushroom::from_preset(MushroomPreset::porcini()).unwrap();
+//! let mushroom = Mushroom::from_recipe(MushroomRecipe::porcini()).unwrap();
 //! let chain = DistanceChain::DEFAULT;
 //! let factor = DistanceChain::factor(mushroom.bounding_diameter(), ViewScale::DEFAULT);
 //! let ranges = chain.ranges(factor, Quality::High);
@@ -27,14 +27,14 @@
 //! }
 //! ```
 //!
-//! A preset can also come from a `.mushroom.yml` file, which names a
-//! built-in preset as its `base` and gives only the settings it changes.
+//! A recipe can also come from a `.mushroom.yml` file, which names a
+//! built-in recipe as its `base` and gives only the settings it changes.
 //! Colours start with `#`, so quote them in the file:
 //!
 //! ```
-//! use procgena_mushroom::{Mushroom, MushroomPreset};
+//! use procgena_mushroom::{Mushroom, MushroomRecipe};
 //!
-//! let preset = MushroomPreset::from_yaml(
+//! let recipe = MushroomRecipe::from_yaml(
 //!     "pale_porcini",
 //!     "base: porcini\n\
 //!      mushroom:\n  \
@@ -42,8 +42,8 @@
 //!        material:\n    \
 //!          cap_centre: \"#c09060\"\n",
 //! )?;
-//! let mushroom = Mushroom::from_preset(&preset)?;
-//! assert_eq!(mushroom.options().size, MushroomPreset::porcini().mushroom.size);
+//! let mushroom = Mushroom::from_recipe(&recipe)?;
+//! assert_eq!(mushroom.options().size, MushroomRecipe::porcini().mushroom.size);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -75,8 +75,8 @@ mod mesh;
 mod meta;
 mod mushroom;
 mod options;
-mod presets;
 mod profile;
+mod recipes;
 mod rng;
 mod shape;
 mod specimen;
@@ -98,9 +98,9 @@ pub use options::{
     MaterialOptions, MushroomOptions, OptionsError, Pattern, StemOptions, UndersideOptions,
     WartOptions,
 };
-pub use presets::MushroomPreset;
-pub use procgena_core::preset::PresetFileError;
+pub use procgena_core::recipe::RecipeFileError;
 pub use profile::{CapFamily, Profile};
+pub use recipes::MushroomRecipe;
 pub use shape::{AnnulusShape, Shape, Wart};
 pub use specimen::specimen_from_meshes;
 pub use specimen_id::GENERATOR_KIND;

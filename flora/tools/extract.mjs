@@ -29,7 +29,7 @@ for (const name of targets) {
             .map((key) => [key, plantLimits(name, key)]),
     )
     const key = 'tg_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_')
-    if (keys.has(key)) throw Error('Duplicate preset key ' + key)
+    if (keys.has(key)) throw Error('Duplicate recipe key ' + key)
     keys.add(key)
     profiles[name] = { key, settings, bounds }
 }

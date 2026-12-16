@@ -13,12 +13,12 @@ use super::path::{SettingPath, Template, all_paths, leaves};
 /// Finds every way `meta` is out of step with the settings it describes,
 /// as one message each. An empty list means it is in step.
 ///
-/// `samples` are named settings trees of the kind, as preset files write
-/// them: the options' defaults and every built-in preset, plus any value a
-/// crate adds so that settings no preset uses (such as an enum variant)
+/// `samples` are named settings trees of the kind, as recipe files write
+/// them: the options' defaults and every built-in recipe, plus any value a
+/// crate adds so that settings no recipe uses (such as an enum variant)
 /// appear. Each choice's options that are maps are also tried in place, so
 /// a variant listed in a choice needs no sample of its own. `lists` are the
-/// crate's named choice lists, and `kinds` every preset kind a `ref` may
+/// crate's named choice lists, and `kinds` every recipe kind a `ref` may
 /// name.
 ///
 /// Reports:

@@ -358,7 +358,7 @@ impl Plugin for StonePoolPlugin {
 fn update_definitions(
     mut events: MessageReader<AssetEvent<StonePool>>,
     assets: Res<Assets<StonePool>>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     mut materials: ResMut<Assets<StoneMaterial>>,
     mut cache: ResMut<SpecimenCache>,
@@ -382,14 +382,15 @@ fn update_definitions(
         match pool {
             Some(pool) => match pool.validate() {
                 Ok(()) => {
-                    let textures = settings.texture_root.as_deref().map(|root| {
-                        StoneTextures::load(
+                    let textures = settings.textures.then(|| {
+                        let [color, normal, orh] = procgena_texture_bevy::generate(
+                            procedural.as_deref(),
                             &asset_server,
-                            root,
                             &pool.options.material.texture,
-                            pool.options.mesh.game_level.texture_size,
-                            settings.texture_compression,
-                        )
+                            pool.options.mesh.game_level.texture_size.as_str(),
+                            procgena_texture_bevy::Layout::Orh,
+                        );
+                        StoneTextures { color, normal, orh }
                     });
                     let material = materials.add(pool_material(&pool, textures.as_ref()));
                     let slots = pool_slots(&pool, version, &material, &mut cache);

@@ -394,7 +394,7 @@ fn unchanged(
 mod tests {
     use bevy::asset::AssetPlugin;
     use bevy::math::DVec2;
-    use procgena_biome::EcotopePreset;
+    use procgena_biome::EcotopeRecipe;
     use procgena_core::HeightGrid;
 
     use super::*;
@@ -426,7 +426,7 @@ mod tests {
             0.5,
             crate::rolling_hills,
         ));
-        let ecotope = EcotopePreset::pine_forest_floor().ecotope.clone();
+        let ecotope = EcotopeRecipe::pine_forest_floor().ecotope.clone();
         let entity = app
             .world_mut()
             .spawn(EcotopeParams {
@@ -502,7 +502,7 @@ mod tests {
     fn an_edit_redraws_only_the_layers_it_can_move() {
         // The first placement draws every layer.
         let (mut app, entity) = app();
-        let first = finish(&mut app, 1).expect("the preset places");
+        let first = finish(&mut app, 1).expect("the recipe places");
         assert!(first.layers.iter().all(|layer| layer.redrawn));
         assert!(first.copies() > 0);
         assert!(!app.world().entity(entity).contains::<EcotopePlacing>());
@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn an_edit_places_again_only_the_layers_it_can_move() {
         let (mut app, entity) = app();
-        finish(&mut app, 1).expect("the preset places");
+        finish(&mut app, 1).expect("the recipe places");
         let first = drawn(&app, entity);
 
         // Thinning the fly agarics keeps the placement of every layer
@@ -713,7 +713,7 @@ mod tests {
         };
 
         // The first placement hands over every copy, over its area.
-        finish(&mut app, 1).expect("the preset places");
+        finish(&mut app, 1).expect("the recipe places");
         assert_eq!(app.world().resource::<Read>().0, [fresh(&app)]);
         assert!(!app.world().resource::<Read>().0[0].trees.is_empty());
         let area = app.world().get::<EcotopeParams>(entity).unwrap().area;
@@ -750,7 +750,7 @@ mod tests {
     fn the_ground_patch_is_drawn_in_plain_grey() {
         // The first placement draws the patch in one child.
         let (mut app, entity) = app();
-        finish(&mut app, 1).expect("the preset places");
+        finish(&mut app, 1).expect("the recipe places");
         let drawn = patches(&mut app, entity);
         assert_eq!(drawn.len(), 1);
         let material = app
@@ -789,7 +789,7 @@ mod tests {
         use procgena_flora_bevy::FloraBatch;
         use std::collections::BTreeMap;
         let (mut app, entity) = app();
-        let preset = EcotopePreset::from_yaml(
+        let recipe = EcotopeRecipe::from_yaml(
             "test",
             r#"
 name: Flora
@@ -808,7 +808,7 @@ ecotope:
         app.world_mut()
             .get_mut::<EcotopeParams>(entity)
             .unwrap()
-            .ecotope = Arc::new(preset.ecotope);
+            .ecotope = Arc::new(recipe.ecotope);
         finish(&mut app, 1).unwrap();
         let world = app.world_mut();
         let mut batches = world.query::<&FloraBatch>();

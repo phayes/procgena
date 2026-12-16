@@ -143,7 +143,7 @@ jobs:
           name: coverage-html
           path: plant/crates/procgena_plant_bevy/coverage/
 
-  # Every preset rendered headless by a software rasterizer, which draws the
+  # Every recipe rendered headless by a software rasterizer, which draws the
   # same on every machine, and compared with tests/golden/<renderer>/. The
   # first run on a new renderer has no goldens: take the captures from the
   # artifact into tests/golden/<renderer>/, or run the golden-bless job below.

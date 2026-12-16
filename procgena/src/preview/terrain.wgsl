@@ -92,7 +92,7 @@ fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
     let close = smoothstep(1.,1.85,camera.view.z);
     let half_size = mix(camera.extent.xy,camera.extent.zz,close);
     let across = dot(half_size,abs(right.xz));
-    // Keep the world origin fixed across preset changes at region scale.
+    // Keep the world origin fixed across recipe changes at region scale.
     // Close views frame the actual height range of the smaller patch.
     let wide = width >= 2048.;
     let tall = dot(half_size,abs(up.xz)) + select(.5*(high-low),camera.extent.z*.16,wide)*cos(b);

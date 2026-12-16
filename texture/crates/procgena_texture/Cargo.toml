@@ -1,0 +1,13 @@
+[package]
+name = "procgena_texture"
+version = "0.1.0"
+description = "Procedural material recipes"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+procgena_core = { path = "../../../core/crates/procgena_core" }
+procgena_flora = { path = "../../../flora/crates/procgena_flora" }
+serde.workspace = true
+serde_json.workspace = true

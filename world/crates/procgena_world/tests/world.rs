@@ -5,14 +5,14 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use glam::{DVec2, IVec2};
-use procgena_biome::{Biome, BiomePreset, BiomeTerrain};
+use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
 use procgena_terrain::{
     ElevationOptions, FeatureTier, HeightField, NoiseLayer, RegionId, RegionKey, RegionProgress,
-    TerrainPreset, fixtures,
+    TerrainRecipe, fixtures,
 };
 use procgena_world::{
     BiomePin, BiomeRule, BiomeRules, FieldRange, World, WorldError, WorldOptions,
-    WorldOptionsError, WorldPreset, WorldScale,
+    WorldOptionsError, WorldRecipe, WorldScale,
 };
 
 /// The regions whose sites are in the `n` × `n` lattice cells around the
@@ -111,7 +111,7 @@ fn biomes_follow_e() {
         let site = world.terrain().site(region);
         let biome = world.biome(region);
         let expected = if site.x >= 0.0 { "mountains" } else { "plains" };
-        assert_eq!(biome.preset.key, expected, "region at {site}");
+        assert_eq!(biome.recipe.key, expected, "region at {site}");
         assert!(!biome.pinned);
         assert_eq!(biome.fields, world.fields(site));
         if site.x >= 0.0 {
@@ -156,7 +156,7 @@ fn biomes_follow_the_selector_fields() {
         } else {
             ("plains", 2)
         };
-        assert_eq!(world.biome(region).preset.key, expected, "{fields:?}");
+        assert_eq!(world.biome(region).recipe.key, expected, "{fields:?}");
         counts[slot] += 1;
     }
     // Each field decides some regions.
@@ -173,7 +173,7 @@ fn neighbours_may_share_a_biome_type_but_not_a_seed() {
     let a = RegionKey(IVec2::ZERO).id();
     let b = neighbour(&world, a);
     let (biome_a, biome_b) = (world.biome(a), world.biome(b));
-    assert_eq!(biome_a.preset.key, biome_b.preset.key);
+    assert_eq!(biome_a.recipe.key, biome_b.recipe.key);
     assert_ne!(biome_a.seed, biome_b.seed);
 }
 
@@ -196,7 +196,7 @@ fn pinned_regions_keep_their_biome() {
     ] {
         let world = world.expect("valid World");
         let biome = world.biome(pinned);
-        assert_eq!(biome.preset.key, "mountains");
+        assert_eq!(biome.recipe.key, "mountains");
         assert!(biome.pinned);
     }
 
@@ -205,14 +205,14 @@ fn pinned_regions_keep_their_biome() {
     let world = World::new(options(3, all_plains())).expect("valid World");
     for region in regions(6).into_iter().filter(|&r| r != pinned) {
         let biome = world.biome(region);
-        assert_eq!(biome.preset.key, "plains");
+        assert_eq!(biome.recipe.key, "plains");
         assert!(!biome.pinned);
     }
     let terrain = world
         .terrain()
         .terrain_tier(pinned, FeatureTier::Rough)
         .expect("pinned region builds");
-    let mut expected = TerrainPreset::mountains().terrain.clone();
+    let mut expected = TerrainRecipe::mountains().terrain.clone();
     expected.default_seed = 3;
     assert_eq!(terrain.generator().options(), &expected);
 }
@@ -236,10 +236,10 @@ fn a_pin_at_a_point_stays_at_its_place() {
         .expect("valid World");
         let pinned = world.region_at(p);
         let biome = world.biome(pinned);
-        assert_eq!(biome.preset.key, "mountains", "size {size}, seed {seed}");
+        assert_eq!(biome.recipe.key, "mountains", "size {size}, seed {seed}");
         assert!(biome.pinned);
         let other = neighbour(&world, pinned);
-        assert_eq!(world.biome(other).preset.key, "plains");
+        assert_eq!(world.biome(other).recipe.key, "plains");
     }
 }
 
@@ -371,17 +371,17 @@ fn progress_is_set_before_the_land_is_shared() {
 }
 
 #[test]
-fn one_terrain_preset_gives_each_region_its_own_land() {
+fn one_terrain_recipe_gives_each_region_its_own_land() {
     // Plains everywhere, and a second Biome on the plains' Terrain.
-    let steppe = BiomePreset {
+    let steppe = BiomeRecipe {
         key: Cow::Borrowed("steppe"),
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: Biome::empty(BiomeTerrain::Preset(Cow::Borrowed("plains"))),
+        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed("plains"))),
         default_seed: 0,
     };
-    let mut biomes: Vec<BiomePreset> = BiomePreset::all().cloned().collect();
+    let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
     biomes.push(steppe);
     let region = RegionKey(IVec2::ZERO).id();
     let world = |pin: &str| {
@@ -398,9 +398,9 @@ fn one_terrain_preset_gives_each_region_its_own_land() {
     };
     let plains = world("plains");
     let steppe = world("steppe");
-    assert_eq!(steppe.biome(region).preset.key, "steppe");
+    assert_eq!(steppe.biome(region).recipe.key, "steppe");
 
-    // Two regions on one preset have the same settings, World seed
+    // Two regions on one recipe have the same settings, World seed
     // included, but different land.
     let other = neighbour(&plains, region);
     let here = plains
@@ -493,21 +493,21 @@ fn scale_stretches_e_and_the_fields() {
     let taller = at(1.0, 2.0);
     for region in regions(10) {
         assert_eq!(
-            one.biome(region).preset.key,
-            taller.biome(region).preset.key
+            one.biome(region).recipe.key,
+            taller.biome(region).recipe.key
         );
     }
 }
 
 #[test]
 fn every_scale_class_builds_a_world() {
-    for preset in WorldPreset::all() {
+    for recipe in WorldRecipe::all() {
         let world =
-            World::new(preset.world.clone()).unwrap_or_else(|e| panic!("{}: {e}", preset.key));
+            World::new(recipe.world.clone()).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
         let biome = world.biome_at(DVec2::new(100.0, 200.0));
-        assert!(!biome.pinned, "{}", preset.key);
+        assert!(!biome.pinned, "{}", recipe.key);
     }
-    assert_eq!(WorldPreset::medium_small().world, WorldOptions::default());
+    assert_eq!(WorldRecipe::medium_small().world, WorldOptions::default());
 }
 
 #[test]
@@ -526,7 +526,7 @@ fn the_default_is_valheim_sized_and_medium_keeps_the_old_land() {
 
     // The medium class at scale 2 gives exactly the E, selector fields and
     // rules of the earlier medium-scale default.
-    let medium = &WorldPreset::medium().world;
+    let medium = &WorldRecipe::medium().world;
     assert_eq!(medium.scaled_elevation(), fixtures::elevation_medium());
     assert_eq!(medium.regions, fixtures::regions_medium());
     let horizontal = medium.scale.horizontal;
@@ -548,20 +548,20 @@ fn world_files_round_trip() {
     // A pin on a region west of the origin has an id above `i64::MAX`.
     let region = RegionKey(IVec2::new(-3, 2)).id();
     assert!(region.0 > i64::MAX as u64);
-    let mut preset = WorldPreset::large().clone();
-    preset.key = Cow::Borrowed("mine");
-    preset.world.seed = 77;
-    preset
+    let mut recipe = WorldRecipe::large().clone();
+    recipe.key = Cow::Borrowed("mine");
+    recipe.world.seed = 77;
+    recipe
         .world
         .pins
         .push(BiomePin::region(region, "mountains"));
-    preset
+    recipe
         .world
         .pins
         .push(BiomePin::at(DVec2::new(-1234.5, 678.0), "rolling_hills"));
     // A bump and a tilt, which are written as `[x, z]`.
-    preset.world.elevation.tilt = DVec2::new(0.001, -0.002);
-    preset
+    recipe.world.elevation.tilt = DVec2::new(0.001, -0.002);
+    recipe
         .world
         .elevation
         .bumps
@@ -570,16 +570,16 @@ fn world_files_round_trip() {
             radius: 4000.0,
             height: 40.0,
         });
-    preset.world.biomes.rules[0].moisture = FieldRange {
+    recipe.world.biomes.rules[0].moisture = FieldRange {
         min: Some(-0.5),
         max: Some(0.75),
     };
-    let text = preset.to_yaml(Some(WorldPreset::large()));
-    let read = WorldPreset::from_yaml("mine", &text).expect("written file reads back");
-    assert_eq!(read.world, preset.world, "{text}");
+    let text = recipe.to_yaml(Some(WorldRecipe::large()));
+    let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
+    assert_eq!(read.world, recipe.world, "{text}");
 
     // A file changes one value and keeps the rest of its base.
-    let read = WorldPreset::from_yaml(
+    let read = WorldRecipe::from_yaml(
         "wider",
         "base: medium_small\nworld:\n  scale:\n    horizontal: 2.0\n",
     )
@@ -589,7 +589,7 @@ fn world_files_round_trip() {
     assert_eq!(read.world.regions, WorldOptions::default().regions);
 
     // A file that makes E too steep is refused.
-    let steep = WorldPreset::from_yaml(
+    let steep = WorldRecipe::from_yaml(
         "taller",
         "base: medium_small\nworld:\n  scale:\n    vertical: 2.0\n",
     );
@@ -677,7 +677,7 @@ fn bad_settings_are_refused() {
         }),
         WorldError::Options(WorldOptionsError::Elevation(_))
     ));
-    let twice: Vec<BiomePreset> = vec![BiomePreset::PLAINS, BiomePreset::PLAINS];
+    let twice: Vec<BiomeRecipe> = vec![BiomeRecipe::PLAINS, BiomeRecipe::PLAINS];
     assert_eq!(
         World::with_biomes(WorldOptions::default(), twice)
             .map(|_| ())
@@ -720,11 +720,11 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
     );
 
     // Written to a file and read back.
-    let mut preset = WorldPreset::large().clone();
-    preset.key = Cow::Borrowed("mine");
-    preset.world.ground_mesh = ground_mesh;
-    let text = preset.to_yaml(Some(WorldPreset::large()));
-    let read = WorldPreset::from_yaml("mine", &text).expect("written file reads back");
+    let mut recipe = WorldRecipe::large().clone();
+    recipe.key = Cow::Borrowed("mine");
+    recipe.world.ground_mesh = ground_mesh;
+    let text = recipe.to_yaml(Some(WorldRecipe::large()));
+    let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
     assert_eq!(read.world.ground_mesh, ground_mesh);
 
     // An error that isn't positive is refused.

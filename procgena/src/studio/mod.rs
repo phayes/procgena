@@ -1,11 +1,11 @@
-//! One library, one viewport, and a persistent draft for each preset.
+//! One library, one viewport, and a persistent draft for each recipe.
 pub(crate) mod collection;
 mod library;
 mod project;
 mod ui;
 
-use crate::presets::{BIOME, TERRAIN, WORLD, family};
 use crate::preview::{Preview, TerrainView, View};
+use crate::recipes::{BIOME, TERRAIN, WORLD, family};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
 use library::Library;
@@ -40,7 +40,7 @@ enum Dialog {
     Library,
 }
 
-/// Project reloads can move a preset to another position in the library.
+/// Project reloads can move a recipe to another position in the library.
 #[derive(PartialEq)]
 struct Neighbour {
     builtin: bool,
@@ -83,12 +83,12 @@ impl Editor {
         let mut seeds = false;
         let mut zoom = None;
         let mut kind = None;
-        let mut preset = None;
+        let mut recipe = None;
         while let Some(arg) = args.next() {
             match arg.to_str() {
                 Some("--kind") => kind = args.next(),
-                Some("--preset" | "--region") => preset = args.next(),
-                Some("--ecotope") => kind = Some(crate::presets::ECOTOPE.into()),
+                Some("--recipe") => recipe = args.next(),
+                Some("--ecotope") => kind = Some(crate::recipes::ECOTOPE.into()),
                 Some("--biome") => kind = Some(BIOME.into()),
                 Some("--world") => kind = Some(WORLD.into()),
                 Some("--terrain") => kind = Some(TERRAIN.into()),
@@ -107,7 +107,7 @@ impl Editor {
                         state.neighbour = Some(Neighbour::from_draft(d));
                     } else {
                         state.library.note =
-                            "Expected self or a terrain preset after --neighbours".into();
+                            "Expected self or a terrain recipe after --neighbours".into();
                     }
                 }
                 Some("--zoom") => zoom = args.next().and_then(|v| v.to_str()?.parse::<f32>().ok()),
@@ -119,21 +119,21 @@ impl Editor {
                 _ => {}
             }
         }
-        if kind.as_deref() == Some(std::ffi::OsStr::new(TERRAIN)) && preset.is_none() {
-            preset = Some("mountains".into());
+        if kind.as_deref() == Some(std::ffi::OsStr::new(TERRAIN)) && recipe.is_none() {
+            recipe = Some("mountains".into());
         }
-        if kind.as_deref() == Some(std::ffi::OsStr::new(WORLD)) && preset.is_none() {
-            preset = Some("archipelago".into());
+        if kind.as_deref() == Some(std::ffi::OsStr::new(WORLD)) && recipe.is_none() {
+            recipe = Some("archipelago".into());
         }
-        if kind.as_deref() == Some(std::ffi::OsStr::new(crate::presets::ECOTOPE))
-            && preset.is_none()
+        if kind.as_deref() == Some(std::ffi::OsStr::new(crate::recipes::ECOTOPE))
+            && recipe.is_none()
         {
-            preset = Some("pine_forest_floor".into());
+            recipe = Some("pine_forest_floor".into());
         }
-        if kind.as_deref() == Some(std::ffi::OsStr::new(BIOME)) && preset.is_none() {
-            preset = Some("pine_glade".into());
+        if kind.as_deref() == Some(std::ffi::OsStr::new(BIOME)) && recipe.is_none() {
+            recipe = Some("pine_glade".into());
         }
-        if let Some(key) = preset {
+        if let Some(key) = recipe {
             if let Some(i) = state.library.items.iter().position(|p| {
                 key == p.key.as_str() && kind.as_ref().is_none_or(|k| k == p.current.kind)
             }) {
@@ -142,7 +142,7 @@ impl Editor {
                     state.group = family(state.library.current().current.kind).into();
                 }
             } else {
-                state.library.note = format!("Unknown preset {}", key.to_string_lossy());
+                state.library.note = format!("Unknown recipe {}", key.to_string_lossy());
             }
         }
         if state.library.current().current.kind == BIOME
@@ -160,7 +160,7 @@ impl Editor {
     fn is_patch(&self) -> bool {
         matches!(
             self.library.current().current.kind,
-            crate::presets::ECOTOPE | BIOME
+            crate::recipes::ECOTOPE | BIOME
         )
     }
 
@@ -350,6 +350,15 @@ fn editor(
     );
     let size = editor.show(ctx, &preview);
 
+    preview.project_textures.clear();
+    preview.project_textures.extend(
+        editor
+            .library
+            .items
+            .iter()
+            .filter(|d| !d.builtin && !d.detached && d.saved.kind == "texture")
+            .map(|d| (d.key.clone(), d.saved.clone())),
+    );
     preview.terrain = editor.terrain;
     preview.terrain.provisional = editor.library.current().adjusting();
     preview.neighbour = editor.neighbour().map(|d| d.saved.clone());

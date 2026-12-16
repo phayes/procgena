@@ -45,7 +45,7 @@ impl Window {
 
 pub(super) struct Region {
     pub placement: procgena_biome::PlacementRegion,
-    pub preset: Specimen,
+    pub recipe: Specimen,
     overview: OnceLock<Samples>,
     pub km2: f64,
     pub span: f64,
@@ -159,16 +159,16 @@ impl Region {
         let centre = (lo + hi) * 0.5;
         let span = (hi - lo).max_element() * 1.015;
         let options = biome.terrain_options(seed).map_err(|e| e.to_string())?;
-        let preset = Specimen {
-            kind: crate::presets::TERRAIN,
-            value: Arc::new(procgena_core::preset::to_value(&options)),
+        let recipe = Specimen {
+            kind: crate::recipes::TERRAIN,
+            value: Arc::new(procgena_core::recipe::to_value(&options)),
         };
         let terrain = biome.build(seed, region, &[]).map_err(|e| e.to_string())?;
         let origin = terrain.height(centre);
         let extent = PlacementArea::new(centre, Vec2::splat(span as f32));
         Ok(Arc::new(Region {
             placement: procgena_biome::PlacementRegion::new(terrain, extent),
-            preset,
+            recipe,
             overview: OnceLock::new(),
             km2,
             span,
@@ -425,9 +425,9 @@ impl Ground for Survey {
 
 #[test]
 fn survey_covers_the_seeded_region() {
-    let preset = procgena_biome::BiomePreset::named("pine_glade").unwrap();
-    let region = Region::new(&preset.biome, preset.default_seed).unwrap();
-    let survey = Survey::sample(region, &preset.biome, Window::default(), true).unwrap();
+    let recipe = procgena_biome::BiomeRecipe::named("pine_glade").unwrap();
+    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
+    let survey = Survey::sample(region, &recipe.biome, Window::default(), true).unwrap();
     assert!(survey.region.km2 > 1. && survey.span > 1000.);
     assert!(survey.inside.iter().any(|inside| !*inside));
     let count = survey.inside.iter().filter(|&&b| b).count() as f64;
@@ -448,8 +448,8 @@ fn survey_covers_the_seeded_region() {
 
 #[test]
 fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
-    let preset = procgena_biome::BiomePreset::named("pine_glade").unwrap();
-    let region = Region::new(&preset.biome, preset.default_seed).unwrap();
+    let recipe = procgena_biome::BiomeRecipe::named("pine_glade").unwrap();
+    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
     let mut view = View {
         pitch: 1.15,
         ..Default::default()
@@ -466,7 +466,7 @@ fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
     let window = region.window(view, size);
     assert_ne!(window, Window::default());
     assert!((region.hit(view, Vec2::ZERO) - point).length() * (region.span as f32) < 0.01);
-    let survey = Survey::sample(region.clone(), &preset.biome, window, false).unwrap();
+    let survey = Survey::sample(region.clone(), &recipe.biome, window, false).unwrap();
     let position = region.centre + DVec2::new(point.x.into(), point.z.into()) * region.span;
     assert!(survey.triangle(position).is_some());
     let centre = survey.midpoint();
@@ -479,12 +479,12 @@ fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
 #[test]
 #[ignore = "benchmarks Biome window sampling"]
 fn measure_biome_panning() {
-    use procgena_core::preset::Preset;
+    use procgena_core::recipe::Recipe;
     use procgena_gpu::Specimen;
     use std::time::Instant;
     for name in ["pine_glade", "rock_garden"] {
         let spec = Specimen::of(procgena_biome::BiomeFile::named(name).unwrap());
-        let b = crate::presets::biome(&spec).unwrap();
+        let b = crate::recipes::biome(&spec).unwrap();
         let region = Region::new(&b, spec.seed()).unwrap();
         for zoom in [24., 192.] {
             let view = View {
@@ -526,13 +526,13 @@ fn measure_biome_panning() {
 
 #[test]
 fn refinement_reuses_only_the_matching_terrain_grid() {
-    let preset = procgena_biome::BiomePreset::named("pine_glade").unwrap();
-    let region = Region::new(&preset.biome, preset.default_seed).unwrap();
+    let recipe = procgena_biome::BiomeRecipe::named("pine_glade").unwrap();
+    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
     let window = Window {
         level: 4,
         offset: glam::IVec2::new(1, -2),
     };
-    let mut old = Survey::sample(region.clone(), &preset.biome, window, false).unwrap();
+    let mut old = Survey::sample(region.clone(), &recipe.biome, window, false).unwrap();
     // Tag one interior sample to check that the diagonal overlap actually
     // came from the previous grid, even when a fresh query would look identical.
     let side = old.n + 1;
@@ -541,27 +541,27 @@ fn refinement_reuses_only_the_matching_terrain_grid() {
     let original = old.points[half * side + half].height;
     Arc::make_mut(&mut old.points)[half * side + half].height = mark;
     let old = Arc::new(old);
-    let same = old.clone().refine(&preset.biome, window).unwrap();
+    let same = old.clone().refine(&recipe.biome, window).unwrap();
     assert!(Arc::ptr_eq(&same, &old));
     let next = Window {
         offset: window.offset + glam::IVec2::new(-1, 2),
         ..window
     };
-    let mut moved = old.clone().refine(&preset.biome, next).unwrap();
+    let mut moved = old.clone().refine(&recipe.biome, next).unwrap();
     let new_index = (half - old.n / 4) * side + half + old.n / 8;
     assert_eq!(moved.points[new_index].height, mark);
     Arc::make_mut(&mut Arc::get_mut(&mut moved).unwrap().points)[new_index].height = original;
-    let fresh = Survey::sample(region.clone(), &preset.biome, next, false).unwrap();
+    let fresh = Survey::sample(region.clone(), &recipe.biome, next, false).unwrap();
     assert!(moved.points == fresh.points && moved.weights == fresh.weights);
-    let other = Region::new(&preset.biome, preset.default_seed + 1).unwrap();
+    let other = Region::new(&recipe.biome, recipe.default_seed + 1).unwrap();
     let deeper = Window {
         level: window.level + 1,
         ..window
     };
     for (region, window) in [(region, deeper), (other, next)] {
         let sample =
-            Survey::sample_from(region.clone(), &preset.biome, window, false, Some(&old)).unwrap();
-        let fresh = Survey::sample(region, &preset.biome, window, false).unwrap();
+            Survey::sample_from(region.clone(), &recipe.biome, window, false, Some(&old)).unwrap();
+        let fresh = Survey::sample(region, &recipe.biome, window, false).unwrap();
         assert!(
             sample.points == fresh.points
                 && sample.labels == fresh.labels

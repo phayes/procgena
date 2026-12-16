@@ -1,5 +1,5 @@
 //! The inspector is a view of native settings, never another recipe schema.
-//! Part selection narrows that view. Edits always address preset parameters.
+//! Part selection narrows that view. Edits always address recipe parameters.
 mod attachment;
 mod widgets;
 use super::super::library::Draft;
@@ -21,6 +21,7 @@ pub(crate) struct Inspector {
     changed: bool,
     pub(crate) inherited: bool,
     instance: Option<u32>,
+    picked_class: Option<u32>,
 }
 const LEVELS: [&str; 4] = ["Trunk", "Level 1", "Level 2", "Level 3"];
 
@@ -35,6 +36,7 @@ impl Inspector {
             0
         };
         self.instance = self.scope.map(|_| id & 0xffffff);
+        self.picked_class = (kind == "flora" && self.scope.is_some()).then_some(tag);
         self.search.clear();
         self.changed = false;
     }
@@ -137,7 +139,15 @@ impl Inspector {
                 }
             });
         }
-        if let Some(id) = self.instance {
+        if let (Some(id), Some(class)) = (self.instance, self.picked_class)
+            && s.kind == "flora"
+        {
+            ui.weak(format!(
+                "{} #{}",
+                procgena_gpu::flora_rig::class_name(class),
+                id + 1
+            ));
+        } else if let Some(id) = self.instance {
             ui.weak(format!(
                 "Picked #{}  ·  Edits apply to this {}",
                 id + 1,
@@ -148,20 +158,57 @@ impl Inspector {
                 }
             ));
         }
+        self.focus_mask(s.kind)
+    }
+
+    pub(super) fn focus_mask(&self, kind: &str) -> u32 {
+        if kind == "flora"
+            && self.instance.is_some()
+            && let Some(class) = self.picked_class
+        {
+            return 1 << class;
+        }
         match self.scope {
             None => 0,
             Some("branch") => 1 << (1 + self.level),
             Some("bark") => 30,
-            Some(key) => (1..=8)
-                .filter(|&tag| part(s.kind, tag) == Some(key))
+            Some(key) => (1..=15)
+                .filter(|&tag| part(kind, tag) == Some(key))
                 .fold(0, |m, t| m | (1 << t)),
         }
     }
 }
 
+fn project_textures(kind: &str, items: &[Draft], defaults: &ChoiceLists) -> Option<ChoiceLists> {
+    let slot = match kind {
+        "tree" => "bark_kinds",
+        "stone" => "texture_sets",
+        _ => return None,
+    };
+    let mut lists = None;
+    for draft in items
+        .iter()
+        .filter(|d| !d.builtin && !d.detached && d.saved.kind == "texture")
+    {
+        let current = lists.take().unwrap_or_else(|| defaults.clone());
+        let mut choices = current.get(slot).unwrap_or_default().to_vec();
+        choices.retain(|c| {
+            !c.value
+                .as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case(&draft.key))
+        });
+        choices.push(procgena_core::meta::Choice {
+            value: Value::String(draft.key.clone()),
+            label: format!("{} · Project", draft.name),
+        });
+        lists = Some(current.with(slot, choices));
+    }
+    lists
+}
+
 impl Editor {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
-        if self.library.current().current.kind == crate::presets::BIOME {
+        if self.library.current().current.kind == crate::recipes::BIOME {
             self.biome_inspector(ui);
             return;
         }
@@ -207,7 +254,7 @@ impl Editor {
                 if ui
                     .toggle_value(&mut i.inherited, "Overrides")
                     .on_hover_text(
-                        "Compare with the parent preset and restore individual inherited values",
+                        "Compare with the parent recipe and restore individual inherited values",
                     )
                     .changed()
                 {
@@ -229,9 +276,9 @@ impl Editor {
             |inherited: bool| base.filter(|_| inherited).map_or(&d.saved, |p| &p.saved);
         let saved = comparison(self.inspector.inherited);
         if d.imported {
-            ui.colored_label(LIME, "Save as a preset to place this plant in an Ecotope.");
+            ui.colored_label(LIME, "Save as a recipe to place this plant in an Ecotope.");
         } else if d.detached {
-            ui.colored_label(LIME, "Source unavailable. Save as a new preset.");
+            ui.colored_label(LIME, "Source unavailable. Save as a new recipe.");
         }
         ui.horizontal(|ui| {
             ui.label("Seed");
@@ -278,6 +325,8 @@ impl Editor {
         let filtered = changes || !query.is_empty();
         let scope = inspector.scope;
         let (meta, lists) = metadata(kind);
+        let extra = project_textures(kind, &self.library.items, lists);
+        let lists = extra.as_ref().unwrap_or(lists);
         let mut layout = meta.layout(&initial.value);
         for section in &mut layout {
             if kind == "tree"
@@ -518,7 +567,7 @@ impl Editor {
                         "Hold original"
                     }),
                 )
-                .on_hover_text("Hold to preview the comparison preset")
+                .on_hover_text("Hold to preview the comparison recipe")
                 .is_pointer_button_down_on();
         });
         if next != *initial && next != *saved {
@@ -600,8 +649,8 @@ mod tests {
         }
         let controls = frame(&mut editor, vec![]);
         for label in [
-            "Search presets",
-            "10 presets",
+            "Search recipes",
+            "10 recipes",
             "Base elevation",
             "Erosion",
             "Height",
@@ -637,7 +686,7 @@ mod tests {
             pointer(editor, pos, false);
         };
         // Hold and move the actual mountain height slider. A named copy
-        // of this same preset must stay pinned throughout the drag.
+        // of this same recipe must stay pinned throughout the drag.
         let height = |x| pos2(x, controls["Height"].center().y);
         pointer(&mut editor, height(1240.), true);
         let mut previous = f64::NEG_INFINITY;
@@ -803,7 +852,7 @@ mod tests {
                 continue;
             }
             editor.library.active = i;
-            for tag in 0..=8 {
+            for tag in 0..=15 {
                 if tag > 0 && part(kind, tag).is_none() {
                     continue;
                 }
@@ -834,6 +883,19 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn picking_foliage_keeps_the_botanical_class_and_source() {
+        let mut inspector = Inspector::default();
+        inspector.select("flora", 0x0d00_0055);
+        assert_eq!(inspector.scope, Some("foliage"));
+        assert_eq!(inspector.instance, Some(85));
+        assert_eq!(inspector.picked_class, Some(13));
+        inspector.select("flora", 0x0f00_0002);
+        assert_eq!(inspector.scope, Some("wood"));
+        assert_eq!(inspector.picked_class, Some(15));
+        inspector.select("tree", 0x0300_0001);
+        assert_eq!(inspector.picked_class, None);
     }
     #[test]
     fn picking_a_branch_resets_search_and_selects_the_level() {

@@ -1,10 +1,10 @@
-//! Every preset across the whole decay range, several seeds and the
+//! Every recipe across the whole decay range, several seeds and the
 //! strongest overrides: shells stay closed and outward, and normals agree
 //! with the triangles' winding.
 
 use glam::Vec3;
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodPreset, MeshBuffers, Piece,
+    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, MeshBuffers, Piece,
 };
 use procgena_specimen::Surface;
 
@@ -61,12 +61,12 @@ fn check(mesh: &DeadwoodMesh, name: &str) {
 }
 
 #[test]
-fn presets_stay_closed_across_decay_seeds_and_overrides() {
-    for preset in DeadwoodPreset::all() {
+fn recipes_stay_closed_across_decay_seeds_and_overrides() {
+    for recipe in DeadwoodRecipe::all() {
         for decay in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] {
             for seed in [1, 2, 3] {
                 for strong in [false, true] {
-                    let mut o: DeadwoodOptions = preset.deadwood.clone();
+                    let mut o: DeadwoodOptions = recipe.deadwood.clone();
                     o.decay = decay;
                     o.default_seed = seed;
                     if strong {
@@ -80,7 +80,7 @@ fn presets_stay_closed_across_decay_seeds_and_overrides() {
                     {
                         let name = format!(
                             "{} decay {decay} seed {seed} strong {strong} {label}",
-                            preset.name
+                            recipe.name
                         );
                         check(&piece.mesh_with_detail(&detail), &name);
                     }

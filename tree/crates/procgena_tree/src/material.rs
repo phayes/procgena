@@ -8,7 +8,7 @@
 use crate::{BarkOptions, LeafOptions, TrellisOptions};
 
 /// Available bark texture names. Use these values for [`BarkOptions::kind`];
-/// they include every built-in preset's bark.
+/// they include every built-in recipe's bark.
 pub const BARK_KINDS: [&str; 29] = [
     "bark_brown_02",
     "bark_brown_01",
@@ -206,7 +206,7 @@ pub fn leaf_has_normal_map(kind: &str) -> bool {
     LEAF_KINDS[EZ_TREE_LEAF_KIND_COUNT..].contains(&kind)
 }
 
-/// Available texture names for [`LeafOptions::kind`], including those used by all presets.
+/// Available texture names for [`LeafOptions::kind`], including those used by all recipes.
 ///
 /// The first four (`ash`, `aspen`, `oak`, `pine`) come from ez-tree and have colour
 /// images only. The remaining 22 come from Nobiax's CC0 "Free 3D branches textures"

@@ -3,11 +3,11 @@
 
 use procgena_core::{OptionsHash, content_hash};
 use procgena_deadwood::{
-    DEADWOOD_KIND, DeadwoodDetail, DeadwoodOptions, DeadwoodPreset, EndKind, PieceKind,
+    DEADWOOD_KIND, DeadwoodDetail, DeadwoodOptions, DeadwoodRecipe, EndKind, PieceKind,
 };
 
-/// Hashes of the default options and of every preset, in
-/// [`DeadwoodPreset::all`] order. They must never change by accident:
+/// Hashes of the default options and of every recipe, in
+/// [`DeadwoodRecipe::all`] order. They must never change by accident:
 /// a changed hash regrows every specimen built from those options.
 const GOLDEN: &[(&str, u64)] = &[
     ("default", 0x95598bc00475c557),
@@ -32,7 +32,7 @@ const GOLDEN: &[(&str, u64)] = &[
 #[test]
 fn hashes_match_reference_values() {
     let mut actual = vec![("default", content_hash(&DeadwoodOptions::default()))];
-    actual.extend(DeadwoodPreset::all().map(|p| (p.name.as_ref(), content_hash(&p.deadwood))));
+    actual.extend(DeadwoodRecipe::all().map(|p| (p.name.as_ref(), content_hash(&p.deadwood))));
     assert_eq!(actual, GOLDEN);
 }
 
@@ -107,7 +107,7 @@ fn neighbouring_end_kinds_hash_apart() {
 
 #[test]
 fn detail_levels_hash_apart() {
-    let hashes: Vec<u64> = DeadwoodDetail::PRESETS
+    let hashes: Vec<u64> = DeadwoodDetail::RECIPES
         .iter()
         .map(|(_, d)| content_hash(d))
         .collect();

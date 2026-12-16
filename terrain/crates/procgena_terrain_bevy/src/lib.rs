@@ -34,12 +34,12 @@
 //! ```no_run
 //! use std::sync::Arc;
 //! use bevy::prelude::*;
-//! use procgena_terrain::{Elevation, RegionId, TerrainPreset, WorldTerrain, WorldTerrainOptions};
+//! use procgena_terrain::{Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions};
 //! use procgena_terrain_bevy::{TerrainPlugin, TerrainStream, TerrainViewer};
 //!
 //! fn setup(mut commands: Commands) {
 //!     let source = |_: RegionId, _: glam::DVec2, _: &Elevation| {
-//!         TerrainPreset::rolling_hills().terrain.clone()
+//!         TerrainRecipe::rolling_hills().terrain.clone()
 //!     };
 //!     let world = WorldTerrain::new(WorldTerrainOptions::default(), Arc::new(source)).unwrap();
 //!     commands.spawn(TerrainStream::world(world));
@@ -832,7 +832,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use procgena_terrain::tin::{GroundSurface, build_chunk};
     use procgena_terrain::{
-        Boundary, ChunkDetail, FeatureLevel, Region, RegionId, TerrainGenerator, TerrainPreset,
+        Boundary, ChunkDetail, FeatureLevel, Region, RegionId, TerrainGenerator, TerrainRecipe,
         chunk_levels,
     };
 
@@ -858,7 +858,7 @@ mod tests {
             edges: vec![],
             corners: vec![],
         };
-        let terrain = TerrainGenerator::new(TerrainPreset::rolling_hills().terrain.clone())
+        let terrain = TerrainGenerator::new(TerrainRecipe::rolling_hills().terrain.clone())
             .unwrap()
             .build(region, &[])
             .unwrap();
@@ -1073,7 +1073,7 @@ mod tests {
             },
             ..WorldTerrainOptions::default()
         };
-        let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainPreset::plains().terrain.clone();
+        let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainRecipe::plains().terrain.clone();
         let world = WorldTerrain::new(options, Arc::new(source)).unwrap();
         app.world_mut().spawn(TerrainStream::world(world));
         app.world_mut()

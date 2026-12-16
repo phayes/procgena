@@ -144,6 +144,13 @@ fn placed(t: InstanceTransform, p: vec3f) -> vec3f {
     return pos;
 }
 
+// Flora keeps the original material batches. Picking, highlighting and
+// shadow isolation use the botanical class and the source ordinal.
+fn semantic(part: u32, binding: vec2u) -> u32 {
+    let kind = binding.y >> 24u;
+    return select(part, kind, kind > 0u && kind <= 15u);
+}
+
 @vertex
 fn shadow_vertex(
     t: InstanceTransform,
@@ -151,9 +158,10 @@ fn shadow_vertex(
     @location(1) part: u32,
     @location(4) mat: u32,
     @location(5) uv: vec2f,
+    @location(11) binding: vec2u,
 ) -> Mask {
     let pos = frame(placed(t, p));
-    return Mask(visible(camera.light * vec4f(pos, 1), part), flip(uv), mat, 0u, t.x.w, pos.y);
+    return Mask(visible(camera.light * vec4f(pos, 1), semantic(part,binding)), flip(uv), mat, 0u, t.x.w, pos.y);
 }
 
 @fragment
@@ -171,14 +179,17 @@ fn pick_vertex(
     @location(4) mat: u32,
     @location(5) uv: vec2f,
     @location(6) instance: u32,
+    @location(11) binding: vec2u,
 ) -> Mask {
     let pos = frame(placed(t, p));
     var clip = camera.view * vec4f(pos, 1);
     // Recenter the original viewport at the requested pixel and clip
     // everything but that one pixel. Retain the original depth range.
     clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
-    let id = select((part << 24u) | (instance & 0xffffffu), u32(camera.entry.x), camera.entry.x > 0.0);
-    return Mask(visible(clip, part), flip(uv), mat, id, t.x.w, pos.y);
+    let kind = semantic(part,binding);
+    let source = select(instance, binding.x, binding.y >> 24u != 0u);
+    let id = select((kind << 24u) | (source & 0xffffffu), u32(camera.entry.x), camera.entry.x > 0.0);
+    return Mask(visible(clip, kind), flip(uv), mat, id, t.x.w, pos.y);
 }
 
 @fragment
@@ -214,16 +225,18 @@ fn model(
     @location(3) colour: vec3f,
     @location(4) mat: u32,
     @location(5) uv: vec2f,
+    @location(11) binding: vec2u,
 ) -> Varyings {
     let pos = frame(placed(t, p));
+    let kind = semantic(part,binding);
     let bary = vec3f(vec3u(i % 3u) == vec3u(0, 1, 2));
     return Varyings(
-            visible(camera.view * vec4f(pos, 1), part),
+            visible(camera.view * vec4f(pos, 1), kind),
             pos,
             normalize((transform(t) * vec4f(n, 0)).xyz),
             colour,
             bary,
-            part,
+            kind,
             mat,
             flip(uv),
             p,
@@ -394,7 +407,7 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
         albedo = vec3f(0.64, 0.57, 0.48);
     }
     if mode == 2.0 {
-        let tags = array<vec3f, 9>(
+        let tags = array<vec3f, 16>(
                 vec3f(0.15, 0.44, 0.6),
                 vec3f(0.93, 0.43, 0.13),
                 vec3f(0.36, 0.8, 0.41),
@@ -404,6 +417,13 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
                 vec3f(0.93, 0.16, 0.12),
                 vec3f(0.99, 0.34, 0.61),
                 vec3f(0.17, 0.54, 0.85),
+                vec3f(1.0, 0.45, 0.65),
+                vec3f(0.72, 0.85, 0.29),
+                vec3f(0.29, 0.62, 0.51),
+                vec3f(0.98, 0.66, 0.18),
+                vec3f(0.52, 0.85, 0.31),
+                vec3f(0.38, 0.57, 0.82),
+                vec3f(0.64, 0.27, 0.14),
             );
         albedo = tags[v.part];
     }

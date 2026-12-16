@@ -9,7 +9,7 @@ struct Paint {
     leaf_bend:f32, leaf_ribs:f32, leaf_lobes:f32, lobe_depth:f32,
     leaf_teeth:f32, vein_width:f32, veins:f32, spots:f32,
     leaf_roughness:f32, leaf_size:f32, leaf_width:f32, leaf_opacity:f32,
-    leaf:vec3f, bark:vec3f, tips:vec3f, autumn:f32, autumn_colour:vec3f, blooms:u32,
+    leaf:vec3f, bark:vec3f, tips:vec3f, autumn:f32, autumn_colour:vec3f, blooms:u32, pattern:u32, pack_height:u32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}

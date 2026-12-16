@@ -1,14 +1,11 @@
-//! Grow clump presets on a rock, a tree or a ground patch.
+//! Grow clump recipes on a rock, a tree or a ground patch.
 //!
 //! Run `cargo run -p procgena_clump_bevy --example viewer` from the repository.
-//! The viewer reads textures from the repository's `stone/assets/textures`,
-//! `tree/assets/textures` and `clump/assets/textures` folders when they have
-//! been downloaded (`uv run --project tools textures download <stone|tree|clump>`),
-//! and uses plain colours otherwise.
+//! Textures are generated on the GPU unless disabled with `--untextured`.
 //!
 //! Controls:
 //! - H: grow on the next host: a rock, a tree, or a ground patch.
-//! - Tab: show the next clump preset; Shift+Tab shows the previous one.
+//! - Tab: show the next clump recipe; Shift+Tab shows the previous one.
 //! - Left / Right: choose the previous / next clump seed.
 //! - Up / Down: choose the next / previous host seed.
 //! - R: turn the host a quarter turn about the x axis, to see that snow
@@ -17,14 +14,13 @@
 //!   Use WASD to fly, E / Q to rise / sink, and hold left Shift to fly faster.
 //!
 //! Pass options after `--`, for example:
-//! `cargo run -p procgena_clump_bevy --example viewer -- --host tree --preset moss_patches`.
-//! `--host` is `rock`, `tree` or `ground`; `--preset` takes a preset name such
+//! `cargo run -p procgena_clump_bevy --example viewer -- --host tree --recipe moss_patches`.
+//! `--host` is `rock`, `tree` or `ground`; `--recipe` takes a recipe name such
 //! as `fresh_snow_cap`. Use `--untextured` to draw plain colours only, `--eye x y z`
 //! and `--target x y z` to place the camera, and `--screenshot <file.png>`
 //! to save a PNG once the clump has grown, then exit. Add `--headless` to
 //! save the image without opening a window; it requires `--screenshot`.
 
-use std::path::Path;
 use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;
@@ -36,14 +32,14 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_clump::ClumpPreset;
+use procgena_clump::ClumpRecipe;
 use procgena_clump_bevy::{
     ClumpFinished, ClumpGenerating, ClumpParams, ClumpPart, ClumpPlugin, ObjectTags,
 };
 use procgena_specimen::tags;
 use procgena_stone::StoneOptions;
 use procgena_stone_bevy::{StoneParams, StonePlugin};
-use procgena_tree::TreePreset;
+use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::{TreeParams, TreePlugin};
 
 /// Frames to wait after the clump appears before a screenshot, for textures
@@ -74,7 +70,7 @@ impl Host {
 struct Viewer {
     host: Host,
     host_seed: u32,
-    preset: usize,
+    recipe: usize,
     clump_seed: u32,
     /// Quarter turns of the host about the x axis.
     turns: u32,
@@ -100,8 +96,8 @@ fn main() -> AppExit {
     let mut viewer = Viewer {
         host: Host::Rock,
         host_seed: 0,
-        preset: 0,
-        clump_seed: ClumpPreset::fresh_snow_cap().clump.default_seed,
+        recipe: 0,
+        clump_seed: ClumpRecipe::fresh_snow_cap().clump.default_seed,
         turns: 0,
         screenshot: None,
         headless: false,
@@ -130,11 +126,11 @@ fn main() -> AppExit {
                     other => panic!("unknown host {other}"),
                 };
             }
-            "--preset" => {
+            "--recipe" => {
                 i += 1;
-                let preset = ClumpPreset::named(&args[i]).expect("unknown preset");
-                viewer.preset = ClumpPreset::all().position(|p| p == preset).unwrap();
-                viewer.clump_seed = preset.clump.default_seed;
+                let recipe = ClumpRecipe::named(&args[i]).expect("unknown recipe");
+                viewer.recipe = ClumpRecipe::all().position(|p| p == recipe).unwrap();
+                viewer.clump_seed = recipe.clump.default_seed;
             }
             "--untextured" => textured = false,
             "--eye" => {
@@ -159,12 +155,7 @@ fn main() -> AppExit {
         "--headless requires --screenshot <file.png>"
     );
 
-    // Read assets from the repository root, so all three texture folders are
-    // in reach. Use each folder only when its textures have been downloaded.
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
-    let downloaded = |folder: &str, set: &str| {
-        (textured && Path::new(root).join(folder).join(set).is_dir()).then(|| folder.to_owned())
-    };
     let defaults = DefaultPlugins
         .set(AssetPlugin {
             file_path: root.to_owned(),
@@ -193,15 +184,16 @@ fn main() -> AppExit {
     }
     app.add_plugins((
         StonePlugin {
-            texture_root: downloaded("stone/assets/textures", "rock"),
+            textures: textured,
             ..default()
         },
         TreePlugin {
-            texture_root: downloaded("tree/assets/textures", "bark"),
+            card_root: "tree/assets/textures".into(),
+            textures: textured,
             ..default()
         },
         ClumpPlugin {
-            texture_root: downloaded("clump/assets/textures", "snow"),
+            textures: textured,
             ..default()
         },
     ))
@@ -251,18 +243,18 @@ fn setup(
     commands.insert_resource(ClearColor(Color::srgb(0.62, 0.76, 0.9)));
 }
 
-/// Changes the host, preset and seeds from the keyboard.
+/// Changes the host, recipe and seeds from the keyboard.
 fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
-    let presets = ClumpPreset::all().count();
+    let recipes = ClumpRecipe::all().count();
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     if keys.just_pressed(KeyCode::KeyH) {
         viewer.host = viewer.host.next();
     }
     if keys.just_pressed(KeyCode::Tab) {
-        viewer.preset = if shift {
-            (viewer.preset + presets - 1) % presets
+        viewer.recipe = if shift {
+            (viewer.recipe + recipes - 1) % recipes
         } else {
-            (viewer.preset + 1) % presets
+            (viewer.recipe + 1) % recipes
         };
     }
     if keys.just_pressed(KeyCode::ArrowRight) {
@@ -309,7 +301,7 @@ fn show_host(
             commands.spawn(StoneParams::new(rock))
         }
         Host::Tree => {
-            let mut tree = TreePreset::oak_small().tree.clone();
+            let mut tree = TreeRecipe::oak_small().tree.clone();
             tree.default_seed = tree.default_seed.wrapping_add_unsigned(viewer.host_seed);
             commands.spawn(TreeParams::new(tree))
         }
@@ -324,16 +316,16 @@ fn show_host(
     };
     host.insert((Shown, Transform::from_rotation(turn)));
 
-    // Grow the chosen preset on it.
-    let preset = ClumpPreset::all()
-        .nth(viewer.preset)
-        .expect("the viewer's preset index is in range");
-    let mut options = preset.clump.clone();
+    // Grow the chosen recipe on it.
+    let recipe = ClumpRecipe::all()
+        .nth(viewer.recipe)
+        .expect("the viewer's recipe index is in range");
+    let mut options = recipe.clump.clone();
     options.default_seed = viewer.clump_seed;
     host.with_child(ClumpParams::new(options));
     info!(
         "host {:?} seed {}, clump {} seed {}",
-        viewer.host, viewer.host_seed, preset.key, viewer.clump_seed
+        viewer.host, viewer.host_seed, recipe.key, viewer.clump_seed
     );
 }
 

@@ -1,4 +1,4 @@
-//! Shows every mushroom preset in a row, two clusters, and porcini and fairy
+//! Shows every mushroom recipe in a row, two clusters, and porcini and fairy
 //! rings in an Ecotope over a patch of ground.
 //!
 //! ```bash
@@ -13,9 +13,9 @@
 //! Add `--screenshot <file.png>` to save an image once everything has been
 //! generated, then exit. Add `--no-impostors` to draw the lower mesh until
 //! each mushroom is culled,
-//! `--closeup` to start next to the enoki cluster instead of the preset row,
-//! `--preset <key>` (such as `porcini` or `fly_agaric`) to start next to one
-//! preset, and `--orbit <degrees>` to start the camera turned around what it
+//! `--closeup` to start next to the enoki cluster instead of the recipe row,
+//! `--recipe <key>` (such as `porcini` or `fly_agaric`) to start next to one
+//! recipe, and `--orbit <degrees>` to start the camera turned around what it
 //! looks at. With `--screenshot`, add `--headless` to render a 1280 × 720
 //! image without opening a window.
 
@@ -34,7 +34,7 @@ use bevy::winit::WinitPlugin;
 use procgena_core::placement::PlacementArea;
 use procgena_core::{Ground, HeightGrid};
 use procgena_core_bevy::instanced::InstanceBatch;
-use procgena_mushroom::MushroomPreset;
+use procgena_mushroom::MushroomRecipe;
 use procgena_mushroom_bevy::{
     MushroomGenerating, MushroomLayerParams, MushroomParams, MushroomPart, MushroomPlugin,
     default_mushroom_impostor,
@@ -63,22 +63,22 @@ const ENOKI_CLUSTER: Vec3 = Vec3::new(-0.4, 0.0, -0.4);
 struct CameraStart {
     /// Angle around the target in degrees, from `--orbit`.
     orbit: f32,
-    /// True to look at the enoki cluster rather than the preset row, from
+    /// True to look at the enoki cluster rather than the recipe row, from
     /// `--closeup`.
     closeup: bool,
-    /// Index in [`MushroomPreset::all`] of one preset to look at closely,
-    /// from `--preset <key>`.
-    preset: Option<usize>,
+    /// Index in [`MushroomRecipe::all`] of one recipe to look at closely,
+    /// from `--recipe <key>`.
+    recipe: Option<usize>,
     /// True to draw into an image instead of a window, from `--headless`.
     headless: bool,
 }
 
-/// Spacing between the presets in the row, in metres.
+/// Spacing between the recipes in the row, in metres.
 const ROW_SPACING: f32 = 0.2;
 
-/// Returns the row position of preset number `i`.
+/// Returns the row position of recipe number `i`.
 fn row_x(i: usize) -> f32 {
-    (i as f32 - (MushroomPreset::all().count() as f32 - 1.0) * 0.5) * ROW_SPACING
+    (i as f32 - (MushroomRecipe::all().count() as f32 - 1.0) * 0.5) * ROW_SPACING
 }
 
 fn main() {
@@ -89,26 +89,16 @@ fn main() {
             .and_then(|i| args.get(i + 1).cloned())
     };
     let orbit = value("--orbit").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-    // `--preset fly_agaric` picks the preset with that key.
-    let preset = value("--preset").map(|key| {
-        MushroomPreset::all()
+    // `--recipe fly_agaric` picks the recipe with that key.
+    let recipe = value("--recipe").map(|key| {
+        MushroomRecipe::all()
             .position(|p| p.key == key)
-            .unwrap_or_else(|| panic!("no preset with key {key:?}"))
+            .unwrap_or_else(|| panic!("no recipe with key {key:?}"))
     });
 
-    // Read assets from the repository's `mushroom/assets`. The fly agaric's
-    // cap texture is used when its files have been converted or downloaded
-    // there; otherwise every mushroom uses vertex colours.
     let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets");
-    let textured = std::path::Path::new(assets)
-        .join("textures/cap/mushroom_top_001-1k-color-bc7.ktx2")
-        .exists();
-    if !textured {
-        info!("no cap textures found; run `uv run --project tools textures download mushroom`");
-    }
     let impostors = !args.iter().any(|a| a == "--no-impostors");
     let plugin = MushroomPlugin {
-        texture_root: textured.then(|| "textures".to_owned()),
         impostor: impostors.then(default_mushroom_impostor),
         ..MushroomPlugin::default()
     };
@@ -143,7 +133,7 @@ fn main() {
         .insert_resource(CameraStart {
             orbit,
             closeup: args.iter().any(|a| a == "--closeup"),
-            preset,
+            recipe,
             headless,
         })
         .add_systems(Startup, setup)
@@ -207,9 +197,9 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     start: Res<CameraStart>,
 ) {
-    // Camera looking at the preset row or the enoki cluster, turned around
+    // Camera looking at the recipe row or the enoki cluster, turned around
     // it by `--orbit`, and light.
-    let (target, offset) = if let Some(i) = start.preset {
+    let (target, offset) = if let Some(i) = start.recipe {
         (Vec3::new(row_x(i), 0.06, 0.0), Vec3::new(0.0, 0.03, 0.28))
     } else if start.closeup {
         (ENOKI_CLUSTER + Vec3::Y * 0.05, Vec3::new(0.0, 0.07, 0.3))
@@ -236,9 +226,9 @@ fn setup(
         Transform::from_xyz(2.0, 4.0, 1.5).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Every preset in a row, each as a single mushroom.
-    for (i, preset) in MushroomPreset::all().enumerate() {
-        let mut options = preset.mushroom.clone();
+    // Every recipe in a row, each as a single mushroom.
+    for (i, recipe) in MushroomRecipe::all().enumerate() {
+        let mut options = recipe.mushroom.clone();
         options.cluster.stems = 1;
         commands.spawn((
             MushroomParams::new(options),
@@ -246,13 +236,13 @@ fn setup(
         ));
     }
 
-    // The enoki preset's cluster, whose long stalks sweep outward from a
+    // The enoki recipe's cluster, whose long stalks sweep outward from a
     // tight base, and a tuft of buttons.
     commands.spawn((
-        MushroomParams::preset(MushroomPreset::enoki()),
+        MushroomParams::recipe(MushroomRecipe::enoki()),
         Transform::from_translation(ENOKI_CLUSTER),
     ));
-    let mut buttons = MushroomPreset::button().mushroom.clone();
+    let mut buttons = MushroomRecipe::button().mushroom.clone();
     buttons.cluster.stems = 5;
     commands.spawn((
         MushroomParams::new(buttons),
@@ -280,7 +270,7 @@ fn setup(
         Transform::from_xyz(0.0, -0.001, GROUND_Z),
     ));
     // One request lets the ring clear the ground before porcini grow.
-    let glade = procgena_biome::EcotopePreset::from_yaml("glade", r"
+    let glade = procgena_biome::EcotopeRecipe::from_yaml("glade", r"
 ecotope:
   layers:
     rings:
@@ -310,7 +300,7 @@ ecotope:
 const GROUND_SIZE: f32 = 6.0;
 /// Spacing of the ground's height samples, in metres.
 const GROUND_CELL: f32 = 0.25;
-/// World Z of the ground patch's centre, behind the preset row.
+/// World Z of the ground patch's centre, behind the recipe row.
 const GROUND_Z: f32 = -4.0;
 
 /// Gently rolling ground, a few centimetres high, in World metres.

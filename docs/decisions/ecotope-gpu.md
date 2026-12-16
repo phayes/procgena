@@ -1,5 +1,9 @@
 # Ecotope draw time, and the order of the GPU work
 
+> **Partially superseded.** [Asset alignment](../asset-alignment.md)
+> sets GPU generation as the target. CPU reference code can remain in
+> tests. Export and queries consume generated results.
+
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
 > `procgena_core::placement` for shared inputs.

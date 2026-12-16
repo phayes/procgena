@@ -8,8 +8,7 @@
 //! cargo test -p procgena_deadwood_bevy --test gpu -- --include-ignored
 //! ```
 //!
-//! Bark and end-grain textures are used when `deadwood/assets/textures`
-//! holds them (`uv run --project tools textures download deadwood`).
+//! Bark and end grain are painted on the render device.
 
 use std::time::{Duration, Instant};
 
@@ -22,11 +21,11 @@ use bevy::render::render_resource::{CachedPipelineState, PipelineCache, TextureF
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core_bevy::instanced::InstanceBatch;
-use procgena_deadwood::{DeadwoodPreset, Piece};
+use procgena_deadwood::{DeadwoodRecipe, Piece};
 use procgena_deadwood_bevy::{
     DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams, DeadwoodPart, DeadwoodPartKind,
     DeadwoodPlugin, LayerGround,
@@ -38,18 +37,11 @@ const LIMIT: Duration = Duration::from_secs(180);
 /// Frames with no pipeline compiling that count as finished.
 const SETTLED_FRAMES: u32 = 10;
 
-/// The repository's dead wood assets, which hold the textures.
-const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../deadwood/assets");
+/// The shared authored cards from `uv run --project tools textures download tree`.
+const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tree/assets");
 
 /// An app that renders into an image instead of a window.
 fn headless_app() -> App {
-    let textured = [
-        "textures/bark/bark_brown_02-1k-color-bc7.ktx2",
-        "textures/end/TreeEnd003-1k-color-bc7.ktx2",
-        "textures/end/TreeEnd005-1k-color-bc7.ktx2",
-    ]
-    .iter()
-    .all(|file| std::path::Path::new(ASSETS).join(file).exists());
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -67,8 +59,8 @@ fn headless_app() -> App {
                 ..default()
             }),
         DeadwoodPlugin {
-            texture_root: textured.then(|| "textures".to_owned()),
-            ..DeadwoodPlugin::default()
+            card_root: "textures".into(),
+            ..default()
         },
     ));
 
@@ -103,9 +95,9 @@ fn spawn_scene(app: &mut App) {
     // A dead branch has bark, a sawn and a snapped end, and side twigs that
     // become strips; one copy per step of the drawing chain, midway between
     // its fades.
-    let options = DeadwoodPreset::dead_branch().deadwood.clone();
+    let options = DeadwoodRecipe::dead_branch().deadwood.clone();
     let (_, radius) = Piece::new(options.clone())
-        .expect("the preset is valid")
+        .expect("the recipe is valid")
         .mesh()
         .bounding_sphere();
     let factor = DistanceChain::factor(radius * 2.0, ViewScale::DEFAULT);
@@ -119,11 +111,11 @@ fn spawn_scene(app: &mut App) {
 
     // A hollow log near the camera, and kindling around it.
     app.world_mut().spawn((
-        DeadwoodParams::preset(DeadwoodPreset::hollow_log()),
+        DeadwoodParams::recipe(DeadwoodRecipe::hollow_log()),
         Transform::from_xyz(1.0, 0.0, -1.0),
     ));
     app.world_mut().spawn(DeadwoodLayerParams {
-        ecotope: EcotopePreset::kindling().ecotope.clone(),
+        ecotope: EcotopeRecipe::kindling().ecotope.clone(),
         size: Vec2::splat(3.0),
         ground: LayerGround::Flat,
     });

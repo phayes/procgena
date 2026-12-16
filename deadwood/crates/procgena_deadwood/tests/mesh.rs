@@ -1,15 +1,15 @@
-//! Mesh checks across presets, end shapes and levels of detail.
+//! Mesh checks across recipes, end shapes and levels of detail.
 
 use glam::Vec3;
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodPreset, EndKind, EndsOptions,
+    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, EndKind, EndsOptions,
     HollowOptions, MeshBuffers, Piece, PieceKind,
 };
 use procgena_specimen::Surface;
 
 /// Every named detail level.
 fn details() -> impl Iterator<Item = DeadwoodDetail> {
-    DeadwoodDetail::PRESETS.into_iter().map(|(_, d)| d)
+    DeadwoodDetail::RECIPES.into_iter().map(|(_, d)| d)
 }
 
 /// Signed volume enclosed by triangles `indices` of `b`; positive when
@@ -70,12 +70,12 @@ fn assert_well_formed(b: &MeshBuffers, name: &str) {
 }
 
 #[test]
-fn every_preset_meshes_cleanly_at_every_detail() {
-    for preset in DeadwoodPreset::all() {
-        let piece = Piece::from_preset(preset).unwrap();
+fn every_recipe_meshes_cleanly_at_every_detail() {
+    for recipe in DeadwoodRecipe::all() {
+        let piece = Piece::from_recipe(recipe).unwrap();
         for detail in details() {
             let mesh = piece.mesh_with_detail(&detail);
-            let name = format!("{} {}", preset.name, detail.sides);
+            let name = format!("{} {}", recipe.name, detail.sides);
             // Every detail keeps at least the round main stem.
             assert!(mesh.surfaces.triangle_count() > 0, "{name}");
             assert_well_formed(&mesh.surfaces, &name);
@@ -205,14 +205,14 @@ fn blind_hollow_never_breaks_through_the_far_end() {
 
 #[test]
 fn same_options_give_the_same_mesh() {
-    let a = Piece::from_preset(DeadwoodPreset::fallen_limb())
+    let a = Piece::from_recipe(DeadwoodRecipe::fallen_limb())
         .unwrap()
         .mesh();
-    let b = Piece::from_preset(DeadwoodPreset::fallen_limb())
+    let b = Piece::from_recipe(DeadwoodRecipe::fallen_limb())
         .unwrap()
         .mesh();
     assert_eq!(a, b);
-    let mut o = DeadwoodPreset::fallen_limb().deadwood.clone();
+    let mut o = DeadwoodRecipe::fallen_limb().deadwood.clone();
     o.default_seed += 1;
     let c = Piece::new(o).unwrap().mesh();
     assert_ne!(a, c);
@@ -220,8 +220,8 @@ fn same_options_give_the_same_mesh() {
 
 #[test]
 fn coarser_levels_have_fewer_triangles() {
-    for preset in DeadwoodPreset::all() {
-        let piece = Piece::from_preset(preset).unwrap();
+    for recipe in DeadwoodRecipe::all() {
+        let piece = Piece::from_recipe(recipe).unwrap();
         let counts: Vec<usize> = piece
             .lod_meshes()
             .iter()
@@ -230,14 +230,14 @@ fn coarser_levels_have_fewer_triangles() {
         assert!(
             counts.windows(2).all(|w| w[1] < w[0]),
             "{}: {counts:?}",
-            preset.name
+            recipe.name
         );
     }
 }
 
 #[test]
 fn coarse_levels_drop_and_flatten_thin_stems() {
-    let piece = Piece::from_preset(DeadwoodPreset::fallen_limb()).unwrap();
+    let piece = Piece::from_recipe(DeadwoodRecipe::fallen_limb()).unwrap();
     let full = piece.mesh_with_detail(&DeadwoodDetail::FULL);
     let low = piece.mesh_with_detail(&DeadwoodDetail::LOW);
     assert!(full.ribbons.is_none());
@@ -247,7 +247,7 @@ fn coarse_levels_drop_and_flatten_thin_stems() {
 
 #[test]
 fn branches_have_side_branches_and_logs_do_not() {
-    let limb = Piece::from_preset(DeadwoodPreset::fallen_limb()).unwrap();
+    let limb = Piece::from_recipe(DeadwoodRecipe::fallen_limb()).unwrap();
     assert_eq!(limb.options().kind, PieceKind::Branch);
     assert!(limb.stem_count() > 5);
     let log = Piece::new(DeadwoodOptions {

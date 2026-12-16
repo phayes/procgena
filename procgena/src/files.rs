@@ -1,4 +1,4 @@
-//! Stream to a hidden sibling. Readers of a preset, export or cached
+//! Stream to a hidden sibling. Readers of a recipe, export or cached
 //! texture see the previous file until the complete replacement is ready.
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};

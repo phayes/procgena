@@ -26,7 +26,7 @@ In short:
 - Nothing in flight is blocked: W3b and G1 are unaffected. W4's region
   cache is touched lightly (see "Milestone order").
 - The worlds the user signed off on 2026-11-23 ("Terrains look good") stay
-  identical through steps 1 and 2. They change only when a preset opts in
+  identical through steps 1 and 2. They change only when a recipe opts in
   to a new feature.
 
 ## How the proposal maps onto the plans
@@ -198,7 +198,7 @@ The proposal asks to "keep existing public River/Road accessors during
 migration" and to "avoid changing serialization or seeds without a
 deliberate compatibility decision" (its sections 6 and 11). The workspace
 rule is that no change keeps compatibility unless the user asks, and F3 is
-already renaming the terrain's `seed` and turning its presets into
+already renaming the terrain's `seed` and turning its recipes into
 structs. So the rule stands. Step 1 doesn't have to keep results
 unchanged either (user, 2026-11-24: the repo is early): results may move
 where the new structure makes that simpler, as long as each moved test is
@@ -237,7 +237,7 @@ reported and its intent kept.
   - A built-in family takes a code seed key with `seed_for` (for example
     `terrain.feature.cliff`), registered in the terrain crate's key
     registry.
-  - `child_seed` is for children named in data, such as a landform preset
+  - `child_seed` is for children named in data, such as a landform recipe
     a user adds.
   - The parent seed is the World seed for features placed on World cells,
     and `region_seed(W, "terrain.region.local", region)` for choices made

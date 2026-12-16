@@ -109,13 +109,13 @@ fn base_mesh(buffers: &MeshBuffers) -> Mesh {
 #[cfg(test)]
 mod tests {
     use bevy::mesh::VertexAttributeValues;
-    use procgena_deadwood::{DeadwoodPreset, Piece};
+    use procgena_deadwood::{DeadwoodRecipe, Piece};
 
     use super::*;
 
     #[test]
     fn wood_values_pack_zone_and_bark_into_uv1() {
-        let mesh = Piece::from_preset(DeadwoodPreset::fresh_cut_log())
+        let mesh = Piece::from_recipe(DeadwoodRecipe::fresh_cut_log())
             .unwrap()
             .mesh();
         let bevy = deadwood_mesh(&mesh.surfaces);
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn ribbon_bounds_hold_every_turned_vertex() {
-        let piece = Piece::from_preset(DeadwoodPreset::dead_branch()).unwrap();
+        let piece = Piece::from_recipe(DeadwoodRecipe::dead_branch()).unwrap();
         let meshes = piece.lod_meshes();
         let ribbons = meshes
             .iter()

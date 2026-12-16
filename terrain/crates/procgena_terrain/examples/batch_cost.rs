@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use glam::DVec2;
 use procgena_terrain::{
-    ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainPreset, WorldTerrain,
+    ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainRecipe, WorldTerrain,
     WorldTerrainOptions,
 };
 
@@ -31,7 +31,7 @@ fn main() {
     let world = WorldTerrain::new(
         WorldTerrainOptions::default(),
         Arc::new(|_: RegionId, _: DVec2, _: &Elevation| {
-            TerrainPreset::rolling_hills().terrain.clone()
+            TerrainRecipe::rolling_hills().terrain.clone()
         }),
     )
     .unwrap();

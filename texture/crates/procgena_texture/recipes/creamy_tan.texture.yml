@@ -1,0 +1,9 @@
+name: Creamy Tan
+texture:
+  pattern: stem
+  default_seed: 924974
+  color: [0.753, 0.684, 0.564]
+  roughness: 0.8
+  scale: 0.80
+  relief: 1.09
+  weathering: 0.28

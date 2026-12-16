@@ -66,7 +66,7 @@ fn native_models() {
     let g = Generator::new(&d);
     // Exercise controls beyond catalogue defaults, in particular the
     // ordering of retained leaves and the handling of continuation caps.
-    let mut edited = procgena_tree::TreePreset::oak_small().clone();
+    let mut edited = procgena_tree::TreeRecipe::oak_small().clone();
     edited.key = "edited_oak".into();
     edited.tree.branch.stems = 2;
     edited.tree.game_level.section_stride = 2;
@@ -74,10 +74,10 @@ fn native_models() {
     edited.tree.game_level.leaf_stride = 3;
     edited.tree.game_level.leaf_scale = 1.3;
     edited.tree.game_level.closed = true;
-    let mut cases = procgena_tree::TreePreset::all().collect::<Vec<_>>();
+    let mut cases = procgena_tree::TreeRecipe::all().collect::<Vec<_>>();
     cases.push(&edited);
     for p in cases {
-        let t = procgena_tree::Tree::from_preset(p).unwrap();
+        let t = procgena_tree::Tree::from_recipe(p).unwrap();
         eprintln!("{} {}", p.key, t.triangle_count());
         let mut verts = grow(&g, &d, &q, &Specimen::of(p));
         verts.retain(|v| v.part != 8);
@@ -129,9 +129,9 @@ fn native_models() {
         }
         assert!(left.is_empty());
     }
-    for s in procgena_fruit::FruitPreset::all()
+    for s in procgena_fruit::FruitRecipe::all()
         .map(Specimen::of)
-        .chain(procgena_fruit::FlowerPreset::all().map(Specimen::of))
+        .chain(procgena_fruit::FlowerRecipe::all().map(Specimen::of))
     {
         let o: procgena_fruit::FruitOptions = serde_json::from_value((*s.value).clone()).unwrap();
         let model = procgena_fruit::Fruit::new(o.clone(), o.default_seed, 0)
@@ -150,8 +150,8 @@ fn native_models() {
 fn native_mushrooms() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_mushroom::MushroomPreset::all() {
-        let model = procgena_mushroom::Mushroom::from_preset(p)
+    for p in procgena_mushroom::MushroomRecipe::all() {
+        let model = procgena_mushroom::Mushroom::from_recipe(p)
             .unwrap()
             .mesh()
             .surfaces;
@@ -168,8 +168,8 @@ fn native_mushrooms() {
 fn native_deadwood() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_deadwood::DeadwoodPreset::all() {
-        let model = procgena_deadwood::Piece::from_preset(p).unwrap().mesh();
+    for p in procgena_deadwood::DeadwoodRecipe::all() {
+        let model = procgena_deadwood::Piece::from_recipe(p).unwrap().mesh();
         let vertices = grow(&g, &d, &q, &Specimen::of(p));
         let mut left = vertices.as_slice();
         for b in std::iter::once(&model.surfaces)
@@ -187,8 +187,8 @@ fn native_deadwood() {
 #[ignore = "requires a GPU"]
 fn stone_vertices_are_in_metres_before_burial() {
     let (d, q) = device();
-    let mut preset = procgena_stone::StonePreset::boulder().clone();
-    let o = &mut preset.stone;
+    let mut recipe = procgena_stone::StoneRecipe::boulder().clone();
+    let o = &mut recipe.stone;
     o.scale = 2.;
     o.carve.steps = 0;
     o.carve.base_radius = 0.775; // The field adds a 0.025 surface offset.
@@ -196,7 +196,7 @@ fn stone_vertices_are_in_metres_before_burial() {
     o.placement.settle = false;
     o.placement.min_embed_fraction = 0.25;
     o.placement.max_embed_fraction = 0.25;
-    let vertices = grow(&Generator::new(&d), &d, &q, &Specimen::of(&preset));
+    let vertices = grow(&Generator::new(&d), &d, &q, &Specimen::of(&recipe));
     // An uncut, smooth sphere spans 80% of the two-metre cube. Export
     // keeps the whole sphere resting at zero, even with 40 cm of burial.
     let ys = vertices.iter().map(|v| v.position[1]);
@@ -213,7 +213,7 @@ fn stone_vertices_are_in_metres_before_burial() {
 fn stones() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_stone::StonePreset::all() {
+    for p in procgena_stone::StoneRecipe::all() {
         let vertices = grow(&g, &d, &q, &Specimen::of(p));
         assert!(
             vertices.len() > 100
@@ -230,7 +230,7 @@ fn stones() {
 fn plants() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_plant::PlantPreset::all() {
+    for p in procgena_plant::PlantRecipe::all() {
         let vertices = grow(&g, &d, &q, &Specimen::of(p));
         let spec = Specimen::of(p);
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -298,12 +298,12 @@ fn plants() {
             }
         }
     }
-    let mut custom = procgena_plant::PlantPreset::MATURE_BRACKEN;
+    let mut custom = procgena_plant::PlantRecipe::MATURE_BRACKEN;
     custom.plant.crowns_per_clump = 1;
     custom.plant.levels[0].count = 9;
     let odd = grow(&g, &d, &q, &Specimen::of(&custom));
     assert_eq!(odd.len(), 1935 * 3, "opposite branches must stay paired");
-    custom.plant.accent = procgena_plant::PlantPreset::MEADOW_GRASS.plant.accent;
+    custom.plant.accent = procgena_plant::PlantRecipe::MEADOW_GRASS.plant.accent;
     custom.plant.accent.share = 1.;
     custom.plant.accent.height = glam::Vec2::splat(0.25);
     custom.plant.accent.width = 0.02;
@@ -357,11 +357,12 @@ fn flora_shader_validates() {
 #[test]
 #[ignore = "requires a GPU"]
 fn flora_growth() {
-    use procgena_flora::FloraPreset;
+    use crate::flora_reference::Reference;
+    use procgena_flora::FloraRecipe;
     let (d, q) = device();
     let generator = Generator::new(&d);
-    for preset in FloraPreset::all() {
-        let spec = Specimen::of(preset);
+    for recipe in FloraRecipe::all() {
+        let spec = Specimen::of(recipe);
         for lower in [false, true] {
             let mut encoder = d.create_command_encoder(&Default::default());
             let mesh = if lower {
@@ -374,19 +375,19 @@ fn flora_growth() {
             };
             q.submit([encoder.finish()]);
             let vertices = mesh.read_vertices(&d, &q).unwrap();
-            let reference = preset.flora.plan(lower).unwrap();
+            let reference = recipe.flora.plan(lower).unwrap();
             let leaves = vertices.iter().filter(|v| v.part == 2).count();
             assert_eq!(
                 vertices.len() - leaves,
                 reference.wood.idx.len(),
                 "{} lower={lower} wood",
-                preset.key
+                recipe.key
             );
             assert_eq!(
                 leaves,
                 reference.foliage.idx.len(),
                 "{} lower={lower} foliage",
-                preset.key
+                recipe.key
             );
             assert!(vertices.iter().all(|v| {
                 v.material == v.part
@@ -398,7 +399,7 @@ fn flora_growth() {
                         .all(|x| x.is_finite())
             }));
             assert!(leaves > 0);
-            if preset.key == "tg_western_sword_fern" {
+            if recipe.key == "tg_western_sword_fern" {
                 let mut ordered = vertices;
                 ordered.sort_by_key(|v| v.instance);
                 if lower {
@@ -412,18 +413,59 @@ fn flora_growth() {
                     }
                 }
                 compare(
-                    &preset.key,
+                    &recipe.key,
                     &ordered,
                     &reference.foliage.pos,
                     &reference.foliage.idx,
                 );
             } else {
                 assert!(vertices.len() > leaves);
-                if preset.key == "tg_english_oak_full" && !lower {
+                if recipe.key == "tg_english_oak_full" && !lower {
                     assert_eq!(vertices.len() - leaves, 63_088 * 3);
                     assert_eq!(leaves, 153_108 * 3);
                 }
             }
         }
+    }
+}
+
+#[test]
+fn native_card_selectors_are_separate_from_procedural_surfaces() {
+    use procgena_texture::TextureOptions;
+    for id in procgena_tree::LEAF_KINDS
+        .into_iter()
+        .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
+    {
+        assert!(
+            TextureOptions::from_reference(id).is_err(),
+            "card {id} aliases a surface"
+        );
+    }
+    for ids in [
+        procgena_tree::BARK_KINDS.as_slice(),
+        procgena_deadwood::BARK_TEXTURE_SETS.as_slice(),
+        procgena_deadwood::END_TEXTURE_SETS.as_slice(),
+        procgena_mushroom::CAP_TEXTURE_SETS.as_slice(),
+        procgena_mushroom::STEM_TEXTURE_SETS.as_slice(),
+        procgena_stone::TEXTURE_SETS.as_slice(),
+    ] {
+        for &id in ids {
+            TextureOptions::from_reference(id).unwrap();
+        }
+    }
+}
+
+#[test]
+fn deadwood_uses_the_published_tree_card_catalogue() {
+    let mut spec = Specimen::of(procgena_deadwood::DeadwoodRecipe::seedling_log());
+    for kind in procgena_deadwood::LEAF_TEXTURE_SETS {
+        std::sync::Arc::make_mut(&mut spec.value)["leaves"]["texture"] = kind.into();
+        let mut plan = plan::Plan::default();
+        deadwood::plan(&spec, &mut plan).unwrap();
+        assert!(procgena_tree::LEAF_KINDS.contains(&kind));
+        assert_eq!(
+            plan.materials.leaf,
+            Some(format!("tree/leaves/{kind}-color-bc7.ktx2"))
+        );
     }
 }

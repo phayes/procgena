@@ -3,8 +3,8 @@ use std::borrow::Cow;
 use std::fmt;
 
 use glam::Vec2;
-use procgena_core::preset::{
-    Document, FILE_GROUP, Preset, PresetFileError, PresetMeta, diff, from_value, to_value,
+use procgena_core::recipe::{
+    Document, FILE_GROUP, Recipe, RecipeFileError, RecipeMeta, diff, from_value, to_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,7 +14,7 @@ use crate::look::{
     GroundTint, MAX_BRANCHES, MAX_PLANTS, MAX_STEMS_PER_CLUMP, MAX_STEMS_PER_PLANT, PlantAccent,
     PlantArrangement, PlantBranches, PlantParams, PlantSegment, PlantVariation, Srgb,
 };
-use crate::presets::PlantPreset;
+use crate::recipes::PlantRecipe;
 
 /// The kind of a plant file: its settings sit under this key, and its name
 /// ends in `.plant.yml`.
@@ -24,14 +24,14 @@ impl PlantParams {
     /// Reads a plant from the text of a `.plant.yml` file.
     ///
     /// The file's `name`, `description` and `group` are ignored; use
-    /// [`PlantPreset::from_yaml`] to keep them.
+    /// [`PlantRecipe::from_yaml`] to keep them.
     ///
     /// # Errors
     ///
     /// Returns [`PlantFileError`] for text that isn't a plant file, unknown
-    /// settings or base presets, or out-of-range values.
+    /// settings or base recipes, or out-of-range values.
     pub fn from_yaml(text: &str) -> Result<Self, PlantFileError> {
-        Ok(PlantPreset::from_yaml("", text)?.plant)
+        Ok(PlantRecipe::from_yaml("", text)?.plant)
     }
 
     /// Checks every setting, as a `.plant.yml` file's are checked.
@@ -45,7 +45,7 @@ impl PlantParams {
 
     /// Writes every plant setting as the text of a `.plant.yml` file.
     ///
-    /// The result names no base preset and does not rely on one.
+    /// The result names no base recipe and does not rely on one.
     #[must_use]
     pub fn to_yaml(&self) -> String {
         Document {
@@ -56,8 +56,8 @@ impl PlantParams {
     }
 }
 
-impl PlantPreset {
-    /// Reads a named plant preset from the text of a `.plant.yml` file.
+impl PlantRecipe {
+    /// Reads a named plant recipe from the text of a `.plant.yml` file.
     ///
     /// The caller supplies `key`, usually the file's name without
     /// `.plant.yml`; it is not read from the text. Its name is the file's
@@ -67,11 +67,11 @@ impl PlantPreset {
     /// # Errors
     ///
     /// Returns [`PlantFileError`] for text that isn't a plant file, unknown
-    /// settings or base presets, or out-of-range values.
+    /// settings or base recipes, or out-of-range values.
     pub fn from_yaml(key: &str, text: &str) -> Result<Self, PlantFileError> {
         let mut document = Document::parse(PLANT_KIND, text)?;
         let base = match &document.base {
-            Some(base) => plant_preset(base)?.plant,
+            Some(base) => plant_recipe(base)?.plant,
             None => PlantParams::default(),
         };
         let file: PlantParamsFile = match document.settings.take() {
@@ -88,9 +88,9 @@ impl PlantPreset {
         })
     }
 
-    /// Writes the preset's name, description, group and settings as the
+    /// Writes the recipe's name, description, group and settings as the
     /// text of a `.plant.yml` file that [`from_yaml`](Self::from_yaml) reads
-    /// back to an equal preset under the same key.
+    /// back to an equal recipe under the same key.
     ///
     /// With a `base`, the file names it and holds only the settings that
     /// differ from it; without one, only those that differ from
@@ -123,7 +123,7 @@ fn name_parts(key: &str, document: Document) -> [Cow<'static, str>; 4] {
     ]
 }
 
-/// A preset file's parts: its name parts, the key of its base preset if it
+/// A recipe file's parts: its name parts, the key of its base recipe if it
 /// has one, and the settings in `settings` that differ from `base_settings`.
 fn document(
     name: &str,
@@ -201,7 +201,7 @@ impl FileValue for PlantArrangement {
 
 /// A colour in a file: sRGB as `[0.38, 0.55, 0.16]`, or hex as `"#5c8f24"`
 /// (the form colour pickers copy). Written as the list, which keeps every
-/// bit of a preset's colour.
+/// bit of a recipe's colour.
 #[derive(Debug, Clone, Copy)]
 struct FileColor(Srgb);
 
@@ -468,7 +468,7 @@ impl PlantAccentFile {
 
 impl PlantParamsFile {
     /// Captures every plant setting, including both levels and the accent,
-    /// so the file does not rely on a base preset.
+    /// so the file does not rely on a base recipe.
     fn from_plant(plant: &PlantParams) -> Self {
         Self {
             segment: Some(PlantSegmentFile::plain_from(&plant.segment)),
@@ -556,9 +556,9 @@ fn validate_entry(density_scale: f32, clustering: f32) -> Result<(), PlantSettin
     Ok(())
 }
 
-/// Looks up a plant preset by key, reporting an unknown key as an error.
-fn plant_preset(key: &str) -> Result<&'static PlantPreset, PlantFileError> {
-    PlantPreset::named(key).ok_or_else(|| PlantFileError::UnknownPlant(key.to_owned()))
+/// Looks up a plant recipe by key, reporting an unknown key as an error.
+fn plant_recipe(key: &str) -> Result<&'static PlantRecipe, PlantFileError> {
+    PlantRecipe::named(key).ok_or_else(|| PlantFileError::UnknownPlant(key.to_owned()))
 }
 
 impl From<PlantParams> for PlantParamsFile {
@@ -771,8 +771,8 @@ fn validate_variation(variation: &PlantVariation) -> Result<(), PlantSettingsErr
 /// An error reading plant or cover layer settings from a YAML file or through
 /// serde.
 ///
-/// Distinguishes unreadable files, text that isn't a preset file, unknown
-/// presets and invalid setting values.
+/// Distinguishes unreadable files, text that isn't a recipe file, unknown
+/// recipes and invalid setting values.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum PlantFileError {
@@ -783,8 +783,8 @@ pub enum PlantFileError {
     /// `base`, `name`, `description`, `group` and its kind, or a setting is
     /// unknown or of the wrong type (the message names its path, such as
     /// `plant.segment.tip_colour`).
-    File(PresetFileError),
-    /// A plant's `base`, or a plant given by key, names no [`PlantPreset`].
+    File(RecipeFileError),
+    /// A plant's `base`, or a plant given by key, names no [`PlantRecipe`].
     UnknownPlant(String),
     /// A value is out of range.
     Invalid(&'static str),
@@ -813,8 +813,8 @@ impl From<PlantSettingsError> for PlantFileError {
     }
 }
 
-impl From<PresetFileError> for PlantFileError {
-    fn from(error: PresetFileError) -> Self {
+impl From<RecipeFileError> for PlantFileError {
+    fn from(error: RecipeFileError) -> Self {
         Self::File(error)
     }
 }
@@ -828,8 +828,8 @@ impl fmt::Display for PlantFileError {
             Self::File(error) => write!(f, "not a grass file: {error}"),
             Self::UnknownPlant(key) => write!(
                 f,
-                "no plant preset called {key:?}; the plant presets are {}",
-                keys(&mut PlantPreset::all().map(|preset| &*preset.key))
+                "no plant recipe called {key:?}; the plant recipes are {}",
+                keys(&mut PlantRecipe::all().map(|recipe| &*recipe.key))
             ),
             Self::Invalid(why) => write!(f, "invalid grass file: {why}"),
         }
@@ -838,7 +838,7 @@ impl fmt::Display for PlantFileError {
 
 impl std::error::Error for PlantFileError {}
 
-impl Preset for PlantPreset {
+impl Recipe for PlantRecipe {
     type Options = PlantParams;
     const KIND: &'static str = PLANT_KIND;
 
@@ -860,7 +860,7 @@ impl Preset for PlantPreset {
     fn into_options(self) -> PlantParams {
         self.plant
     }
-    fn from_parts(meta: PresetMeta, plant: PlantParams, _base: Option<&'static Self>) -> Self {
+    fn from_parts(meta: RecipeMeta, plant: PlantParams, _base: Option<&'static Self>) -> Self {
         Self {
             key: Cow::Owned(meta.key),
             name: Cow::Owned(meta.name),
@@ -870,7 +870,7 @@ impl Preset for PlantPreset {
         }
     }
     fn all() -> impl Iterator<Item = &'static Self> {
-        PlantPreset::all()
+        PlantRecipe::all()
     }
     fn check(plant: &PlantParams) -> Result<(), String> {
         validate_plant(plant).map_err(|error| error.to_string())

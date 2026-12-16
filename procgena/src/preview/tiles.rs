@@ -290,7 +290,7 @@ impl Tiles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use procgena_biome::BiomePreset;
+    use procgena_biome::BiomeRecipe;
 
     fn fingerprint(cache: &Tiles) -> (String, usize) {
         use sha2::{Digest, Sha256};
@@ -334,17 +334,17 @@ mod tests {
             .unwrap_or(1usize)
             .max(1);
         for name in ["pine_glade", "rock_garden"] {
-            let preset = BiomePreset::named(name).unwrap();
+            let recipe = BiomeRecipe::named(name).unwrap();
             let mut timings = Vec::new();
             let mut first = None;
             let mut edits = Vec::new();
             for _ in 0..runs {
-                let region = Region::new(&preset.biome, preset.default_seed).unwrap();
+                let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
                 let start = std::time::Instant::now();
                 let cache = Tiles::populate(
-                    preset.biome.clone(),
+                    recipe.biome.clone(),
                     &region,
-                    preset.default_seed,
+                    recipe.default_seed,
                     &AtomicBool::new(false),
                 )
                 .unwrap();
@@ -358,9 +358,9 @@ mod tests {
                 );
                 let start = std::time::Instant::now();
                 let warm = Tiles::populate(
-                    preset.biome.clone(),
+                    recipe.biome.clone(),
                     &region,
-                    preset.default_seed,
+                    recipe.default_seed,
                     &AtomicBool::new(false),
                 )
                 .unwrap();

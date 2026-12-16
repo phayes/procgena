@@ -11,7 +11,7 @@
 //!
 //! Options:
 //!
-//! - `--preset <key>`: the terrain every region gets (`plains`,
+//! - `--recipe <key>`: the terrain every region gets (`plains`,
 //!   `rolling_hills` or `mountains`); by default plains where the world
 //!   stands low, hills higher up and mountains highest;
 //! - `--seed <n>`: the world seed (default 1);
@@ -64,7 +64,7 @@ use bevy::winit::WinitPlugin;
 use glam::DVec2;
 use procgena_terrain::tin::TinTolerance;
 use procgena_terrain::{
-    ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainPreset, TierLevels,
+    ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, TierLevels,
     WorldTerrain, WorldTerrainOptions,
 };
 use procgena_terrain_bevy::{
@@ -158,21 +158,21 @@ fn main() {
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
-    // The world: one preset everywhere, or a mix by elevation.
-    let preset = value("--preset").map(|key| {
-        TerrainPreset::named(&key)
-            .unwrap_or_else(|| panic!("no terrain preset called {key:?}"))
+    // The world: one recipe everywhere, or a mix by elevation.
+    let recipe = value("--recipe").map(|key| {
+        TerrainRecipe::named(&key)
+            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
             .terrain
             .clone()
     });
     let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
-        if let Some(options) = &preset {
+        if let Some(options) = &recipe {
             return options.clone();
         }
         match elevation.height(site) {
-            h if h < 0.0 => TerrainPreset::plains().terrain.clone(),
-            h if h < 150.0 => TerrainPreset::rolling_hills().terrain.clone(),
-            _ => TerrainPreset::mountains().terrain.clone(),
+            h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
+            h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
+            _ => TerrainRecipe::mountains().terrain.clone(),
         }
     };
     let options = WorldTerrainOptions {

@@ -43,14 +43,14 @@ use crate::{CompiledCover, CoverBuffer, CoverEntry, PlantBake, PlantSettings, Pl
 ///   meshes. Layers 0 to 31 are supported.
 ///
 /// What grows there, and how it looks, is its [`options`](Self::options).
-/// This example grows a meadow at 75% of its preset density, keeping the
+/// This example grows a meadow at 75% of its recipe density, keeping the
 /// same proportions of plants:
 ///
 /// ```
 /// # use bevy::prelude::*;
 /// # use procgena_plant_bevy::prelude::*;
 /// # fn setup(mut commands: Commands) {
-/// let mut meadow = PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0));
+/// let mut meadow = PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0));
 /// meadow.options.density_scale = 0.75;
 /// commands.spawn(meadow);
 /// # }
@@ -140,31 +140,31 @@ impl PlantCover {
     /// # Errors
     /// Returns an error if the layer is missing or cannot be drawn in one cover pass.
     pub fn from_ecotope(
-        preset: &procgena_biome::EcotopePreset,
+        recipe: &procgena_biome::EcotopeRecipe,
         layer: &str,
         size: Vec2,
     ) -> Result<Self, String> {
         Ok(Self::with_options(
             size,
-            CompiledCover::from_layer(preset, layer)?.buffer,
+            CompiledCover::from_layer(recipe, layer)?.buffer,
         ))
     }
 
     /// Copies a compiled Ecotope layer and sets its width and depth in metres.
     ///
-    /// The field grows `preset.buffer`, on flat ground with no density
+    /// The field grows `recipe.buffer`, on flat ground with no density
     /// map:
     ///
     /// ```
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
     /// # fn setup(mut commands: Commands) {
-    /// commands.spawn(PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
+    /// commands.spawn(PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
     /// # }
     /// ```
     #[must_use]
-    pub fn from_preset(preset: &CompiledCover, size: Vec2) -> Self {
-        Self::with_options(size, preset.buffer.clone())
+    pub fn from_recipe(recipe: &CompiledCover, size: Vec2) -> Self {
+        Self::with_options(size, recipe.buffer.clone())
     }
 
     /// This field on the ground `height` gives, for terrain built from code.
@@ -193,7 +193,7 @@ impl PlantCover {
     ///     3.0 * (point.x * 0.07).sin() * (point.y * 0.05).cos()
     /// }
     /// commands.spawn(
-    ///     PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+    ///     PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, hills),
     /// );
     /// # }
@@ -243,7 +243,7 @@ impl PlantCover {
     /// # fn island(point: Vec2) -> f32 { 10.0 - point.length() * 0.1 }
     /// const SEA_LEVEL: f32 = 0.0;
     /// commands.spawn(
-    ///     PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+    ///     PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, island)
     ///         // Nothing below the tide line, and thinning up the beach.
     ///         .with_density_from_fn(&mut images, 0.5, |point| {

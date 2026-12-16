@@ -1,0 +1,9 @@
+name: Snow 014
+texture:
+  pattern: snow
+  default_seed: 110939
+  color: [0.81, 0.844, 0.871]
+  roughness: 0.8
+  scale: 1.17
+  relief: 0.68
+  weathering: 0.25

@@ -1,18 +1,18 @@
-//! Empty Biomes: every Terrain preset has one, and building it gives the
+//! Empty Biomes: every Terrain recipe has one, and building it gives the
 //! same land as building the Terrain on its own.
 
 use glam::DVec2;
-use procgena_biome::{Biome, BiomePreset, BiomeTerrain};
+use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
 use procgena_terrain::{
     Boundary, Convergence, Elevation, Region, RegionId, RegionSpec, StitchedWorld, Terrain,
-    TerrainGenerator, TerrainOptions, TerrainPreset,
+    TerrainGenerator, TerrainOptions, TerrainRecipe,
 };
 
-/// World seeds to build with: the presets' default and one other.
+/// World seeds to build with: the recipes' default and one other.
 const SEEDS: [u32; 2] = [0, 7919];
 
 /// Side of the square test region, in metres. Large enough that every
-/// preset plans some rivers or roads.
+/// recipe plans some rivers or roads.
 const SIDE: f64 = 3000.0;
 
 /// Samples per side of the height and water grid.
@@ -103,16 +103,16 @@ fn assert_same_land(a: &Terrain, b: &Terrain, origin: DVec2, label: &str) -> Cov
 }
 
 #[test]
-fn every_terrain_preset_has_an_empty_biome() {
-    for terrain in TerrainPreset::all() {
-        let preset = BiomePreset::bare(&terrain.key)
+fn every_terrain_recipe_has_an_empty_biome() {
+    for terrain in TerrainRecipe::all() {
+        let recipe = BiomeRecipe::bare(&terrain.key)
             .unwrap_or_else(|| panic!("{} has no empty Biome", terrain.name));
         assert_eq!(
-            preset.biome.terrain,
-            BiomeTerrain::Preset(terrain.key.clone())
+            recipe.biome.terrain,
+            BiomeTerrain::Recipe(terrain.key.clone())
         );
-        assert!(preset.biome.is_empty(), "{}", preset.key);
-        assert_eq!(preset.default_seed, 0, "{}", preset.key);
+        assert!(recipe.biome.is_empty(), "{}", recipe.key);
+        assert_eq!(recipe.default_seed, 0, "{}", recipe.key);
     }
 }
 
@@ -120,18 +120,18 @@ fn every_terrain_preset_has_an_empty_biome() {
 fn empty_biome_builds_the_same_land_as_its_terrain() {
     let mut features = 0;
     let mut wet_points = 0;
-    for terrain in TerrainPreset::all() {
-        let preset = BiomePreset::bare(&terrain.key).expect("every preset has an empty Biome");
+    for terrain in TerrainRecipe::all() {
+        let recipe = BiomeRecipe::bare(&terrain.key).expect("every recipe has an empty Biome");
         for seed in SEEDS {
-            let label = format!("{} seed {seed}", preset.key);
-            let built = preset
+            let label = format!("{} seed {seed}", recipe.key);
+            let built = recipe
                 .biome
                 .build(seed, region(), &[])
                 .expect("Biome builds");
             let alone = reference(terrain.terrain.clone(), seed);
             assert_same_land(&built, &alone, DVec2::ZERO, &label);
 
-            // The same with the preset's rivers and roads switched on.
+            // The same with the recipe's rivers and roads switched on.
             let options = procgena_terrain::fixtures::with_features(terrain);
             let built = Biome::empty(BiomeTerrain::Inline(options.clone()))
                 .build(seed, region(), &[])
@@ -145,13 +145,13 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
     }
 
     // The comparison must have covered features and water, not only heights.
-    assert!(features > 0, "no preset planned any rivers or roads");
+    assert!(features > 0, "no recipe planned any rivers or roads");
     assert!(wet_points > 0, "no grid point had water");
 }
 
 #[test]
 fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
-    for terrain in TerrainPreset::all() {
+    for terrain in TerrainRecipe::all() {
         // An inline seed is replaced by the World's.
         let inline = Biome::empty(BiomeTerrain::Inline(TerrainOptions {
             default_seed: 12345,
@@ -172,7 +172,7 @@ fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
 
 #[test]
 fn invalid_inline_terrain_is_an_error() {
-    let mut options = TerrainPreset::plains().terrain.clone();
+    let mut options = TerrainRecipe::plains().terrain.clone();
     options.base.erosion = f32::NAN;
     let biome = Biome::empty(BiomeTerrain::Inline(options));
     assert!(matches!(
@@ -182,9 +182,9 @@ fn invalid_inline_terrain_is_an_error() {
 }
 
 #[test]
-fn unknown_terrain_preset_is_an_error() {
-    let biome = Biome::empty(BiomeTerrain::Preset("PLAINS".into()));
-    let unknown = |result| matches!(result, Err(procgena_biome::BiomeError::UnknownTerrainPreset(key)) if key == "PLAINS");
+fn unknown_terrain_recipe_is_an_error() {
+    let biome = Biome::empty(BiomeTerrain::Recipe("PLAINS".into()));
+    let unknown = |result| matches!(result, Err(procgena_biome::BiomeError::UnknownTerrainRecipe(key)) if key == "PLAINS");
     assert!(unknown(biome.terrain_options(0).map(|_| ())));
     assert!(unknown(biome.build(0, region(), &[]).map(|_| ())));
 }
@@ -194,18 +194,18 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
     // Plains to the west of mountains, as a World of bare land will build them.
     let west = DVec2::new(-SIDE, 0.0);
     let pairs = [
-        (RegionId(1), west, TerrainPreset::plains()),
-        (RegionId(2), DVec2::ZERO, TerrainPreset::mountains()),
+        (RegionId(1), west, TerrainRecipe::plains()),
+        (RegionId(2), DVec2::ZERO, TerrainRecipe::mountains()),
     ];
     for seed in SEEDS {
         let from_biomes = pairs.map(|(id, origin, terrain)| RegionSpec {
             id,
             polygon: square(origin),
-            options: BiomePreset::bare(&terrain.key)
-                .expect("every preset has an empty Biome")
+            options: BiomeRecipe::bare(&terrain.key)
+                .expect("every recipe has an empty Biome")
                 .biome
                 .terrain_options(seed)
-                .expect("built-in Terrain preset"),
+                .expect("built-in Terrain recipe"),
         });
         let from_terrains = pairs.map(|(id, origin, terrain)| RegionSpec {
             id,
@@ -237,20 +237,20 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
 
 #[test]
 fn catalogue_keys_are_unique_and_named_finds_them() {
-    let presets: Vec<_> = BiomePreset::all().collect();
+    let recipes: Vec<_> = BiomeRecipe::all().collect();
     assert_eq!(
-        presets.iter().filter(|p| p.biome.is_empty()).count(),
-        TerrainPreset::all().count()
+        recipes.iter().filter(|p| p.biome.is_empty()).count(),
+        TerrainRecipe::all().count()
     );
-    assert!(presets.iter().any(|p| p.biome.ecotope_rules.len() >= 2));
-    for (i, preset) in presets.iter().enumerate() {
+    assert!(recipes.iter().any(|p| p.biome.ecotope_rules.len() >= 2));
+    for (i, recipe) in recipes.iter().enumerate() {
         assert!(
-            presets[..i].iter().all(|other| other.key != preset.key),
+            recipes[..i].iter().all(|other| other.key != recipe.key),
             "duplicate key {}",
-            preset.key
+            recipe.key
         );
-        assert_eq!(BiomePreset::named(&preset.key), Some(*preset));
-        assert!(!preset.name.is_empty() && !preset.description.is_empty());
+        assert_eq!(BiomeRecipe::named(&recipe.key), Some(*recipe));
+        assert!(!recipe.name.is_empty() && !recipe.description.is_empty());
     }
-    assert_eq!(BiomePreset::named("PLAINS"), None);
+    assert_eq!(BiomeRecipe::named("PLAINS"), None);
 }

@@ -1,6 +1,6 @@
-//! Where each preset is shown: the ground it grows on, water, rows, and the
+//! Where each recipe is shown: the ground it grows on, water, rows, and the
 //! wind it looks best in. A bog sits in a bog and marram on sand, instead of
-//! every preset on the same brown soil.
+//! every recipe on the same brown soil.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use procgena_plant_bevy::prelude::*;
 
-/// The place a preset is shown in.
+/// The place a recipe is shown in.
 pub(crate) struct Setting {
     /// The ground under the grass, and how rough it is (low for wet ground).
     pub(crate) ground: Color,
@@ -18,7 +18,7 @@ pub(crate) struct Setting {
     /// Planted in rows this far apart, in metres, through a striped density
     /// mask.
     pub(crate) rows: Option<f32>,
-    /// The wind the preset is meant for, when it is not the usual breeze.
+    /// The wind the recipe is meant for, when it is not the usual breeze.
     pub(crate) wind: Option<PlantWind>,
 }
 
@@ -56,7 +56,7 @@ pub(crate) const CURRENT: PlantWind = PlantWind {
     ..PlantWind::BREEZE
 };
 
-/// Where the preset called `name` is shown.
+/// Where the recipe called `name` is shown.
 pub(crate) fn setting(name: &str) -> Setting {
     match name {
         "tall_prairie" | "summer_tall" => soil(0.17, 0.13, 0.08),

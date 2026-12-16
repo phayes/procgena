@@ -5,7 +5,7 @@ use procgena_core::{PartStep, SpecimenId};
 
 use crate::mesh::mesh_cluster;
 use crate::{
-    ClusterDetail, ClusterItem, ClusterStalk, FlowerPreset, FruitMesh, FruitOptions, FruitPreset,
+    ClusterDetail, ClusterItem, ClusterStalk, FlowerRecipe, FruitMesh, FruitOptions, FruitRecipe,
     FruitSkeleton, OptionsError,
 };
 
@@ -13,9 +13,9 @@ use crate::{
 /// [`SpecimenId`], ready to mesh at any detail.
 ///
 /// ```
-/// use procgena_fruit::{ClusterDetail, Fruit, FruitPreset};
+/// use procgena_fruit::{ClusterDetail, Fruit, FruitRecipe};
 ///
-/// let apple = Fruit::from_preset(FruitPreset::apple())?;
+/// let apple = Fruit::from_recipe(FruitRecipe::apple())?;
 /// let meshes = apple.meshes();
 /// assert!(meshes.lower.triangle_count() < meshes.game.triangle_count());
 /// let full = apple.mesh(&ClusterDetail::FULL);
@@ -47,28 +47,28 @@ impl Fruit {
         })
     }
 
-    /// Grows the first specimen of a preset on its own, using its
+    /// Grows the first specimen of a recipe on its own, using its
     /// [`default_seed`](FruitOptions::default_seed) as the World seed.
     ///
     /// # Errors
     ///
-    /// Returns the first setting out of range, which a built-in preset
+    /// Returns the first setting out of range, which a built-in recipe
     /// never has.
-    pub fn from_preset(preset: &FruitPreset) -> Result<Self, OptionsError> {
-        let options = preset.fruit.clone();
+    pub fn from_recipe(recipe: &FruitRecipe) -> Result<Self, OptionsError> {
+        let options = recipe.fruit.clone();
         let seed = options.default_seed;
         Self::new(options, seed, 0)
     }
 
-    /// Grows the flower preset `preset` as [`from_preset`](Self::from_preset)
-    /// grows a fruit preset.
+    /// Grows the flower recipe `recipe` as [`from_recipe`](Self::from_recipe)
+    /// grows a fruit recipe.
     ///
     /// # Errors
     ///
-    /// Returns the first setting out of range, which a built-in preset
+    /// Returns the first setting out of range, which a built-in recipe
     /// never has.
-    pub fn from_flower_preset(preset: &FlowerPreset) -> Result<Self, OptionsError> {
-        let options = preset.flower.clone();
+    pub fn from_flower_recipe(recipe: &FlowerRecipe) -> Result<Self, OptionsError> {
+        let options = recipe.flower.clone();
         let seed = options.default_seed;
         Self::new(options, seed, 0)
     }

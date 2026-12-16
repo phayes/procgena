@@ -1,5 +1,6 @@
 //! Procedural material generation for TreeGen specimens.
 use procgena_flora::{FloraOptions, Maps, srgb};
+use procgena_texture::{Pattern, TextureOptions};
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
@@ -8,7 +9,7 @@ pub struct GpuMaps {
     pub albedo: Texture,
     pub normal: Texture,
     pub orm: Texture,
-    detail: Texture,
+    pub detail: Texture,
 }
 
 pub fn size(o: &FloraOptions, foliage: bool) -> u32 {
@@ -20,6 +21,15 @@ pub fn size(o: &FloraOptions, foliage: bool) -> u32 {
     }
 }
 pub(crate) fn settings(d: &Device, o: &FloraOptions, foliage: bool) -> Buffer {
+    paint_buffer(d, o, foliage, None, false)
+}
+fn paint_buffer(
+    d: &Device,
+    o: &FloraOptions,
+    foliage: bool,
+    pattern: Option<Pattern>,
+    height: bool,
+) -> Buffer {
     let r = &o.recipe;
     let species = |s: &str| match s {
         "Douglas Fir" => 1,
@@ -84,6 +94,26 @@ pub(crate) fn settings(d: &Device, o: &FloraOptions, foliage: bool) -> Buffer {
     words[43] = (r.autumn as f32).to_bits();
     words.extend(srgb(&r.autumn_colour).map(|v| (v as f32).to_bits()));
     words.push(u32::from(r.shape == "bloom" && r.organ == "native"));
+    // Zero keeps the original TreeGen painter for bark and plant atlases.
+    words.extend([
+        match pattern {
+            None | Some(Pattern::Bark | Pattern::Scaly) => 0u32,
+            Some(Pattern::Rock) => 2,
+            Some(Pattern::End) => 3,
+            Some(Pattern::Cap) => 4,
+            Some(Pattern::Stem) => 5,
+            Some(Pattern::Snow) => 6,
+            Some(Pattern::Moss) => 7,
+            Some(Pattern::Litter) => 8,
+            Some(Pattern::Soil) => 9,
+            Some(Pattern::Metal) => 10,
+            Some(Pattern::Ice) => 11,
+            Some(Pattern::Marble) => 12,
+        },
+        u32::from(height),
+        0,
+        0,
+    ]);
     d.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Flora painter settings"),
         contents: bytemuck::cast_slice(&words),
@@ -95,6 +125,7 @@ pub(crate) fn settings(d: &Device, o: &FloraOptions, foliage: bool) -> Buffer {
 /// A scene only compiles the painters for its own vegetation.
 #[derive(Default)]
 pub struct Painter {
+    surface: OnceLock<ComputePipeline>,
     material: OnceLock<ShaderModule>,
     bark: OnceLock<ComputePipeline>,
     broadleaf: OnceLock<ComputePipeline>,
@@ -107,6 +138,47 @@ pub struct Painter {
 }
 
 impl Painter {
+    pub fn paint_texture(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        options: &TextureOptions,
+    ) -> Result<GpuMaps, String> {
+        self.paint_material(d, e, options, false)
+    }
+
+    /// Set `height` for triplanar materials that expect occlusion,
+    /// roughness and height in RGB instead of the glTF metalness channel.
+    pub fn paint_material(
+        &self,
+        d: &Device,
+        e: &mut CommandEncoder,
+        options: &TextureOptions,
+        height: bool,
+    ) -> Result<GpuMaps, String> {
+        options.validate()?;
+        encode(
+            self,
+            d,
+            e,
+            &options.paint_settings(),
+            false,
+            Some(options.pattern),
+            height,
+        )
+    }
+
+    pub fn readback_texture(
+        &self,
+        d: &Device,
+        q: &Queue,
+        options: &TextureOptions,
+    ) -> Result<Maps, String> {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let maps = self.paint_texture(d, &mut encoder, options)?;
+        maps.download(d, q, encoder)
+    }
+
     pub fn paint(
         &self,
         d: &Device,
@@ -131,7 +203,7 @@ impl Painter {
         foliage: bool,
     ) -> Result<GpuMaps, String> {
         o.validate()?;
-        encode(self, d, e, o, foliage)
+        encode(self, d, e, o, foliage, None, false)
     }
 
     pub fn readback(
@@ -227,6 +299,8 @@ fn encode(
     e: &mut CommandEncoder,
     o: &FloraOptions,
     foliage: bool,
+    pattern: Option<Pattern>,
+    height: bool,
 ) -> Result<GpuMaps, String> {
     use TextureUsages as U;
     let n = size(o, foliage);
@@ -234,7 +308,7 @@ fn encode(
         return Err(format!("Unsupported flora map size {n}"));
     }
     let level_count = n.ilog2() + 1;
-    let params = settings(d, o, foliage);
+    let params = paint_buffer(d, o, foliage, pattern, height);
     let controls = buf(6, &params);
     let output = U::STORAGE_BINDING | U::TEXTURE_BINDING | U::COPY_SRC;
     let flat = || texture(d, n, 1, RGBA, output);
@@ -263,7 +337,9 @@ fn encode(
     let fields = field.create_view(&Default::default());
     let r = &o.recipe;
     let shader = painter.material.get_or_init(|| module(d, MATERIAL));
-    let pipeline = if !foliage {
+    let pipeline = if !foliage && !matches!(pattern, None | Some(Pattern::Bark | Pattern::Scaly)) {
+        painter.surface.get_or_init(|| kernel(d, shader, "surface"))
+    } else if !foliage {
         painter.bark.get_or_init(|| kernel(d, shader, "bark"))
     } else if !r.planes.is_empty() {
         painter.fern.get_or_init(|| kernel(d, shader, "fern_atlas"))
@@ -283,7 +359,7 @@ fn encode(
         groups,
     );
     if foliage && !r.planes.is_empty() {
-        project_fern(painter, d, e, o, &params, [&base, &fields])?;
+        project_fern(painter, d, e, o, &params, [&base, &fields], n)?;
     }
     let [normal, orm, detail] =
         [&maps.normal, &maps.orm, &maps.detail].map(|t| t.create_view(&Default::default()));
@@ -407,7 +483,7 @@ fn mips(
     }
 }
 
-/// Project fronds into three cells for a close-up preset or four for cards alone.
+/// Project fronds into three cells for a close-up recipe or four for cards alone.
 fn project_fern(
     painter: &Painter,
     d: &Device,
@@ -415,14 +491,14 @@ fn project_fern(
     o: &FloraOptions,
     params: &Buffer,
     views: [&TextureView; 2],
+    n: u32,
 ) -> Result<(), String> {
-    let n = size(o, true);
     let mut full = o.clone();
     full.game_level = procgena_flora::GameLevel::Full;
     full.recipe.detail = "closeup".into();
     let spec = crate::Specimen {
         kind: "flora",
-        value: std::sync::Arc::new(procgena_core::preset::to_value(&full)),
+        value: std::sync::Arc::new(procgena_core::recipe::to_value(&full)),
     };
     let growth = painter.growth.get_or_init(|| crate::flora::Flora::new(d));
     let mesh = growth.encode(d, e, &spec, false)?;
@@ -657,7 +733,7 @@ mod tests {
                         );
                     }
                     let tree = matches!(species, "English Oak" | "Douglas Fir");
-                    let cpu = procgena_flora::foliage_mips(&m.albedo, m.size, tree);
+                    let cpu = crate::foliage_mips::foliage_mips(&m.albedo, m.size, tree);
                     assert_eq!(cpu.len(), m.mips.len());
                     for (a, b) in m.mips.iter().zip(cpu) {
                         assert!(
@@ -670,6 +746,52 @@ mod tests {
             }
         }
     }
+    #[test]
+    #[ignore = "requires compute adapter"]
+    fn texture_materials() {
+        use futures_lite::future::block_on;
+        let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+        let a = block_on(i.request_adapter(&Default::default())).unwrap();
+        let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
+        let painter = Painter::default();
+        let read = |key| {
+            let mut o = TextureOptions::from_reference(key).unwrap();
+            o.resolution = 128;
+            painter.readback_texture(&d, &q, &o).unwrap()
+        };
+        let rock = read("rock_01");
+        assert!(rock.orm.as_chunks::<4>().0.iter().all(|p| p[2] == 0));
+        assert!(rock.normal.as_chunks::<4>().0.iter().any(|p| p[0] < 120));
+        assert!(
+            read("metal")
+                .orm
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[2] == 255)
+        );
+        // The triplanar stone shader reads height from blue. The GLB
+        // metallic channel above must remain zero for the same recipe.
+        let mut o = TextureOptions::from_reference("rock_01").unwrap();
+        o.resolution = 128;
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let orh = painter
+            .paint_material(&d, &mut encoder, &o, true)
+            .unwrap()
+            .download(&d, &q, encoder)
+            .unwrap()
+            .orm;
+        assert!(orh.as_chunks::<4>().0.iter().any(|p| p[2] > 64));
+        assert!(orh.as_chunks::<4>().0.iter().any(|p| p[2] < 224));
+        assert!(
+            orh.as_chunks::<4>()
+                .0
+                .iter()
+                .zip(rock.orm.as_chunks::<4>().0)
+                .all(|(h, m)| h[2] == m[3] && h[..2] == m[..2])
+        );
+    }
+
     #[test]
     fn painters_link_and_validate() {
         for shader in [MATERIAL, MIPS, FERN] {

@@ -1,7 +1,7 @@
-//! The drawing chain every asset kind shares: the preset's game-level mesh,
+//! The drawing chain every asset kind shares: the recipe's game-level mesh,
 //! one coarser mesh, then an impostor, chosen by size on screen.
 //!
-//! A preset says only what its object is, including its `game_level`: the
+//! A recipe says only what its object is, including its `game_level`: the
 //! one mesh detail that is the object's real geometry. How a copy is drawn
 //! is the same for every kind:
 //!
@@ -44,7 +44,7 @@ use crate::{ContentHash, ContentHasher, LodRange, Quality};
 /// One step of the drawing chain, nearest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Step {
-    /// The preset's `game_level` mesh: the object's real geometry, the shape
+    /// The recipe's `game_level` mesh: the object's real geometry, the shape
     /// the rest of the game uses.
     Game,
     /// A coarser mesh, derived from `game_level` by the kind's
@@ -93,7 +93,7 @@ impl Step {
 
 /// An asset kind's rule for its coarser mesh.
 ///
-/// Each kind implements it for its own detail type, so a preset only needs
+/// Each kind implements it for its own detail type, so a recipe only needs
 /// to say its `game_level` detail.
 pub trait LowerDetail: Sized {
     /// The coarser detail drawn after `self` when `self` is the game level.
@@ -106,7 +106,7 @@ pub trait LowerDetail: Sized {
 /// step, the impostor, is baked from `game`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Lod<D> {
-    /// The preset's `game_level` detail: the object's real geometry.
+    /// The recipe's `game_level` detail: the object's real geometry.
     pub game: D,
     /// The coarser detail drawn when the copy is smaller on screen.
     pub lower: D,

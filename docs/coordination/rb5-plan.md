@@ -33,7 +33,7 @@ ground they make, and semantic breaklines for CT4.
   side, segment, points: Vec<DVec3> }`. Earthworks and breaklines stop at
   `RiverBank` nodes.
 - **`src/carve.rs`:** depends on the answer to "carve from sections".
-- **`src/options.rs` and `presets/terrain.meta.yml`:** depend on the
+- **`src/options.rs` and `recipes/terrain.meta.yml`:** depend on the
   answer to "section settings".
 - **Tests:** `road::section` unit tests (flat ground, side hill, cut,
   fill, no daylight, tight curve); `tests/features.rs`: on every test

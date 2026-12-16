@@ -1,12 +1,12 @@
 //! Check skeleton structure, repeatability, growth settings and option validation.
 
 use glam::Vec3;
-use procgena_tree::{OptionsError, PerLevel, Section, Skeleton, TreeOptions, TreePreset, TreeType};
+use procgena_tree::{OptionsError, PerLevel, Section, Skeleton, TreeOptions, TreeRecipe, TreeType};
 
-/// Returns labelled settings to grow: every preset, plus the defaults with each
+/// Returns labelled settings to grow: every recipe, plus the defaults with each
 /// tree type, fewer branching levels, and several seeds.
 fn cases() -> Vec<(String, TreeOptions)> {
-    let mut cases: Vec<(String, TreeOptions)> = TreePreset::all()
+    let mut cases: Vec<(String, TreeOptions)> = TreeRecipe::all()
         .map(|p| (p.name.to_string(), p.tree.clone()))
         .collect();
     for tree_type in [TreeType::Deciduous, TreeType::Evergreen] {
@@ -207,7 +207,7 @@ fn flatten_levels_off_only_its_own_level() {
 /// changing how many branches and leaves grow; half the amount goes partway.
 #[test]
 fn leaf_flatten_lays_leaves_level_and_face_up() {
-    let options = TreePreset::oak_medium().tree.clone();
+    let options = TreeRecipe::oak_medium().tree.clone();
     let base = Skeleton::generate(&options).unwrap();
     let with_flatten = |amount: f32| {
         let mut flat_options = options.clone();

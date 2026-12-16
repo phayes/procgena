@@ -4,7 +4,7 @@ The `flora` family grows individual plants from TreeGen recipes. Use it in
 an Ecotope's `points` layer. The Ecotope still owns placement and
 the Biome still determines where that Ecotope occurs on the terrain.
 Use `plant` on `cover` for dense ground cover and `tree` for existing tree
-presets. See [the port plan](../docs/treegen-port-plan.md) for design and
+recipes. See [the port plan](../docs/treegen-port-plan.md) for design and
 [the roadmap](../ROADMAP.md#fl1-treegen-vegetation-on-the-gpu) for coverage.
 
 ## Open a recipe
@@ -18,7 +18,7 @@ In [Studio](../procgena/README.md#import-a-treegen-plant) choose
 ```
 
 Studio creates an editable draft and leaves the source file intact.
-Use **Save preset** to write a native preset under `presets/flora/`.
+Use **Save recipe** to write a native recipe under `recipes/flora/`.
 The same reader is available as `procgena_flora::import_treegen`.
 It resolves defaults, donors and overrides, reports numeric adjustments
 and ignores export-only `lod` settings with a diagnostic. A recipe that
@@ -29,7 +29,7 @@ legacy height rule. A sparse API recipe uses the species default.
 For a plant project with a v1 editor shader graph, such as
 `woodland-oak.json`, Studio offers to open the base plant. Accepting
 omits the graph's geometry and material changes from the draft and saved
-preset. Cancelling leaves the library untouched. In code, use
+recipe. Cancelling leaves the library untouched. In code, use
 `import_treegen_base` for this explicit option and check `omitted_shader`.
 The strict `import_treegen` reader rejects the graph.
 
@@ -60,11 +60,11 @@ seed, file name and mesh level are separate from that hash.
 ## Run examples
 
 ```sh
-cargo run --locked -p procgena -- --kind flora --preset tg_english_oak_full
-cargo run --locked -p procgena -- --ecotope --preset tg_oak_woodland
-cargo run --locked -p procgena -- --ecotope --preset tg_coastal_forest
-cargo run --locked -p procgena -- --biome --preset tg_coastal_glade
-cargo run --locked -p procgena_biome_bevy --example viewer -- --preset tg_coastal_forest
+cargo run --locked -p procgena -- --kind flora --recipe tg_english_oak_full
+cargo run --locked -p procgena -- --ecotope --recipe tg_oak_woodland
+cargo run --locked -p procgena -- --ecotope --recipe tg_coastal_forest
+cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
+cargo run --locked -p procgena_biome_bevy --example viewer -- --recipe tg_coastal_forest
 ```
 
 [Coastal Forest](../biome/crates/procgena_biome/ecotopes/tg_coastal_forest.ecotope.yml)
@@ -82,14 +82,18 @@ occlusion and draw counts. [GPU material passes](../specimen/crates/procgena_gpu
 paint bark and leaves, project fronds, derive surface normals and packed
 occlusion, roughness and metalness, and preserve alpha coverage in the
 foliage mip chain. Export reads the generated buffers and maps back.
-The independent Rust implementation serves explicit specimen queries
-and tests. The runtime has no Node, Three.js or network dependency for flora.
+Each specimen shares a [GPU rig](../specimen/crates/procgena_gpu/src/flora_rig.rs).
+Branches and fronds carry their attached leaves. Studio picking reports the
+botanical class and source ID. Export includes a skin, normalised weights and
+inverse bind matrices in GLB. The optional bend pass poses one subtree in a
+separate GPU buffer. A caller applying a pose must extend its culling bounds.
+The independent Rust geometry implementation is a test oracle. The runtime has no Node, Three.js or network dependency for flora.
 
 Run from the workspace root with a compute-capable adapter.
 
 ```sh
 cargo test -p procgena_flora
-cargo test -p procgena_gpu flora -- --ignored --test-threads 1
+cargo test -p procgena_gpu flora -- --include-ignored --test-threads 1
 cargo test -p procgena_flora_bevy -- --ignored
 PROCGENA_FLORA_GALLERY=/tmp/vegetation.png cargo test -p procgena flora_ -- --ignored
 ```

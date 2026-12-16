@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procgena • Surface comparison</title>
+<style>
+:root{color-scheme:light dark;--edge:color-mix(in srgb,CanvasText 21%,Canvas);--soft:color-mix(in srgb,CanvasText 5%,Canvas);--muted:color-mix(in srgb,CanvasText 72%,Canvas);--accent:light-dark(#215749,#a4e4c6)}
+*{box-sizing:border-box}
+body{max-width:1220px;margin:0 auto;padding:24px clamp(12px,3vw,42px);font:15px/1.45 system-ui,sans-serif}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(21px,3vw,28px);font-weight:630;letter-spacing:-.035em}
+h2{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+header,nav,.bar,figcaption,footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header,figcaption,footer{justify-content:space-between}
+header{margin-bottom:20px}
+small,footer,p,output{color:var(--muted);font-size:13px}
+output,small{font-variant-numeric:tabular-nums}
+button,select{font:inherit;font-size:14px;color:CanvasText;background:Canvas;border:1px solid var(--edge);border-radius:7px;padding:8px 12px;cursor:pointer;max-width:100%;min-height:38px}
+button:hover,select:hover{background:var(--soft)}
+button[aria-pressed=true]{color:Canvas;background:CanvasText;border-color:CanvasText}
+button:disabled{opacity:.42;cursor:default}
+a{color:var(--accent);text-underline-offset:3px}
+nav{border-top:1px solid var(--edge);padding:14px 0}
+#asset{min-width:0;flex:1 1 240px}
+.bar{margin:0 0 22px;gap:5px}
+.bar button{padding:7px 10px}
+#tiles{margin-left:auto}
+#pager{display:flex;gap:8px;align-items:center}
+#count{min-width:60px;text-align:center}
+#info{margin:2px 0 12px}
+.pair,#sheet{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{min-width:0}
+figcaption{margin-bottom:8px;font-weight:600}
+figcaption small{font-weight:400}
+.preview{display:flex;justify-content:center;overflow:hidden;background:var(--soft);border-radius:6px}
+.preview span{display:block;width:100%;max-width:var(--limit);aspect-ratio:var(--aspect);background-size:100% 100%;background-repeat:repeat}
+.tiled .preview span{background-size:50% 50%}
+footer{align-items:start;margin:14px 0;border-top:1px solid var(--edge);padding-top:14px}
+footer p{max-width:540px;overflow-wrap:anywhere}
+#sheet{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:20px}
+#sheet button{padding:0;border:none;background:none;text-align:left;min-width:0}
+#sheet strong{display:block;margin-bottom:4px;overflow-wrap:anywhere}
+#sheet .pair{gap:4px;margin-bottom:6px}
+#sheet img{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:contain;background:var(--soft)}
+#sheet button:hover strong{text-decoration:underline}
+[hidden]{display:none!important}
+@media(max-width:550px){.pair{gap:8px}#tiles{margin-left:0}#pager{margin-left:auto}figcaption{display:block}figcaption small{display:block}footer{display:block}footer p{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<header><div><h1>Surface comparison</h1><p id="summary"></p></div><button id="overview" aria-pressed="false">View all pairs</button></header>
+<nav aria-label="Surface selection">
+  <select id="family" aria-label="Asset family"></select>
+  <select id="asset" aria-label="Texture recipe"></select>
+  <div id="pager"><button id="prev" aria-label="Previous surface">←</button><output id="count"></output><button id="next" aria-label="Next surface">→</button></div>
+</nav>
+<div class="bar" id="channels" role="group" aria-label="Map">
+  <button data-map="color">Color</button><button data-map="normal">Normal</button><button data-map="roughness">Roughness</button><button data-map="occlusion">Occlusion</button><button data-map="height">Height</button>
+  <button id="tiles" aria-pressed="false">Tile 2 × 2</button>
+</div>
+<main id="detail">
+  <div id="info" aria-live="polite"><h2 id="name"></h2><p id="origin"></p></div>
+  <div class="pair">
+    <figure><figcaption>Original <small id="beforeSize"></small></figcaption><a id="original" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
+    <figure><figcaption>Procedural <small id="afterSize"></small></figcaption><a id="gpu" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
+  </div>
+  <footer><p><a id="source" target="_blank" rel="noopener">Source</a> · <span id="credit"></span></p><p id="recipe"></p></footer>
+  <p id="note"></p>
+  <p>Use ← and → to step through pairs. Select a map image to open its full PNG.</p>
+</main>
+<section id="grid" hidden>
+  <p id="key"></p><br>
+  <div id="sheet"></div>
+</section>
+<script id="data" type="application/json">__MANIFEST__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const rows = JSON.parse(el("data").textContent);
+const unique = Array.from(new Map(rows.map(r => [r.id, r])).values());
+const families = [...new Set(rows.map(r => r.family))];
+const names = value => value[0].toUpperCase() + value.slice(1);
+const usage = r => rows.filter(s => s.id === r.id).map(s => names(s.family)).join(" · ");
+const maps = [...document.querySelectorAll("[data-map]")];
+const has = (r, m) => r.packed || !["occlusion","height"].includes(m);
+const png = (r, side) => r.id + "/" + side + "-" + channel + ".png";
+const provenance = r => ["bark","scaly"].includes(r.options.pattern)
+  ? "ProcThreeTree bark shader subset · Procgena settings"
+  : "Procgena approximation";
+let list = unique, position = 0, channel = "color", overview = false, tiled = false;
+el("summary").textContent = unique.length + " recipes · " + rows.length + " family entries · original BC7 and GPU readback";
+el("family").add(new Option("All recipes (" + unique.length + ")", ""));
+for (const f of families) el("family").add(new Option(names(f) + " (" + rows.filter(r => r.family === f).length + ")", f));
+function chooseFamily() {
+  const old = list[position].id;
+  const f = el("family").value;
+  list = f ? rows.filter(r => r.family === f) : unique;
+  position = Math.max(0, list.findIndex(r => r.id === old));
+  el("asset").replaceChildren(...list.map(r => new Option(r.original + "  ·  " + r.category, r.id)));
+  draw();
+}
+function step(n) {
+  position = (position + n + list.length) % list.length;
+  draw();
+}
+function showSheet() {
+  const filtered = list.filter(r => has(r, channel));
+  el("key").textContent = "Original on the left · Procedural on the right · " + filtered.length + " of " + list.length + " with both maps";
+  el("sheet").replaceChildren(...filtered.map(r => {
+    const button = document.createElement("button");
+    const title = document.createElement("strong");
+    title.textContent = r.id;
+    const pair = document.createElement("div");
+    pair.className = "pair";
+    for (const side of ["original","gpu"]) {
+      const image = document.createElement("img");
+      image.alt = r.original + " " + side + " " + channel;
+      image.loading = "lazy";
+      image.src = png(r,side);
+      pair.append(image);
+    }
+    const text = document.createElement("small");
+    text.textContent = usage(r) + " · " + r.options.pattern;
+    button.append(title,pair,text);
+    button.onclick = () => {
+      position = list.indexOf(r);
+      overview = false;
+      draw();
+      window.scrollTo(0,0);
+    };
+    return button;
+  }));
+}
+function draw() {
+  const r = list[position], o = r.options;
+  const available = m => overview ? list.some(a => has(a,m)) : has(r,m);
+  if (!available(channel)) channel = "color";
+  el("asset").value = r.id;
+  el("asset").hidden = el("pager").hidden = el("tiles").hidden = el("detail").hidden = overview;
+  el("grid").hidden = !overview;
+  el("overview").setAttribute("aria-pressed", String(overview));
+  el("overview").textContent = overview ? "Back to detail" : "View all pairs";
+  for (const button of maps) {
+    button.disabled = !available(button.dataset.map);
+    button.setAttribute("aria-pressed", String(button.dataset.map === channel));
+  }
+  if (overview) return showSheet();
+  el("count").textContent = (position + 1) + " / " + list.length;
+  el("name").textContent = r.title + "  ·  " + r.id;
+  el("origin").textContent = usage(r) + "  /  " + provenance(r);
+  el("detail").classList.toggle("tiled", tiled);
+  el("tiles").setAttribute("aria-pressed", String(tiled));
+  for (const [side,size,label] of [["original",r.size,"beforeSize"],["gpu",[o.resolution,o.resolution],"afterSize"]]) {
+    const link = el(side);
+    link.href = png(r,side);
+    link.setAttribute("aria-label",r.id + " " + side + " " + channel + " PNG");
+    link.firstElementChild.style.backgroundImage = "url(" + png(r,side) + ")";
+    link.style.setProperty("--limit", 100*size[0]/size[1] + "%");
+    link.style.setProperty("--aspect", size.join("/"));
+    el(label).textContent = size.join(" × ") + " · " + (side === "original" ? r.original : o.pattern);
+  }
+  el("source").href = r.url;
+  el("source").textContent = r.source;
+  el("credit").textContent = [...r.authors, r.license].join(" · ");
+  el("recipe").textContent = "Seed " + o.default_seed + " · Scale " + o.scale + " · Roughness " + o.roughness + " · Relief " + o.relief + " · Weathering " + o.weathering;
+  el("note").textContent = r.packed ? "Scalar maps show the unadjusted occlusion, roughness and height values." : "This original set supplies color, normal and roughness only.";
+}
+el("family").onchange = chooseFamily;
+el("asset").onchange = () => { position = el("asset").selectedIndex; draw(); };
+el("prev").onclick = () => step(-1);
+el("next").onclick = () => step(1);
+el("tiles").onclick = () => { tiled = !tiled; draw(); };
+el("overview").onclick = () => { overview = !overview; draw(); };
+for (const button of maps) button.onclick = () => { channel = button.dataset.map; draw(); };
+document.addEventListener("keydown", e => {
+  if (overview || e.target.tagName === "SELECT" || e.metaKey || e.altKey || e.ctrlKey) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    step(e.key === "ArrowRight" ? 1 : -1);
+  }
+});
+chooseFamily();
+</script>
+</body>
+</html>

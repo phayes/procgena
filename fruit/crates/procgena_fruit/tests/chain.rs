@@ -3,7 +3,7 @@
 
 use procgena_core::chain::LowerDetail;
 use procgena_fruit::{
-    ClusterDetail, FlowerPreset, Fruit, FruitOptions, FruitPreset, ItemDetail, cluster_presets,
+    ClusterDetail, FlowerRecipe, Fruit, FruitOptions, FruitRecipe, ItemDetail, cluster_recipes,
 };
 
 #[test]
@@ -23,7 +23,7 @@ fn the_default_game_level_is_simple_and_its_lower_mesh_is_minimal() {
 
 #[test]
 fn the_lower_mesh_uses_fewer_triangles() {
-    for (key, options) in cluster_presets() {
+    for (key, options) in cluster_recipes() {
         let fruit = Fruit::new(options.clone(), options.default_seed, 0).unwrap();
         let meshes = fruit.meshes();
         assert!(
@@ -37,7 +37,7 @@ fn the_lower_mesh_uses_fewer_triangles() {
 
 #[test]
 fn the_game_level_is_not_part_of_the_cluster_name() {
-    let options = FruitPreset::apple().fruit.clone();
+    let options = FruitRecipe::apple().fruit.clone();
     let full = FruitOptions {
         game_level: ClusterDetail::FULL,
         ..options.clone()
@@ -51,7 +51,7 @@ fn the_game_level_is_not_part_of_the_cluster_name() {
 
 #[test]
 fn a_cluster_specimen_has_its_two_meshes() {
-    let fruit = Fruit::from_flower_preset(FlowerPreset::dogwood_bloom()).unwrap();
+    let fruit = Fruit::from_flower_recipe(FlowerRecipe::dogwood_bloom()).unwrap();
     let specimen = fruit.specimen();
     assert_eq!(specimen.levels.len(), 2);
     assert!(specimen.levels.iter().all(|l| l.parts.len() == 1));

@@ -17,7 +17,7 @@ changed.
 
 - **Four stages, then the rest of R3.**
   1. **P1, split:** plant becomes `procgena_plant` (engine-free: settings,
-     presets, files) plus `procgena_plant_bevy` (everything that draws),
+     recipes, files) plus `procgena_plant_bevy` (everything that draws),
      both under `plant/crates/`. Nothing drawn changes.
   2. **P2, plants in the early Ecotope:** the engine-free crate bakes a
      plant Scatter's ground and density over a `ScatterInput`, the Ecotope
@@ -29,7 +29,7 @@ changed.
   4. **P4, grass in the C3 Ecotope:** a new sibling of the `Scatter` trait
      for Scatters placed on the GPU, which plant implements. Needs the
      coordinator, because it changes `procgena_core`.
-  - **Later:** production CPU path, export, promotion, content hash and
+  - **Later:** GPU readback for export, promotion, content hash and
     slots, the shared Bevy pattern, shared LOD, slope-following blades,
     shared wind and edits, and streaming by chunk.
 - **What the Ecotope can do after each stage:** nothing new after P1.
@@ -48,10 +48,10 @@ changed.
 
 1. **Typed options in the engine-free crate.** Plant's settings types
    (`PlantParams`, `ScatterPlant`, `PlantSegment`, `PlantBranches`,
-   `PlantAccent`, `PlantVariation`, `GroundTint`), the preset catalogue
+   `PlantAccent`, `PlantVariation`, `GroundTint`), the recipe catalogue
    and the YAML file format move out of Bevy, so the Ecotope can hold,
    validate and edit them like any other kind. Rejected: the Ecotope
-   holding only a preset key plus untyped differences.
+   holding only a recipe key plus untyped differences.
 2. **House layout now.** The engine-free crate takes the name
    `procgena_plant`, the current crate becomes `procgena_plant_bevy`, and
    both live under `plant/crates/`, in one churn window.
@@ -118,11 +118,11 @@ blades of the whole.
 
 Built. The engine-free `procgena_plant` holds the settings types, a
 `PlantScatterOptions` with everything of the old `PlantScatter` except
-its size, ground and density map, the preset catalogue, the YAML files,
+its size, ground and density map, the recipe catalogue, the YAML files,
 `validate()`, an sRGB colour type (`Srgb`) and the optional `reflect`
 feature. `procgena_plant_bevy` keeps everything that draws: plugins, the
-`PlantScatter` component, the asset loaders (`PlantPresetAsset`,
-`PlantScatterPresetAsset`), GPU tables, shaders, the CPU mirror, wind,
+`PlantScatter` component, the asset loaders (`PlantRecipeAsset`,
+`PlantScatterRecipeAsset`), GPU tables, shaders, the CPU mirror, wind,
 edits and trampling. Goldens did not change.
 
 ### P2: plants in the early Ecotope
@@ -135,9 +135,9 @@ kind (C3a's adapter), the pine forest floor grows an `undergrowth`, and
 `procgena_biome_bevy` draws one `PlantScatter` per plant layer from the
 bake.
 
-- **Not done:** a picker for the plant Scatter preset in the studio's
-  Ecotope tab, and plant presets in the preset registry's reference
-  slots (plant doesn't implement `procgena_core::preset::Preset` yet; a
+- **Not done:** a picker for the plant Scatter recipe in the studio's
+  Ecotope tab, and plant recipes in the recipe registry's reference
+  slots (plant doesn't implement `procgena_core::recipe::Recipe` yet; a
   ROADMAP follow-up).
 - **Limits:** footprints are only as sharp as a texel, so a bare ring up
   to 0.5 m wide can show around thin trunks; one field per plant Scatter
@@ -201,9 +201,9 @@ Each waits for a need, in roughly this order:
 - **Content hash and slots:** `ContentHash` for the options and a `PoolId`
   per mix entry, if the sibling trait or impostor-free far forms need
   them.
-- **Production CPU path:** promote `mirror.rs` to a real CPU placement and
-  blade geometry producing a tagged `Specimen` (rule 1, rule 8).
-- **Export:** OBJ and glTF of a patch from the CPU path (rule 11).
+- **GPU output**. Expose tagged placements and blade geometry from the
+  production shader and keep `mirror.rs` as an independent test oracle.
+- **Export:** OBJ and glTF of a patch from its GPU output (rule 11).
 - **Queries and promotion:** density-only queries in the core first; per
   blade only if a game asks (rule 7, R4).
 - **Slope-following blades:** slope as a texture from the chunk's

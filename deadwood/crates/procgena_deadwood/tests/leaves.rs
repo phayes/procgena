@@ -2,12 +2,12 @@
 
 use glam::Vec3;
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodOptions, DeadwoodPreset, LeafOptions, MeshBuffers, OptionsError, Piece,
+    DeadwoodDetail, DeadwoodOptions, DeadwoodRecipe, LeafOptions, MeshBuffers, OptionsError, Piece,
 };
 
-/// The seedling log preset with leaves changed by `edit`.
+/// The seedling log recipe with leaves changed by `edit`.
 fn seedling_log(edit: impl FnOnce(&mut LeafOptions)) -> DeadwoodOptions {
-    let mut o = DeadwoodPreset::seedling_log().deadwood.clone();
+    let mut o = DeadwoodRecipe::seedling_log().deadwood.clone();
     edit(&mut o.leaves);
     o
 }
@@ -33,23 +33,23 @@ fn card_bases(b: &MeshBuffers) -> Vec<Vec3> {
 fn leaves_are_off_by_default() {
     let piece = Piece::new(DeadwoodOptions::default()).unwrap();
     assert!(piece.mesh().leaves.is_none());
-    for preset in DeadwoodPreset::all() {
-        let has = preset.deadwood.leaves.per_metre > 0.0;
-        let expected = matches!(preset.key.as_ref(), "sprouting_stump" | "seedling_log");
-        assert_eq!(has, expected, "{}", preset.name);
+    for recipe in DeadwoodRecipe::all() {
+        let has = recipe.deadwood.leaves.per_metre > 0.0;
+        let expected = matches!(recipe.key.as_ref(), "sprouting_stump" | "seedling_log");
+        assert_eq!(has, expected, "{}", recipe.name);
     }
 }
 
 #[test]
-fn leaf_presets_grow_well_formed_cards() {
-    for preset in [
-        DeadwoodPreset::sprouting_stump(),
-        DeadwoodPreset::seedling_log(),
+fn leaf_recipes_grow_well_formed_cards() {
+    for recipe in [
+        DeadwoodRecipe::sprouting_stump(),
+        DeadwoodRecipe::seedling_log(),
     ] {
-        let piece = Piece::from_preset(preset).unwrap();
+        let piece = Piece::from_recipe(recipe).unwrap();
         let b = leaves(&piece, &DeadwoodDetail::FULL);
         let n = b.vertex_count();
-        assert!(n >= 4, "{}", preset.name);
+        assert!(n >= 4, "{}", recipe.name);
         assert_eq!(n % 4, 0);
         for len in [
             b.normals.len(),
@@ -70,13 +70,13 @@ fn leaf_presets_grow_well_formed_cards() {
 
 #[test]
 fn cards_grow_above_the_ground() {
-    for preset in [
-        DeadwoodPreset::sprouting_stump(),
-        DeadwoodPreset::seedling_log(),
+    for recipe in [
+        DeadwoodRecipe::sprouting_stump(),
+        DeadwoodRecipe::seedling_log(),
     ] {
-        let piece = Piece::from_preset(preset).unwrap();
+        let piece = Piece::from_recipe(recipe).unwrap();
         for base in card_bases(&leaves(&piece, &DeadwoodDetail::FULL)) {
-            assert!(base.y > 0.0, "{}: card base at {base}", preset.name);
+            assert!(base.y > 0.0, "{}: card base at {base}", recipe.name);
         }
     }
 }

@@ -1,8 +1,8 @@
-//! Golden images: every preset rendered headless, at a fixed camera and wind
+//! Golden images: every recipe rendered headless, at a fixed camera and wind
 //! time, and compared with the images in `tests/golden/<renderer>/`. A shader
 //! change that alters the picture fails the check; one that does not passes.
 //!
-//! A second set, the render paths (`path_*.png`), draws one preset through
+//! A second set, the render paths (`path_*.png`), draws one recipe through
 //! each way Bevy can render a camera: without MSAA, with each prepass, with
 //! TAA, deferred, HDR with bloom, orthographic and without grass shadows.
 //! These are the paths that break first when Bevy changes, and they break
@@ -69,7 +69,7 @@ use procgena_plant_bevy::prelude::*;
 /// Size of each image. A multiple of 64 pixels wide, so rows need no padding.
 const WIDTH: u32 = 384;
 const HEIGHT: u32 = 256;
-/// Each preset's patch sits this far from the others, so no camera sees two.
+/// Each recipe's patch sits this far from the others, so no camera sees two.
 const SPACING: f32 = 400.0;
 /// Frames the pipelines must have been ready before the capture.
 const SETTLE_FRAMES: u32 = 8;
@@ -97,7 +97,7 @@ struct RenderPath {
 }
 
 /// The render paths, each drawn with [`PATH_STYLE`]. Forward with 4× MSAA is
-/// Bevy's default and every preset's path; it is here too, so the set can be
+/// Bevy's default and every recipe's path; it is here too, so the set can be
 /// compared within itself.
 const RENDER_PATHS: [RenderPath; 8] = [
     RenderPath {
@@ -224,7 +224,7 @@ fn main() {
     .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
     .add_plugins(PlantPlugins.set(PlantPlugin {
         settings: PlantSettings {
-            // One camera per preset, each seeing one 8 m patch: at most
+            // One camera per recipe, each seeing one 8 m patch: at most
             // 16,000 blades (LAWN, 250 per m²). With 60,000 per camera, WARP
             // crashed once there were 34 cameras.
             instance_capacity: 24_000,
@@ -279,7 +279,7 @@ struct Golden {
     captured: bool,
 }
 
-/// One preset's camera and its image.
+/// One recipe's camera and its image.
 #[derive(Component)]
 struct Shot {
     name: String,
@@ -324,12 +324,12 @@ fn setup(
     let forward = soil_and_person(OpaqueRendererMethod::Forward);
     let deferred = soil_and_person(OpaqueRendererMethod::Auto);
 
-    let presets = CompiledCover::all().map(|preset| (preset.key.to_lowercase(), preset, None));
+    let recipes = CompiledCover::all().map(|recipe| (recipe.key.to_lowercase(), recipe, None));
     let meadow = CompiledCover::named("meadow").expect("meadow Ecotope");
     let paths = RENDER_PATHS
         .iter()
         .map(|path| (format!("path_{}", path.name), meadow, Some(path)));
-    for (index, (name, preset, path)) in presets.chain(paths).enumerate() {
+    for (index, (name, recipe, path)) in recipes.chain(paths).enumerate() {
         let at = Vec3::new(index as f32 * SPACING, 0.0, 0.0);
         let mut image =
             Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
@@ -362,7 +362,7 @@ fn setup(
             Transform::from_translation(at + Vec3::new(0.8, 0.9, 1.0)),
         ));
         commands.spawn((
-            PlantCover::from_preset(preset, Vec2::splat(8.0)),
+            PlantCover::from_recipe(recipe, Vec2::splat(8.0)),
             Transform::from_translation(at),
         ));
     }

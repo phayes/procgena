@@ -1,0 +1,9 @@
+name: Rock 05
+texture:
+  pattern: rock
+  default_seed: 972586
+  color: [0.448, 0.425, 0.402]
+  roughness: 0.8
+  scale: 0.97
+  relief: 1.06
+  weathering: 0.17

@@ -1,8 +1,8 @@
 //! Settings for a rock's shape, roughness, world size, and game-level mesh
 //! detail.
 //!
-//! Start with [`StoneOptions::default()`], a [`crate::StonePreset`], or a
-//! `.stone.yml` file read with [`crate::StonePreset::from_yaml`]. Creating a
+//! Start with [`StoneOptions::default()`], a [`crate::StoneRecipe`], or a
+//! `.stone.yml` file read with [`crate::StoneRecipe::from_yaml`]. Creating a
 //! [`crate::Stone`] validates the settings;
 //! use [`StoneOptions::validate`] to check edits before generating a rock.
 
@@ -29,7 +29,7 @@ pub const MAX_OCTAVES: u32 = 8;
 ///
 /// Reuse the same settings to reproduce a rock, or change
 /// [`default_seed`](Self::default_seed) for a variation. Start with
-/// [`Self::default()`] or a [`crate::StonePreset`] and edit fields.
+/// [`Self::default()`] or a [`crate::StoneRecipe`] and edit fields.
 ///
 /// Floating-point settings must be finite and within their documented ranges.
 /// Assigning fields does not validate them; call
@@ -504,7 +504,7 @@ fn unit_hash(seed: u32, axis: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{StonePreset, TextureSize};
+    use crate::{StoneRecipe, TextureSize};
 
     #[test]
     fn defaults_are_valid() {
@@ -512,8 +512,8 @@ mod tests {
     }
 
     /// Reads the options of a `.stone.yml` file with no base.
-    fn read(text: &str) -> Result<StoneOptions, procgena_core::preset::PresetFileError> {
-        StonePreset::from_yaml("test", text).map(|preset| preset.stone)
+    fn read(text: &str) -> Result<StoneOptions, procgena_core::recipe::RecipeFileError> {
+        StoneRecipe::from_yaml("test", text).map(|recipe| recipe.stone)
     }
 
     #[test]
@@ -543,8 +543,8 @@ mod tests {
     }
 
     #[test]
-    fn presets_are_valid() {
-        for (name, game_level) in StoneDetail::PRESETS {
+    fn recipes_are_valid() {
+        for (name, game_level) in StoneDetail::RECIPES {
             let options = StoneOptions {
                 mesh: MeshOptions {
                     mesher: Mesher::default(),
@@ -566,11 +566,11 @@ mod tests {
         options.mesh.mesher = Mesher::DualContouring;
         options.surface.octaves = 3;
         options.material.texture = "lichen_rock_02".to_owned();
-        let preset = StonePreset {
+        let recipe = StoneRecipe {
             stone: options.clone(),
-            ..StonePreset::boulder().clone()
+            ..StoneRecipe::boulder().clone()
         };
-        let text = preset.to_yaml(None);
+        let text = recipe.to_yaml(None);
         assert!(text.contains("mesher: dual_contouring"), "{text}");
         assert!(text.contains("texture: lichen_rock_02"), "{text}");
         assert_eq!(read(&text).unwrap(), options);

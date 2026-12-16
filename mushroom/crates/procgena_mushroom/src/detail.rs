@@ -26,7 +26,7 @@ pub enum BodyShape {
 
 /// How detailed one mushroom mesh is.
 ///
-/// A preset's [`MushroomOptions::game_level`](crate::MushroomOptions::game_level)
+/// A recipe's [`MushroomOptions::game_level`](crate::MushroomOptions::game_level)
 /// is one of these: the mushroom's real shape, which the game uses for
 /// picking, for growing other things on it, and for its impostor. Renderers
 /// also draw a coarser mesh when the mushroom is small on screen;
@@ -120,7 +120,7 @@ impl MushroomDetail {
 
     /// Every named detail with a display name, most detailed first, for
     /// menus.
-    pub const PRESETS: [(&'static str, Self); 4] = [
+    pub const RECIPES: [(&'static str, Self); 4] = [
         ("Full", Self::FULL),
         ("High", Self::HIGH),
         ("Medium", Self::MEDIUM),
@@ -129,8 +129,8 @@ impl MushroomDetail {
 
     /// The display name of the named detail equal to this one, or `None`
     /// for a detail of your own.
-    pub fn preset_name(&self) -> Option<&'static str> {
-        Self::PRESETS
+    pub fn recipe_name(&self) -> Option<&'static str> {
+        Self::RECIPES
             .iter()
             .find(|(_, detail)| detail == self)
             .map(|(name, _)| *name)
@@ -222,14 +222,14 @@ mod tests {
             paint_warts: false,
         };
         assert_eq!(smallest.lod().lower, smallest);
-        for (_, detail) in MushroomDetail::PRESETS {
+        for (_, detail) in MushroomDetail::RECIPES {
             detail.lod().lower.validate().unwrap();
         }
     }
 
     #[test]
     fn named_details_are_named_and_others_are_not() {
-        assert_eq!(MushroomDetail::HIGH.preset_name(), Some("High"));
-        assert_eq!(MushroomDetail::HIGH.lod().lower.preset_name(), None);
+        assert_eq!(MushroomDetail::HIGH.recipe_name(), Some("High"));
+        assert_eq!(MushroomDetail::HIGH.lod().lower.recipe_name(), None);
     }
 }

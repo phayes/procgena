@@ -25,8 +25,8 @@ pub const MAX_RIVER_DENSITY: f32 = 20.0;
 
 /// Settings for one terrain generator. All lengths and heights are in metres.
 ///
-/// Start with [`Self::default()`] or a [`crate::TerrainPreset`], or read a
-/// `.terrain.yml` file with [`crate::TerrainPreset::from_yaml`]. Call
+/// Start with [`Self::default()`] or a [`crate::TerrainRecipe`], or read a
+/// `.terrain.yml` file with [`crate::TerrainRecipe::from_yaml`]. Call
 /// [`validate`](Self::validate) before use; the generator does this for you.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -589,7 +589,7 @@ impl TerrainOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TerrainPreset;
+    use crate::TerrainRecipe;
 
     #[test]
     fn defaults_are_valid() {
@@ -597,8 +597,8 @@ mod tests {
     }
 
     /// Reads the options of a `.terrain.yml` file with no base.
-    fn read(text: &str) -> Result<TerrainOptions, procgena_core::preset::PresetFileError> {
-        TerrainPreset::from_yaml("test", text).map(|preset| preset.terrain)
+    fn read(text: &str) -> Result<TerrainOptions, procgena_core::recipe::RecipeFileError> {
+        TerrainRecipe::from_yaml("test", text).map(|recipe| recipe.terrain)
     }
 
     #[test]
@@ -608,11 +608,11 @@ mod tests {
             ..TerrainOptions::default()
         };
         options.base.mountains.height = 600.0;
-        let preset = TerrainPreset {
+        let recipe = TerrainRecipe {
             terrain: options.clone(),
-            ..TerrainPreset::plains().clone()
+            ..TerrainRecipe::plains().clone()
         };
-        assert_eq!(read(&preset.to_yaml(None)).unwrap(), options);
+        assert_eq!(read(&recipe.to_yaml(None)).unwrap(), options);
     }
 
     #[test]

@@ -1,0 +1,9 @@
+name: Bark Brown 01
+texture:
+  pattern: bark
+  default_seed: 959222
+  color: [0.493, 0.362, 0.27]
+  roughness: 0.8
+  scale: 1.14
+  relief: 0.69
+  weathering: 0.40

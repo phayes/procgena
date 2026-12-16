@@ -17,6 +17,7 @@ procgena_plant = { path = "../../../plant/crates/procgena_plant", default-featur
 procgena_stone = { path = "../../../stone/crates/procgena_stone", features = ["gpu"] }
 procgena_tree = { path = "../../../tree/crates/procgena_tree" }
 procgena_flora = { path = "../../../flora/crates/procgena_flora" }
+procgena_texture = { path = "../../../texture/crates/procgena_texture" }
 serde_json.workspace = true
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
@@ -26,6 +27,7 @@ workgroup = "0.1"
 wesl = "0.6"
 
 [dev-dependencies]
+procgena_specimen = { path = "../procgena_specimen" }
 naga = { version = "30", features = ["wgsl-in"] }
 wgpu = { workspace = true, default-features = true }
 futures-lite = "2"

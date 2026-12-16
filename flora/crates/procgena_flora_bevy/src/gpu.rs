@@ -162,7 +162,7 @@ impl Pipelines {
     ) -> Result<[[ExternalMesh; 2]; 2], String> {
         let spec = Specimen {
             kind: "flora",
-            value: procgena_core::preset::to_value(&r.options).into(),
+            value: procgena_core::recipe::to_value(&r.options).into(),
         };
         let game = self.generator.encode(d, e, &spec)?;
         let lower = self

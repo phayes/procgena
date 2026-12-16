@@ -89,7 +89,7 @@ fn headless_app(positions: &[Vec3]) -> App {
             .disable::<PipelinedRenderingPlugin>(),
     )
     .add_plugins(StonePlugin {
-        texture_root: None,
+        textures: false,
         ..default()
     })
     .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(

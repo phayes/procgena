@@ -50,7 +50,7 @@ flowchart TD
 A few distinctions underpin the whole system:
 
 - A **region** is a geographical and planning domain. A **chunk** is a regular spatial storage, query and streaming domain. Neither is a GPU workgroup.
-- A **preset** is a reusable configuration. Generating it with one seed produces a **specimen**, a mesh or similar representation with its metadata. An **instance** (also called a **copy**) is one occurrence of that specimen in a scene. Thousands of instances can share one specimen.
+- A **recipe** is a reusable configuration. Generating it with one seed produces a **specimen**, a mesh or similar representation with its metadata. An **instance** (also called a **copy**) is one occurrence of that specimen in a scene. Thousands of instances can share one specimen.
 - **H*** is the procedural construction target for terrain. The **canonical TIN hierarchy** is the authoritative realized ground, with one canonical surface per chunk level. Placement reads its designated level; the renderer selects which committed levels to show. Neither camera-dependent selection nor an unfinished mesh determines persistent placement.
 - A **seed**, a stable key and the relevant generation inputs determine identity and content. A camera, allocation address, thread, GPU scheduling order or frame number does not.
 - World generation, placement and presentation are separate operations. A camera requests work; it does not decide what exists. A change in displayed terrain can change a copy’s visual rest height, not its identity.
@@ -61,7 +61,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 
 | Workspace area | Responsibility |
 |---|---|
-| `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, preset and metadata handling |
+| `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, recipe and metadata handling |
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
 | `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
 | `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
@@ -71,11 +71,18 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
 | `biome/crates/procgena_biome_bevy` | Cover realization, placement scheduling, rendering and ground-paint integration |
 | `world/crates/procgena_world` | World definitions, world-scale settings, region-to-Biome selection, cross-region orchestration |
-| `tree/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their presets, and associated Bevy integration |
+| `tree/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
 | `clump/` | Surface modifiers such as snow, moss, mud and litter |
 | `impostor/crates/procgena_impostor` | Specimen impostor baking, atlas representation, cache and rendering support |
 | Pecania | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
-| `procgena/` | Desktop preset editor, GPU previews, project files and mesh export |
+| `procgena/` | Desktop recipe editor, GPU previews, project files and mesh export |
+
+Generation targets the GPU across the workspace. The host resolves recipe
+references, validates settings, schedules GPU work and reads back products
+requested by tools and gameplay. A generator owns one production implementation.
+Independent oracles and pinned outputs check conformance. See [the generator
+audit](docs/gpu-generation.md) for consumer dependencies and [R3](ROADMAP.md#r3-gpu-generation-and-plant-alignment)
+for migration status.
 
 The essential dependency direction is from general contracts to specialized generators to composition to the application. `procgena_core` does not depend on `procgena_specimen`; the specimen crate builds on core. Individual assets do not depend on Biomes or Worlds. `WorldTerrain` does not depend on Ecotopes or Biomes: the World supplies a terrain source that resolves the selected Biome's terrain definition.
 
@@ -158,39 +165,39 @@ The camera's position in terrain world space is reconstructed through this bridg
 
 ## 4. The World and regional planning
 
-The World owns its seed, sea level, region graph configuration, broad elevation field E, selector fields, Biome catalogue, pins and specimen budgets. Each region receives exactly one Biome instance. Neighbouring regions can use the same Biome preset but have distinct regional identities and seeds.
+The World owns its seed, sea level, region graph configuration, broad elevation field E, selector fields, Biome catalogue, pins and specimen budgets. Each region receives exactly one Biome instance. Neighbouring regions can use the same Biome recipe but have distinct regional identities and seeds.
 
 ### 4.1 Scale and biome selection
 
 World scale is a horizontal/vertical pair that stretches generated landscape wavelengths and heights. Asset dimensions, player scale, road and river widths, chunk sizes, mask resolutions and LOD distances remain physical metres. World classes combine scale with region size and intended biome extent. Large continuous forests comprise many neighbouring regions of the same Biome type rather than one oversized region.
 
-Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. World presets can use ordered first-match rules or a versioned weighted selector.
+Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. World recipes can use ordered first-match rules or a versioned weighted selector.
 
 The selector reads the canonical **unwarped** region topology, not terrain heights or final warped polygons. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. In weighted Worlds a point pin resolves against the straight outline with seed-dependent corner drift. Position queries for land use the final outline, with warped edges where neighbouring Biomes differ.
 
 ### 4.2 WorldTerrain and seams
 
-`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. The signed `base.elevation` in each Terrain preset is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
+`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. The signed `base.elevation` in each Terrain recipe is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
 
 There are three independent continuity problems: geographical region geometry, geometric terrain continuity, and ecological cover continuity. The World owns the first, WorldTerrain the second, and Biomes the third.
 
 | Boundary | Edge warp | Terrain relief stitching | Ecotope negotiation |
 |---|---|---|---|
-| Same Biome preset and equivalent effective terrain | Elide | Elide where continuity is established | Retain |
-| Different Biome presets, equivalent terrain | Retain where useful | Elide where continuity is established | Retain |
+| Same Biome recipe and equivalent effective terrain | Elide | Elide where continuity is established | Retain |
+| Different Biome recipes, equivalent terrain | Retain where useful | Elide where continuity is established | Retain |
 | Different effective terrain | Retain where useful | Shared border profiles and corner agreements | Retain |
 
-Equivalence is a property of resolved effective terrain inputs, not a preset name. Shared world-seeded relief makes equivalent regions continuous by construction. Site jitter and stable edge/corner identities remain; disabling warp does not merge regions. The boundary policy is symmetric and deterministic, and never makes biome selection depend on the final polygon. This table describes the intended boundary policy; the exact equivalence test and pin semantics belong to the subsystem design.
+Equivalence is a property of resolved effective terrain inputs, not a recipe name. Shared world-seeded relief makes equivalent regions continuous by construction. Site jitter and stable edge/corner identities remain; disabling warp does not merge regions. The boundary policy is symmetric and deterministic, and never makes biome selection depend on the final polygon. This table describes the intended boundary policy; the exact equivalence test and pin semantics belong to the subsystem design.
 
 For non-equivalent relief, both sides derive the same one-dimensional height profile along their shared edge from the resolved settings and shared corner targets. A bounded border field blends each side's relief toward that profile. Height continuity is required; cross-slope equality is not, and slope creases are permitted. Equivalent edges normally need no blend, with explicit handling where corners or adjacent non-equivalent edges require it. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
 
-Road and river crossing offers and agreements remain independently necessary even when relief stitching is elided. They establish shared ports and semantic connections; they do not force region borders to become TIN edges. Ecotope negotiation is retained even between instances of the same Biome preset because their region seeds differ. Coverage, spacing and exclusion must remain coherent across administrative boundaries, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
+Road and river crossing offers and agreements remain independently necessary even when relief stitching is elided. They establish shared ports and semantic connections; they do not force region borders to become TIN edges. Ecotope negotiation is retained even between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion must remain coherent across administrative boundaries, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
 
 See [cheap borders](terrain/cheap_borders.md) and the [world selection design](docs/procgena-world-generation-plan.md).
 
 ## 5. Terrain: from procedural target to canonical ground
 
-Terrain is a reusable definition in its own right. Several Biome presets can share the same Terrain preset. Terrain can be generated, queried and visualized without any vegetation or Biome cover; an empty Biome is valid.
+Terrain is a reusable definition in its own right. Several Biome recipes can share the same Terrain recipe. Terrain can be generated, queried and visualized without any vegetation or Biome cover; an empty Biome is valid.
 
 ### 5.1 Terrain pipeline
 
@@ -329,7 +336,7 @@ GPU consumers batch by chunk and keep mesh/index data resident. CPU consumers us
 
 [Progressive terrain classification](docs/progressive-terrain-classification.md) is part of generation. By default, classify each required level once after committing geometry. A parent supplies both a mesh to refine and a classification that can drive finer features. For example, L2 valley walls can select L1 gully sites. L0 retains those paths and measures the resulting incisions.
 
-Classification uses a versioned internal profile shared by all terrain presets. Studio filters only what it displays. Any future customization belongs at World scope, with the resolved profile included in classification identity. A geometric basin means a hollow with substantial concavity on both axes. It implies neither a closed drainage boundary nor a lake.
+Classification uses a versioned internal profile shared by all terrain recipes. Studio filters only what it displays. Any future customization belongs at World scope, with the resolved profile included in classification identity. A geometric basin means a hollow with substantial concavity on both axes. It implies neither a closed drainage boundary nor a lake.
 
 Generators read only earlier immutable stages. When newly introduced relief must guide features at the same level, an explicit intermediate classification may read a pre-feature construction field. It is private to construction. Realized labels use the committed TIN and semantic inputs. Shared measurement rules specify physical distances and a numeric profile. Missing inputs leave a dependent product unavailable.
 
@@ -341,17 +348,17 @@ GPU classification reuses triangle heights on a regular lattice, shares bounded 
 
 ### 6.1 Biome
 
-A Biome binds a Terrain definition to a set of Ecotopes and the rules that select them. It describes climate and character, not merely a polygon or a material. A Terrain preset can be reused by different Biomes: the same mountain terrain may support alpine meadow or alpine forest.
+A Biome binds a Terrain definition to a set of Ecotopes and the rules that select them. It describes climate and character, not merely a polygon or a material. A Terrain recipe can be reused by different Biomes: the same mountain terrain may support alpine meadow or alpine forest.
 
 The Biome evaluates canonical tags, flags and measures at explicit, camera-independent scales. Ordered rules combine landscape context, local shape and feature provenance into Ecotope weights. Noise and coverage geometry soften or shape boundaries, for example meadows breaking up a forest or a narrow fringe following a stream. The region's Biome identity and upstream climate fields remain separate semantic inputs.
 
-Rules can overlap inside a region. Each matching rule multiplies its weight by the local share and any outer mask. Hard terrain exclusions still apply. At a two-sided boundary the reference agreement takes the larger requested blend reach in metres. The two sides evaluate a smoothstep over the same signed distance with opposite signs, giving complementary shares before tag filtering. A zero reach gives a hard edge with a half share exactly on the boundary. Both sides feed one placement pass, even when they use the same preset.
+Rules can overlap inside a region. Each matching rule multiplies its weight by the local share and any outer mask. Hard terrain exclusions still apply. At a two-sided boundary the reference agreement takes the larger requested blend reach in metres. The two sides evaluate a smoothstep over the same signed distance with opposite signs, giving complementary shares before tag filtering. A zero reach gives a hard edge with a half share exactly on the boundary. Both sides feed one placement pass, even when they use the same recipe.
 
 ### 6.2 Ecotope
 
 An Ecotope represents one ecological cover character: a pine forest floor, a bog, a meadow. It is the unit of reusable cover content. The Biome determines where the Ecotope applies; the Ecotope determines which assets occur there, how they are distributed and how they interact. Ground paint belongs to the Biome and does not depend on these placements.
 
-Scatters are not independent content types or a compositional level. An `.ecotope.yml` definition contains keyed **layers**, each with keyed **entries**. A layer selects one of the built-in placement algorithms and owns its priority, clearance and layer-wide settings. Entries select assets and own their placement parameters: density, spacing, slope limits, size ranges, patches and clustering. An entry references an asset preset or inline options. Asset generators receive options and a seed, never the preset key or placement settings. For example, stand density and spacing belong to the entry rather than to a tree preset.
+Scatters are not independent content types or a compositional level. An `.ecotope.yml` definition contains keyed **layers**, each with keyed **entries**. A layer selects one of the built-in placement algorithms and owns its priority, clearance and layer-wide settings. Entries select assets and own their placement parameters: density, spacing, slope limits, size ranges, patches and clustering. An entry references an asset recipe or inline options. Asset generators receive options and a seed, never the recipe key or placement settings. For example, stand density and spacing belong to the entry rather than to a tree recipe.
 
 | Algorithm | Purpose |
 |---|---|
@@ -379,7 +386,7 @@ ecotope:
         floor: { plant: fern, density: 0.5, max_slope: 40.0 }
 ```
 
-This illustrative preset uses the layer/entry structure; parameter values are examples, not global defaults. The complete content contract is in [Ecotope layers](docs/decisions/ecotope-layers.md).
+This illustrative recipe uses the layer/entry structure; parameter values are examples, not global defaults. The complete content contract is in [Ecotope layers](docs/decisions/ecotope-layers.md).
 
 ```mermaid
 flowchart TD
@@ -410,6 +417,7 @@ An Asset generator owns its options, geometry construction, materials, tagged pa
 | Asset family | Responsibility |
 |---|---|
 | Tree | Trunk, branches, foliage, tagged skeleton and attached copies |
+| [Texture](texture/README.md) | Named procedural material maps shared by surface and foliage slots |
 | [Flora](flora/README.md) | TreeGen trees, shrubs and individual plants placed by point layers |
 | Plant | Grass, foliage and small plant geometry or patches |
 | Stone | Rock forms, materials and surface geometry |
@@ -433,7 +441,7 @@ A world is a deterministic function of its seed, versioned definitions, relevant
 
 ### 8.1 Seed hierarchy
 
-A preset's `default_seed` is used only when generating it on its own. Inside a World, seeds are supplied by the parent. The region's Biome seed is derived from the World seed and stable region identity. Ecotope, layer and entry seeds fork from their parents using frozen local map keys and distinct code role salts. Candidate and copy randomness derives from these streams and stable world-cell identities.
+A recipe's `default_seed` is used only when generating it on its own. Inside a World, seeds are supplied by the parent. The region's Biome seed is derived from the World seed and stable region identity. Ecotope, layer and entry seeds fork from their parents using frozen local map keys and distinct code role salts. Candidate and copy randomness derives from these streams and stable world-cell identities.
 
 ```text
 World seed
@@ -449,7 +457,7 @@ World seed
 
 World relief and other shared source fields use World coordinates and appropriate world seeds. Regional decisions use region-specific seeds. This allows neighbours to reconstruct the same shared fields while retaining distinct local character.
 
-Seed roles are stable dotted code keys such as `terrain.relief.hills`. Data children use `ChildKey`, not list positions or display names. Inserting an unrelated definition or reordering a list must not reseed existing children. Renaming a frozen key means removal and addition; changing a display name is harmless. Key and salt uniqueness are validated. Preset references are values, not identity: renaming a preset does not reseed its references. Swapping an asset at a fixed entry key preserves the keyed placement streams, although changed geometry or eligibility may affect footing or exclusion. No key falls back to a referenced preset name.
+Seed roles are stable dotted code keys such as `terrain.relief.hills`. Data children use `ChildKey`, not list positions or display names. Inserting an unrelated definition or reordering a list must not reseed existing children. Renaming a frozen key means removal and addition; changing a display name is harmless. Key and salt uniqueness are validated. Recipe references are values, not identity: renaming a recipe does not reseed its references. Swapping an asset at a fixed entry key preserves the keyed placement streams, although changed geometry or eligibility may affect footing or exclusion. No key falls back to a referenced recipe name.
 
 ### 8.2 Specimen pools
 
@@ -555,7 +563,7 @@ Rendering presents the generated world efficiently without redefining it. The sa
 
 ### 11.1 One asset detail chain
 
-Each asset has a preset-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. Drawing uses a common chain:
+Each asset has a recipe-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. Drawing uses a common chain:
 
 ```text
 Game-level mesh -> one lower-detail mesh -> specimen impostor -> cull
@@ -591,22 +599,22 @@ Each level is built from the preceding representation where appropriate. Tile pr
 
 Far canopy and cover tints approximate the visual effect of many objects, independently of Biome ground painting; they do not define new objects, collision or authoritative cover. The same principle applies to terrain LODs: visual aggregation is not world generation.
 
-## 12. Presets, data and the studio
+## 12. Recipes, data and the studio
 
-Presets are reusable content definitions. Each generator shares its options across code, built-in catalogues and YAML files. Each level can reference presets from the level below, so a World can be composed from a Biome catalogue, Ecotopes and assets without reproducing every setting.
+Recipes are reusable content definitions. Each generator shares its options across code, built-in catalogues and YAML files. Each level can reference recipes from the level below, so a World can be composed from a Biome catalogue, Ecotopes and assets without reproducing every setting.
 
-A `.<kind>.yml` preset can name a `base` and specify only its differences. Named content children use stable keys, so references and overrides do not depend on list positions. An Ecotope definition contains `layers:` and `entries:` maps with explicit frozen keys; the entries refer to asset presets or inline options. There is no separate Scatter preset kind. A preset reference can be renamed without changing a child identity or its seed. The preset registry resolves references, validates options and detects ambiguous names. Namespace qualifiers disambiguate built-in and project presets; the namespace does not change generation seed keys.
+A `.<kind>.yml` recipe can name a `base` and specify only its differences. Named content children use stable keys, so references and overrides do not depend on list positions. An Ecotope definition contains `layers:` and `entries:` maps with explicit frozen keys; the entries refer to asset recipes or inline options. There is no separate Scatter recipe kind. A recipe reference can be renamed without changing a child identity or its seed. The recipe registry resolves references, validates options and detects ambiguous names. Namespace qualifiers disambiguate built-in and project recipes; the namespace does not change generation seed keys.
 
 The metadata system (`procgena_core::meta` and `<kind>.meta.yml`) describes settings, parts and editing constraints so tools can construct consistent controls. Options validation belongs in the generator or shared contract, not exclusively in a studio widget.
 
 The [desktop studio](procgena/README.md) uses `bevy_egui`. It reads the
-shared `procgena.yml` manifest and ordinary `presets/<kind>/<key>.<kind>.yml`
-files for eight asset families, terrain and Worlds. Each draft tracks saved options, current
+shared `procgena.yml` manifest and ordinary `recipes/<kind>/<key>.<kind>.yml`
+files for assets, textures, Ecotopes, terrain, Biomes and Worlds. Each draft tracks saved options, current
 options and an undo history. A project variant records differences from
 its parent. If a World removes an inherited map key that a difference
 cannot express, Studio writes the complete settings without a parent.
 The studio collection resolves against the built-in catalogue,
-so a project copy can inherit directly from the original generator preset.
+so a project copy can inherit directly from the original generator recipe.
 The camera, lighting, inspector filters and part isolation are view state.
 For terrain, the neighbour selection, swap, overlays and extent also belong
 to the view. The studio combines the asset and terrain catalogues and routes
@@ -623,10 +631,15 @@ ring for the edge policy. A patch is reusable only for the same immutable
 World and a viewport within its bounds. The map needs no terrain plans
 or meshes. Field overlays, zoom and comparison with the initial draw
 are view state. Selection settings, pins and authored bumps belong to
-the World preset.
+the World recipe.
 
 `procgena_gpu` is independent of Bevy. Host code resolves and validates
-the native options and prepares the seeded structural data. For example,
+the native options. TreeGen flora builds parented axes, foliage, rigs and
+surface maps on the GPU from scalar controls and a seed. Each GPU specimen
+shares a joint table across its instances. Part IDs identify botanical
+structures independently of the material. [Texture recipes](texture/README.md)
+supply generated colour, normal and packed surface maps to the editor and
+exporter. Some other generators still prepare structural data on the host. For example,
 the tree uses the original skeleton with its section frames, leaves,
 trellis and attached clusters. Mushrooms provide meridian profiles and
 member transforms. The host prepares a table of surface patches and their
@@ -674,7 +687,7 @@ An edit referencing a removed or incompatible definition is retained and reporte
 
 ### 13.3 Hooks and custom generators
 
-Hooks extend generation in Rust rather than embedding executable code in preset files. There are three general categories: replacing a lower-level component, supplying additional inputs and filtering or transforming outputs. Custom asset generators and externally supplied specimens participate in the same content and placement contracts. Custom cover assets enter through Ecotope entries, not through a replaceable Scatter algorithm. The closed `points` and `cover` algorithms are maintained by Procgena; other permitted inputs and output hooks respect the Ecotope boundary.
+Hooks extend generation in Rust rather than embedding executable code in recipe files. There are three general categories: replacing a lower-level component, supplying additional inputs and filtering or transforming outputs. Custom asset generators and externally supplied specimens participate in the same content and placement contracts. Custom cover assets enter through Ecotope entries, not through a replaceable Scatter algorithm. The closed `points` and `cover` algorithms are maintained by Procgena; other permitted inputs and output hooks respect the Ecotope boundary.
 
 A hook is deterministic, versioned, thread-safe and spatially bounded. It reads only dependencies that precede its generation stage. Cover dependencies must not form cycles; a final road-carved terrain cannot route its own road. Any hook that changes generation inputs participates in the appropriate cache identity. Runtime gameplay changes are edits, not hooks.
 
@@ -740,7 +753,7 @@ When adding a feature, identify which representation it owns and which upstream 
 
 Tests reflect these contracts. Build the same chunks alone, in different orders and across seams. Compare CPU/GPU outputs, shared edge contracts and stable identities. Exercise negative and far-world coordinates, numerical degeneracies, overlapping constraints and exhausted budgets. Test promotion, origin shifts, streaming transitions and edits without changing unrelated content. Benchmark complete cold and warm workloads, including off-screen terrain needed for placement, rather than isolated shader timings alone.
 
-A new generator should supply validated options, presets, stable content identity, deterministic reference behaviour, appropriate detail and tagged structure. New cover functionality belongs to Ecotope definitions and must preserve stable placement identity, bounded dependencies and consistent query results. A new terrain feature should define its bounded influence, semantic identity, H* contribution, breaklines, edge/carve levels, keep-off vectors, crossing and overlap policy and dependency invalidation. A new render path should consume existing content without introducing a new source of truth.
+A new generator should supply validated options, recipes, stable content identity, deterministic reference behaviour, appropriate detail and tagged structure. New cover functionality belongs to Ecotope definitions and must preserve stable placement identity, bounded dependencies and consistent query results. A new terrain feature should define its bounded influence, semantic identity, H* contribution, breaklines, edge/carve levels, keep-off vectors, crossing and overlap policy and dependency invalidation. A new render path should consume existing content without introducing a new source of truth.
 
 ## 17. Where to start reading code
 
@@ -754,14 +767,14 @@ Use these entry points to follow a particular subsystem. Directory paths are wor
 | Terrain runtime | `terrain/crates/procgena_terrain_bevy/src/lib.rs`, `stream.rs`, GPU modules |
 | World and Biome composition | `world/crates/procgena_world/src/`, `biome/crates/procgena_biome/src/biome.rs`, `ecotope/` |
 | Shared rendering | `core/crates/procgena_core_bevy/src/instanced/`, `shaders/` |
-| Impostors and assets | `impostor/crates/procgena_impostor/src/`, individual asset crate `src/`, examples and presets |
+| Impostors and assets | `impostor/crates/procgena_impostor/src/`, individual asset crate `src/`, examples and recipes |
 | Studio and tools | `procgena/`, `tools/`, workspace [README.md](README.md) |
 
 The design documents explain the detailed policies and rationale:
 
 - [Terrain and canonical TIN](docs/procgena-canonical-tin-design.md), [Pecania terrain and coordinate design](docs/procgena-mopmesh-terrain-plan.md), [terrain plan](terrain/plan.md), [terrain features](docs/decisions/terrain-features.md), [world terrain](terrain/world_plan.md), [terrain editing and caching](terrain/edit_cache_plan.md), and [road builder](docs/procgena-road-builder-redesign.md).
 - [Shared crate and Ground contracts (D1)](docs/decisions/D1.md), [placement and masks background (D2)](docs/decisions/D2.md), [seeds and identities (D3)](docs/decisions/D3.md), [region geometry (D4)](docs/decisions/D4.md) and [world scale (D5)](docs/decisions/D5.md).
-- [Asset alignment](docs/asset-alignment.md): the numbered rules every asset follows (one LOD chain, one content hash, two ids, one renderer, presets and files, export, the shared Bevy pattern) and naming.
+- [Asset alignment](docs/asset-alignment.md): the numbered rules every asset follows (one LOD chain, one content hash, two ids, one renderer, recipes and files, export, the shared Bevy pattern) and naming.
 - [Ecotope layers](docs/decisions/ecotope-layers.md), [Biome ground paint](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation), [canonical terrain levels](terrain/terrain_lod.md), [cheap borders](terrain/cheap_borders.md), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).
 - [Architecture reconciliation (2026-11-26)](docs/coordination/architecture-reconciliation-2026-11-26.md): the change register (A01–A16) that brought earlier documents in line with this architecture.
 - [ROADMAP.md](ROADMAP.md) organizes work and implementation dependencies. Historical decisions and plans record their original rationale; this architecture defines the unified system. Where earlier plans describe integer-centimetre meshes, conditional GPU construction, independently built terrain levels, standalone Scatters, Rough/Mid/Fine tiers, or placement-driven terrain paint, the float-metre, GPU-native progressive TIN hierarchy, Ecotope layers and Biome paint contracts here take precedence. The CPU reference remains essential; fixed-point H* is not an architectural prerequisite. Exact numeric qualification, classification level policy, selector tuning and point-pin semantics remain subsystem decisions.

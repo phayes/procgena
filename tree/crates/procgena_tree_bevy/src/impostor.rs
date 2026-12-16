@@ -173,8 +173,10 @@ fn tree_key(
     clusters: &[Vec<SpecimenId>],
 ) -> ImpostorKey {
     let textures = format!(
-        "{:?} {:?}",
-        settings.texture_root, settings.texture_compression
+        "recipe-bark-authored-cards-{:?}",
+        settings
+            .textures
+            .then_some((&settings.card_root, settings.card_compression))
     );
     let mut fruit = ContentHasher::new();
     fruit.write_usize(clusters.len());
@@ -319,16 +321,16 @@ pub(crate) fn show_impostors(
 mod tests {
     use super::*;
 
-    use procgena_tree::TextureCompression;
-
     use crate::fruit_impostor::default_fruit_impostor;
 
     /// Spawn settings with the default tree and fruit impostors and no
     /// texture folder.
     fn settings() -> SpawnSettings {
         SpawnSettings {
-            texture_root: None,
-            texture_compression: TextureCompression::Bc7,
+            textures: false,
+            card_root: "textures".into(),
+            card_compression: procgena_tree::TextureCompression::Bc7,
+
             impostor: Some(default_tree_impostor()),
             fruit_impostor: Some(default_fruit_impostor()),
         }
@@ -354,7 +356,7 @@ mod tests {
     fn grove_trees_key_their_impostors_by_their_real_specimens() {
         bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
         let settings = settings();
-        let species = procgena_tree::TreePreset::oak_small();
+        let species = procgena_tree::TreeRecipe::oak_small();
         let mut cache = TreeCache::default();
 
         let real = species.tree.specimen_id(17, 2);
@@ -376,7 +378,7 @@ mod tests {
     fn the_fruit_a_tree_grows_changes_its_impostor_key() {
         let settings = settings();
         let bake = default_tree_impostor();
-        let apple = procgena_tree::TreePreset::apple().tree.clone();
+        let apple = procgena_tree::TreeRecipe::apple().tree.clone();
         let ids = |options: &procgena_tree::TreeOptions| -> Vec<Vec<SpecimenId>> {
             let tree = procgena_tree::Tree::new(options.clone()).unwrap();
             let skeleton = tree.skeleton();

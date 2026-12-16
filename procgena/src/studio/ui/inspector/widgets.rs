@@ -206,7 +206,7 @@ fn attachment(ui: &mut Ui, kind: &str, items: &[Draft], value: &mut Value) {
                 };
                 if ui.selectable_label(matches(d), name).clicked() {
                     let mut slot = if value.is_null() {
-                        procgena_core::preset::to_value(&procgena_tree::AttachedFruit::default())
+                        procgena_core::recipe::to_value(&procgena_tree::AttachedFruit::default())
                     } else {
                         value.clone()
                     };

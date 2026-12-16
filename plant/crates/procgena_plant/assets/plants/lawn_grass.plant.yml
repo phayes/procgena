@@ -1,6 +1,6 @@
-# The `lawn_grass` plant preset as a file. Copy it, edit it, and load it with
+# The `lawn_grass` plant recipe as a file. Copy it, edit it, and load it with
 # `asset_server.load("path/to/copy.plant.yml")`. Every setting is
-# optional: a missing one comes from `base`, a built-in preset's key.
+# optional: a missing one comes from `base`, a built-in recipe's key.
 name: Lawn grass
 description: Short, fine, stiff blades for a mown lawn.
 group: Grasses

@@ -1,4 +1,4 @@
-//! The demo's own tunables, read from `presets/lumberjack.demo.yml`.
+//! The demo's own tunables, read from `recipes/lumberjack.demo.yml`.
 
 use std::borrow::Cow;
 
@@ -21,7 +21,7 @@ pub struct DemoOptions {
 
 /// Whether the land has roads and rivers. These values replace every
 /// Biome's own terrain settings. The default, like the built-in terrain
-/// presets, is no roads and no rivers. Both make the land slower to build.
+/// recipes, is no roads and no rivers. Both make the land slower to build.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LandFeatures {
@@ -145,12 +145,12 @@ impl Default for CameraRig {
 }
 
 /// A named set of [`DemoOptions`], as read from a `.demo.yml` file.
-pub struct DemoPreset {
-    /// The preset's key, such as `"standard"`.
+pub struct DemoRecipe {
+    /// The recipe's key, such as `"standard"`.
     pub key: Cow<'static, str>,
     /// A short display name.
     pub name: Cow<'static, str>,
-    /// What the preset is for.
+    /// What the recipe is for.
     pub description: Cow<'static, str>,
     /// The group it is listed under.
     pub group: Cow<'static, str>,
@@ -159,7 +159,7 @@ pub struct DemoPreset {
 }
 
 procgena_core::catalogue! {
-    DemoPreset { demo: DemoOptions, check: |options| options.check() }
+    DemoRecipe { demo: DemoOptions, check: |options| options.check() }
     "Demo" {
         standard {
             name: "Standard",
@@ -169,12 +169,12 @@ procgena_core::catalogue! {
 }
 
 impl DemoOptions {
-    /// The demo's own file, `presets/lumberjack.demo.yml`, as built into the
+    /// The demo's own file, `recipes/lumberjack.demo.yml`, as built into the
     /// binary.
     pub fn lumberjack() -> Self {
-        let text = include_str!("../presets/lumberjack.demo.yml");
-        DemoPreset::from_yaml("lumberjack", text)
-            .expect("the demo's own preset file is valid")
+        let text = include_str!("../recipes/lumberjack.demo.yml");
+        DemoRecipe::from_yaml("lumberjack", text)
+            .expect("the demo's own recipe file is valid")
             .demo
     }
 
@@ -184,7 +184,7 @@ impl DemoOptions {
     /// # Errors
     ///
     /// Returns a message if the file can't be read or isn't a valid demo
-    /// preset.
+    /// recipe.
     pub fn read(path: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
         let key = std::path::Path::new(path)
@@ -192,8 +192,8 @@ impl DemoOptions {
             .and_then(|n| n.to_str())
             .and_then(|n| n.strip_suffix(".demo.yml"))
             .unwrap_or("file");
-        DemoPreset::from_yaml(key, &text)
-            .map(|preset| preset.demo)
+        DemoRecipe::from_yaml(key, &text)
+            .map(|recipe| recipe.demo)
             .map_err(|e| format!("{path}: {e}"))
     }
 

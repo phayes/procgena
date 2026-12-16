@@ -1,6 +1,5 @@
 //! Create rock materials that project textures onto rocks without texture coordinates.
 
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
@@ -14,7 +13,7 @@ use procgena_core_bevy::instanced::{
     INSTANCED_MESH_SHADER, INSTANCED_PREPASS_SHADER, instanced_vertex,
 };
 use procgena_impostor::BakeOutput;
-use procgena_stone::{MaterialOptions, TextureCompression, TextureMap, TextureSize, texture_path};
+use procgena_stone::MaterialOptions;
 
 /// Fragment shader for rocks in the main pass and in deferred rendering.
 pub(crate) const STONE_SHADER: &str = "embedded://procgena_stone_bevy/shaders/stone.wesl";
@@ -50,7 +49,7 @@ pub struct TriplanarExtension {
     #[texture(103)]
     #[sampler(104)]
     pub normal: Option<Handle<Image>>,
-    /// Combined occlusion, roughness and height image ([`TextureMap::Orh`]).
+    /// Combined occlusion, roughness and height image.
     /// Supply these values in the red, green and blue channels and load as
     /// linear data. Height helps blend textures where projections meet;
     /// it does not change the mesh.
@@ -183,52 +182,10 @@ pub struct StoneTextures {
     pub color: Handle<Image>,
     /// Normal map using OpenGL directions, in linear colour space.
     pub normal: Handle<Image>,
-    /// Combined occlusion, roughness and height image ([`TextureMap::Orh`]).
+    /// Combined occlusion, roughness and height image.
     /// Its red, green and blue channels must be loaded as linear data,
     /// without sRGB colour correction.
     pub orh: Handle<Image>,
-}
-
-impl StoneTextures {
-    /// Requests the images of texture set `set` at `size`.
-    ///
-    /// `root` is a folder relative to Bevy's asset directory, such as a copy of
-    /// the repository's `assets/textures` folder. Files are loaded from
-    /// `<root>/<path>`, where `path` comes from [`texture_path`]. UASTC files
-    /// need Bevy's `basis-universal` feature. Images repeat and load in the
-    /// background; the returned handles do not mean loading is complete.
-    pub fn load(
-        asset_server: &AssetServer,
-        root: &str,
-        set: &str,
-        size: TextureSize,
-        compression: TextureCompression,
-    ) -> Self {
-        let load = |map: TextureMap| {
-            let path = texture_path(set, size, map, compression);
-            load_repeating(asset_server, format!("{root}/{path}"), map.is_srgb())
-        };
-        Self {
-            color: load(TextureMap::Color),
-            normal: load(TextureMap::Normal),
-            orh: load(TextureMap::Orh),
-        }
-    }
-}
-
-/// Requests an image with linear filtering and repetition in both texture directions.
-fn load_repeating(asset_server: &AssetServer, path: String, srgb: bool) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            settings.is_srgb = srgb;
-            settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::Repeat,
-                address_mode_v: ImageAddressMode::Repeat,
-                ..ImageSamplerDescriptor::linear()
-            });
-        })
-        .load(path)
 }
 
 /// Creates a rock material from `material` and optional textures.

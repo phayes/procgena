@@ -81,7 +81,7 @@ fn choose(ui: &mut Ui, key: &mut String) {
     ComboBox::from_id_salt("biome")
         .selected_text(name(key))
         .show_ui(ui, |ui| {
-            for b in BiomePreset::all() {
+            for b in BiomeRecipe::all() {
                 ui.selectable_value(key, b.key.to_string(), b.name.as_ref());
             }
         });
@@ -143,7 +143,7 @@ impl WorldView {
         ui.separator();
         caption(ui, "Biome candidates");
         ui.weak("Expand an active Biome to tune its relative weight and preferred conditions.");
-        for b in BiomePreset::all() {
+        for b in BiomeRecipe::all() {
             let k = b.key.as_ref();
             ui.push_id(k, |ui| {
                 let mut enabled = s.suitability.contains_key(k);
@@ -221,7 +221,7 @@ impl WorldView {
                     .range(0.001..=100.),
             );
         });
-        let keys: Vec<_> = BiomePreset::all()
+        let keys: Vec<_> = BiomeRecipe::all()
             .map(|b| b.key.as_ref())
             .filter(|&k| s.suitability.contains_key(k) || o.pins.iter().any(|p| p.biome == k))
             .collect();
@@ -322,8 +322,8 @@ impl WorldView {
             let b = world.biome(id);
             let key = RegionKey::from_id(id).0;
             ui.horizontal(|ui| {
-                dot(ui, &b.preset.key);
-                ui.heading(b.preset.name.as_ref());
+                dot(ui, &b.recipe.key);
+                ui.heading(b.recipe.name.as_ref());
             });
             ui.label(format!("Region ({}, {})", key.x, key.y));
             ui.weak(format!("ID {}  ·  Seed {}", id.0, b.seed));
@@ -335,7 +335,7 @@ impl WorldView {
                 b.fields.ruggedness, b.fields.moisture
             ));
             let terrain = b
-                .preset
+                .recipe
                 .biome
                 .terrain_options(o.seed)
                 .expect("resolved Biome");
@@ -343,9 +343,9 @@ impl WorldView {
                 "Local base elevation   {:+.1} m",
                 terrain.base.elevation
             ));
-            if let procgena_biome::BiomeTerrain::Preset(key) = &b.preset.biome.terrain
+            if let procgena_biome::BiomeTerrain::Recipe(key) = &b.recipe.biome.terrain
                 && ui
-                    .button("Open terrain preset →")
+                    .button("Open terrain recipe →")
                     .on_hover_text(
                         "Open the standalone Terrain editor with its own seed and neighbours",
                     )
@@ -362,10 +362,10 @@ impl WorldView {
                     "Selection probabilities"
                 },
             );
-            for (preset, p) in world.biome_probabilities(id) {
+            for (recipe, p) in world.biome_probabilities(id) {
                 ui.horizontal(|ui| {
-                    dot(ui, &preset.key);
-                    ui.label(preset.name.as_ref());
+                    dot(ui, &recipe.key);
+                    ui.label(recipe.name.as_ref());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(format!("{:.1}%", p * 100.));
                     });
@@ -398,9 +398,9 @@ impl WorldView {
                 }
             } else {
                 ui.menu_button("Pin this region…", |ui| {
-                    for preset in BiomePreset::all() {
-                        if ui.button(preset.name.as_ref()).clicked() {
-                            o.pins.push(BiomePin::region(id, preset.key.to_string()));
+                    for recipe in BiomeRecipe::all() {
+                        if ui.button(recipe.name.as_ref()).clicked() {
+                            o.pins.push(BiomePin::region(id, recipe.key.to_string()));
                             ui.close();
                         }
                     }

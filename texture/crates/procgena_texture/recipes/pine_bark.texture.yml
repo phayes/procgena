@@ -1,0 +1,9 @@
+name: Pine Bark
+texture:
+  pattern: scaly
+  default_seed: 371873
+  color: [0.531, 0.39, 0.292]
+  roughness: 0.8
+  scale: 1.11
+  relief: 0.87
+  weathering: 0.39

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{DEFAULT, TILT, TILTED, preset, two_terrains};
+use common::{DEFAULT, TILT, TILTED, recipe, two_terrains};
 use glam::DVec2;
 use procgena_terrain::{
     BorderTarget, EdgeTarget, Elevation, HeightField, RegionId, TerrainGenerator, fixtures,
@@ -74,8 +74,8 @@ fn elevation_and_edge_targets_may_be_set_in_either_order() {
     let world = two_terrains(DVec2::ZERO, DEFAULT);
     let region = world.terrains()[0].region().clone();
     let (plains, mountains) = (
-        preset(fixtures::plains_medium(), 1),
-        preset(fixtures::mountains_medium(), 1),
+        recipe(fixtures::plains_medium(), 1),
+        recipe(fixtures::mountains_medium(), 1),
     );
     let target = BorderTarget {
         amplitude: 30.0,
@@ -115,7 +115,7 @@ fn elevation_and_edge_targets_may_be_set_in_either_order() {
 
 /// Settings with no relief and no rivers or roads: ground that is E alone.
 fn bare() -> procgena_terrain::TerrainOptions {
-    let mut options = preset(fixtures::plains_medium(), 1);
+    let mut options = recipe(fixtures::plains_medium(), 1);
     let base = &mut options.base;
     base.elevation = 0.0;
     base.swells.height = 0.0;

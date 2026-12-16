@@ -1,4 +1,4 @@
-//! What tools that edit tree presets need to know about
+//! What tools that edit tree recipes need to know about
 //! each setting.
 
 use procgena_core::meta::{Choice, ChoiceLists};
@@ -9,7 +9,7 @@ use crate::{BARK_KINDS, LEAF_KINDS};
 /// setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const TREE_META: &str = include_str!("../presets/tree.meta.yml");
+pub const TREE_META: &str = include_str!("../recipes/tree.meta.yml");
 
 /// The choice lists `tree.meta.yml` names: `bark_kinds` and `leaf_kinds`,
 /// the shipped bark and leaf texture kinds.

@@ -6,11 +6,11 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use glam::{DVec2, IVec2};
-use procgena_biome::{Biome, BiomePreset, BiomeTerrain};
+use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
 use procgena_terrain::{FeatureTier, RegionId, RegionKey};
 use procgena_world::{
     BiomePin, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair, FieldPreference,
-    SelectionError, World, WorldError, WorldOptions, WorldOptionsError, WorldPreset,
+    SelectionError, World, WorldError, WorldOptions, WorldOptionsError, WorldRecipe,
 };
 
 fn key(x: i32, z: i32) -> RegionId {
@@ -41,14 +41,14 @@ fn every_query_gives_the_same_biome() {
     let mut counts = BTreeMap::new();
     for (&id, batch) in ids.iter().zip(&many) {
         let one = world.biome(id);
-        assert_eq!(one.preset.key, batch.preset.key);
+        assert_eq!(one.recipe.key, batch.recipe.key);
         assert_eq!(one.fields, batch.fields);
         assert_eq!(one.seed, batch.seed);
         assert!(!one.pinned);
         let at = world.biome_at(world.terrain().site(id));
         assert_eq!(at.region, id);
-        assert_eq!(at.preset.key, one.preset.key);
-        *counts.entry(one.preset.key.to_string()).or_insert(0) += 1;
+        assert_eq!(at.recipe.key, one.recipe.key);
+        *counts.entry(one.recipe.key.to_string()).or_insert(0) += 1;
     }
     // The default settings use more than one Biome over 64 regions.
     assert!(counts.len() > 1, "{counts:?}");
@@ -68,7 +68,7 @@ fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
         .find_map(|(&id, biome)| {
             world.terrain().region(id).edges.iter().find_map(|edge| {
                 let n = edge.neighbor?;
-                (world.biome(n).preset.key != biome.preset.key).then_some((id, n))
+                (world.biome(n).recipe.key != biome.recipe.key).then_some((id, n))
             })
         })
         .expect("some neighbours differ");
@@ -79,10 +79,10 @@ fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
             .terrain()
             .terrain_tier(region, FeatureTier::Rough)
             .expect("region builds");
-        let preset = world.biome(region).preset;
-        let mut expected = preset.biome.terrain_options(seed).expect("resolves");
+        let recipe = world.biome(region).recipe;
+        let mut expected = recipe.biome.terrain_options(seed).expect("resolves");
         expected.default_seed = seed;
-        assert_eq!(terrain.generator().options(), &expected, "{}", preset.key);
+        assert_eq!(terrain.generator().options(), &expected, "{}", recipe.key);
     }
 
     // The land is continuous across their shared border.
@@ -112,7 +112,7 @@ fn weighted_regions_are_lattice_hexagons_warped_only_between_biomes() {
     let (mut straight, mut wiggly) = (0, 0);
     for id in patch(8) {
         let region = world.terrain().region(id);
-        let biome = world.biome(id).preset.key.clone();
+        let biome = world.biome(id).recipe.key.clone();
 
         // Exactly the six lattice neighbours, each a corner-to-corner edge.
         let mut beside: Vec<RegionId> = region.edges.iter().map(|e| e.neighbor.unwrap()).collect();
@@ -141,7 +141,7 @@ fn weighted_regions_are_lattice_hexagons_warped_only_between_biomes() {
                     (p - chord.0).perp_dot(d).abs()
                 })
                 .fold(0.0, f64::max);
-            if world.biome(n).preset.key == biome {
+            if world.biome(n).recipe.key == biome {
                 assert_eq!(edge.polyline.len(), 2, "{id:?} | {n:?}");
                 straight += 1;
             } else {
@@ -202,7 +202,7 @@ fn land_joins_across_straight_and_warped_borders() {
         let region = world.terrain().region(id);
         for edge in &region.edges {
             let n = edge.neighbor.unwrap();
-            let same = world.biome(n).preset.key == world.biome(id).preset.key;
+            let same = world.biome(n).recipe.key == world.biome(id).recipe.key;
             if checked[usize::from(same)] {
                 continue;
             }
@@ -233,7 +233,7 @@ fn threads_and_query_order_dont_change_biomes() {
     let alone: Vec<String> = world
         .biomes(&ids)
         .iter()
-        .map(|b| b.preset.key.to_string())
+        .map(|b| b.recipe.key.to_string())
         .collect();
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..4)
@@ -251,7 +251,7 @@ fn threads_and_query_order_dont_change_biomes() {
                     for chunk in order.chunks(1 + 7 * t) {
                         let batch: Vec<RegionId> = chunk.iter().map(|&i| ids[i]).collect();
                         for (&i, biome) in chunk.iter().zip(world.biomes(&batch)) {
-                            out[i] = biome.preset.key.to_string();
+                            out[i] = biome.recipe.key.to_string();
                         }
                     }
                     out
@@ -268,26 +268,26 @@ fn threads_and_query_order_dont_change_biomes() {
 fn the_catalogue_order_doesnt_matter() {
     let ids = patch(6);
     let forward = World::new(weighted(2)).expect("valid World");
-    let mut reversed: Vec<BiomePreset> = BiomePreset::all().cloned().collect();
+    let mut reversed: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
     reversed.reverse();
     let backward = World::with_biomes(weighted(2), reversed).expect("valid World");
     for (x, y) in forward.biomes(&ids).iter().zip(backward.biomes(&ids)) {
-        assert_eq!(x.preset.key, y.preset.key);
+        assert_eq!(x.recipe.key, y.recipe.key);
     }
 }
 
 #[test]
 fn a_pin_may_name_a_biome_that_is_never_drawn() {
     // A fourth Biome, on the plains' Terrain, that only a pin uses.
-    let steppe = BiomePreset {
+    let steppe = BiomeRecipe {
         key: Cow::Borrowed("steppe"),
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: Biome::empty(BiomeTerrain::Preset(Cow::Borrowed("plains"))),
+        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed("plains"))),
         default_seed: 0,
     };
-    let mut biomes: Vec<BiomePreset> = BiomePreset::all().cloned().collect();
+    let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
     biomes.push(steppe);
     let pinned = key(2, 3);
     let world = World::with_biomes(
@@ -300,10 +300,10 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
     .expect("valid World");
     let pin = world.biome(pinned);
     assert!(pin.pinned);
-    assert_eq!(pin.preset.key, "steppe");
+    assert_eq!(pin.recipe.key, "steppe");
     for biome in world.biomes(&patch(8)) {
         if biome.region != pinned {
-            assert_ne!(biome.preset.key, "steppe");
+            assert_ne!(biome.recipe.key, "steppe");
         }
     }
 }
@@ -320,17 +320,17 @@ fn pins_hold_in_weighted_worlds() {
         ..WorldOptions::default()
     })
     .expect("valid World");
-    assert_eq!(world.biome(pinned).preset.key, "plains");
+    assert_eq!(world.biome(pinned).recipe.key, "plains");
     assert!(world.biome(pinned).pinned);
-    assert_eq!(world.biome(key(0, 4)).preset.key, "mountains");
+    assert_eq!(world.biome(key(0, 4)).recipe.key, "mountains");
 }
 
 #[test]
 fn every_scale_class_builds_a_weighted_world() {
-    for preset in WorldPreset::all() {
+    for recipe in WorldRecipe::all() {
         let world = World::new(WorldOptions {
             biome_selection: Some(BiomeSelectionOptions::default()),
-            ..preset.world.clone()
+            ..recipe.world.clone()
         })
         .expect("valid World");
         assert_eq!(world.biomes(&patch(3)).len(), 9);
@@ -425,20 +425,20 @@ fn bad_selection_settings_are_refused() {
 
 #[test]
 fn weighted_settings_round_trip_through_world_files() {
-    let mut preset = WorldPreset::medium().clone();
-    preset.key = Cow::Borrowed("weighted");
-    preset.world.biome_selection = Some(BiomeSelectionOptions::default());
-    let text = preset.to_yaml(Some(WorldPreset::medium()));
+    let mut recipe = WorldRecipe::medium().clone();
+    recipe.key = Cow::Borrowed("weighted");
+    recipe.world.biome_selection = Some(BiomeSelectionOptions::default());
+    let text = recipe.to_yaml(Some(WorldRecipe::medium()));
     assert!(text.contains("biome_selection"), "{text}");
-    let read = WorldPreset::from_yaml("weighted", &text).expect("written file reads back");
-    assert_eq!(read.world, preset.world, "{text}");
+    let read = WorldRecipe::from_yaml("weighted", &text).expect("written file reads back");
+    assert_eq!(read.world, recipe.world, "{text}");
 
     // Rule-based Worlds write no selection at all.
-    let text = WorldPreset::medium().to_yaml(None);
+    let text = WorldRecipe::medium().to_yaml(None);
     assert!(!text.contains("biome_selection"), "{text}");
 
     // A hand-written file, as the docs show it.
-    let read = WorldPreset::from_yaml(
+    let read = WorldRecipe::from_yaml(
         "hand",
         "base: medium_small
 world:
@@ -469,14 +469,14 @@ world:
          temperature: 1.0\n    neighbour_strength: 1.0\n    suitability: { plains: { prevalence: 1.0 } }\n    \
          compatibility: { default: 1.0 }\n",
     ] {
-        assert!(WorldPreset::from_yaml("bad", bad).is_err(), "{bad}");
+        assert!(WorldRecipe::from_yaml("bad", bad).is_err(), "{bad}");
     }
 
     // A Biome listed twice under `suitability` is refused, not merged.
     let twice = "base: medium_small\nworld:\n  biome_selection:\n    version: 1\n    iterations: 1\n    \
          temperature: 1.0\n    neighbour_strength: 1.0\n    suitability:\n      plains: { prevalence: 1.0 }\n      \
          plains: { prevalence: 2.0 }\n    compatibility: { default: 1.0 }\n";
-    assert!(WorldPreset::from_yaml("twice", twice).is_err());
+    assert!(WorldRecipe::from_yaml("twice", twice).is_err());
 }
 
 #[test]
@@ -493,10 +493,10 @@ fn rule_based_worlds_ignore_the_selection_code() {
         ..WorldOptions::default()
     })
     .expect("valid World");
-    assert_eq!(world.biome(pinned).preset.key, "mountains");
+    assert_eq!(world.biome(pinned).recipe.key, "mountains");
     for biome in world.biomes(&patch(5)) {
         if biome.region != pinned {
-            assert_eq!(biome.preset.key, "plains");
+            assert_eq!(biome.recipe.key, "plains");
         }
         // The rules read the fields at the region's own site.
         assert_eq!(
@@ -551,24 +551,24 @@ fn landscape_worlds_draw_their_landmarks_and_reload() {
     let ids: Vec<_> = (-10..=10)
         .flat_map(|z| (-10..=10).map(move |x| key(x, z)))
         .collect();
-    for (preset, landmarks) in [
+    for (recipe, landmarks) in [
         (
-            WorldPreset::archipelago(),
+            WorldRecipe::archipelago(),
             ["islands", "shallow_ocean", "deep_ocean"],
         ),
-        (WorldPreset::rain_shadow(), ["desert", "badlands", "dunes"]),
-        (WorldPreset::headlands(), ["mountains", "plains", "islands"]),
+        (WorldRecipe::rain_shadow(), ["desert", "badlands", "dunes"]),
+        (WorldRecipe::headlands(), ["mountains", "plains", "islands"]),
     ] {
-        let text = preset.to_yaml(None);
-        let read = WorldPreset::from_yaml("landscape", &text).unwrap();
-        assert_eq!(read.world, preset.world);
+        let text = recipe.to_yaml(None);
+        let read = WorldRecipe::from_yaml("landscape", &text).unwrap();
+        assert_eq!(read.world, recipe.world);
         let world = World::new(read.world).unwrap();
         let biomes = world.biomes(&ids);
         for k in landmarks {
             assert!(
-                biomes.iter().filter(|b| b.preset.key == k).count() >= 5,
+                biomes.iter().filter(|b| b.recipe.key == k).count() >= 5,
                 "{} lacks {k}",
-                preset.key
+                recipe.key
             );
         }
     }

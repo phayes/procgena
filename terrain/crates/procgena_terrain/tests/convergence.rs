@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{CONFIGS, DEFAULT, JUNCTION, TWO_REGION_BORDER, preset, triple_junction, two_regions};
+use common::{CONFIGS, DEFAULT, JUNCTION, TWO_REGION_BORDER, recipe, triple_junction, two_regions};
 use glam::DVec2;
 use procgena_terrain::{
     Convergence, Elevation, StitchedWorld, Terrain, TerrainGenerator, fixtures,
@@ -42,8 +42,8 @@ fn unconverged(terrain: &Terrain) -> TerrainGenerator {
 fn plains_and_mountains(meeting: f32) -> StitchedWorld {
     two_regions(
         DVec2::ZERO,
-        preset(fixtures::plains_medium(), 1),
-        preset(fixtures::mountains_medium(), 1),
+        recipe(fixtures::plains_medium(), 1),
+        recipe(fixtures::mountains_medium(), 1),
         Convergence { meeting },
         &Elevation::flat(),
     )
@@ -59,8 +59,8 @@ fn alike_neighbours_already_match_at_their_border() {
     for p in fixtures::all() {
         let world = two_regions(
             DVec2::ZERO,
-            preset(p, 7),
-            preset(p, 7),
+            recipe(p, 7),
+            recipe(p, 7),
             DEFAULT.convergence(),
             &Elevation::flat(),
         );
@@ -145,10 +145,10 @@ fn the_rougher_side_flattens_towards_its_border() {
 
 #[test]
 fn stated_relief_amplitude_matches_the_ground() {
-    // Over 10 seeds per preset, so a bias can't hide behind one seed.
+    // Over 10 seeds per recipe, so a bias can't hide behind one seed.
     for p in fixtures::all() {
         for seed in 0..10 {
-            let generator = TerrainGenerator::new(preset(p, seed)).expect("valid preset");
+            let generator = TerrainGenerator::new(recipe(p, seed)).expect("valid recipe");
             let heights: Vec<f64> = (0..40_000)
                 .map(|i| {
                     let i = f64::from(i);
@@ -175,7 +175,7 @@ fn bad_relief_meetings_are_refused() {
         let specs = vec![procgena_terrain::RegionSpec {
             id: procgena_terrain::RegionId(1),
             polygon: vec![DVec2::ZERO, DVec2::X * 100.0, DVec2::ONE * 100.0],
-            options: preset(fixtures::plains_medium(), 1),
+            options: recipe(fixtures::plains_medium(), 1),
         }];
         let convergence = Convergence { meeting };
         assert!(matches!(

@@ -26,7 +26,7 @@ Ranked by gain for the effort:
 | 1 | Make disabled features cost nothing. Split plans into lazy edge and corner products. | `H*` bitwise identical | low to medium | several-fold on plans |
 | 2 | Paint from the mesh's own samples, or a sparse grid, not 16,641 full `H*` queries per chunk | visual only | medium | 10–30× on paint |
 | 3 | Classify each chunk against borders once, so interior chunks skip all border maths. Reject in `blended_gradient` before sampling neighbours. | bitwise identical | medium | 2–5× on sampling |
-| 4 | Share noise evaluations: own and scaled relief, gradient and Hessian, identical presets | bitwise identical if each accumulation keeps its order | medium | 2–4× on relief |
+| 4 | Share noise evaluations: own and scaled relief, gradient and Hessian, identical recipes | bitwise identical if each accumulation keeps its order | medium | 2–4× on relief |
 | 5 | Make Rough and Mid cheaper: sample their interiors at 4–8 m and drop octaves finer than a cell, with Fine-derived edge contracts | Rough and Mid change; Fine unchanged | medium | 16–64× fewer probes for provisional tiers |
 | 6 | Cheap borders: one shared 1-D height profile per edge, plus a polynomial blend inside a bounded strip | `H*` changes near borders | medium to high | about 10× on border evaluation, 2–4× on chunk reads |
 | 7 | Make homogeneous relief borders no-ops | `H*` changes | medium | over 10× in blended homogeneous areas |

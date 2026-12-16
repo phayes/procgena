@@ -17,7 +17,7 @@
 //!
 //! - `--seed <n>`: the World seed, instead of the demo's own;
 //! - `--settings <file.demo.yml>`: read the demo's tunables from this file
-//!   instead of its own `presets/lumberjack.demo.yml`;
+//!   instead of its own `recipes/lumberjack.demo.yml`;
 //! - `--quality <low|medium|high|ultra>`: how far each level of detail
 //!   reaches (default high);
 //! - `--screenshot <file.png>`: once everything is loaded and has settled,

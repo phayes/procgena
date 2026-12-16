@@ -35,8 +35,8 @@ impl Prepared {
         window: Window,
         thumbnail: bool,
     ) -> Result<Self, String> {
-        if spec.kind == crate::presets::BIOME {
-            let biome = crate::presets::biome(spec)?;
+        if spec.kind == crate::recipes::BIOME {
+            let biome = crate::recipes::biome(spec)?;
             let region = match region {
                 Some(r) => r,
                 None => Region::new(&biome, spec.seed())?,
@@ -44,7 +44,7 @@ impl Prepared {
             let survey = Survey::sample(region, &biome, window, thumbnail)?;
             Self::regional(&biome, spec.seed(), Arc::new(survey), thumbnail, None)
         } else {
-            let eco = crate::presets::ecotope(spec)?;
+            let eco = crate::recipes::ecotope(spec)?;
             let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(WIDTH));
             let placed = eco.place(&PlacementInput::new(&FlatGround, area, eco.default_seed))?;
             Ok(Self {

@@ -1,6 +1,6 @@
-# The `leaf_litter` plant preset as a file. Copy it, edit it, and load it with
+# The `leaf_litter` plant recipe as a file. Copy it, edit it, and load it with
 # `asset_server.load("path/to/copy.plant.yml")`. Every setting is
-# optional: a missing one comes from `base`, a built-in preset's key.
+# optional: a missing one comes from `base`, a built-in recipe's key.
 name: Leaf litter
 description: "Wide, flat, drooping: fallen leaves lying over the ground."
 group: Ground cover

@@ -4,10 +4,10 @@ mod controls;
 mod map;
 
 use super::*;
-use crate::presets::{self, WORLD};
+use crate::recipes::{self, WORLD};
 use glam::{DVec2, IVec2};
-use procgena_biome::BiomePreset;
-use procgena_core::preset::to_value;
+use procgena_biome::BiomeRecipe;
+use procgena_core::recipe::to_value;
 use procgena_terrain::{Boundary, RegionId, RegionKey};
 use procgena_world::{
     BiomePin, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair, FieldPreference, World,
@@ -69,7 +69,7 @@ fn colour(key: &str) -> Color32 {
 }
 
 fn name(key: &str) -> &str {
-    BiomePreset::named(key).map_or(key, |b| b.name.as_ref())
+    BiomeRecipe::named(key).map_or(key, |b| b.name.as_ref())
 }
 
 impl WorldView {
@@ -107,7 +107,7 @@ impl WorldView {
             return;
         }
         self.current = Some((spec.clone(), self.initial));
-        let result = presets::world(spec).and_then(|mut o| {
+        let result = recipes::world(spec).and_then(|mut o| {
             if self.initial
                 && let Some(s) = &mut o.biome_selection
             {
@@ -132,13 +132,13 @@ impl WorldView {
                 let ids: Vec<_> = (-3..=3)
                     .flat_map(|z| (-3..=3).map(move |x| RegionKey(IVec2::new(x, z)).id()))
                     .collect();
-                let colours = presets::world(spec)
+                let colours = recipes::world(spec)
                     .ok()
                     .and_then(|o| World::new(o).ok())
                     .map(|w| {
                         w.biomes(&ids)
                             .iter()
-                            .map(|b| colour(&b.preset.key))
+                            .map(|b| colour(&b.recipe.key))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -176,7 +176,7 @@ impl Editor {
         let draft = self.library.current();
         let spec = draft.current.clone();
         self.world.sync(&spec);
-        let Ok(mut options) = presets::world(&spec) else {
+        let Ok(mut options) = recipes::world(&spec) else {
             ui.label("Cannot read World settings");
             return;
         };
@@ -327,7 +327,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use procgena_world::WorldPreset;
+    use procgena_world::WorldRecipe;
 
     #[test]
     fn disabling_candidates_and_pinning_survive_project_reload() {
@@ -341,8 +341,8 @@ mod tests {
         assert_ne!(editor.displayed().value["seed"], 27);
         editor.library.selected().undo();
         assert_eq!(editor.displayed().value["seed"], 27);
-        let mut preset = WorldPreset::archipelago().clone();
-        let options = &mut preset.world;
+        let mut recipe = WorldRecipe::archipelago().clone();
+        let options = &mut recipe.world;
         options.seed = 813;
         options
             .pins
@@ -360,12 +360,12 @@ mod tests {
         selection.temperature = 0.42;
         selection.compatibility.default = 0.7;
         selection.compatibility.pairs[1].weight = 2.1;
-        editor.library.selected().edit(Specimen::of(&preset), false);
+        editor.library.selected().edit(Specimen::of(&recipe), false);
         editor.library.save(Some("Atoll")).unwrap();
-        let selection = preset.world.biome_selection.as_mut().unwrap();
+        let selection = recipe.world.biome_selection.as_mut().unwrap();
         selection.suitability.remove("rolling_hills");
         selection.suitability.get_mut("islands").unwrap().elevation = None;
-        editor.library.selected().edit(Specimen::of(&preset), false);
+        editor.library.selected().edit(Specimen::of(&recipe), false);
         editor.library.save(None).unwrap();
         let reopened = Library::open(Some(&folder));
         let item = reopened
@@ -373,12 +373,12 @@ mod tests {
             .iter()
             .find(|d| d.key == "atoll" && d.current.kind == WORLD)
             .unwrap();
-        let loaded = presets::world(&item.current).unwrap();
-        assert_eq!(loaded, preset.world);
+        let loaded = recipes::world(&item.current).unwrap();
+        assert_eq!(loaded, recipe.world);
         let w = World::new(loaded).unwrap();
-        assert_eq!(w.biome(RegionId(0)).preset.key, "dunes");
+        assert_eq!(w.biome(RegionId(0)).recipe.key, "dunes");
         assert_eq!(
-            w.biome(RegionKey(IVec2::new(-7, 2)).id()).preset.key,
+            w.biome(RegionKey(IVec2::new(-7, 2)).id()).recipe.key,
             "desert"
         );
         std::fs::remove_dir_all(folder).unwrap();
@@ -388,7 +388,7 @@ mod tests {
     fn map_click_inspects_region_and_invalid_edits_keep_the_last_preview() {
         let mut editor = Editor::launch(
             Library::open(None),
-            ["--world", "--preset", "rain_shadow"]
+            ["--world", "--recipe", "rain_shadow"]
                 .into_iter()
                 .map(Into::into),
         );

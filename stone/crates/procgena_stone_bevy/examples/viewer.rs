@@ -1,8 +1,7 @@
 //! Explore rock shapes, texture sets and distance-based mesh detail.
 //!
 //! Run `cargo run -p procgena_stone_bevy --example viewer` from the repository.
-//! The viewer uses the repository's `assets/textures` folder with BC7 textures;
-//! download them first with `uv run --project tools textures download stone`.
+//! Textures are generated on the GPU.
 //!
 //! Controls:
 //! - Left / Right: choose the previous / next seed.
@@ -15,7 +14,7 @@
 //!   10 000 rocks on a 100 × 100 grid. P again returns to the CPU rocks.
 //! - G: toggle burial for CPU rocks using each rock's suggested embed depth.
 //!   GPU pool rocks are unaffected.
-//! - C: switch to a stone ecotope: the boulder field preset spread over 60 m
+//! - C: switch to a stone ecotope: the boulder field recipe spread over 60 m
 //!   of rolling ground, tilted to the slope and partly buried, drawn from
 //!   one GPU stone pool per class. Left / Right change its seed. C again
 //!   returns to the CPU rocks.
@@ -58,7 +57,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::{AssetOptions, EcotopePreset, PlacementArea, PlacementInput};
+use procgena_biome::{AssetOptions, EcotopeRecipe, PlacementArea, PlacementInput};
 use procgena_impostor::{BakedImpostor, ImpostorRequest};
 use procgena_stone::{Ground, HeightGrid, Mesher, StoneOptions, TEXTURE_SETS};
 use procgena_stone_bevy::{
@@ -265,7 +264,7 @@ fn main() -> AppExit {
         ));
     }
     app.add_plugins(StonePlugin {
-        texture_root: viewer.textured.then(|| "textures".to_owned()),
+        textures: viewer.textured,
         ..default()
     });
     if camera.mode == RenderMode::Deferred {
@@ -508,7 +507,7 @@ fn show_rocks(
     }
 }
 
-/// Spawns the boulder field preset over rolling ground, with one stone pool
+/// Spawns the boulder field recipe over rolling ground, with one stone pool
 /// per class.
 fn show_ecotope(
     commands: &mut Commands,
@@ -531,7 +530,7 @@ fn show_ecotope(
     );
 
     // Place the stones over the whole grid.
-    let options = &EcotopePreset::boulder_field().ecotope;
+    let options = &EcotopeRecipe::boulder_field().ecotope;
     let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(PATCH_SIZE));
     let input = PlacementInput::new(&ground, area, viewer.seed);
     let ecotope = match options.place(&input) {

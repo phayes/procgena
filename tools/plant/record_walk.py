@@ -10,7 +10,7 @@ and the walk are the same on every run, and encodes every frame it saved
 15 every second one, at 30 all of them. The frames go to target/walk, which
 is emptied first and removed after unless --keep-frames is given.
 
---fields and --shot go to the example: the field presets filmed, in order, and how
+--fields and --shot go to the example: the field recipes filmed, in order, and how
 long each is shown. The film is as long as all the shots together.
 
 Run it from the workspace root through uv, as above, which supplies Pillow.

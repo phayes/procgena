@@ -1,6 +1,6 @@
 [package]
 name = "procgena_plant"
-description = "Grass and foliage settings without a game engine: plants, cover layers, presets and their YAML files."
+description = "Grass and foliage settings without a game engine: plants, cover layers, recipes and their YAML files."
 version = "0.20.6"
 edition = "2024"
 rust-version = "1.97.1"
@@ -11,12 +11,12 @@ categories = ["game-development"]
 
 [dependencies]
 glam = { workspace = true }
-# The `.plant.yml` and `.ecotope.yml` files: the YAML preset layout
-# that every procgena generator shares (a base preset, a name, and the
+# The `.plant.yml` and `.ecotope.yml` files: the YAML recipe layout
+# that every procgena generator shares (a base recipe, a name, and the
 # settings under the file's kind).
 procgena_core = { path = "../../../core/crates/procgena_core" }
 serde = { workspace = true }
-# The settings tree a preset file is read into before plant's own checks.
+# The settings tree a recipe file is read into before plant's own checks.
 # Already in procgena_core's tree.
 serde_json = { workspace = true }
 # Bevy's reflection alone (no ECS, renderer or windows), for the `reflect`
@@ -47,7 +47,7 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
 # Bounded f32/integer conversions and exact float comparisons are
-# intentional: preset values are compared bit for bit.
+# intentional: recipe values are compared bit for bit.
 cast_precision_loss = "allow"
 cast_possible_truncation = "allow"
 cast_sign_loss = "allow"

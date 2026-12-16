@@ -1,0 +1,9 @@
+name: Rock 3
+texture:
+  pattern: rock
+  default_seed: 519117
+  color: [0.54, 0.512, 0.485]
+  roughness: 0.8
+  scale: 0.78
+  relief: 0.80
+  weathering: 0.57

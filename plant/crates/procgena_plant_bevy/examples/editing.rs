@@ -108,7 +108,7 @@ fn setup(
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
     commands.spawn((
-        PlantCover::from_preset(
+        PlantCover::from_recipe(
             CompiledCover::named("tall_prairie").unwrap(),
             Vec2::splat(64.0),
         ),

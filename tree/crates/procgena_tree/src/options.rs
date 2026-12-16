@@ -1,8 +1,8 @@
 //! Settings for tree shape, leaves, bark, guide wires for branch growth, and
 //! the fruit and flowers a tree grows.
 //!
-//! Use [`TreeOptions::default()`] or a [`crate::TreePreset`] as a starting
-//! point, or read a `.tree.yml` file with [`crate::TreePreset::from_yaml`].
+//! Use [`TreeOptions::default()`] or a [`crate::TreeRecipe`] as a starting
+//! point, or read a `.tree.yml` file with [`crate::TreeRecipe::from_yaml`].
 
 use std::fmt;
 use std::ops::{Index, IndexMut};
@@ -24,8 +24,8 @@ pub const MAX_LEVELS: u32 = 3;
 /// All lengths are in metres. These settings do not generate or draw a tree yet.
 ///
 /// The settings follow ez-tree's, written in snake case. Deserializing
-/// directly with serde requires every field; a `.tree.yml` preset file read
-/// with [`crate::TreePreset::from_yaml`] gives only what differs from a base.
+/// directly with serde requires every field; a `.tree.yml` recipe file read
+/// with [`crate::TreeRecipe::from_yaml`] gives only what differs from a base.
 ///
 /// Bark and leaf texture identifiers are included, but texture objects are not.
 /// Applications must supply the textures themselves.
@@ -112,7 +112,7 @@ pub enum BarkUvMode {
 ///
 /// Files use a map such as `{"0": 20, "1": 20, "2": 10, "3": 1}`, rather than
 /// a list. Direct serde deserialization requires all four keys. In a
-/// `.tree.yml` preset file, omitted levels keep their base's values.
+/// `.tree.yml` recipe file, omitted levels keep their base's values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PerLevel<T>(pub [T; 4]);
 
@@ -592,7 +592,7 @@ mod per_level_serde {
     /// Reads per-level values from an object with keys `"0"`, `"1"`, `"2"`, and `"3"`.
     ///
     /// All four keys are required, and any other key is an error. A `.tree.yml`
-    /// preset file may give only some levels: the others come from its base.
+    /// recipe file may give only some levels: the others come from its base.
     impl<'de, T: Deserialize<'de>> Deserialize<'de> for PerLevel<T> {
         fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             deserializer.deserialize_map(PerLevelVisitor(PhantomData))

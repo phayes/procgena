@@ -60,7 +60,7 @@ fn app() -> App {
 fn spawn_field(app: &mut App, extra: impl Bundle) -> Entity {
     app.world_mut()
         .spawn((
-            PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(32.0)),
+            PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(32.0)),
             GlobalTransform::IDENTITY,
             extra,
         ))
@@ -199,7 +199,7 @@ fn a_field_with_nothing_to_grow_has_no_entries_and_no_chunks() {
 fn every_plant_is_an_entry_after_its_field() {
     let mut app = app();
     app.world_mut().spawn((
-        PlantCover::from_preset(
+        PlantCover::from_recipe(
             CompiledCover::named("summer_wild").unwrap(),
             Vec2::splat(32.0),
         ),
@@ -403,7 +403,7 @@ fn an_accent_is_an_entry_after_the_plants_that_its_plant_points_at() {
 fn every_plant_of_a_hidden_field_is_hidden() {
     let mut app = app();
     app.world_mut().spawn((
-        PlantCover::from_preset(
+        PlantCover::from_recipe(
             CompiledCover::named("summer_wild").unwrap(),
             Vec2::splat(32.0),
         ),
@@ -943,8 +943,8 @@ fn only_the_image_that_changed_is_read_again() {
 #[test]
 fn only_the_entries_of_the_edited_field_are_rewritten() {
     let mut app = app();
-    let one = |app: &mut App, preset: &CompiledCover| {
-        spawn_with(app, PlantCover::from_preset(preset, Vec2::splat(16.0)))
+    let one = |app: &mut App, recipe: &CompiledCover| {
+        spawn_with(app, PlantCover::from_recipe(recipe, Vec2::splat(16.0)))
     };
     let plain = one(&mut app, CompiledCover::named("meadow").unwrap());
     let wild = one(&mut app, CompiledCover::named("summer_wild").unwrap());
@@ -1007,7 +1007,7 @@ fn a_field_touched_without_a_change_uploads_nothing() {
     assert_eq!(stats(&app).entries_rewritten, counted.entries_rewritten);
     app.world_mut()
         .entity_mut(field)
-        .insert(PlantCover::from_preset(
+        .insert(PlantCover::from_recipe(
             CompiledCover::named("meadow").unwrap(),
             Vec2::splat(32.0),
         ));
@@ -1306,7 +1306,7 @@ fn building_incrementally_gives_exactly_what_building_from_scratch_gives() {
         PlantCover {
             size: Vec2::new(48.0, 20.0),
             density_map: Some(small_mask.clone()),
-            ..PlantCover::from_preset(CompiledCover::named("summer_wild").unwrap(), Vec2::ZERO)
+            ..PlantCover::from_recipe(CompiledCover::named("summer_wild").unwrap(), Vec2::ZERO)
         },
     );
     settle(&mut app);
@@ -1416,10 +1416,10 @@ fn branched_plants_build_incrementally_exactly_as_from_scratch() {
         CompiledCover::named("meadow").unwrap().clone(),
         CompiledCover::named("summer_wild").unwrap().clone(),
     ]
-    .map(|preset| {
+    .map(|recipe| {
         spawn_with(
             &mut app,
-            PlantCover::from_preset(&preset, Vec2::new(40.0, 24.0)),
+            PlantCover::from_recipe(&recipe, Vec2::new(40.0, 24.0)),
         )
     });
     settle(&mut app);
@@ -1553,7 +1553,7 @@ const TERM_ENABLERS: [(LookFeatures, TurnOn); 5] = [
     }),
 ];
 
-/// A plant that uses no optional look term, whatever the presets do.
+/// A plant that uses no optional look term, whatever the recipes do.
 fn plain_plant() -> PlantParams {
     PlantParams {
         specular: 0.0,
@@ -1568,7 +1568,7 @@ fn plain_plant() -> PlantParams {
     }
 }
 
-/// A field that uses no optional look term, whatever the presets do.
+/// A field that uses no optional look term, whatever the recipes do.
 fn plain_field() -> PlantCover {
     let options = CoverBuffer {
         toon_bands: 0,
@@ -1728,7 +1728,7 @@ fn a_field_is_placed_with_its_own_seed_wherever_it_is() {
     let field = spawn_field(&mut app, ());
     settle(&mut app);
     let seed_of = |app: &App| tables_now(app).fields[0].placement.x;
-    assert_eq!(seed_of(&app), 0, "the presets' default seed");
+    assert_eq!(seed_of(&app), 0, "the recipes' default seed");
 
     // The field's own seed.
     edit_field(&mut app, field, |field| field.seed = Some(5));

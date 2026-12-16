@@ -69,7 +69,7 @@ differ a little from side to side.
   and how its steps map onto the phases below.
 - **Two new crates**, in the stone/tree split:
   - `terrain/crates/procgena_terrain`: engine-free core. It holds the
-    options, presets, field, the seam protocol, features, classification,
+    options, recipes, field, the seam protocol, features, classification,
     the chunk mesher and `procgena_specimen::Specimen` output. It depends on
     `glam`, `procgena_specimen`, `serde`, `serde_json`, and optionally
     `rayon`. **No new dependencies.**
@@ -148,7 +148,7 @@ differ a little from side to side.
   origin. The licence of the Transvoxel tables must be checked before
   porting (see Licences).
 - **Phase 1 is a 2D spike of the seam protocol.** It uses heightfield only:
-  two presets, a triple junction and one river crossing. Volume, meshing
+  two recipes, a triple junction and one river crossing. Volume, meshing
   and Bevy come only after the protocol holds.
 
 ### Data flow
@@ -228,7 +228,7 @@ infinigen was copied from `mushroom/prior_art/`.
 - **Options:** stone style. snake_case serde; `from_json` deep-merges over
   `Default`; `to_json`; `validate() -> Result<(), OptionsError>` rejects bad
   values and never clamps; `#[non_exhaustive]` errors; `MAX_*` constants.
-- **Presets:** a `TerrainPreset` enum with `ALL`, `name()` and `options()`,
+- **Recipes:** a `TerrainRecipe` enum with `ALL`, `name()` and `options()`,
   written in Rust.
 - **RNG and noise:** clump's counter-based `pcg3d` hash (`hash.rs`) and
   stone's noise style. No `rand`. New: gradient noise with analytic
@@ -312,7 +312,7 @@ pub struct WorldContext { pub seed: u64, pub sea_level: f32 }  // see open quest
 ### Field stages
 
 1. **Base relief.** A few macro noises (continentalness, relief and
-   ridges, in the Minecraft-router sense) run through per-preset splines.
+   ridges, in the Minecraft-router sense) run through per-recipe splines.
    They choose between flat, rolling, hilly and mountainous character
    inside one terrain type. Then come fBm, ridged and billow octaves, with
    domain warp. Everything is calibrated to metres.
@@ -872,15 +872,15 @@ colours, and the options go into `asset.extras`. `HeightTile` can export as
 - **Out of scope for now:** hooking terrain tags up to clump, mushroom or
   stone scatter (`Specimen` on chunk entities). This plan is just
   terrain.
-- `examples/viewer.rs`: presets; "two terrains" and "triple junction" scenes;
+- `examples/viewer.rs`: recipes; "two terrains" and "triple junction" scenes;
   a fly camera.
 - **Studio**: a "Terrain" tab in a later phase (stone's 10 touch points).
 
 ---
 
-## Presets (v1)
+## Recipes (v1)
 
-| Preset | Character | Explicit features |
+| Recipe | Character | Explicit features |
 |---|---|---|
 | Plains | flat, low relief, meanders | rivers, lakes, roads |
 | Rolling hills | 10–40 m relief | streams, roads, small lakes |
@@ -907,13 +907,13 @@ Pinned to the hard goals first:
   mesh is watertight across the join.
 - **Symmetry:** `negotiate(e, a, b) == negotiate(e, b, a)` bit for bit;
   `negotiate_corner` gives the same result for any order.
-- **Seams:** for every pair of presets across one edge, height is
+- **Seams:** for every pair of recipes across one edge, height is
   continuous (the max jump along the edge is below 1 mm) and the gradient
   is continuous within tolerance. Labels are consistent across the edge.
 - **Whole margin band:** on a bent, non-convex region polygon, height
   jumps between neighbouring samples anywhere in the band stay below a
   bound set by the slope, not only on the edge itself.
-- **Triple junction:** three presets at one corner, continuous in height
+- **Triple junction:** three recipes at one corner, continuous in height
   and gradient at and near the corner.
 - **Rivers across a port:** the level is monotone downhill along the whole
   path through both regions, and the carved channel is continuous at the
@@ -1027,9 +1027,9 @@ same idea for one value.
     `StitchedWorld::build` takes it as an argument and each generator
     receives it with its neighbours' amplitudes.
 - **Tests:**
-  - Two neighbours with the same preset and world seed: the negotiated
+  - Two neighbours with the same recipe and world seed: the negotiated
     shift is below a small tolerance along the whole edge.
-  - Neighbours with different presets and the same world seed: the shift
+  - Neighbours with different recipes and the same world seed: the shift
     is much smaller than with different world seeds (measured, recorded).
   - Relief deep inside a region matches the unconverged relief exactly.
   - The existing seam and feature suites pass on both fixture kinds
@@ -1044,7 +1044,7 @@ same idea for one value.
   afterwards.
 - **Results (2026-11-22, `tests/probes.rs`, run with `--ignored`):**
   - Border gap, plains–mountains, before: 241 m mean, 712 m largest
-    (100 m of the mean is the presets' elevation difference).
+    (100 m of the mean is the recipes' elevation difference).
   - After, shared seed: 100 m (−∞), 101 m (−1), 109 m (0), 194 m (1).
     Unrelated seeds: 102, 104, 122 and 229 m. At −1 the gap is the
     elevation difference alone, which E is to absorb.
@@ -1052,7 +1052,7 @@ same idea for one value.
     seed-to-seed scatter. Plains and mountains use different wavelengths,
     so they share no noise point for point; the negotiated shift is about
     the same with shared or unrelated seeds (86 m against 89 m at −1).
-    Only alike presets match exactly (`tests/convergence.rs`).
+    Only alike recipes match exactly (`tests/convergence.rs`).
   - River crossings in 300 seeds, before: 6. After (with the knight-move
     breach fix), shared seed: 10, 13, 12 and 13 (at −∞, −1, 0, 1);
     unrelated seeds: 7, 9, 10 and 14. After crossings were judged against
@@ -1082,7 +1082,7 @@ same idea for one value.
   - Roads always prefer flatter ground, and now have two grades: `grade`,
     the steepest climbed comfortably (above it the route search penalises
     steps much more), and `max_grade`, the hard
-    limit on road levels (presets: twice `grade`, at most 0.25). Both
+    limit on road levels (recipes: twice `grade`, at most 0.25). Both
     fade with the relief towards the steepest grades of the terrains
     meeting at each edge and corner (`EdgeTarget`, `BorderTarget`,
     `TerrainGenerator::road_grades`). Road negotiation also refuses a
@@ -1289,7 +1289,7 @@ road; it is the hardest road in the test worlds.
 
 | | |
 |---|---|
-| World | `two_regions(DVec2::ZERO, preset(Plains, 62), preset(Mountains, 62), DEFAULT.convergence(), &Elevation::flat())` in `tests/common/mod.rs` (re-picked 2026-11-23, see below; the relief blend 1.0 it was picked with is gone since [TB](../ROADMAP.md#tb-cheap-borders)) |
+| World | `two_regions(DVec2::ZERO, recipe(Plains, 62), recipe(Mountains, 62), DEFAULT.convergence(), &Elevation::flat())` in `tests/common/mod.rs` (re-picked 2026-11-23, see below; the relief blend 1.0 it was picked with is gone since [TB](../ROADMAP.md#tb-cheap-borders)) |
 | Convergence | shared seeds, relief meeting −1 (`DEFAULT_RELIEF_MEETING`) |
 | Regions | `RegionId(1)` Plains, seed 62, west; `RegionId(2)` Mountains, seed 62, east; border through (0, −1500), (150, −700), (−200, 0), (100, 800), (0, 1500); 4 km × 3 km in all |
 | Road | region 2's routed road: from the border crossing near (72, −398), level 28.4 m, up to the hub, the `RoadEnd` point of interest at (900, 16), level 572.0 m (a 546 m climb); mountains' road grade 0.14, steepest 0.25; width 6 m |
@@ -1467,7 +1467,7 @@ worlds, seeds 1 to 6.
 
 - **River cut below the natural ground today** (all river points):
 
-  | Preset | Median | 90% | 99% | Max | Over 10 m | Over 20 m |
+  | Recipe | Median | 90% | 99% | Max | Over 10 m | Over 20 m |
   |---|---|---|---|---|---|---|
   | Plains | 1.4 m | 2.7 m | 3.7 m | 4.0 m | 0% | 0% |
   | Rolling hills | 1.7 m | 4.9 m | 6.9 m | 8.2 m | 0% | 0% |
@@ -1588,7 +1588,7 @@ symmetric cross-section is swept along a smooth river line. To fix:
   - No gullies on crossing pieces (`ValleyShape::gullies`): theirs are
     the only valleys that reach a border, and the road fade uses each
     region's own roads, so the two sides cut different gullies there
-    (`every_preset_pair_joins_continuously` caught a slope mismatch).
+    (`every_recipe_pair_joins_continuously` caught a slope mismatch).
   - Stripe weights fall to exactly zero at 1.2 cells, with pivots
     jittered at most 0.3 of a cell, so the 3 × 3 cells around a point
     hold every stripe that counts. A first version read a fixed block
@@ -1871,7 +1871,7 @@ fast Terrain Generation*; the Salève model, ESurf 2021).
     monotonically and still meeting the agreed level at every border
     crossing (a crossing fixes one point of the profile, as a road's
     crossing fixes its start level).
-  - [ ] Options for U, K, m and n (presets: steep young mountains, worn
+  - [ ] Options for U, K, m and n (recipes: steep young mountains, worn
     old hills).
   - [ ] Tests: profiles concave (steep at the source, flatter downstream);
     a tributary meets its trunk at the trunk's level and slope; the
@@ -1912,11 +1912,11 @@ dump of five test worlds is unchanged).
   20 ms per region.
 
 **Phase 2.8 exit measurements (2026-11-24).** One-region 4 km worlds,
-seeds 1 to 6 per preset, `drainage::tests::measure_phase_2_8_exit`. The
+seeds 1 to 6 per recipe, `drainage::tests::measure_phase_2_8_exit`. The
 machine was heavily loaded (load average about 60), so timings are upper
 bounds.
 
-| Preset | River points | Cut median | 90% | 99% | Max | Over 10 m | Over 20 m |
+| Recipe | River points | Cut median | 90% | 99% | Max | Over 10 m | Over 20 m |
 |---|---|---|---|---|---|---|---|
 | Plains | 12 365 | 1.4 m | 3.6 m | 4.8 m | 5.1 m | 0% | 0% |
 | Rolling hills | 856 | 1.5 m | 4.7 m | 6.4 m | 7.1 m | 0% | 0% |
@@ -1949,10 +1949,10 @@ Earlier figures in this plan describe the worlds as they were then.
   the ignored test `measure_erosion_damping` (fBm at roughness 0.5,
   6 octaves, 400 000 samples: 0.87 at erosion 0.25, 0.67 at 1, 0.56 at 2,
   0.30 at 10; octave count makes no difference, roughness 0.4–0.6 under
-  1.5 %). Stated over measured amplitude, 40 seeds per preset: rolling
+  1.5 %). Stated over measured amplitude, 40 seeds per recipe: rolling
   hills 1.29 (1.28–1.32) → 1.00 (0.99–1.02); plains 1.01 → 1.00;
   mountains 1.10 → 1.10. The test `stated_relief_amplitude_matches_the_ground`
-  now checks 10 seeds per preset within 15 % (was seed 3 alone within
+  now checks 10 seeds per recipe within 15 % (was seed 3 alone within
   30 %, which rolling hills had only just passed).
 - **Re-picked seeds** (old → new):
   - `RIVER_SEEDS` [81, 293] → [102, 173]: the only seeds in 0–299 with a
@@ -2073,14 +2073,14 @@ What that asked of this crate, and where it stands:
 | Phase | Work | Depends on |
 |---|---|---|
 | 0 | **Coordinator only:** add both crates to the root `Cargo.toml`; add `terrain/prior_art/` to `.gitignore` and the `_typos.toml` excludes; add `CLAUDE.md` package rows and a README row; add the generic tags to `procgena_specimen/src/tag.rs`. | — |
-| 1 ✅ | **Seam spike (2D heightfield only).** Done 2026-11-22: three presets (plains, rolling hills, mountains); continuity in height and slope tested for every pair, at a triple junction and at 10⁷ m. Signed off by the user 2026-11-23. Hash, noise with derivatives, calibration, a minimal base relief for two presets, `Region` types, offers, `negotiate`, `negotiate_corner`, conformance, the reference stitcher, and an image dump of two terrains and a triple junction. Includes the symmetry, seam and triple-junction tests. | 0 |
+| 1 ✅ | **Seam spike (2D heightfield only).** Done 2026-11-22: three recipes (plains, rolling hills, mountains); continuity in height and slope tested for every pair, at a triple junction and at 10⁷ m. Signed off by the user 2026-11-23. Hash, noise with derivatives, calibration, a minimal base relief for two recipes, `Region` types, offers, `negotiate`, `negotiate_corner`, conformance, the reference stitcher, and an image dump of two terrains and a triple junction. Includes the symmetry, seam and triple-junction tests. | 0 |
 | 2 ✅ | River and road ports across one edge in the spike (monotone check, fallback ending). Done 2026-11-22, see "Phase 2 as built". Signed off 2026-11-23. | 1 |
 | 2.5 ✅ | **Shared world noise and relief convergence** (built 2026-11-22; exit results recorded under "Relief convergence (Phase 2.5)") (replaces the relief taper; see "Relief convergence (Phase 2.5)" above): layer seeds come from the world seed and the layer's role, not the region seed; near each edge both sides fade their relief toward one agreed relief amplitude, so same-family neighbours match before negotiation. Exit: the border gap probe (239 m mean, plains–mountains) and the crossing count (6 in 300 seeds) re-run with both on. Done already: 16-direction river and road routing, 3 smoothing passes, rivers merge on meeting and never double back. | 2 |
 | 2.6 ✅ | **Relief blending** (built 2026-11-22, signed off 2026-11-23) (see "Relief blending (Phase 2.6)" above): near borders each terrain also fades towards a weighted mix of its neighbours' actual height fields; the world option `relief_blend` (0 to 1) sets how much of that against Phase 2.5's scaling. Exit: border gap, the triple-junction road and crossing counts measured at blend 0, 0.5 and 1. | 2.5 |
 | 2.7 ✅ | **Road rework** (built 2026-11-22, signed off 2026-11-23; see "Road rework (Phase 2.7)" above): road levels from the real ground with a cut-leaning fit, an 8 m road grid, hairpins with a radius and spaced legs, banks that steepen with the terrain into flat faces, road tags (cut, embankment, retaining wall, bluff, cliff) and road-end points of interest; cut and fill measured across the road; roads narrow through deep cuts (`min_width`); sped up with an A* search and parallel region builds. Still to do: hub placement (deferred); a GPU implementation is a later follow-up. | 2.6 |
 | 2.8 ✅ | **River valleys and erosion** (built 2026-11-23 and 2026-11-24 (G1); exit measurements recorded under "As built in G1"). Built: valleys from the distance to the river that keep the ground's relief, wider for deeper cuts, shaped by river type (from slope); gullies; rivers stepping down at crossings; rivers from one side crossing closer together; drainage area per region and along rivers, and the steady-state stream-power profile, as measurements. Deep cuts come from rivers breaching hollow rims, and wait for lakes (ROADMAP LK). For the user: whether river levels, widths and types should follow drainage area (stream-power levels would cut up to 176 m deeper in mountains). | 2.7 |
 | W | **WorldTerrain** (the big follow-up): world elevation field E (its slope is the drainage tilt, its zero the sea level), region graph and region edges, biome choice. See `terrain/world_plan.md`. | 2.6 |
-| 3 | Full options and presets as data, base relief, landforms, analytic erosion | 1 |
+| 3 | Full options and recipes as data, base relief, landforms, analytic erosion | 1 |
 | 4 | Drainage, rivers, roads, **bridges** (where a road crosses a river it stops cutting or filling and carries a bridge label), with the spatial index. Lakes at hollows are ROADMAP milestone LK. | 2, 3 |
 | 5 | Classification, `annotate`, `HeightTile` | 3 (water labels after 4) |
 | 6 | SDF, volumetric modifiers, top-surface search | 3 |

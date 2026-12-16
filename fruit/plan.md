@@ -59,7 +59,7 @@ Names below are the ones after F1: `procgena_specimen`, `Specimen`,
   whose range spans more than one level.
 - **Impostor requirements.** `procgena_impostor` gains three things:
   - per-bake view count and frame size;
-  - view coverage declared by each preset, as the lowest viewer
+  - view coverage declared by each recipe, as the lowest viewer
     elevation baked: the full sphere (−90°) by default, and −45° for
     trees so they look right from below on a slope. Coverage is part of
     the bake key, and the atlas resolution goes only where it is
@@ -90,11 +90,11 @@ All of it lives in `procgena_tree`:
 | Materials: `FruitMaterial`, `FlowerMaterial`, `fruit_material`, `flower_material`, `TreePartKind::{Fruit, Flowers}` | tree core and Bevy | Move to fruit Bevy |
 | Export: `MeshPart::{Fruit, Flowers}` | `src/export/` | See "Today's tree work" |
 | Tests: `tests/clusters.rs`, `tests/cluster_mesh.rs`, the fruit checks in `tests/silhouette.rs` | | Split: shape tests move, placement and outline stay |
-| Studio: fruit and flower panels | `procgena/src/tree/params.rs`, `export/tree.rs` | Tree panel picks a fruit preset; fruit and flowers are kinds of their own in the studio (ST0) |
+| Studio: fruit and flower panels | `procgena/src/tree/params.rs`, `export/tree.rs` | Tree panel picks a fruit recipe; fruit and flowers are kinds of their own in the studio (ST0) |
 
-Three tree presets grow clusters (checked in `presets/*.json`):
+Three tree recipes grow clusters (checked in `recipes/*.json`):
 
-| Preset | Part | Placement | Cluster | Facing |
+| Recipe | Part | Placement | Cluster | Facing |
 |---|---|---|---|---|
 | Apple | fruit | 2 per branch, tips 0.5 | single, 1 item, 5 cm | hang |
 | Flowering Dogwood | flowers | 5 per branch, tips 1.0 | single, 1 item, 10.5 cm | outward |
@@ -103,8 +103,8 @@ Three tree presets grow clusters (checked in `presets/*.json`):
 The rest disable both (counts, density and tips all zero), but still carry
 fruit and flower option blocks.
 
-**One cluster shape per preset?** The TODO asked this to be checked
-first. Yes: each preset has one `ClusterShape` and one item shape per
+**One cluster shape per recipe?** The TODO asked this to be checked
+first. Yes: each recipe has one `ClusterShape` and one item shape per
 part. Its clusters differ only by the tree's random draws, and by the host
 inputs listed next.
 
@@ -119,7 +119,7 @@ Modifiers that grow mushrooms and plants on stumps, logs and rocks.
 | Test | Modifier (Clump, `MushroomGrowth`) | Fruit |
 |---|---|---|
 | What places the copies | Sampling a finished host mesh through a `TagFilter` | The host's own skeleton: branch, section, side, tip |
-| Is it a kind of asset | No (Clump); it places an existing asset (`MushroomGrowth`) | Yes: its own options, presets, LODs, impostor, export |
+| Is it a kind of asset | No (Clump); it places an existing asset (`MushroomGrowth`) | Yes: its own options, recipes, LODs, impostor, export |
 | In the host's content hash | No: it is applied on top | Yes: `tree_id` already hashes fruit, and placement is a tree option |
 | Moves with the host | Clump follows its host's levels; rule 9 says clumps on a tree sway with it | Sways with its branch, and is thinned by the tree's levels |
 | Owned by | The asset says which modifiers grow on it (for now) | The tree's options opt in |
@@ -133,7 +133,7 @@ placer: its host's structure.
 
 The name is **attached asset**, which the user accepted: an asset whose
 copies a host asset places, as part of the host's own specimen. It has
-the full asset contract (options, presets, `default_seed`, LOD,
+the full asset contract (options, recipes, `default_seed`, LOD,
 impostor, specimen, export). Its copies have no ground, no mask, no
 Scatter and no copy address of their own. `MushroomGrowth` and
 `PlantGrowth` stay Modifiers. The difference is the placer: a tag
@@ -179,7 +179,7 @@ FruitOptions {                           TreeOptions {
 ItemShape = Fruit(FruitShape)              density, start,
           | Flower(FlowerShape)            facing: Facing, facing_jitter,
 ClusterKind, FruitShape, FlowerShape       scale, scale_variance,   // per copy
-FruitPreset (catalogue)                  }
+FruitRecipe (catalogue)                  }
 ```
 
 - **One options type for fruit and flowers.** Today they are two types
@@ -188,7 +188,7 @@ FruitPreset (catalogue)                  }
   other. One type means one pool kind and one hash.
 - **`size` and `size_variance` move into fruit.** An item's size is part
   of what the fruit is. The tree keeps a per-copy `scale` (default 1) and
-  `scale_variance`, for trees that want smaller fruit than the preset.
+  `scale_variance`, for trees that want smaller fruit than the recipe.
 - **`Facing` and `facing_jitter` stay in tree.** They describe how the
   cluster is turned on its host. But the fruit specimen is built knowing
   its facing class, because of droop (see the next section). So `Facing`
@@ -196,13 +196,13 @@ FruitPreset (catalogue)                  }
   they're shaped for (`FruitOptions::hangs: HangClass { Down, Up, Out }`).
   The tree validates that its `facing` matches.
 - **Inline, not by key.** The tree holds `FruitOptions` by value, usually
-  copied from a `FruitPreset`. The tree's options hash then covers it,
+  copied from a `FruitRecipe`. The tree's options hash then covers it,
   tree files stay self-contained, and F3's base-plus-difference files can
-  name a fruit preset as the base.
-- **Presets follow B0.** `FruitPreset { key, name, description, group,
-  options, default_seed }`, with `const`s such as `FruitPreset::APPLE`, a
+  name a fruit recipe as the base.
+- **Recipes follow B0.** `FruitRecipe { key, name, description, group,
+  options, default_seed }`, with `const`s such as `FruitRecipe::APPLE`, a
   `GROUPS` list, `all()` and `named(key)`. There is no file loading until
-  F3. Starting presets: `APPLE`, `DOGWOOD_BLOOM`, `PUSSY_WILLOW_CATKIN`,
+  F3. Starting recipes: `APPLE`, `DOGWOOD_BLOOM`, `PUSSY_WILLOW_CATKIN`,
   matching today's three trees. The other trees' disabled blocks are
   dropped (`None`).
 
@@ -214,7 +214,7 @@ dropped. Today, `ClusterBuilder::build` and the meshers take these inputs:
 
 | Input today | Where | Proposed | What is lost |
 |---|---|---|---|
-| `out`: direction away from the branch surface (along the branch at a tip) | `build`; the start heading of every stalk, and the axis's turn over `AXIS_TURN` | Baked: for `Hang` and `Up`, the frame's `out` is local +Z, at 90° to facing; for `Outward`, `out` is the facing itself (+Y) | A tip cluster's stalk starts at the same angle as a side cluster's, not along the branch. Visible only on long-stalked tips, which no preset has |
+| `out`: direction away from the branch surface (along the branch at a tip) | `build`; the start heading of every stalk, and the axis's turn over `AXIS_TURN` | Baked: for `Hang` and `Up`, the frame's `out` is local +Z, at 90° to facing; for `Outward`, `out` is the facing itself (+Y) | A tip cluster's stalk starts at the same angle as a side cluster's, not along the branch. Visible only on long-stalked tips, which no recipe has |
 | Facing (`Hang`, `Up`, `Outward`) | `build` | Baked as `HangClass`; local +Y is the facing | None |
 | `facing_jitter` tilt | `tilt` | Per copy: part of the copy's rotation | Droop is bent toward the frame's down, not the true down, so it is off by at most the jitter angle (20° on Willow) |
 | Random spin about facing | `build` | Per copy: twist. For `Hang` and `Up` it turns local +Z toward the real `out`; for `Outward` it turns local −Z toward the true down | None |
@@ -251,9 +251,9 @@ Proposal: add `Variation`, seeded per specimen, to the fruit options:
   each petal).
 - `stem_curve_jitter`: the direction of the stem's bend.
 
-Defaults: off (zero) for exact repeats. Presets set them, so Apple's
+Defaults: off (zero) for exact repeats. Recipes set them, so Apple's
 slots differ in ripeness and shape and Dogwood's in petal and bloom stage.
-The suggested default `N` per preset: Apple 6, Dogwood 6, Willow catkin 8.
+The suggested default `N` per recipe: Apple 6, Dogwood 6, Willow catkin 8.
 
 A copy's own tint stays out, per rule 4 ("each copy carries its own
 transform, scale, tint"). Tint on a fruit copy could replace part of the
@@ -302,7 +302,7 @@ in the cluster table, which is sorted by slot.
      else.
 3. **A fruit specimen's `SpecimenId`** is the World seed, the fruit
    options hash and the slot, the same as any asset's. A fruit built on
-   its own uses its preset's `default_seed`.
+   its own uses its recipe's `default_seed`.
 4. **Addresses** (D3 7b). A fruit copy is the tree copy's address plus
    the part path `fruit i`, and then `item k` inside the fruit specimen:
 
@@ -400,7 +400,7 @@ normals), about 290 KB per specimen before compression and mipmaps.
 Apple, Dogwood and Willow at `N` = 6, 6 and 8 total 20 bakes, about
 5.8 MB. Trees keep 8×8 at 128 px.
 
-### 2. View coverage, declared per preset
+### 2. View coverage, declared per recipe
 
 The layout covers the upper hemisphere of the object's own frame, and
 folds views from below onto the horizon (`view_cell`, `d.y = max(d.y,
@@ -415,7 +415,7 @@ hemisphere turns with the copy. With local +Y as facing:
   the usual view of a tall shrub's catkins.
 - **Outward** (+Y roughly level): half of all viewers are folded.
 
-The user decided that each preset declares the views its impostor
+The user decided that each recipe declares the views its impostor
 covers, and that the default is all of them. Two values aren't enough,
 because tree impostors must look right from below on a mountain slope,
 "maybe not right from the bottom". So coverage is an elevation range.
@@ -433,7 +433,7 @@ impl ViewCoverage {
 }
 ```
 
-- **It is a field of every asset's impostor settings.** Presets set it,
+- **It is a field of every asset's impostor settings.** Recipes set it,
   and the default is `SPHERE`. It travels on `ImpostorRequest` and is in
   the bake key, by its float bits, beside the view count and frame size.
 - **It has one bound, not two.** The coordinator suggested
@@ -504,7 +504,7 @@ default).
   distance, because a mean of 65° over 120 m needs a cliff 250 m high.
 - **Tree impostors move to 10×10 views at 128 px**, to keep today's view
   density. Whether that is worth 1.56 times the memory is a setting the
-  tree preset declares. The plan suggests 10×10, and 8×8 stays possible.
+  tree recipe declares. The plan suggests 10×10, and 8×8 stays possible.
 
 **Defaults per asset.**
 
@@ -617,8 +617,8 @@ The wind module is the tree's today. Rule 9's one wind moves it to
   is the impostor. `LodDetail` loses `billboard_fruit`, `min_item_size`,
   `flat_item_size`, `item_detail`, `item_stalks`, `item_stride` and
   `item_scale`, and keeps `cluster_stride` plus a `cluster_scale`.
-- **The outline test** (`tests/silhouette.rs`, the per-preset floor
-  `PRESET_MINIMUM` = 0.7, the average floors, and the two broken-case
+- **The outline test** (`tests/silhouette.rs`, the per-recipe floor
+  `RECIPE_MINIMUM` = 0.7, the average floors, and the two broken-case
   controls) stays in `procgena_tree`, because it tests the whole tree.
   Its `measure` gains a step that places each kept cluster's fruit mesh
   at the fruit level for that tree level's distance. Each copy is
@@ -631,7 +631,7 @@ The wind module is the tree's today. Rule 9's one wind moves it to
     of `min_item_size`. It must still name Spring Pussy Willow.
   - `the_outline_check_catches_missing_leaves` is unchanged.
 - **Silhouette for fruit alone.** A new test in `procgena_fruit` checks
-  silhouette IoU for each level against level 0, for every preset (rule
+  silhouette IoU for each level against level 0, for every recipe (rule
   13's test helper).
 - **glTF and OBJ export.**
   - `procgena_fruit` exports one specimen (rule 11).
@@ -644,7 +644,7 @@ The wind module is the tree's today. Rule 9's one wind moves it to
     files have no impostor.
 - **Studio.**
   - The tree panels replace their fruit and flower shape controls with a
-    preset picker, placement controls and "edit fruit". The last opens
+    recipe picker, placement controls and "edit fruit". The last opens
     the fruit tab on that inline options value.
   - The fruit tab, which shows one cluster and its levels, comes after
     the core.
@@ -656,7 +656,7 @@ Each step is a worker task. "Needs" lists what must be merged first.
 | Step | What | Needs | Touches |
 |---|---|---|---|
 | P0 | This plan | | `fruit/plan.md` |
-| AC1 | The crate and the pools in one step, in the cluster-local frame: everything in "Move map", plus fruit `SpecimenId`s, per-tree-specimen slots, `Variation`, `FruitPreset`, part paths and `part()`, the outline test composing fruit, export, and the studio's tree panels | F1, F2, D3 with Addresses; `tree/` free of other writers | `fruit/`, `tree/`, `procgena/src/tree/`, root `Cargo.toml` (member, added last), `Cargo.lock` |
+| AC1 | The crate and the pools in one step, in the cluster-local frame: everything in "Move map", plus fruit `SpecimenId`s, per-tree-specimen slots, `Variation`, `FruitRecipe`, part paths and `part()`, the outline test composing fruit, export, and the studio's tree panels | F1, F2, D3 with Addresses; `tree/` free of other writers | `fruit/`, `tree/`, `procgena/src/tree/`, root `Cargo.toml` (member, added last), `Cargo.lock` |
 | B1 | Fruit's own LOD levels on R1's LOD type, sized by the cluster | AC1, R1 | `fruit/` |
 | B2 | Fruit Bevy crate: materials, cluster-table instancing in the grove and single-tree spawn, the two-step detail check, rigid branch wind | AC1, B1 (R2 later moves the GPU pass onto the shared renderer) | `fruit/`, `tree/crates/procgena_tree_bevy` |
 | D1 | Impostor crate: per-bake views and size, `ViewCoverage` (lowest elevation, `SPHERE` by default, warped octahedral layout), a composed instance or material hook, a vertex offset hook | I1 (keys by `SpecimenId`) | `impostor/`, and the tree's impostor settings (declares −45°, 10×10 views) |
@@ -728,18 +728,18 @@ on purpose.
 **AC1's gate**
 
 - **Branch, bark and leaf buffers are bit-identical** to before for every
-  preset at every default level. They come from other RNG streams, so
+  recipe at every default level. They come from other RNG streams, so
   any change there is a bug.
 - **The outline test's thresholds are unchanged, and both controls still
   fire:**
   - the dropped-catkins control now drops the catkins through the tree's
     level-3 cluster stride;
   - the missing-leaves control is unchanged.
-- **Fruit scores will move.** If any preset falls below its floor, the
+- **Fruit scores will move.** If any recipe falls below its floor, the
   worker stops and reports, and does not change a threshold. Apple is
   the closest to its floor (0.699, the coordinator's figure, against
   0.7).
-- **Every fruit preset's slots differ** once `Variation` is set, checked
+- **Every fruit recipe's slots differ** once `Variation` is set, checked
   by a test that compares slot meshes.
 - **Part paths resolve to the same frame at every detail level.**
 
@@ -772,9 +772,9 @@ The coordinator approved each of these.
   cluster's specimen mesh at its own fruit level for
   `LodDetail::fruit_distance`, moved into place. Export, specimens, the
   outline test and (until fruit step B2) the Bevy crate use them.
-- **Tree files name a fruit preset by key** (`fruit: { fruit: apple, … }`),
-  or give settings over a `base` fruit preset. The studio's tree panels
-  pick a preset by key.
+- **Tree files name a fruit recipe by key** (`fruit: { fruit: apple, … }`),
+  or give settings over a `base` fruit recipe. The studio's tree panels
+  pick a recipe by key.
 - **Tree glTF export writes fruit merged per level**, as OBJ does; one mesh
   per fruit slot with glTF instancing is not built yet.
 
@@ -939,13 +939,13 @@ The user answered on 2026-11-23:
    Modifier or something new").
 3. **Seeded `Variation`** makes single-item slots differ, as
    recommended.
-4. **Impostor views are declared per preset, defaulting to all angles.**
+4. **Impostor views are declared per recipe, defaulting to all angles.**
    This changes the recommendation, which was opt-in for fruit only.
    Anything that relies on fewer views declares it, and the coverage is
    in the bake key. A later requirement: "Tree imposters need to look
    good looking up a mountain slope... Maybe not right from the bottom."
    So coverage is the lowest viewer elevation baked, and trees declare
-   −45° (see "View coverage, declared per preset").
+   −45° (see "View coverage, declared per recipe").
 5. **Detail level in two steps**: a coarse check on the parent, then a
    fine check per cluster. This changes the recommendation, which was the
    tree's distance only. See "Fruit's own LOD chain".

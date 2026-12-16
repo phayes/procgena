@@ -1,4 +1,4 @@
-//! Saves every preset as OBJ and GLB files, each with its game-level mesh
+//! Saves every recipe as OBJ and GLB files, each with its game-level mesh
 //! and its lower mesh, in `target/procgena_mushroom_export/`.
 //!
 //! ```bash
@@ -9,17 +9,17 @@ use std::fs;
 use std::path::Path;
 
 use procgena_mushroom::export::{gltf, obj};
-use procgena_mushroom::{Mushroom, MushroomPreset};
+use procgena_mushroom::{Mushroom, MushroomRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/procgena_mushroom_export");
     fs::create_dir_all(&dir)?;
 
-    for preset in MushroomPreset::all() {
-        let mushroom = Mushroom::from_preset(preset)?;
+    for recipe in MushroomRecipe::all() {
+        let mushroom = Mushroom::from_recipe(recipe)?;
         let meshes = mushroom.lod_meshes().map(|(_, mesh)| mesh);
-        let name = &preset.key;
+        let name = &recipe.key;
 
         let files = obj::to_obj(&meshes, mushroom.options(), &format!("{name}.mtl"));
         fs::write(dir.join(format!("{name}.obj")), files.obj)?;

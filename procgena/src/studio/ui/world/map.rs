@@ -57,7 +57,7 @@ impl Patch {
         if world.options().biome_selection.is_some() {
             let keys: HashMap<_, _> = choices
                 .iter()
-                .map(|b| (b.region, b.preset.key.clone()))
+                .map(|b| (b.region, b.recipe.key.clone()))
                 .collect();
             graph = graph.with_edge_policy(Arc::new(move |a: RegionId, b: RegionId| {
                 keys[&a] != keys[&b]
@@ -74,7 +74,7 @@ impl Patch {
                 Cell {
                     id,
                     site: graph.site(RegionKey::from_id(id)),
-                    key: b.preset.key.to_string(),
+                    key: b.recipe.key.to_string(),
                     pinned: b.pinned,
                     fields: b.fields,
                     outline,
@@ -387,7 +387,7 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use procgena_world::WorldPreset;
+    use procgena_world::WorldRecipe;
 
     #[test]
     fn preview_matches_real_world_borders_and_rejects_obsolete_results() {
@@ -395,14 +395,14 @@ mod tests {
             lo: IVec2::splat(-2),
             hi: IVec2::splat(2),
         };
-        let old = Arc::new(World::new(WorldPreset::medium_small().world.clone()).unwrap());
-        let new = Arc::new(World::new(WorldPreset::headlands().world.clone()).unwrap());
+        let old = Arc::new(World::new(WorldRecipe::medium_small().world.clone()).unwrap());
+        let new = Arc::new(World::new(WorldRecipe::headlands().world.clone()).unwrap());
         for world in [old.clone(), new.clone()] {
             let patch = Patch::build(world.clone(), bounds);
             assert_eq!(patch.cells.len(), 25);
             assert!(!patch.matches(&world, bounds.padded(1)));
             for c in &patch.cells {
-                assert_eq!(world.biome_at(c.site).preset.key, c.key);
+                assert_eq!(world.biome_at(c.site).recipe.key, c.key);
                 assert_eq!(
                     world.terrain().region(c.id).boundary,
                     Boundary::Polygon(c.outline.clone())

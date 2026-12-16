@@ -1,0 +1,9 @@
+name: Brown Net
+texture:
+  pattern: stem
+  default_seed: 396034
+  color: [0.698, 0.469, 0.314]
+  roughness: 0.8
+  scale: 0.97
+  relief: 1.15
+  weathering: 0.14

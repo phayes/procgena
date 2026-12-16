@@ -10,10 +10,10 @@
 //!
 //! Options:
 //!
-//! - `--preset <name>`: the Ecotope preset to draw, `pine_forest_floor` by
+//! - `--recipe <name>`: the Ecotope recipe to draw, `pine_forest_floor` by
 //!   default;
-//! - `--file <path.ecotope.yml>`: draw an Ecotope preset file instead;
-//! - `--seed <n>`: place with this seed instead of the preset's own;
+//! - `--file <path.ecotope.yml>`: draw an Ecotope recipe file instead;
+//! - `--seed <n>`: place with this seed instead of the recipe's own;
 //! - `--size <metres>`: the side of the square patch, 40 by default;
 //! - `--eye <x> <y> <z>` and `--target <x> <y> <z>`: where the camera stands
 //!   and what it looks at;
@@ -22,12 +22,9 @@
 //! - `--headless`: with `--screenshot`, render a 1280 × 720 image without
 //!   opening a window.
 //!
-//! - `--textures`: draw with each asset's texture images, read from
-//!   `tree/assets/textures`, `stone/assets/textures` and so on. Download
-//!   them first with `uv run --project tools textures download <project>`
-//!   for `tree`, `stone`, `deadwood` and `mushroom`: an asset whose images
-//!   are missing is not drawn. Without it, trees and stones get plain
-//!   colours. The ground is always plain grey.
+//! - `--no-textures` draws plain colours. By default the renderer paints
+//!   surfaces on the GPU and loads native cards from tree/assets/textures.
+//!   Prepare the cards with `uv run --project tools textures download tree`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,7 +38,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::{Asset, Ecotope, EcotopePreset, PlacementArea};
+use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea};
 use procgena_biome_bevy::{
     EcotopeFinished, EcotopeParams, EcotopePlacing, EcotopePlugin, GroundPatch, rolling_hills,
 };
@@ -105,8 +102,8 @@ fn main() {
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
-    // The Ecotope: a file, or a built-in preset.
-    let preset = match value("--file") {
+    // The Ecotope: a file, or a built-in recipe.
+    let recipe = match value("--file") {
         Some(path) => {
             let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
             let name = std::path::Path::new(&path)
@@ -115,18 +112,18 @@ fn main() {
                 .and_then(|n| n.strip_suffix(".ecotope.yml"))
                 .unwrap_or("file")
                 .to_owned();
-            EcotopePreset::from_yaml(&name, &text).unwrap_or_else(|e| panic!("{path}: {e}"))
+            EcotopeRecipe::from_yaml(&name, &text).unwrap_or_else(|e| panic!("{path}: {e}"))
         }
         None => {
-            let name = value("--preset").unwrap_or_else(|| "pine_forest_floor".to_owned());
-            EcotopePreset::named(&name)
-                .unwrap_or_else(|| panic!("no Ecotope preset called {name:?}"))
+            let name = value("--recipe").unwrap_or_else(|| "pine_forest_floor".to_owned());
+            EcotopeRecipe::named(&name)
+                .unwrap_or_else(|| panic!("no Ecotope recipe called {name:?}"))
                 .clone()
         }
     };
     let seed = value("--seed")
         .map(|s| s.parse().expect("--seed needs a whole number"))
-        .unwrap_or(preset.ecotope.default_seed);
+        .unwrap_or(recipe.ecotope.default_seed);
 
     // With `--headless`, run without a window on a fixed 60 Hz loop.
     let headless = has("--headless");
@@ -134,11 +131,8 @@ fn main() {
         !headless || has("--screenshot"),
         "--headless needs --screenshot <file.png>"
     );
-    // `--textures` reads each asset's images from its folder in the
-    // repository; without it, assets get plain colours.
-    let textured = has("--textures");
-    let root = |project: &str| textured.then(|| format!("{project}/assets/textures"));
-    let mut ecotope = preset.ecotope;
+    let textured = !has("--no-textures");
+    let mut ecotope = recipe.ecotope;
     if !textured {
         plain_colours(&mut ecotope);
     }
@@ -163,19 +157,21 @@ fn main() {
     }
     app.add_plugins((
         TreePlugin {
-            texture_root: root("tree"),
+            card_root: "tree/assets/textures".into(),
+            textures: textured,
             ..default()
         },
         StonePlugin {
-            texture_root: root("stone"),
+            textures: textured,
             ..default()
         },
         DeadwoodPlugin {
-            texture_root: root("deadwood"),
+            card_root: "tree/assets/textures".into(),
+            textures: textured,
             ..default()
         },
         MushroomPlugin {
-            texture_root: root("mushroom"),
+            textures: textured,
             ..default()
         },
         procgena_flora_bevy::FloraPlugin,

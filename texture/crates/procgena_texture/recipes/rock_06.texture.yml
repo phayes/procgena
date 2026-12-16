@@ -1,0 +1,9 @@
+name: Rock 06
+texture:
+  pattern: rock
+  default_seed: 694131
+  color: [0.593, 0.562, 0.532]
+  roughness: 0.8
+  scale: 0.85
+  relief: 0.89
+  weathering: 0.33

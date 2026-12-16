@@ -4,15 +4,15 @@ Start from the workspace root with a compute-capable graphics adapter
 and the [sibling shader checkouts](../README.md#procgena).
 
 ```sh
-cargo run --locked -p procgena -- --preset oak_medium --seeds
+cargo run --locked -p procgena -- --recipe oak_medium --seeds
 ```
 
 The default is Oak Medium. Omit `--seeds` for a larger viewport. Use
-`--kind tree --preset apple` or `--kind fruit --preset apple` for keys
+`--kind tree --recipe apple` or `--kind fruit --recipe apple` for keys
 shared by several families. Trees, flora, mushrooms, plants, flowers, fruit,
-deadwood, stones, Ecotopes, terrain, Biomes and Worlds use the generators' native presets and settings.
+deadwood, stones, Ecotopes, terrain, Biomes and Worlds use the generators' native recipes and settings.
 
-A **preset** is a reusable configuration. Generating it with a seed gives
+A **recipe** is a reusable configuration. Generating it with a seed gives
 you a **specimen**, a mesh or similar representation with its metadata.
 Each occurrence of that specimen in a scene is an **instance**.
 
@@ -20,13 +20,13 @@ Each occurrence of that specimen in a scene is an **instance**.
 
 Open the project menu (**Open project** or the project name), choose
 **Import TreeGen plant…** and select a plant JSON file. Edit the draft,
-then use **Save preset** to write a project `.flora.yml`. The original JSON
+then use **Save recipe** to write a project `.flora.yml`. The original JSON
 stays untouched. See [Flora](../flora/README.md) for recipe fields and seeds.
 
 ```sh
-cargo run --locked -p procgena -- --kind flora --preset tg_english_oak_full
-cargo run --locked -p procgena -- --ecotope --preset tg_coastal_forest
-cargo run --locked -p procgena -- --biome --preset tg_coastal_glade
+cargo run --locked -p procgena -- --kind flora --recipe tg_english_oak_full
+cargo run --locked -p procgena -- --ecotope --recipe tg_coastal_forest
+cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
 ```
 
 ## Edit an Ecotope
@@ -35,14 +35,14 @@ Choose **Ecotopes** in the Library or open a forest, meadow or wet clearing.
 
 ```sh
 cargo run --locked -p procgena -- --ecotope
-cargo run --locked -p procgena -- --ecotope --preset sunbreak_meadow
-cargo run --locked -p procgena -- --ecotope --preset after_rain
+cargo run --locked -p procgena -- --ecotope --recipe sunbreak_meadow
+cargo run --locked -p procgena -- --ecotope --recipe after_rain
 ```
 
 The preview places instances on a flat 24 × 24 m patch. Click a specimen to
-identify its layer and entry. Reroll changes the seed. **Save preset** writes
+identify its layer and entry. Reroll changes the seed. **Save recipe** writes
 a project `.ecotope.yml`. Removing inherited keys can produce a standalone
-preset so the base cannot bring them back. The editor embeds settings when
+recipe so the base cannot bring them back. The editor embeds settings when
 you choose a project asset marked **inline**. Later changes to the source
 asset will leave that snapshot unchanged.
 
@@ -71,7 +71,7 @@ asset will leave that snapshot unchanged.
   adjust density. **Follow slope** ranges
   from upright (0) to aligned with the local surface normal (1). **Lean**
   adds up to the chosen number of degrees. **Sink** lowers the instance
-  by a fixed distance in metres in addition to its preset's burial.
+  by a fixed distance in metres in addition to its recipe's burial.
 
 For hand-authored files see [After rain](../biome/crates/procgena_biome/ecotopes/after_rain.ecotope.yml).
 Move old `scatters:` content to `layers:`, choose `points` or `cover`,
@@ -97,7 +97,7 @@ you can use to start from scratch.
 
 ```sh
 cargo run --locked -p procgena -- --biome
-cargo run --locked -p procgena -- --biome --preset rock_garden --tags
+cargo run --locked -p procgena -- --biome --recipe rock_garden --tags
 ```
 
 The editor frames the complete region containing the origin, with the
@@ -165,8 +165,8 @@ Choose **World** in the Library or start with one of the three landscapes.
 
 ```sh
 cargo run --locked -p procgena -- --world
-cargo run --locked -p procgena -- --world --preset rain_shadow
-cargo run --locked -p procgena -- --world --preset headlands
+cargo run --locked -p procgena -- --world --recipe rain_shadow
+cargo run --locked -p procgena -- --world --recipe headlands
 ```
 
 **Archipelago** opens by default with islands, shelves and deep channels.
@@ -176,12 +176,12 @@ places mountains and rolling hills along the coast.
 Drag to pan, scroll to zoom and click a region to inspect it. **Fit**
 returns to the origin. The colours show the selected Biome for each
 region. Percentages count sites in view. The field layers show values
-at those sites, before local terrain relief. Use **Open terrain preset**
+at those sites, before local terrain relief. Use **Open terrain recipe**
 to inspect the land separately with the Terrain editor’s seed and neighbours.
 
 - **Biomes** selects the candidates. Expand one to change its relative
   weight and preferred field values. Compare **Initial draw** with the
-  result after neighbour passes. The five scale presets use **First match**
+  result after neighbour passes. The five scale recipes use **First match**
   until you explicitly switch to **Weighted**.
 - **Affinity** sets relative weights for neighbouring pairs. Select a
   cell to override the default. Both halves of the matrix change together.
@@ -194,7 +194,7 @@ to inspect the land separately with the Terrain editor’s seed and neighbours.
 
 **Reroll** changes the seed. **Reset all** restores saved settings.
 If a setting is invalid, the map keeps the last valid preview. Save
-with **Save preset…** under `presets/world/`. If a change removes an
+with **Save recipe…** under `recipes/world/`. If a change removes an
 inherited candidate or preference, Studio writes a complete `.world.yml`
 so the removed settings stay absent on reload. The camera, field layer
 and **Initial draw** switch are view settings.
@@ -202,15 +202,15 @@ and **Initial draw** switch are view settings.
 ## Edit terrain
 
 In **Library**, choose **Terrain** from the family filter or type a name
-in **Search presets**. Select a preset to edit its region. To launch
+in **Search recipes**. Select a recipe to edit its region. To launch
 directly into the same editor, run
 
 ```sh
-cargo run --locked -p procgena -- --kind terrain --preset mountains
+cargo run --locked -p procgena -- --kind terrain --recipe mountains
 cargo run --locked -p procgena -- --terrain --neighbours self
-cargo run --locked -p procgena -- --terrain --region mountains --neighbours rolling_hills --wide --map
-cargo run --locked -p procgena -- --terrain --preset islands --neighbours shallow_ocean --map
-cargo run --locked -p procgena -- --terrain --preset desert --neighbours self
+cargo run --locked -p procgena -- --terrain --recipe mountains --neighbours rolling_hills --wide --map
+cargo run --locked -p procgena -- --terrain --recipe islands --neighbours shallow_ocean --map
+cargo run --locked -p procgena -- --terrain --recipe desert --neighbours self
 cargo run --locked -p procgena -- --terrain --wire
 cargo run --locked -p procgena -- --terrain --tags --map
 ```
@@ -228,7 +228,7 @@ hills exchange rises and dips for the same seed. Negative mountains
 cut trenches along the ridge lines. Both ridges and trenches need
 nonzero coverage. **Stiffness** controls how strongly the land
 keeps its shape at the boundary. A wider **Margin** softens the transition.
-**Save preset…** creates a project variant under `presets/terrain/`.
+**Save recipe…** creates a project variant under `recipes/terrain/`.
 Studio preserves road and river settings in the file and previews natural ground.
 
 While you drag a slider, the viewport draws the GPU height samples
@@ -253,12 +253,12 @@ The triangle count includes joins between levels. If the coarsest
 view already exceeds the budget, Studio keeps the whole view visible.
 
 The green outline marks the centre region. Choose **Neighbours → Self**
-to edit every region together. Choose a named preset to hold the
+to edit every region together. Choose a named recipe to hold the
 surrounding land at its saved settings, even if you pick **Mountains**
 while editing Mountains. **Swap** puts the draft outside the
-outline and the chosen preset inside. The inspector keeps editing the same
+outline and the chosen recipe inside. The inspector keeps editing the same
 draft. **Reroll** changes the land and the outlines together. The seed
-control edits the preset's standalone default seed. The library and seed
+control edits the recipe's standalone default seed. The library and seed
 browser show a 1,024 m patch of each terrain in isolation.
 
 The default world spaces region sites about 2 km apart, giving an
@@ -270,7 +270,7 @@ with a cyan shoreline. Shallows reveal more of the seabed. Deeper water
 looks darker, and the cut edges of the preview show the water column.
 The overlay starts on and covers every area below zero, including isolated
 hollows. Turn it off to inspect the bare seabed. Picking and mesh export
-always use the ground. The overlay stays out of saved presets.
+always use the ground. The overlay stays out of saved recipes.
 
 Under **Overlays**, **Region borders** traces the centre in green and surrounding
 regions in white. Turn it off to judge the
@@ -325,7 +325,7 @@ Zoom, pan and cached detail have no effect on the file. See the
 ## Set ground depth
 
 In the stone or deadwood inspector, open **Placement**. Each instance
-sinks by the preset depth scaled to its size. The preview hides the part
+sinks by the recipe depth scaled to its size. The preview hides the part
 below ground. Mesh export keeps the full specimen at its resting position.
 
 - **Stone** looks for a broad cross-section near the base and sinks
@@ -341,7 +341,7 @@ below ground. Mesh export keeps the full specimen at its resting position.
 
 ## Try a variation
 
-1. Pick a preset from the library. Search by name, group or key, or
+1. Pick a recipe from the library. Search by name, group or key, or
    filter to a family, the Studio collection, your project or unsaved
    edits. On narrow windows, open **Library** in the top bar.
 2. Click the model. For example, click a limb to open its branch level,
@@ -355,20 +355,20 @@ below ground. Mesh export keeps the full specimen at its resting position.
    to compare at the same camera angle, or **Reset all** to revert.
 4. Open **Seed browser** to try five neighbouring seeds. Choosing one
    changes only the seed. Camera, lighting, isolation and inspection
-   modes never become preset settings.
-5. Click **Save preset…**, name the result and press Enter. The new
-   preset is selected in **Project**. **Update** saves subsequent edits
-   to that preset. **Save as…** starts a separate variation.
+   modes never become recipe settings.
+5. Click **Save recipe…**, name the result and press Enter. The new
+   recipe is selected in **Project**. **Update** saves subsequent edits
+   to that recipe. **Save as…** starts a separate variation.
 
 Each hit has a part tag and an instance number. Controls apply to the
 part type or branch level indicated under the search field. Individual
 limbs do not have independent overrides. In **Fruit** or **Flowers**,
 choose a cluster, adjust its placement or expand **Edit … on this tree**
 to change the attached shape, colour or arrangement. The local edit is
-stored with the tree and leaves the source preset intact.
+stored with the tree and leaves the source recipe intact.
 
 Each draft has its own undo and redo history. A continuous drag is one
-edit. Switch presets freely. **Overrides** compares a variant with its
+edit. Switch recipes freely. **Overrides** compares a variant with its
 saved parent, including differences already saved in the project. In
 this mode the arrows restore parent values and **Hold base** previews
 the parent. View the whole specimen again with **Esc**.
@@ -379,19 +379,19 @@ The default project lives in `procgena/default` under your Documents
 folder, falling back to your home folder. Use the project menu to
 open an existing project or choose an empty folder. A new project
 takes the folder name. Built-in and Studio drafts move with you. Save
-or reset edits to project presets before leaving their project. To set
+or reset edits to project recipes before leaving their project. To set
 the initial folder from the shell, run for example
 
 ```sh
 PROCGENA_PROJECT="$HOME/Orchard" cargo run --locked -p procgena
 ```
 
-The editor maintains `procgena.yml` and ordinary preset files such as
-`presets/tree/alley_oak.tree.yml`. Names get unique keys automatically.
-Saved variants inherit from a built-in or project preset. Copies of
-[Studio collection](presets/) presets record their differences from
+The editor maintains `procgena.yml` and ordinary recipe files such as
+`recipes/tree/alley_oak.tree.yml`. Names get unique keys automatically.
+Saved variants inherit from a built-in or project recipe. Copies of
+[Studio collection](recipes/) recipes record their differences from
 the built-in ancestor, so the files work outside the studio. An update
-rewrites the preset file and does not preserve hand-written comments.
+rewrites the recipe file and does not preserve hand-written comments.
 If files have changed on disk, choose **Reload** to reapply unsaved
 changes over the current files. A deleted draft with edits can be saved
 under a new name.
@@ -420,15 +420,24 @@ the triangle count and full dimensions of the current mesh.
 
 ## Rendering and checks
 
-The [GPU path](../ARCHITECTURE.md#12-presets-data-and-the-studio)
-uses native structural plans on the host and emits triangle buffers
-in compute shaders. The editor shows a single specimen at its configured
-mesh detail. Plant previews and exports show a seeded clump at rest.
-Ecotope previews apply density and mesh detail transitions. The Bevy
-field renderer adds wind and interaction. Colour
-textures are loaded from each family's assets or downloaded and cached
-on demand with SHA-256 verification. For offline use, populate the
-[texture folders](../tools/README.md) first.
+The [GPU path](../ARCHITECTURE.md#12-recipes-data-and-the-studio)
+emits triangle buffers in compute shaders. TreeGen flora grows from settings
+and a seed on the GPU. Native trees and some other families still prepare
+structural plans on the host. A specimen preview uses its configured detail.
+Ecotope previews apply density and mesh transitions. The Bevy field renderer
+adds wind and interaction.
+
+Select **Textures** in the library to edit a [procedural surface](../texture/README.md).
+**Front view** shows the tile face on. Save a project texture to make it
+available in the tree bark and stone surface selectors. The preview and GLB
+export use the same GPU painters for colour, normals and material maps.
+Native leaf and branch selectors address authored cards separately. Studio
+loads the original colour and alpha from local BC7 files or a checksum-verified
+download. GLB embeds that image at the original top-level resolution.
+
+Search matches words in the name, key, family, group and description.
+Press Enter to open the first match. **Hide panels** expands the viewport.
+Use **Show panels** to return to the library and inspector.
 
 ```sh
 cargo test --locked -p procgena -p procgena_gpu -p procgena_terrain_gpu

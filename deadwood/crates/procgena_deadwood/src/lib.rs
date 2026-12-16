@@ -2,7 +2,7 @@
 //! resting on the ground, meshed at a chosen detail.
 //!
 //! Describe a piece with [`DeadwoodOptions`], or start from a
-//! [`DeadwoodPreset`] such as a log blown down by wind, then create a
+//! [`DeadwoodRecipe`] such as a log blown down by wind, then create a
 //! [`Piece`]. Each stem is a smooth outline swept along a curved centre
 //! line, so it can be meshed at any [`DeadwoodDetail`], from close-ups with
 //! splintered breaks down to a few dozen triangles. Its ends can be sawn,
@@ -15,22 +15,22 @@
 //! effects of decay also have their own setting that overrides it.
 //!
 //! ```
-//! use procgena_deadwood::{DeadwoodPreset, Piece};
+//! use procgena_deadwood::{DeadwoodRecipe, Piece};
 //!
-//! let log = Piece::from_preset(DeadwoodPreset::windthrow_log())?;
+//! let log = Piece::from_recipe(DeadwoodRecipe::windthrow_log())?;
 //! for (step, mesh) in log.lod_meshes() {
 //!     println!("{}: {} triangles", step.name(), mesh.triangle_count());
 //! }
 //! # Ok::<(), procgena_deadwood::OptionsError>(())
 //! ```
 //!
-//! A `.deadwood.yml` file names a preset as its `base` and gives only the
+//! A `.deadwood.yml` file names a recipe as its `base` and gives only the
 //! settings it changes:
 //!
 //! ```
-//! use procgena_deadwood::{DeadwoodPreset, Piece};
+//! use procgena_deadwood::{DeadwoodRecipe, Piece};
 //!
-//! let preset = DeadwoodPreset::from_yaml(
+//! let recipe = DeadwoodRecipe::from_yaml(
 //!     "short_mossy_log",
 //!     "base: mossy_log\n\
 //!      deadwood:\n  \
@@ -39,7 +39,7 @@
 //!        ends:\n    \
 //!          tip: { kind: axe, angle: 45 }\n",
 //! )?;
-//! let log = Piece::from_preset(&preset)?;
+//! let log = Piece::from_recipe(&recipe)?;
 //! assert!(log.mesh().triangle_count() > 0);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -84,7 +84,7 @@ mod mesh;
 mod meta;
 mod options;
 mod piece;
-mod presets;
+mod recipes;
 mod rng;
 mod seed_keys;
 pub use procgena_core::{FlatGround, Ground, HeightGrid};
@@ -107,8 +107,8 @@ pub use options::{
     StubOptions,
 };
 pub use piece::Piece;
-pub use presets::DeadwoodPreset;
-pub use procgena_core::preset::PresetFileError;
+pub use procgena_core::recipe::RecipeFileError;
+pub use recipes::DeadwoodRecipe;
 pub use settle::RestingPose;
 pub use specimen::specimen_from_meshes;
 pub use texture::{

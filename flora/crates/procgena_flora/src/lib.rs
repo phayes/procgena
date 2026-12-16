@@ -1,33 +1,22 @@
 //! TreeGen vegetation controls. The production generator lives in procgena_gpu.
-//! The independent reference surfaces here serve queries and conformance tests.
 //! See flora/LICENSE-TreeGen for the upstream notice.
-mod bark;
-mod fern;
-mod geometry;
-mod grow;
 mod import;
-mod lod;
-mod mips;
-pub use mips::foliage_mips;
-mod noise;
-mod presets;
 mod recipe;
-mod rng;
-mod wind;
+mod recipes;
+mod settings;
 
 use procgena_core::{ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use serde::{Deserialize, Serialize};
 
-pub use geometry::{Blade, Plan, Surface};
-pub use grow::{Settings, growth_settings};
 pub use import::{Import, import_treegen, import_treegen_base};
-pub use presets::FloraPreset;
 pub use recipe::Recipe;
+pub use recipes::FloraRecipe;
+pub use settings::{Settings, growth_settings};
 
 pub const FLORA_META: &str = include_str!("flora.meta.yml");
 pub const PROFILE: &str = "treegen_2_17_2";
 
-/// The saved choice of highest detail for one preset.
+/// The saved choice of highest detail for one recipe.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GameLevel {
@@ -53,7 +42,7 @@ pub struct FloraOptions {
 impl Default for FloraOptions {
     fn default() -> Self {
         // An empty recipe prevents the defaults of one species leaking into
-        // another when the preset registry overlays a sparse YAML document.
+        // another when the recipe registry overlays a sparse YAML document.
         Self {
             profile: PROFILE.into(),
             default_seed: 0,
@@ -107,44 +96,6 @@ impl FloraOptions {
 
     pub fn specimen_id(&self, seed: u32, slot: u32) -> SpecimenId {
         SpecimenId::new(seed, self.pool_id(), slot)
-    }
-
-    /// Independent CPU reference for checking the compute pipeline.
-    pub fn plan(&self, lower: bool) -> Result<Plan, String> {
-        let mut p = self.validated_recipe()?;
-        let level = self.level(lower);
-        if level != GameLevel::Full {
-            p.detail = "balanced".into();
-        }
-        let is_fern = !p.planes.is_empty();
-        let mut plan = if is_fern {
-            fern::grow(&p, self.recipe.detail == "closeup")
-        } else {
-            grow::grow(&p)
-        };
-        plan.identify();
-        if !is_fern || p.detail != "closeup" {
-            wind::leaf_wind(&mut plan, &p);
-        }
-        if is_fern {
-            if level == GameLevel::Mobile {
-                plan.leaves = plan.leaves.min(2);
-                let surface = &mut plan.foliage;
-                surface.idx.truncate(12);
-                surface.pos.truncate(8);
-                surface.nor.truncate(8);
-                surface.tint.truncate(8);
-                surface.uv.truncate(8);
-                surface.instance.truncate(8);
-                surface.wind.truncate(8);
-            }
-            return Ok(plan);
-        }
-        Ok(match level {
-            GameLevel::Full => plan,
-            GameLevel::Game => lod::reduce(&p, &plan, 0.12),
-            GameLevel::Mobile => lod::reduce(&p, &plan, 0.028),
-        })
     }
 }
 

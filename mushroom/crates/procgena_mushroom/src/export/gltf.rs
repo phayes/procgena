@@ -138,11 +138,7 @@ fn build(
     let mut nodes = Vec::new();
     for (lod, mesh) in meshes.iter().enumerate() {
         let name = level_name(lod, meshes.len());
-        let material = if mesh.double_sided {
-            open
-        } else {
-            solid
-        };
+        let material = if mesh.double_sided { open } else { solid };
         let index = b.mesh(&name, &mesh.surfaces, material);
         nodes.push(b.root.push(json::Node {
             name: Some(name),

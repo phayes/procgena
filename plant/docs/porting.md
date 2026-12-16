@@ -35,7 +35,7 @@ The checks that catch what compiles but is wrong:
 - `prepass_shader_defs` copies the definitions Bevy's private
   `PrepassPipeline::specialize` (`bevy_pbr`, `prepass/mod.rs`) sets. Diff the
   two by hand: a definition Bevy renames compiles and is ignored.
-- The golden check draws every preset and eight render paths (forward with
+- The golden check draws every recipe and eight render paths (forward with
   and without MSAA, the prepasses with TAA, deferred, HDR with bloom,
   orthographic, no grass shadows) and fails on any `ERROR` in the log.
 

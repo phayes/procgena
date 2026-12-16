@@ -1,0 +1,9 @@
+name: Ice
+texture:
+  pattern: ice
+  default_seed: 761034
+  color: [0.613, 0.826, 0.906]
+  roughness: 0.2
+  scale: 1.22
+  relief: 0.96
+  weathering: 0.33

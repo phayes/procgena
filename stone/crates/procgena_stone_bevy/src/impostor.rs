@@ -78,10 +78,7 @@ pub(crate) fn request_impostors(
 /// `bake`, its game level and textures, and this crate's version.
 fn stone_key(key: &StoneKey, bake: BakeSettings, settings: &SpawnSettings) -> ImpostorKey {
     let detail = key.detail().to_le_bytes();
-    let textures = format!(
-        "{:?} {:?}",
-        settings.texture_root, settings.texture_compression
-    );
+    let textures = if settings.textures { "recipe" } else { "plain" };
     ImpostorKey::specimen(
         key.interim_specimen_id(),
         bake,

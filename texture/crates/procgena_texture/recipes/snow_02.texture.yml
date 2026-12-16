@@ -1,0 +1,9 @@
+name: Snow 02
+texture:
+  pattern: snow
+  default_seed: 397482
+  color: [0.831, 0.866, 0.894]
+  roughness: 0.8
+  scale: 0.83
+  relief: 0.87
+  weathering: 0.39

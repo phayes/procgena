@@ -1,31 +1,30 @@
-//! Explore tree presets, wind animation and distance-based mesh detail.
+//! Explore tree recipes, wind animation and distance-based mesh detail.
 //!
 //! Run `cargo run -p procgena_tree_bevy --example viewer` from the repository.
-//! The viewer uses the repository's `assets/textures` folder with BC7 textures.
-//! Run `uv run --project tools textures download tree` first to fetch the bark and leaf textures.
+//! The viewer generates bark and foliage from texture recipes.
 //!
 //! Controls:
-//! - Left / Right: choose the previous / next preset.
+//! - Left / Right: choose the previous / next recipe.
 //! - F: switch between one tree and a 7 × 7 forest to inspect detail transitions.
 //! - Space: turn trunk and branch movement on or off; leaves keep fluttering.
 //! - N: switch bark normal maps on or off by changing texture coordinates.
-//! - J: turn shape variation on or off so trees of the same preset can look different.
+//! - J: turn shape variation on or off so trees of the same recipe can look different.
 //! - R: generate new tree shapes while variation is on.
 //! - L: cycle the leaf texture through every kind in `procgena_tree::LEAF_KINDS`, starting
-//!   from the preset's own leaves. Changing preset returns to the preset's leaves.
+//!   from the recipe's own leaves. Changing recipe returns to the recipe's leaves.
 //! - [ / ]: make fruit and flowers less / more mature (unripe to ripe fruit,
-//!   bud to faded flower). Changing preset returns to the preset's own maturity.
+//!   bud to faded flower). Changing recipe returns to the recipe's own maturity.
 //! - Hold the left mouse button to look around; use WASD and Q / E to fly.
 //!
 //! Pass options after `--`, for example:
-//! `cargo run -p procgena_tree_bevy --example viewer -- --preset oak_medium --forest`.
+//! `cargo run -p procgena_tree_bevy --example viewer -- --recipe oak_medium --forest`.
 //! Use `--vary` to start with shape variation enabled,
 //! `--maturity <0–1>` to set fruit and flower maturity, `--leaves <kind>` to use
 //! another leaf texture from `procgena_tree::LEAF_KINDS`, `--bark <kind>` to choose a
 //! bark texture from `procgena_tree::BARK_KINDS`, `--bark-tint <RRGGBB>` to tint the bark
 //! with a six-digit hexadecimal RGB colour. The tint multiplies the texture's
 //! colour, so it can darken or recolour it but cannot brighten it; `FFFFFF` keeps
-//! the texture's own colour. Both bark options stay in effect when changing presets.
+//! the texture's own colour. Both bark options stay in effect when changing recipes.
 //! Use `--still` for leaf-only wind or `--flat` for mirrored bark coordinates
 //! without normal maps (this does not enable flat shading). Set camera positions
 //! with `--eye x y z` and `--target x y z`, and the vertical field of view with
@@ -60,7 +59,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::Rng;
-use procgena_tree::{BARK_KINDS, BarkUvMode, LEAF_KINDS, TreeOptions, TreePreset, WindParams};
+use procgena_tree::{BARK_KINDS, BarkUvMode, LEAF_KINDS, TreeOptions, TreeRecipe, WindParams};
 use procgena_tree_bevy::{
     TreeGenerating, TreeMaterial, TreeParams, TreePart, TreePartKind, TreePlugin, Wind,
     default_fruit_impostor, default_tree_impostor,
@@ -82,23 +81,23 @@ const SCREENSHOT_TIMEOUT: f32 = 120.0;
 
 #[derive(Resource)]
 struct Viewer {
-    preset: usize,
+    recipe: usize,
     forest: bool,
     sway: bool,
     continuous: bool,
     vary: bool,
     /// Selects a new set of tree variations each time R is pressed.
     roll: i32,
-    /// Fruit and flower maturity from 0 to 1; `None` keeps the preset's own values.
+    /// Fruit and flower maturity from 0 to 1; `None` keeps the recipe's own values.
     maturity: Option<f32>,
-    /// Index into [`LEAF_KINDS`]; `None` keeps the preset's own leaf texture.
+    /// Index into [`LEAF_KINDS`]; `None` keeps the recipe's own leaf texture.
     leaves: Option<usize>,
-    /// Bark texture to use for all presets, chosen from [`BARK_KINDS`].
-    /// `None` uses each preset's own bark texture.
+    /// Bark texture to use for all recipes, chosen from [`BARK_KINDS`].
+    /// `None` uses each recipe's own bark texture.
     bark: Option<&'static str>,
-    /// Bark tint to use for all presets, as a hexadecimal RGB colour (`0xRRGGBB`).
+    /// Bark tint to use for all recipes, as a hexadecimal RGB colour (`0xRRGGBB`).
     /// Multiplies the texture's colour to darken or recolour it; `0xFFFFFF` keeps
-    /// the texture's own colour. `None` uses each preset's own tint.
+    /// the texture's own colour. `None` uses each recipe's own tint.
     bark_tint: Option<u32>,
     screenshot: Option<String>,
     /// Save a screenshot without opening a window, keeping trees and leaves still.
@@ -116,8 +115,8 @@ struct Shown;
 
 fn main() -> AppExit {
     let mut viewer = Viewer {
-        preset: TreePreset::all()
-            .position(|p| p == TreePreset::oak_medium())
+        recipe: TreeRecipe::all()
+            .position(|p| p == TreeRecipe::oak_medium())
             .unwrap(),
         forest: false,
         sway: true,
@@ -149,11 +148,11 @@ fn main() -> AppExit {
     };
     while i < args.len() {
         match args[i].as_str() {
-            "--preset" => {
+            "--recipe" => {
                 let name = args[i + 1].replace('_', " ");
-                viewer.preset = TreePreset::all()
+                viewer.recipe = TreeRecipe::all()
                     .position(|p| p.name.eq_ignore_ascii_case(&name))
-                    .unwrap_or_else(|| panic!("unknown preset {name}"));
+                    .unwrap_or_else(|| panic!("unknown recipe {name}"));
                 i += 1;
             }
             "--forest" => viewer.forest = true,
@@ -273,7 +272,8 @@ fn main() -> AppExit {
 
     let impostor = viewer.impostors.then(default_tree_impostor);
     app.add_plugins(TreePlugin {
-        texture_root: Some("textures".to_owned()),
+        card_root: "textures".into(),
+        textures: true,
         impostor,
         fruit_impostor,
         ..default()
@@ -368,38 +368,38 @@ fn setup(
     ));
 }
 
-/// The built-in preset at `index` in [`TreePreset::all`].
+/// The built-in recipe at `index` in [`TreeRecipe::all`].
 ///
 /// # Panics
 ///
-/// Panics if `index` is not below the number of presets.
-fn preset_at(index: usize) -> &'static TreePreset {
-    TreePreset::all().nth(index).expect("a preset index")
+/// Panics if `index` is not below the number of recipes.
+fn recipe_at(index: usize) -> &'static TreeRecipe {
+    TreeRecipe::all().nth(index).expect("a recipe index")
 }
 
 fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
-    let count = TreePreset::all().count();
+    let count = TreeRecipe::all().count();
     if keys.just_pressed(KeyCode::ArrowRight) {
-        viewer.preset = (viewer.preset + 1) % count;
+        viewer.recipe = (viewer.recipe + 1) % count;
         viewer.maturity = None;
         viewer.leaves = None;
     }
     if keys.just_pressed(KeyCode::ArrowLeft) {
-        viewer.preset = (viewer.preset + count - 1) % count;
+        viewer.recipe = (viewer.recipe + count - 1) % count;
         viewer.maturity = None;
         viewer.leaves = None;
     }
 
-    // Step to the next leaf kind, starting after the preset's own leaves.
+    // Step to the next leaf kind, starting after the recipe's own leaves.
     if keys.just_pressed(KeyCode::KeyL) {
         let current = viewer.leaves.unwrap_or_else(|| {
-            let kind = &preset_at(viewer.preset).tree.leaves.kind;
+            let kind = &recipe_at(viewer.recipe).tree.leaves.kind;
             LEAF_KINDS.iter().position(|&k| k == kind).unwrap_or(0)
         });
         viewer.leaves = Some((current + 1) % LEAF_KINDS.len());
     }
 
-    // Step maturity from the preset's fruit maturity the first time it changes.
+    // Step maturity from the recipe's fruit maturity the first time it changes.
     let step = match (
         keys.just_pressed(KeyCode::BracketLeft),
         keys.just_pressed(KeyCode::BracketRight),
@@ -411,7 +411,7 @@ fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
     if step != 0.0 {
         let current = viewer
             .maturity
-            .unwrap_or_else(|| cluster_maturity(&preset_at(viewer.preset).tree));
+            .unwrap_or_else(|| cluster_maturity(&recipe_at(viewer.recipe).tree));
         viewer.maturity = Some((current + step).clamp(0.0, 1.0));
     }
     if keys.just_pressed(KeyCode::KeyF) {
@@ -455,8 +455,8 @@ fn show_trees(
         commands.entity(entity).despawn();
     }
 
-    let preset = preset_at(viewer.preset);
-    let mut options: TreeOptions = preset.tree.clone();
+    let recipe = recipe_at(viewer.recipe);
+    let mut options: TreeOptions = recipe.tree.clone();
     options.bark.uv_mode = if viewer.continuous {
         BarkUvMode::Continuous
     } else {
@@ -481,7 +481,7 @@ fn show_trees(
     }
     info!(
         "{} (leaves {}, maturity {:.1}, bark normal maps {}, wind {}, variation {})",
-        preset.name,
+        recipe.name,
         options.leaves.kind,
         cluster_maturity(&options),
         if viewer.continuous { "on" } else { "off" },

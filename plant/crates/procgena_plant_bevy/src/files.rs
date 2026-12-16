@@ -1,7 +1,7 @@
 //! Load plant and Ecotope files as assets, so a game can change the grass's
 //! look without rebuilding.
 //!
-//! `.plant.yml` and `.ecotope.yml` files load as [`PlantPresetAsset`]
+//! `.plant.yml` and `.ecotope.yml` files load as [`PlantRecipeAsset`]
 //! and [`CoverAsset`] assets. Bevy's `file_watcher` feature
 //! reloads them when files change; copy the updated settings to the
 //! `PlantCover` component to show the changes. `procgena_biome` reads
@@ -15,12 +15,12 @@ use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::asset::{Asset, AssetApp, AssetLoader, LoadContext};
 use bevy::reflect::{Reflect, TypePath};
 
-use crate::{CompiledCover, PlantFileError, PlantPreset};
+use crate::{CompiledCover, PlantFileError, PlantRecipe};
 
-/// A [`PlantPreset`] loaded from a `.plant.yml` file.
+/// A [`PlantRecipe`] loaded from a `.plant.yml` file.
 #[derive(Asset, Debug, Clone, PartialEq, Reflect)]
 #[reflect(Debug, PartialEq)]
-pub struct PlantPresetAsset(pub PlantPreset);
+pub struct PlantRecipeAsset(pub PlantRecipe);
 
 /// A [`CompiledCover`] loaded from a `.ecotope.yml` file.
 #[derive(Asset, Debug, Clone, PartialEq, Reflect)]
@@ -51,7 +51,7 @@ async fn read_text(reader: &mut dyn Reader) -> Result<String, PlantFileError> {
     })
 }
 
-/// Loads `.plant.yml` files as [`PlantPresetAsset`]s.
+/// Loads `.plant.yml` files as [`PlantRecipeAsset`]s.
 ///
 /// Registered by [`PlantFilePlugin`]. The asset key is the filename without
 /// the `.plant.yml` extension.
@@ -59,7 +59,7 @@ async fn read_text(reader: &mut dyn Reader) -> Result<String, PlantFileError> {
 pub struct PlantParamsLoader;
 
 impl AssetLoader for PlantParamsLoader {
-    type Asset = PlantPresetAsset;
+    type Asset = PlantRecipeAsset;
     type Settings = ();
     type Error = PlantFileError;
 
@@ -68,9 +68,9 @@ impl AssetLoader for PlantParamsLoader {
         reader: &mut dyn Reader,
         _settings: &(),
         load_context: &mut LoadContext<'_>,
-    ) -> Result<PlantPresetAsset, PlantFileError> {
+    ) -> Result<PlantRecipeAsset, PlantFileError> {
         let text = read_text(reader).await?;
-        PlantPreset::from_yaml(&file_key(load_context, ".plant.yml"), &text).map(PlantPresetAsset)
+        PlantRecipe::from_yaml(&file_key(load_context, ".plant.yml"), &text).map(PlantRecipeAsset)
     }
 
     fn extensions(&self) -> &[&str] {
@@ -109,12 +109,12 @@ impl AssetLoader for CoverLoader {
     }
 }
 
-/// Loads plant and Ecotope files and provides the built-in preset assets.
+/// Loads plant and Ecotope files and provides the built-in recipe assets.
 ///
 /// Part of [`PlantPlugins`](crate::PlantPlugins); requires
 /// [`PlantPlugin`](crate::PlantPlugin).
 ///
-/// Every preset is an asset of the `embedded` source, whatever the game's own
+/// Every recipe is an asset of the `embedded` source, whatever the game's own
 /// asset folder holds, so a game can load one by path, to use as it is or to
 /// copy. A [`CoverAsset`] provides a compiled layer to copy
 /// onto a [`PlantCover`](crate::PlantCover) once it has loaded. Keep watching for asset changes and
@@ -127,24 +127,24 @@ impl AssetLoader for CoverLoader {
 /// struct Loading(Handle<CoverAsset>);
 ///
 /// fn load(mut commands: Commands, assets: Res<AssetServer>) {
-///     let preset =
+///     let recipe =
 ///         assets.load("embedded://procgena_plant/ecotopes/summer_tall.ecotope.yml");
-///     commands.insert_resource(Loading(preset));
+///     commands.insert_resource(Loading(recipe));
 /// }
 ///
 /// fn spawn(
 ///     mut commands: Commands,
 ///     loading: Res<Loading>,
-///     presets: Res<Assets<CoverAsset>>,
+///     recipes: Res<Assets<CoverAsset>>,
 /// ) {
-///     if let Some(CoverAsset(preset)) = presets.get(&loading.0) {
-///         commands.spawn(PlantCover::from_preset(preset, Vec2::splat(64.0)));
+///     if let Some(CoverAsset(recipe)) = recipes.get(&loading.0) {
+///         commands.spawn(PlantCover::from_recipe(recipe, Vec2::splat(64.0)));
 ///         commands.remove_resource::<Loading>();
 ///     }
 /// }
 /// ```
 ///
-/// The file names are the presets' keys:
+/// The file names are the recipes' keys:
 /// `embedded://procgena_plant/ecotopes/meadow.ecotope.yml` and
 /// `embedded://procgena_plant/plants/fern.plant.yml`, for example.
 #[derive(Debug, Default, Clone, Copy)]
@@ -155,22 +155,22 @@ impl Plugin for PlantFilePlugin {
         app.init_asset_loader::<PlantParamsLoader>()
             .init_asset_loader::<CoverLoader>();
         if let Some(registry) = app.world().get_resource::<EmbeddedAssetRegistry>() {
-            // Generated from the presets, so an embedded preset cannot drift
+            // Generated from the recipes, so an embedded recipe cannot drift
             // from its constant.
-            for preset in PlantPreset::all() {
-                let path = format!("procgena_plant/plants/{}.plant.yml", preset.key);
+            for recipe in PlantRecipe::all() {
+                let path = format!("procgena_plant/plants/{}.plant.yml", recipe.key);
                 registry.insert_asset(
                     PathBuf::new(),
                     Path::new(&path),
-                    preset.to_yaml(None).into_bytes(),
+                    recipe.to_yaml(None).into_bytes(),
                 );
             }
-            for preset in CompiledCover::all() {
-                let path = format!("procgena_plant/ecotopes/{}.ecotope.yml", preset.key);
+            for recipe in CompiledCover::all() {
+                let path = format!("procgena_plant/ecotopes/{}.ecotope.yml", recipe.key);
                 registry.insert_asset(
                     PathBuf::new(),
                     Path::new(&path),
-                    procgena_biome::EcotopePreset::named(&preset.key)
+                    procgena_biome::EcotopeRecipe::named(&recipe.key)
                         .expect("catalogue entry")
                         .to_file(None)
                         .into_bytes(),

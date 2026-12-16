@@ -1,7 +1,7 @@
-//! What tools that edit dead wood presets need to know about each setting.
+//! What tools that edit dead wood recipes need to know about each setting.
 
 use procgena_core::meta::{Choice, ChoiceLists};
-use procgena_core::preset::to_value;
+use procgena_core::recipe::to_value;
 use serde_json::Value;
 
 use crate::{BARK_TEXTURE_SETS, END_TEXTURE_SETS, EndKind, LEAF_TEXTURE_SETS};
@@ -10,7 +10,7 @@ use crate::{BARK_TEXTURE_SETS, END_TEXTURE_SETS, EndKind, LEAF_TEXTURE_SETS};
 /// each setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const DEADWOOD_META: &str = include_str!("../presets/deadwood.meta.yml");
+pub const DEADWOOD_META: &str = include_str!("../recipes/deadwood.meta.yml");
 
 /// The end shapes offered for each end, in menu order, each with the
 /// settings it starts from when picked.

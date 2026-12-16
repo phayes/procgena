@@ -68,12 +68,12 @@ pub(super) fn draw(
 mod tests {
     use super::*;
     use bevy::math::DVec2;
-    use procgena_biome::{EcotopePreset, PlacementArea, PlacementInput};
+    use procgena_biome::{EcotopeRecipe, PlacementArea, PlacementInput};
 
     #[test]
     fn placed_clumps_are_batched_by_species_and_keep_the_layer_look() {
         let area = PlacementArea::new(DVec2::new(8., -6.), Vec2::splat(8.));
-        let eco = &EcotopePreset::mature_bracken().ecotope;
+        let eco = &EcotopeRecipe::mature_bracken().ecotope;
         let ramp = |point: DVec2| (0.25 * point.x - 0.1 * point.y) as f32;
         let patch = eco.place(&PlacementInput::new(&ramp, area, 432)).unwrap();
         let layer = patch.get("foliage").unwrap();

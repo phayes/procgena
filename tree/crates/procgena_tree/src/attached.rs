@@ -19,9 +19,9 @@ pub const DEFAULT_FRUIT_SLOTS: u32 = 6;
 /// settings and seed shows the same clusters in the same places.
 ///
 /// In a `.tree.yml` file, [`fruit`](Self::fruit) is either the key of a
-/// built-in `procgena_fruit` fruit or flower preset (`fruit: apple`,
+/// built-in `procgena_fruit` fruit or flower recipe (`fruit: apple`,
 /// `fruit: dogwood_bloom`) or a map of cluster
-/// settings, which may name a preset as its `base` and give only what
+/// settings, which may name a recipe as its `base` and give only what
 /// differs. When deserialized, omitted fields use their defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -112,7 +112,7 @@ impl Default for ClusterPlacement {
 }
 
 impl AttachedFruit {
-    /// Clusters from preset settings `fruit`, placed with `placement`, with
+    /// Clusters from recipe settings `fruit`, placed with `placement`, with
     /// [`DEFAULT_FRUIT_SLOTS`] slots.
     pub fn new(fruit: FruitOptions, placement: ClusterPlacement) -> Self {
         Self {
@@ -162,57 +162,57 @@ impl AttachedFruit {
     }
 }
 
-/// Reads and writes [`AttachedFruit::fruit`] as a preset key or a map of
-/// settings with an optional `base` preset key.
+/// Reads and writes [`AttachedFruit::fruit`] as a recipe key or a map of
+/// settings with an optional `base` recipe key.
 mod fruit_file {
-    use procgena_core::preset::{from_value, merge, to_value};
-    use procgena_fruit::{FruitOptions, cluster_presets};
+    use procgena_core::recipe::{from_value, merge, to_value};
+    use procgena_fruit::{FruitOptions, cluster_recipes};
     use serde::de::Error;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use serde_json::Value;
 
-    /// Writes the key of the built-in fruit or flower preset with these
+    /// Writes the key of the built-in fruit or flower recipe with these
     /// exact settings, or every setting when none matches.
     pub(crate) fn serialize<S: Serializer>(
         fruit: &FruitOptions,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        match cluster_presets().find(|(_, options)| *options == fruit) {
+        match cluster_recipes().find(|(_, options)| *options == fruit) {
             Some((key, _)) => serializer.serialize_str(key),
             None => fruit.serialize(serializer),
         }
     }
 
-    /// Reads a fruit or flower preset key, or settings laid over a `base`
-    /// preset's or over the defaults.
+    /// Reads a fruit or flower recipe key, or settings laid over a `base`
+    /// recipe's or over the defaults.
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<FruitOptions, D::Error> {
-        let preset = |key: &str| {
-            cluster_presets()
+        let recipe = |key: &str| {
+            cluster_recipes()
                 .find(|(name, _)| *name == key)
                 .map(|(_, options)| options)
                 .ok_or_else(|| {
-                    let keys: Vec<_> = cluster_presets().map(|(key, _)| key).collect();
+                    let keys: Vec<_> = cluster_recipes().map(|(key, _)| key).collect();
                     D::Error::custom(format!(
-                        "unknown fruit or flower preset {key:?}; valid keys are {}",
+                        "unknown fruit or flower recipe {key:?}; valid keys are {}",
                         keys.join(", ")
                     ))
                 })
         };
         match Value::deserialize(deserializer)? {
-            Value::String(key) => Ok(preset(&key)?.clone()),
+            Value::String(key) => Ok(recipe(&key)?.clone()),
             Value::Object(mut settings) => {
                 let mut value = match settings.remove("base") {
-                    Some(Value::String(key)) => to_value(preset(&key)?),
-                    Some(_) => return Err(D::Error::custom("fruit.base must be a preset key")),
+                    Some(Value::String(key)) => to_value(recipe(&key)?),
+                    Some(_) => return Err(D::Error::custom("fruit.base must be a recipe key")),
                     None => to_value(&FruitOptions::default()),
                 };
                 merge(&mut value, Value::Object(settings));
                 from_value(value, "fruit").map_err(D::Error::custom)
             }
             _ => Err(D::Error::custom(
-                "fruit must be a preset key or a map of settings",
+                "fruit must be a recipe key or a map of settings",
             )),
         }
     }

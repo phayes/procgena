@@ -1,9 +1,8 @@
 //! Keep Procgena Stone's own marching cubes and dual contouring pipelines.
 use super::*;
 use procgena_stone::{
-    StonePreset, TextureCompression, TextureMap, TextureSize,
+    StoneRecipe,
     gpu::{GpuStoneGenerator, GpuStoneRequest, GpuStoneStatus},
-    texture_path,
 };
 use wgpu::BufferUsages as U;
 pub struct Stones {
@@ -23,22 +22,14 @@ impl Stones {
         e: &mut wgpu::CommandEncoder,
         s: &Specimen,
     ) -> Result<GpuMesh, String> {
-        let o = s.options::<StonePreset>()?;
+        let o = s.options::<StoneRecipe>()?;
         let resolution = o.mesh.game_level.resolution;
         let m = &o.material;
         let materials = Materials {
             roughness: Some(m.roughness),
             metallic: m.metallic,
             projection: [m.texture_size, 0.],
-            surface: Some(format!(
-                "stone/{}",
-                texture_path(
-                    &m.texture,
-                    TextureSize::Size512,
-                    TextureMap::Color,
-                    TextureCompression::Bc7
-                )
-            )),
+            surface: Some(super::recipe::surface(&m.texture)?),
             ..Default::default()
         };
         let tint = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {

@@ -7,7 +7,7 @@ scattered over another generator's surface, each at several levels of detail.
 
 | Crate | What it does |
 |---|---|
-| `procgena_mushroom` | Options and presets, meshes at any detail, clusters, surface attachments, OBJ/glTF export |
+| `procgena_mushroom` | Options and recipes, meshes at any detail, clusters, surface attachments, OBJ/glTF export |
 | `procgena_mushroom_bevy` | Bevy plugin: background building, detail and impostors switched by size on screen, material and shaders |
 
 All lengths are in metres, Y is up, and a mushroom's stem base sits at the origin.
@@ -15,29 +15,29 @@ All lengths are in metres, Y is up, and a mushroom's stem base sits at the origi
 ## Make a mushroom
 
 ```rust
-use procgena_mushroom::{Mushroom, MushroomDetail, MushroomPreset};
+use procgena_mushroom::{Mushroom, MushroomDetail, MushroomRecipe};
 
-let mushroom = Mushroom::from_preset(MushroomPreset::fly_agaric()).unwrap();
+let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
 let close = mushroom.mesh(); // the game level in the options: HIGH by default
 let far = mushroom.mesh_with_detail(&MushroomDetail::LOW).unwrap();
 println!("{} vs {} triangles", close.triangle_count(), far.triangle_count());
 ```
 
 A mesh holds positions, normals, texture coordinates, tangents and per-vertex
-colours. Presets include fly agaric, porcini, chanterelle, parasol, liberty cap,
+colours. Recipes include fly agaric, porcini, chanterelle, parasol, liberty cap,
 shaggy ink cap, button, enoki, puffball, a storybook toadstool and a fairy ring
-(`MushroomPreset::all()`). Each has a function named by its key, such as
-`MushroomPreset::shaggy_ink_cap()`, and `MushroomPreset::named("shaggy_ink_cap")`
+(`MushroomRecipe::all()`). Each has a function named by its key, such as
+`MushroomRecipe::shaggy_ink_cap()`, and `MushroomRecipe::named("shaggy_ink_cap")`
 looks one up by key.
 
 To change one, edit a copy of its options. The same options and
 `default_seed` always give the same mushroom.
 
 ```rust
-use procgena_mushroom::{CapFamily, Mushroom, MushroomPreset};
+use procgena_mushroom::{CapFamily, Mushroom, MushroomRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = MushroomPreset::button().mushroom.clone();
+    let mut options = MushroomRecipe::button().mushroom.clone();
     options.default_seed = 7;
     options.size = 0.06; // cap diameter in metres
     options.cap.family = CapFamily::Umbonate;
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Presets also load from `.mushroom.yml` files, which name a built-in preset as
+Recipes also load from `.mushroom.yml` files, which name a built-in recipe as
 their `base` and give only the settings that differ (without a `base`, missing
 settings use their defaults). Colours start with `#`, so quote them:
 
@@ -62,8 +62,8 @@ mushroom:
     cap_centre: "#c09060"
 ```
 
-Read one with `MushroomPreset::from_yaml(key, text)`, and write one with
-`preset.to_yaml(Some(base))`.
+Read one with `MushroomRecipe::from_yaml(key, text)`, and write one with
+`recipe.to_yaml(Some(base))`.
 
 ### What you can shape
 
@@ -83,7 +83,7 @@ Read one with `MushroomPreset::from_yaml(key, text)`, and write one with
 
 ## Levels of detail
 
-A mushroom's preset sets its game level (`MushroomOptions::game_level`,
+A mushroom's recipe sets its game level (`MushroomOptions::game_level`,
 `HIGH` by default): its real shape, which picking, growing things on it and
 its impostor use. Renderers also draw one coarser mesh when the mushroom is
 small on screen, then an impostor. Every detail follows the same shape, so the
@@ -102,10 +102,10 @@ and its lower detail, and `Mushroom::mesh_with_detail` builds any other.
 A cluster is part of the mushroom's own options:
 
 ```rust
-use procgena_mushroom::{ClusterLayout, Mushroom, MushroomPreset};
+use procgena_mushroom::{ClusterLayout, Mushroom, MushroomRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = MushroomPreset::button().mushroom.clone();
+    let mut options = MushroomRecipe::button().mushroom.clone();
     options.cluster.stems = 30;
     options.cluster.layout = ClusterLayout::FairyRing;
     let ring = Mushroom::new(options)?;
@@ -135,7 +135,7 @@ members dropped onto the surface.
 
 With the `export-obj` and `export-gltf` features, `export::obj::to_obj` and
 `export::gltf::to_glb` / `to_gltf` write one object per detail level. To export
-every preset:
+every recipe:
 
 ```bash
 cargo run -p procgena_mushroom --example export --features export-obj,export-gltf
@@ -145,13 +145,13 @@ cargo run -p procgena_mushroom --example export --features export-obj,export-glt
 
 ```rust,ignore
 use bevy::prelude::*;
-use procgena_mushroom::MushroomPreset;
+use procgena_mushroom::MushroomRecipe;
 use procgena_mushroom_bevy::{MushroomParams, MushroomPlugin};
 
 App::new()
     .add_plugins((DefaultPlugins, MushroomPlugin::default()))
     .add_systems(Startup, |mut commands: Commands| {
-        commands.spawn(MushroomParams::preset(MushroomPreset::fly_agaric()));
+        commands.spawn(MushroomParams::recipe(MushroomRecipe::fly_agaric()));
     })
     .run();
 ```
@@ -165,7 +165,7 @@ appear as `MushroomPart` children, one or two per level, switched by Bevy's
 
 Use `MushroomLayerParams` to draw the mushroom entries of an Ecotope on terrain.
 
-Try the viewer, which shows every preset, two clusters, and porcini and fairy
+Try the viewer, which shows every recipe, two clusters, and porcini and fairy
 rings scattered over a patch of ground:
 
 ```bash

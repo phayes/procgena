@@ -1,6 +1,6 @@
 import package::flora_paint_common::{p as paint, noise};
 import package::flora_wood::shoot_anchor;
-import package::flora_common::{p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, reserve, deposit_leaf};
+import package::flora_common::{tag,p, axes, vertices, voxel, next_word, rng, signed, UP, PI, radial, unit, emit, Point, reserve, deposit_leaf};
 
 // Preserve the serial order of TreeGen's leaf stream. Each spray draws
 // count, phase and tint, then a fixed number of words per attachment.
@@ -203,6 +203,9 @@ fn blade(state: ptr<function,u32>, id: u32, base: vec3f, dir: vec3f, side: vec3f
     if paint.autumn>0.0 && !twig && !blossom && !(bloom && tile>=2u) {
         colour=autumn_tint(base,roll,colour,shade,bloom);
     }
+    var kind=select(7u,8u,twig);
+    if blossom || (bloom && tile>=2u) {kind=select(9u,10u,flower==3u);}
+    tag(kind,id,carrier,1.0);
     expand(Blade(base,dir,side,size,w,normal,curl,tile,colour,twig,blossom),id,support);
 }
 
@@ -226,8 +229,10 @@ fn bells(state: ptr<function,u32>, first: u32, tip: vec3f, angle: f32, light: f3
     }
 }
 
+var<private> carrier:u32;
 fn leaves(id: u32) {
     if id >= p.axis_count || axes[id].spray <= 0.0 { return; }
+    carrier=1u+select(id,axes[id].parent,p.factor<0.03 && axes[id].level==3u);
     let count = axes[id].leaf_count;
     let first = axes[id].leaf_base;
     var state = axes[id].leaf_seed;

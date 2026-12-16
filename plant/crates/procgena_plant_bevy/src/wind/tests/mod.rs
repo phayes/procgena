@@ -117,7 +117,7 @@ fn toward_normalizes_direction_and_preserves_the_rest_of_the_wind() {
 }
 
 #[test]
-fn every_preset_stays_in_valid_ranges() {
+fn every_recipe_stays_in_valid_ranges() {
     for wind in [
         PlantWind::CALM,
         PlantWind::BREEZE,

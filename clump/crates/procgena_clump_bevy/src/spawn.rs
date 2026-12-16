@@ -11,8 +11,8 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_clump::{
-    BuildStats, Clump, ClumpError, ClumpMesh, ClumpOptions, ClumpPreset, MaterialOptions,
-    TextureCompression, TextureSize, texture_set,
+    BuildStats, Clump, ClumpError, ClumpMesh, ClumpOptions, ClumpRecipe, MaterialOptions,
+    TextureSize, texture_set,
 };
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
@@ -53,9 +53,9 @@ impl ClumpParams {
         Self(Arc::new(options))
     }
 
-    /// Creates a clump request from a preset's options.
-    pub fn preset(preset: &ClumpPreset) -> Self {
-        Self::new(preset.clump.clone())
+    /// Creates a clump request from a recipe's options.
+    pub fn recipe(recipe: &ClumpRecipe) -> Self {
+        Self::new(recipe.clump.clone())
     }
 }
 
@@ -131,8 +131,8 @@ impl std::error::Error for ClumpBuildError {
 /// Texture location, format and size copied from the plugin configuration.
 #[derive(Resource, Debug, Clone)]
 pub(crate) struct SpawnSettings {
-    pub texture_root: Option<String>,
-    pub texture_compression: TextureCompression,
+    pub textures: bool,
+
     pub texture_size: TextureSize,
 }
 
@@ -368,7 +368,7 @@ pub(crate) fn finish_generation(
     mut clumps: Query<(Entity, &mut Building, &ClumpParams, Option<&Children>)>,
     parts: Query<(), With<ClumpPart>>,
     settings: Res<SpawnSettings>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     mut cache: ResMut<ClumpMaterials>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ClumpMaterial>>,
@@ -383,8 +383,13 @@ pub(crate) fn finish_generation(
         despawn_parts(&mut commands, kids, &parts);
         let result = grown.map(|(mesh, specimen, built)| {
             if !mesh.is_empty() {
-                let material =
-                    cache.material(&params.0.material, &settings, &asset_server, &mut materials);
+                let material = cache.material(
+                    &params.0.material,
+                    &settings,
+                    &asset_server,
+                    procedural.as_deref(),
+                    &mut materials,
+                );
                 commands.spawn((
                     ClumpPart,
                     Mesh3d(meshes.add(clump_mesh(&mesh))),
@@ -416,34 +421,37 @@ pub(crate) fn finish_generation(
 
 impl ClumpMaterials {
     /// Returns the shared material for `material`, creating it and loading
-    /// its textures on first use. Without a texture folder, or for an
+    /// its textures on first use. With textures disabled, or for an
     /// untextured look, the material uses plain colour.
     fn material(
         &mut self,
         material: &MaterialOptions,
         settings: &SpawnSettings,
         asset_server: &AssetServer,
+        procedural: Option<&procgena_texture_bevy::TextureQueue>,
         materials: &mut Assets<ClumpMaterial>,
     ) -> Handle<ClumpMaterial> {
-        let set = settings
-            .texture_root
-            .as_ref()
-            .zip(material.texture.as_deref().and_then(texture_set));
-        let key = MaterialKey::new(material, set.map(|(_, set)| set.name.to_owned()));
+        let set = material
+            .texture
+            .as_deref()
+            .and_then(texture_set)
+            .filter(|_| settings.textures);
+        let key = MaterialKey::new(material, set.map(|set| set.name.to_owned()));
         self.materials
             .entry(key)
             .or_insert_with(|| {
-                let textures = set.map(|(root, set)| {
+                let textures = set.map(|set| {
                     self.textures
                         .entry(set.name.to_owned())
                         .or_insert_with(|| {
-                            ClumpTextures::load(
+                            let [color, normal, orh] = procgena_texture_bevy::generate(
+                                procedural,
                                 asset_server,
-                                root,
-                                set,
-                                settings.texture_size,
-                                settings.texture_compression,
-                            )
+                                set.name,
+                                settings.texture_size.as_str(),
+                                procgena_texture_bevy::Layout::Orh,
+                            );
+                            ClumpTextures { color, normal, orh }
                         })
                         .clone()
                 });
@@ -459,12 +467,18 @@ pub(crate) fn refresh_materials(
     clumps: Query<(&ClumpParams, &Children), Changed<ClumpParams>>,
     mut parts: Query<&mut MeshMaterial3d<ClumpMaterial>, With<ClumpPart>>,
     settings: Res<SpawnSettings>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     mut cache: ResMut<ClumpMaterials>,
     mut materials: ResMut<Assets<ClumpMaterial>>,
 ) {
     for (params, kids) in &clumps {
-        let wanted = cache.material(&params.0.material, &settings, &asset_server, &mut materials);
+        let wanted = cache.material(
+            &params.0.material,
+            &settings,
+            &asset_server,
+            procedural.as_deref(),
+            &mut materials,
+        );
         for &child in kids {
             if let Ok(mut material) = parts.get_mut(child)
                 && material.0 != wanted
@@ -592,8 +606,8 @@ mod tests {
             .init_resource::<ClumpMaterials>()
             .init_resource::<Finished>()
             .insert_resource(SpawnSettings {
-                texture_root: None,
-                texture_compression: TextureCompression::Bc7,
+                textures: false,
+
                 texture_size: TextureSize::Size1k,
             })
             .add_systems(Update, crate::spawn_systems())
@@ -618,7 +632,7 @@ mod tests {
         let clump = app
             .world_mut()
             .spawn((
-                ClumpParams::preset(ClumpPreset::dirty_snow_cap()),
+                ClumpParams::recipe(ClumpRecipe::dirty_snow_cap()),
                 ChildOf(host),
             ))
             .id();
@@ -704,12 +718,12 @@ mod tests {
         update_until_finished(&mut app, clump);
 
         // Change the settings twice before the first change can finish.
-        let set = |app: &mut App, preset: &ClumpPreset| {
-            *app.world_mut().get_mut::<ClumpParams>(clump).unwrap() = ClumpParams::preset(preset);
+        let set = |app: &mut App, recipe: &ClumpRecipe| {
+            *app.world_mut().get_mut::<ClumpParams>(clump).unwrap() = ClumpParams::recipe(recipe);
             app.update();
         };
-        set(&mut app, ClumpPreset::moss_cushions());
-        set(&mut app, ClumpPreset::moss_patches());
+        set(&mut app, ClumpRecipe::moss_cushions());
+        set(&mut app, ClumpRecipe::moss_patches());
         update_until_finished(&mut app, clump);
 
         // The previous clump stayed until then, and only one build finished.
@@ -737,7 +751,7 @@ mod tests {
         let before = material(&mut app);
 
         // Tint the snow blue: the material changes, the mesh is kept.
-        let mut options = ClumpPreset::dirty_snow_cap().clump.clone();
+        let mut options = ClumpRecipe::dirty_snow_cap().clump.clone();
         options.material.color = [0.2, 0.3, 1.0];
         *app.world_mut().get_mut::<ClumpParams>(clump).unwrap() = ClumpParams::new(options);
         app.update();
@@ -823,7 +837,7 @@ mod tests {
         let clump = app
             .world_mut()
             .spawn((
-                ClumpParams::preset(ClumpPreset::dirty_snow_cap()),
+                ClumpParams::recipe(ClumpRecipe::dirty_snow_cap()),
                 ChildOf(host),
             ))
             .id();

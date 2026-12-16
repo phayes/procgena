@@ -5,7 +5,7 @@
 // are computed. Every thread skips ahead in the seeded random stream, so it
 // reads the same draws as the sequential reference.
 
-import package::flora_common::{p, rng, unit, emit, reserve, Point, PI, UP};
+import package::flora_common::{tag,bone,p, rng, unit, emit, reserve, Point, PI, UP};
 
 // Values of `p.variant`. Any other value is the standard plant.
 const VARIANT_SPARSE = 1u;
@@ -152,11 +152,22 @@ fn grow_frond(id: u32) {
             + 2u * pairs * grid_vertices(PINNA_GRID)
     );
 
+    let a=scale_to_recipe(frond_point(frond,0.0));
+    var last=a;
+    var rest=0.0;
+    for(var i=1u;i<=STEM_GRID.x;i++){
+        let pos=scale_to_recipe(frond_point(frond,f32(i)/f32(STEM_GRID.x)));
+        rest+=distance(pos,last);
+        last=pos;
+    }
+    bone(id+1u,0u,11u,a,scale_to_recipe(frond_point(frond,0.01)),vec3f(0),rest,0.0);
+    tag(11u,id,id+1u,1.0);
     build_stem(frond);
     emit_grid(next, STEM_GRID, Skin(mix(green, tip, 0.44), STEM_TILE, 1.0), id);
     next += grid_vertices(STEM_GRID);
 
     if curled {
+        tag(12u,id,id+1u,1.0);
         build_crozier(frond, open);
         emit_grid(next, CROZIER_GRID, Skin(tip, STEM_TILE, 1.0), id);
         next += grid_vertices(CROZIER_GRID);
@@ -202,6 +213,7 @@ fn grow_frond(id: u32) {
                 blade_tile(pinnae_before + 2u * k + flank),
                 0.93 + 0.07 * cos(pinna.phase),
             );
+            tag(13u,(id<<8u)+2u*k+flank,id+1u,1.0);
             emit_grid(next, PINNA_GRID, skin, id);
             next += grid_vertices(PINNA_GRID);
         }
@@ -500,5 +512,6 @@ fn grow_card(id: u32) {
             FOLIAGE_MATERIAL,
         );
     }
+    tag(14u,id,0u,1.0);
     emit_quad(reserve(6u), id, corners[0], corners[1], corners[3], corners[2]);
 }

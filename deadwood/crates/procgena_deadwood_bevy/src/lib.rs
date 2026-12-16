@@ -19,20 +19,20 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_deadwood::DeadwoodPreset;
+//! use procgena_deadwood::DeadwoodRecipe;
 //! use procgena_deadwood_bevy::{DeadwoodParams, DeadwoodPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, DeadwoodPlugin::default()))
 //!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(DeadwoodParams::preset(DeadwoodPreset::mossy_log()));
+//!         commands.spawn(DeadwoodParams::recipe(DeadwoodRecipe::mossy_log()));
 //!     })
 //!     .run();
 //! ```
 //!
-//! A piece can also come from a `.deadwood.yml` preset file in Bevy's
+//! A piece can also come from a `.deadwood.yml` recipe file in Bevy's
 //! asset folder, such as `assets/wood/short_log.deadwood.yml`. The file
-//! names a built-in preset as its `base` and gives only the settings that
+//! names a built-in recipe as its `base` and gives only the settings that
 //! differ; without a `base`, missing settings use their defaults:
 //!
 //! ```yaml
@@ -85,7 +85,7 @@ use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
 use procgena_core_bevy::{LodPlugin, LodQuality};
-use procgena_deadwood::{TextureCompression, TextureSize};
+use procgena_deadwood::TextureSize;
 use procgena_impostor::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 
 /// The pipeline key of [`ImpostorMaterial`].
@@ -103,14 +103,14 @@ pub use mesh::{
 };
 pub use spawn::{
     DeadwoodBuildError, DeadwoodFinished, DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams,
-    DeadwoodPart, DeadwoodPartKind, DeadwoodPlacedParams, DeadwoodPose, DeadwoodPresetAsset,
+    DeadwoodPart, DeadwoodPartKind, DeadwoodPlacedParams, DeadwoodPose, DeadwoodRecipeAsset,
     LayerGround,
 };
 
-use spawn::{DeadwoodCache, DeadwoodPresetLoader, SpawnSettings, TextureSettings};
+use spawn::{DeadwoodCache, DeadwoodRecipeLoader, SpawnSettings};
 
 /// Adds dead wood building and drawing, and loading of `.deadwood.yml`
-/// preset files, to a Bevy app. It also adds the shared [`LodPlugin`], whose
+/// recipe files, to a Bevy app. It also adds the shared [`LodPlugin`], whose
 /// [`LodQuality`] resource scales every piece's switch distances, and
 /// [`ImpostorPlugin`] when impostors are on and the app has not added it.
 #[derive(Debug, Clone)]
@@ -119,38 +119,31 @@ pub struct DeadwoodPlugin {
     /// when small on screen. Defaults to [`default_deadwood_impostor`].
     /// `None` draws each piece's lower mesh until it is culled instead.
     pub impostor: Option<BakeSettings>,
-    /// Folder holding the `bark/` and `end/` texture folders, relative to
-    /// Bevy's asset folder, for pieces whose options name a
-    /// [`bark_texture`](procgena_deadwood::MaterialOptions::bark_texture) or
-    /// [`end_texture`](procgena_deadwood::MaterialOptions::end_texture).
-    /// Defaults to `procgena_deadwood/textures`: copy the repository's
-    /// `deadwood/assets/textures` folder there after
-    /// `uv run --project tools textures download deadwood`.
-    ///
-    /// A textured piece is not drawn until its textures load, and not at
-    /// all if they fail to, so use `None` when the files aren't there:
-    /// every piece then uses its vertex colours.
-    pub texture_root: Option<String>,
-    /// Size of the texture images to load. Defaults to 1k.
+    /// Paint surfaces and load authored foliage cards. Disable for plain colours.
+    pub textures: bool,
+    /// Asset folder containing `leaves/`. Cards carry the authored silhouette.
+    pub card_root: String,
+    /// Select the BC7 or UASTC edition of each card.
+    pub card_compression: procgena_deadwood::TextureCompression,
+    /// Resolution of generated surfaces. Cards retain their authored size.
     pub texture_size: TextureSize,
-    /// Which texture files to load. Defaults to BC7; UASTC needs Bevy's
-    /// `basis-universal` feature.
-    pub texture_compression: TextureCompression,
 }
 
 impl Default for DeadwoodPlugin {
     fn default() -> Self {
         Self {
             impostor: Some(default_deadwood_impostor()),
-            texture_root: Some("procgena_deadwood/textures".to_owned()),
+            textures: true,
+            card_root: "procgena_tree/textures".into(),
+            card_compression: procgena_deadwood::TextureCompression::Bc7,
             texture_size: TextureSize::Size1k,
-            texture_compression: TextureCompression::Bc7,
         }
     }
 }
 
 impl Plugin for DeadwoodPlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::install(app);
         app.add_plugins(LodPlugin);
         load_shader_library!(app, "shaders/deadwood_billboard.wesl");
         embedded_asset!(app, "shaders/deadwood_vertex.wesl");
@@ -179,10 +172,10 @@ impl Plugin for DeadwoodPlugin {
             }));
         }
         add_systems(app);
-        let textures = self.texture_root.clone().map(|root| TextureSettings {
-            root,
+        let textures = self.textures.then(|| spawn::TextureSettings {
+            root: self.card_root.clone(),
+            compression: self.card_compression,
             size: self.texture_size,
-            compression: self.texture_compression,
         });
         app.insert_resource(SpawnSettings {
             textures,
@@ -204,12 +197,12 @@ impl Plugin for DeadwoodPlugin {
     }
 }
 
-/// Registers the preset file loader, the shared cache and the build
+/// Registers the recipe file loader, the shared cache and the build
 /// systems, without textures or impostors, and nothing for drawing. The
 /// plugin and the tests (which run without a renderer) both use it.
 pub(crate) fn add_systems(app: &mut App) {
-    app.init_asset::<DeadwoodPresetAsset>()
-        .register_asset_loader(DeadwoodPresetLoader)
+    app.init_asset::<DeadwoodRecipeAsset>()
+        .register_asset_loader(DeadwoodRecipeLoader)
         .init_resource::<DeadwoodCache>()
         .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()

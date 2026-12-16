@@ -1,0 +1,31 @@
+kind: texture
+name: Texture
+description: Procedural colour, normal and material maps.
+sections:
+  - title: Surface
+    settings: [pattern, resolution, color, scale, relief, roughness, weathering]
+settings:
+  default_seed: {label: Seed, description: Noise seed., hidden: true}
+  resolution: {label: Resolution, description: Pixels along each edge., choices: [{label: 128 px, value: 128}, {label: 256 px, value: 256}, {label: 512 px, value: 512}, {label: 1k, value: 1024}, {label: 2k, value: 2048}, {label: 4k, value: 4096}]}
+  color: {label: Colour, description: Base sRGB colour., color: true}
+  scale: {label: Scale, description: Feature size or vein width., range: [0.25, 4], step: 0.05}
+  relief: {label: Relief, description: Surface depth or vein intensity., range: [0, 2], step: 0.01}
+  roughness: {label: Roughness, description: Base microsurface roughness., range: [0, 1], step: 0.01}
+  weathering: {label: Weathering, description: Fading and surface marks., range: [0, 1], step: 0.01}
+  pattern:
+    label: Pattern
+    description: Surface painter.
+    choices:
+      - {label: Bark, value: bark}
+      - {label: Scaly, value: scaly}
+      - {label: Rock, value: rock}
+      - {label: End, value: end}
+      - {label: Cap, value: cap}
+      - {label: Stem, value: stem}
+      - {label: Snow, value: snow}
+      - {label: Moss, value: moss}
+      - {label: Litter, value: litter}
+      - {label: Soil, value: soil}
+      - {label: Metal, value: metal}
+      - {label: Ice, value: ice}
+      - {label: Marble, value: marble}

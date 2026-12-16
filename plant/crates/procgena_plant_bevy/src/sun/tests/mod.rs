@@ -110,7 +110,7 @@ fn a_cascade_wider_than_a_blade_is_reported_and_a_good_one_is_not() {
     let texel = texel_size(60.0, 2048);
     assert!((0.04..0.05).contains(&texel), "{texel}");
 
-    // Blades 1 to 6 cm wide, the presets' range (a lawn's are 0.8 cm).
+    // Blades 1 to 6 cm wide, the recipes' range (a lawn's are 0.8 cm).
     assert!(cascade_problem(60.0, 2048, 0.012).is_some());
     assert!(
         cascade_problem(60.0, 2048, 0.06).is_none(),

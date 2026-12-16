@@ -12,7 +12,7 @@
 //!
 //! With `shipped` as the second argument it instead writes the default
 //! world layout (2 km regions, the default warp and world elevation) with
-//! the shipped presets mixed region by region, for seeds 1 and 2. Images
+//! the shipped recipes mixed region by region, for seeds 1 and 2. Images
 //! cover 4 km square either way.
 
 #[path = "../tests/common/mod.rs"]
@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use glam::{DVec2, I64Vec2, UVec2, Vec3};
 use procgena_terrain::{
-    Elevation, HeightField, HeightTile, RegionId, StitchedWorld, TerrainPreset, WorldTerrain,
+    Elevation, HeightField, HeightTile, RegionId, StitchedWorld, TerrainRecipe, WorldTerrain,
     WorldTerrainOptions,
 };
 
@@ -33,7 +33,7 @@ use procgena_terrain::{
 const PIXELS: u32 = 1000;
 const STEP: f64 = 4.0;
 
-/// Region tints, by position in the world's region list, or by preset.
+/// Region tints, by position in the world's region list, or by recipe.
 const TINTS: [Vec3; 3] = [
     Vec3::new(0.75, 0.9, 0.6),
     Vec3::new(0.85, 0.8, 0.95),
@@ -111,19 +111,19 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// The shipped preset for `region`, by a hash of its id: its index in
-/// [`TerrainPreset::all`].
-fn preset_index(region: RegionId) -> usize {
+/// The shipped recipe for `region`, by a hash of its id: its index in
+/// [`TerrainRecipe::all`].
+fn recipe_index(region: RegionId) -> usize {
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    hash as usize % TerrainPreset::all().count()
+    hash as usize % TerrainRecipe::all().count()
 }
 
 /// Writes the default world layout seeded with `seed`, each region with a
-/// shipped preset and tinted by it.
+/// shipped recipe and tinted by it.
 fn write_shipped(path: &Path, seed: u32) -> std::io::Result<()> {
-    let presets: Vec<&TerrainPreset> = TerrainPreset::all().collect();
+    let recipes: Vec<&TerrainRecipe> = TerrainRecipe::all().collect();
     let source = move |region: RegionId, _: DVec2, _: &Elevation| {
-        presets[preset_index(region)].terrain.clone()
+        recipes[recipe_index(region)].terrain.clone()
     };
     let options = WorldTerrainOptions {
         seed,
@@ -144,7 +144,7 @@ fn write_shipped(path: &Path, seed: u32) -> std::io::Result<()> {
         .collect();
 
     let tint = |p: DVec2| {
-        let tint = TINTS[preset_index(world.region_at(p)) % TINTS.len()];
+        let tint = TINTS[recipe_index(world.region_at(p)) % TINTS.len()];
         (tint, world.water_level(p).is_some())
     };
     write_relief(path, &world, tint, &roads)

@@ -1,0 +1,9 @@
+name: Rock Boulder Cracked
+texture:
+  pattern: rock
+  default_seed: 996250
+  color: [0.612, 0.58, 0.549]
+  roughness: 0.8
+  scale: 1.27
+  relief: 0.94
+  weathering: 0.22

@@ -32,13 +32,13 @@ recommendation the user has not decided; each is listed under "Open
 questions" or "Proposed, not decided". No code was changed or run.
 
 Written from the old ARCHITECTURE.md (the hierarchy, "Attached assets",
-rule 2 "One LOD model", rule 10 "One preset and file pattern", the
+rule 2 "One LOD model", rule 10 "One recipe and file pattern", the
 impostor paragraph in "Where shared code lives", now all in
 [asset-alignment](../docs/asset-alignment.md) and the new ARCHITECTURE.md), "Ecotope", "Extensibility",
 "Queries: reading the result"), ROADMAP.md (IX, I1, I1b, I2, C3a, C3,
 B1, GM0–GM5, X1), [ground-materials](../docs/decisions/ground-materials.md),
 [D3](../docs/decisions/D3.md) section 7b, [D5](../docs/decisions/D5.md),
-[fruit/plan.md](../fruit/plan.md), `procgena_core::preset`,
+[fruit/plan.md](../fruit/plan.md), `procgena_core::recipe`,
 `procgena_impostor`, `procgena_specimen::tag`, the retired plant web tuning panel, and the studio code (`procgena/src/`: `studio/`,
 `scene/`, `params/`, every tab's `params.rs` and `editor.rs`,
 `environment.rs`, `export/`, `headless.rs`).
@@ -49,23 +49,23 @@ the "Studio track".
 ## Bottom line
 
 - **One selection-driven window replaces the tabs** (decided). Left: a
-  **Library** (every preset of every kind, with search, thumbnails and
+  **Library** (every recipe of every kind, with search, thumbnails and
   filters) above an **Outline** (the tree of what is open: World → Biome
   → Ecotope → Scatter → asset → parts → attached assets → their parts).
   Centre: the **viewport** inside a **view frame** that holds everything
-  that is never saved into a preset (camera, viewing distance, LOD
+  that is never saved into a recipe (camera, viewing distance, LOD
   forcing, quality, environment, overlays, stats). Right: one
   **Inspector** showing only the settings of what is selected. The kinds
   (Trees, Stones, …) become Library filters. A node-link diagram of the
   same tree comes later (decided: outliner first).
 - **Everything hangs off one edit model keyed by serde path.** An open
-  preset is a **document**: its kind, key, origin (built-in or project),
+  recipe is a **document**: its kind, key, origin (built-in or project),
   base, and options. Every edit is `(path, old, new)` at a dotted serde
   path such as `branch.length.0`, the same paths that today's studio
-  specs use and that `preset::diff` and `merge` write. Undo and redo,
+  specs use and that `recipe::diff` and `merge` write. Undo and redo,
   unsaved state, "differs from base", "reset to base", save, update
   and "used by" are all built on it.
-- **Metadata is YAML beside each crate's presets** (decided):
+- **Metadata is YAML beside each crate's recipes** (decided):
   `<kind>.meta.yml` gives each setting its label, description, unit,
   range, step, scale, the **part** it targets (branch, leaf, fruit,
   cap, …) and simple "shown if" conditions. A test in each generator
@@ -74,30 +74,30 @@ the "Studio track".
   and part filtering are generated from it; today's hand-written studio
   specs (about 390 settings in `procgena/src/*/params.rs` and
   `environment.rs`) are migrated into it and deleted.
-- **User presets live in a project folder** (decided): `presets/<kind>/`,
+- **User recipes live in a project folder** (decided): `recipes/<kind>/`,
   `textures/`, and an ignored `.cache/` for thumbnails and bakes, all
-  git-friendly. A runtime **preset registry** in `procgena_core::preset`
-  layers project presets over the built-in catalogues, so user presets
-  can be the `base` of other user presets, and Scatters and Ecotopes can
-  refer to them by key. Built-in presets only offer "Save as new"; user
-  presets offer "Update" too.
+  git-friendly. A runtime **recipe registry** in `procgena_core::recipe`
+  layers project recipes over the built-in catalogues, so user recipes
+  can be the `base` of other user recipes, and Scatters and Ecotopes can
+  refer to them by key. Built-in recipes only offer "Save as new"; user
+  recipes offer "Update" too.
 - **Saving rewrites the whole file, for now** (user decision,
   2026-11-24, replacing "Update keeps comments"): Update writes the file
   again through serde as `base` plus differences, in a stable key order,
   so diffs stay small. Hand-written comments and layout are lost on
   Update. Keeping them is a long-term goal (see decision 5).
 - **Namespaced keys** (user decision, 2026-11-24): every layer has a
-  namespace, `builtin` for the built-in presets and the project's id
+  namespace, `builtin` for the built-in recipes and the project's id
   from its `procgena.yml` (later a bundle's id), as in
   `builtin:pine_small` or `my_forest:pine_small`. A bare key works while
   only one layer has it; a key in two layers is a problem, fixed by
   writing the namespace. `builtin` is reserved. A reference resolves
   first in the namespace of the file that wrote it (user decision,
   2026-11-24).
-- **Editing in context edits the referenced preset** (decided). Click a
-  pine in an Ecotope and you edit the pine preset, with its "used by"
+- **Editing in context edits the referenced recipe** (decided). Click a
+  pine in an Ecotope and you edit the pine recipe, with its "used by"
   list in view. A built-in pine offers "Save as new", then offers to
-  point this Ecotope at the new preset.
+  point this Ecotope at the new recipe.
 - **Clicking a part in the viewport selects that part's settings.** First
   by the tags every specimen part already carries (bark, leaf, fruit,
   flower), mapped to a part through the metadata; later by D3 part paths
@@ -108,7 +108,7 @@ the "Studio track".
   the offscreen camera on its own render layer, framing from bounds, a
   queue with a per-frame budget, GPU readback and the disk cache. The
   impostor bake becomes one user of it (octahedral views, albedo and
-  normal outputs); preset thumbnails, turntables and screenshots are
+  normal outputs); recipe thumbnails, turntables and screenshots are
   others. Thumbnails are cached by content hash and never committed
   (decided).
 - **One texture catalogue** (decided, shared with GM2): an engine-free
@@ -132,19 +132,19 @@ the "Studio track".
   `BuildState`, `editing.rs`) with a kind registry and the new layout.
   After it, each milestone adds its own module (`studio/library/`,
   `studio/outline/`, …) and up to three lanes run side by side.
-  Metadata files and the preset registry can start in the generator and
+  Metadata files and the recipe registry can start in the generator and
   core crates while ST0 runs.
 
 ## Requirements map
 
 | # | Requirement (the user's) | Design | Milestone |
 |---|---|---|---|
-| 1 | Save our own named presets | Project folder, preset registry, documents | ST2 |
-| 2 | A nice UI for navigating presets and assets | Library | ST3 |
+| 1 | Save our own named recipes | Project folder, recipe registry, documents | ST2 |
+| 2 | A nice UI for navigating recipes and assets | Library | ST3 |
 | 3 | Tree graph of how the parts fit together | Outline (outliner); diagram later | ST3; ST9 |
-| 4 | Preset icon or preview picture, impostor machinery made generic | Capture service, thumbnail cache | ST4 |
+| 4 | Recipe icon or preview picture, impostor machinery made generic | Capture service, thumbnail cache | ST4 |
 | 5 | Texture library with import | Texture catalogue, import with `ctt`, Library's texture view | ST6 |
-| 6 | Preset library with search | Library search over the registry and metadata | ST3 |
+| 6 | Recipe library with search | Library search over the registry and metadata | ST3 |
 | 7 | Metadata per type and setting, what it does and which part it targets; click a part to get its editor; "update" or "save as new" | `<kind>.meta.yml`, Inspector, picking, documents | ST1, ST5, ST2 |
 | 8 | Names and descriptions in the metadata feed the UI | Labels, tooltips, part names and kind names from metadata | ST1 |
 | 9 | Split viewing distance from LOD | IX's chain preview on the view frame: pretend a distance, force a step, read back which is drawn | ST7b |
@@ -164,13 +164,13 @@ Made by the user on 2026-11-24 in this planning session.
 2. **Tree graph.** An outliner first: an indented, collapsible tree with
    icons and thumbnails. A node-link diagram of the same data is a later
    milestone (ST9).
-3. **Metadata.** YAML beside the presets, `<kind>.meta.yml` in each
+3. **Metadata.** YAML beside the recipes, `<kind>.meta.yml` in each
    generator crate, with a drift test in that crate. No new dependency.
-4. **User presets.** A project folder: `presets/<kind>/<key>.<kind>.yml`,
+4. **User recipes.** A project folder: `recipes/<kind>/<key>.<kind>.yml`,
    `textures/` with its `textures.yml`, and an ignored `.cache/`. A
    default project in the user's Documents folder on first run. User
-   presets can be the base of other user presets.
-5. **Saving a preset rewrites its file; keeping comments is a long-term
+   recipes can be the base of other user recipes.
+5. **Saving a recipe rewrites its file; keeping comments is a long-term
    goal** (user decision, 2026-11-24, replacing the earlier choice of
    `yamlpatch` + `yamlpath`). Update writes the whole file through serde,
    deterministically: `base`, `name`, `description`, `group`, then only
@@ -192,7 +192,7 @@ Made by the user on 2026-11-24 in this planning session.
    Figures from crates.io on 2026-11-24. Whoever takes up the goal runs
    the replace / insert nested key / remove spike first.
 6. **Thumbnails are cached, not committed.** Keyed by content hash under
-   the project's `.cache/`. Built-in presets' thumbnails are not shipped
+   the project's `.cache/`. Built-in recipes' thumbnails are not shipped
    pre-rendered; they are rendered on first use too.
 7. **Textures convert on import,** with `ctt` (MIT/Apache/Zlib, v0.6.1,
    about 100k downloads): BC7 KTX2 with mipmaps and Zstandard. UASTC
@@ -208,7 +208,7 @@ Made by the user on 2026-11-24 in this planning session.
    debug overlays, live stats and a problems panel; export,
    screenshot and turntable capture, a command palette and shortcuts. A/B
    compare and the seed browser come later.
-10. **Editing in context edits the referenced preset.** No inline
+10. **Editing in context edits the referenced recipe.** No inline
     overrides inside Scatter or Ecotope files.
 11. **One texture catalogue in `procgena_core`.** It lists every texture
     set (every crate's, the terrain's ground textures, the project's).
@@ -217,7 +217,7 @@ Made by the user on 2026-11-24 in this planning session.
 
 ### Decided for ST0 (2026-11-24, asked by the ST0 worker)
 
-12. (Superseded by IX: the view frame draws each preset's
+12. (Superseded by IX: the view frame draws each recipe's
     `game_level` chain; see "Game level and the chain preview".)
     **Detail started at "Game default"** before IX's API existed: levels by
     distance, never finer than level 1 near the camera, through the
@@ -226,14 +226,14 @@ Made by the user on 2026-11-24 in this planning session.
     fruit) draw every level; a clump's host draws level 0, the level the
     clump grows on; groves and Ecotopes choose per copy by distance.
 13. **Documents are identity in ST0.** Each document's typed editor
-    (`ParamPanel<T>`) holds its settings; the `Document` names the preset
+    (`ParamPanel<T>`) holds its settings; the `Document` names the recipe
     and keeps its camera view and detail choice. The `Value` edit model
     comes with ST1 and ST2.
 14. **Fruit and flowers are two kinds and two file types**
     (`.fruit.yml`, `.flower.yml`).
 15. **The studio opens one document** (the `oak_medium` tree). Any number
     of documents may be open, several of one kind included; opening a
-    preset that is open selects it. Each document keeps its own camera
+    recipe that is open selects it. Each document keeps its own camera
     view.
 
 ### Decided for ST1 (2026-11-24, asked by the ST1 worker)
@@ -255,7 +255,7 @@ Made by the user on 2026-11-24 in this planning session.
     and supplied by the crate as `(label, value)` pairs in an engine-free
     function. A choice of maps with a `kind` keeps that kind's settings
     when the same kind is picked again. Only the tree's fruit and flower
-    preset picker stays a custom Inspector section.
+    recipe picker stays a custom Inspector section.
 
 ### Proposed, not decided
 
@@ -288,20 +288,20 @@ Made by the user on 2026-11-24 in this planning session.
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Library** (ST3): every preset in the registry, built-in and project,
+- **Library** (ST3): every recipe in the registry, built-in and project,
   as a grid of thumbnails or a list. Search matches name, key,
   description, group, kind and the metadata's part names, with substring
   and word-start matching (no fuzzy-search dependency). Filters by kind,
-  origin and group; recent and pinned presets at the top. Actions: open,
+  origin and group; recent and pinned recipes at the top. Actions: open,
   duplicate (save as new), rename, delete (moves the file to the system
   trash after confirming), reveal in Finder, show "used by". A second
   view lists textures (ST6).
 - **Outline** (ST3): the open document as a tree (see "Outline and
   selection"). Icons for kinds and parts, thumbnails for referenced
-  presets, a link mark on references, a dot on nodes with unsaved
+  recipes, a link mark on references, a dot on nodes with unsaved
   changes or problems.
 - **Viewport and view frame** (ST0, ST7): the scene, with the controls
-  that are not part of any preset on a bar above it and a readout below
+  that are not part of any recipe on a bar above it and a readout below
   (see "The view frame").
 - **Inspector** (ST1): a header for the document (name, key, origin,
   base, Save, Save as new, Revert), then chips for the parts of the
@@ -311,20 +311,20 @@ Made by the user on 2026-11-24 in this planning session.
 - **Problems** (ST7a): validation errors, unresolved references, missing
   textures and files that failed to read, each linking to its setting.
 
-Today's per-tab extras (preset and seed rows, export panels, the
+Today's per-tab extras (recipe and seed rows, export panels, the
 Ecotope's Scatter list editor) move into the Inspector header or into a
 kind's custom Inspector sections (see "The kind registry").
 
 ## Documents and the edit model
 
-A **document** is one open preset:
+A **document** is one open recipe:
 
 ```rust
 pub struct Document {
     pub kind: KindId,                 // "tree", "tree_scatter", "ecotope", …
-    pub key: String,                  // the preset's key
+    pub key: String,                  // the recipe’s key
     pub origin: Origin,               // BuiltIn, Project(PathBuf), Unsaved
-    pub base: Option<PresetRef>,      // the preset this one is written over
+    pub base: Option<RecipeRef>,      // the recipe this one is written over
     pub value: serde_json::Value,     // the options as the file's settings tree
     saved: Value,                     // as last saved or opened
     undo: Vec<EditGroup>, redo: Vec<EditGroup>,
@@ -334,7 +334,7 @@ pub struct Edit { pub path: SettingPath, pub old: Value, pub new: Value }
 ```
 
 (Sketch, not an API. `Value` is `serde_json::Value`, which
-`procgena_core::preset` already uses for `diff`, `merge`, `to_value` and
+`procgena_core::recipe` already uses for `diff`, `merge`, `to_value` and
 `from_value`.)
 
 - **One path language.** A `SettingPath` is the dotted serde path the
@@ -346,7 +346,7 @@ pub struct Edit { pub path: SettingPath, pub old: Value, pub new: Value }
   rebuilds its kind's options with `from_value` and sends them to the
   scene. Options are small (a tree's is a few hundred values), so this
   is cheap even during a slider drag; ST1 measures it on the tree. The
-  kind's `validate()` and `Preset::check` stay the authority on what is
+  kind's `validate()` and `Recipe::check` stay the authority on what is
   valid; metadata ranges only shape the controls.
 - **Undo and redo** (ST2) per document. A slider drag or a text entry
   coalesces into one group; structural edits (adding a Scatter, a list
@@ -354,17 +354,17 @@ pub struct Edit { pub path: SettingPath, pub old: Value, pub new: Value }
 - **Unsaved state.** A document is dirty while `value != saved`. The
   Outline, Library and window title mark it, and quitting or closing asks
   first (today's quit handling in `studio/quit.rs` grows this).
-- **Differs from base and reset to base.** `preset::diff(base, value)`
+- **Differs from base and reset to base.** `recipe::diff(base, value)`
   gives the set of changed paths; the Inspector marks them, and reset
   writes the base's value back as an ordinary edit.
-- **Save.** A built-in preset offers only "Save as new". A project preset
+- **Save.** A built-in recipe offers only "Save as new". A project recipe
   offers "Update" and "Save as new" (write a new file over the same base).
   Both write the whole file: its `base` and name parts, then the
-  settings that differ from the base (`preset::diff`) in a stable order.
+  settings that differ from the base (`recipe::diff`) in a stable order.
   Comments and layout in an updated file are lost (decision 5).
-  References to other presets are written as keys, as the document holds
-  them. A key another project preset has is refused. A built-in
-  preset's key is allowed, though it makes bare references to it
+  References to other recipes are written as keys, as the document holds
+  them. A key another project recipe has is refused. A built-in
+  recipe's key is allowed, though it makes bare references to it
   ambiguous, so the dialog proposes a free key such as `pine_small_2`.
 - **Several documents open at once,** for editing in context: opening a
   pine from an Ecotope opens the pine's document as well, and the Outline
@@ -381,8 +381,8 @@ ground material) is one new module plus one registration line.
 
 A kind registration says (sketch):
 
-- **Identity:** `KindId` (the preset file kind, `"tree"`), its metadata,
-  its preset type (through a small object-safe wrapper over `Preset`).
+- **Identity:** `KindId` (the recipe file kind, `"tree"`), its metadata,
+  its recipe type (through a small object-safe wrapper over `Recipe`).
 - **Scene:** how to show a document of this kind: a scene subject plugin
   that takes the typed options (today's `scene/subject.rs` arms, split per
   kind) and reports build status and stats.
@@ -397,16 +397,16 @@ A kind registration says (sketch):
 - **Picking map** from specimen tags to parts (also from metadata).
 
 The registry lives in the studio (`procgena/src/studio/kinds/`). The
-engine-free parts (metadata, preset registry, references) live in
+engine-free parts (metadata, recipe registry, references) live in
 `procgena_core` so games and other tools can use them.
 
 ## Metadata
 
 ### The file
 
-Each generator crate ships one file per preset kind next to its presets,
-for example `tree/crates/procgena_tree/presets/tree.meta.yml`,
-embedded with `include_str!` like the presets. Proposed shape:
+Each generator crate ships one file per recipe kind next to its recipes,
+for example `tree/crates/procgena_tree/recipes/tree.meta.yml`,
+embedded with `include_str!` like the recipes. Proposed shape:
 
 ```yaml
 # tree.meta.yml
@@ -440,9 +440,9 @@ settings:
     range: [0.1, 50]
     part: branch
     shown_if: "levels > {index}"
-  fruit.preset:
+  fruit.recipe:
     label: Fruit
-    ref: fruit                    # a preset key of another kind: drives Outline and "used by"
+    ref: fruit                    # a recipe key of another kind: drives Outline and "used by"
 ```
 
 - **Entries per setting:** `label`, `description` (written for end
@@ -461,12 +461,12 @@ settings:
   Anything it can't say belongs in a custom Inspector section.
 - **Parts** name what a setting targets, give the picking map (`tags`),
   and mark attached assets (`attached: fruit`), so the Outline can show a
-  tree's fruit as a link to the fruit preset.
+  tree's fruit as a link to the fruit recipe.
 - **Patterns:** `*` matches a list index, a level, or a map key, so one
   entry covers every branch level or every Scatter in an Ecotope.
 - **Enums:** each variant's settings are listed under the enum's path
   with the variant name, for example `leaf.billboard{Cross}.angle`, so a
-  variant not used by any built-in preset is still covered.
+  variant not used by any built-in recipe is still covered.
 
 ### Reading it
 
@@ -480,12 +480,12 @@ can use it for their own tools.
 A helper in `procgena_core::meta`, called from one test in each generator
 crate:
 
-- serialises the defaults, every built-in preset, and each enum variant
+- serialises the defaults, every built-in recipe, and each enum variant
   the metadata names, and collects every leaf path;
 - fails if a leaf path has no entry (or `hidden: true`), if an entry
   matches no path, if a `shown_if` names a missing path, if a `ref`
   names an unknown kind, or if a part has no setting;
-- reports any built-in preset value outside its entry's `range` (the
+- reports any built-in recipe value outside its entry's `range` (the
   range is too narrow).
 
 This replaces today's studio test that each spec key names the field it
@@ -500,14 +500,14 @@ Descriptions are new writing, taken from the options' doc comments and
 rewritten for end users. This is a large mechanical step; per the user's
 rules, the worker asks before using a script to draft it.
 
-## Preset registry and the project folder
+## Recipe registry and the project folder
 
 ### The project folder
 
 ```
 my_project/
   procgena.yml                  # format: 1, id (the namespace), name
-  presets/
+  recipes/
     tree/        tall_pine.tree.yml
     tree_scatter/ pine_belt.tree_scatter.yml
     ecotope/     dark_forest.ecotope.yml
@@ -525,34 +525,34 @@ my_project/
   window layout, view-frame settings and camera bookmarks are kept per
   project under the user's app-data folder, so switching machines or
   pulling a branch never conflicts on them.
-- **Outside edits reload.** The studio watches `presets/` and
+- **Outside edits reload.** The studio watches `recipes/` and
   `textures/`; a changed file reloads its document if it is clean, and
   shows a problem if it has unsaved edits.
 
 ### The registry
 
-`procgena_core::preset::Registry` (built in ST2, additive):
+`procgena_core::recipe::Registry` (built in ST2, additive):
 
-- **Layers:** the built-in catalogue (today's `&'static` presets) and
+- **Layers:** the built-in catalogue (today's `&'static` recipes) and
   one project. `Registry::register::<P>()` adds a kind;
-  `load_folder(presets)` reads `presets/<kind>/<key>.<kind>.yml`,
+  `load_folder(recipes)` reads `recipes/<kind>/<key>.<kind>.yml`,
   reporting and skipping misplaced files, unknown kind folders, bad keys
   and unreadable files.
-- **Owned presets.** `resolve::<P>(key)` returns a `PresetRef<P>`:
-  `&'static` for a built-in, `Arc<P>` for a project preset. `Preset`,
+- **Owned recipes.** `resolve::<P>(key)` returns a `RecipeRef<P>`:
+  `&'static` for a built-in, `Arc<P>` for a project recipe. `Recipe`,
   `from_parts`, `read` and `catalogue!` keep `&'static`: a project
-  preset's inherited fields (such as a tree's stand) come from the
-  built-in preset at the root of its `base` chain, since files can't set
-  them. The workspace-wide move to `PresetRef` (stage a′) is not needed.
-- **User bases.** A file's `base` may name a project preset; the chain is
+  recipe's inherited fields (such as a tree's stand) come from the
+  built-in recipe at the root of its `base` chain, since files can't set
+  them. The workspace-wide move to `RecipeRef` (stage a′) is not needed.
+- **User bases.** A file's `base` may name a project recipe; the chain is
   laid from its root, and a loop is an error naming the chain.
 - **References resolve through the registry.** A kind whose settings
-  name other presets by key gives a `References` (`Preset::references`,
+  name other recipes by key gives a `References` (`Recipe::references`,
   `references:` in `catalogue!`): where its references are, and how to
   replace them with the settings they name before reading. An Ecotope can refer
-  to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in presets refer only to built-in
-  presets. Reading without a registry is unchanged.
-- **Used by.** `used_by(kind, key)` lists presets that use a preset as
+  to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in recipes refer only to built-in
+  recipes. Reading without a registry is unchanged.
+- **Used by.** `used_by(kind, key)` lists recipes that use a recipe as
   their `base` or refer to it, with the setting's path. ST1's metadata
   `ref` fields can replace the per-kind slot lists later.
 - **Namespaced keys** (user decision, 2026-11-24). A reference is a bare
@@ -566,12 +566,12 @@ my_project/
   **A reference resolves first in the namespace of the file that wrote
   it** (user decision, 2026-11-24): names in a built-in file always mean
   `builtin:` (the registry writes `builtin:` before them when it lays a
-  built-in base), and a project file sees the project's presets first,
+  built-in base), and a project file sees the project's recipes first,
   with a bare key going to the general lookup only when the project
   lacks it. A file's bare `base` never names the file itself, so
   `pine_small.tree.yml` with `base: pine_small` is written over the
   built-in one.
-  The namespace is never part of a preset's key, so it never reaches
+  The namespace is never part of a recipe's key, so it never reaches
   child keys or seeds. `builtin`, and any id that isn't a valid key, is
   refused when `procgena.yml` is read or a project is made. Two loaded
   layers can't share a namespace: today the only case is a project named
@@ -594,13 +594,13 @@ pub struct Selection {
 
 - **The Outline is built from documents.** An Ecotope lists its Scatters
   by key in priority order (inline children); each Scatter lists the
-  presets it refers to (references, with a link mark and a thumbnail);
+  recipes it refers to (references, with a link mark and a thumbnail);
   each asset lists its parts from the metadata; an attached part (fruit,
-  flower) lists the fruit or flower preset it refers to, and so on.
+  flower) lists the fruit or flower recipe it refers to, and so on.
   Biome documents and World cover join with B1 and W1 (a Biome shows its
   Terrain and Ecotope rules above its Ecotopes).
 - **Selecting a reference opens the referenced document** (decided:
-  edits go to the referenced preset), keeping the Outline anchored in the
+  edits go to the referenced recipe), keeping the Outline anchored in the
   parent so the context is still visible.
 - **The Inspector shows the selected node's settings filtered to the
   selected part,** with part chips to switch. Selecting the asset itself
@@ -626,7 +626,7 @@ pub struct Selection {
   - for a Scatter or Ecotope, first against copy bounds
     (`TreeScatterTrees::ray_cast` today; R4 gives every Scatter
     `within` and ray casts), then into that copy's specimen as above.
-    The hit names the Scatter by key and the specimen's preset, which
+    The hit names the Scatter by key and the specimen's recipe, which
     gives the document, node and part.
   - Hover shows the part's name and description as a tooltip; the
     selected part is drawn highlighted with an outline pass over its
@@ -665,14 +665,14 @@ runtime), which the impostor bake then uses.
   scenes.
 - **Thumbnail key:** the kind, the options' content hash (F2's
   `OptionsHash`), `default_seed`, the capture recipe and a
-  `THUMBNAIL_VERSION`. A preset whose references change (a tree used by
-  an Ecotope) changes the key through the referenced presets' hashes.
+  `THUMBNAIL_VERSION`. A recipe whose references change (a tree used by
+  an Ecotope) changes the key through the referenced recipes' hashes.
 - **Thumbnail cache:** `<project>/.cache/thumbnails/<kind>/<key>.png`,
-  never committed (decided). Built-in presets' thumbnails are not
+  never committed (decided). Built-in recipes' thumbnails are not
   shipped either: they are rendered on first use, like any other
   (decided).
 - **Budget:** thumbnails render in the background a few per frame while
-  the studio is idle, never during a slider drag, and only for presets
+  the studio is idle, never during a slider drag, and only for recipes
   scrolled into view.
 
 The move touches `procgena_impostor` (bake on top of capture), which the
@@ -727,7 +727,7 @@ proposed).
 
 ## The view frame
 
-The view frame holds everything that is not saved into a preset. Its
+The view frame holds everything that is not saved into a recipe. Its
 settings are kept per project in the studio's session state (app data),
 never in project files.
 
@@ -735,21 +735,21 @@ never in project files.
 
 | Setting | Today | Saved in |
 |---|---|---|
-| Every asset, Scatter, Ecotope and Terrain option | Tab panels | **Preset** (project file) |
-| `default_seed` | Seed row on each tab | **Preset** (Inspector header) |
+| Every asset, Scatter, Ecotope and Terrain option | Tab panels | **Recipe** (project file) |
+| `default_seed` | Seed row on each tab | **Recipe** (Inspector header) |
 | Sun angle and height, wind on/off | Environment panel (every tab) | **View frame**, session only. Later read-only "from Biome" when previewing inside a Biome that owns its climate |
 | Show ground | Environment panel | View frame |
-| Field size (plant), Scatter size (tree Scatter) | Environment panel, per tab | View frame ("preview area"): a Scatter's area comes from above, never from its preset |
+| Field size (plant), Scatter size (tree Scatter) | Environment panel, per tab | View frame ("preview area"): a Scatter's area comes from above, never from its recipe |
 | Auto rotate, speed, reset camera | Camera overlay | View frame |
 | Camera mode (orbit or fly), flying speed | View frame bar | View frame, session only, one for the whole studio (not per document); see "Camera modes" |
 | Camera pose | Kept per open document | Session only (decision 15) |
-| Level of detail dropdowns (tree, mushroom, dead wood, plant) | Settings column | Preset's `game_level` in the Inspector; the view frame's chain preview (pretend a distance, force the lower mesh or impostor); see "Game level and the chain preview" |
-| `game_level` | — | **Preset** (IX) |
+| Level of detail dropdowns (tree, mushroom, dead wood, plant) | Settings column | Recipe's `game_level` in the Inspector; the view frame's chain preview (pretend a distance, force the lower mesh or impostor); see "Game level and the chain preview" |
+| `game_level` | — | **Recipe** (IX) |
 | Quality setting | — | **Project** (`procgena.yml`); levels are never per project |
 | Viewing distance | — | View frame (ST7b) |
 | Quality (`LOW`..`ULTRA`) | — | View frame |
 | Overlays, stats | — | View frame |
-| Impostor bake settings, LOD distances of a preset | Preset options where they exist | Preset |
+| Impostor bake settings, LOD distances of a recipe | Recipe options where they exist | Recipe |
 
 The bar above the viewport groups them: **Camera** (orbit, frame
 selection, bookmarks, auto rotate), **Distance** (viewing distance,
@@ -822,13 +822,13 @@ on its own.
 ### Game level and the chain preview
 
 Decided under IX (ROADMAP.md, [IX-plan](../docs/decisions/IX-plan.md)):
-each preset names its `game_level`, the object's real shape, and kinds
+each recipe names its `game_level`, the object's real shape, and kinds
 default differently (trees level 0, stone Medium Low, mushroom and dead
 wood `HIGH`). A game cannot override it: a game that wants another look
-uses other presets. So there is no per-game level opt-in, and a project
+uses other recipes. So there is no per-game level opt-in, and a project
 saves only a quality setting, never levels (the user, 2026-11-25).
 
-- **`game_level` is preset data,** edited in the Inspector's Detail
+- **`game_level` is recipe data,** edited in the Inspector's Detail
   section from the metadata.
 - **The view frame draws the chain** (game level → lower mesh →
   impostor) by default, so what you see is what a game gets. Its
@@ -843,7 +843,7 @@ saves only a quality setting, never levels (the user, 2026-11-25).
 
 - **Problems panel** (ST7a): each open document's `validate()` and
   `check`, unresolved references, missing textures, project files that
-  failed to read (with the file and setting path from `PresetFileError`),
+  failed to read (with the file and setting path from `RecipeFileError`),
   key clashes, and base cycles. Clicking a problem selects the setting.
 - **Overlays** (ST7a, each as far as its renderer offers it): LOD level
   colours per copy, Scatter footprints and masks (the Ecotope already
@@ -923,7 +923,7 @@ follow the bevy-screenshots skill.
 |---|---|---|
 | Undo/redo and unsaved-change state | Adopt, early (user) | ST2 |
 | Differs from base / reset to base | Adopt, early (user) | ST2 |
-| A/B compare of two presets or seeds | Later (user) | ST9 |
+| A/B compare of two recipes or seeds | Later (user) | ST9 |
 | Seed browser (step, randomise, pin) | Later (user); stepping the seed stays in the Inspector header from ST1 | ST9 |
 | Debug overlays and live stats | Adopt, early (user) | ST7a |
 | Problems panel | Adopt, early (user) | ST7a |
@@ -965,8 +965,8 @@ own folders.
 
 - **Kinds** (`procgena/src/studio/kinds/`): a `Kind` per kind, in a file
   of its own, registered by one line in `kinds::register_all`. It names
-  the kind (`id`, the preset file kind; `label`, the Library filter), its
-  presets, how to spawn its editor from a preset key, what the scene shows
+  the kind (`id`, the recipe file kind; `label`, the Library filter), its
+  recipes, how to spawn its editor from a recipe key, what the scene shows
   for an editor (`show`), its detail levels, the Environment settings it
   hides and its status line. Fruit and flowers are two kinds.
 - **Documents** (`studio/documents.rs`): `Document` entities (kind, key,
@@ -980,11 +980,11 @@ own folders.
   subject. `SetDetail`, `SetEnvironment`, `ResetCamera` and `SetCamera`
   are shared. The scene reports `ViewerEvent::Building` when a build
   starts. `ViewerEvent` still has a variant per kind's build report.
-- **Layout:** Library (kind chips and the chosen kind's presets) above the
+- **Layout:** Library (kind chips and the chosen kind's recipes) above the
   list of open documents, the view frame bar (Detail, camera controls)
   over the 3D view with the Environment settings folded over its corner,
   and the Inspector (the selected document's title and editor). The
-  per-editor preset pickers are gone; the Library opens presets.
+  per-editor recipe pickers are gone; the Library opens recipes.
 - **Commands and scripts** (`studio/commands.rs`): named commands
   (`reset-camera`, `close-document`, `next-document`,
   `previous-document`), and headless `type`, `hover`, `select`,
@@ -1018,7 +1018,7 @@ own folders.
   numbers that may be unset; groups that name a `custom` control; choice
   lists a crate supplies (`ChoiceLists`); the Inspector `layout`; and
   `assert_in_step` and `variants` for tests.
-- **Per crate:** `presets/<kind>.meta.yml`, a `<KIND>_META` constant, a
+- **Per crate:** `recipes/<kind>.meta.yml`, a `<KIND>_META` constant, a
   `meta_choices()` where the file names lists, and `tests/meta.rs`, for
   tree, tree Scatter, stone, clump, mushroom, dead wood, fruit, flower,
   terrain and World. Settings today's studio didn't show are `hidden`
@@ -1037,9 +1037,9 @@ own folders.
   The stone, dead wood and mushroom specs remain only for the Ecotope's
   embedded panels.
 
-### ST2: Saving presets and the project folder
+### ST2: Saving recipes and the project folder
 
-- **Covers:** the runtime registry with owned presets, user bases and
+- **Covers:** the runtime registry with owned recipes, user bases and
   resolvers for references (tree Scatter, Ecotope and Biome files); the
   project folder, `procgena.yml`, the default project; Save as new and
   Update, both writing whole files (decision 5); undo and redo, unsaved state,
@@ -1050,10 +1050,10 @@ own folders.
     passed to the tree Scatter, Ecotope and Biome file readers, and
     user bases read through a new function next to today's `read`.
   - **Workspace-wide** (a short churn window of its own): changing
-    `Preset::from_parts`, `read` and the `catalogue!` macro from
-    `&'static` presets to `PresetRef` touches every generator crate and
+    `Recipe::from_parts`, `read` and the `catalogue!` macro from
+    `&'static` recipes to `RecipeRef` touches every generator crate and
     rebuilds the workspace. It runs alone, batched with any other change
-    to `procgena_core::preset` waiting at the time, and is skipped if the
+    to `procgena_core::recipe` waiting at the time, and is skipped if the
     additive form proves enough. **Skipped:** the additive form was
     enough (2026-11-24).
 - **Done when:** a headless script saves a built-in pine as
@@ -1065,39 +1065,39 @@ own folders.
 
 #### ST2 as built (2026-11-25)
 
-- **Core:** `procgena_core::preset::Registry` (project layer, user bases,
+- **Core:** `procgena_core::recipe::Registry` (project layer, user bases,
   namespaced keys, `References` for the tree Scatter and Ecotope,
   `used_by`, `file_text`, `builtin_root`, `base_for`). No change to
-  `Preset`, `read` or `catalogue!`'s `&'static` presets.
+  `Recipe`, `read` or `catalogue!`'s `&'static` recipes.
 - **Project** (`studio/project/`): `procgena.yml` (format, `id` as the
   namespace, name, and the bundle manifest's optional fields), the
   default project in Documents, save new, update, free keys, reload on
-  outside edits. `Presets` is the registry resource the studio reads.
+  outside edits. `Recipes` is the registry resource the studio reads.
 - **Documents** (`studio/documents/`): the document holds its settings
   (`DocumentSettings`) with undo and redo as steps of `meta::Edit`, a
   drag being one step; unsaved state in the Inspector title; Cmd+Q asks
   while anything is unsaved. Each kind gives `Kind::settings` (read and
-  load the editor's settings, and resolve a preset to them); kinds with
+  load the editor's settings, and resolve a recipe to them); kinds with
   a `Settings` panel use one generic hook. Plant and plant Scatter have
-  none yet: their presets aren't in the registry.
-- **Saving:** Save (project presets), Save as new (key dialog proposing a
+  none yet: their recipes aren't in the registry.
+- **Saving:** Save (project recipes), Save as new (key dialog proposing a
   free key), Reset to base, from commands, Inspector header buttons and
   Cmd+S, Cmd+Shift+S, Cmd+Z, Cmd+Shift+Z. Files are written whole as
   `base` plus differences. Parts of the settings unchanged since opening
   or the last save keep their file text, references included (list items
-  matched by `key`); nothing is matched against presets.
+  matched by `key`); nothing is matched against recipes.
 - **Pickers:** the Library, the Ecotope's stone, dead wood and mushroom
   pickers and tree Scatter species pickers (on their own and inside an
-  Ecotope) list project presets, marked, before the built-in ones.
-  Picking one records its reference (`PresetPicked`), written on save
-  while the setting keeps that preset's settings.
+  Ecotope) list project recipes, marked, before the built-in ones.
+  Picking one records its reference (`RecipePicked`), written on save
+  while the setting keeps that recipe's settings.
 - **Headless:** saving a built-in tree as new, updating and reopening it;
   every plain kind saving an unedited built-in as its base alone; a
   saved stone and a saved tree picked in the oak and maple forest,
   saved and still resolved after reopening; project Scatters and
   Ecotopes keeping their references when edited and saved.
 - **Not done:** the per-setting "differs from base" mark and reset in the
-  Inspector, the rename dialog for an existing preset, autosave,
+  Inspector, the rename dialog for an existing recipe, autosave,
   reloading open documents after outside edits, and the Problems panel.
 
 ### ST3: Library, Outline and selection
@@ -1105,7 +1105,7 @@ own folders.
 - **Covers:** the Library (grid and list, search, filters, recent and
   pinned, open, duplicate, rename with reference updates, delete to
   trash, reveal); the Outline with references and parts; the shared
-  `Selection`; editing in context (opening a referenced preset from its
+  `Selection`; editing in context (opening a referenced recipe from its
   parent).
 - **Needs:** ST1 (parts and names), ST2 (registry, used by).
 - **Done when:** a headless script types "pine" in the search, opens the
@@ -1123,7 +1123,7 @@ own folders.
   needs ST3.
 - **Done when:** impostor bakes match their pictures from before the
   move (the impostor crate's tests, and a side-by-side shot); the Library
-  shows a thumbnail for every preset kind, a changed preset gets a new
+  shows a thumbnail for every recipe kind, a changed recipe gets a new
   one, and a scroll through the Library never drops a frame below the
   budget.
 
@@ -1134,7 +1134,7 @@ own folders.
   Needs ST3 (and R4's ray casts for Scatters other than trees). Done when
   a headless script clicks a leaf of a single tree and the Inspector
   shows the leaf settings, and clicks a log in the Ecotope and gets the
-  log preset's settings.
+  log recipe's settings.
 - **ST5b (by part paths):** D3 part paths for highlighting single parts
   and showing addresses. Needs X1's `part()` for tree, fruit's AC1. Done
   when clicking one apple shows its address `… / fruit i / item k` and
@@ -1192,8 +1192,8 @@ editor, once Bevy offers editor extensions (see "Bevy editor").
 
 | Wave | Run together | Notes |
 |---|---|---|
-| a | ST0; `procgena_core::meta` → per-crate `meta.yml` workers; ST2's additive registry in `procgena_core`, then the tree Scatter, Ecotope and Biome resolvers | ST0 alone in `procgena/src/`. Meta workers each stay in their crate, and wait for or agree with the lanes named in ST1 (fruit AC1 in `tree/`, R3 in `plant/`, GM0 and B1 in `procgena_biome`). The registry worker touches `core/preset` and the file readers, so it is not beside other writers of `scatter/file.rs` or `ecotope/file.rs`. |
-| a′ | ST2's workspace-wide `Preset` change, if needed | Alone: it rebuilds the workspace. |
+| a | ST0; `procgena_core::meta` → per-crate `meta.yml` workers; ST2's additive registry in `procgena_core`, then the tree Scatter, Ecotope and Biome resolvers | ST0 alone in `procgena/src/`. Meta workers each stay in their crate, and wait for or agree with the lanes named in ST1 (fruit AC1 in `tree/`, R3 in `plant/`, GM0 and B1 in `procgena_biome`). The registry worker touches `core/recipe` and the file readers, so it is not beside other writers of `scatter/file.rs` or `ecotope/file.rs`. |
+| a′ | ST2's workspace-wide `Recipe` change, if needed | Alone: it rebuilds the workspace. |
 | b | ST1 studio switch-over; ST2 studio half; ST4 crate half | ST1 owns `studio/inspector/`, ST2 `studio/documents/` and `studio/project/`. ST4 is in `procgena_core_bevy` and `procgena_impostor` (with the fruit D2 and IX lanes' agreement). |
 | c | ST3; ST7a; ST8 (without turntable) | `studio/library/` and `studio/outline/`; `studio/problems/` and `view_frame/`; `studio/commands/`. All three register through ST0's registry and read `Selection`. |
 | d | ST4 studio half; ST5a; ST6 | ST6's crate changes run as one worker. |
@@ -1237,10 +1237,10 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
   Bevy editor extension would be built from.
 - **Themes to recheck when extensions arrive:** a `Reflect`-driven
   inspector (every editor above builds inspectors from `Reflect`, so
-  procgena options may need an optional `Reflect` derive), presets as
+  procgena options may need an optional `Reflect` derive), recipes as
   Bevy assets for an asset browser and `.bsn` scenes, the host's own undo
   and selection, and which studio parts are editor-agnostic (the kind
-  registry, metadata, preset registry, capture service and project folder
+  registry, metadata, recipe registry, capture service and project folder
   are the likely ones).
 - **Worth adopting on its own merit (proposed, not part of this
   decision):** Bevy's `PanOrbitCamera` in place of the studio's own orbit
@@ -1251,7 +1251,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
 - **ARCHITECTURE.md:** the "Studio" TODO ("a tab per new level") is
   reworded: each level is a kind in the studio's registry, opened from
   the Library and shown in the Outline. Rule 10 gains the metadata file
-  and the runtime registry (project presets over built-in catalogues,
+  and the runtime registry (project recipes over built-in catalogues,
   references resolved through it) when ST1 and ST2 land.
 - **ROADMAP.md:** the Studio track (ST0–ST9), with IX gaining the
   per-view override as a studio need and GM2 sharing the texture
@@ -1276,7 +1276,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
    in the metadata (proposed) versus each crate supplying one sample value
    per variant to the test.
 4. ~~**Built-in thumbnails in git.**~~ Answered (the user, 2026-11-26):
-   not shipped. Built-in presets' thumbnails are rendered on first use
+   not shipped. Built-in recipes' thumbnails are rendered on first use
    into `.cache/`, like impostor bakes.
 5. **Where the capture module lives.** `procgena_core_bevy` (proposed) or
    a new `procgena_capture` crate, or inside `procgena_impostor` with the
@@ -1284,10 +1284,10 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
 6. **Biome climate on the view frame.** When a Biome owns its sun and
    wind, should previewing inside a Biome lock the environment to it, or
    keep the view frame's environment with a "use Biome's" switch?
-7. **Fruit and flower editing in context.** Opening the fruit preset from
+7. **Fruit and flower editing in context.** Opening the fruit recipe from
    a tree's Fruit part is decided; whether the tree's Fruit chip also
    shows the tree's own placement settings (where on the branches fruit
-   grows) beside a link to the fruit preset needs the fruit tab's design
+   grows) beside a link to the fruit recipe needs the fruit tab's design
    (I1b) to settle.
 8. ~~**The game profile.**~~ Answered (the user, 2026-11-25): there is no
    per-game level opt-in; a project saves only a quality setting.

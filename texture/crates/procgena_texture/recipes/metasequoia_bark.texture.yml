@@ -1,0 +1,9 @@
+name: Metasequoia Bark
+texture:
+  pattern: scaly
+  default_seed: 304605
+  color: [0.48, 0.353, 0.264]
+  roughness: 0.8
+  scale: 1.04
+  relief: 1.08
+  weathering: 0.38

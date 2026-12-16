@@ -52,7 +52,7 @@ procgena_plant = { version = "0.20.6", features = ["debug"] }
 
 Every public type is reflected, with the type data tools look for: every
 component has `ReflectComponent`, `PlantWind` and `PlantSettings` have
-`ReflectResource`, and `CompiledCover` and `PlantPreset` have `ReflectAsset`
+`ReflectResource`, and `CompiledCover` and `PlantRecipe` have `ReflectAsset`
 (the plugin calls `register_asset_reflect`). So fields, with their plants,
 can be spawned from `.scn.ron` scenes, BSN or Blender exporters such as Skein
 and Blenvy; `PlantWind`, `PlantSettings` and fields show up in the resource

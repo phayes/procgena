@@ -7,7 +7,7 @@ use crate::EcotopeRule;
 use procgena_core::region_seed;
 use procgena_terrain::{
     EdgeAgreement, OptionsError, Region, RegionId, Terrain, TerrainError, TerrainGenerator,
-    TerrainOptions, TerrainPreset,
+    TerrainOptions, TerrainRecipe,
 };
 
 /// One region's climate and character: its Terrain and the rules for which
@@ -15,8 +15,8 @@ use procgena_terrain::{
 ///
 /// A Biome doesn't store a seed. Pass the World seed each time you resolve
 /// its Terrain with [`terrain_options`](Self::terrain_options) or build it
-/// with [`build`](Self::build). To build a preset's Biome on its own, use the
-/// preset's [`default_seed`](crate::BiomePreset::default_seed).
+/// with [`build`](Self::build). To build a recipe's Biome on its own, use the
+/// recipe's [`default_seed`](crate::BiomeRecipe::default_seed).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Biome {
     /// The ground of the Biome's region.
@@ -25,14 +25,14 @@ pub struct Biome {
     pub ecotope_rules: Vec<EcotopeRule>,
 }
 
-/// The Terrain of a [`Biome`]: a Terrain preset, or settings given inline.
+/// The Terrain of a [`Biome`]: a Terrain recipe, or settings given inline.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
 pub enum BiomeTerrain {
-    /// The key of a built-in Terrain preset, such as `"rolling_hills"` (see
-    /// [`TerrainPreset::named`]). Many Biomes can share one. An unknown key
+    /// The key of a built-in Terrain recipe, such as `"rolling_hills"` (see
+    /// [`TerrainRecipe::named`]). Many Biomes can share one. An unknown key
     /// is an error when the Terrain is resolved.
-    Preset(Cow<'static, str>),
+    Recipe(Cow<'static, str>),
     /// Terrain settings given in full. Their `default_seed` is ignored: the
     /// Biome replaces it with the World seed.
     Inline(TerrainOptions),
@@ -42,9 +42,9 @@ pub enum BiomeTerrain {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum BiomeError {
-    /// [`BiomeTerrain::Preset`] names no built-in Terrain preset. Holds the
+    /// [`BiomeTerrain::Recipe`] names no built-in Terrain recipe. Holds the
     /// unknown key.
-    UnknownTerrainPreset(String),
+    UnknownTerrainRecipe(String),
     /// The Terrain's settings are invalid.
     Options(OptionsError),
     /// The Terrain could not be bound to its region, for example because a
@@ -55,7 +55,7 @@ pub enum BiomeError {
 impl fmt::Display for BiomeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownTerrainPreset(key) => write!(f, "no terrain preset is named {key:?}"),
+            Self::UnknownTerrainRecipe(key) => write!(f, "no terrain recipe is named {key:?}"),
             Self::Options(e) => write!(f, "invalid terrain settings: {e}"),
             Self::Terrain(e) => write!(f, "terrain could not be built: {e}"),
         }
@@ -65,7 +65,7 @@ impl fmt::Display for BiomeError {
 impl std::error::Error for BiomeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::UnknownTerrainPreset(_) => None,
+            Self::UnknownTerrainRecipe(_) => None,
             Self::Options(e) => Some(e),
             Self::Terrain(e) => Some(e),
         }
@@ -91,7 +91,7 @@ pub const BIOME_SEED_ROLE: &str = "biome.region.local";
 /// `world_seed`.
 ///
 /// Every region has its own Biome instance with its own seed, even when
-/// its neighbours use the same Biome preset. It depends only on the World
+/// its neighbours use the same Biome recipe. It depends only on the World
 /// seed and the region's id, so it is the same whichever Biome fills the
 /// region and whichever regions were built first. The seeds of the Biome's
 /// Ecotopes and layers come from it. Its Terrain doesn't use it: see
@@ -126,12 +126,12 @@ impl Biome {
     ///
     /// # Errors
     ///
-    /// [`BiomeError::UnknownTerrainPreset`] if the Biome names a Terrain
-    /// preset that doesn't exist.
+    /// [`BiomeError::UnknownTerrainRecipe`] if the Biome names a Terrain
+    /// recipe that doesn't exist.
     pub fn terrain_options(&self, world_seed: u32) -> Result<TerrainOptions, BiomeError> {
         let mut options = match &self.terrain {
-            BiomeTerrain::Preset(key) => TerrainPreset::named(key)
-                .ok_or_else(|| BiomeError::UnknownTerrainPreset(key.to_string()))?
+            BiomeTerrain::Recipe(key) => TerrainRecipe::named(key)
+                .ok_or_else(|| BiomeError::UnknownTerrainRecipe(key.to_string()))?
                 .terrain
                 .clone(),
             BiomeTerrain::Inline(options) => options.clone(),
@@ -150,8 +150,8 @@ impl Biome {
     ///
     /// # Errors
     ///
-    /// [`BiomeError::UnknownTerrainPreset`] if the Biome names a Terrain
-    /// preset that doesn't exist, [`BiomeError::Options`] if the Terrain's
+    /// [`BiomeError::UnknownTerrainRecipe`] if the Biome names a Terrain
+    /// recipe that doesn't exist, [`BiomeError::Options`] if the Terrain's
     /// settings are invalid, and [`BiomeError::Terrain`] if the agreements
     /// don't fit `region`.
     pub fn build(

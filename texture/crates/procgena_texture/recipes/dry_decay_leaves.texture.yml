@@ -1,0 +1,9 @@
+name: Dry Decay Leaves
+texture:
+  pattern: litter
+  default_seed: 778937
+  color: [0.454, 0.307, 0.208]
+  roughness: 0.8
+  scale: 1.33
+  relief: 0.68
+  weathering: 0.52

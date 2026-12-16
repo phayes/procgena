@@ -28,7 +28,7 @@ wisps of leaves floating, animal calls and whistles, gentle music."*
 
   | Plugin | Owns | Reads | Writes |
   |--------|------|-------|--------|
-  | `LandPlugin` | The World, terrain streaming around the player, Ecotope tiles in the play area | `WorldOptions` preset, player position | terrain chunks, Ecotope copies, ground colliders |
+  | `LandPlugin` | The World, terrain streaming around the player, Ecotope tiles in the play area | `WorldOptions` recipe, player position | terrain chunks, Ecotope copies, ground colliders |
   | `PlayerPlugin` | Walking, the rigged lumberjack and its animation graph, the camera rig, input | colliders, input | player transform, `PlayerMode`, animation state |
   | `WindPlugin` | **`WindState`**: the one wind of the game, and the whistle | whistle input, time | tree `Wind`, `PlantWind`, the leaves, audio parameters |
   | `GliderPlugin` | Taking off, flying, landing | `WindState`, terrain slope, `PlayerMode` | player velocity, glider pose |
@@ -103,8 +103,8 @@ wisps of leaves floating, animal calls and whistles, gentle music."*
      GLB. The poses no library has (hanging under the glider, the whistle)
      are authored on that rig (see the shortlist and "Downloaded and
      checked").
-  9. **The demo's own presets.** It starts from the built-in World,
-     Ecotope and asset presets and tunes copies of them for its look.
+  9. **The demo's own recipes.** It starts from the built-in World,
+     Ecotope and asset recipes and tunes copies of them for its look.
 - **What the demo needs from engine work in flight:** CT5 (collision and
   height products), S1 (streaming cover), W0's selection work only for a
   prettier World, ED (fast first placement), IX (how near impostors can
@@ -121,14 +121,14 @@ its block in ROADMAP; this list says only what the demo can use.
 
 | Piece | Where | What the demo gets | Gap for the demo |
 |-------|-------|--------------------|------------------|
-| World of Biomes | `procgena_world` (W0) | `World`, `.world.yml` presets, a Biome per region, region seeds, land through `WorldTerrain` | The demo chooses cover independently of the region’s Biome rules |
+| World of Biomes | `procgena_world` (W0) | `World`, `.world.yml` recipes, a Biome per region, region seeds, land through `WorldTerrain` | The demo chooses cover independently of the region’s Biome rules |
 | Terrain and streaming | `procgena_terrain`, `procgena_terrain_bevy` | `TerrainPlugin` streams chunks around a `TerrainViewer`, chunk levels by size on screen, rivers, roads, ponds as `TerrainWater`, flat grey ground (paint removed 2026-11-26; BP); `WorldTerrain` implements `Ground` | No colliders; the first build of a region is slow in dev builds (minutes, per CLAUDE.md), seconds-scale in release |
 | Ecotopes | `procgena_biome`, `procgena_biome_bevy` | `EcotopeParams { ecotope, seed, ground, area, coverage, patch }` places a whole Ecotope (trees, stones, dead wood, mushrooms, plants) on any `Ground`, in the background, over a plain grey ground patch | One area per entity, no streaming; tree Scatters are capped at 2048 m (`MAX_SCATTER_SIZE`) |
 | Trees | `procgena_tree`, `procgena_tree_bevy` | Wind (`Wind` resource over `WindParams`), impostors, fruit as attached copies | Impostors do not sway |
 | Grass and plants | `procgena_plant_bevy` | GPU grass with `PlantWind` (direction, strength, gust scale and speed, sway, flutter), `PlantSun`, shadows policy, trampling by interactors from avian or rapier colliders (`avian`, `rapier` features) | Grass wind and tree wind are separate resources (the "One wind" rule plans to merge them) |
 | Stones, dead wood, mushrooms, fruit, clumps | each asset's crates | Drawn through the shared instanced renderer with the distance chain; dead wood is natural "log" scenery | No colliders built from `game_level` (deferred by IX) |
 | Shared renderer | `procgena_core_bevy` | GPU-culled instanced copies with shadow and prepass support (`INSTANCED_PREPASS_SHADER`), dither LOD fades, quality levels | Whether volumetric fog, TAA motion vectors and SSAO all behave with it is unchecked (L2) |
-| Studio | `procgena` binary | A place to author the demo's World, Ecotope and tree presets | Not a game shell; the demo stays out of it |
+| Studio | `procgena` binary | A place to author the demo's World, Ecotope and tree recipes | Not a game shell; the demo stays out of it |
 | Environment code to learn from | `procgena/src/scene/environment.rs`, `plant_bevy/examples/walk.rs`, `plant_bevy/examples/avian.rs` | Sun, cascades, sky colour fog, one switch driving both winds; a walker trampling grass | Studio-only, not reusable as is |
 
 **Bevy version:** 0.20.1 across the workspace.
@@ -140,18 +140,18 @@ its block in ROADMAP; this list says only what the demo can use.
 `demo/crates/procgena_demo_lumberjack/`:
 
 - `src/main.rs`: app setup, command line (`--headless --screenshot`,
-  `--seed`, `--preset`, `--quality`), states (`Loading`, `Playing`,
+  `--seed`, `--recipe`, `--quality`), states (`Loading`, `Playing`,
   `Paused`).
 - `src/land.rs`, `src/player.rs`, `src/glider.rs`, `src/wind.rs`,
   `src/sky.rs`, `src/leaves.rs`, `src/sound/` (beds, calls, whistle,
   music), `src/chop.rs` (if in scope).
-- `presets/`: the demo's own presets, made for its look (the user,
-  2026-11-25: "you can make your own presets"): a `.world.yml`, the forest
+- `recipes/`: the demo's own recipes, made for its look (the user,
+  2026-11-25: "you can make your own recipes"): a `.world.yml`, the forest
   Ecotope and its tree, plant, stone, dead wood and mushroom Scatter
-  presets, each starting from a built-in one (F3's `base` + differences)
+  recipes, each starting from a built-in one (F3's `base` + differences)
   and tweaked in the studio until the reference shots look right; plus a
   `demo.yml` with tunables (wind curve, glider polar, mix levels). All are
-  read through `procgena_core::preset`, so the studio opens and edits
+  read through `procgena_core::recipe`, so the studio opens and edits
   them.
 - `assets/`: only small files the demo's licence lets it commit; sound and
   music come through a manifest and a download step, like the textures
@@ -432,7 +432,7 @@ short recording, and a "Done when". Numbers are on the reference machine
 - Tuned atmosphere, light shafts, exposure, grading, time of day, the
   sun's lens flare, motion blur and the rest of the post, leaves and
   motes with hanabi, birds and butterflies, foot IK.
-- The demo's World and Ecotope presets (with their layers) tuned in the studio
+- The demo's World and Ecotope recipes (with their layers) tuned in the studio
   against the reference shots (tree shapes and colours, density of
   undergrowth, clearings for light, dead wood and mushrooms near paths).
 - **Done when:** the user signs off a set of reference shots (deep forest

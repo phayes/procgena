@@ -75,7 +75,7 @@ impl FruitMesh {
 
 /// How much geometry a cluster mesh uses.
 ///
-/// A preset's [`FruitOptions::game_level`] is one of these: the cluster's
+/// A recipe's [`FruitOptions::game_level`] is one of these: the cluster's
 /// real geometry. The coarser mesh drawn when the cluster is small on
 /// screen is derived from it ([`LowerDetail::lower`]). The default is
 /// [`SIMPLE`](Self::SIMPLE); [`FULL`](Self::FULL) is the most detailed.

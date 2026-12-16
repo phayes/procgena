@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 #[cfg(test)]
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_biome::{AssetOptions, Ecotope, EcotopePlacement, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{
@@ -30,8 +30,8 @@ use procgena_core_bevy::instanced::{
 };
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_deadwood::{
-    DeadwoodMesh, DeadwoodOptions, DeadwoodPreset, FlatGround, Ground, HeightGrid, OptionsError,
-    Piece, RestingPose, TextureCompression, TextureSize, specimen_from_meshes,
+    DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, FlatGround, Ground, HeightGrid, OptionsError,
+    Piece, RestingPose, TextureSize, specimen_from_meshes,
 };
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
@@ -64,10 +64,10 @@ use crate::mesh::{deadwood_mesh, ribbon_aabb, ribbon_mesh};
 pub enum DeadwoodParams {
     /// Options held in memory. [`DeadwoodParams::new`] wraps them for you.
     Options(Arc<DeadwoodOptions>),
-    /// A preset loaded from a `.deadwood.yml` file. The piece waits for the
+    /// A recipe loaded from a `.deadwood.yml` file. The piece waits for the
     /// file to load, and rebuilds when the file changes if Bevy is watching
     /// asset files.
-    Asset(Handle<DeadwoodPresetAsset>),
+    Asset(Handle<DeadwoodRecipeAsset>),
 }
 
 impl DeadwoodParams {
@@ -76,9 +76,9 @@ impl DeadwoodParams {
         Self::Options(Arc::new(options))
     }
 
-    /// Asks for a piece made from a preset's settings.
-    pub fn preset(preset: &DeadwoodPreset) -> Self {
-        Self::new(preset.deadwood.clone())
+    /// Asks for a piece made from a recipe's settings.
+    pub fn recipe(recipe: &DeadwoodRecipe) -> Self {
+        Self::new(recipe.deadwood.clone())
     }
 }
 
@@ -143,15 +143,15 @@ pub enum LayerGround {
     },
 }
 
-/// A dead wood preset loaded from a `.deadwood.yml` file for
+/// A dead wood recipe loaded from a `.deadwood.yml` file for
 /// [`DeadwoodParams::Asset`].
 ///
-/// The file names a built-in preset as its `base` and gives only what
-/// differs; see [`DeadwoodPreset::from_yaml`]. Its key is the file name
+/// The file names a built-in recipe as its `base` and gives only what
+/// differs; see [`DeadwoodRecipe::from_yaml`]. Its key is the file name
 /// without `.deadwood.yml`. Files with unknown or out-of-range settings
 /// fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct DeadwoodPresetAsset(pub DeadwoodPreset);
+pub struct DeadwoodRecipeAsset(pub DeadwoodRecipe);
 
 /// Marks a child entity that draws one step of a single piece's drawing
 /// chain. The plugin spawns and removes these; don't add them yourself.
@@ -250,13 +250,13 @@ impl From<OptionsError> for DeadwoodBuildError {
     }
 }
 
-/// Reads and checks dead wood preset files with the `.deadwood.yml`
+/// Reads and checks dead wood recipe files with the `.deadwood.yml`
 /// extension.
 #[derive(Debug, Default, TypePath)]
-pub(crate) struct DeadwoodPresetLoader;
+pub(crate) struct DeadwoodRecipeLoader;
 
-impl AssetLoader for DeadwoodPresetLoader {
-    type Asset = DeadwoodPresetAsset;
+impl AssetLoader for DeadwoodRecipeLoader {
+    type Asset = DeadwoodRecipeAsset;
     type Settings = ();
     type Error = BevyError;
 
@@ -265,7 +265,7 @@ impl AssetLoader for DeadwoodPresetLoader {
         reader: &mut dyn Reader,
         _settings: &(),
         context: &mut LoadContext<'_>,
-    ) -> Result<DeadwoodPresetAsset, BevyError> {
+    ) -> Result<DeadwoodRecipeAsset, BevyError> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
         let file_name = context
@@ -275,8 +275,8 @@ impl AssetLoader for DeadwoodPresetLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".deadwood.yml").unwrap_or(file_name);
-        let preset = DeadwoodPreset::from_yaml(key, std::str::from_utf8(&bytes)?)?;
-        Ok(DeadwoodPresetAsset(preset))
+        let recipe = DeadwoodRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        Ok(DeadwoodRecipeAsset(recipe))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -284,26 +284,20 @@ impl AssetLoader for DeadwoodPresetLoader {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct TextureSettings {
+    pub root: String,
+    pub size: TextureSize,
+    pub compression: procgena_deadwood::TextureCompression,
+}
+
 /// The plugin's settings, for the build systems.
 #[derive(Resource, Debug, Clone, Default)]
 pub(crate) struct SpawnSettings {
-    /// Where to load bark and end-grain textures from, or `None` for vertex
-    /// colours and drawn rings only.
+    /// Procedural surface resolution and authored card source.
     pub textures: Option<TextureSettings>,
     /// How impostors are baked, or `None` to draw no impostors.
     pub impostor: Option<BakeSettings>,
-}
-
-/// Where and in what form to load bark and end-grain textures.
-#[derive(Debug, Clone)]
-pub(crate) struct TextureSettings {
-    /// Folder relative to Bevy's asset folder that holds `bark/` and
-    /// `end/`.
-    pub root: String,
-    /// Image size to load.
-    pub size: TextureSize,
-    /// File format to load.
-    pub compression: TextureCompression,
 }
 
 // --------------------------------------------------------------------------
@@ -566,7 +560,7 @@ pub(crate) fn start_generation(
     )>,
     hosts: Query<&GeneratedSpecimen>,
     transforms: TransformHelper,
-    assets: Res<Assets<DeadwoodPresetAsset>>,
+    assets: Res<Assets<DeadwoodRecipeAsset>>,
     parts: Query<(), With<DeadwoodPart>>,
 ) {
     // Work out what each entity needs.
@@ -892,7 +886,7 @@ pub(crate) fn finish_generation(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<DeadwoodMaterial>>,
     mut standard: ResMut<Assets<InstancedStandardMaterial>>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
 ) {
@@ -920,7 +914,11 @@ pub(crate) fn finish_generation(
         };
 
         // An Ecotope draws through the shared instanced renderer.
-        let textures = (&*asset_server, settings.textures.as_ref());
+        let textures = (
+            &*asset_server,
+            settings.textures.as_ref(),
+            procedural.as_deref(),
+        );
         let keys: Vec<VariantKey> = built.variants.iter().map(|v| v.key).collect();
         commands
             .entity(entity)
@@ -1025,7 +1023,11 @@ type MaterialAssets<'a> = (
 );
 
 /// The asset server, and where to load textures from when they are wanted.
-type TextureSource<'a> = (&'a AssetServer, Option<&'a TextureSettings>);
+type TextureSource<'a> = (
+    &'a AssetServer,
+    Option<&'a TextureSettings>,
+    Option<&'a procgena_texture_bevy::TextureQueue>,
+);
 
 /// Builds the shared renderer's view of a built ecotope: a slot per
 /// variant, with its mesh parts from `specimens` (uploading variants that
@@ -1170,7 +1172,7 @@ fn upload(
     cache: &mut DeadwoodCache,
     meshes: &mut Assets<Mesh>,
     (materials, standard): MaterialAssets,
-    (asset_server, textures): TextureSource,
+    (asset_server, textures, procedural): TextureSource,
 ) -> Arc<VariantAssets> {
     if let Some(found) = cache.variants.get(&variant.key) {
         return found.clone();
@@ -1183,7 +1185,18 @@ fn upload(
                 .bark_textures
                 .entry(set.clone())
                 .or_insert_with(|| {
-                    BarkTextures::load(asset_server, &t.root, set, t.size, t.compression)
+                    let [color, normal, roughness] = procgena_texture_bevy::generate(
+                        procedural,
+                        asset_server,
+                        set,
+                        t.size.as_str(),
+                        procgena_texture_bevy::Layout::Orm,
+                    );
+                    BarkTextures {
+                        color,
+                        normal,
+                        roughness,
+                    }
                 })
                 .clone(),
         ),
@@ -1195,7 +1208,18 @@ fn upload(
                 .end_textures
                 .entry(set.clone())
                 .or_insert_with(|| {
-                    EndTextures::load(asset_server, &t.root, set, t.size, t.compression)
+                    let [color, normal, _] = procgena_texture_bevy::generate(
+                        procedural,
+                        asset_server,
+                        set,
+                        t.size.as_str(),
+                        procgena_texture_bevy::Layout::Orm,
+                    );
+                    EndTextures {
+                        color,
+                        normal,
+                        average: procgena_texture_bevy::base_color(set),
+                    }
                 })
                 .clone(),
         ),
@@ -1395,7 +1419,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::rotten_log()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::rotten_log()))
             .id();
         run_until_finished(&mut app, entity);
 
@@ -1437,16 +1461,17 @@ mod tests {
     #[test]
     fn textured_pieces_get_bark_and_end_grain_but_strips_do_not() {
         let mut app = app();
+        procgena_texture_bevy::install(&mut app);
         app.world_mut().resource_mut::<SpawnSettings>().textures = Some(TextureSettings {
-            root: "textures".to_owned(),
             size: TextureSize::Size1k,
-            compression: TextureCompression::Bc7,
+            root: "textures".into(),
+            compression: procgena_deadwood::TextureCompression::Bc7,
         });
         // A branch, which has strips at a distance. Its default options
         // name a bark and an end-grain set.
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::dead_branch()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::dead_branch()))
             .id();
         run_until_finished(&mut app, entity);
 
@@ -1474,7 +1499,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::dead_branch()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::dead_branch()))
             .id();
         run_until_finished(&mut app, entity);
         let parts = parts(&mut app, entity);
@@ -1495,7 +1520,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::seedling_log()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::seedling_log()))
             .id();
         run_until_finished(&mut app, entity);
         let parts = parts(&mut app, entity);
@@ -1504,14 +1529,15 @@ mod tests {
         // With textures, both meshes get leaf cards, all sharing one leaf
         // material.
         let mut app = self::app();
+        procgena_texture_bevy::install(&mut app);
         app.world_mut().resource_mut::<SpawnSettings>().textures = Some(TextureSettings {
-            root: "textures".to_owned(),
             size: TextureSize::Size1k,
-            compression: TextureCompression::Bc7,
+            root: "textures".into(),
+            compression: procgena_deadwood::TextureCompression::Bc7,
         });
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::seedling_log()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::seedling_log()))
             .id();
         run_until_finished(&mut app, entity);
         let mut query = app.world_mut().query::<(
@@ -1542,11 +1568,11 @@ mod tests {
         let mut app = app();
         let a = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::stick()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::stick()))
             .id();
         let b = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::stick()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::stick()))
             .id();
         run_until_finished(&mut app, a);
         run_until_finished(&mut app, b);
@@ -1563,7 +1589,7 @@ mod tests {
         assert_eq!(meshes(&mut app, a), meshes(&mut app, b));
 
         // New options rebuild.
-        let mut options = DeadwoodPreset::stick().deadwood.clone();
+        let mut options = DeadwoodRecipe::stick().deadwood.clone();
         options.default_seed = 9;
         *app.world_mut().get_mut::<DeadwoodParams>(a).unwrap() = DeadwoodParams::new(options);
         run_until_finished(&mut app, a);
@@ -1572,8 +1598,8 @@ mod tests {
     }
 
     #[test]
-    fn preset_files_load_over_their_base() {
-        // Write a partial preset file into a fresh asset folder.
+    fn recipe_files_load_over_their_base() {
+        // Write a partial recipe file into a fresh asset folder.
         let dir = std::env::temp_dir().join(format!(
             "procgena_deadwood_bevy_assets_{}",
             std::process::id()
@@ -1592,7 +1618,7 @@ mod tests {
         let handle = app
             .world()
             .resource::<AssetServer>()
-            .load::<DeadwoodPresetAsset>("short.deadwood.yml");
+            .load::<DeadwoodRecipeAsset>("short.deadwood.yml");
         let entity = app
             .world_mut()
             .spawn(DeadwoodParams::Asset(handle.clone()))
@@ -1601,13 +1627,13 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
 
         // Settings the file leaves out keep the base's values.
-        let mut expected = DeadwoodPreset::stick().deadwood.clone();
+        let mut expected = DeadwoodRecipe::stick().deadwood.clone();
         expected.default_seed = 9;
         expected.bark.cracks = 0.8;
-        let assets = app.world().resource::<Assets<DeadwoodPresetAsset>>();
-        let preset = &assets.get(&handle).unwrap().0;
-        assert_eq!(preset.deadwood, expected);
-        assert_eq!(preset.key, "short");
+        let assets = app.world().resource::<Assets<DeadwoodRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.deadwood, expected);
+        assert_eq!(recipe.key, "short");
         assert!(!parts(&mut app, entity).is_empty());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
     }
@@ -1640,7 +1666,7 @@ mod tests {
     #[test]
     fn a_flat_ecotope_draws_every_stick() {
         let mut app = app();
-        let ecotope = EcotopePreset::kindling().ecotope.clone();
+        let ecotope = EcotopeRecipe::kindling().ecotope.clone();
         let entity = app
             .world_mut()
             .spawn(DeadwoodLayerParams {
@@ -1683,7 +1709,7 @@ mod tests {
     fn placed_sticks_mesh_each_variant_once_and_draw_every_copy() {
         // Logs placed elsewhere, as an Ecotope places them.
         let mut app = app();
-        let ecotope = EcotopePreset::fallen_logs().ecotope.clone();
+        let ecotope = EcotopeRecipe::fallen_logs().ecotope.clone();
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
         let sticks = Arc::new(
             ecotope
@@ -1705,7 +1731,7 @@ mod tests {
         assert!(parts(&mut app, entity).is_empty());
         let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
         assert_eq!(drawn.slots.len(), 4);
-        let pool = DeadwoodPreset::windthrow_log().deadwood.pool_id();
+        let pool = DeadwoodRecipe::windthrow_log().deadwood.pool_id();
         for (v, slot) in drawn.slots.iter().enumerate() {
             assert_eq!(
                 slot.specimen,
@@ -1747,7 +1773,7 @@ mod tests {
     /// Kindling over a 2 m square, laid on its parent's ground.
     fn host_ecotope(filter: TagFilter) -> DeadwoodLayerParams {
         DeadwoodLayerParams {
-            ecotope: EcotopePreset::kindling().ecotope.clone(),
+            ecotope: EcotopeRecipe::kindling().ecotope.clone(),
             size: Vec2::splat(2.0),
             ground: LayerGround::Host { filter, cell: 0.1 },
         }
@@ -1905,7 +1931,7 @@ mod tests {
             );
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::preset(DeadwoodPreset::windthrow_log()))
+            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::windthrow_log()))
             .id();
         run_until_finished(&mut app, entity);
         assert!(
@@ -1961,7 +1987,7 @@ mod tests {
         let entity = app
             .world_mut()
             .spawn(DeadwoodLayerParams {
-                ecotope: EcotopePreset::kindling().ecotope.clone(),
+                ecotope: EcotopeRecipe::kindling().ecotope.clone(),
                 size: Vec2::splat(4.0),
                 ground: LayerGround::Flat,
             })

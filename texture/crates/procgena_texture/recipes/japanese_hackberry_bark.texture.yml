@@ -1,0 +1,9 @@
+name: Japanese Hackberry Bark
+texture:
+  pattern: scaly
+  default_seed: 866740
+  color: [0.478, 0.351, 0.262]
+  roughness: 0.8
+  scale: 0.93
+  relief: 1.11
+  weathering: 0.48

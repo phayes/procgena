@@ -20,7 +20,7 @@
 //!         .add_plugins((
 //!             DefaultPlugins,
 //!             StonePlugin {
-//!                 texture_root: None,
+//!                 textures: false,
 //!                 ..default()
 //!             },
 //!         ))
@@ -52,25 +52,14 @@
 //! are spawned as child entities. Rocks with identical options share meshes
 //! and materials.
 //!
-//! With `texture_root: None`, rocks use [`MaterialOptions::color`],
+//! With `textures: false`, rocks use [`MaterialOptions::color`],
 //! [`MaterialOptions::roughness`] and [`MaterialOptions::metallic`] alone. The default colour is white, so set
 //! a colour as above when you do not use textures.
 //!
-//! ## Add textures
+//! ## Textures
 //!
-//! Rock textures are not stored in the repository. Download them first:
-//!
-//! ```sh
-//! uv run --project tools textures download stone
-//! ```
-//!
-//! This fetches the 512 and 1k sizes into `assets/textures/rock/`; add
-//! `--sizes 512,1k,2k` to include 2k. Then copy the repository's
-//! `assets/textures` folder to `assets/procgena_stone/textures` in your app and use
-//! `StonePlugin::default()`.
-//! The default texture root is `procgena_stone/textures`, relative to Bevy's asset
-//! directory. Set `texture_root` to another path if you store textures
-//! elsewhere. Missing textures cause asset-loading errors.
+//! The plugin paints the named texture recipes on the GPU by default.
+//! Use `textures: false` to draw plain colours.
 //!
 //! Choose a texture set with [`MaterialOptions::texture`]; see
 //! [`TEXTURE_SETS`](procgena_stone::TEXTURE_SETS) for the available names. Textures
@@ -78,10 +67,6 @@
 //! coordinates. They are fixed to the rock and move, turn and scale with it.
 //! [`MaterialOptions::texture_size`] sets how much of the rock one repeat of
 //! the texture covers.
-//!
-//! Every texture comes in two formats. The default, BC7, requires GPU support
-//! for that compression format. For other GPUs, set `texture_compression` to
-//! `TextureCompression::Uastc` and enable Bevy's `basis-universal` feature.
 //!
 //! ## Customize and position rocks
 //!
@@ -112,10 +97,10 @@
 //! `StoneParams` component rebuilds its generated parts; removing the component
 //! removes those children. Moving the parent entity moves the whole rock.
 //!
-//! ## Load a preset file
+//! ## Load a recipe file
 //!
-//! Save a rock preset to `assets/rocks/boulder.stone.yml`. It names a
-//! built-in preset as its `base` and gives only the settings that differ;
+//! Save a rock recipe to `assets/rocks/boulder.stone.yml`. It names a
+//! built-in recipe as its `base` and gives only the settings that differ;
 //! without a `base`, missing settings use their defaults. For example:
 //!
 //! ```yaml
@@ -215,13 +200,12 @@
 //! cargo run -p procgena_stone_bevy --example viewer
 //! ```
 //!
-//! The viewer uses the repository's textures; run `uv run --project tools textures download stone`
-//! first. See the example's documentation for its controls.
+//! See the example's documentation for its controls.
 //!
 //! ## Build your own entities
 //!
 //! For direct control, convert a [`procgena_stone::StoneMesh`] with [`stone_mesh`],
-//! create a material with [`stone_material`] and [`StoneTextures::load`], and
+//! create a material with [`stone_material`] and [`StoneTextures`], and
 //! attach the mesh handle and `MeshMaterial3d<StoneMaterial>` to your entities.
 //! Keep `StonePlugin` installed to register the material's shaders.
 //!
@@ -245,7 +229,6 @@ use bevy::shader::load_shader_library;
 use procgena_core_bevy::LodPlugin;
 use procgena_core_bevy::instanced::InstancedPlugin;
 use procgena_impostor::{BakeSettings, ImpostorPlugin};
-use procgena_stone::TextureCompression;
 
 pub use impostor::default_stone_impostor;
 pub use material::{
@@ -256,24 +239,18 @@ pub use mesh::stone_mesh;
 #[cfg(feature = "gpu")]
 pub use pool::{PooledStone, StonePool, StonePoolError};
 pub use spawn::{
-    StoneEmbedDepth, StoneFinished, StoneGenerating, StoneParams, StonePart, StonePresetAsset,
+    StoneEmbedDepth, StoneFinished, StoneGenerating, StoneParams, StonePart, StoneRecipeAsset,
 };
 
-use spawn::{SpawnSettings, StoneCache, StonePresetLoader};
+use spawn::{SpawnSettings, StoneCache, StoneRecipeLoader};
 
 /// Enables rock generation, rendering and `.stone.yml` loading.
 ///
 /// Add after Bevy's default plugins, then spawn entities with [`StoneParams`].
 #[derive(Debug, Clone)]
 pub struct StonePlugin {
-    /// Folder holding the `rock/` texture folder, relative to Bevy's asset
-    /// directory. Defaults to `procgena_stone/textures`; copy the repository's
-    /// `assets/textures` folder there after downloading the textures.
-    /// Use `None` for material colours only.
-    pub texture_root: Option<String>,
-    /// Which texture files to load. Defaults to BC7; UASTC needs Bevy's
-    /// `basis-universal` feature.
-    pub texture_compression: TextureCompression,
+    /// Generate texture recipes on the GPU. Disable for plain colours.
+    pub textures: bool,
     /// How rocks' impostors are baked; rocks are drawn as their impostor
     /// when small on screen, after their game-level and lower meshes.
     /// Defaults to [`default_stone_impostor`]. `None` draws each rock's
@@ -284,8 +261,8 @@ pub struct StonePlugin {
 impl Default for StonePlugin {
     fn default() -> Self {
         Self {
-            texture_root: Some("procgena_stone/textures".to_owned()),
-            texture_compression: TextureCompression::Bc7,
+            textures: true,
+
             impostor: Some(default_stone_impostor()),
         }
     }
@@ -293,6 +270,7 @@ impl Default for StonePlugin {
 
 impl Plugin for StonePlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/stone_triplanar.wesl");
         load_shader_library!(app, "shaders/stone_material.wesl");
         embedded_asset!(app, "shaders/stone.wesl");
@@ -309,12 +287,12 @@ impl Plugin for StonePlugin {
             InstancedPlugin,
             MaterialPlugin::<StoneMaterial>::default(),
         ))
-        .init_asset::<StonePresetAsset>()
-        .register_asset_loader(StonePresetLoader)
+        .init_asset::<StoneRecipeAsset>()
+        .register_asset_loader(StoneRecipeLoader)
         .init_resource::<StoneCache>()
         .insert_resource(SpawnSettings {
-            texture_root: self.texture_root.clone(),
-            texture_compression: self.texture_compression,
+            textures: self.textures,
+
             impostor: self.impostor,
         })
         .add_systems(

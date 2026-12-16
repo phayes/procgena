@@ -153,7 +153,7 @@ impl ExampleArgs {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    // The preset files in procgena_plant's `assets` folder, also
+                    // The recipe files in procgena_plant's `assets` folder, also
                     // when the example's exe is started directly rather than
                     // through `cargo run`.
                     file_path: if web {
@@ -312,22 +312,22 @@ fn count_frames(
     }
 }
 
-/// Links a Cover to a `.ecotope.yml` preset for live appearance
+/// Links a Cover to a `.ecotope.yml` recipe for live appearance
 /// updates.
 ///
-/// [`follow_cover_files`] copies the preset's plants and shared appearance
+/// [`follow_cover_files`] copies the recipe's plants and shared appearance
 /// when it loads or changes. The Cover keeps its size, ground and density
 /// map.
 #[derive(Component)]
 pub(crate) struct CoverFile(pub(crate) Handle<CoverAsset>);
 
-/// Applies loaded or changed Cover presets to their linked Covers.
+/// Applies loaded or changed Cover recipes to their linked Covers.
 ///
 /// Add this system to `Update`. File changes reload assets when Bevy's
 /// file watcher is enabled; this system makes those changes visible.
 pub(crate) fn follow_cover_files(
     mut events: MessageReader<AssetEvent<CoverAsset>>,
-    presets: Res<Assets<CoverAsset>>,
+    recipes: Res<Assets<CoverAsset>>,
     mut fields: Query<(&CoverFile, &mut PlantCover)>,
 ) {
     for event in events.read() {
@@ -335,12 +335,12 @@ pub(crate) fn follow_cover_files(
         else {
             continue;
         };
-        let Some(CoverAsset(preset)) = presets.get(id) else {
+        let Some(CoverAsset(recipe)) = recipes.get(id) else {
             continue;
         };
         for (file, mut field) in &mut fields {
             if file.0.id() == id {
-                field.options = preset.buffer.clone();
+                field.options = recipe.buffer.clone();
             }
         }
     }

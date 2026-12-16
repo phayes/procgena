@@ -19,7 +19,7 @@ use bevy::render::render_resource::{CachedPipelineState, PipelineCache, TextureF
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopePreset;
+use procgena_biome::EcotopeRecipe;
 use procgena_core::chain::Step;
 use procgena_core_bevy::instanced::InstanceBatch;
 use procgena_tree_bevy::{GroveGenerating, GroveParams, TreePlugin};
@@ -46,7 +46,7 @@ fn headless_app() -> App {
                 ..default()
             }),
         TreePlugin {
-            texture_root: None,
+            textures: false,
             ..TreePlugin::default()
         },
     ));
@@ -77,7 +77,7 @@ fn spawn_scene(app: &mut App) -> Entity {
         },
         Transform::from_xyz(1.0, 3.0, 1.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    let grove = EcotopePreset::from_yaml(
+    let grove = EcotopeRecipe::from_yaml(
         "small",
         "ecotope:
   layers:

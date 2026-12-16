@@ -17,8 +17,8 @@ use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 use procgena_tree::{
-    ClusterPart, LodDetail, MeshBuffers, OptionsError, TextureCompression, TextureSize, Tree,
-    TreeCacheKey, TreeMesh, TreeOptions, TreePreset, TrellisWire,
+    ClusterPart, LodDetail, MeshBuffers, OptionsError, TextureSize, Tree, TreeCacheKey, TreeMesh,
+    TreeOptions, TreeRecipe, TrellisWire,
 };
 
 use crate::clusters::{
@@ -53,10 +53,10 @@ use crate::wind::Wind;
 pub enum TreeParams {
     /// Generate from options supplied in memory. Use [`TreeParams::new`] to wrap owned options.
     Options(Arc<TreeOptions>),
-    /// Load a preset from a `.tree.yml` file and build its options.
+    /// Load a recipe from a `.tree.yml` file and build its options.
     /// The tree waits for the asset to load and rebuilds when Bevy reports it modified.
     /// Live file edits require Bevy asset watching to be enabled.
-    Asset(Handle<TreePresetAsset>),
+    Asset(Handle<TreeRecipeAsset>),
 }
 
 impl TreeParams {
@@ -65,20 +65,20 @@ impl TreeParams {
         Self::Options(Arc::new(options))
     }
 
-    /// Creates a tree component using the settings of a preset.
-    pub fn preset(preset: &TreePreset) -> Self {
-        Self::new(preset.tree.clone())
+    /// Creates a tree component using the settings of a recipe.
+    pub fn recipe(recipe: &TreeRecipe) -> Self {
+        Self::new(recipe.tree.clone())
     }
 }
 
-/// A tree preset loaded from a `.tree.yml` file for [`TreeParams::Asset`].
+/// A tree recipe loaded from a `.tree.yml` file for [`TreeParams::Asset`].
 ///
-/// The file names a built-in preset as its `base` and gives only what
-/// differs; see [`TreePreset::from_yaml`]. Its key is the file name without
+/// The file names a built-in recipe as its `base` and gives only what
+/// differs; see [`TreeRecipe::from_yaml`]. Its key is the file name without
 /// `.tree.yml`. The loader checks the settings before making the asset
 /// available.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
-pub struct TreePresetAsset(pub TreePreset);
+pub struct TreeRecipeAsset(pub TreeRecipe);
 
 /// Identifies a generated child entity that draws one part of a [`TreeParams`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,12 +111,12 @@ pub enum TreePartKind {
     Impostor,
 }
 
-/// Reads and checks tree preset files with the `.tree.yml` extension.
+/// Reads and checks tree recipe files with the `.tree.yml` extension.
 #[derive(Debug, Default, TypePath)]
-pub(crate) struct TreePresetLoader;
+pub(crate) struct TreeRecipeLoader;
 
-impl AssetLoader for TreePresetLoader {
-    type Asset = TreePresetAsset;
+impl AssetLoader for TreeRecipeLoader {
+    type Asset = TreeRecipeAsset;
     type Settings = ();
     type Error = BevyError;
 
@@ -125,7 +125,7 @@ impl AssetLoader for TreePresetLoader {
         reader: &mut dyn Reader,
         _settings: &(),
         context: &mut LoadContext<'_>,
-    ) -> Result<TreePresetAsset, BevyError> {
+    ) -> Result<TreeRecipeAsset, BevyError> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
         let file_name = context
@@ -135,8 +135,8 @@ impl AssetLoader for TreePresetLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".tree.yml").unwrap_or(file_name);
-        let preset = TreePreset::from_yaml(key, std::str::from_utf8(&bytes)?)?;
-        Ok(TreePresetAsset(preset))
+        let recipe = TreeRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        Ok(TreeRecipeAsset(recipe))
     }
 
     fn extensions(&self) -> &[&str] {
@@ -144,8 +144,8 @@ impl AssetLoader for TreePresetLoader {
     }
 }
 
-/// The bark image size each mesh step is drawn with when the plugin has a
-/// texture folder: 1k at the game level, 512 for the lower mesh.
+/// Bark resolution with textures enabled. Use 1k at the game level
+/// and 512 for the lower mesh.
 pub(crate) fn bark_texture_size(step: Step) -> TextureSize {
     match step {
         Step::Game => TextureSize::Size1k,
@@ -157,8 +157,10 @@ pub(crate) fn bark_texture_size(step: Step) -> TextureSize {
 /// configuration.
 #[derive(Resource, Debug, Clone)]
 pub(crate) struct SpawnSettings {
-    pub texture_root: Option<String>,
-    pub texture_compression: TextureCompression,
+    pub textures: bool,
+    pub card_root: String,
+    pub card_compression: procgena_tree::TextureCompression,
+
     pub impostor: Option<BakeSettings>,
     /// How fruit and flower clusters' impostors are baked. They are drawn
     /// once the tree's own impostor is baked; unused without it.
@@ -513,9 +515,9 @@ pub(crate) fn reset_changed_trees(
     }
 }
 
-/// Marks trees for rebuilding when Bevy reports a change to their preset asset.
+/// Marks trees for rebuilding when Bevy reports a change to their recipe asset.
 pub(crate) fn reload_modified_options(
-    mut events: MessageReader<AssetEvent<TreePresetAsset>>,
+    mut events: MessageReader<AssetEvent<TreeRecipeAsset>>,
     mut trees: Query<&mut TreeParams>,
 ) {
     for event in events.read() {
@@ -537,7 +539,7 @@ type AwaitingKey = (With<TreeGenerating>, Without<TreeKey>);
 pub(crate) fn start_generation(
     mut commands: Commands,
     waiting: Query<(Entity, &TreeParams), AwaitingKey>,
-    options_assets: Res<Assets<TreePresetAsset>>,
+    options_assets: Res<Assets<TreeRecipeAsset>>,
     settings: Res<SpawnSettings>,
     mut cache: ResMut<TreeCache>,
 ) {
@@ -607,7 +609,7 @@ pub(crate) fn finish_generation(
     mut cache: ResMut<TreeCache>,
     settings: Res<SpawnSettings>,
     wind: Res<Wind>,
-    asset_server: Res<AssetServer>,
+    (asset_server, procedural): procgena_texture_bevy::Sources,
     mut meshes: ResMut<Assets<Mesh>>,
     mut tree_materials: ResMut<Assets<TreeMaterial>>,
     mut standard_materials: ResMut<Assets<StandardMaterial>>,
@@ -638,21 +640,24 @@ pub(crate) fn finish_generation(
 
         // Share matching materials across trees and their two mesh steps:
         // bark at the step's image size, and one leaf material for both.
-        // Reuse texture images; without a texture folder, use plain colours.
-        let compression = settings.texture_compression;
-        let root = settings.texture_root.as_deref();
-        let key = LeafKey::new(&options.leaves, root.is_some());
+        // Reuse texture images; with textures disabled, use plain colours.
+        let key = LeafKey::new(&options.leaves, settings.textures);
         let leaves = cache
             .leaf_materials
             .entry(key)
             .or_insert_with(|| {
-                let textures = root.map(|root| {
+                let textures = settings.textures.then(|| {
                     let kind = &options.leaves.kind;
                     cache
                         .leaf_textures
                         .entry(kind.clone())
                         .or_insert_with(|| {
-                            LeafTextures::load(&asset_server, root, kind, compression)
+                            LeafTextures::load(
+                                &asset_server,
+                                &settings.card_root,
+                                kind,
+                                settings.card_compression,
+                            )
                         })
                         .clone()
                 });
@@ -661,21 +666,26 @@ pub(crate) fn finish_generation(
             .clone();
         let [game, lower] = levels;
         let level_assets = [(Step::Game, game), (Step::Lower, lower)].map(|(step, l)| {
-            let size = root.map(|_| bark_texture_size(step));
+            let size = settings.textures.then(|| bark_texture_size(step));
             let key = BarkKey::new(&options.bark, size);
             let bark = cache.bark_materials.entry(key).or_insert_with(|| {
-                let textures = size.zip(root).map(|(size, root)| {
+                let textures = size.map(|size| {
                     cache
                         .bark_textures
                         .entry((options.bark.kind.clone(), size))
                         .or_insert_with(|| {
-                            BarkTextures::load(
+                            let [color, normal, roughness] = procgena_texture_bevy::generate(
+                                procedural.as_deref(),
                                 &asset_server,
-                                root,
                                 &options.bark.kind,
-                                size,
-                                compression,
-                            )
+                                size.as_str(),
+                                procgena_texture_bevy::Layout::Orm,
+                            );
+                            BarkTextures {
+                                color,
+                                normal,
+                                roughness,
+                            }
                         })
                         .clone()
                 });
@@ -998,14 +1008,16 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<StandardMaterial>()
             .init_asset::<TreeMaterial>()
-            .init_asset::<TreePresetAsset>()
+            .init_asset::<TreeRecipeAsset>()
             .init_resource::<Wind>()
             .init_resource::<TreeCache>()
             .init_resource::<Finished>()
             .init_resource::<LodQuality>()
             .insert_resource(SpawnSettings {
-                texture_root: None,
-                texture_compression: TextureCompression::Bc7,
+                textures: false,
+                card_root: "textures".into(),
+                card_compression: procgena_tree::TextureCompression::Bc7,
+
                 impostor: None,
                 fruit_impostor: None,
             })
@@ -1049,7 +1061,7 @@ mod tests {
         let mut app = spawn_app();
         let tree = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::oak_small()))
+            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
             .id();
 
         // The marker is on the tree exactly while it has no parts. A small
@@ -1085,7 +1097,7 @@ mod tests {
         // finish generating within the frame that starts it, so the
         // generation is seen by its key and its finish, not by the marker.
         let old_key = *app.world().get::<TreeKey>(tree).unwrap();
-        let mut options = TreePreset::oak_small().tree.clone();
+        let mut options = TreeRecipe::oak_small().tree.clone();
         options.default_seed += 1;
         *app.world_mut().get_mut::<TreeParams>(tree).unwrap() = TreeParams::new(options);
         update_until_finished(&mut app, tree);
@@ -1109,14 +1121,14 @@ mod tests {
         };
         let tree = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::oak_small()))
+            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
             .id();
         app.update();
         specimen_matches_state(&app, tree);
 
         // The specimen arrives with the parts and is the tree's own.
         update_until_finished(&mut app, tree);
-        let expected = Tree::from_preset(TreePreset::oak_small())
+        let expected = Tree::from_recipe(TreeRecipe::oak_small())
             .unwrap()
             .specimen();
         let specimen = app.world().get::<GeneratedSpecimen>(tree).unwrap();
@@ -1124,7 +1136,7 @@ mod tests {
 
         // Changing the options replaces the stale specimen with the new
         // tree's once the rebuild ends.
-        let mut options = TreePreset::oak_small().tree.clone();
+        let mut options = TreeRecipe::oak_small().tree.clone();
         options.default_seed += 1;
         let reseeded = Tree::new(options.clone()).unwrap().specimen();
         assert_ne!(reseeded, expected);
@@ -1151,13 +1163,13 @@ mod tests {
         let tree = app
             .world_mut()
             .spawn((
-                TreeParams::preset(TreePreset::oak_small()),
+                TreeParams::recipe(TreeRecipe::oak_small()),
                 Transform::from_scale(Vec3::splat(scale)),
             ))
             .id();
         update_until_finished(&mut app, tree);
 
-        let diameter = Tree::from_preset(TreePreset::oak_small())
+        let diameter = Tree::from_recipe(TreeRecipe::oak_small())
             .unwrap()
             .mesh()
             .bounding_diameter();
@@ -1200,11 +1212,11 @@ mod tests {
         let mut app = spawn_app();
         let apple = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::apple()))
+            .spawn(TreeParams::recipe(TreeRecipe::apple()))
             .id();
         let oak = app
             .world_mut()
-            .spawn(TreeParams::preset(TreePreset::oak_small()))
+            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
             .id();
         update_until_finished(&mut app, apple);
         update_until_finished(&mut app, oak);
@@ -1223,7 +1235,7 @@ mod tests {
 
         // The tree's steps, then the fruit specimens, neither with an
         // impostor yet.
-        let tree = Tree::from_preset(TreePreset::apple()).unwrap();
+        let tree = Tree::from_recipe(TreeRecipe::apple()).unwrap();
         let (_, fruit) = tree.skeleton().clusters(ClusterPart::Fruit);
         assert_eq!(batch.slots.len(), 1 + fruit.len());
         assert!(batch.slots[0].parts.is_empty());
@@ -1293,8 +1305,9 @@ mod tests {
     #[test]
     fn textured_bark_is_sized_by_step_and_leaves_are_shared() {
         let mut app = spawn_app();
-        app.world_mut().resource_mut::<SpawnSettings>().texture_root = Some("textures".into());
-        let options = TreePreset::oak_small().tree.clone();
+        procgena_texture_bevy::install(&mut app);
+        app.world_mut().resource_mut::<SpawnSettings>().textures = true;
+        let options = TreeRecipe::oak_small().tree.clone();
         assert!(options.bark.textured);
         let tree = app.world_mut().spawn(TreeParams::new(options)).id();
         update_until_finished(&mut app, tree);
@@ -1325,7 +1338,7 @@ mod tests {
             update_until_finished(app, tree);
             tree
         };
-        let oak = TreePreset::oak_small().tree.clone();
+        let oak = TreeRecipe::oak_small().tree.clone();
 
         // Changing the random seed varies tree shape while preserving the
         // shared bark and leaf materials.
@@ -1374,7 +1387,7 @@ mod tests {
     }
 
     #[test]
-    fn preset_files_load_partial_options() {
+    fn recipe_files_load_partial_options() {
         // Write a partial settings file into a fresh asset folder.
         let dir =
             std::env::temp_dir().join(format!("procgena_tree_bevy_assets_{}", std::process::id()));
@@ -1393,38 +1406,38 @@ mod tests {
                 ..default()
             },
         ))
-        .init_asset::<TreePresetAsset>()
-        .register_asset_loader(TreePresetLoader);
+        .init_asset::<TreeRecipeAsset>()
+        .register_asset_loader(TreeRecipeLoader);
         let handle = app
             .world()
             .resource::<AssetServer>()
-            .load::<TreePresetAsset>("tall.tree.yml");
+            .load::<TreeRecipeAsset>("tall.tree.yml");
         let deadline = Instant::now() + Duration::from_secs(30);
         while !app
             .world()
-            .resource::<Assets<TreePresetAsset>>()
+            .resource::<Assets<TreeRecipeAsset>>()
             .contains(&handle)
         {
-            assert!(Instant::now() < deadline, "the preset file did not load");
+            assert!(Instant::now() < deadline, "the recipe file did not load");
             std::thread::sleep(Duration::from_millis(1));
             app.update();
         }
         std::fs::remove_dir_all(&dir).unwrap();
 
         // Omitted settings keep the base's.
-        let mut expected = TreePreset::oak_small().tree.clone();
+        let mut expected = TreeRecipe::oak_small().tree.clone();
         expected.default_seed = 9;
         expected.branch.levels = 2;
-        let assets = app.world().resource::<Assets<TreePresetAsset>>();
-        let preset = &assets.get(&handle).unwrap().0;
-        assert_eq!(preset.tree, expected);
-        assert_eq!(preset.key, "tall");
+        let assets = app.world().resource::<Assets<TreeRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.tree, expected);
+        assert_eq!(recipe.key, "tall");
     }
 
     #[test]
     fn rejected_options_finish_with_their_error() {
         let mut app = spawn_app();
-        let mut options = TreePreset::oak_small().tree.clone();
+        let mut options = TreeRecipe::oak_small().tree.clone();
         options.branch.sections[0] = 0;
         let tree = app.world_mut().spawn(TreeParams::new(options)).id();
 

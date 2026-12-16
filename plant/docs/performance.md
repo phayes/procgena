@@ -387,7 +387,7 @@ The surprise was generation: 3.9 ms at the locked clock (0.35 ms unlocked), almo
 
 ### G6: chunks split into slices (kept)
 
-`cull` now writes one work item per slice of 512 candidates (`VisibleChunk` holds the chunk, the slice's first candidate and its count), and `generate` runs one workgroup per slice. Nothing else changes: the 22 presets render pixel-identical (golden check, mean difference 0.000), the bench draws the same blades per bucket frame for frame, and the GPU readback tests pass. Five paired rounds:
+`cull` now writes one work item per slice of 512 candidates (`VisibleChunk` holds the chunk, the slice's first candidate and its count), and `generate` runs one workgroup per slice. Nothing else changes: the 22 recipes render pixel-identical (golden check, mean difference 0.000), the bench draws the same blades per bucket frame for frame, and the GPU readback tests pass. Five paired rounds:
 
 | Slice | Perspective p50 / p95, share of grass cost | DEMO ARPG GAME p50 / p95 |
 | --- | --- | --- |
@@ -397,7 +397,7 @@ The surprise was generation: 3.9 ms at the locked clock (0.35 ms unlocked), almo
 
 512 is kept: as fast as 256 within noise, with half the work items. Generation fell from 3.9 to 0.18 ms. The work list holds 8,192 slices (the default of `PlantSettings::max_chunk_slices`); the bench peaks at 420 at High, 739 at Ultra and 270 at DEMO ARPG GAME's camera. The overflow check now also warns when the list overflows.
 
-At stock clocks the frame stays CPU-bound, so the frame barely moves, but nothing gets worse. Five paired rounds against the pre-G6 build: generation fell from 0.36 to 0.034 ms in perspective and from 0.23 to 0.031 ms at DEMO ARPG GAME's camera. The frame went −3.6% / −4.0% (p50 / p95) in perspective and −4.2% / −3.7% at DEMO ARPG GAME, which is most of what grass cost there. The 22 presets again rendered pixel-identical.
+At stock clocks the frame stays CPU-bound, so the frame barely moves, but nothing gets worse. Five paired rounds against the pre-G6 build: generation fell from 0.36 to 0.034 ms in perspective and from 0.23 to 0.031 ms at DEMO ARPG GAME's camera. The frame went −3.6% / −4.0% (p50 / p95) in perspective and −4.2% / −3.7% at DEMO ARPG GAME, which is most of what grass cost there. The 22 recipes again rendered pixel-identical.
 
 ### After G6
 
@@ -419,7 +419,7 @@ Grass cost fell to 3.4 ms in perspective and 2.4 ms at DEMO ARPG GAME's camera (
 | --- | --- | --- |
 | G1 | `let field = fields[i]` copies the 272-byte `Field` per vertex and per candidate | Not testable on NVIDIA, whose compiler drops unused loads. Worth one run on an AMD or Intel GPU. |
 | G2 | Per-blade work (curve, facing, minimum width) repeated for every vertex | Rejected: all vertex shading is about 4% of grass cost. |
-| G3 | Bevy's 4-sample hardware shadow filter for grass instead of the view's 9-sample Gaussian | **−17.1% / −18.2%** in perspective, **−12.7% / −12.2%** at DEMO ARPG GAME's camera. Passes, but it changes the look: blades shadowing each other turn crisper and grainier, 0.3–11% of pixels off by more than 16 of 255 across the 22 presets. **Developer's decision.** |
+| G3 | Bevy's 4-sample hardware shadow filter for grass instead of the view's 9-sample Gaussian | **−17.1% / −18.2%** in perspective, **−12.7% / −12.2%** at DEMO ARPG GAME's camera. Passes, but it changes the look: blades shadowing each other turn crisper and grainier, 0.3–11% of pixels off by more than 16 of 255 across the 22 recipes. **Developer's decision.** |
 | G4 | Generation's arithmetic: storage loads instead of filtered texture reads, integer division, barriers | Rejected: after G6 all compute is 3%. |
 | G5 | Fewer interpolated values (13 floats per vertex) | Not built: interpolation sits inside the raster bucket, and on its own it cannot be large. |
 
@@ -595,7 +595,7 @@ Frame, share of grass cost (2.84 / 1.67 ms in perspective, 2.28 / 1.24 ms at DEM
 
 Looks, from the 36 goldens against the T1200's (mean difference of 255, and pixels off by more than 16):
 
-- **L3:** mean 0.03–1.88, 0–3.3% of pixels; under 0.4% in all but five presets (`corkscrew_alien`, `cel_field`, `stylized`, `crystal_spires`, `cozy_pastel`). G3's 2×2 filter was 0.3–11%. Side by side the presets cannot be told apart; the difference is spread over the edges of blades' shadows on each other.
+- **L3:** mean 0.03–1.88, 0–3.3% of pixels; under 0.4% in all but five recipes (`corkscrew_alien`, `cel_field`, `stylized`, `crystal_spires`, `cozy_pastel`). G3's 2×2 filter was 0.3–11%. Side by side the recipes cannot be told apart; the difference is spread over the edges of blades' shadows on each other.
 - **L1:** mean 0.03–0.73, 0.05–1.4% of pixels, but the goldens' camera sees little of the 10–20 m band. In the bench's flythrough, more ground shows between blades from 10 m.
 
 Verdicts:
@@ -606,7 +606,7 @@ Verdicts:
 
 ## Production cleanup: grass separated from Bevy (October 23, 2026)
 
-A refactor, measured to check it costs nothing: the steps of the production cleanup that separated grass from Bevy's render internals (its proposal has since been removed; [Porting to a new Bevy](porting.md) lists the result). Tripwires in `bevy_glue.rs`; the public wind frame and camera components without render code (a private `WindUniform`, a camera extract system); the tables' layout in `gpu_layout.rs`; every Bevy shader import in `bevy_bridge.wesl`; `PlantLightFrame` and its adapter; `PlantWindFrame::advance`. Images are unchanged: the 36 preset goldens and the 8 new render-path goldens match, also with `--max-storage-buffers 10`.
+A refactor, measured to check it costs nothing: the steps of the production cleanup that separated grass from Bevy's render internals (its proposal has since been removed; [Porting to a new Bevy](porting.md) lists the result). Tripwires in `bevy_glue.rs`; the public wind frame and camera components without render code (a private `WindUniform`, a camera extract system); the tables' layout in `gpu_layout.rs`; every Bevy shader import in `bevy_bridge.wesl`; `PlantLightFrame` and its adapter; `PlantWindFrame::advance`. Images are unchanged: the 36 recipe goldens and the 8 new render-path goldens match, also with `--max-storage-buffers 10`.
 
 **Method.** `tools/plant/bench_ab.py`, T1200, dev profile with optimised dependencies, both scenes, `20c4aa3` (before) against each step and against the end (`f19b523`). The rounds of the middle steps were noisy: twice the laptop throttled between rounds, no-plants frames going from 2.8 to 6.3 ms, and those rounds were discarded. Each step that changed per-frame work was within its noise (steps 2 to 4 and C4, −1.9% to +2.0% of grass cost at p50 over 3 to 8 rounds, with an unchanged step as the control); the light adapter's own rounds were all throttled, so it is judged by the final run. The final run, six interleaved rounds, had steady no-plants frames (2.8–3.1 ms). Grass cost (reference minus `--no-plants`, p50): 2.71 ms in perspective, 2.35 ms at DEMO ARPG GAME's camera.
 
@@ -619,7 +619,7 @@ The perspective main pass was slower in all six rounds, by 0.014 to 0.063 ms, ab
 
 ## Strategy cameras: `radius_from_ground` (October 24, 2026)
 
-A feature, not a lever: `PlantCamera::radius_from_ground` takes the camera's height above the ground off every distance the reach, thinning and LOD bands use, and thins by `(radius / (radius + height))²` so a raised camera keeps about the same number of blades. Off by default, it adds a uniform field and a few uniform operations per chunk and blade in `generate.wesl`, with an offset of 0 and a thinning of exactly 1. The 36 preset goldens and the render-path goldens match pixel for pixel.
+A feature, not a lever: `PlantCamera::radius_from_ground` takes the camera's height above the ground off every distance the reach, thinning and LOD bands use, and thins by `(radius / (radius + height))²` so a raised camera keeps about the same number of blades. Off by default, it adds a uniform field and a few uniform operations per chunk and blade in `generate.wesl`, with an offset of 0 and a thinning of exactly 1. The 36 recipe goldens and the render-path goldens match pixel for pixel.
 
 **The default path.** `tools/plant/bench_ab.py`, T1200, four interleaved rounds, both scenes, `820825f` against the change: +0.1% (DEMO ARPG GAME) and +0.8% (perspective) of grass cost at p50, −1.5% and +1.0% at p95, all within the noise. **Kept.**
 
@@ -669,7 +669,7 @@ Branched plants (ferns, bracken, shrubs and understory) build every vertex in th
 
 Far detail costs more vertices than before, deliberately: the widened stalk it replaces read too thin and dark from 50 m, and a camera-facing lobe per plant (5 vertices) covered too much and read too bright; both were rejected by eye. The far rule keeps a stem's 6 largest parts as single triangles from its level with the most total area and culls the rest. Its widening, 1.25 times the culled share up to 6 times, was set by measuring coverage: each frame is rendered over a dark and a white ground with the wind frozen, and the ground's share showing through, unmixed in linear light, is compared in the 50–90 m band against mid detail carried out to 90 m. `FOREST_FERNS` covers 0.818 against 0.820, `FOREST_FLOOR` 0.719 against 0.728. Keeping all 8 mid leaflets of a fern frond at mid detail's widening covered only 0.755: the culled stalks, widened to a pixel, cover a measurable share at that distance.
 
-- **Shadow maps cast from single-triangle leaves.** In the shadow pass, each leaf with nothing growing from it is one triangle, widened at the base to cover the curved leaf's area (`plant::leaf_width`); a one-row leaf would otherwise collapse to a line for an oval profile. Each branched class has a shadow index range and its own indirect draw. Goldens: the 12 presets with branched plants change by a mean of 0.03–1.2 of 255 and 0–2.1% of pixels by more than 16, all in shadows. P4 above rejected a coarser LOD in blade shadows because the shadow map's cost was its pixels; a fern frond has 18 times a blade's vertices, so the same reasoning does not carry over, but it is untested.
+- **Shadow maps cast from single-triangle leaves.** In the shadow pass, each leaf with nothing growing from it is one triangle, widened at the base to cover the curved leaf's area (`plant::leaf_width`); a one-row leaf would otherwise collapse to a line for an oval profile. Each branched class has a shadow index range and its own indirect draw. Goldens: the 12 recipes with branched plants change by a mean of 0.03–1.2 of 255 and 0–2.1% of pixels by more than 16, all in shadows. P4 above rejected a coarser LOD in blade shadows because the shadow map's cost was its pixels; a fern frond has 18 times a blade's vertices, so the same reasoning does not carry over, but it is untested.
 - **Mid detail keeps at most 8 children per parent, at both levels**, spread evenly and widened by up to 2.4 times for the ones left out, and its leaves are single triangles. Orthographic cameras draw at mid detail by default (`orthographic_lod`), so they see this close up.
 - **Two vertex-shader branches that skip work, with identical output**: a rotation by 0 (plants without spread, untwisted leaves) skips its sine and cosine, and the shadow pass skips the minimum-width matrix product. Both branches are uniform across a stem or a pass. Splitting the leaf builder so that base-row vertices skip the wind was considered and dropped: a leaf's base and tip vertices share SIMD groups, so the skipped lanes would idle while the tip vertices did the work.
 

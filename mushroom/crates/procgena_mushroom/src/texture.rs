@@ -1,7 +1,7 @@
 //! Names and file paths of the optional cap and stem texture sets.
 //!
 //! Most mushrooms use no textures: their colours are vertex colours. A
-//! preset can name a cap texture set in [`MaterialOptions::cap_texture`]
+//! recipe can name a cap texture set in [`MaterialOptions::cap_texture`]
 //! and a stem set in [`MaterialOptions::stem_texture`]; renderers then load
 //! that set's images, which are made with the repository's `textures` tool
 //! (see `mushroom/textures.yml`).
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn stem_options_accept_only_stem_sets() {
-        let mut options = crate::MushroomPreset::porcini().mushroom.clone();
+        let mut options = crate::MushroomRecipe::porcini().mushroom.clone();
         options.material.stem_texture = Some("brown_net".into());
         assert!(options.validate().is_ok());
         options.material.stem_texture = Some("mushroom_top_001".into());
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn options_accept_only_listed_sets() {
-        let mut options = crate::MushroomPreset::fly_agaric().mushroom.clone();
+        let mut options = crate::MushroomRecipe::fly_agaric().mushroom.clone();
         assert!(options.validate().is_ok());
         options.material.cap_texture = Some("no_such_set".into());
         assert!(matches!(

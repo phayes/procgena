@@ -2,7 +2,7 @@
 use std::{borrow::Cow, sync::LazyLock};
 
 use bevy::reflect::Reflect;
-use procgena_biome::{Algorithm, AssetOptions, EcotopePreset};
+use procgena_biome::{Algorithm, AssetOptions, EcotopeRecipe};
 use procgena_plant::{CoverBuffer, CoverEntry};
 
 /// GPU input for one Ecotope layer, with metadata for the inspector.
@@ -28,8 +28,8 @@ impl CompiledCover {
     /// # Errors
     /// Fails for an invalid Ecotope, a missing or non-cover layer, or a
     /// mix that cannot be rendered by one field, such as different slope limits.
-    pub fn from_layer(preset: &EcotopePreset, layer_key: &str) -> Result<Self, String> {
-        let ecotope = &preset.ecotope;
+    pub fn from_layer(recipe: &EcotopeRecipe, layer_key: &str) -> Result<Self, String> {
+        let ecotope = &recipe.ecotope;
         ecotope.validate()?;
         let layer = ecotope
             .layers
@@ -78,30 +78,30 @@ impl CompiledCover {
         buffer.plants = plants.into();
         buffer.validate().map_err(|e| e.to_string())?;
         Ok(Self {
-            key: preset.key.clone(),
-            name: preset.name.clone(),
-            description: preset.description.clone(),
-            group: preset.group.clone(),
+            key: recipe.key.clone(),
+            name: recipe.name.clone(),
+            description: recipe.description.clone(),
+            group: recipe.group.clone(),
             buffer,
         })
     }
 
-    fn single(preset: &EcotopePreset) -> Result<Self, String> {
-        let mut layers = preset.ecotope.layers.keys();
+    fn single(recipe: &EcotopeRecipe) -> Result<Self, String> {
+        let mut layers = recipe.ecotope.layers.keys();
         match (layers.next(),layers.next()){
-            (Some(key),None)=>Self::from_layer(preset,key.as_str()),
+            (Some(key),None)=>Self::from_layer(recipe,key.as_str()),
             _=>Err("Expected a single plant layer. Select a layer explicitly with CompiledCover::from_layer".into())
         }
     }
 
     pub(crate) fn from_yaml(key: &str, text: &str) -> Result<Self, String> {
-        Self::single(&EcotopePreset::from_yaml(key, text).map_err(|e| e.to_string())?)
+        Self::single(&EcotopeRecipe::from_yaml(key, text).map_err(|e| e.to_string())?)
     }
 
     /// Built-in Ecotopes that can be rendered as one GPU field.
     pub fn all() -> impl Iterator<Item = &'static Self> {
         static COVERS: LazyLock<Vec<CompiledCover>> = LazyLock::new(|| {
-            EcotopePreset::all()
+            EcotopeRecipe::all()
                 .filter(|p| {
                     p.ecotope.layers.len() == 1
                         && p.ecotope
@@ -136,7 +136,7 @@ mod tests {
     }
     #[test]
     fn keyed_layer_compiles_with_explicit_density_and_slope() {
-        let preset = EcotopePreset::from_yaml(
+        let recipe = EcotopeRecipe::from_yaml(
             "bank",
             r"
 ecotope:
@@ -155,17 +155,17 @@ ecotope:
 ",
         )
         .unwrap();
-        let compiled = CompiledCover::from_layer(&preset, "herbs").unwrap();
+        let compiled = CompiledCover::from_layer(&recipe, "herbs").unwrap();
         assert_eq!(compiled.buffer.default_seed, 93);
         assert_eq!(compiled.buffer.density(), 2.5);
         assert_eq!(compiled.buffer.max_slope, 31.);
-        assert!(CompiledCover::from_layer(&preset, "rocks").is_err());
-        assert!(CompiledCover::from_layer(&preset, "missing").is_err());
+        assert!(CompiledCover::from_layer(&recipe, "rocks").is_err());
+        assert!(CompiledCover::from_layer(&recipe, "missing").is_err());
     }
 
     #[test]
     fn loader_requires_an_unambiguous_plant_layer() {
-        assert!(CompiledCover::single(EcotopePreset::named("pine_forest_floor").unwrap()).is_err());
-        assert!(CompiledCover::single(EcotopePreset::named("pine_stand").unwrap()).is_err());
+        assert!(CompiledCover::single(EcotopeRecipe::named("pine_forest_floor").unwrap()).is_err());
+        assert!(CompiledCover::single(EcotopeRecipe::named("pine_stand").unwrap()).is_err());
     }
 }

@@ -9,9 +9,9 @@ type Attachment = ([u32; 2], Vec3, Quat, f32);
 
 pub fn plan(spec: &Specimen, out: &mut Plan) -> Result<(), String> {
     let o = if spec.kind == "flower" {
-        spec.options::<FlowerPreset>()?
+        spec.options::<FlowerRecipe>()?
     } else {
-        spec.options::<FruitPreset>()?
+        spec.options::<FruitRecipe>()?
     };
     let (seed, level) = (o.default_seed, o.game_level);
     let f = Fruit::new(o, seed, 0).map_err(|e| e.to_string())?;

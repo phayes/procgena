@@ -9,7 +9,7 @@ against these numbers.
 cargo run --release -p procgena_terrain --example road_cost -- --corpus --stats
 ```
 
-- **Corpus:** every shipped preset (plains, rolling hills, mountains), world
+- **Corpus:** every shipped recipe (plains, rolling hills, mountains), world
   seeds 1 to 3, the region at the origin and its two nearest neighbours: 27
   regions at the default `medium_small` scale class (2 km regions). Rows are
   numbered 0 to 2 per seed, nearest first.

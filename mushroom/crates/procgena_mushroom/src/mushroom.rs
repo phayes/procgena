@@ -10,7 +10,7 @@ use crate::colour::Palette;
 use crate::detail::MushroomDetail;
 use crate::mesh::{MushroomMesh, build, combine};
 use crate::options::{MushroomOptions, OptionsError};
-use crate::presets::MushroomPreset;
+use crate::recipes::MushroomRecipe;
 use crate::shape::Shape;
 
 /// A generated mushroom, or a cluster of them, that can be meshed at any
@@ -32,9 +32,9 @@ use crate::shape::Shape;
 /// in metres. A closed stem bottom reaches below the ground.
 ///
 /// ```
-/// use procgena_mushroom::{Mushroom, MushroomDetail, MushroomPreset};
+/// use procgena_mushroom::{Mushroom, MushroomDetail, MushroomRecipe};
 ///
-/// let mushroom = Mushroom::from_preset(MushroomPreset::fly_agaric()).unwrap();
+/// let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
 /// let close = mushroom.mesh();
 /// let far = mushroom.mesh_with_detail(&MushroomDetail::LOW).unwrap();
 /// assert!(far.triangle_count() < close.triangle_count());
@@ -111,16 +111,16 @@ impl Mushroom {
         })
     }
 
-    /// Creates a mushroom, or a cluster, from a preset's settings. To adjust
-    /// settings first, clone [`MushroomPreset::mushroom`], edit it, and pass
+    /// Creates a mushroom, or a cluster, from a recipe's settings. To adjust
+    /// settings first, clone [`MushroomRecipe::mushroom`], edit it, and pass
     /// it to [`Self::new`] instead.
     ///
     /// # Errors
     ///
-    /// Returns the first setting that is out of range. Built-in presets
-    /// always pass; a preset read from a file was checked when it was read.
-    pub fn from_preset(preset: &MushroomPreset) -> Result<Self, OptionsError> {
-        Self::new(preset.mushroom.clone())
+    /// Returns the first setting that is out of range. Built-in recipes
+    /// always pass; a recipe read from a file was checked when it was read.
+    pub fn from_recipe(recipe: &MushroomRecipe) -> Result<Self, OptionsError> {
+        Self::new(recipe.mushroom.clone())
     }
 
     /// Returns the options this mushroom was made from.

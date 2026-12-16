@@ -62,7 +62,6 @@ bevy-tnua = "0.33.2"
 bevy-tnua-avian3d = "0.13.2"
 bevy_enhanced_input = "0.27.2"
 serde = { workspace = true }
-glam = { workspace = true }
 
 [features]
 # `--profile` also times every system (Bevy's tracing spans).

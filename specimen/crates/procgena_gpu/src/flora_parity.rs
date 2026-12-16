@@ -1,9 +1,13 @@
 //! Compare the linked compute pipeline with the independent double-precision
 //! reference, retaining the original branch and leaf ids across reductions.
-use super::{Generator, Specimen, Vertex};
+use super::flora_reference::{Reference, Surface};
+use super::{
+    Generator, Specimen, Vertex,
+    flora_rig::{Bend, binding, read_joints},
+};
 use futures_lite::future::block_on;
 use glam::{Vec2, Vec3};
-use procgena_flora::{FloraPreset, GameLevel, Surface, import_treegen};
+use procgena_flora::{FloraRecipe, GameLevel, import_treegen};
 
 fn compare(label: &str, gpu: &[Vertex], surface: &Surface) {
     assert_eq!(gpu.len(), surface.idx.len(), "{label} triangle stream");
@@ -109,19 +113,67 @@ fn woody_vertices() {
         ("salal game", r#"{"species":"Salal"}"#, GameLevel::Game),
         ("salal mobile", r#"{"species":"Salal"}"#, GameLevel::Mobile),
     ] {
-        let mut preset = FloraPreset::tg_english_oak_full().clone();
-        preset.flora = import_treegen(input).unwrap().options;
-        preset.flora.game_level = level;
+        let mut recipe = FloraRecipe::tg_english_oak_full().clone();
+        recipe.flora = import_treegen(input).unwrap().options;
+        recipe.flora.game_level = level;
         let mut encoder = device.create_command_encoder(&Default::default());
         let mesh = generator
-            .encode(&device, &mut encoder, &Specimen::of(&preset))
+            .encode(&device, &mut encoder, &Specimen::of(&recipe))
             .unwrap();
         queue.submit([encoder.finish()]);
         let mut vertices = mesh.read_vertices(&device, &queue).unwrap();
+        let joints = read_joints(&device, &queue, mesh.indirect.as_ref().unwrap()).unwrap();
+        for (i, j) in joints
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(_, j)| j.kind != 0)
+        {
+            assert!((j.parent as usize) < i);
+            let parent = joints[j.parent as usize];
+            assert!(j.parent == 0 || parent.kind != 0);
+            assert!(j.rest_length > 0.);
+            let bind = Vec3::from(parent.origin) + Vec3::from(j.local);
+            assert!(bind.distance(j.origin.into()) < 1e-5);
+            assert!((bind + Vec3::from(j.inverse_translation)).length() < 1e-5);
+        }
+        for tri in vertices.as_chunks::<3>().0 {
+            let first = binding(&tri[0]);
+            for v in &tri[1..] {
+                let b = binding(v);
+                assert_eq!(
+                    (b.kind, b.source, b.joint),
+                    (first.kind, first.source, first.joint)
+                );
+            }
+        }
+        let mut blended = false;
+        for v in &vertices {
+            let b = binding(v);
+            let j = joints[b.joint as usize];
+            assert_ne!(j.kind, 0);
+            if b.kind == 1 {
+                assert_eq!(b.weight, 0.);
+            }
+            if v.part == 2 {
+                assert_eq!(b.weight, 1.);
+                assert!((7..=10).contains(&b.kind));
+                if name == "fir mobile" {
+                    assert_eq!(b.kind, 8);
+                    assert_ne!(j.kind, 6);
+                }
+            } else {
+                assert!(matches!(b.kind, 1..=6 | 15));
+                blended |= b.weight > 0. && b.weight < 1.;
+            }
+        }
+        if name == "oak" {
+            assert!(blended);
+        }
         // Workgroup scheduling only determines the order of complete grids.
         vertices.sort_by_key(|v| (v.part, v.instance));
         let first_leaf = vertices.partition_point(|v| v.part == 1);
-        let reference = preset.flora.plan(false).unwrap();
+        let reference = recipe.flora.plan(false).unwrap();
         if name == "ring rounding" {
             // Pinned TreeGen output, with three sides on all 1,512 shoots.
             assert_eq!(first_leaf, 68_770 * 3);
@@ -136,5 +188,62 @@ fn woody_vertices() {
             &vertices[first_leaf..],
             &reference.foliage,
         );
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn bending_a_frond_moves_its_leaflets_only() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let spec = Specimen::of(FloraRecipe::tg_western_sword_fern());
+    let mut mesh = generator.encode(&d, &mut e, &spec).unwrap();
+    let cards = generator.encode_lower(&d, &mut e, &spec).unwrap().unwrap();
+    let bend = Bend::new(&d);
+    let unchanged = bend.encode(&d, &mut e, &mesh, 1, [0.; 3]).unwrap();
+    let posed = bend
+        .encode(&d, &mut e, &mesh, 1, [0., 0., std::f32::consts::FRAC_PI_2])
+        .unwrap();
+    q.submit([e.finish()]);
+    let joints = read_joints(&d, &q, mesh.indirect.as_ref().unwrap()).unwrap();
+    assert_eq!(joints[1].kind, 11);
+    let pivot = Vec3::from(joints[1].origin);
+    let rest = mesh.read_vertices(&d, &q).unwrap();
+    mesh.vertices = unchanged;
+    assert!(mesh.read_vertices(&d, &q).unwrap() == rest);
+    mesh.vertices = posed;
+    let after = mesh.read_vertices(&d, &q).unwrap();
+    let mut moved = 0;
+    let mut stationary = 0;
+    for (v, w) in rest.iter().zip(after) {
+        let b = binding(v);
+        assert_eq!(u32::from(b.joint), v.instance + 1);
+        assert_eq!(
+            if b.kind == 13 {
+                b.source >> 8
+            } else {
+                b.source
+            },
+            v.instance
+        );
+        if b.joint == 1 {
+            let delta = Vec3::from(v.position) - pivot;
+            let want = pivot + Vec3::new(-delta.y, delta.x, delta.z);
+            assert!(want.distance(w.position.into()) < 1e-5);
+            if b.kind == 13 && want.distance(v.position.into()) > 0.01 {
+                moved += 1;
+            }
+        } else {
+            assert_eq!(v.position, w.position);
+            stationary += 1;
+        }
+    }
+    assert!(moved > 0 && stationary > 0);
+    for v in cards.read_vertices(&d, &q).unwrap() {
+        let b = binding(&v);
+        assert_eq!((b.kind, b.joint), (14, 0));
     }
 }
