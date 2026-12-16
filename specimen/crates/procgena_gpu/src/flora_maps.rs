@@ -116,6 +116,7 @@ fn paint_buffer(
                 s.occlusion_bias,
                 s.height_center,
                 s.height_contrast,
+                s.aspect,
             ]
             .map(f32::to_bits),
         );
@@ -148,6 +149,21 @@ pub fn surface_fingerprint() -> &'static [u8; 8] {
 /// A scene only compiles the painters for its own vegetation.
 #[derive(Default)]
 pub struct Painter {
+    flaky: OnceLock<ComputePipeline>,
+    encrusted: OnceLock<ComputePipeline>,
+    aggregate: OnceLock<ComputePipeline>,
+    outcrop: OnceLock<ComputePipeline>,
+    breccia: OnceLock<ComputePipeline>,
+    weathered_marble: OnceLock<ComputePipeline>,
+    jointed: OnceLock<ComputePipeline>,
+    veined_ore: OnceLock<ComputePipeline>,
+    glacial: OnceLock<ComputePipeline>,
+    crystals: OnceLock<ComputePipeline>,
+    needle_litter: OnceLock<ComputePipeline>,
+    grained: OnceLock<ComputePipeline>,
+    striated: OnceLock<ComputePipeline>,
+    spalled: OnceLock<ComputePipeline>,
+    pumice: OnceLock<ComputePipeline>,
     bark_finish: OnceLock<ComputePipeline>,
     rock: OnceLock<ComputePipeline>,
     facets: OnceLock<ComputePipeline>,
@@ -373,6 +389,21 @@ fn encode(
     let pipeline = if !foliage {
         use Pattern::*;
         let (cache, entry) = match surface.map_or(Bark, |s| s.pattern) {
+            Flaky => (&painter.flaky, "surface_flaky"),
+            Encrusted => (&painter.encrusted, "surface_encrusted"),
+            Aggregate => (&painter.aggregate, "surface_aggregate"),
+            Outcrop => (&painter.outcrop, "surface_outcrop"),
+            Breccia => (&painter.breccia, "surface_breccia"),
+            WeatheredMarble => (&painter.weathered_marble, "surface_weathered_marble"),
+            Jointed => (&painter.jointed, "surface_jointed"),
+            VeinedOre => (&painter.veined_ore, "surface_veined_ore"),
+            Glacial => (&painter.glacial, "surface_glacial"),
+            Crystals => (&painter.crystals, "surface_crystals"),
+            NeedleLitter => (&painter.needle_litter, "surface_needle_litter"),
+            Grained => (&painter.grained, "surface_grained"),
+            Striated => (&painter.striated, "surface_striated"),
+            Spalled => (&painter.spalled, "surface_spalled"),
+            Pumice => (&painter.pumice, "surface_pumice"),
             Bark | Scaly => (&painter.bark, "bark"),
             Fibrous | FineGrain | Banded | Patchy | Smooth | Lenticel | Reticulate | Block
             | Horizontal => (&painter.bark_finish, "surface_bark_finish"),
@@ -867,6 +898,16 @@ mod tests {
         // Check mean sRGB, roughness and RMS normal deflection in byte units.
         for (key, rgb, roughness, slope) in [
             ("amethyst_1", [138, 114, 146], 229, 92.0),
+            ("bark009", [205, 203, 172], 130, 39.0),
+            ("eucalyptus_bark", [85, 69, 49], 249, 33.0),
+            ("forrest_ground_03", [160, 132, 106], 226, 28.0),
+            ("lichen_rock_02", [110, 108, 88], 205, 27.0),
+            ("marble_rock_01", [152, 138, 122], 230, 27.0),
+            ("rock_05", [130, 108, 86], 132, 20.0),
+            ("rock_pitted_mossy", [196, 157, 119], 172, 54.0),
+            ("rock_ore_002", [51, 63, 76], 128, 60.0),
+            ("dark_rock", [33, 28, 24], 203, 34.0),
+            ("ice", [107, 105, 100], 123, 35.0),
             ("brown_net", [170, 127, 96], 205, 55.0),
             ("leaves_forest_ground", [115, 89, 50], 182, 58.0),
             ("japanese_sycamore", [156, 147, 131], 172, 24.0),
@@ -922,6 +963,49 @@ mod tests {
                 (0.6..1.5).contains(&(rms / slope)),
                 "{key} normal RMS {rms}"
             );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires compute adapter"]
+    fn texture_height_feature_scale() {
+        use futures_lite::future::block_on;
+        let i = Instance::new(InstanceDescriptor::new_without_display_handle());
+        let a = block_on(i.request_adapter(&Default::default())).unwrap();
+        let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
+        let painter = Painter::default();
+
+        // Mean absolute height differences at 1, 12 and 64 pixels in the
+        // original BC7 tiles. Uniform speckle changes too quickly at short
+        // distances. Broad slopes alone lose the pits of the seaside stone.
+        for (key, expected) in [
+            ("rock_04", [2., 11., 36.]),
+            ("lichen_rock_02", [2., 12., 37.]),
+            ("rock_pitted_mossy", [3., 21., 53.]),
+            ("dark_rock", [3., 20., 47.]),
+            ("seaside_rock", [12., 47., 52.]),
+            ("worn_rock_natural_01", [2., 14., 35.]),
+        ] {
+            let options = TextureOptions::from_reference(key).unwrap();
+            let maps = painter.readback_texture(&d, &q, &options).unwrap();
+            let size = maps.size as usize;
+            assert_eq!(size, 512);
+            let h = |x: usize, y: usize| maps.orm[4 * ((y % size) * size + x % size) + 3];
+            for (step, target) in [1, 12, 64].into_iter().zip(expected) {
+                let mut diff = 0u64;
+                for y in 0..size {
+                    for x in 0..size {
+                        let here = h(x, y);
+                        diff += u64::from(here.abs_diff(h(x + step, y)));
+                        diff += u64::from(here.abs_diff(h(x, y + step)));
+                    }
+                }
+                let mean = diff as f64 / (2 * size * size) as f64;
+                assert!(
+                    (mean - target).abs() < 2.5 + 0.35 * target,
+                    "{key} height change over {step}px was {mean}, expected about {target}"
+                );
+            }
         }
     }
 

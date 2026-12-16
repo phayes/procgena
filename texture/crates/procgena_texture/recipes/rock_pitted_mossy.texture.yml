@@ -1,22 +1,22 @@
 name: Rock Pitted Mossy
 texture:
-  pattern: rock
+  pattern: outcrop
   default_seed: 235620
-  color: [0.898, 0.697, 0.519]
-  accent: [0.626, 0.598, 0.548]
-  highlight: [0.895, 0.848, 0.538]
-  roughness: 0.652
-  scale: 0.84
-  relief: 1.952
+  color: [0.8246, 0.644, 0.4852]
+  accent: [0.5426, 0.512, 0.4622]
+  highlight: [0.8836, 0.831, 0.5172]
+  roughness: 0.6639
+  scale: 1.17
+  relief: 1.8587
   weathering: 0.91
-  grain: 0.76
+  grain: 0.59
   coverage: 0.64
   contrast: 0.85
   cracks: 0.83
   lichen: 0.19
   scars: 0.41
-  roughness_variation: 0.83
-  height_center: 0.5491
-  height_contrast: 7.01
-  occlusion_strength: 0.58
-  occlusion_bias: -0.05
+  roughness_variation: 0.9682
+  height_center: 0.619
+  height_contrast: 0.789
+  occlusion_strength: 0.5662
+  occlusion_bias: -0.0421

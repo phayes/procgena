@@ -38,6 +38,21 @@ pub enum Pattern {
     Reticulate = 25,
     Block = 26,
     Horizontal = 27,
+    Flaky = 28,
+    Encrusted = 29,
+    Aggregate = 30,
+    Outcrop = 31,
+    Breccia = 32,
+    WeatheredMarble = 33,
+    Jointed = 34,
+    VeinedOre = 35,
+    Glacial = 36,
+    Crystals = 37,
+    NeedleLitter = 38,
+    Grained = 39,
+    Striated = 40,
+    Spalled = 41,
+    Pumice = 42,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -66,6 +81,8 @@ pub struct TextureOptions {
     pub height_contrast: f32,
     pub relief: f32,
     pub scale: f32,
+    /// Vertical stretch of bark sheets, lichen beds and outcrops. One preserves the base aspect.
+    pub aspect: f32,
     pub weathering: f32,
 }
 impl Default for TextureOptions {
@@ -91,6 +108,7 @@ impl Default for TextureOptions {
             height_contrast: 1.,
             relief: 1.,
             scale: 1.,
+            aspect: 1.,
             weathering: 0.2,
         }
     }
@@ -124,6 +142,7 @@ impl TextureOptions {
             || !(0.0..=64.).contains(&self.height_contrast)
             || !(0.0..=2.).contains(&self.relief)
             || !(0.25..=4.).contains(&self.scale)
+            || !(0.25..=4.).contains(&self.aspect)
         {
             return Err("Invalid surface colour or pattern control".into());
         }
@@ -200,8 +219,37 @@ mod tests {
 
     #[test]
     fn catalogue_and_overrides() {
-        procgena_core::meta::KindMeta::parse(TEXTURE_META).unwrap();
-        assert_eq!(TextureRecipe::all().count(), 69);
+        use procgena_core::meta::{ChoiceLists, KindMeta, SettingPath};
+        let meta = KindMeta::parse(TEXTURE_META).unwrap();
+        let lists = ChoiceLists::new();
+        let choices = meta
+            .setting(&SettingPath::parse("pattern"))
+            .unwrap()
+            .0
+            .choices(&lists)
+            .unwrap();
+        for choice in choices {
+            serde_json::from_value::<Pattern>(choice.value.clone()).unwrap();
+        }
+        for recipe in TextureRecipe::all() {
+            let value = serde_json::to_value(recipe.texture.pattern).unwrap();
+            assert!(
+                choices.iter().any(|c| c.value == value),
+                "{} is missing from Studio",
+                recipe.key
+            );
+        }
+        for (key, expected) in [
+            ("arbutus_bark", Pattern::Flaky),
+            ("marble_polished", Pattern::Marble),
+            ("ice_clouded", Pattern::Facets),
+        ] {
+            assert_eq!(
+                TextureOptions::from_reference(key).unwrap().pattern,
+                expected
+            );
+        }
+        assert_eq!(TextureRecipe::all().count(), 72);
         assert_eq!(
             TextureOptions::from_reference("Bark001").unwrap().pattern,
             Pattern::Bark
@@ -231,6 +279,8 @@ mod tests {
             r#"texture:{"accent":[0.2,1.2,0.0]}"#,
             r#"texture:{"cracks":1.2}"#,
             r#"texture:{"grain":-0.1}"#,
+            r#"texture:{"aspect":0.0}"#,
+            r#"texture:{"aspect":4.5}"#,
             r#"texture:{"coverage":1.1}"#,
             r#"texture:{"height_contrast":-0.1}"#,
             r#"texture:{"occlusion_bias":1.1}"#,

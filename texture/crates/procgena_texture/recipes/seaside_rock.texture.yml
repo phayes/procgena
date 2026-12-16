@@ -1,21 +1,22 @@
 name: Seaside Rock
 texture:
-  pattern: rock
+  pattern: pumice
   default_seed: 209224
-  color: [0.285, 0.269, 0.236]
-  accent: [0.482, 0.417, 0.326]
+  color: [0.239, 0.23, 0.207]
+  accent: [0.329, 0.293, 0.236]
+  highlight: [0.53, 0.466, 0.37]
   roughness: 0.818
-  scale: 0.38
-  relief: 1.286
-  weathering: 0.68
-  grain: 0.98
-  coverage: 0.26
-  cracks: 0.04
-  scars: 0.12
+  scale: 0.85
+  relief: 0.839
+  weathering: 0.84
+  grain: 0.94
+  coverage: 0.49
+  cracks: 0.0
+  scars: 0.18
   lichen: 0.0
-  contrast: 1.65
-  roughness_variation: 0.09
-  height_center: 0.5641
-  height_contrast: 13.82
-  occlusion_strength: 0.77
-  occlusion_bias: -0.069
+  contrast: 0.81
+  roughness_variation: 0.1898
+  height_center: 0.5476
+  height_contrast: 3.6188
+  occlusion_strength: 0.6325
+  occlusion_bias: -0.0556

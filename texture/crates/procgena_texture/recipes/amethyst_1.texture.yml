@@ -1,19 +1,20 @@
 name: Amethyst 1
 texture:
-  pattern: facets
+  pattern: crystals
   default_seed: 326566
-  color: [0.498, 0.383, 0.554]
-  accent: [0.785, 0.461, 0.161]
-  highlight: [0.996, 0.978, 1]
-  roughness: 0.92
+  color: [0.5041, 0.4115, 0.547]
+  accent: [0.7961, 0.4745, 0.156]
+  highlight: [1, 0.9915, 0.995]
+  roughness: 0.9241
   scale: 1.0
-  relief: 1.686
+  relief: 1.93
   weathering: 0.11
   grain: 0.7
-  coverage: 0.22
+  coverage: 0.115
   cracks: 0.86
   contrast: 0.92
-  height_center: 0.3191
-  height_contrast: 0.84
-  occlusion_strength: 0.55
-  occlusion_bias: -0.004
+  height_center: 0.3315
+  height_contrast: 0.9875
+  occlusion_strength: 0.7372
+  occlusion_bias: -0.0171
+  roughness_variation: 1.0268

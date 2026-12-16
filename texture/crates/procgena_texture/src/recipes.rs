@@ -27,7 +27,7 @@ procgena_core::catalogue! {
   mud_forest {name:"Mud Forest",description:"Dark forest soil with grit and scattered fragments of vegetation."} => embedded!(mud_forest);
  }
  "Litter" {
-  forrest_ground_03 {name:"Forrest Ground 03",description:"Pale sandy earth with small, light grains."} => embedded!(forrest_ground_03);
+  forrest_ground_03 {name:"Forrest Ground 03",description:"Bent pine needles and pale chips over sandy forest duff."} => embedded!(forrest_ground_03);
   leaves_forest_ground {name:"Leaves Forest Ground",description:"Overlapping ochre, orange and tan leaves on brown duff."} => embedded!(leaves_forest_ground);
   dry_decay_leaves {name:"Dry Decay Leaves",description:"A dense layer of weathered reddish brown leaves."} => embedded!(dry_decay_leaves);
   leaves_dry_decay {name:"Leaves Dry Decay",description:"The clump catalogue uses the same dry leaf material as terrain."} => embedded!(dry_decay_leaves);
@@ -46,7 +46,7 @@ procgena_core::catalogue! {
   rock_05 {name:"Rock 05",description:"Brown rock with amber grains and small pits."} => embedded!(rock_05);
   rock_08 {name:"Rock 08",description:"Sandy granite with dark specks and sparse seams."} => embedded!(rock_08);
   rock_04 {name:"Rock 04",description:"Rough granite with dense grains of warm brown and grey."} => embedded!(rock_04);
-  rock_06 {name:"Rock 06",description:"Rust-coloured bands with dark mottling and broken edges."} => embedded!(rock_06);
+  rock_06 {name:"Rock 06",description:"Rust-coloured patches with dark mottling and broken edges."} => embedded!(rock_06);
   rock_pitted_mossy {name:"Rock Pitted Mossy",description:"Pitted tan stone with grey inclusions and traces of moss."} => embedded!(rock_pitted_mossy);
   lichen_rock {name:"Lichen Rock",description:"Pale islands of lichen on dark red-brown stone."} => embedded!(lichen_rock);
   rock_boulder_cracked {name:"Rock Boulder Cracked",description:"Light ochre rock divided by fine, connected fractures."} => embedded!(rock_boulder_cracked);
@@ -56,6 +56,8 @@ procgena_core::catalogue! {
   rock_2 {name:"Rock 2",description:"Warm porous stone with dark mineral fragments."} => embedded!(rock_2);
   rock_3 {name:"Rock 3",description:"Brown aggregate with small dark pits and pale clasts."} => embedded!(rock_3);
   rock_face {name:"Rock Face",description:"A rust-brown face with sparse seams."} => embedded!(rock_face);
+  marble_polished {name:"Polished Marble",description:"Smooth light marble with dark flowing veins."} => embedded!(marble_polished);
+  ice_clouded {name:"Clouded Ice",description:"Large cloudy facets with pale interior fractures."} => embedded!(ice_clouded);
   marble_rock_01 {name:"Marble Rock 01",description:"Rough pale marble crossed by dark veins."} => embedded!(marble_rock_01);
   dark_rock {name:"Dark Rock",description:"Near-black strata cut by thin mineral seams."} => embedded!(dark_rock);
   metal {name:"Metal",description:"Pale, reflective metal with small pits and hairline scratches."} => embedded!(metal);
@@ -90,6 +92,7 @@ procgena_core::catalogue! {
   bark001 {name:"Bark001",description:"Cool grey ridges divided by deep-looking vertical cracks."} => embedded!(bark001);
   bark002 {name:"Bark002",description:"Pale brown bark with narrow grooves and pronounced relief."} => embedded!(bark002);
   bark003 {name:"Bark003",description:"Fine tan grain with subtle colour changes and strong relief."} => embedded!(bark003);
+  arbutus_bark {name:"Arbutus Bark",description:"Curling cinnamon bark over the smooth pale trunk of a Pacific arbutus."} => embedded!(arbutus_bark);
   bark009 {name:"Bark009",description:"Cream flakes over a pale olive layer."} => embedded!(bark009);
   bark014 {name:"Bark014",description:"Long fibres with reddish flecks and shallow seams."} => embedded!(bark014);
   bark016 {name:"Bark016",description:"Shallow brown furrows with broad patches of olive lichen."} => embedded!(bark016);

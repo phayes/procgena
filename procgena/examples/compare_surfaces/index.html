@@ -30,6 +30,7 @@ nav{border-top:1px solid var(--edge);padding:14px 0}
 #count{min-width:60px;text-align:center}
 #info{margin:2px 0 12px}
 .pair,#sheet{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.single{grid-template-columns:minmax(0,1fr);max-width:512px;margin:auto}
 figure{min-width:0}
 figcaption{margin-bottom:8px;font-weight:600}
 figcaption small{font-weight:400}
@@ -42,6 +43,7 @@ footer p{max-width:540px;overflow-wrap:anywhere}
 #sheet button{padding:0;border:none;background:none;text-align:left;min-width:0}
 #sheet strong{display:block;margin-bottom:4px;overflow-wrap:anywhere}
 #sheet .pair{gap:4px;margin-bottom:6px}
+#sheet .single{width:calc((100% - 4px)/2)}
 #sheet img{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:contain;background:var(--soft)}
 #sheet button:hover strong{text-decoration:underline}
 [hidden]{display:none!important}
@@ -49,7 +51,7 @@ footer p{max-width:540px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<header><div><h1>Surface comparison</h1><p id="summary"></p></div><button id="overview" aria-pressed="false">View all pairs</button></header>
+<header><div><h1>Surface comparison</h1><p id="summary"></p></div><button id="overview" aria-pressed="false">Overview</button></header>
 <nav aria-label="Surface selection">
   <select id="family" aria-label="Asset family"></select>
   <select id="asset" aria-label="Texture recipe"></select>
@@ -57,15 +59,16 @@ footer p{max-width:540px;overflow-wrap:anywhere}
 </nav>
 <div class="bar" id="channels" role="group" aria-label="Map">
   <button data-map="color">Color</button><button data-map="normal">Normal</button><button data-map="roughness">Roughness</button><button data-map="occlusion">Occlusion</button><button data-map="height">Height</button>
+  <button id="previous" hidden aria-pressed="false">Previous GPU</button>
   <button id="tiles" aria-pressed="false">Tile 2 × 2</button>
 </div>
 <main id="detail">
   <div id="info" aria-live="polite"><h2 id="name"></h2><p id="origin"></p></div>
-  <div class="pair">
-    <figure><figcaption>Original <small id="beforeSize"></small></figcaption><a id="original" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
-    <figure><figcaption>Procedural <small id="afterSize"></small></figcaption><a id="gpu" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
+  <div class="pair" id="comparison">
+    <figure id="reference"><figcaption><span id="leftLabel">Original</span> <small id="beforeSize"></small></figcaption><a id="original" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
+    <figure><figcaption>Current GPU <small id="afterSize"></small></figcaption><a id="gpu" class="preview" target="_blank" rel="noopener"><span></span></a></figure>
   </div>
-  <footer><p><a id="source" target="_blank" rel="noopener">Source</a> · <span id="credit"></span></p><p id="recipe"></p></footer>
+  <footer><p id="credits"><a id="source" target="_blank" rel="noopener">Source</a> · <span id="credit"></span></p><p id="recipe"></p></footer>
   <p id="note"></p>
   <p>Use ← and → to step through pairs. Select a map image to open its full PNG.</p>
 </main>
@@ -79,6 +82,7 @@ footer p{max-width:540px;overflow-wrap:anywhere}
 const el = id => document.getElementById(id);
 const rows = JSON.parse(el("data").textContent);
 const unique = Array.from(new Map(rows.map(r => [r.id, r])).values());
+const changed = unique.filter(r => r.added || r.previous);
 const families = [...new Set(rows.map(r => r.family))];
 const names = value => value[0].toUpperCase() + value.slice(1);
 const usage = r => rows.filter(s => s.id === r.id).map(s => names(s.family)).join(" · ");
@@ -93,16 +97,22 @@ function provenance(r) {
     return "ProcThreeTree mineral shading adapted to repeating tiles";
   return "Procgena surface painter";
 }
-let list = unique, position = 0, channel = "color", overview = false, tiled = false;
-el("summary").textContent = unique.length + " recipes · " + rows.length + " family entries · original BC7 and GPU readback";
+let list = unique, position = 0, channel = "color", overview = false, tiled = false, previous = false;
+const leftSide = r => previous && r.previous ? "previous" : r.standalone ? null : "original";
+const extras = unique.filter(r => r.standalone).length;
+el("summary").textContent = unique.length + " recipes · " + (rows.length - extras) + " family entries · " + extras + " standalone";
+if (changed.length) {
+  el("family").add(new Option("Changed and new (" + changed.length + ")", "changed"));
+  el("family").value = "changed";
+}
 el("family").add(new Option("All recipes (" + unique.length + ")", ""));
 for (const f of families) el("family").add(new Option(names(f) + " (" + rows.filter(r => r.family === f).length + ")", f));
 function chooseFamily() {
   const old = list[position].id;
   const f = el("family").value;
-  list = f ? rows.filter(r => r.family === f) : unique;
+  list = f === "changed" ? changed : f ? rows.filter(r => r.family === f) : unique;
   position = Math.max(0, list.findIndex(r => r.id === old));
-  el("asset").replaceChildren(...list.map(r => new Option(r.original + "  ·  " + r.category, r.id)));
+  el("asset").replaceChildren(...list.map(r => new Option((r.original || r.id) + "  ·  " + r.category, r.id)));
   draw();
 }
 function step(n) {
@@ -111,22 +121,23 @@ function step(n) {
 }
 function showSheet() {
   const filtered = list.filter(r => has(r, channel));
-  el("key").textContent = "Original on the left · Procedural on the right · " + filtered.length + " of " + list.length + " with both maps";
+  el("key").textContent = filtered.length + " of " + list.length + " with this map · Each pair shows the labeled reference on the left and the current GPU render on the right. Standalone recipes have a single image.";
   el("sheet").replaceChildren(...filtered.map(r => {
     const button = document.createElement("button");
     const title = document.createElement("strong");
     title.textContent = r.id;
     const pair = document.createElement("div");
-    pair.className = "pair";
-    for (const side of ["original","gpu"]) {
+    const left = leftSide(r);
+    pair.className = left ? "pair" : "pair single";
+    for (const side of left ? [left, "gpu"] : ["gpu"]) {
       const image = document.createElement("img");
-      image.alt = r.original + " " + side + " " + channel;
+      image.alt = r.id + " " + side + " " + channel;
       image.loading = "lazy";
       image.src = png(r,side);
       pair.append(image);
     }
     const text = document.createElement("small");
-    text.textContent = usage(r) + " · " + r.options.pattern;
+    text.textContent = (left === "previous" ? "Previous GPU" : left ? "Original" : "Standalone") + " · " + r.options.pattern;
     button.append(title,pair,text);
     button.onclick = () => {
       position = list.indexOf(r);
@@ -145,29 +156,42 @@ function draw() {
   el("asset").hidden = el("pager").hidden = el("tiles").hidden = el("detail").hidden = overview;
   el("grid").hidden = !overview;
   el("overview").setAttribute("aria-pressed", String(overview));
-  el("overview").textContent = overview ? "Back to detail" : "View all pairs";
+  el("overview").textContent = overview ? "Back to detail" : "Overview";
   for (const button of maps) {
     button.disabled = !available(button.dataset.map);
     button.setAttribute("aria-pressed", String(button.dataset.map === channel));
   }
+  el("previous").hidden = !(overview ? list.some(a => a.previous) : r.previous);
+  el("previous").setAttribute("aria-pressed", String(previous));
+  el("previous").textContent = previous ? "Show original" : "Show previous GPU";
   if (overview) return showSheet();
   el("count").textContent = (position + 1) + " / " + list.length;
   el("name").textContent = r.title + "  ·  " + r.id;
   el("origin").textContent = usage(r) + "  /  " + provenance(r);
   el("detail").classList.toggle("tiled", tiled);
   el("tiles").setAttribute("aria-pressed", String(tiled));
-  for (const [side,size,label] of [["original",r.size,"beforeSize"],["gpu",[o.resolution,o.resolution],"afterSize"]]) {
-    const link = el(side);
+  const left = leftSide(r);
+  el("reference").hidden = !left;
+  el("comparison").classList.toggle("single", !left);
+  el("leftLabel").textContent = left === "previous" ? "Previous GPU" : "Original";
+  const currentSize = [o.resolution, o.resolution];
+  const beforeSize = left === "previous" ? [r.previous.resolution, r.previous.resolution] : r.size;
+  for (const [side,size,label] of [[left,beforeSize,"beforeSize"],["gpu",currentSize,"afterSize"]]) {
+    if (!side) continue;
+    const link = el(side === "gpu" ? "gpu" : "original");
     link.href = png(r,side);
     link.setAttribute("aria-label",r.id + " " + side + " " + channel + " PNG");
     link.firstElementChild.style.backgroundImage = "url(" + png(r,side) + ")";
     link.style.setProperty("--limit", 100*size[0]/size[1] + "%");
     link.style.setProperty("--aspect", size.join("/"));
-    el(label).textContent = size.join(" × ") + " · " + (side === "original" ? r.original : o.pattern);
+    el(label).textContent = size.join(" × ") + " · " + (side === "original" ? r.original : side === "previous" ? r.previous.pattern : o.pattern);
   }
-  el("source").href = r.url;
-  el("source").textContent = r.source;
-  el("credit").textContent = [...r.authors, r.license].join(" · ");
+  el("credits").hidden = !!r.standalone;
+  if (!r.standalone) {
+    el("source").href = r.url;
+    el("source").textContent = r.source;
+    el("credit").textContent = [...r.authors, r.license].join(" · ");
+  }
   const controls = {
     color: [["Contrast", o.contrast], ["Grain", o.grain], ["Weathering", o.weathering]],
     normal: [["Relief", o.relief]],
@@ -177,12 +201,13 @@ function draw() {
   };
   el("recipe").textContent = [["Seed", o.default_seed], ["Scale", o.scale], ...controls[channel]]
     .map(([label,value]) => label + " " + Number(value.toFixed(4))).join(" · ");
-  el("note").textContent = r.packed ? "Scalar maps show the unadjusted occlusion, roughness and height values." : "This original set supplies color, normal and roughness only.";
+  el("note").textContent = r.standalone ? r.description : r.packed ? "Scalar maps show the unadjusted occlusion, roughness and height values." : "This original set supplies color, normal and roughness only.";
 }
 el("family").onchange = chooseFamily;
 el("asset").onchange = () => { position = el("asset").selectedIndex; draw(); };
 el("prev").onclick = () => step(-1);
 el("next").onclick = () => step(1);
+el("previous").onclick = () => { previous = !previous; draw(); };
 el("tiles").onclick = () => { tiled = !tiled; draw(); };
 el("overview").onclick = () => { overview = !overview; draw(); };
 for (const button of maps) button.onclick = () => { channel = button.dataset.map; draw(); };

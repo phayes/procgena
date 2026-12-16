@@ -1,22 +1,22 @@
 name: Rock 3
 texture:
-  pattern: clasts
+  pattern: breccia
   default_seed: 519117
-  color: [0.451, 0.403, 0.35]
-  accent: [0.801, 0.693, 0.548]
-  highlight: [0.793, 0.498, 0.257]
-  roughness: 0.509
-  scale: 0.41
-  relief: 0.575
-  weathering: 0.86
-  coverage: 0.69
-  grain: 0.98
-  contrast: 0.87
-  scars: 0.28
-  cracks: 0.06
-  lichen: 0.29
-  roughness_variation: 0.67
-  height_center: 0.5731
-  height_contrast: 5.86
-  occlusion_strength: 1.83
-  occlusion_bias: -0.239
+  color: [0.443, 0.3844, 0.3226]
+  accent: [0.785, 0.6714, 0.5156]
+  highlight: [0.839, 0.5194, 0.2546]
+  roughness: 0.5013
+  scale: 1.0
+  relief: 1.1543
+  weathering: 0.91
+  coverage: 0.52
+  grain: 0.92
+  contrast: 1.0
+  scars: 0.83
+  cracks: 0.32
+  lichen: 0.27
+  roughness_variation: 0.998
+  height_center: 0.5713
+  height_contrast: 4.9444
+  occlusion_strength: 1.3931
+  occlusion_bias: -0.023

@@ -1,12 +1,12 @@
 name: Dark Rock
 texture:
-  pattern: strata
+  pattern: jointed
   default_seed: 100187
-  color: [0.131, 0.115, 0.099]
-  accent: [0.237, 0.191, 0.141]
-  roughness: 0.808
-  scale: 1.32
-  relief: 1.272
+  color: [0.1229, 0.1054, 0.0889]
+  accent: [0.2289, 0.1814, 0.1309]
+  roughness: 0.8063
+  scale: 1.0
+  relief: 1.93
   weathering: 0.83
   coverage: 0.48
   grain: 0.86
@@ -14,8 +14,8 @@ texture:
   scars: 0.03
   lichen: 0.0
   contrast: 1.14
-  roughness_variation: 1.14
-  height_center: 0.5363
-  height_contrast: 5.3
-  occlusion_strength: 1.96
-  occlusion_bias: 0.026
+  roughness_variation: 1.0419
+  height_center: 0.5053
+  height_contrast: 1.4753
+  occlusion_strength: 2.1526
+  occlusion_bias: -0.0254

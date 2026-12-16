@@ -3,7 +3,7 @@ name: Texture
 description: Procedural colour, normal and material maps.
 sections:
   - title: Surface
-    settings: [pattern, resolution, scale, relief, roughness]
+    settings: [pattern, resolution, scale, aspect, relief, roughness]
   - title: Palette
     settings: [color, accent, highlight, contrast]
   - title: Detail
@@ -22,6 +22,7 @@ settings:
   cracks: {label: Cracks, description: Split depth or density of interruptions., range: [0, 1], step: 0.01}
   lichen: {label: Lichen, description: Colony coverage on stone and bark., range: [0, 1], step: 0.01}
   scars: {label: Scars, description: Bark knots or stone pores., range: [0, 1], step: 0.01}
+  aspect: {label: Feature aspect, description: Stretch peeling sheets and rock beds vertically above one or horizontally below one., range: [0.25, 4], step: 0.05}
   scale: {label: Scale, description: Feature size or vein width., range: [0.25, 4], step: 0.05}
   relief: {label: Relief, description: Surface depth or vein intensity., range: [0, 2], step: 0.01}
   roughness: {label: Roughness, description: Base microsurface roughness., range: [0, 1], step: 0.01}
@@ -62,3 +63,18 @@ settings:
       - {label: Reticulate, value: reticulate}
       - {label: Block, value: block}
       - {label: Horizontal, value: horizontal}
+      - {label: Flaky bark, value: flaky}
+      - {label: Encrusted rock, value: encrusted}
+      - {label: Weathered aggregate, value: aggregate}
+      - {label: Fractured outcrop, value: outcrop}
+      - {label: Mineral breccia, value: breccia}
+      - {label: Weathered marble, value: weathered_marble}
+      - {label: Jointed stone, value: jointed}
+      - {label: Veined ore, value: veined_ore}
+      - {label: Glacial ice, value: glacial}
+      - {label: Crystal clusters, value: crystals}
+      - {label: Needle litter, value: needle_litter}
+      - {label: Grained stone, value: grained}
+      - {label: Striated stone, value: striated}
+      - {label: Spalled stone, value: spalled}
+      - {label: Pumice, value: pumice}

@@ -1,20 +1,22 @@
 name: Worn Rock Natural 01
 texture:
-  pattern: rock
+  pattern: spalled
   default_seed: 11665
-  color: [0.704, 0.602, 0.451]
-  accent: [0.665, 0.579, 0.472]
-  highlight: [0.687, 0.571, 0.203]
-  roughness: 0.844
-  scale: 0.53
-  relief: 1.408
-  weathering: 0.64
-  grain: 0.58
-  coverage: 0.42
-  contrast: 0.89
-  cracks: 0.12
-  scars: 0.14
-  lichen: 0.098
-  roughness_variation: 0.6
-  height_center: 0.5546
-  height_contrast: 13.89
+  color: [0.661, 0.557, 0.409]
+  accent: [0.504, 0.47, 0.373]
+  highlight: [0.69, 0.563, 0.173]
+  roughness: 0.8398
+  scale: 0.92
+  relief: 1.99
+  weathering: 0.81
+  grain: 0.42
+  coverage: 0.14
+  contrast: 1.12
+  cracks: 0.19
+  scars: 0.86
+  lichen: 0.65
+  roughness_variation: 0.8191
+  height_center: 0.4115
+  height_contrast: 1.9683
+  occlusion_strength: 1.0539
+  occlusion_bias: 0.0088

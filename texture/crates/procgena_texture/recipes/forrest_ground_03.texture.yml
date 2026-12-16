@@ -1,20 +1,20 @@
 name: Forrest Ground 03
 texture:
-  pattern: soil
+  pattern: needle_litter
   default_seed: 390927
-  color: [0.627, 0.518, 0.416]
-  accent: [0.39, 0.28, 0.20]
-  highlight: [0.81, 0.72, 0.64]
-  roughness: 0.887
-  scale: 0.65
-  relief: 0.792
-  weathering: 0.4
+  color: [0.6478, 0.5337, 0.422]
+  accent: [0.4108, 0.2957, 0.206]
+  highlight: [0.8308, 0.7357, 0.646]
+  roughness: 0.8813
+  scale: 1.0
+  relief: 0.655
+  weathering: 0.82
   grain: 0.9
-  coverage: 0.18
+  coverage: 0.84
   lichen: 0.0
   contrast: 1.0
-  roughness_variation: 5.7
-  height_center: 0.5679
-  height_contrast: 2.99
-  occlusion_strength: 1.73
-  occlusion_bias: -0.252
+  roughness_variation: 1.3344
+  height_center: 0.5701
+  height_contrast: 2.077
+  occlusion_strength: 1.1369
+  occlusion_bias: 0.0286

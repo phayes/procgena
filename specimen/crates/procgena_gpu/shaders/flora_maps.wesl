@@ -1,3 +1,18 @@
+import package::texture_flaky::paint_flaky;
+import package::texture_encrusted::paint_encrusted;
+import package::texture_aggregate::paint_aggregate;
+import package::texture_outcrop::paint_outcrop;
+import package::texture_breccia::paint_breccia;
+import package::texture_weathered_marble::paint_weathered_marble;
+import package::texture_jointed::paint_jointed;
+import package::texture_veined_ore::paint_veined_ore;
+import package::texture_glacial::paint_glacial;
+import package::texture_crystals::paint_crystals;
+import package::texture_needle_litter::paint_needle_litter;
+import package::texture_grained::paint_grained;
+import package::texture_striated::paint_striated;
+import package::texture_spalled::paint_spalled;
+import package::texture_pumice::paint_pumice;
 import package::texture_bark::paint_bark_finish;
 import package::texture_rock::paint_rock;
 import package::texture_facets::paint_facets;
@@ -92,6 +107,111 @@ fn finish_maps(@builtin(global_invocation_id) id:vec3u){
 // Each surface kernel can be compiled on demand and tuned independently.
 fn surface_uv(pixel: vec2u) -> vec2f {
     return (vec2f(pixel) + 0.5) / f32(p.size);
+}
+
+@compute @workgroup_size(8,8)
+fn surface_spalled(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_spalled(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_pumice(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_pumice(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_grained(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_grained(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_striated(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_striated(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_glacial(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_glacial(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_crystals(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_crystals(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_needle_litter(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_needle_litter(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_weathered_marble(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_weathered_marble(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_jointed(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_jointed(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_veined_ore(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_veined_ore(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_breccia(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_breccia(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_encrusted(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_encrusted(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_aggregate(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_aggregate(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_outcrop(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_outcrop(surface_uv(id.xy)));
+    }
+}
+
+@compute @workgroup_size(8,8)
+fn surface_flaky(@builtin(global_invocation_id) id:vec3u) {
+    if all(id.xy < vec2u(p.size)) {
+        write_pixel(id.xy, paint_flaky(surface_uv(id.xy)));
+    }
 }
 
 @compute @workgroup_size(8,8)

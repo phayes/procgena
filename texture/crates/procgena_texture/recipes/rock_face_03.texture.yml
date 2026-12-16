@@ -1,21 +1,23 @@
 name: Rock Face 03
 texture:
-  pattern: rock
+  pattern: outcrop
   default_seed: 637099
-  color: [0.549, 0.437, 0.339]
-  accent: [0.711, 0.601, 0.485]
-  highlight: [0.639, 0.626, 0.427]
-  roughness: 0.802
-  scale: 0.83
-  relief: 1.675
-  weathering: 0.92
-  cracks: 0.73
-  lichen: 0.14
-  grain: 0.67
-  coverage: 0.46
-  scars: 0.12
-  contrast: 1.24
-  height_center: 0.5526
-  height_contrast: 9.62
-  occlusion_strength: 1.07
-  occlusion_bias: -0.027
+  color: [0.5163, 0.4095, 0.3125]
+  accent: [0.5853, 0.5035, 0.4235]
+  highlight: [0.6223, 0.6075, 0.4305]
+  roughness: 0.8109
+  scale: 1.41
+  relief: 1.51
+  weathering: 0.88
+  cracks: 0.47
+  lichen: 0.12
+  grain: 0.44
+  coverage: 0.27
+  scars: 0.22
+  contrast: 0.925
+  height_center: 0.4831
+  height_contrast: 1.2663
+  occlusion_strength: 0.836
+  occlusion_bias: -0.0016
+  aspect: 1.15
+  roughness_variation: 0.9134

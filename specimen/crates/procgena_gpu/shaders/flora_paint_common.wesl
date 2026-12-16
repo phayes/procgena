@@ -12,7 +12,7 @@ struct Paint {
     leaf:vec3f, bark:vec3f, tips:vec3f, autumn:f32, autumn_colour:vec3f, blooms:u32, pattern:u32, pack_height:u32,
     accent:vec3f, contrast:f32, highlight:vec3f, grain:f32,
     coverage:f32, cracks:f32, roughness_variation:f32, occlusion_strength:f32,
-    occlusion_bias:f32, height_center:f32, height_contrast:f32,
+    occlusion_bias:f32, height_center:f32, height_contrast:f32, aspect:f32,
 }
 @group(0) @binding(6) var<storage,read> p:Paint;
 struct Texel {albedo:vec4f, orm:vec3f, height:f32}
@@ -36,6 +36,17 @@ fn noise(uv:vec2f,w:u32,h:u32)->f32 {
     let next = (row+1u)%h;
     return mix(mix(sample_noise(left,row), sample_noise(right,row),s.x),
                mix(sample_noise(left,next), sample_noise(right,next),s.x),s.y);
+}
+
+// Integer periods keep both edges of scaled surface patterns continuous.
+fn surface_noise(uv:vec2f, frequency:f32)->f32 {
+    let n=max(2u,u32(round(frequency/p.groove_scale)));
+    return noise(uv,n,n)-0.5;
+}
+
+fn stretched_noise(uv:vec2f, width:f32, height:f32)->f32 {
+    let n=max(vec2u(1u),vec2u(round(vec2f(width,height)/p.groove_scale)));
+    return noise(uv,n.x,n.y)-0.5;
 }
 
 // TreeGen noise.js cells. Sample the same two offsets from its 256-square

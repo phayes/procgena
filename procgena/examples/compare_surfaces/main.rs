@@ -1,12 +1,13 @@
 //! Export the original map planes and the live GPU replacements for inspection.
-//! Run with a fresh output directory. All inputs are local and checksum verified.
+//! Pass a fresh output directory and optionally a previous export directory.
+//! Original BC7 inputs are local and checksum verified.
 #[path = "../../src/bc7.rs"]
 mod bc7;
 
 use futures_lite::future::block_on;
 use image::{ColorType, RgbaImage};
 use procgena_gpu::flora_maps::Painter;
-use procgena_texture::TextureOptions;
+use procgena_texture::{TextureOptions, TextureRecipe};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -76,12 +77,71 @@ fn plane(
     Ok(())
 }
 
+fn render(
+    dir: &Path,
+    painter: &Painter,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    options: &TextureOptions,
+    packed: bool,
+) -> Result<()> {
+    let gpu = painter.readback_texture(device, queue, options)?;
+    let res = (gpu.size, gpu.size);
+    plane(dir, "gpu-color", res, &gpu.albedo, None)?;
+    plane(dir, "gpu-normal", res, &gpu.normal, None)?;
+    plane(dir, "gpu-roughness", res, &gpu.orm, Some(1))?;
+    if packed {
+        plane(dir, "gpu-occlusion", res, &gpu.orm, Some(0))?;
+        plane(dir, "gpu-height", res, &gpu.orm, Some(3))?;
+    }
+    Ok(())
+}
+
+// Compare decoded pixels so a different PNG encoder cannot flag a change.
+// Keep the previous maps local so the export can be moved as a unit.
+fn compare_previous(out: &Path, previous: &Path, rows: &mut [Value]) -> Result<()> {
+    let baseline: Vec<Value> = serde_json::from_slice(&fs::read(previous.join("manifest.json"))?)?;
+    let mut changed = BTreeMap::new();
+    for row in rows {
+        let id = row["id"].as_str().ok_or("Missing ID")?;
+        let Some(old) = baseline.iter().find(|old| old["id"] == id) else {
+            row["added"] = json!(true);
+            continue;
+        };
+        if row["sha256"] != old["sha256"] {
+            return Err(format!("Different originals for {id}").into());
+        }
+        if !changed.contains_key(id) {
+            let mut files = Vec::new();
+            let mut different = false;
+            for map in ["color", "normal", "roughness", "occlusion", "height"] {
+                let file = format!("gpu-{map}.png");
+                let current = out.join(id).join(&file);
+                if !current.exists() {
+                    continue;
+                }
+                let prior = previous.join(id).join(file);
+                different |= image::open(&current)? != image::open(&prior)?;
+                files.push((prior, out.join(id).join(format!("previous-{map}.png"))));
+            }
+            if different {
+                for (src, dst) in files {
+                    fs::copy(src, dst)?;
+                }
+            }
+            changed.insert(id.to_owned(), different);
+        }
+        if changed[id] {
+            row["previous"] = old["options"].clone();
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
-    let out = PathBuf::from(
-        std::env::args_os()
-            .nth(1)
-            .ok_or("Expected output directory")?,
-    );
+    let mut args = std::env::args_os().skip(1);
+    let out = PathBuf::from(args.next().ok_or("Expected output directory")?);
+    let previous = args.next().map(PathBuf::from);
     fs::create_dir(&out)?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default()))?;
@@ -139,13 +199,11 @@ fn main() -> Result<()> {
             }
             let dir = out.join(&id);
             fs::create_dir(&dir)?;
-            let gpu = painter.readback_texture(&device, &queue, &options)?;
-            let res = (gpu.size, gpu.size);
-            for (name, bytes) in [("color", &gpu.albedo), ("normal", &gpu.normal)] {
+            render(&dir, &painter, &device, &queue, &options, packed)?;
+            for name in ["color", "normal"] {
                 plane(&dir, &format!("original-{name}"), size, &maps[name], None)?;
-                plane(&dir, &format!("gpu-{name}"), res, bytes, None)?;
             }
-            for (name, src, dst) in [("roughness", 1, 1), ("occlusion", 0, 0), ("height", 2, 3)] {
+            for (name, src) in [("roughness", 1), ("occlusion", 0), ("height", 2)] {
                 if packed || name == "roughness" {
                     plane(
                         &dir,
@@ -154,12 +212,29 @@ fn main() -> Result<()> {
                         &maps[shape],
                         Some(src),
                     )?;
-                    plane(&dir, &format!("gpu-{name}"), res, &gpu.orm, Some(dst))?;
                 }
             }
             processed.insert(id.clone(), hashes);
             println!("{} • {id}", processed.len());
         }
+    }
+    let entries = rows.len();
+    for recipe in TextureRecipe::all() {
+        let id = recipe.key.as_ref();
+        if processed.contains_key(id) {
+            continue;
+        }
+        let dir = out.join(id);
+        fs::create_dir(&dir)?;
+        render(&dir, &painter, &device, &queue, &recipe.texture, true)?;
+        rows.push(json!({
+            "family":"standalone", "category":recipe.group, "id":id,
+            "title":recipe.name, "description":recipe.description,
+            "packed":true, "options":recipe.texture, "standalone":true
+        }));
+    }
+    if let Some(path) = previous {
+        compare_previous(&out, &path, &mut rows)?;
     }
     let data = serde_json::to_string(&rows)?.replace('<', "\\u003c");
     fs::write(
@@ -172,8 +247,8 @@ fn main() -> Result<()> {
     )?;
     println!(
         "{} family entries, {} recipe IDs",
-        rows.len(),
-        processed.len()
+        entries,
+        processed.len() + rows.len() - entries
     );
     Ok(())
 }

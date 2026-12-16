@@ -4,8 +4,11 @@ A texture specimen is an image set. Choose a pattern, a seed and a resolution,
 then edit its palette, feature scale, relief, roughness and weathering.
 The library groups help you browse. The `pattern` field chooses the GPU
 function, and multiple recipes can share a pattern. A pattern can serve
-several groups. For example, amethyst and ice use the same facet generator
-with different crystal sizes, pigments and weathering.
+several groups. For example, `bark009`, `eucalyptus_bark` and
+`arbutus_bark` use the `flaky` pattern with different sheet sizes, pigments
+and amounts of exposed wood. On peeling bark, encrusted rock and outcrops,
+`aspect` stretches the main features vertically above one and horizontally
+below one. Fine grain keeps its own scale.
 A small example for a project file named `sandstone.texture.yml` follows.
 
 ```yaml
@@ -94,6 +97,20 @@ and separates scalar channels without adjusting their values. It shares
 output between families only after checking all source hashes. The
 accompanying `manifest.json` records sources, checksums and settings.
 Leaf litter is a surface. Leaf cards and stalk cutouts are excluded.
+Standalone recipes have a single GPU preview.
+
+To compare two passes, supply the previous export as a second directory.
+
+```sh
+cargo run --locked -p procgena --example compare_surfaces -- /tmp/surface-next /tmp/surface-review
+```
+
+**Changed and new** lists additions and recipes where at least one displayed
+map has different pixels. The tool checks the original hashes in the previous
+manifest and copies the prior maps of changed recipes into the new export.
+Use **Show previous GPU** to compare a pair of renders at the selected
+channel. **Show original** returns to the decoded source. **Overview** and
+**Tile 2 × 2** help compare feature scale and repeating boundaries.
 
 ## Painter contracts
 
@@ -109,6 +126,22 @@ checkout's `src/` and the [GPU shader directory](../specimen/crates/procgena_gpu
 | `plants/fern-surfaces.js`, `plants/crop-atlas.js` | `flora_fern_maps.wesl` and the projection pass in `flora_maps.rs` paint the Western Sword Fern atlas. |
 | `maps.js`, `foliage-mips.js` | The GPU pass finishes normals, cavities and coverage-preserving mips from the fields. |
 | Procgena surface patterns | Shared `texture_facets.wesl`, `texture_litter.wesl` and `texture_stem.wesl` synthesize crystal faces, layers of leaves and twigs, and raised netting. Separate shaders handle cut wood, mushroom caps, snow, moss, soil and metal. These are Procgena designs. TreeGen’s `nature/texture.js` paints organ tiles and is outside this surface library. |
+
+The following Procgena patterns use the same GPU paint buffer and finishing
+passes. Their shape functions were designed from visual comparisons with
+the reference maps. They are independent additions to the TreeGen ports.
+
+| Pattern | Surface features |
+| --- | --- |
+| `flaky` | Layers of bark with curled lips, fibres and remnants of the older skin |
+| `encrusted` | Patchy growth and mineral crusts over fractured stone |
+| `outcrop`, `jointed` | Pitted ledges and inclined slabs with intersecting hairline cracks |
+| `aggregate`, `breccia` | Dissolved pits in a granular bed and raised fragments in a harder matrix |
+| `grained`, `striated` | Clustered minerals in granite and diagonal bedding with fine pores |
+| `spalled`, `pumice` | Broken layers of stone and chipped walls around gas pockets |
+| `weathered_marble`, `veined_ore` | Angular cuts, dark cracks and mineral inclusions |
+| `glacial`, `crystals` | Folded glassy hollows and clusters of reflective crystal points |
+| `needle_litter` | Bent, overlapping needles, small chips and exposed forest soil |
 
 The [reference test](../specimen/crates/procgena_gpu/src/flora_maps.rs)
 compares sampled pixels and alpha coverage against the [TreeGen fixture](../flora/crates/procgena_flora/data/reference.json).

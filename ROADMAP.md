@@ -1105,13 +1105,12 @@ shared rest mesh. The reduced fern cards bind to the origin.
 
 #### TX1: Procedural texture recipes
 
-The [texture library](texture/README.md) provides 69 surface recipes covering
-101 entries in six family catalogues. The 27 available patterns include
-11 bark treatments and seven rock treatments, plus Procgena's cut wood,
-cap, netted stem, snow, moss, litter, soil, metal and crystal surfaces.
-The rock field uses a periodic projection for tiling.
-The [comparison tool](texture/README.md#compare-surface-maps) renders each
-pair for review. Native tree and deadwood cards keep their authored images.
+The [texture library](texture/README.md) provides 72 surface recipes and 42
+GPU patterns. Of the recipes, 69 cover 101 entries in six family catalogues.
+Arbutus bark, polished marble and clouded ice are standalone recipes.
+The [comparison tool](texture/README.md#compare-surface-maps) renders the
+catalogue, checks original map hashes and can compare a previous GPU export.
+Native tree and deadwood cards keep their authored images.
 Studio embeds them in GLB and exposes project recipes for bark and stone.
 
 Bevy queues surfaces in the tree, stone, deadwood, mushroom and clump

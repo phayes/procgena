@@ -1,22 +1,22 @@
 name: Rock 06
 texture:
-  pattern: iron
+  pattern: encrusted
   default_seed: 694131
-  color: [0.61, 0.474, 0.354]
-  accent: [0.959, 0.667, 0.409]
-  highlight: [0.135, 0.115, 0.096]
-  roughness: 0.508
-  scale: 0.64
-  relief: 0.894
-  weathering: 0.96
-  grain: 0.84
-  coverage: 0.34
-  contrast: 1.26
-  cracks: 0.88
-  scars: 0.12
-  lichen: 0.95
-  roughness_variation: 0.35
-  height_center: 0.5471
-  height_contrast: 5.58
-  occlusion_strength: 0.8
-  occlusion_bias: -0.06
+  color: [0.3043, 0.2538, 0.2143]
+  accent: [0.7053, 0.4948, 0.2653]
+  highlight: [0.5833, 0.4478, 0.3163]
+  roughness: 0.4875
+  scale: 0.84
+  relief: 1.8267
+  weathering: 0.41
+  grain: 0.65
+  contrast: 0.58
+  cracks: 0.81
+  scars: 0.32
+  lichen: 0.856
+  roughness_variation: 0.4589
+  height_center: 0.4972
+  height_contrast: 2.223
+  occlusion_strength: 0.6253
+  occlusion_bias: -0.0725
+  aspect: 0.88

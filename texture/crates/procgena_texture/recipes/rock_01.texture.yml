@@ -1,22 +1,22 @@
 name: Rock 01
 texture:
-  pattern: granite
+  pattern: striated
   default_seed: 457400
-  color: [0.486, 0.451, 0.404]
-  accent: [0.681, 0.598, 0.487]
-  roughness: 0.537
-  scale: 0.68
-  relief: 0.969
-  weathering: 0.41
-  grain: 0.49
-  coverage: 0.34
-  contrast: 0.74
-  scars: 0.08
-  cracks: 0.015
+  color: [0.463, 0.423, 0.372]
+  accent: [0.605, 0.447, 0.323]
+  roughness: 0.5166
+  scale: 1.0
+  relief: 0.9186
+  weathering: 0.58
+  grain: 0.88
+  coverage: 0.64
+  contrast: 0.88
+  scars: 0.63
+  cracks: 0.0
   lichen: 0.0
-  highlight: [0.756, 0.712, 0.587]
-  roughness_variation: 0.32
-  height_center: 0.5621
-  height_contrast: 23.14
-  occlusion_strength: 4.18
-  occlusion_bias: -0.185
+  highlight: [0.656, 0.609, 0.498]
+  roughness_variation: 0.99
+  height_center: 0.5408
+  height_contrast: 3.9152
+  occlusion_strength: 1.5021
+  occlusion_bias: -0.124
