@@ -18,12 +18,49 @@ pub const FRAMES: u32 = 6;
 pub const TILE: u32 = 192;
 pub const COVERAGE: ViewCoverage = ViewCoverage::from_lowest_elevation(-45.);
 
+/// How one surface (bark or leaves) is shaded. The surface's material and
+/// the impostor bake both take these values from here, so the baked views
+/// cut out and light the same texels as the mesh.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shading {
+    /// The material's alpha mode: leaves are cut out, bark is opaque.
+    pub alpha_mode: AlphaMode,
+    /// Whether both faces are drawn, with back faces lit from behind.
+    pub double_sided: bool,
+}
+
+impl Shading {
+    /// The shading of the leaves (`leaf`) or bark. `authored` says whether
+    /// the leaves use an authored branch card instead of generated maps.
+    pub fn new(leaf: bool, authored: bool) -> Self {
+        Self {
+            alpha_mode: if leaf {
+                AlphaMode::Mask(if authored { 0.5 } else { 0.43 })
+            } else {
+                AlphaMode::Opaque
+            },
+            double_sided: leaf,
+        }
+    }
+
+    /// Texels whose albedo alpha is below this value are cut out. It is 0
+    /// for surfaces that are not cut out.
+    pub fn cutoff(&self) -> f32 {
+        match self.alpha_mode {
+            AlphaMode::Mask(cutoff) => cutoff,
+            _ => 0.,
+        }
+    }
+}
+
 pub(super) struct Request {
     pub slot: InstancedSlot,
     pub submitted: std::sync::OnceLock<Result<(), String>>,
     pub bake_radius: f32,
     pub options: FloraOptions,
     pub maps: [Vec<Handle<Image>>; 2],
+    /// The bark's and the leaves' shading, in the order of `maps`.
+    pub shading: [Shading; 2],
     pub atlas: Option<[Handle<Image>; 2]>,
     pub ids: [[ExternalMeshId; 2]; 2],
 }
@@ -55,6 +92,7 @@ impl Request {
                 ExternalMeshId(h.finish())
             })
         });
+        let shading = std::array::from_fn(|i| Shading::new(i == 1, i == 1 && card.is_some()));
         let maps = std::array::from_fn(|i| {
             let leaf = i == 1;
             let size = procgena_gpu::flora_maps::size(&options, leaf);
@@ -87,13 +125,9 @@ impl Request {
                         1.
                     },
                     metallic: if authored { 0. } else { 1. },
-                    alpha_mode: if leaf {
-                        AlphaMode::Mask(if authored { 0.5 } else { 0.43 })
-                    } else {
-                        AlphaMode::Opaque
-                    },
-                    double_sided: leaf,
-                    cull_mode: if leaf {
+                    alpha_mode: shading[i].alpha_mode,
+                    double_sided: shading[i].double_sided,
+                    cull_mode: if shading[i].double_sided {
                         None
                     } else {
                         Some(bevy::render::render_resource::Face::Back)
@@ -144,6 +178,7 @@ impl Request {
             submitted: Default::default(),
             options,
             maps,
+            shading,
             atlas,
             ids,
         }

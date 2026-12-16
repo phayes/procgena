@@ -1,10 +1,61 @@
 //! Bake from the same indirect game draws as the main pass. The ordinary
 //! Bevy bake queue takes Mesh assets, which would need a vertex readback.
-use super::surface::{COVERAGE, FRAMES, TILE};
+use super::surface::{COVERAGE, FRAMES, Shading, TILE};
 use bevy::math::{UVec2, Vec3};
 use procgena_core_bevy::instanced::ExternalMesh;
 use procgena_impostor::{view_basis, view_direction};
 use wgpu::{util::DeviceExt, *};
+
+/// The textures and shading of one part, as its material draws it.
+pub struct Surface<'a> {
+    /// The albedo map; its alpha is tested against the shading's cut-off.
+    pub albedo: &'a TextureView,
+    /// The tangent-space normal map and its texture format, if the material
+    /// has one.
+    pub normal: Option<(&'a TextureView, TextureFormat)>,
+    pub shading: Shading,
+}
+
+/// Bits of the uniform's flags, matching the constants in `bake.wgsl`.
+const DOUBLE_SIDED: u32 = 1;
+const NORMAL_MAP: u32 = 2;
+const TWO_COMPONENT: u32 = 4;
+
+impl Surface<'_> {
+    /// The words of the per-part `Shading` uniform in `bake.wgsl`: the
+    /// cut-off, the flags and padding.
+    fn uniform(&self) -> [u32; 4] {
+        let mut flags = 0;
+        if self.shading.double_sided {
+            flags |= DOUBLE_SIDED;
+        }
+        if let Some((_, format)) = self.normal {
+            flags |= NORMAL_MAP;
+            if two_component(format) {
+                flags |= TWO_COMPONENT;
+            }
+        }
+        [self.shading.cutoff().to_bits(), flags, 0, 0]
+    }
+}
+
+/// Whether Bevy's `StandardMaterial` reads a normal map of this format as
+/// two components (X and Y), deriving Z. Mirrors the format list in
+/// `bevy_pbr`'s `StandardMaterial::as_bind_group_shader_type`, which Bevy
+/// does not expose.
+fn two_component(format: TextureFormat) -> bool {
+    matches!(
+        format,
+        TextureFormat::Rg8Unorm
+            | TextureFormat::Rg16Unorm
+            | TextureFormat::Bc5RgUnorm
+            | TextureFormat::EacRg11Unorm
+            | TextureFormat::Astc {
+                channel: AstcChannel::Unorm,
+                ..
+            }
+    )
+}
 
 pub fn pipeline(d: &Device) -> RenderPipeline {
     let module = d.create_shader_module(include_wgsl!("bake.wgsl"));
@@ -62,8 +113,21 @@ pub fn encode(
     bounds: (Vec3, f32),
     parts: &[ExternalMesh; 2],
     targets: [&TextureView; 2],
-    colors: [&TextureView; 2],
+    surfaces: [Surface; 2],
 ) {
+    // Bound in place of a missing normal map, which the shader then ignores.
+    let flat = d
+        .create_texture(&TextureDescriptor {
+            label: Some("Flora flat normal"),
+            size: Extent3d::default(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
     let side = FRAMES * TILE;
     let depth = d
         .create_texture(&TextureDescriptor {
@@ -136,17 +200,33 @@ pub fn encode(
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let surface = &surfaces[i];
+        let params = d.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Flora bake shading"),
+            contents: bytemuck::cast_slice(&surface.uniform()),
+            usage: BufferUsages::UNIFORM,
+        });
         let group = d.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
                 BindGroupEntry {
                     binding: 0,
-                    resource: BindingResource::TextureView(colors[i]),
+                    resource: BindingResource::TextureView(surface.albedo),
                 },
                 BindGroupEntry {
                     binding: 1,
                     resource: BindingResource::Sampler(&sampler),
+                },
+                BindGroupEntry {
+                    binding: 2,
+                    resource: BindingResource::TextureView(
+                        surface.normal.map_or(&flat, |(view, _)| view),
+                    ),
+                },
+                BindGroupEntry {
+                    binding: 3,
+                    resource: params.as_entire_binding(),
                 },
             ],
         });

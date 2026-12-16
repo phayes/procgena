@@ -297,3 +297,298 @@ fn check_coverage(world: &World, handle: &Handle<Image>) {
         );
     }
 }
+
+#[test]
+fn materials_and_bake_share_each_surfaces_shading() {
+    use surface::Shading;
+    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    for card in [None, Some(vec![Handle::default()])] {
+        let authored = card.is_some();
+        let mut materials = Assets::<InstancedStandardMaterial>::default();
+        let mut images = Assets::<Image>::default();
+        let request = Request::new(
+            options.specimen_id(1, 0),
+            options.clone(),
+            &mut materials,
+            &mut images,
+            card,
+            None,
+        );
+        let game = request.slot.parts.iter().filter(|p| p.step == Step::Game);
+        for (i, part) in game.enumerate() {
+            let handle = part.material.clone().typed::<InstancedStandardMaterial>();
+            let base = &materials.get(&handle).unwrap().base;
+            let shading = request.shading[i];
+            assert_eq!(shading, Shading::new(i == 1, i == 1 && authored));
+            assert_eq!(base.alpha_mode, shading.alpha_mode);
+            assert_eq!(base.double_sided, shading.double_sided);
+        }
+        assert_eq!(request.shading[0].cutoff(), 0.);
+        let leaf = if authored { 0.5 } else { 0.43 };
+        assert_eq!(request.shading[1].cutoff(), leaf);
+    }
+}
+
+/// A 1x1 texture holding `texel`.
+fn texel(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    format: wgpu::TextureFormat,
+    texel: &[u8],
+) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d::default(),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        texture.as_image_copy(),
+        texel,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(texel.len() as u32),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d::default(),
+    );
+    texture.create_view(&Default::default())
+}
+
+/// What one baked view shows at its centre: the direction towards its
+/// viewer and, if the quad covers the centre, the baked normal.
+struct View {
+    direction: Vec3,
+    normal: Option<Vec3>,
+}
+
+/// Bake a unit quad in the XZ plane (normal +Y, tangent +X with sign
+/// `tangent_w`, all UVs reading the single texel) as part `part`, with the
+/// given albedo alpha, normal map texel and shading.
+fn bake_quad(
+    part: usize,
+    alpha: u8,
+    normal: Option<(wgpu::TextureFormat, &[u8])>,
+    shading: surface::Shading,
+    tangent_w: f32,
+) -> Vec<View> {
+    use bevy::{render::mesh::MeshVertexBufferLayouts, tasks::block_on};
+    use surface::{COVERAGE, FRAMES, TILE};
+    use wgpu::util::DeviceExt;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+
+    // One quad, drawn by `part` only.
+    let vertices = [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]]
+        .map(|[x, z]| {
+            // Position, normal, UV, tangent and colour.
+            [
+                [x, 0., z, 0., 1., 0., 0.5, 0.5],
+                [1., 0., 0., tangent_w, 1., 1., 1., 1.],
+            ]
+        })
+        .concat();
+    let buffer = |contents: &[u8], usage| {
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents,
+            usage,
+        })
+    };
+    let mut args = [0u32; 10];
+    args[part * 5..part * 5 + 2].copy_from_slice(&[6, 1]);
+    let mesh = ExternalMesh {
+        vertices: buffer(bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX).into(),
+        indices: buffer(
+            bytemuck::cast_slice(&[0u32, 1, 2, 0, 2, 3]),
+            wgpu::BufferUsages::INDEX,
+        )
+        .into(),
+        args: buffer(bytemuck::cast_slice(&args), wgpu::BufferUsages::INDIRECT).into(),
+        args_offset: 0,
+        index_format: wgpu::IndexFormat::Uint32,
+        layout: gpu::vertex_layout(&mut MeshVertexBufferLayouts::default()),
+    };
+    let parts = [
+        mesh.clone(),
+        ExternalMesh {
+            args_offset: 20,
+            ..mesh
+        },
+    ];
+
+    // Textures and targets.
+    let albedo = texel(
+        &device,
+        &queue,
+        wgpu::TextureFormat::Rgba8UnormSrgb,
+        &[255, 255, 255, alpha],
+    );
+    let normal = normal.map(|(format, value)| (texel(&device, &queue, format, value), format));
+    let side = FRAMES * TILE;
+    let targets = [
+        wgpu::TextureFormat::Rgba8UnormSrgb,
+        wgpu::TextureFormat::Rgba8Unorm,
+    ]
+    .map(|format| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    });
+    let views = targets
+        .each_ref()
+        .map(|t| t.create_view(&Default::default()));
+
+    // Bake and read both targets back.
+    let pipeline = bake::pipeline(&device);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    bake::encode(
+        &device,
+        &mut encoder,
+        &pipeline,
+        (Vec3::ZERO, 1.),
+        &parts,
+        views.each_ref(),
+        std::array::from_fn(|_| bake::Surface {
+            albedo: &albedo,
+            normal: normal.as_ref().map(|(view, format)| (view, *format)),
+            shading,
+        }),
+    );
+    let staging = targets.each_ref().map(|_| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(side * side * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        })
+    });
+    for (texture, buffer) in targets.iter().zip(&staging) {
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(side * 4),
+                    rows_per_image: None,
+                },
+            },
+            texture.size(),
+        );
+    }
+    queue.submit([encoder.finish()]);
+    for buffer in &staging {
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    }
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let [colour, normals] = staging
+        .each_ref()
+        .map(|b| b.slice(..).get_mapped_range().unwrap().to_vec());
+
+    // Each view's centre texel.
+    (0..FRAMES * FRAMES)
+        .map(|i| {
+            let cell = UVec2::new(i % FRAMES, i / FRAMES);
+            let centre = cell * TILE + TILE / 2;
+            let at = (centre.y * side + centre.x) as usize * 4;
+            View {
+                direction: procgena_impostor::view_direction(cell, FRAMES, COVERAGE),
+                normal: (colour[at + 3] > 127).then(|| {
+                    Vec3::from_array(std::array::from_fn(|c| {
+                        f32::from(normals[at + c]) / 255. * 2. - 1.
+                    }))
+                }),
+            }
+        })
+        .collect()
+}
+
+/// Check every view that faces the quad steeply enough shows it, with
+/// `front` baked where the viewer is above and `back` where it is below.
+fn assert_normals(views: &[View], front: Vec3, back: Vec3) {
+    let (mut above, mut below) = (0, 0);
+    for view in views.iter().filter(|v| v.direction.y.abs() > 0.2) {
+        let normal = view.normal.expect("the quad covers the view's centre");
+        let (expected, count) = if view.direction.y > 0. {
+            (front, &mut above)
+        } else {
+            (back, &mut below)
+        };
+        *count += 1;
+        assert!(
+            normal.distance(expected) < 0.03,
+            "seen from {}: baked {normal}, expected {expected}",
+            view.direction
+        );
+    }
+    assert!(above > 0 && below > 0, "{above} views above, {below} below");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_bake_decodes_the_normal_map_along_the_tangent() {
+    use surface::Shading;
+    use wgpu::TextureFormat::*;
+    let leaf = Shading::new(true, false);
+    let tilted = Vec3::new(1., 1., 0.).normalize();
+    // Tilted towards the tangent; back faces of double-sided leaves are
+    // lit from behind.
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[218, 128, 218, 255])), leaf, 1.);
+    assert_normals(&views, tilted, -tilted);
+    // Two-channel maps derive Z from X and Y.
+    let views = bake_quad(1, 255, Some((Rg8Unorm, &[218, 128])), leaf, 1.);
+    assert_normals(&views, tilted, -tilted);
+    // Tilted towards the bitangent, whose sign is the tangent's W.
+    let up = Vec3::new(0., 1., 1.).normalize();
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[128, 218, 218, 255])), leaf, -1.);
+    assert_normals(&views, up, -up);
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[128, 218, 218, 255])), leaf, 1.);
+    assert_normals(
+        &views,
+        up * Vec3::new(1., 1., -1.),
+        -up * Vec3::new(1., 1., -1.),
+    );
+    // Without a normal map, the vertex normal.
+    let views = bake_quad(1, 255, None, leaf, 1.);
+    assert_normals(&views, Vec3::Y, Vec3::NEG_Y);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_bake_cuts_out_leaves_at_the_materials_cutoff() {
+    use surface::Shading;
+    let flat = Some((
+        wgpu::TextureFormat::Rgba8Unorm,
+        [128, 128, 255, 255].as_slice(),
+    ));
+    let covered = |part, alpha, shading| {
+        bake_quad(part, alpha, flat, shading, 1.)
+            .iter()
+            .filter(|v| v.normal.is_some())
+            .count()
+    };
+    // An alpha of 0.47 is kept by generated leaves (0.43), cut out of
+    // authored cards (0.5), and ignored by opaque bark.
+    assert!(covered(1, 120, Shading::new(true, false)) > 0);
+    assert_eq!(covered(1, 120, Shading::new(true, true)), 0);
+    assert!(covered(0, 20, Shading::new(false, false)) > 0);
+}

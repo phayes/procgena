@@ -123,17 +123,23 @@ fn prepare(
     }
 }
 
+/// The layout of the split vertices: position, normal, UV, tangent and
+/// colour, 64 bytes each.
+pub(super) fn vertex_layout(layouts: &mut MeshVertexBufferLayouts) -> MeshVertexBufferLayoutRef {
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0f32; 3]])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0f32; 3]])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[0f32; 4]])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0f32; 4]])
+    .get_mesh_vertex_buffer_layout(layouts)
+}
+
 impl Pipelines {
     fn new(d: &wgpu::Device, layouts: &mut MeshVertexBufferLayouts) -> Self {
-        let template = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0f32; 3]])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0f32; 3]])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[0f32; 4]])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0f32; 4]]);
         let shader = d.create_shader_module(wgpu::include_wgsl!("split.wgsl"));
         let split = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("Flora tangents and draw lists"),
@@ -149,7 +155,7 @@ impl Pipelines {
             split,
             bake: super::bake::pipeline(d),
             filter: super::bake::Filter::new(d),
-            layout: template.get_mesh_vertex_buffer_layout(layouts),
+            layout: vertex_layout(layouts),
         }
     }
 
@@ -200,10 +206,17 @@ impl Pipelines {
         let levels = [self.parts(d, e, &game)?, self.parts(d, e, &lower)?];
         if let Some(atlas) = &r.atlas {
             let targets = atlas.each_ref().map(|h| &*images.get(h).unwrap().texture);
-            let colors = r
-                .maps
-                .each_ref()
-                .map(|m| &*images.get(&m[0]).unwrap().texture_view);
+            let surfaces = std::array::from_fn(|i| {
+                let image = |h| images.get(h).unwrap();
+                super::bake::Surface {
+                    albedo: &image(&r.maps[i][0]).texture_view,
+                    normal: r.maps[i].get(1).map(|h| {
+                        let normal = image(h);
+                        (&*normal.texture_view, normal.texture_descriptor.format)
+                    }),
+                    shading: r.shading[i],
+                }
+            });
             self.filter.encode(d, e, targets, |e, targets| {
                 super::bake::encode(
                     d,
@@ -212,7 +225,7 @@ impl Pipelines {
                     (r.slot.bounds.0, r.bake_radius),
                     &levels[0],
                     targets,
-                    colors,
+                    surfaces,
                 )
             });
         }
