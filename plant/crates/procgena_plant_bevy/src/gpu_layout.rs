@@ -60,7 +60,7 @@ pub(crate) struct FieldGpu {
     /// x: shortest blade, y: tallest blade, z: root width, w: blades per m².
     pub shape: Vec4,
     /// x: lean, y: stiffness, z: how much less the wind moves the field's
-    /// blades, `1 - PlantScatter::wind_scale` (so 0, an entry's default, is the
+    /// blades, `1 - PlantCover::wind_scale` (so 0, an entry's default, is the
     /// full wind), w: root occlusion.
     pub motion: Vec4,
     pub root_color: Vec4,
@@ -120,6 +120,6 @@ pub(crate) struct ChunkGpu {
     /// z, w: lowest and highest ground of the field in the chunk, world Y.
     pub bounds: Vec4,
     /// x: field index; y, z: the World chunk's coordinates along X and Z,
-    /// as `i32` bits.
+    /// as `i32` bits. w: placed roots offset, or zero for procedural scatter.
     pub ids: UVec4,
 }

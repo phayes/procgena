@@ -47,12 +47,12 @@ fn the_cache_keeps_used_specimens_and_drops_the_rest() {
         cache.insert(specimen(0), 0, Step::Lower, Vec::new());
         cache.insert(specimen(1), 0, Step::Game, Vec::new());
     }
-    app.world_mut().spawn(InstancedScatter {
+    app.world_mut().spawn(InstanceBatch {
         slots: Arc::from([slot(specimen(0))]),
         copies: Arc::from([]),
     });
 
-    // Unused entries survive a short while, so rebuilt Scatters find them.
+    // Unused entries survive a short while, so rebuilt Batches find them.
     app.update();
     assert_eq!(app.world().resource::<SpecimenCache>().len(), 3);
     for _ in 0..=PRUNE_FRAMES {

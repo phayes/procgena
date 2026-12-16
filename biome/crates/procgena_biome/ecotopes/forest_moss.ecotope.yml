@@ -1,0 +1,36 @@
+name: Forest moss
+description: A dense carpet of very short, wide moss, in dark patches.
+group: Forest
+ecotope:
+  default_seed: 0
+  layers:
+    foliage:
+      priority: 120
+      algorithm: cover
+      cell: 0.0625
+      appearance:
+        variation:
+          patch_color:
+          - 0.2
+          - 0.34
+          - 0.15
+          patch_amount: 0.35
+          patch_size: 3.0
+          dry_tips: 0.05
+          dead_share: 0.02
+          bare_share: 0.05
+          bare_patch_size: 1.2
+        wind_scale: 1.0
+        toon_bands: 0
+        ground_tint:
+          color:
+          - 0.12
+          - 0.09
+          - 0.05
+          amount: 0.35
+      entries:
+        p01_moss:
+          plant: moss
+          density: 220.0
+          clustering: 0.0
+          max_slope: 90.0

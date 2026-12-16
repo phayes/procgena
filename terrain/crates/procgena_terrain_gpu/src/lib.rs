@@ -1,10 +1,15 @@
 //! GPU terrain generation and adaptive mesh construction.
 //! The caller owns submission. All stages run on its device and queue.
 
+mod classification;
 mod field;
 mod gpu;
 mod mesh;
 
+pub use classification::{
+    CLASSIFICATION_PROFILE, Classification, ClassificationInput, ContextGrid, HeightMargin,
+    TagMeasures, TerrainTags,
+};
 pub use field::{Border, Field, Grid, Neighbourhood, Source};
 pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};
 

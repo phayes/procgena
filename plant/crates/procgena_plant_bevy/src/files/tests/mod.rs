@@ -1,21 +1,16 @@
 use bevy::MinimalPlugins;
 use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
-use bevy::math::Vec2;
 
 use super::*;
-use crate::{PlantScatter, PlantScatterOptions};
 
 #[test]
 fn every_preset_is_shipped_as_an_embedded_file_that_is_the_preset() {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<PlantPresetAsset>()
-        .init_asset::<PlantScatterPresetAsset>()
+        .init_asset::<CoverAsset>()
         .add_plugins(PlantFilePlugin);
-    let (plants, scatters): (
-        Vec<Handle<PlantPresetAsset>>,
-        Vec<Handle<PlantScatterPresetAsset>>,
-    ) = {
+    let (plants, covers): (Vec<Handle<PlantPresetAsset>>, Vec<Handle<CoverAsset>>) = {
         let server = app.world().resource::<AssetServer>();
         let plants = PlantPreset::all()
             .map(|preset| {
@@ -25,25 +20,25 @@ fn every_preset_is_shipped_as_an_embedded_file_that_is_the_preset() {
                 ))
             })
             .collect();
-        let scatters = PlantScatterPreset::all()
+        let covers = CompiledCover::all()
             .map(|preset| {
                 server.load(format!(
-                    "embedded://procgena_plant/scatters/{}.plant_scatter.yml",
+                    "embedded://procgena_plant/ecotopes/{}.ecotope.yml",
                     preset.key
                 ))
             })
             .collect();
-        (plants, scatters)
+        (plants, covers)
     };
     let loaded = |app: &App| {
         let plant_assets = app.world().resource::<Assets<PlantPresetAsset>>();
-        let scatter_assets = app.world().resource::<Assets<PlantScatterPresetAsset>>();
+        let cover_assets = app.world().resource::<Assets<CoverAsset>>();
         plants
             .iter()
             .all(|handle| plant_assets.get(handle).is_some())
-            && scatters
+            && covers
                 .iter()
-                .all(|handle| scatter_assets.get(handle).is_some())
+                .all(|handle| cover_assets.get(handle).is_some())
     };
     for _ in 0..500 {
         app.update();
@@ -60,27 +55,11 @@ fn every_preset_is_shipped_as_an_embedded_file_that_is_the_preset() {
             .unwrap_or_else(|| panic!("{} did not load", preset.key));
         assert_eq!(&loaded.0, preset, "{}", preset.key);
     }
-    let scatter_assets = app.world().resource::<Assets<PlantScatterPresetAsset>>();
-    for (preset, handle) in PlantScatterPreset::all().zip(&scatters) {
-        let loaded = scatter_assets
+    let cover_assets = app.world().resource::<Assets<CoverAsset>>();
+    for (preset, handle) in CompiledCover::all().zip(&covers) {
+        let loaded = cover_assets
             .get(handle)
             .unwrap_or_else(|| panic!("{} did not load", preset.key));
         assert_eq!(&loaded.0, preset, "{}", preset.key);
-    }
-}
-
-#[test]
-fn a_file_holds_no_size_ground_or_map() {
-    // Scatter files store appearance only; the game supplies size and placement.
-    let scatter = PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(64.0));
-    let text = scatter.options.to_yaml();
-    let read = PlantScatterOptions::from_yaml(&text).unwrap();
-    assert_eq!(read, PlantScatterPreset::MEADOW.plant_scatter);
-    for left_out in ["size:", "ground:", "density_map:"] {
-        assert!(
-            !text.lines().any(|line| line.trim_start() == left_out
-                || line.trim_start().starts_with(&format!("{left_out} "))),
-            "{left_out}: {text}"
-        );
     }
 }

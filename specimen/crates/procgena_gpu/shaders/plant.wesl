@@ -1,6 +1,6 @@
-// Rest pose of procgena_plant_bevy's near-detail plant.wesl and
+// Rest pose of procgena_plant_bevy's near and mid-detail plant.wesl and
 // common.wesl. Each patch addresses the same strip as plant_vertex.
-// No terrain placements, camera-facing widening, wind or LOD thinning.
+// No terrain placements, camera-facing widening, wind or density thinning.
 import package::surface::{Patch, Point, words, TAU};
 import nibe_gpu::hash::integer::pcg;
 import nibe_gpu::hash::float::hash_to_unit_f32;
@@ -143,43 +143,38 @@ fn frame_at(s: Segment, t: f32) -> SegmentFrame {
     return f;
 }
 
-/// Position of a vertex within its strip: `t` runs from base (0) to tip (1), and side
-/// is -0.5 or 0.5, meeting at 0 at the tip. Matches `blade.wesl`. With
-/// `strip_vertex`, the twin of `mirror::strip_vertices`.
-fn child_segment(parent: Segment, base: u32, index: u32, count: u32, key: f32) -> Segment {
+fn child_segment(parent: Segment, attach: vec4f, size: vec4f, form: vec4f, index: u32, key: f32) -> Segment {
+    let count = u32(attach.x);
     // Opposite children share attachment points; alternate children have one each.
     // Index parity selects the side in both arrangements.
-    let opposite = words[base].y < 0.5;
+    let opposite = attach.y < 0.5;
     let points = select(count, max(count / 2u, 1u), opposite);
     let at_point = select(index, index / 2u, opposite);
     let side = select(1.0, -1.0, (index % 2u) == 1u);
     let u = (f32(at_point) + 0.5) / f32(points);
-    let start = words[base].z;
+    let start = attach.z;
     let f = frame_at(parent, start + (1.0 - start) * u);
-    let length = words[base + 1u].x * parent.length * length_envelope(u, words[base].w);
+    let length = size.x * parent.length * length_envelope(u, attach.w);
 
     // Spread rotates attachments around the parent; angle sweeps them towards its tip.
     // The parent fold also tilts their initial direction.
-    let spread = words[base + 1u].w;
+    let spread = size.w;
     let roll = f32(at_point) * spread * 3.14159265;
     let aside = turn_about(f.across * side, f.tangent, roll);
     let face = turn_about(f.normal, f.tangent, roll);
-    let angle = words[base + 1u].z * 1.5707963;
+    let angle = size.z * 1.5707963;
     var out_dir = normalize(aside * cos(angle) + f.tangent * sin(angle));
     out_dir = normalize(out_dir - face * parent.fold * 0.6);
 
-    // Add branch sway to inherited movement using the gust at the parent's base.
-    // Trampling is not added again here. Stiffer branches sway less and faster.
-    let sway = 0.0;
-    let droop = words[base - 6u + (base - 12u) / 2u].y;
-    let end_dir = normalize(out_dir + vec3<f32>(0.0, -1.2 * droop, 0.0) + f.normal * sway);
+    let droop = form.y;
+    let end_dir = normalize(out_dir + vec3<f32>(0.0, -1.2 * droop, 0.0));
 
     var s: Segment;
     s.p0 = f.point;
     s.p1 = f.point + out_dir * (0.5 * length);
     s.p2 = s.p1 + end_dir * (0.5 * length);
     s.length = length;
-    s.width = words[base + 1u].y * length;
+    s.width = size.y * length;
     // Flat arrangements align leaf width along the parent. With spread enabled, a
     // horizontal width direction turns the leaf face towards the sky.
     let along = f.tangent - out_dir * dot(f.tangent, out_dir);
@@ -188,10 +183,10 @@ fn child_segment(parent: Segment, base: u32, index: u32, count: u32, key: f32) -
     if spread > 0.0 && dot(level_across, level_across) > 1e-6 {
         s.across = normalize(level_across);
     }
-    s.twist = words[base - 6u + (base - 12u) / 2u].z * TAU
+    s.twist = form.z * TAU
         * (fract(key * 7.31 + f32(index) * 0.618) * 2.0 - 1.0);
-    s.profile = words[base - 6u + (base - 12u) / 2u].x;
-    s.fold = words[base - 6u + (base - 12u) / 2u].w;
+    s.profile = form.x;
+    s.fold = form.w;
     return s;
 }
 
@@ -200,18 +195,20 @@ fn rand(seed: u32) -> f32 {
 }
 
 fn blade(p: Patch, xy: vec2u) -> Point {
-    let dimensions = words[0];
-    let crown = words[1];
-    let k = p.instance / 1024u;
+    let base = p.data;
+    let root = words[base + 16u];
+    let dimensions = words[base + 0];
+    let crown = words[base + 1];
+    let k = (p.instance / 1024u) % u32(crown.y);
     let seed = bitcast<u32>(crown.x);
-    let stem = pcg(seed ^ pcg(k));
+    let stem = select(pcg(seed ^ pcg(k)), seed, k == 0u);
     let jitter = 0.35 * (rand(stem ^ 0x5e3u) - 0.5);
-    let facing = fract(rand(seed) + select(0.0, (f32(k) + jitter) / crown.y, k > 0u));
+    let facing = fract(root.z + select(0.0, (f32(k) + jitter) / crown.y, k > 0u));
     let key = f32(stem >> 24u) / 255.0;
     let bits = (stem >> 24u) | (u32(facing * 256.0) << 8u);
     let height = mix(dimensions.x, dimensions.y, rand(stem ^ 0x68u));
     let width = dimensions.z * (0.75 + 0.5 * rand(stem ^ 0x77u));
-    let form = words[3];
+    let form = words[base + 3];
     let droop = stem_droop(form.y, rand(bits ^ 0x7c2u), height / max(dimensions.y, 0.001));
     let face = vec2f(sin(facing * TAU), cos(facing * TAU));
     let curve = blade_curve(height, face * dimensions.w, vec2f(0), droop.x, droop.y);
@@ -228,12 +225,12 @@ fn blade(p: Patch, xy: vec2u) -> Point {
         );
     let i = p.instance % 1024u;
     if p.part >= 2u {
-        s = child_segment(s, 12u, select(i, i / 32u, p.part == 3u), u32(words[12].x), key);
+        s = child_segment(s, words[base + 12], words[base + 13], words[base + 6], select(i, i / 32u, p.part == 3u), key);
     }
     if p.part == 3u {
-        s = child_segment(s, 14u, i % 32u, u32(words[14].x), fract(key + 0.37));
+        s = child_segment(s, words[base + 14], words[base + 15], words[base + 9], i % 32u, fract(key + 0.37));
     }
-    let head = p.part == 1u && words[12].x == 0.0 && crown.z > 0.0;
+    let head = p.part == 1u && words[base + 12].x == 0.0 && crown.z > 0.0;
     let tip = xy.y == p.rows;
     var t = f32(xy.y) / f32(p.rows);
     if head && !tip {
@@ -241,14 +238,24 @@ fn blade(p: Patch, xy: vec2u) -> Point {
     }
     let side = select(f32(xy.x) - 0.5, 0.0, tip);
     let f = frame_at(s, t);
-    var w = s.width * profile_width(t, s.profile);
-    var colour = mix(words[3u * p.part + 1u].xyz, words[3u * p.part + 2u].xyz, t);
-    if head && xy.y + 1u >= p.rows {
-        w = max(w, crown.w * width);
-        colour = words[2].xyz;
+    var shape = profile_width(t, s.profile);
+    if p.rows == 1u && (p.part == 3u || words[base + 14].x == 0.0) {
+        // A triangular leaf has half the area of its bounding rectangle.
+        shape = 2.0 * mix(0.5833333, 0.7853982, s.profile);
     }
-    let pos = f.point + f.across * side * w * (1.0 - 0.4 * s.fold);
+    var w = s.width * shape * (1.0 - 0.4 * s.fold);
+    // Field look.wesl's resting colour and occlusion. A specimen shares
+    // a patch tint across its roots and varies brightness per stem.
+    let shade = mix(0.82, 1.12, root.w) * (0.94 + 0.12 * key);
+    let green = mix(words[base + 3u * p.part + 1u].xyz, words[base + 3u * p.part + 2u].xyz, pow(t, 0.7)) * shade;
+    let straw = dot(green, vec3f(0.3, 0.59, 0.11)) * vec3f(1.25, 1.1, 0.6);
+    var colour = mix(green, straw, 0.4 * step(0.8, fract(root.w * 5.3)));
+    if head && xy.y + 1u >= p.rows {
+        w = max(w, crown.w * width / dimensions.z);
+        colour = words[base + 2].xyz;
+    }
+    let pos = f.point + f.across * side * w;
     let normal = normalize(f.normal + f.across * side * 1.154 * (1.0 - 2.0 * s.fold));
-    let ao = 1.0 - words[2].w * (1.0 - clamp(pos.y / max(height, 1e-3), 0.0, 1.0));
-    return Point(pos, normal, colour * ao, vec2f(f32(xy.x), t), 0u);
+    let ao = 1.0 - words[base + 2].w * (1.0 - smoothstep(0.0, 0.6, pos.y / max(height, 1e-3)));
+    return Point(pos + vec3f(root.x, 0, root.y), normal, colour * ao, vec2f(f32(xy.x), t), 0u);
 }

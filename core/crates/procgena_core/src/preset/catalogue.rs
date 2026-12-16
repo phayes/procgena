@@ -17,7 +17,7 @@
 ///   check on options read from a file.
 ///
 /// A preset type may have more fields of its own besides the options, such
-/// as a tree's suggested spacing in a Scatter. List them after the
+/// as a tree's suggested spacing in a layer. List them after the
 /// description of each preset (`spacing: 1.5`), and name them in
 /// `inherit: [spacing]` before `check`. A preset read from a file then
 /// takes them from its `base`, or from their `Default` when it has none.

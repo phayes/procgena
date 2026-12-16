@@ -5,6 +5,8 @@ name: Seed heads
 description: Thin stems with pale seed heads, like timothy or foxtail.
 group: Ground cover
 plant:
+  crowns_per_clump: 8
+  clump_radius: 0.26
   density: 40.0
   height:
   - 0.8

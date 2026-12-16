@@ -71,8 +71,7 @@ pub enum PieceKind {
 pub struct DeadwoodOptions {
     /// Number that picks the random details of a piece built on its own.
     /// The same seed and settings always give the same piece; change it for
-    /// a variation. A piece in a [`crate::StickScatter`] takes its seed from
-    /// the scatter instead.
+    /// a variation. An Ecotope derives seeds per entry and slot.
     pub default_seed: u32,
     /// Log, branch or stump. Files call it `piece`, since `kind` names the
     /// kind of an end.

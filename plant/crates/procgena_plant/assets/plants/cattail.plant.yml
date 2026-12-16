@@ -5,6 +5,8 @@ name: Cattail
 description: "Tall, stiff stems with a long dark-brown head: cattail."
 group: Ground cover
 plant:
+  crowns_per_clump: 8
+  clump_radius: 0.26
   density: 30.0
   height:
   - 1.6

@@ -11,14 +11,14 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 
-use super::{DRAW_ARGS_SIZE, ScatterViews, Scatters};
+use super::{BatchViews, Batches, DRAW_ARGS_SIZE};
 use crate::instanced::material::{ATTACHED_SIZE, INSTANCE_SIZE};
 
 /// Culling stages, each one compute pass, in the order they run.
 const STAGES: u32 = 4;
 
 /// How long the GPU spent on each culling stage in one frame, over every
-/// camera, shadow view and Scatter.
+/// camera, shadow view and Batch.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CullTimes {
     /// Choosing the copies each view draws and their levels.
@@ -206,11 +206,11 @@ pub(super) fn map_timings(timings: Option<Res<InstancedTimings>>) {
 }
 
 /// How many copies the views drew in the latest frame, over every camera,
-/// shadow view and Scatter.
+/// shadow view and Batch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstanceCounts {
-    /// Views that culled a Scatter: one per camera or shadow view and
-    /// Scatter.
+    /// Views that culled a Batch: one per camera or shadow view and
+    /// Batch.
     pub views: usize,
     /// Copies drawn, counting each detail level a copy is drawn at.
     pub copies: u64,
@@ -238,11 +238,11 @@ impl InstanceCounts {
 pub fn read_instance_counts(render_world: &World) -> InstanceCounts {
     let device = render_world.resource::<RenderDevice>();
     let queue = render_world.resource::<RenderQueue>();
-    let scatters = render_world.resource::<Scatters>();
+    let batches = render_world.resource::<Batches>();
     let mut counts = InstanceCounts::default();
-    for ((_, entity), view) in &render_world.resource::<ScatterViews>().0 {
+    for ((_, entity), view) in &render_world.resource::<BatchViews>().0 {
         let (Some(gpu), Some(buffers), Some(_)) = (
-            scatters.0.get(entity),
+            batches.0.get(entity),
             view.buffers.as_ref(),
             view.cull_group.as_ref(),
         ) else {

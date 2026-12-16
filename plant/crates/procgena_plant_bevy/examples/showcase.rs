@@ -166,7 +166,7 @@ fn setup(
         for (column, name) in names.iter().enumerate() {
             let across = (column as f32 - (names.len() as f32 - 1.0) * 0.5) * layout.across;
             let center = right * across + away * (up / pitch);
-            let preset = PlantScatterPreset::named(name).expect("a field preset");
+            let preset = CompiledCover::named(name).expect("a field preset");
             let density_map = common::setting::spawn_setting(
                 &mut commands,
                 &mut meshes,
@@ -177,9 +177,9 @@ fn setup(
                 Vec2::splat(layout.patch),
             );
             commands.spawn((
-                PlantScatter {
+                PlantCover {
                     density_map,
-                    ..PlantScatter::from_preset(preset, Vec2::splat(layout.patch))
+                    ..PlantCover::from_preset(preset, Vec2::splat(layout.patch))
                 },
                 Transform::from_translation(center),
             ));

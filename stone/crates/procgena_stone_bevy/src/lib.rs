@@ -185,7 +185,7 @@
 //! use procgena_stone::StoneOptions;
 //! use procgena_stone_bevy::{PooledStone, StonePool};
 //!
-//! fn scatter_rocks(mut commands: Commands, mut pools: ResMut<Assets<StonePool>>) {
+//! fn draw_rocks(mut commands: Commands, mut pools: ResMut<Assets<StonePool>>) {
 //!     let mut pool = StonePool::new(StoneOptions::default(), 16);
 //!     pool.stretch_jitter = 0.3;
 //!     let pool = pools.add(pool);

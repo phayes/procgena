@@ -5773,11 +5773,13 @@ dependencies = [
  "gltf",
  "image",
  "ktx2",
+ "procgena_biome",
  "procgena_core",
  "procgena_gpu",
  "procgena_terrain",
  "procgena_terrain_gpu",
  "procgena_tree",
+ "procgena_world",
  "rfd",
  "ruzstd 0.8.3",
  "serde",
@@ -5877,6 +5879,7 @@ dependencies = [
  "glam 0.33.12",
  "gltf",
  "gltf-json",
+ "procgena_biome",
  "procgena_core",
  "procgena_specimen",
  "serde",
@@ -5888,6 +5891,7 @@ name = "procgena_deadwood_bevy"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "procgena_biome",
  "procgena_core",
  "procgena_core_bevy",
  "procgena_deadwood",
@@ -5993,6 +5997,7 @@ name = "procgena_mushroom_bevy"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "procgena_biome",
  "procgena_core",
  "procgena_core_bevy",
  "procgena_impostor",
@@ -6020,21 +6025,13 @@ dependencies = [
  "bevy_rapier3d",
  "bytemuck",
  "image",
+ "procgena_biome",
  "procgena_plant",
  "procgena_plant_bevy",
  "proptest",
  "serde",
  "serde_json",
  "web-sys",
-]
-
-[[package]]
-name = "procgena_plant_web"
-version = "0.0.0"
-dependencies = [
- "bevy",
- "procgena_plant_bevy",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -6071,6 +6068,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "image",
+ "procgena_biome",
  "procgena_core",
  "procgena_core_bevy",
  "procgena_impostor",
@@ -6138,6 +6136,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "image",
+ "procgena_biome",
  "procgena_core",
  "procgena_core_bevy",
  "procgena_impostor",

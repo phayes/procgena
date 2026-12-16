@@ -9,7 +9,7 @@
 use std::fmt;
 
 use glam::Vec3;
-use procgena_core::scatter::{Placement, Rest};
+use procgena_core::placement::{Placement, Rest};
 use procgena_core::{OptionsHash, PoolId, SpecimenId};
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +39,7 @@ pub const MAX_OCTAVES: u32 = 8;
 pub struct StoneOptions {
     /// Seed for the shape and surface pattern of a rock built on its own.
     /// Reusing a seed with the same settings reproduces the same field. A
-    /// rock in a Scatter or pool takes its seed from there instead (see
+    /// rock in a layer or pool takes its seed from there instead (see
     /// [`variant`](Self::variant)).
     pub default_seed: u32,
     /// The rock's width: the width of the containing cube, in metres. Must be

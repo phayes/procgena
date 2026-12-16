@@ -113,6 +113,7 @@ pub(super) struct Job {
     chunks: Vec<Chunk>,
     current: Option<(u32, Arc<Progress>)>,
     edges: Vec<Buffer>,
+    diagnosing: bool,
     result: Arc<OnceLock<Result<Vec<Report>, String>>>,
 }
 
@@ -126,6 +127,7 @@ impl Job {
             chunks: Vec::new(),
             current: None,
             edges: Vec::new(),
+            diagnosing: false,
             result: Arc::default(),
         }
     }
@@ -147,7 +149,7 @@ impl Job {
         if dragging && !self.started() {
             self.after = now + QUIET;
         }
-        now >= self.after && self.edges.is_empty()
+        now >= self.after && !self.diagnosing
     }
 
     pub(super) fn completed(&self) -> u32 {
@@ -167,6 +169,12 @@ impl Job {
     }
 
     pub(super) fn publish(self, cache: &mut cache::Cache, reports: Vec<Report>) {
+        if self.request.is_some_and(|r| r.margin) {
+            for (chunk, report) in self.chunks.into_iter().zip(reports) {
+                cache.insert_margin(chunk, report);
+            }
+            return;
+        }
         if self.request.is_some() {
             // A bad sibling keeps just its own parent drawn. Other
             // groups in the same GPU arena can publish independently.
@@ -217,8 +225,9 @@ impl Job {
         }
         let finer;
         let field = if self.request.is_some() {
-            let source = Source::new(presets::terrain(&scene.key.preset)?, scene.key.seed);
-            finer = generator.sample_region(encoder, grid, &source, &scene.neighbourhood)?;
+            finer = scene
+                .key
+                .sample(generator, encoder, grid, &scene.neighbourhood)?;
             &finer
         } else {
             let Surface::Field { field, .. } = &scene.surface else {
@@ -228,9 +237,13 @@ impl Job {
         };
         let start = self.completed();
         if let Some(request) = self.request {
-            for parent in request.parents() {
-                self.chunks
-                    .extend(parent.children().unwrap().map(|k| Chunk::new(d, k)));
+            if request.margin {
+                self.chunks.extend(request.keys().map(|k| Chunk::new(d, k)));
+            } else {
+                for parent in request.parents() {
+                    self.chunks
+                        .extend(parent.children().unwrap().map(|k| Chunk::new(d, k)));
+                }
             }
         } else {
             self.chunks.extend(
@@ -240,7 +253,9 @@ impl Job {
                     .map(|k| Chunk::new(d, k)),
             );
         }
-        let build = generator.begin_build(encoder, field, &self.chunks[start as usize..], 1)?;
+        let build = generator
+            .begin_build(encoder, field, &self.chunks[start as usize..], 1)?
+            .publish_as_ready();
         self.current = Some((start, worker.start(encoder, build, spare)));
         Ok(true)
     }
@@ -251,6 +266,7 @@ impl Job {
         encoder: &mut CommandEncoder,
         pipeline: &ComputePipeline,
     ) {
+        self.diagnosing = true;
         let stride = size_of::<Report>() as u64;
         let staging = d.create_buffer(&BufferDescriptor {
             label: Some("Terrain tile reports"),
@@ -267,6 +283,9 @@ impl Job {
                 i as u64 * stride,
                 stride,
             );
+            if self.request.is_some_and(|r| r.margin) {
+                continue;
+            }
             let edge = d.create_buffer(&BufferDescriptor {
                 label: Some("Terrain perimeter heights"),
                 size: 4 * 65 * 4,

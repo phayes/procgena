@@ -4,7 +4,6 @@
 use procgena_core::{OptionsHash, content_hash};
 use procgena_deadwood::{
     DEADWOOD_KIND, DeadwoodDetail, DeadwoodOptions, DeadwoodPreset, EndKind, PieceKind,
-    ScatterOptions,
 };
 
 /// Hashes of the default options and of every preset, in
@@ -35,44 +34,6 @@ fn hashes_match_reference_values() {
     let mut actual = vec![("default", content_hash(&DeadwoodOptions::default()))];
     actual.extend(DeadwoodPreset::all().map(|p| (p.name.as_ref(), content_hash(&p.deadwood))));
     assert_eq!(actual, GOLDEN);
-}
-
-#[test]
-fn variant_pools_match_reference_values() {
-    let actual = [
-        ScatterOptions::kindling().variant_pool(),
-        ScatterOptions::twig_litter().variant_pool(),
-    ];
-    for pool in actual {
-        assert_eq!(pool.kind, DEADWOOD_KIND);
-    }
-    assert_eq!(
-        actual.map(|p| p.options),
-        [
-            OptionsHash(0xd7fac998cde86ecc),
-            OptionsHash(0xe43c5e410401e425)
-        ]
-    );
-}
-
-#[test]
-fn the_variant_pool_leaves_out_what_only_places_copies() {
-    let o = ScatterOptions::kindling();
-    let placed = ScatterOptions {
-        default_seed: o.default_seed + 1,
-        max_slope: o.max_slope + 10.0,
-        density: o.density * 2.0,
-        min_spacing: o.min_spacing + 0.1,
-        variants: o.variants + 1,
-        ..o.clone()
-    };
-    assert_eq!(o.variant_pool(), placed.variant_pool());
-    let mut grown = o.clone();
-    grown.diameter[1] *= 1.5;
-    assert_ne!(o.variant_pool(), grown.variant_pool());
-    let mut piece = o.clone();
-    piece.piece.taper *= 0.9;
-    assert_ne!(o.variant_pool(), piece.variant_pool());
 }
 
 #[test]

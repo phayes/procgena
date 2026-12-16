@@ -10,10 +10,11 @@ use procgena_core::meta::{
 use procgena_gpu::part;
 use serde_json::Value;
 use std::sync::Arc;
-use widgets::setting;
+pub(super) use widgets::setting;
 
 #[derive(Default)]
 pub(crate) struct Inspector {
+    pub(crate) picked_entry: Option<String>,
     scope: Option<&'static str>,
     level: usize,
     search: String,
@@ -160,6 +161,18 @@ impl Inspector {
 
 impl Editor {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
+        if self.library.current().current.kind == crate::presets::BIOME {
+            self.biome_inspector(ui);
+            return;
+        }
+        if self.is_patch() {
+            self.ecotope_inspector(ui);
+            return;
+        }
+        if self.is_world() {
+            self.world_inspector(ui);
+            return;
+        }
         let d = self.library.current();
         let initial = &d.current;
         let base = self.library.base();
@@ -417,7 +430,7 @@ impl Editor {
                     .default_open(open)
                     .open(filtered.then_some(true))
                     .show_unindented(ui, |ui| {
-                        if kind == "plant" && title.starts_with("Scatter") {
+                        if kind == "plant" && title.starts_with("Cover") {
                             ui.weak("Used when growing this plant in a field.");
                         }
                         if kind == TERRAIN
@@ -578,8 +591,8 @@ mod tests {
         let controls = frame(&mut editor, vec![]);
         for label in [
             "Search presets",
-            "3 presets",
-            "Elevation",
+            "10 presets",
+            "Base elevation",
             "Erosion",
             "Height",
             "Wavelength",
@@ -646,7 +659,7 @@ mod tests {
         editor.library.selected().undo();
         assert!(!editor.library.dirty());
         // Click the elevation rail, then compare the unsaved draft.
-        let rail = pos2(1295., controls["Elevation"].center().y);
+        let rail = pos2(1295., controls["Base elevation"].center().y);
         pointer(&mut editor, rail, true);
         assert!(editor.library.current().adjusting());
         pointer(&mut editor, rail, false);
@@ -671,7 +684,7 @@ mod tests {
         assert_eq!(editor.displayed().value["base"]["elevation"], raised);
         click(&mut editor, controls["Changed"].center());
         let filtered = frame(&mut editor, vec![]);
-        assert!(filtered.contains_key("Elevation") && !filtered.contains_key("Erosion"));
+        assert!(filtered.contains_key("Base elevation") && !filtered.contains_key("Erosion"));
         click(&mut editor, filtered[RESTORE_ICON].center());
         assert!(!editor.library.dirty());
         assert_eq!(editor.displayed().seed(), 0);

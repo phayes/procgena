@@ -1,8 +1,9 @@
 struct Camera {
     tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f,
     detail: vec4f, seam: vec3f, show_sea_level: f32, pivot: vec4f,
+    // Enabled, filter, scope, opacity. Independent of the base mode.
+    overlay: vec4f,
 }
-struct Vertex { position: vec3f, id: u32, normal: vec3f, elevation: f32 }
 struct Report {
     status: u32, passes: u32, vertices: u32, faces: u32,
     low: f32, high: f32, error: f32, revision: u32,
@@ -17,11 +18,9 @@ struct Info { draw: array<u32,5>, committed: Report, attempt: Report }
 @group(0) @binding(6) var<storage,read_write> perimeter: array<f32>;
 @group(0) @binding(13) var<storage,read> fine_edge: array<f32>;
 @group(0) @binding(14) var<storage,read> coarse_edge: array<f32>;
-struct Outlines {
-    // First segment, first outer segment, end (exclusive), padding.
-    ranges: array<vec4u,4096>,
-    lines: array<vec4f>,
-}
+struct TagMeasures { slope2:f32, convex:f32, concave:f32, relief:f32, candidates:u32 }
+@group(0) @binding(15) var<storage,read> face_tags: array<u32>;
+@group(0) @binding(16) var<storage,read> measures: array<TagMeasures>;
 @group(0) @binding(7) var<storage,read> outlines: Outlines;
 
 // Project each committed boundary segment onto the 65 lattice points
@@ -61,6 +60,8 @@ struct Fragment {
     @location(4) shadow: vec3f,
     @location(5) local_xz: vec2f,
     @location(6) @interpolate(flat) framing: f32,
+    @location(7) @interpolate(flat) tags: u32,
+    @location(8) @interpolate(flat) observation: vec4f,
 }
 
 const LIGHT = vec3f(-.40,.56,-.83);
@@ -115,7 +116,7 @@ fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
     let u = normalize(cross(vec3f(0.,1.,0.),sun));
     let shadow = vec3f(dot(p,u)/r,dot(p,cross(sun,u))/r,.5-.25*dot(p,sun)/r);
     return Fragment(vec4f(xy,.5-dot(p,eye)/r*.25,1.),world,v.normal,bary,
-        altitude(world.y,low,high),shadow,v.position.xz,framing);
+        altitude(world.y,low,high),shadow,v.position.xz,framing,0x80008000u,vec4f(0.));
 }
 
 @vertex
@@ -128,25 +129,74 @@ fn vertex(@builtin(vertex_index) corner: u32) -> Fragment {
     return project(corner);
 }
 
-// Join the two actual polylines only where a fine edge touches a coarser
-// neighbour. Both sets of knots lie on the fine grid. No TIN is edited.
+fn probe(id:u32)->vec2u { return vec2u(id%65u,id/65u); }
+
+@vertex
+fn tag_vertex(@builtin(vertex_index) corner:u32) -> Fragment {
+    var v = project(corner);
+    let f = corner/3u;
+    v.tags = face_tags[f];
+    if camera.overlay.y >= 12. || camera.extent.w > .5 {
+        let a = probe(vertices[indices[3u*f]].id);
+        let b = probe(vertices[indices[3u*f+1u]].id);
+        let c = probe(vertices[indices[3u*f+2u]].id);
+        let cell = (a+b+c)/12u;
+        let m = measures[cell.x+cell.y*16u];
+        let step = camera.tile.z/8.;
+        v.observation = vec4f(sqrt(m.slope2),m.convex*step,-m.concave*step,m.relief/step);
+    }
+    return v;
+}
+
+// One colour per bit in TerrainTags order. The overview prefers
+// specific forms. The individual filters reveal overlapping labels.
+const PALETTE = array<vec3f,11>(
+    vec3f(.04,.50,.65),vec3f(.08,.18,.86),vec3f(.95,.57,.05),vec3f(1.,.91,.38),
+    vec3f(.75,.22,.14),vec3f(.98,.09,.03),vec3f(.83,.06,.43),vec3f(.55,.20,.88),
+    vec3f(.05,.95,.82),vec3f(.63,.89,.16),vec3f(.24,.44,.18)
+);
+const PRIORITY = array<u32,11>(8u,9u,7u,6u,5u,4u,1u,3u,0u,2u,10u);
+
+fn classification_colour(v: Fragment) -> vec4f {
+    let local = v.tags & 65535u;
+    let inherited = v.tags >> 16u;
+    let filter_id = u32(camera.overlay.y);
+    let scope = u32(camera.overlay.z);
+    var bits = local;
+    var layer = vec4f(0.);
+    if filter_id >= 12u {
+        let i = filter_id - 12u;
+        let t = clamp(v.observation[i]*vec4f(.25,2.,2.,.125)[i],0.,1.);
+        if (local & 32768u)==0u {
+            layer = vec4f(mix(vec3f(.03,.09,.19),vec3f(1.,.76,.18),t),1.);
+        }
+    } else {
+        if scope == 0u { bits |= inherited; }
+        if scope == 2u {
+            bits = inherited;
+            if camera.tile.z == camera.detail.z && inherited == 0u {
+                let offset = fract(v.clip.xy/8.)-.5;
+                return vec4f(.65,.70,.74,f32(dot(offset,offset)<.045));
+            }
+        }
+        if filter_id > 0u {
+            let bit = filter_id-1u;
+            if (bits & (1u<<bit))!=0u { layer = vec4f(PALETTE[bit],1.); }
+        } else {
+            for(var i=0u; i<11u; i++) {
+                let bit = PRIORITY[i];
+                if (bits & (1u<<bit))!=0u { layer = vec4f(PALETTE[bit],1.); break; }
+            }
+        }
+    }
+    if (bits & 32768u)!=0u && fract((v.clip.x+v.clip.y)/9.) < .3 {
+        return vec4f(.60,.62,.65,1.);
+    }
+    return layer;
+}
+
 fn join_point(corner:u32)->Fragment {
-    let side=u32(camera.seam.x);
-    let horizontal=side%2u==0u;
-    let outer=side==1u || side==2u;
-    let offsets=array<vec2u,6>(vec2u(0,0),vec2u(0,1),vec2u(1,0),
-                                vec2u(1,0),vec2u(0,1),vec2u(1,1));
-    let off=offsets[corner%6u];
-    let j=corner/6u+off.x;
-    let t=camera.seam.y+f32(j)*camera.seam.z;
-    let base=((side+2u)%4u)*65u;
-    let low=base+u32(floor(t));
-    let high=base+u32(ceil(t));
-    let other=mix(coarse_edge[low],coarse_edge[high],fract(t));
-    let h=select(fine_edge[side*65u+j],other,off.y==1u);
-    let p=vec2f(f32(j)/64.,select(0.,1.,outer))*camera.tile.z;
-    let xz=select(p.yx,p,horizontal);
-    let v=Vertex(vec3f(xz.x,h,xz.y),0u,vec3f(0.,1.,0.),0.);
+    let v=join_sample(corner,camera.seam,camera.tile.z);
     return project_point(v,corner,camera.detail.x,camera.detail.y);
 }
 
@@ -183,20 +233,12 @@ fn measure_field(@builtin(local_invocation_index) lane: u32) {
     if lane == 0u { range_out = vec2f(ranges[0].x,-ranges[0].y); }
 }
 
+fn field_sample(corner: u32) -> Vertex {
+    return field_vertex_at(corner,camera.tile.z,camera.extent.x*2.);
+}
+
 fn field_point(corner: u32) -> Fragment {
-    let step = camera.tile.z/64.;
-    let width = u32(camera.extent.x*2./step);
-    let stride = width+3u;
-    let cell = corner/6u;
-    let offsets = array<vec2u,6>(vec2u(0,0),vec2u(0,1),vec2u(1,0),
-                                  vec2u(1,0),vec2u(0,1),vec2u(1,1));
-    let p = vec2u(cell%width,cell/width)+offsets[corner%6u];
-    let i = p.x+1u+(p.y+1u)*stride;
-    let h = samples[i];
-    let normal = normalize(vec3f(samples[i-1u].x-samples[i+1u].x,2.*step,
-                                 samples[i-stride].x-samples[i+stride].x));
-    let v = Vertex(vec3f(f32(p.x)*step,h.x,f32(p.y)*step),i,normal,h.y);
-    return project_point(v,corner,height_range.x,height_range.y);
+    return project_point(field_sample(corner),corner,height_range.x,height_range.y);
 }
 
 @vertex
@@ -207,6 +249,99 @@ fn field_shadow(@builtin(vertex_index) corner:u32) -> @builtin(position) vec4f {
 @vertex
 fn field_vertex(@builtin(vertex_index) corner:u32) -> Fragment {
     return field_point(corner);
+}
+
+// Flatten the same triangles used by the ground. Interpolating their
+// original heights gives the exact water depth at the surface's XZ and
+// trims the plane to the shore, including while dragging a slider.
+struct Water {
+    @builtin(position) clip: vec4f,
+    @location(0) xz: vec2f,
+    @location(1) depth: f32,
+    @location(2) @interpolate(flat) side: u32,
+}
+
+fn water_point(v: Vertex, corner: u32, range: vec2f) -> Water {
+    var surface = v;
+    surface.position.y = 0.;
+    let p = project_point(surface,corner,range.x,range.y);
+    // A deep seabed can put zero above the near plane of a small patch.
+    return Water(vec4f(p.clip.xy,max(0.,p.clip.z),1.),p.world.xz,-v.position.y,0u);
+}
+
+// The cut faces follow the actual perimeter down to the seabed. Both
+// mesh edges and preview grids are sampled in increasing X or Z order.
+fn rim(side: u32, i: u32, size: vec2u) -> vec2u {
+    switch side {
+        case 1u: { return vec2u(i,0u); }
+        case 2u: { return vec2u(size.x,i); }
+        case 3u: { return vec2u(i,size.y); }
+        default: { return vec2u(0u,i); }
+    }
+}
+
+fn water_side(corner: u32, side: u32, a: vec2u, b: vec2u, h: vec2f, range: vec2f) -> Water {
+    let off = QUAD[corner%6u];
+    var t = f32(off.x);
+    // Move the dry end of a crossing segment to the waterline.
+    if h[off.x] > 0. && h[1u-off.x] < 0. {
+        t = h.x/(h.x-h.y);
+    }
+    let xz = mix(vec2f(a),vec2f(b),t) * (camera.tile.z/64.);
+    let y = min(0.,h[off.x]) * f32(off.y);
+    let v = Vertex(vec3f(xz.x,y,xz.y),0u,vec3f(0.,1.,0.),0.);
+    let p = project_point(v,corner,range.x,range.y);
+    return Water(vec4f(p.clip.xy,max(0.,p.clip.z),1.),p.world.xz,-y,side);
+}
+
+@vertex
+fn water_vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) side: u32) -> Water {
+    if side == 0u {
+        return water_point(vertices[indices[corner]],corner,camera.detail.xy);
+    }
+    let i = corner/6u;
+    let j = (side-1u)*65u+i;
+    let h = vec2f(fine_edge[j],fine_edge[j+1u]);
+    return water_side(corner,side,rim(side,i,vec2u(64u)),rim(side,i+1u,vec2u(64u)),h,camera.detail.xy);
+}
+
+@vertex
+fn field_water_vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) side: u32) -> Water {
+    if side == 0u {
+        return water_point(field_sample(corner),corner,height_range);
+    }
+    let size = vec2u(camera.extent.xy*128./camera.tile.z);
+    let stride = size.x+3u;
+    let a = rim(side,corner/6u,size);
+    let b = rim(side,corner/6u+1u,size);
+    let h = vec2f(samples[a.x+1u+(a.y+1u)*stride].x,samples[b.x+1u+(b.y+1u)*stride].x);
+    return water_side(corner,side,a,b,h,height_range);
+}
+
+@fragment
+fn water(v: Water) -> @location(0) vec4f {
+    // Static, world-space highlights. Fade out wavelengths smaller than
+    // a few screen pixels to keep the surface steady as the camera moves.
+    let p = v.xz;
+    let phase = vec3f(dot(p,vec2f(.015,.055)),dot(p,vec2f(-.06,.136)),
+                      dot(p,vec2f(.17,.44)));
+    let drift = sin(vec3f(dot(p,vec2f(.031,-.009)),dot(p,vec2f(.071,.019)),
+                           dot(p,vec2f(-.19,.073))));
+    let ripple = sin(phase+drift*1.8) * (1.-smoothstep(vec3f(.7),vec3f(2.5),fwidth(phase)));
+    if v.depth <= 0. { discard; }
+    if v.side != 0u {
+        let light = select(.78,1.,v.side == 1u || v.side == 4u);
+        let glass = mix(vec3f(.012,.19,.31),vec3f(.003,.034,.096),1.-exp(-v.depth/55.));
+        return vec4f(glass*light,.76);
+    }
+    let grazing = pow(1.-sin(camera.view.y),4.);
+    let glint = max(dot(ripple,vec3f(.42,.36,.22)),0.);
+    let shelf = mix(vec3f(.018,.49,.56),vec3f(.007,.19,.385),smoothstep(0.,48.,v.depth));
+    let sea = mix(shelf,vec3f(.003,.044,.145),smoothstep(35.,210.,v.depth));
+    let sky = vec3f(.28,.6,.82);
+    let colour = mix(sea,sky,.025+.39*grazing+(.055+.32*grazing)*glint*glint);
+    let opacity = .92-.51*(1.-grazing)*exp(-v.depth/51.);
+    return vec4f(colour,opacity);
 }
 
 fn sunlight(p:vec3f, plane:vec3f) -> f32 {
@@ -271,6 +406,22 @@ fn pick_ground(v: Fragment) -> @location(0) vec4f {
     return vec4f(v.world,v.framing);
 }
 
+// Inspect exactly the same face word and centroid cell as the overlay.
+// A join occludes the ground behind it but has no classification.
+@fragment
+fn inspect_ground(v: Fragment) -> @location(0) vec4u {
+    if camera.seam.z > 0. { return vec4u(0u); }
+    let span = camera.tile.z / 8.;
+    var value = degrees(atan(v.observation.x));
+    switch u32(camera.overlay.y) {
+        case 13u: { value = v.observation.y / span; }
+        case 14u: { value = v.observation.z / span; }
+        case 15u: { value = v.observation.w * span; }
+        default: {}
+    }
+    return vec4u(v.tags,bitcast<u32>(v.world.y),u32(camera.tile.z/64.),bitcast<u32>(value));
+}
+
 @fragment
 fn shade(v: Fragment) -> @location(0) vec4f {
     let plane = normalize(cross(dpdy(v.world),dpdx(v.world)));
@@ -286,17 +437,19 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     if camera.tile.w == 1. {
         let hypsometry = mix(vec3f(.045,.15,.18),vec3f(.74,.81,.54),v.altitude.x);
         col = hypsometry * (.68+.42*diffuse);
+    }
+    if camera.overlay.x > .5 {
+        let layer = classification_colour(v);
+        col = mix(col,layer.rgb*(.69+.45*diffuse),layer.a*camera.overlay.w);
+    }
+    if camera.tile.w == 1. {
         col = mix(col,vec3f(.92,.94,.77),.7*(1.-smoothstep(.35,1.35,fine)));
     }
-    // Sea level is absolute. Keep relief and lighting visible through
-    // the tint, including in isolated dry depressions below zero.
+    // Keep the zero contour on the actual ground at the waterline.
     if camera.show_sea_level > .5 {
         let y = v.world.y;
         let slope = length(vec2f(dpdx(y),dpdy(y)));
         let dist = y/max(slope,1e-6);
-        let below = select(0.,1.,y < 0.);
-        let tint = mix(vec3f(.026,.32,.52),vec3f(.012,.106,.32),smoothstep(0.,150.,-y));
-        col = mix(col,tint*(.72+.48*diffuse),.64*below);
         // A flat face at 0 m has no crossing to outline.
         let line = select(0.,1.-smoothstep(.45,1.55,abs(dist)),slope > 1e-6);
         col = mix(col,vec3f(.35,.94,1.),.95*line);

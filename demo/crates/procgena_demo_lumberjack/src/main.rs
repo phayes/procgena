@@ -33,8 +33,8 @@
 //! - `--view <behind|front|eyes>`: the view play starts in: behind him (the
 //!   default), in front of him looking at his face, or through his eyes;
 //! - `--time-placing <runs>`: don't open the demo; place the forest's tile
-//!   at the start `runs` times with its Scatters added one at a time, print
-//!   what each Scatter costs, and exit;
+//!   at the start `runs` times with its layers added one at a time, print
+//!   what each layer costs, and exit;
 //! - `--load-limit <seconds>`: exit with an error if loading takes longer;
 //! - `--headless`: with `--screenshot`, `--measure` or `--autowalk`, draw
 //!   into an image instead of a window, with frames uncapped;
@@ -42,7 +42,7 @@
 //!   1280 × 720);
 //! - `--profile`: with `--measure`, also print how long the main and
 //!   render schedules took;
-//! - `--without <keys>`: leave these Scatters of the forest out, such as
+//! - `--without <keys>`: leave these layers of the forest out, such as
 //!   `--without pines,undergrowth`;
 //! - `--no-shadows`: the sun casts no shadows.
 
@@ -97,7 +97,7 @@ pub struct Launch {
     pub headless: bool,
     /// The image size with `headless`.
     pub resolution: UVec2,
-    /// The forest's Scatters to leave out, by key.
+    /// The forest's layers to leave out, by key.
     pub without: Vec<String>,
     /// The sun casts shadows.
     pub shadows: bool,

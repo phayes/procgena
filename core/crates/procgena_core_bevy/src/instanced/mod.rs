@@ -1,7 +1,7 @@
 //! One renderer for many copies of a few specimens.
 //!
-//! A Scatter draws through this module instead of spawning an entity per
-//! copy. Put an [`InstancedScatter`] on one entity: it lists the Scatter's
+//! A Batch draws through this module instead of spawning an entity per
+//! copy. Put an [`InstanceBatch`] on one entity: it lists the Batch's
 //! slots (one specimen each, with its parts at every step of the shared
 //! drawing chain, [`procgena_core::chain`]) and its copies (a slot, a
 //! transform, a size and a wind phase each). Every camera and shadow map
@@ -25,8 +25,8 @@
 //! - Parts are usually Bevy [`Mesh`] assets, but a plugin that builds its
 //!   meshes on the GPU can draw them too: see [`PartMesh::External`].
 //! - [`SpecimenCache`] holds built parts by [`SpecimenId`] and step,
-//!   so Scatters that share a specimen share its meshes. Entries no
-//!   [`InstancedScatter`] uses are dropped after a short while.
+//!   so Batches that share a specimen share its meshes. Entries no
+//!   [`InstanceBatch`] uses are dropped after a short while.
 //!
 //! The renderer needs Bevy's render app. Without one (in headless apps with
 //! no renderer), [`InstancedPlugin`] only keeps the cache.
@@ -90,20 +90,20 @@ impl Plugin for InstancedPlugin {
 /// Copies move with the entity's transform, are hidden with it, and are
 /// drawn only by cameras that share its render layers. Replace the whole
 /// component (or either list) to change what is drawn; changing it uploads
-/// every copy again, so it suits Scatters that change rarely.
+/// every copy again, so it suits Batches that change rarely.
 ///
 /// A copy whose slot has no parts draws nothing. A copy whose `slot` is not
 /// below the number of slots is skipped.
 #[derive(Component, Clone, Debug)]
 #[require(Transform, Visibility)]
-pub struct InstancedScatter {
+pub struct InstanceBatch {
     /// The specimens copies are drawn from, by slot.
     pub slots: Arc<[InstancedSlot]>,
     /// Every copy.
     pub copies: Arc<[InstancedCopy]>,
 }
 
-/// One specimen as a Scatter draws it: its parts at every step, and where
+/// One specimen as a Batch draws it: its parts at every step, and where
 /// each step takes over.
 #[derive(Clone, Debug)]
 pub struct InstancedSlot {
@@ -173,9 +173,9 @@ pub struct ExternalMeshId(pub u64);
 /// One placed copy.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InstancedCopy {
-    /// Which of the Scatter's [`slots`](InstancedScatter::slots) to draw.
+    /// Which of the Batch's [`slots`](InstanceBatch::slots) to draw.
     pub slot: u32,
-    /// Where the copy is, relative to the [`InstancedScatter`] entity.
+    /// Where the copy is, relative to the [`InstanceBatch`] entity.
     pub transform: Affine3A,
     /// The copy's size for choosing steps: its bounding-sphere diameter in
     /// metres, scale included. A copy twice as large switches steps twice
@@ -187,7 +187,7 @@ pub struct InstancedCopy {
     pub wind_phase: f32,
 }
 
-/// Attached copies drawn on the copies of an [`InstancedScatter`] on the
+/// Attached copies drawn on the copies of an [`InstanceBatch`] on the
 /// same entity, such as the fruit a tree grows on its branches.
 ///
 /// Each host slot (a tree specimen) has a table of rows. Every copy of that
@@ -206,7 +206,7 @@ pub struct InstancedCopy {
 /// do.
 ///
 /// A slot that rows draw is drawn only by rows: copies of it in
-/// [`InstancedScatter::copies`] are skipped, and its own table, if any, is
+/// [`InstanceBatch::copies`] are skipped, and its own table, if any, is
 /// ignored. Its parts' materials must be registered with
 /// [`InstancedMaterialPlugin::attached`], whose pipelines read the attached
 /// input described at [`attached_vertex`]. Rows whose slot is out of range
@@ -214,7 +214,7 @@ pub struct InstancedCopy {
 #[derive(Component, Clone, Debug)]
 pub struct InstancedAttached {
     /// The rows of each host slot, by the slot's index in
-    /// [`InstancedScatter::slots`]. Slots past the end, and empty tables,
+    /// [`InstanceBatch::slots`]. Slots past the end, and empty tables,
     /// have no attached copies.
     pub tables: Arc<[Arc<[AttachedRow]>]>,
 }
@@ -222,7 +222,7 @@ pub struct InstancedAttached {
 /// One attached copy, placed relative to its host copy.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AttachedRow {
-    /// Which of the [`InstancedScatter::slots`] to draw.
+    /// Which of the [`InstanceBatch::slots`] to draw.
     pub slot: u32,
     /// Where the attached copy is, in the host copy's own coordinates.
     pub position: Vec3,
@@ -261,10 +261,10 @@ impl AttachedRow {
     }
 }
 
-/// Built parts by specimen, piece and step, shared by every Scatter.
+/// Built parts by specimen, piece and step, shared by every Batch.
 ///
 /// Look a specimen up before building it, and insert what you build. An
-/// entry stays while any [`InstancedScatter`] has a slot with its specimen,
+/// entry stays while any [`InstanceBatch`] has a slot with its specimen,
 /// and is dropped about a second after the last one stops using it. A
 /// specimen's parts must not depend on anything but its id, piece and step
 /// (an asset plugin's settings count as fixed for the app's run).
@@ -276,11 +276,11 @@ pub struct SpecimenCache {
 #[derive(Debug)]
 struct CacheEntry {
     parts: Arc<[InstancedPart]>,
-    /// Frames in a row no Scatter has used the entry.
+    /// Frames in a row no Batch has used the entry.
     unused_frames: u32,
 }
 
-/// Frames an unused cache entry is kept, so a Scatter that is rebuilt
+/// Frames an unused cache entry is kept, so a Batch that is rebuilt
 /// finds its old specimens.
 const PRUNE_FRAMES: u32 = 60;
 
@@ -342,14 +342,14 @@ impl SpecimenCache {
     }
 }
 
-/// Drops cache entries no Scatter has used for [`PRUNE_FRAMES`] frames.
-fn prune_cache(scatters: Query<&InstancedScatter>, mut cache: ResMut<SpecimenCache>) {
+/// Drops cache entries no Batch has used for [`PRUNE_FRAMES`] frames.
+fn prune_cache(batches: Query<&InstanceBatch>, mut cache: ResMut<SpecimenCache>) {
     if cache.entries.is_empty() {
         return;
     }
-    let used: std::collections::HashSet<SpecimenId> = scatters
+    let used: std::collections::HashSet<SpecimenId> = batches
         .iter()
-        .flat_map(|scatter| scatter.slots.iter().map(|slot| slot.specimen))
+        .flat_map(|batch| batch.slots.iter().map(|slot| slot.specimen))
         .collect();
     cache.entries.retain(|(specimen, _, _), entry| {
         if used.contains(specimen) {

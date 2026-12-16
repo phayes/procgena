@@ -2,7 +2,7 @@
 
 **Implementation plan | 25 November 2026 | Revision 3: homogeneous boundary elision and World settings / Studio editor | Proposed extension to milestone W0**
 
-> **Since 2026-11-26** the new [ARCHITECTURE.md](../ARCHITECTURE.md) adopts this plan's direction (reconciliation A14, A15): separate continuity policies for region geometry, terrain height and Ecotope cover, and a bounded synchronous selector on the unwarped graph. The selector's weights and update count, the effective-terrain equivalence test, point-pin ownership and migration stay open here, not decided. Not built.
+> **Since 2026-11-26** the new [ARCHITECTURE.md](../ARCHITECTURE.md) adopts this plan's direction (reconciliation A14, A15): separate continuity policies for region geometry, terrain height and Ecotope cover, and a bounded synchronous selector on the unwarped graph. See [W0 in the roadmap](../ROADMAP.md#w0-world-of-bare-land) for implementation status and decisions that supersede the proposals below.
 
 ## 1. Purpose and architectural decision
 

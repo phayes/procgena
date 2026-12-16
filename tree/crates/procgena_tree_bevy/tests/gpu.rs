@@ -19,10 +19,10 @@ use bevy::render::render_resource::{CachedPipelineState, PipelineCache, TextureF
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use procgena_biome::EcotopePreset;
 use procgena_core::chain::Step;
-use procgena_core_bevy::instanced::InstancedScatter;
-use procgena_tree::{ScatterTree, TreePreset, TreeScatter};
-use procgena_tree_bevy::{TreePlugin, TreeScatterGenerating, TreeScatterParams};
+use procgena_core_bevy::instanced::InstanceBatch;
+use procgena_tree_bevy::{GroveGenerating, GroveParams, TreePlugin};
 
 /// The longest the test waits for the grove, its impostors and shaders.
 const LIMIT: Duration = Duration::from_secs(300);
@@ -77,27 +77,33 @@ fn spawn_scene(app: &mut App) -> Entity {
         },
         Transform::from_xyz(1.0, 3.0, 1.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    let grove = TreeScatter::new(vec![
-        ScatterTree::new(TreePreset::bush_2())
-            .with_variants(2)
-            .scaled(0.4),
-        ScatterTree::new(TreePreset::pine_small())
-            .with_variants(2)
-            .scaled(0.2),
-    ]);
+    let grove = EcotopePreset::from_yaml(
+        "small",
+        "ecotope:
+  layers:
+    trees:
+      algorithm: points
+      priority: 900
+      entries:
+        bushes: {tree: bush_2, variants: 2, density: 0.1, spacing: 0.6}
+        pines: {tree: pine_small, variants: 2, density: 0.052, spacing: 0.6}
+",
+    )
+    .unwrap()
+    .ecotope;
     app.world_mut()
-        .spawn(TreeScatterParams::new(grove, Vec2::splat(12.0)))
+        .spawn(GroveParams::new(grove, Vec2::splat(12.0)))
         .id()
 }
 
-/// Whether every slot of `grove`'s scatter has its impostor step.
+/// Whether every slot of `grove`'s batch has its impostor step.
 fn impostors_drawn(app: &mut App, grove: Entity) -> bool {
     app.world()
         .entity(grove)
-        .get::<InstancedScatter>()
-        .is_some_and(|scatter| {
-            !scatter.copies.is_empty()
-                && scatter.slots.iter().all(|slot| {
+        .get::<InstanceBatch>()
+        .is_some_and(|batch| {
+            !batch.copies.is_empty()
+                && batch.slots.iter().all(|slot| {
                     slot.impostor && slot.parts.iter().any(|p| p.step == Step::Impostor)
                 })
         })
@@ -114,10 +120,7 @@ fn run_until_settled(app: &mut App, grove: Entity) {
             "the grove, its impostors or shaders did not finish"
         );
         app.update();
-        let building = app
-            .world()
-            .entity(grove)
-            .contains::<TreeScatterGenerating>();
+        let building = app.world().entity(grove).contains::<GroveGenerating>();
         let ready = impostors_drawn(app, grove);
         let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();
         let compiling = cache.waiting_pipelines().next().is_some();
@@ -137,8 +140,8 @@ fn a_grove_draws_every_step_and_its_impostors() {
     run_until_settled(&mut app, grove);
 
     // Every slot draws parts at both mesh steps, then its impostor.
-    let scatter = app.world().entity(grove).get::<InstancedScatter>().unwrap();
-    for slot in scatter.slots.iter() {
+    let batch = app.world().entity(grove).get::<InstanceBatch>().unwrap();
+    for slot in batch.slots.iter() {
         for step in Step::ALL {
             assert!(
                 slot.parts.iter().any(|p| p.step == step),

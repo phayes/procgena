@@ -8,6 +8,8 @@ description: |-
   Tall, bare stalks arch under two levels of branches and leaflets.
 group: Understory
 plant:
+  crowns_per_clump: 3
+  clump_radius: 0.59
   density: 1.0
   height:
   - 1.6

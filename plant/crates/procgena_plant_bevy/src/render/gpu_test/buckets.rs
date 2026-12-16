@@ -7,7 +7,7 @@ use super::*;
 use crate::PlantSettings;
 use crate::gpu_layout::MAX_BRANCHED_CLASSES;
 use crate::render::view::{DRAW_ARGS_COUNT, bucket_count};
-use crate::{PlantArrangement, PlantBranches, PlantParams, PlantScatterOptions};
+use crate::{CoverBuffer, PlantArrangement, PlantBranches, PlantParams};
 
 /// Creates a small plant with a distinct shape class for each leaflet count.
 ///
@@ -41,12 +41,12 @@ fn branched(table: &[u32; BUCKET_TABLE_WORDS], buckets: usize) -> Vec<(u32, u32)
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_a_busy_shape_gets_the_slots_an_even_split_would_withhold() {
     // Mix a common plant shape with a rare one to create uneven storage demand.
-    let field = PlantScatter::with_options(
+    let field = PlantCover::with_options(
         Vec2::ZERO,
-        PlantScatterOptions::default()
+        CoverBuffer::default()
             .with_plants(vec![
-                ScatterPlant::new(leaflets(6)).scaled(0.05),
-                ScatterPlant::new(leaflets(12)).scaled(0.95),
+                CoverEntry::new(leaflets(6)).scaled(0.05),
+                CoverEntry::new(leaflets(12)).scaled(0.95),
             ])
             .with_density(3.0),
     );
@@ -113,10 +113,10 @@ fn gpu_more_buckets_than_lanes_are_all_counted_and_drawn() {
     let world = app.world_mut();
     for n in 1..=SHAPES {
         world.spawn((
-            PlantScatter::with_options(
+            PlantCover::with_options(
                 Vec2::new(70.0, 50.0),
-                PlantScatterOptions::default()
-                    .with_plants(vec![ScatterPlant::new(leaflets(n))])
+                CoverBuffer::default()
+                    .with_plants(vec![CoverEntry::new(leaflets(n))])
                     .with_density(0.1),
             ),
             Transform::from_xyz(3.0, 0.5, -4.0),

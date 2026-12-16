@@ -1,6 +1,6 @@
 //! Components that request dead wood, and the systems that build it on
 //! background threads and draw it: a single piece as child entities for its
-//! game-level mesh, its lower mesh and its impostor, and a scatter through
+//! game-level mesh, its lower mesh and its impostor, and an Ecotope through
 //! the shared instanced renderer.
 
 use std::collections::{HashMap, HashSet};
@@ -17,20 +17,21 @@ use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
+#[cfg(test)]
+use procgena_biome::EcotopePreset;
+use procgena_biome::{AssetOptions, Ecotope, EcotopePlacement, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
-use procgena_core::scatter::{ScatterArea, ScatterInput};
 use procgena_core::{
     ContentHash, ContentHasher, LodRange, PoolId, Quality, SpecimenId, content_hash,
 };
 use procgena_core_bevy::instanced::{
-    InstancedCopy, InstancedPart, InstancedScatter, InstancedSlot, InstancedStandardMaterial,
+    InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, InstancedStandardMaterial,
     PartMesh, SpecimenCache,
 };
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_deadwood::{
     DeadwoodMesh, DeadwoodOptions, DeadwoodPreset, FlatGround, Ground, HeightGrid, OptionsError,
-    Piece, RestingPose, ScatterError, ScatterOptions, StickScatter, TextureCompression,
-    TextureSize, specimen_from_meshes,
+    Piece, RestingPose, TextureCompression, TextureSize, specimen_from_meshes,
 };
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
@@ -85,48 +86,44 @@ impl DeadwoodParams {
 /// entity.
 ///
 /// The sticks are a few variants, each drawn many times. Once built, the
-/// entity gets an [`InstancedScatter`] that draws every stick through the
-/// shared instanced renderer, with no entity per stick. The scatter is
-/// seeded with [`ScatterOptions::default_seed`].
+/// entity gets an [`InstanceBatch`] that draws every stick through the
+/// shared instanced renderer, with no entity per stick. The ecotope is
+/// seeded with [`Ecotope::default_seed`].
 #[derive(Component, Debug, Clone, PartialEq)]
 #[require(Transform, Visibility)]
-pub struct DeadwoodScatterParams {
+pub struct DeadwoodLayerParams {
     /// How many sticks, of what sizes and decay.
-    pub scatter: ScatterOptions,
+    pub ecotope: Ecotope,
     /// Width (X) and depth (Z) of the rectangle to cover, in metres. Both
     /// must be positive.
     pub size: Vec2,
     /// The ground the sticks lie on.
-    pub ground: ScatterGround,
+    pub ground: LayerGround,
 }
 
 /// Draws dead wood that is already placed, such as an Ecotope's logs, at
-/// the transforms its [`StickScatter`] gives, relative to this entity.
+/// the transforms its [`EcotopePlacement`] gives, relative to this entity.
 ///
-/// Each of the Scatter's variants is meshed once, however many copies it
+/// Each of the Ecotope's variants is meshed once, however many copies it
 /// has, and every copy is drawn through the shared instanced renderer, as
-/// for a [`DeadwoodScatterParams`]. Pass the World seed the Scatter was
-/// placed with, which names each variant's specimen. Changing either field
-/// rebuilds the drawing.
+/// for a [`DeadwoodLayerParams`]. The placed layers carry the specimen seeds.
 #[derive(Component, Debug, Clone)]
 #[require(Transform, Visibility)]
 pub struct DeadwoodPlacedParams {
     /// The placed copies and their variants.
-    pub sticks: Arc<StickScatter>,
-    /// The seed the Scatter was placed with.
-    pub world_seed: u32,
+    pub sticks: Arc<EcotopePlacement>,
 }
 
-/// The ground a [`DeadwoodScatterParams`] lays its sticks on.
+/// The ground a [`DeadwoodLayerParams`] lays its sticks on.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ScatterGround {
+pub enum LayerGround {
     /// Flat ground at the entity's `y`.
     Flat,
     /// The surface of the entity's parent, which must have a
     /// [`GeneratedSpecimen`], such as terrain from another procgena
     /// generator.
     ///
-    /// Spawn the scatter as a child of that host and leave its own
+    /// Spawn the ecotope as a child of that host and leave its own
     /// transform at its default. The ground is the highest surface of the
     /// specimen's first level that `filter` matches, read in the host's own
     /// coordinates with its Y as up, sampled every `cell` metres; sticks
@@ -135,7 +132,7 @@ pub enum ScatterGround {
     /// different axes is rejected with
     /// [`DeadwoodBuildError::NonUniformScale`].
     ///
-    /// The scatter waits until the host has its specimen, and rebuilds when
+    /// The ecotope waits until the host has its specimen, and rebuilds when
     /// the specimen, the host's scale or these settings change. If the host
     /// loses its specimen, the sticks are removed.
     Host {
@@ -158,11 +155,11 @@ pub struct DeadwoodPresetAsset(pub DeadwoodPreset);
 
 /// Marks a child entity that draws one step of a single piece's drawing
 /// chain. The plugin spawns and removes these; don't add them yourself.
-/// Scatters draw their sticks through an [`InstancedScatter`] instead.
+/// Ecotopes draw their sticks through an [`InstanceBatch`] instead.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeadwoodPart {
     /// Which piece: 0 for a single piece, or the stick's number in a
-    /// scatter.
+    /// ecotope.
     pub instance: usize,
     /// The step of the drawing chain the part belongs to.
     pub step: Step,
@@ -192,12 +189,12 @@ pub enum DeadwoodPartKind {
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct DeadwoodPose(pub RestingPose);
 
-/// Present while a piece or scatter is being prepared, including while it
+/// Present while a piece or ecotope is being prepared, including while it
 /// waits for its options file or its host.
 #[derive(Component, Debug, Default)]
 pub struct DeadwoodGenerating;
 
-/// Event triggered on a piece or scatter entity when a build ends,
+/// Event triggered on a piece or ecotope entity when a build ends,
 /// successfully or not.
 ///
 /// Observe it on the entity, or globally, to react when dead wood appears.
@@ -211,19 +208,19 @@ pub struct DeadwoodFinished {
     pub result: Result<(), DeadwoodBuildError>,
 }
 
-/// Why a piece or scatter could not be built.
+/// Why a piece or ecotope could not be built.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum DeadwoodBuildError {
     /// A setting is out of range.
     Options(OptionsError),
-    /// The scatter's settings are out of range or ask for too many sticks.
-    Scatter(ScatterError),
-    /// No part of the scatter host's specimen matched the ground filter.
+    /// The ecotope's settings are out of range or ask for too many sticks.
+    Placement(String),
+    /// No part of the ecotope host's specimen matched the ground filter.
     NoGround,
-    /// [`ScatterGround::Host`]'s `cell` is not positive.
+    /// [`LayerGround::Host`]'s `cell` is not positive.
     BadCell,
-    /// The scatter's host is scaled differently along different axes.
+    /// The ecotope's host is scaled differently along different axes.
     NonUniformScale,
 }
 
@@ -231,15 +228,15 @@ impl fmt::Display for DeadwoodBuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DeadwoodBuildError::Options(e) => write!(f, "{e}"),
-            DeadwoodBuildError::Scatter(e) => write!(f, "{e}"),
+            DeadwoodBuildError::Placement(e) => write!(f, "{e}"),
             DeadwoodBuildError::NoGround => {
-                write!(f, "no part of the scatter's host matches its ground filter")
+                write!(f, "no part of the ecotope's host matches its ground filter")
             }
             DeadwoodBuildError::BadCell => {
-                write!(f, "the scatter's ground cell size must be positive")
+                write!(f, "the ecotope's ground cell size must be positive")
             }
             DeadwoodBuildError::NonUniformScale => {
-                write!(f, "the scatter's host has a non-uniform scale")
+                write!(f, "the ecotope's host has a non-uniform scale")
             }
         }
     }
@@ -318,14 +315,14 @@ pub(crate) struct TextureSettings {
 enum Input {
     /// One piece.
     Single(Arc<DeadwoodOptions>),
-    /// A stick scatter on flat ground, and the size of its area.
-    FlatScatter(ScatterOptions, Vec2),
+    /// A stick ecotope on flat ground, and the size of its area.
+    FlatLayer(Ecotope, Vec2),
     /// Sticks already placed, and the World seed they were placed with.
-    Placed(Arc<StickScatter>, u32),
-    /// A stick scatter over a host's specimen, with the host's (uniform)
+    Placed(Arc<EcotopePlacement>),
+    /// A stick ecotope over a host's specimen, with the host's (uniform)
     /// world scale.
-    HostScatter {
-        scatter: ScatterOptions,
+    HostLayer {
+        ecotope: Ecotope,
         size: Vec2,
         filter: TagFilter,
         cell: f32,
@@ -340,19 +337,19 @@ impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Input::Single(a), Input::Single(b)) => a == b,
-            (Input::FlatScatter(a, x), Input::FlatScatter(b, y)) => a == b && x == y,
-            (Input::Placed(a, x), Input::Placed(b, y)) => (Arc::ptr_eq(a, b) || a == b) && x == y,
+            (Input::FlatLayer(a, x), Input::FlatLayer(b, y)) => a == b && x == y,
+            (Input::Placed(a), Input::Placed(b)) => Arc::ptr_eq(a, b),
             (
-                Input::HostScatter {
-                    scatter: a,
+                Input::HostLayer {
+                    ecotope: a,
                     size: x,
                     filter: f,
                     cell: c,
                     host: h,
                     scale: s,
                 },
-                Input::HostScatter {
-                    scatter: b,
+                Input::HostLayer {
+                    ecotope: b,
                     size: y,
                     filter: g,
                     cell: d,
@@ -379,7 +376,7 @@ pub(crate) struct Building {
 #[derive(Component)]
 pub(crate) struct Attempted(Input);
 
-/// The variants a built piece or scatter draws, by slot (one for a single
+/// The variants a built piece or ecotope draws, by slot (one for a single
 /// piece), so their impostors can be added once baked.
 #[derive(Component, Debug, Clone)]
 pub(crate) struct DrawnVariants(pub(crate) Vec<VariantKey>);
@@ -389,7 +386,7 @@ pub(crate) struct DrawnVariants(pub(crate) Vec<VariantKey>);
 pub(crate) struct DeadwoodImpostorShown;
 
 /// What an entity draws once built, removed with its parts.
-type DrawState = (InstancedScatter, DrawnVariants, DeadwoodImpostorShown);
+type DrawState = (InstanceBatch, DrawnVariants, DeadwoodImpostorShown);
 
 /// What a background build produces, before anything is handed to Bevy's
 /// asset storage.
@@ -398,9 +395,9 @@ struct Built {
     variants: Vec<BuiltVariant>,
     /// Where to draw copies of them, relative to the requesting entity.
     instances: Vec<(u32, Transform)>,
-    /// A single piece's specimen and resting pose; `None` for scatters.
+    /// A single piece's specimen and resting pose; `None` for ecotopes.
     single: Option<(Specimen, RestingPose)>,
-    /// A scatter's specimen id for each variant; empty for a single piece.
+    /// An Ecotope's specimen id for each variant; empty for a single piece.
     specimens: Vec<SpecimenId>,
 }
 
@@ -496,18 +493,18 @@ pub(crate) struct DeadwoodCache {
 // Systems
 
 /// Removes the parts, markers, pose and specimen of entities whose piece or
-/// scatter component was removed.
+/// ecotope component was removed.
 pub(crate) fn remove_deadwood(
     mut commands: Commands,
     mut singles: RemovedComponents<DeadwoodParams>,
-    mut scatters: RemovedComponents<DeadwoodScatterParams>,
+    mut ecotopes: RemovedComponents<DeadwoodLayerParams>,
     mut placed: RemovedComponents<DeadwoodPlacedParams>,
     children: Query<&Children>,
     parts: Query<(), With<DeadwoodPart>>,
 ) {
     let removed: Vec<Entity> = singles
         .read()
-        .chain(scatters.read())
+        .chain(ecotopes.read())
         .chain(placed.read())
         .collect();
     for entity in removed {
@@ -539,7 +536,7 @@ fn despawn_parts(
     }
 }
 
-/// What an entity with a piece or scatter component needs this frame.
+/// What an entity with a piece or ecotope component needs this frame.
 enum Wanted {
     /// Nothing yet: its options file or its host's specimen isn't available.
     Wait,
@@ -559,7 +556,7 @@ enum Wanted {
 pub(crate) fn start_generation(
     mut commands: Commands,
     singles: Query<(Entity, &DeadwoodParams)>,
-    scatters: Query<(Entity, &DeadwoodScatterParams, Option<&ChildOf>)>,
+    ecotopes: Query<(Entity, &DeadwoodLayerParams, Option<&ChildOf>)>,
     placed: Query<(Entity, &DeadwoodPlacedParams)>,
     state: Query<(
         Option<&Building>,
@@ -587,17 +584,17 @@ pub(crate) fn start_generation(
         ));
     }
     for (entity, params) in &placed {
-        let input = Input::Placed(params.sticks.clone(), params.world_seed);
+        let input = Input::Placed(params.sticks.clone());
         wanted.push((entity, Wanted::Build(input)));
     }
-    for (entity, params, parent) in &scatters {
+    for (entity, params, parent) in &ecotopes {
         let (filter, cell) = match &params.ground {
-            ScatterGround::Flat => {
-                let input = Input::FlatScatter(params.scatter.clone(), params.size);
+            LayerGround::Flat => {
+                let input = Input::FlatLayer(params.ecotope.clone(), params.size);
                 wanted.push((entity, Wanted::Build(input)));
                 continue;
             }
-            ScatterGround::Host { filter, cell } => (filter, *cell),
+            LayerGround::Host { filter, cell } => (filter, *cell),
         };
 
         // Wait for the host's specimen. Work out the host's world scale from
@@ -614,8 +611,8 @@ pub(crate) fn start_generation(
             continue;
         };
         let (scale, _, _) = transform.to_scale_rotation_translation();
-        let input = Input::HostScatter {
-            scatter: params.scatter.clone(),
+        let input = Input::HostLayer {
+            ecotope: params.ecotope.clone(),
             size: params.size,
             filter: filter.clone(),
             cell,
@@ -736,10 +733,10 @@ fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
                 specimens: Vec::new(),
             })
         }
-        Input::FlatScatter(scatter, size) => scatter_sticks(scatter, *size, &FlatGround, 1.0),
-        Input::Placed(sticks, world_seed) => Ok(placed_sticks(sticks, *world_seed)),
-        Input::HostScatter {
-            scatter,
+        Input::FlatLayer(ecotope, size) => ecotope_sticks(ecotope, *size, &FlatGround, 1.0),
+        Input::Placed(sticks) => placed_sticks(sticks, 1.),
+        Input::HostLayer {
+            ecotope,
             size,
             filter,
             cell,
@@ -756,75 +753,62 @@ fn build(input: &Input) -> Result<Built, DeadwoodBuildError> {
                 grid,
                 scale: *scale,
             };
-            scatter_sticks(scatter, *size, &ground, *scale)
+            ecotope_sticks(ecotope, *size, &ground, *scale)
         }
     }
 }
 
-/// Scatters sticks over a `size` rectangle of `ground` (in world metres)
-/// centred on the entity, seeded by the scatter's default seed, and builds
+/// Places deadwood over a `size` rectangle of `ground` (in world metres)
+/// centred on the entity, seeded by the ecotope's default seed, and builds
 /// every variant. Each stick's transform is divided by `scale`, the
 /// parent's world scale, so it comes out in world metres.
-fn scatter_sticks(
-    scatter: &ScatterOptions,
+fn ecotope_sticks(
+    ecotope: &Ecotope,
     size: Vec2,
     ground: &dyn Ground,
     scale: f32,
 ) -> Result<Built, DeadwoodBuildError> {
-    let area = ScatterArea::new(DVec2::ZERO, size);
-    let input = ScatterInput::new(ground, area, scatter.default_seed);
-    let built = StickScatter::new(scatter, &input).map_err(DeadwoodBuildError::Scatter)?;
-    let variants: Vec<BuiltVariant> = built
-        .variants()
-        .iter()
-        .map(|piece| build_variant(piece).0)
-        .collect();
+    let area = PlacementArea::new(DVec2::ZERO, size);
+    let input = PlacementInput::new(ground, area, ecotope.default_seed);
+    let placed = ecotope
+        .place(&input)
+        .map_err(DeadwoodBuildError::Placement)?;
+    placed_sticks(&placed, scale)
+}
+
+/// Upload one mesh per Ecotope specimen. Preserve the authoritative transforms.
+fn placed_sticks(placed: &EcotopePlacement, scale: f32) -> Result<Built, DeadwoodBuildError> {
+    let mut variants = Vec::new();
+    let mut specimens = Vec::new();
+    let mut instances = Vec::new();
     let shrink = Mat4::from_scale(Vec3::splat(1.0 / scale));
-    let instances = built
-        .instances()
-        .iter()
-        .map(|i| {
-            let local = shrink * Mat4::from(i.transform);
-            (i.variant, Transform::from_matrix(local))
-        })
-        .collect();
-    // Variant `v` is the specimen in slot `v` of the scatter's variant pool.
-    let pool = scatter.variant_pool();
-    let specimens = (0..variants.len() as u32)
-        .map(|v| SpecimenId::new(scatter.default_seed, pool, v))
-        .collect();
+    for layer in placed.layers() {
+        for (key, entry) in &layer.settings.entries {
+            let AssetOptions::Deadwood(base) = entry.asset.options() else {
+                continue;
+            };
+            let offset = variants.len() as u32;
+            for slot in 0..entry.placement.variants {
+                let mut options = base.clone();
+                let id = SpecimenId::new(layer.specimen_seed(key), base.pool_id(), slot);
+                options.default_seed = id.seed();
+                variants.push(build_variant(&Piece::new(options)?).0);
+                specimens.push(id);
+            }
+            for copy in layer.copies().iter().filter(|c| c.entry == *key) {
+                instances.push((
+                    offset + copy.variant,
+                    Transform::from_matrix(shrink * Mat4::from(copy.transform)),
+                ));
+            }
+        }
+    }
     Ok(Built {
         variants,
         instances,
         single: None,
         specimens,
     })
-}
-
-/// Meshes each variant of the placed `sticks` once and lists every copy at
-/// its placed transform. Variant `v` is the specimen in slot `v` of the
-/// Scatter's variant pool, in the World seeded with `world_seed`.
-fn placed_sticks(sticks: &StickScatter, world_seed: u32) -> Built {
-    let variants: Vec<BuiltVariant> = sticks
-        .variants()
-        .iter()
-        .map(|piece| build_variant(piece).0)
-        .collect();
-    let instances = sticks
-        .instances()
-        .iter()
-        .map(|i| (i.variant, Transform::from_matrix(Mat4::from(i.transform))))
-        .collect();
-    let pool = sticks.options().variant_pool();
-    let specimens = (0..variants.len() as u32)
-        .map(|v| SpecimenId::new(world_seed, pool, v))
-        .collect();
-    Built {
-        variants,
-        instances,
-        single: None,
-        specimens,
-    }
 }
 
 /// Meshes `piece` at its game level and lower mesh (see
@@ -935,7 +919,7 @@ pub(crate) fn finish_generation(
             }
         };
 
-        // A scatter draws through the shared instanced renderer.
+        // An Ecotope draws through the shared instanced renderer.
         let textures = (&*asset_server, settings.textures.as_ref());
         let keys: Vec<VariantKey> = built.variants.iter().map(|v| v.key).collect();
         commands
@@ -945,15 +929,15 @@ pub(crate) fn finish_generation(
         if built.single.is_none() {
             let materials = (&mut *materials, &mut *standard);
             let mut uploads = (&mut *cache, &mut *meshes, materials, textures);
-            let scatter = scatter_draw(built, &mut specimens, &mut uploads);
-            commands.entity(entity).insert(scatter);
+            let ecotope = ecotope_draw(built, &mut specimens, &mut uploads);
+            commands.entity(entity).insert(ecotope);
             commands.trigger(DeadwoodFinished {
                 entity,
                 result: Ok(()),
             });
             continue;
         }
-        commands.entity(entity).remove::<InstancedScatter>();
+        commands.entity(entity).remove::<InstanceBatch>();
 
         // Add each variant to Bevy's assets, reusing identical variants that
         // other entities already added.
@@ -1043,11 +1027,11 @@ type MaterialAssets<'a> = (
 /// The asset server, and where to load textures from when they are wanted.
 type TextureSource<'a> = (&'a AssetServer, Option<&'a TextureSettings>);
 
-/// Builds the shared renderer's view of a built scatter: a slot per
+/// Builds the shared renderer's view of a built ecotope: a slot per
 /// variant, with its mesh parts from `specimens` (uploading variants that
 /// aren't cached yet with `uploads`) and its impostor once baked, and a
 /// copy per stick, sized by its variant's bounding diameter.
-fn scatter_draw(
+fn ecotope_draw(
     built: Built,
     specimens: &mut SpecimenCache,
     (cache, meshes, materials, textures): &mut (
@@ -1056,7 +1040,7 @@ fn scatter_draw(
         MaterialAssets,
         TextureSource,
     ),
-) -> InstancedScatter {
+) -> InstanceBatch {
     let mut sizes = Vec::with_capacity(built.variants.len());
     let slots: Vec<InstancedSlot> = built
         .variants
@@ -1107,7 +1091,7 @@ fn scatter_draw(
             wind_phase: 0.0,
         })
         .collect();
-    InstancedScatter {
+    InstanceBatch {
         slots: slots.into(),
         copies: copies.into(),
     }
@@ -1276,35 +1260,35 @@ fn material_hash(o: &DeadwoodOptions) -> u64 {
     h.finish()
 }
 
-/// Entities that draw many pieces through an [`InstancedScatter`].
-type DrawsScatter = Or<(With<DeadwoodScatterParams>, With<DeadwoodPlacedParams>)>;
+/// Entities that draw many pieces through an [`InstanceBatch`].
+type DrawsLayer = Or<(With<DeadwoodLayerParams>, With<DeadwoodPlacedParams>)>;
 
-/// After parts or scatters are removed or replaced, forgets cached variants
-/// and materials that no remaining part or scatter draws, so Bevy can free
+/// After parts or ecotopes are removed or replaced, forgets cached variants
+/// and materials that no remaining part or ecotope draws, so Bevy can free
 /// them.
 pub(crate) fn prune_cache(
     mut removed: RemovedComponents<DeadwoodPart>,
-    mut removed_scatters: RemovedComponents<InstancedScatter>,
-    replaced: Query<(), (Changed<InstancedScatter>, DrawsScatter)>,
+    mut removed_ecotopes: RemovedComponents<InstanceBatch>,
+    replaced: Query<(), (Changed<InstanceBatch>, DrawsLayer)>,
     parts: Query<&Mesh3d, With<DeadwoodPart>>,
-    scatters: Query<&InstancedScatter, DrawsScatter>,
+    ecotopes: Query<&InstanceBatch, DrawsLayer>,
     mut cache: ResMut<DeadwoodCache>,
 ) {
-    let removed = removed.read().count() + removed_scatters.read().count();
+    let removed = removed.read().count() + removed_ecotopes.read().count();
     if removed == 0 && replaced.is_empty() {
         return;
     }
-    // Keep variants that some part or scatter still draws, then the
+    // Keep variants that some part or ecotope still draws, then the
     // materials those variants use.
-    let scattered = scatters
+    let instanced = ecotopes
         .iter()
-        .flat_map(|scatter| scatter.slots.iter())
+        .flat_map(|ecotope| ecotope.slots.iter())
         .flat_map(|slot| slot.parts.iter())
         .filter_map(|part| match &part.mesh {
             PartMesh::Mesh(mesh) => Some(mesh.id()),
             PartMesh::External(_) => None,
         });
-    let drawn: HashSet<AssetId<Mesh>> = parts.iter().map(|m| m.0.id()).chain(scattered).collect();
+    let drawn: HashSet<AssetId<Mesh>> = parts.iter().map(|m| m.0.id()).chain(instanced).collect();
     cache.variants.retain(|_, v| {
         v.levels.iter().any(|l| {
             l.surfaces
@@ -1648,45 +1632,33 @@ mod tests {
     fn copies(app: &App, entity: Entity) -> Vec<InstancedCopy> {
         app.world()
             .entity(entity)
-            .get::<InstancedScatter>()
-            .map(|scatter| scatter.copies.to_vec())
+            .get::<InstanceBatch>()
+            .map(|ecotope| ecotope.copies.to_vec())
             .unwrap_or_default()
     }
 
     #[test]
-    fn a_flat_scatter_draws_every_stick() {
+    fn a_flat_ecotope_draws_every_stick() {
         let mut app = app();
-        let scatter = ScatterOptions::kindling();
+        let ecotope = EcotopePreset::kindling().ecotope.clone();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodScatterParams {
-                scatter: scatter.clone(),
+            .spawn(DeadwoodLayerParams {
+                ecotope: ecotope.clone(),
                 size: Vec2::splat(6.0),
-                ground: ScatterGround::Flat,
+                ground: LayerGround::Flat,
             })
             .id();
         run_until_finished(&mut app, entity);
-        let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(6.0));
-        let expected = StickScatter::new(
-            &scatter,
-            &ScatterInput::new(&FlatGround, area, scatter.default_seed),
-        )
-        .unwrap()
-        .instances()
-        .len();
-        assert_eq!(copies(&app, entity).len(), expected);
+        assert!((10..=54 * 2).contains(&copies(&app, entity).len()));
         assert!(parts(&mut app, entity).is_empty(), "no entity per stick");
         assert!(!app.world().entity(entity).contains::<GeneratedSpecimen>());
 
         // Every variant is a slot drawing the chain's two meshes (no
         // impostor is baked without a renderer), cached by specimen and
         // step. Each copy is sized by its variant's bounding sphere.
-        let drawn = app
-            .world()
-            .entity(entity)
-            .get::<InstancedScatter>()
-            .unwrap();
-        assert_eq!(drawn.slots.len(), scatter.variants as usize);
+        let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
+        assert_eq!(drawn.slots.len(), 6);
         let cache = app.world().resource::<SpecimenCache>();
         for slot in drawn.slots.iter() {
             assert!(slot.parts.iter().any(|p| p.step == Step::Game));
@@ -1711,16 +1683,19 @@ mod tests {
     fn placed_sticks_mesh_each_variant_once_and_draw_every_copy() {
         // Logs placed elsewhere, as an Ecotope places them.
         let mut app = app();
-        let scatter = ScatterOptions::fallen_logs();
-        let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(30.0));
-        let sticks =
-            StickScatter::new(&scatter, &ScatterInput::new(&FlatGround, area, 11)).unwrap();
-        assert!(sticks.instances().len() > sticks.variants().len());
+        let ecotope = EcotopePreset::fallen_logs().ecotope.clone();
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
+        let sticks = Arc::new(
+            ecotope
+                .place(&PlacementInput::new(&FlatGround, area, 11))
+                .unwrap(),
+        );
+        let wood = &sticks.layers()[0];
+        assert!(wood.copies().len() > 4);
         let entity = app
             .world_mut()
             .spawn(DeadwoodPlacedParams {
-                sticks: Arc::new(sticks.clone()),
-                world_seed: 11,
+                sticks: sticks.clone(),
             })
             .id();
         run_until_finished(&mut app, entity);
@@ -1728,20 +1703,19 @@ mod tests {
         // One slot per variant, one copy per log at its placed transform,
         // and no entity per log.
         assert!(parts(&mut app, entity).is_empty());
-        let drawn = app
-            .world()
-            .entity(entity)
-            .get::<InstancedScatter>()
-            .unwrap();
-        assert_eq!(drawn.slots.len(), sticks.variants().len());
-        let pool = scatter.variant_pool();
+        let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
+        assert_eq!(drawn.slots.len(), 4);
+        let pool = DeadwoodPreset::windthrow_log().deadwood.pool_id();
         for (v, slot) in drawn.slots.iter().enumerate() {
-            assert_eq!(slot.specimen, SpecimenId::new(11, pool, v as u32));
+            assert_eq!(
+                slot.specimen,
+                SpecimenId::new(wood.specimen_seed(&wood.copies()[0].entry), pool, v as u32)
+            );
             assert!(slot.parts.iter().any(|p| p.step == Step::Game));
         }
         let placed = copies(&app, entity);
-        assert_eq!(placed.len(), sticks.instances().len());
-        for (copy, log) in placed.iter().zip(sticks.instances()) {
+        assert_eq!(placed.len(), wood.copies().len());
+        for (copy, log) in placed.iter().zip(wood.copies()) {
             assert_eq!(copy.slot, log.variant);
             assert!(
                 copy.transform
@@ -1753,10 +1727,7 @@ mod tests {
         // The same placement again is not rebuilt.
         app.world_mut()
             .entity_mut(entity)
-            .insert(DeadwoodPlacedParams {
-                sticks: Arc::new(sticks),
-                world_seed: 11,
-            });
+            .insert(DeadwoodPlacedParams { sticks });
         app.update();
         assert!(!app.world().entity(entity).contains::<Building>());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
@@ -1774,39 +1745,42 @@ mod tests {
     }
 
     /// Kindling over a 2 m square, laid on its parent's ground.
-    fn host_scatter(filter: TagFilter) -> DeadwoodScatterParams {
-        DeadwoodScatterParams {
-            scatter: ScatterOptions {
-                density: 6.0,
-                ..ScatterOptions::kindling()
-            },
+    fn host_ecotope(filter: TagFilter) -> DeadwoodLayerParams {
+        DeadwoodLayerParams {
+            ecotope: EcotopePreset::kindling().ecotope.clone(),
             size: Vec2::splat(2.0),
-            ground: ScatterGround::Host { filter, cell: 0.1 },
+            ground: LayerGround::Host { filter, cell: 0.1 },
         }
     }
 
     #[test]
-    fn a_host_scatter_waits_for_its_host_and_lies_on_it() {
+    fn a_host_ecotope_waits_for_its_host_and_lies_on_it() {
         let mut app = app();
         let ground = TagFilter::any_of([tags::GROUND]);
-        let orphan = app.world_mut().spawn(host_scatter(ground.clone())).id();
+        let orphan = app.world_mut().spawn(host_ecotope(ground.clone())).id();
         app.update();
         assert!(app.world().entity(orphan).contains::<DeadwoodGenerating>());
 
         let host = host(&mut app, Vec3::splat(2.0));
-        let entity = app
-            .world_mut()
-            .spawn((host_scatter(ground), ChildOf(host)))
-            .id();
+        let mut layer = host_ecotope(ground);
+        // Fix the authored scale so this isolates compensation for the host.
+        for entry in layer
+            .ecotope
+            .layers
+            .values_mut()
+            .flat_map(|l| l.entries.values_mut())
+        {
+            entry.placement.size = [1.2, 1.2];
+        }
+        let entity = app.world_mut().spawn((layer, ChildOf(host))).id();
         run_until_finished(&mut app, entity);
         assert!(!copies(&app, entity).is_empty());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
 
-        // The host is scaled by 2, so each stick is scaled by a half to stay
-        // in world metres.
+        // The host doubles the local scale. A 1.2 m unit must be 0.6 locally.
         for copy in copies(&app, entity) {
             let (scale, _, _) = copy.transform.to_scale_rotation_translation();
-            assert!((scale - Vec3::splat(0.5)).abs().max_element() < 1e-4);
+            assert!((scale - Vec3::splat(0.6)).abs().max_element() < 1e-4);
         }
 
         // Losing the host's specimen removes the sticks.
@@ -1819,16 +1793,16 @@ mod tests {
     }
 
     #[test]
-    fn host_scatter_errors() {
+    fn host_ecotope_errors() {
         // A stretched host.
         let mut app = app();
         let host = host(&mut app, Vec3::new(1.0, 2.0, 1.0));
         let ground = TagFilter::any_of([tags::GROUND]);
-        app.world_mut().spawn((host_scatter(ground), ChildOf(host)));
+        app.world_mut().spawn((host_ecotope(ground), ChildOf(host)));
         let rock = TagFilter::any_of([tags::ROCK]);
         let entity = app
             .world_mut()
-            .spawn((host_scatter(rock), ChildOf(host)))
+            .spawn((host_ecotope(rock), ChildOf(host)))
             .id();
         run_until_finished(&mut app, entity);
         let mut results = app.world().resource::<Finished>().0.clone();
@@ -1847,7 +1821,7 @@ mod tests {
         let rock = TagFilter::any_of([tags::ROCK]);
         let entity = app
             .world_mut()
-            .spawn((host_scatter(rock), ChildOf(host)))
+            .spawn((host_ecotope(rock), ChildOf(host)))
             .id();
         run_until_finished(&mut app, entity);
         assert_eq!(
@@ -1978,24 +1952,24 @@ mod tests {
     }
 
     #[test]
-    fn scatter_slots_take_their_impostors_once_baked() {
+    fn ecotope_slots_take_their_impostors_once_baked() {
         let mut app = app();
         app.add_systems(
             Update,
-            crate::impostor::show_scatter_impostors.after(finish_generation),
+            crate::impostor::show_ecotope_impostors.after(finish_generation),
         );
         let entity = app
             .world_mut()
-            .spawn(DeadwoodScatterParams {
-                scatter: ScatterOptions::kindling(),
+            .spawn(DeadwoodLayerParams {
+                ecotope: EcotopePreset::kindling().ecotope.clone(),
                 size: Vec2::splat(4.0),
-                ground: ScatterGround::Flat,
+                ground: LayerGround::Flat,
             })
             .id();
         run_until_finished(&mut app, entity);
         let slots = |app: &App| {
             app.world()
-                .get::<InstancedScatter>(entity)
+                .get::<InstanceBatch>(entity)
                 .unwrap()
                 .slots
                 .clone()

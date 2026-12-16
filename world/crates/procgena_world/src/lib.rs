@@ -11,10 +11,11 @@
 //! [weighted selection](BiomeSelectionOptions) that draws Biomes by how
 //! well they suit the fields and their neighbours, and pins that set a
 //! region's Biome by hand. [`WorldPreset`] has ready-made settings for
-//! each scale class, from small Minecraft-like worlds to real-life ones.
+//! archipelagos, drylands and headlands, plus five scale classes.
 //!
-//! This is an early version: Biomes are bare land for now, so a World is
-//! land with nothing growing on it.
+//! World selection returns a Biome preset for each region. Build its
+//! ground through [`World::terrain`] and evaluate the Biome's Ecotope rules
+//! separately for a bounded placement request.
 //!
 //! ```
 //! use glam::DVec2;

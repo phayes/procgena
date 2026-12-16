@@ -200,43 +200,30 @@ create joints with `Tree::rig` and vertex weights with `Rig::skin`.
 
 ## Plant a grove
 
-A `TreeScatter` mixes several tree species over a stretch of ground, such as a
-grove or a woodland. Each species is a `ScatterTree` with its own density in
-trees per hectare, a spacing its trunks keep from their neighbours, and how
-much it gathers into stands. `TreeScatterPlacement::new` lays a Scatter out
-over a `ScatterInput` (the ground, an area, a seed and an optional mask) and
-returns one `TreeCopy` per tree:
+Tree mixes live in `procgena_biome`. The [grove guide](docs/groves.md)
+shows how to adjust stand density, spacing and the number of specimens
+in each entry of an Ecotope. For example, to get copies on flat ground,
 
 ```rust
 use glam::{DVec2, Vec2};
-use procgena_tree::{
-    FlatGround, ScatterArea, ScatterInput, TreeScatterPlacement, TreeScatterPreset,
-};
+use procgena_biome::{EcotopePreset, PlacementArea, PlacementInput};
+use procgena_core::FlatGround;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let scatter = &TreeScatterPreset::oak_woodland().tree_scatter;
-    let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(40.0));
-    let input = ScatterInput::new(&FlatGround, area, scatter.default_seed);
-    let placement = TreeScatterPlacement::new(scatter, &input)?;
-    for copy in placement.instances() {
-        // Build each species' variant mesh once, and draw it with this transform.
-        let _options = scatter.trees[copy.tree].variant(copy.variant);
-        let _transform = copy.transform;
+let grove = &EcotopePreset::oak_woodland().ecotope;
+let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(40.0));
+let input = PlacementInput::new(&FlatGround, area, grove.default_seed);
+let placed = grove.place(&input).unwrap();
+for layer in placed.layers() {
+    for copy in layer.copies() {
+        println!("{} {:?}", copy.entry, copy.transform);
     }
-    Ok(())
 }
 ```
-
-Each species is drawn from a few shape variants, so hundreds of trees need only
-a handful of meshes. Lowering the density only removes trees; the rest stay
-where they were. Trees can stand on uneven ground, and Scatters load and save
-as `.tree_scatter.yml` files. See [docs/scatters.md](docs/scatters.md) for the
-presets, every setting, and the file format.
 
 ## Bevy integration
 
 The workspace also includes `procgena_tree_bevy`. Add its `TreePlugin` after Bevy's
 default plugins and spawn a `TreeParams` component to generate and display trees.
 It handles background generation, materials, wind, and mesh detail switching.
-Spawn a `TreeScatterParams` component to grow a whole grove.
+Spawn a `GroveParams` component to grow a whole grove.
 See that crate's documentation for setup and texture paths.

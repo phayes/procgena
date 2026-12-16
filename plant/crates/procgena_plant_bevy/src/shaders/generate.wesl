@@ -189,7 +189,11 @@ fn cull(@builtin(global_invocation_id) id: vec3<u32>) {
     let keep = clamp(field.axis.z / f32(FILL_PARTS) * view.density_scale * falloff, 0.0, 1.0);
     let cells = field.placement.y * field.placement.y;
     // Twin of `ChunkLayout::candidates_needed`.
-    let needed = u32(ceil(keep * f32(TILE_POINTS))) * cells;
+    var needed = u32(ceil(keep * f32(TILE_POINTS))) * cells;
+    if chunk.ids.w != 0u {
+        // Explicit roots have already passed the Ecotope placement rules.
+        needed = scene[chunk.ids.w - 1u];
+    }
     if needed == 0u {
         return;
     }
@@ -398,9 +402,27 @@ fn world_to_field(field: Field, point: vec2<f32>) -> vec2<f32> {
 
 /// Candidate `index` of a visible chunk: twin of `mirror::candidate` followed
 /// by the tests a blade must pass to be drawn.
-fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
-    var out: Generated;
-    out.keep = false;
+struct Candidate {
+    at: vec2f,
+    seed: u32,
+    rank: f32,
+    point: u32,
+    ground: f32,
+    facing: f32,
+    scale: f32,
+}
+
+fn candidate_at(chunk: Chunk, field: Field, index: u32) -> Candidate {
+    if chunk.ids.w != 0u {
+        // covers::placed stores six words per root. Copies of one specimen
+        // share shape seeds but must thin independently in the distance.
+        let base = chunk.ids.w + 6u * index;
+        let x = scene[base];
+        let z = scene[base + 2u];
+        let at = bitcast<vec2f>(vec2u(x, z));
+        return Candidate(at, scene[base + 3u], unit(hash2(x, z)), 0u,
+            bitcast<f32>(scene[base + 1u]), bitcast<f32>(scene[base + 4u]), bitcast<f32>(scene[base + 5u]));
+    }
 
     // The candidate, on its World tile cell.
     let tiles = field.placement.y;
@@ -425,10 +447,21 @@ fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
     let rank = (f32(point) + 0.5) / f32(TILE_POINTS);
     let seed = hash2(cell_hash, point);
 
+    return Candidate(at, seed, rank, point, 0.0, unit(hash(seed ^ 0x66u)), 1.0);
+}
+
+fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
+    var out: Generated;
+    out.keep = false;
+
+    let candidate = candidate_at(chunk, field, index);
+    let explicit_root = chunk.ids.w != 0u;
+    let seed = candidate.seed;
+    var at = candidate.at;
     // The field owns the candidates in its rectangle, before any tuft pull,
     // so fields that meet share their candidates out with none lost.
     var local = world_to_field(field, at);
-    if any(local >= field.extent.xy) || any(local < vec2<f32>(0.0)) {
+    if !explicit_root && (any(local >= field.extent.xy) || any(local < vec2<f32>(0.0))) {
         return out;
     }
 
@@ -457,7 +490,7 @@ fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
     // out in World space. A root pulled past the field's edge reads the
     // field's mask and ground at the edge.
     var outward = vec2<f32>(0.0);
-    if look.tufts.x > 0.0 {
+    if !explicit_root && look.tufts.x > 0.0 {
         let size = look.tufts.y;
         let q = at / size;
         let tuft = tuft_at(q);
@@ -466,8 +499,12 @@ fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
         local = world_to_field(field, at);
     }
 
-    let mask = sample_mask(field, local / field.extent.xy);
-    let ground = ground_height(field, local);
+    var mask = sample_mask(field, local / field.extent.xy);
+    mask.y *= candidate.scale;
+    var ground = candidate.ground;
+    if !explicit_root {
+        ground = ground_height(field, local);
+    }
     if ground < HOLE * 0.5 {
         return out;
     }
@@ -503,14 +540,17 @@ fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
     // Placement, in integers: whether the field grows this candidate at
     // all. Then drawing: whether this view draws it, thinned by distance,
     // quality and bare patches, in the same rank order.
-    let fill = u32(field.axis.z);
-    let mask_level = mask_density(field, local / field.extent.xy);
-    if !is_placed(point, fill, mask_level) {
-        return out;
+    var placed = mask.x;
+    if !explicit_root {
+        let fill = u32(field.axis.z);
+        let mask_level = mask_density(field, local / field.extent.xy);
+        if !is_placed(candidate.point, fill, mask_level) {
+            return out;
+        }
+        placed = f32(fill * mask_level) / f32(FILL_PARTS * 255u);
     }
-    let placed = f32(fill * mask_level) / f32(FILL_PARTS * 255u);
     let keep = clamp(placed * bare * view.density_scale * falloff, 0.0, 1.0);
-    if rank >= keep {
+    if candidate.rank >= keep {
         return out;
     }
 
@@ -549,13 +589,13 @@ fn evaluate(chunk: Chunk, field: Field, index: u32) -> Generated {
     }
     // Widen thinned blades to preserve coverage. Branched plants need no compensation
     // for mid-range thinning.
-    let coverage = select(coverage_width(falloff, view.limits.x), 1.0, shape != 0u);
+    let coverage = candidate.scale * select(coverage_width(falloff, view.limits.x), 1.0, shape != 0u);
     let width = look.shape.z * (0.75 + 0.5 * unit(hash(seed ^ 0x77u))) * coverage;
     let seed_unit = f32(seed >> 24u) / 255.0;
 
     var blade: BladeData;
     blade.root = root;
-    blade.facing = unit(hash(seed ^ 0x66u));
+    blade.facing = candidate.facing;
     if dot(outward, outward) > 1e-8 {
         // Tufted blades lean out from the tuft's centre: the tighter the
         // tufts, the more of them.

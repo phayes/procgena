@@ -1,5 +1,5 @@
 //! Shows every dead wood preset laid out on the ground, with kindling and
-//! twig litter scattered behind them.
+//! twig litter instanced behind them.
 //!
 //! ```bash
 //! cargo run -p procgena_deadwood_bevy --example viewer
@@ -14,8 +14,8 @@
 //!
 //! - `--preset <name>`: show only one preset, such as `hollow_log`, with
 //!   the camera framed on it;
-//! - `--scatter <kindling|twig_litter|fallen_logs>`: show only that
-//!   scatter;
+//! - `--ecotope <kindling|twig_litter|fallen_logs>`: show only that
+//!   ecotope;
 //! - `--closeup`: start close to what the camera looks at;
 //! - `--distance <metres>`: start this far from what the camera looks at;
 //! - `--orbit <degrees>`: start the camera turned around what it looks at;
@@ -41,11 +41,12 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_core_bevy::instanced::InstancedScatter;
-use procgena_deadwood::{DeadwoodPreset, PieceKind, ScatterOptions};
+use procgena_biome::EcotopePreset;
+use procgena_core_bevy::instanced::InstanceBatch;
+use procgena_deadwood::{DeadwoodPreset, PieceKind};
 use procgena_deadwood_bevy::{
-    DeadwoodGenerating, DeadwoodParams, DeadwoodPart, DeadwoodPlugin, DeadwoodScatterParams,
-    ScatterGround,
+    DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams, DeadwoodPart, DeadwoodPlugin,
+    LayerGround,
 };
 
 /// Frames to wait after generation finishes before a screenshot, so meshes,
@@ -73,9 +74,9 @@ struct Scene {
     preset: Option<&'static DeadwoodPreset>,
     /// Angle around the target in degrees, from `--orbit`.
     orbit: f32,
-    /// The one scatter to show, from `--scatter`, and the width of its
+    /// The one ecotope to show, from `--ecotope`, and the width of its
     /// square of ground in metres, or `None`.
-    scatter: Option<(ScatterOptions, f32)>,
+    ecotope: Option<(procgena_biome::Ecotope, f32)>,
     /// True to start close to the target, from `--closeup`.
     closeup: bool,
     /// Camera distance from the target, from `--distance`, replacing the
@@ -148,11 +149,11 @@ fn main() {
         .insert_resource(Scene {
             preset,
             orbit: value("--orbit").and_then(|v| v.parse().ok()).unwrap_or(0.0),
-            scatter: value("--scatter").map(|name| match name.as_str() {
-                "kindling" => (ScatterOptions::kindling(), 6.0),
-                "twig_litter" => (ScatterOptions::twig_litter(), 4.0),
-                "fallen_logs" => (ScatterOptions::fallen_logs(), 20.0),
-                _ => panic!("no scatter called {name:?}"),
+            ecotope: value("--ecotope").map(|name| match name.as_str() {
+                "kindling" => (EcotopePreset::kindling().ecotope.clone(), 6.0),
+                "twig_litter" => (EcotopePreset::twig_litter().ecotope.clone(), 4.0),
+                "fallen_logs" => (EcotopePreset::fallen_logs().ecotope.clone(), 20.0),
+                _ => panic!("no ecotope called {name:?}"),
             }),
             closeup: has("--closeup"),
             distance: value("--distance").map(|v| v.parse().expect("--distance needs a number")),
@@ -163,8 +164,8 @@ fn main() {
         .run();
 }
 
-/// Entities that draw dead wood: a single piece's parts, or a scatter.
-type Drawn = Or<(With<DeadwoodPart>, With<InstancedScatter>)>;
+/// Entities that draw dead wood: a single piece's parts, or an Ecotope.
+type Drawn = Or<(With<DeadwoodPart>, With<InstanceBatch>)>;
 
 /// With `--screenshot`, saves one image once every piece has been built
 /// and drawn for a moment, then exits. Exits with an error if nothing is
@@ -209,7 +210,7 @@ fn screenshot(
         );
 }
 
-/// Spawns the camera, light, ground, pieces and scatters.
+/// Spawns the camera, light, ground, pieces and ecotopes.
 fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -221,12 +222,12 @@ fn setup(
     // logs, branches and stumps.
     // Each layout gives the point to look at, the direction from it to the
     // camera, and the camera's distance.
-    let (target, direction, distance) = if let Some((scatter, size)) = &scene.scatter {
-        // One scatter around the origin.
-        commands.spawn(DeadwoodScatterParams {
-            scatter: scatter.clone(),
+    let (target, direction, distance) = if let Some((ecotope, size)) = &scene.ecotope {
+        // One ecotope around the origin.
+        commands.spawn(DeadwoodLayerParams {
+            ecotope: ecotope.clone(),
             size: Vec2::splat(*size),
-            ground: ScatterGround::Flat,
+            ground: LayerGround::Flat,
         });
         let distance = if scene.closeup { 1.0 } else { *size };
         (Vec3::ZERO, Vec3::new(0.0, 0.45, 1.0), distance)
@@ -276,18 +277,18 @@ fn setup(
 
         // Kindling and twig litter behind the pieces.
         commands.spawn((
-            DeadwoodScatterParams {
-                scatter: ScatterOptions::kindling(),
+            DeadwoodLayerParams {
+                ecotope: EcotopePreset::kindling().ecotope.clone(),
                 size: Vec2::splat(6.0),
-                ground: ScatterGround::Flat,
+                ground: LayerGround::Flat,
             },
             Transform::from_xyz(-3.0, 0.0, -11.0),
         ));
         commands.spawn((
-            DeadwoodScatterParams {
-                scatter: ScatterOptions::twig_litter(),
+            DeadwoodLayerParams {
+                ecotope: EcotopePreset::twig_litter().ecotope.clone(),
                 size: Vec2::splat(4.0),
-                ground: ScatterGround::Flat,
+                ground: LayerGround::Flat,
             },
             Transform::from_xyz(3.0, 0.0, -11.0),
         ));

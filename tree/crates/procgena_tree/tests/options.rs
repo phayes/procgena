@@ -8,7 +8,6 @@ use procgena_tree::procgena_fruit::{
 };
 use procgena_tree::{
     AttachedFruit, BarkUvMode, OptionsError, PresetFileError, Tree, TreeOptions, TreePreset,
-    TreeScatterPreset,
 };
 
 /// Default tree settings that grow default fruit and flowers.
@@ -82,35 +81,6 @@ fn preset_files_match_the_catalogue() {
             assert_eq!(read.name, preset.name, "{key}");
             assert_eq!(read.description, preset.description, "{key}");
             assert_eq!(read.group, preset.group, "{key}");
-        }
-    }
-}
-
-/// Each Scatter preset is its file in `scatters/`, and writes and reads back
-/// equal.
-#[test]
-fn scatter_preset_files_match_the_catalogue() {
-    let mut expected: Vec<String> = TreeScatterPreset::all()
-        .map(|preset| format!("{}.tree_scatter.yml", preset.key))
-        .collect();
-    expected.sort();
-    assert_eq!(files_ending("scatters", ".tree_scatter.yml"), expected);
-
-    let other = TreeScatterPreset::pine_stand();
-    for preset in TreeScatterPreset::all() {
-        let key = &preset.key;
-        let file = TreeScatterPreset::from_yaml(
-            key,
-            &crate_file(&format!("scatters/{key}.tree_scatter.yml")),
-        )
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
-        assert_eq!(file, *preset, "{key}");
-
-        for base in [None, Some(other)] {
-            let text = preset.to_yaml(base);
-            let read = TreeScatterPreset::from_yaml(key, &text)
-                .unwrap_or_else(|error| panic!("{key}: {error}\n{text}"));
-            assert_eq!(read, *preset, "{key}\n{text}");
         }
     }
 }

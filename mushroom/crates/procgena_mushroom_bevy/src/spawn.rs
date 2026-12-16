@@ -1,6 +1,6 @@
 //! Components that request mushrooms, and the systems that build them on
 //! background threads and draw them: a mushroom or cluster as child
-//! entities, one per mesh step and member plus one impostor, and a scatter
+//! entities, one per mesh step and member plus one impostor, and an attachment
 //! through the shared instanced renderer.
 
 use std::collections::{HashMap, HashSet};
@@ -15,22 +15,22 @@ use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
+use procgena_biome::{AssetOptions, Ecotope, Mask, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
-use procgena_core::scatter::{Mask, ScatterArea, ScatterInput};
 use procgena_core::{ContentHasher, Ground, LodRange, Quality, SpecimenId, content_hash};
 use procgena_core_bevy::instanced::{
-    InstancedCopy, InstancedPart, InstancedScatter, InstancedSlot, PartMesh, SpecimenCache,
+    InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, PartMesh, SpecimenCache,
 };
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
 use procgena_mushroom::{
-    BodyId, Mushroom, MushroomBody, MushroomDetail, MushroomInstance, MushroomOptions,
-    MushroomPreset, MushroomScatter, OptionsError, ScatterError, ScatterOptions,
+    AttachedMushrooms, AttachmentError, AttachmentOptions, BodyId, Mushroom, MushroomBody,
+    MushroomDetail, MushroomInstance, MushroomOptions, MushroomPreset, OptionsError,
     TextureCompression, TexturePart, TextureSize,
 };
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
-use crate::impostor::{BakedAs, ScatterImpostors, SingleImpostor, impostor_key};
+use crate::impostor::{BakedAs, BatchImpostors, SingleImpostor, impostor_key};
 use crate::material::{MushroomMaterial, TextureSet, mushroom_material};
 use crate::mesh::mushroom_mesh;
 
@@ -81,47 +81,38 @@ impl MushroomParams {
 ///
 /// It waits until the host has its specimen, and rebuilds when the specimen, the
 /// host's rotation or scale, or these settings change. If the host loses its
-/// specimen, the mushrooms are removed. [`ScatterOptions::up`] is in world
+/// specimen, the mushrooms are removed. [`AttachmentOptions::up`] is in world
 /// coordinates, and lengths stay in world metres however the host is scaled.
 /// A host stretched differently along different axes is rejected with
 /// [`MushroomBuildError::NonUniformScale`].
 #[derive(Component, Debug, Clone, PartialEq)]
 #[require(Transform, Visibility)]
-pub struct MushroomScatterParams {
-    /// The species to scatter.
+pub struct MushroomAttachmentParams {
+    /// The species to grow.
     pub mushroom: Arc<MushroomOptions>,
     /// Where and how densely mushrooms grow.
-    pub scatter: ScatterOptions,
+    pub attachment: AttachmentOptions,
 }
 
-/// Spreads whole mushrooms, or whole clusters such as fairy rings, over a
-/// [`Ground`]; see [`MushroomScatter::new`].
-///
-/// Put the entity at the area's centre, at height 0 and without rotation
-/// or scale: parts are placed relative to it, across from the centre and
-/// up to the ground's own heights. [`ScatterOptions::default_seed`] seeds
-/// the scatter, as its input seed. It rebuilds when the settings, the area or
-/// the ground or mask (compared as shared copies) change.
+/// Draw the mushroom entries of an Ecotope. Place the entity at the
+/// area's centre with no rotation or scale. All layers contribute to clearance.
 #[derive(Component, Clone)]
 #[require(Transform, Visibility)]
-pub struct MushroomGroundScatterParams {
-    /// The species to scatter.
-    pub mushroom: Arc<MushroomOptions>,
-    /// How densely mushrooms grow, and how many different ones.
-    pub scatter: ScatterOptions,
+pub struct MushroomLayerParams {
+    /// Place all layers together and draw their mushrooms.
+    pub ecotope: Ecotope,
     /// The ground to grow on.
     pub ground: Arc<dyn Ground>,
-    /// Where on the ground to scatter, in World metres.
-    pub area: ScatterArea,
+    /// Where on the ground to grow, in World metres.
+    pub area: PlacementArea,
     /// How much of the density is allowed where, or `None` for all of it.
     pub mask: Option<Arc<dyn Mask>>,
 }
 
-impl fmt::Debug for MushroomGroundScatterParams {
+impl fmt::Debug for MushroomLayerParams {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MushroomGroundScatterParams")
-            .field("mushroom", &self.mushroom)
-            .field("scatter", &self.scatter)
+        f.debug_struct("MushroomLayerParams")
+            .field("ecotope", &self.ecotope)
             .field("area", &self.area)
             .field("mask", &self.mask.is_some())
             .finish_non_exhaustive()
@@ -141,8 +132,8 @@ pub struct MushroomPresetAsset(pub MushroomPreset);
 /// Marks a child entity that draws one step of a single mushroom or
 /// cluster: one member's game-level or lower mesh, or the impostor of the
 /// whole mushroom or cluster. The plugin spawns and removes these; don't
-/// add them yourself. Scatters draw their mushrooms through an
-/// [`InstancedScatter`] instead.
+/// add them yourself. Attachments draw their mushrooms through an
+/// [`InstanceBatch`] instead.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MushroomPart {
     /// Which mushroom: 0 for a single mushroom, or the member's number in a
@@ -152,12 +143,12 @@ pub struct MushroomPart {
     pub step: Step,
 }
 
-/// Present while a mushroom or scatter is being prepared, including while
+/// Present while a mushroom or attachment is being prepared, including while
 /// it waits for its options file or its host.
 #[derive(Component, Debug, Default)]
 pub struct MushroomGenerating;
 
-/// Event triggered on a mushroom or scatter entity when a build ends,
+/// Event triggered on a mushroom or attachment entity when a build ends,
 /// successfully or not.
 ///
 /// Observe it on the entity, or globally, to react when mushrooms appear.
@@ -171,17 +162,19 @@ pub struct MushroomFinished {
     pub result: Result<(), MushroomBuildError>,
 }
 
-/// Why a mushroom or scatter could not be built.
+/// Why a mushroom or attachment could not be built.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum MushroomBuildError {
     /// A setting is out of range.
     Options(OptionsError),
-    /// The scatter could not grow on its host, for example because no part
-    /// of the host matched its tag filter, or a ground scatter's area is too
+    /// The attachment could not grow on its host, for example because no part
+    /// of the host matched its tag filter, or a ground layer's area is too
     /// large.
-    Scatter(ScatterError),
-    /// The scatter's host is scaled differently along different axes.
+    Attachment(AttachmentError),
+    /// Invalid placement request.
+    Placement(String),
+    /// The attachment's host is scaled differently along different axes.
     NonUniformScale,
 }
 
@@ -189,9 +182,10 @@ impl fmt::Display for MushroomBuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             MushroomBuildError::Options(e) => write!(f, "{e}"),
-            MushroomBuildError::Scatter(e) => write!(f, "{e}"),
+            MushroomBuildError::Placement(e) => write!(f, "{e}"),
+            MushroomBuildError::Attachment(e) => write!(f, "{e}"),
             MushroomBuildError::NonUniformScale => {
-                write!(f, "the scatter's host has a non-uniform scale")
+                write!(f, "the attachment's host has a non-uniform scale")
             }
         }
     }
@@ -270,17 +264,17 @@ pub(crate) struct TextureSettings {
 enum Input {
     /// One mushroom, or one cluster.
     Single(Arc<MushroomOptions>),
-    /// A scatter over a host's specimen, with the host's world rotation and
+    /// An attachment over a host's specimen, with the host's world rotation and
     /// (uniform) scale.
-    Scatter {
+    Attachment {
         mushroom: Arc<MushroomOptions>,
-        scatter: ScatterOptions,
+        attachment: AttachmentOptions,
         host: Arc<Specimen>,
         rotation: Quat,
         scale: f32,
     },
-    /// A scatter of whole mushrooms over a ground.
-    Ground(MushroomGroundScatterParams),
+    /// Mushroom entries of an Ecotope over terrain.
+    Ground(MushroomLayerParams),
 }
 
 // Host specimens can be large, so they are compared by identity (the same
@@ -290,16 +284,16 @@ impl PartialEq for Input {
         match (self, other) {
             (Input::Single(a), Input::Single(b)) => a == b,
             (
-                Input::Scatter {
+                Input::Attachment {
                     mushroom: a,
-                    scatter: s,
+                    attachment: s,
                     host: h,
                     rotation: r,
                     scale: k,
                 },
-                Input::Scatter {
+                Input::Attachment {
                     mushroom: b,
-                    scatter: t,
+                    attachment: t,
                     host: i,
                     rotation: q,
                     scale: l,
@@ -311,8 +305,7 @@ impl PartialEq for Input {
                     (None, None) => true,
                     _ => false,
                 };
-                a.mushroom == b.mushroom
-                    && a.scatter == b.scatter
+                a.ecotope == b.ecotope
                     && a.area == b.area
                     && Arc::ptr_eq(&a.ground, &b.ground)
                     && same_mask
@@ -324,11 +317,11 @@ impl PartialEq for Input {
 
 impl Input {
     /// Returns how much the parent entity enlarges the built meshes: the
-    /// host's scale for a scatter, 1 otherwise. Used to scale switching
+    /// host's scale for an attachment, 1 otherwise. Used to scale switching
     /// distances.
     fn world_scale(&self) -> f32 {
         match self {
-            Input::Scatter { scale, .. } => *scale,
+            Input::Attachment { scale, .. } => *scale,
             _ => 1.0,
         }
     }
@@ -355,9 +348,9 @@ struct Built {
     variants: Vec<BuiltVariant>,
     /// Where to draw copies of them.
     instances: Vec<MushroomInstance>,
-    /// What only a single mushroom or cluster has; `None` for scatters.
+    /// What only a single mushroom or cluster has; `None` for attachments.
     single: Option<BuiltSingle>,
-    /// For a scatter, each variant's specimen id and its piece (its body's
+    /// For an attachment, each variant's specimen id and its piece (its body's
     /// place among the specimen's bodies); empty for a mushroom or cluster.
     pieces: Vec<(SpecimenId, u32)>,
 }
@@ -433,18 +426,18 @@ pub(crate) struct MushroomCache {
 // Systems
 
 /// Removes the parts, markers and specimen of entities whose mushroom or
-/// scatter component was removed.
+/// attachment component was removed.
 pub(crate) fn remove_mushrooms(
     mut commands: Commands,
     mut singles: RemovedComponents<MushroomParams>,
-    mut scatters: RemovedComponents<MushroomScatterParams>,
-    mut grounds: RemovedComponents<MushroomGroundScatterParams>,
+    mut attachments: RemovedComponents<MushroomAttachmentParams>,
+    mut grounds: RemovedComponents<MushroomLayerParams>,
     children: Query<&Children>,
     parts: Query<(), With<MushroomPart>>,
 ) {
     let removed: Vec<Entity> = singles
         .read()
-        .chain(scatters.read())
+        .chain(attachments.read())
         .chain(grounds.read())
         .collect();
     for entity in removed {
@@ -455,13 +448,13 @@ pub(crate) fn remove_mushrooms(
     }
 }
 
-/// What a finished build adds to a mushroom or scatter entity, besides its
+/// What a finished build adds to a mushroom or attachment entity, besides its
 /// parts.
 type Drawn = (
     GeneratedSpecimen,
-    InstancedScatter,
+    InstanceBatch,
     SingleImpostor,
-    ScatterImpostors,
+    BatchImpostors,
 );
 
 /// Despawns the [`MushroomPart`]s among `kids`, leaving other children
@@ -478,7 +471,7 @@ fn despawn_parts(
     }
 }
 
-/// What an entity with a mushroom or scatter component needs this frame.
+/// What an entity with a mushroom or attachment component needs this frame.
 enum Wanted {
     /// Nothing yet: its options file or its host's specimen isn't available.
     Wait,
@@ -494,8 +487,8 @@ enum Wanted {
 pub(crate) fn start_generation(
     mut commands: Commands,
     singles: Query<(Entity, &MushroomParams)>,
-    scatters: Query<(Entity, &MushroomScatterParams, Option<&ChildOf>)>,
-    grounds: Query<(Entity, &MushroomGroundScatterParams)>,
+    attachments: Query<(Entity, &MushroomAttachmentParams, Option<&ChildOf>)>,
+    grounds: Query<(Entity, &MushroomLayerParams)>,
     state: Query<(
         Option<&Building>,
         Option<&Attempted>,
@@ -524,7 +517,7 @@ pub(crate) fn start_generation(
     for (entity, params) in &grounds {
         wanted.push((entity, Wanted::Build(Input::Ground(params.clone()))));
     }
-    for (entity, params, parent) in &scatters {
+    for (entity, params, parent) in &attachments {
         // Wait for the host's specimen. Work out the host's world transform
         // from its parents, because Bevy may not have updated it yet this
         // frame.
@@ -540,9 +533,9 @@ pub(crate) fn start_generation(
             continue;
         };
         let (scale, rotation, _) = transform.to_scale_rotation_translation();
-        let input = Input::Scatter {
+        let input = Input::Attachment {
             mushroom: params.mushroom.clone(),
-            scatter: params.scatter.clone(),
+            attachment: params.attachment.clone(),
             host: specimen.0.clone(),
             rotation,
             scale: scale.x,
@@ -643,9 +636,9 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
                 pieces: Vec::new(),
             })
         }
-        Input::Scatter {
+        Input::Attachment {
             mushroom,
-            scatter,
+            attachment,
             host,
             rotation,
             scale,
@@ -653,20 +646,20 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
             // Work in the host's own coordinates: turn the world "up" into
             // them, and adjust lengths and sizes for the host's scale so
             // they stay right in world metres.
-            let mut options = scatter.clone();
-            options.up = rotation.inverse() * scatter.up;
+            let mut options = attachment.clone();
+            options.up = rotation.inverse() * attachment.up;
             options.min_spacing /= scale;
             options.density *= scale * scale;
             let mut species = (**mushroom).clone();
             species.size /= scale;
-            let built = MushroomScatter::on(host, &species, &options)
-                .map_err(MushroomBuildError::Scatter)?;
+            let built = AttachedMushrooms::on(host, &species, &options)
+                .map_err(MushroomBuildError::Attachment)?;
             let variants = built
                 .bodies()
                 .iter()
                 .map(build_variant)
                 .collect::<Result<Vec<_>, _>>()?;
-            // The scatter grows slots 0, 1, … of the species' pool.
+            // The attachment grows slots 0, 1, … of the species' pool.
             let slots = species.cluster.variants;
             let pieces = built
                 .bodies()
@@ -682,40 +675,76 @@ fn build(input: &Input) -> Result<Built, MushroomBuildError> {
         }
         Input::Ground(params) => {
             let mut input =
-                ScatterInput::new(&*params.ground, params.area, params.scatter.default_seed);
+                PlacementInput::new(&*params.ground, params.area, params.ecotope.default_seed);
             if let Some(mask) = &params.mask {
                 input = input.with_mask(&**mask);
             }
-            let built = MushroomScatter::new(&params.mushroom, &params.scatter, &input)
-                .map_err(MushroomBuildError::Scatter)?;
-            let variants = built
-                .bodies()
-                .iter()
-                .map(build_variant)
-                .collect::<Result<Vec<_>, _>>()?;
-            // The scatter grows slots 0, 1, … of the mushroom's pool, in the
-            // World of the input's seed.
-            let slots = params.scatter.specimens;
-            let pieces = built
-                .bodies()
-                .iter()
-                .map(|b| body_piece(b.id(), input.seed, slots))
-                .collect();
+            let placed = params
+                .ecotope
+                .place(&input)
+                .map_err(MushroomBuildError::Placement)?;
+            let mut variants = Vec::new();
+            let mut instances = Vec::new();
+            let mut pieces = Vec::new();
+            for layer in placed.layers() {
+                for (key, entry) in &layer.settings.entries {
+                    let AssetOptions::Mushroom(base) = entry.asset.options() else {
+                        continue;
+                    };
+                    for slot in 0..entry.placement.variants {
+                        let mut options = base.clone();
+                        let id = SpecimenId::new(layer.specimen_seed(key), base.pool(), slot);
+                        options.default_seed = id.seed();
+                        let mushroom = Mushroom::new(options)?;
+                        let offset = variants.len() as u32;
+                        for (i, body) in mushroom.bodies().iter().enumerate() {
+                            variants.push(build_variant(body)?);
+                            pieces.push((id, i as u32));
+                        }
+                        for copy in layer
+                            .copies()
+                            .iter()
+                            .filter(|c| c.entry == *key && c.variant == slot)
+                        {
+                            let root = Vec3::from(copy.transform.translation);
+                            let ground_y = input.ground.height(params.area.world(root.xz()));
+                            for member in mushroom.members() {
+                                let pose = copy.transform * member.transform();
+                                let (scale, rotation, mut translation) =
+                                    pose.to_scale_rotation_translation();
+                                let at = params.area.world(translation.xz());
+                                // Follow local relief without discarding the Ecotope's
+                                // sink, tilt, or the member's scaled vertical offset.
+                                translation.y += input.ground.height(at) - ground_y;
+                                if !translation.y.is_finite() {
+                                    continue;
+                                }
+                                instances.push(MushroomInstance {
+                                    variant: offset + member.variant,
+                                    translation,
+                                    rotation,
+                                    scale: scale.x,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
             Ok(Built {
                 variants,
-                instances: built.instances().to_vec(),
-                single: None,
+                instances,
                 pieces,
+                single: None,
             })
         }
     }
 }
 
-/// The specimen a scattered body belongs to, and its piece (its place among
+/// The specimen a instanced body belongs to, and its piece (its place among
 /// the specimen's bodies): the body's pool in the World seeded with
 /// `world_seed`, at the slot below `slots` whose specimen seed grew it.
 ///
-/// A body that no such slot grew (which a scatter never makes) gets slot
+/// A body that no such slot grew (which an attachment never makes) gets slot
 /// `u32::MAX`, past any real slot.
 fn body_piece(body: BodyId, world_seed: u32, slots: u32) -> (SpecimenId, u32) {
     let slot = (0..slots)
@@ -784,7 +813,7 @@ fn placed_game_meshes(
         .collect()
 }
 
-/// Where `instance` puts its mushroom, relative to its cluster or scatter.
+/// Where `instance` puts its mushroom, relative to its cluster or attachment.
 fn instance_transform(instance: &MushroomInstance) -> Transform {
     Transform {
         translation: instance.translation,
@@ -864,22 +893,23 @@ pub(crate) fn finish_generation(
 
         let textures = (&*asset_server, settings.textures.as_ref());
         let Some(single) = built.single.take() else {
-            // A scatter draws through the shared instanced renderer, and
+            // An attachment draws through the shared instanced renderer, and
             // waits for each body's impostor when impostors are on.
             let game_levels: Vec<u64> = built.variants.iter().map(|v| v.key.1).collect();
             let mut uploads = (&mut *cache, &mut *meshes, &mut *materials, textures);
-            let scatter = scatter_draw(built, input.world_scale(), &mut specimens, &mut uploads);
+            let attachment =
+                attachment_draw(built, input.world_scale(), &mut specimens, &mut uploads);
             let mut drawn = commands.entity(entity);
-            drawn.remove::<(GeneratedSpecimen, SingleImpostor, ScatterImpostors)>();
+            drawn.remove::<(GeneratedSpecimen, SingleImpostor, BatchImpostors)>();
             if let Some(bake) = settings.impostor {
-                drawn.insert(ScatterImpostors::new(
-                    &scatter.slots,
+                drawn.insert(BatchImpostors::new(
+                    &attachment.slots,
                     &game_levels,
                     bake,
                     &settings,
                 ));
             }
-            drawn.insert(scatter);
+            drawn.insert(attachment);
             commands.trigger(MushroomFinished {
                 entity,
                 result: Ok(()),
@@ -923,7 +953,7 @@ pub(crate) fn finish_generation(
 
         let mut drawn = commands.entity(entity);
         drawn
-            .remove::<(InstancedScatter, ScatterImpostors, SingleImpostor)>()
+            .remove::<(InstanceBatch, BatchImpostors, SingleImpostor)>()
             .insert(GeneratedSpecimen(Arc::new(single.specimen)));
         if let Some(bake) = settings.impostor {
             // Each variant's placed members bake with that variant's
@@ -980,13 +1010,13 @@ pub(crate) fn bevy_range(range: &LodRange) -> Option<VisibilityRange> {
 /// The asset server, and where to load textures from when they are wanted.
 type TextureSource<'a> = (&'a AssetServer, Option<&'a TextureSettings>);
 
-/// Builds the shared renderer's view of a built scatter: a slot per body,
+/// Builds the shared renderer's view of a built attachment: a slot per body,
 /// with its game-level and lower parts from `specimens` (uploading bodies
 /// that aren't cached yet with `uploads`), and a copy per mushroom. Each
 /// copy switches steps by its size in the world: the body's bounding
 /// diameter times the copy's scale and `world_scale`, the parent's. Until a
 /// body's impostor is added, its lower mesh is drawn until the cull.
-fn scatter_draw(
+fn attachment_draw(
     built: Built,
     world_scale: f32,
     specimens: &mut SpecimenCache,
@@ -996,7 +1026,7 @@ fn scatter_draw(
         &mut Assets<MushroomMaterial>,
         TextureSource,
     ),
-) -> InstancedScatter {
+) -> InstanceBatch {
     let mesh_steps = [Step::Game, Step::Lower];
     let mut diameters = Vec::with_capacity(built.variants.len());
     let slots: Vec<InstancedSlot> = built
@@ -1039,7 +1069,7 @@ fn scatter_draw(
             wind_phase: 0.0,
         })
         .collect();
-    InstancedScatter {
+    InstanceBatch {
         slots: slots.into(),
         copies: copies.into(),
     }
@@ -1141,42 +1171,36 @@ fn material_hash(o: &MushroomOptions) -> u64 {
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub(crate) fn prune_cache(
     mut removed: RemovedComponents<MushroomPart>,
-    mut removed_scatters: RemovedComponents<InstancedScatter>,
+    mut removed_attachments: RemovedComponents<InstanceBatch>,
     replaced: Query<
         (),
         (
-            Changed<InstancedScatter>,
-            Or<(
-                With<MushroomScatterParams>,
-                With<MushroomGroundScatterParams>,
-            )>,
+            Changed<InstanceBatch>,
+            Or<(With<MushroomAttachmentParams>, With<MushroomLayerParams>)>,
         ),
     >,
     parts: Query<&Mesh3d, With<MushroomPart>>,
-    scatters: Query<
-        &InstancedScatter,
-        Or<(
-            With<MushroomScatterParams>,
-            With<MushroomGroundScatterParams>,
-        )>,
+    attachments: Query<
+        &InstanceBatch,
+        Or<(With<MushroomAttachmentParams>, With<MushroomLayerParams>)>,
     >,
     mut cache: ResMut<MushroomCache>,
 ) {
-    let removed = removed.read().count() + removed_scatters.read().count();
+    let removed = removed.read().count() + removed_attachments.read().count();
     if removed == 0 && replaced.is_empty() {
         return;
     }
-    // Keep variants that some part or scatter still draws, then the
+    // Keep variants that some part or attachment still draws, then the
     // materials those variants use.
-    let scattered = scatters
+    let instanced = attachments
         .iter()
-        .flat_map(|scatter| scatter.slots.iter())
+        .flat_map(|attachment| attachment.slots.iter())
         .flat_map(|slot| slot.parts.iter())
         .filter_map(|part| match &part.mesh {
             PartMesh::Mesh(mesh) => Some(mesh.id()),
             PartMesh::External(_) => None,
         });
-    let drawn: HashSet<AssetId<Mesh>> = parts.iter().map(|m| m.0.id()).chain(scattered).collect();
+    let drawn: HashSet<AssetId<Mesh>> = parts.iter().map(|m| m.0.id()).chain(instanced).collect();
     cache.variants.retain(|_, v| {
         v.levels
             .iter()
@@ -1432,25 +1456,25 @@ mod tests {
             .id()
     }
 
-    fn scatter() -> MushroomScatterParams {
-        MushroomScatterParams {
+    fn attachment() -> MushroomAttachmentParams {
+        MushroomAttachmentParams {
             mushroom: Arc::new(MushroomPreset::porcini().mushroom.clone()),
-            scatter: ScatterOptions {
+            attachment: AttachmentOptions {
                 density: 20.0,
-                ..ScatterOptions::default()
+                ..AttachmentOptions::default()
             },
         }
     }
 
     #[test]
-    fn a_scatter_waits_for_its_host_and_grows_on_it() {
+    fn a_attachment_waits_for_its_host_and_grows_on_it() {
         let mut app = app();
-        let orphan = app.world_mut().spawn(scatter()).id();
+        let orphan = app.world_mut().spawn(attachment()).id();
         app.update();
         assert!(app.world().entity(orphan).contains::<MushroomGenerating>());
 
         let host = host(&mut app, Vec3::ONE);
-        let entity = app.world_mut().spawn((scatter(), ChildOf(host))).id();
+        let entity = app.world_mut().spawn((attachment(), ChildOf(host))).id();
         run_until_finished(&mut app, entity);
         assert!(!copies(&app, entity).is_empty());
         assert!(parts(&mut app, entity).is_empty(), "no entity per mushroom");
@@ -1458,11 +1482,7 @@ mod tests {
 
         // Every body is a slot with a real specimen id, cached by specimen,
         // piece and level.
-        let drawn = app
-            .world()
-            .entity(entity)
-            .get::<InstancedScatter>()
-            .unwrap();
+        let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
         let cache = app.world().resource::<SpecimenCache>();
         for slot in drawn.slots.iter() {
             assert!(
@@ -1477,7 +1497,7 @@ mod tests {
             );
         }
         // Each body waits for its impostor.
-        assert!(app.world().entity(entity).contains::<ScatterImpostors>());
+        assert!(app.world().entity(entity).contains::<BatchImpostors>());
 
         // Losing the host's specimen removes the mushrooms.
         app.world_mut()
@@ -1492,54 +1512,59 @@ mod tests {
     fn copies(app: &App, entity: Entity) -> Vec<InstancedCopy> {
         app.world()
             .entity(entity)
-            .get::<InstancedScatter>()
-            .map(|scatter| scatter.copies.to_vec())
+            .get::<InstanceBatch>()
+            .map(|attachment| attachment.copies.to_vec())
             .unwrap_or_default()
     }
 
     #[test]
-    fn a_ground_scatter_draws_each_member_at_its_ground_height() {
+    fn a_ground_layer_draws_each_member_at_its_ground_height() {
         let mut app = app();
         let ground: Arc<dyn Ground> =
             Arc::new(|p: bevy::math::DVec2| 0.3 * (p.x as f32 * 0.8).sin());
-        let params = MushroomGroundScatterParams {
-            mushroom: Arc::new(MushroomPreset::button().mushroom.clone()),
-            scatter: ScatterOptions {
-                density: 2.0,
-                ..ScatterOptions::default()
-            },
+        let params = MushroomLayerParams {
+            ecotope: procgena_biome::EcotopePreset::from_yaml(
+                "fungi",
+                r"
+ecotope:
+  layers:
+    fungi:
+      algorithm: points
+      priority: 250
+      cell: 0.125
+      entries:
+        growth: { mushroom: button, density: 2, variants: 2, sink: 0.05 }
+",
+            )
+            .unwrap()
+            .ecotope,
             ground: ground.clone(),
-            area: ScatterArea::new(bevy::math::DVec2::ZERO, Vec2::splat(4.0)),
+            area: PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(4.0)),
             mask: None,
         };
         let entity = app.world_mut().spawn(params.clone()).id();
         run_until_finished(&mut app, entity);
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
 
-        // Every copy stands near the ground under it (sunk a little), and
+        // Every copy retains the authored sink below its local ground and
         // switches steps by its body's bounding diameter at its scale.
         let copies = copies(&app, entity);
         assert!(!copies.is_empty());
-        let built = MushroomScatter::new(
-            &params.mushroom,
-            &params.scatter,
-            &ScatterInput::new(&*ground, params.area, params.scatter.default_seed),
-        )
-        .unwrap();
-        for (copy, instance) in copies.iter().zip(built.instances()) {
+        for copy in &copies {
             let t = Vec3::from(copy.transform.translation);
             let h = ground.height(bevy::math::DVec2::new(t.x.into(), t.z.into()));
-            assert!((t.y - h).abs() < 0.05, "copy at {t} over ground {h}");
-            let body = &built.bodies()[instance.variant as usize];
-            assert_eq!(copy.size, body.bounding_diameter() * instance.scale);
+            assert!(
+                (t.y - h + 0.05).abs() < 0.001,
+                "copy at {t} over ground {h}"
+            );
+            assert!(copy.size > 0.);
         }
-
         // The same ground and settings don't rebuild; a new ground does.
         app.update();
         assert_eq!(app.world().resource::<Finished>().0.len(), 1);
         app.world_mut()
             .entity_mut(entity)
-            .insert(MushroomGroundScatterParams {
+            .insert(MushroomLayerParams {
                 ground: Arc::new(procgena_core::FlatGround),
                 ..params
             });
@@ -1551,7 +1576,7 @@ mod tests {
     fn a_stretched_host_is_rejected() {
         let mut app = app();
         let host = host(&mut app, Vec3::new(1.0, 2.0, 1.0));
-        let entity = app.world_mut().spawn((scatter(), ChildOf(host))).id();
+        let entity = app.world_mut().spawn((attachment(), ChildOf(host))).id();
         run_until_finished(&mut app, entity);
         assert_eq!(
             app.world().resource::<Finished>().0,

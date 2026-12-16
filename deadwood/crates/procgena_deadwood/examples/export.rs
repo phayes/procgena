@@ -1,5 +1,5 @@
 //! Saves every preset as OBJ and GLB files, each holding its game-level and
-//! lower meshes, plus a kindling scatter as one GLB file. The files go
+//! lower meshes, plus a kindling Ecotope as one GLB file. The files go
 //! in `target/procgena_deadwood_export/` at the top of the workspace.
 //!
 //! ```bash
@@ -10,9 +10,9 @@ use std::fs;
 use std::path::Path;
 
 use glam::{DVec2, Vec2};
-use procgena_core::scatter::{ScatterArea, ScatterInput};
+use procgena_biome::{AssetOptions, EcotopePreset, PlacementArea, PlacementInput};
 use procgena_deadwood::export::{gltf, obj};
-use procgena_deadwood::{DeadwoodPreset, Piece, ScatterOptions, StickScatter};
+use procgena_deadwood::{DeadwoodPreset, Piece};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir =
@@ -40,20 +40,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // A kindling scatter on gently rolling ground. Each placed stick is
+    // A kindling Ecotope on gently rolling ground. Each placed stick is
     // copied and moved into place, and saved as its own object in one file.
     // Strips are dropped, since a file can't keep them facing the camera.
     let ground = |p: DVec2| {
         let (x, z) = (p.x as f32, p.y as f32);
         0.15 * (x * 0.8).sin() + 0.1 * (z * 1.1).cos()
     };
-    let kindling = ScatterOptions::kindling();
-    let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(6.0));
-    let input = ScatterInput::new(&ground, area, kindling.default_seed);
-    let scatter = StickScatter::new(&kindling, &input)?;
+    let kindling = &EcotopePreset::kindling().ecotope;
+    let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(6.0));
+    let input = PlacementInput::new(&ground, area, kindling.default_seed);
+    let placed = kindling.place(&input)?;
+    let wood = &placed.layers()[0];
+    let (key, entry) = wood.settings.entries.first_key_value().unwrap();
+    let AssetOptions::Deadwood(options) = entry.asset.options() else {
+        unreachable!()
+    };
+    let variants = (0..entry.placement.variants)
+        .map(|slot| {
+            let mut o = options.clone();
+            o.default_seed =
+                procgena_core::SpecimenId::new(wood.specimen_seed(key), options.pool_id(), slot)
+                    .seed();
+            Piece::new(o)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut meshes = Vec::new();
-    for instance in scatter.instances() {
-        let mut mesh = scatter.variants()[instance.variant as usize].mesh();
+    for instance in wood.copies() {
+        let mut mesh = variants[instance.variant as usize].mesh();
         for p in &mut mesh.surfaces.positions {
             *p = instance.transform.transform_point3((*p).into()).to_array();
         }
@@ -76,9 +90,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mesh.ribbons = None;
         meshes.push(mesh);
     }
-    let options = scatter.variants()[0].options();
+    let options = variants[0].options();
     fs::write(dir.join("kindling.glb"), gltf::to_glb(&meshes, options)?)?;
-    println!("kindling: {} sticks", scatter.instances().len());
+    println!("kindling: {} sticks", wood.copies().len());
 
     println!("wrote {}", dir.display());
     Ok(())

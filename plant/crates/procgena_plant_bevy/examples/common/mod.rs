@@ -42,7 +42,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::render::{ExtractSchedule, Render, RenderApp};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{PresentMode, WindowResolution};
-use procgena_plant_bevy::{NoPlants, PlantScatter, PlantScatterPresetAsset};
+use procgena_plant_bevy::{CoverAsset, NoPlants, PlantCover};
 
 #[derive(Resource, Debug, Clone, Default)]
 pub(crate) struct ExampleArgs {
@@ -312,35 +312,35 @@ fn count_frames(
     }
 }
 
-/// Links a Scatter to a `.plant_scatter.yml` preset for live appearance
+/// Links a Cover to a `.ecotope.yml` preset for live appearance
 /// updates.
 ///
-/// [`follow_scatter_files`] copies the preset's plants and shared appearance
-/// when it loads or changes. The Scatter keeps its size, ground and density
+/// [`follow_cover_files`] copies the preset's plants and shared appearance
+/// when it loads or changes. The Cover keeps its size, ground and density
 /// map.
 #[derive(Component)]
-pub(crate) struct ScatterFile(pub(crate) Handle<PlantScatterPresetAsset>);
+pub(crate) struct CoverFile(pub(crate) Handle<CoverAsset>);
 
-/// Applies loaded or changed Scatter presets to their linked Scatters.
+/// Applies loaded or changed Cover presets to their linked Covers.
 ///
 /// Add this system to `Update`. File changes reload assets when Bevy's
 /// file watcher is enabled; this system makes those changes visible.
-pub(crate) fn follow_scatter_files(
-    mut events: MessageReader<AssetEvent<PlantScatterPresetAsset>>,
-    presets: Res<Assets<PlantScatterPresetAsset>>,
-    mut fields: Query<(&ScatterFile, &mut PlantScatter)>,
+pub(crate) fn follow_cover_files(
+    mut events: MessageReader<AssetEvent<CoverAsset>>,
+    presets: Res<Assets<CoverAsset>>,
+    mut fields: Query<(&CoverFile, &mut PlantCover)>,
 ) {
     for event in events.read() {
         let (AssetEvent::LoadedWithDependencies { id } | AssetEvent::Modified { id }) = *event
         else {
             continue;
         };
-        let Some(PlantScatterPresetAsset(preset)) = presets.get(id) else {
+        let Some(CoverAsset(preset)) = presets.get(id) else {
             continue;
         };
         for (file, mut field) in &mut fields {
             if file.0.id() == id {
-                field.options = preset.plant_scatter.clone();
+                field.options = preset.buffer.clone();
             }
         }
     }

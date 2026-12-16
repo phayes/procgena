@@ -3,10 +3,10 @@
 //!
 //! A tree shows a few cluster specimens (its fruit or flower slots), each
 //! placed many times. The specimens become slots of an
-//! [`InstancedScatter`], and the placements become the
+//! [`InstanceBatch`], and the placements become the
 //! [`InstancedAttached`] rows of the tree's own slot, so each cluster is
 //! drawn at the step its own size on screen gives. A grove adds them to its
-//! Scatter; a tree drawn on its own gets one child Scatter for them.
+//! Ecotope; a tree drawn on its own gets one child Ecotope for them.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use procgena_core::chain::{self, DistanceChain, Step};
 use procgena_core::{SpecimenId, content_hash};
 use procgena_core_bevy::instanced::{
-    AttachedRow, InstancedAttached, InstancedCopy, InstancedPart, InstancedScatter, InstancedSlot,
+    AttachedRow, InstanceBatch, InstancedAttached, InstancedCopy, InstancedPart, InstancedSlot,
     PartMesh,
 };
 use procgena_tree::procgena_fruit::Fruit;
@@ -183,7 +183,7 @@ fn cluster_slot(
 }
 
 /// The attached rows of one kind of cluster on a tree whose two meshes are
-/// built at `tree_lod`. `slot_of` gives the Scatter slot of each of the
+/// built at `tree_lod`. `slot_of` gives the Ecotope slot of each of the
 /// tree's cluster slots.
 ///
 /// Each of the tree's meshes decides which clusters it shows
@@ -229,9 +229,9 @@ fn attached_rows(
     rows
 }
 
-/// Scatter slots and rows for the clusters of several trees, each given
+/// Ecotope slots and rows for the clusters of several trees, each given
 /// with the details its two meshes are built at. Cluster slots start at
-/// Scatter slot `first`, and trees that show the same specimen share its
+/// Ecotope slot `first`, and trees that show the same specimen share its
 /// slot. A specimen that `impostors` has an impostor for draws it when it is
 /// small on screen. Returns the cluster slots, and each tree's rows, in the
 /// order `trees` gives them.
@@ -263,7 +263,7 @@ pub(crate) fn grove_clusters<'a>(
     (slots, tables)
 }
 
-/// What a tree drawn on its own needs to draw its clusters: a Scatter of
+/// What a tree drawn on its own needs to draw its clusters: an Ecotope of
 /// one copy of the tree (slot 0: the tree specimen `tree`, with no parts,
 /// carrying only the chain's steps, with the impostor step once
 /// `impostor` is shown) with its cluster specimens as the other slots, and
@@ -280,7 +280,7 @@ pub(crate) fn single_tree_clusters(
     bounds: (Vec3, f32),
     copy: SingleTree,
     impostors: Option<ClusterImpostors>,
-) -> Option<(InstancedScatter, InstancedAttached)> {
+) -> Option<(InstanceBatch, InstancedAttached)> {
     if clusters.is_empty() {
         return None;
     }
@@ -296,7 +296,7 @@ pub(crate) fn single_tree_clusters(
     let (cluster_slots, tables) = grove_clusters([(clusters, tree_lod)], 1, impostors);
     let slots: Vec<InstancedSlot> = std::iter::once(host).chain(cluster_slots).collect();
     Some((
-        InstancedScatter {
+        InstanceBatch {
             slots: slots.into(),
             copies: Arc::from([InstancedCopy {
                 slot: 0,

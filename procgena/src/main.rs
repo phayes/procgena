@@ -52,15 +52,14 @@ fn main() -> AppExit {
                 let elapsed = started
                     .get_or_insert_with(std::time::Instant::now)
                     .elapsed();
-                let pending = preview.main.specimen.kind == presets::TERRAIN
-                    && preview.terrain_stats().is_none();
+                let pending = (preview.main.specimen.kind == presets::TERRAIN
+                    && preview.terrain_stats().is_none())
+                    || (preview.main.specimen.kind == presets::BIOME && preview.refining());
                 // Give egui time to upload newly used glyphs in the footer.
                 if *frames >= 51 && capture_frame.is_none() && (!pending || elapsed.as_secs() >= 90)
                 {
                     if pending {
-                        warn!(
-                            "Terrain still refining after 90 seconds. Capturing the live preview."
-                        );
+                        warn!("Scene still refining after 90 seconds. Capturing the live preview.");
                     }
                     *capture_frame = Some(*frames + 4);
                 }

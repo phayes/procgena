@@ -154,7 +154,7 @@ pub struct MushroomSurface {
 /// one pipeline per distinct key; you never need to create one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MushroomKey {
-    /// Whether the pipeline draws scattered mushrooms through the shared
+    /// Whether the pipeline draws instanced mushrooms through the shared
     /// instanced renderer.
     pub(crate) instanced: bool,
     /// What a bake copy draws instead of lit colour.

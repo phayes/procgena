@@ -460,7 +460,7 @@ fn bare_patches_cover_their_share() {
 }
 
 #[test]
-fn plants_take_their_share_scattered_or_clustered() {
+fn plants_take_their_share_covered_or_clustered() {
     // Two plants with target shares of 10% and 3%, followed by the remainder.
     for clustering in [0.0, 0.8, 1.0] {
         let chances = [(0.1, clustering), (0.03 / 0.9, clustering), (1.0, 0.0)];
@@ -684,7 +684,7 @@ fn long_branches_raise_a_plant_above_its_stem_but_within_its_reach() {
     let levels = level_entries(&plant);
     assert!(top > plant.height.y, "top {top}");
     assert!(
-        top <= plant.height.y * crate::scatters::reach_factor(&levels),
+        top <= plant.height.y * crate::covers::reach_factor(&levels),
         "top {top}"
     );
 }

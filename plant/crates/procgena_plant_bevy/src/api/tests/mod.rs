@@ -97,7 +97,7 @@ fn texels_of(images: &Assets<Image>, handle: &Handle<Image>) -> (UVec2, Vec<Vec2
 #[test]
 fn a_ground_from_a_function_is_its_heights_at_each_cell_centre() {
     let mut images = Assets::<Image>::default();
-    let field = PlantScatter {
+    let field = PlantCover {
         size: Vec2::new(4.0, 2.0),
         ..Default::default()
     }
@@ -129,7 +129,7 @@ fn a_ground_from_a_function_is_its_heights_at_each_cell_centre() {
 #[test]
 fn a_density_from_a_function_is_a_mask_at_full_height() {
     let mut images = Assets::<Image>::default();
-    let field = PlantScatter {
+    let field = PlantCover {
         size: Vec2::splat(2.0),
         ..Default::default()
     }
@@ -162,7 +162,7 @@ fn a_bake_gives_the_field_its_size_heights_and_density() {
         heights: vec![f32::NAN, 2.5],
         density: vec![0.0, 0.5],
     };
-    let field = PlantScatter::default().with_bake(&mut images, &bake);
+    let field = PlantCover::default().with_bake(&mut images, &bake);
     assert_eq!(field.size, Vec2::new(3.0, 1.0));
     let PlantGround::Heightmap {
         image,
@@ -184,7 +184,7 @@ fn a_bake_gives_the_field_its_size_heights_and_density() {
 #[test]
 fn the_cells_never_exceed_4096_per_side() {
     let mut images = Assets::<Image>::default();
-    let field = PlantScatter {
+    let field = PlantCover {
         size: Vec2::new(10_000.0, 1.0),
         ..Default::default()
     }

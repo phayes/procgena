@@ -36,11 +36,6 @@ use procgena_terrain::{
     RegionStage, Terrain, TerrainPreset, WorldTerrain, WorldTerrainOptions,
 };
 
-/// The river sources per km² each shipped preset was tuned for, which
-/// `--features-on` restores. The presets ship with rivers and roads off.
-const RIVER_DENSITIES: [(&str, f32); 3] =
-    [("plains", 0.6), ("rolling_hills", 1.0), ("mountains", 1.2)];
-
 fn main() {
     // Options.
     let args: Vec<String> = std::env::args().collect();
@@ -72,15 +67,11 @@ fn main() {
                 ""
             }
         );
-        let mut options = preset.terrain.clone();
-        if features_on {
-            let (_, density) = RIVER_DENSITIES
-                .iter()
-                .find(|(key, _)| *key == preset.key)
-                .expect("every shipped preset has a river density");
-            options.features.rivers.density = *density;
-            options.features.roads.enabled = true;
-        }
+        let options = if features_on {
+            procgena_terrain::fixtures::with_features(preset)
+        } else {
+            preset.terrain.clone()
+        };
         let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
 
         // Stage times, summed over regions.

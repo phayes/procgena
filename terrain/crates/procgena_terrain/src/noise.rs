@@ -92,6 +92,7 @@ pub(crate) fn gradient_noise_value(p: DVec2, seed: u32) -> f32 {
 
 /// The gradients of lattice cell `cell`'s corners: at (0, 0), (1, 0),
 /// (0, 1) and (1, 1) from it.
+#[inline]
 fn corners(cell: I64Vec2, seed: u32) -> [Vec2; 4] {
     [
         lattice_gradient(cell, seed),
@@ -120,6 +121,7 @@ fn blend_value([va, vb, vc, vd]: [f32; 4], u: Vec2) -> f32 {
 
 /// The noise at fraction `f` of a lattice cell (0 to 1 along each axis)
 /// whose corners have gradients `[ga, gb, gc, gd]` (see [`corners`]).
+#[inline]
 fn blend_corners([ga, gb, gc, gd]: [Vec2; 4], f: Vec2) -> NoiseSample {
     let [va, vb, vc, vd] = corner_ramps([ga, gb, gc, gd], f);
 
@@ -135,22 +137,12 @@ fn blend_corners([ga, gb, gc, gd]: [Vec2; 4], f: Vec2) -> NoiseSample {
     NoiseSample { value, gradient }
 }
 
-/// The second derivatives of [`gradient_noise`] at `p`, in the noise's own
-/// input units: `[∂²/∂x², ∂²/∂x∂y, ∂²/∂y²]`.
-pub(crate) fn noise_hessian(p: DVec2, seed: u32) -> [f32; 3] {
+/// The sample and its second derivatives [xx, xy, yy] in noise space.
+fn noise_with_hessian(p: DVec2, seed: u32) -> (NoiseSample, [f32; 3]) {
     let floor = p.floor();
-    let cell = floor.as_i64vec2();
     let f = (p - floor).as_vec2();
-    let [ga, gb, gc, gd] = [
-        lattice_gradient(cell, seed),
-        lattice_gradient(cell + I64Vec2::new(1, 0), seed),
-        lattice_gradient(cell + I64Vec2::new(0, 1), seed),
-        lattice_gradient(cell + I64Vec2::new(1, 1), seed),
-    ];
-    let va = ga.dot(f);
-    let vb = gb.dot(f - Vec2::new(1.0, 0.0));
-    let vc = gc.dot(f - Vec2::new(0.0, 1.0));
-    let vd = gd.dot(f - Vec2::new(1.0, 1.0));
+    let gradients @ [ga, gb, gc, gd] = corners(floor.as_i64vec2(), seed);
+    let [va, vb, vc, vd] = corner_ramps(gradients, f);
     let k = va - vb - vc + vd;
     let gk = ga - gb - gc + gd;
 
@@ -160,7 +152,7 @@ pub(crate) fn noise_hessian(p: DVec2, seed: u32) -> [f32; 3] {
     let xx = 2.0 * du.x * (gb.x - ga.x + u.y * gk.x) + ddu.x * (vb - va + u.y * k);
     let yy = 2.0 * du.y * (gc.y - ga.y + u.x * gk.y) + ddu.y * (vc - va + u.x * k);
     let xy = du.y * (gc.x - ga.x + u.x * gk.x) + du.x * (gb.y - ga.y + u.y * gk.y + du.y * k);
-    [xx, xy, yy]
+    (blend_corners(gradients, f), [xx, xy, yy])
 }
 
 /// The rotation applied to octave `i`, which hides lattice alignment.
@@ -212,29 +204,23 @@ impl Octaves {
 /// smooth while valleys and crests keep their detail, which looks worn.
 /// Damping lowers the overall amplitude somewhat.
 pub(crate) fn fbm(p: DVec2, seed: u32, octaves: Octaves, erosion: f32) -> f32 {
+    sum_fbm(p, terms(seed, octaves), erosion) / (NOISE_STD * octaves.rms_amplitude())
+}
+
+fn sum_fbm(p: DVec2, terms: impl Iterator<Item = Term>, erosion: f32) -> f32 {
     let mut sum = 0.0;
     let mut slope = Vec2::ZERO;
-    let mut amplitude = 1.0;
-    let mut frequency = 1.0;
-    if erosion == 0.0 {
-        // Undamped: the octaves' slopes aren't needed.
-        for i in 0..octaves.count {
-            let q = octave_rotation(i).rotate(p) * frequency;
-            sum += amplitude * gradient_noise_value(q, derive_seed(seed, i));
-            amplitude *= octaves.gain;
-            frequency *= LACUNARITY;
+    for t in terms {
+        let q = t.rotation.rotate(p) * t.frequency;
+        if erosion == 0.0 {
+            sum += t.weight * gradient_noise_value(q, t.seed);
+        } else {
+            let n = gradient_noise(q, t.seed);
+            slope += n.gradient * t.weight;
+            sum += t.weight * n.value / (1.0 + erosion * slope.length_squared());
         }
-        return sum / (NOISE_STD * octaves.rms_amplitude());
     }
-    for i in 0..octaves.count {
-        let q = octave_rotation(i).rotate(p) * frequency;
-        let n = gradient_noise(q, derive_seed(seed, i));
-        slope += n.gradient * amplitude;
-        sum += amplitude * n.value / (1.0 + erosion * slope.length_squared());
-        amplitude *= octaves.gain;
-        frequency *= LACUNARITY;
-    }
-    sum / (NOISE_STD * octaves.rms_amplitude())
+    sum
 }
 
 /// [`gradient_noise`] worked out in `f64` throughout, as `(value,
@@ -312,7 +298,7 @@ fn precise_value([va, vb, vc, vd]: [f64; 4], u: DVec2) -> f64 {
     va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k
 }
 
-/// [`fbm_gradient`] worked out in `f64` throughout (see
+/// [`Spectrum::fbm_gradient`] worked out in `f64` throughout (see
 /// [`gradient_noise_precise`]): for fields with wavelengths of kilometres,
 /// such as the world elevation, whose heights would otherwise step every
 /// few millimetres.
@@ -351,105 +337,183 @@ pub(crate) fn fbm_precise(p: DVec2, seed: u32, octaves: Octaves) -> f64 {
     sum / f64::from(NOISE_STD * octaves.rms_amplitude())
 }
 
-/// [`fbm`] without erosion, with its gradient (the rate of change along x
-/// and z, per unit of `p`).
-pub(crate) fn fbm_gradient(p: DVec2, seed: u32, octaves: Octaves) -> (f32, DVec2) {
-    let mut sum = 0.0;
-    let mut gradient = DVec2::ZERO;
-    let mut amplitude = 1.0;
-    let mut frequency = 1.0;
-    for i in 0..octaves.count {
-        let rotation = octave_rotation(i);
-        let q = rotation.rotate(p) * frequency;
-        let n = gradient_noise(q, derive_seed(seed, i));
-        sum += amplitude * n.value;
-        // Back from the octave's rotated, scaled input to `p`.
-        let back = DVec2::new(rotation.x, -rotation.y).rotate(n.gradient.as_dvec2());
-        gradient += back * f64::from(amplitude) * frequency;
-        amplitude *= octaves.gain;
-        frequency *= LACUNARITY;
-    }
-    let norm = NOISE_STD * octaves.rms_amplitude();
-    (sum / norm, gradient / f64::from(norm))
+/// Rotation, seed and amplitudes are constant across all samples of a layer.
+/// The f32 height and f64 slope paths accumulate amplitudes separately.
+#[derive(Clone, Copy, Debug)]
+struct Term {
+    rotation: DVec2,
+    frequency: f64,
+    seed: u32,
+    weight: f32,
+    amplitude: f64,
 }
 
-/// The gradient of [`fbm`] with `erosion`, per unit of `p`.
-pub(crate) fn fbm_slope(p: DVec2, seed: u32, octaves: Octaves, erosion: f32) -> DVec2 {
-    if erosion == 0.0 {
-        return fbm_gradient(p, seed, octaves).1;
-    }
-    let erosion = f64::from(erosion);
-    // `slope` is the sum of the octaves' own gradients so far, as `fbm`
-    // takes it; `bend` is its derivative by `p`, a 2 × 2 matrix stored as
-    // its columns (how `slope` changes along x, and along z).
-    let mut slope = DVec2::ZERO;
-    let mut bend = [DVec2::ZERO; 2];
-    let mut gradient = DVec2::ZERO;
-    let mut amplitude = 1.0_f64;
-    let mut frequency = 1.0;
-    for i in 0..octaves.count {
-        let rotation = octave_rotation(i);
-        let q = rotation.rotate(p) * frequency;
-        let seed = derive_seed(seed, i);
-        let n = gradient_noise(q, seed);
-        let [xx, xy, yy] = noise_hessian(q, seed).map(f64::from);
-        let g = n.gradient.as_dvec2();
-
-        // This octave's gradient and its Hessian, both by `p`: the octave
-        // input is `frequency · R · p`, so the Hessian is `f² Rᵀ H R`.
-        let (c, s) = (rotation.x, rotation.y);
-        let back = |v: DVec2| DVec2::new(c * v.x + s * v.y, -s * v.x + c * v.y);
-        let along_p = back(g) * frequency;
-        let h = |v: DVec2| DVec2::new(xx * v.x + xy * v.y, xy * v.x + yy * v.y);
-        // The octave's own gradient `g` changes with `p` by `f · H R`.
-        let column = |axis: DVec2| h(rotation.rotate(axis)) * frequency;
-        slope += g * amplitude;
-        bend[0] += column(DVec2::X) * amplitude;
-        bend[1] += column(DVec2::Y) * amplitude;
-
-        // d/dp of `a · n / (1 + e |slope|²)`.
-        let damp = 1.0 + erosion * slope.length_squared();
-        let d_squared = 2.0 * DVec2::new(slope.dot(bend[0]), slope.dot(bend[1]));
-        let value = f64::from(n.value);
-        gradient += (along_p / damp - d_squared * (value * erosion / (damp * damp))) * amplitude;
-        amplitude *= f64::from(octaves.gain);
-        frequency *= LACUNARITY;
-    }
-    gradient / f64::from(NOISE_STD * octaves.rms_amplitude())
+#[derive(Clone, Debug)]
+pub(crate) struct Spectrum {
+    terms: std::sync::Arc<[Term]>,
+    gain: f32,
+    norm: f32,
 }
 
-/// The gradient of [`ridged`], per unit of `p`. Where an octave's crest is
-/// exactly sharp, it takes one side's slope.
-pub(crate) fn ridged_slope(p: DVec2, seed: u32, octaves: Octaves) -> DVec2 {
-    let mut gradient = DVec2::ZERO;
-    let mut weight = 1.0_f64;
-    let mut weight_slope = DVec2::ZERO;
-    let mut amplitude = 1.0_f64;
-    let mut total = 0.0;
-    let mut frequency = 1.0;
-    for i in 0..octaves.count {
-        let rotation = octave_rotation(i);
-        let q = rotation.rotate(p) * frequency;
-        let n = gradient_noise(q, derive_seed(seed, i));
-        let back = DVec2::new(rotation.x, -rotation.y).rotate(n.gradient.as_dvec2()) * frequency;
-
-        // `r = crest²`, with `crest = max(1 − √2 |n|, 0)`.
-        let scaled = f64::from(n.value) * std::f64::consts::SQRT_2;
-        let crest = 1.0 - scaled.abs();
-        let (r, r_slope) = if crest > 0.0 {
-            let crest_slope = -back * (std::f64::consts::SQRT_2 * scaled.signum());
-            (crest * crest, crest_slope * (2.0 * crest))
-        } else {
-            (0.0, DVec2::ZERO)
+fn terms(seed: u32, octaves: Octaves) -> impl Iterator<Item = Term> {
+    let mut frequency = 1.;
+    let mut weight = 1.;
+    let mut amplitude = 1.;
+    (0..octaves.count).map(move |i| {
+        let term = Term {
+            rotation: octave_rotation(i),
+            frequency,
+            seed: derive_seed(seed, i),
+            weight,
+            amplitude,
         };
-        gradient += (r_slope * weight + weight_slope * r) * amplitude;
-        total += amplitude;
-        weight = 0.55 + 0.45 * r;
-        weight_slope = r_slope * 0.45;
-        amplitude *= f64::from(octaves.gain);
         frequency *= LACUNARITY;
+        weight *= octaves.gain;
+        amplitude *= f64::from(octaves.gain);
+        term
+    })
+}
+
+impl Spectrum {
+    pub fn height(&self, p: DVec2, erosion: f32) -> f32 {
+        sum_fbm(p, self.terms.iter().copied(), erosion) / self.norm
     }
-    gradient / (total * f64::from(RIDGED_STD))
+
+    pub fn ridged(&self, p: DVec2) -> f32 {
+        let mut values = Ridges::default();
+        for t in self.terms.iter() {
+            let q = t.rotation.rotate(p) * t.frequency;
+            values.add(gradient_noise_value(q, t.seed), self.gain);
+        }
+        values.value()
+    }
+
+    pub fn new(seed: u32, octaves: Octaves) -> Self {
+        let terms = terms(seed, octaves).collect();
+        Self {
+            terms,
+            gain: octaves.gain,
+            norm: NOISE_STD * octaves.rms_amplitude(),
+        }
+    }
+
+    /// [`fbm`] without erosion, with its gradient (the rate of change along x
+    /// and z, per unit of `p`).
+    pub(crate) fn fbm_gradient(&self, p: DVec2) -> (f32, DVec2) {
+        let mut sum = 0.0;
+        let mut gradient = DVec2::ZERO;
+        for &Term {
+            rotation,
+            frequency,
+            seed,
+            weight,
+            ..
+        } in &*self.terms
+        {
+            let q = rotation.rotate(p) * frequency;
+            let n = gradient_noise(q, seed);
+            sum += weight * n.value;
+            // Back from the octave's rotated, scaled input to `p`.
+            let back = DVec2::new(rotation.x, -rotation.y).rotate(n.gradient.as_dvec2());
+            gradient += back * f64::from(weight) * frequency;
+        }
+        let norm = self.norm;
+        (sum / norm, gradient / f64::from(norm))
+    }
+
+    /// [`fbm`] and its gradient per unit of `p`, sharing the octave samples.
+    pub(crate) fn fbm_with_slope(&self, p: DVec2, erosion: f32) -> (f32, DVec2) {
+        if erosion == 0.0 {
+            return self.fbm_gradient(p);
+        }
+        // Use exactly the same f32 accumulation as the height-only path.
+        // Rounding the f64 derivative intermediates can change placement.
+        let mut sum = 0.0;
+        let mut value_slope = Vec2::ZERO;
+        let damping = erosion;
+        let erosion = f64::from(erosion);
+        // `slope` is the sum of the octaves' own gradients so far, as `fbm`
+        // takes it; `bend` is its derivative by `p`, a 2 × 2 matrix stored as
+        // its columns (how `slope` changes along x, and along z).
+        let mut slope = DVec2::ZERO;
+        let mut bend = [DVec2::ZERO; 2];
+        let mut gradient = DVec2::ZERO;
+        for &Term {
+            rotation,
+            frequency,
+            seed,
+            weight,
+            amplitude,
+        } in &*self.terms
+        {
+            let q = rotation.rotate(p) * frequency;
+            let (n, hessian) = noise_with_hessian(q, seed);
+            value_slope += n.gradient * weight;
+            sum += weight * n.value / (1.0 + damping * value_slope.length_squared());
+            let [xx, xy, yy] = hessian.map(f64::from);
+            let g = n.gradient.as_dvec2();
+
+            // This octave's gradient and its Hessian, both by `p`: the octave
+            // input is `frequency · R · p`, so the Hessian is `f² Rᵀ H R`.
+            let (c, s) = (rotation.x, rotation.y);
+            let back = |v: DVec2| DVec2::new(c * v.x + s * v.y, -s * v.x + c * v.y);
+            let along_p = back(g) * frequency;
+            let h = |v: DVec2| DVec2::new(xx * v.x + xy * v.y, xy * v.x + yy * v.y);
+            // The octave's own gradient `g` changes with `p` by `f · H R`.
+            let column = |axis: DVec2| h(rotation.rotate(axis)) * frequency;
+            slope += g * amplitude;
+            bend[0] += column(DVec2::X) * amplitude;
+            bend[1] += column(DVec2::Y) * amplitude;
+
+            // d/dp of `a · n / (1 + e |slope|²)`.
+            let damp = 1.0 + erosion * slope.length_squared();
+            let d_squared = 2.0 * DVec2::new(slope.dot(bend[0]), slope.dot(bend[1]));
+            let value = f64::from(n.value);
+            gradient +=
+                (along_p / damp - d_squared * (value * erosion / (damp * damp))) * amplitude;
+        }
+        let norm = self.norm;
+        (sum / norm, gradient / f64::from(norm))
+    }
+
+    /// [`Self::ridged`] and its gradient per unit of `p`. Where an octave's crest
+    /// is exactly sharp, take one side's slope.
+    pub(crate) fn ridged_with_slope(&self, p: DVec2) -> (f32, DVec2) {
+        let mut values = Ridges::default();
+        let mut gradient = DVec2::ZERO;
+        let mut weight = 1.0_f64;
+        let mut weight_slope = DVec2::ZERO;
+        let mut total = 0.0;
+        for &Term {
+            rotation,
+            frequency,
+            seed,
+            amplitude,
+            ..
+        } in &*self.terms
+        {
+            let q = rotation.rotate(p) * frequency;
+            let n = gradient_noise(q, seed);
+            let back =
+                DVec2::new(rotation.x, -rotation.y).rotate(n.gradient.as_dvec2()) * frequency;
+
+            values.add(n.value, self.gain);
+            // `r = crest²`, with `crest = max(1 − √2 |n|, 0)`.
+            let scaled = f64::from(n.value) * std::f64::consts::SQRT_2;
+            let crest = 1.0 - scaled.abs();
+            let (r, r_slope) = if crest > 0.0 {
+                let crest_slope = -back * (std::f64::consts::SQRT_2 * scaled.signum());
+                (crest * crest, crest_slope * (2.0 * crest))
+            } else {
+                (0.0, DVec2::ZERO)
+            };
+            gradient += (r_slope * weight + weight_slope * r) * amplitude;
+            total += amplitude;
+            weight = 0.55 + 0.45 * r;
+            weight_slope = r_slope * 0.45;
+        }
+        (values.value(), gradient / (total * f64::from(RIDGED_STD)))
+    }
 }
 
 /// The largest gradient [`fbm`] without erosion can have, per unit of its
@@ -472,24 +536,47 @@ pub(crate) fn fbm_slope_bound(octaves: Octaves) -> f64 {
 /// Each octave is `(1 − |n|)²`, weighted by the octave below it (`0.55 +
 /// 0.45·previous`), so crests keep detail and valleys stay smoother. This
 /// softened weighting follows Game-Heightmap-Generator (MIT).
+#[cfg(test)]
 pub(crate) fn ridged(p: DVec2, seed: u32, octaves: Octaves) -> f32 {
-    let mut sum = 0.0;
-    let mut weight = 1.0;
-    let mut amplitude = 1.0;
-    let mut total = 0.0;
+    let mut values = Ridges::default();
     let mut frequency = 1.0;
     for i in 0..octaves.count {
         let q = octave_rotation(i).rotate(p) * frequency;
-        let n = gradient_noise_value(q, derive_seed(seed, i));
-        let crest = (1.0 - (n * std::f32::consts::SQRT_2).abs()).max(0.0);
-        let r = crest * crest;
-        sum += amplitude * r * weight;
-        total += amplitude;
-        weight = 0.55 + 0.45 * r;
-        amplitude *= octaves.gain;
+        values.add(gradient_noise_value(q, derive_seed(seed, i)), octaves.gain);
         frequency *= LACUNARITY;
     }
-    (sum / total - RIDGED_MEAN) / RIDGED_STD
+    values.value()
+}
+
+// Both sampling paths must accumulate the height with the same f32 rounding.
+struct Ridges {
+    sum: f32,
+    total: f32,
+    amplitude: f32,
+    weight: f32,
+}
+impl Default for Ridges {
+    fn default() -> Self {
+        Self {
+            sum: 0.,
+            total: 0.,
+            amplitude: 1.,
+            weight: 1.,
+        }
+    }
+}
+impl Ridges {
+    fn add(&mut self, n: f32, gain: f32) {
+        let crest = (1.0 - (n * std::f32::consts::SQRT_2).abs()).max(0.0);
+        let r = crest * crest;
+        self.sum += self.amplitude * r * self.weight;
+        self.total += self.amplitude;
+        self.weight = 0.55 + 0.45 * r;
+        self.amplitude *= gain;
+    }
+    fn value(&self) -> f32 {
+        (self.sum / self.total - RIDGED_MEAN) / RIDGED_STD
+    }
 }
 
 #[cfg(test)]
@@ -551,12 +638,13 @@ mod tests {
             count: 5,
             gain: 0.5,
         };
+        let field = Spectrum::new(9, octaves);
         let bound = fbm_slope_bound(octaves);
         let h = 1e-5;
         let mut steepest = 0.0f64;
         for i in 0..20_000 {
             let p = DVec2::new(f64::from(i) * 0.0731 - 400.0, f64::from(i) * 0.0377 + 3.0);
-            let (value, gradient) = fbm_gradient(p, 9, octaves);
+            let (value, gradient) = field.fbm_gradient(p);
             assert_eq!(value, fbm(p, 9, octaves, 0.0));
             if i % 100 == 0 {
                 let d = |e: DVec2| {
@@ -630,11 +718,16 @@ mod tests {
             count: 6,
             gain: 0.5,
         };
+        let field = Spectrum::new(3, octaves);
         for erosion in [0.0, 0.5, 4.0] {
             assert_slope_matches(
                 &format!("fbm with erosion {erosion}"),
                 |p| fbm(p, 3, octaves, erosion),
-                |p| fbm_slope(p, 3, octaves, erosion),
+                |p| {
+                    let (value, slope) = field.fbm_with_slope(p, erosion);
+                    assert_eq!(value.to_bits(), fbm(p, 3, octaves, erosion).to_bits());
+                    slope
+                },
                 |_, _| false,
             );
         }
@@ -645,6 +738,7 @@ mod tests {
             count: 3,
             ..octaves
         };
+        let ridges = Spectrum::new(5, octaves);
         let octave_signs = |p: DVec2| {
             (0..octaves.count).map(move |i| {
                 let q = octave_rotation(i).rotate(p) * LACUNARITY.powi(i as i32);
@@ -654,7 +748,11 @@ mod tests {
         assert_slope_matches(
             "ridged",
             |p| ridged(p, 5, octaves),
-            |p| ridged_slope(p, 5, octaves),
+            |p| {
+                let (value, slope) = ridges.ridged_with_slope(p);
+                assert_eq!(value.to_bits(), ridged(p, 5, octaves).to_bits());
+                slope
+            },
             |a, b| {
                 (1..=32).any(|k| {
                     let (s, t) = (

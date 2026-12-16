@@ -1,8 +1,12 @@
+mod biome;
+mod ecotope;
 mod inspector;
 pub(super) use inspector::Inspector;
 mod library;
 mod terrain;
 mod viewport;
+mod world;
+pub(super) use world::WorldView;
 
 #[cfg(test)]
 use super::Library;
@@ -118,6 +122,7 @@ impl Editor {
                 self.library.note = message;
             } else {
                 self.inspector = Inspector::default();
+                self.world.reset_selection();
                 self.neighbour = self.neighbour.take().filter(|choice| choice.builtin);
                 self.terrain.swap = false;
                 self.reveal = true;
@@ -185,39 +190,43 @@ impl Editor {
                 if update && ui.button("Save as…").clicked() {
                     self.save(true);
                 }
-                ui.menu_button("Export", |ui| {
-                    if specimen.kind == TERRAIN {
-                        ui.weak("Full terrain extent, including neighbours");
-                        ui.separator();
-                    }
-                    for (ext, label) in [("glb", "glTF binary (.glb)"), ("obj", "Wavefront (.obj)")]
-                    {
-                        if ui.button(label).clicked() {
-                            ui.close();
-                            if let Some(mut path) = rfd::FileDialog::new()
-                                .add_filter(label, &[ext])
-                                .set_file_name(format!("{key}.{ext}"))
-                                .save_file()
-                            {
-                                if path.extension().is_none() {
-                                    path.set_extension(ext);
-                                }
-                                if !path
-                                    .extension()
-                                    .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+                if !self.is_world() && !self.is_patch() {
+                    ui.menu_button("Export", |ui| {
+                        if specimen.kind == TERRAIN {
+                            ui.weak("Full terrain extent, including neighbours");
+                            ui.separator();
+                        }
+                        for (ext, label) in
+                            [("glb", "glTF binary (.glb)"), ("obj", "Wavefront (.obj)")]
+                        {
+                            if ui.button(label).clicked() {
+                                ui.close();
+                                if let Some(mut path) = rfd::FileDialog::new()
+                                    .add_filter(label, &[ext])
+                                    .set_file_name(format!("{key}.{ext}"))
+                                    .save_file()
                                 {
-                                    self.library.note =
-                                        format!("Choose a .{ext} file for this export");
-                                    return;
+                                    if path.extension().is_none() {
+                                        path.set_extension(ext);
+                                    }
+                                    if !path
+                                        .extension()
+                                        .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+                                    {
+                                        self.library.note =
+                                            format!("Choose a .{ext} file for this export");
+                                        return;
+                                    }
+                                    self.library.note = match preview.export(specimen.clone(), path)
+                                    {
+                                        Ok(()) => "Exporting geometry…".into(),
+                                        Err(error) => error,
+                                    };
                                 }
-                                self.library.note = match preview.export(specimen.clone(), path) {
-                                    Ok(()) => "Exporting geometry…".into(),
-                                    Err(error) => error,
-                                };
                             }
                         }
-                    }
-                });
+                    });
+                }
                 ui.separator();
                 let draft = self.library.selected();
                 if ui
@@ -262,10 +271,10 @@ impl Editor {
                 if input.key_pressed(Key::F) {
                     self.fit();
                 }
-                if input.key_pressed(Key::Space) {
+                if !self.is_world() && input.key_pressed(Key::Space) {
                     self.rotating = !self.rotating;
                 }
-                if input.key_pressed(Key::B) {
+                if !self.is_world() && input.key_pressed(Key::B) {
                     self.variations = if self.variations.is_some() {
                         None
                     } else {
@@ -281,7 +290,14 @@ impl Editor {
 
     fn reroll(&mut self) {
         let item = self.library.selected();
-        let v = item.current.seeded(next_seed(item.current.seed()));
+        let v = if item.current.kind == crate::presets::WORLD {
+            let mut next = item.current.clone();
+            let seed = next.value["seed"].as_u64().unwrap_or_default() as u32;
+            std::sync::Arc::make_mut(&mut next.value)["seed"] = next_seed(seed).into();
+            next
+        } else {
+            item.current.seeded(next_seed(item.current.seed()))
+        };
         item.edit(v, false);
     }
 
@@ -408,11 +424,38 @@ impl Editor {
             .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(16, 0)))
             .show(&mut root, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.colored_label(LIME, "GPU");
+                    ui.colored_label(LIME, if self.is_world() { "World" } else { "GPU" });
                     let item = self.library.current();
                     let displayed = self.displayed();
                     let terrain = self.is_terrain();
-                    if terrain {
+                    if self.is_world() {
+                        self.world.status(ui);
+                    } else if displayed.kind == crate::presets::BIOME {
+                        if let Some(km) = preview.region_area() {
+                            let layer = if preview.refining() {
+                                "Refining…".into()
+                            } else if self.view.landforms {
+                                "Landforms".into()
+                            } else if self.view.coverage {
+                                "Ecotope coverage".into()
+                            } else {
+                                preview
+                                    .ecotope_status(displayed)
+                                    .map_or_else(String::new, |(n, _)| format!("{n} instances"))
+                            };
+                            ui.weak(format!(
+                                "{km:.2} km²   ·   {:.1}×   ·   {layer}",
+                                self.view.zoom
+                            ));
+                        }
+                    } else if self.is_patch() {
+                        if let Some((instances, names)) = preview.ecotope_status(displayed) {
+                            ui.weak(format!(
+                                "24 × 24 m   ·   {instances} instances   ·   {} specimens",
+                                names.len()
+                            ));
+                        }
+                    } else if terrain {
                         terrain::status(
                             ui,
                             preview,
@@ -481,7 +524,13 @@ impl Editor {
             .show(&mut root, |ui| self.inspector(ui));
         let size = CentralPanel::default()
             .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(10, 8)))
-            .show(&mut root, |ui| self.viewport(ui, preview))
+            .show(&mut root, |ui| {
+                if self.is_world() {
+                    self.world_canvas(ui)
+                } else {
+                    self.viewport(ui, preview)
+                }
+            })
             .inner;
         self.modal(ctx, preview);
         size

@@ -1,0 +1,300 @@
+//! Author keyed terrain filters. Placement and specimen settings stay in the Ecotope.
+use super::ecotope::{add, change_key, key_controls, number};
+use super::*;
+use crate::presets::ECOTOPE;
+use procgena_terrain::{Flags, Landform};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+fn tags(
+    ui: &mut Ui,
+    title: &str,
+    values: &mut Value,
+    choices: impl Iterator<Item = (&'static str, Option<[u8; 3]>)>,
+) {
+    let names = values.as_array_mut().expect("serialized tag list");
+    ui.weak(title);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(3., 3.);
+        for (tag, colour) in choices {
+            let selected = names.iter().position(|v| v == tag);
+            let mut label = egui::text::LayoutJob::default();
+            if let Some([r, g, b]) = colour {
+                label.append(
+                    "● ",
+                    0.,
+                    egui::TextFormat::simple(FontId::proportional(13.), Color32::from_rgb(r, g, b)),
+                );
+            }
+            label.append(
+                tag,
+                0.,
+                egui::TextFormat::simple(FontId::proportional(14.), TEXT),
+            );
+            if ui.selectable_label(selected.is_some(), label).clicked() {
+                if let Some(i) = selected {
+                    names.remove(i);
+                } else {
+                    names.push(tag.into());
+                }
+            }
+        }
+    });
+}
+
+fn source_name(source: &Value) -> &str {
+    source
+        .as_str()
+        .or_else(|| procgena_core::preset::slot_reference(&source["$reference"]))
+        .unwrap_or("Inline settings")
+}
+
+impl Editor {
+    fn source_picker(&self, ui: &mut Ui, kind: &str, value: &mut Value) {
+        let selected = source_name(value);
+        let mut replacement = None;
+        ComboBox::from_id_salt(kind)
+            .width(ui.available_width().min(230.))
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
+                for d in self
+                    .library
+                    .items
+                    .iter()
+                    .filter(|d| d.current.kind == kind && !d.detached)
+                {
+                    let inline = d.prototype.is_some() || d.dirty();
+                    let label = if inline {
+                        format!("{} · inline", d.name)
+                    } else if !d.builtin {
+                        format!("{} · project", d.name)
+                    } else {
+                        d.name.clone()
+                    };
+                    if ui
+                        .selectable_label(!inline && d.key == selected, label)
+                        .clicked()
+                    {
+                        replacement = Some(if inline {
+                            (*d.current.value).clone()
+                        } else if !d.builtin {
+                            crate::presets::biome_link(&json!(d.key), &d.saved.value)
+                        } else if self.library.items.iter().any(|other| {
+                            !other.builtin && other.key == d.key && other.current.kind == kind
+                        }) {
+                            format!("builtin:{}", d.key).into()
+                        } else {
+                            d.key.clone().into()
+                        });
+                    }
+                }
+            });
+        if let Some(v) = replacement {
+            *value = v;
+        }
+    }
+
+    pub(super) fn biome_inspector(&mut self, ui: &mut Ui) {
+        let draft = self.library.current();
+        let mut spec = draft.current.clone();
+        let mut value = (*spec.value).clone();
+        caption(
+            ui,
+            if draft.builtin {
+                "Biome  /  Built-in"
+            } else {
+                "Biome  /  Project"
+            },
+        );
+        ui.add(Label::new(RichText::new(&draft.name).strong().size(21.)).truncate())
+            .on_hover_text(&draft.description);
+        let mut seed = spec.seed();
+        let mut reset = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding = vec2(6., 5.);
+            ui.label("Seed");
+            ui.add(DragValue::new(&mut seed));
+            if ui.button("Reroll").clicked() {
+                seed = next_seed(seed);
+            }
+            reset = ui
+                .add_enabled(draft.dirty(), Button::new("Reset all"))
+                .clicked();
+        });
+        value["default_seed"] = seed.into();
+        ui.separator();
+
+        caption(ui, "Terrain");
+        self.source_picker(ui, TERRAIN, &mut value["terrain"]);
+        ui.separator();
+        let rules = value["ecotopes"]
+            .as_object_mut()
+            .expect("serialized rule map");
+        ui.horizontal_wrapped(|ui| {
+            caption(ui, "Ecotopes");
+            if ui.button("+ Ecotope").clicked() {
+                let rule = json!({
+                    "ecotope": "meadow",
+                    "landforms": [],
+                    "required": [],
+                    "excluded": [],
+                    "weight": 1.0,
+                    "blend_metres": 0.0
+                });
+                add(rules, "rule", rule);
+            }
+        });
+        ui.weak("Scroll to zoom. Click a specimen to inspect its rule. Coverage shows how rules overlap.");
+        let mut error = String::new();
+        ScrollArea::vertical()
+            .id_salt((&draft.key, draft.builtin))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
+                for (index, key) in rules
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .enumerate()
+                {
+                    let rule = &mut rules[&key];
+                    let mut edit = None;
+                    let picked = self
+                        .inspector
+                        .picked_entry
+                        .as_ref()
+                        .is_some_and(|s| s.starts_with(&format!("{key} / ")));
+                    let title = format!("{key}   ·   {}", source_name(&rule["ecotope"]));
+                    let [r, g, b] = crate::preview::rule_colour(index);
+                    CollapsingHeader::new(RichText::new(title).strong().color(if picked {
+                        LIME
+                    } else {
+                        Color32::from_rgb(r, g, b)
+                    }))
+                    .id_salt((&draft.key, &key))
+                    .default_open(index == 0)
+                    .show(ui, |ui| {
+                        edit = key_controls(ui, &key);
+                        self.source_picker(ui, ECOTOPE, &mut rule["ecotope"]);
+                        number(ui, rule, "weight", "Weight", 0.0..=1., 0.01);
+                        number(ui, rule, "blend_metres", "Blend (m)", 0.0..=128., 0.1);
+                        tags(
+                            ui,
+                            "Landforms · any selected or all if empty",
+                            &mut rule["landforms"],
+                            Landform::ALL
+                                .into_iter()
+                                .map(|f| (f.name(), Some(f.colour()))),
+                        );
+                        for (field, title) in
+                            [("required", "Require all"), ("excluded", "Exclude any")]
+                        {
+                            tags(
+                                ui,
+                                title,
+                                &mut rule[field],
+                                Flags::NAMED.into_iter().map(|(_, name)| (name, None)),
+                            );
+                        }
+                    });
+                    change_key(rules, &key, edit, &mut error);
+                    ui.separator();
+                }
+            });
+        if !error.is_empty() {
+            self.library.note = error;
+        }
+        let draft = self.library.selected();
+        if reset {
+            spec = draft.saved.clone()
+        } else if value != *spec.value {
+            spec.value = Arc::new(value)
+        }
+        if draft.current != spec || draft.adjusting() {
+            draft.edit(spec, ui.input(|i| i.pointer.primary_down()));
+        }
+    }
+}
+
+#[test]
+fn edit_and_reopen_biome() {
+    let folder = std::env::temp_dir().join(format!("procgena-bio-{}", std::process::id()));
+    let mut editor = Editor::launch(
+        Library::open(Some(&folder)),
+        ["--biome"].into_iter().map(Into::into),
+    );
+    assert_eq!(editor.library.current().key, "pine_glade");
+    let mut next = editor.displayed().clone();
+
+    let value = Arc::make_mut(&mut next.value);
+    value["terrain"] = json!("dunes");
+    value["ecotopes"].as_object_mut().unwrap().remove("pines");
+    value["ecotopes"]["glade"]["landforms"] = json!(["basin"]);
+    value["ecotopes"]["glade"]["weight"] = json!(0.25);
+    editor.library.selected().edit(next, false);
+    editor.library.selected().undo();
+    assert_eq!(
+        editor.displayed().value["ecotopes"]["pines"]["ecotope"],
+        "pine_stand"
+    );
+    editor.library.selected().redo();
+    editor.library.save(Some("Hollow")).unwrap();
+    let restored = Library::open(Some(&folder));
+    let item = restored
+        .items
+        .iter()
+        .find(|d| d.key == "hollow" && !d.builtin)
+        .unwrap();
+    let spec = &item.current;
+    assert_eq!(spec.value["terrain"], "dunes");
+    let biome = crate::presets::biome(spec).unwrap();
+    assert_eq!(biome.ecotope_rules.len(), 1);
+    assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Basin]);
+    assert_eq!(biome.ecotope_rules[0].weight, 0.25);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn editing_tags_preserves_project_links() {
+    use procgena_core::preset::preset_path;
+    let folder = std::env::temp_dir().join(format!("procgena-bio-links-{}", std::process::id()));
+    let lib = Library::open(Some(&folder));
+    let presets = lib.project.as_ref().unwrap().presets();
+    for (kind, key, text) in [
+        ("terrain", "my_hills", "base: rolling_hills"),
+        ("ecotope", "my_grass", "base: meadow"),
+        (
+            "biome",
+            "my_valley",
+            "biome:\n  terrain: my_hills\n  ecotopes:\n    lawn: { ecotope: my_grass }",
+        ),
+    ] {
+        let path = preset_path(&presets, kind, key);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut lib = Library::open(Some(&folder));
+    lib.active = lib.items.iter().position(|d| d.key == "my_valley").unwrap();
+    let mut spec = lib.current().current.clone();
+    assert_eq!(source_name(&spec.value["terrain"]), "my_hills");
+    let rule = &mut Arc::make_mut(&mut spec.value)["ecotopes"]["lawn"];
+    assert_eq!(source_name(&rule["ecotope"]), "my_grass");
+    rule["landforms"] = json!(["plain"]);
+    lib.selected().edit(spec, false);
+    lib.save(None).unwrap();
+    let text = std::fs::read_to_string(preset_path(&presets, "biome", "my_valley")).unwrap();
+    assert!(
+        text.contains("my_grass") && text.contains("my_hills") && !text.contains("$resolved"),
+        "{text}"
+    );
+    let restored = Library::open(Some(&folder));
+    let item = restored
+        .items
+        .iter()
+        .find(|d| d.key == "my_valley")
+        .unwrap();
+    let biome = crate::presets::biome(&item.current).unwrap();
+    assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Plain]);
+    std::fs::remove_dir_all(folder).unwrap();
+}

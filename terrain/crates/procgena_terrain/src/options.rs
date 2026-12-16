@@ -211,7 +211,7 @@ impl Default for RoadOptions {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BaseOptions {
-    /// Offset from the world elevation E before relief, in metres (see
+    /// Local base elevation in metres, added to World elevation E before relief (see
     /// [`Elevation`](crate::Elevation)). Zero world height is sea level.
     pub elevation: f32,
     /// Broad, gentle rises and dips.

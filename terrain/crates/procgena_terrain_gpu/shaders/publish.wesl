@@ -1,5 +1,6 @@
-import package::tile::{Sample, State, Tile, finite_height, offset, DONE, BAD_AUDIT, BAD_TOPOLOGY};
-import package::surface::{Vertex, Report, Info};
+import package::tile::{Sample, State, Tile, INNER_ANCHORS, finite_height, offset, DONE, BAD_AUDIT, BAD_TOPOLOGY};
+import package::surface::{Vertex, Report, Info, LandformHeights};
+import pecania::geometry::lattice::{lattice_triangle, lattice_sample};
 import pecania::workgroup::layout::{INVALID, mesh_desc, edge_vertices, edge_faces};
 import pecania::workgroup::query::face_corners;
 import pecania::workgroup::validate::{ValidationReport, VALIDATION_OK};
@@ -8,7 +9,7 @@ public import workgroup::context::WORKGROUP_SIZE;
 
 @group(0) @binding(0) var<storage, read_write> mesh: array<u32>;
 @group(0) @binding(1) var<storage, read> vertices: array<Sample>;
-@group(0) @binding(2) var<storage, read> tile: Tile;
+@group(0) @binding(2) var<uniform> tile: Tile;
 @group(0) @binding(3) var<storage, read> heights: array<vec2f>;
 @group(0) @binding(4) var<storage, read_write> info: Info;
 @group(0) @binding(5) var<storage, read> states: array<State>;
@@ -16,6 +17,12 @@ public import workgroup::context::WORKGROUP_SIZE;
 @group(0) @binding(7) var<storage, read> counts: array<vec2u>;
 @group(0) @binding(8) var<storage, read_write> output: array<Vertex>;
 @group(0) @binding(9) var<storage, read_write> indices: array<u32>;
+
+// The final audit runs after the last use of the refinement error cache.
+// Each slot borrows the first 256 words of its own Cached rows (4 words
+// each). Neighbouring slots may still be refining during publication.
+@group(0) @binding(10) var<storage,read_write> captured: array<f32>;
+@group(0) @binding(11) var<storage,read_write> land: LandformHeights;
 
 fn at(p: vec2i) -> u32 { return tile.origin + u32(p.y)*tile.stride + u32(p.x); }
 fn area(a: vec2i, b: vec2i, c: vec2i) -> i32 {
@@ -61,7 +68,7 @@ fn audit(ctx: WorkgroupContext) {
             let u = a-b;
             if u.x*u.x + u.y*u.y > 1024 { atomicStore(&bad,1u); }
             if any(edge_faces(&mesh,d,e) == vec2u(INVALID)) {
-                let n = counts[tile.slot].y;
+                let n = counts[tile.slot].x - INNER_ANCHORS;
                 if vs.x >= n || vs.y >= n || ((vs.x+1u)%n != vs.y && (vs.y+1u)%n != vs.x) {
                     atomicStore(&bad,1u);
                 }
@@ -79,8 +86,9 @@ fn audit(ctx: WorkgroupContext) {
             let size = area(x,y,z);
             if size <= 0 { atomicStore(&bad,1u); continue; }
             atomicAdd(&total,u32(size));
-            let lo = min(x,min(y,z));
-            let hi = max(x,max(y,z));
+            let triangle = lattice_triangle(x,y,z,vec2i(64));
+            let lo = triangle.lo;
+            let hi = triangle.hi;
             var error = 0.;
             for (var j = lo.y; j <= hi.y; j++) {
                 for (var i = lo.x; i <= hi.x; i++) {
@@ -92,6 +100,11 @@ fn audit(ctx: WorkgroupContext) {
                     if !finite_height(h) { atomicStore(&bad,1u); }
                     let delta = (f32(v)*(b.height-a.height) + f32(w)*(c.height-a.height)) / f32(size);
                     error = max(error,abs((h-a.height) - delta));
+                    // All faces audit shared probes. Only one captures a cell centre.
+                    if i%4 == 2 && j%4 == 2 && lattice_sample(triangle,p).owned {
+                        let cell = u32(i/4 + 16*(j/4));
+                        captured[4u*d.face_base + cell] = a.height + delta;
+                    }
                 }
             }
             atomicMax(&worst, bitcast<u32>(error));
@@ -109,7 +122,7 @@ fn audit(ctx: WorkgroupContext) {
         let error = bitcast<f32>(atomicLoad(&worst));
         if status == DONE {
             if check != VALIDATION_OK { status = BAD_TOPOLOGY; }
-            else if atomicLoad(&bad) != 0u || atomicLoad(&boundary) != counts[tile.slot].y ||
+            else if atomicLoad(&bad) != 0u || atomicLoad(&boundary) != counts[tile.slot].x - INNER_ANCHORS ||
                 atomicLoad(&total) != 8192u || error > .5 * f32(tile.step) { status = BAD_AUDIT; }
         }
         if tile.revision <= info.committed.revision { status = 10u; }
@@ -138,7 +151,13 @@ fn publish(ctx: WorkgroupContext) {
         indices[3u*f+1u] = ids.z;
         indices[3u*f+2u] = ids.y;
     }
+    for (var i = ctx.index; i < 256u; i += WORKGROUP_SIZE) {
+        land.values[i] = captured[4u*d.face_base + i];
+    }
     if ctx.index == 0u {
+        land.revision = r.revision;
+        land.vertices = r.vertices;
+        land.faces = r.faces;
         info.committed = r;
         info.index_count = 3u*r.faces;
         info.instances = 1u;

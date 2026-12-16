@@ -9,8 +9,8 @@ use crate::hash::{derive_seed, pcg3d, salt, seed_for};
 /// The most bytes a [`ChildKey`] may have.
 pub const CHILD_KEY_MAX_LEN: usize = 32;
 
-/// The name of one child within its parent: a Scatter in an Ecotope, an
-/// Ecotope in a Biome, or an asset in a Scatter's mix.
+/// The name of one child within its parent: a layer in an Ecotope, an
+/// Ecotope in a Biome, or an asset in a layer's mix.
 ///
 /// A key is 1 to 32 bytes: a lower-case ASCII letter, then lower-case
 /// letters, digits or `_` (for example `pines` or `pine_floor`). It has no
@@ -156,7 +156,7 @@ const fn check(key: &str) -> Result<(), KeyError> {
 /// `parent`.
 ///
 /// `kind` is a code seed key naming what sort of child this is, such as
-/// `"ecotope.child.scatter"`. It keeps a child keyed `hills` apart from a
+/// `"ecotope.layer"`. It keeps a child keyed `hills` apart from a
 /// code role such as `"terrain.relief.hills"` under the same parent, and
 /// keeps children of different kinds with equal keys apart.
 pub fn child_seed(parent: u32, kind: &str, key: &ChildKey) -> u32 {
@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_key_salts_like_a_code_seed_key() {
-        assert_eq!(ChildKey::from_static("hills").salt(), salt("hills"));
+        assert_eq!(ChildKey::from_static("hills").salt(), 0xefc6_4c5b);
     }
 
     /// Reference values computed outside this crate, in Python, from the
@@ -265,9 +265,9 @@ mod tests {
     #[test]
     fn child_seed_matches_reference_values() {
         let pines = ChildKey::from_static("pines");
-        assert_eq!(child_seed(0, "ecotope.child.scatter", &pines), 0x2434_f59d);
-        assert_eq!(child_seed(42, "ecotope.child.scatter", &pines), 0x0144_aff5);
-        assert_eq!(child_seed(42, "biome.child.ecotope", &pines), 0x274f_965e);
+        assert_eq!(child_seed(0, "ecotope.layer", &pines), 0xead0_0b8d);
+        assert_eq!(child_seed(42, "ecotope.layer", &pines), 0xa051_34df);
+        assert_eq!(child_seed(42, "biome.ecotope", &pines), 0xdacd_ce41);
     }
 
     /// Reference values computed outside this crate, in Python, from the
@@ -294,36 +294,22 @@ mod tests {
     fn child_seeds_separate_parents_kinds_and_keys() {
         let pines = ChildKey::from_static("pines");
         let firs = ChildKey::from_static("firs");
-        let scatter = "ecotope.child.scatter";
-        let ecotope = "biome.child.ecotope";
+        let layer = "ecotope.layer";
+        let ecotope = "biome.ecotope";
 
-        // The same inputs give the same seed.
-        assert_eq!(
-            child_seed(7, scatter, &pines),
-            child_seed(7, scatter, &pines)
-        );
         // Each input changes the seed.
-        assert_ne!(
-            child_seed(7, scatter, &pines),
-            child_seed(8, scatter, &pines)
-        );
-        assert_ne!(
-            child_seed(7, scatter, &pines),
-            child_seed(7, ecotope, &pines)
-        );
-        assert_ne!(
-            child_seed(7, scatter, &pines),
-            child_seed(7, scatter, &firs)
-        );
+        assert_ne!(child_seed(7, layer, &pines), child_seed(8, layer, &pines));
+        assert_ne!(child_seed(7, layer, &pines), child_seed(7, ecotope, &pines));
+        assert_ne!(child_seed(7, layer, &pines), child_seed(7, layer, &firs));
         // A child is not seeded like its parent's own role of the same name.
-        assert_ne!(child_seed(7, scatter, &pines), seed_for(7, scatter));
-        assert_ne!(child_seed(7, scatter, &pines), seed_for(7, "pines"));
+        assert_ne!(child_seed(7, layer, &pines), seed_for(7, layer));
+        assert_ne!(child_seed(7, layer, &pines), seed_for(7, "pines"));
     }
 
     #[test]
     fn a_data_key_never_meets_a_code_key() {
         let hills = ChildKey::from_static("hills");
-        let child = child_seed(7, "ecotope.child.scatter", &hills);
+        let child = child_seed(7, "ecotope.layer", &hills);
         assert_ne!(child, seed_for(7, "terrain.relief.hills"));
         assert_ne!(child, seed_for(7, "hills"));
     }

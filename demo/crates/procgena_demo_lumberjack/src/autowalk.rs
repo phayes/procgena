@@ -11,7 +11,7 @@
 
 use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
-use procgena_biome::ScatterCopies;
+
 use procgena_biome_bevy::EcotopeCopies;
 use procgena_terrain::{Flags, Landform};
 
@@ -140,17 +140,13 @@ fn plan_route(
                 .placement()
                 .layers()
                 .iter()
-                .filter_map(|layer| match layer.copies() {
-                    ScatterCopies::Tree(trees) => Some(trees.instances()),
-                    _ => None,
+                .flat_map(|layer| {
+                    layer
+                        .copies()
+                        .iter()
+                        .filter(move |c| layer.asset(c).kind() == "tree")
                 })
-                .flatten()
-                .map(move |tree| {
-                    (
-                        centre + tree.position.xz(),
-                        tree.footprint.radius as f32 / 256.0,
-                    )
-                })
+                .map(move |tree| (centre + tree.transform.translation.xz(), tree.radius))
                 .collect::<Vec<_>>()
         })
         .collect();

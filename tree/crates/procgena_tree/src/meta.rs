@@ -1,4 +1,4 @@
-//! What tools that edit tree and tree Scatter presets need to know about
+//! What tools that edit tree presets need to know about
 //! each setting.
 
 use procgena_core::meta::{Choice, ChoiceLists};
@@ -10,11 +10,6 @@ use crate::{BARK_KINDS, LEAF_KINDS};
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
 pub const TREE_META: &str = include_str!("../presets/tree.meta.yml");
-
-/// The text of `tree_scatter.meta.yml`: the tree Scatter kind's name and
-/// each setting's label, description and range. Read it with
-/// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const TREE_SCATTER_META: &str = include_str!("../presets/tree_scatter.meta.yml");
 
 /// The choice lists `tree.meta.yml` names: `bark_kinds` and `leaf_kinds`,
 /// the shipped bark and leaf texture kinds.

@@ -38,10 +38,6 @@ pub(crate) const HOLLOW_WALL: &str = "deadwood.hollow.wall";
 pub(crate) const LEAF_SPRAYS: &str = "deadwood.leaf.sprays";
 /// Which leaf sprays a detail level keeps, numbered by spray.
 pub(crate) const LEAF_KEEP: &str = "deadwood.leaf.keep";
-/// The sizes and decay of a stick scatter's variants.
-pub(crate) const SCATTER_VARIANT: &str = "deadwood.scatter.variant";
-/// Each scatter cell's candidate stick, numbered by cell.
-pub(crate) const SCATTER_CELL: &str = "deadwood.scatter.cell";
 
 /// Every key above, for the uniqueness test.
 #[cfg(test)]
@@ -62,8 +58,6 @@ pub(crate) const KEYS: &[&str] = &[
     HOLLOW_WALL,
     LEAF_SPRAYS,
     LEAF_KEEP,
-    SCATTER_VARIANT,
-    SCATTER_CELL,
 ];
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ use procgena_tree::{
 use crate::clusters::{
     BuiltClusters, ClusterImpostors, TreeClusters, add_meshes, build_clusters, single_tree_clusters,
 };
+use crate::grove::PreparedTrees;
 use crate::impostor::{ImpostorShown, TreeImpostorAssets};
 use crate::material::{
     BarkTextures, LeafTextures, TreeMaterial, bark_material, flower_material, fruit_material,
@@ -31,7 +32,6 @@ use crate::material::{
 };
 use crate::material_key::{BarkKey, LeafKey, TrellisKey};
 use crate::mesh::{bark_mesh, cluster_mesh, leaf_mesh};
-use crate::scatter::PreparedTrees;
 use crate::wind::Wind;
 
 /// A generated tree positioned by this entity's transform.
@@ -99,7 +99,7 @@ pub enum TreePartKind {
     Leaves,
     /// The tree's fruit and flower clusters. One child draws them all
     /// through the shared instanced renderer of `procgena_core_bevy` (an
-    /// `InstancedScatter` with its `InstancedAttached`): each cluster is
+    /// `InstanceBatch` with its `InstancedAttached`): each cluster is
     /// drawn at the step its own size on screen gives, until the tree's
     /// impostor takes over. Its step is [`Step::Game`].
     Clusters,
@@ -401,7 +401,7 @@ pub(crate) struct TreeCache {
     /// Each generated tree's impostor, once baked, from the shared
     /// [`Impostors`](procgena_impostor::Impostors) cache.
     impostors: HashMap<TreeKey, TreeImpostorAssets>,
-    /// The real specimen id of each tree a Scatter asked for through
+    /// The real specimen id of each tree an Ecotope asked for through
     /// [`TreeCache::request_specimen`].
     specimens: HashMap<TreeKey, SpecimenId>,
 }
@@ -425,7 +425,7 @@ impl TreeCache {
         key
     }
 
-    /// [`request`](Self::request) for a Scatter's tree whose real specimen
+    /// [`request`](Self::request) for an Ecotope's tree whose real specimen
     /// id is `specimen`, which its impostor is then keyed by.
     pub(crate) fn request_specimen(
         &mut self,
@@ -438,7 +438,7 @@ impl TreeCache {
         key
     }
 
-    /// The specimen id of the tree under `key`: the real one a Scatter gave
+    /// The specimen id of the tree under `key`: the real one an Ecotope gave
     /// through [`request_specimen`](Self::request_specimen), or for a tree
     /// built on its own, [`TreeKey::interim_specimen_id`].
     pub(crate) fn specimen_id(&self, key: TreeKey) -> SpecimenId {
@@ -858,7 +858,7 @@ pub(crate) fn spawn_clusters(
             baked: &assets.clusters,
         })
     });
-    let Some((scatter, attached)) = single_tree_clusters(
+    let Some((batch, attached)) = single_tree_clusters(
         &generated.clusters,
         &generated.lod,
         clusters.specimen,
@@ -874,7 +874,7 @@ pub(crate) fn spawn_clusters(
             step: Step::Game,
             kind: TreePartKind::Clusters,
         },
-        scatter,
+        batch,
         attached,
         ChildOf(tree),
     ));
@@ -1212,12 +1212,12 @@ mod tests {
         let mut children = app.world_mut().query::<(
             &TreePart,
             &ChildOf,
-            &procgena_core_bevy::instanced::InstancedScatter,
+            &procgena_core_bevy::instanced::InstanceBatch,
             &procgena_core_bevy::instanced::InstancedAttached,
         )>();
         let clusters: Vec<_> = children.iter(app.world()).collect();
         assert_eq!(clusters.len(), 1, "one clusters child, on the apple tree");
-        let (part, parent, scatter, attached) = clusters[0];
+        let (part, parent, batch, attached) = clusters[0];
         assert_eq!(part.kind, TreePartKind::Clusters);
         assert_eq!(parent.parent(), apple);
 
@@ -1225,16 +1225,16 @@ mod tests {
         // impostor yet.
         let tree = Tree::from_preset(TreePreset::apple()).unwrap();
         let (_, fruit) = tree.skeleton().clusters(ClusterPart::Fruit);
-        assert_eq!(scatter.slots.len(), 1 + fruit.len());
-        assert!(scatter.slots[0].parts.is_empty());
-        assert!(!scatter.slots[0].impostor);
-        assert!(scatter.slots[0].cull);
-        for slot in &scatter.slots[1..] {
+        assert_eq!(batch.slots.len(), 1 + fruit.len());
+        assert!(batch.slots[0].parts.is_empty());
+        assert!(!batch.slots[0].impostor);
+        assert!(batch.slots[0].cull);
+        for slot in &batch.slots[1..] {
             assert!(!slot.impostor, "fruit steps");
             assert!(!slot.cull, "the tree decides");
             assert!(!slot.parts.is_empty());
         }
-        assert_eq!(scatter.copies.len(), 1);
+        assert_eq!(batch.copies.len(), 1);
 
         // Every cluster on the game-level mesh, the ones the lower mesh
         // keeps enlarged on it.
@@ -1262,7 +1262,7 @@ mod tests {
         assert_eq!(rows.len(), game + lower, "no other masks");
         assert!(
             rows.iter()
-                .all(|row| (row.slot as usize) < scatter.slots.len())
+                .all(|row| (row.slot as usize) < batch.slots.len())
         );
         assert!(rows.iter().all(|row| row.slot >= 1));
     }

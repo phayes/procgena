@@ -1,0 +1,394 @@
+//! Edit frozen map keys directly. The normal Studio draft owns history and saving.
+use super::*;
+use procgena_core::ChildKey;
+use serde_json::{Map, Value, json};
+use std::sync::Arc;
+
+const POINTS: [&str; 4] = ["tree", "stone", "deadwood", "mushroom"];
+pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
+    for n in 1.. {
+        let key = format!("{prefix}_{n}");
+        if !map.contains_key(&key) {
+            map.insert(key, value);
+            return;
+        }
+    }
+}
+fn defaults(cover: bool) -> Value {
+    if cover {
+        json!({"plant":"fern","density":1.0})
+    } else {
+        json!({"tree":"pine_medium","density":0.02,"spacing":3.0,"radius":0.2})
+    }
+}
+fn add_layer(map: &mut Map<String, Value>, cover: bool) {
+    let priority = (1u32..)
+        .map(|n| if cover { n } else { n + 799 })
+        .find(|p| !map.values().any(|v| v["priority"] == *p))
+        .unwrap();
+    add(
+        map,
+        if cover { "cover" } else { "points" },
+        json!({
+            "priority":priority,"algorithm":if cover{"cover"}else{"points"},
+            "placement_level":0,"clearance":0.0,"cell":if cover{0.25}else{0.5},
+            "entries":{"first":defaults(cover)}
+        }),
+    );
+}
+pub(super) fn number(
+    ui: &mut Ui,
+    v: &mut Value,
+    key: &str,
+    label: &str,
+    range: std::ops::RangeInclusive<f32>,
+    speed: f32,
+) {
+    ui.horizontal(|ui| {
+        let mut x = v[key].as_f64().unwrap_or(if key == "max_slope" {
+            90.
+        } else if key == "patch_size" {
+            5.
+        } else {
+            0.
+        }) as f32;
+        if ui
+            .add(
+                DragValue::new(&mut x)
+                    .speed(speed)
+                    .range(range)
+                    .max_decimals(5),
+            )
+            .changed()
+        {
+            v[key] = x.into();
+        }
+        ui.label(label);
+    });
+}
+pub(super) fn key_controls(ui: &mut Ui, key: &str) -> Option<String> {
+    let mut action = None;
+    ui.horizontal(|ui| {
+        ui.menu_button("Rename", |ui| {
+            let id = ui.id().with(key);
+            let mut text = ui
+                .data_mut(|d| d.get_temp::<String>(id))
+                .unwrap_or_else(|| key.into());
+            ui.add(TextEdit::singleline(&mut text).desired_width(142.));
+            ui.weak("A new key changes the seed.");
+            if let Err(e) = ChildKey::new(&text) {
+                ui.colored_label(Color32::LIGHT_RED, e.to_string());
+            } else if ui.button("Apply key").clicked() {
+                action = Some(text.clone());
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(id, text));
+        });
+        if ui.small_button("Remove").clicked() {
+            action = Some(String::new());
+        }
+    });
+    action
+}
+pub(super) fn change_key(
+    map: &mut Map<String, Value>,
+    key: &str,
+    action: Option<String>,
+    error: &mut String,
+) {
+    if let Some(new) = action {
+        if new == key {
+            return;
+        }
+        if map.contains_key(&new) {
+            *error = format!("Key {new} is already used");
+            return;
+        }
+        let value = map.remove(key).unwrap();
+        if !new.is_empty() {
+            map.insert(new, value);
+        }
+    }
+}
+impl Editor {
+    pub(super) fn ecotope_inspector(&mut self, ui: &mut Ui) {
+        let draft = self.library.current();
+        let mut spec = draft.current.clone();
+        let mut value = (*spec.value).clone();
+        caption(
+            ui,
+            if draft.builtin {
+                "Ecotope  /  Built-in"
+            } else {
+                "Ecotope  /  Project"
+            },
+        );
+        ui.add(Label::new(RichText::new(&draft.name).strong().size(21.)).truncate())
+            .on_hover_text(&draft.description);
+        let mut seed = spec.seed();
+        let mut reset = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding = vec2(6., 5.);
+            ui.label("Seed");
+            ui.add(DragValue::new(&mut seed));
+            if ui.button("Reroll").clicked() {
+                seed = next_seed(seed);
+            }
+            reset = ui
+                .add_enabled(draft.dirty(), Button::new("Reset all"))
+                .clicked();
+        });
+        value["default_seed"] = seed.into();
+        ui.separator();
+        let Some(layers) = value["layers"].as_object_mut() else {
+            return;
+        };
+        ui.horizontal_wrapped(|ui| {
+            caption(ui, "Layers");
+            if ui.button("+ Points").clicked() {
+                add_layer(layers, false)
+            }
+            if ui.button("+ Cover").clicked() {
+                add_layer(layers, true)
+            }
+        });
+        if let Some(label) = &self.inspector.picked_entry {
+            ui.colored_label(LIME, format!("Selected   {label}"));
+        }
+        let mut error = String::new();
+        let mut keys: Vec<_> = layers.keys().cloned().collect();
+        keys.sort_by_key(|k| std::cmp::Reverse(layers[k]["priority"].as_u64()));
+        ScrollArea::vertical()
+            .id_salt((&draft.key, draft.builtin))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
+                for (index, key) in keys.iter().enumerate() {
+                    let layer = &mut layers[key];
+                    let mut action = None;
+                    let cover = layer["algorithm"] == "cover";
+                    let mut priority = layer["priority"].as_u64().unwrap_or_default() as u32;
+                    let mut level = layer["placement_level"].as_u64().unwrap_or_default() as u8;
+                    let selected = self
+                        .inspector
+                        .picked_entry
+                        .as_ref()
+                        .is_some_and(|s| s.starts_with(&format!("{key} / ")));
+                    let title = format!(
+                        "{priority}   {key}   ·   {}",
+                        if cover { "cover" } else { "points" }
+                    );
+                    CollapsingHeader::new(
+                        RichText::new(title)
+                            .color(if selected { LIME } else { TEXT })
+                            .strong(),
+                    )
+                    .id_salt((&draft.key, key))
+                    .default_open(index == 0)
+                    .show(ui, |ui| {
+                        action = key_controls(ui, key);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add(DragValue::new(&mut priority));
+                            ui.label("Priority");
+                            ui.add(DragValue::new(&mut level).range(0..=15));
+                            ui.label("Level");
+                        });
+                        layer["priority"] = priority.into();
+                        layer["placement_level"] = level.into();
+                        if !cover {
+                            number(ui, layer, "clearance", "Clearance (m)", 0.0..=32., 0.01);
+                        }
+                        number(ui, layer, "cell", "Cell width (m)", 0.03125..=32., 0.005);
+                        let Some(entries) = layer["entries"].as_object_mut() else {
+                            return;
+                        };
+                        for (entry_index, entry_key) in entries
+                            .keys()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .into_iter()
+                            .enumerate()
+                        {
+                            let entry = &mut entries[&entry_key];
+                            let mut edit = None;
+                            let picked = self.inspector.picked_entry.as_deref()
+                                == Some(&format!("{key} / {entry_key}"));
+                            CollapsingHeader::new(RichText::new(&entry_key).color(if picked {
+                                LIME
+                            } else {
+                                MUTED
+                            }))
+                            .id_salt((&draft.key, key, &entry_key))
+                            .default_open(entry_index == 0)
+                            .show(ui, |ui| {
+                                edit = key_controls(ui, &entry_key);
+                                let old = POINTS
+                                    .into_iter()
+                                    .find(|k| entry.get(*k).is_some())
+                                    .unwrap_or("plant");
+                                let label = entry[old].as_str().unwrap_or("Custom settings");
+                                let mut replacement = None;
+                                ComboBox::from_id_salt("asset")
+                                    .width(ui.available_width().min(214.))
+                                    .selected_text(label)
+                                    .show_ui(ui, |ui| {
+                                        for family in
+                                            if cover { &["plant"][..] } else { &POINTS[..] }
+                                        {
+                                            caption(ui, family);
+                                            for d in self.library.items.iter().filter(|d| {
+                                                d.current.kind == *family && !d.detached
+                                            }) {
+                                                let native = d.builtin && d.prototype.is_none();
+                                                let name = if native {
+                                                    d.name.clone()
+                                                } else {
+                                                    format!("{} · inline", d.name)
+                                                };
+                                                if ui
+                                                    .selectable_label(
+                                                        native && label == d.key,
+                                                        name,
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    replacement = Some((
+                                                        *family,
+                                                        if native {
+                                                            Value::String(d.key.clone())
+                                                        } else {
+                                                            (*d.current.value).clone()
+                                                        },
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    });
+                                if let Some((k, source)) = replacement {
+                                    entry.as_object_mut().unwrap().remove(old);
+                                    entry[k] = source;
+                                }
+                                number(
+                                    ui,
+                                    entry,
+                                    "density",
+                                    if cover {
+                                        "Crowns / m²"
+                                    } else {
+                                        "Instances / m²"
+                                    },
+                                    0.0..=1024.,
+                                    if cover { 0.02 } else { 0.0001 },
+                                );
+                                {
+                                    let mut variants = entry["variants"]
+                                        .as_u64()
+                                        .unwrap_or(if cover { 4 } else { 1 })
+                                        as u32;
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .add(DragValue::new(&mut variants).range(1..=32))
+                                            .changed()
+                                        {
+                                            entry["variants"] = variants.into();
+                                        }
+                                        ui.label("Specimens");
+                                    });
+                                }
+                                if !cover {
+                                    number(ui, entry, "conform", "Follow slope", 0.0..=1., 0.01);
+                                    number(ui, entry, "lean", "Lean (°)", 0.0..=90., 0.1);
+                                    number(ui, entry, "sink", "Sink (m)", 0.0..=32., 0.01);
+                                    number(ui, entry, "spacing", "Spacing (m)", 0.0..=64., 0.05);
+                                    number(ui, entry, "radius", "Footprint (m)", 0.0..=32., 0.01);
+                                }
+                                number(ui, entry, "max_slope", "Slope limit (°)", 0.0..=90., 0.5);
+                                number(ui, entry, "clustering", "Clustering", 0.0..=1., 0.01);
+                                number(
+                                    ui,
+                                    entry,
+                                    "patch_size",
+                                    "Patch size (m)",
+                                    0.05..=1024.,
+                                    0.1,
+                                );
+                                let [mut lo, mut hi]: [f32; 2] =
+                                    serde_json::from_value(entry["size"].clone())
+                                        .unwrap_or([1., 1.]);
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui
+                                        .add(DragValue::new(&mut lo).speed(0.01).range(0.01..=hi))
+                                        .changed()
+                                    {
+                                        entry["size"] = json!([lo, hi]);
+                                    }
+                                    if ui
+                                        .add(DragValue::new(&mut hi).speed(0.01).range(lo..=20.))
+                                        .changed()
+                                    {
+                                        entry["size"] = json!([lo, hi]);
+                                    }
+                                    ui.label("Scale");
+                                });
+                            });
+                            change_key(entries, &entry_key, edit, &mut error);
+                        }
+                        if ui.button("+ Entry").clicked() {
+                            add(entries, "entry", defaults(cover))
+                        }
+                    });
+                    change_key(layers, key, action, &mut error);
+                    ui.separator();
+                }
+            });
+        if !error.is_empty() {
+            self.library.note = error;
+        }
+        let draft = self.library.selected();
+        if reset {
+            spec = draft.saved.clone()
+        } else if value != *spec.value {
+            spec.value = Arc::new(value)
+        }
+        if draft.current != spec || draft.adjusting() {
+            draft.edit(spec, ui.input(|i| i.pointer.primary_down()));
+        }
+    }
+}
+
+#[test]
+fn edit_and_reopen_ecotope() {
+    let folder = std::env::temp_dir().join(format!("procgena-eco-{}", std::process::id()));
+    let mut editor = Editor::launch(
+        Library::open(Some(&folder)),
+        ["--ecotope"].into_iter().map(Into::into),
+    );
+    assert_eq!(editor.library.current().key, "pine_forest_floor");
+    let mut next = editor.displayed().clone();
+    let layers = Arc::make_mut(&mut next.value)["layers"]
+        .as_object_mut()
+        .unwrap();
+    layers.remove("logs");
+    layers["pines"]["entries"]
+        .as_object_mut()
+        .unwrap()
+        .remove("pine_small");
+    add_layer(layers, true);
+    editor.library.selected().edit(next, false);
+    editor.library.selected().undo();
+    assert!(editor.displayed().value["layers"]["logs"].is_object());
+    editor.library.selected().redo();
+    editor.library.save(Some("Pine clearing")).unwrap();
+    let name = editor.library.current().key.clone();
+    let restored = Library::open(Some(&folder));
+    let item = restored
+        .items
+        .iter()
+        .find(|d| d.key == name && !d.builtin)
+        .unwrap();
+    let layers = &item.current.value["layers"];
+    assert!(layers["logs"].is_null());
+    assert!(layers["pines"]["entries"]["pine_small"].is_null());
+    assert_eq!(layers["cover_1"]["algorithm"], "cover");
+    std::fs::remove_dir_all(folder).unwrap();
+}

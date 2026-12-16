@@ -121,7 +121,7 @@ its block in ROADMAP; this list says only what the demo can use.
 
 | Piece | Where | What the demo gets | Gap for the demo |
 |-------|-------|--------------------|------------------|
-| World of Biomes | `procgena_world` (W0) | `World`, `.world.yml` presets, a Biome per region, region seeds, land through `WorldTerrain` | Biomes are empty (no Ecotopes yet, B0); cover is chosen by the demo |
+| World of Biomes | `procgena_world` (W0) | `World`, `.world.yml` presets, a Biome per region, region seeds, land through `WorldTerrain` | The demo chooses cover independently of the region’s Biome rules |
 | Terrain and streaming | `procgena_terrain`, `procgena_terrain_bevy` | `TerrainPlugin` streams chunks around a `TerrainViewer`, chunk levels by size on screen, rivers, roads, ponds as `TerrainWater`, flat grey ground (paint removed 2026-11-26; BP); `WorldTerrain` implements `Ground` | No colliders; the first build of a region is slow in dev builds (minutes, per CLAUDE.md), seconds-scale in release |
 | Ecotopes | `procgena_biome`, `procgena_biome_bevy` | `EcotopeParams { ecotope, seed, ground, area, coverage, patch }` places a whole Ecotope (trees, stones, dead wood, mushrooms, plants) on any `Ground`, in the background, over a plain grey ground patch | One area per entity, no streaming; tree Scatters are capped at 2048 m (`MAX_SCATTER_SIZE`) |
 | Trees | `procgena_tree`, `procgena_tree_bevy` | Wind (`Wind` resource over `WindParams`), impostors, fruit as attached copies | Impostors do not sway |

@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use crate::EcotopeRule;
 use procgena_core::region_seed;
 use procgena_terrain::{
     EdgeAgreement, OptionsError, Region, RegionId, Terrain, TerrainError, TerrainGenerator,
@@ -20,13 +21,13 @@ use procgena_terrain::{
 pub struct Biome {
     /// The ground of the Biome's region.
     pub terrain: BiomeTerrain,
-    /// Which Ecotope grows on which kind of ground. Always empty for now,
-    /// because Ecotopes don't exist yet: every Biome is bare land.
+    /// Which Ecotope grows on which kind of ground.
     pub ecotope_rules: Vec<EcotopeRule>,
 }
 
 /// The Terrain of a [`Biome`]: a Terrain preset, or settings given inline.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
 pub enum BiomeTerrain {
     /// The key of a built-in Terrain preset, such as `"rolling_hills"` (see
     /// [`TerrainPreset::named`]). Many Biomes can share one. An unknown key
@@ -36,13 +37,6 @@ pub enum BiomeTerrain {
     /// Biome replaces it with the World seed.
     Inline(TerrainOptions),
 }
-
-/// One rule saying which Ecotope grows on which kind of ground.
-///
-/// Ecotopes don't exist yet, so this type has no values and every Biome's
-/// list of rules is empty.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum EcotopeRule {}
 
 /// A Biome whose land could not be built.
 #[derive(Debug, Clone, PartialEq)]
@@ -100,7 +94,7 @@ pub const BIOME_SEED_ROLE: &str = "biome.region.local";
 /// its neighbours use the same Biome preset. It depends only on the World
 /// seed and the region's id, so it is the same whichever Biome fills the
 /// region and whichever regions were built first. The seeds of the Biome's
-/// Ecotopes and Scatters come from it. Its Terrain doesn't use it: see
+/// Ecotopes and layers come from it. Its Terrain doesn't use it: see
 /// [`Biome::terrain_options`].
 pub fn biome_seed(world_seed: u32, region: RegionId) -> u32 {
     region_seed(world_seed, BIOME_SEED_ROLE, region)

@@ -3,8 +3,8 @@
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, ViewScale};
 use procgena_mushroom::{
-    CapFamily, Mushroom, MushroomDetail, MushroomOptions, MushroomPreset, OptionsError,
-    PresetFileError, ScatterOptions,
+    AttachmentOptions, CapFamily, Mushroom, MushroomDetail, MushroomOptions, MushroomPreset,
+    OptionsError, PresetFileError,
 };
 
 /// Reads the options of a `.mushroom.yml` file.
@@ -91,18 +91,18 @@ fn a_file_reports_unreadable_text_and_out_of_range_settings() {
 }
 
 #[test]
-fn scatter_options_round_trip_and_reject_unknown_names() {
-    let mut options = ScatterOptions {
+fn attachment_options_round_trip_and_reject_unknown_names() {
+    let mut options = AttachmentOptions {
         default_seed: 9,
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
     options.up = glam::Vec3::new(0.0, 1.0, 0.5);
     let text = serde_json::to_string(&options).unwrap();
-    let back: ScatterOptions = serde_json::from_str(&text).unwrap();
+    let back: AttachmentOptions = serde_json::from_str(&text).unwrap();
     assert_eq!(back, options);
 
     let unknown = text.replacen('{', "{\"seed\":1,", 1);
-    assert!(serde_json::from_str::<ScatterOptions>(&unknown).is_err());
+    assert!(serde_json::from_str::<AttachmentOptions>(&unknown).is_err());
 }
 
 #[test]

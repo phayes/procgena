@@ -30,7 +30,7 @@ sections:
 settings:
   default_seed:
     label: Seed
-    description: "The seed of a rock built on its own. A rock in a Scatter takes its seed from there."
+    description: "The seed of a rock built on its own. Ecotopes derive specimen seeds from entry keys and variant slots."
     hidden: true
   scale:
     label: Size

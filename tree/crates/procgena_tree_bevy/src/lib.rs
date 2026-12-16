@@ -106,41 +106,41 @@
 //!
 //! ## Plant a grove
 //!
-//! Spawn a `TreeScatterParams` to spread a mix of trees over the ground around an
-//! entity. Start from a `procgena_tree::TreeScatterPreset`, or build a
-//! `procgena_tree::TreeScatter` of your own:
+//! Spawn a `GroveParams` to spread a mix of trees over the ground around an
+//! entity. Start from a `procgena_biome::EcotopePreset`, or build a
+//! `procgena_tree::Ecotope` of your own:
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_tree::TreeScatterPreset;
-//! use procgena_tree_bevy::TreeScatterParams;
+//! use procgena_biome::EcotopePreset;
+//! use procgena_tree_bevy::GroveParams;
 //!
 //! fn plant_grove(mut commands: Commands) {
 //!     commands.spawn((
-//!         TreeScatterParams::preset(TreeScatterPreset::oak_woodland(), Vec2::new(60.0, 40.0)),
+//!         GroveParams::preset(EcotopePreset::oak_woodland(), Vec2::new(60.0, 40.0)),
 //!         Transform::from_xyz(0.0, 0.0, -30.0),
 //!     ));
 //! }
 //! ```
 //!
 //! The grove draws all its trees through the shared instanced renderer of
-//! `procgena_core_bevy` (an `InstancedScatter` on the grove entity), without an
+//! `procgena_core_bevy` (an `InstanceBatch` on the grove entity), without an
 //! entity per tree, so one grove can hold thousands of trees. Trees of the same species and shape variant share
 //! meshes and materials, so even a large grove generates only a handful of meshes.
-//! `TreeScatterInstances` on the grove lists every tree.
+//! `GroveInstances` on the grove lists every tree.
 //!
 //! Change the component to change the grove: only the trees that appear, disappear
 //! or change are affected, so lowering the density leaves the remaining trees exactly
-//! as they were. `TreeScatterGenerating` is present until every tree is ready, and
-//! `TreeScatterFinished` is triggered on the grove when it is.
+//! as they were. `GroveGenerating` is present until every tree is ready, and
+//! `GroveFinished` is triggered on the grove when it is.
 //!
 //! To give single trees an entity of their own, for a collider or to interact with
-//! them, spawn a `PromotedTree` naming the grove and the tree. `TreeScatterTrees`
+//! them, spawn a `PromotedTree` naming the grove and the tree. `GroveTrees`
 //! finds trees near a point or under the mouse:
 //!
 //! ```no_run
 //! use bevy::prelude::*;
-//! use procgena_tree_bevy::{PromotedTree, TreeScatterTrees};
+//! use procgena_tree_bevy::{PromotedTree, GroveTrees};
 //!
 //! /// A game's own component.
 //! #[derive(Component)]
@@ -148,7 +148,7 @@
 //!
 //! fn promote_nearby(
 //!     mut commands: Commands,
-//!     trees: TreeScatterTrees,
+//!     trees: GroveTrees,
 //!     player: Single<&GlobalTransform, With<Camera3d>>,
 //!     promoted: Query<&PromotedTree>,
 //! ) {
@@ -167,25 +167,25 @@
 //! ```no_run
 //! use bevy::prelude::*;
 //! use procgena_specimen::{TagFilter, tags};
-//! use procgena_tree::TreeScatterPreset;
-//! use procgena_tree_bevy::TreeScatterParams;
+//! use procgena_biome::EcotopePreset;
+//! use procgena_tree_bevy::GroveParams;
 //!
 //! fn plant_on(terrain: Entity, mut commands: Commands) {
 //!     commands.spawn((
-//!         TreeScatterParams::preset(TreeScatterPreset::pine_stand(), Vec2::splat(50.0))
+//!         GroveParams::preset(EcotopePreset::pine_stand(), Vec2::splat(50.0))
 //!             .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
 //!         ChildOf(terrain),
 //!     ));
 //! }
 //! ```
 //!
-//! Groves also load from `.tree_scatter.yml` files through
-//! `TreeScatterSource::Asset`, and update when the file changes if Bevy is watching
-//! asset files. Try it with `cargo run -p procgena_tree_bevy --example scatter`.
+//! Groves also load from `.ecotope.yml` files through
+//! `GroveSource::Asset`, and update when the file changes if Bevy is watching
+//! asset files. Try it with `cargo run -p procgena_tree_bevy --example grove`.
 //!
 //! Far away, trees are drawn as baked impostors; see `default_tree_impostor`. To generate a
 //! grove's trees and bake their impostors before the grove appears, for example
-//! behind a loading screen, spawn a `PrepareTreeScatter` first.
+//! behind a loading screen, spawn a `PrepareGrove` first.
 //!
 //! ## Load a preset file
 //!
@@ -291,11 +291,11 @@
 
 mod clusters;
 mod fruit_impostor;
+mod grove;
 mod impostor;
 mod material;
 mod material_key;
 mod mesh;
-mod scatter;
 mod spawn;
 mod wind;
 
@@ -306,19 +306,18 @@ use bevy::shader::{Shader, load_shader_library};
 use procgena_tree::{TextureCompression, WIND_WESL};
 
 pub use fruit_impostor::default_fruit_impostor;
+pub use grove::{
+    GroveAsset, GroveAssets, GroveBuildError, GroveFinished, GroveGenerating, GroveGround,
+    GroveHit, GroveInstances, GroveLevelSize, GroveParams, GrovePart, GrovePreparing, GroveReady,
+    GroveSource, GroveStats, GroveTrees, GroveVariant, PlacedTree, PrepareGrove, PromotedTree,
+    grove_variants,
+};
 pub use impostor::default_tree_impostor;
 pub use material::{
     BarkTextures, LeafTextures, TreeMaterial, WindExtension, WindKey, WindUniform, bake_copy,
     bark_material, flower_material, fruit_material, leaf_material, trellis_material,
 };
 pub use mesh::{ATTRIBUTE_WIND, bark_mesh, cluster_mesh, leaf_mesh};
-pub use scatter::{
-    PlacedTree, PrepareTreeScatter, PromotedTree, TreeScatterAsset, TreeScatterAssets,
-    TreeScatterBuildError, TreeScatterFinished, TreeScatterGenerating, TreeScatterGround,
-    TreeScatterHit, TreeScatterInstances, TreeScatterLevelSize, TreeScatterParams, TreeScatterPart,
-    TreeScatterPreparing, TreeScatterReady, TreeScatterSource, TreeScatterStats, TreeScatterTrees,
-    TreeScatterVariant, tree_scatter_variants,
-};
 pub use spawn::{
     TreeFinished, TreeGenerating, TreeParams, TreePart, TreePartKind, TreePresetAsset,
 };
@@ -340,14 +339,14 @@ type ImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, ImpostorPi
 type FruitImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, FruitImpostorKey>;
 use fruit_impostor::{FruitImpostorKey, FruitImpostorMaterial};
 
-use scatter::TreeScatterLoader;
+use grove::GroveLoader;
 use spawn::{SpawnSettings, TreeCache, TreePresetLoader};
 
 /// Enables tree generation, rendering, wind, groves, and `.tree.yml` and
-/// `.tree_scatter.yml` loading.
+/// `.ecotope.yml` loading.
 ///
 /// Add after Bevy's default plugins, then spawn entities with [`TreeParams`]
-/// or [`TreeScatterParams`].
+/// or [`GroveParams`].
 #[derive(Debug, Clone)]
 pub struct TreePlugin {
     /// Folder holding the `bark/` and `leaves/` texture folders, relative to Bevy's
@@ -442,40 +441,40 @@ impl Plugin for TreePlugin {
         .init_resource::<impostor::FruitImpostorMaterials>()
         .init_asset::<TreePresetAsset>()
         .register_asset_loader(TreePresetLoader)
-        .init_asset::<TreeScatterAsset>()
-        .register_asset_loader(TreeScatterLoader)
+        .init_asset::<GroveAsset>()
+        .register_asset_loader(GroveLoader)
         .init_resource::<Wind>()
         .init_resource::<TreeCache>()
         .insert_resource(settings)
         .add_systems(
             Update,
             (
-                // Grove variants requested here are generated by the tree
+                // Ecotope variants requested here are generated by the tree
                 // systems below in the same frame.
-                scatter::remove_groves,
-                scatter::finish_placing,
-                scatter::start_groves,
-                scatter::stop_preparing,
-                scatter::start_preparing,
+                grove::remove_groves,
+                grove::finish_placing,
+                grove::start_groves,
+                grove::stop_preparing,
+                grove::start_preparing,
                 // Promoted trees' parts are generated below in the
                 // same frame.
-                scatter::sync_promoted_trees,
-                scatter::demote_trees,
+                grove::sync_promoted_trees,
+                grove::demote_trees,
                 spawn::reload_modified_options,
                 spawn::reset_changed_trees,
                 spawn::start_generation,
                 spawn::finish_generation,
                 spawn::spawn_parts,
-                scatter::refresh_grove_assets,
+                grove::refresh_grove_assets,
                 spawn::prune_cache,
-                scatter::finish_groves,
-                scatter::update_grove_draws,
+                grove::finish_groves,
+                grove::update_grove_draws,
                 wind::sync_wind,
                 fruit_impostor::sync_fruit_wind,
             )
                 .chain(),
         )
-        .add_systems(Update, scatter::track_preparing.after(spawn::prune_cache));
+        .add_systems(Update, grove::track_preparing.after(spawn::prune_cache));
         // Impostors that became ready are kept before groves count them.
         if impostor.is_some() {
             app.add_systems(
@@ -483,7 +482,7 @@ impl Plugin for TreePlugin {
                 (impostor::request_impostors, impostor::show_impostors)
                     .chain()
                     .after(spawn::prune_cache)
-                    .before(scatter::track_preparing),
+                    .before(grove::track_preparing),
             );
         }
     }

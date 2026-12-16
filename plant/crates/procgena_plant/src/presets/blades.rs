@@ -101,6 +101,8 @@ GROUND_COVER "Ground cover" {
         description: "Very short, wide and folded: a moss or lichen carpet, gathered into \
                       small cushions.",
     } => Self {
+        crowns_per_clump: 20,
+        clump_radius: 0.16,
         density: 200.0,
         height: Vec2::new(0.02, 0.07),
         width: 0.025,
@@ -126,6 +128,8 @@ GROUND_COVER "Ground cover" {
                       Grows two plants per square metre on its own. Most forest floors look \
                       right with one or two, so scale it down under other plants.",
     } => Self {
+        crowns_per_clump: 2,
+        clump_radius: 0.34,
         density: 2.0,
         height: Vec2::new(0.5, 0.95),
         // Keep the stalk narrow; leaflets supply the frond's visible width.

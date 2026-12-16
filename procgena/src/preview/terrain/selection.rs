@@ -24,6 +24,7 @@ pub(super) struct Request {
     mask: u16,
     size: [u8; 2],
     pub speculative: bool,
+    pub margin: bool,
 }
 
 impl Request {
@@ -56,22 +57,41 @@ impl Request {
             size: (hi - lo + I64Vec2::ONE).to_array().map(|n| 2 * n as u8),
             mask,
             speculative,
+            margin: false,
         })
     }
 
+    // Use the same rectangle packing for individual support tiles.
+    // These keys have no sibling or parent residency requirement.
+    pub fn margin(keys: impl Iterator<Item = ChunkKey>) -> Option<Self> {
+        let mut r = Self::batch(keys, false)?;
+        r.margin = true;
+        r.size = r.size.map(|n| n / 2);
+        Some(r)
+    }
+
     pub fn parents(self) -> impl Iterator<Item = ChunkKey> {
+        debug_assert!(!self.margin);
+        self.keys()
+    }
+
+    pub fn keys(self) -> impl Iterator<Item = ChunkKey> {
         (0..16)
             .filter(move |i| self.mask & (1 << i) != 0)
             .map(move |i| self.origin.offset(i % 4, i / 4))
     }
 
     pub fn len(self) -> u32 {
-        4 * self.mask.count_ones()
+        self.mask.count_ones() * if self.margin { 1 } else { 4 }
     }
 
     pub fn grid(self) -> Grid {
         Grid {
-            first: self.origin.children().unwrap()[0],
+            first: if self.margin {
+                self.origin
+            } else {
+                self.origin.children().unwrap()[0]
+            },
             width: u32::from(self.size[0]),
             depth: u32::from(self.size[1]),
         }
@@ -122,6 +142,7 @@ pub(super) struct Camera {
     height: f32,
     scale: Vec2,
     pixels: f32,
+    finest: bool,
     pan: Vec2,
 }
 
@@ -169,6 +190,7 @@ impl Camera {
             up,
             elevation: cb,
             pixels: pixels * 0.5,
+            finest: view.biome,
             scale: Vec2::splat(pixels) / dim,
             focus,
             height,
@@ -298,7 +320,9 @@ impl Selection<'_> {
         // Put newly exposed children straight into the queue so a cached
         // centre can reach its finest level before distant parents split.
         let candidate = |key| {
-            if !self.wants(key) || !self.ready(key) {
+            // Biomes keep prefetched detail drawn at every zoom. Both
+            // viewers give visible demand priority over background work.
+            if !(self.camera.finest || self.wants(key)) || !self.ready(key) {
                 return None;
             }
             let fp = self.camera.project(key, self.reports[&key]);

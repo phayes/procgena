@@ -1,0 +1,44 @@
+name: Cedar Grove
+description: Cedars with a few pines and clumps of evergreen bushes.
+group: Conifer
+ecotope:
+  default_seed: 5
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        shrubs:
+          tree: bush_3
+          density: 0.008
+          spacing: 1.1
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.198
+          max_slope: 45
+          clustering: 0.5
+          variants: 3
+        pines:
+          tree: pine_medium
+          density: 0.0165
+          spacing: 0.95
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.171
+          max_slope: 35
+          clustering: 0.4
+          variants: 4
+        cedars:
+          tree: cedar
+          density: 0.0384
+          spacing: 1.4
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.252
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

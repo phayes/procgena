@@ -1,5 +1,9 @@
 # IX plan: lean heavily on impostors
 
+> [Ecotope layers](ecotope-layers.md) supersedes references below to
+> standalone Scatter types and files. Use keyed Ecotope layers and
+> `procgena_core::placement` for shared inputs.
+
 > **Record status: decided**, Steps 0–4 built; Step 4's leftovers and
 > Step 5 (the experiment) remain (ROADMAP, milestone IX). The API below
 > is agreed, though some headings still say "proposed". Since

@@ -1,0 +1,44 @@
+name: Pine Stand
+description: Pines of three sizes, the young ones in dense clumps.
+group: Conifer
+ecotope:
+  default_seed: 4
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        young_pines:
+          tree: pine_small
+          density: 0.078
+          spacing: 0.6
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.108
+          max_slope: 45
+          clustering: 0.6
+          variants: 4
+        old_pines:
+          tree: pine_large
+          density: 0.022
+          spacing: 1.3
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.234
+          max_slope: 35
+          clustering: 0.0
+          variants: 4
+        pines:
+          tree: pine_medium
+          density: 0.066
+          spacing: 0.95
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.171
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

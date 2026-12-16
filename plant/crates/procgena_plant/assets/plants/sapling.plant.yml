@@ -8,6 +8,8 @@ description: |-
   Arching stems carry clusters of three leaflets.
 group: Understory
 plant:
+  crowns_per_clump: 2
+  clump_radius: 0.34
   density: 0.6
   height:
   - 0.8

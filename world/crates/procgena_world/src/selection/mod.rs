@@ -128,7 +128,42 @@ impl BiomeSelector {
     /// region alone; asking for many neighbouring regions at once shares
     /// the work.
     pub fn select_many(&self, regions: &[RegionId], fields: &FieldSampler) -> Vec<Selected> {
-        let k = self.iterations;
+        self.evaluate(regions, fields, self.iterations)
+    }
+
+    /// The distribution used by the last draw. The six neighbours must
+    /// come from the preceding pass, even if their final choices differ.
+    pub fn probabilities(&self, region: RegionId, fields: &FieldSampler) -> Vec<(usize, f64)> {
+        if let Some(&pin) = self.pins.get(&region) {
+            return vec![(pin, 1.)];
+        }
+        let values = fields.at(self.site(region));
+        let own: Vec<_> = self
+            .candidates
+            .iter()
+            .map(|c| c.score(&values, self.vertical))
+            .collect();
+        let mut scores = own.clone();
+        if self.iterations > 0 {
+            let mut around = lattice_neighbours(region);
+            around.sort_unstable();
+            let previous: Vec<_> = self
+                .evaluate(&around, fields, self.iterations - 1)
+                .into_iter()
+                .map(|s| s.biome)
+                .collect();
+            self.score(&own, &[0, 1, 2, 3, 4, 5], &previous, &mut scores);
+        }
+        let weights = sampling::weights(&scores, self.temperature);
+        let total: f64 = weights.clone().sum();
+        self.candidates
+            .iter()
+            .zip(weights)
+            .map(|(c, w)| (c.biome, w / total))
+            .collect()
+    }
+
+    fn evaluate(&self, regions: &[RegionId], fields: &FieldSampler, k: u32) -> Vec<Selected> {
         let ball = Ball::new(regions, k, lattice_neighbours);
 
         // Field values and the candidates' own scores, once per region.

@@ -1,5 +1,5 @@
 //! GPU resources shared by every view: the field and chunk tables, the scene
-//! buffer (masks, then heightmaps), the blue-noise tile, the gust texture, the shared index
+//! buffer (masks, heightmaps, then placed crowns), the blue-noise tile, the gust texture, the shared index
 //! buffer and the per-frame uniform. Uploaded only when the fields change.
 
 use std::sync::Arc;
@@ -30,9 +30,9 @@ use super::view::{
     class_words,
 };
 use crate::PlantSettings;
+use crate::covers::FieldTables;
 use crate::edit::PatchList;
 use crate::gpu_layout::{ChunkGpu, FieldGpu, MAX_BRANCHED_CLASSES, NO_MAP};
-use crate::scatters::FieldTables;
 use crate::shader_model::{self, GUST_SIZE, ShapeClass, gust_noise};
 use crate::wind::PlantWindFrame;
 
@@ -138,7 +138,7 @@ impl PlantLayouts {
                     uniform_buffer::<FrameUniform>(false),
                     read(),
                     read(),
-                    // The scene: masks, then heightmaps.
+                    // The scene: masks, heightmaps, then placed crowns.
                     read(),
                     read(),
                     texture_2d(TextureSampleType::Float { filterable: true }),
@@ -424,10 +424,13 @@ fn upload_tables(
     // A binding larger than the device allows is a validation error that
     // stops Bevy's renderer, so a scene that does not fit draws no grass.
     let limit = device.limits().max_storage_buffer_binding_size;
-    if let Some(bytes) = platform::scene_too_large(tables.masks.len(), tables.heights.len(), limit)
-    {
+    if let Some(bytes) = platform::scene_too_large(
+        tables.masks.len(),
+        tables.heights.len() + tables.roots.len(),
+        limit,
+    ) {
         warn!(
-            "procgena_plant: the density masks and heightmaps of every PlantScatter take {bytes} \
+            "procgena_plant: the masks, heights and placed roots of every PlantCover take {bytes} \
              bytes together, and a storage binding on this GPU holds {limit}; no grass is \
              drawn. Use fewer or smaller masks and heightmaps."
         );
@@ -438,12 +441,20 @@ fn upload_tables(
         return;
     }
     shared.chunk_count = tables.chunks.len() as u32;
-    shared.chunks.set(non_empty(&tables.chunks));
+    let offset = tables.masks.len() + tables.heights.len();
+    let mut chunks = non_empty(&tables.chunks);
+    for chunk in &mut chunks {
+        if chunk.ids.w != 0 {
+            chunk.ids.w += offset as u32;
+        }
+    }
+    shared.chunks.set(chunks);
     shared.chunks.write_buffer(device, queue);
     shared.mask_words = tables.masks.len();
-    let mut scene = Vec::with_capacity(tables.masks.len() + tables.heights.len());
+    let mut scene = Vec::with_capacity(offset + tables.roots.len());
     scene.extend_from_slice(&tables.masks);
     scene.extend(tables.heights.iter().map(|height| height.to_bits()));
+    scene.extend_from_slice(&tables.roots);
     if scene.is_empty() {
         // Storage bindings may not be empty; nothing indexes this word.
         scene.push(0);

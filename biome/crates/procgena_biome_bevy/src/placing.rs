@@ -1,13 +1,14 @@
 //! Placing an Ecotope in the background from a component, and redrawing
-//! only the Scatters an edit changed.
+//! only the layers an edit changed.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
-use procgena_biome::{Ecotope, EcotopeError, EcotopePlacement};
-use procgena_core::scatter::{Mask, ScatterArea, ScatterInput};
+use procgena_biome::{
+    Ecotope, EcotopeError, EcotopePlacement, Mask, PlacementArea, PlacementInput,
+};
 use procgena_core::{ChildKey, Ground};
 
 use crate::ground::{EcotopeGroundPatch, GroundPatch, ground_mesh};
@@ -17,7 +18,8 @@ use crate::spawn_layer;
 const GROUND_GREY: Color = Color::srgb(0.5, 0.5, 0.5);
 
 /// Places and draws [`EcotopeParams`] entities. Add it once, with the tree,
-/// stone, dead wood and mushroom plugins that draw the copies.
+/// stone, dead wood and mushroom plugins that draw the copies. For plant
+/// layers, also install `procgena_plant_bevy::PlantPlugins`.
 pub struct EcotopePlugin;
 
 impl Plugin for EcotopePlugin {
@@ -36,12 +38,12 @@ impl Plugin for EcotopePlugin {
 /// this entity, with [`EcotopePlugin`].
 ///
 /// The Ecotope is placed in the background, and drawn as one
-/// [`EcotopeLayer`](crate::EcotopeLayer) child per Scatter once that is done.
+/// [`EcotopeLayer`](crate::EcotopeLayer) child per layer once that is done.
 /// [`EcotopeFinished`] is triggered on the entity each time a placement ends.
 /// Replace the component to change what is drawn: the Ecotope is placed
-/// again, and only the Scatters whose copies may have moved are drawn
-/// again. A Scatter is kept when its own settings and seed are unchanged and
-/// every Scatter above it leaves the same footprints, over the same ground
+/// again, and only the layers whose copies may have moved are drawn
+/// again. A layer is kept when its own settings and seed are unchanged and
+/// every layer above it leaves the same footprints, over the same ground
 /// (the same `Arc`), area and coverage. If a placement fails, the last
 /// drawing stays.
 ///
@@ -58,7 +60,7 @@ pub struct EcotopeParams {
     /// The ground its copies stand on.
     pub ground: Arc<dyn Ground>,
     /// The stretch of ground it covers.
-    pub area: ScatterArea,
+    pub area: PlacementArea,
     /// How much of the area it covers, from 0 to 1, or `None` for all of it.
     pub coverage: Option<Arc<dyn Mask>>,
     /// Also draw the ground under the Ecotope, in plain grey, as an
@@ -103,11 +105,11 @@ impl EcotopeParams {
 #[component(immutable)]
 pub struct EcotopeCopies {
     placement: EcotopePlacement,
-    area: ScatterArea,
+    area: PlacementArea,
 }
 
 impl EcotopeCopies {
-    /// Every Scatter placed, highest priority first, with its copies.
+    /// Every layer placed, highest priority first, with its copies.
     /// Positions are in metres from [`area`](Self::area)'s centre, with
     /// heights as the ground gives them; the entity's transform then moves
     /// them, so they are World positions when it is the identity.
@@ -116,7 +118,7 @@ impl EcotopeCopies {
     }
 
     /// The stretch of ground the copies were placed over.
-    pub fn area(&self) -> ScatterArea {
+    pub fn area(&self) -> PlacementArea {
         self.area
     }
 }
@@ -139,29 +141,29 @@ pub struct EcotopeFinished {
 /// What one placement of an Ecotope gave.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EcotopeSummary {
-    /// Each Scatter, highest priority first.
+    /// Each layer, highest priority first.
     pub layers: Vec<LayerSummary>,
     /// How long placing took, not counting generating the copies' assets.
     pub place_time: Duration,
 }
 
 impl EcotopeSummary {
-    /// The number of copies of every Scatter together.
+    /// The number of copies of every layer together.
     pub fn copies(&self) -> usize {
         self.layers.iter().map(|layer| layer.copies).sum()
     }
 }
 
-/// One Scatter of a placed Ecotope.
+/// One layer of a placed Ecotope.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerSummary {
-    /// The Scatter's key.
+    /// The layer's key.
     pub key: ChildKey,
-    /// The Scatter's priority.
+    /// The layer's priority.
     pub priority: u32,
     /// How many copies were placed. A cluster of mushrooms counts as one.
     pub copies: usize,
-    /// Whether the Scatter was drawn again; `false` when the drawing from
+    /// Whether the layer was drawn again; `false` when the drawing from
     /// the previous placement was kept.
     pub redrawn: bool,
 }
@@ -181,7 +183,7 @@ struct Placing {
 struct Requested(EcotopeParams);
 
 /// What an entity draws now: what its placement (in [`EcotopeCopies`]) was
-/// made from, and the entity of each Scatter's layer.
+/// made from, and the entity of each layer's layer.
 #[derive(Component)]
 struct Drawn {
     params: EcotopeParams,
@@ -225,14 +227,11 @@ fn start_placing(mut commands: Commands, ecotopes: Query<PlacingState>) {
         let input = params.clone();
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let started = Instant::now();
-            let scatter_input = ScatterInput {
+            let request = PlacementInput {
                 mask: input.coverage.as_deref(),
-                ..ScatterInput::new(&*input.ground, input.area, input.seed)
+                ..PlacementInput::new(&*input.ground, input.area, input.seed)
             };
-            let result = match &previous {
-                Some(previous) => input.ecotope.place_again(&scatter_input, previous),
-                None => input.ecotope.place(&scatter_input),
-            };
+            let result = input.ecotope.place_reusing(&request, previous.as_ref());
             (result, started.elapsed())
         });
         commands.entity(entity).insert((
@@ -260,9 +259,14 @@ fn finish_placing(
         };
         let params = p.params.clone();
         commands.entity(entity).remove::<Placing>();
-        if params.same_as(current) {
-            commands.entity(entity).remove::<EcotopePlacing>();
+        if !params.same_as(current) {
+            commands
+                .entity(entity)
+                .remove::<EcotopePlacing>()
+                .remove::<Requested>();
+            continue;
         }
+        commands.entity(entity).remove::<EcotopePlacing>();
         let placement = match result {
             Ok(placement) => placement,
             Err(error) => {
@@ -291,16 +295,7 @@ fn finish_placing(
             });
             let layer_entity = match kept {
                 Some(kept) => kept,
-                None => spawn_layer(
-                    &mut commands,
-                    entity,
-                    &params.ecotope,
-                    &placement,
-                    index,
-                    params.ground.clone(),
-                    params.area,
-                    params.coverage.clone(),
-                ),
+                None => spawn_layer(&mut commands, entity, layer, params.area),
             };
             layers.push((layer.key().clone(), layer_entity));
             summaries.push(LayerSummary {
@@ -387,7 +382,7 @@ fn unchanged(
     let old_above = &old_placement.layers()[..old_index];
     old.params.same_ground(params)
         && old_layer.seed() == layer.seed()
-        && old.params.ecotope.scatters.get(key) == params.ecotope.scatters.get(key)
+        && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
         && above.len() == old_above.len()
         && above
             .iter()
@@ -399,7 +394,7 @@ fn unchanged(
 mod tests {
     use bevy::asset::AssetPlugin;
     use bevy::math::DVec2;
-    use procgena_biome::{EcotopePreset, ScatterCopies, ScatterKind};
+    use procgena_biome::EcotopePreset;
     use procgena_core::HeightGrid;
 
     use super::*;
@@ -438,7 +433,7 @@ mod tests {
                 seed: ecotope.default_seed,
                 ecotope: Arc::new(ecotope),
                 ground,
-                area: ScatterArea::new(DVec2::ZERO, Vec2::splat(20.0)),
+                area: PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0)),
                 coverage: None,
                 patch: Some(GroundPatch {
                     margin: 2.0,
@@ -504,8 +499,8 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_redraws_only_the_scatters_it_can_move() {
-        // The first placement draws every Scatter.
+    fn an_edit_redraws_only_the_layers_it_can_move() {
+        // The first placement draws every layer.
         let (mut app, entity) = app();
         let first = finish(&mut app, 1).expect("the preset places");
         assert!(first.layers.iter().all(|layer| layer.redrawn));
@@ -518,11 +513,16 @@ mod tests {
         // which keeps out of their footprints, and nothing above.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("fly_agarics");
-            let scatter = ecotope.scatters.get_mut(&key).unwrap();
-            let ScatterKind::Mushroom { scatter, .. } = &mut scatter.scatter else {
-                panic!("fly agarics are mushrooms");
-            };
-            scatter.density *= 0.5;
+            ecotope
+                .layers
+                .get_mut(&key)
+                .unwrap()
+                .entries
+                .values_mut()
+                .next()
+                .unwrap()
+                .placement
+                .density = 0.;
         });
         let second = finish(&mut app, 2).expect("the edit places");
         let redrawn: Vec<&str> = second
@@ -541,14 +541,12 @@ mod tests {
             "old layer removed"
         );
 
-        // Thinning the lowest Scatter, the undergrowth, redraws it alone.
+        // Thinning the lowest layer, the undergrowth, redraws it alone.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("undergrowth");
-            let ScatterKind::Plant(options) = &mut ecotope.scatters.get_mut(&key).unwrap().scatter
-            else {
-                panic!("the undergrowth is plants");
-            };
-            options.density_scale *= 0.5;
+            for entry in ecotope.layers.get_mut(&key).unwrap().entries.values_mut() {
+                entry.placement.density *= 0.5;
+            }
         });
         let third = finish(&mut app, 3).expect("the edit places");
         let redrawn: Vec<&str> = third
@@ -563,7 +561,7 @@ mod tests {
         // An Ecotope that can't be placed keeps the last drawing.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("logs");
-            ecotope.scatters.get_mut(&key).unwrap().clearance = -1.0;
+            ecotope.layers.get_mut(&key).unwrap().clearance = -1.0;
         });
         assert!(finish(&mut app, 4).is_err());
         assert_eq!(layers(&mut app, entity), after);
@@ -594,7 +592,7 @@ mod tests {
     /// Whether `placement` matches placing the entity's Ecotope afresh.
     fn matches_fresh(app: &App, entity: Entity, placement: &EcotopePlacement) -> bool {
         let params = app.world().get::<EcotopeParams>(entity).unwrap();
-        let input = ScatterInput::new(&*params.ground, params.area, params.seed);
+        let input = PlacementInput::new(&*params.ground, params.area, params.seed);
         let fresh = params.ecotope.place(&input).unwrap();
         fresh.layers().len() == placement.layers().len()
             && fresh.layers().iter().zip(placement.layers()).all(|(a, b)| {
@@ -605,21 +603,25 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_places_again_only_the_scatters_it_can_move() {
+    fn an_edit_places_again_only_the_layers_it_can_move() {
         let (mut app, entity) = app();
         finish(&mut app, 1).expect("the preset places");
         let first = drawn(&app, entity);
 
-        // Thinning the fly agarics keeps the placement of every Scatter
+        // Thinning the fly agarics keeps the placement of every layer
         // above them, and places them and the undergrowth again.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("fly_agarics");
-            let ScatterKind::Mushroom { scatter, .. } =
-                &mut ecotope.scatters.get_mut(&key).unwrap().scatter
-            else {
-                panic!("fly agarics are mushrooms");
-            };
-            scatter.density *= 0.5;
+            ecotope
+                .layers
+                .get_mut(&key)
+                .unwrap()
+                .entries
+                .values_mut()
+                .next()
+                .unwrap()
+                .placement
+                .density = 0.;
         });
         finish(&mut app, 2).expect("the edit places");
         let second = drawn(&app, entity);
@@ -634,11 +636,9 @@ mod tests {
         // shapes.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("pines");
-            let ScatterKind::Tree(trees) = &mut ecotope.scatters.get_mut(&key).unwrap().scatter
-            else {
-                panic!("pines are trees");
-            };
-            trees.density_scale *= 0.9;
+            for entry in ecotope.layers.get_mut(&key).unwrap().entries.values_mut() {
+                entry.placement.density *= 0.9;
+            }
         });
         finish(&mut app, 3).expect("the edit places");
         let third = drawn(&app, entity);
@@ -656,7 +656,7 @@ mod tests {
         assert!(matches_fresh(&app, entity, &fourth));
     }
 
-    /// What a game reads from one placement: each Scatter's key and copy
+    /// What a game reads from one placement: each layer's key and copy
     /// count, and every tree's position.
     #[derive(Debug, Clone, PartialEq)]
     struct Reading {
@@ -674,12 +674,13 @@ mod tests {
         let trees = placement
             .layers()
             .iter()
-            .filter_map(|layer| match layer.copies() {
-                ScatterCopies::Tree(trees) => Some(trees.instances()),
-                _ => None,
+            .flat_map(|layer| {
+                layer
+                    .copies()
+                    .iter()
+                    .filter(move |c| layer.asset(c).kind() == "tree")
             })
-            .flatten()
-            .map(|tree| tree.position)
+            .map(|tree| tree.transform.translation.into())
             .collect();
         Reading { layers, trees }
     }
@@ -707,7 +708,7 @@ mod tests {
         // What a fresh placement of the entity's params gives.
         let fresh = |app: &App| {
             let params = app.world().get::<EcotopeParams>(entity).unwrap();
-            let input = ScatterInput::new(&*params.ground, params.area, params.seed);
+            let input = PlacementInput::new(&*params.ground, params.area, params.seed);
             reading(&params.ecotope.place(&input).unwrap())
         };
 
@@ -724,11 +725,9 @@ mod tests {
         // An edit hands over the new copies.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("pines");
-            let ScatterKind::Tree(trees) = &mut ecotope.scatters.get_mut(&key).unwrap().scatter
-            else {
-                panic!("pines are trees");
-            };
-            trees.density_scale *= 0.5;
+            for entry in ecotope.layers.get_mut(&key).unwrap().entries.values_mut() {
+                entry.placement.density *= 0.5;
+            }
         });
         finish(&mut app, 2).expect("the edit places");
         let read = &app.world().resource::<Read>().0;
@@ -739,7 +738,7 @@ mod tests {
         // A failed placement keeps the last copies.
         edit(&mut app, entity, |ecotope| {
             let key = ChildKey::from_static("logs");
-            ecotope.scatters.get_mut(&key).unwrap().clearance = -1.0;
+            ecotope.layers.get_mut(&key).unwrap().clearance = -1.0;
         });
         assert!(finish(&mut app, 3).is_err());
         let read = &app.world().resource::<Read>().0;

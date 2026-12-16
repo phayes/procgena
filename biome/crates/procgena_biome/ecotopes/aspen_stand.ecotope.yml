@@ -1,0 +1,44 @@
+name: Aspen Stand
+description: Aspens of three sizes, the young ones in dense clumps.
+group: Woodland
+ecotope:
+  default_seed: 2
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        young_aspens:
+          tree: aspen_small
+          density: 0.078
+          spacing: 0.6
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.108
+          max_slope: 45
+          clustering: 0.5
+          variants: 4
+        old_aspens:
+          tree: aspen_large
+          density: 0.022
+          spacing: 1.3
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.234
+          max_slope: 35
+          clustering: 0.0
+          variants: 4
+        aspens:
+          tree: aspen_medium
+          density: 0.0588
+          spacing: 1.0
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.18
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

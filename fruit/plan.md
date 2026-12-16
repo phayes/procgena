@@ -1,5 +1,9 @@
 # procgena_fruit: plan
 
+> [Ecotope layers](../docs/decisions/ecotope-layers.md) supersedes the
+> standalone Scatter APIs and file kinds mentioned in this plan.
+> See [EL](../ROADMAP.md#el-ecotope-layers) for the current work.
+
 Fruit and flowers become their own asset, in a new crate, `procgena_fruit`,
 with a Bevy crate beside it. This plan covers what moves out of the tree,
 what the new crate owns, how the tree uses it, what it costs to draw, and

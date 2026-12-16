@@ -1,78 +1,133 @@
-# A built-in EcotopePreset. Copy it, change what you like, and read it with
-# EcotopePreset::from_yaml, or name it as the `base` of your own file and
-# give only what differs.
 name: Pine forest floor
-description: Pines of three sizes over boulders, mossy fallen logs, porcini, a few fly agarics and an undergrowth of moss, ferns and leaf litter.
+description: Pines of three sizes over boulders, mossy fallen logs, porcini, a few
+  fly agarics and an undergrowth of moss, ferns and leaf litter.
 group: Forest
 ecotope:
   default_seed: 11
-  scatters:
+  layers:
     pines:
       priority: 900
+      algorithm: points
+      placement_level: 2
       clearance: 0.6
-      kind: tree
-      density_scale: 0.15
-      trees:
-        - { tree: pine_small, density_scale: 0.3, clustering: 0.6 }
-        - { tree: pine_large, density_scale: 0.4 }
-        - { tree: pine_medium, density_scale: 0.6 }
+      entries:
+        pine_small:
+          tree: pine_small
+          density: 0.0117
+          spacing: 0.6
+          radius: 0.108
+          max_slope: 45
+          clustering: 0.6
+        pine_large:
+          tree: pine_large
+          density: 0.0033
+          spacing: 1.3
+          radius: 0.234
+          max_slope: 35
+          clustering: 0.0
+        pine_medium:
+          tree: pine_medium
+          density: 0.0099
+          spacing: 0.95
+          radius: 0.171
+          max_slope: 35
+          clustering: 0.0
     boulders:
       priority: 850
+      algorithm: points
+      placement_level: 1
       clearance: 0.3
-      kind: stone
-      classes:
-        - key: boulders
+      entries:
+        boulders:
           stone: lichen_boulder
-          variants: 4
           density: 0.006
           spacing: 5.0
-          size: [0.5, 1.1]
           max_slope: 30.0
-          patchiness: 0.3
           patch_size: 20.0
-        - key: rocks
+          size:
+          - 0.5
+          - 1.1
+          radius: 0.85
+          clustering: 0.3
+        rocks:
           stone: river_stone
-          variants: 3
           density: 0.02
           spacing: 1.5
-          members: [1, 3]
-          cluster_radius: 0.6
-          size: [0.6, 1.2]
-          patchiness: 0.4
           patch_size: 8.0
+          size:
+          - 0.6
+          - 1.2
+          radius: 0.28
+          clustering: 0.4
     logs:
       priority: 800
+      algorithm: points
+      placement_level: 1
       clearance: 0.3
-      kind: deadwood
-      piece: mossy_log
-      density: 0.012
-      min_spacing: 4.0
-      variants: 3
-      diameter: [0.2, 0.45]
-      length: [2.0, 5.0]
-      decay: [1.0, 3.0]
+      entries:
+        wood:
+          deadwood: mossy_log
+          density: 0.012
+          radius: 1.6
+          spacing: 4.0
+          size:
+          - 0.7
+          - 1.15
     porcini:
       priority: 200
+      algorithm: points
+      placement_level: 0
       clearance: 0.1
-      kind: mushroom
-      mushroom: porcini
-      density: 0.15
-      min_spacing: 0.8
-      scale_min: 0.8
-      scale_max: 1.3
-      specimens: 3
+      entries:
+        growth:
+          mushroom: porcini
+          density: 0.15
+          spacing: 0.8
+          radius: 0.07
+          size:
+          - 0.8
+          - 1.3
     fly_agarics:
       priority: 190
+      algorithm: points
+      placement_level: 0
       clearance: 0.1
-      kind: mushroom
-      mushroom: fly_agaric
-      density: 0.03
-      min_spacing: 1.5
-      scale_min: 0.8
-      scale_max: 1.2
-      specimens: 2
+      entries:
+        growth:
+          mushroom: fly_agaric
+          density: 0.03
+          spacing: 1.5
+          radius: 0.07
+          size:
+          - 0.8
+          - 1.2
     undergrowth:
       priority: 150
-      kind: plant
-      base: forest_floor
-      max_slope: 40.0
+      algorithm: cover
+      placement_level: 0
+      clearance: 0.0
+      cell: 0.25
+      entries:
+        ferns:
+          plant: fern
+          density: 1.4
+          clustering: 0.65
+          max_slope: 40.0
+        litter:
+          plant: leaf_litter
+          density: 2.5
+          max_slope: 40.0
+        clover:
+          plant: clover
+          density: 1.2
+          clustering: 0.75
+          max_slope: 40.0
+        moss:
+          plant: moss
+          density: 3.0
+          clustering: 0.8
+          max_slope: 40.0
+        leaves:
+          plant: broad_leaf
+          density: 0.9
+          clustering: 0.6

@@ -84,8 +84,8 @@ fn setup(
         Transform::from_xyz(0.0, -0.5, 0.0),
     ));
 
-    commands.spawn(PlantScatter::from_preset(
-        &PlantScatterPreset::MEADOW,
+    commands.spawn(PlantCover::from_preset(
+        CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));
 

@@ -58,8 +58,7 @@ The checks that catch what compiles but is wrong:
    change the picture legitimately; re-bless only after a look at the
    differences (`target/golden/`), and say so in the CHANGELOG.
 6. Run the examples that cover what the goldens do not: `passes` with
-   `--ssao` and `--deferred`, `meadow`, `editing`, and the web demo
-   (`python tools/plant/web_demo.py smoke`).
+   `--ssao` and `--deferred`, `meadow`, `editing`, and `webgpu_minimal`.
 7. Measure against the previous release with `tools/plant/bench_ab.py`
    ([Performance notes](performance.md)) and run the 240 Hz gate before
    tagging ([Testing](testing.md)).

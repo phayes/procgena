@@ -2,9 +2,9 @@
 //!
 //! Use [`PlantParams`] to choose a plant's size, colour, shape, branches and
 //! tufting, and how densely it grows. A
-//! [`PlantScatterOptions`](crate::PlantScatterOptions) lists its plants as
-//! [`ScatterPlant`]s, each a plant with a scale on its density in that
-//! Scatter, and adds the settings shared by the whole Scatter:
+//! [`CoverBuffer`](crate::CoverBuffer) lists its plants as
+//! [`CoverEntry`]s, each a plant with a scale on its density in that
+//! cover layer, and adds the settings shared by the whole cover layer:
 //! [`PlantVariation`] and [`GroundTint`].
 //!
 //! Plants are built from [`PlantSegment`]s: curved strips that represent blades, stalks
@@ -15,8 +15,6 @@
 use bevy_reflect::{Reflect, std_traits::ReflectDefault};
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
-
-use crate::presets::PlantScatterPreset;
 
 /// A colour as sRGB red, green and blue, each from 0 to 1.
 ///
@@ -40,12 +38,15 @@ impl Srgb {
     }
 }
 
-/// Maximum number of plant kinds drawn in one Scatter.
+/// Maximum number of plant kinds drawn in one cover layer.
 ///
 /// Only the first 16 entries in
-/// [`PlantScatterOptions::plants`](crate::PlantScatterOptions::plants) are
+/// [`CoverBuffer::plants`](crate::CoverBuffer::plants) are
 /// used. Accents do not count towards this limit.
 pub const MAX_PLANTS: usize = 16;
+
+/// Maximum total stem count in one clump, across all roots.
+pub const MAX_STEMS_PER_CLUMP: u32 = 256;
 
 /// Maximum stems sharing one root; bounds [`PlantParams::stems_per_plant`].
 pub const MAX_STEMS_PER_PLANT: u32 = 8;
@@ -56,8 +57,8 @@ pub const MAX_BRANCHES: u32 = 32;
 /// The size, appearance and branching of one kind of plant.
 ///
 /// Add a plant to
-/// [`PlantScatterOptions::plants`](crate::PlantScatterOptions::plants) with
-/// [`ScatterPlant::new`]. It grows at its own [`density`](PlantParams::density),
+/// [`CoverBuffer::plants`](crate::CoverBuffer::plants) with
+/// [`CoverEntry::new`]. It grows at its own [`density`](PlantParams::density),
 /// which the field can scale.
 ///
 /// Each stem starts with a main [`segment`](PlantParams::segment), such as a grass blade
@@ -83,16 +84,18 @@ pub const MAX_BRANCHES: u32 = 32;
 )]
 pub struct PlantParams {
     /// The seed used when this plant is built on its own, rather than inside
-    /// a Scatter that gives it a seed.
-    ///
-    /// Not used yet: plants are placed and shaped from their position alone,
-    /// so changing it changes nothing that is drawn.
+    /// a cover layer that gives it a seed.
     pub default_seed: u32,
-    /// The plant's natural density, in plants per square metre.
+    /// Number of independently rooted crowns in a specimen. Their combined
+    /// stem count must fit [`MAX_STEMS_PER_CLUMP`].
+    pub crowns_per_clump: u32,
+    /// Radius of the disc containing the crown roots, in metres.
+    pub clump_radius: f32,
+    /// The plant's natural density, in crowns per square metre.
     ///
     /// For example, meadow grass uses 60 and ferns use 2. Adjust how densely
-    /// it grows in a field with [`ScatterPlant::density_scale`] and
-    /// [`PlantScatterOptions::density_scale`](crate::PlantScatterOptions::density_scale); both
+    /// it grows in a field with [`CoverEntry::density_scale`] and
+    /// [`CoverBuffer::density_scale`](crate::CoverBuffer::density_scale); both
     /// scales multiply this value. Each plant counts once, regardless of its
     /// [`stems_per_plant`](Self::stems_per_plant).
     pub density: f32,
@@ -457,10 +460,10 @@ pub struct PlantVariation {
 
 /// A plant and its density and clustering settings within a field.
 ///
-/// Add entries to [`PlantScatterOptions::plants`](crate::PlantScatterOptions::plants). Each
+/// Add entries to [`CoverBuffer::plants`](crate::CoverBuffer::plants). Each
 /// plant grows at its own [`density`](PlantParams::density) times
 /// [`density_scale`](Self::density_scale) times the field's
-/// [`density_scale`](crate::PlantScatterOptions::density_scale). For example, ferns
+/// [`density_scale`](crate::CoverBuffer::density_scale). For example, ferns
 /// with a density of 2 and an entry scale of 0.5 contribute one fern per
 /// square metre when the field scale is 1. Colour variation applies to
 /// the whole field.
@@ -469,17 +472,13 @@ pub struct PlantVariation {
 /// the gaps left by earlier plants, so its own [`clustering`](Self::clustering)
 /// has no effect. Put patch-forming plants first and the background grass or
 /// moss last.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(
     feature = "reflect",
     derive(Reflect),
     reflect(Default, Debug, PartialEq)
 )]
-#[serde(
-    try_from = "crate::files::ScatterPlantFile",
-    into = "crate::files::ScatterPlantFile"
-)]
-pub struct ScatterPlant {
+pub struct CoverEntry {
     /// The plant's shape, appearance and natural density.
     ///
     /// Use a [`PlantParams`] preset or provide customised plant settings.
@@ -488,7 +487,7 @@ pub struct ScatterPlant {
     ///
     /// Use 1 for its [`density`](PlantParams::density), 0.5 for half as many
     /// plants, or 0 to remove it. Negative scales count as 0. The field's
-    /// [`density_scale`](crate::PlantScatterOptions::density_scale) also applies.
+    /// [`density_scale`](crate::CoverBuffer::density_scale) also applies.
     pub density_scale: f32,
     /// How strongly this plant groups into patches, from 0 to 1.
     ///
@@ -499,7 +498,7 @@ pub struct ScatterPlant {
     pub clustering: f32,
 }
 
-impl ScatterPlant {
+impl CoverEntry {
     /// Creates a field entry for a plant at its natural density.
     ///
     /// Pass the plant's shape and appearance settings. The entry starts
@@ -518,7 +517,7 @@ impl ScatterPlant {
     ///
     /// Pass a non-negative scale: 1 keeps the plant's natural density,
     /// 0.5 halves it, and 0 removes the plant. The field's
-    /// [`density_scale`](crate::PlantScatterOptions::density_scale) also applies.
+    /// [`density_scale`](crate::CoverBuffer::density_scale) also applies.
     #[must_use]
     pub const fn scaled(self, density_scale: f32) -> Self {
         Self {
@@ -532,7 +531,7 @@ impl ScatterPlant {
     /// Pass 0 for scattered plants or 1 for patches about a metre across.
     /// Values outside this range are clamped when rendered. This does not
     /// change the density and has no effect on the last entry with a
-    /// positive density; see [`ScatterPlant`].
+    /// positive density; see [`CoverEntry`].
     #[must_use]
     pub const fn clustered(self, clustering: f32) -> Self {
         Self { clustering, ..self }
@@ -549,7 +548,7 @@ impl ScatterPlant {
     }
 }
 
-impl Default for ScatterPlant {
+impl Default for CoverEntry {
     fn default() -> Self {
         Self::new(PlantParams::MEADOW_GRASS)
     }
@@ -575,13 +574,24 @@ impl Default for PlantBranches {
 
 impl Default for GroundTint {
     fn default() -> Self {
-        PlantScatterPreset::MEADOW.plant_scatter.ground_tint
+        GroundTint {
+            color: Srgb::new(0.20, 0.15, 0.09),
+            amount: 0.25,
+        }
     }
 }
 
 impl Default for PlantVariation {
     fn default() -> Self {
-        PlantScatterPreset::MEADOW.plant_scatter.variation
+        PlantVariation {
+            patch_color: Srgb::new(0.55, 0.55, 0.22),
+            patch_amount: 0.0,
+            patch_size: 12.0,
+            dry_tips: 0.0,
+            dead_share: 0.0,
+            bare_share: 0.0,
+            bare_patch_size: 3.0,
+        }
     }
 }
 

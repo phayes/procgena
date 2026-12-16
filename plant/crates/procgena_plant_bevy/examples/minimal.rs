@@ -35,8 +35,8 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
-    commands.spawn(PlantScatter::from_preset(
-        &PlantScatterPreset::MEADOW,
+    commands.spawn(PlantCover::from_preset(
+        CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));
 }

@@ -1,0 +1,20 @@
+name: Rock garden
+description: Boulders on the ridges with lavender in the hollows and tufts of grass throughout.
+group: Scrub
+biome:
+  terrain: dunes
+  default_seed: 7
+  ecotopes:
+    stones:
+      ecotope: boulder_field
+      landforms: [ridge, peak, slope]
+      blend_metres: 2
+    lavender:
+      ecotope: lavender
+      landforms: [plain, basin, valley]
+      blend_metres: 1
+      weight: 0.55
+    grass:
+      ecotope: dune_marram
+      excluded: [underwater, road]
+      weight: 0.2

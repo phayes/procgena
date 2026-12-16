@@ -34,7 +34,7 @@ pub const MAX_LEVELS: u32 = 3;
 pub struct TreeOptions {
     /// Starting value for repeatable random choices when the tree is built
     /// on its own. Change it to request a different tree shape while keeping
-    /// the other settings. A tree in a Scatter takes its seed from there.
+    /// the other settings. A tree in a layer takes its seed from there.
     pub default_seed: i32,
     /// Branching style: broadleaf or conifer-like.
     #[serde(rename = "type")]

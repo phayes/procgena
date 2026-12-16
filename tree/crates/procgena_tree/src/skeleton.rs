@@ -41,9 +41,6 @@ pub(crate) const KEYS: &[&str] = &[
     FRUIT_SLOT_SEED,
     FLOWER_SLOT_SEED,
     "tree.generator.kind",
-    crate::scatter::LATTICE_SEED,
-    crate::scatter::PATCHES_SEED,
-    crate::scatter::GLADES_SEED,
 ];
 
 /// A random stream for the role named by seed key `key`, for a tree grown

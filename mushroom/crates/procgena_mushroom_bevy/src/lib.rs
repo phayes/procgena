@@ -1,5 +1,5 @@
 //! Bevy plugin for [`procgena_mushroom`]: draws mushrooms, clusters and
-//! scattered mushrooms, switching to a cheaper mesh and then to an impostor
+//! instanced mushrooms, switching to a cheaper mesh and then to an impostor
 //! as they get smaller on screen.
 //!
 //! Add [`MushroomPlugin`], then spawn entities with one of these
@@ -7,7 +7,8 @@
 //!
 //! - [`MushroomParams`]: one mushroom, or a cluster of one species when its
 //!   options ask for more than one stem;
-//! - [`MushroomScatterParams`]: mushrooms spread over the entity's parent,
+//! - [`MushroomLayerParams`] draws the mushroom entries of an Ecotope on terrain.
+//! - [`MushroomAttachmentParams`]: mushrooms spread over the entity's parent,
 //!   which must have a [`procgena_specimen::GeneratedSpecimen`]. Rocks from
 //!   `procgena_stone_bevy` and trees from `procgena_tree_bevy` get one
 //!   automatically.
@@ -74,7 +75,7 @@
 //! A single mushroom or cluster is drawn by [`MushroomPart`] child entities:
 //! one per member and mesh, and one impostor of the whole mushroom or
 //! cluster. Bevy's `VisibilityRange` blends between neighbouring steps. A
-//! scatter's mushrooms are drawn instead by the shared instanced renderer of
+//! attachment's mushrooms are drawn instead by the shared instanced renderer of
 //! `procgena_core_bevy`, which fades them the same way, with no entity per
 //! mushroom, and gives each different body its own impostor. Impostors are
 //! baked in the background the first time a mushroom is built (see
@@ -115,8 +116,8 @@ pub use material::{
 use material::MushroomMaterialKey;
 pub use mesh::mushroom_mesh;
 pub use spawn::{
-    MushroomBuildError, MushroomFinished, MushroomGenerating, MushroomGroundScatterParams,
-    MushroomParams, MushroomPart, MushroomPresetAsset, MushroomScatterParams,
+    MushroomAttachmentParams, MushroomBuildError, MushroomFinished, MushroomGenerating,
+    MushroomLayerParams, MushroomParams, MushroomPart, MushroomPresetAsset,
 };
 
 use spawn::{MushroomCache, MushroomPresetLoader, SpawnSettings, TextureSettings};
@@ -189,7 +190,7 @@ impl Plugin for MushroomPlugin {
             }),
         ));
         if self.impostor.is_some() {
-            // Scattered mushrooms draw their baked impostors as their last
+            // Instanced mushrooms draw their baked impostors as their last
             // level.
             app.add_plugins(InstancedMaterialPlugin::<
                 ImpostorMaterial,
@@ -230,7 +231,7 @@ pub(crate) fn add_systems(app: &mut App, impostor: Option<BakeSettings>) {
                 spawn::finish_generation,
                 spawn::prune_cache,
                 impostor::show_single_impostors,
-                impostor::show_scatter_impostors,
+                impostor::show_attachment_impostors,
             )
                 .chain(),
         );

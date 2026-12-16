@@ -123,7 +123,7 @@ Each crate also has things worth spreading:
    No asset draws an entity per copy. Plant builds in its own shader, but
    its copies follow the same id and query contract.
 7. **Promotion and queries everywhere.** Every placed copy supports
-   `within`, ray casts and promotion, generalising `TreeScatterTrees` and
+   `within`, ray casts and promotion, generalising `GroveTrees` and
    `PromotedTree`.
    - Change: all but tree. Plant needs its CPU path first.
 8. **`procgena_specimen` everywhere.** Every asset returns a tagged
@@ -145,8 +145,8 @@ Each crate also has things worth spreading:
     on), so people can read and hand-edit their presets. Files hold a
     `base` preset plus only what differs. Serde on every public options
     type, entry placement options included. `default_seed` in every
-    preset. The legacy `.tree_scatter.yml` and `.plant_scatter.yml` files
-    stay until EL decides their migration.
+    preset. Author placement in `.ecotope.yml` files. Tree mixes
+    and plant fields belong in the Ecotope catalogue.
     - The shared code is `procgena_core::preset`: the `Preset` trait, the
       `catalogue!` macro that declares a crate's presets, and reading and
       writing files. A file is the preset written out: optional `base`,
@@ -305,11 +305,8 @@ crates take whatever changes often.
   drawing (decided by the user, 2026-11-24). The World gets its own.
 - **"Specimen"** also replaces the earlier "shape" for one generated
   variant: specimen id, specimen budget.
-- **Inside an Ecotope, placement is a layer with entries**, not a Scatter.
-  Scatter is no longer a level or a content type. The asset crates'
-  standalone placement types keep their names (`TreeScatter`,
-  `PlantScatter`, `StoneScatter`, `MushroomScatter`, dead wood's
-  `StickScatter`) until EL decides their fate. "Grove" stays as the name
-  of tree presets (a pine grove, an oak grove), never of a type.
+- **Ecotopes own placement.** Keyed layers place keyed asset entries.
+  `GroveParams` draws the tree entries of an Ecotope in Bevy. A grove
+  has no separate file kind or placement settings.
 - **`StoneField` is not a placement type.** It is the signed-distance
   field of one rock.

@@ -26,7 +26,7 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::chain::Step;
-use procgena_core_bevy::instanced::{ExternalMeshes, InstancedScatter};
+use procgena_core_bevy::instanced::{ExternalMeshes, InstanceBatch};
 use procgena_stone::{Stone, StoneDetail, StoneOptions, TextureSize};
 
 use super::pools::RenderPools;
@@ -151,12 +151,12 @@ fn gpu_pool_lists_every_mesh_for_the_shared_renderer() {
     let mut app = headless_app(&positions);
     run_until_generated(&mut app);
 
-    // The main world draws the rocks through one Scatter with a slot per
+    // The main world draws the rocks through one layer with a slot per
     // variant.
-    let mut scatters = app.world_mut().query::<&InstancedScatter>();
-    let scatter = scatters.single(app.world()).expect("one pool drawer");
-    assert_eq!(scatter.slots.len(), 2);
-    assert_eq!(scatter.copies.len(), 2);
+    let mut batches = app.world_mut().query::<&InstanceBatch>();
+    let batch = batches.single(app.world()).expect("one pool drawer");
+    assert_eq!(batch.slots.len(), 2);
+    assert_eq!(batch.copies.len(), 2);
 
     // The render world lists every variant's every level, each with triangles.
     let world = app.sub_app_mut(RenderApp).world_mut();
@@ -196,10 +196,10 @@ fn gpu_pool_copies_take_the_size_the_gpu_measured() {
         let pools = app.world().resource::<Assets<StonePool>>();
         pools.iter().next().expect("a pool").1.clone()
     };
-    let mut scatters = app.world_mut().query::<&InstancedScatter>();
-    let scatter = scatters.single(app.world()).expect("one pool drawer");
+    let mut batches = app.world_mut().query::<&InstanceBatch>();
+    let batch = batches.single(app.world()).expect("one pool drawer");
     let cell = pool.options.scale / two_levels().resolution as f32;
-    for copy in scatter.copies.iter() {
+    for copy in batch.copies.iter() {
         let cpu = Stone::new(pool.variant_options(copy.slot))
             .unwrap()
             .bounding_diameter();
@@ -274,9 +274,9 @@ fn gpu_pool_variants_gain_their_baked_impostor_as_the_last_level() {
     // Each variant's impostor is baked in the background, then drawn
     // after its two mesh steps.
     let impostor_level = |app: &mut App| {
-        let mut scatters = app.world_mut().query::<&InstancedScatter>();
-        let scatter = scatters.single(app.world()).expect("one pool drawer");
-        scatter.slots.iter().all(|slot| slot.impostor)
+        let mut batches = app.world_mut().query::<&InstanceBatch>();
+        let batch = batches.single(app.world()).expect("one pool drawer");
+        batch.slots.iter().all(|slot| slot.impostor)
     };
     for _ in 0..MAX_FRAMES {
         if impostor_level(&mut app) {
@@ -285,9 +285,9 @@ fn gpu_pool_variants_gain_their_baked_impostor_as_the_last_level() {
         app.update();
     }
     assert!(impostor_level(&mut app), "every variant has an impostor");
-    let mut scatters = app.world_mut().query::<&InstancedScatter>();
-    let scatter = scatters.single(app.world()).expect("one pool drawer");
-    for slot in scatter.slots.iter() {
+    let mut batches = app.world_mut().query::<&InstanceBatch>();
+    let batch = batches.single(app.world()).expect("one pool drawer");
+    for slot in batch.slots.iter() {
         let steps: Vec<Step> = slot.parts.iter().map(|part| part.step).collect();
         assert_eq!(steps, Step::ALL, "the mesh steps, then the impostor");
     }

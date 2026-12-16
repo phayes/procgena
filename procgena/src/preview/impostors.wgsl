@@ -1,0 +1,232 @@
+// The baker and every draw use the same hemi-octahedral layout. Stage
+// supplies FRAMES and VIEW_TEXELS from the atlas allocation constants.
+
+const PADDING = 1.04;
+
+fn centre_extent() -> vec4f {
+    let lo = -vec3f(decode(0u), decode(1u), decode(2u));
+    let hi = vec3f(decode(3u), decode(4u), decode(5u));
+    return vec4f((lo + hi) * 0.5, max(length(hi - lo) * PADDING, 0.0001));
+}
+
+@vertex
+fn bake_model(
+    t: InstanceTransform,
+    @location(0) p: vec3f,
+    @location(1) part: u32,
+    @location(2) n: vec3f,
+    @location(3) colour: vec3f,
+    @location(4) mat: u32,
+    @location(5) uv: vec2f,
+) -> Varyings {
+    let cell = vec2u(t.w.xy);
+    let basis = view_basis(view_direction(cell, FRAMES, 0.0));
+    let bounds_sphere = centre_extent();
+    let q = transpose(basis) * (p - bounds_sphere.xyz) / bounds_sphere.w;
+    let pixel = (vec2f(cell) + 0.5 + q.xy * vec2f(1, -1)) / f32(FRAMES);
+    let clip = vec4f(pixel * vec2f(2,-2) + vec2f(-1,1), 0.5 - q.z, 1);
+    return Varyings(clip, p, n, colour, vec3f(0), part, mat, flip(uv), p, 0.0);
+}
+
+struct Baked {
+    @location(0) colour: vec4f,
+    @location(1) normal_depth: vec4f,
+}
+
+@fragment
+fn bake_pixel(v: Varyings, @builtin(front_facing) front: bool) -> Baked {
+    let n = normalize(select(-v.normal, v.normal, front));
+    return Baked(vec4f(pigment(v,n),1), vec4f(n * 0.5 + 0.5, v.clip.z));
+}
+
+struct Card {
+    @builtin(position) clip: vec4f,
+    @location(0) uv: vec2f,
+    @location(1) @interpolate(flat) x: vec3f,
+    @location(2) @interpolate(flat) y: vec3f,
+    @location(3) @interpolate(flat) z: vec3f,
+    @location(4) @interpolate(flat) size_lod: vec2f,
+    @location(5) @interpolate(flat) height: f32,
+    @location(6) @interpolate(flat) frame: vec2f,
+    @location(7) @interpolate(flat) fade: f32,
+}
+
+// Generate a four-vertex triangle strip from the instance alone.
+fn corner(i: u32) -> vec2f {
+    return vec2f(f32(i & 1u), f32(i >> 1u)) - 0.5;
+}
+
+// Project the baked right vector into the eye plane. Even the pole
+// rotates with each instance's own orientation when orbiting.
+fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
+    let sphere = centre_extent();
+    let size = sphere.w * length(t.x.xyz);
+    let centre = (transform(t) * vec4f(sphere.xyz, 1)).xyz;
+    let axes = mat3x3f(normalize(t.x.xyz), normalize(t.y.xyz), normalize(t.z.xyz));
+    let cell = view_cell(transpose(axes) * eye, FRAMES, 0.0);
+    let basis = view_basis(view_direction(cell, FRAMES, 0.0));
+    let up = normalize(cross(eye, axes * basis[0]));
+    let right = cross(up, eye);
+    let pos = centre + size * (p.x * right + p.y * up);
+    let uv = vec2f(0.5) + p.xy * vec2f(1,-1);
+    let lod = clamp(log2(VIEW_TEXELS / max(size * pixels, 0.001)), 0.0, log2(VIEW_TEXELS / 8.0));
+    return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w);
+}
+
+@vertex
+fn card_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
+    var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
+    v.clip = camera.view * vec4f(v.clip.xyz / camera.entry.w, 1);
+    return v;
+}
+
+@vertex
+fn card_selection(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
+    var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
+    let clip = camera.view * vec4f(v.clip.xyz / camera.entry.w, 1);
+    v.clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
+    return v;
+}
+
+struct Sampled {
+    colour: vec3f,
+    normal: vec3f,
+    coverage: f32,
+    offset: f32,
+}
+
+fn read_specimen(v: Card) -> Sampled {
+    // Clamp within this frame at the coarser mip of the trilinear pair.
+    // Neighbouring views may have a completely different silhouette.
+    let inset = 0.5 * exp2(ceil(v.size_lod.y)) / VIEW_TEXELS;
+    let uv = (v.frame + clamp(v.uv, vec2f(inset), vec2f(1.0-inset))) / f32(FRAMES);
+    let a = textureSampleLevel(leaf, repeat_sampler, uv, v.size_lod.y);
+    if a.a < 0.015 { discard; }
+    let b = textureSampleLevel(secondary, repeat_sampler, uv, v.size_lod.y) / a.a;
+    let n = mat3x3f(v.x, v.y, v.z) * (b.xyz * 2.0 - 1.0);
+    return Sampled(a.rgb / a.a, normalize(n + vec3f(0, 0.001, 0)), a.a,
+        (0.5 - saturate(b.w)) * v.size_lod.x);
+}
+
+fn card_depth(v: Card, offset: f32) -> f32 {
+    // Apply the baked depth along the camera ray in the same projection
+    // as the terrain. Roots can then meet the ground on sloping sites.
+    let shift = camera.view * vec4f(camera.eye.xyz * (offset / camera.entry.w), 0);
+    return saturate(v.clip.z + shift.z);
+}
+
+// Shadows need the view from the sun, at the shadow map's own scale.
+// Use the baked depth along that ray, just as for a camera-facing card.
+@vertex
+fn card_cast(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
+    var v = billboard(t, corner(i), camera.sun.xyz, camera.lod.z);
+    v.clip = camera.light * vec4f(v.clip.xyz / camera.entry.w, 1);
+    if v.size_lod.x * camera.lod.z < 1.0 || v.size_lod.x * camera.lod.x < PADDING * camera.lod.w {
+        v.clip = vec4f(2,2,2,1);
+    }
+    return v;
+}
+
+@fragment
+fn card_mask(v: Card) -> @builtin(frag_depth) f32 {
+    transition(v.fade, v.clip.xy);
+    let s = read_specimen(v);
+    let strength = smoothstep(1.0, 2.0, camera.lod.x)
+        * smoothstep(1.0, 3.0, v.size_lod.x * camera.lod.z)
+        * smoothstep(1.0, 1.5, v.size_lod.x * camera.lod.x / (PADDING * camera.lod.w));
+    // The depth map has one sample per texel. Keep partial leaf cover
+    // with a second pattern, independent of the mesh transition.
+    if s.coverage * strength <= dither(v.clip.yx + vec2f(13, 47)) { discard; }
+    let shift = camera.light * vec4f(camera.sun.xyz * (s.offset / camera.entry.w), 0);
+    return saturate(v.clip.z + shift.z);
+}
+
+struct CardPick {
+    @location(0) id: u32,
+    @builtin(frag_depth) depth: f32,
+}
+
+@fragment
+fn pick_card(v: Card) -> CardPick {
+    transition(v.fade, picked_pixel());
+    let s = read_specimen(v);
+    if s.coverage < 0.08 { discard; }
+    return CardPick(u32(camera.entry.x), card_depth(v, s.offset));
+}
+
+struct CardPixel {
+    @location(0) colour: vec4f,
+    @builtin(frag_depth) depth: f32,
+}
+
+fn illumination(n: vec3f, sunlight: f32) -> vec3f {
+    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
+    return sky + vec3f(0.21, 0.13, 0.08) * (1.0 - n.y)
+        + sunlight * max(dot(n, camera.sun.xyz), 0.0) * camera.sun.w * vec3f(1, 0.91, 0.79);
+}
+
+@fragment
+fn shade_card(v: Card) -> CardPixel {
+    transition(v.fade, v.clip.xy);
+    let s = read_specimen(v);
+    let tint = select(s.colour, vec3f(0.64, 0.57, 0.48), camera.settings.z == 1.0);
+    // Alpha-to-coverage retains partial leaf coverage on the stage MSAA target.
+    let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
+    return CardPixel(vec4f(tint * illumination(s.normal, 1.),alpha * (1.0 - camera.lod.y)), card_depth(v, s.offset));
+}
+
+// Top-down coverage shares one depth buffer, including overhangs at
+// tile edges. Store heights relative to the root so terrain refinement
+// cannot leave floating or buried canopy tiles.
+@vertex
+fn tile_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
+    let p = corner(i);
+    var v = billboard(t, p, vec3f(0,1,0), camera.lod.x);
+    var uv = (v.clip.xz - camera.tile.xy) / camera.tile.z;
+    // A subtexel stone can fall entirely between raster samples. Deposit
+    // its last mip at its centre, weighted by projected area below.
+    if v.size_lod.x * camera.tile.w < 1.0 {
+        let centre = (transform(t) * vec4f(centre_extent().xyz, 1)).xz;
+        let pixel = floor((centre - camera.tile.xy) * camera.tile.w);
+        uv = (pixel + 0.5 + p.xy) / (camera.tile.z * camera.tile.w);
+        v.size_lod.y = log2(VIEW_TEXELS);
+    }
+    v.clip = vec4f(uv * vec2f(2,-2) + vec2f(-1,1), 0.5, 1);
+    return v;
+}
+
+struct Crown {
+    @location(0) colour: vec4f,
+    @location(1) normal_height: vec4f,
+    @builtin(frag_depth) depth: f32,
+}
+
+@fragment
+fn tile_pixel(v: Card) -> Crown {
+    let s = read_specimen(v);
+    let height = max(0., v.height + s.offset);
+    let side = min(1.0, v.size_lod.x * camera.tile.w);
+    let a = saturate(s.coverage * (1.0 + min(v.size_lod.y,4.0) * 0.32)) * side * side;
+    if a < 0.5 / 255.0 { discard; }
+    return Crown(vec4f(s.colour * a, a),
+        vec4f(s.normal * 0.5 + 0.5, saturate(height / 64.0)) * a,
+        1.0 / (1.0 + height));
+}
+
+// Trilinear sampling merges the 128 m pages into 256 m, 512 m and
+// larger groups. Offset the eye ray with the canopy's local height.
+fn canopy_colour(xz: vec2f, soil: vec3f) -> vec3f {
+    let uv = (xz - camera.tile.xy) / camera.tile.z;
+    let level = max(log2(camera.tile.w / max(camera.lod.x, 0.0001)), 0.);
+    let a = textureSampleLevel(leaf, repeat_sampler, uv, level);
+    let d = textureSampleLevel(secondary, repeat_sampler, uv, level);
+    let height = d.a * 64.0 / max(0.15,a.a);
+    let offset = camera.eye.xz * height / (camera.tile.z * max(camera.eye.y,0.1));
+    let b = textureSampleLevel(leaf, repeat_sampler, uv + offset, level);
+    let e = textureSampleLevel(secondary, repeat_sampler, uv + offset, level);
+    let albedo = mix(a,b,0.45);
+    let surface_data = mix(d,e,0.45) / max(albedo.a, 0.01);
+    let n = normalize(surface_data.xyz * 2.0 - 1.0 + vec3f(0,0.001,0));
+    let ambient = soil * (1.0 - a.a * 0.45);
+    return mix(soil,ambient * (1.-albedo.a) + albedo.rgb * illumination(n, 1.),camera.lod.y);
+}

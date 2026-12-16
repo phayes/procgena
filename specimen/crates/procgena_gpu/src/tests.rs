@@ -207,14 +207,79 @@ fn plants() {
     let g = Generator::new(&d);
     for p in procgena_plant::PlantPreset::all() {
         let vertices = grow(&g, &d, &q, &Specimen::of(p));
-        let [n, m] = p.plant.levels.map(|l| l.count);
-        let triangles = 15 + n * (if m == 0 { 7 } else { 3 } + 5 * m);
+        let spec = Specimen::of(p);
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let lower = g.encode_lower(&d, &mut encoder, &spec).unwrap().unwrap();
+        q.submit([encoder.finish()]);
+        let reduced = lower.read_vertices(&d, &q).unwrap();
+        assert!(reduced.len() < vertices.len());
+        let roots = |mesh: &[Vertex]| {
+            let mut stems = std::collections::BTreeMap::new();
+            for v in mesh.iter().filter(|v| v.part == 1 && v.uv[1] == 0.) {
+                let sides = stems.entry(v.instance).or_insert([glam::Vec3::ZERO; 2]);
+                sides[v.uv[0] as usize] = v.position.into();
+            }
+            stems
+                .into_values()
+                .map(|[l, r]| (l + r) * 0.5)
+                .collect::<Vec<_>>()
+        };
+        let bases = roots(&vertices);
         assert_eq!(
-            vertices.len() as u32,
-            triangles * 3 * p.plant.stems_per_plant
+            bases.len() as u32,
+            p.plant.crowns_per_clump * p.plant.stems_per_plant
         );
+        assert_eq!(bases, roots(&reduced));
         assert!(vertices.iter().any(|v| v.position[1] > 0.0));
+        if p.key == "pampas" {
+            assert_eq!(bases.len(), 227);
+            assert!(bases.iter().all(|root| root.length() < 0.14));
+            // In the default clump, 19 of the independently seeded stems
+            // carry a cream plume. A leaf never reaches this red intensity.
+            for mesh in [&vertices, &reduced] {
+                let plumes = mesh
+                    .iter()
+                    .filter(|v| v.colour[0] > 0.8)
+                    .map(|v| v.instance)
+                    .collect::<std::collections::BTreeSet<_>>();
+                assert_eq!(plumes.len(), 19);
+                assert!(
+                    mesh.iter()
+                        .any(|v| v.position[1] > 2.6 && v.colour[0] > 0.8)
+                );
+            }
+        }
+        if p.key == "seed_heads" {
+            // A 22 mm head, including the narrowest possible 0.75 width factor.
+            let mut head = vertices
+                .iter()
+                .filter(|v| v.instance == 0 && (v.uv[1] - 0.9).abs() < 0.0001);
+            let a = glam::Vec3::from(head.next().unwrap().position);
+            assert!(head.any(|v| a.distance(v.position.into()) >= 0.0164));
+        }
+        if p.key == "mature_bracken" {
+            assert_eq!(vertices.len(), 5805 * 3);
+            assert_eq!(reduced.len(), 441 * 3);
+            assert!(bases[0].distance(bases[3]) > 0.01);
+            for tri in vertices.chunks_exact(3).chain(reduced.chunks_exact(3)) {
+                let [a, b, c] = [0, 1, 2].map(|i| glam::Vec3::from(tri[i].position));
+                let normal: glam::Vec3 = tri.iter().map(|v| glam::Vec3::from(v.normal)).sum();
+                assert!((b - a).cross(c - a).dot(normal) > 0., "{tri:?}");
+            }
+        }
     }
+    let mut custom = procgena_plant::PlantPreset::MATURE_BRACKEN;
+    custom.plant.crowns_per_clump = 1;
+    custom.plant.levels[0].count = 9;
+    let odd = grow(&g, &d, &q, &Specimen::of(&custom));
+    assert_eq!(odd.len(), 1935 * 3, "opposite branches must stay paired");
+    custom.plant.accent = procgena_plant::PlantPreset::MEADOW_GRASS.plant.accent;
+    custom.plant.accent.share = 1.;
+    custom.plant.accent.height = glam::Vec2::splat(0.25);
+    custom.plant.accent.width = 0.02;
+    let accent = grow(&g, &d, &q, &Specimen::of(&custom));
+    assert_eq!(accent.len(), 3 * 15 * 3);
+    assert!(accent.iter().all(|v| v.part == 1 && v.position[1] <= 0.25));
 }
 #[test]
 fn the_inspector_knows_the_native_catalogues() {

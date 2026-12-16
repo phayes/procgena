@@ -143,38 +143,38 @@ has changed; detecting live file edits requires Bevy asset watching to be enable
 
 ## Plant a grove
 
-Spawn a `TreeScatterParams` to spread a mix of trees over the ground around an
-entity. Start from a `procgena_tree::TreeScatterPreset`, or build a
-`procgena_tree::TreeScatter` of your own:
+Spawn a `GroveParams` to spread a mix of trees over the ground around an
+entity. Start from a `procgena_biome::EcotopePreset`, or build a
+`procgena_biome::Ecotope` of your own:
 
 ```no_run
 use bevy::prelude::*;
-use procgena_tree::TreeScatterPreset;
-use procgena_tree_bevy::TreeScatterParams;
+use procgena_biome::EcotopePreset;
+use procgena_tree_bevy::GroveParams;
 
 fn plant_grove(mut commands: Commands) {
     commands.spawn((
-        TreeScatterParams::preset(TreeScatterPreset::oak_woodland(), Vec2::new(60.0, 40.0)),
+        GroveParams::preset(EcotopePreset::oak_woodland(), Vec2::new(60.0, 40.0)),
         Transform::from_xyz(0.0, 0.0, -30.0),
     ));
 }
 ```
 
 The grove draws all its trees itself, without an entity per tree, so one
-grove can hold thousands of trees (up to 20,000). Trees of the same species
+grove can hold thousands of trees. Trees of the same species
 and shape variant share meshes and materials, so even a large grove generates
 only a handful of meshes. The grove entity gets:
 
-- `TreeScatterInstances`: every tree's species, shape variant, spot id and
+- `GroveInstances`: every tree's species, shape variant, copy address and
   transform;
-- `TreeScatterAssets`: each variant's meshes, materials and tagged specimen;
-- `TreeScatterStats`: the tree count, and vertices and triangles for the
+- `GroveAssets`: each variant's meshes, materials and tagged specimen;
+- `GroveStats`: the tree count, and vertices and triangles for the
   game-level and lower meshes.
 
 Change the component to change the grove. Only the trees that appear,
 disappear or change are affected, so lowering the density leaves the
-remaining trees exactly as they were. The grove has a `TreeScatterGenerating`
-component until every tree is ready, and `TreeScatterFinished` is triggered on
+remaining trees exactly as they were. The grove has a `GroveGenerating`
+component until every tree is ready, and `GroveFinished` is triggered on
 it when the build ends, with an error if the grove could not be built.
 
 ### Promote single trees
@@ -188,13 +188,13 @@ commands.spawn((PromotedTree::new(grove, tree.address), MyCollider));
 
 The entity becomes an ordinary tree, drawn exactly like the grove's copy,
 which stops drawing it. Despawn the entity to give the tree back.
-`TreeScatterTrees` finds trees near a point (`within`) or under a ray
-(`ray_cast`). The `scatter_promote` example promotes the trees near the camera,
+`GroveTrees` finds trees near a point (`within`) or under a ray
+(`ray_cast`). The `grove_promote` example promotes the trees near the camera,
 or the tree you click:
 
 ```sh
-cargo run -p procgena_tree_bevy --example scatter_promote -- --mode distance
-cargo run -p procgena_tree_bevy --example scatter_promote -- --mode click
+cargo run -p procgena_tree_bevy --example grove_promote -- --mode distance
+cargo run -p procgena_tree_bevy --example grove_promote -- --mode click
 ```
 
 To stand the trees on terrain or another generated surface, spawn the grove as
@@ -204,12 +204,12 @@ as ground:
 ```no_run
 use bevy::prelude::*;
 use procgena_specimen::{TagFilter, tags};
-use procgena_tree::TreeScatterPreset;
-use procgena_tree_bevy::TreeScatterParams;
+use procgena_biome::EcotopePreset;
+use procgena_tree_bevy::GroveParams;
 
 fn plant_on(terrain: Entity, mut commands: Commands) {
     commands.spawn((
-        TreeScatterParams::preset(TreeScatterPreset::pine_stand(), Vec2::splat(50.0))
+        GroveParams::preset(EcotopePreset::pine_stand(), Vec2::splat(50.0))
             .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
         ChildOf(terrain),
     ));
@@ -219,27 +219,27 @@ fn plant_on(terrain: Entity, mut commands: Commands) {
 The ground is sampled every 0.5 m here. Trees are left out where the host has
 no surface or the slope is too steep.
 
-Groves also load from files. Save a tree Scatter preset as
-`assets/scatters/woods.tree_scatter.yml` (see
-[the tree Scatter guide](../../docs/scatters.md) for the format), and load it
-with `TreeScatterSource::Asset`:
+Groves also load from files. Save a grove preset as
+`assets/ecotopes/woods.ecotope.yml` (see
+[the grove guide](../../docs/groves.md) for the format), and load it
+with `GroveSource::Asset`:
 
 ```no_run
 use bevy::prelude::*;
-use procgena_tree_bevy::{TreeScatterGround, TreeScatterParams, TreeScatterSource};
+use procgena_tree_bevy::{GroveGround, GroveParams, GroveSource};
 
 fn load_grove(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.spawn(TreeScatterParams {
-        tree_scatter: TreeScatterSource::Asset(
-            asset_server.load("scatters/woods.tree_scatter.yml"),
+    commands.spawn(GroveParams {
+        ecotope: GroveSource::Asset(
+            asset_server.load("ecotopes/woods.ecotope.yml"),
         ),
         size: Vec2::splat(80.0),
-        ground: TreeScatterGround::Flat,
+        ground: GroveGround::Flat,
     });
 }
 ```
 
-The filename must end in `.tree_scatter.yml`. A file with an invalid setting
+The filename must end in `.ecotope.yml`. A file with an invalid setting
 fails to load. The grove updates when the file changes if Bevy is watching
 asset files.
 
@@ -328,13 +328,13 @@ See the top of `examples/viewer.rs` for all available options.
 To try groves, run:
 
 ```sh
-cargo run -p procgena_tree_bevy --example scatter -- --textures
+cargo run -p procgena_tree_bevy --example grove -- --textures
 ```
 
-Press Left/Right to switch tree Scatter presets, Up/Down to make the grove
+Press Left/Right to switch grove presets, Up/Down to make the grove
 denser or sparser, and F to switch between flat ground and hills. Leave out
 `--textures` to use plain colours instead of the downloaded bark and leaf
-textures. See the top of `examples/scatter.rs` for all options.
+textures. See the top of `examples/grove.rs` for all options.
 
 ## Build your own entities
 

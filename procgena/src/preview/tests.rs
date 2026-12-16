@@ -252,3 +252,709 @@ fn exported_oak_has_embedded_cutout_foliage() {
     assert!(rgba.pixels().any(|p| p[3] == 0) && rgba.pixels().any(|p| p[3] > 240));
     std::fs::remove_file(path).unwrap();
 }
+
+// The first entry and the first instance of the second entry are offscreen.
+// A hit requires the second translation, instance count and batch ID to agree.
+#[test]
+#[ignore = "requires a GPU"]
+fn pick_translated_ecotope_instance() {
+    use super::ecotope::buffer;
+    use glam::{Mat4, Vec3};
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let s = Specimen::of(procgena_tree::TreePreset::oak_medium());
+    let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
+    let target = Target::new(&d, [256, 256]);
+    let output = attachment(&d, [256, 256], FORMAT, 1);
+    let outside = Mat4::from_translation(100. * Vec3::X).to_cols_array();
+    // The Ecotope frame looks at y = 5 m. Aim just above the trunk base.
+    let centre = Mat4::from_translation(4.94 * Vec3::Y).to_cols_array();
+    let packed = buffer(&d, &[outside, outside, centre]);
+    let batches = [
+        Batch {
+            mesh: &mesh,
+            card: None,
+            cast_shadow: true,
+            pick_id: 1,
+            transforms: Transforms::range(&packed, 0..64),
+        },
+        Batch {
+            mesh: &mesh,
+            card: None,
+            cast_shadow: true,
+            pick_id: 2,
+            transforms: Transforms::range(&packed, 64..192),
+        },
+    ];
+    let (tx, rx) = std::sync::mpsc::channel();
+    stage.draw_batches(
+        &q,
+        &d,
+        &mut e,
+        &batches,
+        &target,
+        &output,
+        View {
+            yaw: 0.,
+            pitch: 0.,
+            ..Default::default()
+        },
+        Some(Pick {
+            at: [0.5, 0.5],
+            done: Box::new(move |id| tx.send(id).unwrap()),
+        }),
+        Frame::Ecotope,
+    );
+    q.submit([e.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), 2);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn draw_biome_at_region_and_specimen_scales() {
+    use procgena_core::preset::Preset;
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+
+    let spec = Specimen::of(procgena_biome::BiomeFile::named("pine_glade").unwrap());
+    use super::ecotope::{Prepared, Scene, Upload};
+    let generator = Generator::new(&d);
+    let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
+    let scene = Scene::upload(
+        Upload {
+            device: &d,
+            queue: &q,
+            stage: &mut stage,
+            encoder: &mut e,
+            generator: &generator,
+        },
+        &spec,
+        None,
+        data,
+    )
+    .unwrap();
+    let region = scene.region().unwrap();
+    assert!(scene.labels.iter().any(|n| n.starts_with("glade / ")));
+    assert!(scene.labels.iter().any(|n| n.starts_with("pines / ")));
+    let size = [256, 256];
+    let output = attachment(&d, size, FORMAT, 1);
+    let target = Target::new(&d, size);
+    let mut view = View {
+        pitch: 1.4,
+        ..Default::default()
+    };
+    let mut terrain = super::terrain::Stage::new(&d, &q).unwrap();
+    let surface = terrain.biome_thumbnail(&d, &mut e, region).unwrap();
+    let far = scene.batches(&d, view, size);
+    assert!(far.iter().filter(|b| b.card.is_some()).count() >= 2);
+    stage.draw_batches(
+        &q,
+        &d,
+        &mut e,
+        &far,
+        &target,
+        &output,
+        view,
+        None,
+        scene.frame(&d, &q, view, Some(&surface)),
+    );
+    // Just outside the east boundary but inside the 64 m base tile
+    // margin. The full rectangular field must not be pickable here.
+    let procgena_terrain::Boundary::Polygon(points) = &region.terrain().region().boundary else {
+        unreachable!()
+    };
+    let east = points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+    let x = ((east + 16. - region.centre.x) / (1.44 * region.span)) as f32;
+    let map = View {
+        yaw: 0.,
+        coverage: true,
+        ..view
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let pick = Pick {
+        at: [0.5 + x, 0.5],
+        done: Box::new(move |id| tx.send(id).unwrap()),
+    };
+    stage.draw_batches(
+        &q,
+        &d,
+        &mut e,
+        &[],
+        &target,
+        &output,
+        map,
+        Some(pick),
+        scene.frame(&d, &q, map, Some(&surface)),
+    );
+    q.submit([e.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), 0);
+    let mut e = d.create_command_encoder(&Default::default());
+    let origin = glam::Vec3::new(
+        -region.centre.x as f32,
+        region.terrain().height(glam::DVec2::ZERO) - region.origin,
+        -region.centre.y as f32,
+    ) / region.span as f32;
+    view.centre_on(origin);
+    terrain.check_biome_cache(&d, &q, region, view, size);
+    view.zoom = 360.;
+    view.centre_on(origin);
+    let window = region.window(view, size);
+    assert_ne!(window, Default::default());
+    let data = Prepared::new(&spec, Some(region.clone()), window, false).unwrap();
+    let near = Scene::upload(
+        Upload {
+            device: &d,
+            queue: &q,
+            stage: &mut stage,
+            encoder: &mut e,
+            generator: &generator,
+        },
+        &spec,
+        Some(&scene),
+        data,
+    )
+    .unwrap();
+    let batches = near.batches(&d, view, size);
+    assert!(
+        batches
+            .iter()
+            .any(|b| b.card.is_none() && b.transforms.count() > 0)
+    );
+    let (meshes, vertices) = near.check_budget(&batches);
+    assert!(meshes > 0 && vertices > 0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    stage.draw_batches(
+        &q,
+        &d,
+        &mut e,
+        &batches,
+        &target,
+        &output,
+        view,
+        Some(Pick {
+            at: [0.5, 0.5],
+            done: Box::new(move |id| tx.send(id).unwrap()),
+        }),
+        near.frame(&d, &q, view, terrain.scene()),
+    );
+    q.submit([e.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert!(rx.try_recv().unwrap() > 0);
+    let mut e = d.create_command_encoder(&Default::default());
+    let (tx, rx) = std::sync::mpsc::channel();
+    for tags in [true, false] {
+        view.landforms = tags;
+        view.coverage = !tags;
+        let batches = near.batches(&d, view, size);
+        assert!(batches.is_empty());
+        let frame = near.frame(&d, &q, view, terrain.scene());
+        let tx = tx.clone();
+        let pick = Pick {
+            at: [0.5, 0.5],
+            done: Box::new(move |id| tx.send(id).unwrap()),
+        };
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            &batches,
+            &target,
+            &output,
+            view,
+            Some(pick),
+            frame,
+        );
+    }
+    q.submit([e.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    for _ in 0..2 {
+        assert_eq!(rx.try_recv().unwrap(), near.labels.len() as u32 + 1);
+    }
+}
+
+#[test]
+fn zoom_keeps_cursor_over_the_same_position_even_at_limit() {
+    let mut view = View {
+        zoom: 4.,
+        pan: [0.5, -1.],
+        ..Default::default()
+    };
+    view.zoom_at(3., [1., 0.25]);
+    assert_eq!(view.pan, [-0.5, -3.5]);
+    view.zoom_at(1000., [1., 0.25]);
+    assert_eq!(view.zoom, 2048.);
+    assert_eq!(view.pan, [-255., -639.75]);
+}
+
+#[test]
+#[ignore = "benchmarks the full region on a GPU"]
+fn measure_regional_drawing() {
+    use super::{
+        biome::Region,
+        ecotope::{Prepared, Scene, Upload},
+        tiles::Tiles,
+    };
+    use procgena_core::preset::Preset;
+    use std::{
+        sync::{Arc, atomic::AtomicBool},
+        time::Instant,
+    };
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let generator = Generator::new(&d);
+    let size = [1024, 1024];
+    let target = Target::new(&d, size);
+    let output = d
+        .create_texture(&TextureDescriptor {
+            label: Some("Biome drawing benchmark"),
+            size: Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            format: FORMAT,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
+    for name in ["pine_glade", "rock_garden"] {
+        let spec = Specimen::of(procgena_biome::BiomeFile::named(name).unwrap());
+        let biome = crate::presets::biome(&spec).unwrap();
+        let region = Region::new(&biome, spec.seed()).unwrap();
+        let cache = Arc::new(
+            Tiles::populate(biome.clone(), &region, spec.seed(), &AtomicBool::new(false)).unwrap(),
+        );
+        let started = Instant::now();
+        let data = Prepared::regional(
+            &biome,
+            spec.seed(),
+            Arc::new(
+                super::biome::Survey::sample(region, &biome, Default::default(), false).unwrap(),
+            ),
+            false,
+            Some(cache.clone()),
+        )
+        .unwrap();
+        let gather = started.elapsed();
+        let mut e = d.create_command_encoder(&Default::default());
+        let now = Instant::now();
+        let scene = Scene::upload(
+            Upload {
+                device: &d,
+                queue: &q,
+                stage: &mut stage,
+                encoder: &mut e,
+                generator: &generator,
+            },
+            &spec,
+            None,
+            data,
+        )
+        .unwrap();
+        q.submit([e.finish()]);
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let bake = now.elapsed();
+        // Finish any asynchronously fetched textures before measuring.
+        if stage.maps.finish_loading(&d, &q) {
+            let mut e = d.create_command_encoder(&Default::default());
+            scene.refresh_cards(&d, &q, &mut e, &mut stage);
+            q.submit([e.finish()]);
+            d.poll(PollType::wait_indefinitely()).unwrap();
+        }
+        let view = View {
+            pitch: 1.05,
+            zoom: 0.8,
+            ..Default::default()
+        };
+        let mut e = d.create_command_encoder(&Default::default());
+        let batches = scene.batches(&d, view, size);
+        let terrain = super::terrain::Stage::new(&d, &q).unwrap();
+        let surface = terrain
+            .biome_thumbnail(&d, &mut e, scene.region().unwrap())
+            .unwrap();
+        q.submit([e.finish()]);
+        let frame = scene.frame(&d, &q, view, Some(&surface));
+        let Frame::Biome {
+            ground: Some(ground),
+            ..
+        } = frame
+        else {
+            unreachable!()
+        };
+        let canopy = ground.canopy.unwrap();
+        let specimens = batches
+            .iter()
+            .filter_map(|b| b.card.map(|c| c.bytes()))
+            .sum::<u64>();
+        let solids = batches
+            .iter()
+            .zip(&scene.labels)
+            .filter(|(_, l)| l.starts_with("pines /") || l.starts_with("stones /"))
+            .map(|(b, _)| u64::from(b.transforms.count()))
+            .sum::<u64>();
+        assert_eq!(solids, cache.count() as u64);
+        let pixels = size[1] as f32 * view.zoom / (scene.region().unwrap().span as f32 * 1.44);
+        assert_eq!(canopy.fraction(pixels, view.pitch), 1.);
+        eprintln!(
+            "{name} {solids} solids, gather {gather:?}, GPU generation + atlas bake {bake:?}, specimen {specimens} B, canopy {} B",
+            canopy.atlas.bytes()
+        );
+        // At the same camera angle compare a complete far-field draw to
+        // the identical terrain alone. A blank bake or an unbound texture
+        // must fail even when all the correct transforms were uploaded.
+        let mut pictures = Vec::new();
+        for draw_canopy in [false, true] {
+            let mut e = d.create_command_encoder(&Default::default());
+            let mut draw = scene.batches(&d, view, size);
+            let mut frame = frame;
+            if !draw_canopy
+                && let Frame::Biome {
+                    ground: Some(ref mut g),
+                    ..
+                } = frame
+            {
+                draw.clear();
+                g.canopy = None;
+            }
+            stage.draw_batches(&q, &d, &mut e, &draw, &target, &output, view, None, frame);
+            let buffer = d.create_buffer(&BufferDescriptor {
+                label: None,
+                size: u64::from(size[0] * size[1] * 4),
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            e.copy_texture_to_buffer(
+                output.texture().as_image_copy(),
+                TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(size[0] * 4),
+                        rows_per_image: None,
+                    },
+                },
+                output.texture().size(),
+            );
+            q.submit([e.finish()]);
+            buffer.map_async(MapMode::Read, .., |r| r.unwrap());
+            d.poll(PollType::wait_indefinitely()).unwrap();
+            pictures.push(buffer.get_mapped_range(..).unwrap().to_vec());
+        }
+        let visible = pictures[0]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(pictures[1].as_chunks::<4>().0)
+            .filter(|(a, b)| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 2))
+            .count();
+        eprintln!("{name} canopy changes {visible} pixels");
+        assert!(visible > 100, "{name} missing far-field assets");
+        // Follow the same windows and placement cache as Studio. Keep
+        // generation and readback outside the per-draw measurements.
+        let region = scene.region().unwrap();
+        let mut fine = None;
+        for (pitch, zoom, use_tiles) in [
+            (60f32, 0.8, false),
+            (60., 0.8, true),
+            (10., 0.8, true),
+            (60., 16., true),
+            (60., 24., true),
+            (28., 24., true),
+            (60., 48., true),
+            (10., 48., true),
+            (60., 192., true),
+        ] {
+            let mut view = View {
+                pitch: pitch.to_radians(),
+                zoom,
+                ..Default::default()
+            };
+            let window = region.window(view, size);
+            if window == Default::default() {
+                fine = None;
+            } else if fine.as_ref().is_none_or(|s: &Scene| s.window() != window) {
+                let data = Prepared::regional(
+                    &biome,
+                    spec.seed(),
+                    scene
+                        .survey()
+                        .unwrap()
+                        .clone()
+                        .refine(&biome, window)
+                        .unwrap(),
+                    false,
+                    Some(cache.clone()),
+                )
+                .unwrap();
+                let mut e = d.create_command_encoder(&Default::default());
+                let refined = Scene::upload(
+                    Upload {
+                        device: &d,
+                        queue: &q,
+                        stage: &mut stage,
+                        encoder: &mut e,
+                        generator: &generator,
+                    },
+                    &spec,
+                    Some(&scene),
+                    data,
+                )
+                .unwrap();
+                q.submit([e.finish()]);
+                d.poll(PollType::wait_indefinitely()).unwrap();
+                fine = Some(refined);
+            }
+            let active = fine.as_ref().unwrap_or(&scene);
+            assert!(!active.measuring());
+            let batches = active.batches(&d, view, size);
+            let (meshes, vertices) = active.check_budget(&batches);
+            if name == "pine_glade" && zoom == 24. {
+                assert!(meshes > 0 && batches.iter().any(|b| b.card.is_some()));
+            }
+            let mut encoded = Vec::new();
+            let mut durations = Vec::new();
+            for i in 0..13 {
+                view.yaw = View::default().yaw + i as f32 * 0.002;
+                let start = Instant::now();
+                let mut e = d.create_command_encoder(&Default::default());
+                let batches = active.batches(&d, view, size);
+                let mut frame = active.frame(&d, &q, view, Some(&surface));
+                if !use_tiles
+                    && let Frame::Biome {
+                        ground: Some(ref mut g),
+                        ..
+                    } = frame
+                {
+                    g.canopy = None;
+                }
+                stage.draw_batches(
+                    &q, &d, &mut e, &batches, &target, &output, view, None, frame,
+                );
+                encoded.push(start.elapsed());
+                q.submit([e.finish()]);
+                d.poll(PollType::wait_indefinitely()).unwrap();
+                durations.push(start.elapsed());
+            }
+            encoded.drain(..2);
+            encoded.sort();
+            durations.drain(..2);
+            durations.sort();
+            eprintln!(
+                "{name} 1024² zoom={zoom} pitch={pitch} tiles={use_tiles}, {meshes} meshes, {vertices} vertices, median CPU through encoding {:?}, incl. GPU wait {:?}",
+                encoded[5], durations[5]
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn biome_pick_and_shadow_survive_mesh_impostor_split() {
+    use super::ecotope::buffer;
+    use glam::{Mat4, Vec3};
+    use procgena_gpu::{GpuMesh, Vertex};
+    use wgpu::util::DeviceExt;
+
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut e = d.create_command_encoder(&Default::default());
+    let quad = [
+        [-1., -1.],
+        [1., -1.],
+        [1., 1.],
+        [-1., -1.],
+        [1., 1.],
+        [-1., 1.],
+    ]
+    .map(|[x, y]| Vertex {
+        position: [x, y, 0.],
+        normal: [0., 0., 1.],
+        colour: [0.4; 3],
+        ..Default::default()
+    });
+    let mesh = GpuMesh {
+        vertices: d.create_buffer_init(&util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&quad),
+            usage: BufferUsages::VERTEX,
+        }),
+        bounds: d.create_buffer_init(&util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(
+                &[1f32, 1., 0., 1., 1., 0.].map(|x| x.to_bits() ^ 0x80000000),
+            ),
+            usage: BufferUsages::STORAGE,
+        }),
+        vertex_count: 6,
+        indirect: None,
+        materials: Default::default(),
+    };
+    let atlas = stage.bake(&q, &d, &mut e, &mesh);
+    assert_eq!(atlas.bytes(), 1_092_200); // Two RGBA8 targets, 25 views, 64 through 1 texel.
+    let size = [128, 128];
+    let target = Target::new(&d, size);
+    let output = d.create_texture(&TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width: 128,
+            height: 128,
+            depth_or_array_layers: 1,
+        },
+        dimension: TextureDimension::D2,
+        format: FORMAT,
+        sample_count: 1,
+        mip_level_count: 1,
+        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = View {
+        yaw: 0.,
+        pitch: 0.,
+        sun: 0.,
+        ..Default::default()
+    };
+    let frame = Frame::Biome {
+        span: 8.,
+        centre: Vec3::ZERO,
+        scale: 1.,
+        ground: None,
+    };
+    let receiver = Mat4::from_translation(Vec3::Z * -1.5) * Mat4::from_scale(Vec3::splat(5.));
+    let mut picks = Vec::new();
+    for weight in [0., 0.5, 1.] {
+        let mut m = Mat4::IDENTITY.to_cols_array();
+        if weight == 0.5 {
+            m[3] = weight;
+        }
+        let mut batches = vec![Batch {
+            mesh: &mesh,
+            cast_shadow: true,
+            pick_id: 42,
+            card: None,
+            transforms: buffer(&d, &[receiver.to_cols_array()]).into(),
+        }];
+        for (include, card) in [(weight < 1., Some(&atlas)), (weight > 0., None)] {
+            if include {
+                batches.push(Batch {
+                    mesh: &mesh,
+                    cast_shadow: true,
+                    pick_id: 17,
+                    card,
+                    transforms: buffer(&d, &[m]).into(),
+                });
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let pick = Pick {
+            at: [0.5, 0.5],
+            done: Box::new(move |id| tx.send(id).unwrap()),
+        };
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            &batches,
+            &target,
+            &output.create_view(&Default::default()),
+            view,
+            Some(pick),
+            frame,
+        );
+        let row = d.create_buffer(&BufferDescriptor {
+            label: None,
+            size: 512,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut from = output.as_image_copy();
+        from.origin.y = 84;
+        e.copy_texture_to_buffer(
+            from,
+            TexelCopyBufferInfo {
+                buffer: &row,
+                layout: Default::default(),
+            },
+            Extent3d {
+                width: 128,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        picks.push((rx, row));
+    }
+    q.submit([e.finish()]);
+    for (rx, row) in picks {
+        row.map_async(MapMode::Read, .., |r| r.unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), 17);
+        let pixels = row.get_mapped_range(..).unwrap();
+        let shade = pixels[64 * 4];
+        let lit = pixels[96 * 4];
+        assert!(lit.saturating_sub(shade) > 18, "shadow {shade}, lit {lit}");
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn bracken_zoom_preserves_placement_and_switches_mesh() {
+    use super::ecotope::{Prepared, Scene, Upload};
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let mut encoder = d.create_command_encoder(&Default::default());
+    let spec = Specimen::of(procgena_biome::EcotopePreset::mature_bracken());
+    let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
+    let scene = Scene::upload(
+        Upload {
+            device: &d,
+            queue: &q,
+            stage: &mut stage,
+            encoder: &mut encoder,
+            generator: &Generator::new(&d),
+        },
+        &spec,
+        None,
+        data,
+    )
+    .unwrap();
+    q.submit([encoder.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert!(!scene.measuring());
+    let count = |zoom, triangles| {
+        let batches = scene.batches(
+            &d,
+            View {
+                zoom,
+                ..Default::default()
+            },
+            [512, 512],
+        );
+        batches
+            .iter()
+            .filter(|b| scene.labels[b.pick_id as usize - 1].contains("mature_bracken"))
+            .map(|b| {
+                assert_eq!(b.mesh.vertex_count, triangles * 3);
+                (b.pick_id, b.transforms.count())
+            })
+            .collect::<Vec<_>>()
+    };
+    let mid = count(0.5, 441u32);
+    assert_eq!(mid.len(), 4);
+    assert_eq!(mid, count(16., 5805));
+}

@@ -5,6 +5,8 @@ name: Summer tall grass
 description: Tall, wide, green summer blades, very translucent.
 group: Grasses
 plant:
+  crowns_per_clump: 8
+  clump_radius: 0.26
   density: 40.0
   height:
   - 0.7

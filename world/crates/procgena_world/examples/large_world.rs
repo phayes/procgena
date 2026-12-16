@@ -7,8 +7,8 @@
 //!     [--iterations K] [--temperature T] [--strength S]
 //! ```
 //!
-//! `--weighted` chooses Biomes with the default weighted selection
-//! ([`BiomeSelectionOptions::default`]) instead of the preset's rules.
+//! `--weighted` enables default weighted selection for a rule-based
+//! preset. Landscape presets keep their candidates and affinities.
 //! `--iterations`, `--temperature` and `--strength` (neighbour strength)
 //! change those settings, and imply `--weighted`.
 //!
@@ -24,7 +24,7 @@
 //!   Biome, with rivers and ponds (roads are left out to keep it quick).
 //!
 //! The wide images cover `--span` km (default 96) around the origin; the
-//! region in the middle is pinned to mountains. Prints how many regions
+//! scale classes demonstrate a mountain pin at the origin. Prints how many regions
 //! each Biome got and how often neighbours share a Biome.
 
 use std::collections::HashMap;
@@ -35,12 +35,12 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec3};
 use procgena_terrain::{FeatureTier, RegionId};
-use procgena_world::{BiomePin, BiomeSelectionOptions, World, WorldPreset};
+use procgena_world::{BiomePin, World, WorldPreset};
 
 /// The settings read from the command line.
 struct Args {
     dir: PathBuf,
-    seed: u32,
+    seed: Option<u32>,
     preset: String,
     span_km: f64,
     land_km: f64,
@@ -48,34 +48,31 @@ struct Args {
     centre_km: DVec2,
     size: usize,
     /// Weighted selection instead of the preset's rules.
-    selection: Option<BiomeSelectionOptions>,
+    weighted: bool,
+    iterations: Option<u32>,
+    temperature: Option<f64>,
+    strength: Option<f64>,
 }
 
 fn args() -> Args {
     let mut args = Args {
         dir: PathBuf::new(),
-        seed: 0,
+        seed: None,
         preset: "medium_small".to_owned(),
         span_km: 96.0,
         land_km: 12.0,
         centre_km: DVec2::ZERO,
         size: 512,
-        selection: None,
+        weighted: false,
+        iterations: None,
+        temperature: None,
+        strength: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let mut value = || it.next().expect("a value after the flag");
-        // The selection flags start from the default weighted selection.
-        if matches!(
-            arg.as_str(),
-            "--weighted" | "--iterations" | "--temperature" | "--strength"
-        ) {
-            args.selection
-                .get_or_insert_with(BiomeSelectionOptions::default);
-        }
-        let selection = args.selection.as_mut();
         match arg.as_str() {
-            "--seed" => args.seed = value().parse().expect("a whole number"),
+            "--seed" => args.seed = Some(value().parse().expect("a whole number")),
             "--preset" => args.preset = value(),
             "--span" => args.span_km = value().parse().expect("a number"),
             "--land" => args.land_km = value().parse().expect("a number"),
@@ -85,16 +82,10 @@ fn args() -> Args {
                 args.centre_km = DVec2::new(x, z);
             }
             "--size" => args.size = value().parse().expect("a whole number"),
-            "--weighted" => {}
-            "--iterations" => {
-                selection.unwrap().iterations = value().parse().expect("a whole number");
-            }
-            "--temperature" => {
-                selection.unwrap().temperature = value().parse().expect("a number");
-            }
-            "--strength" => {
-                selection.unwrap().neighbour_strength = value().parse().expect("a number");
-            }
+            "--weighted" => args.weighted = true,
+            "--iterations" => args.iterations = Some(value().parse().expect("a whole number")),
+            "--temperature" => args.temperature = Some(value().parse().expect("a number")),
+            "--strength" => args.strength = Some(value().parse().expect("a number")),
             _ => args.dir = PathBuf::from(arg),
         }
     }
@@ -113,6 +104,13 @@ fn biome_colour(key: &str) -> Vec3 {
         "plains" => Vec3::new(0.66, 0.78, 0.42),
         "rolling_hills" => Vec3::new(0.36, 0.56, 0.27),
         "mountains" => Vec3::new(0.56, 0.48, 0.42),
+        "desert" => Vec3::new(0.82, 0.52, 0.26),
+        "dunes" => Vec3::new(0.95, 0.8, 0.46),
+        "badlands" => Vec3::new(0.66, 0.3, 0.19),
+        "tidal_flats" => Vec3::new(0.64, 0.77, 0.66),
+        "islands" => Vec3::new(0.21, 0.67, 0.55),
+        "shallow_ocean" => Vec3::new(0.15, 0.48, 0.72),
+        "deep_ocean" => Vec3::new(0.07, 0.2, 0.38),
         _ => Vec3::new(0.8, 0.3, 0.8),
     }
 }
@@ -190,24 +188,40 @@ fn main() -> std::io::Result<()> {
     let args = args();
     std::fs::create_dir_all(&args.dir)?;
 
-    // The World, with the region in the middle pinned to mountains.
     let mut options = WorldPreset::named(&args.preset)
         .unwrap_or_else(|| panic!("no World preset is named {:?}", args.preset))
         .world
         .clone();
-    options.seed = args.seed;
-    options.pins.push(BiomePin::at(DVec2::ZERO, "mountains"));
-    options.biome_selection = args.selection.clone();
+    options.seed = args.seed.unwrap_or(options.seed);
+    if options.biome_selection.is_none() {
+        options.pins.push(BiomePin::at(DVec2::ZERO, "mountains"));
+    }
+    if args.weighted
+        || args.iterations.is_some()
+        || args.temperature.is_some()
+        || args.strength.is_some()
+    {
+        let selection = options.biome_selection.get_or_insert_default();
+        if let Some(k) = args.iterations {
+            selection.iterations = k;
+        }
+        if let Some(t) = args.temperature {
+            selection.temperature = t;
+        }
+        if let Some(s) = args.strength {
+            selection.neighbour_strength = s;
+        }
+    }
     let world = World::new(options).expect("valid World");
     let scale = world.options().scale;
     println!(
         "preset {}, seed {}, scale {} × {}, regions {} m, {}",
         args.preset,
-        args.seed,
+        world.options().seed,
         scale.horizontal,
         scale.vertical,
         world.options().regions.size,
-        match &args.selection {
+        match &world.options().biome_selection {
             Some(s) => format!(
                 "weighted selection: {} iterations, temperature {}, strength {}",
                 s.iterations, s.temperature, s.neighbour_strength

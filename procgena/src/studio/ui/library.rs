@@ -91,7 +91,11 @@ impl Editor {
                             LIME,
                         );
                     }
-                    if let Some(pic) = preview.thumbnails.get(i).filter(|p| preview.ready(p)) {
+                    if item.current.kind == crate::presets::WORLD {
+                        self.world
+                            .thumbnail(&p, r.left_top() + vec2(9., 6.), &item.saved);
+                    } else if let Some(pic) = preview.thumbnails.get(i).filter(|p| preview.ready(p))
+                    {
                         let rect = Rect::from_min_size(r.left_top() + vec2(9., 6.), vec2(50., 50.));
                         p.add(
                             egui::epaint::RectShape::filled(rect, 4., Color32::WHITE).with_texture(

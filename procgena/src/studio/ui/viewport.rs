@@ -88,7 +88,9 @@ impl Editor {
     }
 
     pub(super) fn fit(&mut self) {
-        if self.is_terrain() {
+        if self.is_world() {
+            self.world.fit();
+        } else if self.is_terrain() {
             self.terrain.fit();
         } else {
             self.view.fit();
@@ -101,6 +103,22 @@ impl Editor {
                 ui.selectable_value(&mut self.view.mode, i, label);
             }
             ui.separator();
+            if self.library.current().current.kind == crate::presets::BIOME {
+                if ui
+                    .toggle_value(&mut self.view.coverage, "Coverage")
+                    .on_hover_text("Show blended Ecotope weights")
+                    .changed()
+                {
+                    self.view.landforms = false;
+                }
+                if ui
+                    .toggle_value(&mut self.view.landforms, "Landforms")
+                    .on_hover_text("Show terrain tags")
+                    .changed()
+                {
+                    self.view.coverage = false;
+                }
+            }
             ui.menu_button("Light", |ui| {
                 ui.label("Sun angle");
                 ui.add(
@@ -133,12 +151,17 @@ impl Editor {
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {
+        let biome = self.library.current().current.kind == crate::presets::BIOME;
         let size = response.rect.size();
         let delta = response.drag_delta();
         if response.dragged_by(PointerButton::Primary) {
             self.rotating = false;
             self.view.yaw -= delta.x * 0.009;
-            self.view.pitch = (self.view.pitch + delta.y * 0.009).clamp(-1.5, 1.5);
+            self.view.pitch =
+                (self.view.pitch + delta.y * 0.009).clamp(if biome { 0.3 } else { -1.5 }, 1.54);
+            if biome && let Some(pivot) = preview.pivot() {
+                self.view.centre_on(pivot);
+            }
         } else if response.dragged_by(PointerButton::Secondary)
             || response.dragged_by(PointerButton::Middle)
         {
@@ -148,11 +171,18 @@ impl Editor {
         }
         if response.hovered() {
             let factor = ui.input(|i| (i.smooth_scroll_delta.y * 0.0035).exp() * i.zoom_delta());
-            self.view.zoom = (self.view.zoom * factor).clamp(0.2, 12.);
+            if biome && let Some(pos) = response.hover_pos() {
+                let anchor = (pos - response.rect.center()) * 2. / size.min_elem().max(1.);
+                self.view.zoom_at(factor, [anchor.x, anchor.y]);
+            } else if !biome {
+                self.view.zoom = (self.view.zoom * factor).clamp(0.2, 12.);
+            }
         }
         if response.double_clicked() {
             self.view.fit();
         } else if response.clicked()
+            && !self.view.landforms
+            && !self.view.coverage
             && !self.compare
             && let Some(at) = response.interact_pointer_pos()
         {

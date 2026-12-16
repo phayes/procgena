@@ -1,611 +1,409 @@
-//! Ecotopes: preset files, keys and seeds, and placing Scatters in priority
-//! order.
-
 use glam::{DVec2, Vec2, Vec3};
-use procgena_biome::{
-    Ecotope, EcotopeError, EcotopePreset, EcotopeScatter, PlacedScatter, ScatterCopies,
-    ScatterKind, scatter_seed,
-};
-use procgena_core::scatter::{ScatterArea, ScatterInput};
-use procgena_core::{ChildKey, HeightGrid};
-use procgena_deadwood::DeadwoodPreset;
-use procgena_mushroom::MushroomPreset;
+use procgena_biome::{Asset, Ecotope, EcotopePreset, PlacementArea, PlacementInput, place_layers};
+use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
+use std::collections::BTreeMap;
 
-/// Side of the square test area, in metres.
-const SIDE: f32 = 24.0;
-
-/// Gently rolling ground a little wider than the test area.
-fn ground() -> HeightGrid {
-    let half = f64::from(SIDE) * 0.5 + 4.0;
-    HeightGrid::from_fn(DVec2::splat(-half), DVec2::splat(half), 0.5, |p| {
-        let (x, z) = (p.x as f32, p.y as f32);
-        0.6 * (0.21 * x).sin() + 0.4 * (0.17 * z + 0.1 * x).cos()
-    })
+fn load(text: &str) -> Ecotope {
+    EcotopePreset::from_yaml("test", text).unwrap().ecotope
 }
-
-/// The test area, centred away from the World origin.
-fn area() -> ScatterArea {
-    ScatterArea::new(DVec2::new(0.0, 0.0), Vec2::splat(SIDE))
-}
-
-fn pine_floor() -> Ecotope {
-    EcotopePreset::pine_forest_floor().ecotope.clone()
-}
-
-fn key(key: &'static str) -> ChildKey {
-    ChildKey::from_static(key)
-}
-
-/// Every copy's position and turn, to compare placements.
-fn copies(layer: &PlacedScatter) -> Vec<[f32; 6]> {
-    let row = |p: Vec3, q: Vec3| [p.x, p.y, p.z, q.x, q.y, q.z];
-    match layer.copies() {
-        ScatterCopies::Tree(placed) => placed
-            .instances()
-            .iter()
-            .map(|c| row(c.position, c.transform.matrix3.x_axis.into()))
-            .collect(),
-        ScatterCopies::Stone(placed) => placed
-            .instances()
-            .iter()
-            .map(|c| row(c.position, c.transform.matrix3.x_axis.into()))
-            .collect(),
-        ScatterCopies::Deadwood(placed) => placed
-            .instances()
-            .iter()
-            .map(|c| row(c.position, c.transform.matrix3.x_axis.into()))
-            .collect(),
-        ScatterCopies::Mushroom(placed) => placed
-            .instances()
-            .iter()
-            .map(|c| row(c.translation, c.rotation * Vec3::X * c.scale))
-            .collect(),
-        // Plants are placed where they are drawn: compare their bake.
-        ScatterCopies::Plant(bake) => bake
-            .heights
-            .iter()
-            .zip(&bake.density)
-            .map(|(&height, &density)| [height, density, 0.0, 0.0, 0.0, 0.0])
-            .collect(),
-    }
-}
-
-fn place(ecotope: &Ecotope, seed: u32) -> procgena_biome::EcotopePlacement {
-    let ground = ground();
-    let input = ScatterInput::new(&ground, area(), seed);
-    ecotope.place(&input).expect("the Ecotope places")
-}
-
-#[test]
-fn every_built_in_preset_is_valid_and_reads_back_from_its_file() {
-    for preset in EcotopePreset::all() {
-        preset
-            .ecotope
-            .validate()
-            .expect("built-in presets are valid");
-
-        // Written in full, and as differences from itself.
-        let full = preset.to_yaml(None);
-        let read = EcotopePreset::from_yaml(&preset.key, &full).expect(&full);
-        assert_eq!(read.ecotope, preset.ecotope, "{full}");
-        assert_eq!(read.name, preset.name);
-        let same = preset.to_yaml(Some(preset));
-        let read = EcotopePreset::from_yaml(&preset.key, &same).expect(&same);
-        assert_eq!(read.ecotope, preset.ecotope, "{same}");
-    }
-}
-
-#[test]
-fn the_pine_floor_holds_trees_boulders_logs_mushrooms_and_plants() {
-    let ecotope = pine_floor();
-    let kinds: Vec<&str> = ecotope
-        .order()
-        .iter()
-        .map(|(_, scatter)| scatter.scatter.name())
-        .collect();
-    assert_eq!(
-        kinds,
-        ["tree", "stone", "deadwood", "mushroom", "mushroom", "plant"]
-    );
-
-    // Every Scatter places something: copies, or plants to draw.
-    let placed = place(&ecotope, ecotope.default_seed);
-    for layer in placed.layers() {
-        let placed_something = match layer.copies() {
-            ScatterCopies::Plant(bake) => bake.density.iter().any(|&d| d > 0.0),
-            copies => !copies.is_empty(),
-        };
-        assert!(placed_something, "{} placed nothing", layer.key());
-    }
-}
-
-#[test]
-fn the_oak_and_maple_forest_places_every_scatter() {
-    let ecotope = EcotopePreset::oak_maple_forest().ecotope.clone();
-    let placed = place(&ecotope, ecotope.default_seed);
-    assert_eq!(placed.layers().len(), 8);
-    for layer in placed.layers() {
-        let placed_something = match layer.copies() {
-            ScatterCopies::Plant(bake) => bake.density.iter().any(|&d| d > 0.0),
-            copies => !copies.is_empty(),
-        };
-        assert!(placed_something, "{} placed nothing", layer.key());
-    }
-}
-
-#[test]
-fn a_file_changes_one_scatter_and_adds_another_without_restating_the_rest() {
-    let text = "\
-base: pine_forest_floor
-ecotope:
-  scatters:
-    logs:
-      density: 0.02
-      piece: { base: rotten_log, length: 3.0 }
-    chanterelles:
-      priority: 160
-      kind: mushroom
-      mushroom: chanterelle
-      density: 0.1
-      min_spacing: 1.0
-";
-    let base = pine_floor();
-    let read = EcotopePreset::from_yaml("mine", text).expect("the file reads");
-    let ecotope = &read.ecotope;
-    assert_eq!(read.group, "File");
-    assert_eq!(ecotope.scatters.len(), base.scatters.len() + 1);
-
-    // Untouched Scatters are the base's.
-    for name in ["pines", "boulders", "porcini", "fly_agarics"] {
-        assert_eq!(
-            ecotope.scatters[&key(name)],
-            base.scatters[&key(name)],
-            "{name}"
-        );
-    }
-
-    // The changed Scatter keeps everything else from the base.
-    let (ScatterKind::Deadwood(logs), ScatterKind::Deadwood(base_logs)) = (
-        &ecotope.scatters[&key("logs")].scatter,
-        &base.scatters[&key("logs")].scatter,
-    ) else {
-        panic!("logs are dead wood");
-    };
-    assert_eq!(logs.density, 0.02);
-    assert_eq!(logs.min_spacing, base_logs.min_spacing);
-    let mut rotten = DeadwoodPreset::rotten_log().deadwood.clone();
-    rotten.length = 3.0;
-    assert_eq!(logs.piece, rotten);
-    assert_eq!(ecotope.scatters[&key("logs")].priority, 800);
-
-    // The new Scatter fills what it leaves out from its kind's defaults.
-    let new = &ecotope.scatters[&key("chanterelles")];
-    assert_eq!(new.priority, 160);
-    assert_eq!(new.clearance, 0.0);
-    let ScatterKind::Mushroom { mushroom, scatter } = &new.scatter else {
-        panic!("chanterelles are mushrooms");
-    };
-    assert_eq!(mushroom, &MushroomPreset::chanterelle().mushroom);
-    assert_eq!(scatter.density, 0.1);
-    assert_eq!(
-        scatter.specimens,
-        procgena_mushroom::ScatterOptions::default().specimens
-    );
-    ecotope.validate().expect("the merged Ecotope is valid");
-
-    // Written as differences from its base, it reads back the same.
-    let again = EcotopePreset::from_yaml(
-        "mine",
-        &read.to_yaml(Some(EcotopePreset::pine_forest_floor())),
+fn patch() -> PlacementInput<'static> {
+    PlacementInput::new(
+        &FlatGround,
+        PlacementArea::new(DVec2::ZERO, Vec2::splat(24.)),
+        11,
     )
-    .expect("the written file reads");
-    assert_eq!(&again.ecotope, ecotope);
+}
+fn key(k: &str) -> ChildKey {
+    ChildKey::new(k).unwrap()
 }
 
 #[test]
-fn bad_files_say_what_is_wrong() {
-    let error = |text: &str| {
-        EcotopePreset::from_yaml("bad", text)
-            .expect_err(text)
-            .to_string()
-    };
-    let unknown_stone = "\
-ecotope:
-  scatters:
-    rocks:
-      priority: 850
-      kind: stone
-      classes:
-        - stone: cobblestone
-";
-    let message = error(unknown_stone);
-    assert!(
-        message.contains("classes.0") && message.contains("cobblestone"),
-        "{message}"
-    );
-
-    let bad_key = "ecotope:\n  scatters:\n    Rocks:\n      priority: 1\n      kind: tree\n";
-    assert!(error(bad_key).contains("Rocks"));
-
-    let no_kind = "ecotope:\n  scatters:\n    rocks:\n      priority: 1\n";
-    assert!(error(no_kind).contains("kind"));
-
-    let shared = "base: pine_forest_floor\necotope:\n  scatters:\n    logs:\n      priority: 900\n";
-    assert!(error(shared).contains("share priority 900"));
-}
-
-#[test]
-fn two_scatters_may_not_share_a_priority() {
-    let ecotope = pine_floor();
-    let mut logs = ecotope.scatters[&key("logs")].clone();
-    logs.priority = 850;
-    let ecotope = ecotope.with(key("logs"), logs);
-    assert!(matches!(
-        ecotope.validate(),
-        Err(EcotopeError::SharedPriority { priority: 850, .. })
-    ));
-}
-
-#[test]
-fn each_scatter_is_seeded_from_the_ecotope_seed_and_its_key() {
-    let ecotope = pine_floor();
-    let placed = place(&ecotope, 42);
-    let mut seeds = Vec::new();
-    for layer in placed.layers() {
-        assert_eq!(layer.seed(), scatter_seed(42, layer.key()));
-        seeds.push(layer.seed());
-    }
-    seeds.sort_unstable();
-    seeds.dedup();
-    assert_eq!(
-        seeds.len(),
-        placed.layers().len(),
-        "every key has its own seed"
-    );
-
-    // The Ecotope's own default seed is not used once a seed is given.
-    let mut moved = ecotope.clone();
-    moved.default_seed += 1;
-    let again = place(&moved, 42);
-    for (a, b) in placed.layers().iter().zip(again.layers()) {
-        assert_eq!(copies(a), copies(b), "{}", a.key());
-    }
-
-    // A different Ecotope seed moves every Scatter.
-    let other = place(&ecotope, 43);
-    for (a, b) in placed.layers().iter().zip(other.layers()) {
-        assert_ne!(copies(a), copies(b), "{}", a.key());
-    }
-}
-
-#[test]
-fn placing_twice_gives_the_same_copies() {
-    let ecotope = pine_floor();
-    let a = place(&ecotope, ecotope.default_seed);
-    let b = place(&ecotope, ecotope.default_seed);
-    for (a, b) in a.layers().iter().zip(b.layers()) {
-        assert_eq!(a.key(), b.key());
-        assert_eq!(copies(a), copies(b), "{}", a.key());
-    }
-}
-
-#[test]
-fn changing_one_scatter_never_moves_the_scatters_above_it() {
-    let ecotope = pine_floor();
-    let before = place(&ecotope, 5);
-
-    // Thin the logs: every Scatter above them stays where it was.
-    let mut logs = ecotope.scatters[&key("logs")].clone();
-    let ScatterKind::Deadwood(options) = &mut logs.scatter else {
-        panic!("logs are dead wood");
-    };
-    options.density *= 0.5;
-    options.variants = 2;
-    let after = place(&ecotope.clone().with(key("logs"), logs), 5);
-    for name in ["pines", "boulders"] {
-        assert_eq!(
-            copies(before.get(name).unwrap()),
-            copies(after.get(name).unwrap()),
-            "{name}"
-        );
-    }
-    assert_ne!(
-        copies(before.get("logs").unwrap()),
-        copies(after.get("logs").unwrap())
-    );
-
-    // Change the last Scatter, and add a new one at the bottom: nothing
-    // above either moves.
-    let mut fly = ecotope.scatters[&key("fly_agarics")].clone();
-    let ScatterKind::Mushroom { scatter, .. } = &mut fly.scatter else {
-        panic!("fly agarics are mushrooms");
-    };
-    scatter.density = 0.06;
-    let extra = EcotopeScatter::new(
-        120,
-        ScatterKind::Mushroom {
-            mushroom: MushroomPreset::puffball().mushroom.clone(),
-            scatter: procgena_mushroom::ScatterOptions::default(),
-        },
-    );
-    let after = place(
-        &ecotope
-            .clone()
-            .with(key("fly_agarics"), fly)
-            .with(key("puffballs"), extra),
-        5,
-    );
-    for name in ["pines", "boulders", "logs", "porcini"] {
-        assert_eq!(
-            copies(before.get(name).unwrap()),
-            copies(after.get(name).unwrap()),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn placing_again_after_an_edit_matches_placing_afresh_and_keeps_the_layers_above() {
-    let ground = ground();
-    let input = |seed| ScatterInput::new(&ground, area(), seed);
-    let ecotope = pine_floor();
-    let before = ecotope.place(&input(5)).unwrap();
-
-    // Each edit: what it changes, the Ecotope after it, and the Scatters
-    // above the first one it can move, which keep their copies.
-    let mut logs = ecotope.scatters[&key("logs")].clone();
-    logs.clearance += 0.2;
-    let mut pines = ecotope.scatters[&key("pines")].clone();
-    let ScatterKind::Tree(trees) = &mut pines.scatter else {
-        panic!("pines are trees");
-    };
-    trees.density_scale *= 0.8;
-    let mut boulders = ecotope.scatters[&key("boulders")].clone();
-    boulders.priority = 50;
-    let edits: [(&str, Ecotope, &[&str]); 3] = [
-        (
-            "logs' clearance",
-            ecotope.clone().with(key("logs"), logs),
-            &["pines", "boulders"],
-        ),
-        (
-            "pines' density",
-            ecotope.clone().with(key("pines"), pines),
-            &[],
-        ),
-        (
-            "boulders moved down the order",
-            ecotope.clone().with(key("boulders"), boulders),
-            &["pines"],
-        ),
-    ];
-
-    for (edited, after, expected_kept) in edits {
-        // Placing again gives what placing afresh gives.
-        let again = after.place_again(&input(5), &before).unwrap();
-        let fresh = after.place(&input(5)).unwrap();
-        let keys = |p: &procgena_biome::EcotopePlacement| -> Vec<String> {
-            p.layers().iter().map(|l| l.key().to_string()).collect()
-        };
-        assert_eq!(keys(&again), keys(&fresh), "{edited}");
-        for (a, f) in again.layers().iter().zip(fresh.layers()) {
-            assert_eq!(copies(a), copies(f), "{edited}: {}", a.key());
-            assert_eq!(a.footprints(), f.footprints(), "{edited}: {}", a.key());
-        }
-
-        // Only the layers above the first one the edit can move keep their
-        // copies as they were, unplaced.
-        let kept: Vec<&str> = again
-            .layers()
-            .iter()
-            .filter(|layer| {
-                let old = before.get(layer.key().as_str()).unwrap();
-                std::ptr::eq(old.copies(), layer.copies())
-            })
-            .map(|layer| layer.key().as_str())
-            .collect();
-        assert_eq!(kept, expected_kept, "{edited}");
-    }
-
-    // A new seed places every Scatter again.
-    let again = ecotope.place_again(&input(6), &before).unwrap();
-    for layer in again.layers() {
-        let old = before.get(layer.key().as_str()).unwrap();
+fn catalogue_round_trips_and_places_all_families() {
+    let mut kinds = std::collections::BTreeSet::new();
+    for p in EcotopePreset::all() {
+        let text = p.to_file(None);
+        assert!(!text.contains("scatters:"));
+        assert_eq!(load(&text), p.ecotope);
+        let mut input = patch();
+        input.seed = p.ecotope.default_seed;
+        let result = p.ecotope.place(&input).unwrap();
+        assert!(!result.layers().is_empty());
         assert!(
-            !std::ptr::eq(old.copies(), layer.copies()),
+            result.layers().iter().any(|l| !l.copies().is_empty()),
             "{}",
-            layer.key()
+            p.key
         );
-    }
-    let fresh = ecotope.place(&input(6)).unwrap();
-    for (a, f) in again.layers().iter().zip(fresh.layers()) {
-        assert_eq!(copies(a), copies(f), "{}", a.key());
-    }
-}
-
-#[test]
-fn a_scatter_keeps_its_copies_under_a_new_key_only_if_its_seed_is_kept() {
-    // Renaming a key gives the Scatter a new seed, and moves its copies.
-    let ecotope = pine_floor();
-    let before = place(&ecotope, 5);
-    let mut renamed = ecotope.clone();
-    let porcini = renamed.scatters.remove(&key("porcini")).unwrap();
-    renamed.scatters.insert(key("ceps"), porcini);
-    let after = place(&renamed, 5);
-    assert_ne!(
-        copies(before.get("porcini").unwrap()),
-        copies(after.get("ceps").unwrap())
-    );
-    for name in ["pines", "boulders", "logs"] {
-        assert_eq!(
-            copies(before.get(name).unwrap()),
-            copies(after.get(name).unwrap()),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn lower_scatters_keep_their_centres_out_of_higher_footprints() {
-    let ecotope = pine_floor();
-    let placed = place(&ecotope, ecotope.default_seed);
-    let centre = area().centre;
-    let world = |p: Vec3| centre + DVec2::new(f64::from(p.x), f64::from(p.z));
-
-    // Logs and mushrooms are masked at their centres.
-    let logs = placed.get("logs").unwrap();
-    let ScatterCopies::Deadwood(sticks) = logs.copies() else {
-        panic!("logs are dead wood");
-    };
-    let mask = placed.mask_above("logs").unwrap();
-    for log in sticks.instances() {
-        assert!(!mask.blocks(world(log.position)));
-    }
-    for name in ["porcini", "fly_agarics"] {
-        let ScatterCopies::Mushroom(mushrooms) = placed.get(name).unwrap().copies() else {
-            panic!("{name} are mushrooms");
-        };
-        let mask = placed.mask_above(name).unwrap();
-        for copy in mushrooms.copies() {
-            assert!(!mask.blocks(world(copy.translation)), "{name}");
-        }
-    }
-
-    // Masks hold every footprint above, and only those.
-    let pines = placed.get("pines").unwrap();
-    let ScatterCopies::Tree(trees) = pines.copies() else {
-        panic!("pines are trees");
-    };
-    assert!(!trees.instances().is_empty());
-    for tree in trees.instances() {
-        assert!(
-            !placed
-                .mask_above("pines")
-                .unwrap()
-                .blocks(world(tree.position))
-        );
-        assert!(pines.footprints().contains(world(tree.position)));
-        assert!(
-            placed
-                .mask_above("boulders")
-                .unwrap()
-                .blocks(world(tree.position))
-        );
-    }
-}
-
-#[test]
-fn the_undergrowth_grows_on_the_ground_and_nowhere_a_scatter_above_stands() {
-    let ecotope = pine_floor();
-    let placed = place(&ecotope, ecotope.default_seed);
-    let layer = placed
-        .get("undergrowth")
-        .expect("the pine floor has undergrowth");
-    let ScatterCopies::Plant(bake) = layer.copies() else {
-        panic!("the undergrowth is plants");
-    };
-    assert_eq!(layer.copies().len(), 0, "plants are placed where drawn");
-    assert!(layer.footprints().is_empty(), "plants leave no footprints");
-    assert_eq!(bake.size, Vec2::splat(SIDE));
-    assert_eq!(bake.texels, [48, 48], "half-metre texels");
-
-    // Every texel stands on the ground, and none whose centre is inside a
-    // footprint above grows anything.
-    let ground = ground();
-    let mask = placed.mask_above("undergrowth").unwrap();
-    let (mut blocked, mut grown) = (0, 0);
-    for z in 0..bake.texels[1] {
-        for x in 0..bake.texels[0] {
-            let i = (z * bake.texels[0] + x) as usize;
-            let p = area().world(bake.texel_centre(x, z));
-            assert!((bake.heights[i] - procgena_core::Ground::height(&ground, p)).abs() < 1e-4);
-            if mask.blocks(p) {
-                blocked += 1;
-                assert_eq!(bake.density[i], 0.0, "texel {x}, {z} is under a footprint");
-            } else if bake.density[i] > 0.0 {
-                grown += 1;
+        for layer in result.layers() {
+            for c in layer.copies() {
+                kinds.insert(layer.asset(c).kind());
             }
         }
     }
-    assert!(
-        blocked > 0,
-        "the pines, boulders and logs cover some texels"
+    assert_eq!(
+        kinds.into_iter().collect::<Vec<_>>(),
+        ["deadwood", "mushroom", "plant", "stone", "tree"]
     );
-    assert!(grown > bake.density.len() / 2, "most of the floor grows");
 }
 
 #[test]
-fn without_the_scatters_above_more_mushrooms_grow() {
-    let ecotope = pine_floor();
-    let placed = place(&ecotope, 9);
-    let alone = Ecotope::default().with(key("porcini"), ecotope.scatters[&key("porcini")].clone());
-    let alone = place(&alone, 9);
-    let n = |p: &procgena_biome::EcotopePlacement| p.get("porcini").unwrap().copies().len();
-    assert!(n(&alone) > n(&placed), "{} vs {}", n(&alone), n(&placed));
-}
-
-/// `ecotope` as a preset written to a file over the pine forest floor, and
-/// read back; also returns the file's text.
-fn round_trip(ecotope: &Ecotope) -> (Ecotope, String) {
+fn edits_and_removals_survive_inheritance() {
     let base = EcotopePreset::pine_forest_floor();
-    let preset = EcotopePreset {
-        key: "mine".into(),
-        name: "Mine".into(),
-        description: "".into(),
-        group: "File".into(),
-        ecotope: ecotope.clone(),
-    };
-    let text = preset.to_file(Some(base));
-    let read = EcotopePreset::from_yaml("mine", &text).expect(&text);
-    (read.ecotope, text)
+    let mut edited = base.clone();
+    edited.ecotope.layers.remove(&key("logs"));
+    let trees = &mut edited
+        .ecotope
+        .layers
+        .get_mut(&key("pines"))
+        .unwrap()
+        .entries;
+    trees.remove(&key("pine_large"));
+    trees.get_mut(&key("pine_small")).unwrap().placement.density = 0.5;
+    let restored = load(&edited.to_file(Some(base)));
+    assert_eq!(restored.layers.len(), 5);
+    assert!(
+        !restored.layers[&key("pines")]
+            .entries
+            .contains_key(&key("pine_large"))
+    );
+    assert_eq!(
+        restored.layers[&key("pines")].entries[&key("pine_small")]
+            .placement
+            .density,
+        0.5
+    );
+    let demo = load(include_str!(
+        "../../../../demo/crates/procgena_demo_lumberjack/presets/lumberjack_forest.ecotope.yml"
+    ));
+    assert_eq!(
+        demo.layers[&key("porcini")].entries[&key("growth")]
+            .placement
+            .density,
+        0.075
+    );
+    assert_eq!(demo.layers.len(), 6);
+}
+
+const MIX: &str = r#"
+ecotope:
+  layers:
+    mixed:
+      algorithm: points
+      priority: 800
+      placement_level: 2
+      cell: 1
+      entries:
+        a: { tree: pine_small, density: 0.5 }
+        b: { stone: river_stone, density: 0.5 }
+"#;
+#[test]
+fn occupancy_does_not_lose_cells_when_entries_compete() {
+    let mut eco = load(MIX);
+    let result = eco.place(&patch()).unwrap();
+    let copies = result.layers()[0].copies();
+    assert_eq!(copies.len(), 24 * 24);
+    let trees = copies.iter().filter(|c| c.entry.as_str() == "a").count();
+    assert!((220..360).contains(&trees));
+    eco.layers
+        .get_mut(&key("mixed"))
+        .unwrap()
+        .entries
+        .get_mut(&key("a"))
+        .unwrap()
+        .asset = Asset::new("tree", "oak_small".into()).unwrap();
+    assert_eq!(eco.place(&patch()).unwrap().layers()[0].copies(), copies);
+    let empty = |_: DVec2| 0.;
+    assert!(
+        eco.place(&patch().with_mask(&empty)).unwrap().layers()[0]
+            .copies()
+            .is_empty()
+    );
 }
 
 #[test]
-fn a_setting_set_back_to_its_kinds_default_is_written_over_a_base() {
-    let mut ecotope = pine_floor();
-    let ScatterKind::Deadwood(logs) = &mut ecotope.scatters.get_mut(&key("logs")).unwrap().scatter
-    else {
-        panic!("logs are dead wood");
-    };
-    let default = procgena_deadwood::ScatterOptions::fallen_logs().density;
-    assert_ne!(logs.density, default);
-    logs.density = default;
-    let (read, text) = round_trip(&ecotope);
-    assert_eq!(read, ecotope, "{text}");
-    assert!(text.contains("base: pine_forest_floor"), "{text}");
-    assert!(!text.contains("pines"), "only the changed Scatter: {text}");
+fn priority_and_footprints_cross_region_boundaries() {
+    let a = load(&MIX.replace("density: 0.5", "density: 0.125, radius: 0.42"));
+    let mut left = patch();
+    left.prefix.region = RegionId(17);
+    let mut right = patch();
+    right.seed = 100;
+    right.prefix.region = RegionId(11);
+    let surface = |level| (level == 2).then_some(&FlatGround as &dyn Ground);
+    let forward = place_layers(&[(&a, left), (&a, right)], surface).unwrap();
+    let reverse = place_layers(&[(&a, right), (&a, left)], surface).unwrap();
+    assert_eq!(forward.layers()[0].prefix.region, RegionId(11));
+    for (l, r) in forward.layers().iter().zip(reverse.layers()) {
+        assert!(!l.copies().is_empty());
+        assert_eq!(l.copies(), r.copies());
+    }
+    let second = forward.layers()[1].copies();
+    assert!(second.len() < a.place(&left).unwrap().layers()[0].copies().len());
+    for c in forward.layers()[0].copies() {
+        for other in second {
+            let delta = c.transform.translation - other.transform.translation;
+            assert!(delta.length() >= 0.835);
+        }
+    }
+    assert!(place_layers(&[(&a, left)], |_| None).is_err());
 }
 
 #[test]
-fn a_scatter_removed_from_the_base_is_written_as_null() {
-    let mut ecotope = pine_floor();
-    ecotope.scatters.remove(&key("fly_agarics"));
-    let (read, text) = round_trip(&ecotope);
-    assert_eq!(read, ecotope, "{text}");
-    assert!(text.contains("fly_agarics: null"), "{text}");
-    assert!(text.contains("base: pine_forest_floor"), "{text}");
+fn splitting_a_forest_into_tiles_preserves_addresses_positions_and_entries() {
+    let eco = &EcotopePreset::pine_forest_floor().ecotope;
+    let placed = |x, width| {
+        let mut input = patch();
+        input.area = PlacementArea::new(DVec2::new(x, 0.), Vec2::new(width, 24.));
+        let mut map = BTreeMap::new();
+        for layer in eco.place(&input).unwrap().layers() {
+            for c in layer.copies() {
+                let p = Vec3::from(c.transform.translation) + Vec3::X * x as f32;
+                assert!(map.insert(c.address, (p, c.entry.clone())).is_none());
+            }
+        }
+        map
+    };
+    let mut both = placed(-6., 12.);
+    let right = placed(6., 12.);
+    assert!(both.len() > 50 && right.len() > 50);
+    assert!(right.keys().all(|id| !both.contains_key(id)));
+    both.extend(right);
+    assert_eq!(both, placed(0., 24.));
 }
 
 #[test]
-fn a_scatter_added_over_the_base_is_written_whole() {
-    let mut ecotope = pine_floor();
-    let mut logs = ecotope.scatters[&key("logs")].clone();
-    logs.priority = 700;
-    ecotope.scatters.insert(key("more_logs"), logs);
-    let (read, text) = round_trip(&ecotope);
-    assert_eq!(read, ecotope, "{text}");
-    assert!(text.contains("more_logs:"), "{text}");
+fn malformed_entries_and_ambiguous_orders_are_rejected() {
+    for bad in [
+        MIX.replace("pine_small", "nosuch"),
+        MIX.replace("tree: pine_small", "tree: pine_small, stone: boulder"),
+        MIX.replace("density: 0.5", "density: 1.2"),
+        MIX.replace("algorithm: points", "algorithm: cover"),
+        MIX.replace("density: 0.5", "density: -1"),
+        MIX.replace("a: {", "bad-key: {"),
+        MIX.replace(
+            "mixed:",
+            "extra: { priority: 800, algorithm: points, entries: {} }\n    mixed:",
+        ),
+    ] {
+        assert!(EcotopePreset::from_yaml("bad", &bad).is_err(), "{bad}");
+    }
+}
 
-    // Without a base, every Scatter is written short and reads back too.
-    let preset = EcotopePreset {
-        key: "mine".into(),
-        name: "Mine".into(),
-        description: "".into(),
-        group: "File".into(),
-        ecotope: ecotope.clone(),
+#[test]
+fn per_layer_ground_and_slope_limit() {
+    let eco = load(&MIX.replace("density: 0.5", "density: 0.5, max_slope: 20"));
+    let ramp = |p: DVec2| p.x as f32;
+    let steep = place_layers(&[(&eco, patch())], |level| {
+        (level == 2).then_some(&ramp as &dyn Ground)
+    })
+    .unwrap();
+    assert!(steep.layers()[0].copies().is_empty());
+    let high = |_: DVec2| 13.0f32;
+    let flat = place_layers(&[(&eco, patch())], |level| {
+        (level == 2).then_some(&high as &dyn Ground)
+    })
+    .unwrap();
+    assert_eq!(flat.layers()[0].copies()[0].transform.translation.y, 13.);
+}
+
+#[test]
+fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
+    use procgena_biome::{BiomePreset, CoverageAgreement, EcotopeRule, place_coverage};
+    use procgena_terrain::{Flags, Labels, Landform};
+    let mut biome = BiomePreset::PLAINS.biome;
+    for (name, width) in [("west", 2.), ("east", 8.)] {
+        biome.ecotope_rules.push(EcotopeRule {
+            key: key(name),
+            ecotope: load(MIX),
+            landforms: vec![Landform::Plain],
+            required: Flags::WET,
+            excluded: Flags::ROAD,
+            weight: 1.,
+            blend_metres: width,
+        });
+    }
+    let mut offers: Vec<_> = biome.offers(54, RegionId(8)).collect();
+    let edge = CoverageAgreement::negotiate(offers[0], offers[1]).unwrap();
+    assert_eq!(
+        CoverageAgreement::negotiate(offers[1], offers[0]).unwrap(),
+        edge
+    );
+    assert_eq!(edge.share(-8.), 0.);
+    assert_eq!(edge.share(-4.), 0.15625);
+    assert_eq!(edge.share(0.), 0.5);
+    assert_eq!(edge.share(4.), 0.84375);
+    assert_eq!(edge.share(8.), 1.);
+    let place = |offers: &[_]| {
+        place_coverage(
+            offers,
+            patch(),
+            |p| Labels {
+                landform: if p.y > 8. {
+                    Landform::Cliff
+                } else {
+                    Landform::Plain
+                },
+                flags: if p.y < -6. {
+                    Flags::NONE
+                } else if p.y < 0. {
+                    Flags::WET | Flags::ROAD
+                } else {
+                    Flags::WET
+                },
+            },
+            |offer, p| {
+                edge.share(if offer.rule.key.as_str() == "west" {
+                    -p.x
+                } else {
+                    p.x
+                })
+            },
+            |_| Some(&FlatGround as &dyn Ground),
+        )
+        .unwrap()
     };
-    let text = preset.to_file(None);
-    assert!(!text.contains("base: pine_forest_floor"), "{text}");
-    let read = EcotopePreset::from_yaml("mine", &text).expect(&text);
-    assert_eq!(read.ecotope, ecotope, "{text}");
+    let result = place(&offers);
+    offers.reverse();
+    let reversed = place(&offers);
+    assert_eq!(result.layers().len(), 2);
+    for (a, b) in result.layers().iter().zip(reversed.layers()) {
+        assert_eq!(a.copies(), b.copies());
+        let west = a.prefix.ecotope == key("west").salt();
+        assert!(a.copies().len() >= 40);
+        assert!(
+            a.copies()
+                .iter()
+                .any(|c| c.transform.translation.x.abs() < 2.)
+        );
+        for c in a.copies() {
+            let p = c.transform.translation;
+            assert!((0.0..=8.).contains(&p.z));
+            assert!(if west { p.x <= 8. } else { p.x >= -8. });
+        }
+    }
+}
+
+#[test]
+fn canopy_slots_survive_density_edits_and_share_tree_identity() {
+    let mut ecotope = EcotopePreset::pine_stand().ecotope.clone();
+    let placed = ecotope.place(&patch()).unwrap();
+    let layer = &placed.layers()[0];
+    let pines = key("young_pines");
+    let entry = &layer.settings.entries[&pines];
+    assert_eq!(entry.placement.density, 0.078);
+    let procgena_biome::AssetOptions::Tree(tree) = entry.asset.options() else {
+        panic!("expected pine")
+    };
+    let seeds: [u32; 4] = std::array::from_fn(|slot| {
+        tree.specimen_id(layer.specimen_seed(&pines), slot as u32)
+            .seed()
+    });
+    let mut seen = [false; 4];
+    for copy in layer.copies().iter().filter(|c| c.entry == pines) {
+        let slot = copy.variant as usize;
+        seen[slot] = true;
+        assert_eq!(layer.variant_seed(&pines, copy.variant), seeds[slot]);
+    }
+    assert_eq!(seen, [true; 4]);
+    let p = &mut ecotope
+        .layers
+        .get_mut(&key("canopy"))
+        .unwrap()
+        .entries
+        .get_mut(&pines)
+        .unwrap()
+        .placement;
+    p.density = 0.01;
+    let edited = ecotope.place(&patch()).unwrap();
+    assert_eq!(edited.layers()[0].variant_seed(&pines, 3), seeds[3]);
+    for variants in [0, 33] {
+        ecotope
+            .layers
+            .get_mut(&key("canopy"))
+            .unwrap()
+            .entries
+            .get_mut(&pines)
+            .unwrap()
+            .placement
+            .variants = variants;
+        assert!(ecotope.validate().is_err());
+    }
+}
+
+#[test]
+fn point_entries_set_tilt_and_sink_on_a_ramp() {
+    let ramp = |p: DVec2| (0.25 * p.x) as f32;
+    let mut input = patch();
+    input.ground = &ramp;
+    let logs = EcotopePreset::fallen_logs().ecotope.place(&input).unwrap();
+    let log = &logs.layers()[0].copies()[0];
+    let up = log.transform.transform_vector3(Vec3::Y).normalize();
+    assert!(up.distance(Vec3::new(-0.25, 1., 0.).normalize()) < 0.001);
+
+    let orchard = EcotopePreset::orchard().ecotope.place(&input).unwrap();
+    let mut tilted = false;
+    for apple in orchard.layers()[0].copies() {
+        let at = apple.transform.translation;
+        assert!((at.y - at.x * 0.25 + 0.1).abs() < 0.0001);
+        let y = apple.transform.transform_vector3(Vec3::Y);
+        assert!((0.9199..=1.0801).contains(&y.length()));
+        let angle = y.angle_between(Vec3::Y).to_degrees();
+        assert!(angle < 1.01);
+        tilted |= angle > 0.1;
+    }
+    assert!(tilted);
+}
+
+#[test]
+fn cover_mixes_whole_clumps_at_the_authored_crown_densities() {
+    // Four grass clumps and three bracken clumps per square metre.
+    let eco = load(
+        "ecotope:
+  layers:
+    floor:
+      algorithm: cover
+      priority: 1
+      cell: 0.25
+      entries:
+        grass: { plant: meadow_grass, density: 48 }
+        fronds: { plant: mature_bracken, density: 9, variants: 2 }",
+    );
+    let placement = eco.place(&patch()).unwrap();
+    let floor = placement.get("floor").unwrap();
+    for (name, expected, slots) in [("grass", 2304, 4), ("fronds", 1728, 2)] {
+        let copies: Vec<_> = floor
+            .copies()
+            .iter()
+            .filter(|c| c.entry.as_str() == name)
+            .collect();
+        assert!(
+            copies.len().abs_diff(expected) < 180,
+            "{name}: {}",
+            copies.len()
+        );
+        assert_eq!(
+            copies
+                .iter()
+                .map(|c| c.variant)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            slots
+        );
+    }
+}
+
+#[test]
+fn pampas_places_one_named_tussock_per_tuft_cell() {
+    let eco = &EcotopePreset::pampas().ecotope;
+    let layer = &eco.layers[&key("foliage")];
+    let entry = &layer.entries[&key("p01_plant_1")];
+    assert_eq!(entry.asset.source(), "pampas");
+    assert!((entry.instance_density() - 1. / 1.8_f32.powi(2)).abs() < 0.001);
+    // 20 by 20 tuft cells. The rounded crown count leaves a small
+    // probability of an empty cell.
+    // Put the boundaries midway between lattice corners, away from rounding.
+    let area = PlacementArea::new(DVec2::splat(0.9), Vec2::splat(36.));
+    let patch = eco
+        .place(&PlacementInput::new(&FlatGround, area, 0))
+        .unwrap();
+    let count = patch.layers()[0].copies().len();
+    assert!((390..=400).contains(&count), "{count} tussocks");
 }

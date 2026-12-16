@@ -1,7 +1,7 @@
 //! Presets and preset files for every procgena level.
 //!
 //! A preset is a named, ready-made set of options: a tree, a stone, a
-//! Scatter of trees, a Terrain. Each generator crate lists its built-in
+//! layer of trees, a Terrain. Each generator crate lists its built-in
 //! presets in a catalogue and implements [`Preset`] for its preset type.
 //! This module reads and writes those presets as YAML files, so people can
 //! keep their own variants next to their game and comment them.
@@ -30,7 +30,7 @@
 //!   changes only that one value and keeps the rest of the base's branch
 //!   settings.
 //! - **Lists replace the base's list whole.** To change one item of a list,
-//!   such as one tree in a Scatter, write out the whole list.
+//!   such as one tree in a layer, write out the whole list.
 //! - **A group with a different `kind` replaces the base's group whole.**
 //!   Switching a setting from one kind to another, such as a sawn end to an
 //!   axe-cut one, starts that group afresh, so settings of the old kind do
@@ -48,7 +48,7 @@
 //! [`write`](fn@write) turns a preset into a file's text, writing only what differs
 //! from a base. Writing always produces a fresh file: comments and layout
 //! in a file it replaces are lost.
-//! Formats that need more than this, such as Scatter files that refer to
+//! Formats that need more than this, such as layer files that refer to
 //! asset presets by key, build on [`Document`], [`merge`], [`to_value`],
 //! [`from_value`], [`diff`] and [`to_yaml`].
 //!
@@ -58,7 +58,7 @@
 //! project's own preset files, from a folder laid out as
 //! `presets/<kind>/<key>.<kind>.yml`. A project file's `base` may name
 //! another project preset, and its settings may refer to project presets
-//! by key, such as a Scatter's trees. A bare key works while one layer has
+//! by key, such as a layer's trees. A bare key works while one layer has
 //! it; when a project preset shares a built-in preset's key, references
 //! write a namespace too: `builtin:pine_small`, or the project's own, such
 //! as `my_forest:pine_small`.

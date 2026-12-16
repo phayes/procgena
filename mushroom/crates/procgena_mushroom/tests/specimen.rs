@@ -1,10 +1,10 @@
-//! Specimens, clusters and scatter.
+//! Specimens, clusters and attachment.
 
 use glam::Vec3;
-use procgena_core::scatter::Placement;
+use procgena_core::placement::Placement;
 use procgena_mushroom::{
-    ClusterLayout, ClusterOptions, Mushroom, MushroomInstance, MushroomOptions, MushroomPreset,
-    MushroomScatter, ScatterError, ScatterOptions,
+    AttachedMushrooms, AttachmentError, AttachmentOptions, ClusterLayout, ClusterOptions, Mushroom,
+    MushroomInstance, MushroomOptions, MushroomPreset,
 };
 use procgena_specimen::{Part, Specimen, SurfaceMesh, TagFilter, tags};
 
@@ -230,15 +230,15 @@ fn ground() -> Specimen {
 }
 
 #[test]
-fn scatter_places_mushrooms_on_the_ground() {
-    let options = ScatterOptions {
+fn attachment_places_mushrooms_on_the_ground() {
+    let options = AttachmentOptions {
         density: 10.0,
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
-    let scatter =
-        MushroomScatter::on(&ground(), &MushroomPreset::porcini().mushroom, &options).unwrap();
-    assert!(scatter.instances().len() > 10);
-    for m in scatter.instances() {
+    let attachment =
+        AttachedMushrooms::on(&ground(), &MushroomPreset::porcini().mushroom, &options).unwrap();
+    assert!(attachment.instances().len() > 10);
+    for m in attachment.instances() {
         // Near the patch, just below its surface, growing mostly up.
         assert!(
             m.translation.x.abs() <= 1.5 && m.translation.z.abs() <= 1.5,
@@ -252,13 +252,13 @@ fn scatter_places_mushrooms_on_the_ground() {
         );
         assert!((m.rotation * Vec3::Y).y > 0.5);
     }
-    let specimen = scatter.specimen();
+    let specimen = attachment.specimen();
     specimen.validate().unwrap();
     assert_eq!(specimen.levels.len(), 2);
 }
 
 #[test]
-fn scattered_clusters_drop_their_members_onto_the_surface() {
+fn attached_clusters_drop_their_members_onto_the_surface() {
     // A ground patch tilted about X, so members spread across it land at
     // different heights.
     let mut tilted = SurfaceMesh::ground(4.0, 16);
@@ -268,18 +268,18 @@ fn scattered_clusters_drop_their_members_onto_the_surface() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], tilted)]);
     let mut mushroom = MushroomPreset::fairy_ring().mushroom.clone();
     mushroom.cluster.fairy_ring.radius = 10.0;
-    let options = ScatterOptions {
+    let options = AttachmentOptions {
         density: 0.3,
         min_spacing: 1.0,
         placement: Some(Placement {
             embed: 0.0,
             ..mushroom.ground_placement()
         }),
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
-    let scatter = MushroomScatter::on(&host, &mushroom, &options).unwrap();
-    assert!(scatter.instances().len() > 10);
-    for m in scatter.instances() {
+    let attachment = AttachedMushrooms::on(&host, &mushroom, &options).unwrap();
+    assert!(attachment.instances().len() > 10);
+    for m in attachment.instances() {
         let surface = m.translation.z * 0.2;
         assert!(
             (m.translation.y - surface).abs() < 1e-3,
@@ -290,22 +290,22 @@ fn scattered_clusters_drop_their_members_onto_the_surface() {
 }
 
 #[test]
-fn scatter_respects_the_tag_filter_and_slope() {
+fn attachment_respects_the_tag_filter_and_slope() {
     let mushroom = MushroomPreset::button().mushroom.clone();
-    let rock_only = ScatterOptions {
+    let rock_only = AttachmentOptions {
         grows_on: TagFilter::any_of([tags::ROCK]),
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
     assert_eq!(
-        MushroomScatter::on(&ground(), &mushroom, &rock_only).unwrap_err(),
-        ScatterError::NoSurface
+        AttachedMushrooms::on(&ground(), &mushroom, &rock_only).unwrap_err(),
+        AttachmentError::NoSurface
     );
 
     // With "up" sideways, the flat ground is a wall: nothing grows.
-    let sideways = ScatterOptions {
+    let sideways = AttachmentOptions {
         up: Vec3::X,
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
-    let scatter = MushroomScatter::on(&ground(), &mushroom, &sideways).unwrap();
-    assert!(scatter.instances().is_empty());
+    let attachment = AttachedMushrooms::on(&ground(), &mushroom, &sideways).unwrap();
+    assert!(attachment.instances().is_empty());
 }

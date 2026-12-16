@@ -170,12 +170,19 @@ fn setup(
         density: 36.0,
         height: Vec2::new(0.4, 0.9),
         width: 0.05,
-        ..PlantScatterPreset::TALL_PRAIRIE.plant_scatter.plants[0].plant
+        ..CompiledCover::named("tall_prairie")
+            .unwrap()
+            .clone()
+            .buffer
+            .plants[0]
+            .plant
     };
-    commands.spawn(PlantScatter::with_options(
+    commands.spawn(PlantCover::with_options(
         Vec2::splat(64.0),
-        PlantScatterPreset::TALL_PRAIRIE
-            .plant_scatter
-            .with_plants(vec![ScatterPlant::new(plant)]),
+        CompiledCover::named("tall_prairie")
+            .unwrap()
+            .clone()
+            .buffer
+            .with_plants(vec![CoverEntry::new(plant)]),
     ));
 }

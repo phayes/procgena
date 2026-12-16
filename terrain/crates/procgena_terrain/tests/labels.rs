@@ -453,7 +453,18 @@ fn labels_agree_across_borders() {
             let hair = 1e-3;
             let above = |h: Option<f32>| h.unwrap_or(f32::INFINITY);
             let (ha, hb) = (above(ma.height_above_water), above(mb.height_above_water));
-            let explained = straddles(ma.slope, mb.slope, CLIFF_SLOPE, hair)
+            // On either side of the aspect threshold the same long
+            // hollow or crest can graduate to a basin or peak.
+            let aspect =
+                |[high, low]: [f32; 2]| 3. * high.abs().min(low.abs()) - high.abs().max(low.abs());
+            let ratio_crossing = matches!(
+                (la.landform, lb.landform),
+                (Landform::Basin, Landform::Valley)
+                    | (Landform::Valley, Landform::Basin)
+                    | (Landform::Ridge, Landform::Peak)
+                    | (Landform::Peak, Landform::Ridge)
+            ) && straddles(aspect(ba), aspect(bb), 0., hair * bend);
+            let explained = ratio_crossing || straddles(ma.slope, mb.slope, CLIFF_SLOPE, hair)
                 || straddles(ma.slope, mb.slope, STEEP_SLOPE, hair)
                 || [bend, -bend].iter().any(|&t| {
                     straddles(ba[0], bb[0], t, hair * bend)
@@ -527,4 +538,31 @@ fn a_world_gives_its_scale_to_every_terrain() {
         WorldTerrain::new(options, source).err(),
         Some(WorldError::Scale(bad))
     );
+}
+
+#[test]
+fn label_grid_matches_independent_point_queries_at_river_and_tile_boundaries() {
+    let world = &worlds()[0];
+    let mut tested = 0;
+    let mut forms = std::collections::BTreeSet::new();
+    for terrain in world.terrains() {
+        for &(p, _, _) in along_lines(terrain, terrain.rivers()).iter().take(2) {
+            for step in [0.5, 1., 0.7] {
+                let size = glam::UVec2::new(53, 41);
+                let origin = (p / step).floor().as_i64vec2() - size.as_i64vec2() / 2;
+                let labels = terrain.label_grid(origin, size, step);
+                assert_eq!(labels.len(), 53 * 41);
+                for z in 0..41 {
+                    for x in 0..53 {
+                        let pos = (origin + glam::I64Vec2::new(x, z)).as_dvec2() * step;
+                        let label = labels[(z * 53 + x) as usize];
+                        assert_eq!(label, terrain.annotate(pos), "{pos:?} at {step}");
+                        forms.insert(label.landform);
+                        tested += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(tested > 0 && forms.len() > 1);
 }

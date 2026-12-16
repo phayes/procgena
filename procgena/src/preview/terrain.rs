@@ -2,6 +2,8 @@
 //! graph, presets or extent rebuild the resident chunks.
 mod cache;
 mod export;
+mod hover;
+pub(super) use hover::Hover;
 mod outlines;
 mod pivot;
 mod refinement;
@@ -11,7 +13,10 @@ pub use selection::Label;
 pub(crate) use selection::TRIANGLE_CAP;
 #[cfg(test)]
 mod tests;
-use super::render::{DEPTH, FORMAT, Target};
+use super::{
+    biome::Region,
+    render::{DEPTH, FORMAT, Target, View},
+};
 use crate::presets;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
 use glam::{DVec2, Vec2, Vec4};
@@ -25,9 +30,16 @@ use wgpu::{util::DeviceExt, *};
 #[derive(Clone, Copy, PartialEq)]
 pub struct TerrainView {
     pub provisional: bool,
+    // A Biome keeps the finest visible cut the terrain budget permits.
+    biome: bool,
     pub swap: bool,
     pub extent: u8,
     pub mode: usize,
+    pub show_tags: bool,
+    // 0 shows all, 1..=11 pick a tag, 12..=15 select a local measure.
+    pub tag_filter: usize,
+    pub tag_scope: usize,
+    pub tag_opacity: u8,
     pub edges: bool,
     pub detail: bool,
     pub metre_grid: bool,
@@ -50,6 +62,7 @@ pub struct TerrainView {
 pub(super) struct TerrainKey {
     preset: Specimen,
     neighbours: Specimen,
+    standalone: bool,
     seed: u32,
     extent: u8,
 }
@@ -58,9 +71,14 @@ impl Default for TerrainView {
     fn default() -> Self {
         Self {
             provisional: false,
+            biome: false,
             swap: false,
             extent: Self::REGION,
             mode: 0,
+            show_tags: false,
+            tag_filter: 0,
+            tag_scope: 0,
+            tag_opacity: 65,
             edges: false,
             detail: false,
             metre_grid: true,
@@ -89,9 +107,27 @@ impl TerrainView {
         TerrainKey {
             preset: centre.clone(),
             neighbours: outside.clone(),
+            standalone: self.biome,
             seed: active.seed(),
             extent: self.extent,
         }
+    }
+
+    // Match View::uniform. The pivot holds the Biome's fixed world origin
+    // and scale, while pan in the asset viewer is in short-side units.
+    fn biome(view: View, size: [u32; 2], region: &Region) -> Self {
+        let dim = Vec2::from_array(size.map(|n| n.max(1) as f32));
+        let mut terrain = Self {
+            yaw: view.yaw,
+            pitch: view.pitch,
+            zoom: view.zoom,
+            pan: Vec2::from_array(view.pan) * (0.5 * dim.min_element()) / dim,
+            biome: true,
+            ..Self::default()
+        };
+        let scale = terrain.span() as f32 / (1.44 * region.span as f32);
+        terrain.pivot = Some(region.anchor().extend(scale));
+        terrain
     }
 
     pub fn fit(&mut self) {
@@ -146,8 +182,15 @@ impl TerrainView {
     }
 
     fn grid(self, ring: &Neighbourhood) -> Grid {
-        let radius = if self.extent >= 4 { 2 } else { 1 };
-        let level = self.extent - u8::from(radius == 2);
+        let level = self.extent - u8::from(self.extent >= 4);
+        // Biomes only need rows and columns touching the central polygon.
+        let radius = if self.biome {
+            0
+        } else if self.extent >= 4 {
+            2
+        } else {
+            1
+        };
         let mut lo = glam::I64Vec2::splat(-radius);
         let mut hi = glam::I64Vec2::splat(radius);
         if self.extent >= Self::REGION {
@@ -178,8 +221,28 @@ impl TerrainView {
 impl TerrainKey {
     fn same_source(&self, other: &Self) -> bool {
         self.seed == other.seed
+            && self.standalone == other.standalone
             && self.preset == other.preset
             && self.neighbours == other.neighbours
+    }
+
+    fn sample(
+        &self,
+        generator: &Generator,
+        encoder: &mut CommandEncoder,
+        grid: Grid,
+        region: &Neighbourhood,
+    ) -> Result<Field, String> {
+        let mut source = Source::new(presets::terrain(&self.preset)?, self.seed);
+        if self.standalone {
+            // Match Biome::build, which uses flat world elevation and
+            // has no neighbouring region to negotiate a border with.
+            source.elevation.continents.height = 0.;
+            source.elevation.uplift.height = 0.;
+            generator.sample(encoder, grid, &source)
+        } else {
+            generator.sample_region(encoder, grid, &source, region)
+        }
     }
 
     fn neighbourhood(&self) -> Result<Neighbourhood, String> {
@@ -201,7 +264,9 @@ struct Pipelines {
 enum Pass<'a> {
     Shadow,
     Viewport(&'a TextureView),
+    Water,
     Pick(Vec2),
+    Inspect(Vec2),
 }
 
 pub(super) struct Stage {
@@ -210,6 +275,11 @@ pub(super) struct Stage {
     // Completed tiles waiting for the new extent's base coverage.
     retained: Option<Box<cache::Cache>>,
     mesh: Pipelines,
+    water: RenderPipeline,
+    field_water: RenderPipeline,
+    tagged: RenderPipeline,
+    inspect_face: RenderPipeline,
+    inspect_join: RenderPipeline,
     field: Pipelines,
     measure_field: ComputePipeline,
     boundary: ComputePipeline,
@@ -257,14 +327,14 @@ pub struct RegionStats {
     pub edges: usize,
 }
 
-struct Scene {
+pub(super) struct Scene {
     key: TerrainKey,
     neighbourhood: Neighbourhood,
     region: RegionStats,
-    centre: Vec2,
-    half: Vec2,
+    pub centre: Vec2,
+    pub half: Vec2,
     surface: Surface,
-    outlines: Buffer,
+    pub outlines: Buffer,
 }
 
 enum Surface {
@@ -272,7 +342,7 @@ enum Surface {
     Field { field: Field, range: Buffer },
 }
 
-fn area_km2(points: &[DVec2]) -> f64 {
+pub(super) fn area_km2(points: &[DVec2]) -> f64 {
     let twice = points
         .iter()
         .zip(points.iter().cycle().skip(1))
@@ -284,7 +354,17 @@ fn area_km2(points: &[DVec2]) -> f64 {
 impl Stage {
     pub fn new(d: &Device, q: &Queue) -> Result<Self, String> {
         let generator = Generator::new(d)?;
-        let module = d.create_shader_module(include_wgsl!("terrain.wgsl"));
+        let module = d.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Terrain"),
+            source: ShaderSource::Wgsl(
+                concat!(
+                    include_str!("terrain/geometry.wgsl"),
+                    "\n",
+                    include_str!("terrain.wgsl")
+                )
+                .into(),
+            ),
+        });
         let compute = |entry| {
             d.create_compute_pipeline(&ComputePipelineDescriptor {
                 label: Some(entry),
@@ -318,10 +398,14 @@ impl Stage {
             mag_filter: FilterMode::Linear,
             ..Default::default()
         });
-        let pipeline = |entry, cast: bool, pick: bool| {
-            let format = if pick { pivot::FORMAT } else { FORMAT };
+        let pipeline = |entry, cast: bool, fragment: &str, format: TextureFormat| {
+            let water = fragment == "water";
+            let mut target = ColorTargetState::from(format);
+            if water {
+                target.blend = Some(BlendState::ALPHA_BLENDING);
+            }
             d.create_render_pipeline(&RenderPipelineDescriptor {
-                label: Some("Terrain"),
+                label: Some(entry),
                 layout: None,
                 vertex: VertexState {
                     module: &module,
@@ -331,14 +415,14 @@ impl Stage {
                 },
                 fragment: (!cast).then_some(FragmentState {
                     module: &module,
-                    entry_point: Some(if pick { "pick_ground" } else { "shade" }),
-                    targets: &[Some(format.into())],
+                    entry_point: Some(fragment),
+                    targets: &[Some(target)],
                     compilation_options: Default::default(),
                 }),
                 primitive: PrimitiveState::default(),
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(!water),
                     depth_compare: Some(CompareFunction::LessEqual),
                     stencil: Default::default(),
                     bias: if cast {
@@ -352,7 +436,7 @@ impl Stage {
                     },
                 }),
                 multisample: MultisampleState {
-                    count: if cast || pick { 1 } else { 4 },
+                    count: if cast || format != FORMAT { 1 } else { 4 },
                     ..Default::default()
                 },
                 multiview_mask: None,
@@ -360,15 +444,20 @@ impl Stage {
             })
         };
         let pipelines = |vertex, shadow| Pipelines {
-            shaded: pipeline(vertex, false, false),
-            shadow: pipeline(shadow, true, false),
-            pick: pipeline(vertex, false, true),
+            shaded: pipeline(vertex, false, "shade", FORMAT),
+            shadow: pipeline(shadow, true, "shade", FORMAT),
+            pick: pipeline(vertex, false, "pick_ground", pivot::FORMAT),
         };
         Ok(Self {
             generator,
             worker: refinement::Worker::new(d, q)?,
             retained: None,
             mesh: pipelines("vertex", "shadow_vertex"),
+            water: pipeline("water_vertex", false, "water", FORMAT),
+            field_water: pipeline("field_water_vertex", false, "water", FORMAT),
+            tagged: pipeline("tag_vertex", false, "shade", FORMAT),
+            inspect_face: pipeline("tag_vertex", false, "inspect_ground", hover::FORMAT),
+            inspect_join: pipeline("join_vertex", false, "inspect_ground", hover::FORMAT),
             field: pipelines("field_vertex", "field_shadow"),
             measure_field: compute("measure_field"),
             shadow: shadow(2048),
@@ -396,10 +485,7 @@ impl Stage {
         grid: Grid,
         region: &Neighbourhood,
     ) -> Result<Surface, String> {
-        let source = Source::new(presets::terrain(&key.preset)?, key.seed);
-        let field = self
-            .generator
-            .sample_region(encoder, grid, &source, region)?;
+        let field = key.sample(&self.generator, encoder, grid, region)?;
         let range = d.create_buffer(&BufferDescriptor {
             label: Some("Terrain sample range"),
             size: 8,
@@ -449,7 +535,7 @@ impl Stage {
             surface,
             centre,
             half,
-            outlines: outlines::upload(d, &region, centre, half.max_element()),
+            outlines: outlines::upload(d, &region, centre, half.max_element(), view.biome),
             region: RegionStats {
                 grid,
                 area_km2: area_km2(points),
@@ -475,8 +561,14 @@ impl Stage {
         preview: &super::Preview,
         now: Instant,
         size: [u32; 2],
+        region: Option<&Region>,
     ) -> Result<bool, String> {
-        let key = preview.terrain_key();
+        let (view, key) = if let Some(region) = region {
+            let view = TerrainView::biome(preview.view, size, region);
+            (view, view.key(&region.preset, None))
+        } else {
+            (preview.terrain, preview.terrain_key())
+        };
         if self.scene.as_ref().is_none_or(|s| s.key != key) {
             // Zooming out can cross an extent boundary. Show the new
             // field now, but finish the submitted batch on its own buffers.
@@ -499,11 +591,11 @@ impl Stage {
             }
             self.planned = None;
             self.drawn = None;
-            let scene = if let Some(mut scene) = self
-                .scene
-                .take()
-                .filter(|s| s.key.seed == key.seed && s.key.extent == key.extent)
-            {
+            let scene = if let Some(mut scene) = self.scene.take().filter(|s| {
+                s.key.seed == key.seed
+                    && s.key.extent == key.extent
+                    && s.key.standalone == key.standalone
+            }) {
                 // The world graph, visible tiles and outline index are
                 // independent of both presets, including their borders.
                 scene.neighbourhood.neighbours = presets::terrain(&key.neighbours)?;
@@ -512,23 +604,24 @@ impl Stage {
                 scene.key = key;
                 scene
             } else {
-                self.build(d, encoder, preview.terrain, key)?
+                self.build(d, encoder, view, key)?
             };
             let grid = scene.region.grid;
-            preview.feedback.lock().unwrap().terrain = Some(super::TerrainFeedback {
-                key: scene.key.clone(),
-                progress: (0, grid.width * grid.depth),
-                detail: None,
-                pivot_height: None,
-                result: None,
-            });
+            preview.feedback.lock().unwrap().terrain =
+                region.is_none().then(|| super::TerrainFeedback {
+                    key: scene.key.clone(),
+                    progress: (0, grid.width * grid.depth),
+                    detail: None,
+                    pivot_height: None,
+                    hover: None,
+                    result: None,
+                });
             self.scene = Some(scene);
             self.job.get_or_insert_with(|| Job::new(now, None));
             return Ok(true);
         }
 
         let scene = self.scene.as_mut().unwrap();
-        let view = preview.terrain;
         let mut dirty = self.planned != Some((view, size));
         if let Some(result) = self.job.as_ref().and_then(Job::result) {
             let job = self.job.take().unwrap();
@@ -549,7 +642,7 @@ impl Stage {
                 match result {
                     Ok(reports) => job.publish(cache, reports),
                     _ => {
-                        cache.failed.extend(request.parents());
+                        cache.fail(request);
                     }
                 }
             } else {
@@ -609,8 +702,18 @@ impl Stage {
                 f.detail = Some(std::sync::Arc::new(cache.detail(active)));
             }
         }
+        let classified = if view.show_tags
+            && let Surface::Mesh(cache) = &mut scene.surface
+        {
+            cache.classify(&self.generator, encoder)?
+        } else {
+            false
+        };
+        if classified {
+            self.drawn = None;
+        }
         let Some(job) = self.job.as_mut().filter(|_| ready) else {
-            return Ok(false);
+            return Ok(classified);
         };
         let recorded = match job.step(
             d,
@@ -624,7 +727,7 @@ impl Stage {
             Err(error) => {
                 if job.previous_extent {
                     self.job = Some(Job::new(now, None));
-                    return Ok(false);
+                    return Ok(classified);
                 }
                 let Some(request) = job.request else {
                     return Err(error);
@@ -632,10 +735,10 @@ impl Stage {
                 let Surface::Mesh(cache) = &mut scene.surface else {
                     unreachable!()
                 };
-                cache.failed.extend(request.parents());
+                cache.fail(request);
                 self.job = None;
                 self.planned = None;
-                return Ok(false);
+                return Ok(classified);
             }
         };
         if job.request.is_none()
@@ -644,7 +747,46 @@ impl Stage {
         {
             f.progress.0 = job.completed();
         }
-        Ok(recorded)
+        Ok(recorded || classified)
+    }
+
+    pub fn active(&self) -> bool {
+        self.job.is_some()
+    }
+
+    pub fn scene(&self) -> Option<&Scene> {
+        self.scene.as_ref()
+    }
+
+    pub fn biome_thumbnail(
+        &self,
+        d: &Device,
+        encoder: &mut CommandEncoder,
+        region: &Region,
+    ) -> Result<Scene, String> {
+        let view = TerrainView::biome(View::default(), [1; 2], region);
+        self.build(d, encoder, view, view.key(&region.preset, None))
+    }
+
+    // A stationary camera must still advance the worker. A completed
+    // offscreen batch need not redraw the assets or rebuild their atlases.
+    pub fn prepare_biome(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        preview: &super::Preview,
+        region: &Region,
+        size: [u32; 2],
+        target: TextureId,
+    ) -> Result<bool, String> {
+        let mut encoder = d.create_command_encoder(&Default::default());
+        if self.update(d, &mut encoder, preview, Instant::now(), size, Some(region))? {
+            q.submit([encoder.finish()]);
+        }
+        let stamp = (TerrainView::biome(preview.view, size, region), target);
+        let changed = self.drawn != Some(stamp);
+        self.drawn = Some(stamp);
+        Ok(changed)
     }
 
     pub fn draw(
@@ -658,6 +800,7 @@ impl Stage {
         let view = preview.terrain;
         let stamp = (view, image.texture.id());
         if self.job.is_none()
+            && !preview.needs_terrain_hover()
             && self.planned == Some((view, target.size))
             && self.drawn == Some(stamp)
             && self
@@ -671,8 +814,9 @@ impl Stage {
         // Resolve a click against the image the user saw, before a
         // completed refinement can replace any of its triangles.
         let picked = self.pick(d, &mut encoder, preview, target.size);
-        let recorded = self.update(d, &mut encoder, preview, Instant::now(), target.size)?;
-        if self.drawn != Some(stamp) {
+        let recorded = self.update(d, &mut encoder, preview, Instant::now(), target.size, None)?;
+        let redraw = self.drawn != Some(stamp);
+        if redraw {
             self.track_pivot(d, &mut encoder, preview)?;
             self.render(
                 d,
@@ -687,7 +831,9 @@ impl Stage {
                 },
             );
             self.drawn = Some(stamp);
-        } else if !recorded && !picked {
+        }
+        let inspected = self.inspect(d, &mut encoder, preview, target.size, redraw);
+        if !redraw && !recorded && !picked && !inspected {
             return Ok(());
         }
         q.submit([encoder.finish()]);
@@ -727,7 +873,7 @@ impl Stage {
         Ok(())
     }
 
-    // All three passes pull the same vertices, including the provisional
+    // All passes pull the same vertices, including the provisional
     // height field and joins between differently refined tiles.
     fn draw_tiles(
         &self,
@@ -742,26 +888,43 @@ impl Stage {
         let grid = scene.region.grid;
         let cast = matches!(mode, Pass::Shadow);
         let pan = match mode {
-            Pass::Pick(at) => view.pan - at,
+            Pass::Pick(at) | Pass::Inspect(at) => view.pan - at,
             _ => view.pan,
         };
         let range = match &scene.surface {
             Surface::Mesh(cache) => cache.range,
             _ => [0., 0.],
         };
-        let mut draw_tile = |key: ChunkKey,
-                             buffers: &[(u32, &Buffer)],
-                             indirect: Option<&Buffer>,
-                             join: Option<[f32; 3]>| {
+        scene.tiles(cast, matches!(mode, Pass::Water), |tile| {
+            let Tile {
+                key,
+                buffers,
+                indirect,
+                join,
+                ..
+            } = tile;
             let pipelines = match (join, &scene.surface) {
                 (Some(_), _) => &self.join,
                 (_, Surface::Mesh(_)) => &self.mesh,
                 (_, Surface::Field { .. }) => &self.field,
             };
+            let tags = match (&scene.surface, &mode) {
+                (Surface::Mesh(cache), Pass::Viewport(_) | Pass::Inspect(_))
+                    if indirect.is_some() && view.show_tags =>
+                {
+                    cache.tiles[&key].tags.as_ref()
+                }
+                _ => None,
+            };
             let pipeline = match mode {
+                Pass::Viewport(_) if tags.is_some() => &self.tagged,
                 Pass::Shadow => &pipelines.shadow,
                 Pass::Viewport(_) => &pipelines.shaded,
+                Pass::Water if indirect.is_some() => &self.water,
+                Pass::Water => &self.field_water,
                 Pass::Pick(_) => &pipelines.pick,
+                Pass::Inspect(_) if join.is_some() => &self.inspect_join,
+                Pass::Inspect(_) => &self.inspect_face,
             };
             pass.set_pipeline(pipeline);
             let origin = key.min_corner();
@@ -785,7 +948,7 @@ impl Stage {
                     scene.half.x,
                     scene.half.y,
                     view.span() as f32 * 0.5,
-                    f32::from(matches!(mode, Pass::Pick(_))),
+                    f32::from(matches!(mode, Pass::Pick(_) | Pass::Inspect(_))),
                 ],
                 [
                     range[0],
@@ -795,6 +958,12 @@ impl Stage {
                 ],
                 [side, start, scale, f32::from(view.sea_level)],
                 view.pivot.unwrap_or_default().to_array(),
+                [
+                    f32::from(view.show_tags),
+                    view.tag_filter as f32,
+                    view.tag_scope as f32,
+                    f32::from(view.tag_opacity) / 100.,
+                ],
             ];
             let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("Terrain camera"),
@@ -809,6 +978,22 @@ impl Stage {
                 binding,
                 resource: b.as_entire_binding(),
             }));
+            if let (Pass::Water, Surface::Mesh(cache)) = (&mode, &scene.surface) {
+                entries.push(BindGroupEntry {
+                    binding: 13,
+                    resource: cache.tiles[&key].edge.as_entire_binding(),
+                });
+            }
+            if let Some(tags) = tags {
+                entries.push(BindGroupEntry {
+                    binding: 15,
+                    resource: tags.faces().as_entire_binding(),
+                });
+                entries.push(BindGroupEntry {
+                    binding: 16,
+                    resource: tags.measures().as_entire_binding(),
+                });
+            }
             if let Pass::Viewport(shadow) = mode {
                 entries.extend([
                     BindGroupEntry {
@@ -831,55 +1016,33 @@ impl Stage {
                 entries: &entries,
             });
             pass.set_bind_group(0, &group, &[]);
-            // Pull by corner to obtain barycentrics without polygon line
-            // mode. Both draw layouts have a zero first instance.
-            if let Some(info) = indirect {
-                pass.draw_indirect(info, 0);
-            } else if join.is_some() {
-                pass.draw(0..selection::JOIN_FACES * 3, 0..1);
-            } else {
-                pass.draw(0..6 * 64 * 64 * grid.width * grid.depth, 0..1);
-            }
-        };
-        match &scene.surface {
-            Surface::Mesh(cache) => {
-                let draw = &cache.plan.draw;
-                let extra = cast.then_some(&draw.casters).into_iter().flatten();
-                for &key in draw.tiles.iter().chain(extra) {
-                    let chunk = &cache.tiles[&key].chunk;
-                    draw_tile(
-                        key,
-                        &[(1, chunk.vertices()), (2, chunk.indices())],
-                        Some(chunk.info()),
-                        None,
-                    );
-                }
-                let extra = cast.then_some(&draw.caster_joins).into_iter().flatten();
-                for join in draw.joins.iter().chain(extra) {
-                    let delta =
-                        (join.fine.min_corner() - join.coarse.min_corner()) / join.coarse.step();
-                    let start = if join.side % 2 == 0 { delta.x } else { delta.y };
-                    let scale = join.fine.step() / join.coarse.step();
-                    draw_tile(
-                        join.fine,
-                        &[
-                            (13, &cache.tiles[&join.fine].edge),
-                            (14, &cache.tiles[&join.coarse].edge),
-                        ],
-                        None,
-                        Some([join.side as f32, start as f32, scale as f32]),
-                    );
+            tile.draw(pass);
+            if matches!(mode, Pass::Water) && !view.is_map() {
+                // Instance zero is the top. Close just the two camera-facing
+                // sides of the extent, using the same side order as joins.
+                let size = if indirect.is_some() {
+                    Vec2::splat(key.size() as f32)
+                } else {
+                    scene.half * 2.
+                };
+                let lo = origin.as_vec2();
+                let hi = lo + size;
+                let min = scene.centre - scene.half;
+                let max = scene.centre + scene.half;
+                let (x, z) = view.yaw.sin_cos();
+                for (side, visible, length) in [
+                    (1, z < 0. && lo.y == min.y, size.x),
+                    (2, x > 0. && hi.x == max.x, size.y),
+                    (3, z > 0. && hi.y == max.y, size.x),
+                    (4, x < 0. && lo.x == min.x, size.y),
+                ] {
+                    if visible {
+                        let steps = length as u32 / key.step() as u32;
+                        pass.draw(0..6 * steps, side..side + 1);
+                    }
                 }
             }
-            Surface::Field { field, range } => {
-                draw_tile(
-                    grid.first,
-                    &[(10, field.heights()), (12, range)],
-                    None,
-                    None,
-                );
-            }
-        }
+        });
     }
 
     fn render(&self, d: &Device, encoder: &mut CommandEncoder, scene: &Scene, frame: Frame<'_>) {
@@ -939,6 +1102,9 @@ impl Stage {
             target.size,
             Pass::Viewport(shadow),
         );
+        if view.sea_level {
+            self.draw_tiles(d, &mut pass, scene, view, target.size, Pass::Water);
+        }
     }
 }
 
@@ -948,4 +1114,89 @@ struct Frame<'a> {
     view: TerrainView,
     shadow: &'a TextureView,
     rebuild: bool,
+}
+
+/// The same committed triangles, transition strips and provisional field
+/// feed both viewers. Only their cameras and materials differ.
+pub(super) struct Tile<'a> {
+    pub key: ChunkKey,
+    pub buffers: [(u32, &'a Buffer); 2],
+    pub indirect: Option<&'a Buffer>,
+    pub join: Option<[f32; 3]>,
+    field_vertices: u32,
+}
+
+impl Tile<'_> {
+    pub fn draw(&self, pass: &mut RenderPass<'_>) {
+        // Pull by corner to obtain barycentrics without polygon line
+        // mode. Both draw layouts have a zero first instance.
+        if let Some(info) = self.indirect {
+            pass.draw_indirect(info, 0);
+        } else if self.join.is_some() {
+            pass.draw(0..selection::JOIN_FACES * 3, 0..1);
+        } else {
+            pass.draw(0..self.field_vertices, 0..1);
+        }
+    }
+}
+
+impl Scene {
+    pub fn tiles(&self, cast: bool, water: bool, mut draw: impl FnMut(Tile<'_>)) {
+        let grid = self.region.grid;
+        let mut emit = |key, buffers, indirect, join| {
+            draw(Tile {
+                key,
+                buffers,
+                indirect,
+                join,
+                field_vertices: 6 * 64 * 64 * grid.width * grid.depth,
+            })
+        };
+        match &self.surface {
+            Surface::Mesh(cache) => {
+                let draw = &cache.plan.draw;
+                // A tile's seabed can be offscreen while the water above
+                // it is visible. Include the other leaves of the same cut.
+                let extra = (cast || water)
+                    .then_some(&draw.casters)
+                    .into_iter()
+                    .flatten();
+                for &key in draw.tiles.iter().chain(extra) {
+                    if water && !cache.below_sea_level(key) {
+                        continue;
+                    }
+                    let chunk = &cache.tiles[&key].chunk;
+                    emit(
+                        key,
+                        [(1, chunk.vertices()), (2, chunk.indices())],
+                        Some(chunk.info()),
+                        None,
+                    );
+                }
+                // Vertical joins have zero area when projected onto sea level.
+                if water {
+                    return;
+                }
+                let extra = cast.then_some(&draw.caster_joins).into_iter().flatten();
+                for join in draw.joins.iter().chain(extra) {
+                    let delta =
+                        (join.fine.min_corner() - join.coarse.min_corner()) / join.coarse.step();
+                    let start = if join.side % 2 == 0 { delta.x } else { delta.y };
+                    let scale = join.fine.step() / join.coarse.step();
+                    emit(
+                        join.fine,
+                        [
+                            (13, &cache.tiles[&join.fine].edge),
+                            (14, &cache.tiles[&join.coarse].edge),
+                        ],
+                        None,
+                        Some([join.side as f32, start as f32, scale as f32]),
+                    );
+                }
+            }
+            Surface::Field { field, range } => {
+                emit(grid.first, [(10, field.heights()), (12, range)], None, None);
+            }
+        }
+    }
 }

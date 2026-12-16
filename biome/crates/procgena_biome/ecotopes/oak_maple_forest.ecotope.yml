@@ -1,101 +1,197 @@
-# A built-in EcotopePreset. Copy it, change what you like, and read it with
-# EcotopePreset::from_yaml, or name it as the `base` of your own file and
-# give only what differs.
 name: Oak and maple forest
-description: A mature deciduous forest of oaks and big-leaf maples with the odd cedar, over bushes, ferns and shrubs, mossy boulders, fallen logs, old stumps and clusters of mushrooms.
+description: A mature deciduous forest of oaks and big-leaf maples with the odd cedar,
+  over bushes, ferns and shrubs, mossy boulders, fallen logs, old stumps and clusters
+  of mushrooms.
 group: Forest
 ecotope:
   default_seed: 23
-  scatters:
+  layers:
     canopy:
       priority: 920
+      algorithm: points
+      placement_level: 2
       clearance: 0.8
-      kind: tree
-      density_scale: 1.0
-      trees:
-        - { tree: oak_large, density_scale: 0.35 }
-        - { tree: big_leaf_maple_large, density_scale: 0.3 }
-        - { tree: oak_medium, density_scale: 0.45, clustering: 0.4 }
-        - { tree: big_leaf_maple_medium, density_scale: 0.4, clustering: 0.4 }
-        - { tree: cedar, density_scale: 0.06 }
+      entries:
+        oak_large:
+          tree: oak_large
+          density: 0.00455
+          spacing: 2.7
+          radius: 0.486
+          max_slope: 35
+          clustering: 0.0
+        big_leaf_maple_large:
+          tree: big_leaf_maple_large
+          density: 0.0042
+          spacing: 2.6
+          radius: 0.468
+          max_slope: 35
+          clustering: 0.0
+        oak_medium:
+          tree: oak_medium
+          density: 0.018
+          spacing: 1.55
+          radius: 0.279
+          max_slope: 35
+          clustering: 0.4
+        big_leaf_maple_medium:
+          tree: big_leaf_maple_medium
+          density: 0.0124
+          spacing: 1.75
+          radius: 0.315
+          max_slope: 35
+          clustering: 0.4
+        cedar:
+          tree: cedar
+          density: 0.00288
+          spacing: 1.4
+          radius: 0.252
+          max_slope: 35
+          clustering: 0.0
     boulders:
       priority: 860
+      algorithm: points
+      placement_level: 1
       clearance: 0.3
-      kind: stone
-      classes:
-        - key: boulders
+      entries:
+        boulders:
           stone: lichen_boulder
-          variants: 4
           density: 0.004
           spacing: 6.0
-          size: [0.6, 1.3]
           max_slope: 30.0
-          patchiness: 0.4
           patch_size: 25.0
-        - key: rocks
+          size:
+          - 0.6
+          - 1.3
+          radius: 0.85
+          clustering: 0.4
+        rocks:
           stone: boulder
-          variants: 3
           density: 0.015
           spacing: 1.5
-          members: [1, 4]
-          cluster_radius: 0.8
-          size: [0.25, 0.6]
-          patchiness: 0.5
           patch_size: 10.0
+          size:
+          - 0.25
+          - 0.6
+          radius: 0.28
+          clustering: 0.5
     logs:
       priority: 820
+      algorithm: points
+      placement_level: 1
       clearance: 0.3
-      kind: deadwood
-      piece: mossy_log
-      density: 0.01
-      min_spacing: 5.0
-      variants: 3
-      diameter: [0.3, 0.6]
-      length: [3.0, 7.0]
-      decay: [1.0, 3.0]
+      entries:
+        wood:
+          deadwood: mossy_log
+          density: 0.01
+          radius: 1.6
+          spacing: 5.0
+          size:
+          - 0.7
+          - 1.15
     stumps:
       priority: 810
+      algorithm: points
+      placement_level: 1
       clearance: 0.2
-      kind: deadwood
-      piece: rotten_stump
-      density: 0.006
-      min_spacing: 4.0
-      variants: 3
-      diameter: [0.4, 0.8]
-      length: [0.3, 0.9]
-      decay: [1.0, 3.0]
+      entries:
+        wood:
+          deadwood: rotten_stump
+          density: 0.006
+          radius: 0.55
+          spacing: 4.0
+          size:
+          - 0.7
+          - 1.15
     bushes:
       priority: 640
+      algorithm: points
+      placement_level: 2
       clearance: 0.3
-      kind: tree
-      density_scale: 0.3
-      trees:
-        - { tree: bush_1, density_scale: 0.4, clustering: 0.6 }
-        - { tree: bush_2, density_scale: 0.3, clustering: 0.6 }
-        - { tree: bush_3, density_scale: 0.3, clustering: 0.6 }
+      entries:
+        bush_1:
+          tree: bush_1
+          density: 0.01056
+          spacing: 1.05
+          radius: 0.12
+          max_slope: 45
+          clustering: 0.6
+        bush_2:
+          tree: bush_2
+          density: 0.0099
+          spacing: 0.95
+          radius: 0.12
+          max_slope: 45
+          clustering: 0.6
+        bush_3:
+          tree: bush_3
+          density: 0.0072
+          spacing: 1.1
+          radius: 0.12
+          max_slope: 45
+          clustering: 0.6
     chanterelles:
       priority: 220
+      algorithm: points
+      placement_level: 0
       clearance: 0.1
-      kind: mushroom
-      mushroom: { base: chanterelle, cluster: { stems: 4, size_variation: 0.5 } }
-      density: 0.03
-      min_spacing: 2.0
-      scale_min: 0.8
-      scale_max: 1.2
-      specimens: 3
+      entries:
+        growth:
+          mushroom:
+            base: chanterelle
+            cluster:
+              stems: 4
+              size_variation: 0.5
+          density: 0.03
+          spacing: 2.0
+          radius: 0.07
+          size:
+          - 0.8
+          - 1.2
     ink_caps:
       priority: 210
+      algorithm: points
+      placement_level: 0
       clearance: 0.1
-      kind: mushroom
-      mushroom: { base: shaggy_ink_cap, cluster: { stems: 5, size_variation: 0.6 } }
-      density: 0.015
-      min_spacing: 3.0
-      scale_min: 0.8
-      scale_max: 1.2
-      specimens: 2
+      entries:
+        growth:
+          mushroom:
+            base: shaggy_ink_cap
+            cluster:
+              stems: 5
+              size_variation: 0.6
+          density: 0.015
+          spacing: 3.0
+          radius: 0.07
+          size:
+          - 0.8
+          - 1.2
     understory:
       priority: 150
-      kind: plant
-      base: forest_understory
-      density_scale: 1.5
-      max_slope: 40.0
+      algorithm: cover
+      placement_level: 0
+      clearance: 0.0
+      cell: 0.25
+      entries:
+        ferns:
+          plant: fern
+          density: 1.4
+          clustering: 0.65
+          max_slope: 40.0
+        litter:
+          plant: leaf_litter
+          density: 2.5
+          max_slope: 40.0
+        clover:
+          plant: clover
+          density: 1.2
+          clustering: 0.75
+          max_slope: 40.0
+        moss:
+          plant: moss
+          density: 3.0
+          clustering: 0.8
+          max_slope: 40.0
+        shrubs:
+          plant: salal
+          density: 0.48
+          clustering: 0.55

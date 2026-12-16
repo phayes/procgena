@@ -779,7 +779,7 @@ mod tests {
     struct Replace(Entity);
 
     /// Despawns the rock in [`Replace`] and spawns one with the same options,
-    /// as an Ecotope does when it draws a Scatter again.
+    /// as an Ecotope does when it draws a layer again.
     fn replace_rock(
         mut commands: Commands,
         replace: Option<Res<Replace>>,

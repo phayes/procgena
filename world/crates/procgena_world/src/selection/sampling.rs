@@ -20,6 +20,12 @@ pub(crate) fn uniform(world: u32, region: RegionId, pass: u32) -> f64 {
     f64::from(h) / 4_294_967_296.0
 }
 
+/// Softmax weights shifted so the greatest weight is one.
+pub(super) fn weights(scores: &[f64], temperature: f64) -> impl Iterator<Item = f64> + Clone {
+    let max = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    scores.iter().map(move |&s| ((s - max) / temperature).exp())
+}
+
 /// The index drawn from `scores` at `temperature` with uniform number `u`
 /// in `[0, 1)`.
 ///
@@ -37,17 +43,14 @@ pub(crate) fn uniform(world: u32, region: RegionId, pass: u32) -> f64 {
 pub(crate) fn categorical(scores: &[f64], temperature: f64, u: f64) -> usize {
     debug_assert!(!scores.is_empty());
 
-    // Softmax weights, shifted so the largest is exactly 1.
-    let max = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let weight = |s: f64| ((s - max) / temperature).exp();
-    let total: f64 = scores.iter().map(|&s| weight(s)).sum();
+    let weights = weights(scores, temperature);
+    let total: f64 = weights.clone().sum();
 
     // Walk the running sum to the target.
     let target = u * total;
     let mut sum = 0.0;
     let mut last_positive = 0;
-    for (i, &s) in scores.iter().enumerate() {
-        let w = weight(s);
+    for (i, w) in weights.enumerate() {
         if w > 0.0 {
             last_positive = i;
         }

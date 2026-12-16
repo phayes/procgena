@@ -1,26 +1,28 @@
-//! Named starting points for [`WorldOptions`], one per scale class.
+//! Named landscapes and scale classes for [`WorldOptions`].
 //!
-//! [`WorldPreset::all`] lists the built-in presets from the smallest class
-//! to the largest, and [`WorldPreset::named`] looks one up by its key. A
+//! [`WorldPreset::all`] lists the built-in presets, and [`WorldPreset::named`] looks one up by its key. A
 //! `.world.yml` file loads as a preset with [`WorldPreset::from_yaml`].
 
 use std::borrow::Cow;
 
 use procgena_terrain::{BorderWarp, RegionGraphOptions};
 
-use crate::options::{WorldOptions, WorldScale};
+use crate::options::{
+    BiomeCompatibility, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair,
+    FieldPreference, WorldOptions, WorldScale,
+};
 
 /// A named World with tuned settings.
 ///
-/// The built-in presets are the scale classes, from Minecraft-like small
-/// worlds to real-life ones. They share the same elevation, selector
+/// The landscape presets use weighted selection. The scale classes range
+/// from Minecraft-like small worlds to real-life ones. They share the same elevation, selector
 /// fields and Biome rules at reference scale, and differ in their
 /// [`scale`](WorldOptions::scale), region size and border warp. Reference
 /// scale 1 is the Valheim-like medium-small class, which is also
 /// [`WorldOptions::default`]. Terrain presets are not stretched by the
 /// scale yet, so the larger classes build Valheim-sized relief on their
 /// larger regions. Their numbers are first drafts, to be tuned. Built-in
-/// presets use seed 0.
+/// scale presets use seed 0.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldPreset {
     /// The preset's key, such as `"medium"`, or a loaded file's name.
@@ -40,6 +42,20 @@ procgena_core::catalogue! {
     WorldPreset {
         world: WorldOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),
+    }
+    "Landscapes" {
+        archipelago {
+            name: "Archipelago",
+            description: "Broken chains of islands surrounded by tidal flats, shallow shelves and deep channels.",
+        } => archipelago();
+        rain_shadow {
+            name: "Rain shadow",
+            description: "Dry dunes give way to desert ridges, incised badlands and high mountains.",
+        } => rain_shadow();
+        headlands {
+            name: "Headlands",
+            description: "Mountainous coasts, broad rolling uplands and offshore islands.",
+        } => headlands();
     }
     "Scale classes" {
         small {
@@ -90,4 +106,129 @@ fn class(horizontal: f64, vertical: f64, size: f64, warp: BorderWarp) -> WorldOp
         },
         ..WorldOptions::default()
     }
+}
+
+fn prefer(centre: f64, spread: f64) -> Option<FieldPreference> {
+    Some(FieldPreference { centre, spread })
+}
+
+fn landscape<const N: usize>(
+    seed: u32,
+    candidates: [(&str, BiomeSuitability); N],
+    transitions: &[(&str, &str)],
+) -> WorldOptions {
+    let mut pairs: Vec<_> = candidates
+        .iter()
+        .map(|(k, _)| CompatibilityPair {
+            a: (*k).into(),
+            b: (*k).into(),
+            weight: 1.6,
+        })
+        .collect();
+    pairs.extend(transitions.iter().map(|&(a, b)| CompatibilityPair {
+        a: a.into(),
+        b: b.into(),
+        weight: 1.0,
+    }));
+    WorldOptions {
+        seed,
+        biome_selection: Some(BiomeSelectionOptions {
+            version: crate::BIOME_SELECTION_VERSION,
+            iterations: 3,
+            temperature: 0.62,
+            neighbour_strength: 1.85,
+            suitability: candidates
+                .into_iter()
+                .map(|(k, s)| (k.to_owned(), s))
+                .collect(),
+            compatibility: BiomeCompatibility {
+                default: 0.16,
+                pairs,
+            },
+        }),
+        ..WorldOptions::default()
+    }
+}
+
+fn archipelago() -> WorldOptions {
+    let band = |height, spread| BiomeSuitability {
+        elevation: prefer(height, spread),
+        ..Default::default()
+    };
+    let mut world = landscape(
+        27,
+        [
+            ("deep_ocean", band(-17., 9.)),
+            ("shallow_ocean", band(-4., 6.)),
+            ("islands", band(5., 6.)),
+            ("tidal_flats", band(11., 4.)),
+            ("rolling_hills", band(19., 7.)),
+        ],
+        &[
+            ("deep_ocean", "shallow_ocean"),
+            ("shallow_ocean", "islands"),
+            ("islands", "tidal_flats"),
+            ("tidal_flats", "rolling_hills"),
+        ],
+    );
+    // Short, low swells let the islands' own ridges break the surface.
+    world.elevation.continents.height = 10.;
+    world.elevation.continents.wavelength = 32_000.;
+    world.elevation.uplift.height = 14.;
+    world.elevation.uplift.wavelength = 8_000.;
+    world
+}
+
+fn rain_shadow() -> WorldOptions {
+    let dry = |moisture, ruggedness| BiomeSuitability {
+        moisture: prefer(moisture, 0.48),
+        ruggedness: prefer(ruggedness, 0.54),
+        ..Default::default()
+    };
+    let mut world = landscape(
+        42,
+        [
+            ("desert", dry(-0.22, 0.0)),
+            ("dunes", dry(-0.55, -0.62)),
+            ("badlands", dry(0.05, 0.56)),
+            ("mountains", dry(0.48, 1.05)),
+            ("plains", dry(0.78, -0.22)),
+        ],
+        &[
+            ("dunes", "desert"),
+            ("desert", "badlands"),
+            ("mountains", "badlands"),
+            ("plains", "desert"),
+        ],
+    );
+    world.elevation.continents.height = 12.;
+    world.elevation.uplift.height = 10.;
+    world.fields.moisture.wavelength = 14500.;
+    world
+}
+
+fn headlands() -> WorldOptions {
+    let band = |height, rough| BiomeSuitability {
+        elevation: prefer(height, 38.),
+        ruggedness: prefer(rough, 0.66),
+        ..Default::default()
+    };
+    landscape(
+        12,
+        [
+            ("deep_ocean", band(-145., 0.)),
+            ("shallow_ocean", band(-64., -0.2)),
+            ("islands", band(-12., 0.45)),
+            ("plains", band(21., -0.5)),
+            ("rolling_hills", band(64., 0.2)),
+            ("mountains", band(110., 0.72)),
+        ],
+        &[
+            ("deep_ocean", "shallow_ocean"),
+            ("shallow_ocean", "islands"),
+            ("islands", "plains"),
+            ("plains", "rolling_hills"),
+            ("rolling_hills", "mountains"),
+        ],
+    )
 }

@@ -1,0 +1,79 @@
+name: Forest understory
+description: |-
+  Mixed forest shrubs and ferns above moss and fallen leaves.
+
+  Combines all understory plants in clumps, with leaf litter between them.
+group: Understory
+ecotope:
+  default_seed: 0
+  layers:
+    foliage:
+      priority: 120
+      algorithm: cover
+      cell: 0.0625
+      appearance:
+        variation:
+          patch_color:
+          - 0.2
+          - 0.34
+          - 0.15
+          patch_amount: 0.35
+          patch_size: 3.0
+          dry_tips: 0.05
+          dead_share: 0.02
+          bare_share: 0.12
+          bare_patch_size: 1.2
+        wind_scale: 1.0
+        toon_bands: 0
+        ground_tint:
+          color:
+          - 0.12
+          - 0.09
+          - 0.05
+          amount: 0.4
+      entries:
+        p01_fern:
+          plant: fern
+          density: 0.6
+          clustering: 0.6
+          max_slope: 90.0
+        p02_salal:
+          plant: salal
+          density: 0.6
+          clustering: 0.6
+          max_slope: 90.0
+        p03_oregon_grape:
+          plant: oregon_grape
+          density: 0.625
+          clustering: 0.6
+          max_slope: 90.0
+        p04_huckleberry:
+          plant: huckleberry
+          density: 0.25
+          clustering: 0.6
+          max_slope: 90.0
+        p05_sapling:
+          plant: sapling
+          density: 0.24
+          clustering: 0.6
+          max_slope: 90.0
+        p06_mature_bracken:
+          plant: mature_bracken
+          density: 0.1
+          clustering: 0.6
+          max_slope: 90.0
+        p07_nettle:
+          plant: nettle
+          density: 0.5
+          clustering: 0.6
+          max_slope: 90.0
+        p08_leaf_litter:
+          plant: leaf_litter
+          density: 10.0
+          clustering: 0.35
+          max_slope: 90.0
+        p09_moss:
+          plant: moss
+          density: 110.0
+          clustering: 0.0
+          max_slope: 90.0

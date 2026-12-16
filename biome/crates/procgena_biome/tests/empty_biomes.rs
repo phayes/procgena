@@ -39,23 +39,6 @@ fn square(origin: DVec2) -> Vec<DVec2> {
     ]
 }
 
-/// The river sources per km² each shipped Terrain preset was tuned for.
-/// The presets ship with rivers and roads switched off.
-const RIVER_DENSITIES: [(&str, f32); 3] =
-    [("plains", 0.6), ("rolling_hills", 1.0), ("mountains", 1.2)];
-
-/// `terrain`'s settings with its rivers and roads switched back on.
-fn with_features(terrain: &TerrainPreset) -> TerrainOptions {
-    let (_, density) = RIVER_DENSITIES
-        .iter()
-        .find(|(key, _)| *key == terrain.key)
-        .expect("every shipped preset has a river density");
-    let mut options = terrain.terrain.clone();
-    options.features.rivers.density = *density;
-    options.features.roads.enabled = true;
-    options
-}
-
 /// The Terrain built straight from the terrain crate, with `options` and
 /// the World seed `world_seed`, which every Terrain in a World takes.
 fn reference(options: TerrainOptions, world_seed: u32) -> Terrain {
@@ -149,7 +132,7 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
             assert_same_land(&built, &alone, DVec2::ZERO, &label);
 
             // The same with the preset's rivers and roads switched on.
-            let options = with_features(terrain);
+            let options = procgena_terrain::fixtures::with_features(terrain);
             let built = Biome::empty(BiomeTerrain::Inline(options.clone()))
                 .build(seed, region(), &[])
                 .expect("Biome builds");
@@ -255,7 +238,11 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
 #[test]
 fn catalogue_keys_are_unique_and_named_finds_them() {
     let presets: Vec<_> = BiomePreset::all().collect();
-    assert_eq!(presets.len(), TerrainPreset::all().count());
+    assert_eq!(
+        presets.iter().filter(|p| p.biome.is_empty()).count(),
+        TerrainPreset::all().count()
+    );
+    assert!(presets.iter().any(|p| p.biome.ecotope_rules.len() >= 2));
     for (i, preset) in presets.iter().enumerate() {
         assert!(
             presets[..i].iter().all(|other| other.key != preset.key),

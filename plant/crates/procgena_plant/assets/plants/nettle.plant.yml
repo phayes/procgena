@@ -8,6 +8,8 @@ description: |-
   Each opposite pair turns a quarter-turn from the previous pair.
 group: Understory
 plant:
+  crowns_per_clump: 2
+  clump_radius: 0.34
   density: 5.0
   height:
   - 0.6

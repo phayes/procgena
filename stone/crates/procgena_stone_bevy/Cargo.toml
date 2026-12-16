@@ -27,6 +27,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 gpu = ["procgena_stone/gpu", "bevy/bevy_render", "bevy/bevy_core_pipeline"]
 
 [dev-dependencies]
+procgena_biome = { path = "../../../biome/crates/procgena_biome" }
 bevy = { version = "0.20.1", features = ["free_camera"] }
 # The viewer's pool mode and the pool tests need the `gpu` feature.
 procgena_stone_bevy = { path = ".", features = ["gpu"] }

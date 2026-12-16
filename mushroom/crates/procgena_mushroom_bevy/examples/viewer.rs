@@ -1,5 +1,5 @@
 //! Shows every mushroom preset in a row, two clusters, and porcini and fairy
-//! rings scattered over a patch of ground.
+//! rings in an Ecotope over a patch of ground.
 //!
 //! ```bash
 //! cargo run -p procgena_mushroom_bevy --example viewer
@@ -31,12 +31,12 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_core::scatter::ScatterArea;
+use procgena_core::placement::PlacementArea;
 use procgena_core::{Ground, HeightGrid};
-use procgena_core_bevy::instanced::InstancedScatter;
-use procgena_mushroom::{MushroomPreset, ScatterOptions};
+use procgena_core_bevy::instanced::InstanceBatch;
+use procgena_mushroom::MushroomPreset;
 use procgena_mushroom_bevy::{
-    MushroomGenerating, MushroomGroundScatterParams, MushroomParams, MushroomPart, MushroomPlugin,
+    MushroomGenerating, MushroomLayerParams, MushroomParams, MushroomPart, MushroomPlugin,
     default_mushroom_impostor,
 };
 
@@ -152,8 +152,8 @@ fn main() {
 }
 
 /// Entities that draw mushrooms: a mushroom's or cluster's parts, or a
-/// scatter.
-type Drawn = Or<(With<MushroomPart>, With<InstancedScatter>)>;
+/// attachment.
+type Drawn = Or<(With<MushroomPart>, With<InstanceBatch>)>;
 
 /// With `--screenshot`, saves one image once every mushroom has been built
 /// and drawn for a moment, then exits. Exits with an error if nothing is
@@ -198,7 +198,7 @@ fn screenshot(
         );
 }
 
-/// Spawns the camera, light, mushrooms, clusters and the scattered ground
+/// Spawns the camera, light, mushrooms, clusters and the ground
 /// patch.
 fn setup(
     mut commands: Commands,
@@ -259,10 +259,10 @@ fn setup(
         Transform::from_xyz(0.4, 0.0, -0.4),
     ));
 
-    // A patch of gently rolling ground that mushrooms are scattered over,
+    // A patch of gently rolling ground for the mushroom Ecotope,
     // sampled once into a height grid.
     let centre = DVec2::new(0.0, f64::from(GROUND_Z));
-    let area = ScatterArea::new(centre, Vec2::splat(GROUND_SIZE));
+    let area = PlacementArea::new(centre, Vec2::splat(GROUND_SIZE));
     let half = DVec2::splat(f64::from(GROUND_SIZE) * 0.5);
     let ground: Arc<dyn Ground> = Arc::new(HeightGrid::from_fn(
         centre - half,
@@ -279,33 +279,25 @@ fn setup(
         })),
         Transform::from_xyz(0.0, -0.001, GROUND_Z),
     ));
+    // One request lets the ring clear the ground before porcini grow.
+    let glade = procgena_biome::EcotopePreset::from_yaml("glade", r"
+ecotope:
+  layers:
+    rings:
+      algorithm: points
+      priority: 300
+      entries:
+        circle: { mushroom: fairy_ring, density: 0.09, variants: 2, spacing: 2, radius: 0.75, size: [0.9, 1.1] }
+    caps:
+      algorithm: points
+      priority: 250
+      cell: 0.125
+      entries:
+        bolete: { mushroom: porcini, density: 6, variants: 2 }
+").expect("valid mushroom glade");
     commands.spawn((
-        MushroomGroundScatterParams {
-            mushroom: Arc::new(MushroomPreset::porcini().mushroom.clone()),
-            scatter: ScatterOptions {
-                density: 6.0,
-                ..ScatterOptions::default()
-            },
-            ground: ground.clone(),
-            area,
-            mask: None,
-        },
-        Transform::from_xyz(0.0, 0.0, GROUND_Z),
-    ));
-    // A couple of fairy rings on the same ground, each one whole copy whose
-    // members follow the ground.
-    commands.spawn((
-        MushroomGroundScatterParams {
-            mushroom: Arc::new(MushroomPreset::fairy_ring().mushroom.clone()),
-            scatter: ScatterOptions {
-                default_seed: 4,
-                density: 0.06,
-                min_spacing: 2.0,
-                scale_min: 0.9,
-                scale_max: 1.1,
-                specimens: 2,
-                ..ScatterOptions::default()
-            },
+        MushroomLayerParams {
+            ecotope: glade.ecotope,
             ground,
             area,
             mask: None,
@@ -314,7 +306,7 @@ fn setup(
     ));
 }
 
-/// Width and depth of the scattered ground patch, in metres.
+/// Width and depth of the ground patch, in metres.
 const GROUND_SIZE: f32 = 6.0;
 /// Spacing of the ground's height samples, in metres.
 const GROUND_CELL: f32 = 0.25;

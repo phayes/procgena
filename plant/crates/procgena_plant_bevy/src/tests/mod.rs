@@ -73,14 +73,14 @@ fn the_readme_quick_start_is_the_minimal_example() {
 #[test]
 fn fields_and_presets_can_be_compared() {
     // `set_if_neq` and plain `==` in games and tests.
-    let field = PlantScatter {
+    let field = PlantCover {
         size: Vec2::splat(8.0),
         ..Default::default()
     };
     assert_eq!(field, field.clone());
     assert_ne!(
         field,
-        PlantScatter {
+        PlantCover {
             size: Vec2::splat(9.0),
             ..field.clone()
         }
@@ -92,42 +92,40 @@ fn fields_and_presets_can_be_compared() {
             height_scale: 1.0
         }
     );
-    assert_eq!(
-        PlantScatterPreset::MEADOW,
-        PlantScatterPreset::MEADOW.clone()
-    );
-    assert_ne!(PlantScatterPreset::MEADOW, PlantScatterPreset::WHEAT);
-    assert_eq!(PlantPreset::FERN, PlantPreset::FERN.clone());
-    assert_eq!(
-        PlantScatterPreset::SUMMER_WILD.plant_scatter.plants[0],
-        PlantScatterPreset::SUMMER_WILD.plant_scatter.plants[0]
+    assert_ne!(
+        CompiledCover::named("meadow").unwrap().buffer,
+        CompiledCover::named("wheat").unwrap().buffer
     );
 }
 
 #[test]
 fn a_field_can_be_built_from_a_preset_or_plants_in_one_call() {
-    let field = PlantScatter::from_preset(&PlantScatterPreset::WHEAT, Vec2::splat(8.0));
+    let field = PlantCover::from_preset(CompiledCover::named("wheat").unwrap(), Vec2::splat(8.0));
     assert_eq!(field.size, Vec2::splat(8.0));
     assert_eq!(field.ground, PlantGround::Flat);
     assert_eq!(field.density_map, None);
     assert_eq!(
         field.options.plants,
-        PlantScatterPreset::WHEAT.plant_scatter.plants
+        CompiledCover::named("wheat").unwrap().clone().buffer.plants
     );
     assert_eq!(
         field.options.density_scale,
-        PlantScatterPreset::WHEAT.plant_scatter.density_scale
+        CompiledCover::named("wheat")
+            .unwrap()
+            .clone()
+            .buffer
+            .density_scale
     );
 
-    let plants = vec![ScatterPlant::new(PlantParams::FERN)];
-    let field = PlantScatter::new(Vec2::splat(4.0), plants.clone());
+    let plants = vec![CoverEntry::new(PlantParams::FERN)];
+    let field = PlantCover::new(Vec2::splat(4.0), plants.clone());
     assert_eq!(field.size, Vec2::splat(4.0));
     assert_eq!(field.options.plants.to_vec(), plants);
     assert_eq!(
         field.options.variation,
-        PlantScatter::default().options.variation
+        PlantCover::default().options.variation
     );
-    assert_eq!(PlantScatter::default().size, Vec2::ZERO);
+    assert_eq!(PlantCover::default().size, Vec2::ZERO);
 }
 
 #[test]
@@ -148,7 +146,7 @@ fn every_public_type_has_the_type_data_tools_look_for() {
         }};
     }
     // Components: scenes, BSN, Blender exporters and inspectors.
-    check!(PlantScatter: ReflectComponent, ReflectDefault);
+    check!(PlantCover: ReflectComponent, ReflectDefault);
     check!(PlantInteractor: ReflectComponent, ReflectDefault);
     check!(PlantInteractorSpread: ReflectComponent, ReflectDefault);
     check!(PlantInteractorFootprint: ReflectComponent, ReflectDefault);
@@ -161,11 +159,11 @@ fn every_public_type_has_the_type_data_tools_look_for() {
     check!(PlantWindFrame: ReflectResource, ReflectDefault);
     check!(PlantSettings: ReflectResource, ReflectComponent, ReflectDefault);
     // The preset assets: inspector asset panels.
-    check!(PlantScatterPresetAsset: ReflectAsset);
+    check!(CoverAsset: ReflectAsset);
     check!(PlantPresetAsset: ReflectAsset);
-    check!(PlantScatterPreset:);
+    check!(CompiledCover:);
     check!(PlantPreset:);
-    check!(PlantScatterOptions: ReflectDefault);
+    check!(CoverBuffer: ReflectDefault);
     check!(Srgb: ReflectDefault);
     // What they contain.
     check!(PlantParams: ReflectDefault);
@@ -177,13 +175,13 @@ fn every_public_type_has_the_type_data_tools_look_for() {
     check!(PlantGround: ReflectDefault);
     check!(PlantShadows: ReflectDefault);
     check!(PlantQuality: ReflectDefault);
-    check!(ScatterPlant: ReflectDefault);
+    check!(CoverEntry: ReflectDefault);
 }
 
 #[test]
 fn a_field_survives_a_scene_file_and_can_be_inserted_from_it() {
     let mut app = app();
-    let field = PlantScatter {
+    let field = PlantCover {
         size: Vec2::new(48.0, 24.0),
         ground: PlantGround::Flat,
         ..Default::default()
@@ -196,10 +194,10 @@ fn a_field_survives_a_scene_file_and_can_be_inserted_from_it() {
     let mut entity = app.world_mut().spawn_empty();
     let registry = registry.read();
     let component = registry
-        .get_type_data::<ReflectComponent>(TypeId::of::<PlantScatter>())
+        .get_type_data::<ReflectComponent>(TypeId::of::<PlantCover>())
         .expect("ReflectComponent");
     component.insert(&mut entity, read.as_ref(), &registry);
-    let inserted = entity.get::<PlantScatter>().expect("inserted");
+    let inserted = entity.get::<PlantCover>().expect("inserted");
     assert_eq!(inserted.size, Vec2::new(48.0, 24.0));
     assert!(matches!(inserted.ground, PlantGround::Flat));
 }
@@ -263,9 +261,9 @@ fn every_preset_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
     // Every field preset, mixed ones with all their plants included.
     {
         let registry = app.world().resource::<AppTypeRegistry>().read();
-        for preset in PlantScatterPreset::all() {
+        for preset in CompiledCover::all() {
             let read = through_text(preset.as_partial_reflect(), &registry);
-            let read = PlantScatterPreset::from_reflect(read.as_ref()).expect(&preset.key);
+            let read = CompiledCover::from_reflect(read.as_ref()).expect(&preset.key);
             assert_eq!(&read, preset);
         }
         for preset in PlantPreset::all() {
@@ -280,36 +278,40 @@ fn every_preset_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
     let registry = app.world().resource::<AppTypeRegistry>().clone();
     let registry = registry.read();
     let reflect_asset = registry
-        .get_type_data::<ReflectAsset>(TypeId::of::<PlantScatterPresetAsset>())
+        .get_type_data::<ReflectAsset>(TypeId::of::<CoverAsset>())
         .expect("ReflectAsset");
     let handle = reflect_asset.add(
         app.world_mut(),
-        PlantScatterPresetAsset(PlantScatterPreset::MEADOW).as_partial_reflect(),
+        CoverAsset(CompiledCover::named("meadow").unwrap().clone()).as_partial_reflect(),
     );
     let asset = reflect_asset
         .get_mut(app.world_mut(), handle.id())
         .expect("the asset is there");
     *asset
-        .reflect_path_mut(".0.plant_scatter.plants[0].plant.height.y")
+        .reflect_path_mut(".0.buffer.plants[0].plant.height.y")
         .unwrap()
         .try_downcast_mut::<f32>()
         .unwrap() = 2.5;
     *asset
-        .reflect_path_mut(".0.plant_scatter.plants[0].plant.tufts")
+        .reflect_path_mut(".0.buffer.plants[0].plant.tufts")
         .unwrap()
         .try_downcast_mut::<f32>()
         .unwrap() = 0.7;
-    let presets = app.world().resource::<Assets<PlantScatterPresetAsset>>();
+    let presets = app.world().resource::<Assets<CoverAsset>>();
     let edited = &presets
-        .get(handle.id().typed::<PlantScatterPresetAsset>())
+        .get(handle.id().typed::<CoverAsset>())
         .unwrap()
         .0
-        .plant_scatter;
+        .buffer;
     assert_eq!(edited.plants[0].plant.height.y, 2.5);
     assert_eq!(edited.plants[0].plant.tufts, 0.7);
     assert_eq!(
         edited.density_scale,
-        PlantScatterPreset::MEADOW.plant_scatter.density_scale
+        CompiledCover::named("meadow")
+            .unwrap()
+            .clone()
+            .buffer
+            .density_scale
     );
 }
 

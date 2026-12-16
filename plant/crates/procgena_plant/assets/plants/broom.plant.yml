@@ -8,6 +8,8 @@ description: |-
   The small leaves are not modelled; the thin twigs stand in for them.
 group: Shrubs
 plant:
+  crowns_per_clump: 2
+  clump_radius: 0.34
   density: 0.7
   height:
   - 0.35

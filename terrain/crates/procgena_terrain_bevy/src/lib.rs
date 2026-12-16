@@ -310,7 +310,7 @@ pub struct TerrainChunk {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct TerrainWater;
 
-/// Sent when a stream's drawn ground changes: copies of Scatters resting on
+/// Sent when a stream's drawn ground changes: Ecotope instances resting on
 /// the ground within these chunks' footprints should rest again, on
 /// [`CanonicalGround`].
 #[derive(Message, Debug, Clone, PartialEq)]

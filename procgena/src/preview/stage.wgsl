@@ -11,6 +11,12 @@ struct Camera {
     pattern: vec4f,
     surface: vec4f,
     stem: vec4f,
+    // One-based scene label, shadow span (region fraction), billboard, region width in metres.
+    entry: vec4f,
+    // Pixels per metre, canopy fraction, shadow texels per metre, shadow cutoff in pixels.
+    lod: vec4f,
+    // West and north in local metres, span, and texels per metre.
+    tile: vec4f,
 }
 @group(0) @binding(0)
 var<uniform> camera: Camera;
@@ -28,6 +34,7 @@ fn decode(i: u32) -> f32 {
 }
 
 fn frame(p: vec3f) -> vec3f {
+    if camera.entry.w > 0.0 { return p / camera.entry.w; }
     let low = -vec3f(decode(0u), decode(1u), decode(2u));
     let high = vec3f(decode(3u), decode(4u), decode(5u));
     let d = high - low;
@@ -50,6 +57,7 @@ struct Mask {
     @location(1) material: u32,
     @interpolate(flat)
     @location(2) id: u32,
+    @location(3) @interpolate(flat) fade: f32,
 }
 
 fn flip(uv: vec2f) -> vec2f {
@@ -72,38 +80,74 @@ fn visible(position: vec4f, part: u32) -> vec4f {
     return select(position, vec4f(2.0, 2.0, 2.0, 1.0), excluded);
 }
 
+struct InstanceTransform {
+    @location(7) x: vec4f,
+    @location(8) y: vec4f,
+    @location(9) z: vec4f,
+    @location(10) w: vec4f,
+}
+// Both draws carry the same mesh weight in the affine matrix's unused
+// x.w. Use complementary pixels in colour, selection and light space.
+fn dither(pixel: vec2f) -> f32 {
+    return fract(52.982 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+}
+
+fn transition(fade: f32, pixel: vec2f) {
+    if fade > 0.0 && (dither(pixel) < fade) == (camera.entry.z > 0.0) {
+        discard;
+    }
+}
+
+// Picking renders one pixel. Recover the corresponding stage coordinate.
+fn picked_pixel() -> vec2f {
+    return (camera.selection.zw * vec2f(0.5, -0.5) + 0.5) * camera.settings.xy;
+}
+
+fn transform(t: InstanceTransform) -> mat4x4f {
+    return mat4x4f(t.x, t.y, t.z, t.w);
+}
+
+fn placed(t: InstanceTransform, p: vec3f) -> vec3f {
+    return frame((transform(t) * vec4f(p, 1)).xyz);
+}
+
 @vertex
 fn shadow_vertex(
+    t: InstanceTransform,
     @location(0) p: vec3f,
     @location(1) part: u32,
     @location(4) mat: u32,
     @location(5) uv: vec2f,
 ) -> Mask {
-    return Mask(visible(camera.light * vec4f(frame(p), 1), part), flip(uv), mat, 0u);
+    return Mask(visible(camera.light * vec4f(placed(t, p), 1), part), flip(uv), mat, 0u, t.x.w);
 }
 
 @fragment
 fn mask(v: Mask) {
+    transition(v.fade, v.clip.xy);
     _ = cutout(v.material, v.uv);
 }
 
 @vertex
 fn pick_vertex(
+    t: InstanceTransform,
     @location(0) p: vec3f,
     @location(1) part: u32,
     @location(4) mat: u32,
     @location(5) uv: vec2f,
     @location(6) instance: u32,
 ) -> Mask {
-    var clip = camera.view * vec4f(frame(p), 1);
+    var clip = camera.view * vec4f(placed(t, p), 1);
     // Recenter the original viewport at the requested pixel and clip
     // everything but that one pixel. Retain the original depth range.
     clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
-    return Mask(visible(clip, part), flip(uv), mat, (part << 24u) | (instance & 0xffffffu));
+    let id = select((part << 24u) | (instance & 0xffffffu), u32(camera.entry.x), camera.entry.x > 0.0);
+    return Mask(visible(clip, part), flip(uv), mat, id, t.x.w);
 }
 
 @fragment
 fn id_at(v: Mask) -> @location(0) u32 {
+    transition(v.fade, picked_pixel());
     _ = cutout(v.material, v.uv);
     return v.id;
 }
@@ -120,11 +164,13 @@ struct Varyings {
     @location(5) material: u32,
     @location(6) uv: vec2f,
     @location(7) local: vec3f,
+    @location(8) @interpolate(flat) fade: f32,
 }
 
 @vertex
 fn model(
     @builtin(vertex_index) i: u32,
+    t: InstanceTransform,
     @location(0) p: vec3f,
     @location(1) part: u32,
     @location(2) n: vec3f,
@@ -132,18 +178,19 @@ fn model(
     @location(4) mat: u32,
     @location(5) uv: vec2f,
 ) -> Varyings {
-    let pos = frame(p);
+    let pos = placed(t, p);
     let bary = vec3f(vec3u(i % 3u) == vec3u(0, 1, 2));
     return Varyings(
             visible(camera.view * vec4f(pos, 1), part),
             pos,
-            n,
+            normalize((transform(t) * vec4f(n, 0)).xyz),
             colour,
             bary,
             part,
             mat,
             flip(uv),
             p,
+            t.x.w,
         );
 }
 
@@ -223,10 +270,7 @@ fn projected(map: texture_2d<f32>, p: vec3f, n: vec3f, size: f32) -> vec3f {
         / max(w.x + w.y + w.z, 0.001);
 }
 
-@fragment
-fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    let n = select(-v.normal, v.normal, front);
-    let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
+fn pigment(v: Varyings, n: vec3f) -> vec3f {
     var texture = cutout(v.material, v.uv);
     if v.material == 1u {
         texture = textureSampleLevel(surface, repeat_sampler, v.uv, 0.0).rgb;
@@ -234,14 +278,6 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     if v.material == 3u {
         texture = textureSampleLevel(secondary, repeat_sampler, v.uv, 0.0).rgb;
     }
-    let sun = camera.sun.xyz;
-    let eye = camera.eye.xyz;
-    let light = max(dot(n, sun), 0.0) * visibility(v.p + n * 0.001, 0.0016);
-    let rim = pow(1.0 - saturate(dot(n, eye)), 3.0);
-    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
-    let fill = vec3f(0.21, 0.13, 0.08) * (1.0 - n.y);
-    let diffuse = sky + fill + light * camera.sun.w * vec3f(1.0, 0.91, 0.79);
-    let mode = camera.settings.z;
     var albedo = v.colour * texture;
     if v.material == 4u && camera.pattern.x > 0.0 {
         albedo = mix(
@@ -268,6 +304,24 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     if v.material == 8u {
         albedo *= projected(surface, v.local, n, camera.surface.x);
     }
+    return albedo;
+}
+
+@fragment
+fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    transition(v.fade, v.clip.xy);
+    let n = select(-v.normal, v.normal, front);
+    let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
+    let sun = camera.sun.xyz;
+    let eye = camera.eye.xyz;
+    let scale = select(1.0, camera.entry.y, camera.entry.y > 0.0);
+    let light = max(dot(n, sun), 0.0) * visibility(v.p + n * (0.001 * scale), 0.0016);
+    let rim = pow(1.0 - saturate(dot(n, eye)), 3.0);
+    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
+    let fill = vec3f(0.21, 0.13, 0.08) * (1.0 - n.y);
+    let diffuse = sky + fill + light * camera.sun.w * vec3f(1.0, 0.91, 0.79);
+    let mode = camera.settings.z;
+    var albedo = pigment(v, n);
     if mode == 1.0 {
         albedo = vec3f(0.64, 0.57, 0.48);
     }
@@ -313,10 +367,17 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let dark = vec3f(0.035, 0.052, 0.062) + vec3f(0.086, 0.107, 0.113) * glow;
     let paper = vec3f(0.64, 0.65, 0.58) + vec3f(0.2, 0.19, 0.19) * glow;
     var c = mix(dark, paper, camera.eye.w);
+    // A Biome already draws and shades its own ground.
+    if camera.entry.y > 0.0 {
+        return vec4f(c, 1);
+    }
     let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
     let floor_y = frame(vec3f(0, -decode(1u), 0)).y;
     let p = origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
     let r = length(p.xz);
+    if camera.entry.x > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
+        c = vec3f(0.19, 0.205, 0.16);
+    }
     let grid = p.xz * 8.0;
     let lines = abs(fract(grid + 0.5) - 0.5) / max(fwidth(grid), vec2f(0.0001));
     let line = 1.0 - smoothstep(0.0, 1.0, min(lines.x, lines.y));

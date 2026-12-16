@@ -5,6 +5,8 @@ name: Clover
 description: Low, broad, dark leaves lying over, like clover.
 group: Ground cover
 plant:
+  crowns_per_clump: 8
+  clump_radius: 0.26
   density: 100.0
   height:
   - 0.08

@@ -3,13 +3,13 @@
 
 use super::*;
 use crate::shader_model::ShapeClass;
-use crate::{PlantBranches, PlantParams, PlantScatterOptions};
+use crate::{CoverBuffer, PlantBranches, PlantParams};
 
 /// Five stems per crown exercise multi-stem expansion and whole-crown accounting.
 const STEMS: u32 = 5;
 
 /// A sparse fern field with `STEMS` fronds per plant and 12 leaflets per frond.
-fn fern_field() -> PlantScatter {
+fn fern_field() -> PlantCover {
     let fern = PlantParams {
         height: Vec2::new(0.5, 0.9),
         width: 0.01,
@@ -26,10 +26,10 @@ fn fern_field() -> PlantScatter {
         ],
         ..PlantParams::MEADOW_GRASS
     };
-    PlantScatter::with_options(
+    PlantCover::with_options(
         Vec2::ZERO,
-        PlantScatterOptions::default()
-            .with_plants(vec![ScatterPlant::new(fern)])
+        CoverBuffer::default()
+            .with_plants(vec![CoverEntry::new(fern)])
             .with_density(3.0),
     )
 }
@@ -110,4 +110,57 @@ fn gpu_crowns_that_do_not_fit_are_dropped_whole() {
         crowns.values().all(|&stems| stems == STEMS),
         "no crown is drawn in part: {crowns:?}"
     );
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_explicit_bracken_roots_replace_scatter_and_keep_their_height() {
+    use crate::{PlacedCrown, PlacedCrowns};
+    let mut app = app_with_field(PlantCover::new(
+        Vec2::ONE,
+        vec![CoverEntry::new(PlantParams::MATURE_BRACKEN)],
+    ));
+    let world = app.world_mut();
+    let entity = world
+        .query_filtered::<Entity, With<PlantCover>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(entity).insert(PlacedCrowns(
+        [
+            PlacedCrown {
+                root: Vec3::new(1., 0.75, 9.),
+                seed: 42,
+                facing: 0.25,
+                scale: 1.,
+            },
+            PlacedCrown {
+                root: Vec3::new(-4., 0.25, 12.),
+                seed: 99,
+                facing: 0.5,
+                scale: 0.5,
+            },
+        ]
+        .into(),
+    ));
+    wait_for_plants(&mut app);
+    let (view, words) = gpu_words(&mut app).unwrap();
+    let crowns = stems_by_root(&words);
+    assert_eq!(crowns.len(), 2);
+    let origin = view.instance_origin;
+    let decode = |n: u32, span: f32| ((n & 0xffff) as f32 / 65535. - 0.5) * 2. * span;
+    // The harness translates the field by (3, 0.5, -4).
+    for expected in [Vec3::new(4., 1.25, 5.), Vec3::new(-1., 0.75, 8.)] {
+        assert!(
+            crowns.iter().any(|(&(xz, y), &count)| {
+                let at = origin.truncate()
+                    + Vec3::new(
+                        decode(xz, origin.w),
+                        decode(y, view.limits.w),
+                        decode(xz >> 16, origin.w),
+                    );
+                count == 3 && at.distance(expected) < 0.02
+            }),
+            "{expected:?} {crowns:?}"
+        );
+    }
 }

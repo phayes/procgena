@@ -9,7 +9,7 @@ use crate::biome::{Biome, BiomeTerrain};
 
 /// A named, ready-made Biome.
 ///
-/// Every built-in preset is a constant here, such as
+/// Bare presets are available as constants, such as
 /// [`BiomePreset::PLAINS`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomePreset {
@@ -70,18 +70,100 @@ impl BiomePreset {
         "mountains",
     );
 
+    /// Low, smooth ridges break up a gently rippled desert floor.
+    pub const DESERT: Self = bare_preset(
+        "desert",
+        "Desert",
+        "Low, smooth ridges break up a gently rippled desert floor.",
+        "desert",
+    );
+
+    /// Closely spaced single-octave crests and soft hollows.
+    pub const DUNES: Self = bare_preset(
+        "dunes",
+        "Dunes",
+        "Closely spaced single-octave crests and soft hollows.",
+        "dunes",
+    );
+
+    /// A high, eroded plain cut by branching ravines.
+    pub const BADLANDS: Self = bare_preset(
+        "badlands",
+        "Badlands",
+        "A high, eroded plain cut by branching ravines.",
+        "badlands",
+    );
+
+    /// Low banks of silt and narrow channels near sea level.
+    pub const TIDAL_FLATS: Self = bare_preset(
+        "tidal_flats",
+        "Tidal flats",
+        "Low banks of silt and narrow channels near sea level.",
+        "tidal_flats",
+    );
+
+    /// A sunken shelf with rounded islets and a broken volcanic backbone.
+    pub const ISLANDS: Self = bare_preset(
+        "islands",
+        "Islands",
+        "A sunken shelf with rounded islets and a broken volcanic backbone.",
+        "islands",
+    );
+
+    /// A rolling seabed with low submerged banks.
+    pub const SHALLOW_OCEAN: Self = bare_preset(
+        "shallow_ocean",
+        "Shallow ocean",
+        "A rolling seabed with low submerged banks.",
+        "shallow_ocean",
+    );
+
+    /// A deep basin with long trenches and gentle abyssal hills.
+    pub const DEEP_OCEAN: Self = bare_preset(
+        "deep_ocean",
+        "Deep ocean",
+        "A deep basin with long trenches and gentle abyssal hills.",
+        "deep_ocean",
+    );
+
     /// The default empty Biome for each Terrain preset, in the Terrain
     /// presets' order.
-    pub const BARE_LAND: [Self; 3] = [Self::PLAINS, Self::ROLLING_HILLS, Self::MOUNTAINS];
+    pub const BARE_LAND: [Self; 10] = [
+        Self::PLAINS,
+        Self::ROLLING_HILLS,
+        Self::MOUNTAINS,
+        Self::DESERT,
+        Self::DUNES,
+        Self::BADLANDS,
+        Self::TIDAL_FLATS,
+        Self::ISLANDS,
+        Self::SHALLOW_OCEAN,
+        Self::DEEP_OCEAN,
+    ];
 
-    /// Built-in presets grouped for browsing.
-    ///
-    /// Groups and their presets appear in the same order as [`Self::all`].
+    /// Bare terrain groups. Covered presets are loaded from Biome files.
     pub const GROUPS: &'static [&'static [Self]] = &[&Self::BARE_LAND];
 
     /// Lists every built-in preset in group order.
     pub fn all() -> impl Iterator<Item = &'static Self> {
-        Self::GROUPS.iter().flat_map(|group| group.iter())
+        use procgena_core::preset::Preset;
+        static COVERED: std::sync::LazyLock<Vec<BiomePreset>> = std::sync::LazyLock::new(|| {
+            crate::BiomeFile::all()
+                .filter(|f| !f.options.ecotopes.is_empty())
+                .map(|f| BiomePreset {
+                    key: f.key().to_owned().into(),
+                    name: f.name().to_owned().into(),
+                    description: f.description().to_owned().into(),
+                    group: f.group().to_owned().into(),
+                    biome: f.options.resolve().expect("checked Biome file"),
+                    default_seed: f.options.default_seed,
+                })
+                .collect()
+        });
+        Self::GROUPS
+            .iter()
+            .flat_map(|group| group.iter())
+            .chain(COVERED.iter())
     }
 
     /// Finds a built-in preset by its exact key.
@@ -100,7 +182,7 @@ impl BiomePreset {
     /// default Biome yet.
     #[must_use]
     pub fn bare(terrain: &str) -> Option<&'static Self> {
-        Self::all().find(
+        Self::GROUPS.iter().flat_map(|group| group.iter()).find(
             |preset| matches!(&preset.biome.terrain, BiomeTerrain::Preset(key) if key == terrain),
         )
     }

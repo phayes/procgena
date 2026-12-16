@@ -1,7 +1,7 @@
 //! Variation, one kind at a time: a wild field with each kind of variation
 //! switched on and off, to see what each adds.
 //!
-//! The field is loaded from its `.plant_scatter.yml` file in `assets/scatters`,
+//! The field is loaded from its `.ecotope.yml` file in `assets/covers`,
 //! so editing the file and saving it changes the running example; the
 //! switches apply on top.
 //!
@@ -58,7 +58,7 @@ struct Start {
 /// The loaded field preset and the variation switches applied to its settings.
 #[derive(Resource)]
 struct Shown {
-    files: Vec<Handle<PlantScatterPresetAsset>>,
+    files: Vec<Handle<CoverAsset>>,
     file: usize,
     switches: Switches,
     dirty: bool,
@@ -157,11 +157,15 @@ fn setup(
     }
 
     // Empty until the file has loaded; `refresh` fills it in.
-    commands.spawn(PlantScatter::new(Vec2::splat(80.0), Vec::new()));
+    commands.spawn(PlantCover::new(Vec2::splat(80.0), Vec::new()));
     commands.insert_resource(Shown {
         files: FIELDS
             .iter()
-            .map(|name| assets.load(format!("scatters/{name}.plant_scatter.yml")))
+            .map(|name| {
+                assets.load(format!(
+                    "embedded://procgena_plant/ecotopes/{name}.ecotope.yml"
+                ))
+            })
             .collect(),
         file: start.file,
         switches: start.switches,
@@ -243,9 +247,9 @@ fn switch(
 /// Reapplies the switches when the field file or a switch changes.
 fn refresh(
     mut shown: ResMut<Shown>,
-    mut events: MessageReader<AssetEvent<PlantScatterPresetAsset>>,
-    presets: Res<Assets<PlantScatterPresetAsset>>,
-    mut fields: Query<&mut PlantScatter>,
+    mut events: MessageReader<AssetEvent<CoverAsset>>,
+    presets: Res<Assets<CoverAsset>>,
+    mut fields: Query<&mut PlantCover>,
 ) {
     let file = shown.files[shown.file].id();
     if events
@@ -257,17 +261,17 @@ fn refresh(
     if !shown.dirty {
         return;
     }
-    let Some(PlantScatterPresetAsset(preset)) = presets.get(file) else {
+    let Some(CoverAsset(preset)) = presets.get(file) else {
         return;
     };
     for mut field in &mut fields {
-        field.options = apply(&preset.plant_scatter, shown.switches);
+        field.options = apply(&preset.buffer, shown.switches);
     }
     shown.dirty = false;
 }
 
 /// `base` with the kinds of variation that are off taken out.
-fn apply(base: &PlantScatterOptions, on: Switches) -> PlantScatterOptions {
+fn apply(base: &CoverBuffer, on: Switches) -> CoverBuffer {
     let mut field = base.clone();
     if !on.plants
         && let Some(background) = field.plants.last().copied()

@@ -1,0 +1,36 @@
+name: Summer tall
+description: Tall green summer grass.
+group: Seasons
+ecotope:
+  default_seed: 0
+  layers:
+    foliage:
+      priority: 120
+      algorithm: cover
+      cell: 0.125
+      appearance:
+        variation:
+          patch_color:
+          - 0.55
+          - 0.55
+          - 0.22
+          patch_amount: 0.0
+          patch_size: 12.0
+          dry_tips: 0.0
+          dead_share: 0.0
+          bare_share: 0.0
+          bare_patch_size: 3.0
+        wind_scale: 1.0
+        toon_bands: 0
+        ground_tint:
+          color:
+          - 0.2
+          - 0.15
+          - 0.09
+          amount: 0.0
+      entries:
+        p01_summer_tall_grass:
+          plant: summer_tall_grass
+          density: 40.0
+          clustering: 0.0
+          max_slope: 90.0

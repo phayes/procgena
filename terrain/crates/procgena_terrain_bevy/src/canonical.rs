@@ -20,7 +20,7 @@ use crate::levels::Ground;
 /// stream's entity: the canonical mesh of every drawn chunk, at every level.
 ///
 /// Ask it where things rest on the ground you see: where collision meets
-/// the ground near the viewers, and what height copies of Scatters stand
+/// the ground near the viewers, and what height Ecotope instances stand
 /// at, at any distance. Drawn chunks never overlap, so each point has one
 /// answer, from the chunk drawn there. It answers only for the chunks
 /// drawn now, which follow the viewers, and never builds or reads ground to

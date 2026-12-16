@@ -37,23 +37,10 @@ fn world(seed: u32) -> WorldTerrain {
     WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
 }
 
-/// The river sources per km² each shipped preset was tuned for. The
-/// presets ship with rivers and roads switched off.
-const RIVER_DENSITIES: [(&str, f32); 3] =
-    [("plains", 0.6), ("rolling_hills", 1.0), ("mountains", 1.2)];
-
 /// [`world`] with each preset's rivers and roads switched back on.
 fn world_with_features(seed: u32) -> WorldTerrain {
     let source = |region: RegionId, _: DVec2, _: &Elevation| {
-        let preset = mixed_preset(region);
-        let mut options = preset.terrain.clone();
-        let (_, density) = RIVER_DENSITIES
-            .iter()
-            .find(|(key, _)| *key == preset.key)
-            .expect("every shipped preset has a river density");
-        options.features.rivers.density = *density;
-        options.features.roads.enabled = true;
-        options
+        procgena_terrain::fixtures::with_features(mixed_preset(region))
     };
     let options = WorldTerrainOptions {
         seed,

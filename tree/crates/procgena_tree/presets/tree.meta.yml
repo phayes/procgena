@@ -127,7 +127,7 @@ sections:
 settings:
   default_seed:
     label: Seed
-    description: "The seed of a tree built on its own. A tree in a Scatter takes its seed from there."
+    description: "The seed of a tree built on its own. Ecotopes derive specimen seeds from entry keys and variant slots."
     hidden: true
   type:
     label: Tree Type

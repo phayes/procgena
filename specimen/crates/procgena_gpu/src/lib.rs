@@ -173,13 +173,38 @@ impl Generator {
                     .get_or_init(|| stone::Stones::new(device))
                     .encode(device, encoder, spec);
             }
-            "plant" => plant::plan(spec, &mut plan)?,
+            "plant" => plant::plan(spec, &mut plan, false)?,
             "tree" => tree::plan(spec, &mut plan)?,
             "mushroom" => mushroom::plan(spec, &mut plan)?,
             "deadwood" => deadwood::plan(spec, &mut plan)?,
             "fruit" | "flower" => fruit::plan(spec, &mut plan)?,
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
+        self.encode_plan(device, encoder, plan)
+    }
+
+    /// Optional intermediate mesh for instanced scenes. Export and the
+    /// individual specimen inspector always use the full resolution mesh.
+    pub fn encode_lower(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        spec: &Specimen,
+    ) -> Result<Option<GpuMesh>, String> {
+        if spec.kind != "plant" {
+            return Ok(None);
+        }
+        let mut plan = plan::Plan::default();
+        plant::plan(spec, &mut plan, true)?;
+        self.encode_plan(device, encoder, plan).map(Some)
+    }
+
+    fn encode_plan(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        plan: plan::Plan,
+    ) -> Result<GpuMesh, String> {
         let count = plan.count;
         if count == 0 {
             return Err("There are no visible surfaces at this detail".into());

@@ -4,7 +4,7 @@ mod library;
 mod project;
 mod ui;
 
-use crate::presets::{TERRAIN, family};
+use crate::presets::{BIOME, TERRAIN, WORLD, family};
 use crate::preview::{Preview, TerrainView, View};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
@@ -58,6 +58,7 @@ impl Neighbour {
 
 #[derive(Resource)]
 struct Editor {
+    world: ui::WorldView,
     terrain: TerrainView,
     neighbour: Option<Neighbour>,
     library: Library,
@@ -80,12 +81,16 @@ impl Editor {
     fn launch(library: Library, mut args: impl Iterator<Item = std::ffi::OsString>) -> Self {
         let mut state = Self::new(library);
         let mut seeds = false;
+        let mut zoom = None;
         let mut kind = None;
         let mut preset = None;
         while let Some(arg) = args.next() {
             match arg.to_str() {
                 Some("--kind") => kind = args.next(),
                 Some("--preset" | "--region") => preset = args.next(),
+                Some("--ecotope") => kind = Some(crate::presets::ECOTOPE.into()),
+                Some("--biome") => kind = Some(BIOME.into()),
+                Some("--world") => kind = Some(WORLD.into()),
                 Some("--terrain") => kind = Some(TERRAIN.into()),
                 Some("--seeds") => seeds = true,
                 Some("--neighbours") => {
@@ -105,6 +110,8 @@ impl Editor {
                             "Expected self or a terrain preset after --neighbours".into();
                     }
                 }
+                Some("--zoom") => zoom = args.next().and_then(|v| v.to_str()?.parse::<f32>().ok()),
+                Some("--tags") => state.terrain.show_tags = true,
                 Some("--wire") => state.terrain.mode = 2,
                 Some("--map") => state.terrain.set_map(true),
                 Some("--wide") => state.terrain.extent = TerrainView::WIDE,
@@ -115,20 +122,50 @@ impl Editor {
         if kind.as_deref() == Some(std::ffi::OsStr::new(TERRAIN)) && preset.is_none() {
             preset = Some("mountains".into());
         }
+        if kind.as_deref() == Some(std::ffi::OsStr::new(WORLD)) && preset.is_none() {
+            preset = Some("archipelago".into());
+        }
+        if kind.as_deref() == Some(std::ffi::OsStr::new(crate::presets::ECOTOPE))
+            && preset.is_none()
+        {
+            preset = Some("pine_forest_floor".into());
+        }
+        if kind.as_deref() == Some(std::ffi::OsStr::new(BIOME)) && preset.is_none() {
+            preset = Some("pine_glade".into());
+        }
         if let Some(key) = preset {
             if let Some(i) = state.library.items.iter().position(|p| {
                 key == p.key.as_str() && kind.as_ref().is_none_or(|k| k == p.current.kind)
             }) {
                 state.select(i);
-                if state.is_terrain() {
-                    state.group = family(TERRAIN).into();
+                if state.is_terrain() || state.is_world() || state.is_patch() {
+                    state.group = family(state.library.current().current.kind).into();
                 }
             } else {
                 state.library.note = format!("Unknown preset {}", key.to_string_lossy());
             }
         }
-        state.variations = seeds.then(|| state.library.current().current.seed());
+        if state.library.current().current.kind == BIOME
+            && let Some(z) = zoom.filter(|v| v.is_finite())
+        {
+            state.view.zoom_at(z, [0.; 2]);
+        }
+        state.view.landforms =
+            state.library.current().current.kind == BIOME && state.terrain.show_tags;
+        state.variations =
+            (seeds && !state.is_world()).then(|| state.library.current().current.seed());
         state
+    }
+
+    fn is_patch(&self) -> bool {
+        matches!(
+            self.library.current().current.kind,
+            crate::presets::ECOTOPE | BIOME
+        )
+    }
+
+    fn is_world(&self) -> bool {
+        self.library.current().current.kind == WORLD
     }
 
     fn is_terrain(&self) -> bool {
@@ -137,10 +174,22 @@ impl Editor {
 
     fn select(&mut self, index: usize) {
         self.library.active = index;
+        self.world.reset_selection();
         self.inspector = ui::Inspector::default();
         self.compare = false;
         self.variations = None;
         self.view.fit();
+        self.view.landforms = false;
+        self.view.coverage = false;
+        self.view.focus = 0;
+        self.view.isolate = false;
+        if self.is_patch() {
+            self.view.pitch = if self.library.current().current.kind == BIOME {
+                1.05
+            } else {
+                0.58
+            };
+        }
         self.terrain.swap = false;
     }
 
@@ -169,6 +218,7 @@ impl Editor {
     }
     fn new(library: Library) -> Self {
         Self {
+            world: default(),
             terrain: default(),
             neighbour: Some(Neighbour {
                 builtin: true,
@@ -239,11 +289,22 @@ fn editor(
             editor.terrain.yaw += time.delta_secs() * 0.42;
         } else {
             editor.view.yaw += time.delta_secs() * 0.42;
+            if editor.library.current().current.kind == BIOME
+                && let Some(pivot) = preview.pivot()
+            {
+                editor.view.centre_on(pivot);
+            }
         }
     }
     let specimen = editor.library.current().current.clone();
     if let Some(id) = preview.selection(&specimen) {
-        editor.inspector.select(specimen.kind, id);
+        if editor.is_patch() {
+            editor.inspector.picked_entry = preview
+                .ecotope_status(&specimen)
+                .and_then(|(_, names)| names.get(id.wrapping_sub(1) as usize).cloned());
+        } else {
+            editor.inspector.select(specimen.kind, id);
+        }
     }
     editor.visible.clear();
     if let Some(start) = editor.variations {

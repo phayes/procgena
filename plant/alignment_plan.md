@@ -1,10 +1,14 @@
 # Plant alignment: a staged plan
 
+> [Ecotope layers](../docs/decisions/ecotope-layers.md) supersedes the
+> standalone Scatter APIs and file kinds mentioned in this plan.
+> See [EL](../ROADMAP.md#el-ecotope-layers) for the current work.
+
 Plant's own roadmap for joining the shared contract in
 [asset-alignment](../docs/asset-alignment.md) (rules 1–14, and "Plant:
 the furthest from the rest"). In the Ecotope, plant becomes the inside of
 a `cover` layer (EL); "plant Scatter" below means that layer's entry or
-the standalone `PlantScatter` API, which stays until EL decides. The early stages let the Ecotope
+the former `PlantScatter` API. The early stages let the Ecotope
 place and draw grass soon. The full move-over (roadmap R3's plant part)
 comes after them, in pieces. Written 2026-11-24 with the user; no code was
 changed.

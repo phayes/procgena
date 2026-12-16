@@ -1,4 +1,4 @@
-//! Mushroom impostors: each distinct mushroom, cluster or scattered body is
+//! Mushroom impostors: each distinct mushroom, cluster or instanced body is
 //! baked into an impostor (see [`procgena_impostor`]) from its game-level
 //! mesh, and drawn as one quad when it is small on screen, the last step of
 //! the shared drawing chain.
@@ -8,7 +8,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{LodRange, SpecimenId};
-use procgena_core_bevy::instanced::{InstancedPart, InstancedScatter, InstancedSlot, PartMesh};
+use procgena_core_bevy::instanced::{InstanceBatch, InstancedPart, InstancedSlot, PartMesh};
 use procgena_impostor::{
     BakeOutput, BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
     ViewCoverage, frame_size_for,
@@ -24,7 +24,7 @@ use crate::spawn::{MushroomPart, SpawnSettings, bevy_range};
 /// the default chain). Set it on
 /// [`MushroomPlugin::impostor`](crate::MushroomPlugin::impostor).
 ///
-/// Each distinct mushroom or cluster, and each distinct body in a scatter,
+/// Each distinct mushroom or cluster, and each distinct body in an attachment,
 /// is baked once, from its game-level mesh, in the background the first time
 /// it is built; until then its lower mesh is drawn until it is culled.
 /// Impostors cast no shadows. To keep bakes between runs, or ship them, add
@@ -35,13 +35,13 @@ pub fn default_mushroom_impostor() -> BakeSettings {
     BakeSettings::new(8, frame).with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
 }
 
-/// What a mushroom or scatter is baked as, which keeps the impostors of a
-/// whole cluster and of one scattered body apart.
+/// What a mushroom or attachment is baked as, which keeps the impostors of a
+/// whole cluster and of one instanced body apart.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum BakedAs {
     /// A single mushroom or cluster, every member included.
     Single,
-    /// Piece `piece` of a scattered specimen: one body.
+    /// Piece `piece` of a instanced specimen: one body.
     Piece(u32),
 }
 
@@ -85,15 +85,15 @@ pub(crate) struct SingleImpostor {
     pub(crate) ranges: [LodRange; 3],
 }
 
-/// On a scatter until every body's impostor is drawn: each slot's impostor
+/// On an attachment until every body's impostor is drawn: each slot's impostor
 /// key, by slot, or `None` once that slot draws its impostor or has nothing
 /// to bake.
 #[derive(Component)]
-pub(crate) struct ScatterImpostors {
+pub(crate) struct BatchImpostors {
     waiting: Vec<Option<ImpostorKey>>,
 }
 
-impl ScatterImpostors {
+impl BatchImpostors {
     /// Waits for the impostor of every slot in `slots`, where slot `i` was
     /// built from a game level with content hash `game_levels[i]`.
     pub(crate) fn new(
@@ -177,26 +177,26 @@ pub(crate) fn show_single_impostors(
     }
 }
 
-/// Asks the shared impostor cache for the impostor of every scattered body
+/// Asks the shared impostor cache for the impostor of every instanced body
 /// waiting for one, and once it is baked, adds it to the body's slot as its
 /// last level. Does nothing until the impostor plugin's resources exist.
-pub(crate) fn show_scatter_impostors(
+pub(crate) fn show_attachment_impostors(
     mut commands: Commands,
     impostors: Option<ResMut<Impostors>>,
     quad: Option<Res<ImpostorQuad>>,
     mut materials: ResMut<Assets<MushroomMaterial>>,
-    mut scatters: Query<(Entity, &mut InstancedScatter, &mut ScatterImpostors)>,
+    mut attachments: Query<(Entity, &mut InstanceBatch, &mut BatchImpostors)>,
 ) {
     let (Some(mut impostors), Some(quad)) = (impostors, quad) else {
         return;
     };
-    for (entity, mut scatter, mut pending) in &mut scatters {
+    for (entity, mut attachment, mut pending) in &mut attachments {
         let mut changed: Option<Vec<InstancedSlot>> = None;
         for (index, waiting) in pending.waiting.iter_mut().enumerate() {
             let Some(key) = *waiting else {
                 continue;
             };
-            let game = scatter.slots[index]
+            let game = attachment.slots[index]
                 .parts
                 .iter()
                 .find(|part| part.step == Step::Game);
@@ -222,7 +222,7 @@ pub(crate) fn show_scatter_impostors(
 
             // The impostor becomes the slot's last step, and the lower mesh
             // now ends where it takes over.
-            let slots = changed.get_or_insert_with(|| scatter.slots.to_vec());
+            let slots = changed.get_or_insert_with(|| attachment.slots.to_vec());
             slots[index].parts.push(InstancedPart {
                 step: Step::Impostor,
                 mesh: PartMesh::Mesh(quad.0.clone()),
@@ -232,10 +232,10 @@ pub(crate) fn show_scatter_impostors(
             *waiting = None;
         }
         if let Some(slots) = changed {
-            scatter.slots = slots.into();
+            attachment.slots = slots.into();
         }
         if pending.waiting.iter().all(Option::is_none) {
-            commands.entity(entity).remove::<ScatterImpostors>();
+            commands.entity(entity).remove::<BatchImpostors>();
         }
     }
 }

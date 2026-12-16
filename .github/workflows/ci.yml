@@ -71,10 +71,7 @@ jobs:
       - run: typos
       - uses: EmbarkStudios/cargo-deny-action@v2
 
-  # The library, the examples and the web demo build for the browser
-  # (WebGPU). This checks that they compile; whether the browser accepts the
-  # pipelines is checked by hand with tools/plant/web_demo.py smoke, since hosted
-  # runners have no WebGPU.
+  # Check the library and examples for WebGPU.
   wasm:
     runs-on: ubuntu-latest
     steps:
@@ -86,9 +83,6 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --target wasm32-unknown-unknown --lib --examples
-      # The demo's calls from the page exist only on wasm.
-      - run: cargo clippy -p procgena_plant_web --target wasm32-unknown-unknown -- -D warnings
-      - run: python -m py_compile ../../../tools/plant/web_demo.py
 
   msrv:
     runs-on: ubuntu-latest

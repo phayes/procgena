@@ -11,11 +11,11 @@ use crate::options::{
     BarkOptions, BranchingOptions, DeadwoodOptions, EndKind, EndsOptions, HollowOptions,
     LeafOptions, MaterialOptions, PieceKind, RootOptions, SettleOptions, ShapeOptions, StubOptions,
 };
-use crate::scatter::ScatterOptions;
+
 use crate::seed_keys::GENERATOR_KIND;
 
 /// The generator kind of every pool of dead wood, standalone pieces and
-/// scatter variants alike. It keeps deadwood pools apart from other
+/// Ecotope variants alike. It keeps deadwood pools apart from other
 /// generators' pools.
 pub const DEADWOOD_KIND: GeneratorKind = GeneratorKind::from_key(GENERATOR_KIND);
 
@@ -25,36 +25,6 @@ impl DeadwoodOptions {
     /// pieces can be keyed by `(pool_id(), seed)` and the detail drawn.
     pub fn pool_id(&self) -> PoolId {
         PoolId::new(DEADWOOD_KIND, OptionsHash::of(self))
-    }
-}
-
-impl ScatterOptions {
-    /// The pool a [`crate::StickScatter`]'s variants come from: the hash of
-    /// [`piece`](Self::piece) and the decay, diameter and length ranges.
-    /// Variant `v` is the specimen in slot `v` of this pool.
-    ///
-    /// The default seed, slope limit, density, spacing and number of
-    /// variants are left out: they choose which specimens are drawn and
-    /// where, not what the specimens are. So adding variants keeps the
-    /// existing ones.
-    pub fn variant_pool(&self) -> PoolId {
-        let Self {
-            default_seed: _,
-            max_slope: _,
-            density: _,
-            min_spacing: _,
-            variants: _,
-            decay,
-            diameter,
-            length,
-            piece,
-        } = self;
-        let mut h = ContentHasher::new();
-        piece.content_hash(&mut h);
-        decay.content_hash(&mut h);
-        diameter.content_hash(&mut h);
-        length.content_hash(&mut h);
-        PoolId::new(DEADWOOD_KIND, OptionsHash(h.finish()))
     }
 }
 

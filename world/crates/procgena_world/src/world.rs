@@ -434,7 +434,7 @@ impl World {
     /// The land: the region graph, the world elevation E and every
     /// region's terrain, built on demand. Clone the `Arc` to share the
     /// same land with something else, such as a terrain stream or the
-    /// ground of a Scatter, so each region is built only once.
+    /// ground of a layer, so each region is built only once.
     pub fn terrain(&self) -> &Arc<WorldTerrain> {
         &self.terrain
     }
@@ -489,6 +489,20 @@ impl World {
             .zip(selected)
             .map(|(&region, selected)| self.region_biome(region, selected))
             .collect()
+    }
+
+    /// Candidate probabilities at the final draw, conditional on the
+    /// preceding pass. A pin or a first-match rule gives a single result.
+    /// This is a local explanation, not a prediction across World seeds.
+    pub fn biome_probabilities(&self, region: RegionId) -> Vec<(&BiomePreset, f64)> {
+        match &self.choice.mode {
+            Mode::Rules { .. } => vec![(self.biome(region).preset, 1.)],
+            Mode::Weighted(selector) => selector
+                .probabilities(region, &self.choice.fields)
+                .into_iter()
+                .map(|(i, p)| (&self.choice.biomes[i].0, p))
+                .collect(),
+        }
     }
 
     /// The Biome instance filling the region that holds `p`.

@@ -40,9 +40,9 @@ settings:
     description: "The World seed used when this Terrain is built on its own. Neighbours with the same seed join more naturally."
     hidden: true
   base.elevation:
-    label: Elevation
+    label: Base elevation
     unit: m
-    description: "Offset from world elevation before relief. Sea level is at 0 m in the world."
+    description: "Local height before swells, hills and ridges. Negative values lower the terrain below the World elevation without moving sea level (0 m)."
     range: [-500, 1500]
     step: 1
   base.erosion:

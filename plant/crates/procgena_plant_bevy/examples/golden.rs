@@ -167,9 +167,6 @@ const RENDER_PATHS: [RenderPath; 8] = [
     },
 ];
 
-/// The preset every render path draws.
-const PATH_PRESET: &PlantScatterPreset = &PlantScatterPreset::MEADOW;
-
 /// `ERROR` events logged by anything but this check: a shader that does not
 /// compile, a pipeline that does not validate, a wgpu error.
 static LOGGED_ERRORS: AtomicUsize = AtomicUsize::new(0);
@@ -327,10 +324,11 @@ fn setup(
     let forward = soil_and_person(OpaqueRendererMethod::Forward);
     let deferred = soil_and_person(OpaqueRendererMethod::Auto);
 
-    let presets = PlantScatterPreset::all().map(|preset| (preset.key.to_lowercase(), preset, None));
+    let presets = CompiledCover::all().map(|preset| (preset.key.to_lowercase(), preset, None));
+    let meadow = CompiledCover::named("meadow").expect("meadow Ecotope");
     let paths = RENDER_PATHS
         .iter()
-        .map(|path| (format!("path_{}", path.name), PATH_PRESET, Some(path)));
+        .map(|path| (format!("path_{}", path.name), meadow, Some(path)));
     for (index, (name, preset, path)) in presets.chain(paths).enumerate() {
         let at = Vec3::new(index as f32 * SPACING, 0.0, 0.0);
         let mut image =
@@ -364,7 +362,7 @@ fn setup(
             Transform::from_translation(at + Vec3::new(0.8, 0.9, 1.0)),
         ));
         commands.spawn((
-            PlantScatter::from_preset(preset, Vec2::splat(8.0)),
+            PlantCover::from_preset(preset, Vec2::splat(8.0)),
             Transform::from_translation(at),
         ));
     }

@@ -159,15 +159,12 @@ pub(crate) fn check(
     PlantSupport::Supported
 }
 
-/// The bytes of a scene buffer holding `mask_words` words of masks and
-/// `heights` heights, if that is more than a storage binding of `limit`
-/// bytes holds.
-///
-/// The masks and heightmaps share one binding, so their sum must fit, not
-/// each alone. Unlike the checks above, this depends on the fields, so it is
-/// made each time they are uploaded, not once.
-pub(crate) fn scene_too_large(mask_words: usize, heights: usize, limit: u64) -> Option<u64> {
-    let bytes = (mask_words as u64 + heights as u64) * 4;
+/// The bytes of a scene buffer holding `mask_words` words of masks
+/// and `other_words` of heights and explicit roots, if a binding of `limit`
+/// bytes cannot hold the whole scene. This depends on the fields and
+/// is checked on every upload.
+pub(crate) fn scene_too_large(mask_words: usize, other_words: usize, limit: u64) -> Option<u64> {
+    let bytes = (mask_words as u64 + other_words as u64) * 4;
     (bytes > limit).then_some(bytes)
 }
 

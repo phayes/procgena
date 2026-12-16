@@ -1,0 +1,21 @@
+name: Kindling
+description: Kindling
+group: Woodland floor
+ecotope:
+  default_seed: 1
+  layers:
+    wood:
+      priority: 700
+      algorithm: points
+      cell: 0.25
+      entries:
+        stick:
+          deadwood: stick
+          density: 1.5
+          spacing: 0.3
+          max_slope: 35
+          conform: 1.0
+          size:
+          - 0.65
+          - 1.35
+          variants: 6

@@ -5,6 +5,8 @@ name: Lawn grass
 description: Short, fine, stiff blades for a mown lawn.
 group: Grasses
 plant:
+  crowns_per_clump: 20
+  clump_radius: 0.15
   density: 250.0
   height:
   - 0.05

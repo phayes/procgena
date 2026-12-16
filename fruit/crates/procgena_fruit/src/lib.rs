@@ -1,8 +1,8 @@
 //! # procgena_fruit
 //!
 //! Procedural fruit and flower clusters: an apple on its stalk, a dogwood
-//! bloom, a spray of willow catkins. A cluster is an *attached asset*: it
-//! has no Scatter of its own, and a host asset, such as a tree from
+//! bloom, a spray of willow catkins. A cluster is an *attached asset*: a
+//! host asset, such as a tree from
 //! `procgena_tree`, grows copies of it on itself. The host decides where
 //! each copy grows; this crate decides what a cluster is.
 //!

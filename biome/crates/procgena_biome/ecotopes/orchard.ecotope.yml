@@ -1,0 +1,22 @@
+name: Orchard
+description: Apple trees spread evenly, standing straight and of similar size.
+group: Cultivated
+ecotope:
+  default_seed: 6
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        apples:
+          tree: apple
+          density: 0.065
+          spacing: 1.2
+          size: [0.92, 1.08]
+          lean: 1.0
+          sink: 0.1
+          radius: 0.216
+          max_slope: 20.0
+          clustering: 0.0
+          variants: 4

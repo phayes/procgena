@@ -22,13 +22,14 @@ use bevy::render::render_resource::{CachedPipelineState, PipelineCache, TextureF
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use procgena_biome::EcotopePreset;
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
-use procgena_core_bevy::instanced::InstancedScatter;
-use procgena_deadwood::{DeadwoodPreset, Piece, ScatterOptions};
+use procgena_core_bevy::instanced::InstanceBatch;
+use procgena_deadwood::{DeadwoodPreset, Piece};
 use procgena_deadwood_bevy::{
-    DeadwoodGenerating, DeadwoodParams, DeadwoodPart, DeadwoodPartKind, DeadwoodPlugin,
-    DeadwoodScatterParams, ScatterGround,
+    DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams, DeadwoodPart, DeadwoodPartKind,
+    DeadwoodPlugin, LayerGround,
 };
 
 /// The longest the test waits for pieces and shaders before failing.
@@ -81,7 +82,7 @@ fn headless_app() -> App {
 }
 
 /// Spawns a camera drawing into an image, a shadow-casting light, a stick
-/// scatter, and copies of a branch with strips at distances that fall in
+/// ecotope, and copies of a branch with strips at distances that fall in
 /// each step of its drawing chain.
 fn spawn_scene(app: &mut App) {
     let image = Image::new_target_texture(320, 240, TextureFormat::Rgba8UnormSrgb, None);
@@ -121,10 +122,10 @@ fn spawn_scene(app: &mut App) {
         DeadwoodParams::preset(DeadwoodPreset::hollow_log()),
         Transform::from_xyz(1.0, 0.0, -1.0),
     ));
-    app.world_mut().spawn(DeadwoodScatterParams {
-        scatter: ScatterOptions::kindling(),
+    app.world_mut().spawn(DeadwoodLayerParams {
+        ecotope: EcotopePreset::kindling().ecotope.clone(),
         size: Vec2::splat(3.0),
-        ground: ScatterGround::Flat,
+        ground: LayerGround::Flat,
     });
 }
 
@@ -185,9 +186,9 @@ fn every_step_compiles_its_shaders() {
         "no strips"
     );
 
-    // The scatter draws through the shared instanced renderer.
-    let scatters = world.query::<&InstancedScatter>().iter(world).count();
-    assert_eq!(scatters, 1, "the scatter has no instanced copies");
+    // The ecotope draws through the shared instanced renderer.
+    let ecotopes = world.query::<&InstanceBatch>().iter(world).count();
+    assert_eq!(ecotopes, 1, "the ecotope has no instanced copies");
 
     // No pipeline failed: a shader error shows up here.
     let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();

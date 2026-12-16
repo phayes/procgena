@@ -13,13 +13,13 @@
 //! }
 //!
 //! fn setup(mut commands: Commands) {
-//!     commands.spawn(PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(64.0)));
+//!     commands.spawn(PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
 //! }
 //! ```
 //!
 //! [`PlantPlugins`] is a plugin group: [`PlantPlugin`] (the grass itself),
 //! [`FarPlantPlugin`] (the terrain material for ground past the last blade)
-//! and [`PlantFilePlugin`] (`.plant.yml` and `.plant_scatter.yml` files, and
+//! and [`PlantFilePlugin`] (`.plant.yml` and `.ecotope.yml` files, and
 //! the presets as assets). Turn one off with `PlantPlugins.build().disable::<FarPlantPlugin>()`,
 //! or add only the ones you want. `PlantDebugPlugin` (cargo feature
 //! `debug`) is always added by hand.
@@ -29,10 +29,10 @@
 //! and anything else reading the prepass see it; a deferred camera (with
 //! `DefaultOpaqueRendererMethod::deferred()`) draws grass into its G-buffer.
 //!
-//! A [`PlantScatter`] holds everything about how it looks: the plants that
+//! A [`PlantCover`] holds everything about how it looks: the plants that
 //! grow in it, each a [`PlantParams`] at its own density, scaled by a
-//! [`ScatterPlant`], and
-//! the settings they share. Start from a [`PlantScatterPreset`] or build one in
+//! [`CoverEntry`], and
+//! the settings they share. Start from a [`CompiledCover`] or build one in
 //! code from [`PlantPreset`]s. [`FarPlantMaterial`] carries the grass's
 //! colour onto the ground beyond the last blade.
 //!
@@ -40,7 +40,7 @@
 //! (grass, seed heads, flowers, clover, ferns, shrubs), plants gathered into
 //! tufts, bare patches, blades that twist, droop and fold, and colour
 //! patches, dry tips and dead blades. Every kind is off at 0 and costs
-//! nothing while no field uses it. Browse [`PlantScatterPreset::WILD`] and the
+//! nothing while no field uses it. Browse [`CompiledCover::all`] and the
 //! forest-floor presets for examples of these effects.
 //!
 //! Plants use curved strips ([`PlantSegment`]) for blades, stalks and leaves. A
@@ -49,6 +49,7 @@
 
 mod api;
 mod clock;
+mod compiled;
 #[cfg(feature = "debug")]
 mod debug;
 mod edit;
@@ -62,7 +63,9 @@ mod packed;
 mod physics;
 mod reach;
 mod render;
-mod scatters;
+pub use compiled::CompiledCover;
+pub use covers::{PlacedCrown, PlacedCrowns};
+mod covers;
 mod settings;
 mod shader_model;
 mod stats;
@@ -71,8 +74,8 @@ mod trample;
 pub mod wind;
 
 pub use api::{
-    NoPlants, PlantCamera, PlantGround, PlantInteractor, PlantInteractorFootprint,
-    PlantInteractorSpread, PlantScatter, PlantSun,
+    NoPlants, PlantCamera, PlantCover, PlantGround, PlantInteractor, PlantInteractorFootprint,
+    PlantInteractorSpread, PlantSun,
 };
 #[cfg(feature = "debug")]
 pub use debug::{PlantDebug, PlantDebugPlugin, PlantGizmos};
@@ -81,17 +84,14 @@ pub use edit::{
     PlantRegrowth, PlantSample, PlantSampler,
 };
 pub use far::{FarPlantMaterial, FarPlantPlugin, FarPlantUniform, FarPlants};
-pub use files::{
-    PlantFilePlugin, PlantParamsLoader, PlantPresetAsset, PlantScatterLoader,
-    PlantScatterPresetAsset,
-};
+pub use files::{CoverAsset, CoverLoader, PlantFilePlugin, PlantParamsLoader, PlantPresetAsset};
 pub use physics::{PlantColliderBounds, PlantColliderSystems, PlantInteractorFromCollider};
 /// The engine-free settings, presets and files, from `procgena_plant`.
 pub use procgena_plant::{
-    GroundTint, MAX_BAKE_TEXELS, MAX_BRANCHES, MAX_PLANTS, MAX_STEMS_PER_PLANT, PlantAccent,
-    PlantArrangement, PlantBake, PlantBranches, PlantFileError, PlantParams, PlantPreset,
-    PlantScatterOptions, PlantScatterPreset, PlantSegment, PlantSettingsError, PlantVariation,
-    PresetFileError, ScatterPlant, Srgb,
+    CoverBuffer, CoverEntry, GroundTint, MAX_BAKE_TEXELS, MAX_BRANCHES, MAX_PLANTS,
+    MAX_STEMS_PER_PLANT, PlantAccent, PlantArrangement, PlantBake, PlantBranches, PlantFileError,
+    PlantParams, PlantPreset, PlantSegment, PlantSettingsError, PlantVariation, PresetFileError,
+    Srgb,
 };
 pub use render::platform::PlantSupport;
 pub use settings::{PlantMeshSize, PlantQuality, PlantSettings, PlantShadows};
@@ -110,16 +110,16 @@ use bevy::shader::load_shader_library;
 /// The things a game needs, in one import.
 pub mod prelude {
     pub use crate::{
-        FarPlantMaterial, FarPlantPlugin, FarPlants, GroundTint, NoPlants, PlantAccent,
-        PlantArrangement, PlantBranches, PlantBrush, PlantBrushFootprint, PlantBrushShape,
-        PlantCamera, PlantColliderBounds, PlantColliderSystems, PlantEdit, PlantEditOp,
+        CompiledCover, CoverAsset, CoverBuffer, CoverEntry, FarPlantMaterial, FarPlantPlugin,
+        FarPlants, GroundTint, NoPlants, PlacedCrown, PlacedCrowns, PlantAccent, PlantArrangement,
+        PlantBranches, PlantBrush, PlantBrushFootprint, PlantBrushShape, PlantCamera,
+        PlantColliderBounds, PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp,
         PlantFilePlugin, PlantGround, PlantInteractor, PlantInteractorFootprint,
         PlantInteractorFromCollider, PlantInteractorSpread, PlantLightFrame, PlantLightPlugin,
         PlantLightSystems, PlantParams, PlantPlugin, PlantPlugins, PlantPreset, PlantPresetAsset,
-        PlantQuality, PlantRegrowth, PlantSample, PlantSampler, PlantScatter, PlantScatterOptions,
-        PlantScatterPreset, PlantScatterPresetAsset, PlantSegment, PlantSettings, PlantShadows,
-        PlantStats, PlantSun, PlantSupport, PlantSystems, PlantVariation, PlantWind,
-        PlantWindFrame, PlantWindPlugin, PlantWindSystems, ScatterPlant, Srgb,
+        PlantQuality, PlantRegrowth, PlantSample, PlantSampler, PlantSegment, PlantSettings,
+        PlantShadows, PlantStats, PlantSun, PlantSupport, PlantSystems, PlantVariation, PlantWind,
+        PlantWindFrame, PlantWindPlugin, PlantWindSystems, Srgb,
     };
     #[cfg(feature = "debug")]
     pub use crate::{PlantDebug, PlantDebugPlugin};
@@ -212,7 +212,7 @@ pub enum PlantSystems {
 /// - [`PlantPlugin`]: fields, presets, wind, interaction and the rendering.
 ///   The only one that is required.
 /// - [`FarPlantPlugin`]: [`FarPlantMaterial`], for ground past the last blade.
-/// - [`PlantFilePlugin`]: `.plant.yml` and `.plant_scatter.yml` files, and the
+/// - [`PlantFilePlugin`]: `.plant.yml` and `.ecotope.yml` files, and the
 ///   presets as assets.
 ///
 /// `PlantDebugPlugin` (cargo feature `debug`)
@@ -300,7 +300,7 @@ impl Plugin for PlantPlugin {
             .add_systems(Update, clock::tick)
             .init_resource::<sun::ShadowSetupReport>()
             .insert_resource(self.settings)
-            .add_plugins((stats::PlantDiagnosticsPlugin, scatters::plugin))
+            .add_plugins((stats::PlantDiagnosticsPlugin, covers::plugin))
             .add_systems(
                 PostUpdate,
                 (
@@ -328,11 +328,11 @@ impl Plugin for PlantPlugin {
 fn register_types(app: &mut App) {
     app.init_asset::<PlantPresetAsset>()
         .register_asset_reflect::<PlantPresetAsset>()
-        .init_asset::<PlantScatterPresetAsset>()
-        .register_asset_reflect::<PlantScatterPresetAsset>()
+        .init_asset::<CoverAsset>()
+        .register_asset_reflect::<CoverAsset>()
         .register_type::<PlantPreset>()
-        .register_type::<PlantScatterPreset>()
-        .register_type::<PlantScatterOptions>()
+        .register_type::<CompiledCover>()
+        .register_type::<CoverBuffer>()
         .register_type::<PlantParams>()
         .register_type::<PlantSegment>()
         .register_type::<PlantAccent>()
@@ -341,8 +341,8 @@ fn register_types(app: &mut App) {
         .register_type::<PlantVariation>()
         .register_type::<GroundTint>()
         .register_type::<Srgb>()
-        .register_type::<ScatterPlant>()
-        .register_type::<PlantScatter>()
+        .register_type::<CoverEntry>()
+        .register_type::<PlantCover>()
         .register_type::<PlantGround>()
         .register_type::<PlantInteractor>()
         .register_type::<PlantInteractorSpread>()

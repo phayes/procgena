@@ -1,5 +1,5 @@
-//! Resolve an orbit pivot on the visible ground. Only a click needs a
-//! second pass, and only one world-space point comes back to Studio.
+//! Pick the visible ground. Orbit pivots and tag inspection share a
+//! depth-tested one-pixel pass, independent of the shaded viewport.
 use super::super::{Preview, render::attachment};
 use super::*;
 use std::sync::{Arc, OnceLock};
@@ -177,11 +177,38 @@ impl Stage {
         };
         let scene = self.scene.as_ref().unwrap();
         let view = self.drawn.map_or(preview.terrain, |(view, _)| view);
+        let result = self.read_pixel(d, encoder, scene, view, size, Pass::Pick(at));
+        // A newer click or Fit drops the old request. No callback can
+        // move the camera directly, even if the results arrive out of order.
+        encoder.map_buffer_on_submit(&result.clone(), MapMode::Read, .., move |mapped| {
+            let point = mapped
+                .ok()
+                .and_then(|()| result.get_mapped_range(..).ok())
+                .map(|bytes| Vec4::from_array(bytemuck::pod_read_unaligned(&bytes)))
+                .filter(|p| p.is_finite() && p.w > 0.);
+            let _ = hit.set(point);
+        });
+        true
+    }
+
+    pub(super) fn read_pixel(
+        &self,
+        d: &Device,
+        encoder: &mut CommandEncoder,
+        scene: &Scene,
+        view: TerrainView,
+        size: [u32; 2],
+        pass_kind: Pass<'_>,
+    ) -> Buffer {
         let pixel = d.create_texture(&TextureDescriptor {
             label: Some("Terrain at cursor"),
             size: Extent3d::default(),
             dimension: TextureDimension::D2,
-            format: FORMAT,
+            format: if matches!(pass_kind, Pass::Inspect(_)) {
+                hover::FORMAT
+            } else {
+                FORMAT
+            },
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
             mip_level_count: 1,
             sample_count: 1,
@@ -208,10 +235,10 @@ impl Stage {
             }),
             ..Default::default()
         });
-        self.draw_tiles(d, &mut pass, scene, view, size, Pass::Pick(at));
+        self.draw_tiles(d, &mut pass, scene, view, size, pass_kind);
         drop(pass);
         let result = d.create_buffer(&BufferDescriptor {
-            label: Some("Terrain pivot"),
+            label: Some("Terrain pick result"),
             size: 16,
             usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -224,17 +251,7 @@ impl Stage {
             },
             Extent3d::default(),
         );
-        // A newer click or Fit drops the old request. No callback can
-        // move the camera directly, even if the results arrive out of order.
-        encoder.map_buffer_on_submit(&result.clone(), MapMode::Read, .., move |mapped| {
-            let point = mapped
-                .ok()
-                .and_then(|()| result.get_mapped_range(..).ok())
-                .map(|bytes| Vec4::from_array(bytemuck::pod_read_unaligned(&bytes)))
-                .filter(|p| p.is_finite() && p.w > 0.);
-            let _ = hit.set(point);
-        });
-        true
+        result
     }
 }
 

@@ -200,11 +200,16 @@ impl Editor {
             for (mode, label) in ["Relief", "Contours", "Wire"].into_iter().enumerate() {
                 ui.selectable_value(&mut view.mode, mode, label);
             }
+            ui.separator();
+            ui.toggle_value(&mut view.show_tags, "Tags")
+                .on_hover_text("Overlay terrain classification. Hover over the ground to inspect a face.");
             ui.menu_button("Overlays", |ui| {
+                ui.checkbox(&mut view.show_tags, "Terrain tags");
+                ui.separator();
                 ui.checkbox(&mut view.borders, "Region borders")
                     .on_hover_text("Green follows the centre. Pale lines separate the neighbours.");
                 ui.checkbox(&mut view.sea_level, "Sea level · 0 m")
-                    .on_hover_text("Trace zero elevation in cyan and tint lower ground blue, including dry depressions.");
+                    .on_hover_text("Show a translucent water surface at 0 m over all lower ground, including isolated hollows.");
                 ui.checkbox(&mut view.metre_grid, "1 m grid")
                     .on_hover_text("Fade in a one-metre grid on the terrain as you zoom in");
                 ui.checkbox(&mut view.edges, "Chunk edges")
@@ -219,6 +224,9 @@ impl Editor {
         });
         if compact {
             ui.horizontal_wrapped(|ui| self.neighbours(ui));
+        }
+        if self.terrain.show_tags {
+            tag_controls(ui, &mut self.terrain);
         }
     }
 
@@ -285,6 +293,46 @@ impl Editor {
             let delta = (at - response.rect.center()) / size;
             view.pick_pivot(preview, [delta.x, delta.y]);
         }
+        // A resting cursor requests one pixel. Do not keep rendering
+        // picks during a drag, a camera animation or a preset edit.
+        let cursor = response
+            .hover_pos()
+            .filter(|_| {
+                view.show_tags
+                    && !self.rotating
+                    && !response.dragged()
+                    && preview.terrain == *view
+                    && ui.input(|i| i.pointer.time_since_last_movement() >= 0.09)
+            })
+            .map(|p| {
+                let d = (p - response.rect.center()) / size;
+                [d.x, d.y]
+            });
+        if let Some(reading) = preview.terrain_hover(cursor) {
+            response.clone().on_hover_ui_at_pointer(|ui| {
+                use procgena_terrain_gpu::TerrainTags;
+                ui.strong(format!(
+                    "{:.1} m elevation  ·  {} m samples",
+                    reading.height, reading.step
+                ));
+                if reading.tags.local() & TerrainTags::PENDING == 0 {
+                    let value = reading.value;
+                    ui.label(match view.tag_filter {
+                        13 => format!("Convex bend   {value:.4} /m"),
+                        14 => format!("Concave bend   {value:.4} /m"),
+                        15 => format!("Relief   {value:.2} m"),
+                        _ => format!("Slope   {value:.1}°"),
+                    });
+                }
+                ui.separator();
+                face_tags(ui, "Local", reading.tags.local());
+                if reading.root {
+                    ui.weak("Root level · no ancestors");
+                } else {
+                    face_tags(ui, "Inherited", reading.tags.inherited());
+                }
+            });
+        }
         let marker = view
             .pivot_position()
             .map(|[x, y]| response.rect.center() + size * vec2(x, y));
@@ -324,6 +372,118 @@ impl Editor {
             painter.circle_filled(at, 3., LIME);
         }
     }
+}
+
+// Swatches use the linear palette in preview/terrain.wgsl.
+const FORMS: [(&str, [f32; 3]); 12] = [
+    ("All tags", [0.; 3]),
+    ("Valley", [0.04, 0.50, 0.65]),
+    ("Basin", [0.08, 0.18, 0.86]),
+    ("Ridge", [0.95, 0.57, 0.05]),
+    ("Peak", [1., 0.91, 0.38]),
+    ("Cliff", [0.75, 0.22, 0.14]),
+    ("Steep cliff", [0.98, 0.09, 0.03]),
+    ("Sheer cliff", [0.83, 0.06, 0.43]),
+    ("Bluff", [0.55, 0.20, 0.88]),
+    ("Gully", [0.05, 0.95, 0.82]),
+    ("Ledge", [0.63, 0.89, 0.16]),
+    ("Hillside", [0.24, 0.44, 0.18]),
+];
+const INPUTS: [&str; 4] = ["Slope", "Convex bend", "Concave bend", "Relief"];
+const SCOPE: [&str; 3] = ["Combined", "Local", "Inherited"];
+fn swatch(ui: &mut Ui, [r, g, b]: [f32; 3]) {
+    let (rect, _) = ui.allocate_exact_size(vec2(10., 10.), Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), 5., Color32::from(Rgba::from_rgb(r, g, b)));
+}
+
+fn face_tags(ui: &mut Ui, scope: &str, bits: u32) {
+    use procgena_terrain_gpu::TerrainTags;
+    ui.weak(scope);
+    let mut any = false;
+    for (bit, &(name, colour)) in FORMS[1..].iter().enumerate() {
+        if bits & (1 << bit) != 0 {
+            ui.horizontal(|ui| {
+                swatch(ui, colour);
+                ui.label(name);
+            });
+            any = true;
+        }
+    }
+    if bits & TerrainTags::PENDING != 0 {
+        ui.weak("Awaiting support…");
+    } else if !any {
+        ui.label("No tags");
+    }
+}
+
+fn tag_controls(ui: &mut Ui, view: &mut TerrainView) {
+    let filter = view.tag_filter;
+    let measure = filter >= FORMS.len();
+    let label = if measure {
+        INPUTS[filter - FORMS.len()]
+    } else {
+        FORMS[filter].0
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.;
+        if !measure && filter > 0 {
+            swatch(ui, FORMS[filter].1);
+        }
+        ComboBox::from_id_salt("terrain tags")
+            .width(134.)
+            .selected_text(label)
+            .height(465.)
+            .show_ui(ui, |ui| {
+                for (i, (name, colour)) in FORMS.into_iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if i > 0 {
+                            swatch(ui, colour);
+                        }
+                        if ui.selectable_value(&mut view.tag_filter, i, name).clicked()
+                            && i > 5
+                            && view.tag_scope == 2
+                        {
+                            view.tag_scope = 1;
+                        }
+                    });
+                }
+                ui.separator();
+                ui.weak("Local measures · blue to gold");
+                for (i, name) in INPUTS.iter().enumerate() {
+                    ui.selectable_value(&mut view.tag_filter, FORMS.len() + i, *name);
+                }
+            });
+        if measure {
+            ui.weak("Local   ·   Low");
+            swatch(ui, [0.03, 0.09, 0.19]);
+            swatch(ui, [1., 0.76, 0.18]);
+            ui.weak("High");
+        } else {
+            for (i, name) in SCOPE.iter().enumerate() {
+                ui.add_enabled_ui(i != 2 || filter <= 5, |ui| {
+                    ui.selectable_value(&mut view.tag_scope, i, *name);
+                })
+                .response
+                .on_disabled_hover_text("Only broad forms and cliff context are inherited.");
+            }
+        }
+        ui.separator();
+        ui.weak("Opacity");
+        ui.spacing_mut().slider_width = 82.;
+        ui.add(Slider::new(&mut view.tag_opacity, 0..=100).suffix("%"));
+        if ui.available_width() > 180. {
+            ui.weak(if view.tag_scope == 2 && !measure {
+                "Dots · no ancestor"
+            } else {
+                "Hover to inspect"
+            });
+        }
+    })
+    .response
+    .on_hover_text(
+        "Hatching marks missing support. Hover over a face for all its local and inherited tags.",
+    );
 }
 
 #[cfg(test)]
@@ -526,6 +686,24 @@ mod tests {
             frame(&mut editor, vec![]);
             click(&mut editor, "All neighbours");
             assert_eq!(editor.terrain.extent, TerrainView::WIDE);
+            click(&mut editor, "Tags");
+            frame(&mut editor, vec![]);
+            assert!(editor.terrain.show_tags);
+            click(&mut editor, "Wire");
+            assert!(editor.terrain.show_tags);
+            assert_eq!(editor.terrain.mode, 2);
+            click(&mut editor, "Inherited");
+            click(&mut editor, "All tags");
+            frame(&mut editor, vec![]);
+            click(&mut editor, "Valley");
+            assert_eq!(
+                (editor.terrain.tag_filter, editor.terrain.tag_scope),
+                (1, 2)
+            );
+            frame(&mut editor, vec![]);
+            click(&mut editor, "Tags");
+            assert!(!editor.terrain.show_tags);
+            assert_eq!(editor.terrain.mode, 2);
         }
     }
 }

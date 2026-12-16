@@ -1,16 +1,16 @@
 //! Bevy plugin for [`procgena_deadwood`]: draws fallen logs, branches,
-//! stumps and scattered sticks, switching to a simpler mesh and then an
+//! stumps and instanced sticks, switching to a simpler mesh and then an
 //! impostor as they get small on screen.
 //!
 //! Add [`DeadwoodPlugin`], then spawn entities with one of these
 //! components:
 //!
 //! - [`DeadwoodParams`]: one log, branch or stump;
-//! - [`DeadwoodScatterParams`]: sticks and twigs spread over flat ground or
+//! - [`DeadwoodLayerParams`]: sticks and twigs spread over flat ground or
 //!   over the entity's parent, which must have a
 //!   [`procgena_specimen::GeneratedSpecimen`];
 //! - [`DeadwoodPlacedParams`]: dead wood already placed by a
-//!   [`StickScatter`](procgena_deadwood::StickScatter), such as an Ecotope's
+//!   [`EcotopePlacement`](procgena_biome::EcotopePlacement), such as an Ecotope's
 //!   logs.
 //!
 //! Pieces are built on background threads, so they appear a moment after
@@ -64,7 +64,7 @@
 //! piece's size on screen, its bounding-sphere diameter, and the
 //! [`LodQuality`] in use when it is built. A single piece is drawn by
 //! [`DeadwoodPart`] child entities, whose `VisibilityRange` blends
-//! neighbouring steps. A scatter's sticks are drawn instead by the shared
+//! neighbouring steps. An Ecotope's sticks are drawn instead by the shared
 //! instanced renderer of `procgena_core_bevy`, which fades them the same
 //! way, with no entity per stick. Thin twigs and branches become flat
 //! strips that [`DeadwoodMaterial`] keeps turned toward the camera.
@@ -102,9 +102,9 @@ pub use mesh::{
     ATTRIBUTE_BILLBOARD_AXIS, ATTRIBUTE_BILLBOARD_PIVOT, deadwood_mesh, ribbon_aabb, ribbon_mesh,
 };
 pub use spawn::{
-    DeadwoodBuildError, DeadwoodFinished, DeadwoodGenerating, DeadwoodParams, DeadwoodPart,
-    DeadwoodPartKind, DeadwoodPlacedParams, DeadwoodPose, DeadwoodPresetAsset,
-    DeadwoodScatterParams, ScatterGround,
+    DeadwoodBuildError, DeadwoodFinished, DeadwoodGenerating, DeadwoodLayerParams, DeadwoodParams,
+    DeadwoodPart, DeadwoodPartKind, DeadwoodPlacedParams, DeadwoodPose, DeadwoodPresetAsset,
+    LayerGround,
 };
 
 use spawn::{DeadwoodCache, DeadwoodPresetLoader, SpawnSettings, TextureSettings};
@@ -169,7 +169,7 @@ impl Plugin for DeadwoodPlugin {
             if !app.is_plugin_added::<ImpostorPlugin>() {
                 app.add_plugins(ImpostorPlugin::default());
             }
-            // A scatter's sticks draw their impostors through the shared
+            // An Ecotope's sticks draw their impostors through the shared
             // instanced renderer.
             app.add_plugins(InstancedMaterialPlugin::<
                 ImpostorMaterial,
@@ -194,7 +194,7 @@ impl Plugin for DeadwoodPlugin {
                 (
                     impostor::request_impostors,
                     impostor::show_impostors,
-                    impostor::show_scatter_impostors,
+                    impostor::show_ecotope_impostors,
                 )
                     .chain()
                     .after(spawn::finish_generation)

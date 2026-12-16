@@ -2,8 +2,8 @@
 
 use procgena_core::{OptionsHash, SpecimenId};
 use procgena_mushroom::{
-    BodyId, CapFamily, ClusterLayout, GENERATOR_KIND, Mushroom, MushroomDetail, MushroomOptions,
-    MushroomPreset, MushroomScatter, Pattern, ScatterOptions,
+    AttachedMushrooms, AttachmentOptions, BodyId, CapFamily, ClusterLayout, GENERATOR_KIND,
+    Mushroom, MushroomDetail, MushroomOptions, MushroomPreset, Pattern,
 };
 use procgena_specimen::{Part, Specimen, SurfaceMesh, tags};
 
@@ -37,7 +37,7 @@ fn hashes_are_pinned() {
     for (preset, value) in MushroomPreset::all().zip(pinned) {
         assert_eq!(hash(&preset.mushroom), value, "{}", preset.name);
     }
-    // The seed of slot 0 of the default pool in a World (or scatter) seeded
+    // The seed of slot 0 of the default pool in a World (or attachment) seeded
     // with 1.
     let pool = MushroomOptions::default().pool();
     assert_eq!(SpecimenId::new(1, pool, 0).seed(), 0xd362_d2a1);
@@ -185,20 +185,20 @@ fn every_field_changes_the_hash() {
 }
 
 /// Renderers share meshes between bodies with equal ids, so a mushroom and
-/// a scatter must build identical bodies for one id.
+/// an attachment must build identical bodies for one id.
 #[test]
 fn equal_body_ids_mean_equal_bodies() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
-    let scatter_options = ScatterOptions::default();
+    let attachment_options = AttachmentOptions::default();
     for preset in [MushroomPreset::enoki(), MushroomPreset::porcini()] {
         let mut options = preset.mushroom.clone();
-        let scatter = MushroomScatter::on(&host, &options, &scatter_options).unwrap();
-        // The scatter's slot-0 specimen, grown on its own from its seed.
+        let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
+        // The attachment's slot-0 specimen, grown on its own from its seed.
         options.default_seed =
-            SpecimenId::new(scatter_options.default_seed, options.pool(), 0).seed();
+            SpecimenId::new(attachment_options.default_seed, options.pool(), 0).seed();
         let mushroom = Mushroom::new(options).unwrap();
         for body in mushroom.bodies() {
-            let twin = scatter
+            let twin = attachment
                 .bodies()
                 .iter()
                 .find(|b| b.id() == body.id())
@@ -227,16 +227,16 @@ fn a_mushroom_is_shaped_from_its_own_seed() {
 }
 
 #[test]
-fn a_scatter_seeds_its_variants_from_specimen_ids() {
+fn a_attachment_seeds_its_variants_from_specimen_ids() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
     let options = MushroomPreset::porcini().mushroom.clone();
-    let scatter_options = ScatterOptions {
+    let attachment_options = AttachmentOptions {
         default_seed: 7,
-        ..ScatterOptions::default()
+        ..AttachmentOptions::default()
     };
-    let scatter = MushroomScatter::on(&host, &options, &scatter_options).unwrap();
-    assert_eq!(scatter.bodies().len(), options.cluster.variants as usize);
-    for (slot, body) in scatter.bodies().iter().enumerate() {
+    let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
+    assert_eq!(attachment.bodies().len(), options.cluster.variants as usize);
+    for (slot, body) in attachment.bodies().iter().enumerate() {
         let seed = SpecimenId::new(7, options.pool(), slot as u32).seed();
         assert_eq!(body.id().seed, seed);
         assert_eq!(body.options().default_seed, seed);
@@ -244,7 +244,7 @@ fn a_scatter_seeds_its_variants_from_specimen_ids() {
     // The mushroom's own seed plays no part.
     let mut reseeded = options.clone();
     reseeded.default_seed += 1;
-    let again = MushroomScatter::on(&host, &reseeded, &scatter_options).unwrap();
-    let ids = |s: &MushroomScatter| s.bodies().iter().map(|b| b.id()).collect::<Vec<_>>();
-    assert_eq!(ids(&again), ids(&scatter));
+    let again = AttachedMushrooms::on(&host, &reseeded, &attachment_options).unwrap();
+    let ids = |s: &AttachedMushrooms| s.bodies().iter().map(|b| b.id()).collect::<Vec<_>>();
+    assert_eq!(ids(&again), ids(&attachment));
 }

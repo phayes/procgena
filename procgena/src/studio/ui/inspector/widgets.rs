@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn setting(
+pub(in crate::studio::ui) fn setting(
     ui: &mut Ui,
     row: &SettingLayout<'_>,
     lists: &ChoiceLists,

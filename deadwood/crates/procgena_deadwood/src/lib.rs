@@ -59,10 +59,7 @@
 //! [`Piece::specimen`] lets other generators, such as moss from
 //! `procgena_clump`, grow on it.
 //!
-//! [`StickScatter`] spreads sticks and twigs over an area of ground, flat
-//! or shaped by a [`Ground`]. It returns a few stick meshes and a list of
-//! placed copies of them, so a renderer can build each mesh once and draw
-//! it many times.
+//! Ground distribution belongs to Ecotope point layers.
 //!
 //! With the `export-obj` and `export-gltf` features, [`export`] writes
 //! meshes as files for 3D tools.
@@ -89,8 +86,8 @@ mod options;
 mod piece;
 mod presets;
 mod rng;
-mod scatter;
 mod seed_keys;
+pub use procgena_core::{FlatGround, Ground, HeightGrid};
 mod settle;
 mod specimen;
 pub mod surface;
@@ -112,10 +109,6 @@ pub use options::{
 pub use piece::Piece;
 pub use presets::DeadwoodPreset;
 pub use procgena_core::preset::PresetFileError;
-pub use scatter::{
-    FlatGround, Ground, HeightGrid, Instance, MAX_INSTANCES, MAX_VARIANTS, ScatterError,
-    ScatterOptions, StickScatter,
-};
 pub use settle::RestingPose;
 pub use specimen::specimen_from_meshes;
 pub use texture::{

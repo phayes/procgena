@@ -70,7 +70,7 @@ pub struct BodyId {
     pub pool: PoolId,
     /// The seed the whole mushroom or cluster was grown with: the options'
     /// [`default_seed`](MushroomOptions::default_seed) for a [`Mushroom`],
-    /// or a specimen seed in a scatter.
+    /// or an Ecotope entry’s specimen seed.
     pub seed: u32,
     /// The body's index among the bodies grown with that seed.
     pub index: u32,

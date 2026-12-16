@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use crate::{PlantParams, PlantPreset, PlantScatterPreset};
+use crate::{CompiledCover, PlantParams, PlantPreset};
 
 /// The lines around the generated tables in `docs/presets.md`.
 const TABLE_START: &str =
@@ -25,11 +25,11 @@ fn top_of(plant: &PlantParams) -> f32 {
 /// This keeps the dimensions readers use to choose plants in sync with the code.
 fn preset_tables() -> String {
     let mut table = String::from(
-        "| Scatter preset | Name | Plants | Tallest plant (m) | Plants per m² | Spacing (cm) |\n\
+        "| Cover preset | Name | Plants | Tallest plant (m) | Plants per m² | Spacing (cm) |\n\
          | --- | --- | --- | --- | --- | --- |\n",
     );
-    for preset in PlantScatterPreset::all() {
-        let field = &preset.plant_scatter;
+    for preset in CompiledCover::all() {
+        let field = &preset.buffer;
         let tallest = field
             .plants
             .iter()

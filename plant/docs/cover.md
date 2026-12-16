@@ -1,0 +1,429 @@
+# Plants and Ecotope cover
+
+A `.plant.yml` preset generates a small clump. Each crown has a separate
+root, and `stems_per_plant` stems share that root. Set `crowns_per_clump`
+and `clump_radius` (metres) to change the group. A clump holds up to
+256 stems across all its roots. One crown puts
+the root at the origin. The seed determines offsets, directions, heights
+and accent crowns. For example, mature bracken has three crowns with
+three branched fronds each.
+
+Use a `.ecotope.yml` file to place clumps. The [Ecotope catalogue](../../biome/crates/procgena_biome/ecotopes)
+includes single-layer fields and mixed forest floors. Use the biome renderer
+for a patch that needs to respect higher layers, exclusions or neighbouring
+Ecotopes. The dedicated plant renderer can also draw an isolated cover layer
+as a GPU field.
+
+## Make your own field
+
+Save this file as `assets/ecotopes/fern_bank.ecotope.yml`.
+
+```yaml
+ecotope:
+  default_seed: 7
+  layers:
+    bank:
+      algorithm: cover
+      priority: 120
+      cell: 0.125
+      entries:
+        fern: { plant: fern, density: 1.5, clustering: 0.7 }
+        moss: { plant: moss, density: 45 }
+```
+
+Each density is in crowns per square metre before thinning. Divide each
+entry’s density by its crowns per clump before adding the entries together
+to check the candidate grid limit, here 64 clumps per square metre.
+For example, 60 meadow grass crowns give five 12-crown clumps per square
+metre. Cover entries default to four seeded specimens. Set `variants: 1`
+to repeat a single layout. Keep the keys stable across edits. The layer
+can also carry `appearance` settings for wind, ground tint, variation and
+toon bands. See [meadow](../../biome/crates/procgena_biome/ecotopes/meadow.ecotope.yml)
+for a complete example.
+
+## Choose the placement source
+
+Install `PlantPlugins` when drawing plant layers with
+`procgena_biome_bevy`. The adapter expands the selected specimens at their
+placed transforms, with one `PlantCover` and `PlacedCrowns` per populated
+entry. Roots follow the ground plane sampled at each clump centre.
+The field shader uses these roots directly. Wind, trampling,
+appearance, shadows, distance thinning and all three levels of detail
+use the same renderer as ordinary fields.
+
+A standalone `PlantCover` without `PlacedCrowns` continues to scatter
+individual crowns on the GPU, including its own tufting and clustering.
+It uses the same density units and ignores the specimen layout settings.
+With `PlantPlugins` installed, load a single-layer file as a `Handle<CoverAsset>`.
+Once loaded, use `PlantCover::from_preset(&asset.0, size)`. To select a keyed
+layer from an Ecotope already in memory, use
+
+```rust
+use bevy::prelude::*;
+use procgena_biome::EcotopePreset;
+use procgena_plant_bevy::prelude::*;
+
+let field = PlantCover::from_ecotope(
+    EcotopePreset::meadow(), "foliage", Vec2::splat(64.0)
+).unwrap();
+```
+
+A GPU field supports up to 16 plant entries with a common slope limit.
+`CompiledCover` translates Ecotope entries into a `CoverBuffer` in key order.
+Changes to the buffer affect that field alone. Use `EcotopePreset::to_file`
+to persist edits to the source Ecotope.
+
+## Change a field at runtime
+
+A field is a component: change it through a query, and the grass changes on
+the next frame. It is cheap enough to do every frame, for a season or
+day/night blend or wet grass:
+
+```rust
+fn season(time: Res<Time>, mut fields: Query<&mut PlantCover>) {
+    let t = (time.elapsed_secs() * 0.1).sin() * 0.5 + 0.5;
+    for mut field in &mut fields {
+        for entry in field.options.plants.to_mut() {
+            entry.plant.segment.tip_color = Srgb::new(0.34 + 0.3 * t, 0.56 - 0.1 * t, 0.14);
+        }
+    }
+}
+```
+
+What a change costs is in proportion to what it touches. A mask or heightmap
+is read from its image once, and again only when that image changes (a 4096 by
+4096 mask takes milliseconds to read, once, not per frame). A change to a
+field's plants or look rewrites only that field's entries, and the chunks,
+masks and heightmaps are neither rebuilt nor uploaded again; a change to
+colours alone is cheaper still. Moving or turning a field rebuilds its
+chunks but reads no image again. Setting a field to what it already was costs nothing.
+`PlantStats::tables` counts it: `images_read`, `entries_rewritten`, `rebuilds`
+and the expensive `layout_rebuilds`.
+
+## How tall the grass grows
+
+Plant height is set in three places, each for a different reach. Pick the
+narrowest one that does what you need:
+
+| To change the height... | Set | What it reaches |
+| --- | --- | --- |
+| of a plant in a field | `plant.height` of its `CoverEntry` (and `plant.accent.height` for its accent) | That field |
+| in places within a field | the density mask's green channel | Each texel of the mask |
+| where the game cuts it, while it runs | `PlantEdit::mow`, or a `PlantBrush` with `PlantEditOp::Mow` | The grass under the edit, until restored or regrown |
+
+[Presets](presets.md#sizes) lists each preset's tallest plant. Units 2 m tall
+stand well above `MEADOW` (0.6 m at most); to keep grass under 0.4 m there as
+well, scale the heights of the field's plants:
+
+```rust
+let mut field = PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(800.0));
+for entry in field.options.plants.to_mut() {
+    entry.plant.height *= 0.4 / 0.6;
+    entry.plant.accent.height *= 0.4 / 0.6;
+}
+commands.spawn(field);
+```
+
+`PlantCover::from_preset` gives each field its own editable buffer.
+
+## Mix plants
+
+A field grows one or more plants, each a `CoverEntry`: a `PlantParams`, a
+`density_scale` on that plant's own density, and how much it grows in patches
+(`clustering`). Every plant has a `density`, the plants per m² that suit it
+on its own: 60 for `MEADOW_GRASS`, 40 for `SEED_HEADS`, 2 for `FERN`. In a
+field it grows at its density times its `density_scale` (1 by default):
+
+```rust
+let options = CompiledCover::named("summer_tall").unwrap().buffer.clone()
+    .with_plants(vec![
+        // 40 × 0.1 = 4 seed heads per m².
+        CoverEntry::new(PlantParams::SEED_HEADS).scaled(0.1),
+        // 30 × 0.04 = 1.2 white flowers per m², in patches.
+        CoverEntry::new(PlantParams::WHITE_FLOWERS).scaled(0.04).clustered(0.8),
+        // A plant of your own sets its own density: 0.8 purple flowers per m².
+        CoverEntry::new(PlantParams {
+            density: 0.8,
+            head_color: Srgb::new(0.70, 0.45, 0.95),
+            ..PlantParams::WHITE_FLOWERS
+        })
+        .clustered(0.8),
+        // 40 × 0.85 = 34 grass plants per m².
+        CoverEntry::new(PlantParams {
+            tufts: 0.3, // gather the grass into tufts
+            segment: PlantSegment {
+                droop: 0.25, // tall blades arch over
+                ..PlantParams::SUMMER_TALL_GRASS.segment
+            },
+            ..PlantParams::SUMMER_TALL_GRASS
+        })
+        .scaled(0.85),
+    ]);
+let wild = CoverBuffer {
+    variation: PlantVariation {
+        bare_share: 0.05,  // 5% of the ground bare
+        patch_amount: 0.4, // colour drifts in patches several metres across
+        dry_tips: 0.2,
+        ..options.variation
+    },
+    ..options
+};
+let field = PlantCover::with_options(Vec2::splat(100.0), wild);
+```
+
+How the plants share the field:
+
+- **Densities add up.** The field grows the sum of its plants' densities per
+  m² (`options.density()`), and each plant's share is its density over that
+  sum. A plant scaled to 0 does not grow, and a field with no plants, or none
+  with a density above 0, grows nothing.
+- **The field's own `density_scale`** multiplies every plant's density at
+  once (1 by default), so a whole mix gets sparser or denser without its
+  shares changing. `with_density(per_m2)` sets it to reach a total, and
+  `with_spacing(metres)` to reach a spacing.
+- **Order matters for clustering.** Plants are chosen in list order, and the
+  last plant with a density above 0 fills whatever the others leave, so its
+  `clustering` has no effect. Put the plant that fills the gaps (usually the
+  grass) last, and the plants that grow in patches before it.
+- **At most 16 plants** a field. More are left out with a warning.
+
+`summer_wild`, `autumn_wild` and `wildflower_meadow` are
+ready-made examples.
+
+### What belongs to a plant, and what to the field
+
+What makes a plant read as that plant is the plant's: its size, shape,
+colours, branches, head, tufts, accent, and the density it looks right at on
+its own. What spreads over the whole patch of ground is the field's: patch
+colour, dry tips, dead share, bare patches, the ground tint, toon bands,
+`wind_scale`, and a `density_scale` on all its plants. A `CoverEntry` adds
+how much denser or sparser that plant grows here, and its clustering.
+
+So a plant's density travels with it: drop `PlantParams::FERN` into any field
+and it grows at its own 2 per m² unless the field scales it. `clustering`
+changes where they grow, not how many. That is why `FOREST_FLOOR` scales
+its moss to 109 per m² under the ferns instead of the carpet's 220.
+
+## Tufts
+
+`tufts` gathers a plant's stems into tufts, from 0 (spread evenly) to 1
+(tight tufts with bare ground between), and `tuft_size` is the distance
+between tufts. Tufted stems lean out from the tuft's centre. The number of
+plants stays the same.
+
+Tufts belong to the plant, so in a mix each plant gathers into its own tufts,
+or none: tussock grass in tufts with clover spread evenly between them.
+
+## Accents
+
+An accent gives a share of the crowns a different appearance. All stems
+on a root use the same appearance. Examples include
+the tall plumes rising out of a pampas tussock, a float on some kelp fronds,
+a few great shards among a crystal cluster, seed stalks above blighted grass.
+Accent crowns grow in the same clumps as their neighbours.
+
+```rust
+let pampas = PlantParams::PAMPAS;
+let more_plumes = PlantParams {
+    accent: PlantAccent { share: 0.1, ..pampas.accent },
+    ..pampas
+};
+```
+
+An accent has its own height, width, lean, translucency, segment and head. It
+is never branched, and keeps the plant's root occlusion, sheen, stems per
+plant and tufts. `PlantAccent::NONE` (share 0) is an accent that is off.
+
+Use an accent when the stems belong to the plant; use another `CoverEntry`
+when they are a plant of their own (cattails among reeds, flowers among
+grass), which can then cluster and tuft on its own.
+
+## Plants that branch
+
+Every plant is built from one part, a `PlantSegment`: a tapered, curved
+strip with a shape (`profile`, `droop`, `twist`, `fold`), a stiffness and two
+colours. A grass blade is one segment. A fern is a segment, its stalk, with
+a row of smaller segments, its leaflets, along it. A bush is a stem with
+twigs along it and leaves along the twigs.
+
+A `PlantParams` has its own segment and two `levels` of `PlantBranches`:
+`levels[0]` grows along the plant's own segment, `levels[1]` along each of
+those. A level with `count: 0` is off, and `PlantBranches::NONE` is a level
+that is off. `stems_per_plant` grows several stems from one root, spread
+around it like the ring of fronds of a fern:
+
+```rust
+let fern = PlantParams {
+    height: Vec2::new(0.5, 0.95), // the stalk's length
+    width: 0.007,                 // the stalk; the leaflets make the frond wide
+    stems_per_plant: 6,
+    levels: [
+        PlantBranches {
+            count: 28,              // 14 pairs of leaflets
+            arrangement: PlantArrangement::Opposite,
+            attachment_start: 0.25, // a bare quarter of stalk at the base
+            length: 0.3,            // the longest leaflet, a share of the stalk
+            length_envelope: 0.3,   // longest a third of the way up
+            width: 0.22,            // a share of the leaflet's own length
+            angle: 0.22,
+            segment: PlantSegment {
+                profile: 0.3,
+                droop: 0.25,
+                ..PlantBranches::NONE.segment
+            },
+            ..PlantBranches::NONE
+        },
+        PlantBranches::NONE,
+    ],
+    ..PlantParams::FERN
+};
+```
+
+The same plant as a `.plant.yml` file. Levels are listed in order, each
+optional setting over the base plant's level:
+
+```yaml
+name: My fern
+base: fern
+plant:
+  height: [0.5, 0.95]
+  width: 0.007
+  stems_per_plant: 6
+  segment: { droop: 0.55, tip_color: [0.20, 0.34, 0.10] }
+  levels:
+    - count: 28
+      arrangement: opposite
+      attachment_start: 0.25
+      length: 0.3
+      length_envelope: 0.3
+      width: 0.22
+      angle: 0.22
+      segment: { profile: 0.3, droop: 0.25, tip_color: [0.22, 0.44, 0.14] }
+```
+
+Every branched plant preset (`FERN`, `SALAL`, `MATURE_BRACKEN` and the others
+in [Presets](presets.md)) has its settings written out this way in its file
+in [`assets/plants`](../crates/procgena_plant/assets/plants), to copy from.
+
+What to know about branched plants:
+
+- **Density counts crowns.** A fern with six fronds on a root is one crown. A fern or
+  bush covers far more ground than a blade, so its own `density` is small:
+  `FERN` grows 2 per m², `SALAL` 1.5 and `SAPLING` 0.6.
+- **They cost more than grass.** A fern frond is a few hundred vertices
+  close up, a blade 15. Branched plants thin with distance only at the far
+  end, fading out, not at mid range as grass does. Measure a dense mix with
+  the `bench` example's `--field` option.
+- **They have their own buffer.** `PlantSettings::plant_capacity` holds the
+  visible stems of every kind of branched plant in use, shared by how many
+  each kind asked for the frame before. A warning names the setting when it runs
+  out.
+- **At most 32 kinds at once.** Plants that branch alike (the same `count` on
+  each level) are drawn together as one kind, whatever their sizes and
+  colours. A 33rd kind in use is left out with a warning and counted in
+  `PlantStats::tables.branched_dropped`. A plant with more segments than one
+  draw holds (about 1000 vertices close up) is left out the same way.
+- **No head.** A plant with `levels[0]` on has no seed head or flower; a
+  file that sets both is an error.
+- **`levels[1]` needs `levels[0]`.** In a file, `levels[1]` under a
+  `levels[0]` with `count: 0` is an error; in code, that `levels[1]` is not
+  drawn.
+
+## Reference
+
+Units are metres unless stated.
+
+**`PlantParams`** (a `CoverEntry`'s `plant`):
+
+| Setting | Meaning |
+| --- | --- |
+| `default_seed` | The seed used when the plant is built on its own. Not used yet: changing it changes nothing drawn |
+| `density` | Plants per m² that suit it on its own: 60 for meadow grass, 2 for ferns; a field scales it |
+| `height: Vec2` | Shortest and tallest plant: the length of its own segment |
+| `width` | Width of its own segment at the root; each plant varies ±25% |
+| `lean` | How far the tip leans at rest, as a share of the height |
+| `stems_per_plant` | Stems from one root, spread around it, 1 to 8; 1 for grass |
+| `segment` | The plant's own segment (`PlantSegment`, below): a blade, a fern's stalk |
+| `levels` | Two levels of `PlantBranches` (below); `levels[0]` on the plant's segment, `levels[1]` on each of those |
+| `root_occlusion` | How much darker the plant is near the ground, 0–1 |
+| `translucency` | How much sunlight shows through a backlit segment, 0–1 |
+| `specular` | Rough sheen on the upper half of the plant, 0–1 |
+| `head_length`, `head_width`, `head_color` | A seed head or flower at the top: its share of the length, width and colour. It turns toward the camera. Plants without branches only |
+| `tufts`, `tuft_size` | How strongly its stems gather into tufts (0–1), and the distance between tufts. The plant count stays the same |
+| `accent` | Stems that grow differently (`PlantAccent`, below) |
+
+**`PlantAccent`** (a plant's accent):
+
+| Setting | Meaning |
+| --- | --- |
+| `share` | Share of the plant's stems that are accents, 0–1; 0 is off |
+| `height`, `width`, `lean`, `translucency` | As the plant's, for accent stems |
+| `segment` | What each accent stem looks like |
+| `head_length`, `head_width`, `head_color` | A head on each accent stem; `head_length` 0 has none |
+| `PlantAccent::NONE` | An accent that is off |
+
+**`PlantSegment`** (a plant's own segment, each level's, and an accent's):
+
+| Setting | Meaning |
+| --- | --- |
+| `profile` | Outline, 0 (narrowing to a point, like grass) to 1 (oval, like a leaf) |
+| `stiffness` | Resistance to wind, 0 (soft) to 1 (stiff). On a branch, how much it sways on its own |
+| `droop` | How far it arches over and hangs, 0–1; a plant's tall segments the most. A main stem also takes 1–2, which lowers every stem's tip until, at 2, it rests on the ground in an arch, like a bramble cane (it needs some `lean`) |
+| `twist` | Twist along it, in turns at the tip; each its own way |
+| `fold` | How far it folds along the midrib, 0–1; branches rise along the V |
+| `root_color`, `tip_color` | Colours along it |
+
+**`PlantBranches`** (one level):
+
+| Setting | Meaning |
+| --- | --- |
+| `count` | Children on each parent segment, 0 (off) to 32 |
+| `arrangement` | `PlantArrangement::Opposite` (in pairs; an odd count rounds up) or `Alternate` |
+| `attachment_start` | Share of the parent left bare at its base, 0 to below 1 |
+| `length` | The longest child, as a share of its parent's length |
+| `length_envelope` | Where along the parent children are longest, 0 (base) to 1 (tip) |
+| `width` | Each child's widest width, as a share of its own length |
+| `angle` | 0 at right angles to the parent, 1 along it toward its tip |
+| `spread` | How far each child turns round the parent from the last, 0–1 in half turns: 0 flat like a fern, 0.5 crossed pairs like a nettle. Above 0, leaves face the sky |
+| `segment` | What each child looks like |
+| `PlantBranches::NONE` | A level that is off |
+
+**`CoverEntry`:**
+
+| Item | What it does |
+| --- | --- |
+| `plant` | What it looks like: a `PlantParams`. In a file, a plant preset's key or the plant's settings |
+| `density_scale` | Multiplies the plant's own `density` in this field: 1 as it is, 0.5 half as dense, 0 removes it |
+| `clustering` | 0: scattered evenly. 1: grows in patches about a metre across. Unused on the last plant |
+| `CoverEntry::new(plant)` | A scattered plant at its own density (`const`) |
+| `.scaled(density_scale)` | The same plant, denser or sparser |
+| `.clustered(amount)` | The same plant, growing in patches |
+| `density()` | Its plants per m², before the field's own scale |
+
+**`PlantCover`:**
+
+| Setting | Meaning |
+| --- | --- |
+| `size`, `ground`, `density_map` | Where it grows; see [Terrain](terrain.md) and [Editing](editing.md). Not in files |
+| `plants` | The plants that grow there, a list of `CoverEntry` (up to 16) |
+| `density_scale` | Multiplies every plant's density, 1 by default, keeping the mix |
+| `wind_scale` | How much the wind moves this field: 1 as the wind says, 0 still (in the lee of a wall) |
+| `default_seed` | Where the blades fall, used when the field's own `PlantCover::seed` is `None`. Two fields with the same seed that overlap grow the same blades there |
+| `ground_tint` (`GroundTint`: `color`, `amount`) | Blend the lowest third of each blade toward the ground's colour, 0–1 |
+| `toon_bands` | Flat toon shading with this many bands; 0 is physically based |
+| `variation.patch_color`, `patch_amount`, `patch_size` | Large patches where blades drift toward another colour |
+| `variation.dry_tips` | How far the tops of blades dry toward straw, 0–1 |
+| `variation.dead_share` | Share of blades that are dead and straw-coloured |
+| `variation.bare_share`, `bare_patch_size` | Share of the ground left bare, in patches whose edges thin out, and their size |
+
+Every variation setting (a segment's `twist` through `bare_share`, tufts and
+accents) is off at 0, and costs nothing while no field uses it.
+
+| Method | What it does |
+| --- | --- |
+| `PlantCover::new(size, plants)` | A field of these plants, with the `MEADOW` field's look |
+| `PlantCover::from_preset(&preset, size)` | A preset's field at this size |
+| `density()` | Plants per m² of all its plants together at full density; a plant with several stems counts once |
+| `spacing()` | Average distance between neighbouring plants at full density (`1 / √density()`) |
+| `with_spacing(metres)`, `with_density(per_m2)` | The same field and mix, denser or sparser (sets `density_scale`) |
+| `with_plants(list)` | The same field with these plants |

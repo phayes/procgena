@@ -144,7 +144,7 @@ impl ClusterOptions {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MushroomInstance {
     /// Which mushroom to draw: an index into the `bodies()` list of the
-    /// mushroom or scatter that made this instance.
+    /// mushroom or attachment that made this instance.
     pub variant: u32,
     /// Position of the stem base, in metres.
     pub translation: Vec3,

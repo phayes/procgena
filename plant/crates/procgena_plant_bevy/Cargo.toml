@@ -21,6 +21,7 @@ exclude = ["/tests/golden/"]
 # subset of DEMO ARPG GAME's, so adding this crate never changes how Bevy is compiled
 # for the game (a Bevy feature change costs DEMO ARPG GAME a full Bevy rebuild).
 [dependencies]
+procgena_biome = { path = "../../../biome/crates/procgena_biome" }
 bevy = { version = "0.20", default-features = false, features = [
   "std",
   "bevy_asset",
@@ -80,7 +81,7 @@ bevy = { version = "0.20", default-features = false, features = [
 # The golden-image check reads and writes PNGs; the version Bevy uses.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# The examples reload `.plant_scatter.yml` files when they are saved. Bevy's file
+# The examples reload `.ecotope.yml` files when they are saved. Bevy's file
 # watcher is a `compile_error!` on wasm, so it is native only.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 bevy = { version = "0.20", default-features = false, features = ["file_watcher"] }

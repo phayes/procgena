@@ -1,0 +1,55 @@
+name: Mixed Deciduous
+description: Big-leaf maple, ash, aspen and oak, each in loose stands.
+group: Woodland
+ecotope:
+  default_seed: 3
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        maples:
+          tree: big_leaf_maple_large
+          density: 0.0042
+          spacing: 2.6
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.468
+          max_slope: 35
+          clustering: 0.3
+          variants: 3
+        ashes:
+          tree: ash_large
+          density: 0.0048
+          spacing: 2.5
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.45
+          max_slope: 35
+          clustering: 0.3
+          variants: 3
+        aspens:
+          tree: aspen_medium
+          density: 0.0196
+          spacing: 1.0
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.18
+          max_slope: 35
+          clustering: 0.6
+          variants: 4
+        oaks:
+          tree: oak_medium
+          density: 0.02
+          spacing: 1.55
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.279
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

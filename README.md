@@ -11,10 +11,16 @@ resolved when Cargo loads the workspace.
 ```sh
 cargo run --locked -p procgena
 cargo run --locked -p procgena -- --terrain
+cargo run --locked -p procgena -- --ecotope
+cargo run --locked -p procgena -- --biome
+cargo run --locked -p procgena -- --world
 ```
 
 The [studio](procgena/README.md) includes trees, mushrooms, plants,
-flowers, fruit, deadwood, stones and terrain. Edit a preset in the inspector,
+flowers, fruit, deadwood, stones, [Ecotopes](procgena/README.md#edit-an-ecotope), terrain,
+[Biomes](procgena/README.md#edit-a-biome) and a [World map editor](procgena/README.md#edit-a-world).
+Explore a World, tune its Biomes and pin individual regions. For assets
+and terrain, edit a preset in the inspector,
 browse nearby seeds and save variants directly to a project. Export a
 GLB or OBJ for use in other tools. The studio's compute shaders
 run on the same device as the preview. The workspace also contains
@@ -28,11 +34,11 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | Folder   | Crates                                   | What it makes                                                   |
 |----------|------------------------------------------|-----------------------------------------------------------------|
 | `stone/` | `procgena_stone`, `procgena_stone_bevy`  | Procedural rocks, built on the CPU or the GPU, with a Bevy plugin |
-| `tree/`  | `procgena_tree`, `procgena_tree_bevy`    | Procedural trees and tree Scatters, with a Bevy plugin for wind and impostors |
+| `tree/`  | `procgena_tree`, `procgena_tree_bevy`    | Procedural trees and groves, with a Bevy plugin for wind and impostors |
 | `fruit/` | `procgena_fruit`, `procgena_fruit_bevy`  | Fruit and flower clusters that trees carry on their branches |
-| `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps, and their Scatter |
-| `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings, and their Scatter |
-| `plant/` | `procgena_plant`, `procgena_plant_bevy`, `procgena_plant_web` | Grass and foliage, grown on the GPU, plus a browser demo |
+| `deadwood/` | `procgena_deadwood`, `procgena_deadwood_bevy` | Fallen logs, branches, sticks and stumps |
+| `mushroom/` | `procgena_mushroom`, `procgena_mushroom_bevy` | Procedural mushrooms, clusters and fairy rings |
+| `plant/` | `procgena_plant`, `procgena_plant_bevy` | Grass and foliage, grown on the GPU |
 | `clump/` | `procgena_clump`, `procgena_clump_bevy`  | Clumps of snow, moss, mud and litter on top of a surface mesh, with a Bevy plugin that grows them on rocks, trees and tagged meshes |
 | `terrain/` | `procgena_terrain`, [`procgena_terrain_gpu`](terrain/crates/procgena_terrain_gpu/README.md), `procgena_terrain_bevy` | Terrain regions, GPU fields, adaptive triangle meshes and streaming |
 | `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: keyed layers of placed assets over the same ground |

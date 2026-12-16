@@ -5,29 +5,27 @@
 //! ground of its region, and rules for which Ecotopes grow on which kind of
 //! ground.
 //!
-//! This is an early version: Biomes don't hold Ecotopes yet, so every Biome
-//! is an empty Biome, bare land with no cover. Building one gives exactly
-//! the same land as building its Terrain on its own. [`BiomePreset`] lists a
-//! default empty Biome for every
-//! [`TerrainPreset`](procgena_terrain::TerrainPreset).
+//! [`Biome::build`] builds the ground. [`Biome::place`] reads its tags,
+//! blends neighbouring landforms and places the selected Ecotopes together.
+//! [`BiomeFile`] reads `.biome.yml` settings through the preset registry.
+//! For custom surfaces and borders, pass [`Biome::offers`] and canonical
+//! terrain labels to [`place_coverage`].
 //!
 //! # Ecotopes
 //!
 //! An [`Ecotope`] is one kind of ground cover, such as "pine forest floor":
-//! Scatters of trees, stones, dead wood and mushrooms, each under a key and
-//! a priority, laid over the same ground. It runs on any
-//! [`Ground`](procgena_core::Ground), on its own for now:
+//! keyed layers place asset instances on a shared ground in priority order.
 //!
 //! ```
 //! use glam::{DVec2, Vec2};
 //! use procgena_biome::EcotopePreset;
 //! use procgena_core::FlatGround;
-//! use procgena_core::scatter::{ScatterArea, ScatterInput};
+//! use procgena_biome::{PlacementArea, PlacementInput};
 //!
 //! let preset = EcotopePreset::pine_forest_floor();
 //! let ground = FlatGround;
-//! let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(20.0));
-//! let input = ScatterInput::new(&ground, area, preset.ecotope.default_seed);
+//! let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0));
+//! let input = PlacementInput::new(&ground, area, preset.ecotope.default_seed);
 //! let placed = preset.ecotope.place(&input)?;
 //! for layer in placed.layers() {
 //!     println!("{}: {} copies", layer.key(), layer.copies().len());
@@ -36,11 +34,11 @@
 //! ```
 //!
 //! ```
-//! use procgena_biome::BiomePreset;
-//! use procgena_terrain::{Boundary, HeightField, Region, RegionId};
+//! use procgena_biome::{BiomePreset, PlacementArea, PlacementInput};
+//! use procgena_terrain::{Boundary, Region, RegionId};
 //! use glam::DVec2;
 //!
-//! let preset = BiomePreset::named("rolling_hills").expect("built-in preset");
+//! let preset = BiomePreset::named("pine_glade").expect("built-in preset");
 //!
 //! // A square region with no neighbours.
 //! let region = Region {
@@ -55,18 +53,21 @@
 //!     corners: Vec::new(),
 //! };
 //! let terrain = preset.biome.build(preset.default_seed, region, &[])?;
-//! assert!(terrain.height(DVec2::new(500.0, 500.0)).is_finite());
-//! # Ok::<(), procgena_biome::BiomeError>(())
+//! let area = PlacementArea::new(DVec2::splat(500.), glam::Vec2::splat(24.));
+//! let request = PlacementInput::new(&terrain, area, preset.default_seed);
+//! let placed = preset.biome.place(&terrain, request)?;
+//! assert!(placed.layers().len() >= 2);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 mod biome;
+mod coverage;
 mod ecotope;
+mod file;
 mod presets;
 
-pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, EcotopeRule, biome_seed};
-pub use ecotope::{
-    Ecotope, EcotopeError, EcotopePlacement, EcotopePreset, EcotopeScatter, FootprintMask,
-    Footprints, PLANT_CELL, PlacedScatter, SCATTER_SEED_KIND, ScatterCopies, ScatterFailure,
-    ScatterKind, scatter_seed,
-};
+pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, biome_seed};
+pub use coverage::*;
+pub use ecotope::*;
+pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
 pub use presets::BiomePreset;

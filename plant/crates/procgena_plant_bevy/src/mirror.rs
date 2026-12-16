@@ -11,9 +11,9 @@ use bevy::math::{IVec2, Vec2, Vec3};
 
 use crate::PlantParams;
 use crate::PlantSettings;
+use crate::covers::level_entries;
 use crate::gpu_layout::LevelGpu;
 use crate::render::view::MAX_BUCKETS;
-use crate::scatters::level_entries;
 
 use crate::shader_model::{
     CHILD_ROWS, CLUMP_PER_METRE, CLUMP_SIDE, ChunkLayout, DistanceLod, FILL_PARTS, GRANDCHILD_ROWS,
@@ -352,7 +352,7 @@ pub(crate) fn pick_plant(seed: u32, clump: u32, plants: &[(f32, f32)]) -> usize 
     for (index, (chance, clustering)) in plants.iter().enumerate() {
         let k = index as u32 + 1;
         let salt = k.wrapping_mul(0x9e37_79b9);
-        let scattered = unit(hash(seed ^ salt));
+        let covered = unit(hash(seed ^ salt));
         let mixer = hash(salt ^ 0x5bd1_e995);
         let shuffled = (clump
             .wrapping_mul((mixer & 0x3e) | 1)
@@ -360,7 +360,7 @@ pub(crate) fn pick_plant(seed: u32, clump: u32, plants: &[(f32, f32)]) -> usize 
             & 63;
         let patched = (shuffled as f32 + unit(hash(seed ^ salt ^ 0x68e3_1da4))) / 64.0;
         let clustered = unit(hash(seed ^ salt ^ 0x1b87_3593)) < *clustering;
-        if (if clustered { patched } else { scattered }) < *chance {
+        if (if clustered { patched } else { covered }) < *chance {
             return index;
         }
     }

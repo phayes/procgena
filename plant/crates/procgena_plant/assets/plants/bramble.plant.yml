@@ -8,6 +8,8 @@ description: |-
   Thick brown canes leave the crown low, and stubby side shoots carry clusters of large, dark leaves.
 group: Understory
 plant:
+  crowns_per_clump: 2
+  clump_radius: 0.34
   density: 0.4
   height:
   - 1.6

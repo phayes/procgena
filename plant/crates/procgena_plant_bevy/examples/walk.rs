@@ -12,7 +12,7 @@
 //! stronger than the default breeze, for a film rather than a game. The
 //! reeds stand in almost still air instead, against the waving fields.
 //!
-//! `--fields A,B,C` picks the Scatter presets by key, in any case (any number), `--shot SECONDS` how long
+//! `--fields A,B,C` picks the Cover presets by key, in any case (any number), `--shot SECONDS` how long
 //! each is shown (3). `tools/plant/record_walk.py` records the film and makes the
 //! WebP.
 //!
@@ -123,7 +123,7 @@ fn main() {
     );
     for name in &presets {
         assert!(
-            PlantScatterPreset::named(name).is_some(),
+            CompiledCover::named(name).is_some(),
             "--fields takes field preset names, such as {}; {name} is not one",
             PRESETS.join(",")
         );
@@ -199,13 +199,13 @@ fn setup(
             center,
             Vec2::splat(GROUND),
         );
-        let preset = PlantScatterPreset::named(name).expect("checked in main");
-        let options = preset.plant_scatter.clone();
+        let preset = CompiledCover::named(name).expect("checked in main");
+        let options = preset.buffer.clone();
         let density = options.density().max(MIN_DENSITY) * DENSITY;
         commands.spawn((
-            PlantScatter {
+            PlantCover {
                 density_map,
-                ..PlantScatter::with_options(Vec2::splat(FIELD), options.with_density(density))
+                ..PlantCover::with_options(Vec2::splat(FIELD), options.with_density(density))
             },
             Transform::from_translation(center),
         ));

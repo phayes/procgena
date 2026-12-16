@@ -217,6 +217,26 @@ fn mountains() -> TerrainOptions {
     }
 }
 
+/// Enable the feature test workloads for a shipped terrain. Drylands
+/// have sparse sources and the sea floor has no local rivers or roads.
+pub fn with_features(preset: &TerrainPreset) -> TerrainOptions {
+    let mut options = preset.terrain.clone();
+    options.features.rivers.density = match preset.key.as_ref() {
+        "plains" => 0.6,
+        "rolling_hills" => 1.,
+        "mountains" => 1.2,
+        "desert" => 0.1,
+        "dunes" => 0.05,
+        "badlands" => 0.3,
+        "tidal_flats" => 0.4,
+        "islands" => 0.25,
+        "shallow_ocean" | "deep_ocean" => return options,
+        other => panic!("no feature fixture for {other}"),
+    };
+    options.features.roads.enabled = true;
+    options
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

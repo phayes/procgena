@@ -17,8 +17,8 @@ use crate::api::{
     interactor_offsets,
 };
 use crate::clock::PlantClock;
+use crate::covers::{CHUNK_SIZE, FieldTables};
 use crate::edit::{MaskPatches, PatchList};
-use crate::scatters::{CHUNK_SIZE, FieldTables};
 use crate::sun::PlantLightFrame;
 use crate::trample::{self, Stamp, Tracked};
 use crate::wind::PlantWindFrame;

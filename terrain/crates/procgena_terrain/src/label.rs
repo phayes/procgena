@@ -26,6 +26,10 @@ pub const SHAPE_STEP: f64 = 12.0;
 /// labels.
 pub const SHAPE_CURVATURE: f32 = 0.012;
 
+/// Minimum weaker-to-stronger bend ratio for a peak or basin. Both axes
+/// must also clear the absolute bend threshold at the measurement scale.
+pub const SHAPE_AXIS_RATIO: f32 = 1.0 / 3.0;
+
 /// How a terrain at one [`WorldScale`] reads the ground's shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shape {
@@ -179,7 +183,7 @@ impl Flags {
     pub const WET: Self = Self(1 << 5);
 
     /// Every flag with its name, in the order the constants are listed.
-    const NAMED: [(Self, &'static str); 6] = [
+    pub const NAMED: [(Self, &'static str); 6] = [
         (Self::UNDERWATER, "underwater"),
         (Self::RIVER, "river"),
         (Self::POND, "pond"),
@@ -331,9 +335,9 @@ pub(crate) fn classify(site: &Site, shape: Shape) -> Labels {
 /// convex first, see [`principal_bends`]) makes, if it bends by at least
 /// `t` per metre in some direction.
 fn shape_of([most, least]: [f32; 2], t: f32) -> Option<Landform> {
-    if least >= t {
+    if least >= t.max(most * SHAPE_AXIS_RATIO) {
         Some(Landform::Peak)
-    } else if most <= -t {
+    } else if -most >= t.max(-least * SHAPE_AXIS_RATIO) {
         Some(Landform::Basin)
     } else if most >= t || least <= -t {
         // Bent one way across and less along, or a saddle: the stronger
@@ -505,6 +509,18 @@ mod tests {
             landform_of(|x, _| 2.0 * x - k * x * x / 2.0),
             Landform::Cliff
         );
+    }
+
+    #[test]
+    fn elongated_landforms_survive_a_significant_bend_along_the_axis() {
+        // The axes run along the diagonals. Principal bends have
+        // magnitudes 0.16 and 0.02, both above the absolute threshold.
+        let hollow = |x: f64, z: f64| 0.04 * (x + z).powi(2) + 0.005 * (x - z).powi(2);
+        assert_eq!(landform_of(hollow), Landform::Valley);
+        assert_eq!(landform_of(|x, z| -hollow(x, z)), Landform::Ridge);
+        assert_eq!(shape_of([-0.02, -0.06], 0.01), Some(Landform::Basin));
+        assert_eq!(shape_of([0.06, 0.02], 0.01), Some(Landform::Peak));
+        assert_eq!(shape_of([-0.005, -0.014], 0.01), Some(Landform::Valley));
     }
 
     #[test]

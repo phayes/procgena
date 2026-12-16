@@ -505,3 +505,71 @@ fn rule_based_worlds_ignore_the_selection_code() {
         );
     }
 }
+
+#[test]
+fn inspector_reports_conditional_probabilities_and_pins() {
+    let id = key(-2, 3);
+    let mut o = weighted(27);
+    let s = o.biome_selection.as_mut().unwrap();
+    s.iterations = 1;
+    s.neighbour_strength = 1.;
+    s.temperature = 1.;
+    s.suitability = BTreeMap::from([
+        (
+            "desert".to_owned(),
+            BiomeSuitability {
+                prevalence: 2.,
+                ..Default::default()
+            },
+        ),
+        ("plains".to_owned(), BiomeSuitability::default()),
+    ]);
+    s.compatibility.default = 1.;
+    s.compatibility.pairs = vec![CompatibilityPair {
+        a: "desert".into(),
+        b: "mountains".into(),
+        weight: 0.125,
+    }];
+    for neighbour in RegionKey::from_id(id).lattice_neighbours() {
+        o.pins.push(BiomePin::region(neighbour.id(), "mountains"));
+    }
+    let w = World::new(o).unwrap();
+    // Six mountain neighbours give desert a multiplier of 1/8.
+    // With weight 2, its odds against plains are 1:4.
+    let p = w.biome_probabilities(id);
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0].0.key, "desert");
+    assert!((p[0].1 - 0.2).abs() < 1e-12);
+    let pinned = w.biome_probabilities(key(-1, 3));
+    assert_eq!(pinned.len(), 1);
+    assert_eq!(pinned[0].0.key, "mountains");
+    assert_eq!(pinned[0].1, 1.);
+}
+
+#[test]
+fn landscape_worlds_draw_their_landmarks_and_reload() {
+    let ids: Vec<_> = (-10..=10)
+        .flat_map(|z| (-10..=10).map(move |x| key(x, z)))
+        .collect();
+    for (preset, landmarks) in [
+        (
+            WorldPreset::archipelago(),
+            ["islands", "shallow_ocean", "deep_ocean"],
+        ),
+        (WorldPreset::rain_shadow(), ["desert", "badlands", "dunes"]),
+        (WorldPreset::headlands(), ["mountains", "plains", "islands"]),
+    ] {
+        let text = preset.to_yaml(None);
+        let read = WorldPreset::from_yaml("landscape", &text).unwrap();
+        assert_eq!(read.world, preset.world);
+        let world = World::new(read.world).unwrap();
+        let biomes = world.biomes(&ids);
+        for k in landmarks {
+            assert!(
+                biomes.iter().filter(|b| b.preset.key == k).count() >= 5,
+                "{} lacks {k}",
+                preset.key
+            );
+        }
+    }
+}

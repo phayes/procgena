@@ -37,6 +37,37 @@ for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
    faces in stable order and returns a GPU buffer of heights, geometric
    normals, face indices and revisions. Revision zero means a miss.
 
+## Classifying committed geometry
+
+Call `Generator::classify` with the chunk, available same-level neighbours
+(including diagonals) and the immediate parent's `Classification`. Pass
+`None` at the chosen root. Commands may follow publication in the same
+encoder. No readback is needed. `classify_projected` is an independent
+projection for checking the audit capture. Both use the same fixed
+[geometric rules](../../../docs/progressive-terrain-classification.md#profile-1-rule-and-storage-contract).
+
+- Use `classify_batch` for independent chunks at one level. Pass a
+  `ClassificationInput` per chunk. Supply neighbours as resident chunks
+  or captured `HeightMargin` values. Record parent levels first, so all
+  copies for a level can precede one shared compute pass.
+- `faces()` holds one `TerrainTags` per committed index triple. The low
+  and high halves carry local and inherited observations respectively.
+  `matches(all, any, none)` returns `None` on incomplete support.
+- `contexts()` contains one 1,084-byte `ContextGrid` per source level,
+  starting with this chunk. Each includes the nine contributing revisions,
+  live counts, four conservative tile summaries and 256 cell words.
+  `measures()` holds 256 local `TagMeasures` in X-fast order.
+- `tag_points` takes a storage array of local XZ pairs in metres. Route
+  high edges to their owning chunk. `tag_vertices` uses the closed mesh's
+  live vertex order and the interior cell at high edges. A point and a
+  large face's centroid can occupy different cells.
+- Treat a classification as an immutable snapshot. Reclassify after a
+  successful geometry change, a neighbour arriving or leaving, or an
+  ancestor change. Keep mesh and snapshot together. Studio invalidates
+  the affected neighbourhood and its tagged descendants. Each chunk
+  retains 1,036 bytes for capture. Requested classifications add 32 KiB
+  for faces, 5 KiB for measures, 48 bytes for rules and the source grids.
+
 ## Interactive builds
 
 For work spanning frames, call `Generator::begin_build` with 1–32 chunks
@@ -45,7 +76,11 @@ slot in one Pecania arena. Call `Refinement::step` with a positive batch
 budget. Submit the encoder on `Advanced` and `Finished`. On `Waiting`, the
 previous slice is still in flight and the call records nothing. Normal
 queue submissions or device polling drive the callback. Dropping the job
-before the final step discards the partial work.
+before the final step discards partial work by default. Opt in with
+`publish_as_ready()` to validate and publish terminal slots between
+slices. `recorded_slots()` marks attempts included in recorded commands.
+Submission and successful validation determine availability. Cancelling
+leaves already published slots intact.
 
 Studio shows the sampled grid immediately. After 120 ms without edits,
 it starts a batch on the render device. A background worker submits
@@ -102,6 +137,12 @@ previews. Keep this profile out of persistent world identity.
   samples. Maximum vertical residual is half the sample spacing and
   maximum horizontal edge length is 32 spacings. These limits apply at
   the probes. They give no continuous error guarantee.
+- Grid orientation and in-circle tests use signed 32-bit arithmetic
+  within the 65 × 65 lattice. Weighted residuals use two-word integers.
+  Start from all 25 anchors plus any extra contracted edge vertices.
+  Dense chunks can mix up to 16 interior insertions and internal edge
+  splits in one round. Flips compete only on affected vertices.
+  See the [selection rules](../../../docs/terrain-performance.md#1-insert-many-vertices-per-round).
 - Each chunk reserves 4,096 vertices. The default refinement limit is
   1,024 batches of 16 rounds. A rejected or stale attempt leaves previous
   geometry intact. See [Report](src/mesh.rs) for status codes.
@@ -116,10 +157,29 @@ build-time pin does not change the renderer's Metal math mode.
 
 ```sh
 cargo test --locked -p procgena_terrain_gpu --lib
-cargo test --locked -p procgena_terrain_gpu --test gpu -- --include-ignored --test-threads=1
+cargo test --locked -p procgena_terrain_gpu --lib --test gpu -- --include-ignored --test-threads=1
 ```
 
 The second command needs a compute adapter and reads test buffers back
 for independent comparison. The refinement shader adapts Pecania's
 heightfield example. Include [its license](PECANIA-LICENSE) with
 redistributions.
+
+For manual stage timings and the fine plains diagnostic, run
+
+```sh
+cargo test --locked -p procgena_terrain_gpu --test performance -- --ignored --nocapture --test-threads=1
+```
+
+The stage test reports median wall time for sampling, building and
+classifying 16 chunks per patch. It checks repeatability outside the
+timed sections. Set `PROCGENA_TERRAIN_SNAPSHOT` to a new file path
+to save little-endian height (`f32`) and tag mask (`u32`) pairs.
+The order is L4, L1, L0 with plains, rolling hills and mountains at
+each level. Each patch has 4 × 4 chunks with 16 × 16 sites each, X
+varying fastest within both grids.
+
+Set `PROCGENA_TERRAIN_REFERENCE` to a previous snapshot from the same
+source settings to compare both meshes with the original probes and
+each other. Tag comparisons omit the pending outer two rows and columns
+on each side. See the [measurements](../../../ROADMAP.md#gpu-terrain-performance).

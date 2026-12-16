@@ -2,14 +2,14 @@
 //!
 //! Each frame the render world:
 //!
-//! 1. copies every visible [`InstancedScatter`] ([`extract_scatters`]);
-//! 2. keeps, per Scatter, one Bevy mesh record (`MeshUniform`) per copy,
+//! 1. copies every visible [`InstanceBatch`] ([`extract_batches`]);
+//! 2. keeps, per Batch, one Bevy mesh record (`MeshUniform`) per copy,
 //!    which material shaders read through the mesh bind group, plus the
-//!    culling inputs and each part's template draw ([`prepare_scatters`]);
+//!    culling inputs and each part's template draw ([`prepare_batches`]);
 //! 3. asks each part's material for its instanced pipeline in every pass a
-//!    view needs ([`specialize_scatters`]), and queues one phase item per
-//!    Scatter and phase ([`queue_scatters`]);
-//! 4. culls every Scatter for every camera and shadow view on the GPU,
+//!    view needs ([`specialize_batches`]), and queues one phase item per
+//!    Batch and phase ([`queue_batches`]);
+//! 4. culls every Batch for every camera and shadow view on the GPU,
 //!    filling the view's per-part indirect draws ([`run_cull`]);
 //! 5. draws each part once, with one instance per visible copy
 //!    ([`DrawParts`]).
@@ -84,11 +84,11 @@ pub use measure::{CullTimes, InstanceCounts, InstancedTimings, read_instance_cou
 use super::chain::{slot_steps, view_scale_ratio};
 use super::material::{ATTACHED_SIZE, INSTANCE_SIZE, InstancedMaterials};
 use super::{
-    AttachedRow, ExternalMeshId, InstancedAttached, InstancedScatter, InstancedSlot, PartMesh,
+    AttachedRow, ExternalMeshId, InstanceBatch, InstancedAttached, InstancedSlot, PartMesh,
 };
 use crate::LodQuality;
 
-/// The passes a Scatter is drawn in.
+/// The passes a Batch is drawn in.
 mod pass {
     /// The main forward pass.
     pub(super) const MAIN: u8 = 0;
@@ -118,7 +118,7 @@ const WORKGROUP_SIZE: u32 = 64;
 /// The renderer's system sets in the render world's `Render` schedule.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InstancedSystems {
-    /// Reads [`ExternalMeshes`] and every Scatter's parts, in
+    /// Reads [`ExternalMeshes`] and every Batch's parts, in
     /// `RenderSystems::Queue`. Plugins that list external meshes run before
     /// it.
     Prepare,
@@ -177,9 +177,9 @@ pub(super) fn build(app: &mut App) {
         .insert_resource(AttachLayout::new())
         .init_resource::<InstancedMaterials>()
         .init_resource::<ExternalMeshes>()
-        .init_resource::<ExtractedScatters>()
-        .init_resource::<Scatters>()
-        .init_resource::<ScatterViews>()
+        .init_resource::<ExtractedBatches>()
+        .init_resource::<Batches>()
+        .init_resource::<BatchViews>()
         .init_resource::<PipelineMemo>()
         .add_render_command::<Opaque3d, DrawMain<{ class::OPAQUE }>>()
         .add_render_command::<AlphaMask3d, DrawMain<{ class::MASK }>>()
@@ -189,12 +189,12 @@ pub(super) fn build(app: &mut App) {
         .add_render_command::<AlphaMask3dDeferred, DrawPrepass<{ pass::DEFERRED }, { class::MASK }>>()
         .add_render_command::<Shadow, DrawPrepass<{ pass::SHADOW }, { class::ALL }>>()
         .add_systems(RenderStartup, init_cull_pipelines)
-        .add_systems(ExtractSchedule, extract_scatters)
+        .add_systems(ExtractSchedule, extract_batches)
         .configure_sets(Render, InstancedSystems::Prepare.in_set(RenderSystems::Queue))
         .add_systems(
             Render,
             (
-                (prepare_scatters, specialize_scatters, queue_scatters)
+                (prepare_batches, specialize_batches, queue_batches)
                     .chain()
                     .in_set(InstancedSystems::Prepare),
                 prepare_views.in_set(RenderSystems::PrepareResources),
@@ -208,31 +208,31 @@ pub(super) fn build(app: &mut App) {
 // --------------------------------------------------------------------------
 // Extraction
 
-/// A visible Scatter, copied from the main world this frame.
-struct ExtractedScatter {
-    world_from_scatter: Affine3A,
-    scatter: InstancedScatter,
-    /// The rows drawn on the Scatter's copies, if any.
+/// A visible Batch, copied from the main world this frame.
+struct ExtractedBatch {
+    world_from_batch: Affine3A,
+    batch: InstanceBatch,
+    /// The rows drawn on the Batch's copies, if any.
     attached: Option<InstancedAttached>,
-    /// The Scatter's render layers: cameras draw it only if they share one.
+    /// The Batch's render layers: cameras draw it only if they share one.
     layers: RenderLayers,
 }
 
-/// Every visible Scatter with copies, and the quality setting, copied from
+/// Every visible Batch with copies, and the quality setting, copied from
 /// the main world this frame.
 #[derive(Resource, Default)]
-struct ExtractedScatters {
-    scatters: HashMap<MainEntity, ExtractedScatter>,
+struct ExtractedBatches {
+    batches: HashMap<MainEntity, ExtractedBatch>,
     quality_scale: f32,
 }
 
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
-fn extract_scatters(
-    mut extracted: ResMut<ExtractedScatters>,
-    scatters: Extract<
+fn extract_batches(
+    mut extracted: ResMut<ExtractedBatches>,
+    batches: Extract<
         Query<(
             Entity,
-            &InstancedScatter,
+            &InstanceBatch,
             Option<&InstancedAttached>,
             &GlobalTransform,
             &InheritedVisibility,
@@ -242,16 +242,16 @@ fn extract_scatters(
     quality: Extract<Option<Res<LodQuality>>>,
 ) {
     extracted.quality_scale = quality.as_ref().map_or(1.0, |q| q.0.distance_scale());
-    extracted.scatters.clear();
-    for (entity, scatter, attached, transform, visibility, layers) in &scatters {
-        if !visibility.get() || scatter.copies.is_empty() {
+    extracted.batches.clear();
+    for (entity, batch, attached, transform, visibility, layers) in &batches {
+        if !visibility.get() || batch.copies.is_empty() {
             continue;
         }
-        extracted.scatters.insert(
+        extracted.batches.insert(
             MainEntity::from(entity),
-            ExtractedScatter {
-                world_from_scatter: transform.affine(),
-                scatter: scatter.clone(),
+            ExtractedBatch {
+                world_from_batch: transform.affine(),
+                batch: batch.clone(),
                 attached: attached.cloned(),
                 layers: layers.cloned().unwrap_or_default(),
             },
@@ -260,7 +260,7 @@ fn extract_scatters(
 }
 
 // --------------------------------------------------------------------------
-// Per-Scatter GPU data
+// Per-Batch GPU data
 
 /// One copy's culling input. Mirrors `Copy` in `instanced_cull.wesl`.
 #[derive(Debug, Clone, Copy, ShaderType)]
@@ -321,7 +321,7 @@ enum MeshRef {
     External(ExternalMeshId),
 }
 
-/// One part a Scatter draws.
+/// One part a Batch draws.
 struct GpuPart {
     mesh: MeshRef,
     material: UntypedAssetId,
@@ -341,12 +341,12 @@ struct GpuPart {
     list_len: u32,
 }
 
-/// What the render world keeps for one Scatter between frames.
-struct ScatterGpu {
-    /// The Scatter, rows and transform the buffers were built for.
-    scatter: InstancedScatter,
+/// What the render world keeps for one Batch between frames.
+struct BatchGpu {
+    /// The Batch, rows and transform the buffers were built for.
+    batch: InstanceBatch,
     attached: Option<InstancedAttached>,
-    world_from_scatter: Affine3A,
+    world_from_batch: Affine3A,
     /// One mesh record per drawn copy, sorted by slot.
     records: StorageBuffer<Vec<MeshUniform>>,
     /// The mesh bind group over `records`, rebuilt every frame because
@@ -379,16 +379,16 @@ struct ScatterGpu {
     layers: RenderLayers,
 }
 
-/// The render world's Scatters.
+/// The render world's Batches.
 #[derive(Resource, Default)]
-struct Scatters(HashMap<MainEntity, ScatterGpu>);
+struct Batches(HashMap<MainEntity, BatchGpu>);
 
-/// Brings each Scatter's records, culling inputs and parts up to date, and
+/// Brings each Batch's records, culling inputs and parts up to date, and
 /// writes the template draws of parts whose mesh is a Bevy mesh.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
-fn prepare_scatters(
-    extracted: Res<ExtractedScatters>,
-    mut scatters: ResMut<Scatters>,
+fn prepare_batches(
+    extracted: Res<ExtractedBatches>,
+    mut batches: ResMut<Batches>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     mesh_allocator: Res<MeshAllocator>,
@@ -396,47 +396,47 @@ fn prepare_scatters(
     fallback_mesh: Res<MeshMetadataFallbackMesh>,
     mut warned: Local<bool>,
 ) {
-    scatters
+    batches
         .0
-        .retain(|entity, _| extracted.scatters.contains_key(entity));
+        .retain(|entity, _| extracted.batches.contains_key(entity));
     let metadata_index = mesh_allocator
         .mesh_metadata_slice(&fallback_mesh.0.id())
         .map(|slice| slice.range.start);
 
-    for (entity, scatter) in &extracted.scatters {
-        let changed = scatters.0.get(entity).is_none_or(|gpu| {
-            !Arc::ptr_eq(&gpu.scatter.slots, &scatter.scatter.slots)
-                || !Arc::ptr_eq(&gpu.scatter.copies, &scatter.scatter.copies)
-                || gpu.world_from_scatter != scatter.world_from_scatter
-                || match (&gpu.attached, &scatter.attached) {
+    for (entity, batch) in &extracted.batches {
+        let changed = batches.0.get(entity).is_none_or(|gpu| {
+            !Arc::ptr_eq(&gpu.batch.slots, &batch.batch.slots)
+                || !Arc::ptr_eq(&gpu.batch.copies, &batch.batch.copies)
+                || gpu.world_from_batch != batch.world_from_batch
+                || match (&gpu.attached, &batch.attached) {
                     (Some(old), Some(new)) => !Arc::ptr_eq(&old.tables, &new.tables),
                     (None, None) => false,
                     _ => true,
                 }
         });
         if changed {
-            let gpu = build_scatter(scatter, metadata_index, &device, &queue, &mut warned);
-            scatters.0.insert(*entity, gpu);
+            let gpu = build_batch(batch, metadata_index, &device, &queue, &mut warned);
+            batches.0.insert(*entity, gpu);
         }
-        let Some(gpu) = scatters.0.get_mut(entity) else {
+        let Some(gpu) = batches.0.get_mut(entity) else {
             continue;
         };
-        gpu.layers.clone_from(&scatter.layers);
+        gpu.layers.clone_from(&batch.layers);
         write_template_args(gpu, &mesh_allocator, &meshes, &queue);
     }
 }
 
-/// Builds a Scatter's GPU data from scratch.
-fn build_scatter(
-    extracted: &ExtractedScatter,
+/// Builds a Batch's GPU data from scratch.
+fn build_batch(
+    extracted: &ExtractedBatch,
     metadata_index: Option<u32>,
     device: &RenderDevice,
     queue: &RenderQueue,
     warned: &mut bool,
-) -> ScatterGpu {
-    let scatter = &extracted.scatter;
-    let world_from_scatter = extracted.world_from_scatter;
-    let slots: &[InstancedSlot] = &scatter.slots;
+) -> BatchGpu {
+    let batch = &extracted.batch;
+    let world_from_batch = extracted.world_from_batch;
+    let slots: &[InstancedSlot] = &batch.slots;
 
     // Each slot's steps, as levels indexed by `Step::index`: valid slots
     // only, with their ranges and shadows.
@@ -479,15 +479,15 @@ fn build_scatter(
 
     // Copies sorted by slot, skipping those with no such slot and those of
     // slots that rows draw.
-    let mut order: Vec<usize> = (0..scatter.copies.len())
+    let mut order: Vec<usize> = (0..batch.copies.len())
         .filter(|&i| {
-            let slot = scatter.copies[i].slot as usize;
+            let slot = batch.copies[i].slot as usize;
             slot < slots.len() && !is_attached[slot]
         })
         .collect();
-    order.sort_by_key(|&i| scatter.copies[i].slot);
+    order.sort_by_key(|&i| batch.copies[i].slot);
     for &i in &order {
-        gpu_slots[scatter.copies[i].slot as usize].count += 1;
+        gpu_slots[batch.copies[i].slot as usize].count += 1;
     }
     let mut start = 0;
     for gpu_slot in &mut gpu_slots {
@@ -528,9 +528,9 @@ fn build_scatter(
     let mut hosts = Vec::new();
     let mut row_threads = 0;
     for (record, &i) in order.iter().enumerate() {
-        let copy = &scatter.copies[i];
+        let copy = &batch.copies[i];
         let slot = &slots[copy.slot as usize];
-        let world = world_from_scatter * copy.transform;
+        let world = world_from_batch * copy.transform;
         records.push(copy_record(world, copy.wind_phase, metadata_index));
         let (center, radius) = slot.bounds;
         let origin = Vec3::from(world.translation).extend(copy.size);
@@ -583,10 +583,10 @@ fn build_scatter(
     }
 
     // Upload.
-    let mut gpu = ScatterGpu {
-        scatter: scatter.clone(),
+    let mut gpu = BatchGpu {
+        batch: batch.clone(),
         attached: extracted.attached.clone(),
-        world_from_scatter,
+        world_from_batch,
         records: StorageBuffer::default(),
         records_group: None,
         copies: StorageBuffer::default(),
@@ -852,7 +852,7 @@ fn largest_scale(transform: &Affine3A) -> f32 {
 /// where Bevy's mesh allocator keeps it this frame. External parts are
 /// copied on the GPU by [`run_cull`].
 fn write_template_args(
-    gpu: &ScatterGpu,
+    gpu: &BatchGpu,
     allocator: &MeshAllocator,
     meshes: &RenderAssets<RenderMesh>,
     queue: &RenderQueue,
@@ -888,7 +888,7 @@ fn write_template_args(
 // --------------------------------------------------------------------------
 // Per-view culling state
 
-/// One view's culling settings for one Scatter. Mirrors `CullView` in
+/// One view's culling settings for one Batch. Mirrors `CullView` in
 /// `instanced_cull.wesl`.
 #[derive(Debug, Clone, Copy, Default, ShaderType)]
 struct CullUniform {
@@ -906,18 +906,18 @@ struct CullUniform {
     attached_count: u32,
 }
 
-/// One view's culling of one Scatter, and its pipelines this frame.
+/// One view's culling of one Batch, and its pipelines this frame.
 #[derive(Default)]
-struct ViewScatter {
+struct ViewBatch {
     uniform: UniformBuffer<CullUniform>,
     /// Holds what the cull needs; `None` until the view is first culled.
     buffers: Option<ViewBuffers>,
     cull_group: Option<BindGroup>,
-    /// The attached culling's bind group, for Scatters with host copies.
+    /// The attached culling's bind group, for Batches with host copies.
     attach_group: Option<BindGroup>,
     /// Updated for this frame by `prepare_views`.
     seen: bool,
-    /// The pipeline of each of the Scatter's parts in each pass, or `None`
+    /// The pipeline of each of the Batch's parts in each pass, or `None`
     /// when the part isn't drawn in that pass or its pipeline isn't ready.
     pipelines: [Vec<Option<CachedRenderPipelineId>>; pass::COUNT],
     /// Whether each part is in Bevy's alpha-mask phases rather than its
@@ -925,7 +925,7 @@ struct ViewScatter {
     masked: Vec<bool>,
 }
 
-/// A view's culling output for one Scatter.
+/// A view's culling output for one Batch.
 struct ViewBuffers {
     /// One indexed indirect draw per part.
     args: Buffer,
@@ -1013,9 +1013,9 @@ impl ViewBuffers {
     }
 }
 
-/// Every view's state, by view and Scatter.
+/// Every view's state, by view and Batch.
 #[derive(Resource, Default)]
-struct ScatterViews(HashMap<(RetainedViewEntity, MainEntity), ViewScatter>);
+struct BatchViews(HashMap<(RetainedViewEntity, MainEntity), ViewBatch>);
 
 /// The camera a view picks steps for: shadow views pick them for a camera
 /// too, so shadows match what it draws.
@@ -1085,13 +1085,13 @@ fn frustum_planes(clip_from_world: &Mat4) -> [Vec4; 6] {
 }
 
 /// Creates, resizes and updates the culling state of every camera and every
-/// shadow view, for every Scatter it draws. Drops state for views and
-/// Scatters that are gone.
+/// shadow view, for every Batch it draws. Drops state for views and
+/// Batches that are gone.
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 fn prepare_views(
-    mut views: ResMut<ScatterViews>,
-    scatters: Res<Scatters>,
-    extracted: Res<ExtractedScatters>,
+    mut views: ResMut<BatchViews>,
+    batches: Res<Batches>,
+    extracted: Res<ExtractedBatches>,
     cameras: Query<
         (
             &ExtractedView,
@@ -1114,7 +1114,7 @@ fn prepare_views(
             if !done.insert(retained) {
                 return;
             }
-            for (entity, gpu) in &scatters.0 {
+            for (entity, gpu) in &batches.0 {
                 if gpu.template_args.is_none()
                     || layers.is_some_and(|layers| !layers.intersects(&gpu.layers))
                 {
@@ -1165,8 +1165,8 @@ fn prepare_views(
 
 /// Makes sure `state` has room for `gpu`, and writes its culling settings.
 fn update_view(
-    state: &mut ViewScatter,
-    gpu: &ScatterGpu,
+    state: &mut ViewBatch,
+    gpu: &BatchGpu,
     spec: CullSpec,
     quality_scale: f32,
     device: &RenderDevice,
@@ -1253,11 +1253,11 @@ impl AttachLayout {
     }
 }
 
-/// Builds each Scatter's mesh bind group and each view's culling bind groups.
+/// Builds each Batch's mesh bind group and each view's culling bind groups.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn prepare_bind_groups(
-    mut scatters: ResMut<Scatters>,
-    mut views: ResMut<ScatterViews>,
+    mut batches: ResMut<Batches>,
+    mut views: ResMut<BatchViews>,
     layout: Res<CullLayout>,
     attach_layout: Res<AttachLayout>,
     mesh_pipeline: Res<MeshPipeline>,
@@ -1265,7 +1265,7 @@ fn prepare_bind_groups(
     device: Res<RenderDevice>,
     fallback_buffer: Option<Res<MeshMetadataFallbackBuffer>>,
 ) {
-    for gpu in scatters.0.values_mut() {
+    for gpu in batches.0.values_mut() {
         gpu.records_group = match (gpu.records.binding(), fallback_buffer.as_ref()) {
             (Some(records), Some(fallback)) => Some(mesh_pipeline.mesh_layouts.model_only(
                 &device,
@@ -1279,11 +1279,11 @@ fn prepare_bind_groups(
     for ((_, entity), view) in &mut views.0 {
         view.cull_group = None;
         view.attach_group = None;
-        let (Some(gpu), Some(buffers)) = (scatters.0.get(entity), view.buffers.as_ref()) else {
+        let (Some(gpu), Some(buffers)) = (batches.0.get(entity), view.buffers.as_ref()) else {
             continue;
         };
 
-        // The attached culling's inputs, for Scatters with host copies.
+        // The attached culling's inputs, for Batches with host copies.
         if let (Some(uniform), Some(slots), Some(ranges), Some(hosts), Some(rows)) = (
             view.uniform.binding(),
             gpu.slots.binding(),
@@ -1370,7 +1370,7 @@ fn init_cull_pipelines(
 }
 
 /// Records every view's culling: copies external parts' draws into each
-/// Scatter's template, the template into the view's draws, then counts and
+/// Batch's template, the template into the view's draws, then counts and
 /// lists the copies each part draws, one compute pass per stage over every
 /// view: copies, attached hosts, attached rows, then the draws' instance
 /// counts. Each stage pass is timed when [`InstancedTimings`] is present.
@@ -1378,8 +1378,8 @@ fn run_cull(
     mut ctx: RenderContext,
     pipelines: Option<Res<CullPipelines>>,
     pipeline_cache: Res<PipelineCache>,
-    scatters: Res<Scatters>,
-    views: Res<ScatterViews>,
+    batches: Res<Batches>,
+    views: Res<BatchViews>,
     external: Res<ExternalMeshes>,
     mut timings: Option<ResMut<InstancedTimings>>,
 ) {
@@ -1399,7 +1399,7 @@ fn run_cull(
     let encoder = ctx.command_encoder();
 
     // External parts' draws, as their owners wrote them this frame.
-    for gpu in scatters.0.values() {
+    for gpu in batches.0.values() {
         let Some(template) = &gpu.template_args else {
             continue;
         };
@@ -1418,13 +1418,13 @@ fn run_cull(
         }
     }
 
-    // The views that cull a Scatter this frame, each starting from its
-    // Scatter's template draws.
+    // The views that cull a Batch this frame, each starting from its
+    // Batch's template draws.
     let culled: Vec<_> = views
         .0
         .iter()
         .filter_map(|((_, entity), view)| {
-            let gpu = scatters.0.get(entity)?;
+            let gpu = batches.0.get(entity)?;
             let template = gpu.template_args.as_ref()?;
             let group = view.cull_group.as_ref()?;
             let buffers = view.buffers.as_ref()?;
@@ -1524,10 +1524,10 @@ fn workgroups_2d(groups: u32) -> (u32, u32) {
 // --------------------------------------------------------------------------
 // Specialization
 
-/// A pipeline to look up: one part of one Scatter in one pass of one view.
+/// A pipeline to look up: one part of one Batch in one pass of one view.
 struct Work {
     view: RetainedViewEntity,
-    scatter: MainEntity,
+    batch: MainEntity,
     pass: u8,
     part: usize,
     key: MeshPipelineKey,
@@ -1547,7 +1547,7 @@ struct SpecializeView {
     /// Whether this is a shadow view.
     shadow: bool,
     /// A camera's render layers; `None` for a shadow view, which draws
-    /// every Scatter.
+    /// every Batch.
     layers: Option<RenderLayers>,
 }
 
@@ -1558,23 +1558,20 @@ struct PipelineMemo(
     HashMap<(u8, MeshPipelineKey, MeshRef, UntypedAssetId, bool), CachedRenderPipelineId>,
 );
 
-/// Works out, for every view and Scatter, which passes each part is drawn
+/// Works out, for every view and Batch, which passes each part is drawn
 /// in, and the pipeline for each.
 ///
 /// The pipelines come from each material's own pipeline builders, with its
 /// key switched to the instanced variant by the function registered with
 /// [`InstancedMaterialPlugin`](super::InstancedMaterialPlugin).
-fn specialize_scatters(world: &mut World) {
+fn specialize_batches(world: &mut World) {
     let views = specialize_views(world);
     let work = collect_work(world, &views);
     {
-        let scatters = world.resource::<Scatters>();
-        let counts: HashMap<MainEntity, usize> = scatters
-            .0
-            .iter()
-            .map(|(e, g)| (*e, g.parts.len()))
-            .collect();
-        let mut views = world.resource_mut::<ScatterViews>();
+        let batches = world.resource::<Batches>();
+        let counts: HashMap<MainEntity, usize> =
+            batches.0.iter().map(|(e, g)| (*e, g.parts.len())).collect();
+        let mut views = world.resource_mut::<BatchViews>();
         for ((_, entity), view) in &mut views.0 {
             let count = counts.get(entity).copied().unwrap_or(0);
             for pipelines in &mut view.pipelines {
@@ -1588,8 +1585,8 @@ fn specialize_scatters(world: &mut World) {
         let Some(id) = specialize(world, &item) else {
             continue;
         };
-        let mut views = world.resource_mut::<ScatterViews>();
-        let Some(view) = views.0.get_mut(&(item.view, item.scatter)) else {
+        let mut views = world.resource_mut::<BatchViews>();
+        let Some(view) = views.0.get_mut(&(item.view, item.batch)) else {
             continue;
         };
         if let Some(slot) = view.pipelines[item.pass as usize].get_mut(item.part) {
@@ -1598,11 +1595,11 @@ fn specialize_scatters(world: &mut World) {
     }
 
     // Record which phases each part belongs in.
-    world.resource_scope(|world, mut views: Mut<ScatterViews>| {
-        let scatters = world.resource::<Scatters>();
+    world.resource_scope(|world, mut views: Mut<BatchViews>| {
+        let batches = world.resource::<Batches>();
         let materials = world.resource::<ErasedRenderAssets<PreparedMaterial>>();
         for ((_, entity), view) in &mut views.0 {
-            let Some(gpu) = scatters.0.get(entity) else {
+            let Some(gpu) = batches.0.get(entity) else {
                 continue;
             };
             view.masked = gpu
@@ -1694,19 +1691,19 @@ fn mesh_layout(
     }
 }
 
-/// Lists the pipelines every view needs for every Scatter: one per part and
+/// Lists the pipelines every view needs for every Batch: one per part and
 /// pass, skipping parts whose mesh or material isn't ready.
 fn collect_work(world: &World, views: &[SpecializeView]) -> Vec<Work> {
-    let scatters = world.resource::<Scatters>();
-    let scatter_views = world.resource::<ScatterViews>();
+    let batches = world.resource::<Batches>();
+    let batch_views = world.resource::<BatchViews>();
     let meshes = world.resource::<RenderAssets<RenderMesh>>();
     let external = world.resource::<ExternalMeshes>();
     let materials = world.resource::<ErasedRenderAssets<PreparedMaterial>>();
     let mut work = Vec::new();
     for view in views {
         let msaa = Msaa::from_samples(view.key.msaa_samples());
-        for (entity, gpu) in &scatters.0 {
-            if !scatter_views.0.contains_key(&(view.retained, *entity)) {
+        for (entity, gpu) in &batches.0 {
+            if !batch_views.0.contains_key(&(view.retained, *entity)) {
                 continue;
             }
             if view
@@ -1733,7 +1730,7 @@ fn collect_work(world: &World, views: &[SpecializeView]) -> Vec<Work> {
                 let mut add = |pass: u8, key: MeshPipelineKey| {
                     work.push(Work {
                         view: view.retained,
-                        scatter: *entity,
+                        batch: *entity,
                         pass,
                         part: index,
                         key: key | mesh_bits,
@@ -1787,8 +1784,8 @@ fn collect_work(world: &World, views: &[SpecializeView]) -> Vec<Work> {
 /// The pipeline for one work item, from the memo or the material's pipeline
 /// builder, or `None` if it can't be built yet.
 fn specialize(world: &mut World, item: &Work) -> Option<CachedRenderPipelineId> {
-    let scatters = world.resource::<Scatters>();
-    let part = scatters.0.get(&item.scatter)?.parts.get(item.part)?;
+    let batches = world.resource::<Batches>();
+    let part = batches.0.get(&item.batch)?.parts.get(item.part)?;
     let (mesh, material, type_id, attached) =
         (part.mesh, part.material, part.type_id, part.attached);
     let memo_key = (item.pass, item.key, mesh, material, attached);
@@ -1850,7 +1847,7 @@ fn specialize(world: &mut World, item: &Work) -> Option<CachedRenderPipelineId> 
 // --------------------------------------------------------------------------
 // Queueing
 
-/// The phases [`queue_scatters`] fills, and their draw functions.
+/// The phases [`queue_batches`] fills, and their draw functions.
 #[derive(SystemParam)]
 struct Phases<'w> {
     opaque: ResMut<'w, ViewBinnedRenderPhases<Opaque3d>>,
@@ -1872,7 +1869,7 @@ struct Phases<'w> {
 /// The first pipeline among `view`'s parts in `pass` whose class is
 /// `masked`, if it draws any.
 fn first_pipeline(
-    view: &ViewScatter,
+    view: &ViewBatch,
     pass: u8,
     masked: Option<bool>,
 ) -> Option<CachedRenderPipelineId> {
@@ -1883,24 +1880,24 @@ fn first_pipeline(
         .and_then(|(id, _)| *id)
 }
 
-/// Puts each Scatter into every phase of every view that draws some of it,
+/// Puts each Batch into every phase of every view that draws some of it,
 /// and takes it out of the rest.
-fn queue_scatters(
+fn queue_batches(
     mut phases: Phases,
-    extracted: Res<ExtractedScatters>,
-    views: Res<ScatterViews>,
+    extracted: Res<ExtractedBatches>,
+    views: Res<BatchViews>,
     cameras: Query<&ExtractedView, With<Camera3d>>,
     lights: Query<&ExtractedView, With<LightEntity>>,
     mut queued: Local<HashSet<MainEntity>>,
 ) {
-    // This frame's Scatters, and last frame's, whose items must go.
-    let scatters: HashSet<MainEntity> = extracted
-        .scatters
+    // This frame's Batches, and last frame's, whose items must go.
+    let batches: HashSet<MainEntity> = extracted
+        .batches
         .keys()
         .copied()
         .chain(queued.iter().copied())
         .collect();
-    *queued = extracted.scatters.keys().copied().collect();
+    *queued = extracted.batches.keys().copied().collect();
 
     let main_opaque = phases
         .opaque_draws
@@ -1927,15 +1924,15 @@ fn queue_scatters(
         .shadow_draws
         .read()
         .id::<DrawPrepass<{ pass::SHADOW }, { class::ALL }>>();
-    let no_view = ViewScatter::default();
+    let no_view = ViewBatch::default();
 
     for view in &cameras {
         let retained = view.retained_view_entity;
-        for scatter in &scatters {
-            let item = (Entity::PLACEHOLDER, *scatter);
-            let state = views.0.get(&(retained, *scatter)).unwrap_or(&no_view);
+        for batch in &batches {
+            let item = (Entity::PLACEHOLDER, *batch);
+            let state = views.0.get(&(retained, *batch)).unwrap_or(&no_view);
             if let Some(phase) = phases.opaque.get_mut(&retained) {
-                phase.remove(*scatter);
+                phase.remove(*batch);
                 if let Some(pipeline) = first_pipeline(state, pass::MAIN, Some(false)) {
                     add_opaque(phase, pipeline, main_opaque, item);
                 }
@@ -1978,9 +1975,9 @@ fn queue_scatters(
         let Some(phase) = phases.shadow.get_mut(&retained) else {
             continue;
         };
-        for scatter in &scatters {
-            phase.remove(*scatter);
-            let Some(state) = views.0.get(&(retained, *scatter)) else {
+        for batch in &batches {
+            phase.remove(*batch);
+            let Some(state) = views.0.get(&(retained, *batch)) else {
                 continue;
             };
             if let Some(pipeline) = first_pipeline(state, pass::SHADOW, None) {
@@ -1994,7 +1991,7 @@ fn queue_scatters(
                     ShadowBinKey {
                         asset_id: AssetId::<Mesh>::default().untyped(),
                     },
-                    (Entity::PLACEHOLDER, *scatter),
+                    (Entity::PLACEHOLDER, *batch),
                     InputUniformIndex::default(),
                     BinnedRenderPhaseType::NonMesh,
                 );
@@ -2003,7 +2000,7 @@ fn queue_scatters(
     }
 }
 
-/// Adds a Scatter item to an opaque main phase.
+/// Adds a Batch item to an opaque main phase.
 fn add_opaque(
     phase: &mut BinnedRenderPhase<Opaque3d>,
     pipeline: CachedRenderPipelineId,
@@ -2027,11 +2024,11 @@ fn add_opaque(
     );
 }
 
-/// Takes a Scatter out of one of a camera's alpha-mask, prepass or deferred
+/// Takes a Batch out of one of a camera's alpha-mask, prepass or deferred
 /// phases, and puts it back if the camera draws parts of it there.
 fn requeue<P>(
     phases: &mut ViewBinnedRenderPhases<P>,
-    (state, view, item): (&ViewScatter, RetainedViewEntity, (Entity, MainEntity)),
+    (state, view, item): (&ViewBatch, RetainedViewEntity, (Entity, MainEntity)),
     pass: u8,
     masked: bool,
     draw_function: DrawFunctionId,
@@ -2066,15 +2063,15 @@ fn requeue<P>(
 // --------------------------------------------------------------------------
 // Drawing
 
-/// Draws a Scatter's parts of one class in one pass: for each part with a
+/// Draws a Batch's parts of one class in one pass: for each part with a
 /// pipeline, binds its pipeline, mesh and material, and draws its indirect
 /// draw, whose instance count the cull wrote.
 struct DrawParts<const PASS: u8, const CLASS: u8>;
 
 impl<P: PhaseItem, const PASS: u8, const CLASS: u8> RenderCommand<P> for DrawParts<PASS, CLASS> {
     type Param = (
-        SRes<Scatters>,
-        SRes<ScatterViews>,
+        SRes<Batches>,
+        SRes<BatchViews>,
         SRes<PipelineCache>,
         SRes<MeshAllocator>,
         SRes<ExternalMeshes>,
@@ -2089,14 +2086,14 @@ impl<P: PhaseItem, const PASS: u8, const CLASS: u8> RenderCommand<P> for DrawPar
         item: &P,
         view: ROQueryItem<'w, '_, Self::ViewQuery>,
         _entity: Option<ROQueryItem<'w, '_, Self::ItemQuery>>,
-        (scatters, views, pipelines, allocator, external, meshes, materials, allocators): SystemParamItem<
+        (batches, views, pipelines, allocator, external, meshes, materials, allocators): SystemParamItem<
             'w,
             '_,
             Self::Param,
         >,
         pass: &mut TrackedRenderPass<'w>,
     ) -> RenderCommandResult {
-        let scatters = scatters.into_inner();
+        let batches = batches.into_inner();
         let views = views.into_inner();
         let pipelines = pipelines.into_inner();
         let allocator = allocator.into_inner();
@@ -2106,7 +2103,7 @@ impl<P: PhaseItem, const PASS: u8, const CLASS: u8> RenderCommand<P> for DrawPar
         let allocators = allocators.into_inner();
         let entity = item.main_entity();
         let (Some(gpu), Some(state)) = (
-            scatters.0.get(&entity),
+            batches.0.get(&entity),
             views.0.get(&(view.retained_view_entity, entity)),
         ) else {
             return RenderCommandResult::Skip;

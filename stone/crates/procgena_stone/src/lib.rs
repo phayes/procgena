@@ -96,7 +96,6 @@ mod options;
 mod parallel;
 mod placement;
 mod presets;
-mod scatter;
 pub mod shaders;
 mod stone;
 
@@ -114,14 +113,9 @@ pub use options::{
 };
 pub use placement::StonePlacement;
 pub use presets::StonePreset;
+pub use procgena_core::placement::{Mask, Placement, Rest};
 pub use procgena_core::preset::PresetFileError;
-pub use procgena_core::scatter::{Mask, Placement, Rest, ScatterArea, ScatterInput};
 pub use procgena_core::{
     ContentHash, FlatGround, Ground, HeightGrid, OptionsHash, PoolId, SpecimenId, content_hash,
-};
-pub use scatter::{
-    MAX_CLUSTER_MEMBERS, MAX_STONE_CANDIDATES, MAX_STONE_CLASSES, MAX_STONE_INSTANCES,
-    MAX_STONE_VARIANTS, StoneClass, StoneInstance, StoneScatter, StoneScatterError,
-    StoneScatterOptions,
 };
 pub use stone::Stone;

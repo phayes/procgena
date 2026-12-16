@@ -198,67 +198,7 @@
 //! `BranchGrouping::parts` and `TreeMesh::part` let you extract separate tree parts.
 //! `TrellisOptions::wires` and `TrellisMaterial` describe the optional support wires.
 //!
-//! ## Scatter trees: groves and woodlands
-//!
-//! A [`TreeScatter`] mixes several species over a stretch of ground. Each
-//! species is a [`ScatterTree`] with its own density in trees per hectare, the
-//! spacing it keeps from its neighbours, and how much it gathers into stands.
-//! [`TreeScatterPlacement::new`] lays the Scatter out over a [`ScatterInput`]
-//! (ground, area, seed and an optional mask) and returns one [`TreeCopy`] per
-//! tree:
-//!
-//! ```rust
-//! use glam::{DVec2, Vec2};
-//! use procgena_tree::{
-//!     FlatGround, ScatterArea, ScatterInput, ScatterTree, TreePreset, TreeScatterPlacement,
-//!     TreeScatterPreset,
-//! };
-//!
-//! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // Start from a preset and add a few clumps of bushes.
-//!     let mut scatter = TreeScatterPreset::oak_woodland().tree_scatter.clone();
-//!     scatter.trees.insert(0, ScatterTree::new(TreePreset::bush_2()).scaled(0.05).clustered(0.7));
-//!
-//!     // A 40 m square around the World origin, placed with the Scatter's own seed.
-//!     let area = ScatterArea::new(DVec2::ZERO, Vec2::splat(40.0));
-//!     let input = ScatterInput::new(&FlatGround, area, scatter.default_seed);
-//!     let placement = TreeScatterPlacement::new(&scatter, &input)?;
-//!     for copy in placement.instances() {
-//!         // Build each variant's mesh once and draw it at every copy.
-//!         let _options = scatter.trees[copy.tree].variant(copy.variant);
-//!         let _transform = copy.transform;
-//!     }
-//!     Ok(())
-//! }
-//! ```
-//!
-//! Each species is drawn from a few shape variants ([`ScatterTree::variants`]), so
-//! a Scatter of hundreds of trees needs only a handful of meshes. Lowering its
-//! density only removes trees, and raising it only adds them; the others stay where
-//! they were. Ground is any [`Ground`]: [`FlatGround`], a closure taking a World
-//! position (`DVec2`), or a [`HeightGrid`] sampled from another generator's
-//! specimen.
-//!
-//! Scatters are saved as `.tree_scatter.yml` files with
-//! [`TreeScatterPreset::to_yaml`] and read with [`TreeScatterPreset::from_yaml`].
-//! A file may name a [`TreeScatterPreset`] as its `base` and list only what
-//! differs. Its `trees` list replaces the base's whole:
-//!
-//! ```rust
-//! use procgena_tree::TreeScatterPreset;
-//!
-//! let preset = TreeScatterPreset::from_yaml(
-//!     "pine_and_cedar",
-//!     "base: pine_stand\n\
-//!      tree_scatter:\n  \
-//!        density_scale: 0.5\n  \
-//!        trees:\n    \
-//!          - { tree: cedar, density_scale: 0.2, clustering: 0.5 }\n    \
-//!          - { tree: { base: pine_medium, default_seed: 9 }, density_scale: 0.6 }\n",
-//! )
-//! .unwrap();
-//! assert_eq!(preset.tree_scatter.trees.len(), 2);
-//! ```
+//! Use a `points` layer in `procgena_biome` to grow a woodland.
 //!
 //! ## Bevy integration
 //!
@@ -281,7 +221,6 @@ mod options;
 mod part;
 mod presets;
 mod rig;
-mod scatter;
 mod skeleton;
 mod specimen;
 mod tree;
@@ -299,25 +238,18 @@ pub use material::{
     leaf_texture_path,
 };
 pub use mesh::{BranchSpan, ClusterSpan, LeafSpan, LodDetail, MeshBuffers, TreeMesh};
-pub use meta::{TREE_META, TREE_SCATTER_META, meta_choices};
+pub use meta::{TREE_META, meta_choices};
 pub use options::{
     BarkOptions, BarkUvMode, Billboard, BranchOptions, GrowthForce, LeafOptions, MAX_LEVELS,
     OptionsError, PerLevel, TreeOptions, TreeType, TrellisForce, TrellisOptions,
 };
 pub use part::{BranchGrouping, MeshPart, PartMesh};
-pub use presets::{TreePreset, TreeStand};
+pub use presets::TreePreset;
+pub use procgena_core::placement::{Footprints, Mask, Placement, Rest};
 pub use procgena_core::preset::PresetFileError;
-pub use procgena_core::scatter::{
-    Footprints, Mask, Placement, Rest, Scatter, ScatterArea, ScatterInput,
-};
 pub use procgena_core::{AddressPrefix, ChildKey, CopyAddress, FlatGround, Ground, HeightGrid};
 pub use procgena_fruit;
 pub use rig::{Joint, MAX_RIG_JOINTS, MeshSkin, Rig, RigError, RigOptions, SkinWeights};
-pub use scatter::{
-    MAX_SCATTER_COPIES, MAX_SCATTER_SIZE, MAX_SCATTER_TREES, MAX_SCATTER_VARIANTS, ScatterTree,
-    TreeCopy, TreeScatter, TreeScatterError, TreeScatterPlacement, TreeScatterPreset,
-    TreeScatterVariation,
-};
 pub use skeleton::{Attachment, Section, Skeleton, SkeletonBranch, SkeletonLeaf};
 pub use tree::Tree;
 pub use trellis::{TrellisPull, TrellisWire};

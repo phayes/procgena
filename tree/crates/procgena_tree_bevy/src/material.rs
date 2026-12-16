@@ -149,7 +149,7 @@ impl MaterialExtension for WindExtension {
         // Bake copies draw base colour or normals in the forward pass.
         use_bake_shader(descriptor, key.bind_group_data.bake);
 
-        // Grove trees read their mesh record index and dither from a second,
+        // Ecotope trees read their mesh record index and dither from a second,
         // per-instance vertex buffer, laid out as for instanced impostors so
         // a grove feeds both from one buffer.
         if key.bind_group_data.attached {

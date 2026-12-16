@@ -14,8 +14,8 @@
 >
 > **Since 2026-11-26** (the new architecture, reconciliation A09–A12, A15):
 > - **Ecotope editing** is of keyed `layers:` and `entries:` maps (EL).
->   The `tree_scatter` and `plant_scatter` kinds below are legacy; their
->   migration is open in EL. Importing or renaming never rewrites keys to
+>   The `tree_scatter` and `plant_scatter` kinds below were removed. Their
+>   placement belongs in Ecotope layers. Importing or renaming never rewrites keys to
 >   keep seeds.
 > - **World settings** own Biome suitability, prevalence, affinity and
 >   pins, with a regional preview that needs no terrain realization
@@ -39,8 +39,7 @@ impostor paragraph in "Where shared code lives", now all in
 B1, GM0–GM5, X1), [ground-materials](../docs/decisions/ground-materials.md),
 [D3](../docs/decisions/D3.md) section 7b, [D5](../docs/decisions/D5.md),
 [fruit/plan.md](../fruit/plan.md), `procgena_core::preset`,
-`procgena_impostor`, `procgena_specimen::tag`, plant's web tuning panel
-(`plant/web/src/tune.rs`), and the studio code (`procgena/src/`: `studio/`,
+`procgena_impostor`, `procgena_specimen::tag`, the retired plant web tuning panel, and the studio code (`procgena/src/`: `studio/`,
 `scene/`, `params/`, every tab's `params.rs` and `editor.rs`,
 `environment.rs`, `export/`, `headless.rs`).
 
@@ -550,9 +549,8 @@ my_project/
 - **References resolve through the registry.** A kind whose settings
   name other presets by key gives a `References` (`Preset::references`,
   `references:` in `catalogue!`): where its references are, and how to
-  replace them with the settings they name before reading. The tree
-  Scatter and the Ecotope have them; the Biome's Terrain waits for
-  `.biome.yml` files (B1, W0). Built-in presets refer only to built-in
+  replace them with the settings they name before reading. An Ecotope can refer
+  to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in presets refer only to built-in
   presets. Reading without a registry is unchanged.
 - **Used by.** `used_by(kind, key)` lists presets that use a preset as
   their `base` or refer to it, with the setting's path. ST1's metadata
@@ -599,7 +597,7 @@ pub struct Selection {
   presets it refers to (references, with a link mark and a thumbnail);
   each asset lists its parts from the metadata; an attached part (fruit,
   flower) lists the fruit or flower preset it refers to, and so on.
-  Biome and World documents join with B1 and W1 (a Biome shows its
+  Biome documents and World cover join with B1 and W1 (a Biome shows its
   Terrain and Ecotope rules above its Ecotopes).
 - **Selecting a reference opens the referenced document** (decided:
   edits go to the referenced preset), keeping the Outline anchored in the
@@ -1183,9 +1181,9 @@ own folders.
 ### ST9: Later
 
 A/B compare in a split viewport; the seed browser; the Outline as a
-node-link diagram; preview contexts; budget badges; Biome and World
-documents as B1 and W1 bring their types (registered as new kinds,
-not new tabs).
+node-link diagram; preview contexts; budget badges; Biome documents
+and World cover with B1 and W1. The regional World editor belongs to
+[W0](../ROADMAP.md#w0-world-of-bare-land).
 
 Far future, with no milestone: the studio as an extension of the Bevy
 editor, once Bevy offers editor extensions (see "Bevy editor").

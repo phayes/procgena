@@ -5,6 +5,8 @@ public struct Tile {
     edges: vec4u,
     slot: u32,
 }
+// Perimeter vertices precede the 3 × 3 interior anchors in the seed.
+public const INNER_ANCHORS = 9u;
 public const PROBES = 4225u;
 public struct State {
     status: u32, tolerance: u32, capacity: u32, passes: u32,

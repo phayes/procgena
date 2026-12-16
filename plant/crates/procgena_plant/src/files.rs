@@ -1,83 +1,24 @@
-//! Save and load plant and Scatter appearances as text.
-//!
-//! `.plant.yml` and `.plant_scatter.yml` files read as [`PlantPreset`]s and
-//! [`PlantScatterPreset`]s. In Bevy, `procgena_plant_bevy` loads them as
-//! assets and reloads them when they change.
-//!
-//! A file may name a built-in preset as its `base`, give the preset a
-//! `name`, `description` and `group`, and holds its settings under its kind:
-//! `plant:` or `plant_scatter:`. Every setting is optional. A missing one
-//! comes from `base`, so a variant names only what differs. A plant file
-//! starts from a [`PlantPreset`] (`meadow_grass` when not given); nest its
-//! shape and colours under `segment`, its branches under `levels`, and its
-//! accent stems under `accent`:
-//!
-//! ```yaml
-//! # assets/plants/blue_fern.plant.yml
-//! base: fern
-//! name: Blue fern
-//! plant:
-//!   segment:
-//!     tip_color: [0.20, 0.34, 0.60]
-//!   accent:
-//!     share: 0.1
-//!     height: [0.9, 1.2]
-//!     head_length: 0.2
-//! ```
-//!
-//! A Scatter file starts from a [`PlantScatterPreset`] (`meadow` when not
-//! given). Its `plants` list replaces the base's plants. Each entry names a
-//! plant preset by key, or writes a plant inline, with the same settings as
-//! a plant file plus an optional `base`. Each plant grows at its own
-//! `density` times its `density_scale` (1 when not given), and the Scatter's
-//! `density_scale` scales them all. These entries give 4 seed heads,
-//! 1 flower and 35 grass plants per square metre. The last plant with a
-//! positive density fills the remaining gaps:
-//!
-//! ```yaml
-//! # assets/scatters/wild_edge.plant_scatter.yml
-//! base: summer_tall
-//! plant_scatter:
-//!   plants:
-//!     - plant: seed_heads
-//!       density_scale: 0.1
-//!     - plant: { base: white_flowers, head_color: "#c08cf2", density: 1.0 }
-//!       clustering: 0.8
-//!     - plant: { base: summer_tall_grass, tufts: 0.3 }
-//!       density_scale: 0.875
-//! ```
-//!
-//! Colours are sRGB `[red, green, blue]` lists, or hexadecimal text in
-//! quotes (an unquoted `#` starts a YAML comment). The crate's
-//! `assets/plants` and `assets/scatters` folders hold every preset as a file
-//! to copy from. Scatter files hold no size, ground or density map: whatever
-//! places the Scatter gives it those.
-
+//! Plant asset files.
 use std::borrow::Cow;
 use std::fmt;
 
 use glam::Vec2;
 use procgena_core::preset::{
-    Document, FILE_GROUP, Preset, PresetFileError, PresetMeta, ReferenceSlot, References, Registry,
-    diff, expand_slot, from_value, slot_reference, to_value,
+    Document, FILE_GROUP, Preset, PresetFileError, PresetMeta, diff, from_value, to_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::cover::CoverBuffer;
 use crate::look::{
-    GroundTint, MAX_BRANCHES, MAX_PLANTS, MAX_STEMS_PER_PLANT, PlantAccent, PlantArrangement,
-    PlantBranches, PlantParams, PlantSegment, PlantVariation, ScatterPlant, Srgb,
+    GroundTint, MAX_BRANCHES, MAX_PLANTS, MAX_STEMS_PER_CLUMP, MAX_STEMS_PER_PLANT, PlantAccent,
+    PlantArrangement, PlantBranches, PlantParams, PlantSegment, PlantVariation, Srgb,
 };
-use crate::presets::{PlantPreset, PlantScatterPreset};
-use crate::scatter::PlantScatterOptions;
+use crate::presets::PlantPreset;
 
 /// The kind of a plant file: its settings sit under this key, and its name
 /// ends in `.plant.yml`.
 const PLANT_KIND: &str = "plant";
-
-/// The kind of a Scatter file: its settings sit under this key, and its name
-/// ends in `.plant_scatter.yml`.
-const SCATTER_KIND: &str = "plant_scatter";
 
 impl PlantParams {
     /// Reads a plant from the text of a `.plant.yml` file.
@@ -112,36 +53,6 @@ impl PlantParams {
             ..Document::default()
         }
         .to_yaml(PLANT_KIND)
-    }
-}
-
-impl PlantScatterOptions {
-    /// Reads a Scatter's plants and look from the text of a
-    /// `.plant_scatter.yml` file.
-    ///
-    /// The file's `name`, `description` and `group` are ignored; use
-    /// [`PlantScatterPreset::from_yaml`] to keep them.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`PlantFileError`] for text that isn't a Scatter file, unknown
-    /// settings or presets, or out-of-range values.
-    pub fn from_yaml(text: &str) -> Result<Self, PlantFileError> {
-        Ok(PlantScatterPreset::from_yaml("", text)?.plant_scatter)
-    }
-
-    /// Writes the Scatter's plants and look as the text of a
-    /// `.plant_scatter.yml` file.
-    ///
-    /// A plant equal to a [`PlantPreset`] is written as its key. The result names no base
-    /// preset and does not rely on one.
-    #[must_use]
-    pub fn to_yaml(&self) -> String {
-        Document {
-            settings: Some(to_value(self)),
-            ..Document::default()
-        }
-        .to_yaml(SCATTER_KIND)
     }
 }
 
@@ -203,70 +114,6 @@ impl PlantPreset {
     }
 }
 
-impl PlantScatterPreset {
-    /// Reads a named Scatter preset from the text of a `.plant_scatter.yml`
-    /// file.
-    ///
-    /// The caller supplies `key`, usually the file's name without
-    /// `.plant_scatter.yml`; it is not read from the text. Its name is the
-    /// file's `name`, or `key`; its description is the file's
-    /// `description`, or empty; its group is the file's `group`, or
-    /// `"File"`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`PlantFileError`] for text that isn't a Scatter file, unknown
-    /// settings or presets, or out-of-range values.
-    pub fn from_yaml(key: &str, text: &str) -> Result<Self, PlantFileError> {
-        let mut document = Document::parse(SCATTER_KIND, text)?;
-        let base = match &document.base {
-            Some(base) => scatter_preset(base)?.plant_scatter.clone(),
-            None => PlantScatterOptions::default(),
-        };
-        let file: PlantScatterFile = match document.settings.take() {
-            Some(settings) => from_value(settings, SCATTER_KIND)?,
-            None => PlantScatterFile::default(),
-        };
-        let [key, name, description, group] = name_parts(key, document);
-        Ok(Self {
-            key,
-            name,
-            description,
-            group,
-            plant_scatter: file.resolve(base)?,
-        })
-    }
-
-    /// Writes the preset's name, description, group and settings as the
-    /// text of a `.plant_scatter.yml` file that
-    /// [`from_yaml`](Self::from_yaml) reads back to an equal preset under
-    /// the same key.
-    ///
-    /// With a `base`, the file names it and holds only the settings that
-    /// differ from it; without one, only those that differ from
-    /// [`PlantScatterOptions::default`]. The key is not written: it is the
-    /// file's name. The group is left out when it is `"File"`.
-    #[must_use]
-    pub fn to_yaml(&self, base: Option<&Self>) -> String {
-        let (base_key, base_scatter) = match base {
-            Some(base) => (Some(&*base.key), base.plant_scatter.clone()),
-            None => (None, PlantScatterOptions::default()),
-        };
-        document(
-            &self.name,
-            &self.description,
-            &self.group,
-            base_key,
-            &to_value(&base_scatter),
-            &to_value(&self.plant_scatter),
-        )
-        .to_yaml(SCATTER_KIND)
-    }
-}
-
-/// A preset's key, name, description and group, in that order, for a file
-/// read under `key`: the name is the file's or the key, the description the
-/// file's or empty, and the group the file's or `"File"`.
 fn name_parts(key: &str, document: Document) -> [Cow<'static, str>; 4] {
     [
         Cow::Owned(key.to_owned()),
@@ -502,7 +349,7 @@ settings_file! {
 
 settings_file! {
     /// A plant's settings in a file: under `plant:` in a `.plant.yml` file,
-    /// or written inline in a Scatter file, and how a [`PlantParams`] is
+    /// or written inline in a cover layer file, and how a [`PlantParams`] is
     /// serialised.
     struct PlantParamsFile for PlantParams {
         default_seed: u32,
@@ -510,6 +357,8 @@ settings_file! {
         height: Vec2,
         width: f32,
         lean: f32,
+        crowns_per_clump: u32,
+        clump_radius: f32,
         stems_per_plant: u32,
         root_occlusion: f32,
         translucency: f32,
@@ -550,7 +399,7 @@ settings_file! {
 }
 
 settings_file! {
-    /// A Scatter's `variation` settings in a file, and how a
+    /// A cover layer's `variation` settings in a file, and how a
     /// [`PlantVariation`] is serialised.
     struct PlantVariationFile for PlantVariation {
         patch_color: Srgb,
@@ -565,34 +414,13 @@ settings_file! {
 }
 
 settings_file! {
-    /// A Scatter's `ground_tint` settings in a file, and how a
+    /// A cover layer's `ground_tint` settings in a file, and how a
     /// [`GroundTint`] is serialised.
     struct GroundTintFile for GroundTint {
         color: Srgb,
         amount: f32,
     }
     extra {}
-}
-
-settings_file! {
-    /// A Scatter's settings in a file: under `plant_scatter:` in a
-    /// `.plant_scatter.yml` file, and how a [`PlantScatterOptions`] is
-    /// serialised.
-    struct PlantScatterFile for PlantScatterOptions {
-        default_seed: u32,
-        wind_scale: f32,
-        density_scale: f32,
-        toon_bands: u32,
-        max_slope: f32,
-    }
-    extra {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        variation: Option<PlantVariationFile>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        ground_tint: Option<GroundTintFile>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        plants: Option<Vec<ScatterPlantFile>>,
-    }
 }
 
 impl PlantSegmentFile {
@@ -683,85 +511,37 @@ impl PlantParamsFile {
     }
 }
 
-impl PlantScatterFile {
-    /// Captures every Scatter setting.
-    fn from_scatter(scatter: &PlantScatterOptions) -> Self {
-        Self {
-            variation: Some(PlantVariationFile::plain_from(&scatter.variation)),
-            ground_tint: Some(GroundTintFile::plain_from(&scatter.ground_tint)),
-            plants: Some(
-                scatter
-                    .plants
-                    .iter()
-                    .map(ScatterPlantFile::from_entry)
-                    .collect(),
-            ),
-            ..Self::plain_from(scatter)
-        }
-    }
-
-    /// Applies the file's settings over `scatter`, then validates the result.
-    /// The `plants` list replaces the base's plants whole.
-    fn resolve(
-        &self,
-        mut scatter: PlantScatterOptions,
-    ) -> Result<PlantScatterOptions, PlantFileError> {
-        // Lay the settings and plants over the base.
-        self.apply_plain(&mut scatter);
-        if let Some(variation) = &self.variation {
-            variation.apply_plain(&mut scatter.variation);
-        }
-        if let Some(tint) = &self.ground_tint {
-            tint.apply_plain(&mut scatter.ground_tint);
-        }
-        if let Some(plants) = &self.plants {
-            if plants.len() > MAX_PLANTS {
-                return Err(PlantFileError::Invalid("a Scatter grows at most 16 plants"));
-            }
-            scatter.plants = Cow::Owned(
-                plants
-                    .iter()
-                    .map(ScatterPlantFile::resolve)
-                    .collect::<Result<_, _>>()?,
-            );
-        }
-
-        validate_scatter(&scatter)?;
-        Ok(scatter)
-    }
-}
-
-/// Checks a Scatter's plants, each entry's scale and clustering, and the
-/// Scatter-wide settings.
-pub(crate) fn validate_scatter(scatter: &PlantScatterOptions) -> Result<(), PlantSettingsError> {
+/// Checks a cover layer's plants, each entry's scale and clustering, and the
+/// cover layer-wide settings.
+pub(crate) fn validate_cover(buffer: &CoverBuffer) -> Result<(), PlantSettingsError> {
     // Check the plants and how each one is mixed in.
-    if scatter.plants.len() > MAX_PLANTS {
-        return Err(PlantSettingsError("a Scatter grows at most 16 plants"));
+    if buffer.plants.len() > MAX_PLANTS {
+        return Err(PlantSettingsError("a cover layer grows at most 16 plants"));
     }
-    for entry in scatter.plants.iter() {
+    for entry in buffer.plants.iter() {
         validate_entry(entry.density_scale, entry.clustering)?;
         validate_plant(&entry.plant)?;
     }
 
-    // Check the Scatter-wide settings.
-    if !scatter.plants.iter().any(|entry| entry.density() > 0.0) {
+    // Check the cover layer-wide settings.
+    if !buffer.plants.iter().any(|entry| entry.density() > 0.0) {
         return Err(PlantSettingsError(
-            "a Scatter needs a plant with a density above 0",
+            "a cover layer needs a plant with a density above 0",
         ));
     }
-    if scatter.density_scale < 0.0 || !scatter.density_scale.is_finite() {
+    if buffer.density_scale < 0.0 || !buffer.density_scale.is_finite() {
         return Err(PlantSettingsError("density_scale must be at least 0"));
     }
-    if scatter.wind_scale < 0.0 || scatter.wind_scale.is_nan() {
+    if buffer.wind_scale < 0.0 || buffer.wind_scale.is_nan() {
         return Err(PlantSettingsError("wind_scale must be at least 0"));
     }
-    if !(0.0..=90.0).contains(&scatter.max_slope) {
+    if !(0.0..=90.0).contains(&buffer.max_slope) {
         return Err(PlantSettingsError("max_slope must be from 0 to 90"));
     }
-    validate_variation(&scatter.variation)
+    validate_variation(&buffer.variation)
 }
 
-/// Checks one Scatter entry's density scale and clustering.
+/// Checks one cover layer entry's density scale and clustering.
 fn validate_entry(density_scale: f32, clustering: f32) -> Result<(), PlantSettingsError> {
     if density_scale < 0.0 || !density_scale.is_finite() {
         return Err(PlantSettingsError(
@@ -780,159 +560,6 @@ fn validate_entry(density_scale: f32, clustering: f32) -> Result<(), PlantSettin
 fn plant_preset(key: &str) -> Result<&'static PlantPreset, PlantFileError> {
     PlantPreset::named(key).ok_or_else(|| PlantFileError::UnknownPlant(key.to_owned()))
 }
-
-/// Looks up a Scatter preset by key, reporting an unknown key as an error.
-fn scatter_preset(key: &str) -> Result<&'static PlantScatterPreset, PlantFileError> {
-    PlantScatterPreset::named(key).ok_or_else(|| PlantFileError::UnknownScatter(key.to_owned()))
-}
-
-/// A built-in plant key or inline plant settings in a Scatter file.
-/// For example, `fern` uses the preset unchanged;
-/// `{ base: fern, lean: 0.2 }` changes just its lean. Keys refer to built-in
-/// presets, not paths to other plant files.
-#[derive(Debug)]
-enum PlantRef {
-    Preset(String),
-    Inline {
-        base: Option<String>,
-        file: Box<PlantParamsFile>,
-    },
-}
-
-impl PlantRef {
-    /// The key of the preset equal to `plant`, or the plant written out.
-    fn from_plant(plant: &PlantParams) -> Self {
-        match PlantPreset::all().find(|preset| preset.plant == *plant) {
-            Some(preset) => Self::Preset(preset.key.to_string()),
-            None => Self::Inline {
-                base: None,
-                file: Box::new(PlantParamsFile::from_plant(plant)),
-            },
-        }
-    }
-
-    /// The plant: the named preset's, or the inline settings over their base
-    /// preset or over meadow grass.
-    fn resolve(&self) -> Result<PlantParams, PlantFileError> {
-        match self {
-            Self::Preset(key) => Ok(plant_preset(key)?.plant),
-            Self::Inline { base, file } => {
-                let base = match base {
-                    Some(key) => plant_preset(key)?.plant,
-                    None => PlantParams::default(),
-                };
-                file.resolve(base)
-            }
-        }
-    }
-}
-
-impl Serialize for PlantRef {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        /// An inline plant with its base written first.
-        #[derive(Serialize)]
-        struct WithBase<'a> {
-            base: &'a str,
-            #[serde(flatten)]
-            file: &'a PlantParamsFile,
-        }
-
-        match self {
-            Self::Preset(key) => serializer.serialize_str(key),
-            Self::Inline { base: None, file } => file.serialize(serializer),
-            Self::Inline {
-                base: Some(base),
-                file,
-            } => WithBase { base, file }.serialize(serializer),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for PlantRef {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct PlantVisitor;
-
-        impl<'de> serde::de::Visitor<'de> for PlantVisitor {
-            type Value = PlantRef;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(
-                    "a plant: a plant preset's key such as \"fern\", or plant settings \
-                     such as { base: fern, lean: 0.2 }",
-                )
-            }
-
-            fn visit_str<E: serde::de::Error>(self, key: &str) -> Result<PlantRef, E> {
-                Ok(PlantRef::Preset(key.to_owned()))
-            }
-
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut map: A,
-            ) -> Result<PlantRef, A::Error> {
-                // Split off the base, then read the rest as plant settings.
-                let mut base = None;
-                let mut settings = serde_json::Map::new();
-                while let Some(key) = map.next_key::<String>()? {
-                    if key == "base" {
-                        base = Some(map.next_value::<String>()?);
-                    } else {
-                        settings.insert(key, map.next_value::<Value>()?);
-                    }
-                }
-                let file = PlantParamsFile::deserialize(Value::Object(settings))
-                    .map_err(serde::de::Error::custom)?;
-                Ok(PlantRef::Inline {
-                    base,
-                    file: Box::new(file),
-                })
-            }
-        }
-
-        deserializer.deserialize_any(PlantVisitor)
-    }
-}
-
-/// One plant in a Scatter file, with its density scale and clustering, and
-/// how a [`ScatterPlant`] is serialised. The nested `plant` accepts plant
-/// settings only; Scatter-wide settings such as `density_scale` belong
-/// outside the plant list.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ScatterPlantFile {
-    plant: PlantRef,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    density_scale: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    clustering: Option<f32>,
-}
-
-impl ScatterPlantFile {
-    /// The entry as written: the plant by key or inline, and its scale and
-    /// clustering when they differ from 1 and 0.
-    fn from_entry(entry: &ScatterPlant) -> Self {
-        Self {
-            plant: PlantRef::from_plant(&entry.plant),
-            density_scale: (entry.density_scale != 1.0).then_some(entry.density_scale),
-            clustering: (entry.clustering != 0.0).then_some(entry.clustering),
-        }
-    }
-
-    /// The entry, with a density scale of 1 and no clustering when not
-    /// given, validated.
-    fn resolve(&self) -> Result<ScatterPlant, PlantFileError> {
-        let density_scale = self.density_scale.unwrap_or(1.0);
-        let clustering = self.clustering.unwrap_or(0.0);
-        validate_entry(density_scale, clustering)?;
-        Ok(ScatterPlant::new(self.plant.resolve()?)
-            .scaled(density_scale)
-            .clustered(clustering))
-    }
-}
-
-// Serde for the public options types goes through the file structs above:
-// missing settings come from the type's default, and values are checked as
-// a file's are.
 
 impl From<PlantParams> for PlantParamsFile {
     fn from(plant: PlantParams) -> Self {
@@ -1026,32 +653,6 @@ impl TryFrom<GroundTintFile> for GroundTint {
     }
 }
 
-impl From<ScatterPlant> for ScatterPlantFile {
-    fn from(entry: ScatterPlant) -> Self {
-        Self::from_entry(&entry)
-    }
-}
-
-impl TryFrom<ScatterPlantFile> for ScatterPlant {
-    type Error = PlantFileError;
-    fn try_from(file: ScatterPlantFile) -> Result<Self, PlantFileError> {
-        file.resolve()
-    }
-}
-
-impl From<PlantScatterOptions> for PlantScatterFile {
-    fn from(scatter: PlantScatterOptions) -> Self {
-        Self::from_scatter(&scatter)
-    }
-}
-
-impl TryFrom<PlantScatterFile> for PlantScatterOptions {
-    type Error = PlantFileError;
-    fn try_from(file: PlantScatterFile) -> Result<Self, PlantFileError> {
-        file.resolve(Self::default())
-    }
-}
-
 /// Checks supported plant dimensions, stem counts and shape settings.
 /// Accepts height limits in either order and keeps valid settings for hidden
 /// branches or heads so they can be used again when enabled.
@@ -1073,8 +674,18 @@ fn validate_plant(plant: &PlantParams) -> Result<(), PlantSettingsError> {
             "head_length must be at least 0 and below 0.9",
         ));
     }
+    if !plant.clump_radius.is_finite() || plant.clump_radius <= 0.0 {
+        return Err(PlantSettingsError(
+            "clump_radius must be finite and above 0",
+        ));
+    }
     if !(1..=MAX_STEMS_PER_PLANT).contains(&plant.stems_per_plant) {
         return Err(PlantSettingsError("stems_per_plant must be from 1 to 8"));
+    }
+    if !(1..=MAX_STEMS_PER_CLUMP / plant.stems_per_plant).contains(&plant.crowns_per_clump) {
+        return Err(PlantSettingsError(
+            "crowns_per_clump must be positive and the clump must fit 256 stems",
+        ));
     }
     if !(0.0..=1.0).contains(&plant.tufts) {
         return Err(PlantSettingsError("tufts must be from 0 to 1"));
@@ -1157,7 +768,7 @@ fn validate_variation(variation: &PlantVariation) -> Result<(), PlantSettingsErr
     Ok(())
 }
 
-/// An error reading plant or Scatter settings from a YAML file or through
+/// An error reading plant or cover layer settings from a YAML file or through
 /// serde.
 ///
 /// Distinguishes unreadable files, text that isn't a preset file, unknown
@@ -1167,23 +778,21 @@ fn validate_variation(variation: &PlantVariation) -> Result<(), PlantSettingsErr
 pub enum PlantFileError {
     /// The file could not be read.
     Io(std::io::Error),
-    /// The text is not a plant or Scatter file: it isn't YAML (the message
+    /// The text is not a plant or cover layer file: it isn't YAML (the message
     /// gives the line and column), it has a top-level key other than
     /// `base`, `name`, `description`, `group` and its kind, or a setting is
     /// unknown or of the wrong type (the message names its path, such as
     /// `plant.segment.tip_colour`).
     File(PresetFileError),
-    /// A Scatter's `base` names no [`PlantScatterPreset`].
-    UnknownScatter(String),
     /// A plant's `base`, or a plant given by key, names no [`PlantPreset`].
     UnknownPlant(String),
     /// A value is out of range.
     Invalid(&'static str),
 }
 
-/// A plant or Scatter setting out of range, from
+/// A plant or cover layer setting out of range, from
 /// [`PlantParams::validate`] or
-/// [`PlantScatterOptions::validate`](crate::PlantScatterOptions::validate).
+/// [`CoverBuffer::validate`](crate::CoverBuffer::validate).
 ///
 /// It says which setting and what range it must be in, such as
 /// "tufts must be from 0 to 1".
@@ -1217,11 +826,6 @@ impl fmt::Display for PlantFileError {
         match self {
             Self::Io(error) => write!(f, "could not read the grass file: {error}"),
             Self::File(error) => write!(f, "not a grass file: {error}"),
-            Self::UnknownScatter(key) => write!(
-                f,
-                "no Scatter preset called {key:?}; the Scatter presets are {}",
-                keys(&mut PlantScatterPreset::all().map(|preset| &*preset.key))
-            ),
             Self::UnknownPlant(key) => write!(
                 f,
                 "no plant preset called {key:?}; the plant presets are {}",
@@ -1271,89 +875,6 @@ impl Preset for PlantPreset {
     fn check(plant: &PlantParams) -> Result<(), String> {
         validate_plant(plant).map_err(|error| error.to_string())
     }
-}
-
-impl Preset for PlantScatterPreset {
-    type Options = PlantScatterOptions;
-    const KIND: &'static str = SCATTER_KIND;
-
-    fn key(&self) -> &str {
-        &self.key
-    }
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn description(&self) -> &str {
-        &self.description
-    }
-    fn group(&self) -> &str {
-        &self.group
-    }
-    fn options(&self) -> &PlantScatterOptions {
-        &self.plant_scatter
-    }
-    fn into_options(self) -> PlantScatterOptions {
-        self.plant_scatter
-    }
-    fn from_parts(
-        meta: PresetMeta,
-        plant_scatter: PlantScatterOptions,
-        _base: Option<&'static Self>,
-    ) -> Self {
-        Self {
-            key: Cow::Owned(meta.key),
-            name: Cow::Owned(meta.name),
-            description: Cow::Owned(meta.description),
-            group: Cow::Owned(meta.group),
-            plant_scatter,
-        }
-    }
-    fn all() -> impl Iterator<Item = &'static Self> {
-        PlantScatterPreset::all()
-    }
-    fn check(scatter: &PlantScatterOptions) -> Result<(), String> {
-        validate_scatter(scatter).map_err(|error| error.to_string())
-    }
-    fn references() -> References {
-        References {
-            slots: plant_slots,
-            expand: expand_plants,
-        }
-    }
-}
-
-/// The plant preset references in a Scatter's settings, at
-/// `plants.<i>.plant`.
-fn plant_slots(settings: &Value) -> Vec<ReferenceSlot> {
-    let Some(Value::Array(plants)) = settings.get("plants") else {
-        return Vec::new();
-    };
-    plants
-        .iter()
-        .enumerate()
-        .filter_map(|(i, entry)| {
-            Some(ReferenceSlot {
-                path: format!("plants.{i}.plant"),
-                kind: PLANT_KIND,
-                reference: slot_reference(entry.get("plant")?)?.to_owned(),
-            })
-        })
-        .collect()
-}
-
-/// Replaces each plant reference in a Scatter's settings with the plant's
-/// settings, looked up in `registry`.
-fn expand_plants(settings: &mut Value, registry: &Registry) -> Result<(), PresetFileError> {
-    let Some(Value::Array(plants)) = settings.get_mut("plants") else {
-        return Ok(());
-    };
-    for (i, entry) in plants.iter_mut().enumerate() {
-        if let Some(plant) = entry.get_mut("plant") {
-            expand_slot::<PlantPreset>(plant, registry)
-                .map_err(|error| error.at(&format!("plants.{i}.plant")))?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

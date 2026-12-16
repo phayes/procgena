@@ -1,5 +1,9 @@
 # procgena_terrain: plan
 
+> [Ecotope layers](../docs/decisions/ecotope-layers.md) supersedes the
+> standalone Scatter APIs and file kinds mentioned in this plan.
+> See [EL](../ROADMAP.md#el-ecotope-layers) for the current work.
+
 A procedural terrain generator for Rust and Bevy. One generator makes one
 terrain type (plains, hills, mountains, badlands, coast, and so on) inside a
 region it is given. The region can be bounded or infinite. The terrain is
@@ -708,7 +712,9 @@ pub struct Annotation { tags: TerrainTags, landform: Landform, flags: Flags, mea
     plain.
   - **Shape** is read from the principal bends (eigenvalues of the
     height's second differences) on a 3 × 3 stencil: a peak or basin
-    bends past the threshold both ways, a ridge or valley one way. Step
+    bends past the threshold both ways with the same sign and the weaker
+    bend at least one third of the stronger. An elongated form stays a
+    ridge or valley. Step
     and threshold are `SHAPE_STEP` (12 m) and `SHAPE_CURVATURE`
     (0.012 /m) at scale 1, times `horizontal` and `vertical /
     horizontal²` at the World's `WorldScale`. The user picked 24 m and

@@ -1,7 +1,5 @@
 use super::{
-    Cow, GroundTint, PlantArrangement, PlantBranches, PlantParams, PlantPreset,
-    PlantScatterOptions, PlantScatterPreset, PlantSegment, PlantVariation, ScatterPlant, Srgb,
-    Vec2,
+    Cow, PlantArrangement, PlantBranches, PlantParams, PlantPreset, PlantSegment, Srgb, Vec2,
 };
 
 // Each matching field preset grows the named plant in clumps, with moss
@@ -381,6 +379,8 @@ UNDERSTORY "Understory" {
         description: "Head-high western bracken with broad, triangular fronds.\n\n\
                       Tall, bare stalks arch under two levels of branches and leaflets.",
     } => Self {
+        crowns_per_clump: 3,
+        clump_radius: 0.59,
         density: 1.0,
         height: Vec2::new(1.6, 2.4),
         width: 0.012,
@@ -442,151 +442,6 @@ UNDERSTORY "Understory" {
             },
         ],
         ..PlantParams::FERN
-    };
-}
-}
-
-/// Clusters a plant among the moss, at `density_scale` of its own density.
-const fn over_moss(plant: &PlantParams, density_scale: f32) -> ScatterPlant {
-    ScatterPlant::new(*plant)
-        .scaled(density_scale)
-        .clustered(0.6)
-}
-
-/// Moss under shrubs: 120 plants per square metre, sparser than a moss
-/// carpet, clustered to leave gaps for the plant listed after it.
-const fn moss_around(clustering: f32) -> ScatterPlant {
-    ScatterPlant::new(PlantParams::MOSS)
-        .scaled(0.6)
-        .clustered(clustering)
-}
-
-/// A moss base with bare patches, shared by the understory presets, leaving
-/// room for larger plants.
-const UNDER_MOSS: PlantScatterOptions = PlantScatterOptions {
-    density_scale: 1.0,
-    variation: PlantVariation {
-        bare_share: 0.12,
-        ..PlantScatterPreset::FOREST_MOSS.plant_scatter.variation
-    },
-    ground_tint: GroundTint {
-        amount: 0.4,
-        ..PlantScatterPreset::FOREST_MOSS.plant_scatter.ground_tint
-    },
-    ..PlantScatterPreset::FOREST_MOSS.plant_scatter
-};
-
-preset_group! {
-/// Forest shrubs and ferns growing above a moss carpet.
-///
-/// Choose a single dominant plant or combine them with `FOREST_UNDERSTORY`.
-UNDERSTORY "Understory" {
-    SALAL {
-        name: "Salal",
-        description: "Salal thickets above moss.\n\n\
-                      Glossy leaves form dense clumps among the ground cover.",
-    } => PlantScatterOptions {
-        // Moss fills the gaps between salal clumps.
-        plants: Cow::Borrowed(&[
-            moss_around(0.6),
-            ScatterPlant::new(PlantParams::SALAL),
-        ]),
-        ..UNDER_MOSS
-    };
-    SAPLING {
-        name: "Saplings",
-        description: "Scattered young trees above moss.\n\n\
-                      Sparse sapling clumps leave the ground cover visible.",
-    } => PlantScatterOptions {
-        // Mostly moss, with small groups of young trees.
-        plants: Cow::Borrowed(&[
-            moss_around(0.6),
-            ScatterPlant::new(PlantParams::SAPLING),
-        ]),
-        ..UNDER_MOSS
-    };
-    HUCKLEBERRY {
-        name: "Huckleberry",
-        description: "Airy red huckleberry bushes above moss.\n\n\
-                      Loose clumps add taller foliage without hiding all the ground cover.",
-    } => PlantScatterOptions {
-        // Moss leaves room for sparse groups of huckleberry bushes.
-        plants: Cow::Borrowed(&[
-            moss_around(0.6),
-            ScatterPlant::new(PlantParams::HUCKLEBERRY),
-        ]),
-        ..UNDER_MOSS
-    };
-    OREGON_GRAPE {
-        name: "Oregon grape",
-        description: "Low Oregon grape patches above moss.\n\n\
-                      Glossy, paired leaflets form broad clumps close to the ground.",
-    } => PlantScatterOptions {
-        // Moss grows between patches of low Oregon grape shrubs.
-        plants: Cow::Borrowed(&[
-            moss_around(0.6),
-            ScatterPlant::new(PlantParams::OREGON_GRAPE),
-        ]),
-        ..UNDER_MOSS
-    };
-    NETTLE {
-        name: "Nettles",
-        description: "Dense nettle beds above moss.\n\n\
-                      Strong clustering leaves gaps between groups of upright stems.",
-    } => PlantScatterOptions {
-        // Strong clustering gathers nettles into beds, with moss between them.
-        plants: Cow::Borrowed(&[
-            moss_around(0.85),
-            ScatterPlant::new(PlantParams::NETTLE),
-        ]),
-        ..UNDER_MOSS
-    };
-    MATURE_BRACKEN {
-        name: "Mature bracken",
-        description: "Loose stands of head-high bracken above moss.\n\n\
-                      Broad fronds provide a tall layer of forest ground cover.",
-    } => PlantScatterOptions {
-        // Moss surrounds loose groups of tall bracken ferns.
-        plants: Cow::Borrowed(&[
-            moss_around(0.5),
-            ScatterPlant::new(PlantParams::MATURE_BRACKEN),
-        ]),
-        ..UNDER_MOSS
-    };
-    BRAMBLE {
-        name: "Bramble",
-        description: "Bramble thickets of arching canes above moss.\n\n\
-                      Canes loop out from each crown and back into the ground, in tangled \
-                      clumps.",
-    } => PlantScatterOptions {
-        // Widely spaced bramble plants spread their arching stems over the moss.
-        plants: Cow::Borrowed(&[
-            moss_around(0.75),
-            ScatterPlant::new(PlantParams::BRAMBLE),
-        ]),
-        ..UNDER_MOSS
-    };
-    FOREST_UNDERSTORY {
-        name: "Forest understory",
-        description: "Mixed forest shrubs and ferns above moss and fallen leaves.\n\n\
-                      Combines all understory plants in clumps, with leaf litter between \
-                      them.",
-    } => PlantScatterOptions {
-        plants: Cow::Borrowed(&[
-            // Together about 3 shrubs and ferns per square metre before thinning.
-            over_moss(&PlantParams::FERN, 0.3),
-            over_moss(&PlantParams::SALAL, 0.4),
-            over_moss(&PlantParams::OREGON_GRAPE, 0.25),
-            over_moss(&PlantParams::HUCKLEBERRY, 0.5),
-            over_moss(&PlantParams::SAPLING, 0.4),
-            over_moss(&PlantParams::MATURE_BRACKEN, 0.1),
-            over_moss(&PlantParams::NETTLE, 0.1),
-            ScatterPlant::new(PlantParams::LEAF_LITTER)
-                .scaled(0.25)
-                .clustered(0.35),
-            ScatterPlant::new(PlantParams::MOSS).scaled(0.55),
-        ]),
-        ..UNDER_MOSS
     };
 }
 }

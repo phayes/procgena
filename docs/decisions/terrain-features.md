@@ -1,5 +1,9 @@
 # Terrain features: architecture proposal
 
+> [Ecotope layers](ecotope-layers.md) supersedes references below to
+> standalone Scatter types and files. Use keyed Ecotope layers and
+> `procgena_core::placement` for shared inputs.
+
 > **Amended 2026-12-15.** [Progressive classification](../progressive-terrain-classification.md)
 > adds a planning stage before realization. Features can consume earlier
 > tags and measures and emit provenance. Multiple tags coexist on each

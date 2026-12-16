@@ -23,11 +23,11 @@ use std::sync::Arc;
 use bevy::math::DVec2;
 use procgena_core::FlatGround;
 use procgena_core::chain::Step;
-use procgena_core::scatter::ScatterArea;
-use procgena_core_bevy::instanced::InstancedScatter;
-use procgena_mushroom::{MushroomOptions, MushroomPreset, ScatterOptions};
+use procgena_core::placement::PlacementArea;
+use procgena_core_bevy::instanced::InstanceBatch;
+use procgena_mushroom::{MushroomOptions, MushroomPreset};
 use procgena_mushroom_bevy::{
-    MushroomGenerating, MushroomGroundScatterParams, MushroomPart, MushroomPlugin,
+    MushroomGenerating, MushroomLayerParams, MushroomPart, MushroomPlugin,
 };
 
 /// The longest the test waits for mushrooms and shaders before failing.
@@ -102,17 +102,37 @@ fn spawn_scene(app: &mut App) -> usize {
             Transform::from_xyz(0.0, 0.0, z),
         ));
 
-        // A small ground scatter beside each, drawn by the shared
+        // A small ground layer beside each, drawn by the shared
         // instanced renderer at the same level.
         app.world_mut().spawn((
-            MushroomGroundScatterParams {
-                mushroom: Arc::new(options),
-                scatter: ScatterOptions {
-                    density: 20.0,
-                    ..ScatterOptions::default()
+            MushroomLayerParams {
+                ecotope: {
+                    let mut patch = procgena_biome::EcotopePreset::from_yaml(
+                        "fungi",
+                        r"
+ecotope:
+  layers:
+    fungi:
+      algorithm: points
+      priority: 250
+      cell: 0.125
+      entries:
+        growth: { mushroom: button, density: 20, variants: 2 }
+",
+                    )
+                    .unwrap()
+                    .ecotope;
+                    let layer = patch.layers.values_mut().next().unwrap();
+                    let growth = layer.entries.values_mut().next().unwrap();
+                    growth.asset = procgena_biome::Asset::new(
+                        "mushroom",
+                        procgena_core::preset::to_value(&options),
+                    )
+                    .unwrap();
+                    patch
                 },
                 ground: Arc::new(FlatGround),
-                area: ScatterArea::new(DVec2::ZERO, Vec2::splat(0.5)),
+                area: PlacementArea::new(DVec2::ZERO, Vec2::splat(0.5)),
                 mask: None,
             },
             Transform::from_xyz(0.4, 0.0, z),
@@ -122,7 +142,7 @@ fn spawn_scene(app: &mut App) -> usize {
 }
 
 /// Runs frames until every mushroom is built, the `singles` single
-/// mushrooms and every scattered body draw their impostors, and no pipeline
+/// mushrooms and every instanced body draw their impostors, and no pipeline
 /// has compiled for a while.
 fn run_until_settled(app: &mut App, singles: usize) {
     let deadline = Instant::now() + LIMIT;
@@ -146,9 +166,9 @@ fn run_until_settled(app: &mut App, singles: usize) {
             .count();
         let baking = impostors < singles
             || world
-                .query::<&InstancedScatter>()
+                .query::<&InstanceBatch>()
                 .iter(world)
-                .flat_map(|scatter| scatter.slots.iter())
+                .flat_map(|attachment| attachment.slots.iter())
                 .any(|slot| !slot.impostor);
         let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();
         let compiling = cache.waiting_pipelines().next().is_some();
@@ -179,13 +199,13 @@ fn every_step_compiles_its_shaders_and_bakes() {
         assert_eq!(count, singles, "parts at {step:?}");
     }
 
-    // Every scatter draws through the shared instanced renderer.
-    let scattered = world
-        .query::<&InstancedScatter>()
+    // Every attachment draws through the shared instanced renderer.
+    let instanced = world
+        .query::<&InstanceBatch>()
         .iter(world)
-        .filter(|scatter| !scatter.copies.is_empty())
+        .filter(|attachment| !attachment.copies.is_empty())
         .count();
-    assert_eq!(scattered, 5, "a scatter has no instanced copies");
+    assert_eq!(instanced, 5, "an attachment has no instanced copies");
 
     // No pipeline failed: a shader error shows up here.
     let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();

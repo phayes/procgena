@@ -1,7 +1,7 @@
 //! Explore biome, fantasy, toon and forest presets on matching terrain.
 //! Fly around each plot to inspect plants up close, from sand and snow to
 //! forest floor and seabed. With file watching enabled, saving its
-//! `.plant_scatter.yml` file in `assets/scatters` updates the plot live.
+//! `.ecotope.yml` file in `assets/covers` updates the plot live.
 //! A person walks a circle in each plot, trampling a trail.
 //!
 //! Tab and Shift+Tab fly to the next and previous plot; G switches between
@@ -246,7 +246,7 @@ fn main() {
             pick_wind,
             toggle_shadows,
             walk,
-            common::follow_scatter_files,
+            common::follow_cover_files,
             (follow_wind, place_labels, update_hud).after(fly_to_plot),
         ),
     )
@@ -314,13 +314,15 @@ fn setup(
             Vec2::splat(PLOT),
         );
         // The preset's own field until its file has loaded.
-        let preset = PlantScatterPreset::named(name).expect("every plot is a field preset");
+        let preset = CompiledCover::named(name).expect("every plot is a field preset");
         commands.spawn((
-            PlantScatter {
+            PlantCover {
                 density_map,
-                ..PlantScatter::from_preset(preset, Vec2::splat(PLOT))
+                ..PlantCover::from_preset(preset, Vec2::splat(PLOT))
             },
-            common::ScatterFile(assets.load(format!("scatters/{name}.plant_scatter.yml"))),
+            common::CoverFile(assets.load(format!(
+                "embedded://procgena_plant/ecotopes/{name}.ecotope.yml"
+            ))),
             Transform::from_translation(center),
         ));
         // A 1.8 m person, for scale, trampling a trail.

@@ -1,20 +1,20 @@
-//! A plant Scatter's ground and density, sampled once over an area, so a
+//! A plant cover layer's ground and density, sampled once over an area, so a
 //! renderer can grow grass there without asking the ground again.
 
 use glam::{DVec2, Vec2};
-use procgena_core::scatter::lattice::to_metres;
-use procgena_core::scatter::{Disc, ScatterInput};
+use procgena_core::placement::lattice::to_metres;
+use procgena_core::placement::{Disc, PlacementInput};
 
-use crate::scatter::PlantScatterOptions;
+use crate::cover::CoverBuffer;
 
 /// Most texels along either side of a [`PlantBake`]: 4096 by 4096 heights
 /// and densities is 128 MB.
 pub const MAX_BAKE_TEXELS: u32 = 4096;
 
-/// A plant Scatter's ground and density over one area, sampled on a grid of
+/// A plant cover layer's ground and density over one area, sampled on a grid of
 /// texels.
 ///
-/// Make one with [`PlantScatterOptions::bake`]. Texels are laid out row by
+/// Make one with [`CoverBuffer::bake`]. Texels are laid out row by
 /// row, the first row along the area's −Z edge and each row from −X to +X,
 /// the layout of a plant heightmap and density mask.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,7 +26,7 @@ pub struct PlantBake {
     /// The ground's height at each texel's centre, in metres. NaN where
     /// there is no ground: nothing grows there.
     pub heights: Vec<f32>,
-    /// How much of the Scatter's density grows at each texel, from 0 (none)
+    /// How much of the cover layer's density grows at each texel, from 0 (none)
     /// to 1 (all of it).
     pub density: Vec<f32>,
 }
@@ -41,8 +41,8 @@ impl PlantBake {
     }
 }
 
-impl PlantScatterOptions {
-    /// Samples the ground and density for this Scatter over `input`'s area,
+impl CoverBuffer {
+    /// Samples the ground and density for this cover layer over `input`'s area,
     /// one texel every `cell_size` metres.
     ///
     /// The grid has at least one and at most [`MAX_BAKE_TEXELS`] texels
@@ -57,7 +57,7 @@ impl PlantScatterOptions {
     ///   covered is cleared too, which leaves a bare rim up to one texel
     ///   wide around each footprint.
     #[must_use]
-    pub fn bake(&self, input: &ScatterInput<'_>, cell_size: f32) -> PlantBake {
+    pub fn bake(&self, input: &PlacementInput<'_>, cell_size: f32) -> PlantBake {
         // The grid: whole texels over the area.
         let size = input.area.size.max(Vec2::ZERO);
         let count =

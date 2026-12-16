@@ -1,5 +1,5 @@
 # What tools that edit World presets show for each setting. Kept in step
-# with WorldOptions by tests/meta.rs. The studio has no World kind yet.
+# with WorldOptions by tests/meta.rs.
 kind: world
 name: World
 description: "A whole World: its seed and scale, how it splits into regions, the land's elevation, and which Biome fills each region."
@@ -68,19 +68,19 @@ settings:
     label: Region Size
     unit: m
     description: "About how wide each region is. Each region gets one Biome."
-    range: [250, 20000]
+    range: [1950, 50000]
     step: 50
     scale: exponential
   regions.jitter:
     label: Irregularity
-    description: "How irregular the regions are, from a regular honeycomb at 0 to scattered shapes."
+    description: "Moves the corners of weighted regions or the sites in first-match mode. Zero gives a regular lattice."
     range: [0, 0.8]
     step: 0.01
   regions.min_edge:
     label: Shortest Border
     unit: m
-    description: "Borders shorter than this are merged away, so four or more regions meet at one corner."
-    range: [0, 2000]
+    description: "The minimum edge for first-match regions. Region spacing must be at least five times this length. Weighted regions keep six sides."
+    range: [390, 10000]
     step: 10
   regions.warp.amplitude:
     label: Wiggle
@@ -92,7 +92,7 @@ settings:
     label: Wiggle Length
     unit: m
     description: "How long each of a border's wiggles is."
-    range: [50, 10000]
+    range: [260, 10000]
     step: 10
     scale: exponential
   elevation.continents.height:
@@ -200,6 +200,10 @@ settings:
     description: "How strong each finer layer of detail is, from smooth at 0 to rough near 1."
     range: [0, 0.95]
     step: 0.01
+  biome_selection:
+    label: Weighted selection
+    description: "The World editor groups the candidates, field preferences and pair affinities in this setting."
+    hidden: true
   biomes.rules:
     label: Rules
     description: "Which Biome fills a region, by the elevation, ruggedness and moisture at its site. The first rule that fits wins."

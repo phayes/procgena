@@ -482,6 +482,16 @@ impl RegionGraph {
         self.build(&mut Local::new(self), key)
     }
 
+    /// Build a finite patch in input order, sharing the work of finding
+    /// cells and corners. The iterator holds its geometry cache until dropped.
+    pub fn regions(
+        &self,
+        keys: impl IntoIterator<Item = RegionKey>,
+    ) -> impl Iterator<Item = Region> {
+        let mut local = Local::new(self);
+        keys.into_iter().map(move |key| self.build(&mut local, key))
+    }
+
     /// The region `key`, with its borders warped, reusing the cells and
     /// corners already worked out in `local`.
     fn build(&self, local: &mut Local, key: RegionKey) -> Region {

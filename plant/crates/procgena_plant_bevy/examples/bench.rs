@@ -36,7 +36,7 @@
 //! The fields are the M3 look, without the optional terms (sheen, ground tint,
 //! toon bands) or any variation, so runs stay comparable across versions;
 //! each term and each kind of variation has a flag, to measure what it
-//! costs. The variation flags take `PlantScatterPreset::SUMMER_WILD`'s settings:
+//! costs. The variation flags take `CompiledCover::named("summer_wild").unwrap().clone()`'s settings:
 //! `--species` its other plants (whose heads also turn on the shape code),
 //! `--tufts` its grass's tufts and the field's bare patches, `--shape` its
 //! grass's twist, droop and fold, `--variation` its colour patches, dry tips
@@ -134,7 +134,7 @@ struct Bench {
     shape: bool,
     variation: bool,
     /// Optional `--field` preset used in place of the benchmark's default field.
-    field: Option<&'static PlantScatterPreset>,
+    field: Option<&'static CompiledCover>,
     /// Distances marked by `--lod-rings`, in metres from the camera.
     ///
     /// The rings follow the ground and mark the start of mid detail, far detail
@@ -172,7 +172,7 @@ struct Cli {
     tufts: bool,
     shape: bool,
     variation: bool,
-    field: Option<&'static PlantScatterPreset>,
+    field: Option<&'static CompiledCover>,
     lod_rings: bool,
     single_threaded: bool,
     plugin: bool,
@@ -237,7 +237,7 @@ fn parse_cli() -> Cli {
             "--field" => {
                 let name = args.next().expect("--field needs a preset name");
                 let preset = named_field(&name).unwrap_or_else(|| {
-                    panic!("unknown field {name}; use a PlantScatterPreset, such as forest_ferns")
+                    panic!("unknown field {name}; use a CompiledCover, such as forest_ferns")
                 });
                 cli.field = Some(preset);
             }
@@ -285,10 +285,10 @@ fn parse_cli() -> Cli {
     cli
 }
 
-/// Finds a Scatter preset case-insensitively; `Forest_Ferns` selects
+/// Finds a Cover preset case-insensitively; `Forest_Ferns` selects
 /// `forest_ferns`.
-fn named_field(name: &str) -> Option<&'static PlantScatterPreset> {
-    PlantScatterPreset::named(&name.to_ascii_lowercase())
+fn named_field(name: &str) -> Option<&'static CompiledCover> {
+    CompiledCover::named(&name.to_ascii_lowercase())
 }
 
 fn main() {
@@ -467,13 +467,13 @@ fn terrain_mesh() -> Mesh {
 
 /// Selects the requested preset or the camera mode's default benchmark field,
 /// then applies the look and variation flags.
-fn bench_field(bench: &Bench) -> PlantScatterOptions {
+fn bench_field(bench: &Bench) -> CoverBuffer {
     // DEMO ARPG GAME's blades are wider and fewer than a perspective game's (the
     // `arpg_camera` example's field); its camera asks for 2-pixel minimum width.
     let mut field = if let Some(preset) = bench.field {
-        preset.plant_scatter.clone()
+        preset.buffer.clone()
     } else if bench.orthographic {
-        let prairie = &PlantScatterPreset::TALL_PRAIRIE.plant_scatter;
+        let prairie = &CompiledCover::named("tall_prairie").unwrap().clone().buffer;
         let plant = PlantParams {
             // 36, not 45: the look approved at gate G1 drew 36 per m² while a
             // rounding bug capped 45 (fixed in the perf pass).
@@ -482,11 +482,11 @@ fn bench_field(bench: &Bench) -> PlantScatterOptions {
             width: 0.05,
             ..prairie.plants[0].plant
         };
-        prairie.clone().with_plants(vec![ScatterPlant::new(plant)])
+        prairie.clone().with_plants(vec![CoverEntry::new(plant)])
     } else {
-        PlantScatterPreset::MEADOW.plant_scatter.clone()
+        CompiledCover::named("meadow").unwrap().buffer.clone()
     };
-    let wild = &PlantScatterPreset::SUMMER_WILD.plant_scatter;
+    let wild = &CompiledCover::named("summer_wild").unwrap().clone().buffer;
     let (wild_grass, wild_others) = wild.plants.split_last().expect("summer wild has plants");
 
     // The field's settings.
@@ -502,7 +502,7 @@ fn bench_field(bench: &Bench) -> PlantScatterOptions {
             .expect("a bench field has plants");
         let density = field.density();
         let mut plants = wild_others.to_vec();
-        plants.push(ScatterPlant {
+        plants.push(CoverEntry {
             density_scale: wild_grass.density() / main.plant.density,
             ..main
         });
@@ -598,7 +598,7 @@ fn setup(
     if !bench.plants {
         return;
     }
-    commands.spawn(PlantScatter {
+    commands.spawn(PlantCover {
         size: Vec2::splat(TERRAIN_SIZE),
         ground: PlantGround::Heightmap {
             image: images.add(heightmap()),
@@ -876,11 +876,11 @@ mod tests {
     fn a_field_is_named_in_any_case() {
         assert_eq!(
             named_field("forest_ferns"),
-            Some(&PlantScatterPreset::FOREST_FERNS)
+            Some(CompiledCover::named("forest_ferns").unwrap())
         );
         assert_eq!(
             named_field("Forest_Ferns"),
-            Some(&PlantScatterPreset::FOREST_FERNS)
+            Some(CompiledCover::named("forest_ferns").unwrap())
         );
         assert_eq!(named_field("no_such_field"), None);
     }

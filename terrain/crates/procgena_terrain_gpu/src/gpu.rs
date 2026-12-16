@@ -100,12 +100,18 @@ kernels!(
     sample_field,
     contracts,
     gather,
-    seed_fan,
+    seed_grid,
     build,
     validate,
+    validate_slot,
     begin_tile,
     advance,
     audit,
     publish,
-    query
+    query,
+    project_landform,
+    classify_cells,
+    tag_faces,
+    tag_vertices,
+    tag_points
 );

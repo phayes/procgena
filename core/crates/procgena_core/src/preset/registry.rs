@@ -156,7 +156,7 @@ impl<P> Deref for PresetRef<P> {
 }
 
 /// How one kind's settings refer to presets of other kinds by key, such as
-/// a Scatter naming its trees. Returned by [`Preset::references`].
+/// a layer naming its trees. Returned by [`Preset::references`].
 #[derive(Debug, Clone, Copy)]
 pub struct References {
     /// Lists the references in a full settings tree of this kind (its

@@ -105,20 +105,26 @@ puts inexpensive, result-preserving changes first.
 
 ### 1. Insert many vertices per round
 
-[Selection and commit](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L259)
-choose one winner per chunk. More concurrent chunks leave this serial
-dependency within each chunk. Try one candidate per spatial bin, or local
-maxima among neighbouring faces. Compare a bounded batch of 8–64 winners
-with greedy selection. Legalize to convergence after each batch, then
-rescore affected faces.
+[Selection and commit](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L273)
+use the greedy winner below 160 faces or with room for fewer than 16
+edits. Otherwise consider one winner per face ID modulo 16 with at
+least half the best error. Both a strict interior insertion and an
+internal edge split add one vertex, three edges and two faces.
 
-Use a stable priority and prefix sums over stable candidate IDs. Pecania
-allows one interior insertion per face, including adjacent faces. Start
-with separate edge-split rounds using its ordered claims over endpoints
-and opposite vertices. Deduplicate a probe on a shared edge. Reserve
-capacity before initializing rows, synchronize, then commit. Shrink the
-batch near capacity or when candidates conflict. Retain a single-winner
-path for progress. Compare extra triangles and failed builds on mountains.
+The global winner has first choice. A split claims its endpoints and
+both opposite vertices with a unique priority. Only a split that wins
+all four claims can proceed. This also handles duplicate offers from
+either side. A winning split reserves both incident faces, excluding
+competing interior insertions. Remaining insertions can share edges
+because they write opposite directed incidence slots. Boundary splits
+fail the build.
+
+Assign new rows in bin order. Initialize fresh rows, synchronize, then
+commit. Legalize to convergence and rescore affected faces before
+choosing again. This fixes the new vertex IDs independently of dirty
+list order. A change to the seed or batching policy can change face IDs
+and subsequent point choices. Compare heights and masks at fixed world
+sites and report losses and gains for narrow features separately.
 
 ### 2. Bound arithmetic to the probe grid
 
@@ -132,42 +138,53 @@ most 201,326,592. Keep winding and cocircular ties unchanged.
 
 For covered points the nonnegative weights sum to at most 4,096. With
 heights bounded by ±2 billion centimetres, a weighted error numerator
-is bounded by `4,096 × 4 billion`. Comparing ratios adds another factor
-of at most 4,096. Both fit in signed 64 bits. Widen **before** subtracting
-heights. A two-word implementation suffices where native 64-bit arithmetic
-is unavailable. Keep the general predicates for larger domains and other
+is bounded by `4,096 × 4 billion`. Comparing ratios adds a factor of
+at most 4,096, or 8,192 when testing half the best error. Even that
+product is below 2⁵⁷. [Probe arithmetic](../terrain/crates/procgena_terrain_gpu/shaders/probe_math.wesl)
+forms wide products **before** subtracting heights. Two words suffice
+where native 64-bit arithmetic is unavailable. Keep the general predicates for larger domains and other
 coordinate encodings. Verify boundary cases against the wide reference.
 
 ### 3. Localize legalization and selection
 
-The [dirty-face walk](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L65)
-limits which edges need new tests. Pecania's `flip_begin` still clears
-live edge statuses, and bidding rounds in `flip_select` clear live vertex
-claims. Try touched lists or generation counters with explicit wrap handling.
-Bypass conflict selection and application when no valid flip is wanted.
-Preserve invalid-offer reporting, synchronization and retries for losing bids.
+The [dirty-face walk](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L68)
+tests each edge of the affected region once per pass. Store only
+requested flips and clear just their corner claims. Use one round of
+Pecania's unique edge bids, then flip quads winning all four corners.
+The largest bid always wins. Retain dirty faces through convergence so
+losers compete again. Invalid offers abort the attempt.
 
-Replace the [full winner scan](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L190)
-with compact violating faces or cached bin winners. Invalidate winners
-on every affected edit. Preserve the same total order for a greedy variant.
-Share the candidate list with batched selection if that wins.
+This shortcut requires an embedded planar triangulation and strictly
+convex quads. An existing opposite diagonal would cross the current
+edge, so the general check for an existing edge around a vertex can be
+omitted. Keep the topology validation, winding, boundary, area, edge
+length and residual checks before publication.
+
+The [candidate scan](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L234)
+uses a 1 KiB bitset per slot. Each lane skips 32 inactive faces per
+empty word. Clear the set at seeding and refresh bits when dirty faces
+are scored. Greedy and grouped selection share the same ordering and
+16-byte face cache. Each entry stores a two-word numerator, denominator
+and a packed probe index and edge slot.
 
 ### 4. Seed a better triangulation
 
-Replace the [perimeter fan](../terrain/crates/procgena_terrain_gpu/shaders/seed.wesl#L80)
-with a 5 × 5 lattice of mandatory 16-cell anchors. This supplies the eight
-interior anchors beyond the existing centre in one build. Triangulate
-outer cells against every extra locked edge vertex. Compare initial
-triangle boxes, early flips and rounds to convergence.
+The [seed grid](../terrain/crates/procgena_terrain_gpu/shaders/seed.wesl#L87)
+includes all 5 × 5 mandatory anchors at 16-cell intervals. Emit the
+locked perimeter in contract order, then nine interior vertices. Eight
+triangles fill the central square. Walk the two rings in the same
+direction, adding a triangle per outer segment and another per inner
+segment. With `n` perimeter vertices the seed has `n + 9` vertices and
+`n + 16` faces. Legalize the entire seed before scoring errors.
 
-Then try extra seed sites from midpoint residuals or coarse bend on the
+For denser seeds, compare midpoint residuals or coarse bend on the
 already sampled target. Cap density on smooth terrain. These estimates
 guide construction only. A seed's temporary shape must never become a
 realized tag or a reason to carve a feature.
 
 ### 5. Approximate candidate ranking
 
-In [face evaluation](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L154),
+In [face evaluation](../terrain/crates/procgena_terrain_gpu/shaders/refine.wesl#L181),
 reject outside probes with exact small-grid edge tests before reading
 heights or invoking wide arithmetic. For an equivalent prefilter, prove
 an error bound including large height offsets and recompute uncertain
@@ -203,9 +220,11 @@ the changed interior heights alongside item 9.
 ### 7. Schedule and publish smaller independent units
 
 The [worker](../procgena/src/preview/terrain/refinement.rs#L31) submits
-bounded slices. [Completion](../terrain/crates/procgena_terrain_gpu/src/mesh.rs#L214)
-waits for the batch. Let easy chunks validate and publish before the
-slowest mountain chunk. Refill slots after safe release. Compare multiple
+bounded slices. [Per-slot publication](../terrain/crates/procgena_terrain_gpu/src/mesh.rs)
+lets easy chunks validate and publish before the slowest mountain chunk.
+Compare this with waiting for the complete batch. Keep visibility and
+export coverage coherent when consuming early results. Refill slots after
+safe release. Compare multiple
 arenas under a memory cap with a larger arena sized to device limits.
 Recycle scratch, tile uniforms and bind groups when their inputs match.
 

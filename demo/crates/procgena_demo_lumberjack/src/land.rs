@@ -7,10 +7,9 @@ use std::sync::Arc;
 use avian3d::prelude::*;
 use bevy::math::DVec2;
 use bevy::prelude::*;
-use procgena_biome::{BiomePreset, BiomeTerrain, Ecotope, EcotopePreset, ScatterCopies};
+use procgena_biome::{BiomePreset, BiomeTerrain, Ecotope, EcotopePreset, Mask, PlacementArea};
 use procgena_biome_bevy::{EcotopeCopies, EcotopeFinished, EcotopeParams, EcotopePlugin};
 use procgena_core::Ground;
-use procgena_core::scatter::{Mask, ScatterArea};
 use procgena_core_bevy::LodQuality;
 use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPlugin};
@@ -30,9 +29,6 @@ use crate::{GameState, Launch};
 
 /// How far the terrain is drawn, in metres.
 const VIEW_DISTANCE: f32 = 4000.0;
-
-/// Fixed-point units per metre in a copy's footprint disc.
-const FIXED_PER_METRE: f32 = 256.0;
 
 /// How tall a trunk's collider is, in metres: well above the lumberjack's
 /// head, since he can't climb.
@@ -119,11 +115,11 @@ pub struct Land {
 impl Land {
     /// The demo's World, with the launch's seed instead of its own if given
     /// and only the land `features` asked for, and its forest without the
-    /// Scatters the launch leaves out.
+    /// layers the launch leaves out.
     ///
     /// # Panics
     ///
-    /// Panics if the launch leaves out a Scatter the forest doesn't have.
+    /// Panics if the launch leaves out a layer the forest doesn't have.
     pub fn new(launch: &Launch, features: &LandFeatures) -> Self {
         let mut options = WorldPreset::from_yaml("lumberjack", WORLD_FILE)
             .expect("the demo's World preset is valid")
@@ -136,24 +132,24 @@ impl Land {
             .expect("the demo's World builds")
             .with_progress(regions.hook());
 
-        // The forest, less the Scatters left out.
+        // The forest, less the layers left out.
         let mut forest = EcotopePreset::from_yaml("lumberjack_forest", FOREST_FILE)
             .expect("the demo's forest preset is valid")
             .ecotope;
         let known: Vec<_> = forest
-            .scatters
+            .layers
             .keys()
             .map(|k| k.as_str().to_owned())
             .collect();
         for key in &launch.without {
             assert!(
                 known.contains(key),
-                "--without {key}: the forest's Scatters are {}",
+                "--without {key}: the forest's layers are {}",
                 known.join(", ")
             );
         }
         forest
-            .scatters
+            .layers
             .retain(|k, _| !launch.without.iter().any(|key| key == k.as_str()));
         Self {
             terrain: world.terrain().clone(),
@@ -314,7 +310,7 @@ fn queue_tiles(mut commands: Commands, land: Res<Land>, options: Res<DemoOptions
             ecotope: land.forest.clone(),
             seed: land.forest.default_seed,
             ground: land.terrain.clone(),
-            area: ScatterArea::new(DVec2::ZERO, Vec2::splat(area.tile_size)),
+            area: PlacementArea::new(DVec2::ZERO, Vec2::splat(area.tile_size)),
             coverage: coverage(&land, area.keep_off),
             patch: None,
         }),
@@ -342,7 +338,7 @@ fn feed_tiles(mut commands: Commands, mut tiles: ResMut<Tiles>) {
             return;
         };
         let template = tiles.template.clone().expect("the tiles were queued");
-        let area = ScatterArea::new(tile.centre, template.area.size);
+        let area = PlacementArea::new(tile.centre, template.area.size);
         commands.spawn((EcotopeParams { area, ..template }, tile));
         tiles.placing += 1;
     }
@@ -488,33 +484,17 @@ fn gather_solids(mut solids: ResMut<Solids>, tiles: Query<&EcotopeCopies>) {
         let centre = copies.area().centre.as_vec2();
         let offset = Vec3::new(centre.x, 0.0, centre.y);
         for layer in copies.placement().layers() {
-            match layer.copies() {
-                ScatterCopies::Tree(trees) => {
-                    for tree in trees.instances() {
-                        let radius = tree.footprint.radius as f32 / FIXED_PER_METRE;
-                        if radius >= MIN_TRUNK_RADIUS {
-                            all.push(Solid {
-                                at: tree.position + offset,
-                                radius,
-                                trunk: true,
-                            });
-                        }
-                    }
-                }
-                ScatterCopies::Stone(stones) => {
-                    for stone in stones.instances() {
-                        if stone.radius >= MIN_STONE_RADIUS {
-                            all.push(Solid {
-                                at: stone.position + offset,
-                                radius: stone.radius,
-                                trunk: false,
-                            });
-                        }
-                    }
-                }
-                ScatterCopies::Deadwood(_)
-                | ScatterCopies::Mushroom(_)
-                | ScatterCopies::Plant(_) => {}
+            for copy in layer.copies() {
+                let trunk = match layer.asset(copy).kind() {
+                    "tree" if copy.radius >= MIN_TRUNK_RADIUS => true,
+                    "stone" if copy.radius >= MIN_STONE_RADIUS => false,
+                    _ => continue,
+                };
+                all.push(Solid {
+                    at: Vec3::from(copy.transform.translation) + offset,
+                    radius: copy.radius,
+                    trunk,
+                });
             }
         }
     }

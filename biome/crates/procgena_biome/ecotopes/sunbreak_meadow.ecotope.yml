@@ -1,0 +1,23 @@
+name: Sunbreak meadow
+description: Open grass, drifts of poppies and cornflowers, and a few small pines sheltering beside worn stones.
+group: Meadow
+ecotope:
+  default_seed: 137
+  layers:
+    shelter:
+      algorithm: points
+      priority: 880
+      placement_level: 1
+      clearance: 0.16
+      entries:
+        windbreak: { tree: pine_small, density: 0.009, spacing: 4.2, radius: 0.2, size: [0.65, 1.1] }
+        outcrops: { stone: river_stone, density: 0.019, spacing: 1.8, radius: 0.65, size: [0.5, 1.2] }
+    wildflowers:
+      algorithm: cover
+      priority: 180
+      cell: 0.25
+      entries:
+        red: { plant: poppy, density: 1.65, clustering: 0.85, patch_size: 3.5, size: [0.85, 1.3] }
+        blue: { plant: cornflower, density: 2, clustering: 0.7, patch_size: 4.0 }
+        white: { plant: white_flowers, density: 1.5, clustering: 0.8, patch_size: 2.0 }
+        grass: { plant: meadow_grass, density: 9, size: [0.7, 1.1] }

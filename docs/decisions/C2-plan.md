@@ -1,5 +1,9 @@
 # C2 plan: the `Scatter` trait, masks out, World-anchored ids
 
+> [Ecotope layers](ecotope-layers.md) supersedes references below to
+> standalone Scatter types and files. Use keyed Ecotope layers and
+> `procgena_core::placement` for shared inputs.
+
 > **Record status: built** (milestone C2). This is the record of why; the
 > current design is in ARCHITECTURE.md and status in ROADMAP.md. Open
 > point 1 is done (`RegionId` is in `procgena_core/src/address.rs`);

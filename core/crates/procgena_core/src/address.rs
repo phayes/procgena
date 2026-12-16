@@ -1,9 +1,9 @@
 //! Addresses that name one copy anywhere in a World.
 //!
 //! A [`CopyAddress`] is plain integers: the region, the Ecotope and the
-//! Scatter that placed the copy, the Scatter's lattice cell and the copy's
+//! Layer that placed the copy, the layer's lattice cell and the copy's
 //! number within that cell. It stays the same when chunks load in another
-//! order, when other Scatters are added, and after a reload, so it is what
+//! order, when other layers are added, and after a reload, so it is what
 //! edits, picking and promotion use.
 //!
 //! An [`Address`] goes further, into the copy's structure: a copy address
@@ -15,16 +15,16 @@ use crate::hash::salt;
 
 /// Names one region of a World: the region whose Biome placed a copy.
 ///
-/// A Scatter built on its own, in a viewer or a studio tab, uses
+/// A Layer built on its own, in a viewer or a studio tab, uses
 /// `RegionId(0)`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionId(pub u64);
 
-/// One cell of a Scatter's lattice, fixed to the World: column `x` along X
+/// One cell of a Layer's lattice, fixed to the World: column `x` along X
 /// and row `z` along Z, packed into one integer.
 ///
-/// A cell only means something together with the Scatter's cell size (see
-/// [`crate::scatter::Lattice`]): the same `CellId` in two Scatters with
+/// A cell only means something together with the layer's cell size (see
+/// [`crate::placement::Lattice`]): the same `CellId` in two Layers with
 /// different cell sizes names different ground.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CellId(pub u64);
@@ -46,24 +46,24 @@ impl CellId {
     }
 }
 
-/// The part of a [`CopyAddress`] that names one Scatter in one Ecotope of
-/// one region. Every copy a Scatter places carries its prefix.
+/// The part of a [`CopyAddress`] that names one Layer in one Ecotope of
+/// one region. Every copy a Layer places carries its prefix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AddressPrefix {
     /// The region whose Biome placed the copies.
     pub region: RegionId,
     /// The salt of the Ecotope's key ([`crate::ChildKey::salt`]).
     pub ecotope: u32,
-    /// The salt of the Scatter's key within its Ecotope.
-    pub scatter: u32,
+    /// The salt of the layer's key within its Ecotope.
+    pub layer: u32,
 }
 
 impl AddressPrefix {
-    /// The prefix of a Scatter built on its own: region 0 and zero salts.
+    /// The prefix of a Layer built on its own: region 0 and zero salts.
     pub const ALONE: Self = Self {
         region: RegionId(0),
         ecotope: 0,
-        scatter: 0,
+        layer: 0,
     };
 
     /// The address of copy `index` in lattice cell `cell` under this prefix.
@@ -71,7 +71,7 @@ impl AddressPrefix {
         CopyAddress {
             region: self.region,
             ecotope: self.ecotope,
-            scatter: self.scatter,
+            layer: self.layer,
             cell,
             index,
         }
@@ -79,35 +79,34 @@ impl AddressPrefix {
 }
 
 /// Names one copy anywhere in a World. Stable across loads, chunking, build
-/// order and the insertion of other Scatters.
+/// order and the insertion of other layers.
 ///
-/// Addresses sort by region, then Ecotope, then Scatter, then cell, then
-/// index, so sorting a list of them groups the copies of one Scatter.
-/// An address names a spot, not a guarantee: a spot can be empty (masked
-/// out or thinned), which is what [`crate::scatter::Scatter::resolve`]
-/// reports as `None`.
+/// Addresses sort by region, then Ecotope, then layer, then cell, then
+/// index, so sorting a list of them groups the copies of one layer.
+/// An address names a candidate spot. Masking and thinning can leave the
+/// spot empty in the current placement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CopyAddress {
     /// The region whose Biome placed the copy.
     pub region: RegionId,
     /// The salt of the Ecotope's key.
     pub ecotope: u32,
-    /// The salt of the Scatter's key within its Ecotope.
-    pub scatter: u32,
-    /// The Scatter's lattice cell that the copy came from.
+    /// The salt of the layer's key within its Ecotope.
+    pub layer: u32,
+    /// The Layer's lattice cell that the copy came from.
     pub cell: CellId,
     /// The copy's number within its cell: 0 when a cell holds one copy, and
-    /// the member's number when a Scatter places several in one cell.
+    /// the member's number when a Layer places several in one cell.
     pub index: u16,
 }
 
 impl CopyAddress {
-    /// The region, Ecotope and Scatter part of the address.
+    /// The region, Ecotope and Layer part of the address.
     pub const fn prefix(&self) -> AddressPrefix {
         AddressPrefix {
             region: self.region,
             ecotope: self.ecotope,
-            scatter: self.scatter,
+            layer: self.layer,
         }
     }
 
@@ -279,13 +278,13 @@ mod tests {
     }
 
     #[test]
-    fn addresses_sort_by_scatter_before_cell() {
+    fn addresses_sort_by_layer_before_cell() {
         let a = AddressPrefix {
-            scatter: 1,
+            layer: 1,
             ..AddressPrefix::ALONE
         };
         let b = AddressPrefix {
-            scatter: 2,
+            layer: 2,
             ..AddressPrefix::ALONE
         };
         assert!(a.copy(CellId::new(9, 9), 3) < b.copy(CellId::new(0, 0), 0));

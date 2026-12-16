@@ -19,7 +19,7 @@ use bevy::transform::TransformSystems;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{OptionsHash, PoolId, SpecimenId};
 use procgena_core_bevy::instanced::{
-    ExternalMeshId, InstancedCopy, InstancedMaterialPlugin, InstancedPart, InstancedScatter,
+    ExternalMeshId, InstanceBatch, InstancedCopy, InstancedMaterialPlugin, InstancedPart,
     InstancedSlot, PartMesh, SpecimenCache,
 };
 use procgena_impostor::{ImpostorMaterial, ImpostorPipelineKey};
@@ -66,9 +66,8 @@ pub struct StonePool {
     /// stretch, chosen per variant and axis.
     pub stretch_jitter: f32,
     /// The seed of the World the pool's rocks grow in. Pools with equal
-    /// settings and World seeds draw the same shapes, and so does a
-    /// [`StoneScatter`](procgena_stone::StoneScatter) whose input has this
-    /// seed. For a pool used on its own, outside any World, use the options'
+    /// settings and World seeds draw the same shapes, as does an
+    /// Ecotope entry with this seed and the same variant slots. For a pool used on its own, outside any World, use the options'
     /// seed (as [`new`](Self::new) does).
     pub world_seed: u32,
 }
@@ -476,7 +475,7 @@ fn pool_slots(
 
 /// Rebuilds each pool's copies when any pooled rock is added, changed,
 /// hidden or removed, or when a pool changes: one drawer entity per pool
-/// with rocks, holding an [`InstancedScatter`] of its visible rocks. Also
+/// with rocks, holding an [`InstanceBatch`] of its visible rocks. Also
 /// rebuilds them when the GPU has measured a pool's variants.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn collect_instances(
@@ -543,7 +542,7 @@ fn collect_instances(
             .0
             .entry(id)
             .or_insert_with(|| commands.spawn(PoolDrawer).id());
-        commands.entity(entity).insert(InstancedScatter {
+        commands.entity(entity).insert(InstanceBatch {
             slots,
             copies: copies.into(),
         });

@@ -10,11 +10,181 @@ cargo run --locked -p procgena -- --preset oak_medium --seeds
 The default is Oak Medium. Omit `--seeds` for a larger viewport. Use
 `--kind tree --preset apple` or `--kind fruit --preset apple` for keys
 shared by several families. Trees, mushrooms, plants, flowers, fruit,
-deadwood, stones and terrain use the generators' native presets and settings.
+deadwood, stones, Ecotopes, terrain, Biomes and Worlds use the generators' native presets and settings.
 
 A **preset** is a reusable configuration. Generating it with a seed gives
 you a **specimen**, a mesh or similar representation with its metadata.
 Each occurrence of that specimen in a scene is an **instance**.
+
+## Edit an Ecotope
+
+Choose **Ecotopes** in the Library or open a forest, meadow or wet clearing.
+
+```sh
+cargo run --locked -p procgena -- --ecotope
+cargo run --locked -p procgena -- --ecotope --preset sunbreak_meadow
+cargo run --locked -p procgena -- --ecotope --preset after_rain
+```
+
+The preview places instances on a flat 24 × 24 m patch. Click a specimen to
+identify its layer and entry. Reroll changes the seed. **Save preset** writes
+a project `.ecotope.yml`. Removing inherited keys can produce a standalone
+preset so the base cannot bring them back. The editor embeds settings when
+you choose a project asset marked **inline**. Later changes to the source
+asset will leave that snapshot unchanged.
+
+- **+ Points** adds a layer where trees, stones, mushrooms and deadwood
+  compete for space. **+ Cover** adds plants that respect higher layers'
+  footprints and leave no footprints of their own.
+- Use **+ Entry** and the asset picker to change the mix. Each layer and
+  entry has a stable key. Renaming a key changes its seed. Changing an
+  asset under the same key preserves its placement stream.
+- Higher priority goes first. Give each layer a distinct priority.
+  **Level** selects the canonical ground level for terrain placement.
+  All levels use the same flat surface in this preview.
+- Density counts point instances or plant crowns per square metre before
+  thinning. A plant specimen is a clump. Its **Crowns** and **Radius**
+  settings control the number and spread of roots. **Stems** controls how
+  many stems share a root. For example, 60 meadow grass crowns give five
+  12-crown clumps per square metre. The sum of instance densities times
+  cell width squared must be at most one. Smaller cells increase placement work.
+  Dense previews display a sample of at most 4,096 points or 30,000
+  clumps per plant specimen. The placement count includes all instances.
+- Spacing is the minimum centre distance in metres. Footprint is a
+  radius at unit scale. Clearance extends the disc for lower layers.
+  Clustering thins candidates outside patches of the selected size.
+- **Specimens** sets the pool size for an entry (1–32). Plant entries default
+  to four seeded clumps. Each instance keeps its chosen slot when you
+  adjust density. **Follow slope** ranges
+  from upright (0) to aligned with the local surface normal (1). **Lean**
+  adds up to the chosen number of degrees and **Sink** lowers the origin
+  by the chosen distance in metres.
+
+For hand-authored files see [After rain](../biome/crates/procgena_biome/ecotopes/after_rain.ecotope.yml).
+Move old `scatters:` content to `layers:`, choose `points` or `cover`,
+and give each asset a key under `entries:`. Set density and spacing in
+the entry. For trees, multiply the old trees per hectare by the stand and
+species density scales, then divide by 10,000. For plants, multiply the
+plant density by the field and entry scales. The resulting value is the
+entry's `density`. The new lattice and seed streams can change positions.
+
+The [Ecotope catalogue](../biome/crates/procgena_biome/ecotopes)
+includes the former tree and plant mixes under their original keys,
+alongside `boulder_field`, `kindling`, `twig_litter` and `fallen_logs`.
+For example, select `pine_stand` or `meadow` in the Ecotopes library.
+The [grove](../tree/docs/groves.md) and [plant cover](../plant/docs/cover.md)
+guides give working file examples.
+
+## Edit a Biome
+
+Choose **Biomes** in the Library. **Pine glade** puts pines on the steeper
+parts of rolling hills and meadow in the hollows. **Rock garden** adds
+a third overlapping rule for grass. Each bare Terrain also has a Biome
+you can use to start from scratch.
+
+```sh
+cargo run --locked -p procgena -- --biome
+cargo run --locked -p procgena -- --biome --preset rock_garden --tags
+```
+
+The editor frames the complete region containing the origin, with the
+same seeded outline as the Terrain editor. Scroll to zoom toward the
+pointer, drag to orbit and right-drag to pan. Double-click or press
+**F** to fit the region again. Click a specimen to inspect its rule.
+Use `--biome --zoom 100` to start closer to the centre.
+
+The Biome viewer uses the Terrain viewer’s GPU tiles and refinement
+worker. It draws the whole region immediately, then refines from the
+centre out toward 1 m sample spacing, even while the camera is still.
+The finest tiles stay drawn wherever they fit the 200,000-triangle
+terrain budget, including joins. The GPU cache keeps detail for return
+visits within 256 MiB. Changing the terrain or seed starts fresh.
+Editing Ecotope rules, switching overlays and moving the camera reuse
+the terrain. As in Terrain, the mesh shows natural relief.
+
+Studio shows an initial sample of the assets while it places every solid
+layer across the region in the background. Once placement finishes,
+zooming keeps the same trees, stones, dead wood and mushrooms in the
+same horizontal positions. Ecotopes sample the ground for root heights,
+terrain tags and coverage weights. These samples also supply the ground
+tint for subpixel plants. Dense cover is sampled as you move closer.
+
+Each specimen supplies a shared mesh and 25 baked views at 64 × 64 pixels
+each. At long range Studio combines the instances into 128 m tiles and
+filters them into larger groups. Zooming in or lowering the camera brings
+back individual impostors. Where the shadow map can resolve them, nearby
+impostors cast shadows using the view closest to the sun.
+
+Assets have a separate budget of two million mesh vertices and up to
+200 indirect Stone draws. Larger instances near the centre have first
+claim. An instance starts blending into its mesh at 16 pixels and can
+finish that blend at 22 pixels. Plant clumps use a reduced mesh here,
+then switch to full detail around 88 pixels. Both meshes keep the same
+roots, stems and branch attachment points. The flat Ecotope preview also
+uses both meshes. Near the budget limit a regional instance fades back to
+an impostor. Both representations select the same
+Ecotope entry, even when other instances of that specimen use different
+levels of detail. Clicking the distant canopy also uses individual instances.
+
+1. Choose the Terrain. Toggle **Landforms** to see terrain tags or
+   **Coverage** to see how the rule weights overlap. Both use the current
+   camera. Narrow transitions can fall between samples at wide scales.
+2. Use **+ Ecotope** and choose an Ecotope. Select any number of
+   landforms. An empty selection matches all landforms. **Require all**
+   and **Exclude any** apply to flags such as `wet`, `road` and `underwater`.
+3. Set **Weight** from 0 to 1 to scale this rule's density. **Blend**
+   is the transition reach in metres on each side of a landform edge.
+   The wider request wins where rules exchange landforms. A pair of
+   zeroes gives a sharp edge. Flags remain hard constraints.
+4. Save a project `.biome.yml`. Saved project and built-in choices
+   stay linked by key. Choices marked **inline** copy the current settings
+   into the Biome, including unsaved edits.
+
+Every rule has its own stable key and seed stream. Changing a key changes
+the placement. All participating Ecotopes share one priority order and
+footprint pass. Edit layers, assets and spacing in **Ecotopes**.
+See the [Pine glade file](../biome/crates/procgena_biome/biomes/pine_glade.biome.yml)
+for a complete example.
+
+## Edit a World
+
+Choose **World** in the Library or start with one of the three landscapes.
+
+```sh
+cargo run --locked -p procgena -- --world
+cargo run --locked -p procgena -- --world --preset rain_shadow
+cargo run --locked -p procgena -- --world --preset headlands
+```
+
+**Archipelago** opens by default with islands, shelves and deep channels.
+**Rain Shadow** spans dunes, desert ridges and badlands. **Headlands**
+places mountains and rolling hills along the coast.
+
+Drag to pan, scroll to zoom and click a region to inspect it. **Fit**
+returns to the origin. The colours show the selected Biome for each
+region. Percentages count sites in view. The field layers show values
+at those sites, before local terrain relief. Use **Open terrain preset**
+to inspect the land separately with the Terrain editor’s seed and neighbours.
+
+- **Biomes** selects the candidates. Expand one to change its relative
+  weight and preferred field values. Compare **Initial draw** with the
+  result after neighbour passes. The five scale presets use **First match**
+  until you explicitly switch to **Weighted**.
+- **Affinity** sets relative weights for neighbouring pairs. Select a
+  cell to override the default. Both halves of the matrix change together.
+- **Geography** edits World scale, region shape and fields. World elevation
+  bumps raise or lower the shared field at a position in metres. This
+  can change which Biomes are likely in surrounding regions.
+- **Region** shows the selection probabilities for the displayed pass.
+  Pin a Biome by region ID or anchor it to the site’s position. A pin
+  fixes the assignment and leaves the World elevation field alone.
+
+**Reroll** changes the seed. **Reset all** restores saved settings.
+If a setting is invalid, the map keeps the last valid preview. Save
+with **Save preset…** under `presets/world/`. If a change removes an
+inherited candidate or preference, Studio writes a complete `.world.yml`
+so the removed settings stay absent on reload. The camera, field layer
+and **Initial draw** switch are view settings.
 
 ## Edit terrain
 
@@ -26,11 +196,19 @@ directly into the same editor, run
 cargo run --locked -p procgena -- --kind terrain --preset mountains
 cargo run --locked -p procgena -- --terrain --neighbours self
 cargo run --locked -p procgena -- --terrain --region mountains --neighbours rolling_hills --wide --map
+cargo run --locked -p procgena -- --terrain --preset islands --neighbours shallow_ocean --map
+cargo run --locked -p procgena -- --terrain --preset desert --neighbours self
 cargo run --locked -p procgena -- --terrain --wire
+cargo run --locked -p procgena -- --terrain --tags --map
 ```
 
 The inspector controls elevation, erosion, swells, hills, mountains
-and borders. **Elevation** offsets the land from the world's elevation.
+and borders. **Base elevation** (`base.elevation`) adds a signed offset
+in metres to this terrain’s local height. It leaves sea level and the
+World elevation field unchanged. Try **Islands** at −12 m surrounded by
+**Shallow Ocean** at −32 m. Raise the island base to expose more of its
+ridges. **Deep Ocean** starts at −230 m. **Desert** uses two octaves
+of low ridges, while **Dunes** uses one.
 The height sliders for **Swells**, **Hills** and **Mountains** have a
 centre mark at zero, which turns that layer off. Negative swells and
 hills exchange rises and dips for the same seed. Negative mountains
@@ -74,10 +252,12 @@ The default world spaces region sites about 2 km apart, giving an
 average area of 3.46 km². The status bar shows the actual area and
 neighbour count. Hover over the count for a breakdown by shared edge
 and corner. The dimensions on the left measure the entire preview.
-**Overlays → Sea level · 0 m** marks zero world elevation with a cyan
-line and tints ground below it blue. It starts on and leaves the terrain
-visible and pickable, even in a dry hollow. The overlay is a visual guide
-and stays out of saved presets and mesh exports.
+**Overlays → Sea level · 0 m** shows a flat, translucent water surface
+with a cyan shoreline. Shallows reveal more of the seabed. Deeper water
+looks darker, and the cut edges of the preview show the water column.
+The overlay starts on and covers every area below zero, including isolated
+hollows. Turn it off to inspect the bare seabed. Picking and mesh export
+always use the ground. The overlay stays out of saved presets.
 
 Under **Overlays**, **Region borders** traces the centre in green and surrounding
 regions in white. Turn it off to judge the
@@ -101,6 +281,27 @@ samples. **Relief**, **Contours** and
 **Wire** draw the same resident triangles. Hover over the triangle
 count for the export dimensions, sample spacing, relief and maximum
 vertical error at lattice samples. It gives no bound between samples.
+
+Toggle **Tags** in the toolbar or **Terrain tags** under **Overlays**.
+The overlay works over **Relief**, **Contours** and **Wire**, in orbit
+or **Map**. Adjust **Opacity** to see the ground through it.
+**All tags** shows one colour per tagged face. Open its colour key and
+choose a single tag to highlight every matching face, including overlaps.
+Unmatched faces retain their normal shading. A basin indicates bowl
+geometry even on dry ground.
+
+**Local** shows observations from the drawn level. **Inherited** shows
+valley, basin, ridge, peak and cliff from coarser levels. **Combined**
+includes both. Dots indicate the root level in **Inherited**. The selected
+extent sets that root. Hatching marks missing support, including provisional
+terrain and joins. Studio requests missing neighbours automatically.
+
+Pause the pointer over a face to see its elevation, sample spacing,
+slope and all local and inherited tags, even when filtering by one tag.
+Choose **Slope**, **Convex bend**, **Concave bend** or **Relief** in
+the same menu to map a local measurement from low (blue) to high (gold).
+The hover readout then shows that measurement. Click still sets the pivot.
+See the [classification profile](../docs/progressive-terrain-classification.md#fixed-classification-profile).
 
 Neighbour choice, swap, extent, overlays and camera are preview settings.
 **Export** writes the entire selected extent at its base spacing, including
@@ -192,8 +393,9 @@ the triangle count and full dimensions of the current mesh.
 The [GPU path](../ARCHITECTURE.md#12-presets-data-and-the-studio)
 uses native structural plans on the host and emits triangle buffers
 in compute shaders. The editor shows a single specimen at its configured
-mesh detail. Plants are shown as a single crown at rest. Field density,
-wind and distance transitions belong to the scene renderer. Colour
+mesh detail. Plant previews and exports show a seeded clump at rest.
+Ecotope previews apply density and mesh detail transitions. The Bevy
+field renderer adds wind and interaction. Colour
 textures are loaded from each family's assets or downloaded and cached
 on demand with SHA-256 verification. For offline use, populate the
 [texture folders](../tools/README.md) first.
@@ -211,3 +413,29 @@ contact sheet. In a debug build, `PROCGENA_SCREENSHOT` saves the Bevy
 window to a PNG and closes the app. With that option, setting
 `PROCGENA_PICK=0.519,0.76` requests a pick in normalized viewport
 coordinates before capture.
+
+### Measure full-region Biome placement and drawing
+
+Run the checks separately on an idle machine. The drawing check requires a GPU.
+
+```sh
+PROCGENA_BENCH_RUNS=5 cargo test --locked -p procgena measure_regional_population -- --ignored --nocapture
+cargo test --locked -p procgena measure_regional_drawing -- --ignored --nocapture
+```
+
+The first check starts each run with a built Terrain and empty label
+cache. It times full-density solid placement, grouping and specimen
+assignment, then repeats with cached terrain labels. It compares a digest
+of the tile coordinates, keys, seeds and transforms outside the timed
+section. Set `PROCGENA_BENCH_WORKERS` to compare worker counts.
+
+The second check uses a fixed provisional terrain field to isolate asset
+drawing. It records scene preparation and GPU generation separately.
+It checks visible coverage against the same terrain without instances,
+then compares individual impostors with grouped coverage at 1024 × 1024.
+After loading textures it samples different pitches and zoom levels up to
+192×, checking the vertex and indirect draw budgets across all groups.
+It reports the median CPU time through draw encoding and the median time
+through GPU completion. Both include batching. Each view shares one
+camera buffer and packs changing transforms into at most one upload.
+Unchanged groups use their resident buffers.

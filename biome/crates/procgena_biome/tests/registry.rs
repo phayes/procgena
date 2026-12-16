@@ -1,19 +1,20 @@
 //! Ecotope presets read through a preset registry, so a project's Ecotope
 //! can use the project's trees, stones, dead wood and mushrooms.
 
-use procgena_biome::{EcotopePreset, ScatterKind};
+use procgena_biome::{AssetOptions, EcotopePreset};
 use procgena_core::ChildKey;
 use procgena_core::preset::{Layer, PresetFileError, Registry};
 use procgena_deadwood::DeadwoodPreset;
 use procgena_mushroom::MushroomPreset;
+use procgena_plant::PlantPreset;
 use procgena_stone::StonePreset;
-use procgena_tree::{TreePreset, TreeScatterPreset};
+use procgena_tree::TreePreset;
 
 fn registry() -> Registry {
     let mut registry = Registry::new();
     registry
         .register::<TreePreset>()
-        .register::<TreeScatterPreset>()
+        .register::<PlantPreset>()
         .register::<StonePreset>()
         .register::<DeadwoodPreset>()
         .register::<MushroomPreset>()
@@ -57,15 +58,16 @@ fn a_project_ecotope_uses_project_assets() {
         .add(
             "ecotope",
             "dark_forest",
-            "base: pine_forest_floor\n\
-             ecotope:\n  \
-               scatters:\n    \
-                 pines:\n      \
-                   trees:\n        \
-                     - { tree: taller_pine, density_scale: 0.5 }\n    \
-                 boulders:\n      \
-                   classes:\n        \
-                     - { key: boulders, stone: my_boulder, density: 0.006, spacing: 5.0 }\n",
+            "base: pine_forest_floor
+ecotope:
+  layers:
+    pines:
+      entries:
+        pine_small: { tree: taller_pine, density: 0.05 }
+    boulders:
+      entries:
+        boulders: { stone: my_boulder }
+",
             None,
         )
         .unwrap();
@@ -73,26 +75,24 @@ fn a_project_ecotope_uses_project_assets() {
     let forest = registry.resolve::<EcotopePreset>("dark_forest").unwrap();
     let taller = registry.resolve::<TreePreset>("taller_pine").unwrap();
 
-    // The pines are the project's tree, keyed by its key.
-    let pines = &forest.ecotope.scatters[&ChildKey::from_static("pines")];
-    let ScatterKind::Tree(scatter) = &pines.scatter else {
-        panic!("pines is a tree Scatter");
-    };
-    assert_eq!(scatter.trees.len(), 1);
-    assert_eq!(scatter.trees[0].key.as_str(), "taller_pine");
-    assert_eq!(scatter.trees[0].tree, taller.tree);
-
-    // The boulders are the project's stone.
-    let boulders = &forest.ecotope.scatters[&ChildKey::from_static("boulders")];
-    let ScatterKind::Stone(stones) = &boulders.scatter else {
-        panic!("boulders is a stone Scatter");
-    };
-    assert_eq!(stones.classes.len(), 1);
-    assert_eq!(stones.classes[0].stone, StonePreset::lichen_boulder().stone);
-
+    let pines = &forest.ecotope.layers[&ChildKey::from_static("pines")];
+    let pine = &pines.entries[&ChildKey::from_static("pine_small")];
+    assert_eq!(pine.placement.density, 0.05);
+    assert_eq!(
+        pine.asset.options(),
+        &AssetOptions::Tree(taller.tree.clone())
+    );
+    assert_eq!(pines.entries.len(), 3);
+    let boulders = &forest.ecotope.layers[&ChildKey::from_static("boulders")];
+    let rock = &boulders.entries[&ChildKey::from_static("boulders")];
+    assert_eq!(
+        rock.asset.options(),
+        &AssetOptions::Stone(StonePreset::lichen_boulder().stone.clone())
+    );
+    assert_eq!(rock.placement.spacing, 5.);
     // Everything else comes from the base.
     let base = EcotopePreset::pine_forest_floor();
-    assert_eq!(forest.ecotope.scatters.len(), base.ecotope.scatters.len());
+    assert_eq!(forest.ecotope.layers.len(), base.ecotope.layers.len());
 
     // "Used by" finds the Ecotope from each asset.
     let uses = registry.used_by("tree", Layer::Project, "taller_pine");
@@ -102,12 +102,12 @@ fn a_project_ecotope_uses_project_assets() {
         .collect();
     assert_eq!(
         paths,
-        [("dark_forest", Some("scatters.pines.trees.0.tree"))]
+        [("dark_forest", Some("layers.pines.entries.pine_small.tree"))]
     );
     let uses = registry.used_by("stone", Layer::Project, "my_boulder");
     assert_eq!(
         uses[0].path.as_deref(),
-        Some("scatters.boulders.classes.0.stone")
+        Some("layers.boulders.entries.boulders.stone")
     );
 }
 
@@ -118,7 +118,7 @@ fn an_unknown_asset_names_its_setting() {
         .add(
             "ecotope",
             "bad",
-            "base: pine_forest_floor\necotope:\n  scatters:\n    logs:\n      piece: nope\n",
+            "base: pine_forest_floor\necotope:\n  layers:\n    logs:\n      entries:\n        wood: { deadwood: nope }\n",
             None,
         )
         .unwrap();
@@ -126,9 +126,67 @@ fn an_unknown_asset_names_its_setting() {
     let PresetFileError::Setting { path, message } = error else {
         panic!("expected a setting error, got {error:?}");
     };
-    assert_eq!(path, "ecotope.scatters.logs.piece");
+    assert_eq!(path, "ecotope.layers.logs.entries.wood.deadwood");
     assert!(
         message.contains("unknown deadwood preset \"nope\""),
         "{message}"
+    );
+}
+
+#[test]
+fn project_terrain_and_ecotope_resolve_together() {
+    use procgena_biome::BiomeFile;
+    use procgena_terrain::TerrainPreset;
+    let mut r = registry();
+    r.register::<TerrainPreset>().register::<BiomeFile>();
+    r.add(
+        "terrain",
+        "bluffs",
+        "base: rolling_hills\nterrain:\n  base: { elevation: 81 }\n",
+        None,
+    )
+    .unwrap();
+    r.add(
+        "ecotope",
+        "mixed",
+        "base: meadow\necotope:\n  layers:\n    foliage: { priority: 846 }\n",
+        None,
+    )
+    .unwrap();
+    r.add(
+        "biome",
+        "local",
+        "biome:
+  terrain: bluffs
+  ecotopes:
+    edge: { ecotope: mixed, landforms: [slope] }
+",
+        None,
+    )
+    .unwrap();
+    let file = r.resolve::<BiomeFile>("local").unwrap();
+    for (kind, key, path) in [
+        ("ecotope", "mixed", "ecotopes.edge.ecotope"),
+        ("terrain", "bluffs", "terrain"),
+    ] {
+        let uses = r.used_by(kind, Layer::Project, key);
+        assert!(
+            uses.iter()
+                .any(|u| u.key == "local" && u.path.as_deref() == Some(path))
+        );
+    }
+    let biome = file.options.resolve().unwrap();
+    let land = biome.terrain_options(72).unwrap();
+    assert_eq!(land.default_seed, 72);
+    assert_eq!(land.base.elevation, 81.);
+    assert_eq!(
+        biome.ecotope_rules[0]
+            .ecotope
+            .layers
+            .values()
+            .next()
+            .unwrap()
+            .priority,
+        846
     );
 }

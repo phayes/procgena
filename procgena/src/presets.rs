@@ -6,23 +6,41 @@ use procgena_core::{
 };
 use procgena_gpu::Specimen;
 use procgena_terrain::{TERRAIN_META, TerrainOptions, TerrainPreset};
-use std::sync::LazyLock;
+use procgena_world::{World, WorldOptions, WorldPreset};
+use serde_json::{Value, json};
+use std::sync::{Arc, LazyLock};
 
+use procgena_biome::{Biome, BiomeFile, BiomeOptions, Ecotope, EcotopePreset};
+pub const BIOME: &str = BiomeFile::KIND;
+pub const ECOTOPE: &str = EcotopePreset::KIND;
+pub const WORLD: &str = WorldPreset::KIND;
 pub const TERRAIN: &str = TerrainPreset::KIND;
 
 pub fn registry() -> Registry {
     let mut registry = procgena_gpu::registry();
-    registry.register::<TerrainPreset>();
+    registry
+        .register::<EcotopePreset>()
+        .register::<TerrainPreset>()
+        .register::<BiomeFile>()
+        .register::<WorldPreset>();
     registry
 }
 
 pub fn kinds() -> impl Iterator<Item = &'static str> {
-    procgena_gpu::KINDS.into_iter().chain([TERRAIN])
+    procgena_gpu::KINDS
+        .into_iter()
+        .chain([ECOTOPE, TERRAIN, BIOME, WORLD])
 }
 
 pub fn family(kind: &str) -> &'static str {
-    if kind == TERRAIN {
+    if kind == BIOME {
+        "Biomes"
+    } else if kind == ECOTOPE {
+        "Ecotopes"
+    } else if kind == TERRAIN {
         "Terrain"
+    } else if kind == WORLD {
+        "World"
     } else {
         procgena_gpu::family(kind)
     }
@@ -52,7 +70,15 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
             .collect();
         (meta, ChoiceLists::new())
     });
-    if kind == TERRAIN {
+    static MAP: LazyLock<(KindMeta, ChoiceLists)> = LazyLock::new(|| {
+        (
+            KindMeta::parse(procgena_world::WORLD_META).expect("embedded world metadata"),
+            ChoiceLists::new(),
+        )
+    });
+    if kind == WORLD {
+        &MAP
+    } else if kind == TERRAIN {
         &LAND
     } else {
         procgena_gpu::metadata(kind)
@@ -60,7 +86,41 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
 }
 
 pub fn resolve(r: &Registry, kind: &str, key: &str, layer: Layer) -> Result<Specimen, String> {
-    if kind == TERRAIN {
+    if kind == BIOME {
+        let preset = r
+            .resolve_from::<BiomeFile>(key, layer)
+            .map_err(|e| e.to_string())?;
+        let mut spec = Specimen::of(&*preset);
+        if layer == Layer::Project {
+            let doc = &r
+                .project_preset(kind, key)
+                .ok_or("Missing project Biome")?
+                .document;
+            let authored = r
+                .document_settings(kind, key, doc)
+                .map_err(|e| e.to_string())?;
+            visit_sources(Arc::make_mut(&mut spec.value), |key, source| {
+                let original = match key {
+                    Some(key) => &authored["ecotopes"][key]["ecotope"],
+                    None => &authored["terrain"],
+                };
+                if source.is_object() && procgena_core::preset::slot_reference(original).is_some() {
+                    *source = biome_link(original, source);
+                }
+            });
+        }
+        Ok(spec)
+    } else if kind == ECOTOPE {
+        let preset = r
+            .resolve_from::<EcotopePreset>(key, layer)
+            .map_err(|e| e.to_string())?;
+        Ok(Specimen::of(&*preset))
+    } else if kind == WORLD {
+        let preset = r
+            .resolve_from::<WorldPreset>(key, layer)
+            .map_err(|e| e.to_string())?;
+        Ok(Specimen::of(&*preset))
+    } else if kind == TERRAIN {
         let preset = r
             .resolve_from::<TerrainPreset>(key, layer)
             .map_err(|e| e.to_string())?;
@@ -76,8 +136,64 @@ pub fn terrain(spec: &Specimen) -> Result<TerrainOptions, String> {
     Ok(options)
 }
 
+pub fn world(spec: &Specimen) -> Result<WorldOptions, String> {
+    from_value((*spec.value).clone(), WORLD).map_err(|e| e.to_string())
+}
+
+pub fn ecotope(spec: &Specimen) -> Result<Ecotope, String> {
+    let eco: Ecotope = from_value((*spec.value).clone(), ECOTOPE).map_err(|e| e.to_string())?;
+    eco.validate()?;
+    Ok(eco)
+}
+
+// The render thread cannot access the project registry. Keep the named
+// source beside its resolved snapshot in the draft and undo history only.
+pub fn biome_link(reference: &Value, resolved: &Value) -> Value {
+    json!({"$reference":reference,"$resolved":resolved})
+}
+
+fn visit_sources(value: &mut Value, mut visit: impl FnMut(Option<&str>, &mut Value)) {
+    visit(None, &mut value["terrain"]);
+    if let Some(rules) = value["ecotopes"].as_object_mut() {
+        for (key, rule) in rules {
+            visit(Some(key), &mut rule["ecotope"]);
+        }
+    }
+}
+
+pub fn document_value(spec: &Specimen) -> Value {
+    let mut value = (*spec.value).clone();
+    if spec.kind == BIOME {
+        visit_sources(&mut value, |_, source| {
+            if let Some(authored) = source.get_mut("$reference") {
+                *source = authored.take();
+            }
+        });
+    }
+    value
+}
+
+pub fn biome(spec: &Specimen) -> Result<Biome, String> {
+    let mut value = (*spec.value).clone();
+    visit_sources(&mut value, |_, source| {
+        if let Some(resolved) = source.get_mut("$resolved") {
+            *source = resolved.take();
+        }
+    });
+    let options: BiomeOptions = from_value(value, BIOME).map_err(|e| e.to_string())?;
+    options.resolve()
+}
+
 pub fn validate(spec: &Specimen) -> Result<(), String> {
-    if spec.kind == TERRAIN {
+    if spec.kind == BIOME {
+        biome(spec).map(drop)
+    } else if spec.kind == ECOTOPE {
+        ecotope(spec).map(drop)
+    } else if spec.kind == WORLD {
+        World::new(world(spec)?)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    } else if spec.kind == TERRAIN {
         terrain(spec).map(drop)
     } else {
         spec.validate()

@@ -4,7 +4,7 @@
 name: Trellis
 description: >-
   A broadleaf tree configured to grow along a grid of guide wires. It suits a
-  garden rather than a Scatter, so its Scatter density is 0.
+  garden.
 group: Garden
 tree:
   default_seed: 41563

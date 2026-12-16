@@ -25,6 +25,8 @@ glam.workspace = true
 bytemuck = "1"
 procgena_core = { path = "../core/crates/procgena_core" }
 procgena_gpu = { path = "../specimen/crates/procgena_gpu" }
+procgena_world = { path = "../world/crates/procgena_world" }
+procgena_biome = { path = "../biome/crates/procgena_biome" }
 procgena_terrain = { path = "../terrain/crates/procgena_terrain" }
 procgena_terrain_gpu = { path = "../terrain/crates/procgena_terrain_gpu" }
 dirs = "6"

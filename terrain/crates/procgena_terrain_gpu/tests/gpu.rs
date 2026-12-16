@@ -58,38 +58,13 @@ fn signed_hash_vectors() {
     let expected = [
         0xa51532eb, 0x057c4588, 0xd3561837, 0x21138da7, 0x24215da3, 0xf61728c4, 0x60a19830,
     ];
-    let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: None,
-        contents: bytemuck::cast_slice(&cells),
-        usage: U::STORAGE | U::COPY_SRC,
-    });
-    let module = d.create_shader_module(wgpu::include_wgsl!(concat!(
-        env!("OUT_DIR"),
-        "/hash_check.wgsl"
-    )));
-    let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: None,
-        module: &module,
-        entry_point: None,
-        layout: None,
-        cache: None,
-        compilation_options: Default::default(),
-    });
-    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &pipeline.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: buffer.as_entire_binding(),
-        }],
-    });
-    let mut enc = d.create_command_encoder(&Default::default());
-    let mut pass = enc.begin_compute_pass(&Default::default());
-    pass.set_pipeline(&pipeline);
-    pass.set_bind_group(0, &bind, &[]);
-    pass.dispatch_workgroups(cells.len() as u32, 1, 1);
-    drop(pass);
-    q.submit([enc.finish()]);
+    let buffer = vectors(
+        &d,
+        &q,
+        &cells,
+        cells.len() as u32,
+        wgpu::include_wgsl!(concat!(env!("OUT_DIR"), "/hash_check.wgsl")),
+    );
     let words = read::<[u32; 2]>(&d, &q, &buffer);
     assert_eq!(words.iter().map(|c| c[0]).collect::<Vec<_>>(), expected);
 }
@@ -99,9 +74,9 @@ fn signed_hash_vectors() {
 fn source_fidelity() {
     let (d, q, g) = setup();
     let mut cases = Vec::new();
-    for preset in ["plains", "rolling_hills", "mountains"] {
+    for preset in TerrainPreset::all() {
         for seed in [1, 2718] {
-            let src = Source::new(TerrainPreset::named(preset).unwrap().terrain.clone(), seed);
+            let src = Source::new(preset.terrain.clone(), seed);
             for level in [0, 3, 6] {
                 let far = (10_000_000 / 64) >> level;
                 for (x, z) in [
@@ -278,7 +253,11 @@ fn sliced_mountain_build_matches_the_full_mesh_and_can_be_cancelled() {
         .collect();
     let resident = &chunks[10];
     let reference = Chunk::new(&d, key);
-    let mut job = g.begin_build(&mut enc, &field, &chunks, 1).unwrap();
+    let mut job = g
+        .begin_build(&mut enc, &field, &chunks, 1)
+        .unwrap()
+        .publish_as_ready();
+    let mut early = false;
     assert_eq!(job.step(&mut enc, 1).unwrap(), BuildProgress::Advanced);
     assert_eq!(job.step(&mut enc, 1).unwrap(), BuildProgress::Waiting);
     // The single-submit path must not overwrite a paused job's scratch.
@@ -293,9 +272,32 @@ fn sliced_mountain_build_matches_the_full_mesh_and_can_be_cancelled() {
         q.submit([enc.finish()]);
         d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         if progress == BuildProgress::Finished {
+            assert_eq!(job.recorded_slots(), u32::MAX);
             break;
         }
+        if !early && job.recorded_slots() != 0 {
+            let slot = job.recorded_slots().trailing_zeros() as usize;
+            assert_eq!(
+                read::<Info>(&d, &q, chunks[slot].info())[0]
+                    .committed
+                    .revision,
+                1
+            );
+            let waiting = job.recorded_slots().trailing_ones() as usize;
+            assert_eq!(
+                read::<Info>(&d, &q, chunks[waiting].info())[0]
+                    .committed
+                    .revision,
+                0
+            );
+            assert_capture(&d, &q, &g, &chunks[slot]);
+            early = true;
+        }
     }
+    assert!(
+        early,
+        "mixed mountain batch should publish individual slots"
+    );
     let heights = read::<[f32; 2]>(&d, &q, field.heights());
     let stride = field.stride() as usize;
     let meshes: Vec<_> = chunks.iter().map(|c| snapshot(&d, &q, c)).collect();
@@ -307,6 +309,35 @@ fn sliced_mountain_build_matches_the_full_mesh_and_can_be_cancelled() {
         }
         if i >= 4 {
             assert_eq!(meshes[i - 4].edge(2, 1024.), m.edge(2, 0.));
+        }
+    }
+    for c in &chunks {
+        assert_capture(&d, &q, &g, c);
+    }
+    // Cells adjacent to the common edge need two columns from the
+    // opposite mesh. Compare the squared gradient on both sides.
+    let mut enc = d.create_command_encoder(&Default::default());
+    for (i, j, columns) in [(10, 11, [14, 15]), (11, 10, [0, 1])] {
+        let tags = g
+            .classify(&mut enc, &chunks[i], &[&chunks[j]], None)
+            .unwrap();
+        q.submit([enc.finish()]);
+        enc = d.create_command_encoder(&Default::default());
+        let obs = read::<procgena_terrain_gpu::TagMeasures>(&d, &q, tags.measures());
+        let h = |x: i32, z: i32| {
+            let tile = if (0..16).contains(&x) { i } else { j };
+            meshes[tile].height([32. + 64. * x.rem_euclid(16) as f32, 32. + 64. * z as f32])
+        };
+        for z in 2..14 {
+            for x in columns {
+                let gx = (h(x + 1, z) - h(x - 1, z)) / 128.;
+                let gz = (h(x, z + 1) - h(x, z - 1)) / 128.;
+                assert!((obs[(x + 16 * z) as usize].slope2 - gx * gx - gz * gz).abs() < 0.001);
+                let u = (h(x + 2, z) - 2. * h(x, z) + h(x - 2, z)) / 16384.;
+                let v = (h(x, z + 2) - 2. * h(x, z) + h(x, z - 2)) / 16384.;
+                let m = obs[(x + 16 * z) as usize];
+                assert!((m.convex + m.concave + u + v).abs() < 1e-6);
+            }
         }
     }
     let actual = &meshes[10];
@@ -400,7 +431,11 @@ fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f3
     let mut covered = vec![false; 65 * 65];
     let mut total = 0.;
     let mut worst = 0f64;
+    let mut present = [false; 65 * 65];
     for v in &mesh.v {
+        let used = &mut present[v.sample_id as usize];
+        assert!(!*used, "duplicate probe {}", v.sample_id);
+        *used = true;
         let i = v.sample_id as usize;
         let row = offset + i / 65 * stride + i % 65;
         assert_eq!(
@@ -419,6 +454,11 @@ fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f3
         .normalize();
         assert!(normal.distance(v.normal.into()) < 1e-5);
     }
+    for z in (0..=64).step_by(16) {
+        for x in (0..=64).step_by(16) {
+            assert!(present[z * 65 + x], "missing anchor ({x},{z})");
+        }
+    }
     for face in mesh.ids.as_chunks::<3>().0 {
         let [a, b, c] = [0, 1, 2]
             .map(|k| glam::DVec3::from(glam::Vec3::from(mesh.v[face[k] as usize].position)));
@@ -434,6 +474,11 @@ fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f3
                     + b.length_squared() * c.perp_dot(a)
                     + c.length_squared() * a.perp_dot(b);
                 assert!(det >= 0, "illegal diagonal {u}–{v}");
+                if det == 0 {
+                    // The chosen diagonal touches the first point in XZ order.
+                    let key = |v: glam::I64Vec2| (v.x, v.y);
+                    assert!(key(a).min(key(b)) < key(c).min((0, 0)), "wrong tie {u}–{v}");
+                }
             }
         }
         total += n.y;
@@ -819,6 +864,48 @@ fn near_border_agrees_with_reference() {
 
 #[test]
 #[ignore = "requires a compute adapter"]
+fn fine_seed_and_mixed_borders() {
+    let (d, q, g) = setup();
+    let plains = Source::new(TerrainPreset::plains().terrain.clone(), 1);
+    for level in [0, 1] {
+        let mut enc = d.create_command_encoder(&Default::default());
+        let key = ChunkKey::new(0, 0, level);
+        let flat = Chunk::new(&d, key);
+        let field = g.sample(&mut enc, Grid::single(key), &plains).unwrap();
+        // A smooth patch with all anchors in its seed fits one batch.
+        g.build_bounded(&mut enc, &field, &flat, 1, 1).unwrap();
+        q.submit([enc.finish()]);
+        let mesh = snapshot(&d, &q, &flat);
+        assert_eq!((mesh.v.len(), mesh.ids.len() / 3), (25, 32));
+        audit_patch(&[mesh], &read(&d, &q, field.heights()), key.step() as f32);
+
+        let mut enc = d.create_command_encoder(&Default::default());
+        let grid = Grid {
+            first: ChunkKey::new(-1, -1, level),
+            width: 2,
+            depth: 2,
+        };
+        let field = g.sample(&mut enc, grid, &mixed(2718)).unwrap();
+        let chunks = [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+            .map(|(x, z)| Chunk::new(&d, ChunkKey::new(x, z, level)));
+        let mut job = g.begin_build(&mut enc, &field, &chunks, 1).unwrap();
+        loop {
+            let status = job.step(&mut enc, 3).unwrap();
+            assert_ne!(status, procgena_terrain_gpu::BuildProgress::Waiting);
+            q.submit([enc.finish()]);
+            d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            if status == procgena_terrain_gpu::BuildProgress::Finished {
+                break;
+            }
+            enc = d.create_command_encoder(&Default::default());
+        }
+        let meshes = chunks.each_ref().map(|c| snapshot(&d, &q, c));
+        audit_patch(&meshes, &read(&d, &q, field.heights()), key.step() as f32);
+    }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
 fn four_chunks() {
     let (d, q, g) = setup();
     let mut enc = d.create_command_encoder(&Default::default());
@@ -888,4 +975,256 @@ fn four_chunks() {
         bytemuck::cast_slice::<_, u8>(&again.v),
         bytemuck::cast_slice::<_, u8>(&meshes[1].v)
     );
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn classification_matches_projection_and_tracks_publication() {
+    use procgena_terrain_gpu::{ContextGrid, TagMeasures, TerrainTags as T};
+    let (d, q, g) = setup();
+    let mut e = d.create_command_encoder(&Default::default());
+    let key = ChunkKey::new(-1, 0, 0);
+    let source = Source::new(TerrainPreset::mountains().terrain.clone(), 2718);
+    let field = g.sample(&mut e, Grid::single(key), &source).unwrap();
+    let chunk = Chunk::new(&d, key);
+    g.build(&mut e, &field, &chunk, 2).unwrap();
+    let tags = g.classify(&mut e, &chunk, &[], None).unwrap();
+    let projected = g.classify_projected(&mut e, &chunk, &[], None).unwrap();
+    let v = g.tag_vertices(&mut e, &chunk, &tags).unwrap();
+    q.submit([e.finish()]);
+    let mesh = snapshot(&d, &q, &chunk);
+    let grids = read::<ContextGrid>(&d, &q, tags.contexts());
+    assert_eq!(grids[0].revisions, [0, 0, 0, 0, 2, 0, 0, 0, 0]);
+    assert_eq!(grids[0].faces as usize, mesh.ids.len() / 3);
+    assert_eq!(grids[0].vertices as usize, mesh.v.len());
+    assert_eq!(grids, read::<ContextGrid>(&d, &q, projected.contexts()));
+    let observations = read::<TagMeasures>(&d, &q, tags.measures());
+    let reference = read::<TagMeasures>(&d, &q, projected.measures());
+    let mut points = Vec::new();
+    for z in 2..14 {
+        for x in 2..14 {
+            let i = z * 16 + x;
+            let h =
+                |dx: f32, dz: f32| mesh.height([x as f32 * 4. + 2. + dx, z as f32 * 4. + 2. + dz]);
+            let gx = (h(4., 0.) - h(-4., 0.)) / 8.;
+            let gz = (h(0., 4.) - h(0., -4.)) / 8.;
+            assert!((observations[i].slope2 - gx * gx - gz * gz).abs() < 0.001);
+            assert!((observations[i].relief - reference[i].relief).abs() < 0.001);
+        }
+    }
+    for ids in mesh.ids.as_chunks::<3>().0 {
+        let [a, b, c] = ids.map(|j| mesh.v[j as usize].position);
+        points.push([(a[0] + b[0] + c[0]) / 3., (a[2] + b[2] + c[2]) / 3.]);
+    }
+    let mut e = d.create_command_encoder(&Default::default());
+    let input = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        usage: U::STORAGE,
+        contents: bytemuck::cast_slice(&points),
+    });
+    let at = g.tag_points(&mut e, &tags, &input).unwrap();
+    g.build(&mut e, &field, &chunk, 1).unwrap();
+    let stale = g.classify(&mut e, &chunk, &[], None).unwrap();
+    g.build(&mut e, &field, &chunk, 3).unwrap();
+    let invalid = g.tag_vertices(&mut e, &chunk, &tags).unwrap();
+    q.submit([e.finish()]);
+    assert_eq!(grids, read::<ContextGrid>(&d, &q, stale.contexts()));
+    let faces = read::<T>(&d, &q, tags.faces());
+    assert_eq!(&faces[..points.len()], read::<T>(&d, &q, &at));
+    assert!(
+        faces[..points.len()]
+            .iter()
+            .any(|t| t.local() != T::PENDING)
+    );
+    let vertices = read::<T>(&d, &q, &v);
+    for (i, p) in mesh.v.iter().enumerate() {
+        let cell = |t: f32| ((t / 4.) as usize).min(15);
+        let expected = grids[0].cells[cell(p.position[0]) + 16 * cell(p.position[2])];
+        assert_eq!(
+            vertices[i].local() & !(T::SHEER_CLIFF | T::STEEP_CLIFF),
+            expected
+        );
+    }
+    assert!(
+        read::<T>(&d, &q, &invalid)[..mesh.v.len()]
+            .iter()
+            .all(|t| t.local() == T::PENDING)
+    );
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn classification_transfers_across_independent_triangulations() {
+    use procgena_terrain_gpu::{ContextGrid, TerrainTags as T};
+    let (d, q, g) = setup();
+    let key = ChunkKey::new(-1, -1, 3);
+    let child = Chunk::new(&d, key);
+    let parent = Chunk::new(&d, key.parent().unwrap());
+    let mut e = d.create_command_encoder(&Default::default());
+    let mountains = Source::new(TerrainPreset::mountains().terrain.clone(), 1);
+    let field = g
+        .sample(&mut e, Grid::single(parent.key()), &mountains)
+        .unwrap();
+    g.build(&mut e, &field, &parent, 1).unwrap();
+    let root = g.classify(&mut e, &parent, &[], None).unwrap();
+    q.submit([e.finish()]);
+    let source = read::<ContextGrid>(&d, &q, root.contexts())[0];
+    assert_eq!(source.revisions[4], 1);
+    let mut topologies = Vec::new();
+    let mut inherited_sites = Vec::new();
+    let plains = Source::new(TerrainPreset::plains().terrain.clone(), 2);
+    for (revision, terrain) in [(1, &plains), (2, &mountains)] {
+        let mut e = d.create_command_encoder(&Default::default());
+        let field = g.sample(&mut e, Grid::single(key), terrain).unwrap();
+        g.build(&mut e, &field, &child, revision).unwrap();
+        let tags = g.classify(&mut e, &child, &[], Some(&root)).unwrap();
+        let sites = upload_grid_sites(&d);
+        let words = g.tag_points(&mut e, &tags, &sites).unwrap();
+        q.submit([e.finish()]);
+        let mesh = snapshot(&d, &q, &child);
+        let faces = read::<T>(&d, &q, tags.faces());
+        let mut known = 0;
+        // Evaluate the parent address independently in world metres.
+        // The child covers [-512,0)² and the parent [-1024,0)².
+        for (i, ids) in mesh.ids.as_chunks::<3>().0.iter().enumerate() {
+            let axis = |a: usize| {
+                let centre = ids
+                    .iter()
+                    .map(|&v| f64::from(mesh.v[v as usize].position[a]))
+                    .sum::<f64>()
+                    / 3.
+                    - 512.;
+                ((centre + 1024.) / 64.).floor() as usize
+            };
+            let expected = source.cells[axis(0) + 16 * axis(2)]
+                & (T::RIDGE | T::VALLEY | T::PEAK | T::BASIN | T::CLIFF | T::PENDING);
+            assert_eq!(faces[i].inherited(), expected);
+            if expected != 0 && expected != T::PENDING {
+                known += 1;
+            }
+        }
+        assert!(known > 0);
+        topologies.push(mesh.ids);
+        inherited_sites.push(
+            read::<T>(&d, &q, &words)
+                .into_iter()
+                .map(T::inherited)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_ne!(topologies[0], topologies[1]);
+    assert_eq!(inherited_sites[0], inherited_sites[1]);
+}
+
+fn upload_grid_sites(d: &Device) -> Buffer {
+    let centres: Vec<_> = (0..256)
+        .map(|i| [(i % 16) as f32 * 32. + 16., (i / 16) as f32 * 32. + 16.])
+        .collect();
+    d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        usage: U::STORAGE,
+        contents: bytemuck::cast_slice(&centres),
+    })
+}
+
+fn vectors(
+    d: &Device,
+    q: &Queue,
+    cells: &[[i32; 2]],
+    groups: u32,
+    module: wgpu::ShaderModuleDescriptor<'_>,
+) -> Buffer {
+    let buffer = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(cells),
+        usage: U::STORAGE | U::COPY_SRC,
+    });
+    let module = d.create_shader_module(module);
+    let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        module: &module,
+        entry_point: None,
+        layout: None,
+        cache: None,
+        compilation_options: Default::default(),
+    });
+    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    });
+    let mut enc = d.create_command_encoder(&Default::default());
+    let mut pass = enc.begin_compute_pass(&Default::default());
+    pass.set_pipeline(&pipeline);
+    pass.set_bind_group(0, &bind, &[]);
+    pass.dispatch_workgroups(groups, 1, 1);
+    drop(pass);
+    q.submit([enc.finish()]);
+
+    buffer
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn bounded_predicates_match_wide_reference() {
+    let (d, q, _) = setup();
+    let mut random = 2718u32;
+    let mut next = || {
+        random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+        random
+    };
+    let mut data = Vec::new();
+    for i in 0..4096 {
+        match i {
+            0 => data.extend([[0, 0], [64, 64], [0, 64], [64, 0]]),
+            1 => data.extend([[64, 0], [0, 64], [0, 0], [64, 64]]),
+            2 => data.extend([[0, 0], [1, 1], [2, 2], [64, 63]]),
+            _ => {
+                for _ in 0..4 {
+                    data.push([(next() % 65) as i32, (next() % 65) as i32]);
+                }
+            }
+        }
+        if i % 5 == 0 {
+            data.extend([[i32::MIN, i32::MIN], [i32::MIN, i32::MAX]]);
+        } else {
+            data.extend([
+                [next() as i32, next() as i32],
+                [next() as i32, next() as i32],
+            ]);
+        }
+    }
+    let b = vectors(
+        &d,
+        &q,
+        &data,
+        4096,
+        wgpu::include_wgsl!(concat!(env!("OUT_DIR"), "/probe_check.wgsl")),
+    );
+    for (i, c) in read::<[i32; 2]>(&d, &q, &b)
+        .as_chunks::<6>()
+        .0
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(c[0], [1, 1], "case {i}");
+    }
+}
+
+fn assert_capture(d: &Device, q: &Queue, g: &Generator, c: &Chunk) {
+    use procgena_terrain_gpu::TagMeasures;
+    let mut enc = d.create_command_encoder(&Default::default());
+    let a = g.classify(&mut enc, c, &[], None).unwrap();
+    let b = g.classify_projected(&mut enc, c, &[], None).unwrap();
+    q.submit([enc.finish()]);
+    for (x, y) in read::<TagMeasures>(d, q, a.measures())
+        .iter()
+        .zip(read::<TagMeasures>(d, q, b.measures()))
+    {
+        assert!((x.relief - y.relief).abs() < 0.001 && (x.slope2 - y.slope2).abs() < 0.001);
+        assert!((x.convex - y.convex).abs() < 1e-6 && (x.concave - y.concave).abs() < 1e-6);
+    }
 }

@@ -20,3 +20,11 @@ public struct Info {
     committed: Report,
     attempt: Report,
 }
+
+// Row-major at probe coordinates 2,6,...,62. Published with the TIN.
+public struct LandformHeights {
+    revision: u32,
+    faces: u32,
+    vertices: u32,
+    values: array<f32,256>,
+}

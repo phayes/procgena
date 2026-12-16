@@ -1,0 +1,21 @@
+name: Twig litter
+description: Twig litter
+group: Woodland floor
+ecotope:
+  default_seed: 2
+  layers:
+    wood:
+      priority: 700
+      algorithm: points
+      cell: 0.25
+      entries:
+        twig:
+          deadwood: twig
+          density: 8.0
+          spacing: 0.08
+          max_slope: 45
+          conform: 1.0
+          size:
+          - 0.65
+          - 1.35
+          variants: 8

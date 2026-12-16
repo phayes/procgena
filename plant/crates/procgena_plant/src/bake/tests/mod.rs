@@ -1,17 +1,17 @@
 use glam::{DVec2, Vec2};
 use procgena_core::FlatGround;
-use procgena_core::scatter::{Disc, Footprints, ScatterArea, ScatterInput};
+use procgena_core::placement::{Disc, Footprints, PlacementArea, PlacementInput};
 
 use super::*;
 
 /// A 4 m by 2 m area around World position (10, -6).
-fn area() -> ScatterArea {
-    ScatterArea::new(DVec2::new(10.0, -6.0), Vec2::new(4.0, 2.0))
+fn area() -> PlacementArea {
+    PlacementArea::new(DVec2::new(10.0, -6.0), Vec2::new(4.0, 2.0))
 }
 
 #[test]
 fn flat_open_ground_grows_everywhere_at_its_height() {
-    let bake = PlantScatterOptions::default().bake(&ScatterInput::new(&FlatGround, area(), 1), 0.5);
+    let bake = CoverBuffer::default().bake(&PlacementInput::new(&FlatGround, area(), 1), 0.5);
     assert_eq!(bake.texels, [8, 4]);
     assert_eq!(bake.size, Vec2::new(4.0, 2.0));
     assert!(bake.heights.iter().all(|&h| h == 0.0));
@@ -22,16 +22,16 @@ fn flat_open_ground_grows_everywhere_at_its_height() {
 
 #[test]
 fn the_grid_has_at_least_one_and_at_most_the_limit_of_texels() {
-    let options = PlantScatterOptions::default();
-    let tiny = ScatterArea::new(DVec2::ZERO, Vec2::splat(0.1));
+    let options = CoverBuffer::default();
+    let tiny = PlacementArea::new(DVec2::ZERO, Vec2::splat(0.1));
     assert_eq!(
         options
-            .bake(&ScatterInput::new(&FlatGround, tiny, 0), 0.5)
+            .bake(&PlacementInput::new(&FlatGround, tiny, 0), 0.5)
             .texels,
         [1, 1]
     );
-    let huge = ScatterArea::new(DVec2::ZERO, Vec2::new(5000.0, 1.0));
-    let bake = options.bake(&ScatterInput::new(&FlatGround, huge, 0), 0.5);
+    let huge = PlacementArea::new(DVec2::ZERO, Vec2::new(5000.0, 1.0));
+    let bake = options.bake(&PlacementInput::new(&FlatGround, huge, 0), 0.5);
     assert_eq!(bake.texels, [MAX_BAKE_TEXELS, 2]);
 }
 
@@ -39,7 +39,7 @@ fn the_grid_has_at_least_one_and_at_most_the_limit_of_texels() {
 fn holes_have_no_height_and_grow_nothing() {
     // No ground west of x = 10.
     let ground = |p: DVec2| if p.x < 10.0 { f32::NAN } else { 2.0 };
-    let bake = PlantScatterOptions::default().bake(&ScatterInput::new(&ground, area(), 1), 0.5);
+    let bake = CoverBuffer::default().bake(&PlacementInput::new(&ground, area(), 1), 0.5);
     for z in 0..bake.texels[1] {
         for x in 0..bake.texels[0] {
             let i = (z * bake.texels[0] + x) as usize;
@@ -54,11 +54,11 @@ fn holes_have_no_height_and_grow_nothing() {
 fn ground_steeper_than_the_limit_grows_nothing() {
     // Rises half a metre per metre: about 26.6°.
     let ground = |p: DVec2| 0.5 * p.x as f32;
-    let input = ScatterInput::new(&ground, area(), 1);
+    let input = PlacementInput::new(&ground, area(), 1);
     let at = |max_slope: f32| {
-        let options = PlantScatterOptions {
+        let options = CoverBuffer {
             max_slope,
-            ..PlantScatterOptions::default()
+            ..CoverBuffer::default()
         };
         options.bake(&input, 0.5).density
     };
@@ -70,11 +70,11 @@ fn ground_steeper_than_the_limit_grows_nothing() {
 #[test]
 fn the_mask_sets_the_density_at_each_texel_centre() {
     let mask = |p: DVec2| ((p.x - 8.0) / 4.0) as f32;
-    let input = ScatterInput {
+    let input = PlacementInput {
         mask: Some(&mask),
-        ..ScatterInput::new(&FlatGround, area(), 1)
+        ..PlacementInput::new(&FlatGround, area(), 1)
     };
-    let bake = PlantScatterOptions::default().bake(&input, 0.5);
+    let bake = CoverBuffer::default().bake(&input, 0.5);
     for x in 0..bake.texels[0] {
         let expected = (bake.texel_centre(x, 0).x + 2.0) / 4.0;
         assert!((bake.density[x as usize] - expected).abs() < 1e-6);
@@ -86,11 +86,11 @@ fn a_footprint_clears_every_texel_it_touches_and_no_other() {
     // A thin trunk, 0.2 m across, whose disc covers no texel centre at all.
     let trunk = Disc::new(DVec2::new(9.5, -6.0), 0.1);
     let exclude: Footprints = [trunk].into_iter().collect();
-    let input = ScatterInput {
+    let input = PlacementInput {
         exclude: Some(&exclude),
-        ..ScatterInput::new(&FlatGround, area(), 1)
+        ..PlacementInput::new(&FlatGround, area(), 1)
     };
-    let bake = PlantScatterOptions::default().bake(&input, 0.5);
+    let bake = CoverBuffer::default().bake(&input, 0.5);
     let cleared: Vec<(u32, u32)> = (0..bake.texels[1])
         .flat_map(|z| (0..bake.texels[0]).map(move |x| (x, z)))
         .filter(|&(x, z)| bake.density[(z * bake.texels[0] + x) as usize] == 0.0)

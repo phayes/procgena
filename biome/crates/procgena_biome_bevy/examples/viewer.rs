@@ -41,15 +41,14 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::{Ecotope, EcotopePreset, ScatterKind};
+use procgena_biome::{Asset, Ecotope, EcotopePreset, PlacementArea};
 use procgena_biome_bevy::{
     EcotopeFinished, EcotopeParams, EcotopePlacing, EcotopePlugin, GroundPatch, rolling_hills,
 };
-use procgena_core::scatter::ScatterArea;
 use procgena_core::{Ground, HeightGrid};
 use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPart, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPart, MushroomPlugin};
-use procgena_plant_bevy::PlantPlugins;
+use procgena_plant_bevy::{PlacedCrowns, PlantPlugins};
 use procgena_stone_bevy::{StoneGenerating, StonePart, StonePlugin};
 use procgena_tree_bevy::{TreeGenerating, TreePart, TreePlugin};
 
@@ -202,20 +201,22 @@ fn main() {
 /// Gives trees and stones plain colours in place of the texture images
 /// their tints multiply. Colours don't change where anything is placed.
 fn plain_colours(ecotope: &mut Ecotope) {
-    for scatter in ecotope.scatters.values_mut() {
-        match &mut scatter.scatter {
-            ScatterKind::Tree(trees) => {
-                for tree in &mut trees.trees {
-                    tree.tree.bark.tint = 0x5a4632;
-                    tree.tree.leaves.tint = 0x3d5a2a;
+    for layer in ecotope.layers.values_mut() {
+        for e in layer.entries.values_mut() {
+            let mut settings = e.asset.settings();
+            match e.asset.kind() {
+                "tree" => {
+                    settings["bark"]["tint"] = 0x5a4632.into();
+                    settings["leaves"]["tint"] = 0x3d5a2a.into();
                 }
-            }
-            ScatterKind::Stone(stones) => {
-                for class in &mut stones.classes {
-                    class.stone.material.color = [0.12, 0.115, 0.1];
+                "stone" => {
+                    for (i, value) in [0.12, 0.115, 0.1].into_iter().enumerate() {
+                        settings["material"]["color"][i] = value.into();
+                    }
                 }
+                _ => continue,
             }
-            ScatterKind::Deadwood(_) | ScatterKind::Mushroom { .. } | ScatterKind::Plant(_) => {}
+            e.asset = Asset::new(e.asset.kind(), settings).expect("valid colours");
         }
     }
 }
@@ -238,7 +239,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, scene: Res<S
             ecotope: Arc::new(scene.ecotope.clone()),
             seed: scene.seed,
             ground,
-            area: ScatterArea::new(DVec2::ZERO, Vec2::splat(scene.size)),
+            area: PlacementArea::new(DVec2::ZERO, Vec2::splat(scene.size)),
             coverage: None,
             patch: Some(GroundPatch {
                 margin: GROUND_MARGIN,
@@ -280,7 +281,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, scene: Res<S
     });
 }
 
-/// Logs how long placing took and each Scatter's copies, or exits with an
+/// Logs how long placing took and each layer's copies, or exits with an
 /// error if the Ecotope could not be placed.
 fn log_placement(finished: On<EcotopeFinished>, mut exit: MessageWriter<AppExit>) {
     match &finished.result {
@@ -311,6 +312,7 @@ type Generating = Or<(
 
 /// Entities that draw a part of a built asset.
 type Drawn = Or<(
+    With<PlacedCrowns>,
     With<TreePart>,
     With<StonePart>,
     With<DeadwoodPart>,

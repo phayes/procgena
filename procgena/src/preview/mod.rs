@@ -1,13 +1,19 @@
 //! The render world owns geometry. The UI keeps only recipes and Bevy images.
+
+mod atlas;
+mod biome;
+pub(crate) use biome::rule_colour;
+mod ecotope;
 mod export;
 mod maps;
 mod render;
 mod terrain;
+mod tiles;
 pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
-use crate::presets::TERRAIN;
+use crate::presets::{BIOME, ECOTOPE, TERRAIN};
 use bevy::prelude::*;
 use bevy::render::{
     Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -70,6 +76,7 @@ struct TerrainFeedback {
     progress: (u32, u32),
     detail: Option<Arc<terrain::Detail>>,
     pivot_height: Option<terrain::PivotHeight>,
+    hover: Option<terrain::Hover>,
     result: Option<Result<TerrainStats, String>>,
 }
 
@@ -81,6 +88,10 @@ enum Export {
 #[derive(Default)]
 struct Feedback {
     terrain: Option<TerrainFeedback>,
+    ecotope: Option<(Specimen, usize, Vec<String>)>,
+    region_area: Option<f64>,
+    pivot: Option<Vec3>,
+    refining: bool,
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
     pick: Option<(Specimen, [f32; 2], u64)>,
     picked: Option<(Specimen, u32)>,
@@ -171,6 +182,24 @@ impl Preview {
     }
     pub fn ready(&self, pic: &Picture) -> bool {
         self.feedback.lock().unwrap().ready.get(&pic.handle.id()) == Some(&pic.specimen)
+    }
+    pub fn refining(&self) -> bool {
+        self.feedback.lock().unwrap().refining
+    }
+    pub fn pivot(&self) -> Option<Vec3> {
+        self.feedback.lock().unwrap().pivot
+    }
+    pub fn region_area(&self) -> Option<f64> {
+        self.feedback.lock().unwrap().region_area
+    }
+    pub fn ecotope_status(&self, spec: &Specimen) -> Option<(usize, Vec<String>)> {
+        self.feedback
+            .lock()
+            .unwrap()
+            .ecotope
+            .as_ref()
+            .filter(|(s, _, _)| s == spec)
+            .map(|(_, n, names)| (*n, names.clone()))
     }
     pub fn dimensions(&self, specimen: &Specimen) -> Option<([f32; 3], u32)> {
         self.feedback
@@ -266,8 +295,82 @@ fn extract(mut commands: Commands, preview: Extract<Option<Res<Preview>>>) {
     }
 }
 
+struct Refinement {
+    recipe: Specimen,
+    window: biome::Window,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    result: Mutex<std::sync::mpsc::Receiver<Result<ecotope::Prepared, String>>>,
+}
+
+impl Drop for Refinement {
+    fn drop(&mut self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl Refinement {
+    fn start(
+        recipe: Specimen,
+        survey: Arc<biome::Survey>,
+        window: biome::Window,
+        cache: Option<Arc<tiles::Tiles>>,
+    ) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = cancel.clone();
+        let spec = recipe.clone();
+        std::thread::spawn(move || {
+            let build = || {
+                let biome = crate::presets::biome(&spec)?;
+                let cache = if window == default() {
+                    let now = std::time::Instant::now();
+                    let tiles =
+                        tiles::Tiles::populate(biome.clone(), &survey.region, spec.seed(), &stop)?;
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Err("Obsolete region".into());
+                    }
+                    bevy::log::debug!(
+                        "Biome placed {} solid instances in {:?}",
+                        tiles.count(),
+                        now.elapsed()
+                    );
+                    Some(Arc::new(tiles))
+                } else {
+                    cache
+                };
+                let survey = survey.refine(&biome, window)?;
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("Obsolete window".into());
+                }
+                ecotope::Prepared::regional(&biome, spec.seed(), survey, false, cache)
+            };
+            let _ = tx.send(build());
+        });
+        Self {
+            recipe,
+            window,
+            cancel,
+            result: Mutex::new(rx),
+        }
+    }
+
+    fn poll(job: &mut Option<Self>) -> Option<(Self, Result<ecotope::Prepared, String>)> {
+        let ready = match job.as_ref()?.result.lock().unwrap().try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+            Err(_) => Err("Biome refinement stopped".into()),
+        };
+        Some((job.take().unwrap(), ready))
+    }
+}
+
 #[derive(Resource)]
 struct Renderer {
+    refined: Option<ecotope::Scene>,
+    overview: Option<ecotope::Scene>,
+    job: Option<Refinement>,
+    population: Option<Refinement>,
     terrain: Option<terrain::Stage>,
     generator: Generator,
     stage: Stage,
@@ -282,6 +385,10 @@ fn init(mut commands: Commands, device: Res<RenderDevice>) {
     let device = device.wgpu_device();
     commands.insert_resource(Renderer {
         terrain: None,
+        refined: None,
+        overview: None,
+        job: None,
+        population: None,
         generator: Generator::new(device),
         stage: Stage::new(device),
         target: None,
@@ -308,6 +415,7 @@ fn draw(
                 progress: (0, 0),
                 detail: None,
                 pivot_height: None,
+                hover: None,
                 result: Some(Err(error)),
             });
         } else {
@@ -357,6 +465,10 @@ impl Renderer {
             });
         }
         let spec = &preview.main.specimen;
+        if spec.kind != BIOME {
+            self.population = None;
+            self.job = None;
+        }
         let (loaded, error) = self.stage.maps.poll(device, queue);
         if let Some(error) = error {
             preview.feedback.lock().unwrap().note = Some(error);
@@ -364,6 +476,20 @@ impl Renderer {
         if loaded {
             self.drawn = None;
             self.thumbnails.retain(|_, s| s.kind == TERRAIN);
+            // Downloads can finish after baking an initial image with fallback materials.
+            if let Some(scene) = &self.overview
+                && scene.region().is_some()
+            {
+                let mut encoder = device.create_command_encoder(&default());
+                scene.refresh_cards(device, queue, &mut encoder, &mut self.stage);
+                if let Some(fine) = &self.refined {
+                    fine.refresh_cards(device, queue, &mut encoder, &mut self.stage);
+                }
+                queue.submit([encoder.finish()]);
+            }
+        }
+        if matches!(spec.kind, TERRAIN | BIOME) && self.terrain.is_none() {
+            self.terrain = Some(terrain::Stage::new(device, queue)?);
         }
         if spec.kind == TERRAIN {
             self.drawn = None;
@@ -371,9 +497,6 @@ impl Renderer {
                 let size = [image.texture.width(), image.texture.height()];
                 if self.target.as_ref().is_none_or(|t| t.size != size) {
                     self.target = Some(Target::new(device, size));
-                }
-                if self.terrain.is_none() {
-                    self.terrain = Some(terrain::Stage::new(device, queue)?);
                 }
                 self.terrain.as_mut().unwrap().draw(
                     device,
@@ -383,10 +506,13 @@ impl Renderer {
                     preview,
                 )?;
             }
-        } else if let Some(stage) = &mut self.terrain {
+        } else if spec.kind != BIOME
+            && let Some(stage) = &mut self.terrain
+        {
             stage.invalidate();
         }
         if spec.kind != TERRAIN
+            && spec.kind != crate::presets::WORLD
             && let Some(image) = images.get(preview.main.handle.id())
             && preview.failure(spec).is_none()
         {
@@ -399,62 +525,257 @@ impl Renderer {
                 .pick
                 .take()
                 .filter(|(s, _, _)| s == spec);
-            if self.drawn.as_ref() != Some(&stamp) || request.is_some() {
+            // A camera change can refine a close view while the full
+            // population is still being resolved in the background.
+            let populated = Refinement::poll(&mut self.population);
+            let mut finished = Refinement::poll(&mut self.job);
+            let redraw = self.drawn.as_ref() != Some(&stamp)
+                || request.is_some()
+                || finished.is_some()
+                || populated.is_some();
+            let advancing =
+                spec.kind == BIOME && self.terrain.as_ref().is_some_and(terrain::Stage::active);
+            if redraw || advancing {
                 let mut encoder = device.create_command_encoder(&default());
                 if self.target.as_ref().is_none_or(|t| t.size != size) {
                     self.target = Some(Target::new(device, size));
                 }
-                if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
-                    let mesh = match self.generator.encode(device, &mut encoder, spec) {
-                        Ok(mesh) => mesh,
-                        Err(error) => {
-                            // Keep the UI responsive until the user changes
-                            // this draft. Never label the last mesh as this one.
-                            self.drawn = None;
-                            self.mesh = None;
-                            let mut f = preview.feedback.lock().unwrap();
-                            f.failure = Some((spec.clone(), error.clone()));
-                            f.dimensions = None;
-                            return Err(error);
-                        }
-                    };
-                    preview.feedback.lock().unwrap().failure = None;
-                    let measured = spec.clone();
+                let pick = request.map(|(s, at, generation)| {
                     let feedback = preview.feedback.clone();
-                    mesh.measure(device, &mut encoder, move |result| {
-                        let mut feedback = feedback.lock().unwrap();
-                        match result {
-                            Ok(size) => feedback.dimensions = Some((measured, size)),
-                            Err(e) => feedback.note = Some(e),
+                    render::Pick {
+                        at,
+                        done: Box::new(move |id| {
+                            let mut f = feedback.lock().unwrap();
+                            if generation == f.generation {
+                                f.picked = Some((s, id));
+                            }
+                        }),
+                    }
+                });
+                let mut measuring = false;
+                if matches!(spec.kind, BIOME | ECOTOPE) {
+                    let upload = |data: Result<ecotope::Prepared, String>,
+                                  previous: Option<&ecotope::Scene>,
+                                  gpu: ecotope::Upload<'_>| {
+                        data.and_then(|data| ecotope::Scene::upload(gpu, spec, previous, data))
+                            .inspect_err(|e| {
+                                preview.feedback.lock().unwrap().failure =
+                                    Some((spec.clone(), e.clone()))
+                            })
+                    };
+                    if self.overview.as_ref().is_none_or(|s| &s.recipe != spec) {
+                        let region = self
+                            .overview
+                            .as_ref()
+                            .filter(|s| {
+                                s.recipe.seed() == spec.seed()
+                                    && s.recipe.value["terrain"] == spec.value["terrain"]
+                            })
+                            .and_then(|s| s.region())
+                            .cloned();
+                        self.refined = None;
+                        self.population = None;
+                        self.job = None;
+                        finished = None;
+                        let initial = ecotope::Prepared::new(spec, region, default(), false);
+                        // Resolving solid instances only needs the built Terrain.
+                        // Overlap it with the first mesh generation and atlas bake.
+                        if let Ok(data) = &initial
+                            && let Some(survey) = data.survey()
+                        {
+                            self.population = Some(Refinement::start(
+                                spec.clone(),
+                                survey.clone(),
+                                default(),
+                                None,
+                            ));
                         }
-                    });
-                    self.mesh = Some((spec.clone(), mesh));
-                }
-                self.stage.draw(
-                    queue,
-                    device,
-                    &mut encoder,
-                    &self.mesh.as_ref().unwrap().1,
-                    self.target.as_ref().unwrap(),
-                    &image.texture_view,
-                    preview.view,
-                    request.map(|(s, at, generation)| {
+                        self.overview = Some(upload(
+                            initial,
+                            self.overview.as_ref(),
+                            ecotope::Upload {
+                                device,
+                                queue,
+                                encoder: &mut encoder,
+                                generator: &self.generator,
+                                stage: &mut self.stage,
+                            },
+                        )?);
+                    }
+                    if let Some((job, result)) = populated
+                        && job.recipe == *spec
+                    {
+                        self.overview = Some(upload(
+                            result,
+                            self.overview.as_ref(),
+                            ecotope::Upload {
+                                device,
+                                queue,
+                                encoder: &mut encoder,
+                                generator: &self.generator,
+                                stage: &mut self.stage,
+                            },
+                        )?);
+                        self.job = None;
+                        finished = None;
+                    }
+                    let overview = self.overview.as_ref().unwrap();
+                    let mut scene = overview;
+                    let mut refining = false;
+                    if let Some(survey) = overview.survey() {
+                        // Advance the same region even on idle frames. Only
+                        // rerun asset LOD when the visible tiles change.
+                        let terrain = self.terrain.as_mut().unwrap();
+                        let changed = terrain
+                            .prepare_biome(
+                                device,
+                                queue,
+                                preview,
+                                &survey.region,
+                                size,
+                                image.texture.id(),
+                            )
+                            .inspect_err(|error| {
+                                preview.feedback.lock().unwrap().failure =
+                                    Some((spec.clone(), error.clone()));
+                            })?;
+                        if !redraw && !changed && terrain.active() {
+                            return self.draw_thumbnails(preview, images, device, queue);
+                        }
+                        refining = terrain.active();
+                        if overview.tiles.is_none() && self.population.is_none() {
+                            self.population = Some(Refinement::start(
+                                spec.clone(),
+                                survey.clone(),
+                                default(),
+                                None,
+                            ));
+                        }
+                        let window = survey.region.window(preview.view, size);
+                        if window != default() {
+                            if let Some((job, result)) = finished
+                                && job.recipe == *spec
+                                && job.window == window
+                            {
+                                self.refined = Some(upload(
+                                    result,
+                                    self.refined
+                                        .as_ref()
+                                        .filter(|s| s.window() == window)
+                                        .or(Some(overview)),
+                                    ecotope::Upload {
+                                        device,
+                                        queue,
+                                        encoder: &mut encoder,
+                                        generator: &self.generator,
+                                        stage: &mut self.stage,
+                                    },
+                                )?);
+                            }
+                            // Retain the finer view when zooming into it. Fall back
+                            // to the region if a pan or zoom-out exposes its edge.
+                            if let Some(fine) = &self.refined
+                                && fine.window().covers(window)
+                            {
+                                scene = fine;
+                            }
+                            let needs_assets = scene.window() != window
+                                || (overview.tiles.is_some() && scene.tiles.is_none());
+                            refining |= needs_assets;
+                            if needs_assets && self.job.is_none() {
+                                self.job = Some(Refinement::start(
+                                    spec.clone(),
+                                    self.refined
+                                        .as_ref()
+                                        .and_then(|s| s.survey())
+                                        .unwrap_or(survey)
+                                        .clone(),
+                                    window,
+                                    overview.tiles.clone(),
+                                ));
+                            }
+                        }
+                    }
+                    // The first draw can precede the GPU bounds readback. Revisit
+                    // its LOD even when the camera has stopped moving.
+                    measuring = scene.measuring();
+                    let pivot = scene
+                        .region()
+                        .map(|region| region.hit(preview.view, Vec2::ZERO));
+                    {
+                        let mut feedback = preview.feedback.lock().unwrap();
+                        feedback.pivot = pivot;
+                        feedback.region_area = scene.region().map(|r| r.km2);
+                        feedback.ecotope =
+                            Some((spec.clone(), scene.instances, scene.labels.clone()));
+                        feedback.failure = None;
+                        feedback.refining = refining || self.population.is_some();
+                    }
+                    let batches = scene.batches(device, preview.view, size);
+                    let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
+                    self.stage.draw_batches(
+                        queue,
+                        device,
+                        &mut encoder,
+                        &batches,
+                        self.target.as_ref().unwrap(),
+                        &image.texture_view,
+                        preview.view,
+                        pick,
+                        scene.frame(device, queue, preview.view, terrain),
+                    );
+                } else {
+                    if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
+                        let mesh = match self.generator.encode(device, &mut encoder, spec) {
+                            Ok(mesh) => mesh,
+                            Err(error) => {
+                                // Keep the UI responsive until the user changes
+                                // this draft. Never label the last mesh as this one.
+                                self.drawn = None;
+                                self.mesh = None;
+                                let mut f = preview.feedback.lock().unwrap();
+                                f.failure = Some((spec.clone(), error.clone()));
+                                f.dimensions = None;
+                                return Err(error);
+                            }
+                        };
+                        preview.feedback.lock().unwrap().failure = None;
+                        let measured = spec.clone();
                         let feedback = preview.feedback.clone();
-                        render::Pick {
-                            at,
-                            done: Box::new(move |id| {
-                                let mut f = feedback.lock().unwrap();
-                                if generation == f.generation {
-                                    f.picked = Some((s, id));
-                                }
-                            }),
-                        }
-                    }),
-                );
+                        mesh.measure(device, &mut encoder, move |result| {
+                            let mut feedback = feedback.lock().unwrap();
+                            match result {
+                                Ok(size) => feedback.dimensions = Some((measured, size)),
+                                Err(e) => feedback.note = Some(e),
+                            }
+                        });
+                        self.mesh = Some((spec.clone(), mesh));
+                    }
+                    self.stage.draw(
+                        queue,
+                        device,
+                        &mut encoder,
+                        &self.mesh.as_ref().unwrap().1,
+                        self.target.as_ref().unwrap(),
+                        &image.texture_view,
+                        preview.view,
+                        pick,
+                    );
+                }
                 queue.submit([encoder.finish()]);
-                self.drawn = Some(stamp);
+                self.drawn = (!measuring).then_some(stamp);
             }
         }
+        self.draw_thumbnails(preview, images, device, queue)
+    }
+
+    fn draw_thumbnails(
+        &mut self,
+        preview: &Preview,
+        images: &RenderAssets<GpuImage>,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<(), String> {
         // Spread the gallery's initial work across frames and keep just
         // the resolved thumbnails, never a library's worth of geometry.
         self.thumbnails.retain(|id, _| images.get(*id).is_some());
@@ -462,6 +783,9 @@ impl Renderer {
             let Some(pic) = preview.thumbnails.get(i) else {
                 continue;
             };
+            if pic.specimen.kind == crate::presets::WORLD {
+                continue;
+            }
             let id = pic.handle.id();
             if self.thumbnails.get(&id) == Some(&pic.specimen) {
                 continue;
@@ -470,10 +794,10 @@ impl Renderer {
                 continue;
             };
             let mut encoder = device.create_command_encoder(&default());
+            if matches!(pic.specimen.kind, TERRAIN | BIOME) && self.terrain.is_none() {
+                self.terrain = Some(terrain::Stage::new(device, queue)?);
+            }
             if pic.specimen.kind == TERRAIN {
-                if self.terrain.is_none() {
-                    self.terrain = Some(terrain::Stage::new(device, queue)?);
-                }
                 if let Err(error) = self.terrain.as_ref().unwrap().thumbnail(
                     device,
                     &mut encoder,
@@ -485,6 +809,60 @@ impl Renderer {
                     preview.feedback.lock().unwrap().note = Some(error);
                     continue;
                 }
+            } else if matches!(pic.specimen.kind, BIOME | ECOTOPE) {
+                let scene = match ecotope::Prepared::new(&pic.specimen, None, default(), true)
+                    .and_then(|data| {
+                        ecotope::Scene::upload(
+                            ecotope::Upload {
+                                device,
+                                queue,
+                                encoder: &mut encoder,
+                                generator: &self.generator,
+                                stage: &mut self.stage,
+                            },
+                            &pic.specimen,
+                            self.overview.as_ref(),
+                            data,
+                        )
+                    }) {
+                    Ok(scene) => scene,
+                    Err(error) => {
+                        self.thumbnails.insert(id, pic.specimen.clone());
+                        preview.feedback.lock().unwrap().note = Some(error);
+                        continue;
+                    }
+                };
+                let view = View {
+                    grid: false,
+                    pitch: 0.62,
+                    coverage: scene.region().is_some(),
+                    ..default()
+                };
+                let terrain = if let Some(region) = scene.region() {
+                    let stage = self.terrain.as_ref().unwrap();
+                    match stage.biome_thumbnail(device, &mut encoder, region) {
+                        Ok(scene) => Some(scene),
+                        Err(error) => {
+                            self.thumbnails.insert(id, pic.specimen.clone());
+                            preview.feedback.lock().unwrap().note = Some(error);
+                            continue;
+                        }
+                    }
+                } else {
+                    None
+                };
+                let batches = scene.batches(device, view, self.tile.size);
+                self.stage.draw_batches(
+                    queue,
+                    device,
+                    &mut encoder,
+                    &batches,
+                    &self.tile,
+                    &image.texture_view,
+                    view,
+                    None,
+                    scene.frame(device, queue, view, terrain.as_ref()),
+                );
             } else if let Ok(mesh) = self.generator.encode(device, &mut encoder, &pic.specimen) {
                 self.stage.draw(
                     queue,

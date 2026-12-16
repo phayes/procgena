@@ -138,7 +138,7 @@ pub struct DeadwoodSurface {
 /// one pipeline per distinct key; you never need to create one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DeadwoodKey {
-    /// Whether the pipeline draws scattered sticks through the shared
+    /// Whether the pipeline draws instanced sticks through the shared
     /// instanced renderer.
     pub(crate) instanced: bool,
     /// What a bake copy draws instead of lit colour.
@@ -379,7 +379,7 @@ impl LeafTextures {
 /// Both sides of each card are drawn, and the colour image's alpha cuts
 /// out the leaves (alpha testing at 0.5). The vertex colours carry
 /// [`LeafOptions::tint`](procgena_deadwood::LeafOptions::tint). The
-/// material is a standard material that scattered sticks can also be drawn
+/// material is a standard material that instanced sticks can also be drawn
 /// with.
 pub fn leaf_material(textures: &LeafTextures) -> InstancedStandardMaterial {
     InstancedStandardMaterial {

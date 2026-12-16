@@ -1,0 +1,33 @@
+name: Winter Copse
+description: Leafless winter thickets with a few pussy willows.
+group: Seasonal
+ecotope:
+  default_seed: 8
+  layers:
+    canopy:
+      priority: 900
+      algorithm: points
+      placement_level: 2
+      entries:
+        willows:
+          tree: spring_pussy_willow
+          density: 0.026
+          spacing: 0.6
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.108
+          max_slope: 45
+          clustering: 0.5
+          variants: 4
+        thicket:
+          tree: winter_thicket
+          density: 0.1
+          spacing: 0.9
+          size: [0.85, 1.15]
+          lean: 3.0
+          sink: 0.1
+          radius: 0.162
+          max_slope: 35
+          clustering: 0.0
+          variants: 4

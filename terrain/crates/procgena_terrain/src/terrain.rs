@@ -1062,6 +1062,119 @@ impl Terrain {
         }
     }
 
+    /// Exact labels on a row-major world grid. Sample `(x, z)` is at
+    /// `(origin + (x, z)) * step` metres. On aligned grids each terrain
+    /// height supplies all the neighbouring curvature and shape stencils.
+    ///
+    /// # Panics
+    /// If `step` is not finite and positive.
+    pub fn label_grid(&self, origin: glam::I64Vec2, size: glam::UVec2, step: f64) -> Vec<Labels> {
+        assert!(step.is_finite() && step > 0.);
+        if size.min_element() == 0 {
+            return Vec::new();
+        }
+        let shape = Shape::at(self.scale);
+        let bend = shape.step / step;
+        let curve = CURVATURE_STEP / step;
+        // Only share samples whose coordinates are binary-exact. Fractional
+        // steps and unusual world scales retain the scalar query path.
+        if step.to_bits() & ((1_u64 << 52) - 1) != 0
+            || bend.fract() != 0.
+            || curve.fract() != 0.
+            || bend.max(curve) > 128.
+            || bend.min(curve) < 1.
+            || origin.as_dvec2().abs().max_element() > 1e15
+        {
+            return HeightTile::each(origin, size, step, |p| self.annotate(p));
+        }
+        let (w, h) = (size.x as usize, size.y as usize);
+        let (b, c) = (bend as usize, curve as usize);
+        let pad = b.max(c);
+        let stride = w + 2 * pad;
+        let mut heights = Vec::with_capacity(stride * (h + 2 * pad));
+        let mut sites = Vec::with_capacity(w * h);
+        let start = origin.as_dvec2() - pad as f64;
+        let bare = self.features().next().is_none();
+        for z in 0..h + 2 * pad {
+            for x in 0..stride {
+                let p = (start + DVec2::new(x as f64, z as f64)) * step;
+                if (pad..w + pad).contains(&x) && (pad..h + pad).contains(&z) {
+                    let (carved, gradient, nearby, water_kind) = if bare {
+                        let (height, gradient) = self.base(p, true);
+                        let carved = Carved {
+                            height,
+                            water: None,
+                            tags: RoadTags::NONE,
+                        };
+                        let nearby = NearbyMeasures {
+                            height_above_water: None,
+                            water_distance: MEASURE_REACH,
+                            road_distance: MEASURE_REACH,
+                        };
+                        (carved, gradient, nearby, None)
+                    } else {
+                        let (carved, gradient) = self.point(p, true);
+                        let (nearby, water_kind) = self.nearby(p, carved.height);
+                        (carved, gradient, nearby, water_kind)
+                    };
+                    heights.push(carved.height);
+                    sites.push(Site {
+                        water: carved.water,
+                        tags: carved.tags,
+                        water_kind,
+                        measures: Measures {
+                            slope: slope_of(gradient.as_vec2()),
+                            curvature: 0.,
+                            height_above_water: nearby.height_above_water,
+                            water_distance: nearby.water_distance,
+                            road_distance: nearby.road_distance,
+                        },
+                        bends: [0.; 2],
+                    });
+                } else {
+                    heights.push(if bare {
+                        self.base(p, false).0
+                    } else {
+                        self.height(p)
+                    });
+                }
+            }
+        }
+        let mut labels = Vec::with_capacity(w * h);
+        for (z, row) in sites.chunks_exact_mut(w).enumerate() {
+            for (x, site) in row.iter_mut().enumerate() {
+                let i = (z + pad) * stride + x + pad;
+                let cross = |n: usize| {
+                    [
+                        heights[i + n],
+                        heights[i - n],
+                        heights[i + n * stride],
+                        heights[i - n * stride],
+                    ]
+                };
+                let [e, w, s, n] = cross(b);
+                let d = b * stride;
+                site.bends = principal_bends(
+                    heights[i],
+                    [
+                        e,
+                        w,
+                        s,
+                        n,
+                        heights[i + d + b],
+                        heights[i - d + b],
+                        heights[i + d - b],
+                        heights[i - d - b],
+                    ],
+                    shape.step,
+                );
+                site.measures.curvature = curvature_of(heights[i], cross(c));
+                labels.push(classify(site, shape));
+            }
+        }
+        labels
+    }
+
     /// The labels at `p` (x and z, metres): what kind of land it is, and
     /// what else holds there. The same as [`query`](Self::query) gives at
     /// [`SampleDetail::Labels`].

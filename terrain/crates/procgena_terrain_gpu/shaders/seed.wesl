@@ -1,4 +1,4 @@
-import package::tile::{Sample, Tile, State, PROBES, offset, centimetres, tolerance, RUN, BAD_INPUT, BAD_TOPOLOGY};
+import package::tile::{Sample, Tile, State, PROBES, INNER_ANCHORS, offset, centimetres, tolerance, RUN, BAD_INPUT, BAD_TOPOLOGY};
 import pecania::workgroup::height::{height_error_grid, height_error_over};
 import pecania::workgroup::layout::{MESH_MAGIC, MESH_LAYOUT_VERSION, HEADER_WORDS, DESC_WORDS, flip_claim_words, flip_edit_words};
 import pecania::workgroup::build::{BuildState, BuildReport, BUILD_OK, build_mesh};
@@ -19,11 +19,11 @@ struct Edge {
 @group(0) @binding(4) var<storage, read_write> samples: array<Sample>;
 @group(0) @binding(5) var<storage, read_write> vertices: array<Sample>;
 @group(0) @binding(6) var<storage, read_write> counts: array<vec2u>;
-@group(0) @binding(7) var<storage, read_write> fan: array<u32>;
+@group(0) @binding(7) var<storage, read_write> triangles: array<u32>;
 @group(0) @binding(8) var<storage, read_write> mesh: array<u32>;
 @group(0) @binding(9) var<storage, read_write> claims: array<atomic<u32>>;
 @group(0) @binding(10) var<storage, read_write> edits: array<u32>;
-@group(0) @binding(11) var<storage, read> input_fan: array<u32>;
+@group(0) @binding(11) var<storage, read> input_triangles: array<u32>;
 @group(0) @binding(12) var<storage, read_write> report: array<BuildReport>;
 @group(0) @binding(13) var<storage, read_write> check: array<ValidationReport>;
 @group(0) @binding(14) var<storage, read_write> state: array<State>;
@@ -74,10 +74,17 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
     samples[id.x] = Sample(vec3i(vec2i(p), centimetres(h)), h);
 }
 
+fn triangle(base: u32, i: u32, a: u32, b: u32, c: u32) {
+    let j = 3u*(base+i);
+    triangles[j] = a;
+    triangles[j+1u] = b;
+    triangles[j+2u] = c;
+}
+
 // One Pecania arena. Each group owns a descriptor, relation rows,
 // scratch and attributes. Only slot zero writes the shared header.
 @compute @workgroup_size(1)
-fn seed_fan(@builtin(workgroup_id) id: vec3u) {
+fn seed_grid(@builtin(workgroup_id) id: vec3u) {
     let m = id.x;
     let tile = tiles[m];
     let slots = arrayLength(&tiles);
@@ -99,7 +106,9 @@ fn seed_fan(@builtin(workgroup_id) id: vec3u) {
     );
     for (var i = 0u; i < DESC_WORDS; i++) { mesh[HEADER_WORDS + m*DESC_WORDS + i] = desc[i]; }
     var n = 0u;
+    var starts: array<u32, 5>;
     for (var side = 0u; side < 4u; side++) {
+        starts[side] = n;
         for (var k = 0u; k < 64u; k++) {
             let t = select(k, 64u-k, side >= 2u);
             if k != 0u && (keep[tile.edges[side]*4u + t/16u] & (1u << (t%16u))) == 0u { continue; }
@@ -111,13 +120,44 @@ fn seed_fan(@builtin(workgroup_id) id: vec3u) {
             n++;
         }
     }
-    vertices[m*nv + n] = samples[m*PROBES + offset(vec2i(32))];
-    for (var i = 0u; i < n; i++) {
-        fan[3u*(m*nf+i)] = i;
-        fan[3u*(m*nf+i) + 1u] = (i+1u) % n;
-        fan[3u*(m*nf+i) + 2u] = n;
+    starts[4] = n;
+    for (var i = 0u; i < INNER_ANCHORS; i++) {
+        let p = 16*(vec2i(i32(i%3u), i32(i/3u)) + 1);
+        vertices[m*nv+n+i] = samples[m*PROBES+offset(p)];
     }
-    counts[m] = vec2u(n+1u, n);
+
+    // Eight central triangles, with the lexicographically preferred
+    // diagonal. All other triangles connect the two rings.
+    var f = 0u;
+    for (var i = 0u; i < 4u; i++) {
+        let a = n + (i%2u) + 3u*(i/2u);
+        triangle(m*nf, f, a, a+1u, a+4u);
+        triangle(m*nf, f+1u, a, a+4u, a+3u);
+        f += 2u;
+    }
+    // Walk both rings counterclockwise. Advance the inner vertex twice
+    // per side at mandatory anchors. Extra boundary samples just add
+    // outer segments. Each corner square is shared by its two sides.
+    let first = vec4u(0, 2, 8, 6);
+    let stride = vec4i(1, 3, -1, -3);
+    for (var side = 0u; side < 4u; side++) {
+        var inner = n + first[side];
+        let axis = side%2u;
+        for (var i = starts[side]; i < starts[side+1u]; i++) {
+            let coord = vertices[m*nv+i].point[axis];
+            let k = select(coord, 64-coord, side >= 2u);
+            // Prefer the same diagonal on opposite sides of the grid.
+            if k == 32 || k == select(16, 48, axis == 1u) {
+                let next = u32(i32(inner) + stride[side]);
+                triangle(m*nf, f, i, next, inner);
+                inner = next;
+                f++;
+            }
+            triangle(m*nf, f, i, (i+1u)%n, inner);
+            f++;
+        }
+    }
+    counts[m] = vec2u(n+INNER_ANCHORS, f);
     state[m] = State(RUN, tolerance(tile.step), nf, 0u);
 }
 
@@ -127,7 +167,7 @@ var<workgroup> validator: ValidationState;
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn build(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     let m = id.x;
-    let r = build_mesh(&mesh, m, &input_fan, counts[m], &claims, &edits, &builder, ctx);
+    let r = build_mesh(&mesh, m, &input_triangles, counts[m], &claims, &edits, &builder, ctx);
     if ctx.index == 0u { report[m] = r; }
 }
 
@@ -138,11 +178,25 @@ fn validate(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     if ctx.index == 0u { check[m] = r; }
 }
 
+// Sliced builds can validate one settled slot while its siblings refine.
+@group(0) @binding(16) var<uniform> destination: Tile;
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn validate_slot(ctx: WorkgroupContext) {
+    let m = destination.slot;
+    let r = validate_mesh(&mesh, m, &claims, &validator, ctx);
+    if ctx.index == 0u { check[m] = r; }
+}
+
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn begin_tile(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     let m = id.x;
     let capacity = state[m].capacity;
-    let q = dirty_faces(&dirty, m*dirty_face_words(capacity), capacity);
+    let q = dirty_faces(&dirty, m*(dirty_face_words(capacity)+capacity/32u), capacity);
+    // The candidate set follows the dirty list in each slot. Single
+    // builds reuse scratch, so clear the whole set before growing again.
+    for (var i=ctx.index; i<capacity/32u; i+=WORKGROUP_SIZE) {
+        atomicStore(&dirty[q.items+capacity+i],0u);
+    }
     dirty_reset(&dirty, q, ctx);
     for (var f = ctx.index; f < counts[m].y; f += WORKGROUP_SIZE) {
         _ = mark_face(&dirty, q, f);

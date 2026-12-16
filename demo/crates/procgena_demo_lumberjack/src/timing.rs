@@ -1,17 +1,16 @@
-//! How long placing one tile of the forest takes, Scatter by Scatter.
+//! How long placing one tile of the forest takes, layer by layer.
 
 use std::time::{Duration, Instant};
 
 use bevy::math::{DVec2, Vec2};
-use procgena_biome::Ecotope;
-use procgena_core::scatter::{ScatterArea, ScatterInput};
+use procgena_biome::{Ecotope, PlacementArea, PlacementInput};
 
 use crate::land::{Land, coverage};
 use crate::settings::DemoOptions;
 
 /// Places the tile at the start of the play area `runs` times over, with
-/// the Scatters added one at a time in their order, and prints what each
-/// Scatter adds to the time, with and without the play area's keep-off
+/// the layers added one at a time in their order, and prints what each
+/// layer adds to the time, with and without the play area's keep-off
 /// mask. The first placement, which builds the land under the tile, is
 /// timed apart.
 ///
@@ -22,12 +21,12 @@ pub fn time_placing(land: &Land, options: &DemoOptions, runs: u32) {
     assert!(runs > 0, "time_placing needs at least one run");
     let area = &options.play_area;
     let [x, z] = area.centre;
-    let tile = ScatterArea::new(DVec2::new(x, z), Vec2::splat(area.tile_size));
+    let tile = PlacementArea::new(DVec2::new(x, z), Vec2::splat(area.tile_size));
     let mask = coverage(land, area.keep_off);
     let place = |ecotope: &Ecotope, masked: bool| {
-        let input = ScatterInput {
+        let input = PlacementInput {
             mask: if masked { mask.as_deref() } else { None },
-            ..ScatterInput::new(&*land.terrain, tile, land.forest.default_seed)
+            ..PlacementInput::new(&*land.terrain, tile, land.forest.default_seed)
         };
         let started = Instant::now();
         let placement = ecotope.place(&input).expect("the forest places");
@@ -49,12 +48,12 @@ pub fn time_placing(land: &Land, options: &DemoOptions, runs: u32) {
         area.tile_size, area.keep_off
     );
 
-    // Each Scatter's share: the time with it, less the time without it.
+    // Each layer's share: the time with it, less the time without it.
     let order: Vec<_> = land
         .forest
         .order()
         .into_iter()
-        .map(|(key, scatter)| (key.clone(), scatter.clone()))
+        .map(|(key, layer)| (key.clone(), layer.clone()))
         .collect();
     for masked in [false, true] {
         if masked && mask.is_none() {
@@ -69,13 +68,13 @@ pub fn time_placing(land: &Land, options: &DemoOptions, runs: u32) {
             }
         );
         let mut prefix = Ecotope {
-            scatters: Default::default(),
+            layers: Default::default(),
             ..(*land.forest).clone()
         };
         let mut before = Duration::ZERO;
         let mut before_copies = 0;
-        for (key, scatter) in &order {
-            prefix.scatters.insert(key.clone(), scatter.clone());
+        for (key, layer) in &order {
+            prefix.layers.insert(key.clone(), layer.clone());
             let (time, copies) = fastest(&prefix, masked);
             println!(
                 "    {key:<14} {:>10.2?}  {:>6} copies",

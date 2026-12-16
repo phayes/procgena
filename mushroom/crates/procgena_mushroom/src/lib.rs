@@ -1,5 +1,4 @@
-//! Procedural mushrooms: single mushrooms, clusters, and mushrooms scattered
-//! over the ground or over other generators' surfaces.
+//! Procedural mushrooms: single mushrooms, clusters and attachments to host surfaces.
 //!
 //! Describe a mushroom with [`MushroomOptions`], or start from a
 //! [`MushroomPreset`] such as a fly agaric, then create a [`Mushroom`]. Its
@@ -50,10 +49,9 @@
 //!
 //! A mushroom can also be a group: with [`ClusterOptions::stems`] above 1,
 //! several mushrooms of one species grow together in a tuft, a row or a
-//! fairy ring. [`MushroomScatter::new`] spreads whole mushrooms and clusters
-//! over a [`procgena_core::Ground`], setting each member on the ground, and
-//! [`MushroomScatter::on`] grows them over another generator's
-//! [`procgena_specimen::Specimen`], such as a rock. Each gives a list of
+//! fairy ring. Ecotopes place these groups on terrain. [`AttachedMushrooms::on`]
+//! grows them on another generator's [`procgena_specimen::Specimen`], such
+//! as a rock. It returns a list of
 //! placed copies of a few different [`MushroomBody`] meshes, so a renderer
 //! can mesh each one once and draw it many times.
 //!
@@ -71,7 +69,8 @@ mod colour;
 mod detail;
 #[cfg(any(feature = "export-obj", feature = "export-gltf"))]
 pub mod export;
-mod ground;
+
+mod attachment;
 mod mesh;
 mod meta;
 mod mushroom;
@@ -79,7 +78,6 @@ mod options;
 mod presets;
 mod profile;
 mod rng;
-mod scatter;
 mod shape;
 mod specimen;
 mod specimen_id;
@@ -90,7 +88,8 @@ pub use cluster::{
 };
 pub use colour::{linear_from_hex, srgb_to_linear};
 pub use detail::{BodyShape, MushroomDetail};
-pub use ground::MAX_CELLS;
+
+pub use attachment::{AttachedMushrooms, AttachmentError, AttachmentOptions, MAX_SITES};
 pub use mesh::{MeshBuffers, MushroomMesh, PartKind, PartRange, Zone};
 pub use meta::{MUSHROOM_META, meta_choices};
 pub use mushroom::{BodyId, Mushroom, MushroomBody};
@@ -102,9 +101,6 @@ pub use options::{
 pub use presets::MushroomPreset;
 pub use procgena_core::preset::PresetFileError;
 pub use profile::{CapFamily, Profile};
-pub use scatter::{
-    MAX_SITES, MAX_SPECIMENS, MushroomCopy, MushroomScatter, ScatterError, ScatterOptions,
-};
 pub use shape::{AnnulusShape, Shape, Wart};
 pub use specimen::specimen_from_meshes;
 pub use specimen_id::GENERATOR_KIND;

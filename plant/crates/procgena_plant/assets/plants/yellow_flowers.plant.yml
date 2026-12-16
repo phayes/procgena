@@ -5,6 +5,8 @@ name: Yellow flowers
 description: Small yellow flowers, like buttercups.
 group: Ground cover
 plant:
+  crowns_per_clump: 8
+  clump_radius: 0.26
   density: 40.0
   width: 0.01
   lean: 0.08

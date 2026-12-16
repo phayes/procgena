@@ -72,8 +72,8 @@ default" were chosen by the coordinator on the user's instruction
   level's TIN, for spots, eligibility and slope (normals smoothed from the
   TIN's own faces, see `tin/product.rs`). Masks pass down an Ecotope as
   today; a mask doesn't depend on the ground once placed, so layers on
-  different levels still mask each other. How the level is chosen when a
-  `points` layer mixes entries is open (EL).
+  different levels still mask each other. The authored `placement_level`
+  applies to every entry in a mixed `points` layer.
 - **Rest height follows the drawn ground.** A copy's identity never
   includes its rest height. A drawn copy rests on the TIN drawn under it
   and re-rests when that changes (see "Rest height at mid range"); physics

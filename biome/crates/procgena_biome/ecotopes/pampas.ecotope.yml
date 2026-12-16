@@ -1,0 +1,37 @@
+name: Pampas
+description: 'Pampas grass: every tuft a fountain of long arching leaves, with tall
+  cream plumes standing out of it.'
+group: Biomes
+ecotope:
+  default_seed: 0
+  layers:
+    foliage:
+      priority: 120
+      algorithm: cover
+      cell: 1.8
+      appearance:
+        variation:
+          patch_color:
+          - 0.55
+          - 0.56
+          - 0.36
+          patch_amount: 0.2
+          patch_size: 8.0
+          dry_tips: 0.3
+          dead_share: 0.06
+          bare_share: 0.15
+          bare_patch_size: 3.0
+        wind_scale: 1.0
+        toon_bands: 0
+        ground_tint:
+          color:
+          - 0.22
+          - 0.17
+          - 0.1
+          amount: 0.3
+      entries:
+        p01_plant_1:
+          plant: pampas
+          density: 70.0
+          clustering: 0.0
+          max_slope: 90.0

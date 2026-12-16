@@ -190,8 +190,10 @@ fn setup(
             MeshMaterial3d(
                 far_materials.add(FarPlantMaterial {
                     base: soil,
-                    extension: FarPlants::new(&PlantScatterPreset::MEADOW.plant_scatter)
-                        .with_area(Rect::new(-half, -half, half, half)),
+                    extension: FarPlants::new(
+                        &CompiledCover::named("meadow").unwrap().clone().buffer,
+                    )
+                    .with_area(Rect::new(-half, -half, half, half)),
                 }),
             ),
         ));
@@ -204,13 +206,16 @@ fn setup(
     );
 
     // The meadow, with a clearing 12 m across at its centre.
-    commands.spawn(PlantScatter {
+    commands.spawn(PlantCover {
         density_map: Some(images.add(clearing_mask(1024, Vec2::splat(0.5), 6.0 / MEADOW))),
-        ..PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(MEADOW))
+        ..PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(MEADOW))
     });
     // A patch of tall prairie beyond the clearing.
     commands.spawn((
-        PlantScatter::from_preset(&PlantScatterPreset::TALL_PRAIRIE, Vec2::new(24.0, 16.0)),
+        PlantCover::from_preset(
+            CompiledCover::named("tall_prairie").unwrap(),
+            Vec2::new(24.0, 16.0),
+        ),
         Transform::from_xyz(4.0, 0.0, -16.0),
     ));
 }

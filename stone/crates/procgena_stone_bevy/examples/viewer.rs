@@ -15,7 +15,7 @@
 //!   10 000 rocks on a 100 × 100 grid. P again returns to the CPU rocks.
 //! - G: toggle burial for CPU rocks using each rock's suggested embed depth.
 //!   GPU pool rocks are unaffected.
-//! - C: switch to a stone scatter: the boulder field preset spread over 60 m
+//! - C: switch to a stone ecotope: the boulder field preset spread over 60 m
 //!   of rolling ground, tilted to the slope and partly buried, drawn from
 //!   one GPU stone pool per class. Left / Right change its seed. C again
 //!   returns to the CPU rocks.
@@ -26,7 +26,7 @@
 //! `cargo run -p procgena_stone_bevy --example viewer -- --seed 3 --texture lichen_rock_02 --field`.
 //! Use `--dc` to start with dual contouring, `--size <metres>` to set the
 //! rock size, and `--untextured` to draw material colours only. Use `--pool`
-//! to start with the stone pool, `--scatter` to start with the stone scatter,
+//! to start with the stone pool, `--ecotope` to start with the stone ecotope,
 //! and `--twin` to show a CPU rock (left) next to
 //! the same shape drawn from a stone pool (right). Use `--embed` to start with
 //! CPU rocks buried to their suggested depth (the same setting as G). Use
@@ -36,7 +36,7 @@
 //! the window or screenshot size in pixels (default: 1280 × 720).
 //! Use `--screenshot <file.png>` to save a PNG image and exit. The viewer waits
 //! for CPU rocks, their impostors and textures to load, then allows a few more frames before
-//! capturing the image. Pool and scatter rocks get an additional six-second wait for the
+//! capturing the image. Pool and ecotope rocks get an additional six-second wait for the
 //! graphics processor (GPU) to generate their shapes; completion is not checked.
 //! The run reports an error if a texture fails to load, saving fails, or the
 //! scene remains unready for two minutes after CPU rock generation finishes.
@@ -58,11 +58,9 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use procgena_biome::{AssetOptions, EcotopePreset, PlacementArea, PlacementInput};
 use procgena_impostor::{BakedImpostor, ImpostorRequest};
-use procgena_stone::{
-    Ground, HeightGrid, Mesher, ScatterArea, ScatterInput, StoneOptions, StoneScatter,
-    StoneScatterOptions, TEXTURE_SETS,
-};
+use procgena_stone::{Ground, HeightGrid, Mesher, StoneOptions, TEXTURE_SETS};
 use procgena_stone_bevy::{
     PooledStone, StoneEmbedDepth, StoneGenerating, StoneMaterial, StoneParams, StonePart,
     StonePlugin, StonePool,
@@ -86,10 +84,10 @@ const SCREENSHOT_TIMEOUT: f32 = 120.0;
 const FIELD_SPACING: f32 = 2.5;
 /// Factor applied to the rock size for each press of [ or ].
 const SIZE_STEP: f32 = 1.25;
-/// Width and depth in metres of the ground in scatter mode.
-const SCATTER_SIZE: f32 = 60.0;
-/// Metres between ground heights sampled in scatter mode.
-const SCATTER_CELL: f32 = 0.5;
+/// Width and depth in metres of the ground in ecotope mode.
+const PATCH_SIZE: f32 = 60.0;
+/// Metres between ground heights sampled in ecotope mode.
+const PATCH_CELL: f32 = 0.5;
 /// Linear grey used for rocks without textures.
 const UNTEXTURED_COLOR: [f32; 3] = [0.35, 0.33, 0.3];
 
@@ -115,8 +113,8 @@ struct Viewer {
     pool: bool,
     /// Show a CPU rock next to the same shape from a stone pool.
     twin: bool,
-    /// Draw a stone scatter over rolling ground instead of CPU rocks.
-    scatter: bool,
+    /// Draw a stone ecotope over rolling ground instead of CPU rocks.
+    ecotope: bool,
     /// Apply suggested burial to CPU rocks; leave pool rocks at ground level.
     embed: bool,
     textured: bool,
@@ -153,7 +151,7 @@ fn main() -> AppExit {
         field: false,
         pool: false,
         twin: false,
-        scatter: false,
+        ecotope: false,
         embed: false,
         textured: true,
         screenshot: None,
@@ -191,7 +189,7 @@ fn main() -> AppExit {
             "--field" => viewer.field = true,
             "--pool" => viewer.pool = true,
             "--twin" => viewer.twin = true,
-            "--scatter" => viewer.scatter = true,
+            "--ecotope" => viewer.ecotope = true,
             "--embed" => viewer.embed = true,
             "--untextured" => viewer.textured = false,
             "--prepass" => camera.mode = RenderMode::Prepass,
@@ -384,7 +382,7 @@ fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
         viewer.embed = !viewer.embed;
     }
     if keys.just_pressed(KeyCode::KeyC) {
-        viewer.scatter = !viewer.scatter;
+        viewer.ecotope = !viewer.ecotope;
     }
 }
 
@@ -418,8 +416,8 @@ fn show_rocks(
         commands.entity(entity).despawn();
     }
 
-    if viewer.scatter {
-        show_scatter(
+    if viewer.ecotope {
+        show_ecotope(
             &mut commands,
             &viewer,
             &mut pools,
@@ -512,7 +510,7 @@ fn show_rocks(
 
 /// Spawns the boulder field preset over rolling ground, with one stone pool
 /// per class.
-fn show_scatter(
+fn show_ecotope(
     commands: &mut Commands,
     viewer: &Viewer,
     pools: &mut Assets<StonePool>,
@@ -520,7 +518,7 @@ fn show_scatter(
     materials: &mut Assets<StandardMaterial>,
 ) {
     // Rolling ground with a steeper ridge, sampled once into a grid.
-    let half = f64::from(SCATTER_SIZE) * 0.5;
+    let half = f64::from(PATCH_SIZE) * 0.5;
     let hills = |p: bevy::math::DVec2| {
         let (x, z) = (p.x as f32, p.y as f32);
         0.1 + 2.5 * (1.0 + (0.25 * x).sin()) + 0.8 * (1.0 + (0.11 * z + 0.05 * x).cos())
@@ -528,32 +526,36 @@ fn show_scatter(
     let ground = HeightGrid::from_fn(
         bevy::math::DVec2::splat(-half),
         bevy::math::DVec2::splat(half),
-        f64::from(SCATTER_CELL),
+        f64::from(PATCH_CELL),
         hills,
     );
 
-    // Scatter the stones over the whole grid.
-    let options = StoneScatterOptions::boulder_field();
-    let area = ScatterArea::new(bevy::math::DVec2::ZERO, Vec2::splat(SCATTER_SIZE));
-    let input = ScatterInput::new(&ground, area, viewer.seed);
-    let scatter = match StoneScatter::new(&options, &input) {
-        Ok(scatter) => scatter,
+    // Place the stones over the whole grid.
+    let options = &EcotopePreset::boulder_field().ecotope;
+    let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(PATCH_SIZE));
+    let input = PlacementInput::new(&ground, area, viewer.seed);
+    let ecotope = match options.place(&input) {
+        Ok(ecotope) => ecotope,
         Err(error) => {
-            error!("stone scatter failed: {error}");
+            error!("stone ecotope failed: {error}");
             return;
         }
     };
     info!(
-        "scatter seed {}: {} stones",
+        "ecotope seed {}: {} stones",
         viewer.seed,
-        scatter.instances().len()
+        ecotope
+            .layers()
+            .iter()
+            .map(|layer| layer.copies().len())
+            .sum::<usize>()
     );
 
     // Draw the ground as a mesh following the grid.
-    let cuts = (SCATTER_SIZE / SCATTER_CELL) as u32 - 1;
+    let cuts = (PATCH_SIZE / PATCH_CELL) as u32 - 1;
     let mut mesh = Plane3d::default()
         .mesh()
-        .size(SCATTER_SIZE, SCATTER_SIZE)
+        .size(PATCH_SIZE, PATCH_SIZE)
         .subdivisions(cuts)
         .build();
     if let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) =
@@ -571,31 +573,30 @@ fn show_scatter(
         Shown,
     ));
 
-    // One pool per class, and one pooled stone per placed stone.
-    let handles: Vec<Handle<StonePool>> = options
-        .classes
-        .iter()
-        .map(|class| {
-            let mut stone = class.stone.clone();
+    for layer in ecotope.layers() {
+        for (key, entry) in &layer.settings.entries {
+            let AssetOptions::Stone(stone) = entry.asset.options() else {
+                continue;
+            };
+            let mut stone = stone.clone();
             if !viewer.textured {
                 stone.material.color = UNTEXTURED_COLOR;
             }
-            let mut pool = StonePool::new(stone, class.variants);
-            pool.stretch_jitter = class.stretch_jitter;
-            // The scatter's seed is the World seed its shapes grow from.
-            pool.world_seed = viewer.seed;
-            pools.add(pool)
-        })
-        .collect();
-    for stone in scatter.instances() {
-        commands.spawn((
-            PooledStone {
-                pool: handles[stone.class].clone(),
-                variant: stone.variant,
-            },
-            Transform::from_matrix(Mat4::from(stone.transform)),
-            Shown,
-        ));
+            let mut pool = StonePool::new(stone, entry.placement.variants);
+            pool.stretch_jitter = 0.;
+            pool.world_seed = layer.specimen_seed(key);
+            let handle = pools.add(pool);
+            for copy in layer.copies().iter().filter(|c| c.entry == *key) {
+                commands.spawn((
+                    PooledStone {
+                        pool: handle.clone(),
+                        variant: copy.variant,
+                    },
+                    Transform::from_matrix(Mat4::from(copy.transform)),
+                    Shown,
+                ));
+            }
+        }
     }
 }
 
@@ -648,7 +649,7 @@ fn screenshot(
             return;
         }
     };
-    let rocks = if viewer.pool || viewer.scatter {
+    let rocks = if viewer.pool || viewer.ecotope {
         !pooled.is_empty()
     } else {
         // CPU rocks also wait for their impostors to bake.

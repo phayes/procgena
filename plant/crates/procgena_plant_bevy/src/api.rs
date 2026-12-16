@@ -19,15 +19,13 @@ use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::transform::components::Transform;
 
-use crate::{
-    PlantBake, PlantScatterOptions, PlantScatterPreset, PlantSettings, PlantShadows, ScatterPlant,
-};
+use crate::{CompiledCover, CoverBuffer, CoverEntry, PlantBake, PlantSettings, PlantShadows};
 
 /// One area of grass.
 ///
 /// The field is a rectangle of `size` metres centred on its [`Transform`]'s
 /// translation, lying in the XZ plane; the translation's Y is the ground level
-/// for [`PlantScatter::ground`] = [`PlantGround::Flat`].
+/// for [`PlantCover::ground`] = [`PlantGround::Flat`].
 ///
 /// A field follows the conventions of Bevy's other renderables:
 /// - **Scale:** the rectangle is `size` times the transform's X and Z scale,
@@ -52,7 +50,7 @@ use crate::{
 /// # use bevy::prelude::*;
 /// # use procgena_plant_bevy::prelude::*;
 /// # fn setup(mut commands: Commands) {
-/// let mut meadow = PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(64.0));
+/// let mut meadow = PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0));
 /// meadow.options.density_scale = 0.75;
 /// commands.spawn(meadow);
 /// # }
@@ -64,7 +62,7 @@ use crate::{
 #[derive(Component, Debug, Clone, PartialEq, Reflect)]
 #[reflect(Component, Default, Debug, PartialEq)]
 #[require(Transform, Visibility)]
-pub struct PlantScatter {
+pub struct PlantCover {
     /// Width (X) and depth (Z) of the field, in metres, before the
     /// transform's scale.
     pub size: Vec2,
@@ -79,57 +77,57 @@ pub struct PlantScatter {
     /// variation, ground tint, wind and toon settings. Only the first
     /// [`MAX_PLANTS`](crate::MAX_PLANTS) plants are drawn; the rest are left
     /// out and counted in [`TableStats`](crate::TableStats).
-    pub options: PlantScatterOptions,
+    pub options: CoverBuffer,
     /// The seed the field is placed with, such as the one an Ecotope gives
-    /// its Scatter. `None` uses the options'
-    /// [`default_seed`](PlantScatterOptions::default_seed). Different seeds
+    /// its Cover. `None` uses the options'
+    /// [`default_seed`](CoverBuffer::default_seed). Different seeds
     /// grow the same density with the blades in different places.
     pub seed: Option<u32>,
 }
 
-impl Default for PlantScatter {
-    /// The [`PlantScatterPreset::MEADOW`] field, 0 metres across, on flat
+impl Default for PlantCover {
+    /// The meadow Ecotope field, 0 metres across, on flat
     /// ground with no density map.
     fn default() -> Self {
         Self {
             size: Vec2::ZERO,
             ground: PlantGround::Flat,
             density_map: None,
-            options: PlantScatterOptions::default(),
+            options: CoverBuffer::default(),
             seed: None,
         }
     }
 }
 
-impl PlantScatter {
+impl PlantCover {
     /// Creates a field of the given size and plants.
     ///
     /// `size` gives the width and depth in metres. Other settings come from
-    /// [`PlantScatterPreset::MEADOW`]. This example grows ferns at half their own
+    /// meadow Ecotope. This example grows ferns at half their own
     /// density, grouped into patches, over moss at its own density:
     ///
     /// ```
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
     /// # fn setup(mut commands: Commands) {
-    /// commands.spawn(PlantScatter::new(
+    /// commands.spawn(PlantCover::new(
     ///     Vec2::splat(16.0),
     ///     vec![
-    ///         ScatterPlant::new(PlantParams::FERN).scaled(0.5).clustered(0.5),
-    ///         ScatterPlant::new(PlantParams::MOSS),
+    ///         CoverEntry::new(PlantParams::FERN).scaled(0.5).clustered(0.5),
+    ///         CoverEntry::new(PlantParams::MOSS),
     ///     ],
     /// ));
     /// # }
     /// ```
     #[must_use]
-    pub fn new(size: Vec2, plants: impl Into<Cow<'static, [ScatterPlant]>>) -> Self {
-        Self::with_options(size, PlantScatterOptions::default().with_plants(plants))
+    pub fn new(size: Vec2, plants: impl Into<Cow<'static, [CoverEntry]>>) -> Self {
+        Self::with_options(size, CoverBuffer::default().with_plants(plants))
     }
 
     /// Creates a field of the given size, in metres, that grows `options`, on
     /// flat ground with no density map.
     #[must_use]
-    pub fn with_options(size: Vec2, options: PlantScatterOptions) -> Self {
+    pub fn with_options(size: Vec2, options: CoverBuffer) -> Self {
         Self {
             size,
             options,
@@ -137,21 +135,36 @@ impl PlantScatter {
         }
     }
 
-    /// Copies a Scatter preset and sets its width and depth in metres.
+    /// Compile one keyed Ecotope layer for a GPU field of the given size.
     ///
-    /// The field grows `preset.plant_scatter`, on flat ground with no density
+    /// # Errors
+    /// Returns an error if the layer is missing or cannot be drawn in one cover pass.
+    pub fn from_ecotope(
+        preset: &procgena_biome::EcotopePreset,
+        layer: &str,
+        size: Vec2,
+    ) -> Result<Self, String> {
+        Ok(Self::with_options(
+            size,
+            CompiledCover::from_layer(preset, layer)?.buffer,
+        ))
+    }
+
+    /// Copies a compiled Ecotope layer and sets its width and depth in metres.
+    ///
+    /// The field grows `preset.buffer`, on flat ground with no density
     /// map:
     ///
     /// ```
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
     /// # fn setup(mut commands: Commands) {
-    /// commands.spawn(PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(64.0)));
+    /// commands.spawn(PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
     /// # }
     /// ```
     #[must_use]
-    pub fn from_preset(preset: &PlantScatterPreset, size: Vec2) -> Self {
-        Self::with_options(size, preset.plant_scatter.clone())
+    pub fn from_preset(preset: &CompiledCover, size: Vec2) -> Self {
+        Self::with_options(size, preset.buffer.clone())
     }
 
     /// This field on the ground `height` gives, for terrain built from code.
@@ -162,7 +175,7 @@ impl PlantScatter {
     /// [`PlantGround::Mesh`]. It is called once at the centre of each cell
     /// of `cell_size` metres (at most 4096 cells per side) and the heights
     /// go into a heightmap added to `images`, so nothing runs per frame; set
-    /// [`size`](PlantScatter::size) first.
+    /// [`size`](PlantCover::size) first.
     ///
     /// - **The point** is in metres from the field's centre along its X and
     ///   Z, before the transform's scale. For a field neither turned nor
@@ -180,7 +193,7 @@ impl PlantScatter {
     ///     3.0 * (point.x * 0.07).sin() * (point.y * 0.05).cos()
     /// }
     /// commands.spawn(
-    ///     PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(256.0))
+    ///     PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, hills),
     /// );
     /// # }
@@ -217,9 +230,9 @@ impl PlantScatter {
     ///
     /// Called once at the centre of each cell of `cell_size` metres (at most
     /// 4096 cells per side), at the same points as
-    /// [`PlantScatter::with_ground_from_fn`], so the two can read the same
+    /// [`PlantCover::with_ground_from_fn`], so the two can read the same
     /// terrain. The densities go into a mask added to `images` and set as
-    /// [`density_map`](PlantScatter::density_map), at full blade height; a
+    /// [`density_map`](PlantCover::density_map), at full blade height; a
     /// `NaN` is 0. The mask can be edited afterwards like any other (see
     /// [`PlantEdit`](crate::PlantEdit)).
     ///
@@ -230,7 +243,7 @@ impl PlantScatter {
     /// # fn island(point: Vec2) -> f32 { 10.0 - point.length() * 0.1 }
     /// const SEA_LEVEL: f32 = 0.0;
     /// commands.spawn(
-    ///     PlantScatter::from_preset(&PlantScatterPreset::MEADOW, Vec2::splat(256.0))
+    ///     PlantCover::from_preset(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, island)
     ///         // Nothing below the tide line, and thinning up the beach.
     ///         .with_density_from_fn(&mut images, 0.5, |point| {

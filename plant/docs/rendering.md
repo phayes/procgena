@@ -83,7 +83,7 @@ for it. The [`passes`](../crates/procgena_plant_bevy/examples/passes.rs) example
 
 ## Branching plants
 
-Ferns and bushes ([Plants that branch](scatters.md#plants-that-branch)) go
+Ferns and bushes ([Plants that branch](cover.md#plants-that-branch)) go
 through every path above, shadows included, as grass does. They are drawn
 apart from grass, because one draw gives every plant the same number of
 vertices: grass keeps its 15-vertex blades, and branching plants are grouped
@@ -136,7 +136,7 @@ Every grass pipeline binds at most 10 storage buffers in a shader stage: what
 98% of WebGPU devices offer (the spec promises 8). A device that offers fewer
 draws no grass and logs one warning; `PlantSupport` says why. A unit test keeps
 every pipeline within 10, and the GPU tests run on a device lowered to 10.
-[Running in the browser](web.md) has what else a device needs.
+See the [platform notes](../README.md#platforms) for WebGPU support.
 
 | Pipeline | Group 0 | Group 1 | Group 2 | Storage buffers |
 | --- | --- | --- | --- | --- |

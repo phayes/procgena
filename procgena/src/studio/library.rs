@@ -315,7 +315,29 @@ impl Library {
                 .document
                 .clone()
         };
-        doc.settings = Some((*item.current.value).clone());
+        // A map diff cannot remove inherited keys. In that case save a
+        // standalone preset so removed candidates, layers and entries stay removed.
+        doc.settings = Some(crate::presets::document_value(&item.current));
+        if matches!(
+            kind,
+            crate::presets::WORLD | crate::presets::ECOTOPE | crate::presets::BIOME
+        ) && doc.base.is_some()
+            && registry
+                .document_settings(kind, key, &doc)
+                .map_err(|e| e.to_string())?
+                != *doc.settings.as_ref().unwrap()
+        {
+            doc.base = None;
+        }
+        if kind == crate::presets::BIOME {
+            // Recheck references against the destination before writing.
+            let text = registry
+                .file_text(kind, key, &doc)
+                .map_err(|e| e.to_string())?;
+            registry
+                .read::<procgena_biome::BiomeFile>(key, &text)
+                .map_err(|e| e.to_string())?;
+        }
         let path = if new_key.is_some() {
             project.save_new(kind, key, &doc)
         } else {

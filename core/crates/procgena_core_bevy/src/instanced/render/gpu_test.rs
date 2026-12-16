@@ -30,7 +30,7 @@ use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 
 use super::*;
 use crate::instanced::{
-    InstancedCopy, InstancedPart, InstancedPlugin, InstancedScatter, InstancedSlot,
+    InstanceBatch, InstancedCopy, InstancedPart, InstancedPlugin, InstancedSlot,
     InstancedStandardMaterial, PartMesh,
 };
 
@@ -95,7 +95,7 @@ fn read_words(device: &RenderDevice, queue: &RenderQueue, source: &Buffer) -> Ve
 
 /// A headless app rendering to an image, with a camera at (0, 1.5, 0)
 /// looking down the negative z axis, a directional light shining forward
-/// and down, and one Scatter with a slot per position, each with one copy
+/// and down, and one Batch with a slot per position, each with one copy
 /// there. Every slot has its game level up to 20 m and its lower mesh
 /// beyond, fading over 18 to 22 m. With `impostor`, slots also have an
 /// impostor part, taking over at 50 m (45 to 55 m).
@@ -159,7 +159,7 @@ fn headless_app(positions: &[Vec3], impostor: bool) -> App {
             wind_phase: 0.0,
         })
         .collect();
-    world.spawn(InstancedScatter {
+    world.spawn(InstanceBatch {
         slots: slots.into(),
         copies: copies.into(),
     });
@@ -197,7 +197,7 @@ fn run_until_drawn(app: &mut App) {
         let world = app.sub_app_mut(RenderApp).world_mut();
         let camera = camera_view(world);
         let cache = world.resource::<PipelineCache>();
-        let views = world.resource::<ScatterViews>();
+        let views = world.resource::<BatchViews>();
         let ready = views.0.iter().any(|((view, _), state)| {
             Some(*view) == camera
                 && state.cull_group.is_some()
@@ -217,8 +217,8 @@ fn run_until_drawn(app: &mut App) {
     let world = app.sub_app_mut(RenderApp).world_mut();
     let camera = camera_view(world);
     let cache = world.resource::<PipelineCache>();
-    let scatters = world.resource::<Scatters>();
-    let views = world.resource::<ScatterViews>();
+    let batches = world.resource::<Batches>();
+    let views = world.resource::<BatchViews>();
     let state: Vec<String> = views
         .0
         .iter()
@@ -240,7 +240,7 @@ fn run_until_drawn(app: &mut App) {
     let meshes = world.resource::<RenderAssets<RenderMesh>>();
     let materials = world.resource::<ErasedRenderAssets<PreparedMaterial>>();
     let registered = world.resource::<InstancedMaterials>();
-    let parts: Vec<String> = scatters
+    let parts: Vec<String> = batches
         .0
         .values()
         .flat_map(|gpu| &gpu.parts)
@@ -261,19 +261,19 @@ fn run_until_drawn(app: &mut App) {
         })
         .collect();
     panic!(
-        "the camera never drew the Scatter: {} Scatters, parts: {parts:?}, {} views, camera: {state:?}",
-        scatters.0.len(),
+        "the camera never drew the Batch: {} Batches, parts: {parts:?}, {} views, camera: {state:?}",
+        batches.0.len(),
         views.0.len(),
     );
 }
 
-/// The draws of every view that culled the Scatter, by view.
+/// The draws of every view that culled the Batch, by view.
 fn view_draw_args(app: &mut App) -> HashMap<RetainedViewEntity, Vec<u32>> {
     let world = app.sub_app_mut(RenderApp).world_mut();
     let device = world.resource::<RenderDevice>().clone();
     let queue = world.resource::<RenderQueue>().clone();
     world
-        .resource::<ScatterViews>()
+        .resource::<BatchViews>()
         .0
         .iter()
         .filter_map(|((view, _), state)| {
@@ -342,7 +342,7 @@ fn gpu_views_draw_the_copies_they_see_at_the_right_levels() {
 
     // Shadow views draw one level per copy, and some cascade draws the copy
     // whose shadow falls into view although the camera cannot see it.
-    assert!(!views.is_empty(), "no shadow view culled the Scatter");
+    assert!(!views.is_empty(), "no shadow view culled the Batch");
     for args in views.values() {
         for slot in 0..positions.len() {
             assert!(
@@ -416,7 +416,7 @@ fn gpu_point_and_spot_lights_cull_their_own_shadow_views() {
     app.update();
 
     // The point light's six cube faces and the spot light each cull the
-    // Scatter; the copy sits below the point light and in the spot light's
+    // Batch; the copy sits below the point light and in the spot light's
     // beam.
     let kinds = light_kinds(&mut app);
     let views = view_draw_args(&mut app);
@@ -468,7 +468,7 @@ fn attached_rows() -> Vec<AttachedRow> {
 }
 
 /// A headless app like `headless_app`, whose camera also has a depth
-/// prepass, with one Scatter of two slots: slot 0, a host with the steps
+/// prepass, with one Batch of two slots: slot 0, a host with the steps
 /// of `headless_app`, copied at `hosts`; and slot 1, drawn only by the rows
 /// of [`attached_rows`] on each host copy, at its game level up to 10 m and
 /// its lower mesh beyond, fading over 9 to 11 m, and culled from
@@ -511,7 +511,7 @@ fn attached_app(hosts: &[Vec3], row_cull: Option<f32>) -> App {
         })
         .collect();
     world.spawn((
-        InstancedScatter {
+        InstanceBatch {
             slots: vec![slot(0, DistanceChain::DEFAULT), slot(1, row_chain)].into(),
             copies: copies.into(),
         },
@@ -527,7 +527,7 @@ fn attached_app(hosts: &[Vec3], row_cull: Option<f32>) -> App {
     app
 }
 
-/// Runs frames until some view of the Scatter has every pipeline it chose
+/// Runs frames until some view of the Batch has every pipeline it chose
 /// in `pass` compiled, and has chosen one for every part. Panics after
 /// `MAX_FRAMES`.
 fn run_until_compiled(app: &mut App, pass: u8) {
@@ -535,7 +535,7 @@ fn run_until_compiled(app: &mut App, pass: u8) {
         app.update();
         let world = app.sub_app_mut(RenderApp).world_mut();
         let cache = world.resource::<PipelineCache>();
-        let ready = world.resource::<ScatterViews>().0.values().any(|state| {
+        let ready = world.resource::<BatchViews>().0.values().any(|state| {
             let pipelines = &state.pipelines[pass as usize];
             !pipelines.is_empty()
                 && pipelines
@@ -605,10 +605,10 @@ fn gpu_attached_rows_are_drawn_at_their_own_levels() {
     let device = world.resource::<RenderDevice>().clone();
     let queue = world.resource::<RenderQueue>().clone();
     let (words, host_state, attached_count) = {
-        let scatters = world.resource::<Scatters>();
-        let gpu = scatters.0.values().next().expect("a Scatter");
+        let batches = world.resource::<Batches>();
+        let gpu = batches.0.values().next().expect("a Batch");
         let state = world
-            .resource::<ScatterViews>()
+            .resource::<BatchViews>()
             .0
             .iter()
             .find(|((view, _), _)| *view == camera)
@@ -681,7 +681,7 @@ fn gpu_attached_rows_beyond_their_reach_are_skipped() {
     assert_eq!(state[0], 0, "skipped");
 }
 
-/// Reads back the camera's `buffer` of its only Scatter.
+/// Reads back the camera's `buffer` of its only Batch.
 fn camera_buffer(
     world: &mut World,
     camera: RetainedViewEntity,
@@ -689,7 +689,7 @@ fn camera_buffer(
 ) -> Vec<u32> {
     let device = world.resource::<RenderDevice>().clone();
     let queue = world.resource::<RenderQueue>().clone();
-    let views = world.resource::<ScatterViews>();
+    let views = world.resource::<BatchViews>();
     let state = views
         .0
         .iter()
@@ -759,7 +759,7 @@ fn gpu_attached_rows_find_their_host_at_every_offset() {
     assert_eq!(drawn, expected);
 }
 
-/// A headless app like `headless_app`, with one Scatter: host slots 0 to 3
+/// A headless app like `headless_app`, with one Batch: host slots 0 to 3
 /// copied as `hosts` gives (slot, position), with `tables` as their rows,
 /// and slot 4, which the rows draw. Hosts and rows sized as
 /// `size_switching_at(10.0)` switch to their lower mesh at 10 m.
@@ -795,7 +795,7 @@ fn multi_host_app(hosts: &[(u32, Vec3)], tables: &[Vec<AttachedRow>]) -> App {
         })
         .collect();
     world.spawn((
-        InstancedScatter {
+        InstanceBatch {
             slots: slots.into(),
             copies: copies.into(),
         },

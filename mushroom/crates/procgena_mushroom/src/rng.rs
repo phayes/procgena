@@ -29,10 +29,10 @@ pub(crate) const CLUSTER_BODY: &str = "mushroom.cluster.body";
 pub(crate) const CLUSTER_VARIATION: &str = "mushroom.cluster.variation";
 /// Member sizes and placement in a cluster.
 pub(crate) const CLUSTER_LAYOUT: &str = "mushroom.cluster.layout";
-/// Growing spots, sizes and turns in a scatter.
-pub(crate) const SCATTER_SITES: &str = "mushroom.scatter.sites";
-/// The layout of the cluster grown at each spot of a scatter.
-pub(crate) const SCATTER_CLUSTER: &str = "mushroom.scatter.cluster";
+/// Growing spots, sizes and turns in an attachment.
+pub(crate) const ATTACHMENT_SITES: &str = "mushroom.scatter.sites";
+/// The layout of the cluster grown at each spot of an attachment.
+pub(crate) const ATTACHMENT_CLUSTER: &str = "mushroom.scatter.cluster";
 
 /// Every seed key of this crate, plus the generator kind's key.
 #[cfg(test)]
@@ -44,8 +44,8 @@ pub(crate) const KEYS: &[&str] = &[
     CLUSTER_BODY,
     CLUSTER_VARIATION,
     CLUSTER_LAYOUT,
-    SCATTER_SITES,
-    SCATTER_CLUSTER,
+    ATTACHMENT_SITES,
+    ATTACHMENT_CLUSTER,
 ];
 
 // --------------------------------------------------------------------------

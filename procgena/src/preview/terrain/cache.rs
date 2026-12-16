@@ -1,7 +1,7 @@
 //! The complete export level stays resident. Finer meshes enter and leave
 //! as sibling groups so an eviction can always fall back to their parent.
 use super::*;
-use procgena_terrain_gpu::Report;
+use procgena_terrain_gpu::{Classification, ClassificationInput, HeightMargin, Report};
 use selection::{Camera, Plan, Selection, TRIANGLE_CAP};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +10,7 @@ const CACHE_BYTES: u64 = 256 * 1024 * 1024;
 pub(super) struct Resident {
     pub chunk: Chunk,
     pub edge: Buffer,
+    pub tags: Option<Classification>,
 }
 
 impl Resident {
@@ -18,6 +19,8 @@ impl Resident {
             + self.chunk.indices().size()
             + self.chunk.info().size()
             + self.edge.size()
+            + Classification::MAX_BYTES
+            + 8 * HeightMargin::BYTES
     }
 }
 
@@ -26,6 +29,8 @@ pub(super) struct Cache {
     pub range: [f32; 2],
     pub plan: Plan,
     pub failed: BTreeSet<ChunkKey>,
+    margins: BTreeMap<ChunkKey, HeightMargin>,
+    failed_margins: BTreeSet<ChunkKey>,
     reports: BTreeMap<ChunkKey, Report>,
     last_used: BTreeMap<ChunkKey, u64>,
     epoch: u64,
@@ -60,6 +65,8 @@ impl Cache {
             range,
             base,
             tiles: BTreeMap::new(),
+            margins: BTreeMap::new(),
+            failed_margins: BTreeSet::new(),
             reports: BTreeMap::new(),
             last_used: BTreeMap::new(),
             epoch: 0,
@@ -69,9 +76,20 @@ impl Cache {
         }
     }
 
+    pub fn below_sea_level(&self, key: ChunkKey) -> bool {
+        self.reports[&key].min_height < 0.
+    }
+
     pub fn insert(&mut self, chunk: Chunk, edge: Buffer, report: Report) {
         let key = chunk.key();
-        let tile = Resident { chunk, edge };
+        self.margins.remove(&key);
+        self.failed_margins.remove(&key);
+        self.invalidate_margin(key);
+        let tile = Resident {
+            chunk,
+            edge,
+            tags: None,
+        };
         debug_assert!(!self.tiles.contains_key(&key));
         self.bytes += tile.bytes();
         self.tiles.insert(key, tile);
@@ -79,6 +97,117 @@ impl Cache {
         if key.level < self.base {
             self.last_used.insert(key.parent().unwrap(), self.epoch);
         }
+    }
+
+    pub fn insert_margin(&mut self, chunk: Chunk, report: Report) {
+        let key = chunk.key();
+        if report.status != 2 {
+            self.failed_margins.insert(key);
+        } else if !self.tiles.contains_key(&key)
+            && neighbourhood(key).any(|k| self.tiles.contains_key(&k))
+        {
+            self.margins.insert(key, chunk.into_margin());
+            self.invalidate_margin(key);
+        }
+    }
+
+    pub fn fail(&mut self, request: selection::Request) {
+        if request.margin {
+            self.failed_margins.extend(request.keys());
+        } else {
+            self.failed.extend(request.parents());
+        }
+    }
+
+    fn missing_margin(&self) -> Option<selection::Request> {
+        let mut sources = BTreeSet::new();
+        let mut missing = BTreeSet::new();
+        for &key in &self.plan.draw.tiles {
+            let mut current = key;
+            while sources.insert(current) {
+                for k in neighbourhood(current) {
+                    if !self.tiles.contains_key(&k)
+                        && !self.margins.contains_key(&k)
+                        && !self.failed_margins.contains(&k)
+                    {
+                        missing.insert(k);
+                    }
+                }
+                if current.level == self.base {
+                    break;
+                }
+                current = current.parent().unwrap();
+            }
+        }
+        selection::Request::margin(missing.into_iter())
+    }
+
+    // A tagged child always has a tagged parent. Stop at the first
+    // unclassified tile, including during initial cache population.
+    fn invalidate_tree(&mut self, key: ChunkKey) {
+        if self
+            .tiles
+            .get_mut(&key)
+            .and_then(|t| t.tags.take())
+            .is_some()
+            && let Some(children) = key.children()
+        {
+            for child in children {
+                self.invalidate_tree(child);
+            }
+        }
+    }
+
+    fn invalidate_margin(&mut self, key: ChunkKey) {
+        for source in neighbourhood(key) {
+            self.invalidate_tree(source);
+        }
+    }
+
+    pub fn classify(&mut self, g: &Generator, e: &mut CommandEncoder) -> Result<bool, String> {
+        let mut pending = BTreeMap::<u8, BTreeSet<ChunkKey>>::new();
+        for &leaf in &self.plan.draw.tiles {
+            let mut key = leaf;
+            while self.tiles[&key].tags.is_none()
+                && pending.entry(key.level).or_default().insert(key)
+            {
+                if key.level == self.base {
+                    break;
+                }
+                key = key.parent().unwrap();
+            }
+        }
+        let recorded = !pending.is_empty();
+        for (_, keys) in pending.into_iter().rev() {
+            let inputs = keys
+                .into_iter()
+                .map(|key| {
+                    let parent = if key.level < self.base {
+                        Some(self.tiles[&key.parent().unwrap()].tags.as_ref().unwrap())
+                    } else {
+                        None
+                    };
+                    let neighbours = neighbourhood(key)
+                        .filter(|&k| k != key)
+                        .filter_map(|k| self.tiles.get(&k).map(|t| &t.chunk))
+                        .collect();
+                    let margins = neighbourhood(key)
+                        .filter_map(|k| self.margins.get(&k))
+                        .collect();
+                    ClassificationInput {
+                        chunk: &self.tiles[&key].chunk,
+                        neighbours,
+                        parent,
+                        margins,
+                    }
+                })
+                .collect::<Vec<_>>();
+            for tags in g.classify_batch(e, &inputs)? {
+                let key = tags.key();
+                self.tiles.get_mut(&key).unwrap().tags = Some(tags);
+            }
+        }
+        Ok(recorded)
     }
 
     // An extent change may turn former base tiles into detail. Only
@@ -114,6 +243,9 @@ impl Cache {
     // Only reserve on dispatch. Reordering the queue must not evict
     // resident tiles or spend a running batch's reservation twice.
     pub fn make_room(&mut self, request: selection::Request) -> bool {
+        if request.margin {
+            return true;
+        }
         let need =
             self.tiles[&request.parents().next().unwrap()].bytes() * u64::from(request.len());
         while self.bytes + need > CACHE_BYTES {
@@ -133,8 +265,17 @@ impl Cache {
             let Some(victim) = victim else { return false };
             self.last_used.remove(&victim);
             for key in victim.children().unwrap() {
+                self.invalidate_margin(key);
                 self.bytes -= self.tiles.remove(&key).unwrap().bytes();
                 self.reports.remove(&key);
+                // Each retained grid must have a resident neighbour to
+                // cover its reservation. Eviction drops unused support.
+                for k in neighbourhood(key) {
+                    if !neighbourhood(k).any(|n| self.tiles.contains_key(&n)) {
+                        self.margins.remove(&k);
+                        self.failed_margins.remove(&k);
+                    }
+                }
             }
         }
         true
@@ -151,6 +292,12 @@ impl Cache {
         .plan(TRIANGLE_CAP);
         let changed = next.draw != self.plan.draw;
         self.plan = next;
+        if view.show_tags
+            && self.plan.next.is_none_or(|r| r.speculative)
+            && let Some(request) = self.missing_margin()
+        {
+            self.plan.next = Some(request);
+        }
         self.epoch += 1;
         for k in self.plan.split.iter().chain(&self.plan.draw.tiles) {
             if let Some(last) = self.last_used.get_mut(k) {
@@ -165,7 +312,19 @@ impl Cache {
             faces: self.plan.draw.faces,
             labels: self.plan.labels.clone(),
             preparing: active.map(|r| r.speculative),
-            failed: self.failed.len(),
+            failed: self.failed.len() + self.failed_margins.len(),
         }
     }
+}
+
+fn neighbourhood(key: ChunkKey) -> impl Iterator<Item = ChunkKey> {
+    (-1..=1).flat_map(move |dz| {
+        (-1..=1).filter_map(move |dx| {
+            Some(ChunkKey::new(
+                key.x.checked_add(dx)?,
+                key.z.checked_add(dz)?,
+                key.level,
+            ))
+        })
+    })
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{PlantAccent, PlantParams, PlantScatterOptions};
+use crate::{CoverBuffer, PlantAccent, PlantParams};
 
 /// Checks plant and accent proportions, and that accents follow their plant's tufts.
 /// Untufted clover provides a comparison with tufted grass and its 20% accent.
@@ -17,12 +17,12 @@ fn gpu_plants_and_accents_take_their_shares_and_accents_grow_in_their_tufts() {
         },
         ..PlantParams::MEADOW_GRASS
     };
-    let mut app = app_with_field(PlantScatter::new(
+    let mut app = app_with_field(PlantCover::new(
         Vec2::ZERO,
         vec![
             // 18 clover and 42 grass plants per square metre: a 30% share.
-            ScatterPlant::new(PlantParams::CLOVER).scaled(18.0 / PlantParams::CLOVER.density),
-            ScatterPlant::new(grass).scaled(42.0 / grass.density),
+            CoverEntry::new(PlantParams::CLOVER).scaled(18.0 / PlantParams::CLOVER.density),
+            CoverEntry::new(grass).scaled(42.0 / grass.density),
         ],
     ));
     wait_for_plants(&mut app);
@@ -158,7 +158,7 @@ fn gpu_blades_grow_on_a_mesh_ground_and_only_on_it() {
     let ledge = Mesh::from(Plane3d::default().mesh().size(35.0, 50.0))
         .translated_by(Vec3::new(17.5, 2.0, 0.0));
     let ledge = app.world_mut().resource_mut::<Assets<Mesh>>().add(ledge);
-    let mut fields = app.world_mut().query::<&mut PlantScatter>();
+    let mut fields = app.world_mut().query::<&mut PlantCover>();
     fields.single_mut(app.world_mut()).unwrap().ground = PlantGround::mesh(ledge);
     wait_for_plants(&mut app);
     // The tables are rebuilt from the bake within a frame or two.
@@ -206,7 +206,7 @@ fn gpu_a_field_with_a_mask_and_a_heightmap_reads_its_heights() {
         RenderAssetUsages::default(),
     );
     let mask = app.world_mut().resource_mut::<Assets<Image>>().add(mask);
-    let mut fields = app.world_mut().query::<&mut PlantScatter>();
+    let mut fields = app.world_mut().query::<&mut PlantCover>();
     let mut field = fields.single_mut(app.world_mut()).unwrap();
     field.ground = PlantGround::mesh(ledge);
     field.density_map = Some(mask);
@@ -261,11 +261,11 @@ fn gpu_a_raised_camera_matches_the_cpu_mirror() {
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_fields_that_meet_grow_the_blades_of_one() {
     // Tufted grass, so roots are pulled across the seams.
-    let options = PlantScatterPreset::SUMMER_WILD.plant_scatter.clone();
+    let options = CompiledCover::named("summer_wild").unwrap().buffer.clone();
     assert!(options.plants.iter().any(|entry| entry.plant.tufts > 0.0));
 
     // One field, 70 by 50 m around (3, -4).
-    let mut app = app_with_field(PlantScatter::with_options(Vec2::ZERO, options.clone()));
+    let mut app = app_with_field(PlantCover::with_options(Vec2::ZERO, options.clone()));
     wait_for_plants(&mut app);
     let whole = gpu_roots(&mut app);
     assert!(whole.len() > 10_000, "the scene should place many blades");
@@ -283,7 +283,7 @@ fn gpu_fields_that_meet_grow_the_blades_of_one() {
 
 /// Cuts the harness's 70 by 50 m field around (3, -4) into `columns` by
 /// `rows` equal fields of `options`, replacing any other fields.
-fn split_harness(app: &mut App, options: &PlantScatterOptions, columns: u32, rows: u32) {
+fn split_harness(app: &mut App, options: &CoverBuffer, columns: u32, rows: u32) {
     let world = app.world_mut();
     let size = Vec2::new(70.0 / columns as f32, 50.0 / rows as f32);
     let centre = |column: u32, row: u32| {
@@ -293,13 +293,13 @@ fn split_harness(app: &mut App, options: &PlantScatterOptions, columns: u32, row
     };
 
     // The harness keeps the first piece; every other field goes.
-    let mut fields = world.query_filtered::<Entity, With<PlantScatter>>();
+    let mut fields = world.query_filtered::<Entity, With<PlantCover>>();
     let all: Vec<Entity> = fields.iter(world).collect();
     for &entity in &all[1..] {
         world.despawn(entity);
     }
     let mut harness = world
-        .query::<(&mut PlantScatter, &mut Transform)>()
+        .query::<(&mut PlantCover, &mut Transform)>()
         .single_mut(world)
         .expect("the harness's field");
     harness.0.size = size;
@@ -310,7 +310,7 @@ fn split_harness(app: &mut App, options: &PlantScatterOptions, columns: u32, row
         for column in 0..columns {
             if (column, row) != (0, 0) {
                 world.spawn((
-                    PlantScatter::with_options(size, options.clone()),
+                    PlantCover::with_options(size, options.clone()),
                     centre(column, row),
                 ));
             }
@@ -372,7 +372,7 @@ fn gpu_a_turned_field_grows_the_world_pattern() {
     set_harness_size(&mut app, Vec2::new(70.0, 50.0));
     let world = app.world_mut();
     let mut transform = world
-        .query_filtered::<&mut Transform, With<PlantScatter>>()
+        .query_filtered::<&mut Transform, With<PlantCover>>()
         .single_mut(world)
         .expect("the harness's field");
     transform.rotation = Quat::from_rotation_y(0.6);
@@ -394,7 +394,7 @@ fn gpu_a_turned_field_grows_the_world_pattern() {
 fn set_harness_size(app: &mut App, size: Vec2) {
     let world = app.world_mut();
     let mut field = world
-        .query::<&mut PlantScatter>()
+        .query::<&mut PlantCover>()
         .single_mut(world)
         .expect("the harness's field");
     field.size = size;
@@ -434,7 +434,7 @@ fn gpu_a_masked_field_matches_the_cpu_mirror_and_more_mask_only_adds_blades() {
         let mask = app.world_mut().resource_mut::<Assets<Image>>().add(image);
         let world = app.world_mut();
         let mut field = world
-            .query::<&mut PlantScatter>()
+            .query::<&mut PlantCover>()
             .single_mut(world)
             .expect("the harness's field");
         field.density_map = Some(mask);

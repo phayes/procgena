@@ -7,7 +7,7 @@ scattered over another generator's surface, each at several levels of detail.
 
 | Crate | What it does |
 |---|---|
-| `procgena_mushroom` | Options and presets, meshes at any detail, clusters, scatter, OBJ/glTF export |
+| `procgena_mushroom` | Options and presets, meshes at any detail, clusters, surface attachments, OBJ/glTF export |
 | `procgena_mushroom_bevy` | Bevy plugin: background building, detail and impostors switched by size on screen, material and shaders |
 
 All lengths are in metres, Y is up, and a mushroom's stem base sits at the origin.
@@ -97,7 +97,7 @@ mushroom keeps its outline when it switches.
 `Mushroom::mesh` builds the game level, `Mushroom::lod` gives the game level
 and its lower detail, and `Mushroom::mesh_with_detail` builds any other.
 
-## Clusters and scatter
+## Clusters and surface attachments
 
 A cluster is part of the mushroom's own options:
 
@@ -122,13 +122,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 renderers that draw many copies of one mesh use `bodies()` and `members()`
 instead.
 
-`MushroomScatter::on(&host, &mushroom, &options)` spreads mushrooms over the
+`AttachedMushrooms::on(&host, &mushroom, &options)` spreads mushrooms over the
 parts of another generator's `procgena_specimen::Specimen` picked by a tag filter (for
 example a rock), on surfaces no steeper than a chosen slope. Each spot grows the
 mushroom as configured, so a clustered mushroom scatters whole clusters, with
 members dropped onto the surface.
 
-`Mushroom::specimen` and `MushroomScatter::specimen` also return a tagged
+`Mushroom::specimen` and `AttachedMushrooms::specimen` also return a tagged
 `procgena_specimen::Specimen`, so other generators can grow on mushrooms.
 
 ## Export
@@ -158,10 +158,12 @@ App::new()
 
 Spawn `MushroomParams` for one mushroom (or cluster), loaded from a
 `.mushroom.yml` file with `MushroomParams::Asset`, or
-`MushroomScatterParams` as a child of an entity with a `GeneratedSpecimen` (such as
+`MushroomAttachmentParams` as a child of an entity with a `GeneratedSpecimen` (such as
 a rock from `procgena_stone_bevy`). Mushrooms are built in the background and
 appear as `MushroomPart` children, one or two per level, switched by Bevy's
 `VisibilityRange`. A `MushroomFinished` event fires when each build ends.
+
+Use `MushroomLayerParams` to draw the mushroom entries of an Ecotope on terrain.
 
 Try the viewer, which shows every preset, two clusters, and porcini and fairy
 rings scattered over a patch of ground:

@@ -27,7 +27,6 @@ members = [
     "world/crates/procgena_world",
     "plant/crates/procgena_plant",
     "plant/crates/procgena_plant_bevy",
-    "plant/web",
     "procgena",
 ]
 
@@ -75,14 +74,5 @@ opt-level = 3
 # so a game sets this in its own Cargo.toml.
 [profile.release-lto]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
-
-# The hosted procgena_plant web demo (`tools/plant/web_demo.py`): a smaller
-# download. Whole-program optimisation drops the parts of Bevy the demo never
-# calls, and "s" trades some CPU speed for size.
-[profile.web]
-inherits = "release"
-opt-level = "s"
 lto = "fat"
 codegen-units = 1

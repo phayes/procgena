@@ -10,8 +10,7 @@ every blade lit by Bevy's own PBR.
 > **New in 0.20.6:** strategy and city-builder cameras
 > (`PlantCamera::radius_from_ground`), grass on terrain built from code, a
 > sun or wind of your own, and fixes for blades that blinked behind a depth
-> prepass or in a low sun. The web demo now has every setting of the crate in
-> its panel, and copies what you tune as Rust. CHANGELOG has the rest.
+> prepass or in a low sun.
 >
 > **Grass in the browser** since 0.20.5: procgena_plant runs on **WebGPU** as
 > well as natively, with the same shaders and settings; start from the
@@ -48,11 +47,11 @@ All 40 field presets are in docs/presets.md.
 - **Editable while the game runs.** Clear paths and plots, mow, burn, grow
   and regrow grass, and read it back on the CPU for stealth and footsteps,
   with no cost per frame while nothing is edited.
-- **40 field presets and 26 plant presets**, from lawn to prairie to
+- **40 field presets and 27 plant presets**, from lawn to prairie to
   wildflower meadow, forest-floor moss and ferns, salal, huckleberry, nettles
   and head-high bracken, a Baltic bog, a reed marsh, dunes, pampas, spinifex,
   frost, kelp, crystal and cel-shaded fields, also shipped as
-  `.plant_scatter.yml` and `.plant.yml` files that reload while the game runs.
+  `.ecotope.yml` and `.plant.yml` files that reload while the game runs.
 
 > **Status:** pre-release (0.20.6). Everything on this page is built and
 > tested; [Roadmap](#roadmap) has what is next.
@@ -74,7 +73,7 @@ All 40 field presets are in docs/presets.md.
 ## Installation
 
 Plant comes as two crates: `procgena_plant_bevy` draws the grass in Bevy,
-and `procgena_plant` holds the plant and Scatter settings, presets and their
+and `procgena_plant` holds the plant and GPU cover settings, presets and their
 files with no game engine. A game adds the Bevy crate, which re-exports
 every settings type. Neither is published on crates.io yet, so take them by
 path or git from the procgena repository:
@@ -128,12 +127,11 @@ bevy = { version = "0.20", features = ["webgpu"] }
 below, ready for the browser: a canvas that fills the page, a lower quality
 tier on the web, and a message on screen if the device cannot draw grass.
 Grass costs more in a browser than natively on the same GPU, so start a tier
-lower there. Running in the browser has the
-browsers tested, what a device needs, and frame times per tier.
+lower there.
 
 ## Quick start
 
-Add `PlantPlugins` after `DefaultPlugins`, and spawn a `PlantScatter`. This whole
+Add `PlantPlugins` after `DefaultPlugins`, and spawn a `PlantCover`. This whole
 program is `crates/procgena_plant_bevy/examples/minimal.rs`; `cargo run
 --release -p procgena_plant_bevy --example minimal` runs it:
 
@@ -168,8 +166,8 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
-    commands.spawn(PlantScatter::from_preset(
-        &PlantScatterPreset::MEADOW,
+    commands.spawn(PlantCover::from_preset(
+        CompiledCover::named("meadow").unwrap(),
         Vec2::splat(64.0),
     ));
 }
@@ -179,13 +177,13 @@ A field is a rectangle centred on its `Transform`, lying in the XZ plane. A
 scene needs a camera, a light and something to stand on, as here. The light
 casts the grass's shadows too: `PlantSun` is only for choosing one when there
 are several.
-A field holds its plants and look itself: `PlantScatter::from_preset` copies a
+A field holds its plants and look itself: `PlantCover::from_preset` copies a
 preset's field and gives it a size, and changing the component changes that
 field on the next frame.
 
 `PlantPlugins` is a plugin group: `PlantPlugin` (the grass itself),
 `FarPlantPlugin` (the terrain material for ground past the last blade) and
-`PlantFilePlugin` (`.plant_scatter.yml` and `.plant.yml` files, and the
+`PlantFilePlugin` (`.ecotope.yml` and `.plant.yml` files, and the
 presets as assets). Leave
 out what you do not use:
 
@@ -206,7 +204,7 @@ not, and each difference is one setting:
 | Hills | `PlantGround::Heightmap` or `PlantGround::mesh`; a flat field lies at its transform's height and is buried under them | Terrain |
 | Terrain built from code, or in chunks | `.with_ground_from_fn(&mut images, 0.5, height)`: the field samples your height function once | Terrain |
 | Water, roads or cliffs inside the field | A density mask, red 0 where no grass grows, or `.with_density_from_fn` | Terrain |
-| Units that must stay visible | A shorter preset, or shorter plants in the field | Presets, Plants and Scatters |
+| Units that must stay visible | A shorter preset, or shorter plants in the field | Presets, Plants and Ecotope cover |
 | Wind that changes with the weather | Change the `PlantWind` resource, or drive the grass yourself | Wind |
 | Characters or vehicles | `PlantInteractor`, or the `rapier`/`avian` feature | Trampling |
 | A loading screen | Spawn the field when the level is ready, or hidden | Terrain |
@@ -262,14 +260,14 @@ as a minimap. **Quality and settings**
 
 A `PlantParams` is one plant: a blade's or a fern's shape and colours, its
 branches, its tufts, accents such as plumes rising from a tussock, and the
-density it looks right at. A `PlantScatter` grows one or more plants, each at
+density it looks right at. A `PlantCover` grows one or more plants, each at
 its own density or scaled up or down (grass with flowers, seed heads, ferns
 and bushes among it), and adds what belongs to the whole field: a density
 scale, colour patches, dry tips, bare patches. Start from one of the
-40 field presets or 26 plant presets and change what you need; editing a field
+40 field presets or 27 plant presets and change what you need; editing a field
 at runtime changes it on the next frame, cheaply enough for a season blend.
-Plants and Scatters also load from `.plant.yml` and `.plant_scatter.yml`
-files that reload while the game runs. **Plants and Scatters**, **Presets**
+Plants and Ecotope cover also load from `.plant.yml` and `.ecotope.yml`
+files that reload while the game runs. **Plants and Ecotope cover**, **Presets**
 
 ### Terrain and visibility
 
@@ -330,12 +328,12 @@ cargo run --release --example meadow
 | Example | Shows |
 | --- | --- |
 | `minimal` | The quick start: a camera, a light, some ground and a field, in 40 lines |
-| `webgpu_minimal` | The quick start, ready for the browser; Running in the browser (docs/web.md) has the build steps |
+| `webgpu_minimal` | The quick start, ready for the browser |
 | `meadow` | A flying camera over a meadow with a density-mask clearing, two field presets and `FarPlantMaterial`. F3 shows the debug gizmos; F4 steps through other `PlantSettings` |
 | `walk` | The film at the top of this page: a person walks through three presets (`--fields A,B,C` picks others). `uv run --project tools python tools/plant/record_walk.py` records it |
 | `showcase` | The 40 field presets on six pages under an ARPG camera, each on its own ground (`--page 1` to `--page 6`) |
 | `gallery` | The forest, understory, biome, fantasy and toon presets as walkable plots with a flying camera. Tab flies from plot to plot, G drops to eye level, 1–6 pick the wind |
-| `scatters` | All 40 Scatter presets side by side, following their files (edit one and it changes live). Keys 1–6 pick the wind, S toggles grass shadows |
+| `covers` | All 40 cover presets side by side, following their files (edit one and it changes live). Keys 1–6 pick the wind, S toggles grass shadows |
 | `variation` | A wild field with each kind of variation switched on and off: P plants, T tufts and bare patches, B blade shape, C colour (`--walk` sends a person through it) |
 | `forest_floor` | The four forest-floor presets side by side |
 | `arpg_camera` | A top-down orthographic camera, a walking hero and monsters trampling the grass |
@@ -373,13 +371,12 @@ every idea that was tried, kept or dropped.
 
 ## Documentation
 
-- Guides: Quality and settings, Plants and Scatters,
+- Guides: Quality and settings, Plants and Ecotope cover,
   Presets, Fields, terrain and visibility,
   Wind, Trampling,
   Editing and reading the grass,
   Shadows and rendering paths,
   Stats, debugging and tooling,
-  Running in the browser
 - API overview: every public type on one page. Everything a
   game needs is in `procgena_plant_bevy::prelude`, and every item has rustdoc.
 - How it works: what makes it fast, and what makes it look
@@ -390,10 +387,7 @@ every idea that was tried, kept or dropped.
 
 ## Roadmap
 
-procgena_plant is part of procgena. Its staged plan for joining procgena's
-shared contract (Ecotopes, seeds, World-anchored placement, the shared
-`Scatter` contract, then a CPU path and export) is in `alignment_plan.md`
-in this folder.
+See the [Ecotope roadmap](../ROADMAP.md#el-ecotope-layers).
 
 ## License
 

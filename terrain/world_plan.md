@@ -45,11 +45,9 @@ stays as a small test fixture.
     agreement is E plus the agreed relief exactly, on bent edges and
     curved land too; each terrain keeps its border profiles as heights
     above E and adds E at the point itself.
-- **Preset base offsets become equal.** `base.elevation` turns into an
-  offset above E. The presets' current 20 m / 50 m / 120 m elevations
-  would otherwise bring back a 100 m step at every plains–mountains
-  border, so they are set to the same offset and E carries the
-  differences.
+- **Preset base offsets are local.** Each terrain adds its signed
+  `base.elevation` to local relief. E remains shared and independent
+  of the chosen terrain. Neighbours agree on the border profile.
 - **Relief convergence (terrain Phase 2.5) handles the rest of the wall.**
   Near each edge both sides fade their relief toward one agreed relief
   amplitude, so mountains fade their peaks to foothills over about a
@@ -357,8 +355,7 @@ impl HeightField for WorldTerrain { … }
 | W5 ✅ | Selector fields, Biome rules and pins: built as ROADMAP milestone W0, in `procgena_world` | — |
 | W6 🟡 | Image example of a large world (built as `procgena_world`'s `--example large_world`); drainage measurement (not built) | W4 |
 
-Equal preset offsets, deferred from W1, wait for the user (open question
-5). The sections below say what each phase built where it differs from
+The sections below say what each phase built where it differs from
 the design above, and what is still open. Git keeps the build logs and
 their measurements.
 
@@ -517,18 +514,3 @@ files.
 4. **Bounded worlds:** besides infinite lattice worlds, should
    `WorldTerrain` take a designer's polygon map directly (as
    `StitchedWorld` does), or keep that in `StitchedWorld`?
-5. **Equal preset offsets** (deferred from W1, left for the user in W4):
-   which common `base.elevation` should the presets share? Today plains,
-   rolling hills and mountains sit 20, 50 and 120 m above E. **20 m**
-   leaves plains unchanged and lowers hills by 30 m and mountains by
-   100 m; **50 m** raises plains by 30 m and lowers mountains by 70 m;
-   **0** puts plains' mean at E (sea level on flat land) and lowers every
-   preset. Each changes how the hills and mountains worlds look, and moves
-   the border gap probe and the river crossing counts, which would be
-   re-recorded. Recommended: 20 m, the smallest visible change.
-   **Deferred by the user (2026-11-24).** The user is considering a hybrid
-   instead of one fixed offset: a terrain preset declares where on the
-   large low-frequency E it wants to sit (a mountains preset asking for
-   high E, for example), and can also adjust E locally within its own
-   region. Not designed yet; it matters once one World mixes presets
-   across borders (W0).

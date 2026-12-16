@@ -8,6 +8,8 @@ GRASSES "Grasses" {
         description: "Fresh green, soft blades of mixed heights. The default plant.",
     } => PlantParams {
         default_seed: 0,
+        crowns_per_clump: 12,
+        clump_radius: 0.23,
         density: 60.0,
         height: Vec2::new(0.3, 0.6),
         width: 0.02,
@@ -37,6 +39,8 @@ GRASSES "Grasses" {
         name: "Summer tall grass",
         description: "Tall, wide, green summer blades, very translucent.",
     } => PlantParams {
+        crowns_per_clump: 8,
+        clump_radius: 0.26,
         density: 40.0,
         height: Vec2::new(0.7, 1.3),
         width: 0.04,
@@ -56,6 +60,8 @@ GRASSES "Grasses" {
         name: "Lawn grass",
         description: "Short, fine, stiff blades for a mown lawn.",
     } => PlantParams {
+        crowns_per_clump: 20,
+        clump_radius: 0.15,
         density: 250.0,
         height: Vec2::new(0.05, 0.12),
         width: 0.008,
@@ -112,6 +118,54 @@ GRASSES "Grasses" {
         },
         tufts: 1.0,
         tuft_size: 1.1,
+        ..PlantParams::MEADOW_GRASS
+    };
+    PAMPAS {
+        name: "Pampas",
+        description: "A fountain of arching leaves with tall cream plumes.",
+    } => PlantParams {
+        // A 1.8 m square of the original field grew 70 × 1.8² ≈ 227 roots.
+        // Each plume replaces one leaf, independently of its neighbours.
+        crowns_per_clump: 227,
+        clump_radius: 0.14,
+        density: 70.0,
+        height: Vec2::new(1.6, 2.6),
+        width: 0.018,
+        lean: 0.6,
+        root_occlusion: 0.75,
+        translucency: 0.5,
+        specular: 0.4,
+        segment: PlantSegment {
+            stiffness: 0.3,
+            root_color: Srgb::new(0.10, 0.14, 0.06),
+            tip_color: Srgb::new(0.48, 0.54, 0.34),
+            twist: 0.1,
+            droop: 0.9,
+            fold: 0.4,
+            ..PlantParams::MEADOW_GRASS.segment
+        },
+        tufts: 1.0,
+        tuft_size: 1.8,
+        // Cream plumes standing out of each tussock.
+        accent: PlantAccent {
+            share: 0.06,
+            height: Vec2::new(2.2, 3.0),
+            width: 0.01,
+            lean: 0.12,
+            translucency: 0.7,
+            segment: PlantSegment {
+                profile: 0.0,
+                stiffness: 0.45,
+                root_color: Srgb::new(0.30, 0.30, 0.18),
+                tip_color: Srgb::new(0.70, 0.66, 0.50),
+                twist: 0.0,
+                droop: 0.2,
+                fold: 0.0,
+            },
+            head_length: 0.3,
+            head_width: 0.045,
+            head_color: Srgb::new(0.94, 0.88, 0.74),
+        },
         ..PlantParams::MEADOW_GRASS
     };
 }

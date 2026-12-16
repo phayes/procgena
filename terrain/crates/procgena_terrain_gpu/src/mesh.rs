@@ -5,13 +5,16 @@ use crate::{
 use bytemuck::{Pod, Zeroable};
 use procgena_terrain::{ChunkKey, tin::TinTolerance};
 use std::sync::{Arc, OnceLock};
+use wgpu::util::DeviceExt;
 use wgpu::{Buffer, BufferUsages as U, CommandEncoder, ComputePass, Device};
 
 /// GPU profile 1 constructs each level independently with the dense
 /// GENERAL probes. Persistent hierarchy qualification is tracked in CT9.
 pub const PROFILE: u32 = 1;
-const V: u64 = TinTolerance::GENERAL.vertex_budget as u64;
-const F: u64 = 2 * V;
+pub(crate) const V: u64 = TinTolerance::GENERAL.vertex_budget as u64;
+pub(crate) const F: u64 = 2 * V;
+// The transposed candidate bitset needs whole groups of 64 words per slot.
+const _: () = assert!(F.is_multiple_of(64 * 32));
 const E: u64 = 3 * V;
 // Four legalization passes per possible vertex, in batches of sixteen.
 // An unusually expensive mesh still fails closed at this hard ceiling.
@@ -69,6 +72,7 @@ pub struct Chunk {
     vertices: Buffer,
     indices: Buffer,
     info: Buffer,
+    pub(crate) land: Buffer,
 }
 impl Chunk {
     pub fn new(device: &Device, key: ChunkKey) -> Self {
@@ -81,6 +85,12 @@ impl Chunk {
                 U::VERTEX | U::COPY_SRC,
             ),
             indices: storage(device, "terrain indices", F * 12, U::INDEX | U::COPY_SRC),
+            land: storage(
+                device,
+                "committed terrain heights",
+                crate::classification::HEIGHT_BYTES,
+                U::COPY_SRC,
+            ),
             info: storage(
                 device,
                 "terrain draw and validation",
@@ -115,7 +125,7 @@ pub(crate) struct Scratch {
     claims: Buffer,
     edits: Buffer,
     counts: Buffer,
-    fan: Buffer,
+    triangles: Buffer,
     vertices: Buffer,
     samples: Buffer,
     dirty: Buffer,
@@ -139,11 +149,11 @@ impl Scratch {
             edits: words("Pecania edits", 16 + 6 * E),
             counts: words("seed counts", 2),
             // Pecania indexes the input triangles at the descriptor's face base.
-            fan: words("seed fan", F * 3),
+            triangles: words("seed triangles", F * 3),
             vertices: words("construction vertices", 4 * V),
             samples: words("probes", 4 * 4225),
-            dirty: words("dirty faces", 1 + F.div_ceil(32) + F),
-            cache: words("face errors", 12 * F),
+            dirty: words("dirty faces and candidates", 1 + 2 * F.div_ceil(32) + F),
+            cache: words("face errors", 4 * F),
             state: storage(device, "refinement", 16 * slots, U::COPY_SRC),
             report: words("build report", 6),
             check: words("validation report", 22),
@@ -156,7 +166,7 @@ impl Scratch {
 struct Commands {
     advance: Dispatch,
     validate: Dispatch,
-    outputs: Vec<(Dispatch, Dispatch)>,
+    outputs: Vec<(Dispatch, Dispatch, Dispatch)>,
 }
 
 impl Commands {
@@ -166,9 +176,18 @@ impl Commands {
         }
     }
 
-    fn finish(&self, pass: &mut ComputePass<'_>) {
-        self.validate.run(pass, self.outputs.len() as u32);
-        for (audit, publish) in &self.outputs {
+    fn finish(&self, pass: &mut ComputePass<'_>, mask: u32) {
+        let all = mask.count_ones() as usize == self.outputs.len();
+        if all {
+            self.validate.run(pass, self.outputs.len() as u32);
+        }
+        for (i, (validate, audit, publish)) in self.outputs.iter().enumerate() {
+            if mask & (1 << i) == 0 {
+                continue;
+            }
+            if !all {
+                validate.run(pass, 1);
+            }
             audit.run(pass, 1);
             publish.run(pass, 1);
         }
@@ -182,6 +201,8 @@ pub struct Refinement {
     staging: Buffer,
     remaining: u32,
     settled: u32,
+    early: bool,
+    recorded: u32,
     pending: Option<Arc<OnceLock<Result<(), wgpu::BufferAsyncError>>>>,
 }
 
@@ -198,12 +219,24 @@ pub enum BuildProgress {
 }
 
 impl Refinement {
-    /// Maximum slots per arena. Even the largest binding (the face
-    /// error cache, 48 bytes × 8192 faces × 32 slots) fits in 16 MiB.
+    /// Maximum slots per arena. Each binding fits in 16 MiB. The face
+    /// error cache uses 16 bytes × 8192 faces × 32 slots.
     pub const MAX_CHUNKS: usize = 32;
 
+    /// Opt in to per-slot publication. Dropping this job cancels only
+    /// unfinished slots. Each attempt still needs a successful GPU audit.
+    pub fn publish_as_ready(mut self) -> Self {
+        self.early = true;
+        self
+    }
+
+    /// Bit i marks a recorded attempt for input i. Submit before using
+    /// the resulting mesh or its heights. Check Info for acceptance.
+    pub fn recorded_slots(&self) -> u32 {
+        self.recorded
+    }
+
     /// Slots that reported a terminal state on the last completed slice.
-    /// Validation and publication still require the final step.
     pub fn settled(&self) -> u32 {
         self.settled
     }
@@ -219,6 +252,7 @@ impl Refinement {
         if batches == 0 || self.remaining == 0 {
             return Err("Expected a positive budget and an unfinished terrain build".into());
         }
+        let mut terminal = 0u32;
         if let Some(pending) = &self.pending {
             let Some(result) = pending.get() else {
                 return Ok(BuildProgress::Waiting);
@@ -231,12 +265,12 @@ impl Refinement {
                     .staging
                     .get_mapped_range(..)
                     .map_err(|e| e.to_string())?;
-                self.settled = bytes
-                    .as_chunks::<16>()
-                    .0
-                    .iter()
-                    .filter(|s| bytemuck::pod_read_unaligned::<u32>(&s[..4]) >= 2)
-                    .count() as u32;
+                for (i, state) in bytes.as_chunks::<16>().0.iter().enumerate() {
+                    if bytemuck::pod_read_unaligned::<u32>(&state[..4]) >= 2 {
+                        terminal |= 1 << i;
+                    }
+                }
+                self.settled = terminal.count_ones();
             }
             self.staging.unmap();
             self.pending = None;
@@ -247,9 +281,21 @@ impl Refinement {
         let count = batches.min(self.remaining);
         self.remaining -= count;
         let mut pass = encoder.begin_compute_pass(&Default::default());
-        self.commands.run(&mut pass, count);
         if self.remaining == 0 {
-            self.commands.finish(&mut pass);
+            terminal = u32::MAX >> (32 - self.commands.outputs.len());
+        } else if !self.early {
+            terminal = 0;
+        }
+        let ready = terminal & !self.recorded;
+        // Finish previous winners before recording the next slice. They
+        // no longer read any mutable refinement state from other slots.
+        if self.remaining != 0 && ready != 0 {
+            self.commands.finish(&mut pass, ready);
+        }
+        self.commands.run(&mut pass, count);
+        self.recorded |= ready;
+        if self.remaining == 0 {
+            self.commands.finish(&mut pass, ready);
             return Ok(BuildProgress::Finished);
         }
         drop(pass);
@@ -295,7 +341,7 @@ impl Generator {
             &self.scratch,
         )?;
         commands.run(&mut pass, batches.min(BATCHES));
-        commands.finish(&mut pass);
+        commands.finish(&mut pass, 1);
         Ok(())
     }
 
@@ -331,6 +377,8 @@ impl Generator {
             staging,
             remaining: BATCHES,
             settled: 0,
+            early: false,
+            recorded: 0,
             pending: None,
         })
     }
@@ -355,7 +403,7 @@ impl Generator {
         k.gather
             .bind(d, &[(0, &field.heights), (3, &tile), (4, &s.samples)])
             .run(pass, (4225 * slots).div_ceil(64));
-        k.seed_fan
+        k.seed_grid
             .bind(
                 d,
                 &[
@@ -364,7 +412,7 @@ impl Generator {
                     (4, &s.samples),
                     (5, &s.vertices),
                     (6, &s.counts),
-                    (7, &s.fan),
+                    (7, &s.triangles),
                     (8, &s.mesh),
                     (14, &s.state),
                 ],
@@ -378,7 +426,7 @@ impl Generator {
                     (8, &s.mesh),
                     (9, &s.claims),
                     (10, &s.edits),
-                    (11, &s.fan),
+                    (11, &s.triangles),
                     (12, &s.report),
                 ],
             )
@@ -417,7 +465,11 @@ impl Generator {
             .iter()
             .zip(&tiles)
             .map(|(chunk, &desc)| {
-                let tile = upload(d, "terrain destination", &[desc]);
+                let tile = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("terrain destination"),
+                    usage: U::UNIFORM,
+                    contents: bytemuck::cast_slice(&desc),
+                });
                 let audit = k.audit.bind(
                     d,
                     &[
@@ -429,6 +481,7 @@ impl Generator {
                         (5, &s.state),
                         (6, &s.check),
                         (7, &s.counts),
+                        (10, &s.cache),
                     ],
                 );
                 let publish = k.publish.bind(
@@ -441,9 +494,15 @@ impl Generator {
                         (4, &chunk.info),
                         (8, &chunk.vertices),
                         (9, &chunk.indices),
+                        (10, &s.cache),
+                        (11, &chunk.land),
                     ],
                 );
-                (audit, publish)
+                let check = k.validate_slot.bind(
+                    d,
+                    &[(8, &s.mesh), (9, &s.claims), (13, &s.check), (16, &tile)],
+                );
+                (check, audit, publish)
             })
             .collect();
         Ok(Commands {

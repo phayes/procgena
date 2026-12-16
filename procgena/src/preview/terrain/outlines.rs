@@ -10,7 +10,12 @@ use wgpu::{
 
 const SIDE: usize = 64;
 
-fn index(region: &Neighbourhood, centre: glam::Vec2, half: f32) -> (Vec<[u32; 4]>, Vec<[f32; 4]>) {
+fn index(
+    region: &Neighbourhood,
+    centre: glam::Vec2,
+    half: f32,
+    mask: bool,
+) -> (Vec<[u32; 4]>, Vec<[f32; 4]>) {
     let mut cells = vec![Vec::new(); SIDE * SIDE];
     let mut seen = BTreeSet::new();
     let mut ranges = vec![[0; 4]; SIDE * SIDE];
@@ -18,6 +23,9 @@ fn index(region: &Neighbourhood, centre: glam::Vec2, half: f32) -> (Vec<[u32; 4]
     let range =
         |a: f32, b: f32| (cell(a.min(b)) - 1).max(0)..=(cell(a.max(b)) + 1).min(SIDE as i32 - 1);
     for (i, r) in region.regions().iter().enumerate() {
+        if mask && i != 0 {
+            break;
+        }
         for e in &r.edges {
             if !seen.insert(e.id) {
                 continue;
@@ -27,7 +35,10 @@ fn index(region: &Neighbourhood, centre: glam::Vec2, half: f32) -> (Vec<[u32; 4]
                 let line = [a.x, a.y, b.x, b.y];
                 // A cell of padding keeps the stroke intact across bins.
                 for z in range(a.y, b.y) {
-                    for x in range(a.x, b.x) {
+                    // Clipping uses a horizontal ray. Collect the whole
+                    // row in column zero for the central polygon.
+                    let columns = if mask { 0..=0 } else { range(a.x, b.x) };
+                    for x in columns {
                         let id = z as usize * SIDE + x as usize;
                         cells[id].push(line);
                         if i == 0 {
@@ -53,8 +64,14 @@ fn index(region: &Neighbourhood, centre: glam::Vec2, half: f32) -> (Vec<[u32; 4]
     (ranges, lines)
 }
 
-pub(super) fn upload(d: &Device, region: &Neighbourhood, centre: glam::Vec2, half: f32) -> Buffer {
-    let (ranges, lines) = index(region, centre, half);
+pub(super) fn upload(
+    d: &Device,
+    region: &Neighbourhood,
+    centre: glam::Vec2,
+    half: f32,
+    mask: bool,
+) -> Buffer {
+    let (ranges, lines) = index(region, centre, half, mask);
     let mut data = bytemuck::cast_slice(&ranges).to_vec();
     data.extend_from_slice(bytemuck::cast_slice(&lines));
     d.create_buffer_init(&BufferInitDescriptor {

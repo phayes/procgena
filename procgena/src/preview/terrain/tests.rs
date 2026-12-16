@@ -22,6 +22,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
                 preview,
                 start + std::time::Duration::from_millis(ms),
                 [800, 600],
+                None,
             )
             .unwrap();
         if recorded {
@@ -101,6 +102,30 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
         }
         let report = preview.terrain_stats().unwrap().unwrap().mesh;
         assert_eq!(report.status, 2);
+        let mut inspection = preview.clone();
+        inspection.terrain.show_tags = true;
+        assert!(tick(&mut stage, &inspection, start_ms + 90000));
+        for i in 1..5000 {
+            if stage.job.is_none() {
+                break;
+            }
+            tick(&mut stage, &inspection, start_ms + 90000 + i);
+            wait();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(stage.job.is_none());
+        assert_supported(&device, &queue, &stage, 1);
+        let pixels = |view| terrain_pixels(&device, &queue, &stage, view, [256, 192]);
+        let normal = pixels(preview.terrain);
+        // There are no sheer cliffs in this shallow patch. Even below
+        // sea level, a filter with no matches must leave the base intact.
+        inspection.terrain.tag_filter = 7;
+        let tagged = pixels(inspection.terrain);
+        assert!(*normal == *tagged, "non-matching faces were tinted");
+        inspection.terrain.tag_filter = 12;
+        let slopes = pixels(inspection.terrain);
+        assert!(*tagged != *slopes, "slope overlay did not render");
+        assert!(!tick(&mut stage, &inspection, start_ms + 95001));
         check_sea_level(&device, &queue, &stage, preview.terrain, elevation < 0.);
         if let Some(point) = pivot {
             // Raising this preset by 123 m should carry the anchor with
@@ -188,15 +213,97 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
 // threshold relative to the visible height range would affect both.
 fn check_sea_level(d: &Device, q: &Queue, stage: &Stage, mut view: TerrainView, below: bool) {
     view.set_map(true);
-    let tinted = terrain_pixels(d, q, stage, view, [128; 2]);
+    let water = terrain_pixels(d, q, stage, view, [128; 2]);
     view.sea_level = false;
     let ground = terrain_pixels(d, q, stage, view, [128; 2]);
     if below {
         let i = (64 * 128 + 64) * 4;
-        assert!(tinted[i + 2] > ground[i + 2] && tinted[i + 2] > tinted[i]);
+        assert!(water[i + 2] > ground[i + 2] && water[i + 2] > water[i]);
+
+        // Look along Z at 30 degrees with the origin centred. The far
+        // edge of the 128 m patch projects 32 m above centre at sea
+        // level. The bed is well below it, so tinting it cannot pass.
+        view.yaw = 0.;
+        view.pitch = std::f32::consts::FRAC_PI_6;
+        view.pivot = Some(Vec4::W);
+        let bed = terrain_pixels(d, q, stage, view, [128; 2]);
+        view.sea_level = true;
+        let surface = terrain_pixels(d, q, stage, view, [128; 2]);
+        for x in 2..126 {
+            let i = (32 * 128 + x) * 4;
+            let above = i - 128 * 4;
+            assert_eq!(&surface[above..above + 4], &bed[above..above + 4]);
+            assert!(surface[i + 2] > bed[i + 2] + 20, "missing surface at x={x}");
+            // The near cut starts at row 96 and extends to the seabed.
+            let side = (102 * 128 + x) * 4;
+            assert_ne!(
+                &surface[side..side + 4],
+                &bed[side..side + 4],
+                "open side at x={x}"
+            );
+        }
     } else {
-        assert!(*tinted == *ground, "land above 0 m was tinted");
+        assert!(*water == *ground, "land above 0 m was tinted");
     }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn shallow_water_transmits_more_ground_detail_than_deep_water() {
+    use super::super::Preview;
+    use futures_lite::future::block_on;
+
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d, &q).unwrap();
+    let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+    preview.terrain.extent = 0;
+    preview.terrain.set_map(true);
+    preview.terrain.provisional = true;
+    preview.neighbour = None;
+    // A grid line on the bed gives a known contrast change at both
+    // depths. It should still be visible through shallow water.
+    preview.terrain.zoom = 16.;
+    let mut sample = |elevation| {
+        let mut land = TerrainPreset::plains().clone();
+        land.terrain.base.elevation = elevation;
+        preview.main.specimen = Specimen::of(&land);
+        let mut encoder = d.create_command_encoder(&Default::default());
+        assert!(
+            stage
+                .update(&d, &mut encoder, &preview, Instant::now(), [256; 2], None)
+                .unwrap()
+        );
+        q.submit([encoder.finish()]);
+        let render = |metre_grid| {
+            terrain_pixels(
+                &d,
+                &q,
+                &stage,
+                TerrainView {
+                    metre_grid,
+                    ..preview.terrain
+                },
+                [256; 2],
+            )
+        };
+        let lined = render(true);
+        let plain = render(false);
+        let contrast = lined
+            .iter()
+            .zip(plain.iter())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum::<u64>();
+        (plain[(128 * 256 + 128) * 4 + 1], contrast)
+    };
+    let (shallow, visible) = sample(-12.);
+    let (deep, muted) = sample(-230.);
+    assert!(shallow > deep + 35, "green at shelf {shallow}, deep {deep}");
+    assert!(
+        visible > 10_000 && visible > 2 * muted,
+        "{visible} vs {muted}"
+    );
 }
 
 #[test]
@@ -339,7 +446,7 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     let mut tick = |stage: &mut Stage, p: &Preview| {
         let mut encoder = d.create_command_encoder(&Default::default());
         now += Duration::from_millis(40);
-        let recorded = stage.update(&d, &mut encoder, p, now, size).unwrap();
+        let recorded = stage.update(&d, &mut encoder, p, now, size, None).unwrap();
         if recorded {
             q.submit([encoder.finish()]);
             d.poll(PollType::wait_indefinitely()).unwrap();
@@ -478,6 +585,25 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     assert!(near.preparing.is_none());
     assert!(near.faces > 0 && near.labels.iter().all(|l| l.step == 1));
     assert!(!tick(&mut stage, &preview));
+    // Switching between tag scopes keeps the same source snapshots.
+    let mut tagged = preview.clone();
+    tagged.terrain.show_tags = true;
+    tagged.terrain.tag_scope = 2;
+    assert!(tick(&mut stage, &tagged));
+    for _ in 0..5000 {
+        if stage.job.is_none() {
+            break;
+        }
+        tick(&mut stage, &tagged);
+    }
+    assert!(stage.job.is_none());
+    assert_supported(&d, &q, &stage, 5);
+    let inherited = render(&stage, tagged.terrain);
+    tagged.terrain.tag_scope = 1;
+    assert!(!tick(&mut stage, &tagged));
+    let local = render(&stage, tagged.terrain);
+    assert_ne!(&inherited[..], &local[..]);
+    check_tag_overlay(&d, &q, &stage, &tagged, size);
     // In a panned close-up the grid must stay on integer world X/Z,
     // including across the boundaries between four central tiles.
     preview.terrain.borders = false;
@@ -724,4 +850,222 @@ fn check_orbit(d: &Device, q: &Queue, stage: &Stage, source: &super::super::Prev
     assert_eq!(view.pivot_position(), None);
     assert_eq!(view.pan, Vec2::ZERO);
     point
+}
+
+fn check_tag_overlay(
+    d: &Device,
+    q: &Queue,
+    stage: &Stage,
+    preview: &super::super::Preview,
+    size: [u32; 2],
+) {
+    use procgena_terrain_gpu::{TagMeasures, TerrainTags, Vertex};
+
+    let mut p = preview.clone();
+    p.terrain.tag_scope = 0;
+    let pixels = |v| terrain_pixels(d, q, stage, v, [256; 2]);
+    for mode in 0..3 {
+        let view = TerrainView {
+            mode,
+            tag_filter: 1,
+            ..p.terrain
+        };
+        let plain = pixels(TerrainView {
+            show_tags: false,
+            ..view
+        });
+        let invisible = pixels(TerrainView {
+            tag_opacity: 0,
+            ..view
+        });
+        assert!(*plain == *invisible, "opacity zero in mode {mode}");
+        let highlight = pixels(view);
+        let opaque = pixels(TerrainView {
+            tag_opacity: 100,
+            ..view
+        });
+        let tinted = plain
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(highlight.as_chunks::<4>().0)
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            (100..65000).contains(&tinted),
+            "valley coverage {tinted} in mode {mode}"
+        );
+        assert!(*highlight != *opaque, "opacity did not affect mode {mode}");
+    }
+    if let Some(path) = std::env::var_os("PROCGENA_TERRAIN_TAG_IMAGE") {
+        let rgba = terrain_pixels(d, q, stage, p.terrain, size);
+        image::save_buffer(path, &rgba, size[0], size[1], image::ColorType::Rgba8).unwrap();
+    }
+
+    // Project the centroid of a known, multiply tagged face in the
+    // positive quadrant into this centred, square map. Read the original
+    // mesh and classifier directly for an independent expected result.
+    let Surface::Mesh(cache) = &stage.scene.as_ref().unwrap().surface else {
+        panic!()
+    };
+    let tile = &cache.tiles[&ChunkKey::new(0, 0, 0)];
+    let tags = tile.tags.as_ref().unwrap();
+    let read = |b: &Buffer| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        util::DownloadBuffer::read_buffer(d, q, &b.slice(..), move |r| tx.send(r).unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        rx.recv().unwrap().unwrap()
+    };
+    let words = read(tags.faces());
+    let count = bytemuck::pod_read_unaligned::<Info>(&read(tile.chunk.info()))
+        .committed
+        .faces;
+    let (f, &word) = bytemuck::cast_slice::<_, TerrainTags>(&words)[..count as usize]
+        .iter()
+        .enumerate()
+        .find(|(_, w)| w.local() != 0 && w.inherited() != 0 && w.combined().count_ones() >= 2)
+        .unwrap();
+    let indices = read(tile.chunk.indices());
+    let vertices = read(tile.chunk.vertices());
+    let ids = bytemuck::cast_slice::<_, [u32; 3]>(&indices[..count as usize * 12])[f];
+    let [a, b, c] = ids.map(|id| {
+        glam::Vec3::from(bytemuck::cast_slice::<_, Vertex>(&vertices)[id as usize].position)
+    });
+    let centre = (a + b + c) / 3.;
+    let at =
+        Some([centre.x, centre.z].map(|v| v * 0.94 * p.terrain.zoom / p.terrain.span() as f32));
+    let measures = read(tags.measures());
+    let cell = (centre.x / 4.) as usize + 16 * (centre.z / 4.) as usize;
+    let m = bytemuck::cast_slice::<_, TagMeasures>(&measures)[cell];
+
+    assert!(p.terrain_hover(at).is_none());
+    assert!(p.needs_terrain_hover());
+    let mut encoder = d.create_command_encoder(&Default::default());
+    assert!(stage.inspect(d, &mut encoder, &p, size, false));
+    assert!(!stage.inspect(d, &mut encoder, &p, size, false));
+    q.submit([encoder.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    let hit = p.terrain_hover(at).unwrap();
+    assert_eq!(hit.tags, word);
+    assert_eq!(hit.step, 1);
+    assert!(!hit.root);
+    assert!((hit.height - centre.y).abs() < 0.01);
+    assert!((hit.value - m.slope2.sqrt().atan().to_degrees()).abs() < 0.02);
+    assert!(!p.needs_terrain_hover());
+    // Changing the overlay and leaving before completion must discard
+    // the first result, even if the pointer later returns to this point.
+    p.terrain.tag_filter = 15;
+    assert!(p.terrain_hover(at).is_none());
+    let mut encoder = d.create_command_encoder(&Default::default());
+    assert!(stage.inspect(d, &mut encoder, &p, size, false));
+    p.terrain_hover(None);
+    q.submit([encoder.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert!(p.terrain_hover(at).is_none());
+    let mut encoder = d.create_command_encoder(&Default::default());
+    assert!(stage.inspect(d, &mut encoder, &p, size, false));
+    q.submit([encoder.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+    assert!((p.terrain_hover(at).unwrap().value - m.relief).abs() < 0.01);
+    p.terrain_hover(None);
+}
+
+fn assert_supported(d: &Device, q: &Queue, stage: &Stage, levels: usize) {
+    use procgena_terrain_gpu::{ContextGrid, TerrainTags};
+    let Surface::Mesh(cache) = &stage.scene.as_ref().unwrap().surface else {
+        panic!()
+    };
+    assert!(!cache.plan.draw.tiles.is_empty());
+    for k in &cache.plan.draw.tiles {
+        let tags = cache.tiles[k].tags.as_ref().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        util::DownloadBuffer::read_buffer(d, q, &tags.contexts().slice(..), move |r| {
+            tx.send(r).unwrap()
+        });
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let buffer = rx.recv().unwrap().unwrap();
+        let sources = bytemuck::cast_slice::<_, ContextGrid>(&buffer);
+        assert_eq!(sources.len(), levels);
+        for source in sources {
+            assert!(
+                source.revisions.iter().all(|&r| r != 0),
+                "{k:?} {:?}",
+                source.revisions
+            );
+            assert!(source.cells.iter().all(|&c| c & TerrainTags::PENDING == 0));
+        }
+    }
+}
+
+impl Stage {
+    // Exercise the idle worker before the close-up draw. At this size the
+    // ordinary Terrain camera would never demand one-metre samples.
+    pub(in crate::preview) fn check_biome_cache(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        region: &Region,
+        view: View,
+        size: [u32; 2],
+    ) {
+        use super::super::Preview;
+        use std::time::Duration;
+        let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+        preview.view = view;
+        let mut now = Instant::now();
+        let mut tick = |stage: &mut Stage, p: &Preview| {
+            now += Duration::from_millis(160);
+            let mut e = d.create_command_encoder(&Default::default());
+            if stage.update(d, &mut e, p, now, size, Some(region)).unwrap() {
+                q.submit([e.finish()]);
+                d.poll(PollType::wait_indefinitely()).unwrap();
+            } else if stage.active() {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        let key = ChunkKey::new(0, 0, 0);
+        let tile = |stage: &Stage| {
+            let Surface::Mesh(cache) = &stage.scene().unwrap().surface else {
+                return None;
+            };
+            assert!(cache.failed.is_empty());
+            assert!(cache.plan.draw.faces <= TRIANGLE_CAP);
+            cache
+                .plan
+                .draw
+                .tiles
+                .contains(&key)
+                .then(|| cache.tiles[&key].chunk.vertices().clone())
+        };
+        for _ in 0..5000 {
+            tick(self, &preview);
+            if tile(self).is_some() || !self.active() {
+                break;
+            }
+        }
+        let original = tile(self).expect("idle camera should reach 1 m");
+        // The standalone source uses the same elevation and relief seed
+        // as placement, including at the finest level.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let bytes = size_of::<procgena_terrain_gpu::Vertex>() as u64;
+        util::DownloadBuffer::read_buffer(d, q, &original.slice(..bytes), move |r| {
+            tx.send(r).unwrap()
+        });
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let buffer = rx.recv().unwrap().unwrap();
+        let [x, height, z] = bytemuck::from_bytes::<procgena_terrain_gpu::Vertex>(&buffer).position;
+        let p = key.min_corner() + DVec2::new(x.into(), z.into());
+        assert!((region.terrain().height(p) - height).abs() < 0.002);
+
+        // A colour layer, zoom and return must reuse the actual allocation.
+        for zoom in [360., 1.] {
+            preview.view = view;
+            preview.view.zoom = zoom;
+            preview.view.pan = view.pan.map(|v| v * zoom);
+            preview.view.coverage = zoom > 1.;
+            tick(self, &preview);
+            assert_eq!(tile(self).as_ref(), Some(&original));
+        }
+        assert!(preview.terrain_stats().is_none());
+    }
 }

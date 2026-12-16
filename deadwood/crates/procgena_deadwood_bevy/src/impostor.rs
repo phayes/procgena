@@ -7,7 +7,7 @@ use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core_bevy::instanced::{InstancedScatter, InstancedStandardMaterial};
+use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor::{
     BakeOutput, BakePart, BakeSettings, BakeStandardMaterial, Impostor, ImpostorKey,
@@ -237,24 +237,24 @@ pub(crate) fn show_impostors(
     }
 }
 
-/// Gives each scatter's slots the impostors of their variants as they are
+/// Gives each ecotope's slots the impostors of their variants as they are
 /// baked.
-pub(crate) fn show_scatter_impostors(
+pub(crate) fn show_ecotope_impostors(
     cache: Res<DeadwoodCache>,
-    mut scatters: Query<(&DrawnVariants, &mut InstancedScatter)>,
+    mut ecotopes: Query<(&DrawnVariants, &mut InstanceBatch)>,
 ) {
     if cache.impostors.is_empty() {
         return;
     }
-    for (drawn, mut scatter) in &mut scatters {
+    for (drawn, mut ecotope) in &mut ecotopes {
         let missing =
             |(slot, key): (&procgena_core_bevy::instanced::InstancedSlot, &VariantKey)| {
                 !slot.impostor && cache.impostors.contains_key(key)
             };
-        if !scatter.slots.iter().zip(&drawn.0).any(missing) {
+        if !ecotope.slots.iter().zip(&drawn.0).any(missing) {
             continue;
         }
-        let slots: Vec<_> = scatter
+        let slots: Vec<_> = ecotope
             .slots
             .iter()
             .zip(&drawn.0)
@@ -263,7 +263,7 @@ pub(crate) fn show_scatter_impostors(
                 None => slot.clone(),
             })
             .collect();
-        scatter.slots = slots.into();
+        ecotope.slots = slots.into();
     }
 }
 

@@ -164,13 +164,13 @@ The World owns its seed, sea level, region graph configuration, broad elevation 
 
 World scale is a horizontal/vertical pair that stretches generated landscape wavelengths and heights. Asset dimensions, player scale, road and river widths, chunk sizes, mask resolutions and LOD distances remain physical metres. World classes combine scale with region size and intended biome extent. Large continuous forests comprise many neighbouring regions of the same Biome type rather than one oversized region.
 
-Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. Exact selector parameters and point-pin ownership belong to the World selection design.
+Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. World presets can use ordered first-match rules or a versioned weighted selector.
 
-The selector reads the canonical **unwarped** region topology, not terrain heights or final warped polygons. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. Position-based pins require an explicit, non-circular ownership convention; the architecture does not prescribe a final convention.
+The selector reads the canonical **unwarped** region topology, not terrain heights or final warped polygons. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. In weighted Worlds a point pin resolves against the straight outline with seed-dependent corner drift. Position queries for land use the final outline, with warped edges where neighbouring Biomes differ.
 
 ### 4.2 WorldTerrain and seams
 
-`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
+`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. The signed `base.elevation` in each Terrain preset is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
 
 There are three independent continuity problems: geographical region geometry, geometric terrain continuity, and ecological cover continuity. The World owns the first, WorldTerrain the second, and Biomes the third.
 
@@ -329,6 +329,8 @@ GPU consumers batch by chunk and keep mesh/index data resident. CPU consumers us
 
 [Progressive terrain classification](docs/progressive-terrain-classification.md) is part of generation. By default, classify each required level once after committing geometry. A parent supplies both a mesh to refine and a classification that can drive finer features. For example, L2 valley walls can select L1 gully sites. L0 retains those paths and measures the resulting incisions.
 
+Classification uses a versioned internal profile shared by all terrain presets. Studio filters only what it displays. Any future customization belongs at World scope, with the resolved profile included in classification identity. A geometric basin means a hollow with substantial concavity on both axes. It implies neither a closed drainage boundary nor a lake.
+
 Generators read only earlier immutable stages. When newly introduced relief must guide features at the same level, an explicit intermediate classification may read a pre-feature construction field. It is private to construction. Realized labels use the committed TIN and semantic inputs. Shared measurement rules specify physical distances and a numeric profile. Missing inputs leave a dependent product unavailable.
 
 Each face carries multiple tags. Its centroid samples compact XZ context grids from declared source levels, so flips and clipping need no face ancestry. Local shape and exposed feature provenance remain distinguishable from inherited context. A flat ledge can be part of a cliff without being steep. Point queries sample their own position. A dominant `Landform` supports single-colour maps. Exact exclusions read feature vectors.
@@ -342,6 +344,8 @@ GPU classification reuses triangle heights on a regular lattice, shares bounded 
 A Biome binds a Terrain definition to a set of Ecotopes and the rules that select them. It describes climate and character, not merely a polygon or a material. A Terrain preset can be reused by different Biomes: the same mountain terrain may support alpine meadow or alpine forest.
 
 The Biome evaluates canonical tags, flags and measures at explicit, camera-independent scales. Ordered rules combine landscape context, local shape and feature provenance into Ecotope weights. Noise and coverage geometry soften or shape boundaries, for example meadows breaking up a forest or a narrow fringe following a stream. The region's Biome identity and upstream climate fields remain separate semantic inputs.
+
+Rules can overlap inside a region. Each matching rule multiplies its weight by the local share and any outer mask. Hard terrain exclusions still apply. At a two-sided boundary the reference agreement takes the larger requested blend reach in metres. The two sides evaluate a smoothstep over the same signed distance with opposite signs, giving complementary shares before tag filtering. A zero reach gives a hard edge with a half share exactly on the boundary. Both sides feed one placement pass, even when they use the same preset.
 
 ### 6.2 Ecotope
 
@@ -372,7 +376,7 @@ ecotope:
       algorithm: cover
       priority: 150
       entries:
-        floor: { plant: forest_floor, max_slope: 40.0 }
+        floor: { plant: fern, density: 0.5, max_slope: 40.0 }
 ```
 
 This illustrative preset uses the layer/entry structure; parameter values are examples, not global defaults. The complete content contract is in [Ecotope layers](docs/decisions/ecotope-layers.md).
@@ -395,9 +399,9 @@ flowchart TD
 
 Placement consumes canonical ground at the layer's designated level, coverage, seed, spatial requests and edits. It produces copies and bounded exclusion/influence products. Layers use one World-wide priority scale; ties across Ecotopes use stable address prefixes, not load order. Higher layers mask lower layers, including across Ecotope and region boundaries. Duplicate priorities within an Ecotope are invalid. Long soft influence can come from density fields rather than forcing distant copies to be realized.
 
-A mixed `points` layer uses a common world lattice sized from the smallest entry spacing and aggregate density. Each entry scores a cell with its own keyed stream; the eligible entry with the widest density margin wins. Entry iteration order does not decide the winner. Exact disc exclusion, slope and footing checks and bounded spacing then determine which candidates survive. The odd-round `K_d` spacing rule (five rounds by default) bounds the dependency reach; it is not an unbounded greedy global process. Fixed-point placement coordinates and integer rank/threshold decisions preserve CPU/GPU identity where required, independently of the float-metre mesh representation. Hard exclusions are distinct from sampled soft masks.
+A mixed `points` layer uses a world lattice with a fixed cell width in metres. Each cell has at most one candidate. Total density times cell area sets the occupancy probability, multiplied by the local coverage. An independent draw selects an entry in canonical key order with probability proportional to its density. Per-entry streams control patches, scale and yaw. The layer has one explicit placement level shared by all its entries. Exact disc exclusion, slope and footing checks and bounded spacing then determine which candidates survive. The odd-round `K_d` spacing rule (five rounds by default) bounds the dependency reach; it is not an unbounded greedy global process. Fixed-point placement coordinates and integer rank/threshold decisions preserve CPU/GPU identity where required, independently of the float-metre mesh representation. Hard exclusions are distinct from sampled soft masks.
 
-Requests include the required spacing, displacement and footprint margins. A layer can reuse neighbouring finished results from higher-priority layers. Placement built alone must agree with placement built in a larger neighbourhood. Camera, culling, draw order and quality do not determine candidate survival. Quality may limit which areas are realized, not what a realized area contains. The fate of older asset-level Scatter APIs and whether higher-layer copies may serve as attractors are outside this contract.
+Requests include the required spacing, displacement and footprint margins. A layer can reuse neighbouring finished results from higher-priority layers. Placement built alone must agree with placement built in a larger neighbourhood. Camera, culling, draw order and quality do not determine candidate survival. Quality may limit which areas are realized, not what a realized area contains. An entry owns its specimen pool size. Renderers use the slot chosen during placement. Whether higher layers may attract later copies is still open.
 
 ## 7. Assets, specimens and modifiers
 
@@ -594,16 +598,29 @@ The metadata system (`procgena_core::meta` and `<kind>.meta.yml`) describes sett
 
 The [desktop studio](procgena/README.md) uses `bevy_egui`. It reads the
 shared `procgena.yml` manifest and ordinary `presets/<kind>/<key>.<kind>.yml`
-files for seven asset families and terrain. Each draft tracks saved options, current
+files for seven asset families, terrain and Worlds. Each draft tracks saved options, current
 options and an undo history. A project variant records differences from
-its parent. The studio collection resolves against the built-in catalogue,
+its parent. If a World removes an inherited map key that a difference
+cannot express, Studio writes the complete settings without a parent.
+The studio collection resolves against the built-in catalogue,
 so a project copy can inherit directly from the original generator preset.
 The camera, lighting, inspector filters and part isolation are view state.
 For terrain, the neighbour selection, swap, overlays and extent also belong
 to the view. The studio combines the asset and terrain catalogues and routes
 terrain drafts to `procgena_terrain_gpu`. The library and seed browser draw
 each terrain in isolation. The viewport builds the active draft with its
-surroundings. Mesh export uses that extent and its committed triangles.
+surroundings. The sea-level overlay projects the drawn triangles onto
+Y = 0 and clips them using their interpolated ground heights. It shares
+the ground’s depth buffer. Picking targets the ground. Mesh export uses the committed terrain
+triangles across the full preview extent.
+
+The World editor uses `World::biomes` and the region graph to draw a
+top-down map. A background worker builds a padded patch with one extra
+ring for the edge policy. A patch is reusable only for the same immutable
+World and a viewport within its bounds. The map needs no terrain plans
+or meshes. Field overlays, zoom and comparison with the initial draw
+are view state. Selection settings, pins and authored bumps belong to
+the World preset.
 
 `procgena_gpu` is independent of Bevy. Host code resolves and validates
 the native options and prepares the seeded structural data. For example,

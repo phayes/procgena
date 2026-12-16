@@ -31,14 +31,13 @@ use bevy::render::renderer::RenderDevice;
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use procgena_biome::EcotopePreset;
 use procgena_core::ChildKey;
 use procgena_core_bevy::instanced::{
-    InstancedScatter, InstancedSlot, InstancedTimings, read_instance_counts,
+    InstanceBatch, InstancedSlot, InstancedTimings, read_instance_counts,
 };
-use procgena_tree::{ScatterTree, TreePreset, TreeScatter};
-use procgena_tree_bevy::{
-    TreePlugin, TreeScatterGenerating, TreeScatterInstances, TreeScatterParams,
-};
+use procgena_tree::TreePreset;
+use procgena_tree_bevy::{GroveGenerating, GroveInstances, GroveParams, TreePlugin};
 
 /// Trees per hectare.
 const DENSITY: f32 = 400.0;
@@ -92,7 +91,14 @@ fn main() {
         willow.fruit = None;
     }
     let key = ChildKey::new("willows").expect("a child key");
-    let grove = TreeScatter::new(vec![ScatterTree::custom(key, willow, DENSITY, SPACING)]);
+    let mut grove = EcotopePreset::spring_blossom().ecotope.clone();
+    let entries = &mut grove.layers.values_mut().next().unwrap().entries;
+    entries.retain(|k, _| k == &key);
+    let entry = entries.get_mut(&key).unwrap();
+    entry.placement.density = DENSITY / 10000.;
+    entry.placement.spacing = SPACING;
+    entry.asset =
+        procgena_biome::Asset::new("tree", procgena_core::preset::to_value(&willow)).unwrap();
     let image = Image::new_target_texture(1280, 720, TextureFormat::Rgba8UnormSrgb, None);
     let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     let camera = app
@@ -108,12 +114,12 @@ fn main() {
     ));
     let grove = app
         .world_mut()
-        .spawn(TreeScatterParams::new(grove, Vec2::splat(side)))
+        .spawn(GroveParams::new(grove, Vec2::splat(side)))
         .id();
     wait_until_settled(&mut app, grove);
     let trees = app
         .world()
-        .get::<TreeScatterInstances>(grove)
+        .get::<GroveInstances>(grove)
         .map_or(0, |instances| instances.trees().len());
     app.sub_app_mut(RenderApp)
         .world_mut()
@@ -176,18 +182,15 @@ fn wait_until_settled(app: &mut App, grove: Entity) {
     while settled < 30 {
         assert!(Instant::now() < deadline, "the grove did not settle");
         app.update();
-        let building = app
-            .world()
-            .entity(grove)
-            .contains::<TreeScatterGenerating>();
+        let building = app.world().entity(grove).contains::<GroveGenerating>();
         let impostors = app
             .world()
-            .get::<InstancedScatter>(grove)
-            .is_some_and(|scatter| {
+            .get::<InstanceBatch>(grove)
+            .is_some_and(|batch| {
                 // Tree variants, not catkin clusters, which have no cull of
                 // their own: their tree decides how far they are drawn.
                 let is_tree = |slot: &&InstancedSlot| slot.cull;
-                let mut variants = scatter.slots.iter().filter(is_tree).peekable();
+                let mut variants = batch.slots.iter().filter(is_tree).peekable();
                 variants.peek().is_some() && variants.all(|slot| slot.impostor)
             });
         let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();

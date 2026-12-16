@@ -1,7 +1,16 @@
+use super::{
+    atlas::{self, Atlas},
+    biome::Survey,
+    terrain,
+};
 use bevy::math::Vec3;
 use procgena_gpu::{GpuMesh, Vertex};
 use wgpu::{util::DeviceExt, *};
 
+// Fade in card shadows once the specimen diagonal covers this many
+// screen pixels. Small cover still draws in the colour and pick passes.
+pub(super) const SHADOW_PIXELS: f32 = 10.;
+const LIGHT_HALF: f32 = 0.91;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 
@@ -18,6 +27,8 @@ pub struct View {
     pub isolate: bool,
     pub paper: bool,
     pub grid: bool,
+    pub landforms: bool,
+    pub coverage: bool,
 }
 
 impl Default for View {
@@ -34,7 +45,58 @@ impl Default for View {
             isolate: false,
             paper: false,
             grid: true,
+            landforms: false,
+            coverage: false,
         }
+    }
+}
+
+fn direction(yaw: f32, pitch: f32) -> Vec3 {
+    Vec3::new(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    )
+}
+
+// Keep the layout in sync with Camera in stage.wgsl. The matrices and
+// lighting are common to every batch in a draw.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Camera {
+    view: [[f32; 4]; 4],
+    inverse_view: [[f32; 4]; 4],
+    light: [[f32; 4]; 4],
+    eye: [f32; 4],
+    sun: [f32; 4],
+    settings: [f32; 4],
+    selection: [f32; 4],
+    pattern_colour: [f32; 4],
+    pattern: [f32; 4],
+    surface: [f32; 4],
+    stem: [f32; 4],
+    entry: [f32; 4],
+    lod: [f32; 4],
+    tile: [f32; 4],
+}
+
+impl Camera {
+    fn material(&mut self, m: &procgena_gpu::Materials) {
+        self.selection[0] = m.cutoff;
+        self.pattern_colour = m.pattern_colour;
+        self.pattern = m.pattern;
+        self.surface = [
+            m.projection[0],
+            m.projection[1],
+            m.roughness.unwrap_or(0.7),
+            m.metallic,
+        ];
+        self.stem = [
+            m.stem_average[0],
+            m.stem_average[1],
+            m.stem_average[2],
+            m.translucency,
+        ];
     }
 }
 
@@ -44,15 +106,28 @@ impl View {
         self.pan = [0., 0.];
     }
 
-    fn uniform(self, [w, h]: [u32; 2], m: &procgena_gpu::Materials, at: [f32; 2]) -> Vec<[f32; 4]> {
+    pub fn axes(self) -> [Vec3; 3] {
+        let eye = direction(self.yaw, self.pitch);
+        let right = Vec3::Y.cross(eye).normalize();
+        [right, eye.cross(right), eye]
+    }
+
+    pub fn centre_on(&mut self, point: Vec3) {
+        let [right, up, _] = self.axes();
+        let scale = self.zoom / 0.72;
+        self.pan = [-point.dot(right) * scale, point.dot(up) * scale];
+    }
+
+    pub fn zoom_at(&mut self, factor: f32, cursor: [f32; 2]) {
+        let zoom = (self.zoom * factor).clamp(0.25, 2048.);
+        for (offset, anchor) in self.pan.iter_mut().zip(cursor) {
+            *offset = anchor + (*offset - anchor) * (zoom / self.zoom);
+        }
+        self.zoom = zoom;
+    }
+
+    fn uniform(self, [w, h]: [u32; 2], at: [f32; 2], frame: Frame<'_>) -> Camera {
         let (w, h) = (w as f32, h as f32);
-        let direction = |yaw: f32, pitch: f32| {
-            Vec3::new(
-                yaw.sin() * pitch.cos(),
-                pitch.sin(),
-                yaw.cos() * pitch.cos(),
-            )
-        };
         let eye = direction(self.yaw, self.pitch);
         let sun = direction(self.sun, 0.87);
         let half = 0.72 / self.zoom;
@@ -68,42 +143,124 @@ impl View {
             0.1,
             6.,
         ) * glam::camera::rh::view::look_at_mat4(eye * 3., Vec3::ZERO, Vec3::Y);
-        let light =
-            glam::camera::rh::proj::directx::orthographic(-0.91, 0.91, -0.91, 0.91, 0.1, 6.)
-                * glam::camera::rh::view::look_at_mat4(sun * 3., Vec3::ZERO, Vec3::Y);
-        let mut words = Vec::with_capacity(20);
-        for m in [view, view.inverse(), light] {
-            words.extend(m.to_cols_array_2d());
+        let light = glam::camera::rh::proj::directx::orthographic(
+            -LIGHT_HALF,
+            LIGHT_HALF,
+            -LIGHT_HALF,
+            LIGHT_HALF,
+            0.1,
+            6.,
+        ) * glam::camera::rh::view::look_at_mat4(sun * 3., Vec3::ZERO, Vec3::Y);
+        // Fit the shadow map to the sampled terrain so the depth bias and
+        // texel size shrink with the visible area without moving the eye.
+        let light = if let Frame::Biome { centre, scale, .. } = frame {
+            light
+                * glam::Mat4::from_scale(Vec3::splat(scale.recip()))
+                * glam::Mat4::from_translation(-centre)
+        } else {
+            light
+        };
+        Camera {
+            view: view.to_cols_array_2d(),
+            inverse_view: view.inverse().to_cols_array_2d(),
+            light: light.to_cols_array_2d(),
+            eye: eye.extend(f32::from(self.paper)).to_array(),
+            sun: sun.extend(self.power).to_array(),
+            settings: [w, h, self.mode as f32, f32::from(self.grid)],
+            selection: [
+                0.,
+                self.focus as f32 * if self.isolate { -1. } else { 1. },
+                at[0] * 2. - 1.,
+                1. - at[1] * 2.,
+            ],
+            ..bytemuck::Zeroable::zeroed()
         }
-        words.push(eye.extend(f32::from(self.paper)).to_array());
-        words.push(sun.extend(self.power).to_array());
-        words.push([w, h, self.mode as f32, f32::from(self.grid)]);
-        words.push([
-            m.cutoff,
-            self.focus as f32 * if self.isolate { -1. } else { 1. },
-            at[0] * 2. - 1.,
-            1. - at[1] * 2.,
-        ]);
-        words.push(m.pattern_colour);
-        words.push(m.pattern);
-        words.push([
-            m.projection[0],
-            m.projection[1],
-            m.roughness.unwrap_or(0.7),
-            m.metallic,
-        ]);
-        words.push([
-            m.stem_average[0],
-            m.stem_average[1],
-            m.stem_average[2],
-            m.translucency,
-        ]);
-        words
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Ground<'a> {
+    pub terrain: &'a terrain::Scene,
+    pub survey: &'a Survey,
+    pub paint: &'a TextureView,
+    pub canopy: Option<&'a atlas::Canopy>,
+    pub pick_id: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum Frame<'a> {
+    Specimen,
+    Ecotope,
+    Biome {
+        span: f32,
+        centre: Vec3,
+        scale: f32,
+        ground: Option<Ground<'a>>,
+    },
+}
+
+/// A batch owns a handle to either a resident transform buffer or a
+/// subrange of the frame's packed mesh and impostor transforms.
+pub struct Transforms {
+    buffer: Buffer,
+    bytes: std::ops::Range<u64>,
+}
+
+impl Transforms {
+    pub const STRIDE: u64 = size_of::<[f32; 16]>() as u64;
+
+    pub fn range(buffer: &Buffer, bytes: std::ops::Range<u64>) -> Self {
+        debug_assert!(bytes.start <= bytes.end && bytes.end <= buffer.size());
+        debug_assert!(
+            bytes.start.is_multiple_of(Self::STRIDE) && bytes.end.is_multiple_of(Self::STRIDE)
+        );
+        Self {
+            buffer: buffer.clone(),
+            bytes,
+        }
+    }
+
+    pub fn count(&self) -> u32 {
+        ((self.bytes.end - self.bytes.start) / Self::STRIDE) as u32
+    }
+
+    fn slice_from(&self, first: u32) -> BufferSlice<'_> {
+        self.buffer
+            .slice(self.bytes.start + u64::from(first) * Self::STRIDE..self.bytes.end)
+    }
+}
+
+impl From<Buffer> for Transforms {
+    fn from(buffer: Buffer) -> Self {
+        Self {
+            bytes: 0..buffer.size(),
+            buffer,
+        }
+    }
+}
+
+pub struct Batch<'a> {
+    /// One-based scene label, shared by all draws of a group. Zero
+    /// leaves single-specimen part picking to the vertex shader.
+    pub pick_id: u32,
+    pub cast_shadow: bool,
+    pub mesh: &'a GpuMesh,
+    pub card: Option<&'a Atlas>,
+    pub transforms: Transforms,
+}
+
 pub struct Stage {
+    ground: [GroundPass; 3],
+    identity: Buffer,
+    baker: RenderPipeline,
+    composite: RenderPipeline,
+    views: Buffer,
+    downsample: RenderPipeline,
+    cards: RenderPipeline,
+    select_card: RenderPipeline,
+    patch_bounds: Buffer,
     cast: RenderPipeline,
+    cast_card: RenderPipeline,
     pick: RenderPipeline,
     pub(super) maps: super::maps::Maps,
     repeat: Sampler,
@@ -156,52 +313,89 @@ impl Target {
 
 impl Stage {
     pub fn new(device: &Device) -> Self {
-        let module = device.create_shader_module(include_wgsl!("stage.wgsl"));
-        let buffers = [Some(VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as u64,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &[
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: 0,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Uint32,
-                    offset: 12,
-                    shader_location: 1,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: 16,
-                    shader_location: 2,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: 32,
-                    shader_location: 3,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Uint32,
-                    offset: 44,
-                    shader_location: 4,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Float32x2,
-                    offset: 48,
-                    shader_location: 5,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Uint32,
-                    offset: 28,
-                    shader_location: 6,
-                },
-            ],
-        })];
+        let module = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Studio stage and shared impostor layout"),
+            source: ShaderSource::Wgsl(
+                format!(
+                    "const FRAMES = {}u;\nconst VIEW_TEXELS = {}.0;\n{}",
+                    atlas::FRAMES,
+                    atlas::VIEW,
+                    concat!(
+                        include_str!(
+                            "../../../impostor/crates/procgena_impostor/src/shaders/layout.wesl"
+                        ),
+                        "\n",
+                        include_str!("stage.wgsl"),
+                        "\n",
+                        include_str!("impostors.wgsl"),
+                        "\n",
+                        include_str!("terrain/geometry.wgsl"),
+                        "\n",
+                        include_str!("biome.wgsl")
+                    )
+                )
+                .into(),
+            ),
+        });
+        let buffers = [
+            Some(VertexBufferLayout {
+                array_stride: size_of::<Vertex>() as u64,
+                step_mode: VertexStepMode::Vertex,
+                attributes: &[
+                    VertexAttribute {
+                        format: VertexFormat::Float32x3,
+                        offset: 0,
+                        shader_location: 0,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Uint32,
+                        offset: 12,
+                        shader_location: 1,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Float32x3,
+                        offset: 16,
+                        shader_location: 2,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Float32x3,
+                        offset: 32,
+                        shader_location: 3,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Uint32,
+                        offset: 44,
+                        shader_location: 4,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Float32x2,
+                        offset: 48,
+                        shader_location: 5,
+                    },
+                    VertexAttribute {
+                        format: VertexFormat::Uint32,
+                        offset: 28,
+                        shader_location: 6,
+                    },
+                ],
+            }),
+            Some(VertexBufferLayout {
+                array_stride: 64,
+                step_mode: VertexStepMode::Instance,
+                attributes: &vertex_attr_array![7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4],
+            }),
+        ];
         let pipeline = |vertex: &str, fragment: Option<&str>| {
             let floor = vertex == "stage";
-            let pick = vertex == "pick_vertex";
-            let cast = vertex == "shadow_vertex";
+            let ground = vertex.starts_with("ground_");
+            let pick = matches!(vertex, "pick_vertex" | "card_selection")
+                || fragment == Some("ground_pick");
+            let tile = vertex == "tile_model";
+            let bake = vertex == "bake_model" || tile;
+            let card = tile || matches!(vertex, "card_model" | "card_selection" | "card_cast");
+            let cast =
+                matches!(vertex, "shadow_vertex" | "card_cast") || fragment == Some("ground_mask");
+            let pair = [Some(FORMAT.into()), Some(atlas::DETAIL.into())];
             let targets = [Some(
                 if pick { TextureFormat::R32Uint } else { FORMAT }.into(),
             )];
@@ -211,16 +405,35 @@ impl Stage {
                 vertex: VertexState {
                     module: &module,
                     entry_point: Some(vertex),
-                    buffers: if floor { &[] } else { &buffers },
+                    buffers: if floor || ground {
+                        &[]
+                    } else if card {
+                        &buffers[1..]
+                    } else {
+                        &buffers
+                    },
                     compilation_options: Default::default(),
                 },
                 fragment: fragment.map(|name| FragmentState {
                     module: &module,
                     entry_point: Some(name),
-                    targets: if cast { &[] } else { &targets },
+                    targets: if cast {
+                        &[]
+                    } else if bake {
+                        &pair
+                    } else {
+                        &targets
+                    },
                     compilation_options: Default::default(),
                 }),
-                primitive: PrimitiveState::default(),
+                primitive: PrimitiveState {
+                    topology: if card {
+                        PrimitiveTopology::TriangleStrip
+                    } else {
+                        PrimitiveTopology::TriangleList
+                    },
+                    ..Default::default()
+                },
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
                     depth_write_enabled: Some(!floor),
@@ -229,7 +442,8 @@ impl Stage {
                     bias: Default::default(),
                 }),
                 multisample: MultisampleState {
-                    count: if pick || cast { 1 } else { 4 },
+                    count: if pick || cast || tile { 1 } else { 4 },
+                    alpha_to_coverage_enabled: vertex == "card_model",
                     ..Default::default()
                 },
                 multiview_mask: None,
@@ -237,7 +451,39 @@ impl Stage {
             })
         };
         Self {
+            ground: ["ground_colour", "ground_mask", "ground_pick"].map(|fragment| GroundPass {
+                mesh: pipeline("ground_mesh", Some(fragment)),
+                join: pipeline("ground_join", Some(fragment)),
+                field: pipeline("ground_field", Some(fragment)),
+            }),
+            composite: pipeline("tile_model", Some("tile_pixel")),
+            baker: pipeline("bake_model", Some("bake_pixel")),
+            cards: pipeline("card_model", Some("shade_card")),
+            select_card: pipeline("card_selection", Some("pick_card")),
+            downsample: atlas::downsample(device),
+            views: super::ecotope::buffer(
+                device,
+                &(0..atlas::FRAMES.pow(2))
+                    .map(|i| {
+                        glam::Mat4::from_translation(Vec3::new(
+                            (i % atlas::FRAMES) as f32,
+                            (i / atlas::FRAMES) as f32,
+                            0.,
+                        ))
+                        .to_cols_array()
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            identity: super::ecotope::buffer(device, &[glam::Mat4::IDENTITY.to_cols_array()]),
+            patch_bounds: device.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Ecotope frame"),
+                contents: bytemuck::cast_slice(
+                    &[12.0f32, 0., 12., 12., 10., 12.].map(|x| x.to_bits() ^ 0x8000_0000),
+                ),
+                usage: BufferUsages::STORAGE,
+            }),
             cast: pipeline("shadow_vertex", Some("mask")),
+            cast_card: pipeline("card_cast", Some("card_mask")),
             pick: pipeline("pick_vertex", Some("id_at")),
             maps: Default::default(),
             repeat: device.create_sampler(&SamplerDescriptor {
@@ -245,6 +491,7 @@ impl Stage {
                 address_mode_v: AddressMode::Repeat,
                 min_filter: FilterMode::Linear,
                 mag_filter: FilterMode::Linear,
+                mipmap_filter: MipmapFilterMode::Linear,
                 ..Default::default()
             }),
             floor: pipeline("stage", Some("backdrop")),
@@ -271,62 +518,367 @@ impl Stage {
         view: View,
         pick: Option<Pick>,
     ) {
+        self.draw_batches(
+            queue,
+            device,
+            encoder,
+            &[Batch {
+                cast_shadow: true,
+                pick_id: 0,
+                mesh,
+                transforms: self.identity.clone().into(),
+                card: None,
+            }],
+            target,
+            output,
+            view,
+            pick,
+            Frame::Specimen,
+        );
+    }
+
+    /// Bake all views in one instanced draw. The indirect stone path
+    /// issues one draw for each view, using the same GPU-generated mesh.
+    pub fn bake(
+        &mut self,
+        queue: &Queue,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        mesh: &GpuMesh,
+    ) -> Atlas {
+        // End at one texel per frame, preserving its integrated coverage.
+        let atlas = Atlas::new(
+            device,
+            [atlas::VIEW * atlas::FRAMES; 2],
+            atlas::VIEW.ilog2() + 1,
+        );
+        self.refresh(queue, device, encoder, mesh, &atlas);
+        atlas
+    }
+
+    pub fn refresh(
+        &mut self,
+        queue: &Queue,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        mesh: &GpuMesh,
+        atlas: &Atlas,
+    ) {
         let maps = &mesh.materials;
+        let mut camera = View::default().uniform([atlas::VIEW; 2], [0.; 2], Frame::Specimen);
+        camera.material(maps);
+        let camera = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Impostor materials"),
+            usage: BufferUsages::UNIFORM,
+            contents: bytemuck::bytes_of(&camera),
+        });
         let base = self.maps.get(device, queue, maps.surface.as_deref());
         let leaf = self.maps.get(device, queue, maps.leaf.as_deref());
         let other = self.maps.get(device, queue, maps.secondary.as_deref());
-        let camera = device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Studio camera"),
-            contents: bytemuck::cast_slice(&view.uniform(
-                target.size,
-                maps,
-                pick.as_ref().map_or([0.; 2], |p| p.at),
-            )),
-            usage: BufferUsages::UNIFORM,
+        let group = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Specimen bake"),
+            layout: &self.baker.get_bind_group_layout(0),
+            entries: &[
+                BindGroupEntry {
+                    binding: 0,
+                    resource: camera.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: mesh.bounds.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 4,
+                    resource: BindingResource::TextureView(&base),
+                },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(&leaf),
+                },
+                BindGroupEntry {
+                    binding: 6,
+                    resource: BindingResource::TextureView(&other),
+                },
+                BindGroupEntry {
+                    binding: 7,
+                    resource: BindingResource::Sampler(&self.repeat),
+                },
+            ],
         });
-        let entries = [
-            BindGroupEntry {
-                binding: 0,
-                resource: camera.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 1,
-                resource: mesh.bounds.as_entire_binding(),
-            },
-            BindGroupEntry {
-                binding: 2,
-                resource: BindingResource::TextureView(&self.shadow),
-            },
-            BindGroupEntry {
-                binding: 3,
-                resource: BindingResource::Sampler(&self.sampler),
-            },
-            BindGroupEntry {
-                binding: 4,
-                resource: BindingResource::TextureView(&base),
-            },
-            BindGroupEntry {
-                binding: 5,
-                resource: BindingResource::TextureView(&leaf),
-            },
-            BindGroupEntry {
-                binding: 6,
-                resource: BindingResource::TextureView(&other),
-            },
-            BindGroupEntry {
-                binding: 7,
-                resource: BindingResource::Sampler(&self.repeat),
-            },
-        ];
-        let group = |pipeline: &RenderPipeline, bindings: &[usize]| {
-            device.create_bind_group(&BindGroupDescriptor {
-                label: Some("Studio scene"),
-                layout: &pipeline.get_bind_group_layout(0),
-                entries: &bindings
-                    .iter()
-                    .map(|i| entries[*i].clone())
-                    .collect::<Vec<_>>(),
-            })
+        atlas.render(device, encoder, &self.downsample, 4, |pass| {
+            pass.set_pipeline(&self.baker);
+            pass.set_bind_group(0, &group, &[]);
+            draw_mesh(
+                pass,
+                &Batch {
+                    cast_shadow: false,
+                    pick_id: 0,
+                    mesh,
+                    card: None,
+                    transforms: self.views.clone().into(),
+                },
+            );
+        });
+    }
+
+    /// Render all solid layers into the same top-down coverage buffer.
+    /// The depth test selects the uppermost specimen across Ecotope edges.
+    pub fn composite(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        canopy: &atlas::Canopy,
+        batches: &[Batch<'_>],
+    ) {
+        let mut camera = View::default().uniform([1, 1], [0.; 2], Frame::Specimen);
+        camera.material(&Default::default());
+        camera.lod[0] = canopy.grid[3];
+        camera.tile = canopy.grid;
+        let camera = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("World tiles"),
+            usage: BufferUsages::UNIFORM,
+            contents: bytemuck::bytes_of(&camera),
+        });
+        let layout = self.composite.get_bind_group_layout(0);
+        canopy
+            .atlas
+            .render(device, encoder, &self.downsample, 1, |pass| {
+                pass.set_pipeline(&self.composite);
+                for batch in batches {
+                    let Some(card) = batch.card else { continue };
+                    let group = device.create_bind_group(&BindGroupDescriptor {
+                        label: Some("Canopy source"),
+                        layout: &layout,
+                        entries: &[
+                            BindGroupEntry {
+                                binding: 0,
+                                resource: camera.as_entire_binding(),
+                            },
+                            BindGroupEntry {
+                                binding: 1,
+                                resource: batch.mesh.bounds.as_entire_binding(),
+                            },
+                            BindGroupEntry {
+                                binding: 5,
+                                resource: BindingResource::TextureView(&card.colour),
+                            },
+                            BindGroupEntry {
+                                binding: 6,
+                                resource: BindingResource::TextureView(&card.detail),
+                            },
+                            BindGroupEntry {
+                                binding: 7,
+                                resource: BindingResource::Sampler(&self.repeat),
+                            },
+                        ],
+                    });
+                    pass.set_bind_group(0, &group, &[]);
+                    draw_mesh(pass, batch);
+                }
+            });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_batches(
+        &mut self,
+        queue: &Queue,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        batches: &[Batch<'_>],
+        target: &Target,
+        output: &TextureView,
+        view: View,
+        pick: Option<Pick>,
+        frame: Frame<'_>,
+    ) {
+        let (pixels, shadow_texels) = if let Frame::Biome { span, scale, .. } = frame {
+            (
+                target.size[0].min(target.size[1]) as f32 * view.zoom / (1.44 * span),
+                self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * span * scale),
+            )
+        } else {
+            (0., 0.)
+        };
+        let ground = match frame {
+            Frame::Biome { ground, .. } => ground,
+            _ => None,
+        };
+        let canopy = ground.and_then(|g| g.canopy);
+        let fraction = canopy.map_or(0., |c| c.fraction(pixels, view.pitch));
+        // Only a click needs individual IDs at maximum aggregation.
+        let batches = if fraction == 1. && pick.is_none() {
+            &[][..]
+        } else {
+            batches
+        };
+        let fallback = procgena_gpu::Materials::default();
+        // The floor still needs a camera in an empty Ecotope. Bind only
+        // one aligned record at a time, even when the full buffer exceeds
+        // the maximum size of a uniform binding.
+        let count = batches.len().max(1);
+        let bytes = size_of::<Camera>() as u64;
+        let stride =
+            bytes.next_multiple_of(device.limits().min_uniform_buffer_offset_alignment.into());
+        let cameras = device.create_buffer(&BufferDescriptor {
+            label: Some("Studio cameras"),
+            size: stride * (count as u64 - 1) + bytes,
+            usage: BufferUsages::UNIFORM,
+            mapped_at_creation: true,
+        });
+        let mut mapped = cameras.get_mapped_range_mut(..).unwrap();
+        let mut camera = view.uniform(target.size, pick.as_ref().map_or([0.; 2], |p| p.at), frame);
+        if let Frame::Biome { scale, span, .. } = frame {
+            camera.entry[1] = scale;
+            camera.entry[3] = span;
+        }
+        camera.lod = [pixels, fraction, shadow_texels, SHADOW_PIXELS];
+        camera.tile = canopy.map_or([0.; 4], |c| c.grid);
+        let mut groups = Vec::with_capacity(count);
+        for i in 0..count {
+            let mesh = batches.get(i).map(|b| b.mesh);
+            let maps = mesh.map_or(&fallback, |m| &m.materials);
+            let base = self.maps.get(device, queue, maps.surface.as_deref());
+            let card = batches.get(i).and_then(|b| b.card);
+            let leaf = card
+                .map(|a| a.colour.clone())
+                .unwrap_or_else(|| self.maps.get(device, queue, maps.leaf.as_deref()));
+            let other = card
+                .map(|a| a.detail.clone())
+                .unwrap_or_else(|| self.maps.get(device, queue, maps.secondary.as_deref()));
+            camera.material(maps);
+            camera.entry[0] = batches.get(i).map_or(0., |b| b.pick_id as f32);
+            camera.entry[2] = f32::from(card.is_some());
+            let offset = i as u64 * stride;
+            mapped
+                .slice(offset as usize..(offset + bytes) as usize)
+                .copy_from_slice(bytemuck::bytes_of(&camera));
+            let entries = [
+                BindGroupEntry {
+                    binding: 0,
+                    resource: BindingResource::Buffer(BufferBinding {
+                        buffer: &cameras,
+                        offset,
+                        size: BufferSize::new(bytes),
+                    }),
+                },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: match frame {
+                        Frame::Ecotope => &self.patch_bounds,
+                        // Empty asset lists still draw the backdrop. Actual
+                        // impostors need the bounds of their own specimen.
+                        _ => mesh.map_or(&self.patch_bounds, |m| &m.bounds),
+                    }
+                    .as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 2,
+                    resource: BindingResource::TextureView(&self.shadow),
+                },
+                BindGroupEntry {
+                    binding: 3,
+                    resource: BindingResource::Sampler(&self.sampler),
+                },
+                BindGroupEntry {
+                    binding: 4,
+                    resource: BindingResource::TextureView(&base),
+                },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(&leaf),
+                },
+                BindGroupEntry {
+                    binding: 6,
+                    resource: BindingResource::TextureView(&other),
+                },
+                BindGroupEntry {
+                    binding: 7,
+                    resource: BindingResource::Sampler(&self.repeat),
+                },
+            ];
+            let group = |pipeline: &RenderPipeline, bindings: &[usize]| {
+                device.create_bind_group(&BindGroupDescriptor {
+                    label: Some("Studio scene"),
+                    layout: &pipeline.get_bind_group_layout(0),
+                    entries: &bindings
+                        .iter()
+                        .map(|i| entries[*i].clone())
+                        .collect::<Vec<_>>(),
+                })
+            };
+            groups.push((
+                if !batches.get(i).is_some_and(|b| b.cast_shadow) {
+                    None
+                } else if card.is_none() {
+                    Some(group(&self.cast, &[0, 1, 5, 7]))
+                } else if pixels >= 1. {
+                    Some(group(&self.cast_card, &[0, 1, 5, 6, 7]))
+                } else {
+                    None
+                },
+                if card.is_some() {
+                    group(&self.cards, &[0, 1, 5, 6, 7])
+                } else {
+                    group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7])
+                },
+                pick.as_ref().map(|_| {
+                    if card.is_some() {
+                        group(&self.select_card, &[0, 1, 5, 6, 7])
+                    } else {
+                        group(&self.pick, &[0, 1, 5, 7])
+                    }
+                }),
+                (i == 0).then(|| group(&self.floor, &[0, 1, 2, 3])),
+            ));
+        }
+        drop(mapped);
+        cameras.unmap();
+        let draw_ground = |pass: &mut RenderPass<'_>, kind: GroundMode| {
+            let Some(land) = ground else { return };
+            let entries = [
+                BindGroupEntry {
+                    binding: 0,
+                    resource: BindingResource::Buffer(BufferBinding {
+                        buffer: &cameras,
+                        offset: 0,
+                        size: BufferSize::new(bytes),
+                    }),
+                },
+                BindGroupEntry {
+                    binding: 2,
+                    resource: BindingResource::TextureView(&self.shadow),
+                },
+                BindGroupEntry {
+                    binding: 3,
+                    resource: BindingResource::Sampler(&self.sampler),
+                },
+                BindGroupEntry {
+                    binding: 4,
+                    resource: BindingResource::TextureView(land.paint),
+                },
+                BindGroupEntry {
+                    binding: 5,
+                    resource: BindingResource::TextureView(
+                        canopy.map_or(land.paint, |c| &c.atlas.colour),
+                    ),
+                },
+                BindGroupEntry {
+                    binding: 6,
+                    resource: BindingResource::TextureView(
+                        canopy.map_or(land.paint, |c| &c.atlas.detail),
+                    ),
+                },
+                BindGroupEntry {
+                    binding: 7,
+                    resource: BindingResource::Sampler(&self.repeat),
+                },
+            ];
+            let material = if kind == GroundMode::Colour {
+                &entries[..]
+            } else {
+                &entries[..1]
+            };
+            self.ground[kind as usize].draw(device, pass, kind, land, material);
         };
         fn depth(view: &TextureView) -> RenderPassDepthStencilAttachment<'_> {
             RenderPassDepthStencilAttachment {
@@ -363,10 +915,16 @@ impl Stage {
                 depth_stencil_attachment: Some(depth(&attachment(device, [1, 1], DEPTH, 1))),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pick);
-            pass.set_bind_group(0, &group(&self.pick, &[0, 1, 5, 7]), &[]);
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            draw_mesh(&mut pass, mesh);
+            draw_ground(&mut pass, GroundMode::Pick);
+            for (batch, bindings) in batches.iter().zip(&groups) {
+                pass.set_pipeline(if batch.card.is_some() {
+                    &self.select_card
+                } else {
+                    &self.pick
+                });
+                pass.set_bind_group(0, bindings.2.as_ref().unwrap(), &[]);
+                draw_mesh(&mut pass, batch);
+            }
             drop(pass);
             let word = device.create_buffer(&BufferDescriptor {
                 label: Some("Part ID"),
@@ -396,10 +954,17 @@ impl Stage {
                 depth_stencil_attachment: Some(depth(&self.shadow)),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.cast);
-            pass.set_bind_group(0, &group(&self.cast, &[0, 1, 5, 7]), &[]);
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            draw_mesh(&mut pass, mesh);
+            draw_ground(&mut pass, GroundMode::Shadow);
+            for (batch, bindings) in batches.iter().zip(&groups) {
+                let Some(group) = &bindings.0 else { continue };
+                pass.set_pipeline(if batch.card.is_some() {
+                    &self.cast_card
+                } else {
+                    &self.cast
+                });
+                pass.set_bind_group(0, group, &[]);
+                draw_mesh(&mut pass, batch);
+            }
         }
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("Specimen stage"),
@@ -408,7 +973,7 @@ impl Stage {
                 depth_slice: None,
                 resolve_target: Some(output),
                 ops: Operations {
-                    load: LoadOp::Clear(Color::BLACK),
+                    load: LoadOp::Clear(Color::TRANSPARENT),
                     store: StoreOp::Discard,
                 },
             })],
@@ -416,22 +981,141 @@ impl Stage {
             ..Default::default()
         });
         pass.set_pipeline(&self.floor);
-        pass.set_bind_group(0, &group(&self.floor, &[0, 1, 2, 3]), &[]);
+        pass.set_bind_group(0, groups[0].3.as_ref().unwrap(), &[]);
         pass.draw(0..3, 0..1);
-        pass.set_pipeline(&self.shade);
-        pass.set_bind_group(0, &group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7]), &[]);
-        pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-        draw_mesh(&mut pass, mesh);
+        draw_ground(&mut pass, GroundMode::Colour);
+        for (batch, bindings) in batches.iter().zip(&groups) {
+            if fraction == 1. && batch.card.is_some() {
+                continue;
+            }
+            pass.set_pipeline(if batch.card.is_some() {
+                &self.cards
+            } else {
+                &self.shade
+            });
+            pass.set_bind_group(0, &bindings.1, &[]);
+            draw_mesh(&mut pass, batch);
+        }
     }
 }
 pub struct Pick {
     pub at: [f32; 2],
     pub done: Box<dyn FnOnce(u32) + Send>,
 }
-fn draw_mesh(pass: &mut RenderPass<'_>, mesh: &GpuMesh) {
+fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
+    let count = batch.transforms.count();
+    if count == 0 {
+        return;
+    }
+    if batch.card.is_some() {
+        pass.set_vertex_buffer(0, batch.transforms.slice_from(0));
+        pass.draw(0..4, 0..count);
+        return;
+    }
+    let mesh = batch.mesh;
+    pass.set_vertex_buffer(0, mesh.vertices.slice(..));
     if let Some(args) = &mesh.indirect {
-        pass.draw_indirect(args, 0)
+        // Stone's GPU mesher supplies a single-instance indirect draw.
+        for i in 0..count {
+            pass.set_vertex_buffer(1, batch.transforms.slice_from(i));
+            pass.draw_indirect(args, 0);
+        }
     } else {
-        pass.draw(0..mesh.vertex_count, 0..1)
+        pass.set_vertex_buffer(1, batch.transforms.slice_from(0));
+        pass.draw(0..mesh.vertex_count, 0..count);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum GroundMode {
+    Colour,
+    Shadow,
+    Pick,
+}
+
+struct GroundPass {
+    mesh: RenderPipeline,
+    join: RenderPipeline,
+    field: RenderPipeline,
+}
+
+impl GroundPass {
+    fn draw(
+        &self,
+        d: &Device,
+        pass: &mut RenderPass<'_>,
+        kind: GroundMode,
+        land: Ground<'_>,
+        material: &[BindGroupEntry<'_>],
+    ) {
+        let scene = land.terrain;
+        let survey = land.survey;
+        let anchor = survey.region.anchor();
+        let centre = (survey.centre - survey.region.centre).as_vec2();
+        let mut materials: [Option<BindGroup>; 3] = Default::default();
+        scene.tiles(kind == GroundMode::Shadow, false, |tile| {
+            let (pipeline, slot) = if tile.indirect.is_some() {
+                (&self.mesh, 0)
+            } else if tile.join.is_some() {
+                (&self.join, 1)
+            } else {
+                (&self.field, 2)
+            };
+            let group = materials[slot].get_or_insert_with(|| {
+                d.create_bind_group(&BindGroupDescriptor {
+                    label: Some("Biome material"),
+                    layout: &pipeline.get_bind_group_layout(0),
+                    entries: material,
+                })
+            });
+            let origin = tile.key.min_corner().as_vec2();
+            let [side, start, scale] = tile.join.unwrap_or_default();
+            let params = [
+                [
+                    origin.x,
+                    origin.y,
+                    tile.key.size() as f32,
+                    scene.half.x * 2.,
+                ],
+                [side, start, scale, kind as u32 as f32],
+                anchor.extend(land.pick_id as f32).to_array(),
+                [centre.x, centre.y, survey.span as f32, 0.],
+                [scene.centre.x, scene.centre.y, scene.half.max_element(), 0.],
+            ];
+            let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Biome tile"),
+                contents: bytemuck::cast_slice(&params),
+                usage: BufferUsages::UNIFORM,
+            });
+            let mut entries = vec![
+                BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 7,
+                    resource: scene.outlines.as_entire_binding(),
+                },
+            ];
+            // The provisional height range only serves Terrain's altitude palette.
+            entries.extend(
+                tile.buffers
+                    .into_iter()
+                    .filter(|(binding, _)| *binding != 12)
+                    .map(|(binding, b)| BindGroupEntry {
+                        binding,
+                        resource: b.as_entire_binding(),
+                    }),
+            );
+            let geometry = d.create_bind_group(&BindGroupDescriptor {
+                label: Some("Biome terrain"),
+                layout: &pipeline.get_bind_group_layout(1),
+                entries: &entries,
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &*group, &[]);
+            pass.set_bind_group(1, &geometry, &[]);
+            tile.draw(pass);
+        });
     }
 }

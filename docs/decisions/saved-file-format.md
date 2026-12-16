@@ -1,5 +1,9 @@
 # Saved-file format: preset bundles
 
+> [Ecotope layers](ecotope-layers.md) supersedes references below to
+> standalone Scatter types and files. Use keyed Ecotope layers and
+> `procgena_core::placement` for shared inputs.
+
 > **Record status: decided** by the user 2026-11-24 (see "Decisions" and
 > "Questions for the user"); not built yet (PB1–PB4, ROADMAP's studio
 > track). The zip library is chosen when PB1 is built. Sections still

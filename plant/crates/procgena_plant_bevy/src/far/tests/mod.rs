@@ -1,9 +1,9 @@
 use super::*;
-use crate::PlantScatterPreset;
+use crate::CompiledCover;
 
 #[test]
 fn a_terrain_of_your_own_gets_what_far_plant_material_uploads() {
-    let far = FarPlants::new(&PlantScatterPreset::MEADOW.plant_scatter)
+    let far = FarPlants::new(&CompiledCover::named("meadow").unwrap().clone().buffer)
         .with_area(Rect::new(-10.0, -20.0, 30.0, 40.0));
     let wind = PlantWindFrame {
         strength: 0.7,
@@ -48,10 +48,12 @@ fn a_terrain_of_your_own_gets_what_far_plant_material_uploads() {
 /// A plant past the last one a field grows does not colour far grass.
 #[test]
 fn far_plants_mix_only_the_plants_a_field_grows() {
-    use crate::{MAX_PLANTS, ScatterPlant, Srgb};
+    use crate::{CoverEntry, MAX_PLANTS, Srgb};
 
-    let grown: Vec<ScatterPlant> = PlantScatterPreset::MEADOW
-        .plant_scatter
+    let grown: Vec<CoverEntry> = CompiledCover::named("meadow")
+        .unwrap()
+        .clone()
+        .buffer
         .plants
         .iter()
         .copied()
@@ -64,8 +66,13 @@ fn far_plants_mix_only_the_plants_a_field_grows() {
     let mut extra = grown.clone();
     extra.push(red);
 
-    let field =
-        |plants: Vec<ScatterPlant>| PlantScatterPreset::MEADOW.plant_scatter.with_plants(plants);
+    let field = |plants: Vec<CoverEntry>| {
+        CompiledCover::named("meadow")
+            .unwrap()
+            .clone()
+            .buffer
+            .with_plants(plants)
+    };
     assert_eq!(
         FarPlants::new(&field(extra)).color,
         FarPlants::new(&field(grown)).color

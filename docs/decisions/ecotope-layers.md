@@ -1,16 +1,16 @@
 # Ecotope layers: Scatters inside the Ecotope, keys at every level
 
-> **Record status: decided** by the user 2026-11-26, as the plan for
-> milestone [EL](../../ROADMAP.md#el-ecotope-layers); not built yet. It
-> supersedes ROADMAP item 9 (tree species keys), C2's fallback from a
-> species key to its preset's key, the open `Scatter` trait as a hook,
-> and Scatters as presets of their own (`.<asset>_scatter.yml`).
+> **Decision updated 2026-12-15.** Ecotopes own all asset placement
+> through keyed layers and entries. Biomes combine overlapping Ecotopes
+> on tagged terrain with continuous coverage weights and negotiated borders.
+> Use one explicit placement level and cell width per layer. Occupancy and
+> weighted entry selection use separate draws so competing entries do not
+> waste cells. These decisions supersede the open questions and the mixed
+> ranking example below. See [architecture §6](../../ARCHITECTURE.md#62-ecotope)
+> and [EL](../../ROADMAP.md#el-ecotope-layers) for the current contract and progress.
 >
-> **Since 2026-11-26** the new architecture builds on this record
-> (reconciliation A10): four levels, with placement as layers. Still
-> open, from the terrain side (A02, A12): each layer places on a fixed,
-> camera-independent canonical TIN level, and how that level is chosen
-> when a `points` layer mixes entries of different kinds is not decided.
+> The original decision of 2026-11-26 supersedes ROADMAP item 9 (tree
+> species keys), C2's preset-key fallback and the open Scatter trait.
 
 ## Bottom line
 

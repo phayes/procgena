@@ -144,7 +144,7 @@ impl std::error::Error for PresetFileError {}
 
 impl PresetFileError {
     /// The error as found at the setting `path`, such as
-    /// `scatters.pines`: a [`Setting`](Self::Setting) error's path is put
+    /// `layers.pines`: a [`Setting`](Self::Setting) error's path is put
     /// under it, and any other error becomes a `Setting` error at `path`
     /// with its message. An empty `path` leaves the error as it is.
     #[must_use]

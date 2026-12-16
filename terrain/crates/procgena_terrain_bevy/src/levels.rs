@@ -10,7 +10,7 @@ use glam::DVec2;
 use procgena_terrain::{ChunkKey, ChunkSelection};
 
 /// How far around the viewers each chunk level is built, whether it is
-/// drawn there or not: the ground Scatters place on.
+/// drawn there or not: the ground Ecotopes place on.
 ///
 /// A chunk is built when it is drawn, or when its nearest point is within
 /// its level's radius of a viewer, measured on the ground. Levels past the

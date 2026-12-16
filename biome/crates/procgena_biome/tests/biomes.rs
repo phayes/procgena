@@ -1,0 +1,165 @@
+use glam::{DVec2, Vec2};
+use procgena_biome::{BiomeFile, BiomePreset, PlacementArea, PlacementInput};
+use procgena_core::preset::{self, Preset};
+use procgena_terrain::{Boundary, Region, RegionId};
+
+fn square() -> Region {
+    Region {
+        id: RegionId(1),
+        boundary: Boundary::Polygon(vec![
+            DVec2::new(-128., -128.),
+            DVec2::new(128., -128.),
+            DVec2::new(128., 128.),
+            DVec2::new(-128., 128.),
+        ]),
+        edges: vec![],
+        corners: vec![],
+    }
+}
+
+#[test]
+fn covered_presets_place_each_rule_and_respect_outer_masks() {
+    for name in ["pine_glade", "rock_garden"] {
+        let p = BiomePreset::named(name).unwrap();
+        let terrain = p.biome.build(p.default_seed, square(), &[]).unwrap();
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(24.));
+        let input = PlacementInput::new(&terrain, area, p.default_seed);
+        let placed = p.biome.place(&terrain, input).unwrap();
+        for rule in &p.biome.ecotope_rules {
+            let count: usize = placed
+                .layers()
+                .iter()
+                .filter(|l| l.prefix.ecotope == rule.key.salt())
+                .map(|l| l.copies().len())
+                .sum();
+            assert!(count > 0, "{name} / {}", rule.key);
+        }
+        let empty = p.biome.place(&terrain, input.with_mask(&|_| 0.)).unwrap();
+        assert!(empty.layers().iter().all(|l| l.copies().is_empty()));
+    }
+}
+
+#[test]
+fn biome_documents_check_tags_and_weights() {
+    for bad in [
+        "required: [bogus]",
+        "landforms: [forest]",
+        "weight: 1.1",
+        "blend_metres: -2",
+        "excluded: [wet], required: [wet]",
+        "ecotope: nonsense",
+    ] {
+        let rule = if bad.starts_with("ecotope") {
+            bad.to_owned()
+        } else {
+            format!("ecotope: meadow, {bad}")
+        };
+        let text = format!("biome:\n  ecotopes:\n    grass: {{{rule}}}\n");
+        assert!(preset::read::<BiomeFile>("test", &text).is_err(), "{bad}");
+    }
+    let file = BiomeFile::named("pine_glade").unwrap();
+    let saved = preset::write(file, None);
+    assert_eq!(
+        preset::read::<BiomeFile>("copy", &saved).unwrap().options,
+        file.options
+    );
+}
+
+#[test]
+fn hard_filters_use_the_actual_ground_at_each_instance() {
+    use procgena_terrain::{Flags, Landform};
+    let mut biome = BiomePreset::named("pine_glade").unwrap().biome.clone();
+    let terrain = biome.build(4, square(), &[]).unwrap();
+    let input = PlacementInput::new(
+        &terrain,
+        PlacementArea::new(DVec2::ZERO, Vec2::splat(24.)),
+        4,
+    );
+    biome.ecotope_rules.retain(|r| r.key.as_str() == "glade");
+    let rule = &mut biome.ecotope_rules[0];
+    rule.landforms = vec![Landform::Plain, Landform::Valley, Landform::Basin];
+    rule.blend_metres = 0.;
+    let placement = biome.place(&terrain, input).unwrap();
+    let plants = placement.layers()[0].copies();
+    assert!(!plants.is_empty());
+    for plant in plants {
+        let p = plant.transform.translation;
+        assert!(matches!(
+            terrain
+                .annotate(DVec2::new(p.x.into(), p.z.into()))
+                .landform,
+            Landform::Plain | Landform::Valley | Landform::Basin
+        ));
+    }
+    biome.ecotope_rules[0].required = Flags::ROAD_BANK;
+    let filtered = biome.place(&terrain, input).unwrap();
+    assert!(filtered.layers()[0].copies().is_empty());
+}
+
+#[test]
+fn regional_map_applies_flags_and_weights_across_a_transition() {
+    use procgena_terrain::{Flags, Labels, Landform};
+    let biome = &BiomePreset::named("pine_glade").unwrap().biome;
+    let labels = (0..16)
+        .map(|x| Labels {
+            landform: if x < 8 {
+                Landform::Plain
+            } else {
+                Landform::Ridge
+            },
+            flags: if x == 14 { Flags::ROAD } else { Flags::NONE },
+        })
+        .collect::<Vec<_>>();
+    let map = biome.coverage_grid(&labels, 16, 1.).unwrap();
+    for (rule, row) in biome.ecotope_rules.iter().zip(map) {
+        assert_eq!(row[14], 0.);
+        if rule.key.as_str() == "glade" {
+            assert_eq!(row[0], 1.);
+            assert!(row[7] > 0.5 && row[8] > 0. && row[8] < 0.5);
+            assert_eq!(row[15], 0.);
+        } else {
+            assert_eq!(row[0], 0.);
+            assert!(row[7] > 0. && row[8] > row[7]);
+            assert_eq!(row[15], 0.65);
+        }
+    }
+}
+
+#[test]
+fn region_preview_preserves_placements_when_adding_detail() {
+    use procgena_core::FlatGround;
+    let preset = BiomePreset::named("pine_glade").unwrap();
+    let biome = &preset.biome;
+    let glade = biome
+        .ecotope_rules
+        .iter()
+        .position(|rule| rule.key.to_string() == "glade")
+        .unwrap();
+    let area = PlacementArea::new(DVec2::new(-12., 5.), Vec2::splat(24.));
+    let input = PlacementInput::new(&FlatGround, area, 4);
+    let draw = |budget| {
+        biome
+            .preview_coverage(RegionId(7), input, budget, |index, _| {
+                f32::from(index == glade)
+            })
+            .unwrap()
+    };
+    let coarse = draw(1024);
+    let fine = draw(500000);
+    let mut count = 0;
+    for layer in coarse.layers() {
+        for copy in layer.copies() {
+            assert_eq!(layer.prefix.ecotope, biome.ecotope_rules[glade].key.salt());
+            assert!(fine.layers().iter().any(|l| l.copies().contains(copy)));
+            count += 1;
+        }
+    }
+    assert!(count > 20 && count < 1024);
+    assert!(
+        fine.layers()
+            .iter()
+            .map(|l| l.copies().len())
+            .sum::<usize>()
+            > 20_000
+    );
+}

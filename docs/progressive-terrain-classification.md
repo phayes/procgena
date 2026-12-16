@@ -8,7 +8,7 @@ refinement. The second must reflect the resulting ground.
 [Architecture §5](../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
 defines ground authority. [Roadmap TG](../ROADMAP.md#tg-progressive-terrain-classification)
 tracks delivery and qualification. Buffer sizes, levels, thresholds and the
-preset syntax below are starting points for experiments. A World pins the
+rule syntax below are starting points for experiments. A World pins the
 accepted choices in its generation profile.
 
 The [GPU terrain performance plan](terrain-performance.md#what-to-investigate-together)
@@ -16,6 +16,109 @@ identifies the decisions shared with construction. Investigate height
 capture and early publication with TG2, ancestor lookup with TG3 and
 changes to feature eligibility with TG4. The classifier can start on
 fixed meshes before any refinement optimization lands.
+
+## Fixed classification profile
+
+**No user settings for classification.** Keep thresholds and source policies
+in a versioned internal profile. Studio can inspect the result without
+changing the rules. Terrain presets on opposite sides of a region boundary
+must share a vocabulary. If tuning becomes necessary, resolve a single
+World profile into the same internal parameters. Preserve the distinction
+between measuring shape, assigning bits and choosing which tags a consumer
+accepts. The worked rules below are design examples, not a preset format.
+
+Profile 1 reads the committed triangle surface at the 16 × 16 cell centres
+of each chunk. The inner and outer stencil steps are four and eight probe
+intervals respectively, in metres after level scaling. A two-cell margin
+comes from same-level neighbours. The angular threshold for significant
+bending is the reference bend per metre times its reference step.
+
+- **Valley or basin.** Require significant concavity across the feature.
+  A basin also needs significant concavity along it, at least one third
+  as strong. Otherwise an elongated hollow stays a valley. Use the same
+  ratio for peak versus ridge. On the GPU grid, also require both diagonal
+  second differences to have the expected sign and meet the same ratio.
+  This keeps a narrow diagonal trench with a flat floor along its length
+  from masquerading as a bowl. At a saddle each axis may qualify separately.
+  A geometric basin says nothing about drainage, carving or water.
+- **Context and detail.** Export broad forms from each measured level.
+  Address each ancestor's original grid directly. Re-evaluate inclination
+  bands, rounded bluffs, benches and narrow channels at the local scale.
+  A face can carry a local valley and inherited basin together. Keep the
+  two masks distinguishable. Never treat unavailable context as a negative
+  observation.
+- **Execution.** Capture cell-centre heights while validating geometry,
+  stage them until publication succeeds, and retain a separate projection
+  path for comparison. Classify only changed dependencies. Share the
+  measured cells between face, vertex and XZ queries. The Studio preview
+  uses its base extent as its explicit root. A persistent World needs the
+  prescribed CT8 root independently of the camera.
+
+This profile covers geometric observations. Authored features, provenance
+from carving and hydrology are separate TF and LK work.
+
+### Profile 1 rule and storage contract
+
+Let `s` be four probe intervals in metres. Apply the outer stencil at
+`2s` and the inner stencil at `s`. A significant bend has magnitude at
+least `0.144 / stencil_step`. Nibe returns the height Hessian in its
+mathematical convention. Negate its ascending eigenvalues to get
+Procgena's convex-positive bends, largest first.
+
+| Bit | Observation | Source and eligibility |
+|---|---|---|
+| 0–3 | Valley, basin, ridge, peak | Outer bends and the aspect test above. Export all four. |
+| 4 | Cliff | Outer grade at least 55°. Require a monotone rise or fall greater than `s` metres on **each** side along X or Z. Export cliff context. |
+| 5–6 | Steep cliff, sheer cliff | Local or inherited cliff plus inner inclination of 55–75° or at least 75° respectively. |
+| 7 | Bluff | Local cliff with significant convex bending along the contour tangent at both steps. |
+| 8 | Gully | L0 or L1. Inner valley, banks on opposite sides at least `s / 8` above the centre and concavity over 1.4 times the positive part of outer concavity. Test axial and diagonal banks. |
+| 9 | Ledge | Local cliff with inner inclination below 15°. |
+| 10 | Hillside | Inner inclination at least 20°. Can coexist with cliff and shape tags. |
+| 15 | Pending | The level lacks committed support. Propagate uncertainty separately for local and inherited bits. |
+
+The GPU stores a local word in bits 0–15 and an OR of exported ancestor
+bits in 16–31. The source of each observation remains inspectable in
+the ordered context grids. A cell's candidate bits need cliff context
+before becoming tags. If a steep or sheer candidate has no confirmed
+cliff and ancestor support is incomplete, mark the local decision pending
+as well. A tile summary includes these candidates so it is
+safe for negative pruning. An 8 × 8 workgroup loads one 12 × 12 patch,
+including margins, and uses it for both steps. Only eligible lanes need
+the inner Hessian. The centre grid samples at 2, 6, …, 62 along each
+axis. This is an approximation for features narrower than four intervals.
+Use the geometric normal from a triangle query for exact footing.
+
+The preview captures heights during the final residual audit in the
+slot's own retired face-error storage. The tile descriptor is uniform
+so the audit and publication each fit eight storage bindings. A successful
+publication copies the 256 heights, counts and revision to the chunk.
+The comparison path projects independently from its committed vertices
+and indices. Early publication releases a slot's result to ordered GPU
+consumers. Studio still changes visible coverage in complete sibling
+groups and exports the complete base level.
+
+For the Tags view, request the eight same-level neighbours of every
+visible chunk and each ancestor. Give visible geometry priority over
+missing margins, and margins priority over speculative refinement.
+Keep just the captured heights and metadata for support-only chunks.
+Invalidate affected stencils and their descendants when support changes.
+Process levels from coarse to fine, staging copies before the compute
+pass for each level.
+
+### Inspecting a face in Studio
+
+Keep the tag filter, scope and opacity independent of the base shading.
+Tint only matching faces and draw contour and wire lines above the tint.
+Resolve the overview to one colour per face. Use the complete local and
+inherited words for the hover readout, even under a single-tag filter.
+
+Picking uses a one-pixel depth pass at the resting pointer, with the same
+projection and face indices as the preview. Read elevation at the hit and
+the selected measurement at the face's classification cell. A display
+join masks terrain behind it and supplies no tag. Read back 16 bytes
+asynchronously. Replace the result slot when the pointer, scene, camera
+or drawn mesh changes. A late callback can only fill its original slot.
+An unchanged view and pointer reuse the result without GPU work.
 
 ## One level at a time
 
@@ -221,7 +324,7 @@ tangent thresholds for steepness. Preserve the public sine convention in
 | Rule | First detector to test | Guard against |
 |---|---|---|
 | Ridge / valley | One strong convex / concave bend, with relative elevation at a broad step | Classifying a planar incline as a ridge |
-| Peak / basin | Both bends significant with the same sign | Turning long ridges into chains of peaks |
+| Peak / basin | Significant same-sign bends with weaker magnitude at least one third of stronger | Turning long ridges into chains of peaks |
 | Cliff | Large relief and sustained steep gradient over a profile | A steep triangle on a tiny bump |
 | Steep / sheer cliff | Within cliff terrain, try local slope bands [55°, 75°) and [75°, 90°) | Marking a flat shelf as sheer |
 | Bluff | Cliff with convex bending across its frontage over a broad step, supported by a second sample or scale | Confusing a sharp straight crest with a rounded projection |
@@ -296,7 +399,8 @@ cell         = floor(N * uv)
 word         = source_words[base + cell.z * N + cell.x]
 ```
 
-Compute the integer key and quadrant on the host. Keep local coordinates
+Compute the integer key on the host. The GPU can use its low bits for
+the quadrant because the divisor is a power of two. Keep local coordinates
 small. Use half-open ownership on both axes. Route a point at a high edge
 to its owner before indexing. For example, an L0 chunk at X index −1
 belongs to L2 index −1, quadrant 3. Its midpoint maps to column 14 of 16.
@@ -345,7 +449,10 @@ avoids a cycle in which two neighbours each wait for the other's labels.
    Fetch same-level triangle heights across chunk and region boundaries,
    including diagonal corners. The source field's one-probe normal halo
    cannot supply a wide realized stencil. A shared coordinate has a
-   single owner. No clamping, wraparound or substitution of a visible LOD.
+   single owner. No clamping, wraparound or substitution of a visible LOD
+   for point queries. Closed preview vertex buffers use the last interior
+   cell on a high edge. Seamless paint must resolve duplicate vertices
+   through the canonical owner before deriving appearance weights.
 2. Acquire only earlier classifications and same-stage **geometry**.
    Build interiors while boundary inputs are pending. Missing input means
    pending or unavailable, including for negative filters. Validate that

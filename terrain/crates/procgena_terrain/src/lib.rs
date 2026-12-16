@@ -143,8 +143,8 @@ pub use graph::{
 };
 pub use hash::region_local_seed;
 pub use label::{
-    BANK_HEIGHT, BANK_WIDTH, CLIFF_SLOPE, Flags, Labels, Landform, SHAPE_CURVATURE, SHAPE_STEP,
-    STEEP_SLOPE, WET_HEIGHT,
+    BANK_HEIGHT, BANK_WIDTH, CLIFF_SLOPE, Flags, Labels, Landform, SHAPE_AXIS_RATIO,
+    SHAPE_CURVATURE, SHAPE_STEP, STEEP_SLOPE, WET_HEIGHT,
 };
 pub use measure::{CURVATURE_STEP, MEASURE_REACH, Measures, SampleDetail, WATER_HEIGHT_REACH};
 pub use noise::MAX_OCTAVES;

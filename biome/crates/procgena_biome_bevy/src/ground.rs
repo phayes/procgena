@@ -6,8 +6,8 @@ use bevy::asset::RenderAssetUsages;
 use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use procgena_biome::PlacementArea;
 use procgena_core::Ground;
-use procgena_core::scatter::ScatterArea;
 
 /// How [`EcotopeParams`](crate::EcotopeParams) draws the ground under its
 /// Ecotope: a plain grey mesh of the ground over the area and a margin
@@ -23,7 +23,7 @@ pub struct GroundPatch {
 impl GroundPatch {
     /// The rectangle drawn around `area`: its smallest and largest World x
     /// and z.
-    pub(crate) fn rectangle(&self, area: ScatterArea) -> (DVec2, DVec2) {
+    pub(crate) fn rectangle(&self, area: PlacementArea) -> (DVec2, DVec2) {
         let half = area.size.as_dvec2() * 0.5 + DVec2::splat(self.margin);
         (area.centre - half, area.centre + half)
     }

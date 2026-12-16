@@ -30,14 +30,14 @@ use super::resources::PlantShared;
 use super::view::{
     BASE_AT, BUCKET_TABLE_WORDS, CAPACITY_AT, MAX_BUCKETS, PlantViewBuffers, ViewUniformData,
 };
+use crate::CompiledCover;
 use crate::PlantPlugin;
-use crate::PlantScatterPreset;
 use crate::PlantWind;
+use crate::covers::{CHUNK_SIZE, FieldTables};
 use crate::gpu_layout::{FieldGpu, NO_CLASS, NO_MAP};
 use crate::mirror;
-use crate::scatters::{CHUNK_SIZE, FieldTables};
 use crate::shader_model::{self, ChunkLayout, DistanceLod, TILE_POINTS};
-use crate::{PlantGround, PlantInteractor, PlantInteractorFootprint, PlantScatter, ScatterPlant};
+use crate::{CoverEntry, PlantCover, PlantGround, PlantInteractor, PlantInteractorFootprint};
 
 /// Copies a buffer to the CPU, waiting for the GPU.
 fn read_buffer(
@@ -273,7 +273,7 @@ fn cpu_instances(tables: &FieldTables, view: &ViewUniformData) -> Vec<[u32; 3]> 
                 field.shape.y
             } else {
                 height
-            } * crate::scatters::reach_factor(&field.levels);
+            } * crate::covers::reach_factor(&field.levels);
             if height < 0.01 || !sphere_visible(&view.planes, root + Vec3::Y * height * 0.5, reach)
             {
                 continue;
@@ -421,7 +421,7 @@ fn headless_app_with(transform: Transform, ground: PlantGround) -> App {
         Transform::from_xyz(-5.0, 1.7, 30.0).looking_at(Vec3::new(5.0, 0.0, 0.0), Vec3::Y),
     ));
     world.spawn((
-        PlantScatter {
+        PlantCover {
             size: Vec2::new(70.0, 50.0),
             ground,
             ..default()
@@ -435,20 +435,20 @@ fn headless_app_with(transform: Transform, ground: PlantGround) -> App {
 
 /// Creates a headless scene with the supplied plants and appearance.
 /// Keeps the harness's field size and ground.
-fn app_with_field(field: PlantScatter) -> App {
+fn app_with_field(field: PlantCover) -> App {
     let mut app = headless_app();
     set_harness_field(&mut app, field);
     app
 }
 
 /// Updates the harness's plants and appearance without changing size or ground.
-fn set_harness_field(app: &mut App, field: PlantScatter) {
+fn set_harness_field(app: &mut App, field: PlantCover) {
     let world = app.world_mut();
     let mut harness = world
-        .query_filtered::<&mut PlantScatter, ()>()
+        .query_filtered::<&mut PlantCover, ()>()
         .single_mut(world)
         .expect("the harness's field");
-    *harness = PlantScatter {
+    *harness = PlantCover {
         size: harness.size,
         ground: harness.ground.clone(),
         density_map: harness.density_map.clone(),

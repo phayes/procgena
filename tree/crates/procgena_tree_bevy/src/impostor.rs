@@ -348,17 +348,19 @@ mod tests {
         }
     }
 
-    /// A Scatter's trees are keyed by their real specimen ids; a tree built
+    /// An Ecotope's trees are keyed by their real specimen ids; a tree built
     /// on its own by its interim one.
     #[test]
-    fn scatter_trees_key_their_impostors_by_their_real_specimens() {
+    fn grove_trees_key_their_impostors_by_their_real_specimens() {
         bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
         let settings = settings();
-        let species = procgena_tree::ScatterTree::new(procgena_tree::TreePreset::oak_small());
+        let species = procgena_tree::TreePreset::oak_small();
         let mut cache = TreeCache::default();
 
-        let options = std::sync::Arc::new(species.variant(2));
-        let real = species.specimen_id(2);
+        let real = species.tree.specimen_id(17, 2);
+        let mut options = species.tree.clone();
+        options.default_seed = real.seed() as i32;
+        let options = std::sync::Arc::new(options);
         let grove = cache.request_specimen(&options, real, &settings);
         assert_eq!(cache.specimen_id(grove), real);
         assert_ne!(real, grove.interim_specimen_id());

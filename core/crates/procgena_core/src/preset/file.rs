@@ -70,7 +70,7 @@ pub trait Preset: Sized + 'static {
     }
 
     /// How this kind's settings refer to presets of other kinds by key,
-    /// such as a Scatter naming its trees. A [`Registry`](super::Registry)
+    /// such as a layer naming its trees. A [`Registry`](super::Registry)
     /// uses it to read presets that refer to project presets, and to answer
     /// which presets use a preset. The default refers to nothing.
     fn references() -> References {

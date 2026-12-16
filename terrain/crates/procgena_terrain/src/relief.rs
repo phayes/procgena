@@ -12,7 +12,7 @@ use crate::calibration::{MASK_OCTAVES, RIDGED_OCTAVES, erosion_damping, mask_thr
 use crate::converge::LayerSpreads;
 use crate::elevation::Elevation;
 use crate::hash::{RELIEF_HILLS, RELIEF_MOUNTAIN_MASK, RELIEF_RIDGES, RELIEF_SWELLS, seed_for};
-use crate::noise::{Octaves, fbm, fbm_gradient, fbm_slope, ridged, ridged_slope};
+use crate::noise::{Octaves, Spectrum};
 use crate::options::{BaseOptions, NoiseLayer, RoadGrades, TerrainOptions};
 use crate::region::EdgeId;
 
@@ -42,10 +42,10 @@ const CREST_SPREAD: f32 = 0.25;
 #[derive(Debug, Clone)]
 pub(crate) struct Relief {
     base: BaseOptions,
-    swell_seed: u32,
-    hill_seed: u32,
-    mask_seed: u32,
-    ridge_seed: u32,
+    swells: Spectrum,
+    hills: Spectrum,
+    mask: Spectrum,
+    ridges: Spectrum,
     mask_threshold: f32,
     roads: RoadGrades,
     field: Option<Arc<BorderField>>,
@@ -98,13 +98,28 @@ impl Relief {
     pub(crate) fn new(options: &TerrainOptions) -> Self {
         let seed = options.default_seed;
         let base = options.base.clone();
+        let rolling = |key, layer: &NoiseLayer| {
+            Spectrum::new(
+                seed_for(seed, key),
+                Octaves {
+                    count: layer.octaves,
+                    gain: layer.roughness,
+                },
+            )
+        };
         Self {
             mask_threshold: mask_threshold(1.0 - base.mountains.coverage),
+            swells: rolling(RELIEF_SWELLS, &base.swells),
+            hills: rolling(RELIEF_HILLS, &base.hills),
+            mask: Spectrum::new(seed_for(seed, RELIEF_MOUNTAIN_MASK), MASK_OCTAVES),
+            ridges: Spectrum::new(
+                seed_for(seed, RELIEF_RIDGES),
+                Octaves {
+                    count: base.mountains.octaves,
+                    gain: RIDGE_GAIN,
+                },
+            ),
             base,
-            swell_seed: seed_for(seed, RELIEF_SWELLS),
-            hill_seed: seed_for(seed, RELIEF_HILLS),
-            mask_seed: seed_for(seed, RELIEF_MOUNTAIN_MASK),
-            ridge_seed: seed_for(seed, RELIEF_RIDGES),
             roads: options.features.roads.grades(),
             field: None,
             borders: Arc::new([]),
@@ -236,41 +251,27 @@ impl Relief {
     /// relief's offset above E.
     pub(crate) fn layer_values(&self, p: DVec2) -> Layers {
         let b = &self.base;
-        let rolling = |layer: &NoiseLayer, seed: u32, erosion: f32| {
+        let rolling = |layer: &NoiseLayer, field: &Spectrum, erosion: f32| {
             if layer.height == 0.0 {
                 return 0.0;
             }
-            let octaves = Octaves {
-                count: layer.octaves,
-                gain: layer.roughness,
-            };
             // Unit-spread noise, so ±height covers about two standard deviations.
-            0.5 * layer.height * fbm(p / f64::from(layer.wavelength), seed, octaves, erosion)
+            0.5 * layer.height * field.height(p / f64::from(layer.wavelength), erosion)
         };
-        let swells = rolling(&b.swells, self.swell_seed, 0.0);
-        let hills = rolling(&b.hills, self.hill_seed, b.erosion);
+        let swells = rolling(&b.swells, &self.swells, 0.0);
+        let hills = rolling(&b.hills, &self.hills, b.erosion);
 
         // Mountains: ridges inside a range mask.
         let m = &b.mountains;
         let mut mountains = 0.0;
         if m.height != 0.0 && m.coverage > 0.0 {
             let wavelength = f64::from(m.wavelength);
-            let range = fbm(
-                p / (wavelength * RANGE_SCALE),
-                self.mask_seed,
-                MASK_OCTAVES,
-                0.0,
-            );
+            let range = self.mask.height(p / (wavelength * RANGE_SCALE), 0.0);
             let u = ((range - self.mask_threshold) / MASK_RIM).max(0.0);
             // Rises smoothly from 0 and approaches 1 without a flat top.
             let mask = 1.0 - (-2.0 * u * u).exp();
             if mask > 0.0 {
-                let octaves = Octaves {
-                    count: m.octaves,
-                    gain: RIDGE_GAIN,
-                };
-                let crest =
-                    (0.5 + 0.25 * ridged(p / wavelength, self.ridge_seed, octaves)).max(0.0);
+                let crest = (0.5 + 0.25 * self.ridges.ridged(p / wavelength)).max(0.0);
                 mountains = m.height * mask * crest;
             }
         }
@@ -282,49 +283,46 @@ impl Relief {
 
     /// Each layer's height at `p` at full scale, in metres, with its
     /// gradient: swells, hills, then mountains (see [`LayerSpreads`]).
-    pub(crate) fn layers(&self, p: DVec2) -> [(f64, DVec2); 3] {
+    /// Return the f32 heights too, so a combined query samples each octave once.
+    fn layers(&self, p: DVec2) -> (Layers, [(f64, DVec2); 3]) {
         let b = &self.base;
-        let rolling = |layer: &NoiseLayer, seed: u32, erosion: f32| {
+        let rolling = |layer: &NoiseLayer, field: &Spectrum, erosion: f32| {
             if layer.height == 0.0 {
                 return (0.0, DVec2::ZERO);
             }
-            let octaves = Octaves {
-                count: layer.octaves,
-                gain: layer.roughness,
-            };
             let wavelength = f64::from(layer.wavelength);
             let q = p / wavelength;
             let scale = 0.5 * f64::from(layer.height);
-            (
-                scale * f64::from(fbm(q, seed, octaves, erosion)),
-                fbm_slope(q, seed, octaves, erosion) * (scale / wavelength),
-            )
+            let (value, gradient) = field.fbm_with_slope(q, erosion);
+            (scale * f64::from(value), gradient * (scale / wavelength))
         };
-        let swells = rolling(&b.swells, self.swell_seed, 0.0);
-        let hills = rolling(&b.hills, self.hill_seed, b.erosion);
+        let swells = rolling(&b.swells, &self.swells, 0.0);
+        let hills = rolling(&b.hills, &self.hills, b.erosion);
 
         // Mountains: ridges inside a range mask, `height · mask · crest`.
         let m = &b.mountains;
         let mut mountains = (0.0, DVec2::ZERO);
+        let mut mountain_height = 0.0;
         if m.height != 0.0 && m.coverage > 0.0 {
             let wavelength = f64::from(m.wavelength);
             let range_wavelength = wavelength * RANGE_SCALE;
-            let (range, range_slope) =
-                fbm_gradient(p / range_wavelength, self.mask_seed, MASK_OCTAVES);
+            let (range, range_slope) = self.mask.fbm_gradient(p / range_wavelength);
             let u = f64::from((range - self.mask_threshold) / MASK_RIM);
             if u > 0.0 {
                 let u_slope = range_slope / (f64::from(MASK_RIM) * range_wavelength);
                 let fall = (-2.0 * u * u).exp();
                 let (mask, mask_slope) = (1.0 - fall, u_slope * (4.0 * u * fall));
-                let octaves = Octaves {
-                    count: m.octaves,
-                    gain: RIDGE_GAIN,
-                };
                 let q = p / wavelength;
-                let crest = 0.5 + 0.25 * f64::from(ridged(q, self.ridge_seed, octaves));
+                let (ridge, ridge_slope) = self.ridges.ridged_with_slope(q);
+                // Keep the f32 mask and crest rounding of layer_values.
+                let rim = u as f32;
+                let mask32 = 1.0 - (-2.0 * rim * rim).exp();
+                if mask32 > 0. {
+                    mountain_height = m.height * mask32 * (0.5 + 0.25 * ridge).max(0.);
+                }
+                let crest = 0.5 + 0.25 * f64::from(ridge);
                 if crest > 0.0 {
-                    let crest_slope =
-                        ridged_slope(q, self.ridge_seed, octaves) * (0.25 / wavelength);
+                    let crest_slope = ridge_slope * (0.25 / wavelength);
                     let height = f64::from(m.height);
                     mountains = (
                         height * mask * crest,
@@ -333,13 +331,17 @@ impl Relief {
                 }
             }
         }
-        [swells, hills, mountains]
+        let heights = Layers {
+            offset: b.elevation,
+            values: [swells.0 as f32, hills.0 as f32, mountain_height],
+        };
+        (heights, [swells, hills, mountains])
     }
 
     /// The rate of change of [`own_height`](Self::own_height) along x and
     /// z at `p`.
     pub(crate) fn own_slope(&self, p: DVec2) -> DVec2 {
-        let layers = self.layers(p);
+        let (_, layers) = self.layers(p);
         let (scales, scale_slopes) = self.scales(p, true);
         (0..3)
             .map(|k| layers[k].1 * scales[k] + scale_slopes[k] * layers[k].0)
@@ -352,11 +354,14 @@ impl Relief {
     /// throughout.
     pub(crate) fn base(&self, p: DVec2, slope: bool) -> (f32, DVec2) {
         let elevation = &self.elevation;
-        let layers = self.layer_values(p);
+        let (layers, with_slopes) = if slope {
+            let (heights, layers) = self.layers(p);
+            (heights, Some(layers))
+        } else {
+            (self.layer_values(p), None)
+        };
         let e = f64::from(elevation.height(p));
-        // The layers' gradients and E's, only when a gradient is asked for.
-        let slopes = slope.then(|| {
-            let layers = self.layers(p);
+        let slopes = with_slopes.map(|layers| {
             let e_slope = if elevation.is_flat() {
                 DVec2::ZERO
             } else {
@@ -631,7 +636,7 @@ mod tests {
             .filter(|&i| {
                 let i = f64::from(i);
                 let p = DVec2::new((i * 0.618_034) % 200.0, (i * 0.01) % 200.0) * wavelength;
-                fbm(p / wavelength, relief.mask_seed, MASK_OCTAVES, 0.0) > relief.mask_threshold
+                relief.mask.height(p / wavelength, 0.0) > relief.mask_threshold
             })
             .count() as f32
             / 20_000.0;

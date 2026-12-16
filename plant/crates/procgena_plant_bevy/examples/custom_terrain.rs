@@ -29,7 +29,7 @@ fn main() {
     common::ExampleArgs::parse().install(&mut app, "procgena_plant: custom terrain material");
     app.add_plugins((PlantPlugins, MaterialPlugin::<Terrain>::default()))
         .insert_resource(TerrainPlants(FarPlants::new(
-            &PlantScatterPreset::MEADOW.plant_scatter,
+            &CompiledCover::named("meadow").unwrap().clone().buffer,
         )))
         .add_systems(Startup, setup)
         .add_systems(Update, follow_the_plants.after(PlantWindSystems::Sample))
@@ -119,8 +119,8 @@ fn setup(
             }),
         ),
     ));
-    commands.spawn(PlantScatter::from_preset(
-        &PlantScatterPreset::MEADOW,
+    commands.spawn(PlantCover::from_preset(
+        CompiledCover::named("meadow").unwrap(),
         Vec2::splat(400.0),
     ));
 }

@@ -1,6 +1,5 @@
 use super::{
-    Cow, PlantArrangement, PlantBranches, PlantParams, PlantPreset, PlantScatterOptions,
-    PlantScatterPreset, PlantSegment, ScatterPlant, Srgb, Vec2,
+    Cow, PlantArrangement, PlantBranches, PlantParams, PlantPreset, PlantSegment, Srgb, Vec2,
 };
 
 // Each matching field preset grows the named shrub in clumps, with grass
@@ -76,24 +75,6 @@ SHRUBS "Shrubs" {
             },
         ],
         ..PlantParams::FERN
-    };
-}
-}
-
-preset_group! {
-/// Shrubs of heath, scrub and rough grassland, growing in clumps through grass.
-SHRUBS "Shrubs" {
-    BROOM {
-        name: "Broom",
-        description: "Broom bushes scattered through meadow grass.\n\n\
-                      Clumps of tall green rods stand well above the grass.",
-    } => PlantScatterOptions {
-        // Meadow grass fills most planting positions, leaving clumps of broom.
-        plants: Cow::Borrowed(&[
-            ScatterPlant::new(PlantParams::MEADOW_GRASS).clustered(0.6),
-            ScatterPlant::new(PlantParams::BROOM),
-        ]),
-        ..PlantScatterPreset::MEADOW.plant_scatter
     };
 }
 }

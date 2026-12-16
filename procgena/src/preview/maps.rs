@@ -86,6 +86,20 @@ pub fn decode(key: &str) -> Result<RgbaImage, String> {
     Ok(pixels)
 }
 impl Maps {
+    #[cfg(test)]
+    pub fn finish_loading(&mut self, d: &Device, q: &Queue) -> bool {
+        let mut refreshed = false;
+        while !self.pending.is_empty() {
+            let (changed, error) = self.poll(d, q);
+            assert!(error.is_none(), "{error:?}");
+            refreshed |= changed;
+            if !self.pending.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        refreshed
+    }
+
     pub fn poll(&mut self, d: &Device, q: &Queue) -> (bool, Option<String>) {
         let mut changed = false;
         let mut error = None;

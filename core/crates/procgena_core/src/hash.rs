@@ -33,7 +33,7 @@ pub fn pcg3d(v: [u32; 3]) -> [u32; 3] {
 
 /// Turns one integer into a repeatable pseudo-random integer.
 ///
-/// This is the 32-bit PCG hash that Scatter placement uses on the CPU and
+/// This is the 32-bit PCG hash that layer placement uses on the CPU and
 /// the GPU (plant's `hash` in its shaders). It uses only wrapping 32-bit
 /// arithmetic, so both sides give the same bits.
 pub fn pcg(x: u32) -> u32 {

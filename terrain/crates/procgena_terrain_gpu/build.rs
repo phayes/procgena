@@ -19,7 +19,15 @@ fn main() {
         .pipeline_constants(&wesl::mangler::EscapeMangler)
         .unwrap();
     let mut names = std::collections::HashSet::new();
-    for name in ["field", "seed", "refine", "publish", "query", "hash_check"] {
+    for name in [
+        "field",
+        "seed",
+        "refine",
+        "publish",
+        "query",
+        "classify",
+        "hash_check",
+    ] {
         let source = compiler
             .compile_module(&format!("package::{name}").parse().unwrap())
             .unwrap_or_else(|e| panic!("linking {name}\n{e}"))

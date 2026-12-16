@@ -5,7 +5,7 @@ use std::fmt;
 use serde_json::Value;
 
 /// A dotted path to one setting in a settings tree, such as
-/// `branch.length.0` or `scatters.pines.density_scale`.
+/// `branch.length.0` or `layers.pines.density_scale`.
 ///
 /// Each segment is a map key or, inside a list, the item's index. The empty
 /// path names the whole tree. Paths are the same ones that preset files,

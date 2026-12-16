@@ -17,10 +17,7 @@
 //!   coarser mesh, then an impostor, switched by size on screen and scaled
 //!   by the [`Quality`] setting.
 //! - [`LodRange`]: the fade bands in metres a chain step is drawn over.
-//! - [`scatter`]: the [`Scatter`](scatter::Scatter) trait, what every
-//!   Scatter takes as input, the shared integer placement rules on a
-//!   lattice fixed to the World, footprints and masks, and the shared rules
-//!   for slope limits and resting rigid pieces on the ground.
+//! - [`placement`]: World lattice, footprints, masks and ground contact.
 //! - [`CopyAddress`]: names one placed copy anywhere in a World, and
 //!   [`Address`] a part of one, through pinned [`PartStep`]s.
 //! - [`choose_slot`]: which specimen of a pool a placed copy draws.
@@ -42,10 +39,10 @@ mod ground;
 pub mod hash;
 mod lod;
 pub mod meta;
+pub mod placement;
 pub mod preset;
 mod quality;
 mod rng;
-pub mod scatter;
 mod seed;
 mod slot;
 mod specimen_id;

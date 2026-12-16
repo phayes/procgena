@@ -19,7 +19,7 @@ use bevy::shader::ShaderRef;
 use crate::MAX_PLANTS;
 use crate::render::resources::WindUniform;
 use crate::wind::{PlantWindFrame, PlantWindSystems};
-use crate::{PlantParams, PlantScatterOptions, PlantSegment, ScatterPlant};
+use crate::{CoverBuffer, CoverEntry, PlantParams, PlantSegment};
 use crate::{PlantQuality, PlantSettings};
 
 /// A terrain material whose colour turns to grass with distance from the
@@ -39,7 +39,7 @@ use crate::{PlantQuality, PlantSettings};
 ///         Mesh3d(meshes.add(Plane3d::default().mesh().size(500.0, 500.0))),
 ///         MeshMaterial3d(materials.add(FarPlantMaterial {
 ///             base: StandardMaterial::from_color(Color::srgb(0.2, 0.15, 0.09)),
-///             extension: FarPlants::new(&PlantScatterPreset::MEADOW.plant_scatter),
+///             extension: FarPlants::new(&CompiledCover::named("meadow").unwrap().clone().buffer),
 ///         })),
 ///     ));
 /// }
@@ -98,7 +98,7 @@ impl FarPlants {
     /// black. Call this again after
     /// changing plant colours if the distant ground should match.
     #[must_use]
-    pub fn new(field: &PlantScatterOptions) -> Self {
+    pub fn new(field: &CoverBuffer) -> Self {
         // Seen from afar, the upper part of the blades hides the rest. Lit,
         // grass is about half as bright as flat ground of its colour: blades
         // shade each other and catch the sun edge-on, while the ground faces
@@ -120,7 +120,7 @@ impl FarPlants {
         };
         // Only the plants a field grows count.
         let grown = &field.plants[..field.plants.len().min(MAX_PLANTS)];
-        let total: f32 = grown.iter().map(ScatterPlant::density).sum();
+        let total: f32 = grown.iter().map(CoverEntry::density).sum();
         let mixed = grown
             .iter()
             .filter(|plant| plant.density() > 0.0)
@@ -255,7 +255,7 @@ impl FarPlants {
 
 impl Default for FarPlants {
     fn default() -> Self {
-        Self::new(&PlantScatterOptions::default())
+        Self::new(&CoverBuffer::default())
     }
 }
 

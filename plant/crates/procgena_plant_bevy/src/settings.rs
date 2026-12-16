@@ -10,7 +10,7 @@ use bevy::reflect::std_traits::ReflectDefault;
 
 use crate::PlantParams;
 use crate::api::PlantCamera;
-use crate::scatters::level_entries;
+use crate::covers::level_entries;
 use crate::shader_model::ShapeClass;
 
 /// How much grass is drawn, how far, and at what cost.
@@ -20,7 +20,7 @@ use crate::shader_model::ShapeClass;
 /// `max_interactors` also reallocates each camera's buffers, once.
 ///
 /// Start from a tier and change what you want, as with
-/// [`PlantScatter`](crate::PlantScatter) and [`PlantWind`](crate::PlantWind):
+/// [`PlantCover`](crate::PlantCover) and [`PlantWind`](crate::PlantWind):
 ///
 /// ```no_run
 /// # use bevy::prelude::*;
