@@ -24,6 +24,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "zstd_rust",
 ] }
 
+[build-dependencies]
+wesl = "0.6"
+
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }
 bevy = { version = "0.20.1" }

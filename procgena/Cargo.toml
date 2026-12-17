@@ -36,6 +36,9 @@ serde.workspace = true
 serde-saphyr.workspace = true
 rfd = "0.18"
 
+[build-dependencies]
+wesl = "0.6"
+
 [dev-dependencies]
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "extras"] }
 futures-lite = "2"

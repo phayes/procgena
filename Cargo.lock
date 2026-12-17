@@ -5660,6 +5660,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "wesl",
  "wgpu",
 ]
 
@@ -5808,6 +5809,7 @@ dependencies = [
  "procgena_flora",
  "procgena_gpu",
  "procgena_impostor",
+ "wesl",
  "wgpu",
 ]
 
