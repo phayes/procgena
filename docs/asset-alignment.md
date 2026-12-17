@@ -190,7 +190,12 @@ Each crate also has things worth spreading:
       file puts back only what the author wrote. `relink(kind, &mut
       value)` links a reference again after an edit, and
       `unlinked_settings` gives a file's own settings without following
-      its references. Texture names in materials are not linked, because
+      its references. Settings read without a library, such as with
+      `EcotopeRecipe::from_yaml`, refuse a recipe reference with an error
+      that names it and says to open the file through a library
+      (`Library::read` or `Library::resolve`); they accept links and
+      settings given in full. A Biome file with no `terrain` takes the
+      plains recipe's, so it too is read through a library. Texture names in materials are not linked, because
       specimen ids are computed from them: `TextureOptions::find(&library,
       name)` looks one up, the project's first.
       `resolve::<P>(reference)` returns an `Arc<P>`, `entries(kind)`

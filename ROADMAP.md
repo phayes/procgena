@@ -3566,15 +3566,12 @@ where the details are.
 30. **What a name inside a built-in recipe means (ST2).** A project saves
     its own `pine_small`. The built-in `pine_forest_floor` Ecotope says
     `tree: pine_small`, meaning the built-in tree. A project Ecotope based
-    on `pine_forest_floor` inherits that line. Today the bare name is then
-    ambiguous (built-in or project), and you can't add the prefix because
-    the line lives in the built-in file. **Decided by the user
-    (2026-11-24):** a name resolves first in the namespace of the file it
-    was written in, so
-    names in built-in files always mean `builtin:`, and project files see
-    their own recipes first. This needs the merge to remember which file
-    each line came from. The alternative is to keep it ambiguous and make
-    the user override the line in their own file.
+    on `pine_forest_floor` inherits that line, and the bare name could mean
+    either. **Decided by the user (2026-11-24):** a name resolves first in
+    the namespace of the file it was written in, so names in built-in
+    files always mean `builtin:`, and project files see their own recipes
+    first. The library holds a built-in file's references as
+    `builtin:key`.
 31. **Relief height for ground rules.** *Retired 2026-11-26:* ground
     paint was removed (see "Ground paint"); BP may raise it again.
 
