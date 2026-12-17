@@ -63,6 +63,15 @@ pub mod shaders {
     /// gives it. The module imports nothing.
     pub const LAYOUT: &str = include_str!("shaders/layout.wesl");
 
+    /// Lighting for a texel that stands for many surfaces facing different
+    /// ways, module `lighting`: `spread_surface` prepares a texel from its
+    /// average normal, that normal's length and a `SpreadMaterial`, once per
+    /// pixel; `spread_light` then lights it for each directional light and
+    /// `spread_ambient` for ambient light. With a length of 1 they give
+    /// Bevy's standard lighting. The module's comments say where they are
+    /// inaccurate. It imports nothing.
+    pub const LIGHTING: &str = include_str!("shaders/lighting.wesl");
+
     /// Placing impostor quads, module `place`: `ImpostorParams`, which
     /// describes a baked impostor, `ImpostorCamera`, the camera it is drawn
     /// for, and `impostor_corner`, which places a quad corner facing that

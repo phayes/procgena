@@ -1482,8 +1482,12 @@ chain and its distances stay as they are.
   has started: most of the fly agaric's and the fir's causes are found, and
   listed under the faults below. The new crate can finish a half-size
   material texture, keep the averaged length of normals, and read the
-  material back in the surface shader; `procgena_impostor` doesn't use
-  them yet.
+  material back in the surface shader. It also has the light calculation
+  for a texel whose surfaces face different ways, which gives Bevy's
+  lighting where they all face one way. `procgena_impostor` doesn't use
+  any of these yet. In a trial with matched materials the oak, boulder,
+  agaric and limb came within 0.07 of their meshes at every size, and the
+  fir stayed 5–7% dark, from side views of its needles.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
   Studio can link. Saved impostors are now KTX2 only, as exact

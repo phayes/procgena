@@ -5,6 +5,7 @@ mod bench;
 mod config;
 mod finish;
 mod layout;
+mod lighting;
 mod march;
 mod material;
 mod measure;
