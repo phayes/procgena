@@ -44,31 +44,53 @@ pub fn registry() -> Library {
     r
 }
 
-// Keep the material value as the recipe key. Only surface pickers use the
-// texture catalogue, so project choices and authored leaf cards keep their labels.
-fn surface_labels(mut lists: ChoiceLists) -> ChoiceLists {
-    for name in [
-        "texture_sets",
-        "bark_kinds",
-        "bark_textures",
-        "end_textures",
-        "cap_textures",
-        "stem_textures",
-    ] {
-        let Some(choices) = lists.get(name) else {
+/// The choice lists that pick a texture by its key.
+const TEXTURE_SLOTS: [&str; 6] = [
+    "texture_sets",
+    "bark_kinds",
+    "bark_textures",
+    "end_textures",
+    "cap_textures",
+    "stem_textures",
+];
+
+/// The choice lists of `kind`, as [`metadata`] gives them, with each
+/// texture that a list picks by its key titled as `library`'s built-in
+/// texture of that key is named. A choice keeps its key as its value, and
+/// keeps its label when `library` has no such texture.
+///
+/// # Panics
+///
+/// For a kind that isn't one of [`KINDS`].
+#[must_use]
+pub fn choice_lists(kind: &str, library: &Library) -> ChoiceLists {
+    let mut lists = metadata(kind).1.clone();
+    let textures = library.entries(TextureRecipe::KIND);
+    for slot in TEXTURE_SLOTS {
+        let Some(choices) = lists.get(slot) else {
             continue;
         };
         let mut choices = choices.to_vec();
         for choice in &mut choices {
-            if let Some(recipe) = choice.value.as_str().and_then(TextureRecipe::named) {
-                choice.label = recipe.name.to_string();
+            let builtin = textures.iter().find(|entry| {
+                entry.layer == Layer::BuiltIn && choice.value.as_str() == Some(entry.key.as_str())
+            });
+            if let Some(entry) = builtin {
+                choice.label.clone_from(&entry.name);
             }
         }
-        lists = lists.with(name, choices);
+        lists = lists.with(slot, choices);
     }
     lists
 }
 
+/// The settings metadata of `kind` and its choice lists. A choice list
+/// that picks a texture gives each texture's key as its label: see
+/// [`choice_lists`] for their titles.
+///
+/// # Panics
+///
+/// For a kind that isn't one of [`KINDS`].
 pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     static META: LazyLock<Vec<(KindMeta, ChoiceLists)>> = LazyLock::new(|| {
         [
@@ -88,12 +110,7 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
             (include_str!("plant.meta.yml"), ChoiceLists::new()),
         ]
         .into_iter()
-        .map(|(text, c)| {
-            (
-                KindMeta::parse(text).expect("embedded metadata"),
-                surface_labels(c),
-            )
-        })
+        .map(|(text, c)| (KindMeta::parse(text).expect("embedded metadata"), c))
         .collect()
     });
     META.iter()
@@ -240,11 +257,13 @@ fn surface_pickers_show_titles_and_store_keys() {
             "Pale Reticulate Stipe",
         ),
     ] {
-        let list = metadata(kind).1.get(slot).unwrap();
+        let lists = choice_lists(kind, &registry());
+        let list = lists.get(slot).unwrap();
         let choice = list.iter().find(|item| item.value == key).unwrap();
         assert_eq!(choice.label, title);
     }
-    let stems = metadata("mushroom").1.get("stem_textures").unwrap();
+    let lists = choice_lists("mushroom", &registry());
+    let stems = lists.get("stem_textures").unwrap();
     assert_eq!(stems[0].label, "None");
     assert!(stems[0].value.is_null());
 }

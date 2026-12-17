@@ -88,6 +88,16 @@ pub fn metadata(kind: &str) -> &'static (KindMeta, ChoiceLists) {
     }
 }
 
+/// The choice lists of `kind`, as [`metadata`] gives them, with each
+/// texture choice titled as `library` names it.
+pub fn choice_lists(kind: &str, library: &Library) -> ChoiceLists {
+    if kind == WORLD || kind == TERRAIN {
+        metadata(kind).1.clone()
+    } else {
+        procgena_gpu::choice_lists(kind, library)
+    }
+}
+
 pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Specimen, String> {
     if kind == BIOME {
         let recipe = r
