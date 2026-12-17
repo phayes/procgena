@@ -183,7 +183,9 @@ fn glb(
                     } else {
                         let (options, leaf) =
                             super::maps::generated(path).map_err(io::Error::other)?;
-                        painter.readback(d, q, &options, leaf)
+                        let bark = super::maps::generated_bark(&options, leaf)
+                            .map_err(io::Error::other)?;
+                        painter.readback(d, q, &options, bark.as_ref(), leaf)
                     }
                     .map_err(io::Error::other)?;
                     let image = |bytes| {

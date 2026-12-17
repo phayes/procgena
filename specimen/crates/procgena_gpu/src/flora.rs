@@ -2,6 +2,7 @@
 //! Capacities bound allocation; the compute passes own the live draw count.
 use super::{Bounds, GpuMesh, Materials, Specimen, Vertex};
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel, Settings, growth_settings};
+use procgena_texture::TextureOptions;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
@@ -40,9 +41,9 @@ fn resolution(value: f64, sizes: &[u32]) -> u32 {
     ticks
 }
 
-fn check_maps(o: &FloraOptions, limit: u32) -> Result<(), String> {
+fn check_maps(o: &FloraOptions, bark: Option<&TextureOptions>, limit: u32) -> Result<(), String> {
     for (name, foliage) in [("bark", false), ("foliage", true)] {
-        let n = crate::flora_maps::size(o, foliage);
+        let n = crate::flora_maps::size(o, bark, foliage);
         if n < 8 || !n.is_power_of_two() || n > limit {
             return Err(format!(
                 "Invalid flora {name} map size {n}. Expected a power of two from 8 to {limit}."
@@ -600,16 +601,21 @@ impl Flora {
         })
     }
 
+    /// Records the commands that grow the plant in `spec`, at its lower
+    /// level when `lower` is set. `bark` is the texture that the plant's
+    /// `bark_texture` names, which shapes the trunk's relief and sets the
+    /// bark map's size; with `None` the species bark does.
     pub fn encode(
         &self,
         d: &Device,
         e: &mut CommandEncoder,
         spec: &Specimen,
+        bark: Option<&TextureOptions>,
         lower: bool,
     ) -> Result<GpuMesh, String> {
         let o = spec.options::<FloraRecipe>()?;
         let r = Request::new(&o, lower)?;
-        check_maps(&o, d.limits().max_texture_dimension_2d)?;
+        check_maps(&o, bark, d.limits().max_texture_dimension_2d)?;
         let [wood, leaves] = r.vertices();
         let count = wood.saturating_add(leaves);
         let bytes = u64::from(count) * size_of::<Vertex>() as u64;
@@ -665,7 +671,7 @@ impl Flora {
             16 + u64::from(slots) * 64,
             U::STORAGE | U::INDIRECT | U::COPY_SRC,
         );
-        let paint = crate::flora_maps::settings(d, &o, false);
+        let paint = crate::flora_maps::settings(d, &o, bark, false);
         let trunk = buffer(samples, U::STORAGE);
         let resources = [
             &params, &axes, &vertices, &bounds, &args, &density, &paint, &trunk,
@@ -766,9 +772,9 @@ mod tests {
         let mut o = FloraRecipe::tg_english_oak_full().flora.clone();
         o.recipe.resolution = 512;
         o.recipe.bark_resolution = 1024;
-        assert!(check_maps(&o, 1024).is_ok());
-        assert!(check_maps(&o, 512).unwrap_err().contains("bark"));
+        assert!(check_maps(&o, None, 1024).is_ok());
+        assert!(check_maps(&o, None, 512).unwrap_err().contains("bark"));
         o.recipe.resolution = 2048;
-        assert!(check_maps(&o, 1024).unwrap_err().contains("foliage"));
+        assert!(check_maps(&o, None, 1024).unwrap_err().contains("foliage"));
     }
 }

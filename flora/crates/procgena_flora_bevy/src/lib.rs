@@ -11,6 +11,7 @@ use bevy::{
 use procgena_core::{CopyAddress, SpecimenId};
 use procgena_core_bevy::instanced::*;
 use procgena_flora::{FloraOptions, GameLevel};
+use procgena_gpu::flora_maps::TextureOptions;
 use procgena_impostor::*;
 
 /// The WGSL that `build.rs` linked from the WESL entry module `$name` in
@@ -248,10 +249,20 @@ fn draw(
     });
 }
 
+/// The built-in or frozen texture that `options.bark_texture` names:
+/// `Ok(None)` when it names none, and an error when it can't be found.
+fn find_bark(options: &FloraOptions) -> Result<Option<TextureOptions>, String> {
+    if options.bark_texture.is_empty() {
+        return Ok(None);
+    }
+    TextureOptions::from_reference(&options.bark_texture).map(Some)
+}
+
 fn validate(options: &FloraOptions) -> Result<(), String> {
     options.validate()?;
+    let bark = find_bark(options).ok().flatten();
     for foliage in [false, true] {
-        let size = procgena_gpu::flora_maps::size(options, foliage);
+        let size = procgena_gpu::flora_maps::size(options, bark.as_ref(), foliage);
         if size < 8 || !size.is_power_of_two() {
             return Err(format!("Unsupported flora map size {size}"));
         }

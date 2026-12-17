@@ -159,7 +159,10 @@ impl Maps {
                     ))
                 })
             } else {
-                generated(name).and_then(|(o, leaf)| self.flora.paint(d, q, &o, leaf))
+                generated(name).and_then(|(o, leaf)| {
+                    let bark = generated_bark(&o, leaf)?;
+                    self.flora.paint(d, q, &o, bark.as_ref(), leaf)
+                })
             };
             match result {
                 Ok((base, detail)) => return self.insert(name, base, Some(detail)),
@@ -234,6 +237,23 @@ pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, bool), Stri
     let options: procgena_flora::FloraOptions =
         serde_json::from_str(json).map_err(|e| e.to_string())?;
     Ok((options, kind == "leaf"))
+}
+
+/// The built-in or frozen texture that a generated map's `bark_texture`
+/// names, to pass to the flora painter: `None` when it names none. Fails
+/// when it can't be found and `leaf` is false; foliage then gets `None`.
+pub fn generated_bark(
+    o: &procgena_flora::FloraOptions,
+    leaf: bool,
+) -> Result<Option<procgena_texture::TextureOptions>, String> {
+    if o.bark_texture.is_empty() {
+        return Ok(None);
+    }
+    match procgena_texture::TextureOptions::from_reference(&o.bark_texture) {
+        Ok(texture) => Ok(Some(texture)),
+        Err(error) if !leaf => Err(error),
+        Err(_) => Ok(None),
+    }
 }
 
 #[cfg(test)]

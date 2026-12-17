@@ -1,5 +1,5 @@
 //! Named surface recipes. Pixel generation lives in procgena_gpu.
-use procgena_flora::{FloraOptions, FloraRecipe};
+use procgena_flora::FloraOptions;
 use serde::{Deserialize, Serialize};
 mod recipes;
 pub use recipes::TextureRecipe;
@@ -172,10 +172,16 @@ impl TextureOptions {
         options.validate()?;
         Ok(options)
     }
-    /// Base atlas layout and colours for the shared TreeGen paint passes.
+    /// Base atlas layout and colours for the shared TreeGen paint passes:
+    /// the English Oak species defaults at the game level, with this
+    /// texture's seed, resolution, colour and bark controls.
     pub fn paint_settings(&self) -> FloraOptions {
-        let mut o = FloraRecipe::tg_english_oak().flora.clone();
-        o.default_seed = self.default_seed;
+        let mut o: FloraOptions = serde_json::from_value(serde_json::json!({
+            "default_seed": self.default_seed,
+            "game_level": "game",
+            "recipe": {"species": "English Oak"},
+        }))
+        .expect("the English Oak species profile");
         let r = &mut o.recipe;
         r.resolution = self.resolution;
         r.bark_resolution = self.resolution;

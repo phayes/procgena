@@ -173,6 +173,16 @@ pub struct Generator(
     std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
 );
 
+/// The built-in or frozen texture that a flora specimen's `bark_texture`
+/// names, or `None` when it names none or the name isn't found.
+fn flora_bark(spec: &Specimen) -> Option<procgena_texture::TextureOptions> {
+    let name = spec.value.get("bark_texture")?.as_str()?;
+    if name.is_empty() {
+        return None;
+    }
+    procgena_texture::TextureOptions::from_reference(name).ok()
+}
+
 fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
     let label = Some("Procgena specimen");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -219,10 +229,13 @@ impl Generator {
                     .encode(device, encoder, spec);
             }
             "flora" => {
-                return self
-                    .2
-                    .get_or_init(|| flora::Flora::new(device))
-                    .encode(device, encoder, spec, false);
+                return self.2.get_or_init(|| flora::Flora::new(device)).encode(
+                    device,
+                    encoder,
+                    spec,
+                    flora_bark(spec).as_ref(),
+                    false,
+                );
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "texture" => recipe::texture(spec, &mut plan)?,
@@ -271,7 +284,7 @@ impl Generator {
                 return self
                     .2
                     .get_or_init(|| flora::Flora::new(device))
-                    .encode(device, encoder, spec, true)
+                    .encode(device, encoder, spec, flora_bark(spec).as_ref(), true)
                     .map(Some);
             }
             _ => return Ok(None),

@@ -137,9 +137,10 @@ impl Request {
             })
         });
         let shading = std::array::from_fn(|i| Shading::new(i == 1, i == 1 && card.is_some()));
+        let bark = crate::find_bark(&options).ok().flatten();
         let maps = std::array::from_fn(|i| {
             let leaf = i == 1;
-            let size = procgena_gpu::flora_maps::size(&options, leaf);
+            let size = procgena_gpu::flora_maps::size(&options, bark.as_ref(), leaf);
             let authored = leaf && card.is_some();
             let channels = if let Some(pair) = card.as_ref().filter(|_| leaf) {
                 pair.to_vec()
@@ -150,8 +151,11 @@ impl Request {
                         if channel == 0
                             && let ImageSampler::Descriptor(sampler) = &mut map.sampler
                         {
-                            sampler.lod_max_clamp =
-                                procgena_gpu::flora_maps::last_albedo_mip(&options, leaf) as f32;
+                            sampler.lod_max_clamp = procgena_gpu::flora_maps::last_albedo_mip(
+                                &options,
+                                bark.as_ref(),
+                                leaf,
+                            ) as f32;
                         }
                         images.add(map)
                     })
