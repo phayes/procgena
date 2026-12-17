@@ -407,7 +407,7 @@ GPU, in `procgena_terrain_gpu`:
   in `field.wesl`, and the host packing of those buffers.
 
 Terrain crate (once the GPU no longer reads them; coordinate with the
-CPU retirement):
+CPU retirement, [TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)):
 
 - The border field and its targets in `border.rs`, the convergence fade in
   `converge.rs`, the edge profile and corner pieces of `field.rs`

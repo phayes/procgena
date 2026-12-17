@@ -1,5 +1,9 @@
 # Terrain levels: every chunk level is a canonical TIN
 
+> **CPU terrain height deprecated 2026-12-17** (the user): the CPU
+> per-level builder and height evaluation below are no longer kept as a
+> reference; they will be removed ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)).
+
 Decided by the user, 2026-11-26. This is the design; ROADMAP's CT-T block
 schedules it, and it depends on TF (terrain features as proper features).
 It revises D6b: the TIN is the ground at every distance, and `H*` is only

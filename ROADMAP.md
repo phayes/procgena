@@ -65,7 +65,8 @@ Each milestone becomes its own plan when it starts.
   four levels (World, Biome and Terrain, Ecotope, Asset), with placement
   as Ecotope layers (EL); a canonical TIN at every chunk level, each
   finer level refined from its parent; GPU `H*` and Pecania construction
-  as core work (CT6–CT9) with a CPU reference; chunk-local `f32` metres
+  as core work (CT6–CT9), with the CPU terrain height deprecated and due
+  for removal ([TR](#tr-retire-the-cpu-terrain-height)); chunk-local `f32` metres
   in place of integer centimetres (D6d); Biome paint independent of
   placement (BP). Completed CPU milestones and their measurements stand.
   F4 (coordinates and an optional `big_space` bridge) and the proposed
@@ -2268,6 +2269,24 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   old border code is gone.
 - **Open:** where the shared region lookup lives; the blend curve; fixed
   band wavelengths per World.
+- **Status (2026-12-17):** decided, not started.
+
+#### TR: Retire the CPU terrain height
+
+Decided by the user 2026-12-17: the CPU terrain height evaluation is
+deprecated and will be removed. The GPU WESL evaluation is the only
+`H*`.
+
+- **Covers:** removing the CPU height path in `procgena_terrain` (relief,
+  border field, convergence, carving as height, and the `Terrain` height
+  and query paths built on them), and moving the tests that rely on it to
+  the GPU or retiring them.
+- **Meanwhile:** no new terrain work targets the CPU height or is checked
+  against it. [IB](#ib-implicit-region-blending) is GPU only.
+- **Open:** what stays on the CPU. Road and river planning, region
+  planning and settings validation are not height evaluation; which of
+  them stay, and what they read in place of the CPU height, is to decide
+  before removal.
 - **Status (2026-12-17):** decided, not started.
 
 #### GPU1: Relief preview on the GPU

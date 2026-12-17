@@ -7,7 +7,10 @@
 > cliff faces (§8; the review's Conflict 2) with field SDFs, which is open
 > for the user. Region borders no longer have offers or corner
 > agreements for features to respect (§7, "Border behavior"): see
-> [implicit region blending](../implicit-region-blending.md).
+> [implicit region blending](../implicit-region-blending.md). The CPU
+> terrain height is deprecated and will be removed
+> ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)), so "retain CPU
+> reference" (§9) no longer applies to height.
 >
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
