@@ -4,6 +4,12 @@
 > standalone Scatter types and files. Use keyed Ecotope layers and
 > `procgena_core::placement` for shared inputs.
 
+> **Partly superseded 2026-12-16** by the [impostor plan](impostor-plan.md):
+> its Full → Near → Far steps replace the `game_level` → lower mesh →
+> impostor chain, the automatic lower mesh and the rule that impostors cast
+> no shadows, and its gate replaces Step 5. The code follows the chain
+> below until ROADMAP's milestone I3 switches over.
+
 > **Record status: decided**, Steps 0–4 built; Step 4's leftovers and
 > Step 5 (the experiment) remain (ROADMAP, milestone IX). The API below
 > is agreed, though some headings still say "proposed". Since

@@ -562,6 +562,8 @@ Rendering presents the generated world efficiently without redefining it. The sa
 
 ### 11.1 One asset detail chain
 
+> **Being replaced.** The [impostor plan](docs/decisions/impostor-plan.md) replaces this chain with Full mesh → Near impostor → Far impostor, and makes mesh detail an ordinary recipe setting. New designs should follow that plan. Sections 11.1 to 11.3 describe the chain the code draws until [milestone I3](ROADMAP.md#i3-near-and-far-impostors) switches over.
+
 Each asset has a recipe-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. Drawing uses a common chain:
 
 ```text

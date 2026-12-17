@@ -13,7 +13,9 @@ built in [ROADMAP.md](../../ROADMAP.md).
   and in the canonical ground and road plans.
 - **Milestone plans** (named after the milestone they planned): [C1](C1.md)
   the same inputs for every Scatter; [C2-plan](C2-plan.md) the `Scatter`
-  trait; [IX-plan](IX-plan.md) the impostor experiment.
+  trait; [IX-plan](IX-plan.md) the impostor experiment (partly superseded
+  2026-12-16); [impostor-plan](impostor-plan.md) near and far impostors and
+  the general-purpose baker (I3).
 - **Design records** for a track: [ecotope-layers](ecotope-layers.md)
   Scatters as Ecotope layers and keys at every level (EL);
   [ecotope-gpu](ecotope-gpu.md) the order of the GPU work; [ground-materials](ground-materials.md) ground layers
