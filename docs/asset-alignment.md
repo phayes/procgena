@@ -147,8 +147,11 @@ Each crate also has things worth spreading:
     - The shared code is `procgena_core::recipe`: the `Recipe` trait, the
       `catalogue!` macro that declares a crate's recipes, and reading and
       writing files. A file is the recipe written out: optional `base`,
-      `name`, `description` and `group`, then the options under the kind's
-      key (`flora:`, `ecotope:`). Its settings merge into the base's:
+      `name`, `description`, `group`, `tags` and `aliases`, then the
+      options under the kind's key (`flora:`, `ecotope:`). Tags and
+      aliases are words to find the recipe by: they belong to their own
+      file, are not taken from its `base`, and never change settings,
+      seeds or content hashes. Its settings merge into the base's:
       groups key by key (so an Ecotope file overrides one layer or entry
       by its key), lists and plain values replaced whole, and a group
       whose `kind` changes replaced whole (`kind` is kept for that; a plain
@@ -167,16 +170,28 @@ Each crate also has things worth spreading:
       order, so hand-written comments and layout in an updated file are
       lost. Keeping them is a long-term goal (`procgena/studio_plan.md`,
       decision 5).
-    - **The registry** (`procgena_core::recipe::Registry`): the built-in
-      catalogues of every registered kind, with a project's files
-      (`recipes/<kind>/<key>.<kind>.yml`) over them. A project recipe may
-      name another as its `base` (a loop is an error), and a kind whose
-      settings name other recipes by key (Ecotope entries) gives a
-      `References` through `catalogue!`'s `references:`, so those
-      references resolve through the registry. Built-in recipes refer only
-      to built-in recipes. The registry answers "used by".
+    - **The library** (`procgena_core::library::Library`): the built-in
+      recipes of every registered kind, with a project's files
+      (`recipes/<kind>/<key>.<kind>.yml`) over them. The built-in recipes
+      are files in the workspace's `assets/` folder, laid out the same way
+      and found by `assets_dir()`; a kind with no folder there yet takes
+      them from its code catalogue (see
+      [ROADMAP](../ROADMAP.md#asset-library-track)). `register::<P>()`
+      adds a kind, `load_assets` reads the built-in folder, `load_folder`
+      a project's `recipes` folder, and `problems()` lists what it could
+      not read. Any recipe may name another as its `base` (a loop is an
+      error; a built-in names only built-ins), and a kind whose settings
+      name other recipes by key (Ecotope entries) gives a `References`
+      through `catalogue!`'s `references:`, so those references resolve
+      through the library. Built-in recipes refer only to built-in
+      recipes, and their references are held as `builtin:key`.
+      `resolve::<P>(reference)` returns an `Arc<P>`, `entries(kind)`
+      lists a kind's recipes, and `used_by` answers "used by". A library
+      is cheap to clone, remembers what it has resolved, returns what
+      changed from `refresh()`, and searches and counts every kind with
+      `search` and `counts`.
     - **Namespaced keys** (user decision, 2026-11-24): every layer of the
-      registry has a namespace, `builtin` (reserved) for the built-in
+      library has a namespace, `builtin` (reserved) for the built-in
       recipes and the project's or bundle's `id` from its `procgena.yml`.
       References are bare keys while only one layer has the key, and
       `namespace:key` (`builtin:pine_small`, `my_forest:pine_small`)

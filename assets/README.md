@@ -21,7 +21,7 @@ the id `builtin`, which no project may take.
 ## Adding a built-in recipe
 
 Write the recipe file as `recipes/<kind>/<key>.<kind>.yml`, where `<kind>` is
-the kind of recipe, such as `tree`, and `<key>` is its key: lower case,
+the kind of recipe, such as `flora`, and `<key>` is its key: lower case,
 digits and underscores, starting with a letter. The file's folder and its
 name must agree on the kind. Other files in `recipes/` are reported as
 problems and skipped. If the recipe comes from someone else's work, add its

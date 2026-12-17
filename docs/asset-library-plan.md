@@ -137,20 +137,20 @@ a pine. Neither affects settings, seeds or content hashes.
 ### The library
 
 ```rust
-let library = Library::builder()
-    .kind::<StoneRecipe>()
-    .kind::<TextureRecipe>()
-    .open(&assets_dir())?;                       // scans here
+let mut library = Library::new();
+library.register::<StoneRecipe>().register::<TextureRecipe>();
+library.load_assets(&assets_dir())?;                 // scans here
+library.load_folder(&project.join("recipes"))?;      // a project, over the built-ins
 
-let boulder: Arc<StoneRecipe> = library.get("boulder")?;
+let boulder: Arc<StoneRecipe> = library.resolve("boulder")?;
 let dark = library.search(&Query::text("dark").kind("stone"));
 ```
 
 - **Scan.** Reads each registered kind's folder and keeps the header and the
   unresolved settings in a hash map by layer, kind and key. A bad file is
   listed in `problems()` and skipped; the rest load.
-- **Load.** `get` lays the file over its `base` chain, fills in references,
-  checks the settings, and caches the typed result.
+- **Load.** `resolve` lays the file over its `base` chain, fills in
+  references, checks the settings, and caches the typed result.
 - **Built-ins may now have a `base`**, as long as it is another built-in.
 - **Search.** Every word must match somewhere in the key, name, aliases, tags,
   group, kind or description. Key matches rank first, then name and aliases,

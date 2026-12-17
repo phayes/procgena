@@ -76,7 +76,7 @@ the "Studio track".
   `environment.rs`) are migrated into it and deleted.
 - **User recipes live in a project folder** (decided): `recipes/<kind>/`,
   `textures/`, and an ignored `.cache/` for thumbnails and bakes, all
-  git-friendly. A runtime **recipe registry** in `procgena_core::recipe`
+  git-friendly. A runtime **recipe library** (`procgena_core::library`)
   layers project recipes over the built-in catalogues, so user recipes
   can be the `base` of other user recipes, and Scatters and Ecotopes can
   refer to them by key. Built-in recipes only offer "Save as new"; user
@@ -132,19 +132,19 @@ the "Studio track".
   `BuildState`, `editing.rs`) with a kind registry and the new layout.
   After it, each milestone adds its own module (`studio/library/`,
   `studio/outline/`, …) and up to three lanes run side by side.
-  Metadata files and the recipe registry can start in the generator and
+  Metadata files and the recipe library can start in the generator and
   core crates while ST0 runs.
 
 ## Requirements map
 
 | # | Requirement (the user's) | Design | Milestone |
 |---|---|---|---|
-| 1 | Save our own named recipes | Project folder, recipe registry, documents | ST2 |
+| 1 | Save our own named recipes | Project folder, recipe library, documents | ST2 |
 | 2 | A nice UI for navigating recipes and assets | Library | ST3 |
 | 3 | Tree graph of how the parts fit together | Outline (outliner); diagram later | ST3; ST9 |
 | 4 | Recipe icon or preview picture, impostor machinery made generic | Capture service, thumbnail cache | ST4 |
 | 5 | Texture library with import | Texture catalogue, import with `ctt`, Library's texture view | ST6 |
-| 6 | Recipe library with search | Library search over the registry and metadata | ST3 |
+| 6 | Recipe library with search | Library search over the recipe library and metadata | ST3 |
 | 7 | Metadata per type and setting, what it does and which part it targets; click a part to get its editor; "update" or "save as new" | `<kind>.meta.yml`, Inspector, picking, documents | ST1, ST5, ST2 |
 | 8 | Names and descriptions in the metadata feed the UI | Labels, tooltips, part names and kind names from metadata | ST1 |
 | 9 | Split viewing distance from LOD | IX's chain preview on the view frame: pretend a distance, force a step, read back which is drawn | ST7b |
@@ -288,7 +288,7 @@ Made by the user on 2026-11-24 in this planning session.
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Library** (ST3): every recipe in the registry, built-in and project,
+- **Library** (ST3): every recipe in the recipe library, built-in and project,
   as a grid of thumbnails or a list. Search matches name, key,
   description, group, kind and the metadata's part names, with substring
   and word-start matching (no fuzzy-search dependency). Filters by kind,
@@ -324,7 +324,7 @@ pub struct Document {
     pub kind: KindId,                 // "tree", "tree_scatter", "ecotope", …
     pub key: String,                  // the recipe’s key
     pub origin: Origin,               // BuiltIn, Project(PathBuf), Unsaved
-    pub base: Option<RecipeRef>,      // the recipe this one is written over
+    pub base: Option<String>,         // the recipe this one is written over
     pub value: serde_json::Value,     // the options as the file's settings tree
     saved: Value,                     // as last saved or opened
     undo: Vec<EditGroup>, redo: Vec<EditGroup>,
@@ -397,7 +397,7 @@ A kind registration says (sketch):
 - **Picking map** from specimen tags to parts (also from metadata).
 
 The registry lives in the studio (`procgena/src/studio/kinds/`). The
-engine-free parts (metadata, recipe registry, references) live in
+engine-free parts (metadata, recipe library, references) live in
 `procgena_core` so games and other tools can use them.
 
 ## Metadata
@@ -531,41 +531,41 @@ my_project/
 
 ### The registry
 
-`procgena_core::recipe::Registry` (built in ST2, additive):
+`procgena_core::library::Library` (built in ST2 as the recipe registry,
+additive; the [asset library plan](../docs/asset-library-plan.md) moved it
+to `procgena_core::library`):
 
-- **Layers:** the built-in catalogue (today's `&'static` recipes) and
-  one project. `Registry::register::<P>()` adds a kind;
+- **Layers:** the built-in recipes and one project. `Library::register::<P>()`
+  adds a kind; `load_assets(&assets_dir())` reads the built-in folder, and
   `load_folder(recipes)` reads `recipes/<kind>/<key>.<kind>.yml`,
   reporting and skipping misplaced files, unknown kind folders, bad keys
   and unreadable files.
-- **Owned recipes.** `resolve::<P>(key)` returns a `RecipeRef<P>`:
-  `&'static` for a built-in, `Arc<P>` for a project recipe. `Recipe`,
-  `from_parts`, `read` and `catalogue!` keep `&'static`: a project
-  recipe's inherited fields (such as a tree's stand) come from the
-  built-in recipe at the root of its `base` chain, since files can't set
-  them. The workspace-wide move to `RecipeRef` (stage a′) is not needed.
+- **Owned recipes.** `resolve::<P>(key)` returns an `Arc<P>`, for a
+  built-in and a project recipe alike. A project recipe's inherited
+  fields (such as a tree's stand) come from the built-in recipe at the
+  root of its `base` chain, since files can't set them.
 - **User bases.** A file's `base` may name a project recipe; the chain is
   laid from its root, and a loop is an error naming the chain.
-- **References resolve through the registry.** A kind whose settings
+- **References resolve through the library.** A kind whose settings
   name other recipes by key gives a `References` (`Recipe::references`,
   `references:` in `catalogue!`): where its references are, and how to
   replace them with the settings they name before reading. An Ecotope can refer
   to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in recipes refer only to built-in
-  recipes. Reading without a registry is unchanged.
+  recipes. Reading without a library is unchanged.
 - **Used by.** `used_by(kind, key)` lists recipes that use a recipe as
   their `base` or refer to it, with the setting's path. ST1's metadata
   `ref` fields can replace the per-kind slot lists later.
 - **Namespaced keys** (user decision, 2026-11-24). A reference is a bare
   key or `namespace:key`, read by one function (`Reference::parse`). The
   namespaces are `builtin` and the project's `id` from `procgena.yml`
-  (`Registry::set_namespace`); later each bundle's id. A bare key in more
+  (`Library::set_namespace`); later each bundle's id. A bare key in more
   than one layer is an `Ambiguous` error naming the qualified choices,
   and `problems()` lists every shared key, including one a newer
   procgena's built-ins introduce, so nothing silently changes meaning.
   Writing the namespace fixes it; the rename dialog is a convenience.
   **A reference resolves first in the namespace of the file that wrote
   it** (user decision, 2026-11-24): names in a built-in file always mean
-  `builtin:` (the registry writes `builtin:` before them when it lays a
+  `builtin:` (the library writes `builtin:` before them when it lays a
   built-in base), and a project file sees the project's recipes first,
   with a bare key going to the general lookup only when the project
   lacks it. A file's bare `base` never names the file itself, so
@@ -927,7 +927,7 @@ follow the bevy-screenshots skill.
 | Seed browser (step, randomise, pin) | Later (user); stepping the seed stays in the Inspector header from ST1 | ST9 |
 | Debug overlays and live stats | Adopt, early (user) | ST7a |
 | Problems panel | Adopt, early (user) | ST7a |
-| "Used by" | Adopt (falls out of the registry) | ST2, shown in ST3 |
+| "Used by" | Adopt (falls out of the recipe library) | ST2, shown in ST3 |
 | Project folder, git-friendly | Adopt (decided) | ST2 |
 | glTF export, screenshot and turntable | Adopt, early (user) | ST8 |
 | Command palette and shortcuts | Adopt, early (user) | ST8 |
@@ -1065,7 +1065,8 @@ own folders.
 
 #### ST2 as built (2026-11-25)
 
-- **Core:** `procgena_core::recipe::Registry` (project layer, user bases,
+- **Core:** the recipe registry, since moved to
+  `procgena_core::library::Library` (project layer, user bases,
   namespaced keys, `References` for the tree Scatter and Ecotope,
   `used_by`, `file_text`, `builtin_root`, `base_for`). No change to
   `Recipe`, `read` or `catalogue!`'s `&'static` recipes.
@@ -1107,7 +1108,7 @@ own folders.
   trash, reveal); the Outline with references and parts; the shared
   `Selection`; editing in context (opening a referenced recipe from its
   parent).
-- **Needs:** ST1 (parts and names), ST2 (registry, used by).
+- **Needs:** ST1 (parts and names), ST2 (recipe library, used by).
 - **Done when:** a headless script types "pine" in the search, opens the
   pine forest floor Ecotope, expands `pines` in the Outline, selects
   `pine_small`'s Branches, and the Inspector shows only branch settings
@@ -1240,7 +1241,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
   procgena options may need an optional `Reflect` derive), recipes as
   Bevy assets for an asset browser and `.bsn` scenes, the host's own undo
   and selection, and which studio parts are editor-agnostic (the kind
-  registry, metadata, recipe registry, capture service and project folder
+  registry, metadata, recipe library, capture service and project folder
   are the likely ones).
 - **Worth adopting on its own merit (proposed, not part of this
   decision):** Bevy's `PanOrbitCamera` in place of the studio's own orbit

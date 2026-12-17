@@ -1,10 +1,12 @@
 # Recipe library metadata
 
-**Recommendation.** Give each collection an optional, versioned
-`library.yml` beside its recipe directory. Join it to the resolved registry
-by **(namespace, kind, key)**. A recipe with no catalogue annotations must
-still be discoverable. Start by indexing existing text. Add curated fields
-only where they improve retrieval. Treat the example below as a proposed format.
+**Recommendation.** Give each recipe file optional `tags` and `aliases`
+lists in its header, beside `name`, `description` and `group` (decision 2
+of the [asset library plan](asset-library-plan.md)). Index them with the
+resolved library by **(namespace, kind, key)**. A recipe with no tags must
+still be discoverable. Start by indexing existing text. Add curated tags
+only where they improve retrieval. Search and its filters live in
+[`procgena_core::library`](../core/crates/procgena_core/src/library/mod.rs).
 
 ## Evidence and scope
 
@@ -70,41 +72,35 @@ without a tagging pass.
 ## P0 · One record per resolved recipe
 
 Follow [asset alignment rule 10](asset-alignment.md) and the
-[registry](../core/crates/procgena_core/src/recipe/registry.rs).
-The collection supplies the namespace, including `builtin` for embedded
-catalogues. In the example, keys under each kind are local recipe
-identifiers. The texture example is hypothetical.
+[library](../core/crates/procgena_core/src/library/mod.rs).
+The collection supplies the namespace, including `builtin` for the
+built-in `assets/` folder. Each recipe file carries its own tags and
+aliases in its header:
 
 ```yaml
-version: 1
-recipes:
-  tree:
-    black_spruce:
-      traits: [evergreen, narrow-crown]
-  stone:
-    basalt:
-      traits: [blocky, dark]
-      geology: [igneous]
-  texture:
-    weathered_basalt:
-      traits: [dark, pitted]
-      surfaces: [rock]
+name: Basalt
+description: Blocky dark columns.
+group: Rock
+tags: [blocky, dark, igneous]
+aliases: [trap rock]
+stone: …
 ```
 
 | Treatment | Fields and meaning |
 |---|---|
 | Reuse | Read key, kind, namespace, layer, display name, description, group and base from existing definitions. Keep the current fallback rules. Group is an editorial shelf. Display names can repeat or change. |
-| Adopt as optional lists | `aliases` holds human spellings. `traits` describes appearance. `habitats` and `regions` describe scene suitability. Use canonical lower-kebab-case tokens for facets and maintain display labels and synonyms once per vocabulary. Missing means unknown. |
-| Optional by domain | `scientific_name` is text for an identified organism, including fungi. `geology` describes rock classes. `surfaces` describes texture targets. Avoid claiming an exact species for a generic shape. Allow `sources` to reference collection credits. |
+| Adopt as optional lists | `aliases` holds human spellings. `tags` describe appearance, scene suitability (habitats and regions), rock classes and texture targets. Use canonical lower-kebab-case tokens and maintain display labels and synonyms once per vocabulary. Missing means unknown. |
+| Proposed, not adopted | Separate domain fields: `scientific_name` as text for an identified organism, including fungi, and `sources` referring to collection credits. Avoid claiming an exact species for a generic shape. |
 | Derive | Build normalized search terms, facet counts, available outputs, direct dependencies, “used by” and base lineage. Derive supported variants from generator capabilities. Show declared dimensions only when units and semantics agree. |
 | Exclude | No sequential thumbnail IDs, name-based identity, duplicate flattened tag bags, hand-maintained counts, popularity, model dates, camera state, selected seed, triangle counts or measured specimen bounds. Keep settings controls in `<kind>.meta.yml`, measurements with the specimen and transforms with the instance. |
 
 **Inheritance.** Resolve generator settings through the normal base chain.
-Keep annotations local by default. For example,
+Tags and aliases are never taken from the base, and never change settings,
+seeds or content hashes. For example,
 [Black spruce](../procgena/recipes/tree/black_spruce.tree.yml) derives from
 `builtin:pine_medium`. Inheriting a pine's scientific name or range would
-mislabel the spruce. Offer explicit copying of selected traits at creation.
-An empty list clears that local facet. Keep dependency credits even when
+mislabel the spruce. Offer explicit copying of selected tags at creation.
+Keep dependency credits even when
 the child has no sources of its own. Preserve them when flattening a recipe.
 
 **Composition.** Browse world → terrain → biome → ecotope → recipe using
@@ -130,7 +126,8 @@ description and facet labels. Case-fold, fold accents and split punctuation
 for matching while preserving original display strings and exact reference
 lookup. Match every word across fields. Rank exact identifiers first, then
 names and aliases, then descriptive text. Break ties by qualified identity.
-Start with an in-memory scan of precomputed records.
+Search is an in-memory scan of precomputed records, in
+`procgena_core::library`.
 
 Offer kind, collection and group first, then relevant domain facets. OR
 choices within a facet, AND across facets, and subtract exclusions. Support
@@ -150,15 +147,14 @@ filter for curation. Save canonical tokens, never display labels or indices.
   WCVP v16 under CC BY 3.0. Adopt the schema ideas without importing rows
   or photos. Preserve the [stone manifest](../stone/textures.yml) CC0 rule.
 - [Document parsing](../core/crates/procgena_core/src/recipe/document.rs)
-  rejects unknown top-level fields. Keep the sidecar outside recipe scans.
-  Embed built-in annotations with their catalogue. Load old collections
-  unchanged. Warn on unsupported versions and leave the file untouched.
-  Reject duplicate entries, dangling keys, invalid facets and missing
-  credit references in the catalogue check. Rename and copy annotations
-  with recipes. Include referenced credits in portable bundles.
+  reads `tags` and `aliases` with the other header fields and rejects
+  unknown top-level fields. Reject invalid tags and missing credit
+  references in the catalogue check. Tags and aliases move with their
+  file when a recipe is renamed or copied. Include referenced credits in
+  portable bundles.
 - **Acceptance checks** should find Basalt via “blocky”, distinguish
   same-key entries in two namespaces, find a standalone tileable texture,
-  and exclude pine aliases from Black spruce. Verify a metadata-only edit
+  and exclude pine aliases from Black spruce. Verify a tags-only edit
   updates search and counts while preserving resolved settings, seed,
-  specimen identity and bake caches. Removing the sidecar must restore
-  ordinary browsing. Test that editing a recipe preserves the sidecar.
+  specimen identity and bake caches. A recipe without tags must still be
+  found by its text. Test that saving a recipe keeps its tags and aliases.

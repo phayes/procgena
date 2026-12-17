@@ -1,5 +1,11 @@
 # Saved-file format: recipe bundles
 
+> [Asset library plan](../asset-library-plan.md) (milestone AL): the
+> built-in `assets/` folder uses this project layout with the reserved id
+> `builtin`, and keeps regenerated files in its own `derived/` folder; a
+> project keeps its regenerated files in `.cache/`. When PB2 is built, line
+> the bundle's `thumbnails/` up with those folders.
+
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
 > `procgena_core::placement` for shared inputs.

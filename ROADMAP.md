@@ -426,7 +426,7 @@ goldens, which have no baseline on this machine).
 #### F3: Recipes, YAML files and `default_seed`
 
 - **Done.** Asset files describe specimens. Ecotope files describe placement
-  using keyed layers and entries. The registry resolves built-in and project
+  using keyed layers and entries. The library resolves built-in and project
   recipes. See [EL](#el-ecotope-layers).
 - **Needs:** F1, M0, D1 (YAML crate).
 
@@ -3140,7 +3140,7 @@ summary below is for ordering.
 |---|---|---|
 | **ST0** Studio shell | Kind registry replacing the per-kind enumerations, documents, the new layout, environment and detail on the view frame, headless `type`/`hover`/`select`/`command` | I1b's Fruit and Flower kinds merged; runs alone in `procgena/src/` (churn window) |
 | **ST1** Metadata | `procgena_core::meta`, a `<kind>.meta.yml` and drift test per crate, the generated Inspector with parts and tooltips. **Status (2026-11-24): mostly built.** Core module, metadata for tree, tree layer, stone, clump, mushroom, dead wood, fruit, flower, terrain and World; the generated Inspector for every kind but plant, plant layer and Ecotope (later, with their metadata) | Core module, then per-crate workers beside ST0; studio half after ST0 |
-| **ST2** Saving recipes | Runtime recipe registry (user bases, references resolved through it), project folder, Save as new and Update (whole-file rewrite, lossy for comments for now), namespaced keys (`builtin:` or the project/bundle id), undo, unsaved state, reset to base, used by. **Status (2026-11-25): built** (see the plan's "ST2 as built"): the registry, the project folder, documents with undo, redo and unsaved state, Save, Save as new with a key dialog, Reset to base, the Library and the Ecotope's and tree layer's recipe pickers listing project recipes, and saved recipes picked in an Ecotope still resolving after reopening. **Left:** the per-setting "differs from base" mark and reset in the Inspector (ST1's Inspector), renaming an existing recipe with its references, autosave, reloading open documents after outside edits, the Biome's Terrain reference; plant and plant layer are in the registry and save (2026-11-25), but plant files read through it lay a file over its base with the shared merge, not plant's own reader (the F3 follow-up "Plant: implement core's `Recipe` trait, and replace its `levels` list whole in files" is otherwise still open), and the Plant layer's plant pickers list built-in plants only (waits for `.biome.yml`). **Follow-ups:** comment-keeping saves (long-term goal, plan decision 5); the full GPU suite is slow on a loaded machine (headless `settle` timeouts at load averages near 235) | Registry beside ST0; studio half after ST0; new dependency through the coordinator |
+| **ST2** Saving recipes | Runtime recipe library (user bases, references resolved through it), project folder, Save as new and Update (whole-file rewrite, lossy for comments for now), namespaced keys (`builtin:` or the project/bundle id), undo, unsaved state, reset to base, used by. **Status (2026-11-25): built** (see the plan's "ST2 as built"): the recipe library, the project folder, documents with undo, redo and unsaved state, Save, Save as new with a key dialog, Reset to base, the Library and the Ecotope's and tree layer's recipe pickers listing project recipes, and saved recipes picked in an Ecotope still resolving after reopening. **Left:** the per-setting "differs from base" mark and reset in the Inspector (ST1's Inspector), renaming an existing recipe with its references, autosave, reloading open documents after outside edits, the Biome's Terrain reference; plant and plant layer are in the recipe library and save (2026-11-25), but plant files read through it lay a file over its base with the shared merge, not plant's own reader (the F3 follow-up "Plant: implement core's `Recipe` trait, and replace its `levels` list whole in files" is otherwise still open), and the Plant layer's plant pickers list built-in plants only (waits for `.biome.yml`). **Follow-ups:** comment-keeping saves (long-term goal, plan decision 5); the full GPU suite is slow on a loaded machine (headless `settle` timeouts at load averages near 235) | Registry beside ST0; studio half after ST0; new dependency through the coordinator |
 | **ST3** Library and Outline | Search, filters, shared selection, editing a referenced recipe in context | ST1, ST2 |
 | **ST4** Capture and thumbnails | `procgena_core_bevy::capture`, the impostor bake on it, cached thumbnails | ST0; `procgena_impostor` agreed with fruit D2 and IX; studio half after ST3 |
 | **ST5a** Picking by tags | CPU ray picks to parts, hover, highlight | ST3; R4 for layers other than trees |
@@ -3392,7 +3392,7 @@ where the details are.
       viewing distance a requirement on IX; editing in context edits the
       referenced recipe; which extras come early.
     - *Proposed, not decided:* the kind registry, document and selection
-      model, the runtime recipe registry and the `Recipe` change, the
+      model, the runtime recipe library and the `Recipe` change, the
       capture service's home, and the "what is saved where" table.
     - *Open:* whether a reference written in a built-in file always
       means `builtin:` (see item 30), enum
