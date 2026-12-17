@@ -661,11 +661,44 @@ mod tests {
                     );
                 }
             };
+            // Where `label` is drawn, if it is wholly in view.
+            let shown = |shapes: &[epaint::ClippedShape], label: &str| {
+                shapes.iter().rev().find_map(|s| match &s.shape {
+                    Shape::Text(t) if t.galley.text() == label => {
+                        let rect = t.visual_bounding_rect();
+                        (screen.contains_rect(rect) && s.clip_rect.contains_rect(rect))
+                            .then_some(rect)
+                    }
+                    _ => None,
+                })
+            };
+            // Scrolls the open menu with the pointer over its item `over`,
+            // down when `down` and up otherwise, until `label` is in view.
+            let reveal = |editor: &mut Editor, over: &str, label: &str, down: bool| {
+                let shapes = frame(editor, vec![]);
+                let over = shown(&shapes, over)
+                    .unwrap_or_else(|| panic!("Missing {over} at width {width}"))
+                    .center();
+                for _ in 0..100 {
+                    if shown(&frame(editor, vec![]), label).is_some() {
+                        return;
+                    }
+                    let wheel = Event::MouseWheel {
+                        unit: MouseWheelUnit::Point,
+                        delta: vec2(0., if down { -20. } else { 20. }),
+                        phase: TouchPhase::Move,
+                        modifiers: Modifiers::NONE,
+                    };
+                    frame(editor, vec![Event::PointerMoved(over), wheel]);
+                }
+                panic!("{label} can't be scrolled into view at width {width}");
+            };
             for _ in 0..3 {
                 frame(&mut editor, vec![]);
             }
             click(&mut editor, "Plains");
             frame(&mut editor, vec![]);
+            reveal(&mut editor, "Self", "Rolling hills", true);
             click(&mut editor, "Rolling hills");
             assert_eq!(editor.neighbour().unwrap().key, "rolling_hills");
             assert_eq!(editor.library.current().key, "mountains");
@@ -678,6 +711,7 @@ mod tests {
             frame(&mut editor, vec![]);
             click(&mut editor, "Rolling hills");
             frame(&mut editor, vec![]);
+            reveal(&mut editor, "Rolling hills", "Self", false);
             click(&mut editor, "Self");
             assert!(editor.neighbour().is_none() && !editor.terrain.swap);
             click(&mut editor, "Map");

@@ -142,7 +142,7 @@ fn a_project_recipe_can_be_the_base_of_another() {
         .unwrap();
 
     let taller = library.resolve::<RockRecipe>("taller").unwrap();
-    assert_eq!(taller.layer(), Layer::Project);
+    assert_eq!(library.find("rock", "taller").unwrap().0, Layer::Project);
     assert_eq!(
         taller.rock,
         RockOptions {
@@ -157,7 +157,7 @@ fn a_project_recipe_can_be_the_base_of_another() {
 
     // A built-in recipe resolves to itself.
     let boulder = library.resolve::<RockRecipe>("boulder").unwrap();
-    assert!(std::ptr::eq(&*boulder, RockRecipe::boulder()));
+    assert_eq!(*boulder, *RockRecipe::boulder());
 }
 
 #[test]
@@ -706,4 +706,407 @@ fn a_chain_s_built_in_root_and_the_base_a_new_file_writes() {
         library.base_for("rock", "pebble", Layer::BuiltIn, "pebble"),
         "pebble"
     );
+}
+
+/// A folder of built-in assets for one test, holding a valid manifest and
+/// each `(path, text)` in `files` under `recipes`.
+fn assets_folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let assets = temp_folder(name);
+    std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+    std::fs::create_dir_all(assets.join("recipes")).unwrap();
+    for (path, text) in files {
+        let path = assets.join("recipes").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    assets
+}
+
+/// The keys of `kind`'s entries in `layer`, in order.
+fn keys(library: &Library, kind: &str, layer: Layer) -> Vec<String> {
+    library
+        .entries(kind)
+        .into_iter()
+        .filter(|entry| entry.layer == layer)
+        .map(|entry| entry.key)
+        .collect()
+}
+
+const GRANITE: &str = "name: Granite\ngroup: Hard\nrock:\n  size: 3.0\n  rough: true\n";
+
+#[test]
+fn a_kind_with_a_folder_takes_its_built_ins_from_it_only() {
+    let assets = assets_folder("folder_only", &[("rock/granite.rock.yml", GRANITE)]);
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+
+    // Rocks come from the folder, and the code catalogue's are gone.
+    assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
+    assert!(matches!(
+        library.resolve::<RockRecipe>("boulder"),
+        Err(RecipeFileError::UnknownRecipe { .. })
+    ));
+    let granite = library.resolve::<RockRecipe>("granite").unwrap();
+    assert_eq!(library.find("rock", "granite").unwrap().0, Layer::BuiltIn);
+    assert_eq!(
+        (granite.name.as_ref(), granite.group.as_ref()),
+        ("Granite", "Hard")
+    );
+    assert_eq!(
+        granite.rock,
+        RockOptions {
+            size: 3.0,
+            rough: true
+        }
+    );
+    assert_eq!(granite.weight, 0.0);
+
+    // Piles have no folder, so they still come from their code catalogue.
+    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["cairn"]);
+    let cairn = library.resolve::<PileRecipe>("cairn").unwrap();
+    assert_eq!(*cairn, *PileRecipe::cairn());
+    assert!(library.problems().is_empty());
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn a_built_in_file_s_base_names_another_built_in() {
+    let assets = assets_folder(
+        "builtin_bases",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            (
+                "rock/big_granite.rock.yml",
+                "base: granite\nrock:\n  size: 6.0\n",
+            ),
+            (
+                "rock/huge_granite.rock.yml",
+                "base: builtin:big_granite\nrock:\n  size: 9.0\n",
+            ),
+            ("rock/selfish.rock.yml", "base: selfish\n"),
+            ("rock/foreign.rock.yml", "base: quarry:granite\n"),
+            ("rock/loop_a.rock.yml", "base: loop_b\n"),
+            ("rock/loop_b.rock.yml", "base: loop_a\n"),
+            ("rock/lost.rock.yml", "base: nope\n"),
+        ],
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+
+    // A project recipe with the base's key doesn't change built-in chains.
+    library.set_namespace("quarry").unwrap();
+    library
+        .add("rock", "granite", "rock:\n  size: 100.0\n", None)
+        .unwrap();
+    let big = library.resolve::<RockRecipe>("big_granite").unwrap();
+    assert_eq!(
+        big.rock,
+        RockOptions {
+            size: 6.0,
+            rough: true
+        }
+    );
+    assert_eq!(
+        library.settings("rock", "huge_granite").unwrap(),
+        serde_json::json!({ "size": 9.0, "rough": true })
+    );
+
+    // A base naming the file itself, another namespace, an unknown key or
+    // a loop is an error.
+    let error = library.resolve::<RockRecipe>("selfish").unwrap_err();
+    let RecipeFileError::UnknownBase { key, known } = error else {
+        panic!("expected an unknown base, got {error:?}");
+    };
+    assert_eq!(key, "selfish");
+    assert!(!known.contains(&"selfish".to_owned()) && known.contains(&"granite".to_owned()));
+    assert!(matches!(
+        library.resolve::<RockRecipe>("foreign"),
+        Err(RecipeFileError::BadReference { .. })
+    ));
+    assert!(matches!(
+        library.resolve::<RockRecipe>("lost"),
+        Err(RecipeFileError::UnknownBase { .. })
+    ));
+    assert_eq!(
+        library.resolve::<RockRecipe>("loop_a").unwrap_err(),
+        RecipeFileError::BaseCycle {
+            kind: "rock".to_owned(),
+            keys: vec![
+                "loop_a".to_owned(),
+                "loop_b".to_owned(),
+                "loop_a".to_owned()
+            ],
+        }
+    );
+
+    // The built-in root is the first built-in a chain reaches.
+    library
+        .add("rock", "taller", "base: huge_granite\n", None)
+        .unwrap();
+    let root = |reference| library.builtin_root("rock", reference);
+    assert_eq!(root("big_granite").as_deref(), Some("big_granite"));
+    assert_eq!(root("taller").as_deref(), Some("huge_granite"));
+
+    // A new file names a built-in base bare unless the project shares it.
+    let base = |key| library.base_for("rock", "copy", Layer::BuiltIn, key);
+    assert_eq!(base("big_granite"), "big_granite");
+    assert_eq!(base("granite"), "builtin:granite");
+
+    // "Used by" lists built-ins written over a built-in.
+    let users = |layer, key| -> Vec<(Layer, String, Option<String>)> {
+        library
+            .used_by("rock", layer, key)
+            .into_iter()
+            .map(|used| (used.layer, used.key, used.path))
+            .collect()
+    };
+    assert_eq!(
+        users(Layer::BuiltIn, "granite"),
+        [(Layer::BuiltIn, "big_granite".to_owned(), None)]
+    );
+    assert_eq!(
+        users(Layer::BuiltIn, "huge_granite"),
+        [(Layer::Project, "taller".to_owned(), None)]
+    );
+    assert!(users(Layer::Project, "granite").is_empty());
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn a_project_recipe_can_take_a_folder_built_in_s_key_as_its_base() {
+    let assets = assets_folder(
+        "same_key",
+        &[("rock/pebble.rock.yml", "rock:\n  size: 0.2\n")],
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library.set_namespace("quarry").unwrap();
+    library
+        .add(
+            "rock",
+            "pebble",
+            "base: pebble\nrock:\n  rough: true\n",
+            None,
+        )
+        .unwrap();
+
+    let mine = library.resolve::<RockRecipe>("quarry:pebble").unwrap();
+    assert_eq!(
+        mine.rock,
+        RockOptions {
+            size: 0.2,
+            rough: true
+        }
+    );
+    // A kind with a folder inherits nothing from its code catalogue.
+    assert_eq!(mine.weight, 0.0);
+    assert_eq!(
+        library.builtin_root("rock", "quarry:pebble").as_deref(),
+        Some("pebble")
+    );
+    let builtin = library.resolve::<RockRecipe>("builtin:pebble").unwrap();
+    assert_eq!(builtin.rock.size, 0.2);
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn references_in_a_built_in_file_stay_built_in() {
+    let assets = assets_folder(
+        "builtin_references",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            (
+                "pile/quarry_heap.pile.yml",
+                "pile:\n  rocks: [granite, { base: granite, rough: false }]\n",
+            ),
+        ],
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library
+        .add("rock", "granite", "rock:\n  size: 100.0\n", None)
+        .unwrap();
+
+    // The project's granite doesn't replace the one the built-in names.
+    let heap = library.resolve::<PileRecipe>("quarry_heap").unwrap();
+    assert_eq!(
+        heap.pile.rocks,
+        [
+            RockOptions {
+                size: 3.0,
+                rough: true
+            },
+            RockOptions {
+                size: 3.0,
+                rough: false
+            },
+        ]
+    );
+    let settings = library.settings("pile", "quarry_heap").unwrap();
+    assert_eq!(settings["rocks"][0], "builtin:granite");
+
+    // "Used by" finds the references in the built-in file.
+    let paths: Vec<(Layer, &str, Option<String>)> = library
+        .used_by("rock", Layer::BuiltIn, "granite")
+        .into_iter()
+        .map(|used| (used.layer, used.kind, used.path))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            (Layer::BuiltIn, "pile", Some("rocks.0".to_owned())),
+            (Layer::BuiltIn, "pile", Some("rocks.1".to_owned())),
+        ]
+    );
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn entries_are_sorted_and_list_a_built_in_file_s_base_tags_and_aliases() {
+    let assets = assets_folder(
+        "entries",
+        &[
+            (
+                "rock/b.rock.yml",
+                "name: beta\ngroup: G\ntags: [grey]\naliases: [bee]\n",
+            ),
+            ("rock/a.rock.yml", "name: Alpha\ngroup: G\nbase: b\n"),
+            ("rock/c.rock.yml", "name: alpha\ngroup: G\n"),
+            ("rock/z.rock.yml", "group: A\n"),
+        ],
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library
+        .add("rock", "mine", "name: Mine\ngroup: Z\n", None)
+        .unwrap();
+    library
+        .add("rock", "early", "name: Early\ngroup: Z\n", None)
+        .unwrap();
+
+    // The project first, then the built-ins; each by group, then by name
+    // ignoring case, then by key.
+    let entries = library.entries("rock");
+    let order: Vec<(Layer, &str)> = entries
+        .iter()
+        .map(|entry| (entry.layer, entry.key.as_str()))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            (Layer::Project, "early"),
+            (Layer::Project, "mine"),
+            (Layer::BuiltIn, "z"),
+            (Layer::BuiltIn, "a"),
+            (Layer::BuiltIn, "c"),
+            (Layer::BuiltIn, "b"),
+        ]
+    );
+    let a = &entries[3];
+    assert_eq!(a.base.as_deref(), Some("b"));
+    assert!(a.tags.is_empty() && a.aliases.is_empty());
+    let b = &entries[5];
+    assert_eq!(
+        (b.tags.as_slice(), b.aliases.as_slice()),
+        (&["grey".to_owned()][..], &["bee".to_owned()][..])
+    );
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn problems_list_the_built_in_folder_s_then_the_project_s() {
+    let assets = assets_folder(
+        "problems",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            ("rock/Bad.rock.yml", ""),
+            ("rock/notes.txt", ""),
+            ("tree/oak.tree.yml", ""),
+        ],
+    );
+    let project = temp_folder("problems_project");
+    std::fs::create_dir_all(project.join("rock")).unwrap();
+    std::fs::write(project.join("rock/Worse.rock.yml"), "").unwrap();
+    std::fs::write(project.join("rock/granite.rock.yml"), "").unwrap();
+
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library.load_folder(&project).unwrap();
+    let problems = library.problems();
+    assert_eq!(problems.len(), 5, "{problems:#?}");
+    assert!(matches!(&problems[0], Problem::BadKey { key, .. } if key == "Bad"));
+    assert!(matches!(&problems[1], Problem::Misplaced { path, .. } if path.ends_with("notes.txt")));
+    assert!(matches!(&problems[2], Problem::UnknownKind { path } if path.ends_with("tree")));
+    assert!(matches!(&problems[3], Problem::BadKey { key, .. } if key == "Worse"));
+    assert!(matches!(&problems[4], Problem::SharedKey { key, .. } if key == "granite"));
+    std::fs::remove_dir_all(&assets).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+}
+
+#[test]
+fn a_refused_assets_folder_leaves_the_library_as_it_was() {
+    let good = assets_folder("refused_good", &[("rock/granite.rock.yml", GRANITE)]);
+    let mut library = library();
+    library.load_assets(&good).unwrap();
+    let before = library.entries("rock");
+
+    // Another id in the manifest.
+    let other = assets_folder("refused_id", &[("rock/basalt.rock.yml", "")]);
+    std::fs::write(other.join("procgena.yml"), "format: 1\nid: mine\n").unwrap();
+    assert!(matches!(
+        library.load_assets(&other),
+        Err(AssetsError::Manifest(ManifestError::Id { .. }))
+    ));
+
+    // A `recipes` file in place of the folder.
+    let broken = assets_folder("refused_recipes", &[]);
+    std::fs::remove_dir_all(broken.join("recipes")).unwrap();
+    std::fs::write(broken.join("recipes"), "").unwrap();
+    assert!(matches!(
+        library.load_assets(&broken),
+        Err(AssetsError::Recipes { .. })
+    ));
+
+    assert_eq!(library.entries("rock"), before);
+    for folder in [good, other, broken] {
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn loading_built_ins_again_replaces_them() {
+    let first = assets_folder("again_first", &[("rock/granite.rock.yml", GRANITE)]);
+    let second = assets_folder(
+        "again_second",
+        &[("pile/heap.pile.yml", "pile:\n  rocks: [pebble]\n")],
+    );
+    let mut library = library();
+    library.load_assets(&first).unwrap();
+    library.load_assets(&second).unwrap();
+
+    // Rocks have no folder now, so they come from their code catalogue
+    // again; piles come from the folder.
+    assert_eq!(
+        keys(&library, "rock", Layer::BuiltIn),
+        ["boulder", "pebble"]
+    );
+    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["heap"]);
+    let heap = library.resolve::<PileRecipe>("heap").unwrap();
+    assert_eq!(heap.pile.rocks[0].size, 0.1);
+
+    // Files given directly; a kind given with no files has no built-ins.
+    library.load_builtin_files(
+        &["rock"],
+        vec![RecipeFile {
+            kind: "pile",
+            key: "stack".to_owned(),
+            path: PathBuf::from("stack.pile.yml"),
+            text: "name: Stack\n".to_owned(),
+        }],
+    );
+    assert!(keys(&library, "rock", Layer::BuiltIn).is_empty());
+    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["stack"]);
+    for folder in [first, second] {
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

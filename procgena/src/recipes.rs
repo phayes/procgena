@@ -239,3 +239,151 @@ fn terrain_inspector_covers_every_relief_and_border_control() {
     std::sync::Arc::make_mut(&mut invalid.value)["edges"]["stiffness"] = 0.0.into();
     assert!(validate(&invalid).unwrap_err().contains("edges.stiffness"));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How the built-in recipes of one kind read back through a library.
+    struct ReadBack {
+        kind: &'static str,
+        /// How many recipes were compared.
+        compared: usize,
+        /// How many of them refer to no other recipe.
+        without_references: usize,
+        /// Each recipe that differs, and how.
+        problems: Vec<String>,
+    }
+
+    /// Compares each built-in recipe of `P` read through `library` with its
+    /// code recipe. They must be equal, except that every bare reference in
+    /// the code recipe's settings is written as `builtin:key` in the one
+    /// read.
+    fn read_back<P: Recipe + PartialEq + std::fmt::Debug>(library: &Library) -> ReadBack {
+        use procgena_core::library::{BUILTIN, Reference, ReferenceSlot, setting_mut};
+        use procgena_core::recipe::{RecipeMeta, to_value};
+
+        let slots = P::references().slots;
+        let mut result = ReadBack {
+            kind: P::KIND,
+            compared: 0,
+            without_references: 0,
+            problems: Vec::new(),
+        };
+        for recipe in P::all() {
+            result.compared += 1;
+            let key = recipe.key();
+            let read = match library.resolve::<P>(&format!("{BUILTIN}:{key}")) {
+                Ok(read) => read,
+                Err(error) => {
+                    result.problems.push(format!("{}/{key}: {error}", P::KIND));
+                    continue;
+                }
+            };
+
+            // Each reference the code recipe writes, with the namespace a
+            // built-in reference must have.
+            let mut expected = to_value(recipe.options());
+            let qualified: Vec<ReferenceSlot> = slots(&expected)
+                .into_iter()
+                .map(|slot| {
+                    let bare =
+                        Reference::parse(&slot.reference).is_ok_and(|r| r.namespace.is_none());
+                    let reference = if bare {
+                        Reference::qualified(BUILTIN, &slot.reference)
+                    } else {
+                        slot.reference.clone()
+                    };
+                    ReferenceSlot { reference, ..slot }
+                })
+                .collect();
+            if qualified.is_empty() {
+                result.without_references += 1;
+            }
+            let read_tree = to_value(read.options());
+            if slots(&read_tree) != qualified {
+                let found = slots(&read_tree);
+                result.problems.push(format!(
+                    "{}/{key}: references {found:?} != {qualified:?}",
+                    P::KIND
+                ));
+                continue;
+            }
+
+            // Everything else is the same, in the tree and in the typed
+            // recipe.
+            for slot in &qualified {
+                let reference = Value::String(slot.reference.clone());
+                match setting_mut(&mut expected, &slot.path) {
+                    Some(Value::Object(map)) => {
+                        map.insert("base".to_owned(), reference);
+                    }
+                    Some(text) => *text = reference,
+                    None => unreachable!("a slot names a setting in its own tree"),
+                }
+            }
+            if read_tree != expected {
+                result.problems.push(format!(
+                    "{}/{key}: settings {read_tree} != {expected}",
+                    P::KIND
+                ));
+                continue;
+            }
+            let options = match from_value(expected, P::KIND) {
+                Ok(options) => options,
+                Err(error) => {
+                    result.problems.push(format!("{}/{key}: {error}", P::KIND));
+                    continue;
+                }
+            };
+            let meta = RecipeMeta {
+                key: key.to_owned(),
+                name: recipe.name().to_owned(),
+                description: recipe.description().to_owned(),
+                group: recipe.group().to_owned(),
+                ..RecipeMeta::default()
+            };
+            let rebuilt = P::from_parts(meta, options, Some(recipe));
+            if rebuilt != *read {
+                result
+                    .problems
+                    .push(format!("{}/{key}: {read:?} != {rebuilt:?}", P::KIND));
+            }
+        }
+        result
+    }
+
+    /// The kinds the asset generators register are checked in
+    /// `procgena_gpu`; these are the ones the Studio adds.
+    #[test]
+    fn every_studio_built_in_reads_back_through_its_settings() {
+        let r = registry();
+        let results = [
+            read_back::<EcotopeRecipe>(&r),
+            read_back::<TerrainRecipe>(&r),
+            read_back::<BiomeFile>(&r),
+            read_back::<WorldRecipe>(&r),
+        ];
+        let added: Vec<&str> = r
+            .kinds()
+            .filter(|kind| !procgena_gpu::KINDS.contains(kind))
+            .collect();
+        let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
+        assert_eq!(added, kinds);
+        let problems: Vec<&String> = results.iter().flat_map(|r| &r.problems).collect();
+        assert!(problems.is_empty(), "{problems:#?}");
+        let counts: Vec<(&str, usize, usize)> = results
+            .iter()
+            .map(|r| (r.kind, r.compared, r.without_references))
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                ("ecotope", 58, 16),
+                ("terrain", 10, 10),
+                ("biome", 13, 0),
+                ("world", 8, 8)
+            ]
+        );
+    }
+}

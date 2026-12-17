@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use crate::KeyError;
 use crate::recipe::RecipeFileError;
 
-/// Something wrong with a project's recipes, found while reading the
-/// folder or by [`Library::problems`](super::Library::problems). The rest
-/// of the project still reads.
+/// Something wrong with a folder of recipes, the project's or the built-in
+/// one, found while reading it or by
+/// [`Library::problems`](super::Library::problems). The rest of the folder
+/// still reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Problem {

@@ -2,24 +2,26 @@
 //!
 //! - [`Library`] holds the built-in recipes of every registered kind and a
 //!   project's own recipe files over them, looked up together by kind and
-//!   key. A project's files live in a folder laid out as
+//!   key. [`Library::load_assets`] reads the built-in recipe files from a
+//!   folder of built-in assets. Both folders are laid out as
 //!   `recipes/<kind>/<key>.<kind>.yml` (see [`recipe_path`]).
 //! - [`Layer`] says where a recipe comes from, and [`Reference`] is how a
 //!   file names another recipe: a bare key such as `pine_small`, or a
 //!   namespace and a key such as `builtin:pine_small` (see [`BUILTIN`] and
 //!   [`check_namespace`]). [`References`] tells a library where a kind's
 //!   settings name other recipes.
-//! - [`Problem`] is something wrong with a project's recipes that doesn't
-//!   stop the rest of it from loading.
+//! - [`Problem`] is something wrong with a recipe folder that doesn't stop
+//!   the rest of it from loading.
 //! - [`assets_dir`] is the folder of built-in assets, and
 //!   [`check_assets_manifest`] checks that a folder holds them.
 //! - [`scan_recipes`] reads the recipe files under a `recipes` folder.
 //! - [`SearchIndex`] searches and filters a list of assets in memory.
 //!
-//! A project file's `base` may name another project recipe, and its
-//! settings may refer to project recipes by key, such as a layer's trees.
-//! A bare key works while one layer has it; when a project recipe shares a
-//! built-in recipe's key, references write a namespace too:
+//! A recipe file's `base` may name another recipe, and its settings may
+//! refer to other recipes by key, such as a layer's trees. A project file
+//! may name recipes of either layer; a built-in file names only built-in
+//! recipes. A bare key works while one layer has it; when a project recipe
+//! shares a built-in recipe's key, references write a namespace too:
 //! `builtin:pine_small`, or the project's own, such as
 //! `my_forest:pine_small`.
 
@@ -36,10 +38,10 @@ pub use folder::{
 pub use problem::Problem;
 pub use reference::{
     BUILTIN, Layer, Reference, ReferenceSlot, References, check_namespace, expand_slot,
-    slot_reference,
+    setting_mut, slot_reference,
 };
 pub use search::{Counts, Query, SearchIndex, Searchable};
-pub use store::{Entry, Library, ProjectRecipe, RecipeRef, Use, recipe_path};
+pub use store::{AssetsError, Entry, Library, LibraryRecipe, Use, recipe_path};
 
 #[cfg(test)]
 mod tests;

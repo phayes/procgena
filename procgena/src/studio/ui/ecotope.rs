@@ -14,6 +14,16 @@ pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
         }
     }
 }
+/// What an Ecotope entry's asset is drawn from, as written: its recipe
+/// reference, its base's, a TreeGen species, or "Custom settings".
+fn entry_source(asset: &Value) -> &str {
+    asset
+        .as_str()
+        .or_else(|| asset["base"].as_str())
+        .or_else(|| asset["recipe"]["species"].as_str())
+        .unwrap_or("Custom settings")
+}
+
 fn defaults(cover: bool) -> Value {
     if cover {
         json!({"plant":"fern","density":1.0})
@@ -226,10 +236,8 @@ impl Editor {
                                     .into_iter()
                                     .find(|k| entry.get(*k).is_some())
                                     .unwrap_or("plant");
-                                let label = entry[old].as_str()
-                                    .or_else(|| entry[old]["base"].as_str())
-                                    .or_else(|| entry[old]["recipe"]["species"].as_str())
-                                    .unwrap_or("Custom settings");
+                                let source = entry_source(&entry[old]);
+                                let label = reference_key(source);
                                 let mut replacement = None;
                                 ComboBox::from_id_salt("asset")
                                     .width(ui.available_width().min(214.))
@@ -252,7 +260,8 @@ impl Editor {
                                                 };
                                                 if ui
                                                     .selectable_label(
-                                                        native && label == d.key,
+                                                        native
+                                                            && names_recipe(source, &d.key, true),
                                                         name,
                                                     )
                                                     .clicked()
@@ -398,4 +407,22 @@ fn edit_and_reopen_ecotope() {
     assert!(layers["pines"]["entries"]["pine_small"].is_null());
     assert_eq!(layers["cover_1"]["algorithm"], "cover");
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_built_in_ecotope_shows_its_assets_by_key() {
+    let lib = Library::open(None);
+    let draft = lib
+        .items
+        .iter()
+        .find(|d| {
+            d.builtin && d.key == "pine_forest_floor" && d.current.kind == crate::recipes::ECOTOPE
+        })
+        .unwrap();
+    let boulders = &draft.current.value["layers"]["boulders"]["entries"];
+    let (_, entry) = boulders.as_object().unwrap().iter().next().unwrap();
+    let source = entry_source(&entry["stone"]);
+    assert_eq!(source, "builtin:lichen_boulder");
+    assert_eq!(reference_key(source), "lichen_boulder");
+    assert!(names_recipe(source, "lichen_boulder", true));
 }

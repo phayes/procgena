@@ -1,10 +1,11 @@
 //! Layers, namespaces and references: how one recipe names another.
 
 use std::fmt;
+use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{Library, RecipeRef};
+use super::Library;
 use crate::ChildKey;
 use crate::recipe::{Recipe, RecipeFileError, merge, to_value};
 
@@ -176,7 +177,7 @@ pub fn slot_reference(slot: &Value) -> Option<&str> {
 pub fn expand_slot<P: Recipe>(
     slot: &mut Value,
     library: &Library,
-) -> Result<Option<RecipeRef<P>>, RecipeFileError> {
+) -> Result<Option<Arc<P>>, RecipeFileError> {
     match slot {
         Value::String(text) => {
             let recipe = library.resolve_from::<P>(text, Layer::Project)?;
@@ -221,9 +222,10 @@ pub(super) fn qualify_builtin_references(references: &References, value: &mut Va
     }
 }
 
-/// The setting at the dotted `path` in `value`, such as `trees.0.tree`:
-/// map keys, and list indices as plain numbers.
-fn setting_mut<'a>(value: &'a mut Value, path: &str) -> Option<&'a mut Value> {
+/// The setting at the dotted `path` in the settings tree `value`, such as
+/// [`ReferenceSlot::path`]'s `trees.0.tree`: map keys, and list indices
+/// written as plain numbers. `None` when the tree has no setting there.
+pub fn setting_mut<'a>(value: &'a mut Value, path: &str) -> Option<&'a mut Value> {
     path.split('.')
         .try_fold(value, |value, segment| match value {
             Value::Object(map) => map.get_mut(segment),

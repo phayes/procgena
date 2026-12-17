@@ -42,15 +42,23 @@ fn tags(
     });
 }
 
-fn source_name(source: &Value) -> &str {
+/// The reference a Biome's terrain or rule source holds, as written, or
+/// `None` for inline settings.
+fn source_reference(source: &Value) -> Option<&str> {
     source
         .as_str()
         .or_else(|| procgena_core::library::slot_reference(&source["$reference"]))
-        .unwrap_or("Inline settings")
+}
+
+/// The name a Biome's terrain or rule source is shown by: the key its
+/// reference names, or "Inline settings".
+fn source_name(source: &Value) -> &str {
+    source_reference(source).map_or("Inline settings", reference_key)
 }
 
 impl Editor {
     fn source_picker(&self, ui: &mut Ui, kind: &str, value: &mut Value) {
+        let reference = source_reference(value);
         let selected = source_name(value);
         let mut replacement = None;
         ComboBox::from_id_salt(kind)
@@ -72,7 +80,11 @@ impl Editor {
                         d.name.clone()
                     };
                     if ui
-                        .selectable_label(!inline && d.key == selected, label)
+                        .selectable_label(
+                            !inline
+                                && reference.is_some_and(|r| names_recipe(r, &d.key, d.builtin)),
+                            label,
+                        )
                         .clicked()
                     {
                         replacement = Some(if inline {
@@ -236,7 +248,7 @@ fn edit_and_reopen_biome() {
     editor.library.selected().undo();
     assert_eq!(
         editor.displayed().value["ecotopes"]["pines"]["ecotope"],
-        "pine_stand"
+        "builtin:pine_stand"
     );
     editor.library.selected().redo();
     editor.library.save(Some("Hollow")).unwrap();
@@ -297,4 +309,22 @@ fn editing_tags_preserves_project_links() {
     let biome = crate::recipes::biome(&item.current).unwrap();
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Plain]);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_built_in_biome_shows_its_sources_by_key() {
+    let lib = Library::open(None);
+    let draft = lib
+        .items
+        .iter()
+        .find(|d| d.builtin && d.key == "pine_glade" && d.current.kind == crate::recipes::BIOME)
+        .unwrap();
+    let terrain = &draft.current.value["terrain"];
+    assert_eq!(source_reference(terrain), Some("builtin:rolling_hills"));
+    assert_eq!(source_name(terrain), "rolling_hills");
+    let rules = draft.current.value["ecotopes"].as_object().unwrap();
+    for rule in rules.values() {
+        let name = source_name(&rule["ecotope"]);
+        assert!(!name.contains(':'), "{name}");
+    }
 }
