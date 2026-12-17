@@ -6,8 +6,8 @@
 //! cargo run -p procgena_biome_bevy --features gpu --example impostor_compare -- --pictures <folder>
 //! ```
 //!
-//! The workspace's dev profile is already optimised; a full run of three
-//! subjects takes about a minute on an Apple M1 Max.
+//! The workspace's dev profile is already optimised; a full run of all
+//! five subjects takes about two minutes on an Apple M1 Max.
 //!
 //! Every asset is drawn as its game mesh when large on screen, then as a
 //! coarser lower mesh, then as an impostor: a picture of the game mesh baked
@@ -17,9 +17,17 @@
 //! lower mesh and the impostor differ from the game mesh. It opens no
 //! window, but needs a GPU.
 //!
-//! Stones here come from a GPU pool (`StonePool`), the way an Ecotope draws
-//! them with the `gpu` feature. An Ecotope built without that feature builds
-//! its rocks on the CPU instead, through different code.
+//! Every subject is drawn through the shared instanced renderer, which is
+//! how the tool holds a copy at one step:
+//!
+//! - Stones come from a GPU pool (`StonePool`), the way an Ecotope draws
+//!   them with the `gpu` feature. An Ecotope built without that feature
+//!   builds its rocks on the CPU instead, through different code.
+//! - Dead wood and mushrooms are placed by a one-entry Ecotope whose seed
+//!   gives exactly one copy, near the World origin
+//!   (`DeadwoodPlacedParams`, `MushroomLayerParams`). An Ecotope drawn by
+//!   `procgena_biome_bevy` today draws each of them as a single piece with
+//!   an entity per step instead, which bakes its impostor separately.
 //!
 //! # What is drawn
 //!
@@ -31,16 +39,19 @@
 //!   perspective and the pixel size are those of a real 1440p game.
 //! - **View**: one of twelve fixed directions, from a little below the
 //!   horizon to nearly overhead (`geometry::VIEWS`). Their azimuths step by
-//!   the golden angle, so they are unlikely to line up with the directions
-//!   an impostor was baked from, and the impostor is usually seen between
-//!   its baked views, as in a game. This is not checked against the baked
-//!   directions.
+//!   the golden angle, apart from three views moved to keep clear of baked
+//!   views. Each keeps at least 4 degrees from every direction its
+//!   subject's impostor was baked from, in the copy's own coordinates, as
+//!   this tool places it (a test checks this), so the impostor is seen
+//!   between its baked views, as in a game. The `baked` column gives the
+//!   angle, and standard error warns if a copy is ever placed so that a
+//!   view comes closer.
 //! - The picture is cleared to transparent black, with no ground, sky, fog,
 //!   bloom, tone mapping or shadows; one fixed sun and ambient light light
 //!   it, and nothing depends on time. The same build draws the same
 //!   pictures. Flora builds its meshes in a slightly different triangle
 //!   order each run, so its `brightness` and `colour` can change in the
-//!   fourth decimal between runs; stones repeat exactly.
+//!   fourth decimal between runs; the other subjects repeat exactly.
 //! - Stones are framed around their foot (where their pool's bounds are
 //!   centred), so they sit in the upper half of their picture, and
 //!   `distance` is measured to that point.
@@ -55,6 +66,9 @@
 //! - `size`: the size on screen, as above.
 //! - `view`, `elevation`, `azimuth`: the view's number and its direction in
 //!   degrees.
+//! - `baked`: the angle in degrees between the view and the nearest
+//!   direction the subject's impostor was baked from. The closer to 0, the
+//!   better the impostor can look from this view.
 //! - `candidate`: what is compared with the game mesh:
 //!   - `noise_floor`: the game mesh again, with the camera moved sideways
 //!     by half a pixel. Thin leaves and twigs change a lot between two such
@@ -92,17 +106,123 @@
 //!   by side, from the first view run, over grey.
 //!
 //! The first run of a subject builds its specimen and bakes its impostor,
-//! which can take a minute in a release build.
+//! which takes a few seconds.
+//!
+//! # Timing (`--time`)
+//!
+//! ```bash
+//! cargo run -p procgena_biome_bevy --features gpu --example impostor_compare -- --time --subject tg_english_oak
+//! ```
+//!
+//! With `--time`, the tool answers a different question: at a given size on
+//! screen, does drawing a subject as an impostor cost the GPU less than
+//! drawing it as its lower mesh, or as its game mesh? It draws many copies of
+//! one subject, all at one step and all at about the same size on screen,
+//! into a 2560×1440 picture, and times the GPU's work on each frame. It then
+//! does the same for the other steps, with the same number of copies, and
+//! for the other sizes and layouts. Before anything else it times an empty
+//! frame: the same camera with no copies.
+//!
+//! The frames are drawn as in a game, with 4× multisampling into an 8-bit
+//! sRGB picture and no depth prepass, but with **no shadows**, ground, sky
+//! or post-processing. The times are only those of drawing, including the
+//! renderer's culling pass; the CPU's work is not counted. Use a release-like
+//! build (the dev profile is optimised) and close other programs that use
+//! the GPU.
+//!
+//! Run at least twice and compare each row. On a quiet Apple M1 Max, with
+//! no builds or other GPU programs running, repeated runs of the same rows
+//! agreed within 1%, and `gap_ms` lay within 2% of `gpu_ms`. But from time
+//! to time something else slows the GPU for a few seconds, and a row
+//! measured then comes out 5 to 40% higher. A full run takes about 11
+//! minutes, so a few rows of each run are usually hit; builds in the same
+//! checkout make it much more likely. A row is hit when its `gpu_ms` and
+//! `gap_ms` disagree by more than 10% at a heavy load, but more often only
+//! the other run tells. Take each row from the runs that agree, and rerun
+//! the rows that don't with `--subject`, `--size` and `--layout`. Light
+//! loads, of a few milliseconds, are hit more often and by more, since the
+//! GPU then idles between frames. `gpu_p95_ms` varies more than the
+//! median everywhere.
+//!
+//! The GPU time is taken with two timestamps per frame, both in the
+//! frame's own submission: one before all of the frame's work and one
+//! after it, in a render pass on the camera's picture so that it cannot
+//! finish before the drawing does. Bevy's
+//! `RenderDiagnosticsPlugin` gives no GPU times on a Mac: wgpu reports
+//! neither timestamps inside passes nor inside command encoders for an
+//! Apple M1 Max, and the plugin needs one of them.
+//!
+//! Each measurement warms up for 20 frames and then times `--frames` frames
+//! twice: first waiting for each frame to finish before starting the next,
+//! so that frames don't overlap, and then letting frames run freely, as a
+//! game would.
+//!
+//! ## Columns
+//!
+//! - `subject`, `size`: as above.
+//! - `layout`: `spread` (a grid with gaps, so few copies hide others) or
+//!   `dense` (a tight grid at slightly different depths, like a stand of
+//!   trees, so most copies are partly hidden). A dense grid keeps its
+//!   spacing at every size and is cut down to 1024 copies in the middle of
+//!   the screen, so how many copies stand behind each pixel depends on the
+//!   size. Compare dense rows with the other steps at the same size, not
+//!   with other sizes.
+//! - `step`: `game`, `lower`, `impostor`, or `empty` for the empty frame.
+//! - `copies`: how many copies are drawn. It is the same for every step of a
+//!   size and layout. The layout chooses it, up to 1024, unless `--copies`
+//!   sets it.
+//! - `spacing`: the distance between neighbouring copies on screen, in
+//!   pixels.
+//! - `distance`: from the camera to the copies, in metres.
+//! - `triangles`: the triangles drawn per frame: one copy's triangles times
+//!   `copies`.
+//! - `mesh_mib`, `texture_mib`: the memory of the step's meshes and of the
+//!   textures its materials use, in MiB, counting what is allocated on the
+//!   GPU, whatever part of it this subject uses. A mesh or texture used by
+//!   more than one step is counted in each; `shares` names the other steps
+//!   that share some of it. A `?` means a material's textures could not be
+//!   read, which standard error explains.
+//! - `gpu_ms`, `gpu_p95_ms`: the median and 95th percentile of the GPU time
+//!   per frame, in milliseconds, with frames waited for. **This is the main
+//!   result.**
+//! - `net_ms`: `gpu_ms` less the empty frame's: the cost of the copies
+//!   alone.
+//! - `gap_ms`: the median time between the ends of consecutive frames when
+//!   they run freely. When the GPU is the slowest part, it is the GPU's time
+//!   per frame as a game would see it, and checks `gpu_ms`: it is usually
+//!   a few percent more, since frames that run freely take a little longer
+//!   on the GPU than frames waited for. When the CPU is slower, as for the
+//!   empty frame and light loads, `gap_ms` is the CPU's time per frame
+//!   instead, and says nothing about the GPU.
+//! - `wall_ms`: the median time per frame on the clock, frames waited for,
+//!   CPU work included.
+//! - `frames`: how many frames were timed.
+//!
+//! ## Options
+//!
+//! - `--subject`, `--size`: as above. The sizes default to 0.04, 0.08,
+//!   0.18, 0.35 and 0.5.
+//! - `--layout spread|dense[,...]`: only these layouts; both by default.
+//! - `--copies <n>`: draw exactly `n` copies in each layout, in the middle
+//!   of the screen. When the screen can't hold that many at the layout's
+//!   spacing, the grid is tightened until it can, so a spread layout then
+//!   overlaps. Doubling `n` roughly doubles `net_ms`, except for very many
+//!   triangles: oak game meshes took 3.7 times as long for 1024 copies (40
+//!   million triangles) as for 512.
+//! - `--frames <n>`: frames timed each way; 60 by default.
 
 mod geometry;
+mod gpu_timer;
 mod metrics;
 mod subjects;
+mod timing;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::{ClearColorConfig, RenderTarget};
+use bevy::math::Mat3A;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::render_resource::TextureFormat;
@@ -112,11 +232,14 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::chain::Step;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedSlot};
+use procgena_deadwood_bevy::DeadwoodPlugin;
 use procgena_flora_bevy::{FloraFailed, FloraGenerating};
+use procgena_mushroom_bevy::MushroomPlugin;
 use procgena_stone_bevy::StonePlugin;
 
 use geometry::{Frame, VIEWS, View};
 use subjects::Subject;
+use timing::{Layout, TimeOptions, Timed, Timing};
 
 /// The default sizes on screen, as shares of the screen's height.
 const SIZES: [f32; 9] = [0.02, 0.04, 0.08, 0.12, 0.18, 0.25, 0.35, 0.5, 0.6];
@@ -136,12 +259,13 @@ const WARM_UP_FRAMES: u32 = 30;
 const FRAME_RADIUS: f32 = 0.75;
 
 /// The column names of the output, in order.
-const COLUMNS: [&str; 14] = [
+const COLUMNS: [&str; 15] = [
     "subject",
     "size",
     "view",
     "elevation",
     "azimuth",
+    "baked",
     "candidate",
     "pixels",
     "distance",
@@ -155,6 +279,9 @@ const COLUMNS: [&str; 14] = [
 
 fn main() {
     let options = Options::parse(std::env::args().skip(1).collect());
+    let timed = options.time.is_some();
+    let columns: &[&str] = if timed { &timing::COLUMNS } else { &COLUMNS };
+    println!("{}", columns.join("\t"));
 
     let mut app = App::new();
     app.add_plugins((
@@ -176,6 +303,11 @@ fn main() {
         ScheduleRunnerPlugin::run_loop(Duration::ZERO),
         StonePlugin::default(),
         procgena_flora_bevy::FloraPlugin,
+        DeadwoodPlugin {
+            card_root: "tree/assets/textures".into(),
+            ..default()
+        },
+        MushroomPlugin::default(),
     ))
     .insert_resource(procgena_flora_bevy::FloraCardRoot(
         "tree/assets/textures".into(),
@@ -185,8 +317,17 @@ fn main() {
     .insert_resource(Run::new(options))
     .add_systems(Startup, setup)
     .add_systems(Update, drive)
-    .add_systems(Last, force_step)
-    .run();
+    .add_systems(Last, force_step);
+    if timed {
+        // Materials whose textures `--time` counts by reading their fields.
+        app.add_plugins(gpu_timer::GpuTimerPlugin)
+            .register_asset_reflect::<procgena_core_bevy::instanced::InstancedStandardMaterial>()
+            .register_asset_reflect::<procgena_stone_bevy::StoneMaterial>()
+            .register_asset_reflect::<procgena_deadwood_bevy::DeadwoodMaterial>()
+            .register_asset_reflect::<procgena_mushroom_bevy::MushroomMaterial>()
+            .register_asset_reflect::<procgena_impostor::ImpostorMaterial>();
+    }
+    app.run();
 }
 
 /// What to run, from the command line.
@@ -195,6 +336,8 @@ struct Options {
     sizes: Vec<f32>,
     views: Vec<usize>,
     pictures: Option<PathBuf>,
+    /// With `--time`, what to time instead of comparing pictures.
+    time: Option<TimeOptions>,
 }
 
 impl Options {
@@ -206,7 +349,14 @@ impl Options {
             sizes: SIZES.to_vec(),
             views: (0..VIEWS.len()).collect(),
             pictures: None,
+            time: None,
         };
+        let mut time = TimeOptions {
+            layouts: Layout::ALL.to_vec(),
+            copies: None,
+            frames: 60,
+        };
+        let (mut timed, mut sized) = (false, false);
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
             let mut value = || {
@@ -227,6 +377,7 @@ impl Options {
                         .collect();
                 }
                 "--size" => {
+                    sized = true;
                     options.sizes = list(&value(), "--size");
                     assert!(
                         options.sizes.iter().all(|&s| s > 0.0 && s < 1.0),
@@ -242,8 +393,33 @@ impl Options {
                     );
                 }
                 "--pictures" => options.pictures = Some(value().into()),
+                "--time" => timed = true,
+                "--layout" => {
+                    time.layouts = value()
+                        .split(',')
+                        .map(|name| {
+                            Layout::named(name)
+                                .unwrap_or_else(|| panic!("no layout called {name:?}"))
+                        })
+                        .collect();
+                }
+                "--copies" => {
+                    let copies: usize = list(&value(), "--copies")[0];
+                    assert!(copies > 0, "--copies needs at least 1");
+                    time.copies = Some(copies);
+                }
+                "--frames" => {
+                    time.frames = list(&value(), "--frames")[0];
+                    assert!(time.frames >= 2, "--frames needs at least 2");
+                }
                 _ => panic!("unknown option {flag}; see the comment at the top of main.rs"),
             }
+        }
+        if timed {
+            if !sized {
+                options.sizes = timing::SIZES.to_vec();
+            }
+            options.time = Some(time);
         }
         options
     }
@@ -304,7 +480,6 @@ fn setup(
         brightness: 600.0,
         ..default()
     });
-    println!("{}", COLUMNS.join("\t"));
 }
 
 /// A square picture of `pixels` per side for the camera to draw into.
@@ -412,6 +587,8 @@ enum Phase {
     },
     /// Taking the subject's pictures.
     Shooting(Box<Shooting>),
+    /// Timing the subject's steps, with `--time`.
+    Timing(Box<Timing>),
 }
 
 /// The pictures of one subject.
@@ -419,6 +596,9 @@ struct Shooting {
     subject: Subject,
     entity: Entity,
     copy: Placed,
+    /// Each view's angle from the nearest baked impostor view, in degrees,
+    /// by view number; `None` when the subject has no impostor settings.
+    clearances: Vec<Option<f32>>,
     plan: Vec<Shot>,
     /// The shot being taken, as an index into `plan`.
     next: usize,
@@ -541,17 +721,48 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
                     since,
                 });
             }
-            let (copy, _) = read_copy(world)?.expect("ready");
+            let (copy, slot, linear) = read_slot(world)?.expect("ready");
             info!(
                 "{}: ready after {:.1} s, {:.2} m across",
                 subject.name,
                 since.elapsed().as_secs_f32(),
                 copy.size
             );
+            if let Some(time) = &run.options.time {
+                return Ok(Phase::Timing(Box::new(Timing::new(
+                    subject,
+                    entity,
+                    copy,
+                    slot,
+                    linear,
+                    &run.options.sizes,
+                    time,
+                ))));
+            }
+            // How far each view is from the impostor's baked views, seen in
+            // the copy's own coordinates, since placement may turn it.
+            let to_copy = linear.inverse();
+            let clearances: Vec<Option<f32>> = VIEWS
+                .iter()
+                .map(|view| {
+                    let settings = subject.bake_settings()?;
+                    let direction = Vec3::from(to_copy * Vec3A::from(view.direction()));
+                    Some(geometry::baked_clearance(direction, &settings))
+                })
+                .collect();
+            for &v in &run.options.views {
+                if let Some(c) = clearances[v].filter(|&c| c < geometry::MIN_BAKED_CLEARANCE) {
+                    warn!(
+                        "{} view {v} is {c:.1} degrees from a baked impostor view",
+                        subject.name
+                    );
+                }
+            }
             Ok(Phase::Shooting(Box::new(Shooting {
                 subject,
                 entity,
                 copy,
+                clearances,
                 plan: run.plan(),
                 next: 0,
                 frames: 0,
@@ -576,6 +787,19 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
             }
             Ok(Phase::Shooting(shooting))
         }
+        Phase::Timing(mut timing) => {
+            let time = run.options.time.as_ref().expect("timing options");
+            if timing.advance(world, time)? {
+                info!(
+                    "{}: timed in {:.1} s",
+                    timing.subject.name,
+                    timing.started.elapsed().as_secs_f32()
+                );
+                world.despawn(timing.entity);
+                return Ok(Phase::Start);
+            }
+            Ok(Phase::Timing(timing))
+        }
     }
 }
 
@@ -586,9 +810,20 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
 ///
 /// Returns a message when more than one copy is drawn.
 fn read_copy(world: &mut World) -> Result<Option<(Placed, bool)>, String> {
+    Ok(read_slot(world)?.map(|(placed, slot, _)| (placed, slot.impostor)))
+}
+
+/// The copy of the subject, the slot that draws it, and the rotation and
+/// scale it is placed with (in World space), or `None` while no batch draws
+/// it yet. Batches of [`Timed`] copies are left out.
+///
+/// # Errors
+///
+/// Returns a message when more than one copy is drawn.
+fn read_slot(world: &mut World) -> Result<Option<(Placed, InstancedSlot, Mat3A)>, String> {
     let mut found = None;
     let mut count = 0;
-    let mut batches = world.query::<(&InstanceBatch, &GlobalTransform)>();
+    let mut batches = world.query_filtered::<(&InstanceBatch, &GlobalTransform), Without<Timed>>();
     for (batch, transform) in batches.iter(world) {
         for copy in batch.copies.iter() {
             count += 1;
@@ -608,7 +843,8 @@ fn read_copy(world: &mut World) -> Result<Option<(Placed, bool)>, String> {
                     radius: (radius * scale).min(FRAME_RADIUS * copy.size),
                     size: copy.size,
                 },
-                slot.impostor,
+                slot.clone(),
+                placed.matrix3,
             ));
         }
     }
@@ -815,12 +1051,13 @@ fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<u8>]) -> Result<(), S
         })?;
         let optional = |v: Option<f32>| v.map_or("-".to_owned(), |v| format!("{v:.4}"));
         println!(
-            "{}\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{:.2}\t{:.1}\t{:.4}\t{:.4}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{:.2}\t{:.1}\t{:.4}\t{:.4}\t{}\t{}\t{}",
             shooting.subject.name,
             shot.size,
             shot.view,
             view.elevation,
             view.azimuth,
+            shooting.clearances[shot.view].map_or("-".to_owned(), |c| format!("{c:.1}")),
             kind.column().expect("a candidate"),
             pixels,
             distance,

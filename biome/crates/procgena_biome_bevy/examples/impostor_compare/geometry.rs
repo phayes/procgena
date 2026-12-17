@@ -3,8 +3,9 @@
 //! keeps a 1440p screen's pixel size, the chains that hold one step, and the
 //! fixed list of view directions.
 
-use bevy::math::Vec3;
+use bevy::math::{UVec2, Vec3};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
+use procgena_impostor::{BakeLayout, BakeSettings, view_direction};
 
 /// The height in pixels of the screen the sizes refer to.
 pub const SCREEN_HEIGHT: f32 = 1440.0;
@@ -105,11 +106,15 @@ impl View {
 
 /// Every view, from a little below the horizon to nearly overhead. Their
 /// azimuths step by the golden angle from an odd start, so no two share a
-/// meridian and they are unlikely to line up with the directions an
-/// impostor was baked from (not checked against them).
+/// meridian. None comes within [`MIN_BAKED_CLEARANCE`] of a direction any
+/// subject's impostor was baked from, seen by its copy as this tool places
+/// it, so the impostor is seen between its baked views, as in a game.
+/// Views 0, 7 and 11 are moved off that pattern for this reason.
 pub const VIEWS: [View; 12] = {
+    // The last is 84 degrees: at 79, it is 1 degree from a stone's baked
+    // view.
     const ELEVATIONS: [f32; 12] = [
-        8.0, -5.0, 2.0, 13.0, 19.0, 26.0, 33.0, 41.0, 50.0, 59.0, 68.0, 79.0,
+        8.0, -5.0, 2.0, 13.0, 19.0, 26.0, 33.0, 41.0, 50.0, 59.0, 68.0, 84.0,
     ];
     const GOLDEN: f32 = 137.507_77;
     let mut views = [View {
@@ -125,8 +130,44 @@ pub const VIEWS: [View; 12] = {
         };
         i += 1;
     }
+    // At 17 degrees, view 0 is 3 degrees from a stone's baked view; at
+    // 259.6, view 7 is 3 degrees from the placed branch's and mushroom's.
+    views[0].azimuth = 25.0;
+    views[7].azimuth = 250.5;
     views
 };
+
+/// The least angle, in degrees, that a view should keep from every
+/// direction an impostor was baked from: about a sixth of the angle
+/// between neighbouring baked views, which is 23 degrees for 8 views along
+/// each side and 31 for 6.
+pub const MIN_BAKED_CLEARANCE: f32 = 4.0;
+
+/// The angle in degrees between `direction` (from the copy towards the
+/// camera, in the copy's own coordinates) and the nearest direction an
+/// impostor baked with `settings` was baked from.
+///
+/// # Panics
+///
+/// If `settings` uses the elevations layout, which no subject does.
+pub fn baked_clearance(direction: Vec3, settings: &BakeSettings) -> f32 {
+    assert!(
+        matches!(settings.layout, BakeLayout::Octahedral),
+        "only octahedral impostors are compared"
+    );
+    let d = direction.normalize();
+    let frames = settings.frames;
+    (0..frames * frames)
+        .map(|i| {
+            let baked = view_direction(
+                UVec2::new(i % frames, i / frames),
+                frames,
+                settings.coverage,
+            );
+            d.angle_between(baked.normalize()).to_degrees()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
 
 #[cfg(test)]
 mod tests {
