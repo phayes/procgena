@@ -5813,6 +5813,7 @@ dependencies = [
  "procgena_flora",
  "procgena_gpu",
  "procgena_impostor",
+ "procgena_texture",
  "wesl",
  "wgpu",
 ]
@@ -6042,6 +6043,8 @@ name = "procgena_texture_bevy"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "procgena_core",
+ "procgena_core_bevy",
  "procgena_gpu",
  "procgena_texture",
 ]

@@ -270,6 +270,7 @@ impl Default for StonePlugin {
 
 impl Plugin for StonePlugin {
     fn build(&self, app: &mut App) {
+        procgena_core_bevy::AssetLibrary::register::<procgena_stone::StoneRecipe>(app);
         procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/stone_triplanar.wesl");
         load_shader_library!(app, "shaders/stone_material.wesl");

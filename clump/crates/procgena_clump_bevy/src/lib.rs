@@ -133,6 +133,7 @@ impl Default for ClumpPlugin {
 
 impl Plugin for ClumpPlugin {
     fn build(&self, app: &mut App) {
+        procgena_texture_bevy::AssetLibrary::register::<procgena_clump::ClumpRecipe>(app);
         procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/clump_triplanar.wesl");
         load_shader_library!(app, "shaders/clump_material.wesl");

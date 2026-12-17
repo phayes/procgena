@@ -12,9 +12,11 @@ use bevy::{
         texture::GpuImage,
     },
 };
+use procgena_core::library::Library;
+pub use procgena_core_bevy::AssetLibrary;
 use procgena_gpu::flora_maps::Painter;
 pub use procgena_gpu::flora_maps::surface_fingerprint;
-use procgena_texture::TextureOptions;
+use procgena_texture::{TextureOptions, TextureRecipe};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy)]
@@ -34,10 +36,21 @@ struct Job {
 #[derive(Clone, Resource, Default)]
 pub struct TextureQueue(Arc<Mutex<Vec<Job>>>);
 
-/// Works with minimal headless test apps that only register the asset server.
-pub type Sources<'w> = (Res<'w, AssetServer>, Option<Res<'w, TextureQueue>>);
+/// What a system needs to request textures: the asset server, the queue and
+/// the [`AssetLibrary`] the textures are looked up in. Works with minimal
+/// headless test apps that only register the asset server; requests then
+/// give default images.
+pub type Sources<'w> = (
+    Res<'w, AssetServer>,
+    Option<Res<'w, TextureQueue>>,
+    Option<Res<'w, AssetLibrary>>,
+);
 
+/// Adds the texture queue, and the texture kind to the app's
+/// [`AssetLibrary`]. Asset plugins that draw textures call it from their
+/// `build`; calling it again does nothing.
 pub fn install(app: &mut App) {
+    AssetLibrary::register::<TextureRecipe>(app);
     if app.world().contains_resource::<TextureQueue>() {
         return;
     }
@@ -53,9 +66,13 @@ pub fn install(app: &mut App) {
     app.insert_resource(requests);
 }
 
-/// Linear base colour for the end-grain tint applied by the log material.
-pub fn base_color(key: &str) -> Vec3 {
-    TextureOptions::from_reference(key)
+/// Linear base colour for the end-grain tint applied by the log material,
+/// of the texture `key` names in `library`. White when there is no library
+/// or it has no such texture.
+pub fn base_color(library: Option<&AssetLibrary>, key: &str) -> Vec3 {
+    library
+        .ok_or_else(|| "Asset library unavailable".to_owned())
+        .and_then(|library| TextureOptions::find(library, key))
         .map(|o| {
             let [r, g, b] = o.color;
             let c = LinearRgba::from(Srgba::rgb(r, g, b));
@@ -94,16 +111,18 @@ fn image(size: u32, color: bool) -> Image {
 }
 
 impl TextureQueue {
-    /// Return colour, normal and surface maps, with the surface channels
-    /// requested by the material. Callers cache the returned handles by ID.
+    /// Return colour, normal and surface maps of the texture `key` names in
+    /// `library`, with the surface channels requested by the material.
+    /// Callers cache the returned handles by ID.
     pub fn request(
         &self,
+        library: &Library,
         server: &AssetServer,
         key: &str,
         size: &str,
         layout: Layout,
     ) -> Result<[Handle<Image>; 3], String> {
-        let mut options = TextureOptions::from_reference(key)?;
+        let mut options = TextureOptions::find(library, key)?;
         options.resolution = match size {
             "512" => 512,
             "1k" => 1024,
@@ -131,9 +150,12 @@ impl TextureQueue {
     }
 }
 
-/// Scene plugins can be used in headless tests with no render world.
+/// [`TextureQueue::request`], logging an error and giving default images
+/// when it fails or there is no queue or library. Scene plugins can be used
+/// in headless tests with no render world.
 pub fn generate(
     queue: Option<&TextureQueue>,
+    library: Option<&AssetLibrary>,
     server: &AssetServer,
     key: &str,
     size: &str,
@@ -141,7 +163,10 @@ pub fn generate(
 ) -> [Handle<Image>; 3] {
     let request = queue
         .ok_or("Procedural texture queue unavailable".to_owned())
-        .and_then(|q| q.request(server, key, size, layout));
+        .and_then(|q| {
+            let library = library.ok_or("Asset library unavailable")?;
+            q.request(library, server, key, size, layout)
+        });
     match request {
         Ok(images) => images,
         Err(message) => {
@@ -215,9 +240,10 @@ mod tests {
         install(&mut app);
         let request = |app: &App, key: &str, size: &str, layout| {
             let server = app.world().resource::<AssetServer>();
+            let library = app.world().resource::<AssetLibrary>();
             app.world()
                 .resource::<TextureQueue>()
-                .request(server, key, size, layout)
+                .request(library, server, key, size, layout)
         };
         let first = request(&app, "builtin:silver_furrowed_bark", "512", Layout::Orm).unwrap();
         install(&mut app);

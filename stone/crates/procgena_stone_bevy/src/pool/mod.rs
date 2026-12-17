@@ -392,7 +392,7 @@ impl Plugin for StonePoolPlugin {
 fn update_definitions(
     mut events: MessageReader<AssetEvent<StonePool>>,
     assets: Res<Assets<StonePool>>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     mut materials: ResMut<Assets<StoneMaterial>>,
     mut cache: ResMut<SpecimenCache>,
@@ -419,6 +419,7 @@ fn update_definitions(
                     let textures = settings.textures.then(|| {
                         let [color, normal, orh] = procgena_texture_bevy::generate(
                             procedural.as_deref(),
+                            library.as_deref(),
                             &asset_server,
                             &pool.options.material.texture,
                             pool.options.mesh.game_level.texture_size.as_str(),

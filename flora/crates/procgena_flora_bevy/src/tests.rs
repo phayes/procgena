@@ -197,6 +197,13 @@ fn gpu_app() -> App {
 /// Panics if generation fails or the impostor never turns on.
 fn spawn_baked(app: &mut App, key: &str) -> Entity {
     let options = FloraRecipe::named(key).unwrap().flora.clone();
+    spawn_options(app, key, options)
+}
+
+/// Spawn one copy of a plant made from `options` and update until its
+/// impostor is drawn. Panics, naming it `key`, if generation fails or the
+/// impostor never turns on.
+fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
     let entity = app
         .world_mut()
         .spawn(FloraBatch {
@@ -433,6 +440,7 @@ fn materials_and_bake_share_each_surfaces_shading() {
         let request = Request::new(
             options.specimen_id(1, 0),
             options.clone(),
+            Ok(None),
             &mut materials,
             &mut images,
             card,
@@ -817,4 +825,152 @@ fn meshes_are_drawn_before_the_impostor_is_measured() {
     let failed = app.world().get::<FloraFailed>(empty).unwrap();
     assert!(failed.0.contains("empty"), "{}", failed.0);
     assert!(app.world().get::<InstanceBatch>(empty).is_none());
+}
+
+/// A project texture named `project_bark`, distinct from the species bark,
+/// and a library holding it, as an app would set it.
+fn project_bark() -> (TextureOptions, procgena_core::library::Library) {
+    let mut texture = procgena_texture::TextureRecipe::silver_furrowed_bark()
+        .texture
+        .clone();
+    texture.resolution = 256;
+    texture.relief = 2.;
+    texture.cracks = 1.;
+    texture.scale = 0.5;
+    let library = project_library(&texture);
+    (texture, library)
+}
+
+/// A library whose project has `texture` named `project_bark`.
+fn project_library(texture: &TextureOptions) -> procgena_core::library::Library {
+    let json = texture.reference();
+    let json = json.strip_prefix("texture:").unwrap();
+    let mut library = procgena_core::library::Library::new();
+    library.register::<TextureRecipe>();
+    library
+        .add(
+            "texture",
+            "project_bark",
+            &format!("name: Project Bark\ntexture: {json}\n"),
+            None,
+        )
+        .unwrap();
+    library
+}
+
+#[test]
+fn a_requests_bark_texture_comes_from_the_apps_library() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Shader>()
+        .init_asset_loader::<ShaderLoader>()
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .add_plugins(FloraPlugin);
+    let (texture, library) = project_bark();
+    app.world_mut().resource_mut::<AssetLibrary>().set(library);
+    let mut options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    options.bark_texture = "project_bark".into();
+    let entity = app
+        .world_mut()
+        .spawn(FloraBatch {
+            specimen: options.specimen_id(3, 0),
+            options,
+            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+        })
+        .id();
+    app.update();
+    let job = &app.world().get::<Job>(entity).unwrap().0;
+    assert_eq!(job.bark, Ok(Some(texture)));
+    // The bark maps are made at the texture's own size.
+    let images = app.world().resource::<Assets<Image>>();
+    let albedo = images.get(&job.maps[0][0]).unwrap();
+    assert_eq!(albedo.texture_descriptor.size.width, 256);
+}
+
+/// Read back the top level of a square RGBA8 image from the render world.
+fn read_image(world: &World, handle: &Handle<Image>) -> Vec<u8> {
+    use bevy::render::{
+        render_asset::RenderAssets,
+        renderer::{RenderDevice, RenderQueue},
+        texture::GpuImage,
+    };
+    let image = &world
+        .resource::<RenderAssets<GpuImage>>()
+        .get(handle)
+        .unwrap()
+        .texture;
+    let side = image.width();
+    let device = world.resource::<RenderDevice>();
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(side * side * 4),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        image.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &staging,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(side * 4),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        },
+    );
+    world.resource::<RenderQueue>().submit([encoder.finish()]);
+    staging
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |result| result.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    staging.slice(..).get_mapped_range().unwrap().to_vec()
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_a_project_bark_texture_shapes_the_relief_and_the_paint() {
+    // The same oak, naming `project_bark`, grown in apps whose libraries
+    // give that name one texture, another, and the first again.
+    let (texture, _) = project_bark();
+    let mut other = texture.clone();
+    other.relief = 0.2;
+    other.cracks = 0.1;
+    other.color = [0.8, 0.2, 0.1];
+    let mut oak = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    oak.bark_texture = "project_bark".into();
+    let grow = |texture: &TextureOptions| {
+        let mut app = gpu_app();
+        app.world_mut()
+            .resource_mut::<AssetLibrary>()
+            .set(project_library(texture));
+        let entity = spawn_options(&mut app, "project_bark", oak.clone());
+        let world = app.sub_app(RenderApp).world();
+        let job = &app.world().get::<Job>(entity).unwrap().0;
+        assert_eq!(job.bark.as_ref().unwrap().as_ref(), Some(texture));
+        // Only the wood has bark relief. Growth may write the same
+        // vertices in another order.
+        let mesh = &world.resource::<ExternalMeshes>().0[&job.ids[0][0]];
+        let [wood, _, _] = read_counts(world, mesh);
+        let mut positions: Vec<[u32; 3]> = read_positions(world, mesh)
+            .iter()
+            .take(wood as usize)
+            .map(|p| p.to_array().map(f32::to_bits))
+            .collect();
+        positions.sort_unstable();
+        (positions, read_image(world, &job.maps[0][0]))
+    };
+    let first = grow(&texture);
+    let second = grow(&other);
+    let again = grow(&texture);
+    assert!(first.0 == again.0, "the same texture gives the same relief");
+    assert!(first.1 == again.1, "the same texture gives the same paint");
+    assert!(first.0 != second.0, "the relief comes from the library");
+    assert!(first.1 != second.1, "the paint comes from the library");
 }

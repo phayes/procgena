@@ -439,7 +439,7 @@ pub(crate) fn finish_generation(
     mut clumps: Query<(Entity, &mut Building, &ClumpParams, Option<&Children>)>,
     parts: Query<(), With<ClumpPart>>,
     settings: Res<SpawnSettings>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     mut cache: ResMut<ClumpMaterials>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ClumpMaterial>>,
@@ -458,7 +458,7 @@ pub(crate) fn finish_generation(
                     &params.0.material,
                     &settings,
                     &asset_server,
-                    procedural.as_deref(),
+                    (procedural.as_deref(), library.as_deref()),
                     &mut materials,
                 );
                 commands.spawn((
@@ -499,7 +499,10 @@ impl ClumpMaterials {
         material: &MaterialOptions,
         settings: &SpawnSettings,
         asset_server: &AssetServer,
-        procedural: Option<&procgena_texture_bevy::TextureQueue>,
+        (procedural, library): (
+            Option<&procgena_texture_bevy::TextureQueue>,
+            Option<&procgena_texture_bevy::AssetLibrary>,
+        ),
         materials: &mut Assets<ClumpMaterial>,
     ) -> Handle<ClumpMaterial> {
         let set = material
@@ -517,6 +520,7 @@ impl ClumpMaterials {
                         .or_insert_with(|| {
                             let [color, normal, orh] = procgena_texture_bevy::generate(
                                 procedural,
+                                library,
                                 asset_server,
                                 set.name,
                                 settings.texture_size.as_str(),
@@ -538,7 +542,7 @@ pub(crate) fn refresh_materials(
     clumps: Query<(&ClumpParams, &Children), Changed<ClumpParams>>,
     mut parts: Query<&mut MeshMaterial3d<ClumpMaterial>, With<ClumpPart>>,
     settings: Res<SpawnSettings>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     mut cache: ResMut<ClumpMaterials>,
     mut materials: ResMut<Assets<ClumpMaterial>>,
 ) {
@@ -547,7 +551,7 @@ pub(crate) fn refresh_materials(
             &params.0.material,
             &settings,
             &asset_server,
-            procedural.as_deref(),
+            (procedural.as_deref(), library.as_deref()),
             &mut materials,
         );
         for &child in kids {

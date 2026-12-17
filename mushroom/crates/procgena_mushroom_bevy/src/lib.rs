@@ -157,6 +157,7 @@ impl Default for MushroomPlugin {
 
 impl Plugin for MushroomPlugin {
     fn build(&self, app: &mut App) {
+        procgena_core_bevy::AssetLibrary::register::<procgena_mushroom::MushroomRecipe>(app);
         procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/mushroom_triplanar.wesl");
         embedded_asset!(app, "shaders/mushroom_vertex.wesl");

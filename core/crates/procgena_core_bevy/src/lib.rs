@@ -16,6 +16,8 @@
 //!   [`DITHER_WESL`]) to fade each copy in every pass, shadow maps included.
 //! - Shaders that texture by projection import
 //!   `procgena_core_bevy::shaders::triplanar` (see [`TRIPLANAR_WESL`]).
+//! - [`AssetLibrary`] holds the one recipe library the asset plugins look
+//!   recipes and textures up in.
 //! - [`texture`] loads the texture sets of a
 //!   [`TextureList`](procgena_core::texture::TextureList) into texture
 //!   arrays, one layer per set.
@@ -42,7 +44,10 @@
 //! ```
 
 pub mod instanced;
+mod library;
 pub mod texture;
+
+pub use library::AssetLibrary;
 
 use bevy::app::{App, Plugin};
 use bevy::camera::visibility::VisibilityRange;

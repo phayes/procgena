@@ -1,4 +1,5 @@
 //! Named surface recipes. Pixel generation lives in procgena_gpu.
+use procgena_core::library::{Layer, Library};
 use procgena_flora::FloraOptions;
 use serde::{Deserialize, Serialize};
 mod recipes;
@@ -172,6 +173,28 @@ impl TextureOptions {
         options.validate()?;
         Ok(options)
     }
+    /// The texture that `name` names in `library`: a project texture, a
+    /// built-in one (`builtin:` in front names only those), or settings
+    /// frozen by [`reference`](Self::reference). A bare key finds the
+    /// project's texture first. `name` is looked up exactly as written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `library` has no [`TextureRecipe`] kind registered, when
+    /// no texture has that name, and when the settings are invalid.
+    pub fn find(library: &Library, name: &str) -> Result<Self, String> {
+        if name.starts_with("texture:") {
+            return Self::from_reference(name);
+        }
+        let options = library
+            .resolve_from::<TextureRecipe>(name, Layer::Project)
+            .map_err(|e| e.to_string())?
+            .texture
+            .clone();
+        options.validate()?;
+        Ok(options)
+    }
+
     /// Base atlas layout and colours for the shared TreeGen paint passes:
     /// the English Oak species defaults at the game level, with this
     /// texture's seed, resolution, colour and bark controls.
@@ -270,6 +293,41 @@ mod tests {
             assert_eq!(recipe.name, title);
             assert!(TextureOptions::from_reference(source).is_err());
         }
+    }
+
+    #[test]
+    fn find_looks_in_the_project_first() {
+        let mut library = Library::new();
+        assert!(TextureOptions::find(&library, "silver_furrowed_bark").is_err());
+        library.register::<TextureRecipe>();
+        let builtin = TextureRecipe::silver_furrowed_bark().texture.clone();
+        assert_eq!(
+            TextureOptions::find(&library, "silver_furrowed_bark").unwrap(),
+            builtin
+        );
+
+        // A project texture with a built-in's key wins over it.
+        let text = "name: Project Bark\ntexture:\n  pattern: scaly\n  default_seed: 12\n";
+        library
+            .add("texture", "silver_furrowed_bark", text, None)
+            .unwrap();
+        let project = TextureOptions::find(&library, "silver_furrowed_bark").unwrap();
+        assert_eq!(project.pattern, Pattern::Scaly);
+        assert_eq!(project.default_seed, 12);
+        assert_eq!(
+            TextureOptions::find(&library, "builtin:silver_furrowed_bark").unwrap(),
+            builtin
+        );
+
+        // Frozen settings are read as they are; unknown names fail.
+        let mut frozen = builtin.clone();
+        frozen.resolution = 256;
+        assert_eq!(
+            TextureOptions::find(&library, &frozen.reference()).unwrap(),
+            frozen
+        );
+        assert!(TextureOptions::find(&library, "missing").is_err());
+        assert!(TextureOptions::find(&library, r#"texture:{"cracks":1.2}"#).is_err());
     }
 
     #[test]

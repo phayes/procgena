@@ -916,7 +916,7 @@ pub(crate) fn finish_generation(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<DeadwoodMaterial>>,
     mut standard: ResMut<Assets<InstancedStandardMaterial>>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
 ) {
@@ -948,6 +948,7 @@ pub(crate) fn finish_generation(
             &*asset_server,
             settings.textures.as_ref(),
             procedural.as_deref(),
+            library.as_deref(),
         );
         let keys: Vec<VariantKey> = built.variants.iter().map(|v| v.key).collect();
         commands
@@ -1052,11 +1053,13 @@ type MaterialAssets<'a> = (
     &'a mut Assets<InstancedStandardMaterial>,
 );
 
-/// The asset server, and where to load textures from when they are wanted.
+/// The asset server, and where to load textures from when they are wanted:
+/// the texture queue and the library the textures are looked up in.
 type TextureSource<'a> = (
     &'a AssetServer,
     Option<&'a TextureSettings>,
     Option<&'a procgena_texture_bevy::TextureQueue>,
+    Option<&'a procgena_texture_bevy::AssetLibrary>,
 );
 
 /// Builds the shared renderer's view of a built ecotope: a slot per
@@ -1202,7 +1205,7 @@ fn upload(
     cache: &mut DeadwoodCache,
     meshes: &mut Assets<Mesh>,
     (materials, standard): MaterialAssets,
-    (asset_server, textures, procedural): TextureSource,
+    (asset_server, textures, procedural, library): TextureSource,
 ) -> Arc<VariantAssets> {
     if let Some(found) = cache.variants.get(&variant.key) {
         return found.clone();
@@ -1217,6 +1220,7 @@ fn upload(
                 .or_insert_with(|| {
                     let [color, normal, roughness] = procgena_texture_bevy::generate(
                         procedural,
+                        library,
                         asset_server,
                         set,
                         t.size.as_str(),
@@ -1240,6 +1244,7 @@ fn upload(
                 .or_insert_with(|| {
                     let [color, normal, _] = procgena_texture_bevy::generate(
                         procedural,
+                        library,
                         asset_server,
                         set,
                         t.size.as_str(),
@@ -1248,7 +1253,7 @@ fn upload(
                     EndTextures {
                         color,
                         normal,
-                        average: procgena_texture_bevy::base_color(set),
+                        average: procgena_texture_bevy::base_color(library, set),
                     }
                 })
                 .clone(),

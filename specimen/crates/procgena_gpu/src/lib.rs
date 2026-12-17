@@ -174,7 +174,9 @@ pub struct Generator(
 );
 
 /// The built-in or frozen texture that a flora specimen's `bark_texture`
-/// names, or `None` when it names none or the name isn't found.
+/// names, or `None` when it names none or the name isn't found. Used by
+/// [`Generator::encode`] and [`Generator::encode_lower`], whose callers
+/// pass no bark texture.
 fn flora_bark(spec: &Specimen) -> Option<procgena_texture::TextureOptions> {
     let name = spec.value.get("bark_texture")?.as_str()?;
     if name.is_empty() {
@@ -229,13 +231,7 @@ impl Generator {
                     .encode(device, encoder, spec);
             }
             "flora" => {
-                return self.2.get_or_init(|| flora::Flora::new(device)).encode(
-                    device,
-                    encoder,
-                    spec,
-                    flora_bark(spec).as_ref(),
-                    false,
-                );
+                return self.encode_flora(device, encoder, spec, flora_bark(spec).as_ref(), false);
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "texture" => recipe::texture(spec, &mut plan)?,
@@ -254,6 +250,35 @@ impl Generator {
             _ => return Err(format!("Unknown kind {}", spec.kind)),
         }
         self.encode_plan(device, encoder, plan)
+    }
+
+    /// Records the commands that grow the flora specimen `spec`, at its
+    /// lower level when `lower` is set, as [`encode`](Self::encode) and
+    /// [`encode_lower`](Self::encode_lower) do.
+    ///
+    /// `bark` is the texture that the plant's `bark_texture` names, looked
+    /// up by the caller, for example in a library; it shapes the trunk's
+    /// relief and sets the bark map's size. Pass `None` when it names none
+    /// or the texture can't be found; the species bark is used then.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `spec` isn't a flora specimen, when its options are
+    /// invalid, and when the plant is too large for the device.
+    pub fn encode_flora(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        spec: &Specimen,
+        bark: Option<&procgena_texture::TextureOptions>,
+        lower: bool,
+    ) -> Result<GpuMesh, String> {
+        if spec.kind != "flora" {
+            return Err(format!("Expected a flora specimen, not {}", spec.kind));
+        }
+        self.2
+            .get_or_init(|| flora::Flora::new(device))
+            .encode(device, encoder, spec, bark, lower)
     }
 
     /// Optional intermediate mesh for instanced scenes. Export and the
@@ -282,9 +307,7 @@ impl Generator {
             "fruit" | "flower" => fruit::plan(spec, &mut plan, true)?,
             "flora" => {
                 return self
-                    .2
-                    .get_or_init(|| flora::Flora::new(device))
-                    .encode(device, encoder, spec, flora_bark(spec).as_ref(), true)
+                    .encode_flora(device, encoder, spec, flora_bark(spec).as_ref(), true)
                     .map(Some);
             }
             _ => return Ok(None),

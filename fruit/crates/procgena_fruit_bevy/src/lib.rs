@@ -39,6 +39,8 @@ pub struct FruitPlugin;
 
 impl Plugin for FruitPlugin {
     fn build(&self, app: &mut App) {
+        procgena_core_bevy::AssetLibrary::register::<procgena_fruit::FruitRecipe>(app);
+        procgena_core_bevy::AssetLibrary::register::<procgena_fruit::FlowerRecipe>(app);
         if !app.is_plugin_added::<LodPlugin>() {
             app.add_plugins(LodPlugin);
         }

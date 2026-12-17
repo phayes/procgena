@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+procgena_core = { path = "../../../core/crates/procgena_core" }
+procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_texture = { path = "../procgena_texture" }
 procgena_gpu = { path = "../../../specimen/crates/procgena_gpu" }
 bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_render", "bevy_asset", "bevy_log"] }
