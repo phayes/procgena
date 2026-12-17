@@ -341,8 +341,9 @@ Tasks 3 and 1 share no files and can run together.
   and `--features avian`. `golden.rs` places each patch by its position in
   `CompiledCover::all()`, so it gets a written-out list of keys in today's
   order. The golden images must not change.
-- **Task 8** edits the same pickers as the planned asset picker for Studio. The
-  user decides which goes first.
+- **Task 8** connects Studio's current pickers to the library and leaves how they
+  look and work alone. The planned asset picker for Studio comes after it, and
+  replaces them.
 
 *Documents:* `texture/README.md`, `plant/docs/api.md`, and the crate docs of
 each changed API.
