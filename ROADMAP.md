@@ -1463,10 +1463,13 @@ and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-17): step 1 is done; step 2 is next.** Step 1 built the
-  `impostor_compare` example in `procgena_biome_bevy`, which measures how an
-  impostor looks beside its mesh, and with `--time` what each costs the
-  GPU.
+- **Status (2026-12-17): steps 1 and 2 are done, and step 3 is in
+  progress.** Step 1 built the `impostor_compare` example in
+  `procgena_biome_bevy`, which measures how an impostor looks beside its
+  mesh, and with `--time` what each costs the GPU. The new crate finishes
+  atlases and measures spheres on the GPU, but nothing uses it yet, and the
+  view directions still live in `procgena_impostor`. The disk cache already
+  stores every mip level.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each

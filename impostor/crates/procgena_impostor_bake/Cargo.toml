@@ -1,0 +1,22 @@
+[package]
+name = "procgena_impostor_bake"
+version = "0.1.0"
+description = "Finishes impostor atlases on the GPU: resolve, filling, smaller levels, and the bounding sphere of a mesh"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+glam.workspace = true
+wgpu = { workspace = true, features = ["std", "wgsl"] }
+
+[build-dependencies]
+pecania.workspace = true
+wesl = "0.6"
+
+[dev-dependencies]
+# `block_on` for the device requests in the GPU tests.
+futures-lite = "2"
+# The GPU tests need wgpu's native backends, such as Metal.
+wgpu = { workspace = true, default-features = true }

@@ -1,0 +1,83 @@
+//! Configurations, without a GPU.
+
+use wgpu::Limits;
+
+use crate::{BakeConfig, BakeError, Coverage};
+
+const BASE: BakeConfig = BakeConfig {
+    views_per_side: 8,
+    texels_per_view: 256,
+    smallest_view: 8,
+    samples: 1,
+    coverage: Coverage::Kept { cutoff: 0.5 },
+};
+
+#[test]
+fn levels_stop_at_the_smallest_view_or_an_odd_one() {
+    let levels = |texels_per_view, smallest_view| {
+        BakeConfig {
+            texels_per_view,
+            smallest_view,
+            ..BASE
+        }
+        .levels()
+    };
+    assert_eq!(levels(256, 8), 6, "256 down to 8");
+    assert_eq!(levels(192, 3), 7, "192 down to 3");
+    assert_eq!(levels(64, 1), 7, "64 down to 1");
+    assert_eq!(levels(12, 1), 3, "12, 6, 3");
+    assert_eq!(levels(13, 1), 1);
+    assert_eq!(levels(8, 8), 1);
+}
+
+#[test]
+fn descriptors_fit_the_configuration() {
+    let [colour, detail] = BASE.destination_descriptors();
+    assert_eq!(colour.size.width, 2048);
+    assert_eq!(colour.mip_level_count, 6);
+    assert_eq!(colour.format, crate::COLOUR_FORMAT);
+    assert_eq!(detail.format, crate::DETAIL_FORMAT);
+    let [first, _] = BakeConfig { samples: 4, ..BASE }.first_level_descriptors();
+    assert_eq!((first.sample_count, first.mip_level_count), (4, 1));
+}
+
+#[test]
+fn bad_configurations_are_errors() {
+    let limits = Limits::default();
+    assert_eq!(BASE.validate(&limits), Ok(()));
+    let config_error =
+        |config: BakeConfig| matches!(config.validate(&limits), Err(BakeError::Config(_)));
+    assert!(config_error(BakeConfig {
+        views_per_side: 0,
+        ..BASE
+    }));
+    assert!(config_error(BakeConfig {
+        texels_per_view: 0,
+        ..BASE
+    }));
+    assert!(config_error(BakeConfig {
+        smallest_view: 0,
+        ..BASE
+    }));
+    assert!(config_error(BakeConfig { samples: 2, ..BASE }));
+    for cutoff in [0.0, -0.5, 1.5, f32::NAN] {
+        assert!(config_error(BakeConfig {
+            coverage: Coverage::Kept { cutoff },
+            ..BASE
+        }));
+    }
+    assert!(config_error(BakeConfig {
+        views_per_side: u32::MAX,
+        ..BASE
+    }));
+
+    // 16384 texels along a side is over the default texture limit.
+    let large = BakeConfig {
+        views_per_side: 64,
+        ..BASE
+    };
+    assert!(matches!(
+        large.validate(&limits),
+        Err(BakeError::OverLimit { .. })
+    ));
+}

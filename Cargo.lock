@@ -5878,6 +5878,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "procgena_impostor_bake"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "futures-lite",
+ "glam 0.33.12",
+ "pecania",
+ "wesl",
+ "wgpu",
+]
+
+[[package]]
 name = "procgena_mushroom"
 version = "0.1.0"
 dependencies = [
