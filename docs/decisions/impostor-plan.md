@@ -139,12 +139,13 @@ At the end `procgena_impostor` is the standalone crate and
    and canopy tiles all read the old format, so they change together. Save
    pictures from before the move to compare with. Studio also takes the new
    lighting.
-7. **Make the crate standalone.** Move the view directions, card placement,
-   depth search and file format out of the Bevy crate, then rename the two
-   crates. This touches nearly every asset crate, so it needs a time when
+7. **Make the crate standalone.** Move card placement, the depth search and
+   the file format out of the Bevy crate. Those moves touch only the two
+   impostor crates, so they can happen at any point. Then rename the two
+   crates, which touches nearly every asset crate, so it needs a time when
    no other session is working in them.
-8. **Tidy up:** delete what nothing uses any more, such as the
-   `Elevations` layout, and update the documents.
+8. **Tidy up:** delete what nothing uses any more, and update the
+   documents.
 
 **A move is accepted when**, against [step 1's measurements](impostor/README.md)
 for that kind:

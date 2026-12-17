@@ -26,13 +26,11 @@ use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT};
 use crate::ImpostorSettings;
 use crate::cache::{self, DiskReads, ImpostorWrites};
 use crate::finish::{self, FinishReport, FinishReports, ToFinish};
-use crate::key::{BakeLayout, ImpostorKey};
-use crate::layout::{
-    ViewCoverage, elevation_basis, elevation_direction, view_basis, view_direction,
-};
+use crate::key::ImpostorKey;
 use crate::material::{
     BakeOutput, ImpostorExtension, ImpostorMaterial, ImpostorUniform, impostor_base,
 };
+use procgena_impostor_bake::{ViewCoverage, view_basis, view_direction};
 
 /// One mesh of an object to bake, with the materials its bake copies draw
 /// with: one drawing base colour and one drawing normals (see
@@ -633,14 +631,7 @@ fn spawn_bake(
     let views: Vec<Transform> = (0..frames * frames)
         .map(|index| {
             let cell_index = UVec2::new(index % frames, index / frames);
-            let basis = match bake.layout {
-                BakeLayout::Octahedral => {
-                    view_basis(view_direction(cell_index, frames, bake.coverage))
-                }
-                BakeLayout::Elevations => {
-                    elevation_basis(elevation_direction(index, frames * frames))
-                }
-            };
+            let basis = view_basis(view_direction(cell_index, frames, bake.coverage));
             let cell_center = Vec3::new(
                 (cell_index.x as f32 + 0.5) * cell - side / 2.0,
                 side / 2.0 - (cell_index.y as f32 + 0.5) * cell,

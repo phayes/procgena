@@ -5,7 +5,7 @@ use std::fmt;
 
 use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
 
-use crate::layout::ViewCoverage;
+use procgena_impostor_bake::ViewCoverage;
 
 /// How one impostor is baked: how many views its atlas holds, how many
 /// pixels each view has, and which viewer elevations the views cover.
@@ -20,37 +20,17 @@ pub struct BakeSettings {
     pub frames: u32,
     /// Pixels along each side of one view. At least 1.
     pub frame_size: u32,
-    /// Which directions the views look from.
-    pub layout: BakeLayout,
-    /// The viewer elevations the views cover, for the
-    /// [`Octahedral`](BakeLayout::Octahedral) layout. The
-    /// [`Elevations`](BakeLayout::Elevations) layout ignores it.
+    /// The viewer elevations the views cover.
     pub coverage: ViewCoverage,
 }
 
-/// Which directions an impostor's views look from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum BakeLayout {
-    /// From every direction its [`ViewCoverage`] covers, for an object seen
-    /// from any side, drawn with [`ImpostorMaterial`](crate::ImpostorMaterial).
-    #[default]
-    Octahedral,
-    /// From one side of the object's +Y axis, at elevations from below to
-    /// above (see [`elevation_direction`](crate::elevation_direction)), for
-    /// a card turned about that axis that picks its view by elevation alone.
-    /// [`ImpostorMaterial`](crate::ImpostorMaterial) can't draw these.
-    Elevations,
-}
-
 impl BakeSettings {
-    /// [`Octahedral`](BakeLayout::Octahedral) settings with `frames` views
-    /// along each side, each `frame_size` pixels square, covering every
-    /// direction ([`ViewCoverage::SPHERE`]).
+    /// Settings with `frames` views along each side, each `frame_size`
+    /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]).
     pub const fn new(frames: u32, frame_size: u32) -> Self {
         Self {
             frames,
             frame_size,
-            layout: BakeLayout::Octahedral,
             coverage: ViewCoverage::SPHERE,
         }
     }
@@ -58,18 +38,6 @@ impl BakeSettings {
     /// These settings with their views covering `coverage`.
     pub const fn with_coverage(self, coverage: ViewCoverage) -> Self {
         Self { coverage, ..self }
-    }
-
-    /// [`Elevations`](BakeLayout::Elevations) settings with `frames` views
-    /// along each side (`frames²` elevations), each `frame_size` pixels
-    /// square.
-    pub const fn elevations(frames: u32, frame_size: u32) -> Self {
-        Self {
-            frames,
-            frame_size,
-            layout: BakeLayout::Elevations,
-            coverage: ViewCoverage::SPHERE,
-        }
     }
 
     /// Pixels along each side of the whole atlas.
@@ -85,22 +53,17 @@ impl Default for BakeSettings {
     }
 }
 
-/// Writes the view count, the view size, the layout's number, then the
-/// coverage's lowest elevation as bits.
+/// Writes the view count, the view size, then the coverage's lowest
+/// elevation as bits.
 impl ContentHash for BakeSettings {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
             frames,
             frame_size,
-            layout,
             coverage,
         } = self;
         hasher.write_u32(*frames);
         hasher.write_u32(*frame_size);
-        hasher.write_u32(match layout {
-            BakeLayout::Octahedral => 0,
-            BakeLayout::Elevations => 1,
-        });
         hasher.write_u32(coverage.lowest_elevation_deg().to_bits());
     }
 }
@@ -213,7 +176,9 @@ impl fmt::Display for ImpostorKey {
 ///   elevations, the whole sphere by default.
 /// - 5: bakes are filled and their smaller levels made on the GPU, whose
 ///   bytes may differ from the CPU's by 1.
-const BAKE_VERSION: u32 = 5;
+/// - 6: the bake settings no longer name a layout, since the octahedral
+///   one is the only one.
+const BAKE_VERSION: u32 = 6;
 
 #[cfg(test)]
 mod tests {
@@ -241,8 +206,6 @@ mod tests {
         assert_ne!(base, key(id(TREE, 1, 0), bake, &[b"level 1"]));
         let small = BakeSettings::new(4, 64);
         assert_ne!(base, key(id(TREE, 1, 0), small, &[b"level 1", b"bc7"]));
-        let strip = BakeSettings::elevations(8, 128);
-        assert_ne!(base, key(id(TREE, 1, 0), strip, &[b"level 1", b"bc7"]));
         let slope = bake.with_coverage(ViewCoverage::from_lowest_elevation(-45.0));
         assert_ne!(base, key(id(TREE, 1, 0), slope, &[b"level 1", b"bc7"]));
         assert_eq!(

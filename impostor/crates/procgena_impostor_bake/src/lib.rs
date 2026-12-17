@@ -11,6 +11,10 @@
 //!   smaller levels, as a [`BakeConfig`] says.
 //! - [`Measurer`] finds the sphere around a mesh in a GPU buffer, to frame
 //!   the views by, and [`read_sphere`] hands it back to the CPU.
+//! - [`view_direction`], [`view_cell`] and [`view_basis`] say which
+//!   direction each view of the atlas looks from, for the
+//!   [`ViewCoverage`] it was baked for. [`shaders`] has the same functions
+//!   in WESL.
 //!
 //! The crate works with `wgpu` devices, encoders, buffers and textures, and
 //! knows nothing of engines or kinds of asset. The caller allocates every
@@ -27,6 +31,7 @@ macro_rules! linked_wgsl {
 mod config;
 mod error;
 mod finish;
+mod layout;
 mod measure;
 mod shader_constants;
 
@@ -36,4 +41,21 @@ mod tests;
 pub use config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT};
 pub use error::BakeError;
 pub use finish::Finisher;
+pub use layout::{ViewCoverage, view_basis, view_cell, view_direction};
 pub use measure::{Bounds, LiveCount, Measurer, SPHERE_BYTES, Sphere, Vertices, read_sphere};
+
+/// WESL modules for other shaders to import.
+///
+/// Each constant is a module's text. An engine that loads shaders at run
+/// time registers the text under the import path its shaders use. A build
+/// script that links WESL reads the same file from this crate's
+/// `src/shaders` folder, by mounting that folder with a `wesl` file
+/// resolver: the module named here is the file of the same name there.
+pub mod shaders {
+    /// The atlas layout, module `layout`: `view_direction`, `view_cell`,
+    /// `view_grid` and `view_basis`, matching the crate's Rust functions.
+    /// Each takes the coverage as its lowest elevation in degrees, as
+    /// [`ViewCoverage::lowest_elevation_deg`](crate::ViewCoverage::lowest_elevation_deg)
+    /// gives it. The module imports nothing.
+    pub const LAYOUT: &str = include_str!("shaders/layout.wesl");
+}

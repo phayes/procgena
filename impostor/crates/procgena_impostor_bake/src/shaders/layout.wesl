@@ -3,6 +3,8 @@
 // cells. `lowest` is the lowest viewer elevation baked, in degrees: -90
 // covers the whole sphere, and any other value spreads the views from
 // straight above down to `lowest` over the whole atlas.
+//
+// This module imports nothing, so engines can load its text on its own.
 
 const HALF_PI: f32 = 1.5707963;
 
@@ -59,19 +61,6 @@ fn view_basis(direction: vec3<f32>) -> mat3x3<f32> {
     let right = normalize(cross(up_hint, back));
     let up = cross(back, right);
     return mat3x3<f32>(right, up, back);
-}
-
-/// The elevation view of `count`, in the `Elevations` layout, nearest to
-/// looking from `direction` (from the object towards the viewer), whatever
-/// its azimuth about +Y. View `index` sits in cell `(index % frames, index / frames)`.
-fn elevation_index(direction: vec3<f32>, count: u32) -> u32 {
-    var d = direction;
-    if dot(d, d) < 1e-12 {
-        d = vec3<f32>(0.0, 0.0, 1.0);
-    }
-    let y = clamp(normalize(d).y, -1.0, 1.0);
-    let t = (asin(y) / 3.14159265 + 0.5) * f32(count);
-    return min(u32(max(floor(t), 0.0)), count - 1u);
 }
 
 /// 1 for zero and above, -1 below, for each component.

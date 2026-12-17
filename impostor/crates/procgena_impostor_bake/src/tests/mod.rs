@@ -4,6 +4,7 @@
 mod bench;
 mod config;
 mod finish;
+mod layout;
 mod measure;
 mod reference;
 mod resolve;

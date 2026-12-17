@@ -30,7 +30,7 @@ mod tests {
     use bevy::math::Vec2;
 
     use super::*;
-    use crate::layout::{ViewCoverage, view_basis, view_cell, view_direction};
+    use procgena_impostor_bake::{ViewCoverage, view_basis, view_cell, view_direction};
 
     /// Unit directions spread evenly over the sphere, on a golden-angle
     /// spiral, plus straight up and straight down.

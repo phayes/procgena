@@ -5,7 +5,7 @@
 
 use bevy::math::{UVec2, Vec3};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
-use procgena_impostor::{BakeLayout, BakeSettings, view_direction};
+use procgena_impostor::{BakeSettings, view_direction};
 
 /// The height in pixels of the screen the sizes refer to.
 pub const SCREEN_HEIGHT: f32 = 1440.0;
@@ -146,15 +146,7 @@ pub const MIN_BAKED_CLEARANCE: f32 = 4.0;
 /// The angle in degrees between `direction` (from the copy towards the
 /// camera, in the copy's own coordinates) and the nearest direction an
 /// impostor baked with `settings` was baked from.
-///
-/// # Panics
-///
-/// If `settings` uses the elevations layout, which no subject does.
 pub fn baked_clearance(direction: Vec3, settings: &BakeSettings) -> f32 {
-    assert!(
-        matches!(settings.layout, BakeLayout::Octahedral),
-        "only octahedral impostors are compared"
-    );
     let d = direction.normalize();
     let frames = settings.frames;
     (0..frames * frames)

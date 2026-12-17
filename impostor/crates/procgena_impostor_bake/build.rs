@@ -29,6 +29,7 @@ fn main() {
         ("measure", "measure", false),
         // Used only by the crate's tests.
         ("test_pattern", "test_pattern", false),
+        ("test_layout", "test_layout", false),
     ];
     for (name, module, multisampled) in entries {
         let compiler = compiler(multisampled);

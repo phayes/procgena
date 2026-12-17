@@ -15,18 +15,14 @@
 //!
 //! [`view_direction`] and [`view_cell`] convert between cells and
 //! directions, and [`view_basis`] gives the axes a view's image is drawn
-//! along.
-//!
-//! Atlases baked with the [`Elevations`](crate::BakeLayout::Elevations)
-//! layout instead hold one strip of views around the object's +Y axis, from
-//! below to above: see [`elevation_direction`], [`elevation_index`] and
-//! [`elevation_basis`].
+//! along. The WESL module [`shaders::LAYOUT`](crate::shaders::LAYOUT) has the
+//! same functions for shaders.
 
 use std::cmp::Ordering;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 use std::hash::{Hash, Hasher};
 
-use bevy::math::{Mat3, UVec2, Vec2, Vec3};
+use glam::{Mat3, UVec2, Vec2, Vec3};
 
 /// The viewer elevations an impostor is baked for, in the object's own
 /// coordinates: from straight above (+90°) down to a lowest elevation.
@@ -135,21 +131,27 @@ pub fn view_direction(cell: UVec2, frames: u32, coverage: ViewCoverage) -> Vec3 
 /// side baked for `coverage`. Directions below the lowest covered elevation
 /// use the views at that elevation.
 pub fn view_cell(direction: Vec3, frames: u32, coverage: ViewCoverage) -> UVec2 {
-    let d = direction.try_normalize().unwrap_or(Vec3::Y);
-    let uv = if coverage.is_sphere() {
-        octahedron_uv(d)
-    } else {
-        hemi_octahedron_uv(warp(d, coverage))
-    };
+    let uv = atlas_square(direction, coverage);
     let cell = |t: f32| (((t + 1.0) / 2.0 * frames as f32).floor() as u32).min(frames - 1);
     UVec2::new(cell(uv.x), cell(uv.y))
 }
 
+/// Where looking from `direction` lies on the folded octahedron's square,
+/// -1 to 1 on each axis.
+pub(crate) fn atlas_square(direction: Vec3, coverage: ViewCoverage) -> Vec2 {
+    let d = direction.try_normalize().unwrap_or(Vec3::Y);
+    if coverage.is_sphere() {
+        octahedron_uv(d)
+    } else {
+        hemi_octahedron_uv(warp(d, coverage))
+    }
+}
+
 /// The axes of a view's image, in the object's coordinates: right and up
 /// across the image, and back towards the viewer (`direction` itself). The
-/// same axes a Bevy camera at `direction` looking at the origin has, with
-/// up towards +Y, or towards -Z when looking straight down, or towards +Z
-/// when looking straight up.
+/// same axes a camera at `direction` looking at the origin has, with up
+/// towards +Y, or towards -Z when looking straight down, or towards +Z when
+/// looking straight up.
 pub fn view_basis(direction: Vec3) -> Mat3 {
     let back = direction.normalize();
     let up_hint = view_up_hint(back);
@@ -253,47 +255,8 @@ fn sign_not_zero(t: f32) -> f32 {
     if t >= 0.0 { 1.0 } else { -1.0 }
 }
 
-/// The direction from the object towards the viewer of view `index` of
-/// `count` in the [`Elevations`](crate::BakeLayout::Elevations) layout, in
-/// the object's own coordinates.
-///
-/// The views look at the object's +Y axis from one side (from +Z), at
-/// elevations evenly spaced from just above -Y (looking up from below) to
-/// just below +Y (looking down from above), view 0 first. View `index` sits
-/// in atlas cell `(index % frames, index / frames)`.
-pub fn elevation_direction(index: u32, count: u32) -> Vec3 {
-    let elevation = elevation_of(index, count);
-    Vec3::new(0.0, elevation.sin(), elevation.cos())
-}
-
-/// The elevation view of `count` nearest to looking from `direction`, from
-/// the object towards the viewer, whatever its azimuth about +Y.
-pub fn elevation_index(direction: Vec3, count: u32) -> u32 {
-    let d = direction.try_normalize().unwrap_or(Vec3::Z);
-    let t = (d.y.clamp(-1.0, 1.0).asin() / PI + 0.5) * count as f32;
-    (t.floor().max(0.0) as u32).min(count - 1)
-}
-
-/// The axes of an [`elevation_direction`] view's image, in the object's
-/// coordinates: right (always +X), up (towards +Y on screen) and back
-/// towards the viewer (`direction` itself). Unlike [`view_basis`], up never
-/// flips, so +Y always points up the image.
-pub fn elevation_basis(direction: Vec3) -> Mat3 {
-    let back = direction.normalize();
-    let right = Vec3::X;
-    let up = back.cross(right);
-    Mat3::from_cols(right, up, back)
-}
-
-/// The elevation of view `index` of `count`, in radians from -π/2 to π/2.
-fn elevation_of(index: u32, count: u32) -> f32 {
-    -FRAC_PI_2 + PI * (index as f32 + 0.5) / count as f32
-}
-
 #[cfg(test)]
 mod tests {
-    use bevy::prelude::{Quat, Transform};
-
     use super::*;
 
     /// The coverages the layout tests run for: the whole sphere, the trees'
@@ -418,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn the_basis_matches_a_bevy_camera_looking_at_the_object() {
+    fn the_basis_is_right_handed_and_looks_back_at_the_viewer() {
         for direction in [
             Vec3::new(0.3, 0.8, -0.5),
             Vec3::new(0.3, -0.8, -0.5),
@@ -426,18 +389,15 @@ mod tests {
             Vec3::NEG_Y,
             Vec3::X,
         ] {
-            let back = direction.normalize();
-            let up = if back.y > 0.99 {
-                Vec3::NEG_Z
-            } else if back.y < -0.99 {
-                Vec3::Z
-            } else {
-                Vec3::Y
-            };
-            let camera = Transform::from_translation(direction).looking_at(Vec3::ZERO, up);
             let basis = view_basis(direction);
-            let expected = Mat3::from_quat(camera.rotation);
-            assert!(basis.abs_diff_eq(expected, 1e-5), "{basis} vs {expected}");
+            assert!(basis.z_axis.abs_diff_eq(direction.normalize(), 1e-6));
+            assert!(
+                basis
+                    .x_axis
+                    .cross(basis.y_axis)
+                    .abs_diff_eq(basis.z_axis, 1e-5)
+            );
+            assert!((basis.determinant() - 1.0).abs() < 1e-5, "{basis}");
         }
     }
 
@@ -483,31 +443,5 @@ mod tests {
     #[should_panic(expected = "lowest elevation")]
     fn coverage_below_straight_down_is_refused() {
         ViewCoverage::from_lowest_elevation(-91.0);
-    }
-
-    #[test]
-    fn elevation_views_run_from_below_to_above_and_keep_their_up() {
-        let count = 16;
-        for index in 0..count {
-            let direction = elevation_direction(index, count);
-            assert!(direction.is_normalized());
-            assert_eq!(elevation_index(direction, count), index);
-            // Any azimuth about +Y finds the same view.
-            let turned = Quat::from_rotation_y(1.0) * direction;
-            assert_eq!(elevation_index(turned, count), index);
-            // +Y points up the image, even nearly along +Y or -Y.
-            let basis = elevation_basis(direction);
-            assert!(basis.y_axis.dot(Vec3::Y) > 0.0, "view {index}");
-            assert!(
-                basis
-                    .x_axis
-                    .cross(basis.y_axis)
-                    .abs_diff_eq(basis.z_axis, 1e-5)
-            );
-        }
-        assert!(elevation_direction(0, count).y < -0.99);
-        assert!(elevation_direction(count - 1, count).y > 0.99);
-        assert_eq!(elevation_index(Vec3::NEG_Y, count), 0);
-        assert_eq!(elevation_index(Vec3::Y, count), count - 1);
     }
 }

@@ -69,7 +69,8 @@ mod finish;
 mod frame;
 mod key;
 mod ktx2;
-mod layout;
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod march;
 mod material;
@@ -78,7 +79,7 @@ mod place;
 
 use std::path::PathBuf;
 
-use bevy::asset::{embedded_asset, load_internal_asset};
+use bevy::asset::{embedded_asset, load_internal_asset, uuid_handle};
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::ScheduleSystem;
 use bevy::pbr::MaterialPlugin;
@@ -94,11 +95,8 @@ pub use bake::{
 };
 pub use batch::{ImpostorBatch, ImpostorBatchFinished, ImpostorBatchProgress};
 pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_size_for};
-pub use key::{BakeLayout, BakeSettings, ImpostorKey};
-pub use layout::{
-    ViewCoverage, elevation_basis, elevation_direction, elevation_index, view_basis, view_cell,
-    view_direction,
-};
+pub use key::{BakeSettings, ImpostorKey};
+pub use procgena_impostor_bake::{ViewCoverage, view_basis, view_cell, view_direction};
 pub use material::{
     BAKE_SHADER, BakeExtension, BakeKey, BakeOutput, BakeStandardMaterial, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, INSTANCE_LOCATION, INSTANCE_SIZE, ImpostorExtension, ImpostorMaterial,
@@ -135,6 +133,13 @@ impl Default for ImpostorSettings {
     }
 }
 
+/// The atlas layout's shader library, which other shaders import as
+/// `procgena_impostor::shaders::layout`.
+const LAYOUT_SHADER: Handle<Shader> = uuid_handle!("1273ea72-a742-4043-b360-518e26c381fb");
+
+/// The path that gives [`LAYOUT_SHADER`] its import path.
+const LAYOUT_SHADER_PATH: &str = "embedded://procgena_impostor/shaders/layout.wesl";
+
 /// Bakes [`ImpostorRequest`]s and draws [`ImpostorMaterial`]s. Add it after
 /// Bevy's default plugins.
 #[derive(Debug, Clone, Default)]
@@ -145,7 +150,15 @@ pub struct ImpostorPlugin {
 
 impl Plugin for ImpostorPlugin {
     fn build(&self, app: &mut App) {
-        load_shader_library!(app, "shaders/layout.wesl");
+        // The atlas layout's one WESL source is the engine-free baker's;
+        // it keeps this crate's import path for the shaders that use it.
+        app.world_mut()
+            .resource_mut::<Assets<Shader>>()
+            .insert(
+                LAYOUT_SHADER.id(),
+                Shader::from_wesl(procgena_impostor_bake::shaders::LAYOUT, LAYOUT_SHADER_PATH),
+            )
+            .expect("assets with a UUID always insert");
         load_shader_library!(app, "shaders/place.wesl");
         load_shader_library!(app, "shaders/vertex.wesl");
         load_shader_library!(app, "shaders/vertex_prepass.wesl");
