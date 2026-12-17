@@ -5696,6 +5696,7 @@ dependencies = [
  "procgena_core_bevy",
  "procgena_deadwood_bevy",
  "procgena_flora_bevy",
+ "procgena_impostor",
  "procgena_mushroom",
  "procgena_mushroom_bevy",
  "procgena_plant_bevy",
