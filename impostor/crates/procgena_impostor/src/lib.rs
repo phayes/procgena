@@ -384,8 +384,10 @@ mod tests {
             size: 4,
             center: Vec3::ZERO,
             radius,
-            albedo: vec![255; 64],
-            normal: vec![128; 64],
+            levels: mips::MipChains {
+                albedo: vec![vec![255; 64]],
+                normal: vec![vec![128; 64]],
+            },
         };
         cache::write(&shipped, in_both.key, &stored(1.0)).unwrap();
         cache::write(&cached, in_both.key, &stored(2.0)).unwrap();
