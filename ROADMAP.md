@@ -150,6 +150,8 @@ flowchart TD
     CTA["CT-A Adaptive TIN sampling"]
     CTT["CT-T Every chunk level a canonical TIN"]
     TF["TF Terrain features as proper features"]
+    IB["IB Implicit region blending"]
+    SF["SF SDF terrain features"]
     CT4["CT4 Roads in the ground"]
     CT5["CT5 TIN products and streaming"]
     G7["G7 Scale-aware terrain lengths"]
@@ -286,6 +288,7 @@ flowchart TD
     CT3 --> CTA
     CTA --> CTT
     TF --> CTT
+    IB --> SF
     CT5 --> CTT
     RB5 --> CT4
     CT4 --> CT5
@@ -553,7 +556,9 @@ A05, A09); the user has not accepted it as a milestone yet.
   from water and roads, and the flags, agree exactly across borders;
   shape labels may differ in a thin strip along borders (2.9% of border
   points on the medium test worlds; accepted by the user 2026-11-25, see
-  [terrain/cheap_borders.md](terrain/cheap_borders.md)). No label needs relief height
+  [terrain/cheap_borders.md](terrain/cheap_borders.md); with
+  [IB](#ib-implicit-region-blending) the ground is one function across
+  borders, so this strip goes). No label needs relief height
   (item 31). Hill, mountain and plateau labels (a 150 m relief ring)
   would need the neighbours' ground at World level. Tests in
   `tests/labels.rs`, images from `--example labels_dump`.
@@ -2180,18 +2185,12 @@ Decided by the user 2026-11-26. The design is in
   - Each sampling tile is classified against borders once, so interior
     tiles skip all border maths.
 - **Needs:** TS and TO.
-- **Direction since 2026-11-26 (A14, not yet decided in detail):** three
-  separate continuity policies. The World owns region geometry and edge
-  warp, WorldTerrain owns height continuity (TB), and the Biome and
-  Ecotope own cover continuity. Same Biome recipe with equivalent
-  terrain would elide both warp and stitching; equivalent terrain alone
-  elides stitching; Ecotope negotiation stays on every edge. Still to
-  decide: the effective-terrain equivalence test (TB's
-  `(default_seed, base)` is not enough to skip every feature step), mixed
-  corners, and migration. The conditional warp and the bounded selector
-  are designed in
-  [the world-generation plan](docs/procgena-world-generation-plan.md),
-  not built.
+- **Superseded by [IB](#ib-implicit-region-blending) (user,
+  2026-12-17).** The A14 direction (conditional edge warp, stitching
+  elided between equivalent terrain, Ecotope negotiation per edge) and
+  its open equivalence test are replaced: borders come from the region
+  sites, every border is warped, and cover blends per point. TB's border
+  field stays in the code until IB removes it.
 - **Done when:** borders are exact in height, the suites pass with moved
   figures reported, and the cold-load speed-up is measured.
 - **Status (2026-11-26):** done.
@@ -2240,7 +2239,36 @@ Decided by the user 2026-11-26. The design is in
     fade, from the layer scales, which are still read at each segment's
     nearest point. Reading them at the same place as the targets moves
     `H*` beyond the strip by up to 3 m at sharp bends (shipped seed 1),
-    so it needs its own decision.
+    so it needs its own decision. IB removes the segment field, and these
+    creases with it.
+
+#### IB: Implicit region blending
+
+Decided by the user 2026-12-17. The design is in
+[docs/implicit-region-blending.md](docs/implicit-region-blending.md).
+Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
+
+- **Covers:**
+  - The World's region lookup from sites alone: owner and border
+    distances per point, after a domain warp of the point, with no
+    polylines, profiles or corner pins.
+  - Height blending of recipe settings over a shared World-seeded noise
+    lattice, with each Terrain recipe's blend width (capped at half the
+    lattice spacing).
+  - Every Terrain seed from the World seed; Studio previews in a fixed
+    preview World seed.
+  - Ecotope cover blended per point, with each Biome recipe's cover width
+    and a patchy threshold, replacing per-edge cover offers.
+  - Removal of the polyline warp, edge profiles, corner agreements,
+    selective edge warp and per-edge cover offers.
+- **Needs:** nothing new; GPU only.
+- **Done when:** heights and cover are continuous across every border
+  and junction, the fast path is exact for equal neighbours, border
+  sampling cost no longer grows with border shape (measured), and the
+  old border code is gone.
+- **Open:** where the shared region lookup lives; the blend curve; fixed
+  band wavelengths per World.
+- **Status (2026-12-17):** decided, not started.
 
 #### GPU1: Relief preview on the GPU
 
@@ -3009,6 +3037,34 @@ and carve levels wait on it.
   The ground tests now find such banks between their samples, so this is
   about the look and the meshes, not the tests.
 
+#### SF: SDF terrain features
+
+Proposed 2026-12-17, from a design session with the user. The design is
+in [docs/sdf-terrain-features.md](docs/sdf-terrain-features.md). Starts
+the feature track with local landforms instead of roads and rivers,
+which stay in [TF](#tf-terrain-features-as-proper-features).
+
+- **Covers:**
+  - Landforms as signed-distance shapes in the ground field: a 2-D
+    footprint with a height profile for heightfield features, full 3-D
+    only for arches and overhangs (later, in volume patches).
+  - Four stages per feature type: suitability, placement, shape, and how
+    the shape meets the ground.
+  - A fixed world placement grid, separate from chunks and regions, with
+    a 3 × 3 lookup.
+  - A preliminary classification on the base field, and feature tags
+    that override it with the shape's falloff.
+- **Needs:** [IB](#ib-implicit-region-blending), so features read one
+  blended field with no border cost.
+- **Done when:** the placement grid, one mesa and its tags (shown in
+  Studio) are built, order-independent and checked against the doc's
+  tests.
+- **Open:** outcrops and cliff faces as field SDFs or as the terrain's
+  own meshes (the terrain-features review chose meshes); the first
+  feature; placement grid sizes; whether the TIN classifier is still
+  needed; the overlap rule.
+- **Status (2026-12-17):** proposed, not started.
+
 #### Later in the track
 
 - **Cheaper road edits, revisit after RB4** (kept by the user
@@ -3403,7 +3459,8 @@ where the details are.
       recommends the last.
     - *D6c, region borders:* constrain chunk borders only (the review's
       proposal, since terrains already meet in height there; since
-      [TB](#tb-cheap-borders) the slope may crease), or
+      [IB](#ib-implicit-region-blending) the ground is one function
+      across region borders), or
       every region border too.
     - *D6d, units:* integer units in `i64`, with 32-bit chunk-local
       offsets (now centimetres).

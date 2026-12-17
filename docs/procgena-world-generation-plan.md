@@ -2,6 +2,15 @@
 
 **Implementation plan | 25 November 2026 | Revision 3: homogeneous boundary elision and World settings / Studio editor | Proposed extension to milestone W0**
 
+> **Boundary policy superseded 2026-12-17** (the user): conditional edge
+> warp, homogeneous boundary elision, the equivalence signature and
+> per-edge Ecotope negotiation (§6.1 and related tests and milestones) give
+> way to [implicit region blending](implicit-region-blending.md)
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)): every border is
+> warped, height and cover blend per point from the region sites, and
+> neighbours with equal settings blend to the same ground with no extra
+> work. Biome selection on the unwarped graph is unchanged.
+
 > **Since 2026-11-26** the new [ARCHITECTURE.md](../ARCHITECTURE.md) adopts this plan's direction (reconciliation A14, A15): separate continuity policies for region geometry, terrain height and Ecotope cover, and a bounded synchronous selector on the unwarped graph. See [W0 in the roadmap](../ROADMAP.md#w0-world-of-bare-land) for implementation status and decisions that supersede the proposals below.
 
 ## 1. Purpose and architectural decision

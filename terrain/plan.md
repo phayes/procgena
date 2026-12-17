@@ -1,5 +1,13 @@
 # procgena_terrain: plan
 
+> **Region borders superseded 2026-12-17** (the user): everything below on
+> border profiles, corner agreements, convergence and equivalent reliefs
+> gives way to [implicit region blending](../docs/implicit-region-blending.md)
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)), and a Terrain recipe's
+> `default_seed` no longer drives its noise (Studio previews in a fixed
+> preview World seed). Local landforms are proposed as
+> [SDF terrain features](../docs/sdf-terrain-features.md).
+>
 > [Ecotope layers](../docs/decisions/ecotope-layers.md) supersedes the
 > standalone Scatter APIs and file kinds mentioned in this plan.
 > See [EL](../ROADMAP.md#el-ecotope-layers) for the current work.
