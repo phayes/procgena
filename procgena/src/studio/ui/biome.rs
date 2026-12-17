@@ -45,9 +45,10 @@ fn tags(
 /// The reference a Biome's terrain or rule source holds, as written, or
 /// `None` for inline settings.
 fn source_reference(source: &Value) -> Option<&str> {
-    source
-        .as_str()
-        .or_else(|| procgena_core::library::slot_reference(&source["$reference"]))
+    source.as_str().or_else(|| {
+        let (reference, _) = procgena_core::library::link_parts(source)?;
+        procgena_core::library::slot_reference(reference)
+    })
 }
 
 /// The name a Biome's terrain or rule source is shown by: the key its
@@ -90,7 +91,10 @@ impl Editor {
                         replacement = Some(if inline {
                             (*d.current.value).clone()
                         } else if !d.builtin {
-                            crate::recipes::biome_link(&json!(d.key), &d.saved.value)
+                            procgena_core::library::link(
+                                d.key.clone().into(),
+                                (*d.saved.value).clone(),
+                            )
                         } else if self.library.items.iter().any(|other| {
                             !other.builtin && other.key == d.key && other.current.kind == kind
                         }) {

@@ -1,14 +1,14 @@
 //! Studio composes the two GPU generators into one recipe catalogue.
 //! The asset generator only needs to know about its own mesh families.
 use procgena_core::{
-    library::{Layer, Library},
+    library::{Layer, Library, fill_in_references, link, restore_references},
     meta::{ChoiceLists, KindMeta, SectionMeta},
     recipe::{Recipe, from_value},
 };
 use procgena_gpu::Specimen;
 use procgena_terrain::{TERRAIN_META, TerrainOptions, TerrainRecipe};
 use procgena_world::{World, WorldOptions, WorldRecipe};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
 use procgena_biome::{Biome, BiomeFile, BiomeOptions, Ecotope, EcotopeRecipe};
@@ -107,7 +107,7 @@ pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Speci
                 };
                 if source.is_object() && procgena_core::library::slot_reference(original).is_some()
                 {
-                    *source = biome_link(original, source);
+                    *source = link(original.clone(), source.take());
                 }
             });
         }
@@ -148,12 +148,8 @@ pub fn ecotope(spec: &Specimen) -> Result<Ecotope, String> {
     Ok(eco)
 }
 
-// The render thread cannot access the project library. Keep the named
-// source beside its resolved snapshot in the draft and undo history only.
-pub fn biome_link(reference: &Value, resolved: &Value) -> Value {
-    json!({"$reference":reference,"$resolved":resolved})
-}
-
+/// Calls `visit` on a Biome's terrain source (with `None`) and on each
+/// Ecotope rule's source (with the rule's key).
 fn visit_sources(value: &mut Value, mut visit: impl FnMut(Option<&str>, &mut Value)) {
     visit(None, &mut value["terrain"]);
     if let Some(rules) = value["ecotopes"].as_object_mut() {
@@ -163,25 +159,17 @@ fn visit_sources(value: &mut Value, mut visit: impl FnMut(Option<&str>, &mut Val
     }
 }
 
+/// The settings of `spec` as a file writes them: links replaced by the
+/// references their authors wrote.
 pub fn document_value(spec: &Specimen) -> Value {
     let mut value = (*spec.value).clone();
-    if spec.kind == BIOME {
-        visit_sources(&mut value, |_, source| {
-            if let Some(authored) = source.get_mut("$reference") {
-                *source = authored.take();
-            }
-        });
-    }
+    restore_references(&mut value);
     value
 }
 
 pub fn biome(spec: &Specimen) -> Result<Biome, String> {
     let mut value = (*spec.value).clone();
-    visit_sources(&mut value, |_, source| {
-        if let Some(resolved) = source.get_mut("$resolved") {
-            *source = resolved.take();
-        }
-    });
+    fill_in_references(&mut value);
     let options: BiomeOptions = from_value(value, BIOME).map_err(|e| e.to_string())?;
     options.resolve()
 }

@@ -27,8 +27,21 @@
 //! shares a built-in recipe's key, references write a namespace too:
 //! `builtin:pine_small`, or the project's own, such as
 //! `my_forest:pine_small`.
+//!
+//! # Links
+//!
+//! An editor that has looked a reference up can keep both in its copy of
+//! the settings: a link, made by [`link`], holds the reference as its
+//! author wrote it beside the full settings it names. Code that draws or
+//! checks the settings can then work without a library, and code that
+//! saves them still writes the reference. [`fill_in_references`] replaces
+//! every link with its settings, ready for a typed reader;
+//! [`restore_references`] replaces every link with its reference, ready to
+//! save. [`link_parts`] reads one link's two halves. Links are for memory
+//! only: restore the references before writing settings to a file.
 
 mod folder;
+mod link;
 mod problem;
 mod reference;
 mod search;
@@ -38,6 +51,7 @@ pub use folder::{
     ASSETS_ENV, FolderScan, ManifestError, RecipeFile, assets_dir, check_assets_manifest,
     scan_recipes,
 };
+pub use link::{fill_in_references, link, link_parts, restore_references};
 pub use problem::Problem;
 pub use reference::{
     BUILTIN, Layer, Reference, ReferenceSlot, References, check_namespace, expand_slot,

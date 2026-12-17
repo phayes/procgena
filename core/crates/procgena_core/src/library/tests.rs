@@ -1430,3 +1430,79 @@ fn search_lists_every_kind_and_ranks_by_namespace() {
     library.add("rock", "gravel", "", None).unwrap();
     assert_eq!(library.search(&Query::text("gravel"))[0].key, "gravel");
 }
+
+#[test]
+fn a_link_gives_back_its_reference_or_its_settings() {
+    use serde_json::json;
+    let settings = json!({ "size": 5.0, "rough": true });
+    let pair = link(json!("tall"), settings.clone());
+    assert_eq!(link_parts(&pair), Some((&json!("tall"), &settings)));
+
+    let mut saved = pair.clone();
+    restore_references(&mut saved);
+    assert_eq!(saved, json!("tall"));
+    let mut drawn = pair;
+    fill_in_references(&mut drawn);
+    assert_eq!(drawn, settings);
+}
+
+#[test]
+fn links_are_replaced_inside_lists_maps_and_other_links() {
+    use serde_json::json;
+    let inner = link(json!("pebble"), json!({ "size": 0.1 }));
+    let outer = link(json!("heap"), json!({ "rocks": [inner.clone()] }));
+    let mut value = json!({
+        "rocks": [link(json!("boulder"), json!({ "size": 2.5 })), { "size": 1.0 }],
+        "pile": { "main": outer },
+    });
+
+    let mut saved = value.clone();
+    restore_references(&mut saved);
+    assert_eq!(
+        saved,
+        json!({ "rocks": ["boulder", { "size": 1.0 }], "pile": { "main": "heap" } })
+    );
+
+    fill_in_references(&mut value);
+    assert_eq!(
+        value,
+        json!({
+            "rocks": [{ "size": 2.5 }, { "size": 1.0 }],
+            "pile": { "main": { "rocks": [{ "size": 0.1 }] } },
+        })
+    );
+}
+
+#[test]
+fn only_a_map_with_exactly_both_keys_is_a_link() {
+    use serde_json::json;
+    let pair = link(json!("tall"), json!({ "size": 5.0 }));
+    let Value::Object(map) = &pair else {
+        panic!("a link is a map");
+    };
+    let mut not_links = Vec::new();
+    for key in map.keys() {
+        let mut one = map.clone();
+        one.remove(key);
+        not_links.push(Value::Object(one));
+    }
+    let mut extra = map.clone();
+    extra.insert("size".to_owned(), json!(1.0));
+    not_links.push(Value::Object(extra));
+    not_links.extend([
+        json!({ "size": 5.0, "rough": true }),
+        json!(["tall", { "size": 5.0 }]),
+        json!("tall"),
+        Value::Null,
+    ]);
+
+    for value in not_links {
+        assert_eq!(link_parts(&value), None, "{value}");
+        let mut restored = value.clone();
+        restore_references(&mut restored);
+        assert_eq!(restored, value);
+        let mut filled = value.clone();
+        fill_in_references(&mut filled);
+        assert_eq!(filled, value);
+    }
+}
