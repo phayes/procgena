@@ -1,7 +1,7 @@
 # Asset library plan
 
-> **Plan, not built.** The five decisions below were made by the user on
-> 2026-12-16. Once work starts, status lives in ROADMAP's AL milestone.
+> The five decisions below were made by the user on 2026-12-16. What is
+> built is in ROADMAP's [asset library track](../ROADMAP.md#asset-library-track).
 
 ## Bottom line
 
@@ -158,19 +158,24 @@ let dark = library.search(&Query::text("dark").kind("stone"));
   rules come from [library-metadata](library-metadata.md), P1.
 - **Other assets.** The library also lists cards (present or still to
   download) and derived files, so one object answers "what do we have?".
-- **Sharing.** A library is passed around as `Arc<Library>`. Changing it makes
-  a cheap new copy, so a render thread keeps a consistent view.
+- **Sharing.** A `Library` is cheap to clone. Copies share what they hold
+  until one of them changes, so a render thread keeps a consistent view.
 - **Refresh.** Reads the folder again, compares file contents, and returns the
   list of what changed. Comparing contents catches edits that keep the same
   timestamp, as Studio's project check does today. Studio calls it from its
   existing Reload action.
-- **Without a file system.** `Library::from_files` takes paths and text, for
-  the browser and for tests.
+- **Without a file system.** `Library::load_builtin_files` takes paths and
+  text, for the browser and for tests.
 
 **Why no index file.** I timed a scan of 1,616 realistic recipe files (785 KB)
 on this Mac, on one thread. Reading and parsing took 60–77 ms in release and
 420–460 ms fully unoptimised. The files were already in the disk cache, so a
-first launch will be slower. AL1 measures the real thing.
+first launch will be slower.
+
+AL1 then measured all 1,693 built-in recipes written out as full files (2.6
+MB), in a release build. Reading them took 187 ms, the first search 6 ms, later
+searches 0.14 ms, and reading every recipe's settings once 312 ms. The TreeGen
+files will be much shorter than the ones measured.
 
 ### References are filled in before settings are read
 
@@ -193,7 +198,7 @@ library and covers every kind.
 | `BiomeTerrain::Recipe` and `Biome::terrain_options` | Holds the terrain settings and the name they came from; an unknown name fails at load |
 | `World::new` | Removed; callers pass Biomes to `World::with_biomes` |
 | `TextureOptions::from_reference` | Takes the library; painter functions take settings that are already resolved |
-| `TextureQueue` (Bevy) and `Maps` (Studio) | Hold an `Arc<Library>`; `Maps` drops its separate copy of project textures |
+| `TextureQueue` (Bevy) and `Maps` (Studio) | Hold a `Library`; `Maps` drops its separate copy of project textures |
 | `TextureOptions::paint_settings`, which starts from the English Oak recipe | Starts from the compiled-in English Oak profile |
 | `CompiledCover::all` and `named`, and `embedded://procgena_plant/…` | The plant file loader holds the library |
 | `metadata(kind)`, which reads texture titles | Takes the library |
@@ -237,7 +242,7 @@ document that states what it just changed; the step lists them.
 3. Add `tags` and `aliases` to `Document`, `RecipeMeta`, reading and writing.
 4. Turn `Registry` into `Library`, with the folder-backed built-in layer,
    hash-map lookup, typed cache, `problems()`, `refresh()` and
-   `from_files`. Update its four users: `procgena_core`, `procgena_gpu`,
+   `load_builtin_files`. Update its four users: `procgena_core`, `procgena_gpu`,
    `procgena_biome` and `procgena`.
 5. Move linked pairs into the library and delete Studio's `biome_link`.
 6. **Temporary:** for a kind with no folder yet, the built-in layer reads the
@@ -303,6 +308,12 @@ Waves, where the kinds in one wave can be split between workers:
 | 3 | ecotope | The files exist already; they move and gain headers. |
 | 4 | biome, then world | The 10 bare Biomes become files. |
 
+**One key must change.** `tg_rocky_mountain_bristlecone_pine` is 34 characters
+and a recipe file's key may have at most 32, so it needs a shorter one. Nothing
+in the repository refers to it. Every other built-in came back from files
+unchanged in AL1's trial run (`built_in_recipes_read_back_from_files` in
+`procgena/src/recipes.rs`).
+
 **Flora** is exported from the final merged catalogue, so the extra variants
 come along. Each file names its species and only what differs from the
 profile. Botanical names become `aliases` and the tag text now appended to
@@ -315,11 +326,13 @@ for the meta files, asset-alignment rule 10.
 
 ### AL4: Delete the old path (churn window, runs alone)
 
-1. Delete the temporary fallback, `catalogue!`, `RecipeRef`, and `all`,
-   `named` and the `base` argument on the `Recipe` trait.
-2. Move the 18 Studio variations into `assets/recipes/` and delete
+1. Rename the functions still called `registry()` in `procgena_gpu` and
+   Studio, and `Project::registry()`, after the library they return.
+2. Delete the temporary fallback, `catalogue!`, and `all`, `named` and the
+   `base` argument on the `Recipe` trait.
+3. Move the 18 Studio variations into `assets/recipes/` and delete
    `collection.rs`.
-3. Add a test in `procgena` that opens the whole folder, loads every recipe
+4. Add a test in `procgena` that opens the whole folder, loads every recipe
    and expects no problems. Clump is the one kind it doesn't know, so clump's
    own test covers that folder.
 
