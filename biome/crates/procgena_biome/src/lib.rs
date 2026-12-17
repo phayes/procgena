@@ -74,4 +74,4 @@ pub use ecotope::*;
 pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
 pub use gpu::{SurveyCoverage, SurveyGrid, set_placement_device};
 pub use library::register;
-pub use recipes::BiomeRecipe;
+pub use recipes::{BiomeRecipe, BuiltInBiomesError};

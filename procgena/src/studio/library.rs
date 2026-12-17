@@ -1,6 +1,6 @@
 //! Per-recipe drafts. View and lighting state never enter the history.
 use super::project::Project;
-use crate::recipes::{registry, resolve, validate};
+use crate::recipes::{Biomes, registry, resolve, validate};
 use procgena_biome::BiomeRecipe;
 use procgena_core::library::{Entry, Layer};
 use procgena_core::recipe::Document;
@@ -44,7 +44,7 @@ impl Draft {
     // Reapply only unsaved differences. An inherited setting changed by
     // the parent must follow it even when another control has been edited.
     // A World is checked against `biomes`.
-    fn rebase(&mut self, saved: Specimen, biomes: &[BiomeRecipe]) {
+    fn rebase(&mut self, saved: Specimen, biomes: &Biomes) {
         if self.saved == saved {
             return;
         }
@@ -116,19 +116,25 @@ pub struct Library {
     pub active: usize,
     pub project: Option<Project>,
     pub note: String,
-    /// The built-in Biomes a World chooses among, read once when the
-    /// library opens.
-    pub biomes: Vec<BiomeRecipe>,
+    /// The built-in Biomes a World chooses among, or why they couldn't be
+    /// read, once when the library opens.
+    pub biomes: Biomes,
 }
 
 impl Library {
+    /// The built-in Biomes, or none if they couldn't be read: see
+    /// [`biomes`](Self::biomes) for why.
+    pub fn biome_list(&self) -> &[BiomeRecipe] {
+        self.biomes.as_deref().unwrap_or(&[])
+    }
+
     pub fn open(root: Option<&Path>) -> Self {
         let mut lib = Self {
             items: Vec::new(),
             active: 0,
             project: None,
             note: String::new(),
-            biomes: Vec::new(),
+            biomes: Ok(Vec::new()),
         };
         let mut issues = Vec::new();
         if let Some(root) = root {

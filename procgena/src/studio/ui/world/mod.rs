@@ -102,7 +102,7 @@ impl WorldView {
             ui.weak(format!("{} regions in view", self.map.count));
         }
     }
-    fn sync(&mut self, spec: &Specimen, biomes: &[BiomeRecipe]) {
+    fn sync(&mut self, spec: &Specimen, biomes: &recipes::Biomes) {
         if self
             .current
             .as_ref()
@@ -117,7 +117,7 @@ impl WorldView {
             {
                 s.iterations = 0;
             }
-            World::with_biomes(o, biomes.to_vec()).map_err(|e| e.to_string())
+            recipes::world_of(o, biomes)
         });
         match result {
             Ok(w) => {
@@ -132,7 +132,7 @@ impl WorldView {
         p: &Painter,
         corner: Pos2,
         spec: &Specimen,
-        biomes: &[BiomeRecipe],
+        biomes: &recipes::Biomes,
     ) {
         let index = self
             .thumbnails
@@ -144,7 +144,7 @@ impl WorldView {
                     .collect();
                 let colours = recipes::world(spec)
                     .ok()
-                    .and_then(|o| World::with_biomes(o, biomes.to_vec()).ok())
+                    .and_then(|o| recipes::world_of(o, biomes).ok())
                     .map(|w| {
                         w.biomes(&ids)
                             .iter()
@@ -247,10 +247,17 @@ impl Editor {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().slider_width = (ui.available_width() - 183.).max(65.);
                 match self.world.tab {
-                    Tab::Biomes => self.world.biomes(ui, &mut options, &self.library.biomes),
-                    Tab::Affinity => self.world.affinity(ui, &mut options, &self.library.biomes),
+                    Tab::Biomes => self
+                        .world
+                        .biomes(ui, &mut options, self.library.biome_list()),
+                    Tab::Affinity => {
+                        self.world
+                            .affinity(ui, &mut options, self.library.biome_list())
+                    }
                     Tab::Region => {
-                        visit = self.world.region(ui, &mut options, &self.library.biomes)
+                        visit = self
+                            .world
+                            .region(ui, &mut options, self.library.biome_list())
                     }
                     Tab::Geography => {
                         controls::geography(ui, &mut next, &draft.saved, &self.library.items);
@@ -328,6 +335,11 @@ impl Editor {
                 view.selected = Some(id);
                 view.tab = Tab::Region;
             }
+        } else if let Err(error) = &self.library.biomes {
+            ui.colored_label(
+                Color32::LIGHT_RED,
+                format!("The World can't be drawn: {error}"),
+            );
         } else {
             ui.weak("Correct the World settings to draw the map.");
         }
@@ -387,7 +399,7 @@ mod tests {
             .unwrap();
         let loaded = recipes::world(&item.current).unwrap();
         assert_eq!(loaded, recipe.world);
-        let w = World::with_biomes(loaded, reopened.biomes.clone()).unwrap();
+        let w = recipes::world_of(loaded, &reopened.biomes).unwrap();
         assert_eq!(w.biome(RegionId(0)).recipe.key, "dunes");
         assert_eq!(
             w.biome(RegionKey(IVec2::new(-7, 2)).id()).recipe.key,
@@ -464,5 +476,61 @@ mod tests {
         editor.library.selected().undo();
         frame(&mut editor, vec![]);
         assert!(editor.world.error.is_none());
+    }
+
+    #[test]
+    fn unreadable_built_in_biomes_stop_only_the_world() {
+        use procgena_biome::BuiltInBiomesError;
+        use procgena_core::recipe::RecipeFileError;
+        let mut editor =
+            Editor::launch(Library::open(None), ["--world"].into_iter().map(Into::into));
+        editor.library.biomes = Err(BuiltInBiomesError::Biome {
+            key: "marsh".to_owned(),
+            error: RecipeFileError::Invalid {
+                message: "no reeds".to_owned(),
+            },
+        });
+        let ctx = Context::default();
+        theme(&ctx);
+        let preview = Preview::new(&mut Default::default(), &mut Default::default());
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 900.))),
+                    ..Default::default()
+                },
+                |_| {
+                    editor.visible.clear();
+                    editor.show(&ctx, &preview);
+                },
+            );
+            output.textures_delta.clear();
+        }
+
+        // The World can't be drawn, and says why.
+        let error = editor.world.error.clone().expect("the World has an error");
+        assert!(
+            error.contains("marsh") && error.contains("no reeds"),
+            "{error}"
+        );
+        assert!(editor.world.model.is_none());
+        let world = editor.displayed().clone();
+        let invalid = recipes::validate(&world, &editor.library.biomes).unwrap_err();
+        assert!(invalid.contains("marsh"), "{invalid}");
+
+        // Other recipes still check out.
+        for kind in [recipes::BIOME, recipes::ECOTOPE, recipes::TERRAIN, "flora"] {
+            let draft = editor
+                .library
+                .items
+                .iter()
+                .find(|d| d.current.kind == kind)
+                .unwrap();
+            assert_eq!(
+                recipes::validate(&draft.current, &editor.library.biomes),
+                Ok(()),
+                "{kind}"
+            );
+        }
     }
 }

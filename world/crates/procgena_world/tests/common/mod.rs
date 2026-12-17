@@ -12,7 +12,7 @@ pub fn built_in_biomes() -> Vec<BiomeRecipe> {
     static BIOMES: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
         let mut library = Library::new();
         procgena_biome::register(&mut library).register::<BiomeFile>();
-        BiomeRecipe::built_in(&library)
+        BiomeRecipe::built_in(&library).expect("readable built-in Biomes")
     });
     BIOMES.clone()
 }

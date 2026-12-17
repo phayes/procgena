@@ -442,7 +442,7 @@ fn built_in_biomes_are_listed_in_the_catalogue_order() {
         .map(|recipe| recipe.key.to_string())
         .collect();
     let mut library = library();
-    let built_in = BiomeRecipe::built_in(&library);
+    let built_in = BiomeRecipe::built_in(&library).unwrap();
     assert_eq!(keys(&built_in), today);
     let terrain = |recipe: &BiomeRecipe| recipe.biome.terrain_options(0);
     for (read, code) in built_in.iter().zip(BiomeRecipe::all()) {
@@ -459,13 +459,50 @@ fn built_in_biomes_are_listed_in_the_catalogue_order() {
     library
         .add("biome", "plains", "biome:\n  terrain: mountains\n", None)
         .unwrap();
-    let with_project = BiomeRecipe::built_in(&library);
+    let with_project = BiomeRecipe::built_in(&library).unwrap();
     assert_eq!(with_project, built_in);
 
-    // A library without Biomes lists none.
+    // A library without the Biome kind is an error.
     let mut bare = Library::new();
     procgena_biome::register(&mut bare);
-    assert!(BiomeRecipe::built_in(&bare).is_empty());
+    assert_eq!(
+        BiomeRecipe::built_in(&bare),
+        Err(procgena_biome::BuiltInBiomesError::NoBiomeKind(
+            RecipeFileError::UnknownKind {
+                kind: "biome".to_owned()
+            }
+        ))
+    );
+}
+
+#[test]
+fn a_built_in_biome_that_cant_be_read_is_an_error_naming_it() {
+    use procgena_biome::{BiomeRecipe, BuiltInBiomesError};
+    use procgena_core::library::recipe_path;
+
+    // An assets folder whose only Biome names an Ecotope there is none of.
+    let assets = std::env::temp_dir().join(format!("procgena-biome-broken-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&assets);
+    std::fs::create_dir_all(&assets).unwrap();
+    std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+    let path = recipe_path(&assets.join("recipes"), "biome", "marsh");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        "biome:\n  terrain: plains\n  ecotopes:\n    reeds: { ecotope: nowhere }\n",
+    )
+    .unwrap();
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+
+    let error = BiomeRecipe::built_in(&library).unwrap_err();
+    let BuiltInBiomesError::Biome { key, error: cause } = &error else {
+        panic!("expected the Biome's error, got {error:?}");
+    };
+    assert_eq!(key, "marsh");
+    assert!(cause.to_string().contains("nowhere"), "{cause}");
+    assert!(error.to_string().contains("marsh"), "{error}");
+    std::fs::remove_dir_all(&assets).unwrap();
 }
 
 #[test]
@@ -501,8 +538,8 @@ fn built_in_biomes_read_from_files_keep_the_catalogue_order() {
     library.load_assets(&assets).unwrap();
     assert!(library.problems().is_empty(), "{:?}", library.problems());
     assert_eq!(
-        BiomeRecipe::built_in(&library),
-        BiomeRecipe::built_in(&code)
+        BiomeRecipe::built_in(&library).unwrap(),
+        BiomeRecipe::built_in(&code).unwrap()
     );
     std::fs::remove_dir_all(&assets).unwrap();
 }

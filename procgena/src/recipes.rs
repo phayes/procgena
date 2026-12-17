@@ -11,7 +11,9 @@ use procgena_world::{World, WorldOptions, WorldRecipe};
 use serde_json::Value;
 use std::sync::LazyLock;
 
-use procgena_biome::{Biome, BiomeFile, BiomeOptions, BiomeRecipe, Ecotope, EcotopeRecipe};
+use procgena_biome::{
+    Biome, BiomeFile, BiomeOptions, BiomeRecipe, BuiltInBiomesError, Ecotope, EcotopeRecipe,
+};
 pub const BIOME: &str = BiomeFile::KIND;
 pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;
@@ -142,17 +144,28 @@ pub fn biome(spec: &Specimen) -> Result<Biome, String> {
     options.resolve()
 }
 
+/// The built-in Biomes a World chooses among, or why they couldn't be read.
+pub type Biomes = Result<Vec<BiomeRecipe>, BuiltInBiomesError>;
+
+/// The World for `options`, choosing among `biomes`.
+///
+/// # Errors
+///
+/// Why `biomes` couldn't be read, or why the World can't be made.
+pub fn world_of(options: WorldOptions, biomes: &Biomes) -> Result<World, String> {
+    let biomes = biomes.as_ref().map_err(ToString::to_string)?;
+    World::with_biomes(options, biomes.clone()).map_err(|e| e.to_string())
+}
+
 /// Checks the settings of `spec`. A World is checked against `biomes`, the
 /// Biomes it chooses among.
-pub fn validate(spec: &Specimen, biomes: &[BiomeRecipe]) -> Result<(), String> {
+pub fn validate(spec: &Specimen, biomes: &Biomes) -> Result<(), String> {
     if spec.kind == BIOME {
         biome(spec).map(drop)
     } else if spec.kind == ECOTOPE {
         ecotope(spec).map(drop)
     } else if spec.kind == WORLD {
-        World::with_biomes(world(spec)?, biomes.to_vec())
-            .map(drop)
-            .map_err(|e| e.to_string())
+        world_of(world(spec)?, biomes).map(drop)
     } else if spec.kind == TERRAIN {
         terrain(spec).map(drop)
     } else {
@@ -196,7 +209,7 @@ fn terrain_inspector_covers_every_relief_and_border_control() {
     let mut invalid = spec;
     std::sync::Arc::make_mut(&mut invalid.value)["edges"]["stiffness"] = 0.0.into();
     assert!(
-        validate(&invalid, &[])
+        validate(&invalid, &Ok(Vec::new()))
             .unwrap_err()
             .contains("edges.stiffness")
     );

@@ -4,9 +4,11 @@
 //! [`BiomeRecipe::named`] looks one up by its exact key.
 
 use std::borrow::Cow;
+use std::fmt;
 use std::sync::LazyLock;
 
 use procgena_core::library::{BUILTIN, Layer, Library, Reference};
+use procgena_core::recipe::RecipeFileError;
 use procgena_terrain::TerrainRecipe;
 use serde_json::Value;
 
@@ -117,11 +119,26 @@ impl BiomeRecipe {
     /// key.
     ///
     /// Each is read through `library`, so the recipes it names are found
-    /// there. The list is empty when `library` has no Biome kind (see
-    /// [`BiomeFile`](crate::BiomeFile)). A built-in Biome that can't be read
-    /// is left out; [`Library::resolve`] gives its error, for `builtin:<key>`.
-    pub fn built_in(library: &Library) -> Vec<BiomeRecipe> {
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// [`BuiltInBiomesError::NoBiomeKind`] if `library` has no Biome kind
+    /// (register [`BiomeFile`](crate::BiomeFile) in it), and
+    /// [`BuiltInBiomesError::Biome`] for the first built-in Biome that can't
+    /// be read or whose settings aren't valid. A World made from fewer
+    /// Biomes could put different Biomes in its regions, so none is left
+    /// out.
+    pub fn built_in(library: &Library) -> Result<Vec<BiomeRecipe>, BuiltInBiomesError> {
         use procgena_core::recipe::Recipe;
+        let kind = crate::BiomeFile::KIND;
+        if !library.kinds().any(|registered| registered == kind) {
+            return Err(BuiltInBiomesError::NoBiomeKind(
+                RecipeFileError::UnknownKind {
+                    kind: kind.to_owned(),
+                },
+            ));
+        }
 
         // The built-in entries, in the code catalogue's order while it
         // exists, then any others in the library's order.
@@ -141,12 +158,19 @@ impl BiomeRecipe {
         // Each read from the built-in layer and resolved.
         entries
             .into_iter()
-            .filter_map(|entry| {
+            .map(|entry| {
+                let failed = |error| BuiltInBiomesError::Biome {
+                    key: entry.key.clone(),
+                    error,
+                };
                 let file = library
                     .resolve::<crate::BiomeFile>(&Reference::qualified(BUILTIN, &entry.key))
-                    .ok()?;
-                let biome = file.options.resolve().ok()?;
-                Some(BiomeRecipe {
+                    .map_err(failed)?;
+                let biome = file
+                    .options
+                    .resolve()
+                    .map_err(|message| failed(RecipeFileError::Invalid { message }))?;
+                Ok(BiomeRecipe {
                     key: entry.key.into(),
                     name: file.name().to_owned().into(),
                     description: file.description().to_owned().into(),
@@ -203,5 +227,39 @@ impl BiomeRecipe {
                 .and_then(Value::as_str)
                 == Some(terrain)
         })
+    }
+}
+
+/// Why [`BiomeRecipe::built_in`] couldn't list a library's built-in Biomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuiltInBiomesError {
+    /// The library has no Biome kind: register
+    /// [`BiomeFile`](crate::BiomeFile) in it. Holds the library's
+    /// [`RecipeFileError::UnknownKind`].
+    NoBiomeKind(RecipeFileError),
+    /// The built-in Biome `key` can't be read, or its settings aren't
+    /// valid.
+    Biome {
+        /// The Biome's key.
+        key: String,
+        /// Why it can't be read.
+        error: RecipeFileError,
+    },
+}
+
+impl fmt::Display for BuiltInBiomesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoBiomeKind(error) => write!(f, "the library has no Biomes: {error}"),
+            Self::Biome { key, error } => write!(f, "built-in Biome {key}: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for BuiltInBiomesError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::NoBiomeKind(error) | Self::Biome { error, .. } => Some(error),
+        }
     }
 }

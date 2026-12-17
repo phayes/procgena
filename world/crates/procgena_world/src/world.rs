@@ -137,13 +137,13 @@ pub struct RegionBiome<'a> {
 /// let mut library = Library::new();
 /// procgena_biome::register(&mut library).register::<BiomeFile>();
 ///
-/// let biomes = BiomeRecipe::built_in(&library);
+/// let biomes = BiomeRecipe::built_in(&library)?;
 /// let world = World::with_biomes(WorldOptions::default(), biomes)?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
 /// assert!(world.terrain().height(p).is_finite());
-/// # Ok::<(), procgena_world::WorldError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub struct World {
     options: WorldOptions,

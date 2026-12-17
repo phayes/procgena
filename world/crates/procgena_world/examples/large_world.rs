@@ -216,7 +216,8 @@ fn main() -> std::io::Result<()> {
     }
     let mut library = Library::new();
     procgena_biome::register(&mut library).register::<BiomeFile>();
-    let world = World::with_biomes(options, BiomeRecipe::built_in(&library)).expect("valid World");
+    let biomes = BiomeRecipe::built_in(&library).expect("readable built-in Biomes");
+    let world = World::with_biomes(options, biomes).expect("valid World");
     let scale = world.options().scale;
     println!(
         "recipe {}, seed {}, scale {} × {}, regions {} m, {}",

@@ -27,13 +27,13 @@
 //! let mut library = Library::new();
 //! procgena_biome::register(&mut library).register::<BiomeFile>();
 //!
-//! let biomes = BiomeRecipe::built_in(&library);
+//! let biomes = BiomeRecipe::built_in(&library)?;
 //! let world = World::with_biomes(WorldRecipe::medium().world.clone(), biomes)?;
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
 //! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);
 //! // `world.terrain()` builds the land of a region when it is first asked for.
-//! # Ok::<(), procgena_world::WorldError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 mod options;
