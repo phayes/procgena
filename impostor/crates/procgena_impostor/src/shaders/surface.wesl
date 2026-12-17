@@ -36,6 +36,9 @@ struct ViewSample {
     coverage: f32,
     normal: vec3<f32>,
     position: vec3<f32>,
+    /// Whether the view can tell what the ray meets. When it can't, the
+    /// rest is its best guess, if it has one, or nothing.
+    known: bool,
 }
 
 /// The surface at the fragment of an impostor quad at `world_position`
@@ -138,25 +141,36 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
         weights = vec3<f32>(1.0 - t.y, t.y - t.x, t.x);
     }
 
-    // Blend the views, each weighted by its coverage too, so the
-    // background never darkens or bends the result.
-    var color = vec3<f32>(0.0);
-    var coverage = 0.0;
-    var normal = vec3<f32>(0.0);
-    var position = vec3<f32>(0.0);
+    // Blend the views that can tell what the ray meets, weighted among
+    // themselves, so a view that can't never thins the object; when none
+    // can, blend their best guesses. Each view is weighted by its coverage
+    // too, so the background never darkens or bends the result. Index 0 of
+    // each pair sums the views that can tell, index 1 the others.
+    var views = vec2<f32>(0.0);
+    var coverages = vec2<f32>(0.0);
+    var colors = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
+    var normals = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
+    var positions = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     for (var i = 0u; i < 3u; i += 1u) {
         let corner = vec2<u32>(clamp(corners[i], vec2<f32>(0.0), vec2<f32>(f - 1.0)));
         let start = on_quad + ray * span.x;
         let end = on_quad + ray * span.y;
         let seen = view_sample(corner, start, end, level, duv_x, duv_y);
+        let k = select(1u, 0u, seen.known);
         let weight = weights[i] * seen.coverage;
-        coverage += weight;
-        color += weight * seen.color;
-        normal += weight * seen.normal;
-        position += weight * seen.position;
+        views[k] += weights[i];
+        coverages[k] += weight;
+        colors[k] += weight * seen.color;
+        normals[k] += weight * seen.normal;
+        positions[k] += weight * seen.position;
     }
+    let k = select(1u, 0u, views[0] > 0.0);
+    let coverage = coverages[k];
+    let color = colors[k];
+    let normal = normals[k];
+    let position = positions[k];
 
-    out.coverage = coverage;
+    out.coverage = coverage / max(views[k], 1e-6);
     if coverage > 0.0 {
         out.color = color / coverage;
         out.world_normal = normalize(world_from_object * normal);
@@ -186,7 +200,8 @@ fn view_sample(
     var out: ViewSample;
     let basis = view_basis(view_direction(cell, impostor.frames, impostor.lowest_elevation));
 
-    // A view seen from nearly edge-on, or from behind, shows nothing.
+    // A view seen from nearly edge-on, or from behind, can't tell.
+    out.known = false;
     let facing = dot(normalize(end - start), basis[2]);
     if facing > -0.05 {
         return out;
@@ -205,50 +220,87 @@ fn view_sample(
     let steps = u32(clamp(ceil(texels), f32(MIN_STEPS), f32(MAX_STEPS)));
 
     // Where the ray first comes down onto the stored surface inside the
-    // view's silhouette. Uncovered texels hold the depth of the nearest
-    // covered one, which is no surface at all, so the ray passes through
-    // them once it is below that depth.
+    // view's silhouette.
     //
-    // A ray that passes under that depth beside the silhouette and then
-    // crosses into it meets the side of the depth the view stores, not
-    // anything the view saw, so this view shows nothing there; the views on
-    // that side of the object show it instead.
+    // The view stores only the surface nearest its camera. A ray that passes
+    // under the edge of a nearer surface (a jump, below) is behind it, and
+    // the view can't tell what it meets there unless it comes out and meets
+    // a surface further on.
+    //
+    // Uncovered texels hold the depth of the nearest covered one, which is
+    // no surface at all, so a ray beside the silhouette passes through them
+    // once it is below that depth. If it then crosses into the silhouette
+    // it meets the side of the depth the view stores, not anything the view
+    // saw, so this view shows nothing there; the views on that side of the
+    // object show it instead.
+    let across = length(exit.xy - entry.xy);
     var above = 0.0;
+    var gap_above = 0.0;
     var hit = -1.0;
-    var beside = false;
+    var guess = -1.0;
+    var below = false;
+    var blocked = false;
     for (var i = 0u; i <= steps; i += 1u) {
         let s = f32(i) / f32(steps);
         let point = mix(entry, exit, s);
-        if gap(cell, point, level) > 0.0 {
-            beside = false;
+        let gap_here = gap(cell, point, level);
+        if gap_here > 0.0 {
+            below = false;
             above = s;
+            gap_above = gap_here;
             continue;
         }
-        if beside {
-            if covers(cell, point.xy, level) {
+        if below {
+            if !blocked && covers(cell, point.xy, level) {
                 break;
             }
             continue;
         }
 
-        // Coming down from above: find where the ray crosses the depth
-        // between the two steps, since a ray grazing the silhouette may
-        // cross it only briefly, then see whether the view saw the object
-        // there.
+        // Coming down from above. Where a nearer surface begins, the stored
+        // depth jumps towards the camera, and the ray falls below it without
+        // ever meeting it; a surface the ray meets rises no more steeply than
+        // `jump_limit` allows. A jump plain across the whole step needs no
+        // narrowing down. The best guess for a view that sees nothing else is
+        // the nearer surface there.
         var crossing = s;
+        var jump = false;
         if i > 0u {
-            crossing = cross_depth(cell, entry, exit, above, s, level);
+            let rise = (point.z - gap_here) - (mix(entry.z, exit.z, above) - gap_above);
+            jump = rise > jump_limit((s - above) * across);
+            if !jump {
+                // Find where the ray crosses the depth between the two
+                // steps, since a ray grazing the silhouette may cross it
+                // only briefly.
+                let found = cross_depth(cell, entry, exit, above, s, level);
+                crossing = found.at;
+                jump = found.jump;
+            }
         }
+        if jump {
+            below = true;
+            blocked = true;
+            if guess < 0.0 {
+                guess = crossing;
+            }
+            continue;
+        }
+
+        // See whether the view saw the object where the ray crosses.
         if covers(cell, mix(entry.xy, exit.xy, crossing), level) {
             hit = crossing;
             break;
         }
-        beside = true;
+        below = true;
     }
+    out.known = hit >= 0.0 || !blocked;
+    var s = hit;
     if hit < 0.0 {
-        return out;
+        if guess < 0.0 {
+            return out;
+        }
+        s = guess;
     }
-    let s = hit;
 
     let at = cell_uv(cell, mix(entry.xy, exit.xy, s), level);
     let albedo = textureSampleGrad(albedo_atlas, atlas_sampler, at, duv_x, duv_y);
@@ -264,7 +316,8 @@ fn view_sample(
 /// (see `view_sample`), the ray crosses the depth view `cell` stores, given
 /// that it is above it at `above` and not at `below`: the step is halved a
 /// few times, then the crossing taken on the straight line between its
-/// ends.
+/// ends. Also says whether the stored depth jumps there (see `jump_limit`)
+/// rather than holding a surface the ray meets.
 fn cross_depth(
     cell: vec2<u32>,
     entry: vec3<f32>,
@@ -272,7 +325,7 @@ fn cross_depth(
     above: f32,
     below: f32,
     level: f32,
-) -> f32 {
+) -> Crossing {
     var high = above;
     var low = below;
     for (var i = 0u; i < REFINE_STEPS; i += 1u) {
@@ -285,7 +338,20 @@ fn cross_depth(
     }
     let gap_high = gap(cell, mix(entry, exit, high), level);
     let gap_low = gap(cell, mix(entry, exit, low), level);
-    return mix(high, low, clamp(gap_high / max(gap_high - gap_low, 1e-6), 0.0, 1.0));
+    var out: Crossing;
+    out.at = mix(high, low, clamp(gap_high / max(gap_high - gap_low, 1e-6), 0.0, 1.0));
+
+    // How far the stored depth rises across the narrowed step.
+    let rise = (mix(entry.z, exit.z, low) - gap_low) - (mix(entry.z, exit.z, high) - gap_high);
+    out.jump = rise > jump_limit((low - high) * length(exit.xy - entry.xy));
+    return out;
+}
+
+/// Where `cross_depth` found the ray crossing the stored depth, as a share
+/// of the way along it, and whether the depth jumps there.
+struct Crossing {
+    at: f32,
+    jump: bool,
 }
 
 /// How far a point on the ray, given as its place on the view's square and
@@ -311,6 +377,27 @@ fn covers(cell: vec2<u32>, across: vec2<f32>, level: f32) -> bool {
 const MIN_STEPS: u32 = 6u;
 const MAX_STEPS: u32 = 16u;
 const REFINE_STEPS: u32 = 3u;
+
+/// The most the stored depth may rise across a stretch of `view_sample`'s
+/// march that moves `sideways` across the view's square, for the ray to be
+/// meeting a surface rather than passing under the edge of a nearer one.
+///
+/// Filtering turns a jump in depth into a ramp one texel wide, far steeper
+/// than any surface the view sees well, so the limit is a slope, plus the
+/// depth's own rounding. Across a long stretch a small jump stays under it;
+/// `cross_depth` tests again across the stretch it narrows down. The CPU
+/// copy in `march.rs` must match.
+fn jump_limit(sideways: f32) -> f32 {
+    return MAX_SLOPE * sideways + DEPTH_STEP;
+}
+
+/// The steepest stored surface `jump_limit` lets a ray meet, as height risen
+/// per unit across the square: surfaces turned more than about 76° from the
+/// view, which the view barely sees, count as edges.
+const MAX_SLOPE: f32 = 4.0;
+
+/// Two steps of the 8-bit depth the atlas stores, in height units.
+const DEPTH_STEP: f32 = 4.0 / 255.0;
 
 /// The height of `point`, in the object's coordinates, towards the camera
 /// of the view with axes `basis`: -1 to 1 over the bounding sphere, as the

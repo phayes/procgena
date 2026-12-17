@@ -70,6 +70,8 @@ mod frame;
 mod key;
 mod ktx2;
 mod layout;
+#[cfg(test)]
+mod march;
 mod material;
 mod mips;
 #[cfg(test)]
