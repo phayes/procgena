@@ -47,7 +47,7 @@ list was not kept.
 - `biome/crates/procgena_biome/src/lib.rs`: crate docs, including the
   doctest's prose
 - `src/biome.rs`: module doc; `Biome` and its fields `terrain`,
-  `ecotope_rules`; `BiomeTerrain` with `Recipe`, `Inline`; `EcotopeRule`;
+  `ecotope_rules`; `BiomeTerrain` with `options`, `reference`; `EcotopeRule`;
   `BiomeError` with `Options`, `Terrain`; `terrain_seed`; `Biome::empty`,
   `Biome::is_empty`, `Biome::terrain_options`, `Biome::build`
 - `src/recipes.rs`: module doc; `BiomeRecipe` and its fields `key`, `name`,

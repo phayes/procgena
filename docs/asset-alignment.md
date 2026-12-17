@@ -185,11 +185,23 @@ Each crate also has things worth spreading:
       through `catalogue!`'s `references:`, so those references resolve
       through the library. Built-in recipes refer only to built-in
       recipes, and their references are held as `builtin:key`.
+      Reading a recipe links each reference: the setting holds what its
+      author wrote beside the full settings it names, and writing the
+      file puts back only what the author wrote. `relink(kind, &mut
+      value)` links a reference again after an edit, and
+      `unlinked_settings` gives a file's own settings without following
+      its references. Texture names in materials are not linked, because
+      specimen ids are computed from them: `TextureOptions::find(&library,
+      name)` looks one up, the project's first.
       `resolve::<P>(reference)` returns an `Arc<P>`, `entries(kind)`
       lists a kind's recipes, and `used_by` answers "used by". A library
       is cheap to clone, remembers what it has resolved, returns what
       changed from `refresh()`, and searches and counts every kind with
-      `search` and `counts`.
+      `search` and `counts`. In a Bevy app one `AssetLibrary` resource
+      (`procgena_core_bevy`) holds it: each asset plugin registers its
+      kinds there, systems look recipes and textures up in it, and asset
+      loaders read a `LoaderLibrary` copy that is current from the start
+      of each frame.
     - **Namespaced keys** (user decision, 2026-11-24): every layer of the
       library has a namespace, `builtin` (reserved) for the built-in
       recipes and the project's or bundle's `id` from its `procgena.yml`.
