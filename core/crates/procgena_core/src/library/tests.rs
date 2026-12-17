@@ -398,6 +398,39 @@ fn a_bad_reference_names_its_setting() {
 }
 
 #[test]
+fn unlinked_settings_read_a_file_whose_reference_names_nothing() {
+    let mut library = library();
+    library
+        .add("pile", "heap", "pile:\n  rocks: [nope]\n", None)
+        .unwrap();
+    library
+        .add(
+            "pile",
+            "new_cairn",
+            "base: cairn\npile:\n  rocks: [nope]\n",
+            None,
+        )
+        .unwrap();
+    library
+        .add("pile", "on_heap", "base: heap\n", None)
+        .unwrap();
+    assert!(library.settings("pile", "heap").is_err());
+    assert_eq!(
+        library.unlinked_settings("pile", "heap").unwrap(),
+        serde_json::json!({"rocks": ["nope"]})
+    );
+    // The file's own settings lie over a good base's, unchecked...
+    assert!(library.settings("pile", "new_cairn").is_err());
+    assert_eq!(
+        library.unlinked_settings("pile", "new_cairn").unwrap(),
+        serde_json::json!({"rocks": ["nope"]})
+    );
+    // ...but a base is read in full, so a broken base still fails.
+    assert!(library.unlinked_settings("pile", "on_heap").is_err());
+    assert!(library.unlinked_settings("pile", "no_such_pile").is_err());
+}
+
+#[test]
 fn used_by_lists_bases_and_references() {
     let mut library = library();
     library

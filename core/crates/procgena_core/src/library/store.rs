@@ -1063,6 +1063,28 @@ impl Library {
         self.full(kind, layer, &key, &mut Vec::new(), Via::Start)
     }
 
+    /// The settings tree of the recipe of kind `kind` that `reference`
+    /// names, as its file gives them: its own settings laid over its base's
+    /// full settings. Cheaper than [`settings`](Self::settings), for a quick
+    /// look at a recipe's own settings, such as how many layers an Ecotope
+    /// has.
+    ///
+    /// Unlike [`settings`](Self::settings), the references to other recipes
+    /// in it are neither followed nor checked, so one may name no recipe at
+    /// all, and the recipe's own settings aren't completed or checked by
+    /// its type: a setting the file leaves out may be missing, and one may
+    /// be invalid. Its `base` is still read in full. References a built-in
+    /// recipe wrote without a namespace get `builtin:` in front.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`find`](Self::find) for the reference, and of
+    /// reading its `base` chain as [`settings`](Self::settings) does.
+    pub fn unlinked_settings(&self, kind: &str, reference: &str) -> Result<Value, RecipeFileError> {
+        let (layer, key) = self.find(kind, reference)?;
+        self.settings_of(kind, layer, &key, &mut Vec::new())
+    }
+
     /// The full settings tree of `document`, a project file of kind `kind`
     /// named `key`, in file form as [`settings`](Self::settings) gives
     /// it: its settings laid over its base's full settings, read and
