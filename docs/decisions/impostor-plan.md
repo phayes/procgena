@@ -74,12 +74,36 @@ configuration.
 | Where smaller sizes are made | CPU, after reading the textures back | GPU | GPU | GPU |
 
 The textures are read back from the GPU only to save them to the disk
-cache. The cache stores every size, so neither loading an impostor nor
-compressing it for shipping makes sizes on the CPU.
+cache. The cache stores every size, so loading an impostor never makes sizes
+on the CPU.
 
 Studio's canopy tiles use the same texture code today, but they are
 top-down pictures of whole areas, not views of one object. They stay in
 Studio, with their own code.
+
+### Saved files
+
+Every saved impostor is a set of KTX2 files, one per texture, whether it is
+in a cache folder or shipped with a game. There are no PNG files, no text
+file, and no separate step to compress a cache for shipping.
+
+- **Pixels are BC7**, which the GPU reads directly, so an impostor loaded
+  from disk takes a quarter of the memory. Compressing runs in the
+  background after a bake, and nothing waits for it.
+- **Each size is also compressed with Zstd**, through KTX2's own setting for
+  it. For the stone impostor measured, that is about 4 MB in all, against
+  14.9 MB as PNG.
+- **Where the GPU has no BC7**, the same files hold exact RGBA pixels with
+  Zstd.
+- **The bounds and the view layout** are stored in the file's key and value
+  data. A set counts only when every file is there and they belong to the
+  same bake, so a half-written one is never used.
+- Every size must be a whole number of 4 × 4 blocks, so Flora's smallest
+  view, 3 texels, is dropped.
+
+BC7 loses some detail, and normals suffer most. It must meet the limits a
+move is judged by. If it doesn't, normals and depth get formats made for
+them (BC5 and BC4), at half as much again for that texture.
 
 ## Lighting
 
@@ -161,9 +185,10 @@ At the end `procgena_impostor` is the standalone crate and
    and canopy tiles all read the old format, so they change together. Save
    pictures from before the move to compare with. Studio also takes the new
    lighting.
-7. **Make the crate standalone.** Move card placement, the depth search and
-   the file format out of the Bevy crate. Those moves touch only the two
-   impostor crates, so they can happen at any point. Then rename the two
+7. **Make the crate standalone.** Save every impostor as KTX2, as "Saved
+   files" describes. Move card placement, the depth search and the file
+   format out of the Bevy crate. All of that touches only the two impostor
+   crates, so it can happen at any point. Then rename the two
    crates, which touches nearly every asset crate, so it needs a time when
    no other session is working in them.
 8. **Tidy up:** delete what nothing uses any more, and update the
@@ -230,5 +255,6 @@ The user has already settled these points for when that work starts
   directions catches from each light, after finding the fly agaric's and
   the Douglas fir's causes.
 - 2026-12-17: store roughness and reflectance in a half-size third texture.
+- 2026-12-17: save impostors only as KTX2, with BC7 and Zstd, and drop PNG.
 - 2026-12-17: the impostor system becomes a standalone crate with a thin
   Bevy layer, in the order the steps give.
