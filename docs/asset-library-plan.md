@@ -260,17 +260,96 @@ a folder the size of the full catalogue is measured and recorded in ROADMAP.
 ### AL2: Remove global lookups
 
 Starts after the impostor overhaul's step 1, which edits Studio's preview code
-and `procgena_flora_bevy`.
+and `procgena_flora_bevy`. Work happens on its own branch, `al2-lookups`.
 
-Change each row of the table above: Biome and World first, then textures and
-the GPU painter, then the Bevy plugins, then Studio.
+**How it works**
+
+1. **The library links every reference itself.** Before typed settings are
+   read, it replaces each reference with a link: what the author wrote, beside
+   the full settings. It already knows where references are (`slots`), so each
+   kind's own `expand` function and `expand_slot` are deleted.
+2. **Full settings always means the typed, checked settings written back out,**
+   with an entry's own changes laid over them. A short file's raw settings are
+   not enough: a TreeGen file names only its species, and the rest is filled in
+   when it is read. `Library::settings` follows the same rule, or a project
+   recipe based on a short file would save every setting the species supplies.
+3. **Typed values write links back out.** A Studio draft and a render job hold
+   settings as data and read them again without a library, so the data must carry
+   both halves. Only writing a file restores the author's reference, in
+   `recipe::write` and `Library::file_text`.
+4. **An edited reference is linked again.** `Library::relink(kind, &mut value)`
+   does this, for example when a user picks another stone or changes a base's
+   `game_level` in an Ecotope entry.
+5. **`BiomeTerrain` stops being a choice between a name and settings.** It holds
+   the settings and, if there was one, the reference. `Biome::terrain_options`
+   can then no longer fail, and `BiomeError::UnknownTerrainRecipe` goes: an
+   unknown name fails when the file is loaded. This changes a public type.
+6. **`World::new` is removed.** `BiomeRecipe::built_in(&Library)` gives the list
+   that callers pass to `World::with_biomes`. It lists built-in Biomes only, as
+   now.
+7. **Texture names are never linked or qualified,** because content hashes are
+   computed from them. `TextureOptions::find(&Library, name)` looks one up, the
+   project's first, as Studio does today. The painter takes the bark texture's
+   settings as an argument instead of finding them itself.
+8. **Bevy apps hold one `AssetLibrary` resource,** defined in
+   `procgena_core_bevy`. Each asset plugin registers its own kinds if nobody has.
+9. **In the end a bare name is refused,** with an error that says to open the
+   file through a library. Readers accept both forms until every caller has
+   moved, so each commit works on its own.
+
+**One temporary shortcut.** The Ecotope and Biome files built into the code name
+other recipes, so `procgena_biome` reads them through a small private library.
+That is a hidden global, which decision 1 rules out, so AL3 removes it with the
+code catalogues. `procgena_biome::register(&mut Library)` registers every kind
+an Ecotope or Biome can name, and it stays.
+
+**Left as it is:** `surface_fingerprint()` still hashes the built-in texture
+catalogue. The impostor overhaul replaces it when it rewrites the impostor keys.
+If AL4 comes first, AL4 does it.
+
+**Tasks**
+
+Each is one commit that passes its own checks, reviewed before the next starts.
+Tasks 3 and 1 share no files and can run together.
+
+| Task | Covers | Files | After |
+|---|---|---|---|
+| **0** Capture | A throwaway check outside the branch. See below | None | None |
+| **1** Read and write links | Ecotope entries, Biome rules and Biome Terrain accept a link as well as today's forms, and write one back if they were given one; writing a file restores references | `procgena_biome`, `recipe/file.rs` | 0 |
+| **2** Make links | Points 1, 2 and 4. Studio's two reference labels learn to read a link, so the pickers look the same | `procgena_core/src/library`, `procgena_biome`, two helpers in `procgena/src/studio/ui` | 1 |
+| **3** Texture settings | `paint_settings` starts from the English Oak profile; the painter takes resolved bark settings | `procgena_texture`, `procgena_gpu/src/{flora,flora_maps}.rs` and its callers | 0 |
+| **4** Biome Terrain | Point 5 | `procgena_biome` and its callers | 2 |
+| **5** Worlds | Point 6 | `procgena_world`, Studio's World view | 4 |
+| **6** Bevy library and textures | Point 8; `TextureQueue` uses the resource | `procgena_core_bevy`, `procgena_texture_bevy`, the asset Bevy crates | 3 |
+| **7** Plant covers | `CompiledCover::all` and `named` take a library, and the file loader uses the resource | `procgena_plant_bevy`, its examples and docs | 2, 6 |
+| **8** Studio | Pickers and drafts use links and `relink`; `Maps` and the exporter look textures up in a library; texture titles come from the library | `procgena/src` | 3, 5 |
+| **9** Refuse bare names | Point 9 and the private library; move the last callers of `EcotopeRecipe::from_yaml` | `procgena_biome` and those callers | 7, 8 |
+| **10** Documents and checks | The documents below; compare every crate's tests with `master` | `.md` files | 9 |
+
+- **Task 0** records only what must not change, for every built-in and for a
+  project with its own recipes: each entry's asset settings, Terrain settings at
+  a fixed seed, every placed copy on a fixed patch, specimen ids and content
+  hashes, the text a file is saved as, the Biome per region for every World
+  recipe at three seeds, and `paint_settings` for every texture. It doesn't
+  record the typed values' own layout, which changes by design. It runs twice:
+  once on the code catalogues, and once on AL1's trial folder of files with a
+  project recipe based on a short plant file.
+- **Task 2** must keep `slots` and AL1's read-back tests honest: restore
+  references before comparing, and keep the counts they assert.
+- **Task 7** changes the only crates CI checks. It also needs
+  `plant/CHANGELOG.md`, the wasm check, and the tests with `--features rapier`
+  and `--features avian`. `golden.rs` places each patch by its position in
+  `CompiledCover::all()`, so it gets a written-out list of keys in today's
+  order. The golden images must not change.
+- **Task 8** edits the same pickers as the planned asset picker for Studio. The
+  user decides which goes first.
 
 *Documents:* `texture/README.md`, `plant/docs/api.md`, and the crate docs of
 each changed API.
 
-*Done when* only tests, examples, a recipe's own crate and AL1's temporary
-path still call `all()` or `named()`. The placement, coverage, World and
-`paint_settings` results must match a capture taken before the change.
+*Done when* only tests, examples, a recipe's own crate, `surface_fingerprint`
+and AL1's temporary path still call `all()` or `named()`, and every result from
+task 0 is unchanged.
 
 ### AL3: Move the recipes, one kind at a time
 
