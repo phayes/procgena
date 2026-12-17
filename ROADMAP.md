@@ -1511,11 +1511,11 @@ chain and its distances stay as they are.
 
   | Subject | Brightness at 0.04 | at 0.18 | at 0.5 | Area at 0.04 | at 0.18 | at 0.5 |
   |---|---|---|---|---|---|---|
-  | English oak | 1.22 | 1.09 | 1.10 | 0.96 | 1.07 | 1.08 |
+  | English oak | 1.20 | 1.08 | 1.09 | 0.96 | 1.07 | 1.08 |
   | Douglas fir | 0.80 | 0.88 | 0.85 | 0.82 | 1.09 | 1.04 |
-  | Lichen boulder | 1.02 | 1.01 | 1.02 | 0.97 | 0.99 | 1.00 |
-  | Fallen limb | 1.34 | 1.17 | 1.15 | 0.71 | 0.88 | 0.90 |
-  | Fly agaric | 1.23 | 1.08 | 1.07 | 0.97 | 0.98 | 0.99 |
+  | Lichen boulder | 1.01 | 1.01 | 1.01 | 0.97 | 0.99 | 1.00 |
+  | Fallen limb | 1.34 | 1.15 | 1.14 | 0.70 | 0.88 | 0.90 |
+  | Fly agaric | 1.07 | 1.08 | 1.07 | 0.97 | 0.98 | 0.99 |
 
 - **Every size and measure**, for judging each move, is in
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
@@ -1533,10 +1533,9 @@ chain and its distances stay as they are.
     right: 0.86 for the oak and 0.88 for the limb at 0.04. Doing it properly
     means averaging each light over the spread of normals, which Bevy's
     lighting has no hook for.
-  - **The comparison tool overstates some brightness errors.** It draws into
-    an 8-bit picture that cuts off bright surfaces, differently for a mesh
-    and an impostor. This is why the agaric looked 33% too bright when
-    small; about 13% is real.
+  - **Some impostor edge pixels are 10–12 times too bright** for how much of
+    the pixel they cover, in a few views of the oak, the fir and the
+    boulder. Cause not found.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
   - **The fir's mesh gets about 25% brighter when small**, through its leaf

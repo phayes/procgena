@@ -1,32 +1,34 @@
 //! Measures how different two pictures of the same object look: one drawn
 //! from its mesh, the other from its impostor.
 
-/// The alpha at or above which a pixel counts as inside the object when
-/// [`compare`] traces outlines. Every other measure uses alpha as fractional
-/// coverage instead.
+/// The alpha, in 255ths, at or above which a pixel counts as inside the
+/// object when [`compare`] traces outlines. Every other measure uses alpha
+/// as fractional coverage instead.
 pub const OUTLINE_ALPHA: u8 = 128;
 
-/// An RGBA8 picture of one object on a clear background.
+/// A picture of one object on a clear background, in linear light.
 ///
-/// `rgba` holds `width * height` pixels, row by row, four bytes each.
+/// `rgba` holds `width * height` pixels, row by row, four values each.
 ///
 /// Alpha is how much of the pixel the object covers, from 0 (not at all) to
-/// 255 (fully).
+/// 1 (fully). It is read rounded to 255ths, as an 8-bit picture would hold
+/// it, so coverage, overlap and outlines measure the same as they would on
+/// an 8-bit picture.
 ///
-/// The colour bytes are sRGB-encoded and premultiplied by alpha in linear
-/// light: decoding a byte from sRGB gives the object's linear colour times
-/// its coverage. That is what a render target cleared to transparent black
-/// holds after an antialiased draw. A picture with straight (unmultiplied)
-/// colours must be converted before comparing, or partly covered pixels
-/// will read too bright.
+/// The colour values are linear light premultiplied by alpha: the object's
+/// colour times its coverage. That is what a floating-point render target
+/// cleared to transparent black holds after an antialiased draw. They have
+/// no upper limit: a brightly lit surface can be well above 1. A picture
+/// with straight (unmultiplied) colours must be converted before comparing,
+/// or partly covered pixels will read too bright.
 #[derive(Clone, Copy, Debug)]
 pub struct Picture<'a> {
     /// Pixels across.
     pub width: u32,
     /// Pixels down.
     pub height: u32,
-    /// The pixels, `width * height * 4` bytes.
-    pub rgba: &'a [u8],
+    /// The pixels, `width * height * 4` values.
+    pub rgba: &'a [f32],
 }
 
 /// How a candidate picture differs from a reference picture of the same
@@ -47,17 +49,25 @@ pub struct Difference {
     ///
     /// `None` when either picture has no pixel at or above that alpha.
     pub edge_95: Option<f32>,
-    /// The candidate's mean linear luminance divided by the reference's,
-    /// each averaged over its own covered area. Below 1 the candidate looks
-    /// darker, above 1 brighter.
+    /// The reference's mean linear luminance over its covered area: how
+    /// bright it looks, in the picture's own linear units.
+    pub reference_brightness: f32,
+    /// The same for the candidate.
+    pub candidate_brightness: f32,
+    /// `candidate_brightness` divided by `reference_brightness`. Below 1 the
+    /// candidate looks darker, above 1 brighter.
     ///
     /// `None` when the reference is black.
     pub brightness: Option<f32>,
-    /// The mean difference between the two colours where both pictures
-    /// cover the same pixels, in linear RGB averaged over the three
-    /// channels, from 0 (the same) to 1 (black against white).
+    /// How different the colours are where both pictures cover the same
+    /// pixels: the mean difference between the two linear colours, averaged
+    /// over the three channels, as a share of `reference_brightness`. 0
+    /// means the same colours; 0.1 means they differ on average by a tenth
+    /// of the reference's brightness. It has no upper limit, and stays the
+    /// same when every light changes by the same factor.
     ///
-    /// `None` when the pictures share no covered pixel.
+    /// `None` when the pictures share no covered pixel, or the reference is
+    /// black.
     pub colour: Option<f32>,
 }
 
@@ -89,14 +99,16 @@ pub fn compare(reference: &Picture, candidate: &Picture) -> Option<Difference> {
     let reference_luminance = sums.reference_luminance / sums.reference_cover;
     let candidate_luminance = sums.candidate_luminance / sums.candidate_cover;
 
+    let lit = reference_luminance > 0.0;
     Some(Difference {
         overlap: (sums.shared_cover / sums.either_cover) as f32,
         area: (sums.candidate_cover / sums.reference_cover) as f32,
         edge_95: edge_95(reference, candidate),
-        brightness: (reference_luminance > 0.0)
-            .then(|| (candidate_luminance / reference_luminance) as f32),
-        colour: (sums.shared_cover > 0.0)
-            .then(|| (sums.colour_difference / sums.shared_cover) as f32),
+        reference_brightness: reference_luminance as f32,
+        candidate_brightness: candidate_luminance as f32,
+        brightness: lit.then(|| (candidate_luminance / reference_luminance) as f32),
+        colour: (lit && sums.shared_cover > 0.0)
+            .then(|| (sums.colour_difference / sums.shared_cover / reference_luminance) as f32),
     })
 }
 
@@ -106,17 +118,27 @@ impl Picture<'_> {
         self.width as usize * self.height as usize
     }
 
-    /// Panics unless `rgba` holds exactly four bytes per pixel.
+    /// Panics unless `rgba` holds exactly four values per pixel.
     fn check_length(&self) {
         assert_eq!(
             self.rgba.len(),
             self.pixels() * 4,
-            "a {} x {} picture needs {} bytes of RGBA",
+            "a {} x {} picture needs {} values of RGBA",
             self.width,
             self.height,
             self.pixels() * 4
         );
     }
+
+    /// The alpha of pixel `i`, in 255ths.
+    fn alpha_255(&self, i: usize) -> u8 {
+        alpha_255(self.rgba[i * 4 + 3])
+    }
+}
+
+/// An alpha from 0 to 1 rounded to 255ths, as an 8-bit picture stores it.
+pub fn alpha_255(alpha: f32) -> u8 {
+    (alpha.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 /// Coverage-weighted totals over every pixel of a pair of pictures.
@@ -144,7 +166,6 @@ struct Sums {
 impl Sums {
     /// Adds up both pictures in one pass. They must be the same size.
     fn add_up(reference: &Picture, candidate: &Picture) -> Self {
-        let linear = srgb_to_linear_table();
         let mut sums = Self::default();
         let pairs = reference
             .rgba
@@ -153,9 +174,9 @@ impl Sums {
             .iter()
             .zip(candidate.rgba.as_chunks::<4>().0);
         for (r, c) in pairs {
-            // Coverage.
-            let r_alpha = f64::from(r[3]) / 255.0;
-            let c_alpha = f64::from(c[3]) / 255.0;
+            // Coverage, in 255ths as an 8-bit picture holds it.
+            let r_alpha = f64::from(alpha_255(r[3])) / 255.0;
+            let c_alpha = f64::from(alpha_255(c[3])) / 255.0;
             let shared = r_alpha.min(c_alpha);
             sums.reference_cover += r_alpha;
             sums.candidate_cover += c_alpha;
@@ -164,18 +185,18 @@ impl Sums {
 
             // Brightness: premultiplied colour already carries the coverage
             // weight.
-            let r_linear = [r[0], r[1], r[2]].map(|v| linear[usize::from(v)]);
-            let c_linear = [c[0], c[1], c[2]].map(|v| linear[usize::from(v)]);
+            let r_linear = [r[0], r[1], r[2]].map(f64::from);
+            let c_linear = [c[0], c[1], c[2]].map(f64::from);
             sums.reference_luminance += luminance(r_linear);
             sums.candidate_luminance += luminance(c_linear);
 
-            // Colour: compare straight colours where both cover the pixel.
-            // Dividing out a small alpha magnifies rounding, so clamp.
+            // Colour: compare straight colours where both cover the pixel,
+            // dividing by the exact alpha the colour was multiplied by.
             if shared > 0.0 {
                 let mut difference = 0.0;
                 for (rv, cv) in r_linear.iter().zip(c_linear) {
-                    let r_straight = (rv / r_alpha).min(1.0);
-                    let c_straight = (cv / c_alpha).min(1.0);
+                    let r_straight = rv / f64::from(r[3]);
+                    let c_straight = cv / f64::from(c[3]);
                     difference += (r_straight - c_straight).abs();
                 }
                 sums.colour_difference += shared * difference / 3.0;
@@ -183,18 +204,6 @@ impl Sums {
         }
         sums
     }
-}
-
-/// Every sRGB byte decoded to linear light, from 0 to 1.
-fn srgb_to_linear_table() -> [f64; 256] {
-    std::array::from_fn(|i| {
-        let v = i as f64 / 255.0;
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    })
 }
 
 /// Rec. 709 relative luminance of a linear RGB colour.
@@ -234,7 +243,7 @@ fn edge_95(reference: &Picture, candidate: &Picture) -> Option<f32> {
 /// [`OUTLINE_ALPHA`] with a 4-neighbour below it or off the picture.
 fn outline(picture: &Picture) -> Vec<bool> {
     let (width, height) = (picture.width as usize, picture.height as usize);
-    let inside = |x: usize, y: usize| picture.rgba[(y * width + x) * 4 + 3] >= OUTLINE_ALPHA;
+    let inside = |x: usize, y: usize| picture.alpha_255(y * width + x) >= OUTLINE_ALPHA;
 
     let mut marks = vec![false; width * height];
     for y in 0..height {
@@ -364,26 +373,15 @@ fn percentile_95(mut values: Vec<f32>) -> f32 {
 mod tests {
     use super::*;
 
-    /// Encodes a linear value from 0 to 1 as an sRGB byte.
-    fn encode(linear: f64) -> u8 {
-        let v = if linear <= 0.003_130_8 {
-            linear * 12.92
-        } else {
-            1.055 * linear.powf(1.0 / 2.4) - 0.055
-        };
-        (v.clamp(0.0, 1.0) * 255.0).round() as u8
-    }
-
     /// Draws a `size` square picture of one flat linear `colour`, covering
     /// each pixel by the fraction `coverage` gives for it.
-    fn draw(size: u32, colour: [f64; 3], coverage: impl Fn(u32, u32) -> f64) -> Vec<u8> {
+    fn draw(size: u32, colour: [f64; 3], coverage: impl Fn(u32, u32) -> f64) -> Vec<f32> {
         let mut rgba = Vec::with_capacity((size * size * 4) as usize);
         for y in 0..size {
             for x in 0..size {
-                let alpha = (coverage(x, y) * 255.0).round() as u8;
-                let a = f64::from(alpha) / 255.0;
-                rgba.extend(colour.map(|c| encode(c * a)));
-                rgba.push(alpha);
+                let a = coverage(x, y);
+                rgba.extend(colour.map(|c| (c * a) as f32));
+                rgba.push(a as f32);
             }
         }
         rgba
@@ -406,7 +404,7 @@ mod tests {
         }
     }
 
-    fn picture(size: u32, rgba: &[u8]) -> Picture<'_> {
+    fn picture(size: u32, rgba: &[f32]) -> Picture<'_> {
         Picture {
             width: size,
             height: size,
@@ -427,15 +425,57 @@ mod tests {
     fn identical_pictures_match_exactly() {
         let rgba = draw(64, GREEN, disc(32.0, 32.0, 20.0));
         let d = compare(&picture(64, &rgba), &picture(64, &rgba)).unwrap();
+        assert_eq!(d.reference_brightness, d.candidate_brightness);
         assert_eq!(
             d,
             Difference {
                 overlap: 1.0,
                 area: 1.0,
                 edge_95: Some(0.0),
+                reference_brightness: d.reference_brightness,
+                candidate_brightness: d.reference_brightness,
                 brightness: Some(1.0),
                 colour: Some(0.0),
             }
+        );
+    }
+
+    #[test]
+    fn a_surface_brighter_than_one_keeps_its_value() {
+        let reference = draw(32, [2.5; 3], |_, _| 1.0);
+        let candidate = draw(32, [1.25; 3], |_, _| 1.0);
+        let d = compare(&picture(32, &reference), &picture(32, &candidate)).unwrap();
+
+        assert_near("reference brightness", d.reference_brightness, 2.5, 1e-5);
+        assert_near("candidate brightness", d.candidate_brightness, 1.25, 1e-5);
+        assert_near("brightness", d.brightness.unwrap(), 0.5, 1e-6);
+        // Channels differ by 1.25, half the reference's brightness.
+        assert_near("colour", d.colour.unwrap(), 0.5, 1e-6);
+    }
+
+    #[test]
+    fn scaling_every_light_leaves_each_ratio_unchanged() {
+        let crown = disc(32.0, 32.0, 20.0);
+        let reference = |k: f64| draw(64, [0.6, 0.5, 0.4].map(|c| c * k), &crown);
+        let candidate = |k: f64| draw(64, [0.9, 0.4, 0.3].map(|c| c * k), disc(33.0, 32.0, 19.0));
+        let (r1, c1) = (reference(1.0), candidate(1.0));
+        let (r3, c3) = (reference(3.0), candidate(3.0));
+        let once = compare(&picture(64, &r1), &picture(64, &c1)).unwrap();
+        let thrice = compare(&picture(64, &r3), &picture(64, &c3)).unwrap();
+
+        let ratio = |a: Option<f32>, b: Option<f32>| (a.unwrap() / b.unwrap() - 1.0).abs();
+        assert!(ratio(thrice.brightness, once.brightness) < 1e-5);
+        assert!(ratio(thrice.colour, once.colour) < 1e-5);
+        assert!(once.colour.unwrap() > 0.01, "the colours must differ");
+        assert_eq!(
+            (thrice.overlap, thrice.area, thrice.edge_95),
+            (once.overlap, once.area, once.edge_95)
+        );
+        assert_near(
+            "reference brightness",
+            thrice.reference_brightness / once.reference_brightness,
+            3.0,
+            1e-5,
         );
     }
 
@@ -482,8 +522,10 @@ mod tests {
         assert_eq!(d.area, 1.0);
         assert_eq!(d.edge_95, Some(0.0));
         assert_near("brightness", d.brightness.unwrap(), 0.5, 0.01);
-        // Each channel differs by half its value: mean of 0.3, 0.25, 0.2.
-        assert_near("colour", d.colour.unwrap(), 0.25, 0.005);
+        // Each channel differs by half its value: a mean of 0.3, 0.25 and
+        // 0.2, which is 0.25, as a share of the reference's luminance.
+        let luminance = 0.2126 * 0.6 + 0.7152 * 0.5 + 0.0722 * 0.4;
+        assert_near("colour", d.colour.unwrap(), 0.25 / luminance, 0.005);
     }
 
     #[test]
@@ -514,7 +556,7 @@ mod tests {
     #[test]
     fn an_empty_picture_gives_no_measure() {
         let full = draw(16, GREEN, |_, _| 1.0);
-        let empty = vec![0; 16 * 16 * 4];
+        let empty = vec![0.0; 16 * 16 * 4];
         assert_eq!(compare(&picture(16, &empty), &picture(16, &full)), None);
         assert_eq!(compare(&picture(16, &full), &picture(16, &empty)), None);
         assert_eq!(compare(&picture(16, &empty), &picture(16, &empty)), None);
@@ -578,9 +620,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "bytes of RGBA")]
+    #[should_panic(expected = "values of RGBA")]
     fn a_short_pixel_buffer_panics() {
-        let rgba = vec![255; 10];
+        let rgba = vec![1.0; 10];
         compare(&picture(8, &rgba), &picture(8, &rgba));
     }
 

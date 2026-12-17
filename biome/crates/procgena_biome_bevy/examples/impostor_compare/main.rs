@@ -48,8 +48,10 @@
 //!   view comes closer.
 //! - The picture is cleared to transparent black, with no ground, sky, fog,
 //!   bloom, tone mapping or shadows; one fixed sun and ambient light light
-//!   it, and nothing depends on time. The same build draws the same
-//!   pictures. Flora builds its meshes in a slightly different triangle
+//!   it (see `--sun` and `--ambient`), and nothing depends on time. It is
+//!   drawn with 4× multisampling into a linear floating-point picture, so
+//!   brightly lit surfaces keep values above 1 instead of being cut off at
+//!   white. The same build draws the same pictures. Flora builds its meshes in a slightly different triangle
 //!   order each run, so its `brightness` and `colour` can change in the
 //!   fourth decimal between runs; the other subjects repeat exactly.
 //! - Stones are framed around their foot (where their pool's bounds are
@@ -86,12 +88,25 @@
 //!   1 the candidate looks thinner, above 1 fuller.
 //! - `edge_95`: how far apart the outlines are, in pixels: 95% of the
 //!   outline of each picture lies within this distance of the other's.
-//! - `brightness`: the candidate's mean brightness over its covered area
-//!   divided by the game mesh's. Below 1 it looks darker.
-//! - `colour`: the mean colour difference where both cover a pixel, from 0
-//!   (the same) to 1 (black against white).
+//! - `brightness`: `candidate_brightness` divided by `mesh_brightness`.
+//!   Below 1 the candidate looks darker.
+//! - `colour`: how different the colours are where both pictures cover a
+//!   pixel: the mean difference between the two linear colours, averaged
+//!   over red, green and blue, divided by `mesh_brightness`. 0 means the
+//!   same colours; 0.1 means they differ on average by a tenth of how
+//!   bright the game mesh is. It has no upper limit.
+//! - `mesh_brightness`, `candidate_brightness`: the mean linear luminance
+//!   of the game mesh and of the candidate, each over its own covered area,
+//!   in the picture's linear units (1 is what an 8-bit picture shows as
+//!   white). They show which of the two changes when `brightness` does.
 //!
-//! A `-` means the measure does not apply (see `metrics::Difference`).
+//! Every brightness and colour figure comes from linear values that are
+//! never cut off, so changing every light by the same factor scales
+//! `mesh_brightness` and `candidate_brightness` by it and leaves
+//! `brightness` and `colour` as they are. Coverage, `overlap`, `area` and
+//! `edge_95` read alpha at 8-bit precision, so they measure as they did
+//! when the picture was 8-bit. A `-` means the measure does not apply (see
+//! `metrics::Difference`).
 //!
 //! # Options
 //!
@@ -103,7 +118,11 @@
 //!   by default.
 //! - `--pictures <folder>`: also save `<subject>_<size>.png` for each
 //!   subject and size: the game mesh, the lower mesh and the impostor side
-//!   by side, from the first view run, over grey.
+//!   by side, from the first view run, over grey. They are ordinary 8-bit
+//!   pictures, so surfaces brighter than white show as white.
+//! - `--sun <lux>`: the sun's illuminance; 12000 by default.
+//! - `--ambient <brightness>`: the ambient light's brightness, as Bevy's
+//!   `GlobalAmbientLight` takes it; 600 by default.
 //!
 //! The first run of a subject builds its specimen and bakes its impostor,
 //! which takes a few seconds.
@@ -221,7 +240,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bevy::app::ScheduleRunnerPlugin;
-use bevy::camera::{ClearColorConfig, RenderTarget};
+use bevy::camera::{ClearColorConfig, Hdr, RenderTarget};
 use bevy::math::Mat3A;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -259,7 +278,7 @@ const WARM_UP_FRAMES: u32 = 30;
 const FRAME_RADIUS: f32 = 0.75;
 
 /// The column names of the output, in order.
-const COLUMNS: [&str; 15] = [
+const COLUMNS: [&str; 17] = [
     "subject",
     "size",
     "view",
@@ -275,6 +294,8 @@ const COLUMNS: [&str; 15] = [
     "edge_95",
     "brightness",
     "colour",
+    "mesh_brightness",
+    "candidate_brightness",
 ];
 
 fn main() {
@@ -336,6 +357,7 @@ struct Options {
     sizes: Vec<f32>,
     views: Vec<usize>,
     pictures: Option<PathBuf>,
+    lights: Lights,
     /// With `--time`, what to time instead of comparing pictures.
     time: Option<TimeOptions>,
 }
@@ -349,6 +371,7 @@ impl Options {
             sizes: SIZES.to_vec(),
             views: (0..VIEWS.len()).collect(),
             pictures: None,
+            lights: Lights::DEFAULT,
             time: None,
         };
         let mut time = TimeOptions {
@@ -393,6 +416,14 @@ impl Options {
                     );
                 }
                 "--pictures" => options.pictures = Some(value().into()),
+                "--sun" => {
+                    options.lights.sun = list(&value(), "--sun")[0];
+                    assert!(options.lights.sun >= 0.0, "--sun can't be negative");
+                }
+                "--ambient" => {
+                    options.lights.ambient = list(&value(), "--ambient")[0];
+                    assert!(options.lights.ambient >= 0.0, "--ambient can't be negative");
+                }
                 "--time" => timed = true,
                 "--layout" => {
                     time.layouts = value()
@@ -453,8 +484,10 @@ fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut time: ResMut<Time<Virtual>>,
+    run: Res<Run>,
 ) {
     time.pause();
+    let lights = run.options.lights;
     let image = images.add(target_image(16));
     commands.spawn((
         Lens,
@@ -470,21 +503,40 @@ fn setup(
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 12_000.0,
+            illuminance: lights.sun,
             shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_xyz(30.0, 50.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.insert_resource(GlobalAmbientLight {
-        brightness: 600.0,
+        brightness: lights.ambient,
         ..default()
     });
 }
 
-/// A square picture of `pixels` per side for the camera to draw into.
+/// How brightly the pictures are lit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lights {
+    /// The sun's illuminance, in lux.
+    sun: f32,
+    /// The ambient light's brightness, in Bevy's units for
+    /// `GlobalAmbientLight::brightness`.
+    ambient: f32,
+}
+
+impl Lights {
+    /// The lights used unless the options say otherwise.
+    const DEFAULT: Self = Self {
+        sun: 12_000.0,
+        ambient: 600.0,
+    };
+}
+
+/// A square picture of `pixels` per side for the camera to draw into: linear
+/// floating point, so bright surfaces keep values above 1.
 fn target_image(pixels: u32) -> Image {
-    Image::new_target_texture(pixels, pixels, TextureFormat::Rgba8UnormSrgb, None)
+    Image::new_target_texture(pixels, pixels, TextureFormat::Rgba16Float, None)
 }
 
 /// Holds every slot of every batch at the [`Forced`] step, writing only
@@ -605,7 +657,7 @@ struct Shooting {
     /// Frames since the shot was set up.
     frames: u32,
     /// The pictures of the current size and view so far, by kind.
-    pictures: Vec<Vec<u8>>,
+    pictures: Vec<Vec<f32>>,
     /// The frame of the current size.
     frame: Frame,
     /// The current picture's target, replaced when the size changes.
@@ -894,13 +946,7 @@ fn shoot(world: &mut World, run: &Run, shooting: &mut Shooting) -> Result<bool, 
         return Ok(false);
     }
     let pixels = shooting.frame.pixels;
-    let data = image.data.ok_or("the picture has no pixels")?;
-    if data.len() != (pixels * pixels * 4) as usize {
-        return Err(format!(
-            "a {pixels} x {pixels} picture came back with {} bytes",
-            data.len()
-        ));
-    }
+    let data = linear_pixels(&image, pixels)?;
     check_picture(shooting.subject, shot, pixels, &data)?;
     shooting.pictures.push(data);
     if shot.kind == ShotKind::Impostor {
@@ -960,37 +1006,68 @@ fn set_up(world: &mut World, shooting: &mut Shooting, shot: Shot) -> Result<(), 
         .query_filtered::<Entity, With<Lens>>()
         .single(world)
         .expect("one camera");
-    world
-        .entity_mut(camera)
-        .insert((transform, projection, RenderTarget::Image(target.into())));
+    // `Hdr` keeps the drawing in floating point up to the target; without
+    // it, Bevy draws into an 8-bit texture first and clips at 1.
+    world.entity_mut(camera).insert((
+        transform,
+        projection,
+        RenderTarget::Image(target.into()),
+        Hdr,
+    ));
     Ok(())
+}
+
+/// The pixels of a captured `Rgba16Float` picture `pixels` square, as
+/// linear premultiplied RGBA values, row by row.
+fn linear_pixels(image: &Image, pixels: u32) -> Result<Vec<f32>, String> {
+    let size = image.texture_descriptor.size;
+    if (size.width, size.height) != (pixels, pixels) {
+        return Err(format!(
+            "a {pixels} x {pixels} picture came back {} x {}",
+            size.width, size.height
+        ));
+    }
+    let mut rgba = Vec::with_capacity((pixels * pixels * 4) as usize);
+    for y in 0..pixels {
+        for x in 0..pixels {
+            let colour = image
+                .get_color_at(x, y)
+                .map_err(|e| format!("reading the picture: {e}"))?
+                .to_linear();
+            rgba.extend([colour.red, colour.green, colour.blue, colour.alpha]);
+        }
+    }
+    Ok(rgba)
 }
 
 /// Checks that a picture means what `metrics::Picture` expects: colours
 /// premultiplied by coverage, and the copy wholly inside the picture.
-fn check_picture(subject: Subject, shot: Shot, pixels: u32, rgba: &[u8]) -> Result<(), String> {
+fn check_picture(subject: Subject, shot: Shot, pixels: u32, rgba: &[f32]) -> Result<(), String> {
     let what = format!(
         "{} size {} view {} {:?}",
         subject.name, shot.size, shot.view, shot.kind
     );
     let n = pixels as usize;
     let mut covered = 0usize;
-    let mut not_premultiplied = 0usize;
+    let mut coloured_but_empty = 0usize;
     let mut on_border = 0usize;
+    // Luminance of fully covered pixels, and of partly covered ones with
+    // their coverage divided out.
+    let (mut full, mut partial) = (Vec::new(), Vec::new());
     for (i, px) in rgba.as_chunks::<4>().0.iter().enumerate() {
-        let alpha = px[3];
+        let alpha = metrics::alpha_255(px[3]);
         if alpha == 0 {
-            if px[..3].iter().any(|&v| v > 1) {
-                not_premultiplied += 1;
+            if px[..3].iter().any(|&v| v > 1.0 / 255.0) {
+                coloured_but_empty += 1;
             }
             continue;
         }
         covered += 1;
-        // A premultiplied colour channel never exceeds its alpha in linear
-        // light; allow for rounding.
-        let a = f32::from(alpha) / 255.0;
-        if px[..3].iter().any(|&v| srgb_to_linear(v) > a + 2.0 / 255.0) {
-            not_premultiplied += 1;
+        let luminance = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+        if alpha == 255 {
+            full.push(luminance);
+        } else {
+            partial.push(luminance / px[3]);
         }
         let (x, y) = (i % n, i / n);
         if x == 0 || y == 0 || x + 1 == n || y + 1 == n {
@@ -1005,28 +1082,40 @@ fn check_picture(subject: Subject, shot: Shot, pixels: u32, rgba: &[u8]) -> Resu
             "{what}: the copy reaches the picture's edge ({on_border} pixels), so it is cut off"
         ));
     }
-    if not_premultiplied * 1000 > covered {
+    if coloured_but_empty * 1000 > covered {
         return Err(format!(
-            "{what}: {not_premultiplied} of {covered} pixels are brighter than their coverage \
-             allows, so the picture is not premultiplied"
+            "{what}: {coloured_but_empty} uncovered pixels have colour, so the picture was not \
+             cleared to transparent black"
         ));
+    }
+
+    // Straight colours make partly covered pixels, once their coverage is
+    // divided out, about twice as bright as fully covered ones; premultiplied
+    // colours make them about as bright. Colours have no upper limit, so
+    // this compares the two kinds of pixel rather than colour with alpha.
+    // Lighting also makes them differ, so it only warns, and only on
+    // pictures large enough for the medians to mean something; a wrongly
+    // set up target would warn on every picture.
+    let median = |values: &mut Vec<f32>| {
+        values.sort_by(f32::total_cmp);
+        values[values.len() / 2]
+    };
+    if covered >= 1000 && !full.is_empty() && !partial.is_empty() {
+        let (full, partial) = (median(&mut full), median(&mut partial));
+        if partial > 1.5 * full + 1.0 / 255.0 {
+            warn!(
+                "{what}: partly covered pixels are {:.2} times as bright as fully covered \
+                 ones once their coverage is divided out; is the picture premultiplied?",
+                partial / full
+            );
+        }
     }
     Ok(())
 }
 
-/// Decodes an sRGB byte to linear light.
-fn srgb_to_linear(v: u8) -> f32 {
-    let v = f32::from(v) / 255.0;
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
-}
-
 /// Prints the rows of one size and view: each candidate against the game
 /// mesh.
-fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<u8>]) -> Result<(), String> {
+fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<f32>]) -> Result<(), String> {
     let pixels = shooting.frame.pixels;
     let picture = |rgba| metrics::Picture {
         width: pixels,
@@ -1038,7 +1127,7 @@ fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<u8>]) -> Result<(), S
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|px| f64::from(px[3]) / 255.0)
+        .map(|px| f64::from(metrics::alpha_255(px[3])) / 255.0)
         .sum();
     let view = VIEWS[shot.view];
     let distance = geometry::distance_for(shooting.copy.size, shot.size);
@@ -1051,7 +1140,7 @@ fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<u8>]) -> Result<(), S
         })?;
         let optional = |v: Option<f32>| v.map_or("-".to_owned(), |v| format!("{v:.4}"));
         println!(
-            "{}\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{:.2}\t{:.1}\t{:.4}\t{:.4}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{:.2}\t{:.1}\t{:.4}\t{:.4}\t{}\t{}\t{}\t{:.4}\t{:.4}",
             shooting.subject.name,
             shot.size,
             shot.view,
@@ -1067,6 +1156,8 @@ fn report(shooting: &Shooting, shot: Shot, pictures: &[Vec<u8>]) -> Result<(), S
             optional(d.edge_95),
             optional(d.brightness),
             optional(d.colour),
+            d.reference_brightness,
+            d.candidate_brightness,
         );
     }
     Ok(())
@@ -1079,7 +1170,7 @@ fn save_pictures(
     subject: Subject,
     size: f32,
     pixels: u32,
-    pictures: &[Vec<u8>],
+    pictures: &[Vec<f32>],
 ) -> Result<(), String> {
     // Grey in linear light, and the sRGB encoding back from linear.
     const GREY: f32 = 0.18;
@@ -1102,10 +1193,10 @@ fn save_pictures(
             for x in 0..n {
                 let from = (y * n + x) * 4;
                 let to = (y * width + column * n + x) * 4;
-                let a = f32::from(picture[from + 3]) / 255.0;
+                let a = picture[from + 3];
                 for c in 0..3 {
-                    let linear = srgb_to_linear(picture[from + c]) + GREY * (1.0 - a);
-                    rgba[to + c] = encode(linear);
+                    // Values above 1 clip, as on an ordinary screen.
+                    rgba[to + c] = encode(picture[from + c] + GREY * (1.0 - a));
                 }
             }
         }
