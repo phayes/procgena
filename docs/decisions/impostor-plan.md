@@ -91,8 +91,9 @@ file, and no separate step to compress a cache for shipping.
   from disk takes a quarter of the memory. Compressing runs in the
   background after a bake, and nothing waits for it.
 - **Each size is also compressed with Zstd**, through KTX2's own setting for
-  it. For the stone impostor measured, that is about 4 MB in all, against
-  14.9 MB as PNG.
+  it, written with the `ruzstd` crate that Bevy already uses to read it. For
+  the stone impostor measured, that is about 4.4 MB in all, against 14.9 MB
+  as PNG.
 - **Where the GPU has no BC7**, the same files hold exact RGBA pixels with
   Zstd.
 - **The bounds and the view layout** are stored in the file's key and value
