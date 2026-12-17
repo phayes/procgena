@@ -120,7 +120,7 @@ impl Maps {
             return false;
         }
         self.project = project;
-        self.textures.retain(|key, _| !key.starts_with("texture/"));
+        self.textures.retain(|key, _| !names_texture(key));
         true
     }
 
@@ -268,6 +268,12 @@ pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, bool), Stri
     Ok((options, kind == "leaf"))
 }
 
+/// Whether the map `key` is painted from a texture recipe: a texture's
+/// map, or a plant's maps when the plant names a bark texture.
+fn names_texture(key: &str) -> bool {
+    key.starts_with("texture/") || generated(key).is_ok_and(|(o, _)| !o.bark_texture.is_empty())
+}
+
 /// The texture in `library` that a generated map's `bark_texture` names,
 /// to pass to the flora painter: `None` when it names none. Fails when it
 /// can't be found and `leaf` is false; foliage then gets `None`.
@@ -289,6 +295,26 @@ pub fn generated_bark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maps_painted_from_a_texture_recipe_are_known_by_their_key() {
+        let oak = crate::recipes::registry()
+            .resolve::<procgena_flora::FloraRecipe>("tg_english_oak")
+            .unwrap()
+            .flora
+            .clone();
+        let key = |kind: &str, bark: &str| {
+            let mut o = oak.clone();
+            o.bark_texture = bark.into();
+            format!("flora/{kind}/{}", serde_json::to_string(&o).unwrap())
+        };
+        assert!(names_texture("texture/project_bark"));
+        assert!(names_texture(&key("leaf", "project_bark")));
+        assert!(names_texture(&key("bark", "project_bark")));
+        assert!(!names_texture(&key("leaf", "")));
+        assert!(!names_texture(&key("bark", "")));
+        assert!(!names_texture("tree/leaves/maple-color-bc7.ktx2"));
+    }
 
     #[test]
     fn authored_cards_have_a_published_source_without_local_assets() {
