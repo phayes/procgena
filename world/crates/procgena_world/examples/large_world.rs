@@ -34,6 +34,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use glam::{DVec2, Vec3};
+use procgena_biome::{BiomeFile, BiomeRecipe};
+use procgena_core::library::Library;
 use procgena_terrain::{FeatureTier, RegionId};
 use procgena_world::{BiomePin, World, WorldRecipe};
 
@@ -212,7 +214,9 @@ fn main() -> std::io::Result<()> {
             selection.neighbour_strength = s;
         }
     }
-    let world = World::new(options).expect("valid World");
+    let mut library = Library::new();
+    procgena_biome::register(&mut library).register::<BiomeFile>();
+    let world = World::with_biomes(options, BiomeRecipe::built_in(&library)).expect("valid World");
     let scale = world.options().scale;
     println!(
         "recipe {}, seed {}, scale {} × {}, regions {} m, {}",

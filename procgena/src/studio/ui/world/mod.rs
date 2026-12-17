@@ -68,8 +68,12 @@ fn colour(key: &str) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-fn name(key: &str) -> &str {
-    BiomeRecipe::named(key).map_or(key, |b| b.name.as_ref())
+/// The name of the Biome `key` in `biomes`, or the key if it isn't there.
+fn name<'a>(biomes: &'a [BiomeRecipe], key: &'a str) -> &'a str {
+    biomes
+        .iter()
+        .find(|b| b.key == key)
+        .map_or(key, |b| b.name.as_ref())
 }
 
 impl WorldView {
@@ -98,7 +102,7 @@ impl WorldView {
             ui.weak(format!("{} regions in view", self.map.count));
         }
     }
-    fn sync(&mut self, spec: &Specimen) {
+    fn sync(&mut self, spec: &Specimen, biomes: &[BiomeRecipe]) {
         if self
             .current
             .as_ref()
@@ -113,7 +117,7 @@ impl WorldView {
             {
                 s.iterations = 0;
             }
-            World::new(o).map_err(|e| e.to_string())
+            World::with_biomes(o, biomes.to_vec()).map_err(|e| e.to_string())
         });
         match result {
             Ok(w) => {
@@ -123,7 +127,13 @@ impl WorldView {
             Err(e) => self.error = Some(e),
         }
     }
-    pub(super) fn thumbnail(&mut self, p: &Painter, corner: Pos2, spec: &Specimen) {
+    pub(super) fn thumbnail(
+        &mut self,
+        p: &Painter,
+        corner: Pos2,
+        spec: &Specimen,
+        biomes: &[BiomeRecipe],
+    ) {
         let index = self
             .thumbnails
             .iter()
@@ -134,7 +144,7 @@ impl WorldView {
                     .collect();
                 let colours = recipes::world(spec)
                     .ok()
-                    .and_then(|o| World::new(o).ok())
+                    .and_then(|o| World::with_biomes(o, biomes.to_vec()).ok())
                     .map(|w| {
                         w.biomes(&ids)
                             .iter()
@@ -175,7 +185,7 @@ impl Editor {
     pub(in crate::studio::ui) fn world_inspector(&mut self, ui: &mut Ui) {
         let draft = self.library.current();
         let spec = draft.current.clone();
-        self.world.sync(&spec);
+        self.world.sync(&spec, &self.library.biomes);
         let Ok(mut options) = recipes::world(&spec) else {
             ui.label("Cannot read World settings");
             return;
@@ -237,9 +247,11 @@ impl Editor {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().slider_width = (ui.available_width() - 183.).max(65.);
                 match self.world.tab {
-                    Tab::Biomes => self.world.biomes(ui, &mut options),
-                    Tab::Affinity => self.world.affinity(ui, &mut options),
-                    Tab::Region => visit = self.world.region(ui, &mut options),
+                    Tab::Biomes => self.world.biomes(ui, &mut options, &self.library.biomes),
+                    Tab::Affinity => self.world.affinity(ui, &mut options, &self.library.biomes),
+                    Tab::Region => {
+                        visit = self.world.region(ui, &mut options, &self.library.biomes)
+                    }
                     Tab::Geography => {
                         controls::geography(ui, &mut next, &draft.saved, &self.library.items);
                         let centre = self.world.selected.and_then(|id| {
@@ -303,7 +315,7 @@ impl Editor {
                 view.initial = false;
             }
         });
-        view.sync(&spec);
+        view.sync(&spec, &self.library.biomes);
         if let Some(world) = view.model.clone() {
             if let Some(id) = view.map.show(
                 ui,
@@ -375,7 +387,7 @@ mod tests {
             .unwrap();
         let loaded = recipes::world(&item.current).unwrap();
         assert_eq!(loaded, recipe.world);
-        let w = World::new(loaded).unwrap();
+        let w = World::with_biomes(loaded, reopened.biomes.clone()).unwrap();
         assert_eq!(w.biome(RegionId(0)).recipe.key, "dunes");
         assert_eq!(
             w.biome(RegionKey(IVec2::new(-7, 2)).id()).recipe.key,

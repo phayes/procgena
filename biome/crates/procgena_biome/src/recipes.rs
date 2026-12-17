@@ -6,6 +6,7 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
+use procgena_core::library::{BUILTIN, Layer, Library, Reference};
 use procgena_terrain::TerrainRecipe;
 use serde_json::Value;
 
@@ -110,6 +111,53 @@ pub(crate) fn bare_land() -> &'static [BiomeRecipe] {
 }
 
 impl BiomeRecipe {
+    /// The built-in Biomes of `library`, ready to pass to a World: the
+    /// empty Biome of each Terrain recipe, then the Biomes with Ecotopes.
+    /// A project's own Biomes are never listed, even one with a built-in's
+    /// key.
+    ///
+    /// Each is read through `library`, so the recipes it names are found
+    /// there. The list is empty when `library` has no Biome kind (see
+    /// [`BiomeFile`](crate::BiomeFile)). A built-in Biome that can't be read
+    /// is left out; [`Library::resolve`] gives its error, for `builtin:<key>`.
+    pub fn built_in(library: &Library) -> Vec<BiomeRecipe> {
+        use procgena_core::recipe::Recipe;
+
+        // The built-in entries, in the code catalogue's order while it
+        // exists, then any others in the library's order.
+        let order: Vec<&str> = Self::all().map(|recipe| recipe.key.as_ref()).collect();
+        let mut entries: Vec<_> = library
+            .entries(crate::BiomeFile::KIND)
+            .into_iter()
+            .filter(|entry| entry.layer == Layer::BuiltIn)
+            .collect();
+        entries.sort_by_key(|entry| {
+            order
+                .iter()
+                .position(|key| *key == entry.key)
+                .unwrap_or(order.len())
+        });
+
+        // Each read from the built-in layer and resolved.
+        entries
+            .into_iter()
+            .filter_map(|entry| {
+                let file = library
+                    .resolve::<crate::BiomeFile>(&Reference::qualified(BUILTIN, &entry.key))
+                    .ok()?;
+                let biome = file.options.resolve().ok()?;
+                Some(BiomeRecipe {
+                    key: entry.key.into(),
+                    name: file.name().to_owned().into(),
+                    description: file.description().to_owned().into(),
+                    group: file.group().to_owned().into(),
+                    biome,
+                    default_seed: file.options.default_seed,
+                })
+            })
+            .collect()
+    }
+
     /// Lists every built-in recipe in group order: the empty Biomes of
     /// each Terrain recipe, then the Biomes with Ecotopes.
     pub fn all() -> impl Iterator<Item = &'static Self> {

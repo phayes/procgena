@@ -2,6 +2,8 @@
 //! settings, reads and writes `.world.yml`, and leaves rule-based Worlds
 //! alone.
 
+mod common;
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -35,7 +37,7 @@ fn patch(n: i32) -> Vec<RegionId> {
 
 #[test]
 fn every_query_gives_the_same_biome() {
-    let world = World::new(weighted(4)).expect("valid World");
+    let world = common::world(weighted(4)).expect("valid World");
     let ids = patch(8);
     let many = world.biomes(&ids);
     let mut counts = BTreeMap::new();
@@ -57,7 +59,7 @@ fn every_query_gives_the_same_biome() {
 #[test]
 fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
     let seed = 12;
-    let world = World::new(weighted(seed)).expect("valid World");
+    let world = common::world(weighted(seed)).expect("valid World");
 
     // Two neighbouring regions with different Biomes.
     let ids = patch(10);
@@ -107,7 +109,7 @@ fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
 
 #[test]
 fn weighted_regions_are_lattice_hexagons_warped_only_between_biomes() {
-    let world = World::new(weighted(12)).expect("valid World");
+    let world = common::world(weighted(12)).expect("valid World");
     let warp = world.options().regions.warp.amplitude;
     let (mut straight, mut wiggly) = (0, 0);
     for id in patch(8) {
@@ -163,7 +165,7 @@ fn a_point_pin_uses_the_outline_before_warping() {
     // Look along a warped border for a point that the warp hands to the
     // region across it.
     let options = weighted(12);
-    let world = World::new(options.clone()).expect("valid World");
+    let world = common::world(options.clone()).expect("valid World");
     let found = patch(8).into_iter().find_map(|id| {
         let region = world.terrain().region(id);
         region.edges.iter().find_map(|edge| {
@@ -184,7 +186,7 @@ fn a_point_pin_uses_the_outline_before_warping() {
 
     // The land there belongs to `owner`, and the pin goes to `named`.
     assert_eq!(world.biome_at(p).region, owner);
-    let pinned = World::new(WorldOptions {
+    let pinned = common::world(WorldOptions {
         pins: vec![BiomePin::at(p, "mountains")],
         ..options
     })
@@ -196,7 +198,7 @@ fn a_point_pin_uses_the_outline_before_warping() {
 #[test]
 fn land_joins_across_straight_and_warped_borders() {
     let seed = 12;
-    let world = World::new(weighted(seed)).expect("valid World");
+    let world = common::world(weighted(seed)).expect("valid World");
     let mut checked = [false, false];
     for id in patch(6) {
         let region = world.terrain().region(id);
@@ -228,7 +230,7 @@ fn land_joins_across_straight_and_warped_borders() {
 
 #[test]
 fn threads_and_query_order_dont_change_biomes() {
-    let world = World::new(weighted(31)).expect("valid World");
+    let world = common::world(weighted(31)).expect("valid World");
     let ids = patch(12);
     let alone: Vec<String> = world
         .biomes(&ids)
@@ -267,8 +269,8 @@ fn threads_and_query_order_dont_change_biomes() {
 #[test]
 fn the_catalogue_order_doesnt_matter() {
     let ids = patch(6);
-    let forward = World::new(weighted(2)).expect("valid World");
-    let mut reversed: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
+    let forward = common::world(weighted(2)).expect("valid World");
+    let mut reversed: Vec<BiomeRecipe> = common::built_in_biomes();
     reversed.reverse();
     let backward = World::with_biomes(weighted(2), reversed).expect("valid World");
     for (x, y) in forward.biomes(&ids).iter().zip(backward.biomes(&ids)) {
@@ -284,10 +286,10 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: BiomeRecipe::named("plains").unwrap().biome.clone(),
+        biome: common::biome("plains").biome,
         default_seed: 0,
     };
-    let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
+    let mut biomes: Vec<BiomeRecipe> = common::built_in_biomes();
     biomes.push(steppe);
     let pinned = key(2, 3);
     let world = World::with_biomes(
@@ -311,7 +313,7 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
 #[test]
 fn pins_hold_in_weighted_worlds() {
     let pinned = key(-1, 4);
-    let world = World::new(WorldOptions {
+    let world = common::world(WorldOptions {
         pins: vec![BiomePin::region(pinned, "plains")],
         biome_selection: Some(BiomeSelectionOptions {
             suitability: BTreeMap::from([("mountains".to_owned(), BiomeSuitability::default())]),
@@ -328,7 +330,7 @@ fn pins_hold_in_weighted_worlds() {
 #[test]
 fn every_scale_class_builds_a_weighted_world() {
     for recipe in WorldRecipe::all() {
-        let world = World::new(WorldOptions {
+        let world = common::world(WorldOptions {
             biome_selection: Some(BiomeSelectionOptions::default()),
             ..recipe.world.clone()
         })
@@ -342,7 +344,7 @@ fn bad_selection_settings_are_refused() {
     let refused = |change: &dyn Fn(&mut BiomeSelectionOptions)| {
         let mut selection = BiomeSelectionOptions::default();
         change(&mut selection);
-        World::new(WorldOptions {
+        common::world(WorldOptions {
             biome_selection: Some(selection),
             ..WorldOptions::default()
         })
@@ -484,7 +486,7 @@ fn rule_based_worlds_ignore_the_selection_code() {
     // Without `biome_selection`, a World's Biomes come from its rules,
     // exactly as before: mountains pinned in an all-plains World.
     let pinned = key(0, 0);
-    let world = World::new(WorldOptions {
+    let world = common::world(WorldOptions {
         biomes: procgena_world::BiomeRules {
             rules: Vec::new(),
             fallback: "plains".to_owned(),
@@ -533,7 +535,7 @@ fn inspector_reports_conditional_probabilities_and_pins() {
     for neighbour in RegionKey::from_id(id).lattice_neighbours() {
         o.pins.push(BiomePin::region(neighbour.id(), "mountains"));
     }
-    let w = World::new(o).unwrap();
+    let w = common::world(o).unwrap();
     // Six mountain neighbours give desert a multiplier of 1/8.
     // With weight 2, its odds against plains are 1:4.
     let p = w.biome_probabilities(id);
@@ -562,7 +564,7 @@ fn landscape_worlds_draw_their_landmarks_and_reload() {
         let text = recipe.to_yaml(None);
         let read = WorldRecipe::from_yaml("landscape", &text).unwrap();
         assert_eq!(read.world, recipe.world);
-        let world = World::new(read.world).unwrap();
+        let world = common::world(read.world).unwrap();
         let biomes = world.biomes(&ids);
         for k in landmarks {
             assert!(

@@ -77,11 +77,11 @@ fn dot(ui: &mut Ui, key: &str) {
     ui.painter().circle_filled(r.center(), 6., colour(key));
 }
 
-fn choose(ui: &mut Ui, key: &mut String) {
+fn choose(ui: &mut Ui, key: &mut String, list: &[BiomeRecipe]) {
     ComboBox::from_id_salt("biome")
-        .selected_text(name(key))
+        .selected_text(name(list, key))
         .show_ui(ui, |ui| {
-            for b in BiomeRecipe::all() {
+            for b in list {
                 ui.selectable_value(key, b.key.to_string(), b.name.as_ref());
             }
         });
@@ -108,7 +108,7 @@ fn preference(ui: &mut Ui, title: &str, pref: &mut Option<FieldPreference>, spre
 }
 
 impl WorldView {
-    pub(super) fn biomes(&mut self, ui: &mut Ui, o: &mut WorldOptions) {
+    pub(super) fn biomes(&mut self, ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
         let mut weighted = o.biome_selection.is_some();
         ui.horizontal(|ui| {
             ui.selectable_value(&mut weighted, true, "Weighted");
@@ -123,7 +123,7 @@ impl WorldView {
             }
         }
         let Some(s) = &mut o.biome_selection else {
-            rules(ui, o);
+            rules(ui, o, list);
             return;
         };
         ui.add(Slider::new(&mut s.iterations, 0..=procgena_world::MAX_ITERATIONS).text("Passes"))
@@ -143,7 +143,7 @@ impl WorldView {
         ui.separator();
         caption(ui, "Biome candidates");
         ui.weak("Expand an active Biome to tune its relative weight and preferred conditions.");
-        for b in BiomeRecipe::all() {
+        for b in list {
             let k = b.key.as_ref();
             ui.push_id(k, |ui| {
                 let mut enabled = s.suitability.contains_key(k);
@@ -205,7 +205,7 @@ impl WorldView {
         }
     }
 
-    pub(super) fn affinity(&mut self, ui: &mut Ui, o: &mut WorldOptions) {
+    pub(super) fn affinity(&mut self, ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
         let Some(s) = &mut o.biome_selection else {
             ui.weak("Choose Weighted in Biomes to edit neighbour preferences.");
             return;
@@ -221,7 +221,8 @@ impl WorldView {
                     .range(0.001..=100.),
             );
         });
-        let keys: Vec<_> = BiomeRecipe::all()
+        let keys: Vec<_> = list
+            .iter()
             .map(|b| b.key.as_ref())
             .filter(|&k| s.suitability.contains_key(k) || o.pins.iter().any(|p| p.biome == k))
             .collect();
@@ -263,7 +264,11 @@ impl WorldView {
                                 },
                             )),
                     )
-                    .on_hover_text(format!("{} / {}  ·  {weight}", name(a), name(b)))
+                    .on_hover_text(format!(
+                        "{} / {}  ·  {weight}",
+                        name(list, a),
+                        name(list, b)
+                    ))
                     .clicked()
                 {
                     self.pair = Some(pair);
@@ -273,7 +278,7 @@ impl WorldView {
         ui.horizontal_wrapped(|ui| {
             for k in &keys {
                 dot(ui, k);
-                ui.label(name(k));
+                ui.label(name(list, k));
             }
         });
         if let Some(pair) = &self.pair
@@ -281,7 +286,11 @@ impl WorldView {
             && keys.contains(&pair.1.as_str())
         {
             ui.separator();
-            ui.strong(format!("{}  /  {}", name(&pair.0), name(&pair.1)));
+            ui.strong(format!(
+                "{}  /  {}",
+                name(list, &pair.0),
+                name(list, &pair.1)
+            ));
             let index = c.pairs.iter().position(|p| matches_pair(p, pair));
             let mut weight = index.map_or(c.default, |i| c.pairs[i].weight);
             if ui
@@ -313,7 +322,12 @@ impl WorldView {
         }
     }
 
-    pub(super) fn region(&self, ui: &mut Ui, o: &mut WorldOptions) -> Option<String> {
+    pub(super) fn region(
+        &self,
+        ui: &mut Ui,
+        o: &mut WorldOptions,
+        list: &[BiomeRecipe],
+    ) -> Option<String> {
         let mut visit = None;
         if let Some(world) = &self.model
             && let Some(id) = self.selected
@@ -348,7 +362,7 @@ impl WorldView {
                     )
                     .clicked()
             {
-                visit = Some(key.to_string());
+                visit = Some(reference_key(key).to_owned());
             }
             ui.separator();
             caption(
@@ -389,13 +403,13 @@ impl WorldView {
                 if let Some([x, z]) = o.pins[i].at {
                     ui.weak(format!("X {x:.0} m   Z {z:.0} m"));
                 }
-                choose(ui, &mut o.pins[i].biome);
+                choose(ui, &mut o.pins[i].biome, list);
                 if ui.button("Remove pin").clicked() {
                     o.pins.remove(i);
                 }
             } else {
                 ui.menu_button("Pin this region…", |ui| {
-                    for recipe in BiomeRecipe::all() {
+                    for recipe in list {
                         if ui.button(recipe.name.as_ref()).clicked() {
                             o.pins.push(BiomePin::region(id, recipe.key.to_string()));
                             ui.close();
@@ -421,7 +435,7 @@ impl WorldView {
                     if ui.small_button("×").clicked() {
                         remove = Some(i);
                     }
-                    ui.label(format!("{}   {}", name(&pin.biome), location));
+                    ui.label(format!("{}   {}", name(list, &pin.biome), location));
                 });
             }
             if let Some(i) = remove {
@@ -439,7 +453,7 @@ fn matches_pair(p: &CompatibilityPair, k: &(String, String)) -> bool {
     (p.a == k.0 && p.b == k.1) || (p.b == k.0 && p.a == k.1)
 }
 
-fn rules(ui: &mut Ui, o: &mut WorldOptions) {
+fn rules(ui: &mut Ui, o: &mut WorldOptions, list: &[BiomeRecipe]) {
     ui.weak("The first matching rule wins. Bounds include the minimum and exclude the maximum.");
     let rules = &mut o.biomes.rules;
     let mut remove = None;
@@ -448,7 +462,7 @@ fn rules(ui: &mut Ui, o: &mut WorldOptions) {
         ui.push_id(i, |ui| {
             ui.horizontal(|ui| {
                 ui.label(format!("{}.", i + 1));
-                choose(ui, &mut r.biome);
+                choose(ui, &mut r.biome, list);
                 if i > 0 && ui.small_button("↑").clicked() {
                     swap = Some(i);
                 }
@@ -491,5 +505,5 @@ fn rules(ui: &mut Ui, o: &mut WorldOptions) {
         });
     }
     ui.label("Fallback Biome");
-    choose(ui, &mut o.biomes.fallback);
+    choose(ui, &mut o.biomes.fallback, list);
 }

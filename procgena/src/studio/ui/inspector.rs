@@ -452,7 +452,7 @@ impl Editor {
             if kind != "flora" {
                 meta.revive(&initial.value, Arc::make_mut(&mut next.value));
             }
-            if let Err(err) = validate(&next) {
+            if let Err(err) = validate(&next, &self.library.biomes) {
                 next = initial.clone();
                 self.library.note = err;
             }

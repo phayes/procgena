@@ -1,6 +1,8 @@
 //! A World of empty Biomes: Biomes follow the fields and pins, seeds are
 //! stable, and the land is the same whatever order it is built in.
 
+mod common;
+
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
@@ -105,7 +107,7 @@ fn biomes_follow_e() {
         },
         ..WorldOptions::default()
     };
-    let world = World::new(options).expect("valid World");
+    let world = common::world(options).expect("valid World");
     let (mut east, mut west) = (0, 0);
     for region in regions(12) {
         let site = world.terrain().site(region);
@@ -145,7 +147,7 @@ fn biomes_follow_the_selector_fields() {
         },
         ..WorldOptions::default()
     };
-    let world = World::new(options).expect("valid World");
+    let world = common::world(options).expect("valid World");
     let mut counts = [0; 3];
     for region in regions(20) {
         let fields = world.fields(world.terrain().site(region));
@@ -165,7 +167,7 @@ fn biomes_follow_the_selector_fields() {
 
 #[test]
 fn neighbours_may_share_a_biome_type_but_not_a_seed() {
-    let world = World::new(WorldOptions {
+    let world = common::world(WorldOptions {
         biomes: all_plains(),
         ..WorldOptions::default()
     })
@@ -190,9 +192,9 @@ fn pinned_regions_keep_their_biome() {
     };
     let pinned = RegionKey(IVec2::new(1, -1)).id();
     for world in [
-        World::new(options(0, all_plains())),
-        World::new(options(9, all_plains())),
-        World::new(options(0, BiomeRules::default())),
+        common::world(options(0, all_plains())),
+        common::world(options(9, all_plains())),
+        common::world(options(0, BiomeRules::default())),
     ] {
         let world = world.expect("valid World");
         let biome = world.biome(pinned);
@@ -202,7 +204,7 @@ fn pinned_regions_keep_their_biome() {
 
     // In an all-plains World, only the pinned region has mountains, and
     // its land is built from the mountains' Terrain.
-    let world = World::new(options(3, all_plains())).expect("valid World");
+    let world = common::world(options(3, all_plains())).expect("valid World");
     for region in regions(6).into_iter().filter(|&r| r != pinned) {
         let biome = world.biome(region);
         assert_eq!(biome.recipe.key, "plains");
@@ -223,7 +225,7 @@ fn a_pin_at_a_point_stays_at_its_place() {
     // the pinned one, and only that region.
     let p = DVec2::new(5100.0, -3300.0);
     for (size, seed) in [(4000.0, 0), (6000.0, 0), (4000.0, 8)] {
-        let world = World::new(WorldOptions {
+        let world = common::world(WorldOptions {
             seed,
             regions: procgena_terrain::RegionGraphOptions {
                 size,
@@ -247,7 +249,7 @@ fn a_pin_at_a_point_stays_at_its_place() {
 fn seeds_are_stable() {
     // Reference values from `procgena_core::region_seed`'s own test, which
     // were worked out outside the crate.
-    let world = World::new(WorldOptions {
+    let world = common::world(WorldOptions {
         seed: 42,
         ..WorldOptions::default()
     })
@@ -260,7 +262,7 @@ fn seeds_are_stable() {
 
     // Only the World seed and the region move them: not the rules, the
     // pins or the scale.
-    let other = World::new(WorldOptions {
+    let other = common::world(WorldOptions {
         seed: 42,
         scale: WorldScale {
             horizontal: 2.0,
@@ -284,8 +286,8 @@ fn the_same_land_in_any_region_build_order() {
         seed: 11,
         ..WorldOptions::default()
     };
-    let a = World::new(options.clone()).expect("valid World");
-    let b = World::new(options).expect("valid World");
+    let a = common::world(options.clone()).expect("valid World");
+    let b = common::world(options).expect("valid World");
     let first = RegionKey(IVec2::ZERO).id();
     let second = neighbour(&a, first);
     let (p, q) = (a.terrain().site(first), a.terrain().site(second));
@@ -313,7 +315,7 @@ fn the_land_is_shared_and_its_builds_are_told() {
         let told = Arc::clone(&told);
         Arc::new(move |progress: &RegionProgress| told.lock().unwrap().push(*progress))
     };
-    let world = World::new(WorldOptions::default())
+    let world = common::world(WorldOptions::default())
         .expect("valid World")
         .with_progress(hook);
 
@@ -365,7 +367,7 @@ fn the_land_is_shared_and_its_builds_are_told() {
 #[test]
 #[should_panic(expected = "before the land is shared")]
 fn progress_is_set_before_the_land_is_shared() {
-    let world = World::new(WorldOptions::default()).expect("valid World");
+    let world = common::world(WorldOptions::default()).expect("valid World");
     let _shared = Arc::clone(world.terrain());
     let _ = world.with_progress(Arc::new(|_: &RegionProgress| {}));
 }
@@ -378,10 +380,10 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: BiomeRecipe::named("plains").unwrap().biome.clone(),
+        biome: common::biome("plains").biome,
         default_seed: 0,
     };
-    let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
+    let mut biomes: Vec<BiomeRecipe> = common::built_in_biomes();
     biomes.push(steppe);
     let region = RegionKey(IVec2::ZERO).id();
     let world = |pin: &str| {
@@ -448,7 +450,7 @@ fn scale_stretches_e_and_the_fields() {
         height: 60.0,
     };
     let with_bumps = |horizontal, vertical, bumps: Vec<procgena_terrain::HeightBump>| {
-        World::new(WorldOptions {
+        common::world(WorldOptions {
             elevation: ElevationOptions {
                 bumps,
                 ..elevation.clone()
@@ -503,7 +505,7 @@ fn scale_stretches_e_and_the_fields() {
 fn every_scale_class_builds_a_world() {
     for recipe in WorldRecipe::all() {
         let world =
-            World::new(recipe.world.clone()).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
+            common::world(recipe.world.clone()).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
         let biome = world.biome_at(DVec2::new(100.0, 200.0));
         assert!(!biome.pinned, "{}", recipe.key);
     }
@@ -598,7 +600,7 @@ fn world_files_round_trip() {
 
 #[test]
 fn bad_settings_are_refused() {
-    let refused = |options: WorldOptions| World::new(options).map(|_| ()).unwrap_err();
+    let refused = |options: WorldOptions| common::world(options).map(|_| ()).unwrap_err();
     assert!(matches!(
         refused(WorldOptions {
             scale: WorldScale {
@@ -621,7 +623,7 @@ fn bad_settings_are_refused() {
     );
     // Two pins on one region, one by id and one by a point inside it.
     let region = RegionKey(IVec2::ZERO).id();
-    let site = World::new(WorldOptions::default())
+    let site = common::world(WorldOptions::default())
         .expect("valid World")
         .terrain()
         .site(region);
@@ -677,7 +679,7 @@ fn bad_settings_are_refused() {
         }),
         WorldError::Options(WorldOptionsError::Elevation(_))
     ));
-    let plains = BiomeRecipe::named("plains").unwrap();
+    let plains = common::biome("plains");
     let twice: Vec<BiomeRecipe> = vec![plains.clone(), plains.clone()];
     assert_eq!(
         World::with_biomes(WorldOptions::default(), twice)
@@ -699,7 +701,7 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
         level: GroundMeshLevel::LowPoly,
         error: Some(1.5),
     };
-    let world = World::new(WorldOptions {
+    let world = common::world(WorldOptions {
         ground_mesh,
         ..WorldOptions::default()
     })
@@ -713,7 +715,7 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
     };
     assert_eq!(world.terrain().tin_tolerance(), expected);
     assert_eq!(
-        World::new(WorldOptions::default())
+        common::world(WorldOptions::default())
             .unwrap()
             .terrain()
             .tin_tolerance(),
@@ -737,7 +739,7 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
         ..WorldOptions::default()
     };
     assert_eq!(
-        World::new(bad).map(|_| ()).unwrap_err(),
+        common::world(bad).map(|_| ()).unwrap_err(),
         WorldError::Options(WorldOptionsError::GroundMeshError(0.0))
     );
 }

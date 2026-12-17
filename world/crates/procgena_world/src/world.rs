@@ -128,10 +128,17 @@ pub struct RegionBiome<'a> {
 ///
 /// ```
 /// use glam::DVec2;
+/// use procgena_biome::{BiomeFile, BiomeRecipe};
+/// use procgena_core::library::Library;
 /// use procgena_terrain::HeightField;
 /// use procgena_world::{World, WorldOptions};
 ///
-/// let world = World::new(WorldOptions::default())?;
+/// // A library of the built-in Biomes and every recipe they name.
+/// let mut library = Library::new();
+/// procgena_biome::register(&mut library).register::<BiomeFile>();
+///
+/// let biomes = BiomeRecipe::built_in(&library);
+/// let world = World::with_biomes(WorldOptions::default(), biomes)?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
@@ -235,20 +242,12 @@ impl Choice {
 }
 
 impl World {
-    /// The World for `options`, choosing among the built-in Biome recipes
-    /// ([`BiomeRecipe::all`]). Builds no land yet.
-    ///
-    /// # Errors
-    ///
-    /// See [`with_biomes`](Self::with_biomes).
-    pub fn new(options: WorldOptions) -> Result<Self, WorldError> {
-        Self::with_biomes(options, BiomeRecipe::all().cloned().collect())
-    }
-
     /// The World for `options`, choosing among `biomes` only: the rules,
     /// the fallback, the pins and the weighted selection name Biomes by
     /// their keys in this list. The order of `biomes` doesn't change which
     /// Biome a region gets. Builds no land yet.
+    ///
+    /// [`BiomeRecipe::built_in`] gives the built-in Biomes of a library.
     ///
     /// # Errors
     ///
@@ -407,8 +406,7 @@ impl World {
     /// screen. See [`ProgressHook`] for what the hook may do. Only stages
     /// started after this call are told.
     ///
-    /// Call it straight after [`new`](Self::new) or
-    /// [`with_biomes`](Self::with_biomes).
+    /// Call it straight after [`with_biomes`](Self::with_biomes).
     ///
     /// # Panics
     ///

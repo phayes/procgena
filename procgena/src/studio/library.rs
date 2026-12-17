@@ -1,6 +1,7 @@
 //! Per-recipe drafts. View and lighting state never enter the history.
 use super::project::Project;
 use crate::recipes::{registry, resolve, validate};
+use procgena_biome::BiomeRecipe;
 use procgena_core::library::{Entry, Layer};
 use procgena_core::recipe::Document;
 use procgena_gpu::Specimen;
@@ -42,7 +43,8 @@ impl Draft {
     }
     // Reapply only unsaved differences. An inherited setting changed by
     // the parent must follow it even when another control has been edited.
-    fn rebase(&mut self, saved: Specimen) {
+    // A World is checked against `biomes`.
+    fn rebase(&mut self, saved: Specimen, biomes: &[BiomeRecipe]) {
         if self.saved == saved {
             return;
         }
@@ -52,7 +54,7 @@ impl Draft {
             if let Some(delta) = procgena_core::recipe::diff(&before.value, &v.value) {
                 procgena_core::recipe::merge(std::sync::Arc::make_mut(&mut next.value), delta);
             }
-            if validate(&next).is_ok() {
+            if validate(&next, biomes).is_ok() {
                 *v = next;
             }
         };
@@ -114,6 +116,9 @@ pub struct Library {
     pub active: usize,
     pub project: Option<Project>,
     pub note: String,
+    /// The built-in Biomes a World chooses among, read once when the
+    /// library opens.
+    pub biomes: Vec<BiomeRecipe>,
 }
 
 impl Library {
@@ -123,6 +128,7 @@ impl Library {
             active: 0,
             project: None,
             note: String::new(),
+            biomes: Vec::new(),
         };
         let mut issues = Vec::new();
         if let Some(root) = root {
@@ -152,6 +158,7 @@ impl Library {
             builtin = registry();
             &builtin
         };
+        lib.biomes = BiomeRecipe::built_in(r);
         for kind in r.kinds() {
             for e in r.entries(kind) {
                 match resolve(r, kind, &e.key, e.layer) {
@@ -211,7 +218,7 @@ impl Library {
             kind: "flora",
             value: std::sync::Arc::new(procgena_core::recipe::to_value(&imported.options)),
         };
-        validate(&specimen)?;
+        validate(&specimen, &self.biomes)?;
         let mut draft = Draft::new(entry, specimen);
         draft.detached = true;
         draft.imported = true;
@@ -315,7 +322,7 @@ impl Library {
             });
             let selected = if let Some(index) = index {
                 let new = &mut fresh.items[index];
-                item.rebase(new.saved.clone());
+                item.rebase(new.saved.clone(), &self.biomes);
                 new.current = item.current;
                 new.start = item.start;
                 new.undo = item.undo;
@@ -343,7 +350,7 @@ impl Library {
         let project = self.project.as_mut().ok_or("Open a project to save")?;
         let item = &mut self.items[self.active];
         let kind = item.current.kind;
-        validate(&item.current)?;
+        validate(&item.current, &self.biomes)?;
         let new_key = name.map(|n| project.free_key(kind, &slug(n)));
         let key = new_key.as_deref().unwrap_or(&item.key);
         let library = project.registry();
@@ -436,7 +443,7 @@ impl Library {
                 ) else {
                     continue;
                 };
-                other.rebase(p);
+                other.rebase(p, &self.biomes);
             }
         }
         self.note = format!("Saved {}", path.display());

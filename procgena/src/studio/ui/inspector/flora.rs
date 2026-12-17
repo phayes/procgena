@@ -177,7 +177,7 @@ impl RawRecipe {
             kind: "flora",
             value: Arc::new(procgena_core::recipe::to_value(&options)),
         };
-        validate(&result)?;
+        result.validate()?;
         Ok(result)
     }
 

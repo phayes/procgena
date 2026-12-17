@@ -11,7 +11,7 @@ use procgena_world::{World, WorldOptions, WorldRecipe};
 use serde_json::Value;
 use std::sync::LazyLock;
 
-use procgena_biome::{Biome, BiomeFile, BiomeOptions, Ecotope, EcotopeRecipe};
+use procgena_biome::{Biome, BiomeFile, BiomeOptions, BiomeRecipe, Ecotope, EcotopeRecipe};
 pub const BIOME: &str = BiomeFile::KIND;
 pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;
@@ -142,13 +142,15 @@ pub fn biome(spec: &Specimen) -> Result<Biome, String> {
     options.resolve()
 }
 
-pub fn validate(spec: &Specimen) -> Result<(), String> {
+/// Checks the settings of `spec`. A World is checked against `biomes`, the
+/// Biomes it chooses among.
+pub fn validate(spec: &Specimen, biomes: &[BiomeRecipe]) -> Result<(), String> {
     if spec.kind == BIOME {
         biome(spec).map(drop)
     } else if spec.kind == ECOTOPE {
         ecotope(spec).map(drop)
     } else if spec.kind == WORLD {
-        World::new(world(spec)?)
+        World::with_biomes(world(spec)?, biomes.to_vec())
             .map(drop)
             .map_err(|e| e.to_string())
     } else if spec.kind == TERRAIN {
@@ -193,7 +195,11 @@ fn terrain_inspector_covers_every_relief_and_border_control() {
     );
     let mut invalid = spec;
     std::sync::Arc::make_mut(&mut invalid.value)["edges"]["stiffness"] = 0.0.into();
-    assert!(validate(&invalid).unwrap_err().contains("edges.stiffness"));
+    assert!(
+        validate(&invalid, &[])
+            .unwrap_err()
+            .contains("edges.stiffness")
+    );
 }
 
 #[cfg(test)]

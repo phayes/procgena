@@ -19,9 +19,16 @@
 //!
 //! ```
 //! use glam::DVec2;
+//! use procgena_biome::{BiomeFile, BiomeRecipe};
+//! use procgena_core::library::Library;
 //! use procgena_world::{World, WorldRecipe};
 //!
-//! let world = World::new(WorldRecipe::medium().world.clone())?;
+//! // A library of the built-in Biomes and every recipe they name.
+//! let mut library = Library::new();
+//! procgena_biome::register(&mut library).register::<BiomeFile>();
+//!
+//! let biomes = BiomeRecipe::built_in(&library);
+//! let world = World::with_biomes(WorldRecipe::medium().world.clone(), biomes)?;
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
 //! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);
