@@ -251,8 +251,8 @@ fn edit_and_reopen_biome() {
     editor.library.selected().edit(next, false);
     editor.library.selected().undo();
     assert_eq!(
-        editor.displayed().value["ecotopes"]["pines"]["ecotope"],
-        "builtin:pine_stand"
+        source_reference(&editor.displayed().value["ecotopes"]["pines"]["ecotope"]),
+        Some("builtin:pine_stand")
     );
     editor.library.selected().redo();
     editor.library.save(Some("Hollow")).unwrap();
@@ -263,7 +263,7 @@ fn edit_and_reopen_biome() {
         .find(|d| d.key == "hollow" && !d.builtin)
         .unwrap();
     let spec = &item.current;
-    assert_eq!(spec.value["terrain"], "dunes");
+    assert_eq!(source_reference(&spec.value["terrain"]), Some("dunes"));
     let biome = crate::recipes::biome(spec).unwrap();
     assert_eq!(biome.ecotope_rules.len(), 1);
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Basin]);

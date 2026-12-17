@@ -1,9 +1,9 @@
 //! Preserve authored references for standalone saves and resolve project references via the library.
 use super::*;
 use procgena_core::library::{
-    Library, ReferenceSlot, References, expand_slot, link, link_parts, read_link, slot_reference,
+    ReferenceSlot, References, link, link_parts, read_link, slot_reference,
 };
-use procgena_core::recipe::{Recipe, RecipeFileError, from_value, merge, to_value};
+use procgena_core::recipe::{Recipe, from_value, merge, to_value};
 use serde::{Deserializer, Serializer, de::Error as _};
 use serde_json::Value;
 
@@ -40,7 +40,7 @@ use procgena_stone::StoneRecipe;
 pub const KINDS: [&str; 5] = ["flora", "stone", "mushroom", "deadwood", "plant"];
 
 /// The options `source` gives: a recipe reference, a map of changes over a
-/// reference or the defaults, or a link, whose settings are used as they
+/// reference or the defaults, or a link, whose settings are read as they
 /// are.
 fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
     // A link holds its settings in full.
@@ -51,7 +51,9 @@ fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
         if !settings.is_object() {
             return Err(format!("Expected {} settings in a link", P::KIND));
         }
-        return parse::<P>(to_value(&P::Options::default()), settings.clone());
+        let parsed = from_value(settings.clone(), P::KIND).map_err(|e| e.to_string())?;
+        P::check(&parsed)?;
+        return Ok(parsed);
     }
 
     // A reference, changes, or both.
@@ -189,7 +191,7 @@ impl<'de> Deserialize<'de> for Entry {
         Ok(Self { asset, placement })
     }
 }
-pub(super) const REFERENCES: References = References { slots, expand };
+pub(super) const REFERENCES: References = References { slots };
 
 fn slots(v: &Value) -> Vec<ReferenceSlot> {
     let mut result = Vec::new();
@@ -207,30 +209,4 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
         }
     }
     result
-}
-fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
-    for slot in slots(v) {
-        // Keep built-in names editable. Project definitions must be resolved
-        // through this library before the generator can use them.
-        if matches!(
-            r.find(slot.kind, &slot.reference),
-            Ok((procgena_core::library::Layer::BuiltIn, _))
-        ) {
-            continue;
-        }
-        let mut value = &mut *v;
-        for k in slot.path.split('.') {
-            value = &mut value[k];
-        }
-        match slot.kind {
-            "flora" => expand_slot::<FloraRecipe>(value, r).map(drop),
-            "stone" => expand_slot::<StoneRecipe>(value, r).map(drop),
-            "mushroom" => expand_slot::<MushroomRecipe>(value, r).map(drop),
-            "deadwood" => expand_slot::<DeadwoodRecipe>(value, r).map(drop),
-            "plant" => expand_slot::<PlantRecipe>(value, r).map(drop),
-            _ => unreachable!(),
-        }
-        .map_err(|e| e.at(&slot.path))?;
-    }
-    Ok(())
 }

@@ -4,9 +4,7 @@ use crate::{
 };
 use procgena_core::{
     ChildKey,
-    library::{
-        Layer, Library, ReferenceSlot, References, expand_slot, link, read_link, slot_reference,
-    },
+    library::{ReferenceSlot, References, link, read_link, slot_reference},
     recipe::{self, Recipe, RecipeFileError, RecipeMeta},
 };
 use procgena_terrain::{Flags, Landform, TerrainRecipe};
@@ -281,7 +279,7 @@ impl Recipe for BiomeFile {
         options.resolve().map(drop)
     }
     fn references() -> References {
-        References { slots, expand }
+        References { slots }
     }
 }
 
@@ -308,33 +306,4 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
         }
     }
     result
-}
-
-fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
-    fn needs_expansion<P: Recipe>(v: &Value, r: &Library) -> bool {
-        slot_reference(v).is_some_and(|name| {
-            !v.is_string() || !matches!(r.find(P::KIND, name), Ok((Layer::BuiltIn, _)))
-        })
-    }
-    if needs_expansion::<TerrainRecipe>(&v["terrain"], r) {
-        expand_slot::<TerrainRecipe>(&mut v["terrain"], r).map_err(|e| e.at("terrain"))?;
-    }
-    for (key, rule) in v
-        .get_mut("ecotopes")
-        .and_then(Value::as_object_mut)
-        .into_iter()
-        .flatten()
-    {
-        let Some(source) = rule.get_mut("ecotope") else {
-            continue;
-        };
-        let path = format!("ecotopes.{key}.ecotope");
-        if needs_expansion::<EcotopeRecipe>(source, r) {
-            expand_slot::<EcotopeRecipe>(source, r).map_err(|e| e.at(&path))?;
-        }
-        if source.is_object() {
-            (EcotopeRecipe::references().expand)(source, r).map_err(|e| e.at(&path))?;
-        }
-    }
-    Ok(())
 }

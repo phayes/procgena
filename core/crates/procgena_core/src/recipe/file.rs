@@ -71,8 +71,10 @@ pub trait Recipe: Sized + Send + Sync + 'static {
 
     /// How this kind's settings refer to recipes of other kinds by key,
     /// such as a layer naming its trees. A [`Library`](crate::library::Library)
-    /// uses it to read recipes that refer to project recipes, and to answer
-    /// which recipes use a recipe. The default refers to nothing.
+    /// uses it to link each reference to the settings it names before the
+    /// options are read, so the options must accept a link there (see
+    /// [`References`]), and to answer which recipes use a recipe. The
+    /// default refers to nothing.
     fn references() -> References {
         References::NONE
     }

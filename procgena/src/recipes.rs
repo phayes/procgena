@@ -1,7 +1,7 @@
 //! Studio composes the two GPU generators into one recipe catalogue.
 //! The asset generator only needs to know about its own mesh families.
 use procgena_core::{
-    library::{Layer, Library, fill_in_references, link, restore_references},
+    library::{Layer, Library, restore_references},
     meta::{ChoiceLists, KindMeta, SectionMeta},
     recipe::{Recipe, from_value},
 };
@@ -9,7 +9,7 @@ use procgena_gpu::Specimen;
 use procgena_terrain::{TERRAIN_META, TerrainOptions, TerrainRecipe};
 use procgena_world::{World, WorldOptions, WorldRecipe};
 use serde_json::Value;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use procgena_biome::{Biome, BiomeFile, BiomeOptions, Ecotope, EcotopeRecipe};
 pub const BIOME: &str = BiomeFile::KIND;
@@ -91,27 +91,7 @@ pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Speci
         let recipe = r
             .resolve_from::<BiomeFile>(key, layer)
             .map_err(|e| e.to_string())?;
-        let mut spec = Specimen::of(&*recipe);
-        if layer == Layer::Project {
-            let doc = &r
-                .project_recipe(kind, key)
-                .ok_or("Missing project Biome")?
-                .document;
-            let authored = r
-                .document_settings(kind, key, doc)
-                .map_err(|e| e.to_string())?;
-            visit_sources(Arc::make_mut(&mut spec.value), |key, source| {
-                let original = match key {
-                    Some(key) => &authored["ecotopes"][key]["ecotope"],
-                    None => &authored["terrain"],
-                };
-                if source.is_object() && procgena_core::library::slot_reference(original).is_some()
-                {
-                    *source = link(original.clone(), source.take());
-                }
-            });
-        }
-        Ok(spec)
+        Ok(Specimen::of(&*recipe))
     } else if kind == ECOTOPE {
         let recipe = r
             .resolve_from::<EcotopeRecipe>(key, layer)
@@ -148,17 +128,6 @@ pub fn ecotope(spec: &Specimen) -> Result<Ecotope, String> {
     Ok(eco)
 }
 
-/// Calls `visit` on a Biome's terrain source (with `None`) and on each
-/// Ecotope rule's source (with the rule's key).
-fn visit_sources(value: &mut Value, mut visit: impl FnMut(Option<&str>, &mut Value)) {
-    visit(None, &mut value["terrain"]);
-    if let Some(rules) = value["ecotopes"].as_object_mut() {
-        for (key, rule) in rules {
-            visit(Some(key), &mut rule["ecotope"]);
-        }
-    }
-}
-
 /// The settings of `spec` as a file writes them: links replaced by the
 /// references their authors wrote.
 pub fn document_value(spec: &Specimen) -> Value {
@@ -168,9 +137,8 @@ pub fn document_value(spec: &Specimen) -> Value {
 }
 
 pub fn biome(spec: &Specimen) -> Result<Biome, String> {
-    let mut value = (*spec.value).clone();
-    fill_in_references(&mut value);
-    let options: BiomeOptions = from_value(value, BIOME).map_err(|e| e.to_string())?;
+    let options: BiomeOptions =
+        from_value((*spec.value).clone(), BIOME).map_err(|e| e.to_string())?;
     options.resolve()
 }
 
@@ -246,7 +214,9 @@ mod tests {
     /// Compares each built-in recipe of `P` read through `library` with its
     /// code recipe. They must be equal, except that every bare reference in
     /// the code recipe's settings is written as `builtin:key` in the one
-    /// read.
+    /// read, and the one read holds links: its settings with the references
+    /// restored must be the code recipe's, and the code recipe's settings
+    /// linked through `library` must read as it.
     fn read_back<P: Recipe + PartialEq + std::fmt::Debug>(library: &Library) -> ReadBack {
         use procgena_core::library::{BUILTIN, Reference, ReferenceSlot, setting_mut};
         use procgena_core::recipe::{RecipeMeta, to_value};
@@ -288,7 +258,8 @@ mod tests {
             if qualified.is_empty() {
                 result.without_references += 1;
             }
-            let read_tree = to_value(read.options());
+            let mut read_tree = to_value(read.options());
+            restore_references(&mut read_tree);
             if slots(&read_tree) != qualified {
                 let found = slots(&read_tree);
                 result.problems.push(format!(
@@ -315,6 +286,10 @@ mod tests {
                     "{}/{key}: settings {read_tree} != {expected}",
                     P::KIND
                 ));
+                continue;
+            }
+            if let Err(error) = library.relink(P::KIND, &mut expected) {
+                result.problems.push(format!("{}/{key}: {error}", P::KIND));
                 continue;
             }
             let options = match from_value(expected, P::KIND) {
@@ -373,6 +348,47 @@ mod tests {
                 ("world", 8, 8)
             ]
         );
+    }
+
+    /// Saving a built-in recipe unchanged as a new project recipe, as the
+    /// Studio does, keeps it as its base and writes no settings of its own:
+    /// the settings the Studio holds read back as the base's full settings.
+    #[test]
+    fn a_built_in_saved_unchanged_keeps_its_base() {
+        use procgena_core::recipe::Document;
+        let library = registry();
+        let mut checked = 0;
+        let mut problems = Vec::new();
+        for kind in library.kinds() {
+            for entry in library.entries(kind) {
+                let key = &entry.key;
+                checked += 1;
+                let spec = match resolve(&library, kind, key, Layer::BuiltIn) {
+                    Ok(spec) => spec,
+                    Err(error) => {
+                        problems.push(format!("{kind}/{key}: {error}"));
+                        continue;
+                    }
+                };
+                let settings = document_value(&spec);
+                let document = Document {
+                    base: Some(library.base_for(kind, key, Layer::BuiltIn, key)),
+                    settings: Some(settings.clone()),
+                    ..Document::default()
+                };
+                match library.document_settings(kind, key, &document) {
+                    Ok(read) if read == settings => {}
+                    Ok(read) => problems.push(format!("{kind}/{key}: {read} != {settings}")),
+                    Err(error) => problems.push(format!("{kind}/{key}: {error}")),
+                }
+                let text = library.file_text(kind, key, &document).unwrap();
+                if text.contains(&format!("{kind}:")) {
+                    problems.push(format!("{kind}/{key} saves settings:\n{text}"));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+        assert_eq!(checked, 1693);
     }
 
     /// Writes every built-in recipe of every kind the Studio registers to a

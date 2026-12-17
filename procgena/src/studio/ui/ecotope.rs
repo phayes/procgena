@@ -15,8 +15,10 @@ pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
     }
 }
 /// What an Ecotope entry's asset is drawn from, as written: its recipe
-/// reference, its base's, a TreeGen species, or "Custom settings".
+/// reference, its base's, a TreeGen species, or "Custom settings". For a
+/// link, what its reference names.
 fn entry_source(asset: &Value) -> &str {
+    let asset = procgena_core::library::link_parts(asset).map_or(asset, |(reference, _)| reference);
     asset
         .as_str()
         .or_else(|| asset["base"].as_str())

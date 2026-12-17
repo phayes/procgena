@@ -91,6 +91,12 @@ pub enum RecipeFileError {
         /// The keys of the chain, ending with the one seen twice.
         keys: Vec<String>,
     },
+    /// Recipes that refer to each other, through their settings or their
+    /// bases, lead back to a recipe already being read.
+    ReferenceCycle {
+        /// The recipes, each as `kind/key`, ending with the one seen twice.
+        recipes: Vec<String>,
+    },
     /// The [`Library`](crate::library::Library) has no recipe type registered for
     /// this kind.
     UnknownKind {
@@ -134,6 +140,11 @@ impl fmt::Display for RecipeFileError {
                 f,
                 "the {kind} recipes' bases form a loop: {}",
                 keys.join(" → ")
+            ),
+            Self::ReferenceCycle { recipes } => write!(
+                f,
+                "these recipes refer to each other in a loop: {}",
+                recipes.join(" → ")
             ),
             Self::UnknownKind { kind } => write!(f, "no recipe kind is named {kind:?}"),
         }
