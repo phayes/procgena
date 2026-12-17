@@ -39,9 +39,9 @@ use procgena_stone::StoneRecipe;
 
 pub const KINDS: [&str; 5] = ["flora", "stone", "mushroom", "deadwood", "plant"];
 
-/// The options `source` gives: a recipe reference, a map of changes over a
-/// reference or the defaults, or a link, whose settings are read as they
-/// are.
+/// The options `source` gives: a map of changes over the defaults, or a
+/// link, whose settings are read as they are. A recipe reference, alone or
+/// as a map's `base`, is refused: only a library can look it up.
 fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
     // A link holds its settings in full.
     if let Some((reference, settings)) = read_link(source)? {
@@ -56,26 +56,19 @@ fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
         return Ok(parsed);
     }
 
-    // A reference, changes, or both.
-    if source.get("base").is_some_and(|v| !v.is_string()) {
+    // A reference needs a library to look it up.
+    if let Some(reference) = slot_reference(source) {
+        return Err(crate::file::unlinked(P::KIND, reference));
+    }
+    if source.get("base").is_some() {
         return Err(format!("Expected a {} recipe name in base", P::KIND));
     }
-    let mut changes = source.clone();
-    let value = if let Some(name) = slot_reference(source) {
-        let key = name.strip_prefix("builtin:").unwrap_or(name);
-        let recipe = P::named(key).ok_or_else(|| format!("Unknown {} recipe {name}", P::KIND))?;
-        to_value(recipe.options())
-    } else {
-        to_value(&P::Options::default())
-    };
-    if let Some(map) = changes.as_object_mut() {
-        map.remove("base");
-    } else if source.is_string() {
-        changes = Value::Object(serde_json::Map::new());
-    } else {
-        return Err(format!("Expected {} recipe or options", P::KIND));
+
+    // Changes over the defaults.
+    if !source.is_object() {
+        return Err(format!("Expected {} options or a link", P::KIND));
     }
-    parse::<P>(value, changes)
+    parse::<P>(to_value(&P::Options::default()), source.clone())
 }
 
 /// `changes` laid over `value`, read and checked as options of `P`.
@@ -87,15 +80,21 @@ fn parse<P: Recipe>(mut value: Value, changes: Value) -> Result<P::Options, Stri
 }
 
 impl Asset {
-    /// The asset of kind `kind`, such as `"stone"`, that `source` names: a
-    /// recipe reference such as `"boulder"`, a map of changes with or
-    /// without a `base`, or a link (see [`link`](procgena_core::library::link))
-    /// whose full settings are used as they are. An asset read from a link
-    /// is written back as a link, with its settings in full.
+    /// The asset of kind `kind`, such as `"stone"`, that `source` gives: a
+    /// link (see [`link`](procgena_core::library::link)) whose full
+    /// settings are used as they are, or a map of changes over the kind's
+    /// default options. An asset read from a link is written back as a
+    /// link, with its settings in full.
+    ///
+    /// A recipe reference such as `"boulder"`, or a map with a `base`, is
+    /// refused, since only a library can look it up: read the file through
+    /// [`Library::read`](procgena_core::library::Library::read) or
+    /// [`Library::resolve`](procgena_core::library::Library::resolve),
+    /// which turn its references into links.
     ///
     /// # Errors
     ///
-    /// Returns a message for an unknown kind, an unknown recipe, settings
+    /// Returns a message for an unknown kind, a recipe reference, settings
     /// that don't read or check as that kind's options, and a malformed
     /// link.
     pub fn new(kind: &str, source: Value) -> Result<Self, String> {

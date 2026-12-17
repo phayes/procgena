@@ -14,10 +14,14 @@ use std::{
 };
 
 /// The Ecotope of a Biome rule, as its file gives it.
+///
+/// A recipe reference such as `"boulder_field"` doesn't read as one: read
+/// the file through
+/// [`Library::read`](procgena_core::library::Library::read) or
+/// [`Library::resolve`](procgena_core::library::Library::resolve), which
+/// turn its references into links.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EcotopeSource {
-    /// The key of a built-in Ecotope recipe, such as `"boulder_field"`.
-    Recipe(String),
     /// Ecotope settings given in full.
     Inline(Ecotope),
     /// A link (see [`link`](procgena_core::library::link)): the reference
@@ -33,7 +37,6 @@ pub enum EcotopeSource {
 impl Serialize for EcotopeSource {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Recipe(name) => name.serialize(s),
             Self::Inline(ecotope) => ecotope.serialize(s),
             Self::Linked { reference, ecotope } => {
                 link(reference.clone(), recipe::to_value(ecotope)).serialize(s)
@@ -44,28 +47,35 @@ impl Serialize for EcotopeSource {
 
 impl<'de> Deserialize<'de> for EcotopeSource {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(match read_source(Value::deserialize(d)?, "Ecotope")? {
-            Source::Name(name) => Self::Recipe(name),
+        Ok(match read_source(Value::deserialize(d)?, "ecotope")? {
             Source::Inline(ecotope) => Self::Inline(ecotope),
             Source::Linked(reference, ecotope) => Self::Linked { reference, ecotope },
         })
     }
 }
 
-/// A recipe named by its key, given inline, or given by a link.
+/// Why a recipe reference was refused: the `kind` recipe `reference` is
+/// named in settings read without a library to look it up in.
+pub(crate) fn unlinked(kind: &str, reference: &str) -> String {
+    format!(
+        "the {kind} recipe {reference:?} can't be looked up without a library: \
+         open the file through a library (Library::read or Library::resolve)"
+    )
+}
+
+/// A recipe given inline, or given by a link.
 pub(crate) enum Source<T> {
-    Name(String),
     Inline(T),
     Linked(Value, T),
 }
 
-/// Reads `value` as a [`Source`] of `T`, which `what` names in errors,
-/// such as `"Terrain"`. A link is recognised first; a malformed link, or
-/// settings that don't read as `T`, give an error naming the setting's
-/// path within them.
+/// Reads `value` as a [`Source`] of `T`, whose recipe kind is `kind`, such
+/// as `"terrain"`. A link is recognised first; a recipe reference is
+/// refused (see [`unlinked`]); a malformed link, or settings that don't
+/// read as `T`, give an error naming the setting's path within them.
 pub(crate) fn read_source<T: serde::de::DeserializeOwned, E: serde::de::Error>(
     value: Value,
-    what: &str,
+    kind: &str,
 ) -> Result<Source<T>, E> {
     let settings = |value: Value| {
         recipe::from_value::<T>(value, "").map_err(|error| match error {
@@ -76,7 +86,7 @@ pub(crate) fn read_source<T: serde::de::DeserializeOwned, E: serde::de::Error>(
     if let Some((reference, resolved)) = read_link(&value).map_err(E::custom)? {
         if slot_reference(reference).is_none() {
             return Err(E::custom(format!(
-                "Expected a {what} recipe reference in a link"
+                "Expected a {kind} recipe reference in a link"
             )));
         }
         return Ok(Source::Linked(
@@ -84,10 +94,10 @@ pub(crate) fn read_source<T: serde::de::DeserializeOwned, E: serde::de::Error>(
             settings(resolved.clone())?,
         ));
     }
-    match value {
-        Value::String(name) => Ok(Source::Name(name)),
-        value => settings(value).map(Source::Inline),
+    if let Some(reference) = slot_reference(&value) {
+        return Err(E::custom(unlinked(kind, reference)));
     }
+    settings(value).map(Source::Inline)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,12 +159,6 @@ fn flags(names: &[String]) -> Result<Flags, String> {
 impl RuleOptions {
     fn resolve(&self, key: &ChildKey) -> Result<EcotopeRule, String> {
         let ecotope = match &self.ecotope {
-            EcotopeSource::Recipe(name) => {
-                EcotopeRecipe::named(name.strip_prefix("builtin:").unwrap_or(name))
-                    .ok_or_else(|| format!("Unknown Ecotope {name}"))?
-                    .ecotope
-                    .clone()
-            }
             EcotopeSource::Inline(e) | EcotopeSource::Linked { ecotope: e, .. } => e.clone(),
         };
         ecotope.validate()?;
@@ -204,6 +208,14 @@ impl BiomeOptions {
 }
 
 /// A `.biome.yml` document. Resolve its options to obtain the runtime [`Biome`].
+///
+/// A Biome that names a Terrain or an Ecotope recipe, including one that
+/// leaves out its Terrain and so takes the plains recipe's, can only be
+/// read through a library: read files with
+/// [`Library::read`](procgena_core::library::Library::read) or
+/// [`Library::resolve`](procgena_core::library::Library::resolve).
+/// Reading one with [`procgena_core::recipe::read`] refuses each recipe
+/// reference.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeFile {
     pub meta: RecipeMeta,
@@ -236,19 +248,25 @@ impl Recipe for BiomeFile {
     }
     fn all() -> impl Iterator<Item = &'static Self> {
         static FILES: LazyLock<Vec<BiomeFile>> = LazyLock::new(|| {
+            // The embedded files, with the recipes they name looked up
+            // among the built-in recipes.
+            let read = |key: &str, text: &str| {
+                crate::library::builtin()
+                    .read::<BiomeFile>(key, text)
+                    .unwrap_or_else(|error| {
+                        panic!("built-in recipe {key} is not a valid Biome file: {error}")
+                    })
+            };
             let mut files = vec![
-                recipe::read("pine_glade", include_str!("../biomes/pine_glade.biome.yml"))
-                    .expect("pine_glade"),
-                recipe::read(
+                read("pine_glade", include_str!("../biomes/pine_glade.biome.yml")),
+                read(
                     "rock_garden",
                     include_str!("../biomes/rock_garden.biome.yml"),
-                )
-                .expect("rock_garden"),
-                recipe::read(
+                ),
+                read(
                     "tg_coastal_glade",
                     include_str!("../biomes/tg_coastal_glade.biome.yml"),
-                )
-                .expect("tg_coastal_glade"),
+                ),
             ];
             files.extend(crate::recipes::bare_land().iter().map(|p| BiomeFile {
                 meta: RecipeMeta {

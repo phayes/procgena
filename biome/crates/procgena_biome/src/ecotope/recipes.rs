@@ -6,6 +6,13 @@ use std::borrow::Cow;
 use super::Ecotope;
 
 /// A reusable set of keyed placement layers and asset entries.
+///
+/// An entry that names a recipe, such as `stone: boulder`, can only be
+/// read through a library: read files with
+/// [`Library::read`](procgena_core::library::Library::read) or
+/// [`Library::resolve`](procgena_core::library::Library::resolve).
+/// [`from_yaml`](Self::from_yaml) reads only files whose entries give
+/// their settings in full, and refuses a recipe reference.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EcotopeRecipe {
     /// The recipe's key, such as `"pine_forest_floor"`, or a loaded file's
@@ -22,13 +29,15 @@ pub struct EcotopeRecipe {
     pub ecotope: Ecotope,
 }
 
-/// The Ecotope of an embedded recipe file, which names no `base`.
+/// The Ecotope of an embedded recipe file, which names no `base`, with the
+/// recipes its entries name looked up among the built-in recipes.
 ///
 /// # Panics
 ///
 /// Panics if the file can't be read; a test checks every embedded file.
 fn embedded(key: &str, text: &str) -> Ecotope {
-    procgena_core::recipe::read::<EcotopeRecipe>(key, text)
+    crate::library::builtin()
+        .read::<EcotopeRecipe>(key, text)
         .unwrap_or_else(|error| {
             panic!("built-in recipe {key} is not a valid Ecotope file: {error}")
         })

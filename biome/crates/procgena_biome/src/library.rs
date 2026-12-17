@@ -39,9 +39,9 @@ fn add<P: Recipe>(library: &mut Library) {
     }
 }
 
-/// The library that the Biomes built into this crate, and Biome settings
-/// read without a library, look up the recipes they name in: the built-in
-/// recipes of every kind [`register`] adds, and no project.
+/// The library that the Ecotopes and Biomes built into this crate are read
+/// through, so the recipes their files name are found: the built-in
+/// recipes of every kind [`register`] adds, and of Biomes, and no project.
 ///
 /// It is a temporary shortcut while built-in recipes still live in code,
 /// to be removed with the code catalogues. Code outside this crate passes
@@ -50,6 +50,7 @@ pub(crate) fn builtin() -> &'static Library {
     static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
         register(&mut library);
+        library.register::<crate::BiomeFile>();
         library
     });
     &LIBRARY

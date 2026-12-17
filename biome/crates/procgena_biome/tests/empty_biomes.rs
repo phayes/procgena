@@ -8,6 +8,8 @@ use procgena_terrain::{
     TerrainGenerator, TerrainOptions, TerrainRecipe,
 };
 
+mod support;
+
 /// World seeds to build with: the recipes' default and one other.
 const SEEDS: [u32; 2] = [0, 7919];
 
@@ -178,8 +180,9 @@ fn invalid_inline_terrain_is_an_error() {
 
 #[test]
 fn unknown_terrain_recipe_is_an_error_when_read() {
-    use procgena_core::recipe::{RecipeFileError, read};
-    let error = read::<procgena_biome::BiomeFile>("odd", "biome:\n  terrain: PLAINS\n")
+    use procgena_core::recipe::RecipeFileError;
+    let error = support::library()
+        .read::<procgena_biome::BiomeFile>("odd", "biome:\n  terrain: PLAINS\n")
         .expect_err("PLAINS names no Terrain recipe");
     let RecipeFileError::Setting { path, message } = &error else {
         panic!("expected an error at a setting, got {error:?}");

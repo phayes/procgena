@@ -22,10 +22,18 @@ const ASSETS: [(&str, &str); 5] = [
     ("plant", "moss"),
 ];
 
-/// `source` as a link to the settings it reads as.
-fn linked(kind: &str, source: Value) -> Value {
-    let settings = Asset::new(kind, source.clone()).unwrap().settings();
-    link(source, settings)
+mod support;
+use support::{library, linked};
+
+/// The full settings that `source`, what an entry of asset kind `kind`
+/// names, reads as, given inline without a link.
+fn inline(kind: &str, source: Value) -> Value {
+    linked(kind, source)["$resolved"].take()
+}
+
+/// `settings` of `kind`, written as the text of a file.
+fn file_text(kind: &str, settings: Value) -> String {
+    recipe::to_yaml(&json!({ kind: settings }))
 }
 
 /// The layer an entry of asset kind `kind` goes in.
@@ -72,12 +80,15 @@ fn every_kind(wrap: impl Fn(&str, Value) -> Value) -> Value {
 
 #[test]
 fn every_asset_kind_reads_a_link_as_the_settings_it_names() {
+    let library = library();
     for (kind, key) in ASSETS {
-        let plain = Asset::new(kind, json!(key)).unwrap();
-        let from_link = Asset::new(kind, linked(kind, json!(key))).unwrap();
-        assert_eq!(from_link.options(), plain.options(), "{kind}");
+        let named = library.settings(kind, key).unwrap();
+        let in_full = Asset::new(kind, named.clone()).unwrap();
+        let from_link = Asset::new(kind, link(json!(key), named.clone())).unwrap();
+        assert_eq!(from_link.options(), in_full.options(), "{kind}");
         assert_eq!(from_link.source(), &json!(key), "{kind}");
-        assert_eq!(from_link.settings(), plain.settings(), "{kind}");
+        assert_eq!(from_link.settings(), in_full.settings(), "{kind}");
+        assert_eq!(from_link.settings(), named, "{kind}");
     }
 }
 
@@ -92,11 +103,11 @@ fn an_entry_read_from_a_link_writes_the_link_back_with_both_halves() {
     let again: Ecotope = from_value(data, "ecotope").unwrap();
     assert_eq!(again, read);
 
-    // A plain entry stays plain.
-    let plain = to_value(&ecotope(every_kind(|_, source| source)));
+    // An entry given in full stays as it was given.
+    let plain = to_value(&ecotope(every_kind(inline)));
     assert_eq!(
         plain["layers"]["things"]["entries"]["stone"]["stone"],
-        "boulder"
+        inline("stone", json!("boulder"))
     );
 }
 
@@ -124,7 +135,7 @@ fn an_entrys_own_changes_survive_a_link() {
 
 #[test]
 fn links_change_no_specimen_or_placement() {
-    let plain = ecotope(every_kind(|_, source| source));
+    let plain = ecotope(every_kind(inline));
     let from_links = ecotope(every_kind(linked));
     let input = PlacementInput::new(
         &FlatGround,
@@ -167,15 +178,12 @@ fn a_saved_file_holds_the_reference_not_the_link() {
     assert!(text.contains("stone: boulder"), "{text}");
     assert!(text.contains("base: river_stone"), "{text}");
 
-    // It reads back as the same Ecotope, without the links.
-    let read = EcotopeRecipe::from_yaml("test", &text).unwrap().ecotope;
-    assert_eq!(
-        read,
-        ecotope(json!({
-            "boulders": { "stone": "boulder", "density": 0.01 },
-            "tuned": { "stone": { "base": "river_stone", "scale": 0.7 }, "density": 0.05 },
-        }))
-    );
+    // Read through a library, it gives the same Ecotope.
+    let read = library()
+        .read::<EcotopeRecipe>("test", &text)
+        .unwrap()
+        .ecotope;
+    assert_eq!(read, recipe.ecotope);
 }
 
 #[test]
@@ -234,31 +242,42 @@ fn with_linked_entries(ecotope: &Ecotope) -> Value {
     value
 }
 
-/// The Biome settings of a rock garden, written plainly or with links:
-/// its Terrain, a rule's Ecotope and that Ecotope's entries.
+/// The Biome settings of a rock garden, with references as a file names
+/// them or with links: its Terrain, its rules' Ecotopes and their entries.
 fn rock_garden(links: bool) -> Value {
     let terrain = TerrainRecipe::named("dunes").unwrap().terrain.clone();
-    let stones = &EcotopeRecipe::named("boulder_field").unwrap().ecotope;
+    let ecotope = |key: &str| {
+        if links {
+            let ecotope = &EcotopeRecipe::named(key).unwrap().ecotope;
+            link(json!(key), with_linked_entries(ecotope))
+        } else {
+            json!(key)
+        }
+    };
     json!({
         "default_seed": 7,
         "terrain": if links { link(json!("dunes"), to_value(&terrain)) } else { json!("dunes") },
         "ecotopes": {
             "stones": {
-                "ecotope": if links {
-                    link(json!("boulder_field"), with_linked_entries(stones))
-                } else {
-                    json!("boulder_field")
-                },
+                "ecotope": ecotope("boulder_field"),
                 "landforms": ["ridge", "peak", "slope"],
             },
-            "lavender": { "ecotope": "lavender", "landforms": ["plain"] },
+            "lavender": { "ecotope": ecotope("lavender"), "landforms": ["plain"] },
         },
     })
 }
 
+/// The rock garden's file, with references, read through a library.
+fn rock_garden_file() -> BiomeOptions {
+    library()
+        .read::<BiomeFile>("garden", &file_text("biome", rock_garden(false)))
+        .unwrap()
+        .options
+}
+
 #[test]
 fn a_biome_reads_linked_terrain_and_ecotopes_as_their_settings() {
-    let plain: BiomeOptions = from_value(rock_garden(false), "biome").unwrap();
+    let plain = rock_garden_file();
     let linked: BiomeOptions = from_value(rock_garden(true), "biome").unwrap();
     assert_eq!(linked.terrain.reference, Some(json!("dunes")));
     assert_eq!(linked.terrain, plain.terrain);
@@ -301,7 +320,10 @@ fn a_biome_read_from_links_writes_them_back() {
         data["ecotopes"]["stones"]["ecotope"],
         authored["ecotopes"]["stones"]["ecotope"]
     );
-    assert_eq!(data["ecotopes"]["lavender"]["ecotope"], "lavender");
+    assert_eq!(
+        data["ecotopes"]["lavender"]["ecotope"],
+        authored["ecotopes"]["lavender"]["ecotope"]
+    );
     let again: BiomeOptions = from_value(data, "biome").unwrap();
     assert_eq!(again, read);
 }
@@ -323,11 +345,8 @@ fn a_saved_biome_holds_references_not_links() {
     );
     assert!(text.contains("terrain: dunes"), "{text}");
     assert!(text.contains("ecotope: boulder_field"), "{text}");
-    let read = recipe::read::<BiomeFile>("garden", &text).unwrap();
-    assert_eq!(
-        read.options,
-        from_value(rock_garden(false), "biome").unwrap()
-    );
+    let read = library().read::<BiomeFile>("garden", &text).unwrap();
+    assert_eq!(read.options, rock_garden_file());
 }
 
 #[test]
@@ -363,7 +382,7 @@ fn a_malformed_biome_link_gives_a_clear_error() {
     // A link whose reference names nothing.
     let error = read(|v| v["terrain"] = link(json!(["dunes"]), json!({})));
     assert!(
-        error.contains("Expected a Terrain recipe reference in a link"),
+        error.contains("Expected a terrain recipe reference in a link"),
         "{error}"
     );
 }

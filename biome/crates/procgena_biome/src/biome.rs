@@ -77,16 +77,7 @@ impl Serialize for BiomeTerrain {
 
 impl<'de> Deserialize<'de> for BiomeTerrain {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(match read_source(Value::deserialize(d)?, "Terrain")? {
-            Source::Name(key) => {
-                let recipe = crate::library::builtin()
-                    .resolve::<TerrainRecipe>(&key)
-                    .map_err(serde::de::Error::custom)?;
-                Self {
-                    options: recipe.terrain.clone(),
-                    reference: Some(Value::String(key)),
-                }
-            }
+        Ok(match read_source(Value::deserialize(d)?, "terrain")? {
             Source::Inline(options) => Self::new(options),
             Source::Linked(reference, options) => Self {
                 options,

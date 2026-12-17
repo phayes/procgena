@@ -1,0 +1,40 @@
+//! A library of built-in recipes for the tests, and Ecotope entries and
+//! files read through it.
+
+#![allow(dead_code)]
+
+use procgena_biome::{Asset, BiomeFile, Ecotope, EcotopeRecipe};
+use procgena_core::library::Library;
+use serde_json::{Value, json};
+
+/// A library of every kind an Ecotope or Biome names, and of Biomes, with
+/// the built-in recipes only.
+pub fn library() -> Library {
+    let mut library = Library::new();
+    procgena_biome::register(&mut library).register::<BiomeFile>();
+    library
+}
+
+/// `source`, what an Ecotope entry of asset kind `kind` names (a
+/// reference, or a map of changes with a `base`), as a link the library
+/// made to the settings it names.
+pub fn linked(kind: &str, source: Value) -> Value {
+    let mut value = json!({
+        "layers": { "layer": { "priority": 1, "entries": { "entry": { kind: source } } } }
+    });
+    library().relink("ecotope", &mut value).unwrap();
+    value["layers"]["layer"]["entries"]["entry"][kind].take()
+}
+
+/// The asset of kind `kind` that `source` names, read from its link.
+pub fn asset(kind: &str, source: Value) -> Asset {
+    Asset::new(kind, linked(kind, source)).unwrap()
+}
+
+/// The Ecotope of a file's text, read through the library.
+pub fn ecotope(text: &str) -> Ecotope {
+    library()
+        .read::<EcotopeRecipe>("test", text)
+        .unwrap()
+        .ecotope
+}
