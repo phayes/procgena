@@ -1479,7 +1479,8 @@ chain and its distances stay as they are.
   fixes, which wait for AL2 because it is changing the same crates, and a
   timing run on a quiet machine: crowded scenes cost the same as before, but
   sparse ones measured 2–5 ms slower while other builds were running. Step 4
-  has started: the fly agaric's and the fir's causes are being looked for.
+  has started: most of the fly agaric's and the fir's causes are found, and
+  listed under the faults below.
   Of step 7, the view directions have moved, in Rust and in one WESL source
   that Bevy and Studio share.
 - **What step 1 found:** today's impostors save GPU time only for trees
@@ -1519,15 +1520,27 @@ chain and its distances stay as they are.
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
 - **Faults found and not fixed.** Step 4 is for the brightness ones. No step
   covers the others yet:
+  - **Every impostor is as rough and as reflective as every other.** The
+    shader uses roughness 0.9 and reflectance 0.5 for all of them. The fly
+    agaric's own values are about 0.45 and 0.35, and the fir's needles are
+    about 0.48 rough. This makes the agaric about 7% too bright and is the
+    fir's biggest fault, making it 12–15% too dark.
   - **The oak and the limb are too bright**, most of all when small. The
     shader makes the averaged normal full length again, which throws away
-    how much the normals under a pixel disagree. Lighting the short normal
-    instead brings the oak to 0.94, the limb to 1.02 and the boulder to
-    1.00 at 0.04, but darkens the fir to 0.59. Doing it properly means
-    averaging each light over the spread of normals, which Bevy's lighting
-    has no hook for.
-  - **The fly agaric is too bright for another reason**, not yet found.
-  - **The fir is too dark at every size.** Cause not found.
+    how much the normals under a pixel disagree. Simply lighting the short
+    normal goes too far the other way once roughness and reflectance are
+    right: 0.86 for the oak and 0.88 for the limb at 0.04. Doing it properly
+    means averaging each light over the spread of normals, which Bevy's
+    lighting has no hook for.
+  - **The comparison tool overstates some brightness errors.** It draws into
+    an 8-bit picture that cuts off bright surfaces, differently for a mesh
+    and an impostor. This is why the agaric looked 33% too bright when
+    small; about 13% is real.
+  - **The fir with the sun behind it** is 10–40% darker than its mesh, more
+    when small. Cause not found.
+  - **The fir's mesh gets about 25% brighter when small**, through its leaf
+    texture's smaller mip levels. The impostor doesn't follow it. Flora's
+    bake also reads that texture without the mesh's anisotropic filtering.
   - **The fir loses area when small.** Flora's small mip levels aren't the
     cause: the ones used at these sizes hold 2–8% more leaf than full size.
   - **The limb loses area when small**, because twigs thinner than a texel
