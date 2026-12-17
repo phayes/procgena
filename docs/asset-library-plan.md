@@ -501,6 +501,11 @@ still open into ROADMAP and delete this plan.
   directory, and Studio downloads and unpacks a pack with `derived/` already
   filled. The bundle format caps a file at 2 GiB and 10,000 entries, which is
   one reason to limit which impostors are baked.
+- **Redrawing Bevy scenes when the library changes.** The Bevy crates read the
+  library when they need an asset. What is already drawn keeps its look, and
+  the texture and specimen caches go by name, so they can't tell that a recipe
+  was edited. Redrawing needs caches that go by content. Studio has its own
+  renderer and isn't affected.
 - **The unused `tree/` crates.** They aren't in the workspace and aren't
   built. Their recipes don't move, but `tree/textures.yml` stays in use as the
   source list for cards and bark photos.
