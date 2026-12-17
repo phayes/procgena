@@ -368,12 +368,7 @@ impl Stage {
         let module = d.create_shader_module(ShaderModuleDescriptor {
             label: Some("Terrain"),
             source: ShaderSource::Wgsl(
-                concat!(
-                    include_str!("terrain/geometry.wgsl"),
-                    "\n",
-                    include_str!("terrain.wgsl")
-                )
-                .into(),
+                include_str!(concat!(env!("OUT_DIR"), "/terrain.wgsl")).into(),
             ),
         });
         let compute = |entry| {

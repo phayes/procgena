@@ -67,7 +67,7 @@ impl Region {
     }
 
     /// Intersection of an orthographic view ray and the terrain. Coordinates
-    /// are fractions of the region span in the same frame as stage.wgsl.
+    /// are fractions of the region span, the frame `shaders/camera.wesl` uses.
     pub fn hit(&self, view: View, screen: Vec2) -> Vec3 {
         self.hit_on(view, screen, |p| self.sample_overview(p).height)
     }

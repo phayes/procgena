@@ -132,7 +132,7 @@ pub struct Label {
     pub cached: u32,
 }
 
-// Match project_point in terrain.wgsl. The base extent's frame, colour
+// Match project_point in shaders/terrain.wesl. The base extent's frame, colour
 // range and shadow origin stay fixed as individual meshes are replaced.
 pub(super) struct Camera {
     right: Vec2,

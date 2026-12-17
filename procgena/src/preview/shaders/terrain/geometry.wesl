@@ -1,9 +1,28 @@
+// Terrain tiles as triangles: their vertices, the joins between tiles of
+// different detail, and the provisional sample grid. The Terrain view and
+// a Biome's ground share them. A Biome binds these buffers in group 1,
+// after its stage camera, so compile with the `biome` feature there.
+
 struct Vertex { position: vec3f, id: u32, normal: vec3f, elevation: f32 }
 struct Outlines {
     // First segment, first outer segment, end (exclusive), padding.
     ranges: array<vec4u,4096>,
     lines: array<vec4f>,
 }
+
+@if(biome) @group(1) @binding(1) var<storage, read> vertices: array<Vertex>;
+@if(biome) @group(1) @binding(2) var<storage, read> indices: array<u32>;
+@if(biome) @group(1) @binding(7) var<storage, read> outlines: Outlines;
+@if(biome) @group(1) @binding(10) var<storage, read> samples: array<vec2f>;
+@if(biome) @group(1) @binding(13) var<storage, read> fine_edge: array<f32>;
+@if(biome) @group(1) @binding(14) var<storage, read> coarse_edge: array<f32>;
+@if(!biome) @group(0) @binding(1) var<storage, read> vertices: array<Vertex>;
+@if(!biome) @group(0) @binding(2) var<storage, read> indices: array<u32>;
+@if(!biome) @group(0) @binding(7) var<storage, read> outlines: Outlines;
+@if(!biome) @group(0) @binding(10) var<storage, read> samples: array<vec2f>;
+@if(!biome) @group(0) @binding(13) var<storage, read> fine_edge: array<f32>;
+@if(!biome) @group(0) @binding(14) var<storage, read> coarse_edge: array<f32>;
+
 const QUAD = array<vec2u,6>(vec2u(0,0),vec2u(0,1),vec2u(1,0),
                             vec2u(1,0),vec2u(0,1),vec2u(1,1));
 

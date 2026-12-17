@@ -1,5 +1,15 @@
-// The baker and every draw use the same hemi-octahedral layout. Stage
-// supplies FRAMES and VIEW_TEXELS from the atlas allocation constants.
+// Bakes specimens into impostor atlases and draws them as camera-facing
+// cards: their colour, picking and shadows, and the top-down canopy tiles.
+// The baker and every draw use the impostor crate's atlas layout.
+
+import package::camera::{camera, decode, picked_pixel};
+import package::impostor::layout::{view_basis, view_cell, view_direction};
+import package::instance::{InstanceTransform, dither, placed, transition};
+import package::light::illumination;
+import package::maps::{flip, leaf, repeat_sampler, secondary};
+import package::material::{Varyings, finish, pigment};
+import package::shadow::visibility;
+import constants::{FRAMES, VIEW_TEXELS};
 
 const PADDING = 1.04;
 
@@ -162,12 +172,6 @@ struct CardPixel {
     @builtin(frag_depth) depth: f32,
 }
 
-fn illumination(n: vec3f, sunlight: f32) -> vec3f {
-    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
-    return sky + vec3f(0.21, 0.13, 0.08) * (1.0 - n.y)
-        + sunlight * max(dot(n, camera.sun.xyz), 0.0) * camera.sun.w * vec3f(1, 0.91, 0.79);
-}
-
 // How far the shadow lookup moves the surface an impostor shows towards
 // the sun and out along its normal, as a fraction of the card's width.
 // The camera and the sun see an impostor through different baked views,
@@ -233,22 +237,4 @@ fn tile_pixel(v: Card) -> Crown {
     return Crown(vec4f(s.colour * a, a),
         vec4f(s.normal * 0.5 + 0.5, saturate(height / 64.0)) * a,
         1.0 / (1.0 + height));
-}
-
-// Trilinear sampling merges the 128 m pages into 256 m, 512 m and
-// larger groups. Offset the eye ray with the canopy's local height.
-fn canopy_colour(xz: vec2f, soil: vec3f) -> vec3f {
-    let uv = (xz - camera.tile.xy) / camera.tile.z;
-    let level = max(log2(camera.tile.w / max(camera.lod.x, 0.0001)), 0.);
-    let a = textureSampleLevel(leaf, repeat_sampler, uv, level);
-    let d = textureSampleLevel(secondary, repeat_sampler, uv, level);
-    let height = d.a * 64.0 / max(0.15,a.a);
-    let offset = camera.eye.xz * height / (camera.tile.z * max(camera.eye.y,0.1));
-    let b = textureSampleLevel(leaf, repeat_sampler, uv + offset, level);
-    let e = textureSampleLevel(secondary, repeat_sampler, uv + offset, level);
-    let albedo = mix(a,b,0.45);
-    let surface_data = mix(d,e,0.45) / max(albedo.a, 0.01);
-    let n = normalize(surface_data.xyz * 2.0 - 1.0 + vec3f(0,0.001,0));
-    let ambient = soil * (1.0 - a.a * 0.45);
-    return mix(soil,ambient * (1.-albedo.a) + albedo.rgb * illumination(n, 1.),camera.lod.y);
 }

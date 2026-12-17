@@ -1,3 +1,8 @@
+// The Terrain view: its tiles' boundaries and measures, their shadows,
+// shading, picking and water, and the mesh export.
+
+import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, outlines, samples, vertices};
+
 struct Camera {
     tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f,
     detail: vec4f, seam: vec3f, show_sea_level: f32, pivot: vec4f,
@@ -10,18 +15,13 @@ struct Report {
 }
 struct Info { draw: array<u32,5>, committed: Report, attempt: Report }
 @group(0) @binding(0) var<uniform> camera: Camera;
-@group(0) @binding(1) var<storage,read> vertices: array<Vertex>;
-@group(0) @binding(2) var<storage,read> indices: array<u32>;
 @group(0) @binding(3) var<storage,read> bounds: array<Info>;
 @group(0) @binding(4) var shadows: texture_depth_2d;
 @group(0) @binding(5) var comparison: sampler_comparison;
 @group(0) @binding(6) var<storage,read_write> perimeter: array<f32>;
-@group(0) @binding(13) var<storage,read> fine_edge: array<f32>;
-@group(0) @binding(14) var<storage,read> coarse_edge: array<f32>;
 struct TagMeasures { slope2:f32, convex:f32, concave:f32, relief:f32, candidates:u32 }
 @group(0) @binding(15) var<storage,read> face_tags: array<u32>;
 @group(0) @binding(16) var<storage,read> measures: array<TagMeasures>;
-@group(0) @binding(7) var<storage,read> outlines: Outlines;
 
 // Project each committed boundary segment onto the 65 lattice points
 // of its side. Half-open intervals give each point exactly one writer.
@@ -212,7 +212,6 @@ fn join_shadow(@builtin(vertex_index) corner:u32)->@builtin(position) vec4f {
 
 // A provisional surface for dragging and thumbnails. Pull the exact
 // source samples, including the normal halo, without refining a TIN.
-@group(0) @binding(10) var<storage,read> samples: array<vec2f>;
 @group(0) @binding(11) var<storage,read_write> range_out: vec2f;
 @group(0) @binding(12) var<storage,read> height_range: vec2f;
 var<workgroup> ranges: array<vec2f,64>;

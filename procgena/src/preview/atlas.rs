@@ -4,8 +4,7 @@ use super::render::{DEPTH, FORMAT, attachment};
 use wgpu::*;
 
 pub const DETAIL: TextureFormat = TextureFormat::Rgba8Unorm;
-pub const VIEW: u32 = 64;
-pub const FRAMES: u32 = 5;
+include!("atlas_size.rs");
 
 pub struct Atlas {
     pub colour: TextureView,
@@ -127,7 +126,12 @@ impl Atlas {
 }
 
 pub fn downsample(device: &Device) -> RenderPipeline {
-    let module = device.create_shader_module(include_wgsl!("downsample.wgsl"));
+    let module = device.create_shader_module(ShaderModuleDescriptor {
+        label: Some("Impostor reduction"),
+        source: ShaderSource::Wgsl(
+            include_str!(concat!(env!("OUT_DIR"), "/downsample.wgsl")).into(),
+        ),
+    });
     device.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some("Impostor reduction"),
         layout: None,

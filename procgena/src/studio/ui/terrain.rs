@@ -374,7 +374,7 @@ impl Editor {
     }
 }
 
-// Swatches use the linear palette in preview/terrain.wgsl.
+// Swatches use the linear palette in preview/shaders/terrain.wesl.
 const FORMS: [(&str, [f32; 3]); 12] = [
     ("All tags", [0.; 3]),
     ("Valley", [0.04, 0.50, 0.65]),

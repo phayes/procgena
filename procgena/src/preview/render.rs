@@ -59,7 +59,7 @@ fn direction(yaw: f32, pitch: f32) -> Vec3 {
     )
 }
 
-// Keep the layout in sync with Camera in stage.wgsl. The matrices and
+// Keep the layout in sync with Camera in shaders/camera.wesl. The matrices and
 // lighting are common to every batch in a draw.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -313,30 +313,24 @@ impl Target {
 
 impl Stage {
     pub fn new(device: &Device) -> Self {
-        let module = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("Studio stage and shared impostor layout"),
-            source: ShaderSource::Wgsl(
-                format!(
-                    "const FRAMES = {}u;\nconst VIEW_TEXELS = {}.0;\n{}",
-                    atlas::FRAMES,
-                    atlas::VIEW,
-                    concat!(
-                        include_str!(
-                            "../../../impostor/crates/procgena_impostor/src/shaders/layout.wesl"
-                        ),
-                        "\n",
-                        include_str!("stage.wgsl"),
-                        "\n",
-                        include_str!("impostors.wgsl"),
-                        "\n",
-                        include_str!("terrain/geometry.wgsl"),
-                        "\n",
-                        include_str!("biome.wgsl")
-                    )
-                )
-                .into(),
-            ),
-        });
+        let module = |label, wgsl: &'static str| {
+            device.create_shader_module(ShaderModuleDescriptor {
+                label: Some(label),
+                source: ShaderSource::Wgsl(wgsl.into()),
+            })
+        };
+        let meshes = module(
+            "Studio meshes",
+            include_str!(concat!(env!("OUT_DIR"), "/stage.wgsl")),
+        );
+        let impostors = module(
+            "Studio impostors",
+            include_str!(concat!(env!("OUT_DIR"), "/impostors.wgsl")),
+        );
+        let ground_module = module(
+            "Studio Biome ground",
+            include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl")),
+        );
         let buffers = [
             Some(VertexBufferLayout {
                 array_stride: size_of::<Vertex>() as u64,
@@ -400,6 +394,13 @@ impl Stage {
             let card = tile || matches!(vertex, "card_model" | "card_selection" | "card_cast");
             let cast =
                 matches!(vertex, "shadow_vertex" | "card_cast") || fragment == Some("ground_mask");
+            let module = if ground {
+                &ground_module
+            } else if bake || card {
+                &impostors
+            } else {
+                &meshes
+            };
             let pair = [Some(FORMAT.into()), Some(atlas::DETAIL.into())];
             let targets = [Some(
                 if pick { TextureFormat::R32Uint } else { FORMAT }.into(),
@@ -408,7 +409,7 @@ impl Stage {
                 label: Some(vertex),
                 layout: None,
                 vertex: VertexState {
-                    module: &module,
+                    module,
                     entry_point: Some(vertex),
                     buffers: if floor || ground {
                         &[]
@@ -420,7 +421,7 @@ impl Stage {
                     compilation_options: Default::default(),
                 },
                 fragment: fragment.map(|name| FragmentState {
-                    module: &module,
+                    module,
                     entry_point: Some(name),
                     targets: if cast {
                         &[]

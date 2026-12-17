@@ -1,5 +1,13 @@
-// Tile geometry and joins are shared with terrain.wgsl. Project them
-// through the same camera and light as the instances on this region.
+// Draws a Biome's ground: the terrain tiles and joins, projected through
+// the same camera and light as the specimens on the region.
+
+import package::camera::camera;
+import package::canopy::canopy_colour;
+import package::light::illumination;
+import package::maps::{repeat_sampler, surface};
+import package::shadow::visibility;
+import package::terrain::geometry::{Vertex, field_vertex_at, indices, join_sample, outlines, vertices};
+
 struct GroundTile {
     tile: vec4f,     // origin XZ, tile size, field width
     seam: vec4f,     // side, start, scale, GroundMode
@@ -8,12 +16,6 @@ struct GroundTile {
     outline: vec4f,  // outline index centre and radius
 }
 @group(1) @binding(0) var<uniform> ground: GroundTile;
-@group(1) @binding(1) var<storage, read> vertices: array<Vertex>;
-@group(1) @binding(2) var<storage, read> indices: array<u32>;
-@group(1) @binding(7) var<storage, read> outlines: Outlines;
-@group(1) @binding(10) var<storage, read> samples: array<vec2f>;
-@group(1) @binding(13) var<storage, read> fine_edge: array<f32>;
-@group(1) @binding(14) var<storage, read> coarse_edge: array<f32>;
 
 struct Land {
     @builtin(position) clip: vec4f,
