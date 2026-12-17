@@ -173,16 +173,16 @@ pub struct Generator(
     std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
 );
 
-/// The built-in or frozen texture that a flora specimen's `bark_texture`
-/// names, or `None` when it names none or the name isn't found. Used by
-/// [`Generator::encode`] and [`Generator::encode_lower`], whose callers
-/// pass no bark texture.
-fn flora_bark(spec: &Specimen) -> Option<procgena_texture::TextureOptions> {
-    let name = spec.value.get("bark_texture")?.as_str()?;
-    if name.is_empty() {
-        return None;
+/// Fails when the flora specimen `spec` names a bark texture, which only
+/// [`Generator::encode_flora`] can be given.
+fn without_bark_texture(spec: &Specimen) -> Result<(), String> {
+    match spec.value["bark_texture"].as_str() {
+        Some(name) if !name.is_empty() => Err(format!(
+            "This plant names the bark texture {name}: look it up and grow the plant \
+             with Generator::encode_flora"
+        )),
+        _ => Ok(()),
     }
-    procgena_texture::TextureOptions::from_reference(name).ok()
 }
 
 fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
@@ -216,6 +216,13 @@ impl Generator {
         )
     }
 
+    /// Records the commands that grow `spec` at full detail.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `spec`'s options are invalid or its kind is unknown, and
+    /// for a flora specimen that names a bark texture: grow that with
+    /// [`encode_flora`](Self::encode_flora) and the texture.
     pub fn encode(
         &self,
         device: &wgpu::Device,
@@ -231,7 +238,8 @@ impl Generator {
                     .encode(device, encoder, spec);
             }
             "flora" => {
-                return self.encode_flora(device, encoder, spec, flora_bark(spec).as_ref(), false);
+                without_bark_texture(spec)?;
+                return self.encode_flora(device, encoder, spec, None, false);
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "texture" => recipe::texture(spec, &mut plan)?,
@@ -283,6 +291,11 @@ impl Generator {
 
     /// Optional intermediate mesh for instanced scenes. Export and the
     /// individual specimen inspector always use the full resolution mesh.
+    ///
+    /// # Errors
+    ///
+    /// As for [`encode`](Self::encode), a flora specimen that names a bark
+    /// texture included.
     pub fn encode_lower(
         &self,
         device: &wgpu::Device,
@@ -306,8 +319,9 @@ impl Generator {
             "mushroom" => mushroom::plan(spec, &mut plan, true)?,
             "fruit" | "flower" => fruit::plan(spec, &mut plan, true)?,
             "flora" => {
+                without_bark_texture(spec)?;
                 return self
-                    .encode_flora(device, encoder, spec, flora_bark(spec).as_ref(), true)
+                    .encode_flora(device, encoder, spec, None, true)
                     .map(Some);
             }
             _ => return Ok(None),

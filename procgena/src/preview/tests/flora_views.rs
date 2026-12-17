@@ -24,9 +24,9 @@ fn flora_views() {
     for (row, recipe) in FloraRecipe::all().enumerate() {
         let s = Specimen::of(recipe);
         let mut e = device.create_command_encoder(&Default::default());
-        let mut high = generator.encode(&device, &mut e, &s).unwrap();
-        let low = generator
-            .encode_lower(&device, &mut e, &s)
+        let library = registry();
+        let mut high = super::super::grow(&generator, &device, &mut e, &s, &library).unwrap();
+        let low = super::super::grow_lower(&generator, &device, &mut e, &s, &library)
             .unwrap()
             .unwrap();
         q.submit([e.finish()]);

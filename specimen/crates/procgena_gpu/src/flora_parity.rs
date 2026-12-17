@@ -118,7 +118,7 @@ fn woody_vertices() {
         recipe.flora.game_level = level;
         let mut encoder = device.create_command_encoder(&Default::default());
         let mesh = generator
-            .encode(&device, &mut encoder, &Specimen::of(&recipe))
+            .encode_flora(&device, &mut encoder, &Specimen::of(&recipe), None, false)
             .unwrap();
         queue.submit([encoder.finish()]);
         let mut vertices = mesh.read_vertices(&device, &queue).unwrap();
@@ -200,8 +200,12 @@ fn bending_a_frond_moves_its_leaflets_only() {
     let generator = Generator::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let spec = Specimen::of(FloraRecipe::tg_western_sword_fern());
-    let mut mesh = generator.encode(&d, &mut e, &spec).unwrap();
-    let cards = generator.encode_lower(&d, &mut e, &spec).unwrap().unwrap();
+    let mut mesh = generator
+        .encode_flora(&d, &mut e, &spec, None, false)
+        .unwrap();
+    let cards = generator
+        .encode_flora(&d, &mut e, &spec, None, true)
+        .unwrap();
     let bend = Bend::new(&d);
     let unchanged = bend.encode(&d, &mut e, &mesh, 1, [0.; 3]).unwrap();
     let posed = bend

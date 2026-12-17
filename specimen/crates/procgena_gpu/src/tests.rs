@@ -18,9 +18,43 @@ fn device() -> (wgpu::Device, wgpu::Queue) {
     block_on(adapter.request_device(&Default::default())).unwrap()
 }
 
+/// Records the commands that grow `spec`, at its lower level when `lower`
+/// is set. A tree is grown with [`Generator::encode_flora`] and the
+/// built-in bark texture it names.
+fn encode_any(
+    g: &Generator,
+    d: &wgpu::Device,
+    e: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    lower: bool,
+) -> GpuMesh {
+    if spec.kind == "flora" {
+        let bark = spec.value["bark_texture"]
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(|name| procgena_texture::TextureOptions::find(&registry(), name).unwrap());
+        return g.encode_flora(d, e, spec, bark.as_ref(), lower).unwrap();
+    }
+    if lower {
+        g.encode_lower(d, e, spec).unwrap().unwrap()
+    } else {
+        g.encode(d, e, spec).unwrap()
+    }
+}
+
+#[test]
+fn a_tree_that_names_a_bark_texture_needs_encode_flora() {
+    let library = registry();
+    let tree =
+        |key: &str| Specimen::of(&*library.resolve::<procgena_flora::FloraRecipe>(key).unwrap());
+    let error = without_bark_texture(&tree("tg_bigleaf_maple")).unwrap_err();
+    assert!(error.contains("bigleaf_maple_bark") && error.contains("encode_flora"));
+    without_bark_texture(&tree("tg_english_oak")).unwrap();
+}
+
 fn grow(g: &Generator, d: &wgpu::Device, q: &wgpu::Queue, s: &Specimen) -> Vec<Vertex> {
     let mut encoder = d.create_command_encoder(&Default::default());
-    let mesh = g.encode(d, &mut encoder, s).unwrap();
+    let mesh = encode_any(g, d, &mut encoder, s, false);
     let (tx, rx) = std::sync::mpsc::channel();
     mesh.measure(d, &mut encoder, move |r| tx.send(r).unwrap());
     q.submit([encoder.finish()]);
@@ -311,14 +345,7 @@ fn flora_growth() {
         let spec = Specimen::of(recipe);
         for lower in [false, true] {
             let mut encoder = d.create_command_encoder(&Default::default());
-            let mesh = if lower {
-                generator
-                    .encode_lower(&d, &mut encoder, &spec)
-                    .unwrap()
-                    .unwrap()
-            } else {
-                generator.encode(&d, &mut encoder, &spec).unwrap()
-            };
+            let mesh = encode_any(&generator, &d, &mut encoder, &spec, lower);
             q.submit([encoder.finish()]);
             let vertices = mesh.read_vertices(&d, &q).unwrap();
             let reference = recipe.flora.plan(lower).unwrap();
@@ -388,11 +415,7 @@ fn maple_stems_and_authored_branch_cards() {
         let spec = Specimen::of(recipe);
         for lower in [false, true] {
             let mut e = d.create_command_encoder(&Default::default());
-            let mesh = if lower {
-                generator.encode_lower(&d, &mut e, &spec).unwrap().unwrap()
-            } else {
-                generator.encode(&d, &mut e, &spec).unwrap()
-            };
+            let mesh = encode_any(&generator, &d, &mut e, &spec, lower);
             q.submit([e.finish()]);
             assert_eq!(
                 mesh.materials.surface.as_deref(),

@@ -51,7 +51,7 @@ fn gallery() {
     let mut sheet = image::RgbaImage::new(n * 4, n * (recipes.len() - skip).div_ceil(4) as u32);
     for (ordinal, (key, spec)) in recipes.into_iter().enumerate() {
         let mut encoder = device.create_command_encoder(&Default::default());
-        let mut mesh = generator.encode(&device, &mut encoder, &spec).unwrap();
+        let mut mesh = super::grow(&generator, &device, &mut encoder, &spec, &registry).unwrap();
         let count = mesh.vertex_count;
         let mut renders = Vec::new();
         for (vertices, isolate) in [(count, false), (0, false), (count, true)] {
@@ -147,7 +147,9 @@ fn pick_oak() {
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
-    let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
+    let mesh = Generator::new(&d)
+        .encode_flora(&d, &mut e, &s, None, false)
+        .unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = d.create_texture(&TextureDescriptor {
         label: None,
@@ -221,13 +223,14 @@ fn exported_maple_has_embedded_cutout_foliage() {
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut e = d.create_command_encoder(&Default::default());
-    let mesh = Generator::new(&d)
-        .encode(
-            &d,
-            &mut e,
-            &Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple()),
-        )
-        .unwrap();
+    let mesh = super::grow(
+        &Generator::new(&d),
+        &d,
+        &mut e,
+        &Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple()),
+        &registry(),
+    )
+    .unwrap();
     q.submit([e.finish()]);
     let verts = mesh.read_vertices(&d, &q).unwrap();
     let path = std::env::temp_dir().join(format!("procgena-maple-{}.glb", std::process::id()));
@@ -443,7 +446,9 @@ fn pick_translated_ecotope_instance() {
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
-    let mesh = Generator::new(&d).encode(&d, &mut e, &s).unwrap();
+    let mesh = Generator::new(&d)
+        .encode_flora(&d, &mut e, &s, None, false)
+        .unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = attachment(&d, [256, 256], FORMAT, 1);
     let outside = Mat4::from_translation(100. * Vec3::X).to_cols_array();
@@ -1127,7 +1132,9 @@ fn flora_preview_bake_and_export() {
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let spec = Specimen::of(FloraRecipe::tg_english_oak());
-    let mesh = Generator::new(&d).encode(&d, &mut e, &spec).unwrap();
+    let mesh = Generator::new(&d)
+        .encode_flora(&d, &mut e, &spec, None, false)
+        .unwrap();
     let _atlas = stage.bake(&q, &d, &mut e, &mesh);
     let target = Target::new(&d, [256, 256]);
     let output = readable_output(&d, [256, 256]);
@@ -1264,20 +1271,20 @@ fn texture_preview_and_project_export() {
     let mut texture = Specimen::of(TextureRecipe::silver_furrowed_bark());
     std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
     let tile = generator.encode(&d, &mut e, &texture).unwrap();
+    let mut library = registry();
+    let project_bark = "base: builtin:silver_furrowed_bark\ntexture:\n  resolution: 128\n";
+    library
+        .add("texture", "project_bark", project_bark, None)
+        .unwrap();
     let mut maple = Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple());
     std::sync::Arc::make_mut(&mut maple.value)["bark_texture"] = "project_bark".into();
-    let mut tree = generator.encode(&d, &mut e, &maple).unwrap();
+    let mut tree = super::grow(&generator, &d, &mut e, &maple, &library).unwrap();
     q.submit([e.finish()]);
     assert_eq!(tile.read_vertices(&d, &q).unwrap().len(), 6);
     assert_eq!(
         tree.materials.surface.as_deref(),
         Some("texture/project_bark")
     );
-    let mut library = registry();
-    let project_bark = "base: builtin:silver_furrowed_bark\ntexture:\n  resolution: 128\n";
-    library
-        .add("texture", "project_bark", project_bark, None)
-        .unwrap();
     stage.maps.set_library(&library);
     let picture = stage.maps.get(&d, &q, tree.materials.surface.as_deref());
     stage.maps.check_paint().unwrap();
@@ -1735,8 +1742,8 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
         .unwrap();
     let oak = Specimen::resolve(&library, "flora", "tg_english_oak", Layer::BuiltIn).unwrap();
 
-    // Each vertex of the oak named `bark`, grown as Studio grows it and as
-    // the generator alone does, in a fixed order.
+    // Each vertex of the oak naming `bark`, in a fixed order: grown as
+    // Studio grows it, or with the texture found by its name alone.
     let vertices = |bark: &str, studio: bool| {
         let mut tree = oak.clone();
         std::sync::Arc::make_mut(&mut tree.value)["bark_texture"] = bark.into();
@@ -1744,7 +1751,11 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
         let mesh = if studio {
             super::grow(&generator, &d, &mut e, &tree, &library).unwrap()
         } else {
-            generator.encode(&d, &mut e, &tree).unwrap()
+            // Only a built-in texture is found by its name alone.
+            let found = procgena_texture::TextureOptions::from_reference(bark).ok();
+            generator
+                .encode_flora(&d, &mut e, &tree, found.as_ref(), false)
+                .unwrap()
         };
         q.submit([e.finish()]);
         let mut vertices: Vec<Vec<u8>> = mesh
