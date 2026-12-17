@@ -3175,7 +3175,7 @@ decisions and each step's "done when" are in
 
 | Milestone | Covers | Needs |
 |---|---|---|
-| **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: in progress.** Churn window | None |
+| **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: built (2026-12-16).** All 1,693 built-in recipes written out as files load in 187 ms in a release build. Churn window | None |
 | **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in | AL1; step 1 of the impostor overhaul |
 | **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
