@@ -427,6 +427,32 @@ fn draw(
     }
 }
 
+/// The specimen to build when viewing an asset on its own. Flora is always
+/// shown at full resolution. The recipe keeps its own game level, which
+/// Ecotopes, Biomes and export still use.
+fn viewed(spec: &Specimen) -> Specimen {
+    let mut spec = spec.clone();
+    if spec.kind == "flora" && spec.value["game_level"] != "full" {
+        Arc::make_mut(&mut spec.value)["game_level"] = "full".into();
+    }
+    spec
+}
+
+#[test]
+fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
+    let mut flora = Specimen::default();
+    for level in ["full", "game", "mobile"] {
+        Arc::make_mut(&mut flora.value)["game_level"] = level.into();
+        let shown = viewed(&flora);
+        shown.validate().unwrap();
+        assert_eq!(shown.value["game_level"], "full");
+        assert_eq!(shown.value["recipe"], flora.value["recipe"]);
+        assert_eq!(flora.value["game_level"], level);
+    }
+    let bark = Specimen::of(procgena_texture::TextureRecipe::silver_furrowed_bark());
+    assert_eq!(viewed(&bark), bark);
+}
+
 impl Renderer {
     fn export(
         &self,
@@ -738,7 +764,8 @@ impl Renderer {
                     );
                 } else {
                     if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
-                        let mesh = match self.generator.encode(device, &mut encoder, spec) {
+                        let mesh = match self.generator.encode(device, &mut encoder, &viewed(spec))
+                        {
                             Ok(mesh) => mesh,
                             Err(error) => {
                                 // Keep the UI responsive until the user changes
@@ -887,7 +914,10 @@ impl Renderer {
                     None,
                     scene.frame(device, queue, view, terrain.as_ref()),
                 );
-            } else if let Ok(mesh) = self.generator.encode(device, &mut encoder, &pic.specimen) {
+            } else if let Ok(mesh) =
+                self.generator
+                    .encode(device, &mut encoder, &viewed(&pic.specimen))
+            {
                 self.stage.draw(
                     queue,
                     device,

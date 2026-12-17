@@ -1369,7 +1369,8 @@ go to the few copies near the camera.
       cluster specimens are a separate follow-up after it.
     - **Physics is deferred.** Colliders reading `game_level` are not
       built now.
-    - **The studio** shows `game_level` by default. ST7b's viewing
+    - **The studio** shows `game_level` by default, except Flora recipes,
+      which are always viewed at full resolution. ST7b's viewing
       distance becomes previewing the chain: pretend a distance, force
       the lower mesh or the impostor, and read back which is drawn and
       why.
@@ -3147,7 +3148,7 @@ summary below is for ordering.
 | **ST5b** Picking by part paths | D3 part paths for single parts | X1's `part()`, fruit AC1 |
 | **ST6** Texture library | One `TextureCatalogue` for every crate's texture list, import to BC7 KTX2 with `ctt` | ST2, ST3, ST4 |
 | **ST7a** Problems, overlays, stats | Problems panel, debug overlays, live stats, one Detail and Quality control | ST0, ST1 |
-| **ST7b** Chain preview | IX's chain preview on the view frame: pretend a distance in metres, force the lower mesh or the impostor, and read back the size on screen, the next threshold and the step drawn. The studio shows each recipe's `game_level` | IX Step 4's chain preview |
+| **ST7b** Chain preview | IX's chain preview on the view frame: pretend a distance in metres, force the lower mesh or the impostor, and read back the size on screen, the next threshold and the step drawn. The studio shows each recipe's `game_level`, and Flora at full resolution | IX Step 4's chain preview |
 | **ST8** Export and commands | One Export, screenshot, turntable, command palette, shortcuts | ST0; turntable after ST4 |
 | **ST9** Later | A/B compare, seed browser, node diagram, preview contexts, Biome editing and World cover | B1, W1 for their kinds |
 | Far future | The studio as an extension of the Bevy editor (decided by the user 2026-11-24: not planned until Bevy offers editor extensions; research in the plan's "Bevy editor") | Bevy editor extensions |

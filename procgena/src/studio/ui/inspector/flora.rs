@@ -40,7 +40,7 @@ const SECTIONS: &[Section] = &[
         Tab::Shape,
         "wood",
         "Growth & conditions",
-        "habit variant meshProfile height heightMode radius branching stems stemAngle bend lean",
+        "habit variant height heightMode radius branching stems stemAngle bend lean",
     ),
     section(
         Tab::Shape,
@@ -130,7 +130,7 @@ const PATCH_SECTIONS: &[Section] = &[
         Tab::Shape,
         "",
         "Growth & form",
-        "variant meshProfile planes height spread lean density variation",
+        "variant planes height spread lean density variation",
     ),
     section(
         Tab::Shape,
@@ -435,11 +435,7 @@ pub(super) fn show(
                     .fields
                     .split_whitespace()
                     .filter(|&k| {
-                        if (k == "meshProfile" && changed)
-                            || (k == "variation"
-                                && filtered
-                                && !woody
-                                && section.tab == Tab::Material)
+                        if (k == "variation" && filtered && !woody && section.tab == Tab::Material)
                             || !available(info, k)
                         {
                             return false;
@@ -568,7 +564,7 @@ fn section_hint(section: &Section, next: &Specimen) -> Option<&'static str> {
 }
 
 fn available(info: &Value, k: &str) -> bool {
-    if matches!(k, "game_level" | "meshProfile") {
+    if k == "game_level" {
         return true;
     }
     if k == "bark_texture" {
@@ -600,7 +596,6 @@ fn label(key: &str) -> String {
         "curveRes" => "Curve detail".into(),
         "ringRes" => "Ring detail".into(),
         "detail" => "Full detail".into(),
-        "meshProfile" => "Mesh profile".into(),
         "shape" => "Leaf profile".into(),
         "leafSource" => "Leaf source".into(),
         "barkSource" => "Bark source".into(),
@@ -642,13 +637,6 @@ fn label(key: &str) -> String {
 
 fn get<'a>(s: &'a Specimen, k: &str) -> &'a Value {
     match k {
-        "meshProfile" => {
-            if s.value["game_level"] == "full" {
-                &s.value["recipe"]["detail"]
-            } else {
-                &s.value["game_level"]
-            }
-        }
         "game_level" | "bark_texture" => &s.value[k],
         _ => &s.value["recipe"][k],
     }
@@ -656,16 +644,6 @@ fn get<'a>(s: &'a Specimen, k: &str) -> &'a Value {
 
 pub(super) fn apply(next: &mut Specimen, key: &str, value: Value) {
     let data = Arc::make_mut(&mut next.value);
-    if key == "meshProfile" {
-        if matches!(value.as_str(), Some("game" | "mobile")) {
-            data["game_level"] = value;
-            data["recipe"]["detail"] = "balanced".into();
-        } else {
-            data["game_level"] = "full".into();
-            data["recipe"]["detail"] = value;
-        }
-        return;
-    }
     if matches!(key, "barkSource" | "barkType") {
         data["bark_texture"] = "".into();
     }
@@ -761,9 +739,6 @@ fn row(
     };
     let hint = match key {
         "habit" => "Apply an age, growth habit or weather condition to the current tree",
-        "meshProfile" => {
-            "Balanced and close-up use full resolution. Game and mobile thin the same specimen."
-        }
         "leafSource" => "Borrow the blade, shape and arrangement from another species",
         "barkSource" => "Borrow the bark colours and structure from another species",
         "leafSize" if authored => "Length of the authored foliage card in metres",
@@ -870,9 +845,7 @@ fn row(
             Value::from("game"),
             Value::from("mobile"),
         ];
-        let profiles = ["balanced", "closeup", "game", "mobile"].map(Value::from);
         let values = match key {
-            "meshProfile" => Some(profiles.as_slice()),
             "variant" | "habit" => info["catalogue"]["variants"].as_array().map(Vec::as_slice),
             "game_level" => Some(levels.as_slice()),
             _ => choices(key),

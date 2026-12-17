@@ -395,10 +395,12 @@ If files have changed on disk, choose **Reload** to reapply unsaved
 changes over the current files. A deleted draft with edits can be saved
 under a new name.
 
-**Export** is optional. It reads the current mesh in metres, including
-parts hidden by isolation. GLB embeds available colour maps and the leaf
-alpha mask. OBJ carries part groups, colours, normals and UVs. Preview
-lighting, procedural shading and wind are outside both formats.
+**Export** is optional. It writes the mesh in metres, including parts
+hidden by isolation. Flora uses the recipe's **Game level**, so a thinned
+recipe exports fewer triangles than the preview shows. GLB embeds
+available colour maps and the leaf alpha mask. OBJ carries part groups,
+colours, normals and UVs. Preview lighting, procedural shading and wind
+are outside both formats.
 
 ## Navigation
 
@@ -422,7 +424,8 @@ the triangle count and full dimensions of the current mesh.
 The [GPU path](../ARCHITECTURE.md#12-recipes-data-and-the-studio)
 emits triangle buffers in compute shaders. TreeGen flora grows from settings
 and a seed on the GPU. The host resolves recipe references and schedules
-compute passes. A specimen preview uses its configured detail.
+compute passes. Flora recipes are always previewed at full resolution,
+whatever their **Game level**. Other assets use their configured detail.
 Ecotope previews apply density and mesh transitions. The Bevy field renderer
 adds wind and interaction.
 

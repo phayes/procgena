@@ -833,7 +833,8 @@ saves only a quality setting, never levels (the user, 2026-11-25).
 - **The view frame draws the chain** (game level → lower mesh →
   impostor) by default, so what you see is what a game gets. Its
   preview (ST7b) pretends a distance, forces the lower mesh or the
-  impostor, and is never saved.
+  impostor, and is never saved. Flora recipes, and their thumbnails, are
+  the exception: they are always viewed at full resolution.
 - **The readout says which step is drawn and why**, for example "game
   level · size on screen" or "impostor · forced".
 - **Thumbnails and captures** draw the game level unless their recipe

@@ -12,7 +12,8 @@
 > separate from Biome ground paint. `game_level`, specimen identity and
 > the bake chain stand. Step 3 deleted the
 > old metre `Lod` once the renderer took the chain in Step 4. "Near level"
-> is the earlier name of `game_level`.
+> is the earlier name of `game_level`. Since 2026-12-16 the studio always
+> views Flora recipes at full resolution instead of their `game_level`.
 
 Worker plan for roadmap milestone IX ("Experiment: lean heavily on
 impostors"). Written 2026-11-24 from the decisions recorded in
