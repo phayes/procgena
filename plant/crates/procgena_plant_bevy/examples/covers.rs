@@ -2,8 +2,9 @@
 //! Each plot follows its `.ecotope.yml` file in `assets/covers`; save a
 //! file to update the plot while the example runs with file watching enabled.
 //!
-//! The rows are the recipe groups of `CompiledCover::all`, near to far, each
-//! left to right, so a recipe added to a group shows up here without editing
+//! The rows are the recipe groups of `CompiledCover::all`, near to far in
+//! alphabetical order, each left to right by name, so a recipe added to a
+//! group shows up here without editing
 //! the example. Each patch sits on its own ground (`common::setting`), and a
 //! 1.8 m figure stands in front for scale.
 //!
@@ -106,6 +107,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         Camera3d::default(),
@@ -144,7 +146,8 @@ fn setup(
         Vec3::new(0.0, 0.0, PATCH * 0.5 + 2.5),
     );
 
-    for (row, group) in CompiledCover::all()
+    for (row, group) in CompiledCover::all(&library)
+        .map(Result::unwrap)
         .collect::<Vec<_>>()
         .chunk_by(|a, b| a.group == b.group)
         .enumerate()

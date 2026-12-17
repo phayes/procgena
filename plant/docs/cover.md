@@ -54,9 +54,13 @@ use the same renderer as ordinary fields.
 A standalone `PlantCover` without `PlacedCrowns` continues to scatter
 individual crowns on the GPU, including its own tufting and clustering.
 It uses the same density units and ignores the specimen layout settings.
-With `PlantPlugins` installed, load a single-layer file as a `Handle<CoverAsset>`.
-Once loaded, use `PlantCover::from_recipe(&asset.0, size)`. To select a keyed
-layer from an Ecotope already in memory, use
+With `PlantPlugins` installed, look a single-layer Ecotope up in the app's
+recipe library, the `AssetLibrary` resource, with
+`CompiledCover::named(&library, "meadow")`; the project's Ecotope of that key
+comes first. Or load a single-layer file as a `Handle<CoverAsset>`, and once
+it has loaded use `PlantCover::from_recipe(&asset.0, size)`. The plants a
+file names are looked up in the same library. To select a keyed layer from an
+Ecotope already in memory, use
 
 ```rust
 use bevy::prelude::*;
@@ -116,7 +120,8 @@ stand well above `MEADOW` (0.6 m at most); to keep grass under 0.4 m there as
 well, scale the heights of the field's plants:
 
 ```rust
-let mut field = PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(800.0));
+let meadow = CompiledCover::named(&library, "meadow").unwrap();
+let mut field = PlantCover::from_recipe(&meadow, Vec2::splat(800.0));
 for entry in field.options.plants.to_mut() {
     entry.plant.height *= 0.4 / 0.6;
     entry.plant.accent.height *= 0.4 / 0.6;
@@ -135,7 +140,7 @@ on its own: 60 for `MEADOW_GRASS`, 40 for `SEED_HEADS`, 2 for `FERN`. In a
 field it grows at its density times its `density_scale` (1 by default):
 
 ```rust
-let options = CompiledCover::named("summer_tall").unwrap().buffer.clone()
+let options = CompiledCover::named(&library, "summer_tall").unwrap().buffer
     .with_plants(vec![
         // 40 × 0.1 = 4 seed heads per m².
         CoverEntry::new(PlantParams::SEED_HEADS).scaled(0.1),

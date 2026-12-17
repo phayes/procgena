@@ -38,7 +38,7 @@ fn every_term_plant() -> PlantParams {
 
 /// A field enabling every optional field appearance feature for the given plants.
 fn every_term(plants: Vec<CoverEntry>) -> PlantCover {
-    let meadow = CompiledCover::named("meadow").unwrap().clone().buffer;
+    let meadow = crate::tests::cover("meadow").buffer;
     let options = CoverBuffer {
         toon_bands: 3,
         ground_tint: GroundTint {

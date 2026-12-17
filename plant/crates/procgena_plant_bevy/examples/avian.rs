@@ -52,6 +52,7 @@ struct Thrown {
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -85,7 +86,7 @@ fn setup(
     ));
 
     commands.spawn(PlantCover::from_recipe(
-        CompiledCover::named("meadow").unwrap(),
+        &CompiledCover::named(&library, "meadow").unwrap(),
         Vec2::splat(64.0),
     ));
 

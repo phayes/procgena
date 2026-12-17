@@ -410,9 +410,9 @@ impl Default for PlantBrushFootprint {
 /// ```no_run
 /// # use bevy::prelude::*;
 /// # use procgena_plant_bevy::prelude::*;
-/// # fn setup(mut commands: Commands) {
+/// # fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
 /// commands.spawn((
-///     PlantCover::from_recipe(CompiledCover::named("lawn").unwrap(), Vec2::splat(64.0)),
+///     PlantCover::from_recipe(&CompiledCover::named(&library, "lawn").unwrap(), Vec2::splat(64.0)),
 ///     // Mowed lawn is back to full height in about a minute; paths through
 ///     // it never close.
 ///     PlantRegrowth { density_rate: 0.0, height_rate: 0.015 },

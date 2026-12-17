@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 
 use procgena_core::library::Library;
+use procgena_core::recipe::Recipe;
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
 use procgena_mushroom::MushroomRecipe;
@@ -17,18 +18,25 @@ use crate::EcotopeRecipe;
 /// Terrain, Ecotopes, and the assets an Ecotope entry places (flora,
 /// plants, stones, dead wood and mushrooms). It doesn't register Biomes.
 ///
-/// # Panics
-///
-/// Panics if `library` already has one of these kinds.
+/// A kind `library` already has is left as it is, so this can be called on
+/// a library that some of these kinds were registered in already, or
+/// called twice.
 pub fn register(library: &mut Library) -> &mut Library {
+    add::<TerrainRecipe>(library);
+    add::<EcotopeRecipe>(library);
+    add::<FloraRecipe>(library);
+    add::<PlantRecipe>(library);
+    add::<StoneRecipe>(library);
+    add::<DeadwoodRecipe>(library);
+    add::<MushroomRecipe>(library);
     library
-        .register::<TerrainRecipe>()
-        .register::<EcotopeRecipe>()
-        .register::<FloraRecipe>()
-        .register::<PlantRecipe>()
-        .register::<StoneRecipe>()
-        .register::<DeadwoodRecipe>()
-        .register::<MushroomRecipe>()
+}
+
+/// Registers `P` in `library` unless its kind is already there.
+fn add<P: Recipe>(library: &mut Library) {
+    if !library.kinds().any(|kind| kind == P::KIND) {
+        library.register::<P>();
+    }
 }
 
 /// The library that the Biomes built into this crate, and Biome settings

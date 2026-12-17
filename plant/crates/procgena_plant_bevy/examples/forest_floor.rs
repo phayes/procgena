@@ -46,6 +46,7 @@ fn setup(
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         DirectionalLight {
@@ -70,7 +71,8 @@ fn setup(
     ));
 
     // The file names of the recipes, which `--only` takes.
-    let forest: Vec<_> = CompiledCover::all()
+    let forest: Vec<_> = CompiledCover::all(&library)
+        .map(Result::unwrap)
         .filter(|p| p.group == "Forest")
         .collect();
     let names: Vec<String> = forest.iter().map(|recipe| recipe.key.to_string()).collect();
@@ -92,7 +94,7 @@ fn setup(
                 names.join(", ")
             );
         };
-        commands.spawn(field(forest[index], 12.0));
+        commands.spawn(field(&forest[index], 12.0));
         commands.spawn((
             Camera3d::default(),
             Transform::from_xyz(0.0, 1.4, 4.5).looking_at(Vec3::new(0.0, 0.2, 0.0), Vec3::Y),

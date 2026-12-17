@@ -261,7 +261,7 @@ fn gpu_a_raised_camera_matches_the_cpu_mirror() {
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_fields_that_meet_grow_the_blades_of_one() {
     // Tufted grass, so roots are pulled across the seams.
-    let options = CompiledCover::named("summer_wild").unwrap().buffer.clone();
+    let options = crate::tests::cover("summer_wild").buffer.clone();
     assert!(options.plants.iter().any(|entry| entry.plant.tufts > 0.0));
 
     // One field, 70 by 50 m around (3, -4).

@@ -260,6 +260,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         Camera3d::default(),
@@ -314,11 +315,11 @@ fn setup(
             Vec2::splat(PLOT),
         );
         // The recipe's own field until its file has loaded.
-        let recipe = CompiledCover::named(name).expect("every plot is a field recipe");
+        let recipe = CompiledCover::named(&library, name).expect("every plot is a field recipe");
         commands.spawn((
             PlantCover {
                 density_map,
-                ..PlantCover::from_recipe(recipe, Vec2::splat(PLOT))
+                ..PlantCover::from_recipe(&recipe, Vec2::splat(PLOT))
             },
             common::CoverFile(assets.load(format!(
                 "embedded://procgena_plant/ecotopes/{name}.ecotope.yml"

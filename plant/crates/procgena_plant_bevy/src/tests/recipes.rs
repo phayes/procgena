@@ -4,7 +4,10 @@
 
 use std::fmt::Write as _;
 
-use crate::{CompiledCover, PlantParams, PlantRecipe};
+use procgena_biome::EcotopeRecipe;
+
+use crate::compiled::is_cover;
+use crate::{PlantParams, PlantRecipe};
 
 /// The lines around the generated tables in `docs/recipes.md`.
 const TABLE_START: &str =
@@ -28,7 +31,11 @@ fn recipe_tables() -> String {
         "| Cover recipe | Name | Plants | Tallest plant (m) | Plants per m² | Spacing (cm) |\n\
          | --- | --- | --- | --- | --- | --- |\n",
     );
-    for recipe in CompiledCover::all() {
+    // In the order of the built-in catalogue, which the page follows.
+    let covers = EcotopeRecipe::all()
+        .filter(|recipe| is_cover(recipe))
+        .map(|recipe| super::cover(&recipe.key));
+    for recipe in covers {
         let field = &recipe.buffer;
         let tallest = field
             .plants

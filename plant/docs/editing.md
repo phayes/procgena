@@ -119,7 +119,7 @@ own mask:
 
 ```rust
 commands.spawn((
-    PlantCover::from_recipe(CompiledCover::named("lawn").unwrap(), Vec2::splat(64.0)),
+    PlantCover::from_recipe(&CompiledCover::named(&library, "lawn").unwrap(), Vec2::splat(64.0)),
     // Mowed lawn is back to full height in about a minute; paths never close.
     PlantRegrowth { density_rate: 0.0, height_rate: 0.015 },
 ));
@@ -173,7 +173,7 @@ There is no burn op: burning is a clear plus what the game shows. A fire is a
 `PlantBrush` with a rate (or edits of strength below 1, spreading as the
 game's fire spreads), and the flames, smoke and embers are the game's
 particles. For charred stubble, lay a second field of
-`CompiledCover::named("burnt_regrowth").unwrap()` over the first, cleared everywhere at the start,
+`CompiledCover::named(&library, "burnt_regrowth")` over the first, cleared everywhere at the start,
 and paint it in where the fire clears the living grass:
 
 ```rust

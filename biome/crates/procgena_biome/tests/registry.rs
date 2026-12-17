@@ -30,6 +30,21 @@ fn register_adds_every_kind_an_ecotope_or_biome_names() {
 }
 
 #[test]
+fn register_keeps_the_kinds_already_there() {
+    let mut library = Library::new();
+    library.register::<StoneRecipe>().register::<FloraRecipe>();
+    procgena_biome::register(&mut library);
+    procgena_biome::register(&mut library);
+    let kinds: Vec<&str> = library.kinds().collect();
+    assert_eq!(
+        kinds,
+        [
+            "stone", "flora", "terrain", "ecotope", "plant", "deadwood", "mushroom"
+        ]
+    );
+}
+
+#[test]
 fn a_built_in_ecotope_reads_the_same_through_a_library() {
     let library = library();
     for builtin in EcotopeRecipe::all() {

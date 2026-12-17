@@ -1,9 +1,10 @@
 //! The one recipe library a Bevy app's assets are looked up in.
 
 use std::ops::Deref;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use bevy::app::{App, First, PreStartup};
-use bevy::ecs::change_detection::DetectChanges;
+use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Res, ResMut};
 use procgena_core::library::Library;
@@ -21,7 +22,8 @@ use procgena_core::recipe::Recipe;
 ///
 /// Read the [`Library`] through `Deref`. Work that runs on another thread
 /// or in the render world takes a copy with `library.clone()`, which is
-/// cheap and doesn't change when the resource does.
+/// cheap and doesn't change when the resource does. Asset loaders, which
+/// can't read resources, take theirs from a [`LoaderLibrary`].
 ///
 /// Assets read the library when they are asked for. After it changes, what
 /// is already drawn keeps its look and new requests see the new library,
@@ -34,18 +36,59 @@ pub struct AssetLibrary {
     registrations: Vec<Registration>,
 }
 
-/// One kind a plugin registered, and how to add it to a library that
-/// lacks it.
+/// Kinds a plugin registered, and how to add them to a library.
 #[derive(Clone, Copy)]
 struct Registration {
-    kind: &'static str,
+    /// Names the registration, so registering it again does nothing.
+    name: &'static str,
+    /// Adds the kinds that a library lacks, and leaves the others alone.
     add: fn(&mut Library),
 }
 
-/// Every kind the plugins registered, kept apart from [`AssetLibrary`] so
-/// that a library inserted after the plugins gets them too.
+/// What the plugins asked for, kept apart from [`AssetLibrary`] so that a
+/// library inserted after the plugins gets it too.
 #[derive(Resource, Default)]
-struct Registrations(Vec<Registration>);
+struct Kept {
+    /// Every registration, in the order made.
+    registrations: Vec<Registration>,
+    /// The copy given to asset loaders.
+    loaders: LoaderLibrary,
+}
+
+/// A copy of the app's [`AssetLibrary`] for asset loaders, which run on
+/// other threads and can't read resources. Get one from
+/// [`AssetLibrary::loader_library`] when building a loader, and call
+/// [`get`](Self::get) each time a load starts.
+///
+/// The copy follows the resource, kinds included: from the app's first
+/// frame on it is the library as it was at the start of the frame, and a
+/// change made during a frame reaches it at the start of the next. A load
+/// that has started keeps the library it started with.
+#[derive(Clone, Default)]
+pub struct LoaderLibrary(Arc<RwLock<Library>>);
+
+impl std::fmt::Debug for LoaderLibrary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoaderLibrary").finish_non_exhaustive()
+    }
+}
+
+impl LoaderLibrary {
+    /// The app's library, as described on [`LoaderLibrary`]. Cheap: the
+    /// library shares its recipes with the resource's.
+    #[must_use]
+    pub fn get(&self) -> Library {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Makes `library` the copy that loaders get.
+    fn publish(&self, library: &Library) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = library.clone();
+    }
+}
 
 /// Registers `P` in `library` unless its kind is already there.
 fn add_kind<P: Recipe>(library: &mut Library) {
@@ -79,30 +122,54 @@ impl AssetLibrary {
     /// [`AssetLibrary`] if the app has none. Asset plugins call it from
     /// their `build`; calling it again for the same kind does nothing.
     pub fn register<P: Recipe>(app: &mut App) {
-        if !app.world().contains_resource::<Registrations>() {
-            app.init_resource::<Registrations>()
-                .add_systems(PreStartup, keep_kinds)
-                .add_systems(First, keep_kinds);
-        }
-        app.init_resource::<AssetLibrary>();
-        let registration = Registration {
-            kind: P::KIND,
-            add: add_kind::<P>,
-        };
+        Self::register_kinds(app, P::KIND, add_kind::<P>);
+    }
+
+    /// Like [`register`](Self::register), for kinds that another crate
+    /// adds together, such as every kind an Ecotope can name.
+    ///
+    /// `add` must add only the kinds a library lacks, and leave the others
+    /// alone: it is called again for every library the app gets. `name`
+    /// names the registration, so calling this again with the same `name`
+    /// does nothing.
+    pub fn register_kinds(app: &mut App, name: &'static str, add: fn(&mut Library)) {
+        Self::install(app);
+        let registration = Registration { name, add };
         let world = app.world_mut();
-        let mut registrations = world.resource_mut::<Registrations>();
-        if !registrations.0.iter().any(|r| r.kind == P::KIND) {
-            registrations.0.push(registration);
+        let mut kept = world.resource_mut::<Kept>();
+        if !kept.registrations.iter().any(|r| r.name == name) {
+            kept.registrations.push(registration);
         }
         world.resource_mut::<AssetLibrary>().keep(registration);
     }
 
-    /// Remembers `registration` and adds its kind to the library.
+    /// The copy of the app's library for an asset loader to read; see
+    /// [`LoaderLibrary`]. Inserts an empty [`AssetLibrary`] if the app has
+    /// none. Plugins call it from their `build`.
+    pub fn loader_library(app: &mut App) -> LoaderLibrary {
+        Self::install(app);
+        let world = app.world();
+        let loaders = world.resource::<Kept>().loaders.clone();
+        loaders.publish(world.resource::<AssetLibrary>());
+        loaders
+    }
+
+    /// Adds the resources and the system that keep the app's library.
+    fn install(app: &mut App) {
+        if !app.world().contains_resource::<Kept>() {
+            app.init_resource::<Kept>()
+                .add_systems(PreStartup, keep_library)
+                .add_systems(First, keep_library);
+        }
+        app.init_resource::<AssetLibrary>();
+    }
+
+    /// Remembers `registration` and adds its kinds to the library.
     fn keep(&mut self, registration: Registration) {
         if !self
             .registrations
             .iter()
-            .any(|r| r.kind == registration.kind)
+            .any(|r| r.name == registration.name)
         {
             self.registrations.push(registration);
         }
@@ -119,26 +186,20 @@ impl Deref for AssetLibrary {
 }
 
 /// Adds the registered kinds to an [`AssetLibrary`] that was inserted or
-/// replaced since the last run and lacks them.
-fn keep_kinds(registrations: Res<Registrations>, library: Option<ResMut<AssetLibrary>>) {
+/// changed since the last run, and gives the result to the loaders.
+fn keep_library(kept: Res<Kept>, library: Option<ResMut<AssetLibrary>>) {
     let Some(mut library) = library else {
         return;
     };
     if !library.is_changed() {
         return;
     }
-    let missing: Vec<Registration> = registrations
-        .0
-        .iter()
-        .filter(|r| {
-            !library.registrations.iter().any(|kept| kept.kind == r.kind)
-                || !library.library.kinds().any(|kind| kind == r.kind)
-        })
-        .copied()
-        .collect();
-    for registration in missing {
-        library.keep(registration);
+    // It is already marked as changed, so adding kinds needn't mark it again.
+    let library = library.bypass_change_detection();
+    for registration in &kept.registrations {
+        library.keep(*registration);
     }
+    kept.loaders.publish(&library.library);
 }
 
 #[cfg(test)]
@@ -252,6 +313,63 @@ mod tests {
         assert!(kinds(&app).is_empty());
         app.update();
         assert_eq!(kinds(&app), ["rock"]);
+    }
+
+    /// Adds Rock and Moss, each only if missing.
+    fn rock_and_moss(library: &mut Library) {
+        add_kind::<Rock>(library);
+        add_kind::<Moss>(library);
+    }
+
+    #[test]
+    fn kinds_registered_together_join_those_registered_alone() {
+        let mut app = App::new();
+        AssetLibrary::register::<Rock>(&mut app);
+        AssetLibrary::register_kinds(&mut app, "ground", rock_and_moss);
+        AssetLibrary::register_kinds(&mut app, "ground", rock_and_moss);
+        assert_eq!(kinds(&app), ["moss", "rock"]);
+
+        // A replacement gets them all, by `set` or by insertion.
+        app.world_mut()
+            .resource_mut::<AssetLibrary>()
+            .set(Library::new());
+        assert_eq!(kinds(&app), ["moss", "rock"]);
+        app.insert_resource(AssetLibrary::new(Library::new()));
+        app.update();
+        assert_eq!(kinds(&app), ["moss", "rock"]);
+    }
+
+    #[test]
+    fn loaders_see_the_library_from_the_start_of_each_frame() {
+        let namespace = |library: &Library| library.namespace(Layer::Project).map(str::to_owned);
+        let named = |name: &str| {
+            let mut library = Library::new();
+            library.set_namespace(name).unwrap();
+            library
+        };
+
+        // A library inserted after the plugins reaches the loaders, with
+        // the plugins' kinds, before the first frame's systems run.
+        let mut app = App::new();
+        AssetLibrary::register::<Rock>(&mut app);
+        let loaders = AssetLibrary::loader_library(&mut app);
+        app.insert_resource(AssetLibrary::new(named("first")));
+        assert_eq!(namespace(&loaders.get()), None);
+        app.add_systems(bevy::app::Startup, {
+            let loaders = loaders.clone();
+            move || assert_eq!(namespace(&loaders.get()).as_deref(), Some("first"))
+        });
+        app.update();
+        assert_eq!(loaders.get().kinds().collect::<Vec<_>>(), ["rock"]);
+
+        // A replacement made during a frame reaches them at the next.
+        app.world_mut()
+            .resource_mut::<AssetLibrary>()
+            .set(named("second"));
+        assert_eq!(namespace(&loaders.get()).as_deref(), Some("first"));
+        app.update();
+        assert_eq!(namespace(&loaders.get()).as_deref(), Some("second"));
+        assert_eq!(loaders.get().kinds().collect::<Vec<_>>(), ["rock"]);
     }
 
     #[test]

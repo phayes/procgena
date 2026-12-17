@@ -74,6 +74,7 @@ fn chunk(center: Vec2, side: f32) -> Mesh {
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut ground: ResMut<Assets<FarPlantMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -103,7 +104,10 @@ fn setup(
     ));
 
     // The terrain, in chunks, fading to the grass colour past the last blade.
-    let field = PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(SIZE));
+    let field = PlantCover::from_recipe(
+        &CompiledCover::named(&library, "meadow").unwrap(),
+        Vec2::splat(SIZE),
+    );
     let terrain = ground.add(FarPlantMaterial {
         base: StandardMaterial {
             base_color: Color::srgb(0.2, 0.15, 0.09),

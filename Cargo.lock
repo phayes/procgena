@@ -5933,6 +5933,8 @@ dependencies = [
  "bytemuck",
  "image",
  "procgena_biome",
+ "procgena_core",
+ "procgena_core_bevy",
  "procgena_plant",
  "procgena_plant_bevy",
  "proptest",

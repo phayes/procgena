@@ -28,9 +28,6 @@ fn main() {
     let mut app = App::new();
     common::ExampleArgs::parse().install(&mut app, "procgena_plant: custom terrain material");
     app.add_plugins((PlantPlugins, MaterialPlugin::<Terrain>::default()))
-        .insert_resource(TerrainPlants(FarPlants::new(
-            &CompiledCover::named("meadow").unwrap().clone().buffer,
-        )))
         .add_systems(Startup, setup)
         .add_systems(Update, follow_the_plants.after(PlantWindSystems::Sample))
         .run();
@@ -83,8 +80,10 @@ fn setup(
     mut shaders: ResMut<Assets<Shader>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut terrains: ResMut<Assets<Terrain>>,
-    terrain_plants: Res<TerrainPlants>,
+    library: Res<AssetLibrary>,
 ) {
+    let meadow = CompiledCover::named(&library, "meadow").unwrap();
+    let terrain_plants = FarPlants::new(&meadow.buffer);
     shaders
         .insert(
             &TERRAIN_SHADER,
@@ -105,22 +104,16 @@ fn setup(
     ));
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(1000.0, 1000.0))),
-        MeshMaterial3d(
-            terrains.add(Terrain {
-                // `follow_the_plants` brings it up to date every frame.
-                far: terrain_plants
-                    .0
-                    .uniform(&PlantWindFrame::default(), &PlantSettings::default()),
-                gusts: FarPlants::GUSTS,
-                look: TerrainLook {
-                    soil: LinearRgba::from(Color::srgb(0.2, 0.15, 0.09)).to_vec4(),
-                    sun: sun.normalize().extend(0.0),
-                },
-            }),
-        ),
+        MeshMaterial3d(terrains.add(Terrain {
+            // `follow_the_plants` brings it up to date every frame.
+            far: terrain_plants.uniform(&PlantWindFrame::default(), &PlantSettings::default()),
+            gusts: FarPlants::GUSTS,
+            look: TerrainLook {
+                soil: LinearRgba::from(Color::srgb(0.2, 0.15, 0.09)).to_vec4(),
+                sun: sun.normalize().extend(0.0),
+            },
+        })),
     ));
-    commands.spawn(PlantCover::from_recipe(
-        CompiledCover::named("meadow").unwrap(),
-        Vec2::splat(400.0),
-    ));
+    commands.spawn(PlantCover::from_recipe(&meadow, Vec2::splat(400.0)));
+    commands.insert_resource(TerrainPlants(terrain_plants));
 }

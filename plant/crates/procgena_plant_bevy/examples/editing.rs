@@ -81,6 +81,7 @@ const REGROWTH: PlantRegrowth = PlantRegrowth {
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut edits: MessageWriter<PlantEdit>,
@@ -109,7 +110,7 @@ fn setup(
     ));
     commands.spawn((
         PlantCover::from_recipe(
-            CompiledCover::named("tall_prairie").unwrap(),
+            &CompiledCover::named(&library, "tall_prairie").unwrap(),
             Vec2::splat(64.0),
         ),
         REGROWTH,

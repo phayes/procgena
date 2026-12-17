@@ -75,6 +75,7 @@ fn drive_wind(time: Res<Time>, weather: Res<Weather>, mut wind: ResMut<PlantWind
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut far_materials: ResMut<Assets<FarPlantMaterial>>,
 ) {
@@ -91,8 +92,10 @@ fn setup(
         Transform::from_xyz(4.0, 8.0, 3.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    let field =
-        PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(100.0));
+    let field = PlantCover::from_recipe(
+        &CompiledCover::named(&library, "meadow").unwrap(),
+        Vec2::splat(100.0),
+    );
     let soil = StandardMaterial {
         base_color: Color::srgb(0.2, 0.15, 0.09),
         perceptual_roughness: 0.95,

@@ -5,6 +5,41 @@ break the API; each breaking change below says what to write instead.
 
 ## Unreleased
 
+### Covers come from the app's recipe library
+
+`CompiledCover::named` and `CompiledCover::all` look covers up in a
+`procgena_core` recipe library instead of the built-in catalogue, so a
+project's own Ecotopes and plants are found too, the project's first. In an
+app the library is the `AssetLibrary` resource (from `procgena_core_bevy`,
+also in the prelude): `PlantPlugin` and `PlantFilePlugin` add it if missing
+and make it know Ecotopes and every kind they name. Insert your own, before
+or after the plugins, to use a project's recipes.
+
+- `.ecotope.yml` and `.plant.yml` files loaded as assets look the plants they
+  name, and a plant file's `base`, up in that library. A load sees the
+  library as it was at the start of the frame; one asked for before the app's
+  first frame sees the library the plugins were added with.
+- The embedded built-in cover files name their plants as `builtin:<key>`, so
+  a copy keeps the built-in plants even in a project that has a plant of the
+  same key.
+- `all` lists the project's covers first, then the built-in ones, each by
+  group and then by name, no longer in catalogue order. An Ecotope that
+  can't be read is listed as an error instead of stopping the program.
+- Each call reads and compiles the cover again; keep the covers you use.
+- `PlantFilePlugin` reads the built-in plants and covers from the app's
+  library when it is added, so it takes longer to add: about 90 ms per app
+  in a release build, where it took about 20 ms after the first app.
+
+**Breaking, and what to write instead**
+
+| Before | Now |
+|--------|-----|
+| `CompiledCover::named(key)`, an `Option<&'static CompiledCover>` | `CompiledCover::named(&library, key)`, a `Result<CompiledCover, CoverError>`; in a system, take `library: Res<AssetLibrary>` |
+| `CompiledCover::all()`, every cover | `CompiledCover::all(&library)`, a `Result` per cover; `.map(Result::unwrap)` or handle the `CoverError` |
+| `PlantCover::from_recipe(CompiledCover::named(key).unwrap(), size)` | `PlantCover::from_recipe(&CompiledCover::named(&library, key).unwrap(), size)` |
+| `CoverLoader` and `PlantParamsLoader` with `Default` | `CoverLoader::new(library)` and `PlantParamsLoader::new(library)`, with `AssetLibrary::loader_library(app)`; `PlantFilePlugin` registers them |
+| A cover file that can't be read, as `PlantFileError::Io` | `PlantFileError::File` with the reading error; a file that isn't one plant cover layer is still `Io` |
+
 ### Plant recipes join the recipe registry
 
 `PlantRecipe` and `PlantScatterRecipe` implement `procgena_core::recipe::Recipe`,

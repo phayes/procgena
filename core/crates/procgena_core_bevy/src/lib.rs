@@ -47,7 +47,7 @@ pub mod instanced;
 mod library;
 pub mod texture;
 
-pub use library::AssetLibrary;
+pub use library::{AssetLibrary, LoaderLibrary};
 
 use bevy::app::{App, Plugin};
 use bevy::camera::visibility::VisibilityRange;
