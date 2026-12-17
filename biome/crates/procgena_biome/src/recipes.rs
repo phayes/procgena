@@ -4,13 +4,14 @@
 //! [`BiomeRecipe::named`] looks one up by its exact key.
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
+
+use procgena_terrain::TerrainRecipe;
+use serde_json::Value;
 
 use crate::biome::{Biome, BiomeTerrain};
 
 /// A named, ready-made Biome.
-///
-/// Bare recipes are available as constants, such as
-/// [`BiomeRecipe::PLAINS`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeRecipe {
     /// The recipe's key, such as `"plains"`: lower case with underscores.
@@ -28,126 +29,92 @@ pub struct BiomeRecipe {
     pub default_seed: u32,
 }
 
-/// The default empty Biome on the Terrain recipe with key `terrain`.
-const fn bare_recipe(
-    key: &'static str,
-    name: &'static str,
-    description: &'static str,
-    terrain: &'static str,
-) -> BiomeRecipe {
-    BiomeRecipe {
-        key: Cow::Borrowed(key),
-        name: Cow::Borrowed(name),
-        description: Cow::Borrowed(description),
-        group: Cow::Borrowed("Bare land"),
-        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed(terrain))),
-        default_seed: 0,
-    }
-}
-
-impl BiomeRecipe {
-    /// Bare plains: nearly flat land with slow swells, and no cover.
-    pub const PLAINS: Self = bare_recipe(
+/// The default empty Biome of each Terrain recipe, in the Terrain recipes'
+/// order: its key, which is also its Terrain recipe's key, its name and its
+/// description.
+const BARE_LAND: [(&str, &str, &str); 10] = [
+    (
         "plains",
         "Plains",
         "Bare plains: nearly flat land with slow swells, and no cover.",
-        "plains",
-    );
-
-    /// Bare rolling hills a few tens of metres high, and no cover.
-    pub const ROLLING_HILLS: Self = bare_recipe(
+    ),
+    (
         "rolling_hills",
         "Rolling hills",
         "Bare rolling hills a few tens of metres high, and no cover.",
-        "rolling_hills",
-    );
-
-    /// Bare ridged mountain ranges, and no cover.
-    pub const MOUNTAINS: Self = bare_recipe(
+    ),
+    (
         "mountains",
         "Mountains",
         "Bare ridged mountain ranges, and no cover.",
-        "mountains",
-    );
-
-    /// Low, smooth ridges break up a gently rippled desert floor.
-    pub const DESERT: Self = bare_recipe(
+    ),
+    (
         "desert",
         "Desert",
         "Low, smooth ridges break up a gently rippled desert floor.",
-        "desert",
-    );
-
-    /// Closely spaced single-octave crests and soft hollows.
-    pub const DUNES: Self = bare_recipe(
+    ),
+    (
         "dunes",
         "Dunes",
         "Closely spaced single-octave crests and soft hollows.",
-        "dunes",
-    );
-
-    /// A high, eroded plain cut by branching ravines.
-    pub const BADLANDS: Self = bare_recipe(
+    ),
+    (
         "badlands",
         "Badlands",
         "A high, eroded plain cut by branching ravines.",
-        "badlands",
-    );
-
-    /// Low banks of silt and narrow channels near sea level.
-    pub const TIDAL_FLATS: Self = bare_recipe(
+    ),
+    (
         "tidal_flats",
         "Tidal flats",
         "Low banks of silt and narrow channels near sea level.",
-        "tidal_flats",
-    );
-
-    /// A sunken shelf with rounded islets and a broken volcanic backbone.
-    pub const ISLANDS: Self = bare_recipe(
+    ),
+    (
         "islands",
         "Islands",
         "A sunken shelf with rounded islets and a broken volcanic backbone.",
-        "islands",
-    );
-
-    /// A rolling seabed with low submerged banks.
-    pub const SHALLOW_OCEAN: Self = bare_recipe(
+    ),
+    (
         "shallow_ocean",
         "Shallow ocean",
         "A rolling seabed with low submerged banks.",
-        "shallow_ocean",
-    );
-
-    /// A deep basin with long trenches and gentle abyssal hills.
-    pub const DEEP_OCEAN: Self = bare_recipe(
+    ),
+    (
         "deep_ocean",
         "Deep ocean",
         "A deep basin with long trenches and gentle abyssal hills.",
-        "deep_ocean",
-    );
+    ),
+];
 
-    /// The default empty Biome for each Terrain recipe, in the Terrain
-    /// recipes' order.
-    pub const BARE_LAND: [Self; 10] = [
-        Self::PLAINS,
-        Self::ROLLING_HILLS,
-        Self::MOUNTAINS,
-        Self::DESERT,
-        Self::DUNES,
-        Self::BADLANDS,
-        Self::TIDAL_FLATS,
-        Self::ISLANDS,
-        Self::SHALLOW_OCEAN,
-        Self::DEEP_OCEAN,
-    ];
+/// The built-in empty Biomes, in [`BARE_LAND`]'s order, each on its
+/// Terrain recipe.
+pub(crate) fn bare_land() -> &'static [BiomeRecipe] {
+    static RECIPES: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
+        BARE_LAND
+            .into_iter()
+            .map(|(key, name, description)| {
+                let terrain = crate::library::builtin()
+                    .resolve::<TerrainRecipe>(key)
+                    .expect("every bare Biome has a built-in Terrain recipe");
+                BiomeRecipe {
+                    key: Cow::Borrowed(key),
+                    name: Cow::Borrowed(name),
+                    description: Cow::Borrowed(description),
+                    group: Cow::Borrowed("Bare land"),
+                    biome: Biome::empty(BiomeTerrain::recipe(&terrain)),
+                    default_seed: 0,
+                }
+            })
+            .collect()
+    });
+    &RECIPES
+}
 
-    /// Bare terrain groups. Covered recipes are loaded from Biome files.
-    pub const GROUPS: &'static [&'static [Self]] = &[&Self::BARE_LAND];
-
-    /// Lists every built-in recipe in group order.
+impl BiomeRecipe {
+    /// Lists every built-in recipe in group order: the empty Biomes of
+    /// each Terrain recipe, then the Biomes with Ecotopes.
     pub fn all() -> impl Iterator<Item = &'static Self> {
         use procgena_core::recipe::Recipe;
-        static COVERED: std::sync::LazyLock<Vec<BiomeRecipe>> = std::sync::LazyLock::new(|| {
+        static COVERED: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
             crate::BiomeFile::all()
                 .filter(|f| !f.options.ecotopes.is_empty())
                 .map(|f| BiomeRecipe {
@@ -160,16 +127,13 @@ impl BiomeRecipe {
                 })
                 .collect()
         });
-        Self::GROUPS
-            .iter()
-            .flat_map(|group| group.iter())
-            .chain(COVERED.iter())
+        bare_land().iter().chain(COVERED.iter())
     }
 
     /// Finds a built-in recipe by its exact key.
     ///
-    /// For example, `"plains"` matches; a display name or the constant's
-    /// name `"PLAINS"` does not. Returns `None` for unknown keys.
+    /// For example, `"plains"` matches; a display name such as `"Plains"`
+    /// does not. Returns `None` for unknown keys.
     #[must_use]
     pub fn named(key: &str) -> Option<&'static Self> {
         Self::all().find(|recipe| recipe.key == key)
@@ -182,8 +146,14 @@ impl BiomeRecipe {
     /// default Biome yet.
     #[must_use]
     pub fn bare(terrain: &str) -> Option<&'static Self> {
-        Self::GROUPS.iter().flat_map(|group| group.iter()).find(
-            |recipe| matches!(&recipe.biome.terrain, BiomeTerrain::Recipe(key) if key == terrain),
-        )
+        bare_land().iter().find(|recipe| {
+            recipe
+                .biome
+                .terrain
+                .reference
+                .as_ref()
+                .and_then(Value::as_str)
+                == Some(terrain)
+        })
     }
 }

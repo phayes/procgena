@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use glam::{DVec2, IVec2};
-use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
+use procgena_biome::BiomeRecipe;
 use procgena_terrain::{
     ElevationOptions, FeatureTier, HeightField, NoiseLayer, RegionId, RegionKey, RegionProgress,
     TerrainRecipe, fixtures,
@@ -378,7 +378,7 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed("plains"))),
+        biome: BiomeRecipe::named("plains").unwrap().biome.clone(),
         default_seed: 0,
     };
     let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();
@@ -677,7 +677,8 @@ fn bad_settings_are_refused() {
         }),
         WorldError::Options(WorldOptionsError::Elevation(_))
     ));
-    let twice: Vec<BiomeRecipe> = vec![BiomeRecipe::PLAINS, BiomeRecipe::PLAINS];
+    let plains = BiomeRecipe::named("plains").unwrap();
+    let twice: Vec<BiomeRecipe> = vec![plains.clone(), plains.clone()];
     assert_eq!(
         World::with_biomes(WorldOptions::default(), twice)
             .map(|_| ())

@@ -147,6 +147,7 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
         Some(base) => to_value(base.options()),
         None => to_value(&P::Options::default()),
     };
+    restore_references(&mut value);
 
     // Lay the file's settings over it, then read and check the options.
     if let Some(settings) = document.settings {

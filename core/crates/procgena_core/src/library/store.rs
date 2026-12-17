@@ -259,9 +259,11 @@ fn cycle(
     RecipeFileError::ReferenceCycle { recipes }
 }
 
-/// The settings tree of `P`'s default options.
+/// The settings tree of `P`'s default options, as a file writes them.
 fn default_value<P: Recipe>() -> Value {
-    to_value(&P::Options::default())
+    let mut value = to_value(&P::Options::default());
+    restore_references(&mut value);
+    value
 }
 
 /// The options of the recipe `key` of `P`'s kind in `layer`, read through
@@ -1732,9 +1734,14 @@ fn code_entries<P: Recipe>() -> Vec<Entry> {
         .collect()
 }
 
-/// The settings tree of the recipe `key` of `P`'s code catalogue.
+/// The settings tree of the recipe `key` of `P`'s code catalogue, as a
+/// file writes them.
 fn code_value<P: Recipe>(key: &str) -> Option<Value> {
-    P::named(key).map(|recipe| to_value(recipe.options()))
+    P::named(key).map(|recipe| {
+        let mut value = to_value(recipe.options());
+        restore_references(&mut value);
+        value
+    })
 }
 
 /// The name parts of `recipe`, from a code catalogue.

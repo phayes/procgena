@@ -5,23 +5,28 @@ use procgena_biome::{AssetOptions, Ecotope, EcotopeRecipe};
 use procgena_core::ChildKey;
 use procgena_core::library::{Layer, Library, link_parts, restore_references};
 use procgena_core::recipe::{Document, RecipeFileError, to_value};
-use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
-use procgena_mushroom::MushroomRecipe;
-use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
 use serde_json::Value;
 
+/// A library of every kind an Ecotope or Biome names, and Biomes.
 fn library() -> Library {
     let mut library = Library::new();
+    procgena_biome::register(&mut library).register::<procgena_biome::BiomeFile>();
     library
-        .register::<FloraRecipe>()
-        .register::<PlantRecipe>()
-        .register::<StoneRecipe>()
-        .register::<DeadwoodRecipe>()
-        .register::<MushroomRecipe>()
-        .register::<EcotopeRecipe>();
-    library
+}
+
+#[test]
+fn register_adds_every_kind_an_ecotope_or_biome_names() {
+    let mut library = Library::new();
+    procgena_biome::register(&mut library);
+    let kinds: Vec<&str> = library.kinds().collect();
+    assert_eq!(
+        kinds,
+        [
+            "terrain", "ecotope", "flora", "plant", "stone", "deadwood", "mushroom"
+        ]
+    );
 }
 
 #[test]
@@ -210,9 +215,7 @@ fn an_unknown_asset_names_its_setting() {
 #[test]
 fn project_terrain_and_ecotope_resolve_together() {
     use procgena_biome::BiomeFile;
-    use procgena_terrain::TerrainRecipe;
     let mut r = library();
-    r.register::<TerrainRecipe>().register::<BiomeFile>();
     r.add(
         "terrain",
         "bluffs",
@@ -250,7 +253,7 @@ fn project_terrain_and_ecotope_resolve_together() {
         );
     }
     let biome = file.options.resolve().unwrap();
-    let land = biome.terrain_options(72).unwrap();
+    let land = biome.terrain_options(72);
     assert_eq!(land.default_seed, 72);
     assert_eq!(land.base.elevation, 81.);
     assert_eq!(
@@ -265,15 +268,6 @@ fn project_terrain_and_ecotope_resolve_together() {
     );
 }
 
-/// [`library`] with Terrain recipes and Biomes too.
-fn biome_library() -> Library {
-    let mut library = library();
-    library
-        .register::<procgena_terrain::TerrainRecipe>()
-        .register::<procgena_biome::BiomeFile>();
-    library
-}
-
 /// The reference a link at `path` in `value` holds.
 fn reference_at<'a>(value: &'a Value, path: &str) -> &'a Value {
     let slot = path.split('.').fold(value, |value, key| &value[key]);
@@ -284,7 +278,7 @@ fn reference_at<'a>(value: &'a Value, path: &str) -> &'a Value {
 
 #[test]
 fn a_biome_links_its_ecotopes_and_their_entries_at_every_level() {
-    let mut library = biome_library();
+    let mut library = library();
     library
         .add(
             "stone",

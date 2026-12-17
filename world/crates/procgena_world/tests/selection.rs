@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use glam::{DVec2, IVec2};
-use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
+use procgena_biome::BiomeRecipe;
 use procgena_terrain::{FeatureTier, RegionId, RegionKey};
 use procgena_world::{
     BiomePin, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair, FieldPreference,
@@ -80,7 +80,7 @@ fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
             .terrain_tier(region, FeatureTier::Rough)
             .expect("region builds");
         let recipe = world.biome(region).recipe;
-        let mut expected = recipe.biome.terrain_options(seed).expect("resolves");
+        let mut expected = recipe.biome.terrain_options(seed);
         expected.default_seed = seed;
         assert_eq!(terrain.generator().options(), &expected, "{}", recipe.key);
     }
@@ -284,7 +284,7 @@ fn a_pin_may_name_a_biome_that_is_never_drawn() {
         name: Cow::Borrowed("Steppe"),
         description: Cow::Borrowed("Plains under another name."),
         group: Cow::Borrowed("Test"),
-        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed("plains"))),
+        biome: BiomeRecipe::named("plains").unwrap().biome.clone(),
         default_seed: 0,
     };
     let mut biomes: Vec<BiomeRecipe> = BiomeRecipe::all().cloned().collect();

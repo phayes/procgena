@@ -3,8 +3,8 @@
 
 use glam::{DVec2, Vec2};
 use procgena_biome::{
-    Asset, BiomeFile, BiomeOptions, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeSource,
-    PlacementArea, PlacementInput,
+    Asset, BiomeFile, BiomeOptions, Ecotope, EcotopeRecipe, EcotopeSource, PlacementArea,
+    PlacementInput,
 };
 use procgena_core::FlatGround;
 use procgena_core::library::link;
@@ -260,7 +260,8 @@ fn rock_garden(links: bool) -> Value {
 fn a_biome_reads_linked_terrain_and_ecotopes_as_their_settings() {
     let plain: BiomeOptions = from_value(rock_garden(false), "biome").unwrap();
     let linked: BiomeOptions = from_value(rock_garden(true), "biome").unwrap();
-    assert!(matches!(linked.terrain, BiomeTerrain::Linked { .. }));
+    assert_eq!(linked.terrain.reference, Some(json!("dunes")));
+    assert_eq!(linked.terrain, plain.terrain);
     let (_, stones) = linked
         .ecotopes
         .iter()
@@ -272,10 +273,7 @@ fn a_biome_reads_linked_terrain_and_ecotopes_as_their_settings() {
     );
 
     let (plain, linked) = (plain.resolve().unwrap(), linked.resolve().unwrap());
-    assert_eq!(
-        linked.terrain_options(31).unwrap(),
-        plain.terrain_options(31).unwrap()
-    );
+    assert_eq!(linked.terrain_options(31), plain.terrain_options(31));
     let input = PlacementInput::new(
         &FlatGround,
         PlacementArea::new(DVec2::new(-5., 40.), Vec2::splat(24.)),

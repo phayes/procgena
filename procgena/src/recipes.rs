@@ -239,9 +239,10 @@ mod tests {
                 }
             };
 
-            // Each reference the code recipe writes, with the namespace a
-            // built-in reference must have.
+            // Each reference the code recipe writes, as its file would, with
+            // the namespace a built-in reference must have.
             let mut expected = to_value(recipe.options());
+            restore_references(&mut expected);
             let qualified: Vec<ReferenceSlot> = slots(&expected)
                 .into_iter()
                 .map(|slot| {

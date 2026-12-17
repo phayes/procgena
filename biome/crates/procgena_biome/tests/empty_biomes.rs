@@ -107,10 +107,7 @@ fn every_terrain_recipe_has_an_empty_biome() {
     for terrain in TerrainRecipe::all() {
         let recipe = BiomeRecipe::bare(&terrain.key)
             .unwrap_or_else(|| panic!("{} has no empty Biome", terrain.name));
-        assert_eq!(
-            recipe.biome.terrain,
-            BiomeTerrain::Recipe(terrain.key.clone())
-        );
+        assert_eq!(recipe.biome.terrain, BiomeTerrain::recipe(terrain));
         assert!(recipe.biome.is_empty(), "{}", recipe.key);
         assert_eq!(recipe.default_seed, 0, "{}", recipe.key);
     }
@@ -133,7 +130,7 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
 
             // The same with the recipe's rivers and roads switched on.
             let options = procgena_terrain::fixtures::with_features(terrain);
-            let built = Biome::empty(BiomeTerrain::Inline(options.clone()))
+            let built = Biome::empty(BiomeTerrain::new(options.clone()))
                 .build(seed, region(), &[])
                 .expect("Biome builds");
             let alone = reference(options, seed);
@@ -153,15 +150,13 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
 fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
     for terrain in TerrainRecipe::all() {
         // An inline seed is replaced by the World's.
-        let inline = Biome::empty(BiomeTerrain::Inline(TerrainOptions {
+        let inline = Biome::empty(BiomeTerrain::new(TerrainOptions {
             default_seed: 12345,
             ..terrain.terrain.clone()
         }));
         for seed in SEEDS {
             let label = format!("inline {} seed {seed}", terrain.name);
-            let resolved = inline
-                .terrain_options(seed)
-                .expect("inline settings resolve");
+            let resolved = inline.terrain_options(seed);
             assert_eq!(resolved.default_seed, seed);
             let built = inline.build(seed, region(), &[]).expect("Biome builds");
             let alone = reference(terrain.terrain.clone(), seed);
@@ -174,7 +169,7 @@ fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
 fn invalid_inline_terrain_is_an_error() {
     let mut options = TerrainRecipe::plains().terrain.clone();
     options.base.erosion = f32::NAN;
-    let biome = Biome::empty(BiomeTerrain::Inline(options));
+    let biome = Biome::empty(BiomeTerrain::new(options));
     assert!(matches!(
         biome.build(0, region(), &[]),
         Err(procgena_biome::BiomeError::Options(_))
@@ -182,11 +177,15 @@ fn invalid_inline_terrain_is_an_error() {
 }
 
 #[test]
-fn unknown_terrain_recipe_is_an_error() {
-    let biome = Biome::empty(BiomeTerrain::Recipe("PLAINS".into()));
-    let unknown = |result| matches!(result, Err(procgena_biome::BiomeError::UnknownTerrainRecipe(key)) if key == "PLAINS");
-    assert!(unknown(biome.terrain_options(0).map(|_| ())));
-    assert!(unknown(biome.build(0, region(), &[]).map(|_| ())));
+fn unknown_terrain_recipe_is_an_error_when_read() {
+    use procgena_core::recipe::{RecipeFileError, read};
+    let error = read::<procgena_biome::BiomeFile>("odd", "biome:\n  terrain: PLAINS\n")
+        .expect_err("PLAINS names no Terrain recipe");
+    let RecipeFileError::Setting { path, message } = &error else {
+        panic!("expected an error at a setting, got {error:?}");
+    };
+    assert_eq!(path, "biome.terrain");
+    assert!(message.contains("PLAINS"), "{message}");
 }
 
 #[test]
@@ -204,8 +203,7 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
             options: BiomeRecipe::bare(&terrain.key)
                 .expect("every recipe has an empty Biome")
                 .biome
-                .terrain_options(seed)
-                .expect("built-in Terrain recipe"),
+                .terrain_options(seed),
         });
         let from_terrains = pairs.map(|(id, origin, terrain)| RegionSpec {
             id,

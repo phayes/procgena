@@ -59,8 +59,7 @@ pub enum WorldError {
     DuplicateBiome(String),
     /// Two pins land on this region, by id or by a point inside it.
     DuplicatePin(RegionId),
-    /// The Terrain of the Biome with this key can't be resolved, or its
-    /// settings aren't valid.
+    /// The Terrain settings of the Biome with this key aren't valid.
     Biome(String, BiomeError),
     /// The land could not be set up.
     Terrain(procgena_terrain::WorldError),
@@ -260,14 +259,14 @@ impl World {
     /// fallback are checked even when weighted selection is used),
     /// [`WorldError::DuplicatePin`] if two pins land
     /// on one region, and [`WorldError::Biome`] if one of `biomes` has a
-    /// Terrain that can't be resolved or isn't valid.
+    /// Terrain whose settings aren't valid.
     pub fn with_biomes(
         options: WorldOptions,
         biomes: Vec<BiomeRecipe>,
     ) -> Result<Self, WorldError> {
         options.validate().map_err(WorldError::Options)?;
 
-        // Resolve every Biome's Terrain up front, so that choosing a Biome
+        // Check every Biome's Terrain up front, so that choosing a Biome
         // for a region can't fail.
         let mut keys = BTreeSet::new();
         let mut resolved = Vec::with_capacity(biomes.len());
@@ -275,11 +274,10 @@ impl World {
             if !keys.insert(recipe.key.to_string()) {
                 return Err(WorldError::DuplicateBiome(recipe.key.to_string()));
             }
-            let terrain = recipe
-                .biome
-                .terrain_options(options.seed)
-                .and_then(|terrain| terrain.validate().map(|()| terrain).map_err(Into::into))
-                .map_err(|e| WorldError::Biome(recipe.key.to_string(), e))?;
+            let terrain = recipe.biome.terrain_options(options.seed);
+            terrain
+                .validate()
+                .map_err(|e| WorldError::Biome(recipe.key.to_string(), e.into()))?;
             resolved.push((recipe, terrain));
         }
         let index = |key: &str| {

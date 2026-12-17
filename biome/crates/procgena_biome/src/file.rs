@@ -1,7 +1,5 @@
 //! Preserve authored references separately from resolved placement data.
-use crate::{
-    Biome, BiomeRecipe, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed,
-};
+use crate::{Biome, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed};
 use procgena_core::{
     ChildKey,
     library::{ReferenceSlot, References, link, read_link, slot_reference},
@@ -123,7 +121,11 @@ impl Default for BiomeOptions {
     fn default() -> Self {
         Self {
             default_seed: 0,
-            terrain: BiomeTerrain::Recipe("plains".into()),
+            terrain: BiomeTerrain::recipe(
+                &crate::library::builtin()
+                    .resolve::<TerrainRecipe>("plains")
+                    .expect("the built-in plains Terrain"),
+            ),
             ecotopes: BTreeMap::new(),
         }
     }
@@ -185,16 +187,7 @@ impl BiomeOptions {
     /// Resolve a checked terrain and a set of independently addressed Ecotopes.
     pub fn resolve(&self) -> Result<Biome, String> {
         let mut biome = Biome::empty(self.terrain.clone());
-        if let BiomeTerrain::Recipe(key) = &mut biome.terrain
-            && let Some(name) = key.strip_prefix("builtin:")
-        {
-            *key = name.to_owned().into();
-        }
-        TerrainRecipe::check(
-            &biome
-                .terrain_options(self.default_seed)
-                .map_err(|e| e.to_string())?,
-        )?;
+        TerrainRecipe::check(&biome.terrain_options(self.default_seed))?;
         let mut salts = BTreeSet::new();
         for (key, options) in &self.ecotopes {
             if !salts.insert(key.salt()) {
@@ -257,16 +250,16 @@ impl Recipe for BiomeFile {
                 )
                 .expect("tg_coastal_glade"),
             ];
-            files.extend(BiomeRecipe::BARE_LAND.into_iter().map(|p| BiomeFile {
+            files.extend(crate::recipes::bare_land().iter().map(|p| BiomeFile {
                 meta: RecipeMeta {
-                    key: p.key.into_owned(),
-                    name: p.name.into_owned(),
-                    description: p.description.into_owned(),
-                    group: p.group.into_owned(),
+                    key: p.key.to_string(),
+                    name: p.name.to_string(),
+                    description: p.description.to_string(),
+                    group: p.group.to_string(),
                     ..RecipeMeta::default()
                 },
                 options: BiomeOptions {
-                    terrain: p.biome.terrain,
+                    terrain: p.biome.terrain.clone(),
                     default_seed: p.default_seed,
                     ..Default::default()
                 },

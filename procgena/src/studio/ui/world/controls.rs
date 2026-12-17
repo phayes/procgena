@@ -334,16 +334,13 @@ impl WorldView {
                 "Ruggedness   {:.2}    Moisture   {:.2}",
                 b.fields.ruggedness, b.fields.moisture
             ));
-            let terrain = b
-                .recipe
-                .biome
-                .terrain_options(o.seed)
-                .expect("resolved Biome");
+            let terrain = b.recipe.biome.terrain_options(o.seed);
             ui.label(format!(
                 "Local base elevation   {:+.1} m",
                 terrain.base.elevation
             ));
-            if let procgena_biome::BiomeTerrain::Recipe(key) = &b.recipe.biome.terrain
+            let reference = b.recipe.biome.terrain.reference.as_ref();
+            if let Some(key) = reference.and_then(serde_json::Value::as_str)
                 && ui
                     .button("Open terrain recipe →")
                     .on_hover_text(
