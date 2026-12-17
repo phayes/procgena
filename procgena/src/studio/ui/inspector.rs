@@ -6,6 +6,7 @@ mod flora;
 mod widgets;
 use super::super::library::Draft;
 use super::*;
+use procgena_core::library::{Entry, Layer};
 use procgena_core::meta::{
     ChoiceLists, ControlKind, Scale, SettingLayout, SettingMeta, choice_index, pick_choice,
 };
@@ -149,28 +150,55 @@ impl Inspector {
     }
 }
 
-fn project_textures(kind: &str, items: &[Draft], defaults: &ChoiceLists) -> Option<ChoiceLists> {
-    let slot = match kind {
-        "stone" => "texture_sets",
-        _ => return None,
-    };
-    let mut lists = None;
-    for draft in items
-        .iter()
-        .filter(|d| !d.builtin && !d.detached && d.saved.kind == "texture")
-    {
-        let current = lists.take().unwrap_or_else(|| defaults.clone());
-        let mut choices = current.get(slot).unwrap_or_default().to_vec();
-        choices.retain(|c| {
-            !c.value
-                .as_str()
-                .is_some_and(|s| s.eq_ignore_ascii_case(&draft.key))
-        });
-        choices.push(procgena_core::meta::Choice {
-            value: Value::String(draft.key.clone()),
-            label: format!("{} · Project", draft.name),
-        });
-        lists = Some(current.with(slot, choices));
+/// The choice lists that pick a texture by its key.
+const TEXTURE_SLOTS: [&str; 6] = [
+    "texture_sets",
+    "bark_kinds",
+    "bark_textures",
+    "end_textures",
+    "cap_textures",
+    "stem_textures",
+];
+
+/// `defaults`, the choice lists of `kind`, with each built-in texture
+/// titled as `textures`, the library's texture entries, name it. A stone's
+/// texture sets also offer the project's textures, titled "· Project", in
+/// place of built-in ones with the same key.
+fn texture_choices(kind: &str, textures: &[Entry], defaults: &ChoiceLists) -> ChoiceLists {
+    let mut lists = defaults.clone();
+
+    // Built-in textures, by their titles in the library.
+    for slot in TEXTURE_SLOTS {
+        let Some(choices) = defaults.get(slot) else {
+            continue;
+        };
+        let mut choices = choices.to_vec();
+        for choice in &mut choices {
+            if let Some(entry) = textures.iter().find(|entry| {
+                entry.layer == Layer::BuiltIn && choice.value.as_str() == Some(entry.key.as_str())
+            }) {
+                choice.label.clone_from(&entry.name);
+            }
+        }
+        lists = lists.with(slot, choices);
+    }
+
+    // The project's textures, for a stone's texture sets.
+    if kind == "stone" {
+        let slot = "texture_sets";
+        for entry in textures.iter().filter(|e| e.layer == Layer::Project) {
+            let mut choices = lists.get(slot).unwrap_or_default().to_vec();
+            choices.retain(|c| {
+                !c.value
+                    .as_str()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(&entry.key))
+            });
+            choices.push(procgena_core::meta::Choice {
+                value: Value::String(entry.key.clone()),
+                label: format!("{} · Project", entry.name),
+            });
+            lists = lists.with(slot, choices);
+        }
     }
     lists
 }
@@ -293,7 +321,7 @@ impl Editor {
                 ui,
                 inspector,
                 &mut self.view,
-                &self.library.items,
+                &self.library.core().entries("texture"),
                 &d.key,
                 &mut next,
                 saved,
@@ -303,8 +331,8 @@ impl Editor {
             let changes = inspector.changed || inspector.inherited;
             let filtered = changes || !query.is_empty();
             let scope = inspector.scope;
-            let extra = project_textures(kind, &self.library.items, lists);
-            let lists = extra.as_ref().unwrap_or(lists);
+            let textures = self.library.core().entries("texture");
+            let lists = &texture_choices(kind, &textures, lists);
             let mut layout = meta.layout(&initial.value);
             for section in &mut layout {
                 for group in &mut section.groups {
@@ -486,6 +514,40 @@ fn changed(row: &SettingLayout<'_>, s: &Specimen, base: &Specimen) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn texture_titles_come_from_the_library() {
+        let mut library = crate::recipes::registry();
+        let text = "name: Mossy Slab\nbase: builtin:silver_furrowed_bark\n";
+        library.add("texture", "mossy_slab", text, None).unwrap();
+        let textures = library.entries("texture");
+
+        // Built-in titles are as before, for every kind and slot.
+        for kind in ["stone", "deadwood", "mushroom"] {
+            let defaults = &metadata(kind).1;
+            let lists = texture_choices(kind, &textures, defaults);
+            for slot in TEXTURE_SLOTS {
+                let before = defaults.get(slot).unwrap_or_default();
+                let after = lists.get(slot).unwrap_or_default();
+                let label = |c: &procgena_core::meta::Choice| (c.value.clone(), c.label.clone());
+                let before: Vec<_> = before.iter().map(label).collect();
+                let after: Vec<_> = after.iter().map(label).collect();
+                if kind == "stone" && slot == "texture_sets" {
+                    assert_eq!(after[..before.len()], before[..], "{kind} {slot}");
+                } else {
+                    assert_eq!(after, before, "{kind} {slot}");
+                }
+            }
+        }
+
+        // A stone also offers the project's textures.
+        let lists = texture_choices("stone", &textures, &metadata("stone").1);
+        let sets = lists.get("texture_sets").unwrap();
+        let project = sets.last().unwrap();
+        assert_eq!(project.value, "mossy_slab");
+        assert_eq!(project.label, "Mossy Slab · Project");
+    }
+
     #[test]
     fn terrain_uses_the_shared_inspector_and_history() {
         let mut editor = Editor::launch(

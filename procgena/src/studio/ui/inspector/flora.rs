@@ -2,6 +2,7 @@
 //! from the same species profile used when reading a native document.
 use super::*;
 use crate::preview::View;
+use procgena_core::library::Entry;
 use procgena_flora::{choices, donor_keys, is_integer, profile};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -371,7 +372,7 @@ pub(super) fn show(
     ui: &mut Ui,
     inspector: &mut Inspector,
     view: &mut View,
-    items: &[Draft],
+    textures: &[Entry],
     key: &str,
     next: &mut Specimen,
     saved: &Specimen,
@@ -486,7 +487,9 @@ pub(super) fn show(
                         ui.weak(hint);
                     }
                     for field in fields {
-                        ui.push_id((key, field), |ui| row(ui, field, info, items, next, saved));
+                        ui.push_id((key, field), |ui| {
+                            row(ui, field, info, textures, next, saved)
+                        });
                     }
                     if !filtered {
                         let donor = match section.title {
@@ -703,7 +706,7 @@ fn row(
     ui: &mut Ui,
     key: &str,
     info: &Value,
-    items: &[Draft],
+    textures: &[Entry],
     next: &mut Specimen,
     saved: &Specimen,
 ) {
@@ -765,7 +768,7 @@ fn row(
         .on_hover_text(format!("{hint}\n{key}"));
     let mut field = cell(split + 4., reset - 4.);
     if key == "bark_texture" {
-        bark_picker(&mut field, items, &mut value);
+        bark_picker(&mut field, textures, &mut value);
     } else if let Some(bounds) = info["bounds"][key].as_array() {
         let lo = bounds[0].as_f64().unwrap();
         let hi = if key == "leafSize"
@@ -900,10 +903,10 @@ fn enum_picker(ui: &mut Ui, value: &mut Value, options: &[Value]) {
         });
 }
 
-fn bark_picker(ui: &mut Ui, items: &[Draft], value: &mut Value) {
-    let textures = items
-        .iter()
-        .filter(|d| d.current.kind == "texture" && !d.detached && d.prototype.is_none());
+/// Picks the bark texture `value` names from `textures`, the library's
+/// texture entries, project first.
+fn bark_picker(ui: &mut Ui, textures: &[Entry], value: &mut Value) {
+    let textures = textures.iter();
     let source = textures
         .clone()
         .find(|d| value.as_str() == Some(d.key.as_str()));

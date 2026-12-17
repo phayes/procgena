@@ -1,15 +1,21 @@
 //! Export the generated triangles in metres with their linear vertex colours.
+use procgena_core::library::Library;
 use procgena_gpu::{Materials, Vertex, flora_rig};
+use procgena_texture::TextureOptions;
 use serde_json::json;
 use std::{
     io::{self, Write},
     path::Path,
 };
 
+/// Writes `vertices` to `path` as OBJ or GLB, by its extension. A GLB
+/// embeds the maps that `maps` names; their textures are looked up in
+/// `library`.
 pub fn write(
     path: &Path,
     vertices: &[Vertex],
     maps: &Materials,
+    library: &Library,
     gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
     draw: Option<&wgpu::Buffer>,
 ) -> io::Result<()> {
@@ -38,7 +44,7 @@ pub fn write(
                 writeln!(out, "f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}")?;
             }
         } else {
-            glb(out, vertices, maps, gpu, draw)?;
+            glb(out, vertices, maps, library, gpu, draw)?;
         }
         Ok(())
     })
@@ -50,6 +56,7 @@ fn glb(
     out: &mut impl Write,
     vertices: &[Vertex],
     maps: &Materials,
+    library: &Library,
     gpu: Option<(&wgpu::Device, &wgpu::Queue)>,
     draw: Option<&wgpu::Buffer>,
 ) -> io::Result<()> {
@@ -175,7 +182,8 @@ fn glb(
                     let (d, q) = gpu
                         .ok_or_else(|| io::Error::other("Texture export needs a compute device"))?;
                     let generated = if !path.starts_with("flora/") {
-                        let options = procgena_texture::TextureOptions::from_reference(
+                        let options = TextureOptions::find(
+                            library,
                             path.strip_prefix("texture/").unwrap_or(path),
                         )
                         .map_err(io::Error::other)?;
@@ -183,7 +191,7 @@ fn glb(
                     } else {
                         let (options, leaf) =
                             super::maps::generated(path).map_err(io::Error::other)?;
-                        let bark = super::maps::generated_bark(&options, leaf)
+                        let bark = super::maps::generated_bark(library, &options, leaf)
                             .map_err(io::Error::other)?;
                         painter.readback(d, q, &options, bark.as_ref(), leaf)
                     }
@@ -297,7 +305,7 @@ mod tests {
             leaf: Some("texture/missing".into()),
             ..Default::default()
         };
-        assert!(write(&path, &tri, &maps, None, None).is_err());
+        assert!(write(&path, &tri, &maps, &crate::recipes::registry(), None, None).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
         std::fs::remove_file(path).unwrap();
     }
@@ -313,7 +321,7 @@ mod tests {
             ..Default::default()
         });
         let mut bytes = Vec::new();
-        glb(&mut bytes, &tri, &Materials::default(), None, None).unwrap();
+        glb(&mut bytes, &tri, &Materials::default(), &crate::recipes::registry(), None, None).unwrap();
         let file = gltf::Gltf::from_slice(&bytes).unwrap();
         let primitive = file.meshes().next().unwrap().primitives().next().unwrap();
         let bounds = primitive.bounding_box();
@@ -328,7 +336,15 @@ mod tests {
         );
 
         let path = std::env::temp_dir().join(format!("procgena-export-{}.obj", std::process::id()));
-        write(&path, &tri, &Materials::default(), None, None).unwrap();
+        write(
+            &path,
+            &tri,
+            &Materials::default(),
+            &crate::recipes::registry(),
+            None,
+            None,
+        )
+        .unwrap();
         let file = std::fs::read_to_string(&path).unwrap();
         assert!(file.contains("v -2 0 0 "));
         assert!(file.ends_with("g part_3\nf 1/1/1 2/2/2 3/3/3\n"));
