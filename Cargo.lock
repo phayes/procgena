@@ -5700,6 +5700,7 @@ dependencies = [
  "procgena_mushroom_bevy",
  "procgena_plant_bevy",
  "procgena_stone_bevy",
+ "wgpu",
 ]
 
 [[package]]
