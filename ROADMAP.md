@@ -2283,10 +2283,15 @@ deprecated and will be removed. The GPU WESL evaluation is the only
   the GPU or retiring them.
 - **Meanwhile:** no new terrain work targets the CPU height or is checked
   against it. [IB](#ib-implicit-region-blending) is GPU only.
-- **Open:** what stays on the CPU. Road and river planning, region
-  planning and settings validation are not height evaluation; which of
-  them stay, and what they read in place of the CPU height, is to decide
-  before removal.
+- **The goal is all terrain work on the GPU** (user, 2026-12-17): height,
+  classification, features, river tracing and hydrology, road routing
+  and region planning. Their CPU versions are removed as each moves, and
+  no CPU reference is kept. The CPU keeps only settings validation,
+  orchestration and scheduling, and reads results back for queries.
+- **Order:** the height goes first, here. Road and river routing and
+  region planning read the GPU field once they move; until then they
+  stay off by default ([TF](#tf-terrain-features-as-proper-features)) and
+  get their own milestones when that work is scheduled.
 - **Status (2026-12-17):** decided, not started.
 
 #### GPU1: Relief preview on the GPU
@@ -2337,8 +2342,9 @@ the GPU construction with Pecania and its proposed work packages.
   in the ground). GPU `H*` and Pecania construction (CT6–CT8) run
   alongside from the start (2026-11-26); research such as RB7 comes last.
 - **GPU-only terrain generation** (2026-12-15). The GPU evaluates
-  `H*` and builds terrain meshes with Pecania. Keep CPU planning and an
-  independent test reference. An unsupported profile can use compatible
+  `H*` and builds terrain meshes with Pecania. Since 2026-12-17 all
+  terrain work is moving to the GPU, planning included, with no CPU test
+  reference ([TR](#tr-retire-the-cpu-terrain-height)). An unsupported profile can use compatible
   committed data or report unavailable ground. CT9 gates canonical use.
 - **Off the spine.** S1 (streaming) does not wait for CT. Whether S1's
   World-wide streaming should stream canonical TIN chunks instead of

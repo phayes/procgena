@@ -5,7 +5,9 @@
 > gives way to [implicit region blending](../docs/implicit-region-blending.md)
 > ([IB](../ROADMAP.md#ib-implicit-region-blending)), and a Terrain recipe's
 > `default_seed` no longer drives its noise (Studio previews in a fixed
-> preview World seed). Local landforms are proposed as
+> preview World seed). All terrain work, planning and routing included,
+> is moving to the GPU, and the CPU versions below will be removed
+> ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)). Local landforms are proposed as
 > [SDF terrain features](../docs/sdf-terrain-features.md).
 >
 > [Ecotope layers](../docs/decisions/ecotope-layers.md) supersedes the

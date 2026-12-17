@@ -65,7 +65,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
 | `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
 | `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
-| `terrain/crates/procgena_terrain` | Regional planning, world elevation, features, sampling descriptors, spatial queries and chunk definitions; its CPU height evaluation is deprecated and will be removed |
+| `terrain/crates/procgena_terrain` | Terrain options, recipes, sampling descriptors, spatial queries and chunk definitions. Its CPU height evaluation and planning are deprecated and move to the GPU |
 | `terrain/crates/procgena_terrain_gpu` | GPU sampling with implicit region blending, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
 | `terrain/crates/procgena_terrain_bevy` | Terrain streaming, GPU terrain work, surface rendering, water drawing and scene integration |
 | `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
@@ -548,7 +548,7 @@ The first committed coarse chunks cover the view while finer children are constr
 
 Shared edge contracts guarantee same-level continuity. Draw-time skirts cover cross-level differences according to the currently drawn neighbours, without changing canonical topology or depending on load history. No exact parent-child edge nesting is required by default. A renderer can change levels without invalidating any committed mesh. It notifies cover rendering of changed footprints so copies re-rest on the new drawn surface in the same publication step.
 
-CPU terrain planning runs on the calling thread. The host owns scheduling and records batched WGPU dispatches against persistent Pecania arenas. Changes in work budgets and cache limits must preserve canonical outcomes.
+Terrain planning is moving to the GPU ([TR](ROADMAP.md#tr-retire-the-cpu-terrain-height)); until it has, CPU terrain planning runs on the calling thread. The host owns scheduling and records batched WGPU dispatches against persistent Pecania arenas. Changes in work budgets and cache limits must preserve canonical outcomes.
 
 ### 10.3 Cover loading
 
@@ -712,7 +712,7 @@ Cache entries include the information needed to identify incompatible versions a
 
 GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing, except for terrain height: the CPU H* is deprecated and will be removed, and terrain is tested on the GPU. Terrain generation requires a compatible compute device even in headless tools.
 
-GPU H* evaluation and progressive canonical TIN construction are core production capabilities, not conditional optimizations. The GPU also handles high-volume asset construction, placement, mask and material evaluation, culling, baking and rendering. The CPU remains suited to bounded regional planning, configuration validation, orchestration, semantic decisions and explicit queries. Choose the execution model by the workload while preserving the same content contract.
+GPU H* evaluation and progressive canonical TIN construction are core production capabilities, not conditional optimizations. The GPU also handles high-volume asset construction, placement, mask and material evaluation, culling, baking and rendering. For terrain the goal is everything on the GPU: height, classification, features, river tracing and hydrology, road routing and regional planning, with no CPU reference ([TR](ROADMAP.md#tr-retire-the-cpu-terrain-height)). The CPU keeps configuration validation, orchestration and scheduling, and reads results back for explicit queries. Elsewhere, choose the execution model by the workload while preserving the same content contract.
 
 ## 15. Walkthrough: requesting a forested hillside
 
@@ -744,12 +744,12 @@ When adding a feature, identify which representation it owns and which upstream 
 | Deterministic identity | Derive seeds from named roles and stable keys, never iteration or allocation order |
 | Bounded dependencies | Declare margins, halos and feature influence; avoid unbounded global iteration |
 | Explicit ordering | Keep dependency stages acyclic and use stable tie rules where operations conflict |
-| CPU/GPU conformance | Compare canonical identities and numerical outputs under the correct profile |
+| CPU/GPU conformance | Compare canonical identities and numerical outputs under the correct profile, where a CPU version exists (terrain has none) |
 | Content vs presentation | Camera, graphics quality, culling and origin changes cannot alter world content |
 | Independent cache lifetimes | Cache by actual inputs; invalidate dependents rather than rebuilding unrelated products |
 | Engine separation | Keep mathematical and semantic rules out of ECS/render glue |
 
-Tests reflect these contracts. Build the same chunks alone, in different orders and across seams. Compare CPU/GPU outputs, shared edge contracts and stable identities. Exercise negative and far-world coordinates, numerical degeneracies, overlapping constraints and exhausted budgets. Test promotion, origin shifts, streaming transitions and edits without changing unrelated content. Benchmark complete cold and warm workloads, including off-screen terrain needed for placement, rather than isolated shader timings alone.
+Tests reflect these contracts. Build the same chunks alone, in different orders and across seams. Compare CPU/GPU outputs where both exist, shared edge contracts and stable identities. Exercise negative and far-world coordinates, numerical degeneracies, overlapping constraints and exhausted budgets. Test promotion, origin shifts, streaming transitions and edits without changing unrelated content. Benchmark complete cold and warm workloads, including off-screen terrain needed for placement, rather than isolated shader timings alone.
 
 A new generator should supply validated options, recipes, stable content identity, deterministic reference behaviour, appropriate detail and tagged structure. New cover functionality belongs to Ecotope definitions and must preserve stable placement identity, bounded dependencies and consistent query results. A new terrain feature should define its bounded influence, semantic identity, H* contribution, breaklines, edge/carve levels, keep-off vectors, crossing and overlap policy and dependency invalidation. A new render path should consume existing content without introducing a new source of truth.
 

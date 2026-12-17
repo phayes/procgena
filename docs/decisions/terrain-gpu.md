@@ -1,8 +1,11 @@
 # Terrain on the GPU: a TIN-centred plan
 
-> **CPU terrain height deprecated 2026-12-17** (the user): parity against
-> a CPU height reference below no longer applies; the CPU height will be
-> removed ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)).
+> **CPU terrain deprecated 2026-12-17** (the user): the goal is all
+> terrain work on the GPU, with no CPU reference
+> ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)). Parity against
+> a CPU height, and "canonical work stays on the CPU" (river trace,
+> hydrology, road search) below, no longer apply. Physics colliders and
+> explicit queries may still read the committed TIN on the CPU.
 >
 > **Superseded 2026-11-26 by the new architecture** (the user;
 > [reconciliation](../coordination/architecture-reconciliation-2026-11-26.md)

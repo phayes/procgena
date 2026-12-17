@@ -5,7 +5,9 @@
 > to [implicit region blending](../docs/implicit-region-blending.md)
 > ([IB](../ROADMAP.md#ib-implicit-region-blending)). A region's ground
 > then depends on its neighbours' resolved settings only through the
-> per-point blend.
+> per-point blend. "Why the plans stay on the CPU" no longer holds: all
+> terrain work is moving to the GPU
+> ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)).
 >
 > **Ground paint removed 2026-11-26** (the user): the ground-paint and
 > GPU2 parts below no longer apply; the terrain draws flat grey. Biome

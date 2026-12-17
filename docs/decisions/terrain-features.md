@@ -9,8 +9,9 @@
 > agreements for features to respect (§7, "Border behavior"): see
 > [implicit region blending](../implicit-region-blending.md). The CPU
 > terrain height is deprecated and will be removed
-> ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)), so "retain CPU
-> reference" (§9) no longer applies to height.
+> ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)), and all
+> terrain work, network routing included, is moving to the GPU, so
+> "retain CPU reference and CPU network routing" (§9) no longer applies.
 >
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
