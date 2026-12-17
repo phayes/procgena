@@ -1,7 +1,7 @@
 //! Submit generated buffers directly to the shared renderer. A single
 //! command buffer orders painting, both levels and the game-level bake
 //! before any camera can use the resulting draw calls.
-use super::{Job, Request};
+use super::{Job, Request, surface::Sphere};
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
@@ -16,7 +16,7 @@ use bevy::{
 };
 use procgena_core_bevy::instanced::*;
 use procgena_gpu::{Generator, GpuMesh, Specimen, flora_maps::Painter};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 use wgpu::{BufferUsages as U, util::DeviceExt};
 
 #[derive(Resource, Default)]
@@ -32,6 +32,7 @@ struct Pipelines {
     generator: Generator,
     painter: Painter,
     split: wgpu::ComputePipeline,
+    measure: wgpu::ComputePipeline,
     bake: wgpu::RenderPipeline,
     filter: super::bake::Filter,
     layout: MeshVertexBufferLayoutRef,
@@ -73,7 +74,7 @@ fn prepare(
         if jobs
             .0
             .get(id)
-            .is_some_and(|next| std::sync::Arc::ptr_eq(&next.0, &job.0))
+            .is_some_and(|next| Arc::ptr_eq(&next.0, &job.0))
         {
             return true;
         }
@@ -92,7 +93,7 @@ fn prepare(
             .maps
             .iter()
             .flatten()
-            .chain(request.atlas.iter().flatten())
+            .chain(request.bake.iter().flat_map(|bake| &bake.atlas))
             .any(|h| images.get(h).is_none())
         {
             continue;
@@ -149,10 +150,20 @@ impl Pipelines {
             compilation_options: Default::default(),
             cache: None,
         });
+        let shader = d.create_shader_module(wgpu::include_wgsl!("sphere.wgsl"));
+        let measure = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Flora bake sphere"),
+            layout: None,
+            module: &shader,
+            entry_point: Some("measure"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
         Self {
             generator: Generator::new(d),
             painter: Painter::default(),
             split,
+            measure,
             bake: super::bake::pipeline(d),
             filter: super::bake::Filter::new(d),
             layout: vertex_layout(layouts),
@@ -163,7 +174,7 @@ impl Pipelines {
         &self,
         d: &wgpu::Device,
         e: &mut wgpu::CommandEncoder,
-        r: &Request,
+        r: &Arc<Request>,
         images: &RenderAssets<GpuImage>,
     ) -> Result<[[ExternalMesh; 2]; 2], String> {
         let spec = Specimen {
@@ -204,8 +215,12 @@ impl Pipelines {
             }
         }
         let levels = [self.parts(d, e, &game)?, self.parts(d, e, &lower)?];
-        if let Some(atlas) = &r.atlas {
-            let targets = atlas.each_ref().map(|h| &*images.get(h).unwrap().texture);
+        if let Some(bake) = &r.bake {
+            let sphere = self.measure(d, e, &game, &levels[0][0]);
+            let targets = bake
+                .atlas
+                .each_ref()
+                .map(|h| &*images.get(h).unwrap().texture);
             let surfaces = std::array::from_fn(|i| {
                 let image = |h| images.get(h).unwrap();
                 super::bake::Surface {
@@ -218,18 +233,64 @@ impl Pipelines {
                 }
             });
             self.filter.encode(d, e, targets, |e, targets| {
-                super::bake::encode(
-                    d,
-                    e,
-                    &self.bake,
-                    (r.slot.bounds.0, r.bake_radius),
-                    &levels[0],
-                    targets,
-                    surfaces,
-                )
+                super::bake::encode(d, e, &self.bake, &sphere, &levels[0], targets, surfaces)
+            });
+            // Hand the sphere to the main world once the GPU has measured it.
+            let staging = d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Flora bake sphere readback"),
+                size: 16,
+                usage: U::COPY_DST | U::MAP_READ,
+                mapped_at_creation: false,
+            });
+            e.copy_buffer_to_buffer(&sphere, 0, &staging, 0, 16);
+            let request = r.clone();
+            e.map_buffer_on_submit(&staging.clone(), wgpu::MapMode::Read, .., move |result| {
+                let measured = result.map_err(|e| e.to_string()).and_then(|()| {
+                    let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
+                    let values: [f32; 4] = bytemuck::pod_read_unaligned(&bytes);
+                    Sphere::from_measured(values)
+                });
+                let _ = request.measured.set(measured);
             });
         }
         Ok(levels)
+    }
+
+    /// Measure the sphere the bake of `game` is framed by, from its bounds
+    /// and its split vertices `split`. Returns a 16-byte buffer holding the
+    /// centre and the radius as four `f32`, usable as a uniform.
+    fn measure(
+        &self,
+        d: &wgpu::Device,
+        e: &mut wgpu::CommandEncoder,
+        game: &GpuMesh,
+        split: &ExternalMesh,
+    ) -> wgpu::Buffer {
+        let sphere = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Flora bake sphere"),
+            contents: &[0; 16],
+            usage: U::STORAGE | U::UNIFORM | U::COPY_SRC,
+        });
+        let entries = [&*split.vertices, &game.bounds, &*split.args, &sphere]
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| wgpu::BindGroupEntry {
+                binding: i as u32,
+                resource: b.as_entire_binding(),
+            })
+            .collect::<Vec<_>>();
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            layout: &self.measure.get_bind_group_layout(0),
+            entries: &entries,
+            label: None,
+        });
+        let mut pass = e.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.measure);
+        pass.set_bind_group(0, &group, &[]);
+        // `parts` has checked this count against the device's limits.
+        pass.dispatch_workgroups(game.vertex_count.div_ceil(192), 1, 1);
+        drop(pass);
+        sphere
     }
 
     fn parts(
@@ -253,7 +314,7 @@ impl Pipelines {
                 label: Some("Flora draw buffer"),
             })
         };
-        let vertices = allocate(mesh.vertices.size(), U::STORAGE | U::VERTEX);
+        let vertices = allocate(mesh.vertices.size(), U::STORAGE | U::VERTEX | U::COPY_SRC);
         let indices = allocate(u64::from(n) * 8, U::STORAGE | U::INDEX);
         // Two indexed indirect draws followed by the live source vertex count.
         let args = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {

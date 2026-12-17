@@ -1,7 +1,7 @@
 //! Bake from the same indirect game draws as the main pass. The ordinary
 //! Bevy bake queue takes Mesh assets, which would need a vertex readback.
-use super::surface::{COVERAGE, FRAMES, Shading, TILE};
-use bevy::math::{UVec2, Vec3};
+use super::surface::{COVERAGE, FRAME_MARGIN, FRAMES, Shading, TILE};
+use bevy::math::UVec2;
 use procgena_core_bevy::instanced::ExternalMesh;
 use procgena_impostor::{view_basis, view_direction};
 use wgpu::{util::DeviceExt, *};
@@ -22,8 +22,8 @@ const NORMAL_MAP: u32 = 2;
 const TWO_COMPONENT: u32 = 4;
 
 impl Surface<'_> {
-    /// The words of the per-part `Shading` uniform in `bake.wgsl`: the
-    /// cut-off, the flags and padding.
+    /// The words of the per-part `Part` uniform in `bake.wgsl`: the
+    /// cut-off, the flags, the frame's margin and padding.
     fn uniform(&self) -> [u32; 4] {
         let mut flags = 0;
         if self.shading.double_sided {
@@ -35,7 +35,12 @@ impl Surface<'_> {
                 flags |= TWO_COMPONENT;
             }
         }
-        [self.shading.cutoff().to_bits(), flags, 0, 0]
+        [
+            self.shading.cutoff().to_bits(),
+            flags,
+            FRAME_MARGIN.to_bits(),
+            0,
+        ]
     }
 }
 
@@ -62,7 +67,7 @@ pub fn pipeline(d: &Device) -> RenderPipeline {
     let attributes = vertex_attr_array![
         0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4
     ];
-    let views = vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4];
+    let views = vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
     d.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some("Flora octahedral bake"),
         layout: None,
@@ -76,7 +81,7 @@ pub fn pipeline(d: &Device) -> RenderPipeline {
                     attributes: &attributes,
                 }),
                 Some(VertexBufferLayout {
-                    array_stride: 64,
+                    array_stride: VIEW_STRIDE,
                     step_mode: VertexStepMode::Instance,
                     attributes: &views,
                 }),
@@ -106,11 +111,19 @@ pub fn pipeline(d: &Device) -> RenderPipeline {
     })
 }
 
+/// Bytes per view in the bake's instance buffer: its right, up and back
+/// axes.
+const VIEW_STRIDE: u64 = 48;
+
+/// Bake `parts` into `targets`, framing every view around `sphere`: a
+/// uniform buffer of four `f32`, the centre and the radius, which the
+/// frame exceeds by [`FRAME_MARGIN`]. A sphere with a zero radius bakes
+/// nothing.
 pub fn encode(
     d: &Device,
     e: &mut CommandEncoder,
     pipeline: &RenderPipeline,
-    bounds: (Vec3, f32),
+    sphere: &Buffer,
     parts: &[ExternalMesh; 2],
     targets: [&TextureView; 2],
     surfaces: [Surface; 2],
@@ -153,7 +166,6 @@ pub fn encode(
                 basis.x_axis.extend(0.).to_array(),
                 basis.y_axis.extend(0.).to_array(),
                 basis.z_axis.extend(0.).to_array(),
-                bounds.0.extend(bounds.1).to_array(),
             ]
         })
         .collect::<Vec<_>>();
@@ -228,6 +240,10 @@ pub fn encode(
                     binding: 3,
                     resource: params.as_entire_binding(),
                 },
+                BindGroupEntry {
+                    binding: 4,
+                    resource: sphere.as_entire_binding(),
+                },
             ],
         });
         pass.set_bind_group(0, &group, &[]);
@@ -238,7 +254,7 @@ pub fn encode(
             let y = j / FRAMES * TILE;
             pass.set_viewport(x as f32, y as f32, TILE as f32, TILE as f32, 0., 1.);
             pass.set_scissor_rect(x, y, TILE, TILE);
-            pass.set_vertex_buffer(1, frames.slice(u64::from(j) * 64..));
+            pass.set_vertex_buffer(1, frames.slice(u64::from(j) * VIEW_STRIDE..));
             pass.draw_indexed_indirect(&part.args, part.args_offset);
         }
     }

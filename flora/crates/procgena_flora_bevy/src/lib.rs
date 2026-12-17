@@ -65,21 +65,31 @@ pub struct FloraBatch {
 #[derive(Component, Clone)]
 struct Job(Arc<Request>);
 
-/// The game, lower and impostor draws are awaiting GPU submission.
+/// The game and lower meshes are awaiting GPU submission. Once they are
+/// drawn, the impostor follows a few frames later, when its bake has been
+/// measured: watch [`InstancedSlot::impostor`].
 #[derive(Component)]
 pub struct FloraGenerating;
 
-/// The recipe was invalid or the GPU could not generate this specimen.
+/// The recipe was invalid, or the GPU could not generate this specimen or
+/// found it empty.
 #[derive(Component, Debug)]
 pub struct FloraFailed(pub String);
 
 fn publish(
     mut commands: Commands,
     server: Option<Res<AssetServer>>,
-    mut pending: Query<(Entity, &Job, &mut InstanceBatch), With<FloraGenerating>>,
+    mut baked: Option<ResMut<Assets<ImpostorMaterial>>>,
+    mut batches: Query<(Entity, &Job, &mut InstanceBatch, Has<FloraGenerating>)>,
 ) {
-    for (entity, job, mut batch) in &mut pending {
-        if job.0.options.recipe.uses_card()
+    for (entity, job, mut batch, generating) in &mut batches {
+        // Only update a batch whose meshes or impostor are still to come.
+        let awaiting_impostor = !batch.slots[0].impostor && job.0.measured.get().is_some();
+        if !generating && !awaiting_impostor {
+            continue;
+        }
+        if generating
+            && job.0.options.recipe.uses_card()
             && let Some(server) = &server
         {
             for handle in &job.0.maps[1] {
@@ -93,15 +103,18 @@ fn publish(
                 }
             }
         }
-        if let Some(result) = job.0.submitted.get() {
-            let mut e = commands.entity(entity);
-            e.remove::<FloraGenerating>();
-            match result {
-                Ok(()) => batch.slots = [job.0.slot.clone()].into(),
-                Err(message) => {
-                    e.insert(FloraFailed(message.clone()))
-                        .remove::<InstanceBatch>();
-                }
+        let Some(result) = job.0.submitted.get() else {
+            continue;
+        };
+        let mut e = commands.entity(entity);
+        e.remove::<FloraGenerating>();
+        match result
+            .clone()
+            .and_then(|()| job.0.current_slot(baked.as_deref_mut()))
+        {
+            Ok(slot) => batch.slots = [slot].into(),
+            Err(message) => {
+                e.insert(FloraFailed(message)).remove::<InstanceBatch>();
             }
         }
     }
@@ -189,24 +202,31 @@ fn draw(
             (Job(Arc::new(request)), 60)
         });
         *life = 60;
-        let slot = &job.0.slot;
+        let job = job.clone();
         let copies = batch
             .copies
             .iter()
             .map(|&(_, t)| instance(t, &batch.options))
             .collect();
-        let mut slot = slot.clone();
         let mut e = commands.entity(entity);
+        let slot = match job.0.current_slot(baked.as_deref_mut()) {
+            Ok(slot) => slot,
+            Err(message) => {
+                e.insert(FloraFailed(message))
+                    .remove::<(InstanceBatch, Job, FloraGenerating)>();
+                continue;
+            }
+        };
         e.remove::<FloraFailed>();
-        if slot.impostor && !matches!(job.0.submitted.get(), Some(Ok(()))) {
-            slot.impostor = false;
-            slot.parts.retain(|p| p.step.is_mesh());
+        // Without a render app nothing is submitted and only the meshes'
+        // slot is drawn.
+        if job.0.bake.is_some() && !matches!(job.0.submitted.get(), Some(Ok(()))) {
             e.insert(FloraGenerating);
         } else {
             e.remove::<FloraGenerating>();
         }
         e.insert((
-            job.clone(),
+            job,
             InstanceBatch {
                 slots: [slot].into(),
                 copies,

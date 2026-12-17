@@ -136,6 +136,7 @@ fn shaders_validate() {
         include_str!("split.wgsl"),
         include_str!("bake.wgsl"),
         include_str!("atlas.wgsl"),
+        include_str!("sphere.wgsl"),
     ] {
         let module = naga::front::wgsl::parse_str(shader)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(shader)));
@@ -169,9 +170,8 @@ fn read_counts(world: &World, mesh: &ExternalMesh) -> [u32; 3] {
     [0, 20, 40].map(|offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()))
 }
 
-#[test]
-#[ignore = "requires a GPU"]
-fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
+/// A headless app with a GPU and the flora plugin.
+fn gpu_app() -> App {
     use bevy::{
         render::pipelined_rendering::PipelinedRenderingPlugin, window::ExitCondition,
         winit::WinitPlugin,
@@ -190,38 +190,109 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
     .add_plugins(FloraPlugin);
     app.finish();
     app.cleanup();
+    app
+}
+
+/// Spawn one copy of recipe `key` and update until its impostor is drawn.
+/// Panics if generation fails or the impostor never turns on.
+fn spawn_baked(app: &mut App, key: &str) -> Entity {
+    let options = FloraRecipe::named(key).unwrap().flora.clone();
+    let entity = app
+        .world_mut()
+        .spawn(FloraBatch {
+            specimen: options.specimen_id(22, 0),
+            options,
+            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+        })
+        .id();
+    for _ in 0..100 {
+        app.update();
+        if let Some(err) = app.world().get::<FloraFailed>(entity) {
+            panic!("{key}: {}", err.0);
+        }
+        if app
+            .world()
+            .get::<InstanceBatch>(entity)
+            .is_some_and(|b| b.slots[0].impostor)
+        {
+            return entity;
+        }
+    }
+    panic!("{key}: no impostor");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_bake_frames_fit_each_plant() {
+    use surface::TILE;
+    let mut app = gpu_app();
+    for key in ["tg_english_oak", "tg_douglas_fir", "tg_western_sword_fern"] {
+        let entity = spawn_baked(&mut app, key);
+        let world = app.sub_app(RenderApp).world();
+        let job = &app.world().get::<Job>(entity).unwrap().0;
+
+        // The sphere holds every drawn vertex, centred on their bounds,
+        // with at most 1% to spare.
+        let sphere = job.measured.get().unwrap().clone().unwrap();
+        let positions =
+            read_positions(world, &world.resource::<ExternalMeshes>().0[&job.ids[0][0]]);
+        let (lo, hi) = positions
+            .iter()
+            .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| {
+                (lo.min(p), hi.max(p))
+            });
+        let farthest = positions
+            .iter()
+            .map(|p| p.distance(sphere.center))
+            .fold(0., f32::max);
+        assert!(
+            sphere.center.distance((lo + hi) / 2.) < 1e-4 * sphere.radius,
+            "{key}: centre {} is not the bounds' centre {}",
+            sphere.center,
+            (lo + hi) / 2.
+        );
+        assert!(
+            farthest <= sphere.radius * (1. + 1e-6) && sphere.radius <= 1.01 * farthest,
+            "{key}: radius {} for a farthest vertex at {farthest}",
+            sphere.radius
+        );
+        let size = app.world().get::<InstanceBatch>(entity).unwrap().copies[0].size;
+        println!(
+            "{key}: measured diameter {:.2} m, copy size {size:.2} m",
+            2. * sphere.radius
+        );
+
+        let views = atlas_views(world, &job.bake.as_ref().unwrap().atlas[0]);
+        // The share of each view's area inside the box around the plant.
+        let mut shares = Vec::new();
+        for (i, view) in views.iter().enumerate() {
+            let [x0, y0, x1, y1] = view.bounds.expect("every view shows the plant");
+            assert!(
+                x0 > 0 && y0 > 0 && x1 < TILE - 1 && y1 < TILE - 1,
+                "{key}: view {i} touches its edge: {:?}",
+                view.bounds
+            );
+            shares.push(((x1 - x0 + 1) * (y1 - y0 + 1)) as f32 / (TILE * TILE) as f32);
+        }
+        let mean = shares.iter().sum::<f32>() / shares.len() as f32;
+        let least = shares.iter().copied().fold(1., f32::min);
+        let most = shares.iter().copied().fold(0., f32::max);
+        println!("{key}: frame share used: mean {mean:.3}, least {least:.3}, most {most:.3}");
+        app.world_mut().despawn(entity);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
+    let mut app = gpu_app();
     for key in [
         "tg_english_oak",
         "tg_douglas_fir",
         "tg_salal",
         "tg_western_sword_fern",
     ] {
-        let options = FloraRecipe::named(key).unwrap().flora.clone();
-        let entity = app
-            .world_mut()
-            .spawn(FloraBatch {
-                specimen: options.specimen_id(22, 0),
-                options,
-                copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
-            })
-            .id();
-        for _ in 0..100 {
-            app.update();
-            if let Some(err) = app.world().get::<FloraFailed>(entity) {
-                panic!("{key}: {}", err.0);
-            }
-            if app
-                .world()
-                .get::<InstanceBatch>(entity)
-                .is_some_and(|b| b.slots[0].impostor)
-            {
-                break;
-            }
-        }
-        assert!(
-            app.world().get::<InstanceBatch>(entity).unwrap().slots[0].impostor,
-            "{key}: no impostor"
-        );
+        let entity = spawn_baked(&mut app, key);
         let world = app.sub_app(RenderApp).world();
         let external = world.resource::<ExternalMeshes>();
         let job = &app.world().get::<Job>(entity).unwrap().0;
@@ -237,14 +308,59 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
         });
         assert!(counts[0] > counts[1], "{key}: {counts:?}");
         if key == "tg_english_oak" {
-            check_coverage(world, &job.atlas.as_ref().unwrap()[0]);
+            check_coverage(world, &job.bake.as_ref().unwrap().atlas[0]);
         }
         app.world_mut().despawn(entity);
     }
 }
 
+/// Test-only readback of the positions of a split mesh's live vertices.
+fn read_positions(world: &World, mesh: &ExternalMesh) -> Vec<Vec3> {
+    use bevy::render::renderer::{RenderDevice, RenderQueue};
+    let [_, _, live] = read_counts(world, mesh);
+    let device = world.resource::<RenderDevice>();
+    let size = u64::from(live) * 64;
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(&mesh.vertices, 0, &staging, 0, size);
+    world.resource::<RenderQueue>().submit([encoder.finish()]);
+    staging
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |res| res.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = staging.slice(..).get_mapped_range().unwrap();
+    let floats: &[[f32; 16]] = bytemuck::cast_slice(&bytes);
+    floats.iter().map(|v| Vec3::new(v[0], v[1], v[2])).collect()
+}
+
 /// Check each baked view includes both the crown and transparent sky.
 fn check_coverage(world: &World, handle: &Handle<Image>) {
+    use surface::TILE;
+    for view in atlas_views(world, handle) {
+        assert!(
+            view.covered > TILE && view.covered < TILE * TILE / 2,
+            "{} covered texels",
+            view.covered
+        );
+    }
+}
+
+/// The covered texels of one view of a baked albedo atlas.
+struct AtlasView {
+    /// How many texels are covered.
+    covered: u32,
+    /// The first and last covered column and row, within the view.
+    bounds: Option<[u32; 4]>,
+}
+
+/// Read back the top level of an albedo atlas and describe each view's
+/// covered texels, in atlas order.
+fn atlas_views(world: &World, handle: &Handle<Image>) -> Vec<AtlasView> {
     use bevy::render::{
         render_asset::RenderAssets,
         renderer::{RenderDevice, RenderQueue},
@@ -284,18 +400,26 @@ fn check_coverage(world: &World, handle: &Handle<Image>) {
         .map_async(wgpu::MapMode::Read, |result| result.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let bytes = staging.slice(..).get_mapped_range().unwrap();
-    let mut counts = [0u32; (FRAMES * FRAMES) as usize];
+    let mut views: Vec<_> = (0..FRAMES * FRAMES)
+        .map(|_| AtlasView {
+            covered: 0,
+            bounds: None,
+        })
+        .collect();
     for (i, pixel) in bytes.as_chunks::<4>().0.iter().enumerate() {
-        let x = i as u32 % side;
-        let y = i as u32 / side;
-        counts[(y / TILE * FRAMES + x / TILE) as usize] += u32::from(pixel[3] > 127);
+        if pixel[3] <= 127 {
+            continue;
+        }
+        let (x, y) = (i as u32 % side, i as u32 / side);
+        let view = &mut views[(y / TILE * FRAMES + x / TILE) as usize];
+        let (x, y) = (x % TILE, y % TILE);
+        view.covered += 1;
+        view.bounds = Some(match view.bounds {
+            None => [x, y, x, y],
+            Some([x0, y0, x1, y1]) => [x0.min(x), y0.min(y), x1.max(x), y1.max(y)],
+        });
     }
-    for covered in counts {
-        assert!(
-            covered > TILE && covered < TILE * TILE / 2,
-            "{covered} covered texels"
-        );
-    }
+    views
 }
 
 #[test]
@@ -457,12 +581,16 @@ fn bake_quad(
 
     // Bake and read both targets back.
     let pipeline = bake::pipeline(&device);
+    let sphere = buffer(
+        bytemuck::cast_slice(&[0f32, 0., 0., 1.]),
+        wgpu::BufferUsages::UNIFORM,
+    );
     let mut encoder = device.create_command_encoder(&Default::default());
     bake::encode(
         &device,
         &mut encoder,
         &pipeline,
-        (Vec3::ZERO, 1.),
+        &sphere,
         &parts,
         views.each_ref(),
         std::array::from_fn(|_| bake::Surface {
@@ -557,6 +685,11 @@ fn gpu_bake_decodes_the_normal_map_along_the_tangent() {
     // Two-channel maps derive Z from X and Y.
     let views = bake_quad(1, 255, Some((Rg8Unorm, &[218, 128])), leaf, 1.);
     assert_normals(&views, tilted, -tilted);
+    // A two-channel texel longer than 1, as compression can store, gets a
+    // zero Z rather than an undefined normal. The bitangent here is -Z.
+    let flat = Vec3::new(1., 0., -1.).normalize();
+    let views = bake_quad(1, 255, Some((Rg8Unorm, &[255, 255])), leaf, 1.);
+    assert_normals(&views, flat, -flat);
     // Tilted towards the bitangent, whose sign is the tangent's W.
     let up = Vec3::new(0., 1., 1.).normalize();
     let views = bake_quad(1, 255, Some((Rgba8Unorm, &[128, 218, 218, 255])), leaf, -1.);
@@ -591,4 +724,97 @@ fn gpu_bake_cuts_out_leaves_at_the_materials_cutoff() {
     assert!(covered(1, 120, Shading::new(true, false)) > 0);
     assert_eq!(covered(1, 120, Shading::new(true, true)), 0);
     assert!(covered(0, 20, Shading::new(false, false)) > 0);
+}
+
+#[test]
+fn an_empty_measurement_fails_instead_of_framing_nothing() {
+    use surface::Sphere;
+    let sphere = Sphere::from_measured([1., 2., 3., 4.]).unwrap();
+    assert_eq!(sphere.center, Vec3::new(1., 2., 3.));
+    assert!(sphere.frame_radius() > 4. && sphere.frame_radius() < 4.04);
+    // No vertices drawn: the radius stays zero and the bounds are unset.
+    for values in [
+        [0.; 4],
+        [f32::NAN, f32::NAN, f32::NAN, 0.],
+        [0., 0., 0., f32::NAN],
+    ] {
+        let error = Sphere::from_measured(values).unwrap_err();
+        assert!(error.contains("empty"), "{error}");
+    }
+}
+
+#[test]
+fn meshes_are_drawn_before_the_impostor_is_measured() {
+    use surface::{FRAME_MARGIN, Sphere};
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Shader>()
+        .init_asset_loader::<ShaderLoader>()
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<ImpostorMaterial>()
+        .insert_resource(ImpostorQuad(Handle::default()))
+        .add_plugins(FloraPlugin);
+    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let spawn = |app: &mut App, seed| {
+        let entity = app
+            .world_mut()
+            .spawn(FloraBatch {
+                specimen: options.specimen_id(seed, 0),
+                options: options.clone(),
+                copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+            })
+            .id();
+        app.update();
+        let job = app.world().get::<Job>(entity).unwrap().0.clone();
+        (entity, job)
+    };
+    let slot =
+        |app: &App, entity| app.world().get::<InstanceBatch>(entity).unwrap().slots[0].clone();
+
+    // Nothing is drawn as an impostor until the GPU has submitted the work.
+    let (entity, job) = spawn(&mut app, 1);
+    assert!(app.world().get::<FloraGenerating>(entity).is_some());
+    assert!(!slot(&app, entity).impostor);
+
+    // Once submitted, the meshes are drawn while the frame is measured.
+    job.submitted.set(Ok(())).unwrap();
+    app.update();
+    assert!(app.world().get::<FloraGenerating>(entity).is_none());
+    let meshes = slot(&app, entity);
+    assert!(!meshes.impostor);
+    assert_eq!(meshes.parts.len(), 4);
+    assert!(meshes.parts.iter().all(|p| p.step.is_mesh()));
+    app.update();
+    assert!(!slot(&app, entity).impostor);
+
+    // The measurement turns the impostor on, framed around its sphere.
+    let sphere = Sphere {
+        center: Vec3::new(0.5, 4., -0.25),
+        radius: 4.,
+    };
+    job.measured.set(Ok(sphere)).unwrap();
+    app.update();
+    let drawn = slot(&app, entity);
+    assert!(drawn.impostor);
+    assert_eq!(drawn.parts[..4], meshes.parts[..]);
+    let impostor = &drawn.parts[4];
+    assert_eq!(impostor.step, Step::Impostor);
+    let material = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&impostor.material.clone().typed::<ImpostorMaterial>())
+        .unwrap();
+    assert_eq!(material.extension.params.center, sphere.center);
+    assert_eq!(material.extension.params.radius, 4. * FRAME_MARGIN);
+
+    // A specimen that measures as empty fails.
+    let (empty, job) = spawn(&mut app, 2);
+    job.submitted.set(Ok(())).unwrap();
+    app.update();
+    job.measured.set(Sphere::from_measured([0.; 4])).unwrap();
+    app.update();
+    let failed = app.world().get::<FloraFailed>(empty).unwrap();
+    assert!(failed.0.contains("empty"), "{}", failed.0);
+    assert!(app.world().get::<InstanceBatch>(empty).is_none());
 }

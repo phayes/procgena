@@ -13,6 +13,10 @@ use procgena_core::{
 use procgena_core_bevy::instanced::*;
 use procgena_flora::FloraOptions;
 use procgena_impostor::*;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
 pub const FRAMES: u32 = 6;
 pub const TILE: u32 = 192;
@@ -53,15 +57,60 @@ impl Shading {
     }
 }
 
+/// How much larger a bake's frame is than the measured sphere, so that no
+/// covered texel touches the edge of its view: three quarters of a texel
+/// on each side.
+pub const FRAME_MARGIN: f32 = TILE as f32 / (TILE as f32 - 1.5);
+
+/// The sphere an impostor is baked around: centred on the middle of the
+/// game mesh's bounds, and reaching its farthest drawn vertex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sphere {
+    pub center: Vec3,
+    pub radius: f32,
+}
+
+impl Sphere {
+    /// Decode the four values the GPU measures: the centre, then the
+    /// radius. Returns an error for a mesh with no vertices drawn, which
+    /// measures as a zero or undefined radius.
+    pub fn from_measured(values: [f32; 4]) -> Result<Self, String> {
+        let [x, y, z, radius] = values;
+        let center = Vec3::new(x, y, z);
+        if !(center.is_finite() && radius.is_finite() && radius > 0.) {
+            return Err("The flora specimen is empty, so it has no impostor to bake".into());
+        }
+        Ok(Self { center, radius })
+    }
+
+    /// The radius of the bake's frame around this sphere.
+    pub fn frame_radius(&self) -> f32 {
+        self.radius * FRAME_MARGIN
+    }
+}
+
+/// The impostor of a request, baked by the render app.
+pub(super) struct Bake {
+    /// The albedo and normal atlases.
+    pub atlas: [Handle<Image>; 2],
+    /// The impostor's part, whose material is added once measured.
+    pub part: InstancedPart,
+    material: Handle<ImpostorMaterial>,
+    /// Whether the material has been added.
+    framed: AtomicBool,
+}
+
 pub(super) struct Request {
+    /// The meshes' slot, without the impostor.
     pub slot: InstancedSlot,
-    pub submitted: std::sync::OnceLock<Result<(), String>>,
-    pub bake_radius: f32,
+    pub submitted: OnceLock<Result<(), String>>,
+    /// The bake's sphere, set once the GPU has measured it.
+    pub measured: OnceLock<Result<Sphere, String>>,
     pub options: FloraOptions,
     pub maps: [Vec<Handle<Image>>; 2],
     /// The bark's and the leaves' shading, in the order of `maps`.
     pub shading: [Shading; 2],
-    pub atlas: Option<[Handle<Image>; 2]>,
+    pub bake: Option<Bake>,
     pub ids: [[ExternalMeshId; 2]; 2],
 }
 
@@ -75,11 +124,6 @@ impl Request {
         bake: Option<(&mut Assets<ImpostorMaterial>, &ImpostorQuad)>,
     ) -> Self {
         let (_, center, radius) = procgena_gpu::flora_limits(&options, false);
-        // Use a tighter framing for the atlas than the worst-case culling
-        // volume. The recipe's spread is the horizontal fraction of height.
-        let spread = options.recipe.spread as f32;
-        let lean = options.recipe.lean.abs() as f32;
-        let bake_radius = 2. * center[1] * (0.55 + spread.max(0.3) + lean);
         let mut parts = Vec::new();
         let ids = std::array::from_fn(|level| {
             std::array::from_fn(|surface| {
@@ -145,43 +189,77 @@ impl Request {
             }
             channels
         });
-        let atlas = bake.map(|(materials, quad)| {
-            let albedo = images.add(target(FRAMES * TILE, true, true, true));
-            let normal = images.add(target(FRAMES * TILE, false, true, true));
-            let impostor = Impostor {
-                albedo: albedo.clone(),
-                normal: normal.clone(),
-                frames: FRAMES,
-                coverage: COVERAGE,
-                center: center.into(),
-                radius: bake_radius,
-            };
-            parts.push(InstancedPart {
-                step: Step::Impostor,
-                mesh: PartMesh::Mesh(quad.0.clone()),
-                material: materials.add(impostor.material()).untyped(),
-            });
-            [albedo, normal]
+        let bake = bake.map(|(materials, quad)| {
+            // The material is added once the frame is measured.
+            let material = materials.reserve_handle();
+            Bake {
+                atlas: [true, false]
+                    .map(|colour| images.add(target(FRAMES * TILE, colour, true, true))),
+                part: InstancedPart {
+                    step: Step::Impostor,
+                    mesh: PartMesh::Mesh(quad.0.clone()),
+                    material: material.clone().untyped(),
+                },
+                material,
+                framed: AtomicBool::new(false),
+            }
         });
         let slot = InstancedSlot {
             specimen: id,
             piece: 0,
             chain: DistanceChain::DEFAULT,
             cull: true,
-            impostor: atlas.is_some(),
+            impostor: false,
             parts,
             bounds: (center.into(), radius),
         };
         Self {
             slot,
-            bake_radius,
             submitted: Default::default(),
+            measured: Default::default(),
             options,
             maps,
             shading,
-            atlas,
+            bake,
             ids,
         }
+    }
+
+    /// The slot to draw now: the meshes, joined by the impostor once the
+    /// GPU has submitted the bake and measured its frame. The first call
+    /// after the measurement arrives adds the impostor's material to
+    /// `materials`, which must then be given.
+    ///
+    /// Returns an error if the measurement found nothing to bake.
+    pub fn current_slot(
+        &self,
+        materials: Option<&mut Assets<ImpostorMaterial>>,
+    ) -> Result<InstancedSlot, String> {
+        let mut slot = self.slot.clone();
+        let (Some(bake), Some(Ok(())), Some(measured)) =
+            (&self.bake, self.submitted.get(), self.measured.get())
+        else {
+            return Ok(slot);
+        };
+        let sphere = measured.clone()?;
+        if !bake.framed.swap(true, Ordering::AcqRel) {
+            let [albedo, normal] = bake.atlas.clone();
+            let impostor = Impostor {
+                albedo,
+                normal,
+                frames: FRAMES,
+                coverage: COVERAGE,
+                center: sphere.center,
+                radius: sphere.frame_radius(),
+            };
+            materials
+                .expect("impostor materials exist where impostors are baked")
+                .insert(&bake.material, impostor.material())
+                .expect("the impostor material's handle was reserved");
+        }
+        slot.parts.push(bake.part.clone());
+        slot.impostor = true;
+        Ok(slot)
     }
 }
 
