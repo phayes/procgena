@@ -4,7 +4,8 @@ use super::reference;
 use super::support::{
     Finished, SHAPES, Shape, device, finish, fixture, max_difference, upload_first,
 };
-use crate::{BakeConfig, BakeError, Coverage, Finisher};
+use crate::{BakeConfig, BakeError, Coverage, FinishOptions, Finisher, Normals};
+use glam::Vec3;
 
 /// The cut-off the CPU reference fills and keeps coverage at.
 const CUTOFF: f32 = 0.5;
@@ -33,10 +34,15 @@ fn config(views: u32, texels: u32, smallest: u32, coverage: Coverage) -> BakeCon
 /// Finishes `fixture(views, texels, faint)` with `config`, returning the
 /// input and the result.
 fn run(config: BakeConfig, faint: u8) -> (Vec<u8>, Vec<u8>, Finished) {
+    run_with(config, faint, FinishOptions::default())
+}
+
+/// [`run`] with `options`.
+fn run_with(config: BakeConfig, faint: u8, options: FinishOptions) -> (Vec<u8>, Vec<u8>, Finished) {
     let (device, queue) = device(wgpu::Features::empty());
     let (albedo, normal) = fixture(config.views_per_side, config.texels_per_view, faint);
     let first = upload_first(&device, &queue, &config, &albedo, &normal);
-    let finisher = Finisher::new(&device, config).expect("a valid configuration");
+    let finisher = Finisher::with_options(&device, config, options).expect("a valid configuration");
     let finished = finish(&device, &queue, &finisher, first.each_ref());
     (albedo, normal, finished)
 }
@@ -141,26 +147,52 @@ fn partly_covered_texels_keep_their_own_colour() {
 #[test]
 #[ignore = "requires a GPU"]
 fn averaged_levels_halve_the_level_above_as_the_cpu_does() {
-    for (views, texels, smallest) in LAYOUTS {
-        let config = config(views, texels, smallest, Coverage::Averaged);
-        let (_, _, finished) = run(config, 1);
-        assert_eq!(finished.levels.len() as u32, config.levels());
-        // Each level against the CPU's halving of the GPU's level above, so
-        // differences don't add up from level to level.
-        for level in 1..config.levels() {
-            let [above_colour, above_detail] = &finished.levels[level as usize - 1];
-            let (colour, detail) =
-                reference::halve(above_colour, above_detail, config.level_size(level - 1));
-            let [gpu_colour, gpu_detail] = &finished.levels[level as usize];
-            let label = format!("{views}×{texels}, level {level}");
-            assert!(
-                max_difference(gpu_colour, &colour) <= ROUNDING,
-                "{label}: colour"
-            );
-            assert!(
-                max_difference(gpu_detail, &detail) <= ROUNDING,
-                "{label}: normal and depth"
-            );
+    for normals in [Normals::Unit, Normals::Averaged] {
+        let keep_length = normals == Normals::Averaged;
+        let options = FinishOptions {
+            normals,
+            ..Default::default()
+        };
+        let mut shortest = 1.0f32;
+        for (views, texels, smallest) in LAYOUTS {
+            let config = config(views, texels, smallest, Coverage::Averaged);
+            let (_, _, finished) = run_with(config, 1, options);
+            assert_eq!(finished.levels.len() as u32, config.levels());
+            // Each level against the CPU's halving of the GPU's level above,
+            // so differences don't add up from level to level.
+            for level in 1..config.levels() {
+                let [above_colour, above_detail] = &finished.levels[level as usize - 1];
+                let (colour, detail) = reference::halve(
+                    above_colour,
+                    above_detail,
+                    config.level_size(level - 1),
+                    keep_length,
+                );
+                let [gpu_colour, gpu_detail] = &finished.levels[level as usize];
+                let label = format!("{normals:?} normals, {views}×{texels}, level {level}");
+                assert!(
+                    max_difference(gpu_colour, &colour) <= ROUNDING,
+                    "{label}: colour"
+                );
+                assert!(
+                    max_difference(gpu_detail, &detail) <= ROUNDING,
+                    "{label}: normal and depth"
+                );
+                shortest = gpu_detail
+                    .chunks(4)
+                    .map(|texel| {
+                        let unpack = |byte: u8| f32::from(byte) / 255.0 * 2.0 - 1.0;
+                        Vec3::new(unpack(texel[0]), unpack(texel[1]), unpack(texel[2])).length()
+                    })
+                    .fold(shortest, f32::min);
+            }
+        }
+        // The fixture's random normals disagree, so kept lengths are short
+        // somewhere, and unit lengths never are.
+        if keep_length {
+            assert!(shortest < 0.5, "shortest kept normal {shortest}");
+        } else {
+            assert!(shortest > 0.98, "shortest unit normal {shortest}");
         }
     }
 }

@@ -6,6 +6,7 @@ mod config;
 mod finish;
 mod layout;
 mod march;
+mod material;
 mod measure;
 mod place;
 mod reference;

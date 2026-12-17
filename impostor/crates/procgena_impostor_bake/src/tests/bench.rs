@@ -8,7 +8,7 @@ use std::time::Instant;
 use wgpu::{Device, Queue};
 
 use super::support::{destination, device, fixture, upload_first, wait};
-use crate::{BakeConfig, Coverage, Finisher};
+use crate::{BakeConfig, Coverage, FinishOptions, Finisher, Normals};
 
 /// Timed submissions per fixture and batch size, after one untimed one.
 const RUNS: usize = 15;
@@ -52,6 +52,70 @@ fn finish_benchmark() {
         &albedo,
         &normal,
     );
+
+    // The mixed shapes again, with a material texture, and with normals
+    // that keep their averaged length.
+    let (albedo, normal) = fixture(VIEWS, TEXELS, 1);
+    let options = FinishOptions {
+        material: true,
+        ..Default::default()
+    };
+    let with_material = Finisher::with_options(&device, config, options).unwrap();
+    time_material(&device, &queue, &with_material, &albedo, &normal);
+    let options = FinishOptions {
+        normals: Normals::Averaged,
+        ..Default::default()
+    };
+    let averaged = Finisher::with_options(&device, config, options).unwrap();
+    time(
+        &device,
+        &queue,
+        &averaged,
+        "mixed shapes, averaged normals",
+        &albedo,
+        &normal,
+    );
+}
+
+/// Times finishing `albedo` and `normal` with a material as grey as the
+/// colour, with `finisher`, and prints the medians.
+fn time_material(
+    device: &Device,
+    queue: &Queue,
+    finisher: &Finisher,
+    albedo: &[u8],
+    normal: &[u8],
+) {
+    let config = finisher.config();
+    let [colour, detail] = upload_first(device, queue, config, albedo, normal);
+    let [mut first_material, material] = config.material_descriptors().unwrap();
+    first_material.usage |= wgpu::TextureUsages::COPY_DST;
+    let first_material = device.create_texture(&first_material);
+    queue.write_texture(
+        first_material.as_image_copy(),
+        albedo,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(SIZE * 4),
+            rows_per_image: None,
+        },
+        first_material.size(),
+    );
+    let material = device.create_texture(&material);
+    let [target_colour, target_detail] = destination(device, config);
+    let first = [&colour, &detail, &first_material];
+    let target = [&target_colour, &target_detail, &material];
+    report(
+        "mixed shapes, with a material",
+        config,
+        |encoder| {
+            finisher
+                .encode_with_material(device, encoder, first, target)
+                .unwrap();
+        },
+        device,
+        queue,
+    );
 }
 
 /// A first level whose every view covers, opaque grey, the texels at which
@@ -84,7 +148,28 @@ fn time(
     let config = finisher.config();
     let first = upload_first(device, queue, config, albedo, normal);
     let target = destination(device, config);
+    report(
+        label,
+        config,
+        |encoder| {
+            finisher
+                .encode(device, encoder, first.each_ref(), target.each_ref())
+                .unwrap();
+        },
+        device,
+        queue,
+    );
+}
 
+/// Times `finish`, which records one finish of `config` into the encoder
+/// it is given, and prints the medians as `label`.
+fn report(
+    label: &str,
+    config: &BakeConfig,
+    finish: impl Fn(&mut wgpu::CommandEncoder),
+    device: &Device,
+    queue: &Queue,
+) {
     // Time batches of finishes, one submission and wait each: one finish
     // alone, as a bake runs, and several, which spreads the cost of the
     // submission and the wait over the batch.
@@ -94,9 +179,7 @@ fn time(
             let start = Instant::now();
             let mut encoder = device.create_command_encoder(&Default::default());
             for _ in 0..batch {
-                finisher
-                    .encode(device, &mut encoder, first.each_ref(), target.each_ref())
-                    .unwrap();
+                finish(&mut encoder);
             }
             queue.submit([encoder.finish()]);
             wait(device);

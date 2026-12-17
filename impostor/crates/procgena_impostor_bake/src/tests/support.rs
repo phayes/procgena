@@ -263,11 +263,96 @@ pub fn fixture(frames: u32, view: u32, faint: u8) -> (Vec<u8>, Vec<u8>) {
     (albedo, normal)
 }
 
+/// Draws `test_pattern.wesl`'s two layers into first-level textures for
+/// `config`, which must have 4 samples per texel and 4 × 4 views of 16
+/// texels: colour, normal and depth, and with `material` the material too.
+pub fn draw_pattern(
+    device: &Device,
+    queue: &Queue,
+    config: &BakeConfig,
+    material: bool,
+) -> Vec<Texture> {
+    let mut descriptors = config.first_level_descriptors().to_vec();
+    if material {
+        let [first, _] = config.material_descriptors().expect("views that halve");
+        descriptors.push(first);
+    }
+    let first: Vec<Texture> = descriptors
+        .iter()
+        .map(|d| device.create_texture(d))
+        .collect();
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Test pattern"),
+        source: wgpu::ShaderSource::Wgsl(linked_wgsl!("test_pattern").into()),
+    });
+    let targets: Vec<Option<wgpu::ColorTargetState>> =
+        descriptors.iter().map(|d| Some(d.format.into())).collect();
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Test pattern"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("screen"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some(if material {
+                "pattern_with_material"
+            } else {
+                "pattern"
+            }),
+            targets: &targets,
+            compilation_options: Default::default(),
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            count: 4,
+            ..Default::default()
+        },
+        multiview_mask: None,
+        cache: None,
+    });
+    let views: Vec<wgpu::TextureView> = first
+        .iter()
+        .map(|t| t.create_view(&Default::default()))
+        .collect();
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = views
+        .iter()
+        .map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        })
+        .collect();
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("Test pattern"),
+        color_attachments: &attachments,
+        ..Default::default()
+    });
+    pass.set_pipeline(&pipeline);
+    pass.draw(0..3, 0..2);
+    drop(pass);
+    queue.submit([encoder.finish()]);
+    first
+}
+
 /// A binding of a test entry point: a storage buffer of inputs, a storage
-/// buffer for outputs of the given size in bytes, a texture or a sampler.
+/// buffer for outputs of the given size in bytes, a uniform buffer, a
+/// texture or a sampler.
 pub enum Binding<'a> {
     Input(&'a [u8]),
     Output(u64),
+    Uniform(&'a Buffer),
     Texture(&'a Texture),
     Sampler(&'a wgpu::Sampler),
 }
@@ -333,6 +418,7 @@ pub fn run_test_surface(
                 Binding::Input(_) | Binding::Output(_) => {
                     buffers[i].as_ref().expect("a buffer").as_entire_binding()
                 }
+                Binding::Uniform(buffer) => buffer.as_entire_binding(),
                 Binding::Texture(_) => {
                     wgpu::BindingResource::TextureView(views[i].as_ref().expect("a view"))
                 }

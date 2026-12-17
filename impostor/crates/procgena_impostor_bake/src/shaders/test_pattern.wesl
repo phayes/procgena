@@ -36,7 +36,29 @@ fn unit(p: vec2u, layer: u32, salt: u32) -> f32 {
     return f32(byte(p, layer, salt)) / 255.;
 }
 
+// `pattern`, with a material target too: its first channel is the depth,
+// and the others are bytes of their own.
+struct OutWithMaterial {
+    @location(0) colour: vec4f,
+    @location(1) detail: vec4f,
+    @location(2) material: vec4f,
+    @builtin(sample_mask) mask: u32,
+}
+
+@fragment fn pattern_with_material(corner: Corner) -> OutWithMaterial {
+    let out = pattern_values(corner);
+    let p = vec2u(corner.position.xy);
+    let layer = corner.layer;
+    let material = vec4f(out.detail.a, unit(p, layer, 8u), unit(p, layer, 9u), unit(p, layer, 10u));
+    return OutWithMaterial(out.colour, out.detail, material, out.mask);
+}
+
 @fragment fn pattern(corner: Corner) -> Out {
+    return pattern_values(corner);
+}
+
+// What `pattern` draws.
+fn pattern_values(corner: Corner) -> Out {
     let p = vec2u(corner.position.xy);
     let layer = corner.layer;
 

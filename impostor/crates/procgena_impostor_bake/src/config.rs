@@ -11,6 +11,10 @@ pub const COLOUR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 /// into 0–1 (`n * 0.5 + 0.5`) in RGB, and depth in alpha.
 pub const DETAIL_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 
+/// The format of an impostor's material textures: roughness, reflectance,
+/// metallic and occlusion, one per channel, each 0 to 1.
+pub const MATERIAL_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
+
 /// How an impostor is laid out and finished.
 ///
 /// The atlas holds `views_per_side × views_per_side` square views of
@@ -207,6 +211,52 @@ impl BakeConfig {
             self.descriptor("Impostor colour", COLOUR_FORMAT, levels, 1, usage),
             self.descriptor("Impostor normal and depth", DETAIL_FORMAT, levels, 1, usage),
         ]
+    }
+
+    /// How many levels a finished material texture has: one fewer than
+    /// [`levels`](Self::levels), since its first level is already half
+    /// size. Material level `m` lines up with colour level `m + 1`, view for
+    /// view and texel for texel. Zero when the views can't be halved at all,
+    /// and then there can be no material texture.
+    pub fn material_levels(&self) -> u32 {
+        self.levels() - 1
+    }
+
+    /// Descriptors for an impostor's material, or `None` when its views
+    /// can't be halved (see [`material_levels`](Self::material_levels)).
+    ///
+    /// The first is the first level the caller draws, like those of
+    /// [`first_level_descriptors`](Self::first_level_descriptors): full
+    /// size, with [`samples`](Self::samples) samples per texel. The second
+    /// is the finished texture, half of [`atlas_size`](Self::atlas_size)
+    /// texels square with [`material_levels`](Self::material_levels) mip
+    /// levels, as [`destination_descriptors`](Self::destination_descriptors)
+    /// are otherwise. Both have [`MATERIAL_FORMAT`].
+    pub fn material_descriptors(&self) -> Option<[TextureDescriptor<'static>; 2]> {
+        let levels = self.material_levels();
+        if levels == 0 {
+            return None;
+        }
+        let first = self.descriptor(
+            "Impostor first level material",
+            MATERIAL_FORMAT,
+            1,
+            self.samples,
+            TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+        );
+        let mut finished = self.descriptor(
+            "Impostor material",
+            MATERIAL_FORMAT,
+            levels,
+            1,
+            TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_SRC,
+        );
+        let half = self.level_size(1);
+        finished.size.width = half;
+        finished.size.height = half;
+        Some([first, finished])
     }
 
     /// A square 2D descriptor the size of the atlas.

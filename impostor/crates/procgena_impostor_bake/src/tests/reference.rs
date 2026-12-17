@@ -147,6 +147,7 @@ pub fn mip_chains(
             &unscaled,
             chains.normal.last().expect("level 0 is always present"),
             level_size,
+            false,
         );
         level_size /= 2;
         level_view /= 2;
@@ -163,8 +164,10 @@ pub fn mip_chains(
 }
 
 /// Halves a `size × size` colour and normal atlas pair, averaging each
-/// 2 × 2 block, as `procgena_impostor`'s `halve`.
-pub fn halve(albedo: &[u8], normal: &[u8], size: u32) -> (Vec<u8>, Vec<u8>) {
+/// 2 × 2 block, as `procgena_impostor`'s `halve`. With `keep_length`, the
+/// averaged normal keeps its length rather than being made unit length,
+/// which the original couldn't do.
+pub fn halve(albedo: &[u8], normal: &[u8], size: u32, keep_length: bool) -> (Vec<u8>, Vec<u8>) {
     let half = size / 2;
     let mut small_albedo = Vec::with_capacity((half * half * 4) as usize);
     let mut small_normal = Vec::with_capacity((half * half * 4) as usize);
@@ -198,7 +201,11 @@ pub fn halve(albedo: &[u8], normal: &[u8], size: u32) -> (Vec<u8>, Vec<u8>) {
             }
             let length = sum.iter().map(|v| v * v).sum::<f32>().sqrt();
             for value in sum {
-                let unit = if length > 0.0 { value / length } else { value };
+                let unit = if length > 0.0 && !keep_length {
+                    value / length
+                } else {
+                    value
+                };
                 small_normal.push(to_byte(unit * 0.5 + 0.5));
             }
             let depth: f32 = (0..4)

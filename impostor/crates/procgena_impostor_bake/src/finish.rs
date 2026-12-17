@@ -2,13 +2,14 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 use wgpu::{
     BindGroup, BindGroupEntry, BindGroupLayout, BindingResource, Buffer, BufferDescriptor,
-    BufferUsages, Color, CommandEncoder, ComputePipeline, ComputePipelineDescriptor, Device,
-    FragmentState, LoadOp, Operations, RenderPassColorAttachment, RenderPassDescriptor,
-    RenderPipeline, RenderPipelineDescriptor, ShaderModule, ShaderModuleDescriptor, ShaderSource,
-    StoreOp, Texture, TextureDescriptor, TextureView, TextureViewDescriptor, VertexState,
+    BufferUsages, Color, ColorTargetState, CommandEncoder, ComputePipeline,
+    ComputePipelineDescriptor, Device, FragmentState, LoadOp, Operations,
+    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
+    ShaderModule, ShaderModuleDescriptor, ShaderSource, StoreOp, Texture, TextureDescriptor,
+    TextureFormat, TextureView, TextureViewDescriptor, VertexState,
 };
 
-use crate::config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT};
+use crate::config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT};
 use crate::error::BakeError;
 use crate::shader_constants::LINE;
 
@@ -22,10 +23,13 @@ use crate::shader_constants::LINE;
 /// do when submitted to one queue.
 pub struct Finisher {
     config: BakeConfig,
+    options: FinishOptions,
     search: [ComputePipeline; 2],
     fill: RenderPipeline,
     coverage: ComputePipeline,
     reduce: RenderPipeline,
+    /// The material's first and later levels, when asked for.
+    material: Option<[RenderPipeline; 2]>,
     /// The full-size layout, for the search and fill passes.
     atlas: Buffer,
     /// Each smaller level's layout, from level 1.
@@ -33,6 +37,34 @@ pub struct Finisher {
     /// Each byte's share of 255.
     shares: Buffer,
     scratch: Scratch,
+}
+
+/// Choices about finishing beyond the atlas's layout, for
+/// [`Finisher::with_options`]. The default is what [`Finisher::new`]
+/// finishes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FinishOptions {
+    /// Whether bakes also finish a material texture, with
+    /// [`Finisher::encode_with_material`]. Needs views that can be halved
+    /// at least once (see [`BakeConfig::material_levels`]).
+    pub material: bool,
+    /// How normals are stored where several are averaged into one.
+    pub normals: Normals,
+}
+
+/// How an impostor stores a normal averaged from several: from the samples
+/// of one texel when the first level is drawn with several, and from the
+/// texels each texel of a smaller level replaces. With one sample per
+/// texel, the full-size level keeps its normals as drawn either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Normals {
+    /// Unit length, as a normal is usually stored.
+    #[default]
+    Unit,
+    /// As long as the average, weighted by coverage: shorter where the
+    /// normals averaged point different ways, which a shader can read as a
+    /// rougher surface.
+    Averaged,
 }
 
 /// Buffers the passes hand to each other.
@@ -74,13 +106,37 @@ struct LevelUniform {
 }
 
 impl Finisher {
-    /// Builds the finisher for `config` on `device`.
+    /// Builds the finisher for `config` on `device`, with the default
+    /// [`FinishOptions`]: no material texture, and unit normals.
     ///
     /// # Errors
     ///
     /// Whatever [`BakeConfig::validate`] returns for the device's limits.
     pub fn new(device: &Device, config: BakeConfig) -> Result<Self, BakeError> {
+        Self::with_options(device, config, FinishOptions::default())
+    }
+
+    /// Builds the finisher for `config` on `device`, finishing as `options`
+    /// says.
+    ///
+    /// # Errors
+    ///
+    /// Whatever [`BakeConfig::validate`] returns for the device's limits,
+    /// and [`BakeError::Config`] if `options` asks for a material texture
+    /// but the views can't be halved.
+    pub fn with_options(
+        device: &Device,
+        config: BakeConfig,
+        options: FinishOptions,
+    ) -> Result<Self, BakeError> {
         config.validate(&device.limits())?;
+        if options.material && config.material_levels() == 0 {
+            return Err(BakeError::Config(
+                "a material texture needs views that can be halved at least once: \
+                 an even number of texels per view, with half at least the smallest view"
+                    .into(),
+            ));
+        }
         let multisampled = config.samples > 1;
 
         // Pipelines.
@@ -95,13 +151,22 @@ impl Finisher {
         } else {
             module("Impostor search", linked_wgsl!("search"))
         };
-        let fill = if multisampled {
-            module("Impostor fill", linked_wgsl!("fill_multisampled"))
-        } else {
-            module("Impostor fill", linked_wgsl!("fill"))
+        let fill = match (multisampled, options.normals) {
+            (false, _) => module("Impostor fill", linked_wgsl!("fill")),
+            (true, Normals::Unit) => module("Impostor fill", linked_wgsl!("fill_multisampled")),
+            (true, Normals::Averaged) => module(
+                "Impostor fill",
+                linked_wgsl!("fill_multisampled_keep_length"),
+            ),
         };
         let coverage = module("Impostor coverage", linked_wgsl!("coverage"));
-        let reduce = module("Impostor smaller levels", linked_wgsl!("reduce"));
+        let reduce = match options.normals {
+            Normals::Unit => module("Impostor smaller levels", linked_wgsl!("reduce")),
+            Normals::Averaged => module(
+                "Impostor smaller levels",
+                linked_wgsl!("reduce_keep_length"),
+            ),
+        };
 
         // Uniforms.
         let atlas = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -172,12 +237,25 @@ impl Finisher {
             ),
         };
 
+        // The material's passes, only when asked for.
+        let material = options.material.then(|| {
+            let material = if multisampled {
+                module("Impostor material", linked_wgsl!("material_multisampled"))
+            } else {
+                module("Impostor material", linked_wgsl!("material"))
+            };
+            ["first_material", "smaller_material"]
+                .map(|entry| render(device, &material, entry, &[MATERIAL_FORMAT]))
+        });
+
         Ok(Self {
             config,
+            options,
             search: ["rows_pass", "columns_pass"].map(|entry| compute(device, &search, entry)),
-            fill: render(device, &fill, "fill"),
+            fill: render(device, &fill, "fill", &[COLOUR_FORMAT, DETAIL_FORMAT]),
             coverage: compute(device, &coverage, "coverage"),
-            reduce: render(device, &reduce, "reduce"),
+            reduce: render(device, &reduce, "reduce", &[COLOUR_FORMAT, DETAIL_FORMAT]),
+            material,
             atlas,
             levels,
             shares,
@@ -188,6 +266,11 @@ impl Finisher {
     /// The configuration this finisher bakes.
     pub fn config(&self) -> &BakeConfig {
         &self.config
+    }
+
+    /// The options this finisher bakes with.
+    pub fn options(&self) -> &FinishOptions {
+        &self.options
     }
 
     /// Records the finishing of one impostor into `encoder`.
@@ -202,15 +285,17 @@ impl Finisher {
     ///
     /// - Colour and normals are those drawn, with several samples per texel
     ///   averaged over the covered samples only, and alpha the share of
-    ///   covered samples. Normals are unit length.
+    ///   covered samples. Normals averaged over samples are stored as the
+    ///   options' [`Normals`] say.
     /// - A texel is covered when its alpha is above 0, however little, and
     ///   empty when its alpha is 0. Covered texels keep their own values.
     ///   Each empty texel of a view with anything in it takes the colour,
-    ///   normal and depth of a nearest covered texel of the same view,
-    ///   counting diagonal steps as one, and keeps alpha 0. Views with
-    ///   nothing in them are left as drawn.
+    ///   normal (with its length) and depth of a nearest covered texel of
+    ///   the same view, counting diagonal steps as one, and keeps alpha 0.
+    ///   Views with nothing in them are left as drawn.
     /// - Each smaller level halves the views of the one above, with colour,
-    ///   normal and depth weighted by coverage, and coverage carried as the
+    ///   normal and depth weighted by coverage, normals stored as the
+    ///   options' [`Normals`] say, and coverage carried as the
     ///   configuration's [`Coverage`] says.
     ///
     /// # Errors
@@ -225,7 +310,85 @@ impl Finisher {
         first: [&Texture; 2],
         destination: [&Texture; 2],
     ) -> Result<(), BakeError> {
+        self.check_textures(first, destination)?;
+        self.encode_atlas(device, encoder, first, destination);
+        Ok(())
+    }
+
+    /// Records the finishing of one impostor with its material into
+    /// `encoder`. The finisher must have been built with
+    /// [`FinishOptions::material`].
+    ///
+    /// `first` and `destination` are as for [`encode`](Self::encode), each
+    /// followed by the material's texture, created from
+    /// [`BakeConfig::material_descriptors`]. The caller draws the material
+    /// into its first level at full size, over the same texels as the
+    /// colour, and the colour's alpha says where it is covered.
+    ///
+    /// Colour, normal and depth finish as with [`encode`](Self::encode).
+    /// The finished material's level `m` lines up with colour level
+    /// `m + 1`: each texel averages the full-size texels it covers,
+    /// weighted by the colour's coverage, without the coverage scaling
+    /// [`Coverage::Kept`] adds to the colour. Samples are averaged over the
+    /// covered samples, and empty texels take the material of the texel
+    /// their colour was filled from, so material and colour change in the
+    /// same places.
+    ///
+    /// # Errors
+    ///
+    /// [`BakeError::Config`] if the finisher was built without a material,
+    /// and [`BakeError::Texture`] as for [`encode`](Self::encode), for any
+    /// of the six textures. Nothing is recorded then.
+    pub fn encode_with_material(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 3],
+        destination: [&Texture; 3],
+    ) -> Result<(), BakeError> {
         // Check the textures before recording anything.
+        let Some(pipelines) = &self.material else {
+            return Err(BakeError::Config(
+                "this finisher was built without a material texture".into(),
+            ));
+        };
+        let [first_colour, first_detail, first_material] = first;
+        let [colour, detail, material] = destination;
+        self.check_textures([first_colour, first_detail], [colour, detail])?;
+        let [first_expected, expected] = self
+            .config
+            .material_descriptors()
+            .expect("a finisher with a material has views that halve");
+        check("first level material", first_material, &first_expected)?;
+        check("destination material", material, &expected)?;
+        let others = [first_colour, first_detail, colour, detail];
+        if others.contains(&first_material)
+            || others.contains(&material)
+            || first_material == material
+        {
+            return Err(BakeError::Texture {
+                which: "material",
+                reason: "each of the six textures must be a different texture".into(),
+            });
+        }
+
+        self.encode_atlas(
+            device,
+            encoder,
+            [first_colour, first_detail],
+            [colour, detail],
+        );
+        self.encode_material(device, encoder, pipelines, first, colour, material);
+        Ok(())
+    }
+
+    /// `Ok` if `first` and `destination` match their descriptors and are
+    /// four different textures.
+    fn check_textures(
+        &self,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) -> Result<(), BakeError> {
         let [first_colour, first_detail] = self.config.first_level_descriptors();
         let [colour, detail] = self.config.destination_descriptors();
         check("first level colour", first[0], &first_colour)?;
@@ -241,12 +404,74 @@ impl Finisher {
                 reason: "each of the four textures must be a different texture".into(),
             });
         }
+        Ok(())
+    }
 
+    /// Records every level of colour, normal and depth.
+    fn encode_atlas(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) {
         self.encode_fill(device, encoder, first, destination);
         for level in 1..self.config.levels() {
             self.encode_level(device, encoder, destination, level);
         }
-        Ok(())
+    }
+
+    /// Records every level of `material` from the drawn first level in
+    /// `first`, once [`encode_atlas`](Self::encode_atlas) has recorded the
+    /// colour's levels into `colour`.
+    fn encode_material(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        pipelines: &[RenderPipeline; 2],
+        first: [&Texture; 3],
+        colour: &Texture,
+        material: &Texture,
+    ) {
+        let drawn = first.map(|texture| texture.create_view(&Default::default()));
+        let scratch = &self.scratch;
+        for level in 0..self.config.material_levels() {
+            // Material level `level` lines up with colour level `level + 1`
+            // and is weighted by the colour level above it.
+            let uniform = self.levels[level as usize].as_entire_binding();
+            let previous = mip(colour, level);
+            let group = if level == 0 {
+                // Only resolving several samples reads the drawn colour.
+                let mut entries = vec![
+                    (0, uniform),
+                    (3, scratch.alpha.as_entire_binding()),
+                    (4, scratch.sources.as_entire_binding()),
+                    (6, self.shares.as_entire_binding()),
+                    (7, BindingResource::TextureView(&drawn[2])),
+                    (8, self.atlas.as_entire_binding()),
+                    (10, BindingResource::TextureView(&previous)),
+                ];
+                if self.config.samples > 1 {
+                    entries.push((1, BindingResource::TextureView(&drawn[0])));
+                }
+                bind(device, &pipelines[0].get_bind_group_layout(0), &entries)
+            } else {
+                let above = mip(material, level - 1);
+                bind(
+                    device,
+                    &pipelines[1].get_bind_group_layout(0),
+                    &[
+                        (0, uniform),
+                        (3, scratch.alpha.as_entire_binding()),
+                        (6, self.shares.as_entire_binding()),
+                        (9, BindingResource::TextureView(&above)),
+                        (10, BindingResource::TextureView(&previous)),
+                    ],
+                )
+            };
+            let pipeline = &pipelines[usize::from(level > 0)];
+            draw(encoder, pipeline, &group, &[mip(material, level)]);
+        }
     }
 
     /// Records the search and fill passes, which write level 0 of
@@ -306,7 +531,7 @@ impl Finisher {
             encoder,
             &self.fill,
             &fill,
-            destination.map(|texture| mip(texture, 0)),
+            &destination.map(|texture| mip(texture, 0)),
         );
     }
 
@@ -360,7 +585,7 @@ impl Finisher {
             encoder,
             &self.reduce,
             &reduce,
-            destination.map(|texture| mip(texture, level)),
+            &destination.map(|texture| mip(texture, level)),
         );
     }
 
@@ -447,9 +672,16 @@ fn compute(device: &Device, module: &ShaderModule, entry: &str) -> ComputePipeli
     })
 }
 
-/// A full-screen render pipeline that writes colour and detail with the
+/// A full-screen render pipeline that writes targets of `formats` with the
 /// fragment entry `entry` in `module`.
-fn render(device: &Device, module: &ShaderModule, entry: &str) -> RenderPipeline {
+fn render(
+    device: &Device,
+    module: &ShaderModule,
+    entry: &str,
+    formats: &[TextureFormat],
+) -> RenderPipeline {
+    let targets: Vec<Option<ColorTargetState>> =
+        formats.iter().map(|&format| Some(format.into())).collect();
     device.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some(entry),
         layout: None,
@@ -462,7 +694,7 @@ fn render(device: &Device, module: &ShaderModule, entry: &str) -> RenderPipeline
         fragment: Some(FragmentState {
             module,
             entry_point: Some(entry),
-            targets: &[Some(COLOUR_FORMAT.into()), Some(DETAIL_FORMAT.into())],
+            targets: &targets,
             compilation_options: Default::default(),
         }),
         primitive: Default::default(),
@@ -498,19 +730,22 @@ fn draw(
     encoder: &mut CommandEncoder,
     pipeline: &RenderPipeline,
     group: &BindGroup,
-    targets: [TextureView; 2],
+    targets: &[TextureView],
 ) {
-    let attachments = targets.each_ref().map(|view| {
-        Some(RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            depth_slice: None,
-            ops: Operations {
-                load: LoadOp::Clear(Color::TRANSPARENT),
-                store: StoreOp::Store,
-            },
+    let attachments: Vec<Option<RenderPassColorAttachment>> = targets
+        .iter()
+        .map(|view| {
+            Some(RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: Operations {
+                    load: LoadOp::Clear(Color::TRANSPARENT),
+                    store: StoreOp::Store,
+                },
+            })
         })
-    });
+        .collect();
     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
         label: Some("Impostor finishing"),
         color_attachments: &attachments,

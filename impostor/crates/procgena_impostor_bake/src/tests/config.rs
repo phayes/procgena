@@ -42,6 +42,37 @@ fn descriptors_fit_the_configuration() {
 }
 
 #[test]
+fn the_material_is_half_size_with_one_level_fewer() {
+    let config = BakeConfig { samples: 4, ..BASE };
+    let [first, material] = config.material_descriptors().unwrap();
+    assert_eq!(config.material_levels(), 5, "views of 128 down to 8");
+    assert_eq!(
+        (first.size.width, first.sample_count, first.mip_level_count),
+        (2048, 4, 1)
+    );
+    assert_eq!(
+        (
+            material.size.width,
+            material.sample_count,
+            material.mip_level_count
+        ),
+        (1024, 1, 5)
+    );
+    assert_eq!(material.format, crate::MATERIAL_FORMAT);
+    // Each material level is as large as the colour level below it.
+    for level in 0..config.material_levels() {
+        assert_eq!(material.size.width >> level, config.level_size(level + 1));
+    }
+    // Views that can't be halved have none.
+    let odd = BakeConfig {
+        texels_per_view: 13,
+        ..BASE
+    };
+    assert_eq!(odd.material_levels(), 0);
+    assert!(odd.material_descriptors().is_none());
+}
+
+#[test]
 fn bad_configurations_are_errors() {
     let limits = Limits::default();
     assert_eq!(BASE.validate(&limits), Ok(()));

@@ -135,8 +135,8 @@ texture:
 - It is half the size of the other two along each side, because these change
   slowly across a surface. That adds an eighth to an impostor's textures:
   a stone goes from 43 to 48 MiB.
-- The drawing shader reads it once per pixel, from the nearest view, instead
-  of once per blended view.
+- The drawing shader reads it once per pixel, from the view that weighs
+  most in the blend there, instead of once per blended view.
 - Its smaller sizes average these values by coverage. How much the normals
   disagree stays in the normal's length, and the shader widens the roughness
   with it when it draws.

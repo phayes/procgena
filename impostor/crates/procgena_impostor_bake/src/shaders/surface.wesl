@@ -26,6 +26,17 @@ struct ImpostorSurface {
     world_position: vec3<f32>,
     /// The bounding sphere's radius in the world.
     world_radius: f32,
+    /// How long the blended normal was before it was made unit length, up
+    /// to 1: shorter where the surfaces it stands for face different ways.
+    /// 1 where the object doesn't cover the fragment.
+    normal_length: f32,
+    /// The atlas cell of the view that weighs most in the blend, where on
+    /// its square it found the surface (see `view_across`), and the mip
+    /// level the views were read at: what `impostor_material` reads the
+    /// material by.
+    view_cell: vec2<u32>,
+    view_across: vec2<f32>,
+    level: f32,
 }
 
 /// One baked view's contribution to a fragment, in the object's
@@ -35,6 +46,9 @@ struct ViewSample {
     coverage: f32,
     normal: vec3<f32>,
     position: vec3<f32>,
+    /// Where on the view's square it found the surface, -1 to 1 over the
+    /// bounding sphere, x to the right and y up.
+    across: vec2<f32>,
     /// Whether the view can tell what the ray meets. When it can't, the
     /// rest is its best guess, if it has one, or nothing.
     known: bool,
@@ -112,6 +126,10 @@ fn impostor_surface(
     out.color = vec3<f32>(0.0);
     out.world_normal = world_basis[2];
     out.world_position = world_position;
+    out.normal_length = 1.0;
+    out.view_cell = cell;
+    out.view_across = across;
+    out.level = 0.0;
 
     // Where the ray is inside the bounding sphere, as distances along it
     // from `on_quad`. A ray that misses the sphere misses the object.
@@ -153,10 +171,12 @@ fn impostor_surface(
 
     // What each view shows along the ray, blended.
     var samples: array<ViewSample, 3>;
+    var cells: array<vec2<u32>, 3>;
     for (var i = 0u; i < 3u; i += 1u) {
         let corner = vec2<u32>(clamp(corners[i], vec2<f32>(0.0), vec2<f32>(f - 1.0)));
         let start = on_quad + ray * span.x;
         let end = on_quad + ray * span.y;
+        cells[i] = corner;
         samples[i] = view_sample(
             params, albedo_atlas, normal_atlas, atlas_sampler, corner, start, end, level, duv_x, duv_y,
         );
@@ -164,12 +184,47 @@ fn impostor_surface(
     let blended = blend_views(weights, samples);
 
     out.coverage = blended.coverage;
+    out.view_cell = cells[blended.heaviest];
+    out.view_across = samples[blended.heaviest].across;
+    out.level = level;
     if blended.weight > 0.0 {
         out.color = blended.color / blended.weight;
         out.world_normal = normalize(world_from_object * blended.normal);
         out.world_position = world_center + world_from_object * (blended.position / blended.weight - center) * scale;
+        out.normal_length = blended.normal_length;
     }
     return out;
+}
+
+/// An impostor's material: how its surface reflects light, each 0 to 1.
+struct ImpostorMaterial {
+    roughness: f32,
+    reflectance: f32,
+    metallic: f32,
+    occlusion: f32,
+}
+
+/// The material where `surface` is, from the impostor's material texture
+/// `material_atlas`, sampled with `atlas_sampler`, which must filter
+/// linearly. `surface` is what `impostor_surface` gave for the same
+/// impostor `params` describes, and `material_atlas` must hold every mip
+/// level of its material.
+///
+/// Reads one view, the one that weighs most in the blend, at the place it
+/// found the surface, and at the mip level that lines up with the colour
+/// the views were read at. Any shader stage may call it.
+fn impostor_material(
+    params: ImpostorParams,
+    material_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
+    surface: ImpostorSurface,
+) -> ImpostorMaterial {
+    // Material level m lines up with colour level m + 1.
+    let last_level = f32(textureNumLevels(material_atlas) - 1u);
+    let level = clamp(surface.level - 1.0, 0.0, last_level);
+    let at = cell_uv(params.frames, material_atlas, surface.view_cell, surface.view_across, level);
+    let stored = textureSampleLevel(material_atlas, atlas_sampler, at, level);
+    return ImpostorMaterial(stored.r, stored.g, stored.b, stored.a);
 }
 
 /// Three views blended by `blend_views`. `color`, `normal` and `position`
@@ -181,6 +236,14 @@ struct Blend {
     /// The sum of the weights `color`, `normal` and `position` were summed
     /// with. Zero when no view saw anything, and the sums are zero too.
     weight: f32,
+    /// Which of the three samples weighs most among those blended, by blend
+    /// weight times coverage. The first of them when none covers anything.
+    heaviest: u32,
+    /// The length of the blended normal, `normal / weight`, up to 1. 1 when
+    /// `weight` is zero.
+    normal_length: f32,
+    // The vectors come last: Naga's Metal output packs a three-component
+    // vector followed by a scalar, and can't then multiply it by a matrix.
     color: vec3<f32>,
     normal: vec3<f32>,
     position: vec3<f32>,
@@ -194,6 +257,9 @@ struct Blend {
 /// can, their best guesses are blended. Each view is weighted by its
 /// coverage too, so the background never darkens or bends the result.
 fn blend_views(weights: vec3<f32>, samples: array<ViewSample, 3>) -> Blend {
+    // The heaviest of each group, as below.
+    var heaviest = vec2<u32>(0u);
+    var heaviest_weight = vec2<f32>(-1.0);
     // Index 0 of each pair sums the views that can tell, index 1 the
     // others.
     var views = vec2<f32>(0.0);
@@ -210,11 +276,20 @@ fn blend_views(weights: vec3<f32>, samples: array<ViewSample, 3>) -> Blend {
         colors[k] += weight * seen.color;
         normals[k] += weight * seen.normal;
         positions[k] += weight * seen.position;
+        if weight > heaviest_weight[k] {
+            heaviest_weight[k] = weight;
+            heaviest[k] = i;
+        }
     }
 
     // The views that can tell, if any can.
     let k = select(1u, 0u, views[0] > 0.0);
     var out: Blend;
+    out.heaviest = heaviest[k];
+    out.normal_length = 1.0;
+    if coverages[k] > 0.0 {
+        out.normal_length = min(length(normals[k] / coverages[k]), 1.0);
+    }
     out.coverage = coverages[k] / max(views[k], 1e-6);
     out.weight = coverages[k];
     out.color = colors[k];
@@ -274,6 +349,7 @@ fn view_sample(
     out.coverage = albedo.a;
     out.normal = stored.xyz * 2.0 - 1.0;
     out.position = mix(start, end, s);
+    out.across = mix(entry.xy, exit.xy, s);
     return out;
 }
 

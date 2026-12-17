@@ -266,12 +266,23 @@ fn a_ray_passing_over_the_object_or_beside_it_sees_clear_through() {
 }
 
 /// One view's part in a blend: its weight, whether it can tell what the ray
-/// meets, and its coverage.
+/// meets, its coverage and its normal.
 #[derive(Clone, Copy)]
 struct Part {
     weight: f32,
     known: bool,
     coverage: f32,
+    normal: Vec3,
+}
+
+/// A part with a normal facing the view.
+fn part(weight: f32, known: bool, coverage: f32) -> Part {
+    Part {
+        weight,
+        known,
+        coverage,
+        normal: Vec3::Z,
+    }
 }
 
 /// One blend case, as `test_surface.wesl`'s `BlendCase`.
@@ -284,10 +295,19 @@ struct BlendCase {
     padding_2: u32,
     coverages: [f32; 3],
     padding_3: f32,
+    normals: [[f32; 4]; 3],
 }
 
-/// The coverage `blend_views` gives for each case of three parts.
-fn blend(cases: &[[Part; 3]]) -> Vec<f32> {
+/// What `blend_views` gives for one case.
+#[derive(Clone, Copy, Debug)]
+struct Blended {
+    coverage: f32,
+    heaviest: u32,
+    normal_length: f32,
+}
+
+/// What `blend_views` gives for each case of three parts.
+fn blend(cases: &[[Part; 3]]) -> Vec<Blended> {
     let cases: Vec<BlendCase> = cases
         .iter()
         .map(|parts| BlendCase {
@@ -297,6 +317,7 @@ fn blend(cases: &[[Part; 3]]) -> Vec<f32> {
             padding_2: 0,
             coverages: parts.map(|part| part.coverage),
             padding_3: 0.0,
+            normals: parts.map(|part| part.normal.extend(0.0).to_array()),
         })
         .collect();
     let (device, queue) = device(wgpu::Features::empty());
@@ -307,35 +328,32 @@ fn blend(cases: &[[Part; 3]]) -> Vec<f32> {
         cases.len() as u32,
         &[
             (7, Binding::Input(bytemuck::cast_slice(&cases))),
-            (8, Binding::Output((cases.len() * 4) as u64)),
+            (8, Binding::Output((cases.len() * 16) as u64)),
         ],
     );
-    bytemuck::cast_slice(&output).to_vec()
+    let results: &[[f32; 4]] = bytemuck::cast_slice(&output);
+    results
+        .iter()
+        .map(|&[coverage, heaviest, normal_length, _]| Blended {
+            coverage,
+            heaviest: heaviest as u32,
+            normal_length,
+        })
+        .collect()
 }
 
 #[test]
 #[ignore = "requires a GPU"]
 fn a_view_that_cannot_tell_does_not_thin_the_coverage() {
-    let hit = |weight| Part {
-        weight,
-        known: true,
-        coverage: 1.0,
-    };
-    let clear = |weight| Part {
-        weight,
-        known: true,
-        coverage: 0.0,
-    };
-    let blocked = |weight| Part {
-        weight,
-        known: false,
-        coverage: 0.0,
-    };
-    let coverages = blend(&[
+    let hit = |weight| part(weight, true, 1.0);
+    let clear = |weight| part(weight, true, 0.0);
+    let blocked = |weight| part(weight, false, 0.0);
+    let blends = blend(&[
         [hit(0.5), blocked(0.3), hit(0.2)],
         [hit(0.5), blocked(0.3), clear(0.2)],
         [clear(0.5), blocked(0.3), clear(0.2)],
     ]);
+    let coverages: Vec<f32> = blends.iter().map(|b| b.coverage).collect();
     assert!((coverages[0] - 1.0).abs() < 1e-6, "{}", coverages[0]);
     assert!((coverages[1] - 0.5 / 0.7).abs() < 1e-6, "{}", coverages[1]);
     assert_eq!(coverages[2], 0.0);
@@ -344,11 +362,83 @@ fn a_view_that_cannot_tell_does_not_thin_the_coverage() {
 #[test]
 #[ignore = "requires a GPU"]
 fn when_no_view_can_tell_their_best_guesses_are_used() {
-    let guessed = |weight, coverage| Part {
-        weight,
-        known: false,
-        coverage,
+    let guessed = |weight, coverage| part(weight, false, coverage);
+    let blends = blend(&[[guessed(0.5, 1.0), guessed(0.3, 0.0), guessed(0.2, 1.0)]]);
+    assert!((blends[0].coverage - 0.7).abs() < 1e-6, "{:?}", blends[0]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn the_heaviest_view_is_chosen_among_those_blended_by_weight_and_coverage() {
+    let blends = blend(&[
+        // The largest blend weight found little; the second weighs more.
+        [
+            part(0.5, true, 0.2),
+            part(0.3, true, 1.0),
+            part(0.2, true, 1.0),
+        ],
+        // The heaviest view by weight can't tell, so it isn't blended.
+        [
+            part(0.6, false, 1.0),
+            part(0.15, true, 1.0),
+            part(0.25, true, 1.0),
+        ],
+        // No view can tell: the heaviest of the guesses.
+        [
+            part(0.2, false, 1.0),
+            part(0.5, false, 0.1),
+            part(0.3, false, 1.0),
+        ],
+        // Nothing covered: the first blended.
+        [
+            part(0.4, false, 0.0),
+            part(0.3, true, 0.0),
+            part(0.3, true, 0.0),
+        ],
+    ]);
+    let heaviest: Vec<u32> = blends.iter().map(|b| b.heaviest).collect();
+    assert_eq!(heaviest, [1, 2, 2, 1]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn the_normal_length_is_that_of_the_blended_normal() {
+    let tilted = |weight, coverage, normal: Vec3| Part {
+        normal,
+        ..part(weight, true, coverage)
     };
-    let coverages = blend(&[[guessed(0.5, 1.0), guessed(0.3, 0.0), guessed(0.2, 1.0)]]);
-    assert!((coverages[0] - 0.7).abs() < 1e-6, "{}", coverages[0]);
+    let across = Vec3::new(1.0, 0.0, 0.0);
+    let blends = blend(&[
+        // Agreeing normals: unit length.
+        [
+            part(0.5, true, 1.0),
+            part(0.3, true, 0.5),
+            part(0.2, true, 1.0),
+        ],
+        // Two views at right angles, weighted equally by weight times
+        // coverage: half the diagonal.
+        [
+            tilted(0.5, 0.5, Vec3::Z),
+            tilted(0.25, 1.0, across),
+            tilted(0.25, 0.0, Vec3::NEG_Z),
+        ],
+        // Nothing covered.
+        [
+            part(0.4, true, 0.0),
+            part(0.3, true, 0.0),
+            part(0.3, true, 0.0),
+        ],
+    ]);
+    assert!(
+        (blends[0].normal_length - 1.0).abs() < 1e-6,
+        "{:?}",
+        blends[0]
+    );
+    let half_diagonal = std::f32::consts::FRAC_1_SQRT_2;
+    assert!(
+        (blends[1].normal_length - half_diagonal).abs() < 1e-6,
+        "{:?}",
+        blends[1]
+    );
+    assert_eq!(blends[2].normal_length, 1.0, "{:?}", blends[2]);
 }

@@ -2,15 +2,10 @@
 //! worked out on the CPU from `test_pattern.wesl`'s pattern.
 
 use glam::Vec3;
-use wgpu::{
-    Color, FragmentState, LoadOp, MultisampleState, Operations, RenderPassColorAttachment,
-    RenderPassDescriptor, RenderPipelineDescriptor, ShaderModuleDescriptor, ShaderSource, StoreOp,
-    VertexState,
-};
 
 use super::reference::{linear_to_srgb, srgb_to_linear, to_byte};
-use super::support::{device, finish, hash, max_difference};
-use crate::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, Finisher};
+use super::support::{device, draw_pattern, finish, hash, max_difference};
+use crate::{BakeConfig, Coverage, FinishOptions, Finisher, Normals};
 
 /// The pattern's layout: 4 × 4 views of 16 texels.
 const VIEWS: u32 = 4;
@@ -66,8 +61,9 @@ fn sample(x: u32, y: u32, layer: u32) -> Sample {
 }
 
 /// The resolved colour and detail texels at `(x, y)`, or `None` if no
-/// sample is covered.
-fn expected(x: u32, y: u32) -> Option<([u8; 4], [u8; 4])> {
+/// sample is covered. With `keep_length`, the normal keeps the length of the
+/// samples' average rather than being made unit length.
+fn expected(x: u32, y: u32, keep_length: bool) -> Option<([u8; 4], [u8; 4])> {
     let masks = [mask(x, y, 0), mask(x, y, 1)];
     let covered = masks[0] | masks[1];
     if covered == 0 {
@@ -80,7 +76,12 @@ fn expected(x: u32, y: u32) -> Option<([u8; 4], [u8; 4])> {
         .collect();
     let count = samples.len() as f32;
     let colour = samples.iter().map(|s| s.colour).sum::<Vec3>() / count;
-    let normal = (samples.iter().map(|s| s.normal).sum::<Vec3>() / count).normalize_or_zero();
+    let mean = samples.iter().map(|s| s.normal).sum::<Vec3>() / count;
+    let normal = if keep_length {
+        mean
+    } else {
+        mean.normalize_or_zero()
+    };
     let depth = samples.iter().map(|s| s.depth).sum::<f32>() / count;
     let colour = colour.to_array().map(linear_to_srgb);
     let normal = (normal * 0.5 + 0.5).to_array().map(to_byte);
@@ -103,110 +104,77 @@ fn four_samples_resolve_over_covered_samples_only() {
     };
 
     // Draw the pattern's two layers.
-    let first = config
-        .first_level_descriptors()
-        .map(|d| device.create_texture(&d));
-    let module = device.create_shader_module(ShaderModuleDescriptor {
-        label: Some("Test pattern"),
-        source: ShaderSource::Wgsl(linked_wgsl!("test_pattern").into()),
-    });
-    let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
-        label: Some("Test pattern"),
-        layout: None,
-        vertex: VertexState {
-            module: &module,
-            entry_point: Some("screen"),
-            buffers: &[],
-            compilation_options: Default::default(),
-        },
-        fragment: Some(FragmentState {
-            module: &module,
-            entry_point: Some("pattern"),
-            targets: &[Some(COLOUR_FORMAT.into()), Some(DETAIL_FORMAT.into())],
-            compilation_options: Default::default(),
-        }),
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: MultisampleState {
-            count: 4,
+    let first = draw_pattern(&device, &queue, &config, false);
+
+    for normals in [Normals::Unit, Normals::Averaged] {
+        let keep_length = normals == Normals::Averaged;
+        let options = FinishOptions {
+            normals,
             ..Default::default()
-        },
-        multiview_mask: None,
-        cache: None,
-    });
-    let views = first.each_ref().map(|t| t.create_view(&Default::default()));
-    let mut encoder = device.create_command_encoder(&Default::default());
-    let attachments = views.each_ref().map(|view| {
-        Some(RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            depth_slice: None,
-            ops: Operations {
-                load: LoadOp::Clear(Color::TRANSPARENT),
-                store: StoreOp::Store,
-            },
-        })
-    });
-    let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-        label: Some("Test pattern"),
-        color_attachments: &attachments,
-        ..Default::default()
-    });
-    pass.set_pipeline(&pipeline);
-    pass.draw(0..3, 0..2);
-    drop(pass);
-    queue.submit([encoder.finish()]);
+        };
+        let finisher = Finisher::with_options(&device, config, options).unwrap();
+        let finished = finish(&device, &queue, &finisher, [&first[0], &first[1]]);
+        assert_eq!(
+            finished.levels.len(),
+            5,
+            "views of 16, 8, 4, 2 and 1 texels"
+        );
+        let [colour, detail] = &finished.levels[0];
 
-    let finisher = Finisher::new(&device, config).unwrap();
-    let finished = finish(&device, &queue, &finisher, first.each_ref());
-    assert_eq!(
-        finished.levels.len(),
-        5,
-        "views of 16, 8, 4, 2 and 1 texels"
-    );
-    let [colour, detail] = &finished.levels[0];
-
-    // Covered texels resolve over their covered samples; empty ones take a
-    // covered texel's values with alpha 0; the empty view stays clear.
-    let mut partly = 0;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let p = (y * SIZE + x) as usize;
-            let t = p * 4;
-            let label = format!("texel ({x}, {y})");
-            let (want_colour, want_detail) = match expected(x, y) {
-                Some(values) => values,
-                None if x < TEXELS && y < TEXELS => ([0; 4], [0; 4]),
-                None => {
-                    let source = finished.sources[p];
-                    let (sx, sy) = (
-                        x / TEXELS * TEXELS + (source & 0xffff),
-                        y / TEXELS * TEXELS + (source >> 16),
-                    );
-                    let (mut colour, detail) = expected(sx, sy)
-                        .unwrap_or_else(|| panic!("{label}: source ({sx}, {sy}) is empty"));
-                    colour[3] = 0;
-                    (colour, detail)
-                }
-            };
-            partly += usize::from(want_colour[3] > 0 && want_colour[3] < 255);
-            assert!(
-                max_difference(&colour[t..t + 4], &want_colour) <= 1,
-                "{label}: colour {:?} against {want_colour:?}",
-                &colour[t..t + 4]
-            );
-            assert!(
-                max_difference(&detail[t..t + 4], &want_detail) <= 1,
-                "{label}: detail {:?} against {want_detail:?}",
-                &detail[t..t + 4]
-            );
+        // Covered texels resolve over their covered samples; empty ones take
+        // a covered texel's values with alpha 0; the empty view stays clear.
+        let mut partly = 0;
+        let mut short = 0;
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let p = (y * SIZE + x) as usize;
+                let t = p * 4;
+                let label = format!("{normals:?} normals, texel ({x}, {y})");
+                let (want_colour, want_detail) = match expected(x, y, keep_length) {
+                    Some(values) => values,
+                    None if x < TEXELS && y < TEXELS => ([0; 4], [0; 4]),
+                    None => {
+                        let source = finished.sources[p];
+                        let (sx, sy) = (
+                            x / TEXELS * TEXELS + (source & 0xffff),
+                            y / TEXELS * TEXELS + (source >> 16),
+                        );
+                        let (mut colour, detail) = expected(sx, sy, keep_length)
+                            .unwrap_or_else(|| panic!("{label}: source ({sx}, {sy}) is empty"));
+                        colour[3] = 0;
+                        (colour, detail)
+                    }
+                };
+                partly += usize::from(want_colour[3] > 0 && want_colour[3] < 255);
+                let unpack = |byte: u8| f32::from(byte) / 255.0 * 2.0 - 1.0;
+                let length = Vec3::from_array([0, 1, 2].map(|i| unpack(want_detail[i]))).length();
+                short += usize::from(length < 0.95);
+                assert!(
+                    max_difference(&colour[t..t + 4], &want_colour) <= 1,
+                    "{label}: colour {:?} against {want_colour:?}",
+                    &colour[t..t + 4]
+                );
+                assert!(
+                    max_difference(&detail[t..t + 4], &want_detail) <= 1,
+                    "{label}: detail {:?} against {want_detail:?}",
+                    &detail[t..t + 4]
+                );
+            }
         }
-    }
-    assert!(
-        partly > 100,
-        "the pattern has partly covered texels: {partly}"
-    );
+        assert!(
+            partly > 100,
+            "the pattern has partly covered texels: {partly}"
+        );
+        // Samples of two layers facing different ways average to shorter
+        // normals, which only `Averaged` keeps, in covered texels and in
+        // those filled from them.
+        if keep_length {
+            assert!(short > 100, "short normals: {short}");
+        } else {
+            assert_eq!(short, 0, "unit normals");
+        }
 
-    // The last level has one texel per view.
-    assert_eq!(finished.levels[4][0].len() as u32, VIEWS * VIEWS * 4);
+        // The last level has one texel per view.
+        assert_eq!(finished.levels[4][0].len() as u32, VIEWS * VIEWS * 4);
+    }
 }

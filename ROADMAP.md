@@ -1480,7 +1480,10 @@ chain and its distances stay as they are.
   timing run on a quiet machine: crowded scenes cost the same as before, but
   sparse ones measured 2–5 ms slower while other builds were running. Step 4
   has started: most of the fly agaric's and the fir's causes are found, and
-  listed under the faults below.
+  listed under the faults below. The new crate can finish a half-size
+  material texture, keep the averaged length of normals, and read the
+  material back in the surface shader; `procgena_impostor` doesn't use
+  them yet.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
   Studio can link. Saved impostors are now KTX2 only, as exact
@@ -1550,6 +1553,12 @@ chain and its distances stay as they are.
     5–8%.
   - **Studio's canopy tiles** are lit as if in full sun.
   - **A tree's bark back faces** reach its impostor textures.
+  - **Naga's Metal output can't multiply some vectors by a matrix.** In a
+    WESL struct, a three-component vector followed by a scalar is written
+    as a packed vector, which Metal won't multiply by a matrix. The surface
+    shader keeps its scalars ahead of its vectors to avoid it (the user,
+    2026-12-17), and a test builds it into a Metal pipeline. Fixing Naga
+    would mean a patched copy for Bevy as well.
 
 #### IX2: Impostors that ignore the quality level (later)
 

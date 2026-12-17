@@ -1,7 +1,8 @@
 // Writes one smaller level from the level above: each texel averages its
 // 2 × 2 block, with colour in linear light, and colour, normal and depth
-// weighted by the block's unscaled alpha. Alpha is this level's unscaled
-// alpha times its view's scale.
+// weighted by the block's unscaled alpha. The normal is made unit length,
+// or with the `keep_length` feature keeps the length of the average. Alpha
+// is this level's unscaled alpha times its view's scale.
 
 import package::atlas::{Level, Pair, screen_corner, stored_byte};
 import package::shares::{scaled, share};
@@ -51,7 +52,12 @@ fn previous_alpha(p: vec2u) -> u32 {
         normal += (detail.rgb * 2. - 1.) * weights[corner];
         depth += detail.a * weights[corner];
     }
+    // Kept as averaged, or made unit length.
+    @if(keep_length)
+    let unit = normal;
+    @if(!keep_length)
     let size = length(normal);
+    @if(!keep_length)
     let unit = select(normal, normal / size, size > 0.);
 
     let cell = p / level.view;

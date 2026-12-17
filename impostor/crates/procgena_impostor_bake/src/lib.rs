@@ -3,12 +3,13 @@
 //!
 //! An impostor stands in for an object far away: a square atlas of views of
 //! it, each from another direction, with a colour texture and a normal and
-//! depth texture. The caller draws the object into the first level, and
-//! this crate does the rest:
+//! depth texture, and optionally a material texture at half the size. The
+//! caller draws the object into the first level, and this crate does the
+//! rest:
 //!
 //! - [`Finisher`] resolves the drawn first level, fills the empty texels
 //!   around the object so filtering doesn't darken its edges, and makes the
-//!   smaller levels, as a [`BakeConfig`] says.
+//!   smaller levels, as a [`BakeConfig`] and [`FinishOptions`] say.
 //! - [`Measurer`] finds the sphere around a mesh in a GPU buffer, to frame
 //!   the views by, and [`read_sphere`] hands it back to the CPU.
 //! - [`view_direction`], [`view_cell`] and [`view_basis`] say which
@@ -41,9 +42,9 @@ mod shader_constants;
 #[cfg(test)]
 mod tests;
 
-pub use config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT};
+pub use config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT};
 pub use error::BakeError;
-pub use finish::Finisher;
+pub use finish::{FinishOptions, Finisher, Normals};
 pub use layout::{ViewCoverage, view_basis, view_cell, view_direction};
 pub use measure::{Bounds, LiveCount, Measurer, SPHERE_BYTES, Sphere, Vertices, read_sphere};
 
@@ -69,10 +70,12 @@ pub mod shaders {
     pub const PLACE: &str = include_str!("shaders/place.wesl");
 
     /// What an impostor shows, module `surface`: `impostor_surface` gives
-    /// the colour, coverage, normal and position at a fragment of a quad
-    /// that `impostor_corner` placed, from the atlas textures passed in, and
-    /// `surface_depth` the depth to write for it. Register it beside
-    /// [`LAYOUT`] and [`PLACE`]: it imports `super::layout` and
-    /// `super::place`.
+    /// the colour, coverage, normal (and how long it was before it was made
+    /// unit length) and position at a fragment of a quad that
+    /// `impostor_corner` placed, from the atlas textures passed in, and
+    /// `surface_depth` the depth to write for it. For an impostor baked with
+    /// a material, `impostor_material` reads its roughness, reflectance,
+    /// metallic and occlusion there. Register it beside [`LAYOUT`] and
+    /// [`PLACE`]: it imports `super::layout` and `super::place`.
     pub const SURFACE: &str = include_str!("shaders/surface.wesl");
 }
