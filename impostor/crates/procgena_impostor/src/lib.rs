@@ -65,7 +65,7 @@
 mod bake;
 mod batch;
 mod cache;
-mod dilate;
+mod finish;
 mod frame;
 mod key;
 mod ktx2;
@@ -73,7 +73,6 @@ mod layout;
 #[cfg(test)]
 mod march;
 mod material;
-mod mips;
 #[cfg(test)]
 mod place;
 
@@ -176,18 +175,27 @@ impl Plugin for ImpostorPlugin {
         .init_resource::<ImpostorWrites>()
         .add_systems(Update, systems());
 
-        // The render world reports when each bake's pipelines are built.
+        // The render world reports when each bake's pipelines are built,
+        // and finishes each bake once it has drawn for long enough.
         let readiness = bake::BakeReadiness::for_app(app);
         app.insert_resource(readiness.clone());
+        let reports = finish::FinishReports::default();
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
             render_app
                 .insert_resource(readiness)
+                .insert_resource(reports.clone())
                 .init_resource::<bake::ExtractedBakeCameras>()
-                .add_systems(ExtractSchedule, bake::extract_bake_cameras)
+                .init_resource::<finish::GpuFinishes>()
+                .add_systems(
+                    ExtractSchedule,
+                    (bake::extract_bake_cameras, finish::extract_finishes),
+                )
                 .add_systems(
                     Render,
-                    bake::check_bake_pipelines.in_set(RenderSystems::Cleanup),
+                    (bake::check_bake_pipelines, finish::finish_on_gpu)
+                        .in_set(RenderSystems::Cleanup),
                 );
+            app.insert_resource(reports);
         }
     }
 }
@@ -384,7 +392,7 @@ mod tests {
             size: 4,
             center: Vec3::ZERO,
             radius,
-            levels: mips::MipChains {
+            levels: cache::MipChains {
                 albedo: vec![vec![255; 64]],
                 normal: vec![vec![128; 64]],
             },

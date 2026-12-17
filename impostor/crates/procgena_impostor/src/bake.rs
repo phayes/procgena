@@ -16,13 +16,16 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::VertexAttributeValues;
 use bevy::pbr::SpecializedMaterialPipelineCache;
 use bevy::prelude::*;
-use bevy::render::render_resource::{PipelineCache, TextureFormat, TextureUsages};
+use bevy::render::render_resource::PipelineCache;
+use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::MainEntity;
 use bevy::render::view::RetainedViewEntity;
 use bevy::render::{Extract, RenderApp};
+use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT};
 
 use crate::ImpostorSettings;
 use crate::cache::{self, DiskReads, ImpostorWrites};
+use crate::finish::{self, FinishReport, FinishReports, ToFinish};
 use crate::key::{BakeLayout, ImpostorKey};
 use crate::layout::{
     ViewCoverage, elevation_basis, elevation_direction, view_basis, view_direction,
@@ -90,6 +93,11 @@ pub struct ImpostorRequest {
 }
 
 /// A baked impostor: its two atlases and the bounds they were drawn over.
+///
+/// Both atlases have every mip level, and a freshly baked impostor's
+/// pixels exist only on the GPU. Don't change their [`Image`] assets, not
+/// even through `Assets::get_mut`: Bevy would replace them with blank
+/// textures.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Impostor {
     /// Base colour and coverage of every view. Texels the object doesn't
@@ -259,8 +267,14 @@ struct ActiveBake {
     entities: Vec<Entity>,
     /// The albedo and normal cameras.
     cameras: [Entity; 2],
+    /// The first level the cameras draw: colour, then normals and depth.
+    first: [Handle<Image>; 2],
     /// Frames drawn since every copy's pipeline was built.
     frames: u32,
+    /// `None` while drawing; once drawn for long enough, whether its
+    /// textures are read back to be saved after they are finished.
+    read_back: Option<bool>,
+    /// The impostor, whose textures the GPU finishes into.
     impostor: Impostor,
 }
 
@@ -287,11 +301,6 @@ impl BakeReadiness {
     /// Readiness shared with `app`'s render world, if it has one.
     pub(crate) fn for_app(app: &App) -> Self {
         Self(app.get_sub_app(RenderApp).map(|_| Arc::default()))
-    }
-
-    /// Whether the app renders, so bakes draw on a GPU.
-    pub(crate) fn renders(&self) -> bool {
-        self.0.is_some()
     }
 
     /// Whether every one of `cameras` is drawing its atlas.
@@ -355,10 +364,42 @@ pub(crate) fn check_bake_pipelines(
 #[derive(Resource, Default)]
 pub(crate) struct ActiveBakes {
     bakes: Vec<ActiveBake>,
+    /// Keys that can't be baked on this device, which aren't tried again.
+    failed: HashSet<ImpostorKey>,
+}
+
+impl ActiveBakes {
+    /// The bakes that have drawn for long enough, for the render world to
+    /// finish.
+    pub(crate) fn to_finish(&self) -> impl Iterator<Item = ToFinish> + '_ {
+        self.bakes.iter().filter_map(|bake| {
+            Some(ToFinish {
+                key: bake.key,
+                config: finish::bake_config(bake.key.bake()),
+                first: bake.first.each_ref().map(Handle::id),
+                destination: [bake.impostor.albedo.id(), bake.impostor.normal.id()],
+                read_back: bake.read_back?,
+            })
+        })
+    }
+
+    /// The finishing configuration of every bake in progress.
+    pub(crate) fn configs(&self) -> impl Iterator<Item = BakeConfig> + '_ {
+        self.bakes
+            .iter()
+            .map(|bake| finish::bake_config(bake.key.bake()))
+    }
+
+    /// Takes the bake of `key` out, if it is in progress.
+    fn remove(&mut self, key: ImpostorKey) -> Option<ActiveBake> {
+        let index = self.bakes.iter().position(|bake| bake.key == key)?;
+        Some(self.bakes.remove(index))
+    }
 }
 
 /// Starts baking requests that are ready, up to the settings' limit at a
-/// time, and answers requests whose impostor is already baked.
+/// time, and answers requests whose impostor is already baked. A request
+/// whose bake the GPU can't do is logged once and left unanswered.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 pub(crate) fn start_bakes(
     mut commands: Commands,
@@ -371,7 +412,7 @@ pub(crate) fn start_bakes(
     server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
-    writes: Res<ImpostorWrites>,
+    device: Option<Res<RenderDevice>>,
 ) {
     let bc7 = cache::supports_bc7(formats.as_deref());
     for (entity, request, shared) in &requests {
@@ -397,13 +438,23 @@ pub(crate) fn start_bakes(
         }
 
         // Baking or being finished, for this request or another with the
-        // same key.
-        if writes.finishing(request.key)
+        // same key, or known not to bake on this device.
+        if active.failed.contains(&request.key)
             || active
                 .bakes
                 .iter()
                 .any(|b| b.request == entity || b.key == request.key)
         {
+            continue;
+        }
+        if let Some(device) = &device
+            && let Err(error) = finish::bake_config(request.key.bake()).validate(&device.limits())
+        {
+            error!(
+                "procgena_impostor: cannot bake impostor {}: {error}",
+                request.key
+            );
+            active.failed.insert(request.key);
             continue;
         }
         let Some(slot) = (0..settings.concurrent_bakes)
@@ -427,7 +478,7 @@ pub(crate) fn start_bakes(
             continue;
         };
 
-        let (impostor, entities, cameras) =
+        let (impostor, entities, cameras, first) =
             spawn_bake(&mut commands, request, slot, center, radius, &mut images);
         active.bakes.push(ActiveBake {
             request: entity,
@@ -435,21 +486,28 @@ pub(crate) fn start_bakes(
             slot,
             entities,
             cameras,
+            first,
             frames: 0,
+            read_back: None,
             impostor,
         });
     }
 }
 
-/// Ends bakes that have drawn for long enough: removes their copies and
-/// cameras. On a GPU, the atlases are then read back to be finished (mip
-/// levels, files), and the requests are answered once that is done;
-/// otherwise the impostor is kept at once, and [`start_bakes`] answers the
-/// requests.
+/// Ends bakes that have drawn for long enough.
+///
+/// On a GPU, the render world is asked to finish each one; once it has,
+/// the bake's copies and cameras are removed, the impostor is kept, and
+/// [`start_bakes`] answers its requests. With a
+/// [`cache_dir`](ImpostorSettings::cache_dir), its textures are then read
+/// back and saved. Without a render world, nothing draws, so the impostor
+/// is kept at once.
+#[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 pub(crate) fn finish_bakes(
     mut commands: Commands,
     settings: Res<ImpostorSettings>,
     readiness: Res<BakeReadiness>,
+    reports: Option<Res<FinishReports>>,
     mut active: ResMut<ActiveBakes>,
     mut impostors: ResMut<Impostors>,
     mut writes: ResMut<ImpostorWrites>,
@@ -457,28 +515,63 @@ pub(crate) fn finish_bakes(
 ) {
     // Count only frames drawn with every pipeline built.
     for bake in &mut active.bakes {
-        if readiness.drawing(&bake.cameras) {
+        if bake.read_back.is_none() && readiness.drawing(&bake.cameras) {
             bake.frames += 1;
         }
     }
-    let (done, waiting): (Vec<_>, Vec<_>) = active
-        .bakes
-        .drain(..)
-        .partition(|bake| bake.frames >= settings.settle_frames);
-    active.bakes = waiting;
 
-    for bake in done {
-        for entity in bake.entities {
-            commands.entity(entity).despawn();
+    // Without a render world, keep settled bakes at once.
+    let Some(reports) = reports else {
+        let (done, waiting): (Vec<_>, Vec<_>) = active
+            .bakes
+            .drain(..)
+            .partition(|bake| bake.frames >= settings.settle_frames);
+        active.bakes = waiting;
+        for bake in done {
+            for entity in bake.entities {
+                commands.entity(entity).despawn();
+            }
+            impostors.keep(bake.key, bake.impostor, &mut materials);
         }
-        // Read the atlases back for their mip levels and files; only a
-        // GPU has anything to read back.
-        if readiness.renders() {
-            let size = bake.key.bake().atlas_size();
-            cache::save(&mut commands, &mut writes, bake.key, &bake.impostor, size);
-            continue;
+        return;
+    };
+
+    // Ask the render world to finish bakes that have drawn long enough.
+    for bake in &mut active.bakes {
+        if bake.read_back.is_none() && bake.frames >= settings.settle_frames {
+            bake.read_back = Some(settings.cache_dir.is_some());
         }
-        impostors.keep(bake.key, bake.impostor, &mut materials);
+    }
+
+    // Act on what the render world reports. A bake's copies and cameras,
+    // and so its drawn first level, stay until its finishing is submitted.
+    for report in reports.take() {
+        match report {
+            FinishReport::Finished(key) => {
+                let Some(bake) = active.remove(key) else {
+                    continue;
+                };
+                for entity in bake.entities {
+                    commands.entity(entity).despawn();
+                }
+                if bake.read_back == Some(true) {
+                    writes.expect(key, &bake.impostor);
+                }
+                impostors.keep(key, bake.impostor, &mut materials);
+            }
+            FinishReport::Failed(key, error) => {
+                error!("procgena_impostor: cannot finish impostor {key}: {error}");
+                if let Some(bake) = active.remove(key) {
+                    for entity in bake.entities {
+                        commands.entity(entity).despawn();
+                    }
+                }
+                active.failed.insert(key);
+            }
+            FinishReport::Read(key, read) => {
+                writes.save(settings.cache_dir.as_deref(), key, read);
+            }
+        }
     }
 }
 
@@ -521,9 +614,10 @@ const BAKE_LAYERS: usize = 24;
 
 /// Spawns one copy of every part per view and output, each turned so a
 /// camera looking down -Z sees it from that view and moved into the view's
-/// atlas cell, and one camera per output drawing its whole atlas. Returns
-/// the impostor the bake fills, every entity it spawned, and the albedo and
-/// normal cameras.
+/// atlas cell, and one camera per output drawing the first level of its
+/// whole atlas. Returns the impostor, whose textures the GPU finishes into,
+/// every entity it spawned, the albedo and normal cameras, and the first
+/// level they draw.
 fn spawn_bake(
     commands: &mut Commands,
     request: &ImpostorRequest,
@@ -531,7 +625,7 @@ fn spawn_bake(
     center: Vec3,
     radius: f32,
     images: &mut Assets<Image>,
-) -> (Impostor, Vec<Entity>, [Entity; 2]) {
+) -> (Impostor, Vec<Entity>, [Entity; 2], [Handle<Image>; 2]) {
     let bake = request.key.bake();
     let frames = bake.frames;
     let cell = 2.0 * radius;
@@ -585,15 +679,15 @@ fn spawn_bake(
         }
         entities.extend(&copies);
 
-        // The atlas, and the camera drawing it. Colour is stored as sRGB,
-        // normals linearly.
+        // The first level of the atlas, and the camera drawing it. Colour
+        // is stored as sRGB, normals linearly.
         let format = match output {
-            BakeOutput::Normal => TextureFormat::Rgba8Unorm,
-            _ => TextureFormat::Rgba8UnormSrgb,
+            BakeOutput::Normal => DETAIL_FORMAT,
+            _ => COLOUR_FORMAT,
         };
-        let mut image = Image::new_target_texture(atlas_size, atlas_size, format, None);
-        image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-        let image = images.add(image);
+        let image = images.add(Image::new_target_texture(
+            atlas_size, atlas_size, format, None,
+        ));
         let camera = commands.spawn((
             Camera3d::default(),
             Camera {
@@ -627,13 +721,16 @@ fn spawn_bake(
         atlases.push(image);
     }
 
+    // The impostor's own textures, with every level.
+    let [albedo, normal] = finish::destination_images(&finish::bake_config(bake));
     let impostor = Impostor {
-        albedo: atlases[0].clone(),
-        normal: atlases[1].clone(),
+        albedo: images.add(albedo),
+        normal: images.add(normal),
         frames,
         coverage: bake.coverage,
         center,
         radius,
     };
-    (impostor, entities, [cameras[0], cameras[1]])
+    let first = [atlases[0].clone(), atlases[1].clone()];
+    (impostor, entities, [cameras[0], cameras[1]], first)
 }

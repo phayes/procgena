@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 procgena_core = { path = "../../../core/crates/procgena_core" }
+# Finishes baked atlases on the GPU: filling and smaller levels.
+procgena_impostor_bake = { path = "../procgena_impostor_bake" }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",
     "async_executor",

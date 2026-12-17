@@ -5875,6 +5875,7 @@ dependencies = [
  "image",
  "intel_tex_2",
  "procgena_core",
+ "procgena_impostor_bake",
 ]
 
 [[package]]

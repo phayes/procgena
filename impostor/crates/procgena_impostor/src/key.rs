@@ -211,7 +211,9 @@ impl fmt::Display for ImpostorKey {
 ///   settings.
 /// - 4: the octahedral layout covers a declared range of viewer
 ///   elevations, the whole sphere by default.
-const BAKE_VERSION: u32 = 4;
+/// - 5: bakes are filled and their smaller levels made on the GPU, whose
+///   bytes may differ from the CPU's by 1.
+const BAKE_VERSION: u32 = 5;
 
 #[cfg(test)]
 mod tests {

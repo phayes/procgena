@@ -22,17 +22,24 @@ use bevy::image::{
 };
 use bevy::math::Vec3;
 use bevy::prelude::*;
-use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
 
 use crate::ImpostorSettings;
 use crate::bake::{Impostor, Impostors};
-use crate::dilate::dilate;
+use crate::finish;
 use crate::key::ImpostorKey;
 use crate::ktx2::encode_bc7;
 use crate::material::ImpostorMaterial;
-use crate::mips::{MipChains, mip_chains};
+
+/// An impostor's colour and normal atlases at every mip level, the
+/// full-size level first, each level half the side of the one before. Each
+/// level is RGBA with 8 bits per channel, rows from the top.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MipChains {
+    pub(crate) albedo: Vec<Vec<u8>>,
+    pub(crate) normal: Vec<Vec<u8>>,
+}
 
 /// An impostor as stored: its layout, bounds and the pixels of both
 /// atlases at every mip level (RGBA, 8 bits per channel, rows from the
@@ -450,152 +457,83 @@ pub(crate) fn finish_reads(
     }
 }
 
-/// Baked impostors being finished: atlases read back from the GPU so far,
-/// and mip levels being made and files written in the background.
+/// Baked impostors being saved to the
+/// [`cache_dir`](ImpostorSettings::cache_dir): read back from the GPU, then
+/// written in the background.
 #[derive(Resource, Default)]
 pub struct ImpostorWrites {
-    readbacks: HashMap<ImpostorKey, PendingSave>,
-    finishing: Vec<(ImpostorKey, Task<Finished>)>,
-}
-
-/// A baked impostor waiting for its atlases to be read back.
-struct PendingSave {
-    impostor: Impostor,
-    /// Pixels along each side of each atlas.
-    size: u32,
-    /// The colour and normal atlases read back so far.
-    atlases: [Option<Vec<u8>>; 2],
-}
-
-/// A baked impostor with every mip level, and whether its files were
-/// written.
-struct Finished {
-    stored: StoredImpostor,
-    written: io::Result<()>,
+    /// Impostors waiting for their textures to be read back.
+    reading: HashMap<ImpostorKey, Impostor>,
+    /// Files being written.
+    writing: Vec<(ImpostorKey, Task<io::Result<()>>)>,
 }
 
 impl ImpostorWrites {
-    /// How many baked impostors are still being finished or saved. Wait for
-    /// 0 before exiting a pre-baking app.
+    /// How many baked impostors are still being read back or saved. Wait
+    /// for 0 before exiting a pre-baking app.
     pub fn pending(&self) -> usize {
-        self.readbacks.len() + self.finishing.len()
+        self.reading.len() + self.writing.len()
     }
 
-    /// Whether `key`'s bake is being finished.
-    pub(crate) fn finishing(&self, key: ImpostorKey) -> bool {
-        self.readbacks.contains_key(&key) || self.finishing.iter().any(|(k, _)| *k == key)
+    /// Waits for `impostor`'s textures, baked under `key`, to be read back.
+    pub(crate) fn expect(&mut self, key: ImpostorKey, impostor: &Impostor) {
+        self.reading.insert(key, impostor.clone());
     }
-}
 
-/// Starts finishing a bake: reads both atlases back from the GPU, then in
-/// the background fills the texels around the object (see
-/// [`dilate`](crate::dilate)), makes their mip levels and, with a
-/// [`cache_dir`](ImpostorSettings::cache_dir), writes the files.
-/// [`finish_writes`] then keeps the impostor, with new images holding
-/// every mip level.
-pub(crate) fn save(
-    commands: &mut Commands,
-    writes: &mut ImpostorWrites,
-    key: ImpostorKey,
-    impostor: &Impostor,
-    size: u32,
-) {
-    writes.readbacks.insert(
-        key,
-        PendingSave {
-            impostor: impostor.clone(),
-            size,
-            atlases: [None, None],
-        },
-    );
-    for (index, atlas) in [&impostor.albedo, &impostor.normal].into_iter().enumerate() {
-        commands.spawn(Readback::texture(atlas.clone())).observe(
-            move |event: On<ReadbackComplete>,
-                  mut commands: Commands,
-                  mut writes: ResMut<ImpostorWrites>,
-                  settings: Res<ImpostorSettings>| {
-                // Readbacks already in flight may still report after the
-                // first, once the entity is gone; only the first is used.
-                commands.entity(event.entity).try_despawn();
-                let Some(pending) = writes.readbacks.get_mut(&key) else {
-                    return;
-                };
-                pending.atlases[index] = Some(unpad(&event.data, pending.size));
-                if pending.atlases.iter().any(Option::is_none) {
-                    return;
-                }
-                let Some(pending) = writes.readbacks.remove(&key) else {
-                    return;
-                };
-                let [Some(albedo), Some(normal)] = pending.atlases else {
-                    return;
-                };
-                let (frames, size) = (pending.impostor.frames, pending.size);
-                let (center, radius) = (pending.impostor.center, pending.impostor.radius);
-                let dir = settings.cache_dir.clone();
-                let task = IoTaskPool::get().spawn(async move {
-                    let (mut albedo, mut normal) = (albedo, normal);
-                    dilate(&mut albedo, &mut normal, size, frames);
-                    let stored = StoredImpostor {
-                        frames,
-                        size,
-                        center,
-                        radius,
-                        levels: mip_chains(&albedo, &normal, size, frames),
-                    };
-                    let written = match dir {
-                        Some(dir) => write(&dir, key, &stored),
-                        None => Ok(()),
-                    };
-                    Finished { stored, written }
-                });
-                writes.finishing.push((key, task));
-            },
-        );
+    /// Saves the impostor expected under `key` from `read`, every level of
+    /// both its textures as [`finish::readback_layout`] lays them out, or
+    /// logs why it can't be. The files are written in the background, into
+    /// `dir` if there is one.
+    pub(crate) fn save(
+        &mut self,
+        dir: Option<&Path>,
+        key: ImpostorKey,
+        read: Result<Vec<u8>, String>,
+    ) {
+        let Some(impostor) = self.reading.remove(&key) else {
+            return;
+        };
+        let data = match read {
+            Ok(data) => data,
+            Err(error) => {
+                error!("procgena_impostor: cannot read impostor {key} back: {error}");
+                return;
+            }
+        };
+        let Some(dir) = dir.map(Path::to_path_buf) else {
+            return;
+        };
+        let config = finish::bake_config(key.bake());
+        let task = IoTaskPool::get().spawn(async move {
+            let levels = finish::unpack(&data, &config).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::UnexpectedEof, "the readback is too short")
+            })?;
+            let stored = StoredImpostor {
+                frames: impostor.frames,
+                size: config.atlas_size(),
+                center: impostor.center,
+                radius: impostor.radius,
+                levels,
+            };
+            write(&dir, key, &stored)
+        });
+        self.writing.push((key, task));
     }
 }
 
-/// Keeps finished bakes, with images holding every mip level, so waiting
-/// requests are answered. Logs any files that couldn't be written.
-pub(crate) fn finish_writes(
-    mut writes: ResMut<ImpostorWrites>,
-    mut impostors: ResMut<Impostors>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<ImpostorMaterial>>,
-) {
+/// Forgets files that have been written, and logs any that couldn't be.
+pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
     writes
-        .finishing
+        .writing
         .retain_mut(|(key, task)| match block_on(poll_once(task)) {
             None => true,
-            Some(finished) => {
-                if let Err(error) = finished.written {
+            Some(written) => {
+                if let Err(error) = written {
                     error!("procgena_impostor: cannot save impostor {key}: {error}");
                 }
-                let stored = finished.stored;
-                let (albedo, normal) = atlas_images(stored.size, stored.levels);
-                let impostor = Impostor {
-                    albedo: images.add(albedo),
-                    normal: images.add(normal),
-                    frames: stored.frames,
-                    coverage: key.bake().coverage,
-                    center: stored.center,
-                    radius: stored.radius,
-                };
-                impostors.keep(*key, impostor, &mut materials);
                 false
             }
         });
-}
-
-/// Copies an atlas read back from the GPU into tightly packed rows,
-/// dropping the padding the GPU adds to each row.
-pub(crate) fn unpad(data: &[u8], size: u32) -> Vec<u8> {
-    let row = size as usize * 4;
-    let padded = row.div_ceil(256) * 256;
-    (0..size as usize)
-        .flat_map(|y| &data[y * padded..y * padded + row])
-        .copied()
-        .collect()
 }
 
 #[cfg(test)]
@@ -841,14 +779,5 @@ mod tests {
         }
         fs::remove_dir_all(&cache).unwrap();
         fs::remove_dir_all(&shipped).unwrap();
-    }
-
-    #[test]
-    fn padded_rows_are_packed() {
-        // 2 pixels a row is 8 bytes, padded to 256.
-        let mut data = vec![0u8; 512];
-        data[..8].copy_from_slice(&[1; 8]);
-        data[256..264].copy_from_slice(&[2; 8]);
-        assert_eq!(unpad(&data, 2), [[1u8; 8], [2; 8]].concat());
     }
 }
