@@ -32,6 +32,9 @@ fn main() {
         ("terrain", false),
     ] {
         let mut local = StandardResolver::new(SHADERS);
+        for package in pecania::shader_packages() {
+            local.add_package(package);
+        }
         local.add_constant("FRAMES", atlas_size::FRAMES);
         local.add_constant("VIEW_TEXELS", f64::from(atlas_size::VIEW));
         let mut router = Router::new();

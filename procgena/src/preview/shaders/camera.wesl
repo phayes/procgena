@@ -1,6 +1,8 @@
 // The Studio camera and the specimen's bounds, which every stage pass
 // reads, and the helpers that place a point in the stage's frame.
 
+import nibe_gpu::bits::float::ordered::decode_ordered_f32;
+
 struct Camera {
     view: mat4x4f,
     inverse_view: mat4x4f,
@@ -31,10 +33,10 @@ struct Bounds {
 @group(0) @binding(1)
 var<storage, read> bounds: Bounds;
 
-// Undo the ordered keys in GpuMesh::bounds.
+// Returns value `i` of the specimen's bounds: the negated minimum of x, y
+// and z, then the maximum.
 fn decode(i: u32) -> f32 {
-    let key = bounds.extrema[i];
-    return bitcast<f32>(select(~key, key ^ 0x80000000u, key >= 0x80000000u));
+    return decode_ordered_f32(bounds.extrema[i]);
 }
 
 fn frame(p: vec3f) -> vec3f {
