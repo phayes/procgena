@@ -133,10 +133,10 @@ fn patches_share_levels_and_promote_one_address() {
 #[test]
 fn shaders_validate() {
     for shader in [
-        include_str!("split.wgsl"),
-        include_str!("bake.wgsl"),
-        include_str!("atlas.wgsl"),
-        include_str!("sphere.wgsl"),
+        linked_wgsl!("split"),
+        linked_wgsl!("bake"),
+        linked_wgsl!("atlas"),
+        linked_wgsl!("sphere"),
     ] {
         let module = naga::front::wgsl::parse_str(shader)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(shader)));

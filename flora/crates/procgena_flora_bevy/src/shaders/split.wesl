@@ -1,23 +1,24 @@
 // Studio vertices are consecutive triangles. Convert the vertex attributes
 // to Bevy's order, add a tangent frame and split the indirect index lists.
+import package::packed::{Packed, live_triangle};
+import constants::{DRAW_WORDS, LIVE_COUNT, WORKGROUP};
+
 struct Vertex {
     position: vec3f, part: u32,
     normal: vec3f, instance: u32,
     colour: vec3f, material: u32,
     uv: vec2f, padding: vec2u,
 }
-struct Packed {
-    pos_nx: vec4f, nyz_uv: vec4f, tangent: vec4f, colour: vec4f,
-}
 @group(0) @binding(0) var<storage, read> source: array<Vertex>;
 @group(0) @binding(1) var<storage, read_write> packed: array<Packed>;
 @group(0) @binding(2) var<storage, read_write> indices: array<u32>;
+// The wood and leaf draws, then the live source vertex count.
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
 
-@compute @workgroup_size(64)
+@compute @workgroup_size(WORKGROUP)
 fn split(@builtin(global_invocation_id) id: vec3u) {
     let first = id.x * 3u;
-    if first + 2u >= min(atomicLoad(&args[10]), arrayLength(&source)) {return;}
+    if !live_triangle(first, atomicLoad(&args[LIVE_COUNT]), arrayLength(&source)) {return;}
     let a = source[first];
     let b = source[first+1u];
     let c = source[first+2u];
@@ -29,7 +30,7 @@ fn split(@builtin(global_invocation_id) id: vec3u) {
     let tangent = (ab * dv.y - ac * du.y) * orientation;
     let bitangent = (ac * du.x - ab * dv.x) * orientation;
     let layer = select(0u, 1u, a.part == 2u);
-    let start = atomicAdd(&args[layer * 5u], 3u) + layer * arrayLength(&source);
+    let start = atomicAdd(&args[layer * DRAW_WORDS], 3u) + layer * arrayLength(&source);
     for (var i = 0u; i < 3u; i++) {
         let v = source[first+i];
         let n = v.normal;

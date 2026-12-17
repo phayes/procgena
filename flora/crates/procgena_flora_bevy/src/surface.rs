@@ -18,7 +18,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-pub const FRAMES: u32 = 6;
+pub use super::shader_constants::FRAMES;
 pub const TILE: u32 = 192;
 pub const COVERAGE: ViewCoverage = ViewCoverage::from_lowest_elevation(-45.);
 

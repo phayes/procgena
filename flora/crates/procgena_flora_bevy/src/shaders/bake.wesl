@@ -1,3 +1,7 @@
+// Draw a part of the game mesh into each view of the impostor atlas, with
+// its colour in one target and its normal and depth in the other.
+import constants::{DOUBLE_SIDED, NORMAL_MAP, TWO_COMPONENT};
+
 struct Sample {
     @builtin(position) position: vec4f,
     @location(0) normal: vec3f,
@@ -8,9 +12,6 @@ struct Sample {
 
 // The part's material, as `bake.rs` describes it, and the margin by which
 // each view's frame exceeds the sphere.
-const DOUBLE_SIDED: u32 = 1u;
-const NORMAL_MAP: u32 = 2u;
-const TWO_COMPONENT: u32 = 4u;
 struct Part { cutoff: f32, flags: u32, margin: f32 }
 
 @group(0) @binding(0) var albedo: texture_2d<f32>;

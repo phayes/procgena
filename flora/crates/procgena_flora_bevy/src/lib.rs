@@ -13,10 +13,19 @@ use procgena_core_bevy::instanced::*;
 use procgena_flora::{FloraOptions, GameLevel};
 use procgena_impostor::*;
 
+/// The WGSL that `build.rs` linked from the WESL entry module `$name` in
+/// `src/shaders`.
+macro_rules! linked_wgsl {
+    ($name:literal) => {
+        include_str!(concat!(env!("OUT_DIR"), "/", $name, ".wgsl"))
+    };
+}
+
 mod promote;
 pub use promote::PromotedFlora;
 mod bake;
 mod gpu;
+mod shader_constants;
 mod surface;
 use surface::Request;
 

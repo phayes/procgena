@@ -1,6 +1,8 @@
-const FRAMES:i32=6;
+// Pad and reduce the baked atlas, one level at a time.
 // Each level ends at a whole number of texels per view. Never borrow a
 // silhouette from the adjacent view when padding an uncovered texel.
+import constants::FRAMES;
+
 @group(0) @binding(0) var colour: texture_2d<f32>;
 @group(0) @binding(1) var detail: texture_2d<f32>;
 
@@ -16,7 +18,7 @@ struct Pair {
     let xy=vec2i(p.xy);
     let a=textureLoad(colour,xy,0);
     if a.a>0. { return Pair(a,textureLoad(detail,xy,0)); }
-    let size=i32(textureDimensions(colour).x)/FRAMES;
+    let size=i32(textureDimensions(colour).x)/i32(FRAMES);
     let origin=xy/size*size;
     for(var j=-1;j<=1;j++){
         for(var i=-1;i<=1;i++){

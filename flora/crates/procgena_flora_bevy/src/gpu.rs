@@ -1,7 +1,11 @@
 //! Submit generated buffers directly to the shared renderer. A single
 //! command buffer orders painting, both levels and the game-level bake
 //! before any camera can use the resulting draw calls.
-use super::{Job, Request, surface::Sphere};
+use super::{
+    Job, Request,
+    shader_constants::{DRAW_WORDS, LIVE_COUNT, WORKGROUP},
+    surface::Sphere,
+};
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
@@ -141,7 +145,10 @@ pub(super) fn vertex_layout(layouts: &mut MeshVertexBufferLayouts) -> MeshVertex
 
 impl Pipelines {
     fn new(d: &wgpu::Device, layouts: &mut MeshVertexBufferLayouts) -> Self {
-        let shader = d.create_shader_module(wgpu::include_wgsl!("split.wgsl"));
+        let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Flora split"),
+            source: wgpu::ShaderSource::Wgsl(linked_wgsl!("split").into()),
+        });
         let split = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("Flora tangents and draw lists"),
             layout: None,
@@ -150,7 +157,10 @@ impl Pipelines {
             compilation_options: Default::default(),
             cache: None,
         });
-        let shader = d.create_shader_module(wgpu::include_wgsl!("sphere.wgsl"));
+        let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Flora bake sphere"),
+            source: wgpu::ShaderSource::Wgsl(linked_wgsl!("sphere").into()),
+        });
         let measure = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("Flora bake sphere"),
             layout: None,
@@ -288,7 +298,7 @@ impl Pipelines {
         pass.set_pipeline(&self.measure);
         pass.set_bind_group(0, &group, &[]);
         // `parts` has checked this count against the device's limits.
-        pass.dispatch_workgroups(game.vertex_count.div_ceil(192), 1, 1);
+        pass.dispatch_workgroups(workgroups(game.vertex_count), 1, 1);
         drop(pass);
         sphere
     }
@@ -300,7 +310,7 @@ impl Pipelines {
         mesh: &GpuMesh,
     ) -> Result<[ExternalMesh; 2], String> {
         let n = mesh.vertex_count;
-        let groups = n.div_ceil(192);
+        let groups = workgroups(n);
         if groups > d.limits().max_compute_workgroups_per_dimension
             || mesh.vertices.size() > d.limits().max_storage_buffer_binding_size
         {
@@ -323,7 +333,7 @@ impl Pipelines {
             usage: U::STORAGE | U::COPY_DST | U::COPY_SRC | U::INDIRECT,
         });
         if let Some(live) = &mesh.indirect {
-            e.copy_buffer_to_buffer(live, 0, &args, 40, 4);
+            e.copy_buffer_to_buffer(live, 0, &args, u64::from(LIVE_COUNT * 4), 4);
         }
         let entries = [&mesh.vertices, &vertices, &indices, &args]
             .into_iter()
@@ -354,9 +364,15 @@ impl Pipelines {
         Ok([
             part.clone(),
             ExternalMesh {
-                args_offset: 20,
+                args_offset: u64::from(DRAW_WORDS * 4),
                 ..part
             },
         ])
     }
+}
+
+/// The workgroups that the split and sphere passes dispatch for a mesh of
+/// `vertices` vertices: one invocation per triangle.
+fn workgroups(vertices: u32) -> u32 {
+    vertices.div_ceil(3 * WORKGROUP)
 }

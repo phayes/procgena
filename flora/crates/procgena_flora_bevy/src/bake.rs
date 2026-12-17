@@ -1,5 +1,6 @@
 //! Bake from the same indirect game draws as the main pass. The ordinary
 //! Bevy bake queue takes Mesh assets, which would need a vertex readback.
+use super::shader_constants::{DOUBLE_SIDED, NORMAL_MAP, TWO_COMPONENT};
 use super::surface::{COVERAGE, FRAME_MARGIN, FRAMES, Shading, TILE};
 use bevy::math::UVec2;
 use procgena_core_bevy::instanced::ExternalMesh;
@@ -16,13 +17,8 @@ pub struct Surface<'a> {
     pub shading: Shading,
 }
 
-/// Bits of the uniform's flags, matching the constants in `bake.wgsl`.
-const DOUBLE_SIDED: u32 = 1;
-const NORMAL_MAP: u32 = 2;
-const TWO_COMPONENT: u32 = 4;
-
 impl Surface<'_> {
-    /// The words of the per-part `Part` uniform in `bake.wgsl`: the
+    /// The words of the per-part `Part` uniform in the bake shader: the
     /// cut-off, the flags, the frame's margin and padding.
     fn uniform(&self) -> [u32; 4] {
         let mut flags = 0;
@@ -63,7 +59,10 @@ fn two_component(format: TextureFormat) -> bool {
 }
 
 pub fn pipeline(d: &Device) -> RenderPipeline {
-    let module = d.create_shader_module(include_wgsl!("bake.wgsl"));
+    let module = d.create_shader_module(ShaderModuleDescriptor {
+        label: Some("Flora bake"),
+        source: ShaderSource::Wgsl(linked_wgsl!("bake").into()),
+    });
     let attributes = vertex_attr_array![
         0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4
     ];
@@ -266,7 +265,10 @@ pub struct Filter([RenderPipeline; 2]);
 
 impl Filter {
     pub fn new(d: &Device) -> Self {
-        let module = d.create_shader_module(include_wgsl!("atlas.wgsl"));
+        let module = d.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Flora atlas filtering"),
+            source: ShaderSource::Wgsl(linked_wgsl!("atlas").into()),
+        });
         Self(["pad", "reduce"].map(|entry| {
             d.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some("Flora atlas filtering"),
