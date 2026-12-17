@@ -404,6 +404,13 @@ descriptions becomes `tags`, so the comparison skips descriptions for flora. A
 test checks that every profile has a recipe and every recipe names a real
 profile.
 
+**Ecotope: measure app start again.** The plant plugin puts every built-in
+plant and cover file into the app, which takes about 93 ms per app in release
+(172 ms for the first). Of that, 22 ms is spent telling which Ecotopes are
+covers, through `Library::unlinked_settings`. Reading that from files should be
+much cheaper. If the whole step still takes over 50 ms, put each built-in
+file's own text into the app instead of reading it and writing it out again.
+
 *Documents,* with each kind: its README and crate docs, its CLAUDE.md row, and
 for the meta files, asset-alignment rule 10.
 
