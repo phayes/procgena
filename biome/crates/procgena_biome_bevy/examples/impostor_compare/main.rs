@@ -128,11 +128,11 @@
 //!   instead of baking them. Without it nothing is saved, and every
 //!   impostor is baked afresh. It covers stones, dead wood and mushrooms;
 //!   trees have their own baker and are always baked. Standard error says
-//!   for each subject whether its impostor was baked or loaded. A saved
-//!   impostor is compressed, so it can draw slightly differently from a
-//!   fresh one. To see how much, run once without `--cache`, then twice
-//!   with a new folder, and compare the last run's rows with the first's;
-//!   the middle run bakes, so it matches the first.
+//!   for each subject whether its impostor was baked or loaded. To
+//!   check that a saved impostor draws as a fresh one does, run once
+//!   without `--cache`, then twice with a new folder, and compare the last
+//!   run's rows with the first's; the middle run bakes, so it matches the
+//!   first.
 //!
 //! The first run of a subject builds its specimen and bakes its impostor,
 //! which takes a few seconds.

@@ -44,9 +44,10 @@ const LEVELS: u32 = 6;
 /// sRGB colour.
 const TEXTURES: [(&str, bool); 2] = [("albedo", true), ("normal", false)];
 
-/// An app that renders without a window, with impostors saved to `cache`.
-/// Unless `bc7` is set, the app acts as if the GPU couldn't sample BC7.
-fn headless_app(cache: &Path, bc7: bool) -> App {
+/// An app that renders without a window, with impostors saved to `cache`,
+/// as BC7 where it can be if `save_as_bc7` is set. Unless `bc7` is set,
+/// the app acts as if the GPU couldn't sample BC7.
+fn headless_app(cache: &Path, bc7: bool, save_as_bc7: bool) -> App {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -62,6 +63,7 @@ fn headless_app(cache: &Path, bc7: bool) -> App {
         ImpostorPlugin {
             settings: ImpostorSettings {
                 cache_dir: Some(cache.to_path_buf()),
+                save_as_bc7,
                 ..default()
             },
         },
@@ -387,7 +389,7 @@ fn assert_made_from_full(full: [&Level; 2], small: [&Level; 2], level: u32) {
 /// checks that it is read from disk, not baked, with its textures in
 /// `formats` and every level. Returns how long it took to arrive.
 fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -> Duration {
-    let mut app = headless_app(cache, bc7);
+    let mut app = headless_app(cache, bc7, true);
     let mut cameras = HashSet::new();
     let asked = request(&mut app, slot, BAKE);
     let entity = app.world_mut().spawn(asked).id();
@@ -417,8 +419,9 @@ fn file_sizes(dir: &Path, key: ImpostorKey) -> [u64; 2] {
 #[test]
 #[ignore = "requires a GPU"]
 fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
+    // On a GPU with BC7, but saving exact RGBA.
     let cache = folder("bakes");
-    let mut app = headless_app(&cache, false);
+    let mut app = headless_app(&cache, true, false);
     let mut cameras = HashSet::new();
 
     // One key asked for twice, another through a batch.
@@ -507,10 +510,10 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
         .count();
     assert!(filled > 0, "empty texels are filled from the object");
 
-    // A later run reads it instead of baking it.
+    // A later run reads it instead of baking it, on a GPU with BC7 too.
     drop(app);
     let rgba = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
-    let load = load_again(&cache, false, 1, rgba);
+    let load = load_again(&cache, true, 1, rgba);
     println!(
         "RGBA files: {:?} bytes; request to ready from them: {:.0} ms",
         file_sizes(&cache, key),
@@ -523,7 +526,7 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
 #[ignore = "requires a GPU with BC7"]
 fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
     let cache = folder("bc7");
-    let mut app = headless_app(&cache, true);
+    let mut app = headless_app(&cache, true, true);
     let mut cameras = HashSet::new();
 
     // A bake, then its saving in the background.
@@ -563,7 +566,7 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
 
     // Where the GPU can't sample them, the impostor is baked again, and
     // saved as exact RGBA over them.
-    let mut app = headless_app(&cache, false);
+    let mut app = headless_app(&cache, false, true);
     let mut cameras = HashSet::new();
     let again = request(&mut app, 5, BAKE);
     let entity = app.world_mut().spawn(again).id();
@@ -572,6 +575,9 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
     });
     assert!(!cameras.is_empty(), "baked again without BC7");
     update_until(&mut app, "the exact files", &mut cameras, saved_all);
+    drop(app);
+    let rgba = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
+    load_again(&cache, false, 5, rgba);
 
     // What BC7 lost, against that bake of the same object.
     let exact = TEXTURES.map(|texture| levels(&saved(&cache, key, texture)));
@@ -583,7 +589,7 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
 #[ignore = "requires a GPU"]
 fn a_bake_the_device_cannot_do_is_refused_once() {
     let cache = folder("refused");
-    let mut app = headless_app(&cache, false);
+    let mut app = headless_app(&cache, false, true);
 
     // An atlas of 64 × 512 = 32768 texels a side, over every GPU's limit.
     let too_large = request(&mut app, 4, BakeSettings::new(64, 512));

@@ -11,7 +11,7 @@
 //! bake. Files are written under temporary names and renamed into place,
 //! so another process never reads half a file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io;
@@ -177,11 +177,18 @@ fn bake_number() -> u64 {
     hasher.finish()
 }
 
+/// Rows of BC7 blocks compressed by one task: about a quarter of a second
+/// of work at 2048 texels a side.
+const BLOCK_ROWS_PER_TASK: u32 = 16;
+
 /// The bytes of `texture`'s KTX2 file from `levels`, RGBA pixels from
 /// `size` texels square down, each half the side of the one before, with
 /// `metadata` as its text. The texels are BC7 if `bc7` is set and every
-/// level is whole blocks. They are compressed in parallel on the
-/// [`AsyncComputeTaskPool`].
+/// level is whole blocks.
+///
+/// The work is done on the [`AsyncComputeTaskPool`] as a series of short
+/// tasks, one at a time, so it takes at most one of the pool's threads,
+/// and other tasks can run between its pieces.
 async fn encode(
     texture: TextureFile,
     levels: Arc<Vec<Vec<u8>>>,
@@ -196,46 +203,30 @@ async fn encode(
         Pixels::Rgba8
     };
 
-    // Each level in its own task: its BC7 blocks in strips of block rows
-    // across the pool's threads, then compressed with Zstd.
-    let strips = pool.thread_num().max(1) as u32;
-    let tasks: Vec<Task<Level>> = (0..levels.len())
-        .map(|level| {
-            let side = size >> level;
-            let parts: Vec<Task<Vec<u8>>> = match pixels {
-                Pixels::Rgba8 => Vec::new(),
-                Pixels::Bc7 => {
-                    let rows = side / 4;
-                    let count = strips.min(rows);
-                    (0..count)
-                        .map(|strip| {
-                            let levels = levels.clone();
-                            let block_rows = strip * rows / count..(strip + 1) * rows / count;
-                            pool.spawn(
-                                async move { ktx2::bc7_blocks(&levels[level], side, block_rows) },
-                            )
-                        })
-                        .collect()
+    // Each level in turn: its BC7 blocks a few rows at a time, then the
+    // level compressed with Zstd.
+    let mut stored = Vec::with_capacity(levels.len());
+    for level in 0..levels.len() {
+        let side = size >> level;
+        let blocks = match pixels {
+            Pixels::Rgba8 => None,
+            Pixels::Bc7 => {
+                let rows = side / 4;
+                let mut blocks = Vec::with_capacity(ktx2::bc7_len(side));
+                for start in (0..rows).step_by(BLOCK_ROWS_PER_TASK as usize) {
+                    let levels = levels.clone();
+                    let block_rows = start..(start + BLOCK_ROWS_PER_TASK).min(rows);
+                    let part = pool
+                        .spawn(async move { ktx2::bc7_blocks(&levels[level], side, block_rows) });
+                    blocks.extend_from_slice(&part.await);
                 }
-            };
-            let levels = levels.clone();
-            pool.spawn(async move {
-                match pixels {
-                    Pixels::Rgba8 => Level::compress(&levels[level]),
-                    Pixels::Bc7 => {
-                        let mut blocks = Vec::with_capacity(ktx2::bc7_len(side));
-                        for part in parts {
-                            blocks.extend_from_slice(&part.await);
-                        }
-                        Level::compress(&blocks)
-                    }
-                }
-            })
-        })
-        .collect();
-    let mut stored = Vec::with_capacity(tasks.len());
-    for task in tasks {
-        stored.push(task.await);
+                Some(blocks)
+            }
+        };
+        let levels = levels.clone();
+        let compressed =
+            pool.spawn(async move { Level::compress(blocks.as_deref().unwrap_or(&levels[level])) });
+        stored.push(compressed.await);
     }
     ktx2::file(
         pixels,
@@ -249,7 +240,7 @@ async fn encode(
 /// Saves `stored` for `key` into `dir`, creating `dir` if needed: one KTX2
 /// file per texture, BC7 where `bc7` allows, as the [module](self)
 /// describes. Compressing runs on the [`AsyncComputeTaskPool`], which must
-/// exist.
+/// exist, one texture after the other and on at most one thread at a time.
 ///
 /// Fails if the atlases have no levels or different numbers of them, a
 /// level isn't the size its level should be, or a file can't be written.
@@ -273,7 +264,7 @@ async fn save(dir: PathBuf, key: ImpostorKey, stored: StoredImpostor, bc7: bool)
         ));
     }
 
-    // Both textures compressed at once, each holding the same metadata.
+    // Each texture compressed in turn, each holding the same metadata.
     let metadata: Arc<str> = Metadata {
         bake: bake_number(),
         frames: stored.frames,
@@ -284,17 +275,17 @@ async fn save(dir: PathBuf, key: ImpostorKey, stored: StoredImpostor, bc7: bool)
     .text()
     .into();
     let StoredImpostor { size, levels, .. } = stored;
-    let pool = AsyncComputeTaskPool::get();
-    let textures = [(ALBEDO, levels.albedo), (NORMAL, levels.normal)].map(|(texture, levels)| {
-        let file = encode(texture, Arc::new(levels), size, bc7, metadata.clone());
-        (texture, pool.spawn(file))
-    });
+    let mut files = Vec::new();
+    for (texture, levels) in [(ALBEDO, levels.albedo), (NORMAL, levels.normal)] {
+        let file = encode(texture, Arc::new(levels), size, bc7, metadata.clone()).await;
+        files.push((texture, file));
+    }
 
-    // Then each file in turn.
+    // Then each file.
     fs::create_dir_all(&dir)?;
     let name = key.to_string();
-    for (texture, file) in textures {
-        write_atomically(&path(&dir, &name, texture.suffix), &file.await)?;
+    for (texture, file) in files {
+        write_atomically(&path(&dir, &name, texture.suffix), &file)?;
     }
     Ok(())
 }
@@ -430,22 +421,39 @@ pub(crate) fn finish_reads(
     }
 }
 
+/// An impostor read back from the GPU, waiting to be saved.
+struct ToSave {
+    key: ImpostorKey,
+    impostor: Impostor,
+    /// Every level of both textures, as [`finish::readback_layout`] lays
+    /// them out.
+    data: Vec<u8>,
+    dir: PathBuf,
+    bc7: bool,
+}
+
 /// Baked impostors being saved to the
 /// [`cache_dir`](ImpostorSettings::cache_dir): read back from the GPU, then
-/// compressed and written in the background.
+/// compressed and written in the background, one impostor at a time.
 #[derive(Resource, Default)]
 pub struct ImpostorWrites {
     /// Impostors waiting for their textures to be read back.
     reading: HashMap<ImpostorKey, Impostor>,
-    /// Impostors being compressed and written.
-    writing: Vec<(ImpostorKey, Task<io::Result<()>>)>,
+    /// Impostors read back, waiting their turn to be saved.
+    waiting: VecDeque<ToSave>,
+    /// The impostor being compressed and written.
+    writing: Option<(ImpostorKey, Task<io::Result<()>>)>,
 }
 
 impl ImpostorWrites {
     /// How many baked impostors are still being read back, compressed or
     /// written. Wait for 0 before exiting a pre-baking app.
+    ///
+    /// Impostors are compressed one at a time, on at most one of Bevy's
+    /// [`AsyncComputeTaskPool`] threads; a large one with BC7 takes several
+    /// seconds.
     pub fn pending(&self) -> usize {
-        self.reading.len() + self.writing.len()
+        self.reading.len() + self.waiting.len() + usize::from(self.writing.is_some())
     }
 
     /// Waits for `impostor`'s textures, baked under `key`, to be read back.
@@ -456,8 +464,8 @@ impl ImpostorWrites {
     /// Saves the impostor expected under `key` from `read`, every level of
     /// both its textures as [`finish::readback_layout`] lays them out, or
     /// logs why it can't be. The files are compressed and written in the
-    /// background, into `dir` if there is one, as BC7 where `bc7` says the
-    /// GPU can sample it.
+    /// background, after any saves already waiting, into `dir` if there is
+    /// one, as BC7 if `bc7` is set.
     pub(crate) fn save(
         &mut self,
         dir: Option<&Path>,
@@ -478,6 +486,30 @@ impl ImpostorWrites {
         let Some(dir) = dir.map(Path::to_path_buf) else {
             return;
         };
+        self.waiting.push_back(ToSave {
+            key,
+            impostor,
+            data,
+            dir,
+            bc7,
+        });
+    }
+
+    /// Starts saving the next waiting impostor, if none is being saved.
+    fn start_next(&mut self) {
+        if self.writing.is_some() {
+            return;
+        }
+        let Some(ToSave {
+            key,
+            impostor,
+            data,
+            dir,
+            bc7,
+        }) = self.waiting.pop_front()
+        else {
+            return;
+        };
         let config = finish::bake_config(key.bake());
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let levels = finish::unpack(&data, &config).ok_or_else(|| {
@@ -493,23 +525,29 @@ impl ImpostorWrites {
             };
             save(dir, key, stored, bc7).await
         });
-        self.writing.push((key, task));
+        self.writing = Some((key, task));
     }
 }
 
-/// Forgets impostors that have been saved, and logs any that couldn't be.
-pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
-    writes
-        .writing
-        .retain_mut(|(key, task)| match block_on(poll_once(task)) {
-            None => true,
-            Some(written) => {
-                if let Err(error) = written {
-                    error!("procgena_impostor: cannot save impostor {key}: {error}");
-                }
-                false
+impl ImpostorWrites {
+    /// Forgets the impostor being saved once it has been, logging it if it
+    /// couldn't be, and starts saving the next one.
+    fn poll(&mut self) {
+        if let Some((key, task)) = &mut self.writing
+            && let Some(written) = block_on(poll_once(task))
+        {
+            if let Err(error) = written {
+                error!("procgena_impostor: cannot save impostor {key}: {error}");
             }
-        });
+            self.writing = None;
+        }
+        self.start_next();
+    }
+}
+
+/// Moves the saving of baked impostors along, one impostor at a time.
+pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
+    writes.poll();
 }
 
 #[cfg(test)]
@@ -700,6 +738,48 @@ mod tests {
             assert!(load(&dir, key, bc7).is_some());
             fs::write(file(ALBEDO), earlier).unwrap();
             assert!(load(&dir, key, bc7).is_none());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn impostors_are_saved_one_at_a_time_in_turn() {
+        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+        let dir = folder("one_at_a_time");
+        let mut writes = ImpostorWrites::default();
+        let keys = [ImpostorKey::test(11), ImpostorKey::test(12)];
+        for key in keys {
+            let impostor = Impostor {
+                albedo: Handle::default(),
+                normal: Handle::default(),
+                frames: key.bake().frames,
+                coverage: key.bake().coverage,
+                center: Vec3::ZERO,
+                radius: 1.0,
+            };
+            writes.expect(key, &impostor);
+            let (_, length) = finish::readback_layout(&finish::bake_config(key.bake()));
+            writes.save(Some(&dir), key, Ok(vec![0; length as usize]), false);
+        }
+        assert_eq!(writes.pending(), 2);
+
+        // The first starts alone; the second waits until it is written.
+        let started = std::time::Instant::now();
+        let mut order = Vec::new();
+        while writes.pending() > 0 {
+            writes.poll();
+            if let Some((key, _)) = &writes.writing
+                && order.last() != Some(key)
+            {
+                order.push(*key);
+                assert_eq!(writes.waiting.len(), keys.len() - order.len());
+            }
+            assert!(started.elapsed().as_secs() < 60, "the saves never finished");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(order, keys);
+        for key in keys {
+            assert!(load(&dir, key, false).is_some(), "{key} was saved");
         }
         fs::remove_dir_all(&dir).unwrap();
     }

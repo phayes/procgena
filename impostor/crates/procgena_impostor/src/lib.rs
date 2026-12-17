@@ -112,16 +112,21 @@ pub struct ImpostorSettings {
     /// runs, created if missing. `None` keeps impostors in memory only.
     ///
     /// Each impostor is saved as KTX2 files, compressed in the background
-    /// after its bake: as BC7 where the GPU can sample it, which takes a
-    /// quarter of the GPU memory when the impostor is loaded again, and
-    /// otherwise as exact RGBA. A folder saved on a GPU with BC7 is not used
-    /// on one without it; those impostors are baked again.
+    /// after its bake, as BC7 or as exact RGBA (see `save_as_bc7`). A file
+    /// of either kind is read whenever the GPU can sample it; BC7 files are
+    /// not used on a GPU without BC7, and those impostors are baked again.
     pub cache_dir: Option<PathBuf>,
     /// A read-only folder of impostors shipped with the game, looked in
     /// before `cache_dir`. Fill it by baking into a `cache_dir` ahead of
     /// time, waiting for [`ImpostorWrites::pending`] to reach 0, and
     /// shipping that folder's files.
     pub shipped_dir: Option<PathBuf>,
+    /// Whether impostors are saved as BC7 where the GPU can sample it. BC7
+    /// takes a quarter of the GPU memory when the impostor is loaded again,
+    /// but loses detail that can show in an impostor's outline, and takes
+    /// several seconds to compress. `false`, the default, saves exact RGBA,
+    /// as on a GPU without BC7.
+    pub save_as_bc7: bool,
 }
 
 impl Default for ImpostorSettings {
@@ -131,6 +136,7 @@ impl Default for ImpostorSettings {
             settle_frames: 3,
             cache_dir: None,
             shipped_dir: None,
+            save_as_bc7: false,
         }
     }
 }

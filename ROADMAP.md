@@ -1483,9 +1483,12 @@ chain and its distances stay as they are.
   listed under the faults below.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
-  Studio can link. Saved impostors are now KTX2 only. BC7's quality still
-  has to be checked on real objects, and compressing one 2048-texel
-  impostor takes 8–16 s in the background.
+  Studio can link. Saved impostors are now KTX2 only, as exact
+  RGBA with Zstd. BC7 is off unless asked for: saved as BC7, the lichen
+  boulder's outline and the fallen limb's overlap and brightness move by
+  more than the plan allows, and one 2048-texel impostor takes about 20 s
+  to compress on one background thread. Which texture causes it is being
+  measured; the plan's "Saved files" stands until that is known.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each

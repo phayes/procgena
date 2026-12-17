@@ -568,7 +568,7 @@ pub(crate) fn finish_bakes(
                 active.failed.insert(key);
             }
             FinishReport::Read(key, read) => {
-                let bc7 = cache::supports_bc7(formats.as_deref());
+                let bc7 = settings.save_as_bc7 && cache::supports_bc7(formats.as_deref());
                 writes.save(settings.cache_dir.as_deref(), key, read, bc7);
             }
         }
