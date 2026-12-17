@@ -10,6 +10,7 @@ pub(super) use world::WorldView;
 
 #[cfg(test)]
 use super::Library;
+use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::preview::Preview;
 use crate::recipes::{TERRAIN, family, kinds, metadata, validate};

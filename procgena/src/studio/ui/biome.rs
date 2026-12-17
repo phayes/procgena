@@ -88,13 +88,11 @@ impl Editor {
                         )
                         .clicked()
                     {
+                        // The reference; the inspector links it.
                         replacement = Some(if inline {
                             (*d.current.value).clone()
                         } else if !d.builtin {
-                            procgena_core::library::link(
-                                d.key.clone().into(),
-                                (*d.saved.value).clone(),
-                            )
+                            d.key.clone().into()
                         } else if self.library.items.iter().any(|other| {
                             !other.builtin && other.key == d.key && other.current.kind == kind
                         }) {
@@ -221,11 +219,17 @@ impl Editor {
         if !error.is_empty() {
             self.library.note = error;
         }
+        // A picked source, or a change inside a linked one, is linked again.
+        if !reset && value != *spec.value {
+            let core = self.library.core();
+            match settle_links(core, crate::recipes::BIOME, &spec.value, &mut value) {
+                Ok(()) => spec.value = Arc::new(value),
+                Err(error) => self.library.note = error,
+            }
+        }
         let draft = self.library.selected();
         if reset {
             spec = draft.saved.clone()
-        } else if value != *spec.value {
-            spec.value = Arc::new(value)
         }
         if draft.current != spec || draft.adjusting() {
             draft.edit(spec, ui.input(|i| i.pointer.primary_down()));

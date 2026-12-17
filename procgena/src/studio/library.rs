@@ -2,9 +2,13 @@
 use super::project::Project;
 use crate::recipes::{Biomes, registry, resolve, validate};
 use procgena_biome::BiomeRecipe;
-use procgena_core::library::{Entry, Layer};
+use procgena_core::library::{
+    Entry, Layer, Library as CoreLibrary, link_parts, restore_references,
+};
 use procgena_core::recipe::Document;
+use procgena_core::recipe::{diff, merge};
 use procgena_gpu::Specimen;
+use serde_json::Value;
 use std::path::Path;
 
 pub struct Draft {
@@ -43,16 +47,22 @@ impl Draft {
     }
     // Reapply only unsaved differences. An inherited setting changed by
     // the parent must follow it even when another control has been edited.
-    // A World is checked against `biomes`.
-    fn rebase(&mut self, saved: Specimen, biomes: &Biomes) {
+    // A World is checked against `biomes`. The differences hold only
+    // references (see `settle_links`), so the result is linked again
+    // through `core`: a link never mixes the new and the old settings.
+    fn rebase(&mut self, saved: Specimen, biomes: &Biomes, core: &CoreLibrary) {
         if self.saved == saved {
             return;
         }
         let before = &self.saved;
         let apply = |v: &mut Specimen| {
             let mut next = saved.clone();
-            if let Some(delta) = procgena_core::recipe::diff(&before.value, &v.value) {
-                procgena_core::recipe::merge(std::sync::Arc::make_mut(&mut next.value), delta);
+            if let Some(delta) = diff(&before.value, &v.value) {
+                let value = std::sync::Arc::make_mut(&mut next.value);
+                merge(value, delta);
+                if core.relink(next.kind, value).is_err() {
+                    return;
+                }
             }
             if validate(&next, biomes).is_ok() {
                 *v = next;
@@ -119,9 +129,21 @@ pub struct Library {
     /// The built-in Biomes a World chooses among, or why they couldn't be
     /// read, once when the library opens.
     pub biomes: Biomes,
+    /// The built-in recipes, when no project is open.
+    builtin: Option<CoreLibrary>,
 }
 
 impl Library {
+    /// The recipe library the drafts are read from: the open project's, or
+    /// the built-in recipes alone when no project is open.
+    pub fn core(&self) -> &CoreLibrary {
+        match (&self.project, &self.builtin) {
+            (Some(project), _) => project.registry(),
+            (None, Some(builtin)) => builtin,
+            (None, None) => unreachable!("an open library has a project or the built-in recipes"),
+        }
+    }
+
     /// The built-in Biomes, or none if they couldn't be read: see
     /// [`biomes`](Self::biomes) for why.
     pub fn biome_list(&self) -> &[BiomeRecipe] {
@@ -135,6 +157,7 @@ impl Library {
             project: None,
             note: String::new(),
             biomes: Ok(Vec::new()),
+            builtin: None,
         };
         let mut issues = Vec::new();
         if let Some(root) = root {
@@ -157,22 +180,22 @@ impl Library {
                 Err(e) => issues.push(e.to_string()),
             }
         }
-        let builtin;
-        let r = if let Some(p) = &lib.project {
-            p.registry()
-        } else {
-            builtin = registry();
-            &builtin
-        };
-        lib.biomes = BiomeRecipe::built_in(r);
+        if lib.project.is_none() {
+            lib.builtin = Some(registry());
+        }
+        let r = lib.core();
+        let biomes = BiomeRecipe::built_in(r);
+        let mut items = Vec::new();
         for kind in r.kinds() {
             for e in r.entries(kind) {
                 match resolve(r, kind, &e.key, e.layer) {
-                    Ok(spec) => lib.items.push(Draft::new(e, spec)),
+                    Ok(spec) => items.push(Draft::new(e, spec)),
                     Err(err) => issues.push(format!("{} / {}  {err}", kind, e.key)),
                 }
             }
         }
+        lib.biomes = biomes;
+        lib.items = items;
         match super::collection::variations() {
             Ok(variants) => lib.items.extend(variants),
             Err(e) => issues.push(e),
@@ -327,8 +350,9 @@ impl Library {
                     && other.builtin == item.builtin
             });
             let selected = if let Some(index) = index {
+                let saved = fresh.items[index].saved.clone();
+                item.rebase(saved, &self.biomes, fresh.core());
                 let new = &mut fresh.items[index];
-                item.rebase(new.saved.clone(), &self.biomes);
                 new.current = item.current;
                 new.start = item.start;
                 new.undo = item.undo;
@@ -449,11 +473,81 @@ impl Library {
                 ) else {
                     continue;
                 };
-                other.rebase(p, &self.biomes);
+                other.rebase(p, &self.biomes, project.registry());
             }
         }
         self.note = format!("Saved {}", path.display());
         Ok(())
+    }
+}
+
+/// Settles `after`, an edit of `before`, the settings of a recipe of kind
+/// `kind`, so that every link in it agrees with its reference: a change
+/// made inside a link's settings is moved into its reference, as a change
+/// over what the reference names, and then every reference is linked
+/// again through `core`. A saved file keeps only references, so a change
+/// left in a link's settings alone would be lost.
+///
+/// # Errors
+///
+/// Why a reference can't be linked. `after` is unchanged then.
+pub fn settle_links(
+    core: &CoreLibrary,
+    kind: &str,
+    before: &Value,
+    after: &mut Value,
+) -> Result<(), String> {
+    let mut settled = after.clone();
+    fold_link_edits(Some(before), &mut settled);
+    core.relink(kind, &mut settled)
+        .map_err(|error| error.to_string())?;
+    *after = settled;
+    Ok(())
+}
+
+/// Moves each change made inside a link's settings in `after`, compared
+/// with the same link in `before`, into the link's reference. Links inside
+/// a link are settled first, so their changes reach the outer reference as
+/// changed references.
+fn fold_link_edits(before: Option<&Value>, after: &mut Value) {
+    // Anything that isn't a link: its parts, matched by key or position.
+    if link_parts(after).is_none() {
+        match after {
+            Value::Object(map) => {
+                for (key, value) in map {
+                    fold_link_edits(before.and_then(|b| b.get(key)), value);
+                }
+            }
+            Value::Array(items) => {
+                for (index, value) in items.iter_mut().enumerate() {
+                    fold_link_edits(before.and_then(|b| b.get(index)), value);
+                }
+            }
+            _ => {}
+        }
+        return;
+    }
+
+    // A link: the links inside it first, then its own settings.
+    let old = before.and_then(link_parts);
+    fold_link_edits(old.map(|(_, settings)| settings), &mut after["$resolved"]);
+    let Some((old_reference, old_settings)) = old else {
+        return;
+    };
+    if after["$reference"] != *old_reference {
+        return;
+    }
+    let restored = |value: &Value| {
+        let mut value = value.clone();
+        restore_references(&mut value);
+        value
+    };
+    if let Some(changes) = diff(&restored(old_settings), &restored(&after["$resolved"])) {
+        let reference = &mut after["$reference"];
+        if let Value::String(name) = reference {
+            *reference = serde_json::json!({ "base": name.clone() });
+        }
+        merge(reference, changes);
     }
 }
 
