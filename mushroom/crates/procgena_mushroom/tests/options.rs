@@ -55,7 +55,7 @@ fn a_file_rejects_unknown_names() {
         "mushroom:\n  seed: 7\n",
         "mushroom:\n  cap:\n    note: 1\n",
         "mushroom:\n  cluster:\n    fairy_ring:\n      note: 1\n",
-        "tags: [a]\n",
+        "labels: [a]\n",
         "base: toadstool\n",
     ] {
         assert!(read(text).is_err(), "accepted {text}");

@@ -1178,7 +1178,7 @@ mod tests {
             "deadwood:\n  ends:\n    tip: { kind: taper, bogus: 1 }\n",
             "deadwood:\n  game_level:\n    bogus: 1\n",
             "deadwood:\n  detail:\n    sides: 8\n",
-            "tags: [a]\n",
+            "labels: [a]\n",
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }

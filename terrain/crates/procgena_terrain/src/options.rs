@@ -628,7 +628,7 @@ mod tests {
         for text in [
             "terrain:\n  base:\n    hils: {}\n",
             "terrain:\n  seed: 3\n",
-            "tags: [a]\n",
+            "labels: [a]\n",
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }
