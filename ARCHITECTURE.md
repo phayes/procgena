@@ -73,7 +73,8 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `world/crates/procgena_world` | World definitions, world-scale settings, region-to-Biome selection, cross-region orchestration |
 | `flora/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
 | `clump/` | Surface modifiers such as snow, moss, mud and litter |
-| `impostor/crates/procgena_impostor` | Specimen impostor baking, atlas representation, cache and rendering support |
+| `impostor/crates/procgena_impostor_bake` | Engine-free impostor baking: view directions, framing, atlas format and filtering |
+| `impostor/crates/procgena_impostor` | Impostor requests, cache and drawing in Bevy |
 | Pecania | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
 | `procgena/` | Desktop recipe editor, GPU previews, project files and mesh export |
 
@@ -562,8 +563,6 @@ Rendering presents the generated world efficiently without redefining it. The sa
 
 ### 11.1 One asset detail chain
 
-> **Being replaced.** The [impostor plan](docs/decisions/impostor-plan.md) replaces this chain with Full mesh → Near impostor → Far impostor, and makes mesh detail an ordinary recipe setting. New designs should follow that plan. Sections 11.1 to 11.3 describe the chain the code draws until [milestone I3](ROADMAP.md#i3-near-and-far-impostors) switches over.
-
 Each asset has a recipe-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. Drawing uses a common chain:
 
 ```text
@@ -584,7 +583,7 @@ GPU culling and LOD operate on the current view and origin-relative transforms. 
 
 ### 11.3 Impostors and far-field hierarchy
 
-An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. `procgena_impostor` owns baking, view coverage, atlases and cache keys. A bake key includes the specimen identity, game-level geometry and bake settings. Graphics quality does not change the underlying specimen.
+An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor_bake`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, and the filling and filtering of the atlases. Each renderer draws its own surfaces into the first level. `procgena_impostor` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key includes the specimen identity, game-level geometry and bake settings. Graphics quality does not change the underlying specimen.
 
 Beyond the distance where individual specimen impostors are economical, rendering aggregates them spatially:
 

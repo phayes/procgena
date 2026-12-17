@@ -156,7 +156,7 @@ flowchart TD
     RS["RS Region size and shape"]
     LK["LK Lakes"]
     IX["IX Impostor-heavy experiment"]
-    I3["I3 Near and far impostors"]
+    I3["I3 One shared impostor baker"]
     IX2["IX2 Impostors that ignore quality"]
     FF["FF Far field to the horizon"]
     ED["ED Ecotope draw speed"]
@@ -269,7 +269,7 @@ flowchart TD
     G6 --> TE6
     G6 --> TE7
     IX --> I3
-    I3 --> IX2
+    IX --> IX2
     IX --> FF
 
     TE5 --> RB0
@@ -1240,12 +1240,6 @@ Asked for by the user 2026-11-24, instead of a harsher quality level:
 find out how far impostors can carry the scene, so that detail budgets
 go to the few copies near the camera.
 
-**Partly superseded by [I3](#i3-near-and-far-impostors) (2026-12-16).**
-I3's Full → Near → Far replaces the `game_level` → lower mesh → impostor
-chain below, the automatic lower mesh, and the rule that impostors cast no
-shadows. Its gate replaces Step 5. The code draws the chain below until
-I3's step 6 lands.
-
 - Keep distant tree impostors moving with the wind using a vertex offset.
 
 - **Planning step first (with the user).** Before any build work, a
@@ -1428,9 +1422,9 @@ I3's step 6 lands.
     preview. The ED worker's gate that bakes only impostors that can be
     on screen was deferred by the user (2026-11-25); see the follow-up
     below.
-  - **Step 5:** replaced by [I3](#i3-near-and-far-impostors)'s gate, which
-    also weighs the memory cost of Low-sized impostor frames against
-    High-sized ones.
+  - **Step 5:** the experiment, including the memory cost of Low-sized
+    impostor frames against High-sized ones. [I3](#i3-one-shared-impostor-baker)'s
+    measurements cover draw times and looks for five recipes.
   - **Other TODOs:** the comment pass for Steps 1–2 (item 21);
     IX2 (the quality-independent impostor switch, later).
 - **Follow-up (from IX Step 2, 2026-11-25): real bounds for stones.**
@@ -1452,33 +1446,32 @@ I3's step 6 lands.
   was settled: `docs/decisions/IX-plan.md`, Step 4. It will need
   rebasing onto the Step 4 renderer change.
 
-#### I3: Near and far impostors
+#### I3: One shared impostor baker
 
-Asked for by the user 2026-12-16: use impostors much closer to the camera,
-for anything that isn't part of the game loop. The design and its eight
-steps are in [the impostor plan](docs/decisions/impostor-plan.md).
+Asked for by the user 2026-12-17, to replace the three bakers that the
+Bevy assets, Flora and Studio have today. The design and its six steps are
+in [the impostor plan](docs/decisions/impostor-plan.md). The drawing chain
+and its distances stay as they are.
 
-- **Covers:** drawing in three steps, Full mesh → Near impostor → Far
-  impostor; one general-purpose baker that makes views or cards;
-  `procgena_impostor` split into an engine-free crate and a Bevy crate;
-  and the old baking and drawing paths deleted.
-- **Needs:** IX Steps 1–4. Step 6 also needs the asset library's AL4
-  ([plan](docs/asset-library-plan.md)).
-- **Done when:** every kind has passed the user's blind comparison at the
-  distances it uses, or keeps its mesh there; Near saves at least 20% of
-  frame time where it is used; one baker serves Flora, stone, dead wood,
-  mushrooms and Studio; and no code mentions `game_level`.
-- **Status (2026-12-17): step 1 is done. Steps 2 to 8 have not started, and
-  wait for the user's go-ahead.** Step 1 built the `impostor_compare`
-  example in `procgena_biome_bevy`, which measures how an impostor looks
-  beside its mesh, and with `--time` what each costs the GPU.
+- **Covers:** a new engine-free crate, `procgena_impostor_bake`; every
+  asset and Studio moved over to it; and the three old bakers deleted.
+- **Needs:** IX Steps 1–4. Step 4, Flora's move, also needs the asset
+  library's AL2 ([plan](docs/asset-library-plan.md)).
+- **Done when:** one baker serves Flora, stone, dead wood, mushrooms and
+  Studio, each move has met the plan's limits against the figures below,
+  and no other code makes impostor textures.
+- **Put off until the user decides:** impostors nearer the camera. They
+  were the reason for this work (the user, 2026-12-16), and the plan's
+  "Put off" section says what they need first.
+- **Status (2026-12-17): step 1 is done; step 2 is next.** Step 1 built the
+  `impostor_compare` example in `procgena_biome_bevy`, which measures how an
+  impostor looks beside its mesh, and with `--time` what each costs the
+  GPU.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each
   impostor pixel costs much more than a mesh pixel, and the cost grows with
-  the area covered. So today's impostor can't simply be moved closer:
-  Near needs a cheaper form, which is what step 2's cards are for, and
-  solid or low-poly kinds may keep their mesh.
+  the area covered. So today's impostor can't simply be moved closer.
 - **GPU time**, in ms, for the same number of overlapping copies drawn as
   game mesh / lower mesh / impostor, with the fastest in bold. Size is the
   share of screen height, and an empty frame's time is taken off. Apple M1
@@ -1507,7 +1500,10 @@ steps are in [the impostor plan](docs/decisions/impostor-plan.md).
   | Fallen limb | 1.34 | 1.17 | 1.15 | 0.71 | 0.88 | 0.90 |
   | Fly agaric | 1.23 | 1.08 | 1.07 | 0.97 | 0.98 | 0.99 |
 
-- **Faults left for step 2:**
+- **Every size and measure**, for judging each move, is in
+  [docs/decisions/impostor](docs/decisions/impostor/README.md).
+- **Faults found and not fixed.** None is caused by having three bakers, so
+  no step above fixes them:
   - **The oak and the limb are too bright**, most of all when small. The
     shader makes the averaged normal full length again, which throws away
     how much the normals under a pixel disagree. Lighting the short normal
@@ -1522,17 +1518,10 @@ steps are in [the impostor plan](docs/decisions/impostor-plan.md).
   - **The limb loses area when small**, because twigs thinner than a texel
     average below the 0.5 cut-off in the smaller mip levels. Parallax adds
     5–8%.
-- **Also open:** steps 4 and 5 should pick up Studio's canopy tiles, which
-  are still lit as if in full sun, and a tree's bark back faces, which still
-  reach its atlas.
+  - **Studio's canopy tiles** are lit as if in full sun.
+  - **A tree's bark back faces** reach its impostor textures.
 
 #### IX2: Impostors that ignore the quality level (later)
-
-**Changed by I3 (2026-12-16).** With Full → Near → Far there is no lower
-mesh left to switch, and each switch distance comes from the sharpness the
-baker reports, judged at I3's gate instead of IX's experiment. What is left
-to decide here is whether the quality level may move the Near and Far
-switches.
 
 Asked for by the user 2026-11-25, as a later milestone, not part of the
 IX build. If impostors are good enough, they should look great at every
@@ -3378,8 +3367,8 @@ a cell run in order within the wave.
 | Wave | Run together | Notes |
 |------|--------------|-------|
 | 1–7 | Landed | Every milestone in them is done except R3 (plant P1–P3 only), C3, R4, B1, I2 and X1, which carry over to wave 8; D4 is settled by RS. |
-| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4; I3 steps 2 and 3 (they replace IX Step 5) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
-| 9 | S1 (World-wide); X1 (Biome and World hooks); ST3; ST5a; ST6; ST7b (after IX's chain preview); I3 steps 4 to 8 (step 6 after the asset library's AL4); IX2 and FF (after I3's gate); Later | ST5b follows X1's `part()`; ST9 follows B1 and W1. |
+| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5; I3 (step 4 after the asset library's AL2) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
+| 9 | S1 (World-wide); X1 (Biome and World hooks); ST3; ST5a; ST6; ST7b (after IX's chain preview); IX2 and FF (after IX's experiment); Later | ST5b follows X1's `part()`; ST9 follows B1 and W1. |
 | Terrain results (any wave with no other terrain work in flight) | G7 → RS; LK; TE7 | Each changes terrain results everywhere, so each runs in a wave of its own. LK and CT3 share the river, plan and carve files, so they run one at a time. (TE6 is done and left the results bitwise identical.) |
 | TE (from wave 8) | TE1 → TE2 → TE3 → TE3b; GPU1 (after TE2); TE4a → TE4b parked, only if needed | The terrain editing track, decided 2026-11-24. TE1–TE3 all edit `world.rs`, `procgena_terrain_bevy`'s stream and the studio's terrain scene, so they run one at a time. |
 

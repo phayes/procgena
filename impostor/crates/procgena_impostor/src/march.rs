@@ -263,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn a_ray_passing_under_a_near_leafs_edge_is_not_a_hit() {
+    fn a_ray_passing_under_the_edge_of_a_near_leaf_is_not_a_hit() {
         // A far leaf, and a near one in front of part of it. The ray passes
         // in front of the far leaf, under the near leaf's edge, and leaves
         // over the far leaf again without coming down onto it.

@@ -32,11 +32,7 @@ Each crate also has things worth spreading:
    retire a CPU implementation once every live consumer has a replacement.
    See [the generator audit](gpu-generation.md) for the migration order.
 2. **One LOD model** (decided by the user 2026-11-25; see
-   [IX](decisions/IX-plan.md)). The
-   [impostor plan](decisions/impostor-plan.md) replaces `game_level`, the
-   lower mesh and the rule against impostor shadows with Full mesh → Near
-   impostor → Far impostor. This rule holds until ROADMAP's milestone I3
-   switches over.
+   [IX](decisions/IX-plan.md)).
    - **A recipe is content; drawing is presentation.** A recipe carries
      its `game_level`: the one detail that is the object's real geometry,
      which colliders, picking, CPU queries and impostor bakes read. Its
