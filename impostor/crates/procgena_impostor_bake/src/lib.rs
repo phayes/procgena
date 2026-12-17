@@ -15,6 +15,9 @@
 //!   direction each view of the atlas looks from, for the
 //!   [`ViewCoverage`] it was baked for. [`shaders`] has the same functions
 //!   in WESL.
+//! - [`shaders`] also places an impostor's quad for a camera and finds the
+//!   surface it shows at each fragment, for an engine's own impostor
+//!   material to call.
 //!
 //! The crate works with `wgpu` devices, encoders, buffers and textures, and
 //! knows nothing of engines or kinds of asset. The caller allocates every
@@ -58,4 +61,18 @@ pub mod shaders {
     /// [`ViewCoverage::lowest_elevation_deg`](crate::ViewCoverage::lowest_elevation_deg)
     /// gives it. The module imports nothing.
     pub const LAYOUT: &str = include_str!("shaders/layout.wesl");
+
+    /// Placing impostor quads, module `place`: `ImpostorParams`, which
+    /// describes a baked impostor, `ImpostorCamera`, the camera it is drawn
+    /// for, and `impostor_corner`, which places a quad corner facing that
+    /// camera. Register it beside [`LAYOUT`]: it imports `super::layout`.
+    pub const PLACE: &str = include_str!("shaders/place.wesl");
+
+    /// What an impostor shows, module `surface`: `impostor_surface` gives
+    /// the colour, coverage, normal and position at a fragment of a quad
+    /// that `impostor_corner` placed, from the atlas textures passed in, and
+    /// `surface_depth` the depth to write for it. Register it beside
+    /// [`LAYOUT`] and [`PLACE`]: it imports `super::layout` and
+    /// `super::place`.
+    pub const SURFACE: &str = include_str!("shaders/surface.wesl");
 }

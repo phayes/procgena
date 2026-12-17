@@ -1481,8 +1481,9 @@ chain and its distances stay as they are.
   sparse ones measured 2–5 ms slower while other builds were running. Step 4
   has started: most of the fly agaric's and the fir's causes are found, and
   listed under the faults below.
-  Of step 7, the view directions have moved, in Rust and in one WESL source
-  that Bevy and Studio share.
+  Of step 7, the view directions, card placement and the depth search have
+  moved into the new crate. Each is one WESL source that Bevy loads and
+  Studio can link.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each

@@ -263,6 +263,104 @@ pub fn fixture(frames: u32, view: u32, faint: u8) -> (Vec<u8>, Vec<u8>) {
     (albedo, normal)
 }
 
+/// A binding of a test entry point: a storage buffer of inputs, a storage
+/// buffer for outputs of the given size in bytes, a texture or a sampler.
+pub enum Binding<'a> {
+    Input(&'a [u8]),
+    Output(u64),
+    Texture(&'a Texture),
+    Sampler(&'a wgpu::Sampler),
+}
+
+/// Runs entry point `entry` of the `test_surface` module in `workgroups`
+/// workgroups, with `bindings` at their binding numbers in group 0, and
+/// returns the bytes of the output buffer.
+pub fn run_test_surface(
+    device: &Device,
+    queue: &Queue,
+    entry: &str,
+    workgroups: u32,
+    bindings: &[(u32, Binding)],
+) -> Vec<u8> {
+    use wgpu::util::DeviceExt;
+
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Surface test"),
+        source: wgpu::ShaderSource::Wgsl(linked_wgsl!("test_surface").into()),
+    });
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("Surface test"),
+        layout: None,
+        module: &module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    });
+
+    // The buffers and views behind each binding.
+    let buffers: Vec<Option<Buffer>> = bindings
+        .iter()
+        .map(|(_, binding)| match binding {
+            Binding::Input(bytes) => Some(device.create_buffer_init(
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("Surface test input"),
+                    contents: bytes,
+                    usage: BufferUsages::STORAGE,
+                },
+            )),
+            Binding::Output(size) => Some(device.create_buffer(&BufferDescriptor {
+                label: Some("Surface test output"),
+                size: *size,
+                usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            })),
+            _ => None,
+        })
+        .collect();
+    let views: Vec<Option<wgpu::TextureView>> = bindings
+        .iter()
+        .map(|(_, binding)| match binding {
+            Binding::Texture(texture) => Some(texture.create_view(&Default::default())),
+            _ => None,
+        })
+        .collect();
+    let entries: Vec<wgpu::BindGroupEntry> = bindings
+        .iter()
+        .enumerate()
+        .map(|(i, (number, binding))| wgpu::BindGroupEntry {
+            binding: *number,
+            resource: match binding {
+                Binding::Input(_) | Binding::Output(_) => {
+                    buffers[i].as_ref().expect("a buffer").as_entire_binding()
+                }
+                Binding::Texture(_) => {
+                    wgpu::BindingResource::TextureView(views[i].as_ref().expect("a view"))
+                }
+                Binding::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
+            },
+        })
+        .collect();
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Surface test"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &entries,
+    });
+
+    // Run it and read the output back.
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut pass = encoder.begin_compute_pass(&Default::default());
+    pass.set_pipeline(&pipeline);
+    pass.set_bind_group(0, &group, &[]);
+    pass.dispatch_workgroups(workgroups, 1, 1);
+    drop(pass);
+    queue.submit([encoder.finish()]);
+    let output = bindings
+        .iter()
+        .position(|(_, binding)| matches!(binding, Binding::Output(_)))
+        .expect("an output binding");
+    read_buffer(device, queue, buffers[output].as_ref().expect("a buffer"))
+}
+
 /// The largest difference between matching bytes of `a` and `b`.
 pub fn max_difference(a: &[u8], b: &[u8]) -> u8 {
     assert_eq!(a.len(), b.len());

@@ -14,7 +14,8 @@ import bevy_pbr::render::{
     pbr_functions,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
-import package::shaders::common::{Instance, impostor};
+import package::shaders::camera::impostor_camera;
+import package::shaders::common::{Instance, albedo_atlas, atlas_sampler, impostor, normal_atlas};
 import package::shaders::surface::{impostor_surface, view_depth};
 import package::shaders::vertex::impostor_vertex;
 
@@ -64,7 +65,10 @@ struct ImpostorFragmentOutput {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> ImpostorFragmentOutput {
     // Find the surface before discarding, while control flow is uniform.
-    let surface = impostor_surface(in.world_position.xyz, in.uv);
+    let camera = impostor_camera();
+    let surface = impostor_surface(
+        camera, impostor, albedo_atlas, normal_atlas, atlas_sampler, in.world_position.xyz, in.uv,
+    );
 @if(VISIBILITY_RANGE_DITHER)
     pbr_functions::visibility_range_dither(in.position, in.visibility_range_dither);
     if surface.coverage < 0.5 {
@@ -85,6 +89,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Impostor
     var out: ImpostorFragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
-    out.depth = view_depth(surface.world_position);
+    out.depth = view_depth(camera, surface.world_position);
     return out;
 }

@@ -11,7 +11,8 @@ import bevy_pbr::{
     prepass::io::{Vertex, VertexOutput, decompress_vertex},
     render::{mesh_functions, pbr_functions},
 };
-import package::shaders::common::{Instance, impostor};
+import package::shaders::camera::impostor_camera;
+import package::shaders::common::{Instance, albedo_atlas, atlas_sampler, impostor, normal_atlas};
 import package::shaders::surface::{impostor_surface, surface_depth};
 import package::shaders::vertex_prepass::impostor_prepass_vertex;
 
@@ -67,7 +68,10 @@ struct ImpostorPrepassOutput {
 @fragment
 fn fragment(in: VertexOutput) -> ImpostorPrepassOutput {
     // Find the surface before discarding, while control flow is uniform.
-    let surface = impostor_surface(in.world_position.xyz, in.uv);
+    let camera = impostor_camera();
+    let surface = impostor_surface(
+        camera, impostor, albedo_atlas, normal_atlas, atlas_sampler, in.world_position.xyz, in.uv,
+    );
 @if(VISIBILITY_RANGE_DITHER)
     pbr_functions::visibility_range_dither(in.position, in.visibility_range_dither);
     if surface.coverage < 0.5 {
@@ -79,7 +83,7 @@ fn fragment(in: VertexOutput) -> ImpostorPrepassOutput {
     out.normal = vec4<f32>(surface.world_normal * 0.5 + 0.5, 1.0);
 @if(MOTION_VECTOR_PREPASS)
     out.motion_vector = vec2<f32>(0.0);
-    out.depth = surface_depth(surface);
+    out.depth = surface_depth(camera, surface);
     return out;
 }
 
@@ -87,11 +91,14 @@ fn fragment(in: VertexOutput) -> ImpostorPrepassOutput {
 @else
 @fragment
 fn fragment(in: VertexOutput) -> @builtin(frag_depth) f32 {
-    let surface = impostor_surface(in.world_position.xyz, in.uv);
+    let camera = impostor_camera();
+    let surface = impostor_surface(
+        camera, impostor, albedo_atlas, normal_atlas, atlas_sampler, in.world_position.xyz, in.uv,
+    );
 @if(VISIBILITY_RANGE_DITHER)
     pbr_functions::visibility_range_dither(in.position, in.visibility_range_dither);
     if surface.coverage < 0.5 {
         discard;
     }
-    return surface_depth(surface);
+    return surface_depth(camera, surface);
 }

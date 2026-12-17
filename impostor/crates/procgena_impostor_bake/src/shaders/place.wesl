@@ -1,11 +1,9 @@
-// Where an impostor quad's corners go for the current view, without any
-// material bindings, so other materials can place impostors too.
+// Where an impostor quad's corners go for a camera. It needs no bindings
+// and no engine: the caller passes the camera and the impostor.
 
-import bevy_pbr::render::mesh_view_bindings::view;
-import package::shaders::layout::{view_basis, view_cell, view_direction};
+import super::layout::{view_basis, view_cell, view_direction};
 
-/// The baked object's bounding sphere and atlas layout, as
-/// `ImpostorUniform` in `material.rs` holds them.
+/// The baked object's bounding sphere and atlas layout.
 struct ImpostorParams {
     /// Centre of the bounding sphere, in the object's own coordinates.
     center: vec3<f32>,
@@ -17,6 +15,23 @@ struct ImpostorParams {
     lowest_elevation: f32,
 }
 
+/// The camera an impostor is drawn for, in world coordinates.
+struct ImpostorCamera {
+    /// Where the camera is.
+    position: vec3<f32>,
+    /// The unit direction opposite to the one the camera looks along.
+    backward: vec3<f32>,
+    /// Whether the projection is orthographic, as for directional shadows.
+    /// Orthographic cameras see along `backward` everywhere, and their
+    /// `position` is not used.
+    orthographic: bool,
+    /// Whether the camera draws a light's shadows for another camera. See
+    /// `surface_depth`.
+    shadow: bool,
+    /// Takes world positions into the camera's clip space.
+    clip_from_world: mat4x4<f32>,
+}
+
 /// One corner of the quad for this view: where it is in the object's
 /// coordinates, its quad position (see `quad_uv`), and the view's axes.
 struct Corner {
@@ -26,33 +41,32 @@ struct Corner {
 }
 
 /// Places quad corner `corner` (each of x and y is -1 or 1) of the impostor
-/// `params` describes, for the current view: facing the nearest baked view
-/// of the viewer, and wide enough to cover the bounding sphere as the viewer
-/// sees it (see `quad_margin`).
+/// `params` describes, for `camera`: facing the nearest baked view of the
+/// camera, and wide enough to cover the bounding sphere as the camera sees
+/// it (see `quad_margin`).
 ///
 /// `local_from_world` takes world positions into the object's coordinates.
 /// `world_offset` is how far the object is drawn from where its transform
 /// puts it, in world units, such as a sway in the wind; pass zero for none.
-/// The offset itself is not added to the corner. Orthographic views, such as
-/// directional shadows, look along their own axis.
+/// The offset itself is not added to the corner.
 fn impostor_corner(
+    camera: ImpostorCamera,
     params: ImpostorParams,
     corner: vec2<f32>,
     local_from_world: mat4x4<f32>,
     world_offset: vec3<f32>,
 ) -> Corner {
     var to_view: vec3<f32>;
-    let orthographic = view.clip_from_view[3][3] == 1.0;
-    if orthographic {
-        to_view = (local_from_world * vec4<f32>(view.world_from_view[2].xyz, 0.0)).xyz;
+    if camera.orthographic {
+        to_view = (local_from_world * vec4<f32>(camera.backward, 0.0)).xyz;
     } else {
-        let eye = view.world_position - world_offset;
+        let eye = camera.position - world_offset;
         to_view = (local_from_world * vec4<f32>(eye, 1.0)).xyz - params.center;
     }
     let cell = view_cell(to_view, params.frames, params.lowest_elevation);
     let basis = view_basis(view_direction(cell, params.frames, params.lowest_elevation));
 
-    let across = corner * quad_margin(to_view, basis[2], params.radius, orthographic);
+    let across = corner * quad_margin(to_view, basis[2], params.radius, camera.orthographic);
     var out: Corner;
     out.position = params.center + (basis[0] * across.x + basis[1] * across.y) * params.radius;
     out.uv = quad_uv(cell, across);
@@ -65,21 +79,15 @@ fn impostor_corner(
 /// and a quad facing unit direction `facing`. `orthographic` views pass
 /// their view axis, pointing towards the viewer, as `to_view`.
 ///
-/// The fragment shader shows the object as seen along each of the viewer's
-/// rays, so the quad must cover the sphere's outline as the viewer sees it,
-/// cast onto the quad's plane. That outline reaches furthest on the side the
-/// quad is turned away from the viewer: 1 / cos(seen + tilt) radii, where
-/// `seen` is the angle from the sphere's centre to its edge as the viewer
-/// sees it (zero for orthographic views) and `tilt` the angle between the
-/// viewer and `facing`.
-///
-/// The quad never reaches more than `MAX_QUAD_MARGIN` radii. A viewer inside
-/// the sphere or nearly on it, or one looking at a view far from its own,
-/// such as from well below the lowest elevation baked, needs more, and sees
-/// the impostor cut off at the quad's edges.
-///
-/// The CPU copy in `place.rs` must match.
+/// The result covers the sphere's outline as the viewer sees it, cast onto
+/// the quad's plane, but never reaches more than `MAX_QUAD_MARGIN` radii. A
+/// viewer inside the sphere or nearly on it, or one looking at a view far
+/// from its own, such as from well below the lowest elevation baked, needs
+/// more, and sees the impostor cut off at the quad's edges.
 fn quad_margin(to_view: vec3<f32>, facing: vec3<f32>, radius: f32, orthographic: bool) -> f32 {
+    // How wide the sphere looks from the viewer, and how far the quad is
+    // turned from facing the viewer, both as angles. The outline reaches
+    // furthest on the side turned away from the viewer.
     let to_view_length = length(to_view);
     var seen = 0.0;
     if !orthographic {
@@ -90,8 +98,7 @@ fn quad_margin(to_view: vec3<f32>, facing: vec3<f32>, radius: f32, orthographic:
 }
 
 /// The most an impostor quad reaches from the bounding sphere's centre, in
-/// radii; see `quad_margin`. Must stay under half `QUAD_CELL_STRIDE`, and
-/// match `MAX_QUAD_MARGIN` in `place.rs`.
+/// radii; see `quad_margin`. Must stay under half `QUAD_CELL_STRIDE`.
 const MAX_QUAD_MARGIN: f32 = 6.0;
 
 /// The quad position an impostor quad passes to its fragments: the atlas

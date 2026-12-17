@@ -1,27 +1,26 @@
 // The surface an impostor shows at one fragment of its quad: the three
-// baked views nearest the viewer's ray, each marched along that ray to the
-// depth it stores, and blended there. Shared by the forward and prepass
-// shaders, so both find the same surface and write the same depth.
+// baked views nearest the camera's ray, each marched along that ray to the
+// depth it stores, and blended there. It needs no bindings and no engine:
+// the caller passes the camera, the impostor, its two atlas textures and
+// their sampler.
 //
 // The quad faces the nearest view, and each fragment's quad position says
-// which view that is and where on its square the fragment lies. Its screen-space derivatives give
-// the view's axes and size in the world, so the object's transform is never
-// needed: materials that place impostors with their own transform (see
-// `vertex.wesl`) draw the same surface.
+// which view that is and where on its square the fragment lies. Its
+// screen-space derivatives give the view's axes and size in the world, so
+// the object's transform is never needed: impostors placed with any
+// transform draw the same surface.
 
-import bevy_pbr::render::mesh_view_bindings::view;
-import package::shaders::common::{albedo_atlas, atlas_sampler, impostor, normal_atlas};
-import package::shaders::layout::{view_basis, view_direction, view_grid};
-import package::shaders::place::{quad_across, quad_cell};
+import super::layout::{view_basis, view_direction, view_grid};
+import super::place::{ImpostorCamera, ImpostorParams, quad_across, quad_cell};
 
 /// What an impostor shows at one fragment.
 struct ImpostorSurface {
     /// Base colour, linear.
     color: vec3<f32>,
-    /// How much of the fragment the object covers, 0 to 1; the shaders cut
+    /// How much of the fragment the object covers, 0 to 1. Cut the fragment
     /// out below one half.
     coverage: f32,
-    /// The surface's normal in the world.
+    /// The surface's unit normal in the world.
     world_normal: vec3<f32>,
     /// Where the surface is in the world, in front of or behind the quad.
     world_position: vec3<f32>,
@@ -42,15 +41,27 @@ struct ViewSample {
 }
 
 /// The surface at the fragment of an impostor quad at `world_position`
-/// whose quad position is `uv`, as `impostor_corner` placed them.
+/// whose quad position is `uv`, as `impostor_corner` placed them for
+/// `camera`. `params` describes the impostor; `albedo_atlas` holds its
+/// colour and coverage, `normal_atlas` its normals and depth, both with
+/// every mip level, sampled with `atlas_sampler`, which must filter
+/// linearly.
 ///
-/// Call it in uniform control flow, before any `discard`: it uses screen
-/// space derivatives.
-fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface {
-    let frames = impostor.frames;
+/// Fragment shaders only. Call it in uniform control flow, before any
+/// `discard`: it uses screen space derivatives.
+fn impostor_surface(
+    camera: ImpostorCamera,
+    params: ImpostorParams,
+    albedo_atlas: texture_2d<f32>,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
+    world_position: vec3<f32>,
+    uv: vec2<f32>,
+) -> ImpostorSurface {
+    let frames = params.frames;
     let f = f32(frames);
-    let radius = impostor.radius;
-    let center = impostor.center;
+    let radius = params.radius;
+    let center = params.center;
     let cell = quad_cell(uv);
     let across = quad_across(uv);
 
@@ -71,7 +82,7 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
     // The drawn view's axes in the object's coordinates, and so the
     // object's turn and size in the world. The square spans the bounding
     // sphere's radius from its middle to each side.
-    let object_basis = view_basis(view_direction(cell, frames, impostor.lowest_elevation));
+    let object_basis = view_basis(view_direction(cell, frames, params.lowest_elevation));
     let world_from_object = world_basis * transpose(object_basis);
     let object_from_world = transpose(world_from_object);
     let scale = length(along_x) / radius;
@@ -86,14 +97,13 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
     let duv_x = vec2<f32>(da_x.x, -da_x.y) * (0.5 / f);
     let duv_y = vec2<f32>(da_y.x, -da_y.y) * (0.5 / f);
 
-    // The viewer's ray through the fragment, in the object's coordinates.
-    // Orthographic views, such as directional shadows, look along their own
-    // axis.
+    // The camera's ray through the fragment, in the object's coordinates.
+    // Orthographic cameras look along their own axis.
     var ray: vec3<f32>;
-    if view.clip_from_view[3][3] == 1.0 {
-        ray = -normalize(object_from_world * view.world_from_view[2].xyz);
+    if camera.orthographic {
+        ray = -normalize(object_from_world * camera.backward);
     } else {
-        ray = normalize(object_from_world * (world_position - view.world_position));
+        ray = normalize(object_from_world * (world_position - camera.position));
     }
 
     var out: ImpostorSurface;
@@ -121,14 +131,14 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
     let level = clamp(log2(max(footprint, 1e-8)), 0.0, last_level);
 
     // The three views around the direction from the object towards the
-    // viewer, weighted by where it falls in the triangle between them. The
+    // camera, weighted by where it falls in the triangle between them. The
     // whole object uses the same three, so their silhouettes agree across
-    // it; the march below still follows each fragment's own ray.
+    // it; the march still follows each fragment's own ray.
     var to_view = -ray;
-    if view.clip_from_view[3][3] != 1.0 {
-        to_view = object_from_world * (view.world_position - world_center);
+    if !camera.orthographic {
+        to_view = object_from_world * (camera.position - world_center);
     }
-    let grid = view_grid(to_view, frames, impostor.lowest_elevation);
+    let grid = view_grid(to_view, frames, params.lowest_elevation);
     let base = floor(grid);
     let t = grid - base;
     var corners: array<vec2<f32>, 3>;
@@ -141,21 +151,58 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
         weights = vec3<f32>(1.0 - t.y, t.y - t.x, t.x);
     }
 
-    // Blend the views that can tell what the ray meets, weighted among
-    // themselves, so a view that can't never thins the object; when none
-    // can, blend their best guesses. Each view is weighted by its coverage
-    // too, so the background never darkens or bends the result. Index 0 of
-    // each pair sums the views that can tell, index 1 the others.
+    // What each view shows along the ray, blended.
+    var samples: array<ViewSample, 3>;
+    for (var i = 0u; i < 3u; i += 1u) {
+        let corner = vec2<u32>(clamp(corners[i], vec2<f32>(0.0), vec2<f32>(f - 1.0)));
+        let start = on_quad + ray * span.x;
+        let end = on_quad + ray * span.y;
+        samples[i] = view_sample(
+            params, albedo_atlas, normal_atlas, atlas_sampler, corner, start, end, level, duv_x, duv_y,
+        );
+    }
+    let blended = blend_views(weights, samples);
+
+    out.coverage = blended.coverage;
+    if blended.weight > 0.0 {
+        out.color = blended.color / blended.weight;
+        out.world_normal = normalize(world_from_object * blended.normal);
+        out.world_position = world_center + world_from_object * (blended.position / blended.weight - center) * scale;
+    }
+    return out;
+}
+
+/// Three views blended by `blend_views`. `color`, `normal` and `position`
+/// are sums weighted by blend weight and coverage, in the object's
+/// coordinates: divide them by `weight` for the blended values.
+struct Blend {
+    /// How much of the fragment the blended views cover, 0 to 1.
+    coverage: f32,
+    /// The sum of the weights `color`, `normal` and `position` were summed
+    /// with. Zero when no view saw anything, and the sums are zero too.
+    weight: f32,
+    color: vec3<f32>,
+    normal: vec3<f32>,
+    position: vec3<f32>,
+}
+
+/// Blends three views' samples with blend weights `weights`, which sum to
+/// one.
+///
+/// Only the views that can tell what the ray meets are blended, weighted
+/// among themselves, so a view that can't never thins the object. When none
+/// can, their best guesses are blended. Each view is weighted by its
+/// coverage too, so the background never darkens or bends the result.
+fn blend_views(weights: vec3<f32>, samples: array<ViewSample, 3>) -> Blend {
+    // Index 0 of each pair sums the views that can tell, index 1 the
+    // others.
     var views = vec2<f32>(0.0);
     var coverages = vec2<f32>(0.0);
     var colors = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     var normals = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     var positions = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     for (var i = 0u; i < 3u; i += 1u) {
-        let corner = vec2<u32>(clamp(corners[i], vec2<f32>(0.0), vec2<f32>(f - 1.0)));
-        let start = on_quad + ray * span.x;
-        let end = on_quad + ray * span.y;
-        let seen = view_sample(corner, start, end, level, duv_x, duv_y);
+        let seen = samples[i];
         let k = select(1u, 0u, seen.known);
         let weight = weights[i] * seen.coverage;
         views[k] += weights[i];
@@ -164,32 +211,28 @@ fn impostor_surface(world_position: vec3<f32>, uv: vec2<f32>) -> ImpostorSurface
         normals[k] += weight * seen.normal;
         positions[k] += weight * seen.position;
     }
-    let k = select(1u, 0u, views[0] > 0.0);
-    let coverage = coverages[k];
-    let color = colors[k];
-    let normal = normals[k];
-    let position = positions[k];
 
-    out.coverage = coverage / max(views[k], 1e-6);
-    if coverage > 0.0 {
-        out.color = color / coverage;
-        out.world_normal = normalize(world_from_object * normal);
-        out.world_position = world_center + world_from_object * (position / coverage - center) * scale;
-    }
+    // The views that can tell, if any can.
+    let k = select(1u, 0u, views[0] > 0.0);
+    var out: Blend;
+    out.coverage = coverages[k] / max(views[k], 1e-6);
+    out.weight = coverages[k];
+    out.color = colors[k];
+    out.normal = normals[k];
+    out.position = positions[k];
     return out;
 }
 
-/// What the view in atlas cell `cell` shows along the viewer's ray from
+/// What the view in atlas cell `cell` shows along the camera's ray from
 /// `start` to `end`, where it enters and leaves the bounding sphere, in the
 /// object's coordinates. The view's depth is marched at mip `level`;
 /// `duv_x` and `duv_y` are the quad's atlas derivatives, which pick the mip
 /// level of the colour and normal at the surface found.
-///
-/// Each view stores only the surface nearest its own camera, as a height
-/// towards it. Finding where the ray first falls below that height lines
-/// the three blended views up on the same surface, which is what keeps
-/// their outlines from doubling.
 fn view_sample(
+    params: ImpostorParams,
+    albedo_atlas: texture_2d<f32>,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
     cell: vec2<u32>,
     start: vec3<f32>,
     end: vec3<f32>,
@@ -198,7 +241,7 @@ fn view_sample(
     duv_y: vec2<f32>,
 ) -> ViewSample {
     var out: ViewSample;
-    let basis = view_basis(view_direction(cell, impostor.frames, impostor.lowest_elevation));
+    let basis = view_basis(view_direction(cell, params.frames, params.lowest_elevation));
 
     // A view seen from nearly edge-on, or from behind, can't tell.
     out.known = false;
@@ -210,22 +253,76 @@ fn view_sample(
     // The ray across the view: where it is on the view's square, and its
     // height towards the view's camera, -1 to 1 over the bounding sphere.
     // Both change linearly along the ray, since the view is orthographic.
-    let entry = vec3<f32>(square(start, basis), height(start, basis));
-    let exit = vec3<f32>(square(end, basis), height(end, basis));
+    let entry = vec3<f32>(square(params, start, basis), height(params, start, basis));
+    let exit = vec3<f32>(square(params, end, basis), height(params, end, basis));
+    let marched = march_view(albedo_atlas, normal_atlas, atlas_sampler, params.frames, cell, entry, exit, level);
 
+    // Where the ray meets the surface, or the view's best guess.
+    out.known = marched.hit >= 0.0 || !marched.blocked;
+    var s = marched.hit;
+    if marched.hit < 0.0 {
+        if marched.guess < 0.0 {
+            return out;
+        }
+        s = marched.guess;
+    }
+
+    let at = cell_uv(params.frames, normal_atlas, cell, mix(entry.xy, exit.xy, s), level);
+    let albedo = textureSampleGrad(albedo_atlas, atlas_sampler, at, duv_x, duv_y);
+    let stored = textureSampleGrad(normal_atlas, atlas_sampler, at, duv_x, duv_y);
+    out.color = albedo.rgb;
+    out.coverage = albedo.a;
+    out.normal = stored.xyz * 2.0 - 1.0;
+    out.position = mix(start, end, s);
+    return out;
+}
+
+/// What `march_view` found along a ray, as shares of the way from its
+/// entry to its exit.
+struct March {
+    /// Where the ray first meets the surface the view saw, or -1 if it
+    /// never does.
+    hit: f32,
+    /// Where the ray first passed under the edge of a nearer surface, or -1
+    /// if it never did: the view's best guess when it can't tell.
+    guess: f32,
+    /// Whether the ray passed under the edge of a nearer surface. Unless it
+    /// also met a surface, the view can't tell what the ray meets.
+    blocked: bool,
+}
+
+/// Marches the ray from `entry` to `exit` across the view in atlas cell
+/// `cell`, of an atlas with `frames` views along each side, at mip `level`.
+/// Each end is its place on the view's square and its height towards the
+/// view's camera, all -1 to 1 over the bounding sphere (see `square` and
+/// `height`).
+///
+/// Each view stores only the surface nearest its own camera, as a height
+/// towards it. Finding where the ray first falls below that height lines
+/// the three blended views up on the same surface, which is what keeps
+/// their outlines from doubling.
+fn march_view(
+    albedo_atlas: texture_2d<f32>,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
+    frames: u32,
+    cell: vec2<u32>,
+    entry: vec3<f32>,
+    exit: vec3<f32>,
+    level: f32,
+) -> March {
     // Step about one texel at a time across the view, so thin parts aren't
     // stepped over; far impostors march at a coarse mip in a few steps.
-    let view_texels = f32(textureDimensions(normal_atlas).x) / f32(impostor.frames) * exp2(-level);
+    let view_texels = f32(textureDimensions(normal_atlas).x) / f32(frames) * exp2(-level);
     let texels = length(exit.xy - entry.xy) * 0.5 * view_texels;
     let steps = u32(clamp(ceil(texels), f32(MIN_STEPS), f32(MAX_STEPS)));
 
     // Where the ray first comes down onto the stored surface inside the
     // view's silhouette.
     //
-    // The view stores only the surface nearest its camera. A ray that passes
-    // under the edge of a nearer surface (a jump, below) is behind it, and
-    // the view can't tell what it meets there unless it comes out and meets
-    // a surface further on.
+    // A ray that passes under the edge of a nearer surface (a jump, below)
+    // is behind it, and the view can't tell what it meets there unless it
+    // comes out and meets a surface further on.
     //
     // Uncovered texels hold the depth of the nearest covered one, which is
     // no surface at all, so a ray beside the silhouette passes through them
@@ -236,14 +333,15 @@ fn view_sample(
     let across = length(exit.xy - entry.xy);
     var above = 0.0;
     var gap_above = 0.0;
-    var hit = -1.0;
-    var guess = -1.0;
+    var out: March;
+    out.hit = -1.0;
+    out.guess = -1.0;
+    out.blocked = false;
     var below = false;
-    var blocked = false;
     for (var i = 0u; i <= steps; i += 1u) {
         let s = f32(i) / f32(steps);
         let point = mix(entry, exit, s);
-        let gap_here = gap(cell, point, level);
+        let gap_here = gap(frames, normal_atlas, atlas_sampler, cell, point, level);
         if gap_here > 0.0 {
             below = false;
             above = s;
@@ -251,7 +349,7 @@ fn view_sample(
             continue;
         }
         if below {
-            if !blocked && covers(cell, point.xy, level) {
+            if !out.blocked && covers(frames, albedo_atlas, normal_atlas, atlas_sampler, cell, point.xy, level) {
                 break;
             }
             continue;
@@ -272,53 +370,40 @@ fn view_sample(
                 // Find where the ray crosses the depth between the two
                 // steps, since a ray grazing the silhouette may cross it
                 // only briefly.
-                let found = cross_depth(cell, entry, exit, above, s, level);
+                let found = cross_depth(frames, normal_atlas, atlas_sampler, cell, entry, exit, above, s, level);
                 crossing = found.at;
                 jump = found.jump;
             }
         }
         if jump {
             below = true;
-            blocked = true;
-            if guess < 0.0 {
-                guess = crossing;
+            out.blocked = true;
+            if out.guess < 0.0 {
+                out.guess = crossing;
             }
             continue;
         }
 
         // See whether the view saw the object where the ray crosses.
-        if covers(cell, mix(entry.xy, exit.xy, crossing), level) {
-            hit = crossing;
+        if covers(frames, albedo_atlas, normal_atlas, atlas_sampler, cell, mix(entry.xy, exit.xy, crossing), level) {
+            out.hit = crossing;
             break;
         }
         below = true;
     }
-    out.known = hit >= 0.0 || !blocked;
-    var s = hit;
-    if hit < 0.0 {
-        if guess < 0.0 {
-            return out;
-        }
-        s = guess;
-    }
-
-    let at = cell_uv(cell, mix(entry.xy, exit.xy, s), level);
-    let albedo = textureSampleGrad(albedo_atlas, atlas_sampler, at, duv_x, duv_y);
-    let stored = textureSampleGrad(normal_atlas, atlas_sampler, at, duv_x, duv_y);
-    out.color = albedo.rgb;
-    out.coverage = albedo.a;
-    out.normal = stored.xyz * 2.0 - 1.0;
-    out.position = mix(start, end, s);
     return out;
 }
 
 /// Where, between `above` and `below` along the ray from `entry` to `exit`
-/// (see `view_sample`), the ray crosses the depth view `cell` stores, given
+/// (see `march_view`), the ray crosses the depth view `cell` stores, given
 /// that it is above it at `above` and not at `below`: the step is halved a
 /// few times, then the crossing taken on the straight line between its
 /// ends. Also says whether the stored depth jumps there (see `jump_limit`)
 /// rather than holding a surface the ray meets.
 fn cross_depth(
+    frames: u32,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
     cell: vec2<u32>,
     entry: vec3<f32>,
     exit: vec3<f32>,
@@ -330,14 +415,14 @@ fn cross_depth(
     var low = below;
     for (var i = 0u; i < REFINE_STEPS; i += 1u) {
         let middle = (high + low) * 0.5;
-        if gap(cell, mix(entry, exit, middle), level) <= 0.0 {
+        if gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, middle), level) <= 0.0 {
             low = middle;
         } else {
             high = middle;
         }
     }
-    let gap_high = gap(cell, mix(entry, exit, high), level);
-    let gap_low = gap(cell, mix(entry, exit, low), level);
+    let gap_high = gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, high), level);
+    let gap_low = gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, low), level);
     var out: Crossing;
     out.at = mix(high, low, clamp(gap_high / max(gap_high - gap_low, 1e-6), 0.0, 1.0));
 
@@ -355,38 +440,52 @@ struct Crossing {
 }
 
 /// How far a point on the ray, given as its place on the view's square and
-/// its height (see `view_sample`), is above the surface view `cell` stores
+/// its height (see `march_view`), is above the surface view `cell` stores
 /// there. Off the view's square nothing is stored, so the point is above it.
-fn gap(cell: vec2<u32>, point: vec3<f32>, level: f32) -> f32 {
+fn gap(
+    frames: u32,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
+    cell: vec2<u32>,
+    point: vec3<f32>,
+    level: f32,
+) -> f32 {
     if any(abs(point.xy) > vec2<f32>(1.0)) {
         return 1.0;
     }
-    let stored = textureSampleLevel(normal_atlas, atlas_sampler, cell_uv(cell, point.xy, level), level).a;
+    let stored = textureSampleLevel(normal_atlas, atlas_sampler, cell_uv(frames, normal_atlas, cell, point.xy, level), level).a;
     return point.z - (stored * 2.0 - 1.0);
 }
 
 /// Whether view `cell` saw the object at `across` on its square, at mip
 /// `level`: whether the texel there survives the impostor's cut-out.
-fn covers(cell: vec2<u32>, across: vec2<f32>, level: f32) -> bool {
-    let alpha = textureSampleLevel(albedo_atlas, atlas_sampler, cell_uv(cell, across, level), level).a;
+fn covers(
+    frames: u32,
+    albedo_atlas: texture_2d<f32>,
+    normal_atlas: texture_2d<f32>,
+    atlas_sampler: sampler,
+    cell: vec2<u32>,
+    across: vec2<f32>,
+    level: f32,
+) -> bool {
+    let alpha = textureSampleLevel(albedo_atlas, atlas_sampler, cell_uv(frames, normal_atlas, cell, across, level), level).a;
     return alpha >= 0.5;
 }
 
-/// The fewest and most steps `view_sample` marches each view in, and how
+/// The fewest and most steps `march_view` marches each view in, and how
 /// many times it then halves the step that reached the surface.
 const MIN_STEPS: u32 = 6u;
 const MAX_STEPS: u32 = 16u;
 const REFINE_STEPS: u32 = 3u;
 
-/// The most the stored depth may rise across a stretch of `view_sample`'s
+/// The most the stored depth may rise across a stretch of `march_view`'s
 /// march that moves `sideways` across the view's square, for the ray to be
 /// meeting a surface rather than passing under the edge of a nearer one.
 ///
 /// Filtering turns a jump in depth into a ramp one texel wide, far steeper
 /// than any surface the view sees well, so the limit is a slope, plus the
 /// depth's own rounding. Across a long stretch a small jump stays under it;
-/// `cross_depth` tests again across the stretch it narrows down. The CPU
-/// copy in `march.rs` must match.
+/// `cross_depth` tests again across the stretch it narrows down.
 fn jump_limit(sideways: f32) -> f32 {
     return MAX_SLOPE * sideways + DEPTH_STEP;
 }
@@ -402,59 +501,60 @@ const DEPTH_STEP: f32 = 4.0 / 255.0;
 /// The height of `point`, in the object's coordinates, towards the camera
 /// of the view with axes `basis`: -1 to 1 over the bounding sphere, as the
 /// normal atlas stores depth.
-fn height(point: vec3<f32>, basis: mat3x3<f32>) -> f32 {
-    return dot(point - impostor.center, basis[2]) / impostor.radius;
+fn height(params: ImpostorParams, point: vec3<f32>, basis: mat3x3<f32>) -> f32 {
+    return dot(point - params.center, basis[2]) / params.radius;
 }
 
 /// Where `point`, in the object's coordinates, lies across the view with
 /// axes `basis`: -1 to 1 over the bounding sphere, x to the right and y up.
-fn square(point: vec3<f32>, basis: mat3x3<f32>) -> vec2<f32> {
-    let offset = point - impostor.center;
-    return vec2<f32>(dot(offset, basis[0]), dot(offset, basis[1])) / impostor.radius;
+fn square(params: ImpostorParams, point: vec3<f32>, basis: mat3x3<f32>) -> vec2<f32> {
+    let offset = point - params.center;
+    return vec2<f32>(dot(offset, basis[0]), dot(offset, basis[1])) / params.radius;
 }
 
 /// The atlas position in cell `cell` of `across`, a position across its
 /// view as `square` gives it, for sampling at mip `level`, which must be no
-/// more than the atlas's last level.
+/// more than the atlas's last level. The atlas has `frames` views along
+/// each side and is as large as `normal_atlas`.
 ///
 /// Positions are kept half a texel inside the cell at that level and the
 /// one above it, so filtering never reaches into the neighbouring view.
-fn cell_uv(cell: vec2<u32>, across: vec2<f32>, level: f32) -> vec2<f32> {
-    let frames = f32(impostor.frames);
-    let view_size = f32(textureDimensions(normal_atlas).x) / frames;
+fn cell_uv(frames: u32, normal_atlas: texture_2d<f32>, cell: vec2<u32>, across: vec2<f32>, level: f32) -> vec2<f32> {
+    let f = f32(frames);
+    let view_size = f32(textureDimensions(normal_atlas).x) / f;
     let inset = 0.5 * exp2(floor(level) + 1.0) / view_size;
     let in_cell = vec2<f32>(across.x * 0.5 + 0.5, 0.5 - across.y * 0.5);
-    return (vec2<f32>(cell) + clamp(in_cell, vec2<f32>(inset), vec2<f32>(1.0 - inset))) / frames;
+    return (vec2<f32>(cell) + clamp(in_cell, vec2<f32>(inset), vec2<f32>(1.0 - inset))) / f;
 }
 
-/// The depth to write for `surface` in the current view, for
+/// The depth to write for `surface` as `camera` sees it, for
 /// `@builtin(frag_depth)`.
 ///
-/// Shadow views write it a little farther from the light. The surface
+/// Shadow cameras write it a little farther from the light. The surface
 /// blended for the light's view and the one blended for the camera's differ
 /// slightly, by more than ordinary shadow bias covers, which would speckle
 /// impostors with their own shadow.
-fn surface_depth(surface: ImpostorSurface) -> f32 {
+fn surface_depth(camera: ImpostorCamera, surface: ImpostorSurface) -> f32 {
     var position = surface.world_position;
-    if any(view.lod_view_world_position != view.world_position) {
+    if camera.shadow {
         var away: vec3<f32>;
-        if view.clip_from_view[3][3] == 1.0 {
-            away = -view.world_from_view[2].xyz;
+        if camera.orthographic {
+            away = -camera.backward;
         } else {
-            away = normalize(position - view.world_position);
+            away = normalize(position - camera.position);
         }
         position += away * surface.world_radius * SHADOW_OFFSET;
     }
-    return view_depth(position);
+    return view_depth(camera, position);
 }
 
-/// How far shadow views move impostor surfaces away from the light, as a
+/// How far shadow cameras move impostor surfaces away from the light, as a
 /// share of the bounding sphere's radius.
 const SHADOW_OFFSET: f32 = 0.5;
 
-/// The depth `world_position` has in the current view, for
+/// The depth `world_position` has as `camera` sees it, for
 /// `@builtin(frag_depth)`.
-fn view_depth(world_position: vec3<f32>) -> f32 {
-    let clip = view.clip_from_world * vec4<f32>(world_position, 1.0);
+fn view_depth(camera: ImpostorCamera, world_position: vec3<f32>) -> f32 {
+    let clip = camera.clip_from_world * vec4<f32>(world_position, 1.0);
     return clip.z / clip.w;
 }

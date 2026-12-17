@@ -5,6 +5,7 @@ import bevy_pbr::{
     prepass::io::VertexOutput,
     render::view_transformations::position_world_to_clip,
 };
+import package::shaders::camera::impostor_camera;
 import package::shaders::place::{ImpostorParams, impostor_corner};
 
 /// The prepass output for quad corner `corner` of the impostor `params`
@@ -22,7 +23,7 @@ fn impostor_prepass_vertex(
     world_offset: vec3<f32>,
     record: u32,
 ) -> VertexOutput {
-    let placed = impostor_corner(params, corner, local_from_world, world_offset);
+    let placed = impostor_corner(impostor_camera(), params, corner, local_from_world, world_offset);
     var out: VertexOutput;
     out.world_position = world_from_local * vec4<f32>(placed.position, 1.0)
         + vec4<f32>(world_offset, 0.0);
