@@ -323,7 +323,7 @@ Tasks 3 and 1 share no files and can run together.
 | **6** Bevy library and textures | Point 8; `TextureQueue` uses the resource | `procgena_core_bevy`, `procgena_texture_bevy`, the asset Bevy crates | 3 |
 | **7** Plant covers | `CompiledCover::all` and `named` take a library, and the file loader uses the resource | `procgena_plant_bevy`, its examples and docs | 2, 6 |
 | **8** Studio | Pickers and drafts use links and `relink`; `Maps` and the exporter look textures up in a library; texture titles come from the library | `procgena/src` | 3, 5 |
-| **9** Refuse bare names | Point 9 and the private library; move the last callers of `EcotopeRecipe::from_yaml` | `procgena_biome` and those callers | 7, 8 |
+| **9** Refuse bare names | Point 9 and the private library; move the last callers of `EcotopeRecipe::from_yaml`; remove the generator's bark lookup | `procgena_biome`, `procgena_gpu` and those callers | 7, 8 |
 | **10** Documents and checks | The documents below; compare every crate's tests with `master` | `.md` files | 9 |
 
 - **Task 0** records only what must not change, for every built-in and for a
@@ -336,6 +336,9 @@ Tasks 3 and 1 share no files and can run together.
   project recipe based on a short plant file.
 - **Task 2** must keep `slots` and AL1's read-back tests honest: restore
   references before comparing, and keep the counts they assert.
+- **Task 3** leaves one lookup behind: `Generator::encode` and `encode_lower` in
+  `procgena_gpu` still find a plant's bark texture by name. Tasks 6 and 8 give
+  the generator the texture from their library, and task 9 removes the lookup.
 - **Task 7** changes the only crates CI checks. It also needs
   `plant/CHANGELOG.md`, the wasm check, and the tests with `--features rapier`
   and `--features avian`. `golden.rs` places each patch by its position in
