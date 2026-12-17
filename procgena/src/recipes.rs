@@ -386,4 +386,106 @@ mod tests {
             ]
         );
     }
+
+    /// Writes every built-in recipe of every kind the Studio registers to a
+    /// temporary folder of built-in assets, reads it back with
+    /// `load_assets`, and checks each recipe reads as its code recipe does.
+    /// Prints the folder's size and how long loading, searching and
+    /// resolving take.
+    #[test]
+    #[ignore = "rehearses moving the built-in recipes to files; run with --release"]
+    fn built_in_recipes_read_back_from_files() {
+        use procgena_core::library::{Query, recipe_path};
+        use procgena_core::recipe::Document;
+        use std::time::Instant;
+
+        // Write each built-in as a file without a base.
+        let code = registry();
+        let assets =
+            std::env::temp_dir().join(format!("procgena_rehearsal_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&assets);
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+        let builtins = |library: &Library, kind| {
+            library
+                .entries(kind)
+                .into_iter()
+                .filter(|entry| entry.layer == Layer::BuiltIn)
+                .collect::<Vec<_>>()
+        };
+        let (mut files, mut bytes) = (0, 0);
+        for kind in code.kinds() {
+            for entry in builtins(&code, kind) {
+                let reference = format!("builtin:{}", entry.key);
+                let document = Document {
+                    name: Some(entry.name.clone()),
+                    description: Some(entry.description.clone()),
+                    group: Some(entry.group.clone()),
+                    settings: Some(code.settings(kind, &reference).unwrap()),
+                    ..Document::default()
+                };
+                let text = code.file_text(kind, &entry.key, &document).unwrap();
+                let path = recipe_path(&assets.join("recipes"), kind, &entry.key);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, &text).unwrap();
+                files += 1;
+                bytes += text.len();
+            }
+        }
+
+        // Read them back, and time the first uses.
+        let mut library = registry();
+        let start = Instant::now();
+        library.load_assets(&assets).unwrap();
+        let load = start.elapsed();
+        let mut differing: Vec<String> =
+            library.problems().iter().map(ToString::to_string).collect();
+        let query = Query::text("pine");
+        let start = Instant::now();
+        let found = library.search(&query).len();
+        let first_search = start.elapsed();
+        let start = Instant::now();
+        assert_eq!(library.search(&query).len(), found);
+        let second_search = start.elapsed();
+        let start = Instant::now();
+        let mut read = Vec::new();
+        for kind in library.kinds() {
+            for entry in builtins(&library, kind) {
+                read.push((
+                    entry.clone(),
+                    resolve(&library, kind, &entry.key, Layer::BuiltIn),
+                ));
+            }
+        }
+        let resolving = start.elapsed();
+        println!(
+            "{files} files, {bytes} bytes; load_assets {load:?}, first search {first_search:?} \
+             ({found} found), second search {second_search:?}, resolving all {resolving:?}"
+        );
+
+        // Each code recipe has a file that reads as it does: the same name
+        // parts and options.
+        for kind in code.kinds() {
+            for code_entry in builtins(&code, kind) {
+                let key = &code_entry.key;
+                let Some((entry, from_file)) = read
+                    .iter()
+                    .find(|(entry, _)| entry.kind == kind && entry.key == *key)
+                else {
+                    differing.push(format!("{kind}/{key}: not read from its file"));
+                    continue;
+                };
+                if *entry != code_entry {
+                    differing.push(format!("{kind}/{key}: {entry:?} != {code_entry:?}"));
+                }
+                let from_code = resolve(&code, kind, key, Layer::BuiltIn);
+                if *from_file != from_code {
+                    differing.push(format!("{kind}/{key}: {from_file:?} != {from_code:?}"));
+                }
+            }
+        }
+        std::fs::remove_dir_all(&assets).unwrap();
+        assert_eq!(files, 1693);
+        assert!(differing.is_empty(), "{differing:#?}");
+    }
 }

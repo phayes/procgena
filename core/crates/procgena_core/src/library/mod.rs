@@ -5,6 +5,9 @@
 //!   key. [`Library::load_assets`] reads the built-in recipe files from a
 //!   folder of built-in assets. Both folders are laid out as
 //!   `recipes/<kind>/<key>.<kind>.yml` (see [`recipe_path`]).
+//!   [`Library::refresh`] reads them again and lists each [`Change`], and
+//!   [`Library::search`] finds recipes of every kind. A library is cheap to
+//!   clone and remembers the recipes it has read.
 //! - [`Layer`] says where a recipe comes from, and [`Reference`] is how a
 //!   file names another recipe: a bare key such as `pine_small`, or a
 //!   namespace and a key such as `builtin:pine_small` (see [`BUILTIN`] and
@@ -41,7 +44,7 @@ pub use reference::{
     setting_mut, slot_reference,
 };
 pub use search::{Counts, Query, SearchIndex, Searchable};
-pub use store::{AssetsError, Entry, Library, LibraryRecipe, Use, recipe_path};
+pub use store::{Change, ChangeType, Entry, Library, LibraryRecipe, LoadError, Use, recipe_path};
 
 #[cfg(test)]
 mod tests;

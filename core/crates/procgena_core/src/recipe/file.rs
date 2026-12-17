@@ -14,7 +14,7 @@ use crate::library::References;
 /// tree recipe, so its recipes can be read from and written to
 /// `.<kind>.yml` files with [`read`] and [`write`](fn@write), and listed with
 /// [`groups`].
-pub trait Recipe: Sized + 'static {
+pub trait Recipe: Sized + Send + Sync + 'static {
     /// The options the recipe holds.
     type Options: Serialize + DeserializeOwned + Default;
 

@@ -108,14 +108,24 @@ pub struct Counts {
 #[derive(Debug, Clone, Default)]
 pub struct SearchIndex {
     records: Vec<Record>,
+    /// The namespace of the project layer's assets, if it has one.
+    project_namespace: Option<String>,
 }
 
 impl SearchIndex {
-    /// Prepares `items` for searching.
+    /// Prepares `items` for searching. `project_namespace` is the namespace
+    /// written before the keys of the project layer's assets, if it has
+    /// one, such as `my_forest` in `my_forest:tall_pine`.
     #[must_use]
-    pub fn new<'a>(items: impl IntoIterator<Item = Searchable<'a>>) -> Self {
+    pub fn new<'a>(
+        items: impl IntoIterator<Item = Searchable<'a>>,
+        project_namespace: Option<&str>,
+    ) -> Self {
         let records = items.into_iter().map(Record::new).collect();
-        Self { records }
+        Self {
+            records,
+            project_namespace: project_namespace.map(str::to_owned),
+        }
     }
 
     /// The positions of the assets that match `query`, best first.
@@ -123,10 +133,12 @@ impl SearchIndex {
     /// Assets whose key matches come first, an exact key before a partial
     /// one, then those whose name or aliases match, then the rest. Equal
     /// matches, and every asset when the query has no words, keep the order
-    /// of the list.
+    /// of the list. A query that begins with a layer's namespace, such as
+    /// `builtin:` or the project's, matches a key exactly only in that
+    /// layer.
     #[must_use]
     pub fn search(&self, query: &Query) -> Vec<usize> {
-        let text = Text::new(&query.text);
+        let text = Text::new(&query.text, self.project_namespace.as_deref());
         let words = text.words();
 
         // Rank every record that passes the filters and has every word.
@@ -146,7 +158,7 @@ impl SearchIndex {
     /// How many assets each filter choice would show beside `query`.
     #[must_use]
     pub fn counts(&self, query: &Query) -> Counts {
-        let text = Text::new(&query.text);
+        let text = Text::new(&query.text, self.project_namespace.as_deref());
         let words = text.words();
         let mut counts = Counts::default();
 
@@ -252,7 +264,7 @@ impl Record {
         }
 
         let in_field = |field: &str| words.iter().all(|word| field.contains(word));
-        let exact = self.key == text.folded && (!text.builtin_only || self.layer == Layer::BuiltIn);
+        let exact = self.key == text.folded && text.only.is_none_or(|layer| layer == self.layer);
         Some(if exact {
             EXACT_KEY
         } else if in_field(&self.key) {
@@ -293,22 +305,29 @@ impl Record {
 struct Text {
     /// The folded words, separated by single spaces.
     folded: String,
-    /// Whether the text began with `builtin:`, so that only a built-in
-    /// asset can match its key exactly.
-    builtin_only: bool,
+    /// The layer whose namespace the text began with, so that only an
+    /// asset of that layer can match its key exactly.
+    only: Option<Layer>,
 }
 
 impl Text {
-    /// Folds `text`, taking off a leading `builtin:` in any case.
-    fn new(text: &str) -> Self {
+    /// Folds `text`, taking off a leading `builtin:`, or the project's
+    /// namespace `project` and a colon, in any case.
+    fn new(text: &str, project: Option<&str>) -> Self {
         let text = text.trim_start();
-        let rest = text
-            .get(..BUILTIN.len())
-            .filter(|prefix| prefix.eq_ignore_ascii_case(BUILTIN))
-            .and_then(|_| text[BUILTIN.len()..].strip_prefix(':'));
+        let after = |namespace: &str| {
+            text.get(..namespace.len())
+                .filter(|prefix| prefix.eq_ignore_ascii_case(namespace))
+                .and_then(|_| text[namespace.len()..].strip_prefix(':'))
+        };
+        let (rest, only) = match (after(BUILTIN), project.and_then(after)) {
+            (Some(rest), _) => (rest, Some(Layer::BuiltIn)),
+            (None, Some(rest)) => (rest, Some(Layer::Project)),
+            (None, None) => (text, None),
+        };
         Self {
-            folded: fold(std::iter::once(rest.unwrap_or(text))),
-            builtin_only: rest.is_some(),
+            folded: fold(std::iter::once(rest)),
+            only,
         }
     }
 
@@ -463,7 +482,7 @@ mod tests {
     }
 
     fn index(assets: &[Asset]) -> SearchIndex {
-        SearchIndex::new(assets.iter().map(Asset::searchable))
+        SearchIndex::new(assets.iter().map(Asset::searchable), None)
     }
 
     fn find(assets: &[Asset], text: &str) -> Vec<usize> {
@@ -786,7 +805,7 @@ mod tests {
             .collect();
 
         let start = Instant::now();
-        let index = black_box(SearchIndex::new(assets.iter().map(Asset::searchable)));
+        let index = black_box(SearchIndex::new(assets.iter().map(Asset::searchable), None));
         println!("new: {:?}", start.elapsed());
 
         const RUNS: u32 = 200;

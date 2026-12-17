@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1055,7 +1056,7 @@ fn a_refused_assets_folder_leaves_the_library_as_it_was() {
     std::fs::write(other.join("procgena.yml"), "format: 1\nid: mine\n").unwrap();
     assert!(matches!(
         library.load_assets(&other),
-        Err(AssetsError::Manifest(ManifestError::Id { .. }))
+        Err(LoadError::Manifest(ManifestError::Id { .. }))
     ));
 
     // A `recipes` file in place of the folder.
@@ -1064,7 +1065,7 @@ fn a_refused_assets_folder_leaves_the_library_as_it_was() {
     std::fs::write(broken.join("recipes"), "").unwrap();
     assert!(matches!(
         library.load_assets(&broken),
-        Err(AssetsError::Recipes { .. })
+        Err(LoadError::Folder { .. })
     ));
 
     assert_eq!(library.entries("rock"), before);
@@ -1109,4 +1110,323 @@ fn loading_built_ins_again_replaces_them() {
     for folder in [first, second] {
         std::fs::remove_dir_all(folder).unwrap();
     }
+}
+
+/// A library can be shared between threads and cloned.
+const _: fn() = || {
+    fn shareable<T: Send + Sync + Clone>() {}
+    shareable::<Library>();
+};
+
+/// The rock sizes of the pile `key` as `library` reads it.
+fn pile_sizes(library: &Library, key: &str) -> Vec<f32> {
+    let pile = library.resolve::<PileRecipe>(key).unwrap();
+    pile.pile.rocks.iter().map(|rock| rock.size).collect()
+}
+
+#[test]
+fn a_recipe_read_twice_is_the_same_until_the_library_changes() {
+    let mut library = library();
+    library
+        .add("rock", "tall", "base: boulder\nrock:\n  size: 5.0\n", None)
+        .unwrap();
+    let first = library.resolve::<RockRecipe>("tall").unwrap();
+    let again = library.resolve::<RockRecipe>("tall").unwrap();
+    assert!(Arc::ptr_eq(&first, &again));
+    let builtin = library.resolve::<RockRecipe>("boulder").unwrap();
+    assert!(Arc::ptr_eq(
+        &builtin,
+        &library
+            .resolve_from::<RockRecipe>("boulder", Layer::Project)
+            .unwrap()
+    ));
+
+    // Each change forgets what was read.
+    let changes: [&dyn Fn(&mut Library); 4] = [
+        &|library| library.add("rock", "other", "", None).unwrap(),
+        &|library| {
+            library.remove("rock", "other");
+        },
+        &|library| library.set_namespace("quarry").unwrap(),
+        &|library| {
+            library.load_builtin_files(&[], Vec::new());
+        },
+    ];
+    let mut last = first;
+    for change in changes {
+        change(&mut library);
+        let now = library.resolve::<RockRecipe>("tall").unwrap();
+        assert!(!Arc::ptr_eq(&last, &now));
+        assert_eq!(*last, *now);
+        last = now;
+    }
+
+    // Registering a kind forgets too.
+    let mut rocks = Library::new();
+    rocks.register::<RockRecipe>();
+    let before = rocks.resolve::<RockRecipe>("pebble").unwrap();
+    rocks.register::<PileRecipe>();
+    assert!(!Arc::ptr_eq(
+        &before,
+        &rocks.resolve::<RockRecipe>("pebble").unwrap()
+    ));
+}
+
+#[test]
+fn errors_are_not_remembered() {
+    let mut library = library();
+    library
+        .add("rock", "tall", "base: granite\n", None)
+        .unwrap();
+    assert!(library.resolve::<RockRecipe>("tall").is_err());
+    library
+        .add("rock", "granite", "rock:\n  size: 3.0\n", None)
+        .unwrap();
+    assert_eq!(
+        library.resolve::<RockRecipe>("tall").unwrap().rock.size,
+        3.0
+    );
+}
+
+#[test]
+fn editing_a_recipe_changes_the_recipes_that_use_it() {
+    let mut library = library();
+    library
+        .add("rock", "tall", "base: boulder\nrock:\n  size: 5.0\n", None)
+        .unwrap();
+    library
+        .add("pile", "heap", "pile:\n  rocks: [tall, pebble]\n", None)
+        .unwrap();
+    assert_eq!(pile_sizes(&library, "heap"), [5.0, 0.1]);
+    library
+        .add("rock", "tall", "base: boulder\nrock:\n  size: 6.0\n", None)
+        .unwrap();
+    assert_eq!(pile_sizes(&library, "heap"), [6.0, 0.1]);
+}
+
+#[test]
+fn a_clone_and_its_original_change_apart() {
+    let mut original = library();
+    original
+        .add("rock", "tall", "rock:\n  size: 5.0\n", None)
+        .unwrap();
+    let first = original.resolve::<RockRecipe>("tall").unwrap();
+
+    // A clone shares what was read until it changes.
+    let mut copy = original.clone();
+    assert!(Arc::ptr_eq(
+        &first,
+        &copy.resolve::<RockRecipe>("tall").unwrap()
+    ));
+
+    // Changing the copy leaves the original as it was.
+    copy.add("rock", "tall", "rock:\n  size: 7.0\n", None)
+        .unwrap();
+    copy.set_namespace("quarry").unwrap();
+    assert_eq!(copy.resolve::<RockRecipe>("tall").unwrap().rock.size, 7.0);
+    assert!(Arc::ptr_eq(
+        &first,
+        &original.resolve::<RockRecipe>("tall").unwrap()
+    ));
+    assert_eq!(original.namespace(Layer::Project), None);
+
+    // And changing the original leaves the copy as it was.
+    original.remove("rock", "tall");
+    original
+        .add("rock", "gravel", "rock:\n  size: 0.05\n", None)
+        .unwrap();
+    assert!(original.resolve::<RockRecipe>("tall").is_err());
+    assert_eq!(copy.resolve::<RockRecipe>("tall").unwrap().rock.size, 7.0);
+    assert!(copy.resolve::<RockRecipe>("gravel").is_err());
+    assert_eq!(copy.namespace(Layer::Project), Some("quarry"));
+}
+
+/// Writes `text` to `root/relative`, creating its folders.
+fn write_file(root: &std::path::Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// The changes as `(layer, kind, key, what)`.
+fn changed(changes: &[Change]) -> Vec<(Layer, &str, &str, ChangeType)> {
+    changes
+        .iter()
+        .map(|change| (change.layer, change.kind, change.key.as_str(), change.what))
+        .collect()
+}
+
+#[test]
+fn refreshing_reports_what_was_added_changed_and_removed() {
+    let assets = assets_folder(
+        "refresh",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            ("rock/basalt.rock.yml", "rock:\n  size: 2.0\n"),
+        ],
+    );
+    let project = temp_folder("refresh_project");
+    write_file(
+        &project,
+        "rock/tall.rock.yml",
+        "base: granite\nrock:\n  size: 5.0\n",
+    );
+    write_file(
+        &project,
+        "pile/heap.pile.yml",
+        "pile:\n  rocks: [granite]\n",
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library.load_folder(&project).unwrap();
+    library
+        .add("rock", "unsaved", "rock:\n  size: 4.0\n", None)
+        .unwrap();
+    assert!(library.refresh().unwrap().is_empty());
+    assert_eq!(pile_sizes(&library, "heap"), [3.0]);
+
+    // Built-ins: one changed, one removed, one added. The project: a
+    // comment-only edit and a new file.
+    let recipes = assets.join("recipes");
+    write_file(
+        &recipes,
+        "rock/granite.rock.yml",
+        &GRANITE.replace("3.0", "4.5"),
+    );
+    std::fs::remove_file(recipes.join("rock/basalt.rock.yml")).unwrap();
+    write_file(&recipes, "rock/marble.rock.yml", "rock:\n  size: 1.5\n");
+    write_file(
+        &project,
+        "rock/tall.rock.yml",
+        "# taller than granite\nbase: granite\nrock:\n  size: 5.0   # metres\n",
+    );
+    write_file(&project, "rock/new.rock.yml", "");
+    let changes = library.refresh().unwrap();
+    assert_eq!(
+        changed(&changes),
+        [
+            (Layer::Project, "rock", "new", ChangeType::Added),
+            (Layer::BuiltIn, "rock", "basalt", ChangeType::Removed),
+            (Layer::BuiltIn, "rock", "granite", ChangeType::Changed),
+            (Layer::BuiltIn, "rock", "marble", ChangeType::Added),
+        ]
+    );
+
+    // Recipes that use a changed one read it anew, and "used by" finds them.
+    assert_eq!(pile_sizes(&library, "heap"), [4.5]);
+    let users: Vec<String> = library
+        .used_by("rock", Layer::BuiltIn, "granite")
+        .into_iter()
+        .map(|used| used.key)
+        .collect();
+    assert_eq!(users, ["heap", "tall"]);
+
+    // A recipe added without a file stays.
+    assert!(library.project_recipe("rock", "unsaved").is_some());
+    for folder in [assets, project] {
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn a_file_that_can_no_longer_be_read_is_removed_with_a_problem() {
+    let project = temp_folder("refresh_unreadable");
+    write_file(&project, "rock/tall.rock.yml", "rock:\n  size: 5.0\n");
+    let mut library = library();
+    library.load_folder(&project).unwrap();
+    write_file(&project, "rock/tall.rock.yml", "rock: [\n");
+    let changes = library.refresh().unwrap();
+    assert_eq!(
+        changed(&changes),
+        [(Layer::Project, "rock", "tall", ChangeType::Removed)]
+    );
+    assert!(matches!(
+        library.problems().as_slice(),
+        [Problem::Unreadable { key, .. }] if key == "tall"
+    ));
+    std::fs::remove_dir_all(project).unwrap();
+}
+
+#[test]
+fn a_failed_refresh_changes_nothing() {
+    let assets = assets_folder("refresh_failed", &[("rock/granite.rock.yml", GRANITE)]);
+    let project = temp_folder("refresh_failed_project");
+    write_file(&project, "rock/tall.rock.yml", "rock:\n  size: 5.0\n");
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    library.load_folder(&project).unwrap();
+    let tall = library.resolve::<RockRecipe>("tall").unwrap();
+
+    // A refused manifest, with a project edit waiting.
+    write_file(&project, "rock/tall.rock.yml", "rock:\n  size: 9.0\n");
+    std::fs::write(assets.join("procgena.yml"), "format: 1\nid: mine\n").unwrap();
+    assert!(matches!(library.refresh(), Err(LoadError::Manifest(_))));
+    assert!(Arc::ptr_eq(
+        &tall,
+        &library.resolve::<RockRecipe>("tall").unwrap()
+    ));
+
+    // A project folder that can't be read.
+    std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+    std::fs::write(&project, "").unwrap();
+    assert!(matches!(library.refresh(), Err(LoadError::Folder { .. })));
+    assert!(Arc::ptr_eq(
+        &tall,
+        &library.resolve::<RockRecipe>("tall").unwrap()
+    ));
+    assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
+    std::fs::remove_file(&project).unwrap();
+    std::fs::remove_dir_all(assets).unwrap();
+}
+
+#[test]
+fn search_lists_every_kind_and_ranks_by_namespace() {
+    let mut library = library();
+    library.set_namespace("quarry").unwrap();
+    library
+        .add(
+            "rock",
+            "boulder",
+            "name: My boulder\nrock:\n  size: 7.0\n",
+            None,
+        )
+        .unwrap();
+
+    // Every kind, in the order registered, each as `entries` lists it.
+    let all: Vec<(&str, Layer, &str)> = library
+        .search(&Query::default())
+        .into_iter()
+        .map(|entry| (entry.kind, entry.layer, entry.key.as_str()))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("rock", Layer::Project, "boulder"),
+            ("rock", Layer::BuiltIn, "boulder"),
+            ("rock", Layer::BuiltIn, "pebble"),
+            ("pile", Layer::BuiltIn, "cairn"),
+        ]
+    );
+
+    // A namespace ranks its own layer's recipe with the key first.
+    let first = |text: &str| {
+        let found = library.search(&Query::text(text));
+        (found[0].layer, found[0].key.clone())
+    };
+    assert_eq!(
+        first("builtin:boulder"),
+        (Layer::BuiltIn, "boulder".to_owned())
+    );
+    assert_eq!(
+        first("quarry:boulder"),
+        (Layer::Project, "boulder".to_owned())
+    );
+    let counts = library.counts(&Query::default());
+    assert_eq!(counts.layers[&Layer::Project], 1);
+    assert_eq!(counts.kinds["pile"], 1);
+
+    // The index follows changes.
+    library.add("rock", "gravel", "", None).unwrap();
+    assert_eq!(library.search(&Query::text("gravel"))[0].key, "gravel");
 }

@@ -198,6 +198,7 @@ impl Library {
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or(species);
         let entry = Entry {
             layer: Layer::Project,
+            kind: "flora",
             key: format!("@treegen/{}", self.items.len()),
             name: name.to_owned(),
             description: format!("{species} from a TreeGen plant file."),
