@@ -123,6 +123,16 @@
 //! - `--sun <lux>`: the sun's illuminance; 12000 by default.
 //! - `--ambient <brightness>`: the ambient light's brightness, as Bevy's
 //!   `GlobalAmbientLight` takes it; 600 by default.
+//! - `--cache <folder>`: save baked impostors in `folder`, created if
+//!   missing, and on later runs with the same folder load them from there
+//!   instead of baking them. Without it nothing is saved, and every
+//!   impostor is baked afresh. It covers stones, dead wood and mushrooms;
+//!   trees have their own baker and are always baked. Standard error says
+//!   for each subject whether its impostor was baked or loaded. A saved
+//!   impostor is compressed, so it can draw slightly differently from a
+//!   fresh one. To see how much, run once without `--cache`, then twice
+//!   with a new folder, and compare the last run's rows with the first's;
+//!   the middle run bakes, so it matches the first.
 //!
 //! The first run of a subject builds its specimen and bakes its impostor,
 //! which takes a few seconds.
@@ -236,7 +246,8 @@ mod metrics;
 mod subjects;
 mod timing;
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use bevy::app::ScheduleRunnerPlugin;
@@ -253,6 +264,7 @@ use procgena_core::chain::Step;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedSlot};
 use procgena_deadwood_bevy::DeadwoodPlugin;
 use procgena_flora_bevy::{FloraFailed, FloraGenerating};
+use procgena_impostor::{ImpostorPlugin, ImpostorSettings, ImpostorWrites};
 use procgena_mushroom_bevy::MushroomPlugin;
 use procgena_stone_bevy::StonePlugin;
 
@@ -322,6 +334,14 @@ fn main() {
             })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(Duration::ZERO),
+        // Added before the asset plugins, which then use it instead of
+        // adding their own with no cache.
+        ImpostorPlugin {
+            settings: ImpostorSettings {
+                cache_dir: options.cache.clone(),
+                ..default()
+            },
+        },
         StonePlugin::default(),
         procgena_flora_bevy::FloraPlugin,
         DeadwoodPlugin {
@@ -357,6 +377,8 @@ struct Options {
     sizes: Vec<f32>,
     views: Vec<usize>,
     pictures: Option<PathBuf>,
+    /// With `--cache`, the folder impostors are saved to and loaded from.
+    cache: Option<PathBuf>,
     lights: Lights,
     /// With `--time`, what to time instead of comparing pictures.
     time: Option<TimeOptions>,
@@ -371,6 +393,7 @@ impl Options {
             sizes: SIZES.to_vec(),
             views: (0..VIEWS.len()).collect(),
             pictures: None,
+            cache: None,
             lights: Lights::DEFAULT,
             time: None,
         };
@@ -416,6 +439,7 @@ impl Options {
                     );
                 }
                 "--pictures" => options.pictures = Some(value().into()),
+                "--cache" => options.cache = Some(value().into()),
                 "--sun" => {
                     options.lights.sun = list(&value(), "--sun")[0];
                     assert!(options.lights.sun >= 0.0, "--sun can't be negative");
@@ -636,6 +660,9 @@ enum Phase {
         subject: Subject,
         entity: Entity,
         since: Instant,
+        /// With `--cache`, the files in the cache folder when the subject
+        /// was spawned.
+        cached_before: Option<BTreeSet<PathBuf>>,
     },
     /// Taking the subject's pictures.
     Shooting(Box<Shooting>),
@@ -721,6 +748,52 @@ fn drive(world: &mut World) {
     world.insert_resource(run);
 }
 
+/// Every file under `folder`, or none if it doesn't exist yet.
+fn cache_files(folder: &Path) -> BTreeSet<PathBuf> {
+    let mut files = BTreeSet::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.insert(path);
+            }
+        }
+    }
+    files
+}
+
+/// Says on standard error whether `subject`'s impostor was baked or loaded
+/// from the cache, judged by whether its bake added files to the cache
+/// folder listed in `cached_before`.
+fn report_cache(subject: Subject, options: &Options, cached_before: Option<&BTreeSet<PathBuf>>) {
+    let name = subject.name;
+    if subject.kind == "flora" {
+        if options.cache.is_some() {
+            info!("{name}: Flora bakes its own impostor, without --cache");
+        }
+        return;
+    }
+    let (Some(folder), Some(before)) = (&options.cache, cached_before) else {
+        info!("{name}: impostor baked (no --cache)");
+        return;
+    };
+    let added = cache_files(folder).difference(before).count();
+    if added == 0 {
+        info!("{name}: impostor loaded from {}", folder.display());
+    } else {
+        info!(
+            "{name}: impostor baked, and saved to {} ({added} files)",
+            folder.display()
+        );
+    }
+}
+
 /// Advances the run by one frame from `phase`, returning the next phase.
 fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String> {
     match phase {
@@ -735,17 +808,20 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
             };
             run.next_subject += 1;
             info!("{}: building and baking", subject.name);
+            let cached_before = run.options.cache.as_deref().map(cache_files);
             let entity = subject.spawn(world)?;
             Ok(Phase::Loading {
                 subject,
                 entity,
                 since: Instant::now(),
+                cached_before,
             })
         }
         Phase::Loading {
             subject,
             entity,
             since,
+            cached_before,
         } => {
             if let Some(failed) = world.query::<&FloraFailed>().iter(world).next() {
                 return Err(format!(
@@ -758,7 +834,10 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
                 .iter(world)
                 .next()
                 .is_none()
-                && read_copy(world)?.is_some_and(|(_, baked)| baked);
+                && read_copy(world)?.is_some_and(|(_, baked)| baked)
+                // With a cache, wait until every bake is saved, so the files
+                // show whether this subject's impostor was baked.
+                && (cached_before.is_none() || world.resource::<ImpostorWrites>().pending() == 0);
             if !ready {
                 if since.elapsed() > LOAD_TIMEOUT {
                     return Err(format!(
@@ -771,8 +850,10 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
                     subject,
                     entity,
                     since,
+                    cached_before,
                 });
             }
+            report_cache(subject, &run.options, cached_before.as_ref());
             let (copy, slot, linear) = read_slot(world)?.expect("ready");
             info!(
                 "{}: ready after {:.1} s, {:.2} m across",
@@ -1094,13 +1175,14 @@ fn check_picture(subject: Subject, shot: Shot, pixels: u32, rgba: &[f32]) -> Res
     // colours make them about as bright. Colours have no upper limit, so
     // this compares the two kinds of pixel rather than colour with alpha.
     // Lighting also makes them differ, so it only warns, and only on
-    // pictures large enough for the medians to mean something; a wrongly
-    // set up target would warn on every picture.
+    // pictures with enough of both kinds of pixel for the medians to mean
+    // something (an impostor has only a pixel or two partly covered); a
+    // wrongly set up target would warn on every picture.
     let median = |values: &mut Vec<f32>| {
         values.sort_by(f32::total_cmp);
         values[values.len() / 2]
     };
-    if covered >= 1000 && !full.is_empty() && !partial.is_empty() {
+    if full.len() >= 100 && partial.len() >= 100 {
         let (full, partial) = (median(&mut full), median(&mut partial));
         if partial > 1.5 * full + 1.0 / 255.0 {
             warn!(

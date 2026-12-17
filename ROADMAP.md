@@ -1535,9 +1535,6 @@ chain and its distances stay as they are.
     right: 0.86 for the oak and 0.88 for the limb at 0.04. Doing it properly
     means averaging each light over the spread of normals, which Bevy's
     lighting has no hook for.
-  - **Some impostor edge pixels are 10–12 times too bright** for how much of
-    the pixel they cover, in a few views of the oak, the fir and the
-    boulder. Cause not found.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
   - **The fir's mesh gets about 25% brighter when small**, through its leaf
