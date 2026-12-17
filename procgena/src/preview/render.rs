@@ -841,7 +841,7 @@ impl Stage {
                     None
                 },
                 if card.is_some() {
-                    group(&self.cards, &[0, 1, 5, 6, 7])
+                    group(&self.cards, &[0, 1, 2, 3, 5, 6, 7])
                 } else {
                     group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
                 },

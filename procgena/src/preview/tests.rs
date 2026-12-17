@@ -1318,3 +1318,380 @@ fn texture_preview_and_project_export() {
     assert!(pixels.pixels().any(|p| p[3] == 0) && pixels.pixels().any(|p| p[3] > 240));
     std::fs::remove_file(path).unwrap();
 }
+
+/// Draws small Biome scenes headlessly and reads each one back as
+/// 128 × 128 RGBA pixels.
+struct ShadowBench {
+    d: Device,
+    q: Queue,
+    stage: Stage,
+    target: Target,
+    output: Texture,
+}
+
+impl ShadowBench {
+    const SIZE: u32 = 128;
+
+    fn new() -> Self {
+        let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+        let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+        let stage = Stage::new(&d);
+        let size = [Self::SIZE; 2];
+        let target = Target::new(&d, size);
+        let output = readable_output(&d, size);
+        Self {
+            d,
+            q,
+            stage,
+            target,
+            output,
+        }
+    }
+
+    /// Uploads `triangles` with bounds from `-half` to `half`.
+    fn mesh(&self, triangles: &[procgena_gpu::Vertex], half: [f32; 3]) -> procgena_gpu::GpuMesh {
+        use wgpu::util::DeviceExt;
+        let mut bounds = [0; 8];
+        for (i, x) in half.iter().chain(&half).enumerate() {
+            bounds[i] = x.to_bits() ^ 0x80000000;
+        }
+        procgena_gpu::GpuMesh {
+            vertices: self.d.create_buffer_init(&util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(triangles),
+                usage: BufferUsages::VERTEX,
+            }),
+            bounds: self.d.create_buffer_init(&util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&bounds),
+                usage: BufferUsages::STORAGE,
+            }),
+            vertex_count: triangles.len() as u32,
+            indirect: None,
+            materials: Default::default(),
+        }
+    }
+
+    fn bake(&mut self, mesh: &procgena_gpu::GpuMesh) -> super::atlas::Atlas {
+        let mut e = self.d.create_command_encoder(&Default::default());
+        let atlas = self.stage.bake(&self.q, &self.d, &mut e, mesh);
+        self.q.submit([e.finish()]);
+        atlas
+    }
+
+    /// Draws `batches` in a 16 m Biome frame centred on the origin.
+    fn draw(&mut self, batches: &[Batch<'_>], view: View) -> Vec<[u8; 4]> {
+        let mut e = self.d.create_command_encoder(&Default::default());
+        let frame = Frame::Biome {
+            span: 8.,
+            centre: glam::Vec3::ZERO,
+            scale: 1.,
+            ground: None,
+        };
+        self.stage.draw_batches(
+            &self.q,
+            &self.d,
+            &mut e,
+            batches,
+            &self.target,
+            &self.output.create_view(&Default::default()),
+            view,
+            None,
+            frame,
+        );
+        let bytes = u64::from(Self::SIZE * Self::SIZE * 4);
+        let read = self.d.create_buffer(&BufferDescriptor {
+            label: None,
+            size: bytes,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        e.copy_texture_to_buffer(
+            self.output.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &read,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(Self::SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            Extent3d {
+                width: Self::SIZE,
+                height: Self::SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.q.submit([e.finish()]);
+        read.map_async(MapMode::Read, .., |r| r.unwrap());
+        self.d.poll(PollType::wait_indefinitely()).unwrap();
+        let pixels = read.get_mapped_range(..).unwrap();
+        bytemuck::cast_slice(&pixels).to_vec()
+    }
+}
+
+/// A grey cube from -1 to 1 with one flat normal per face.
+fn shadow_test_box() -> Vec<procgena_gpu::Vertex> {
+    let mut triangles = Vec::new();
+    for axis in 0..3 {
+        for sign in [-1f32, 1.] {
+            let mut n = [0.; 3];
+            n[axis] = sign;
+            let (mut u, mut v) = ([0.; 3], [0.; 3]);
+            u[(axis + 1) % 3] = 1.;
+            v[(axis + 2) % 3] = 1.;
+            if sign < 0. {
+                std::mem::swap(&mut u, &mut v);
+            }
+            for [a, b] in [
+                [-1., -1.],
+                [1., -1.],
+                [1., 1.],
+                [-1., -1.],
+                [1., 1.],
+                [-1., 1.],
+            ] {
+                triangles.push(procgena_gpu::Vertex {
+                    position: std::array::from_fn(|i| n[i] + a * u[i] + b * v[i]),
+                    normal: n,
+                    colour: [0.4; 3],
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    triangles
+}
+
+/// A grey square from -1 to 1 on the ground, facing up.
+fn shadow_test_floor() -> Vec<procgena_gpu::Vertex> {
+    [
+        [-1., -1.],
+        [1., 1.],
+        [1., -1.],
+        [-1., -1.],
+        [-1., 1.],
+        [1., 1.],
+    ]
+    .map(|[x, z]| procgena_gpu::Vertex {
+        position: [x, 0., z],
+        normal: [0., 1., 0.],
+        colour: [0.4; 3],
+        ..Default::default()
+    })
+    .to_vec()
+}
+
+fn sun_direction(yaw: f32) -> glam::Vec3 {
+    // View::uniform raises the sun to this fixed pitch.
+    let pitch = 0.87f32;
+    glam::Vec3::new(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    )
+}
+
+fn brightness(p: [u8; 4]) -> i32 {
+    p[..3].iter().map(|&c| i32::from(c)).sum()
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn impostor_in_another_objects_shadow_gets_darker() {
+    use super::ecotope::buffer;
+    use glam::{Mat4, Quat, Vec3};
+
+    let mut bench = ShadowBench::new();
+    let cube = bench.mesh(&shadow_test_box(), [1.; 3]);
+    let roof = bench.mesh(&shadow_test_floor(), [1., 0., 1.]);
+    let cards = bench.bake(&cube);
+    let receiver = Mat4::from_scale(Vec3::splat(1.5));
+    let (mut results, mut failed) = (Vec::new(), false);
+    for sun in [0.3f32, 1.9] {
+        // A level camera keeps the casters, high up towards the sun, out of view.
+        let view = View {
+            yaw: sun + 0.5,
+            pitch: 0.,
+            sun,
+            ..Default::default()
+        };
+        // Both casters stand well clear of the impostor's own depth.
+        let high = sun_direction(sun) * 13.;
+        let casters = [
+            (
+                Mat4::from_translation(high) * Mat4::from_scale(Vec3::splat(4.)),
+                &roof,
+                None,
+            ),
+            (
+                Mat4::from_translation(high)
+                    * Mat4::from_quat(Quat::from_rotation_y(0.4))
+                    * Mat4::from_scale(Vec3::splat(2.5)),
+                &cube,
+                Some(&cards),
+            ),
+        ];
+        for (at, mesh, card) in casters {
+            let scene = |cast_shadow| {
+                vec![
+                    Batch {
+                        mesh: &cube,
+                        cast_shadow: true,
+                        pick_id: 1,
+                        card: Some(&cards),
+                        transforms: buffer(&bench.d, &[receiver.to_cols_array()]).into(),
+                    },
+                    Batch {
+                        mesh,
+                        cast_shadow,
+                        pick_id: 2,
+                        card,
+                        transforms: buffer(&bench.d, &[at.to_cols_array()]).into(),
+                    },
+                ]
+            };
+            let (lit, shaded) = (scene(false), scene(true));
+            let empty = bench.draw(&[], view);
+            let night = bench.draw(&lit, View { power: 0., ..view });
+            let lit = bench.draw(&lit, view);
+            let shaded = bench.draw(&shaded, view);
+            // Measure, over the impostor's own pixels, how much of the
+            // sunlight on them the caster leaves.
+            let (mut sunlight, mut left, mut count) = (0, 0, 0);
+            for (((e, n), l), s) in empty.iter().zip(&night).zip(&lit).zip(&shaded) {
+                if (brightness(*e) - brightness(*l)).abs() > 24 {
+                    sunlight += brightness(*l) - brightness(*n);
+                    left += brightness(*s) - brightness(*n);
+                    count += 1;
+                }
+            }
+            assert!(count > 400, "sun {sun}: only {count} impostor pixels");
+            let kind = if card.is_some() { "impostor" } else { "mesh" };
+            results.push(format!(
+                "sun {sun}, {kind} caster: {:.0}% of the sunlight left",
+                100. * left as f32 / sunlight.max(1) as f32
+            ));
+            if left * 4 > sunlight {
+                failed = true;
+            }
+        }
+    }
+    assert!(!failed, "{results:#?}");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn lone_impostor_does_not_shadow_itself() {
+    use super::ecotope::buffer;
+    use glam::{Mat4, Quat, Vec3};
+
+    let mut bench = ShadowBench::new();
+    let cube = bench.mesh(&shadow_test_box(), [1.; 3]);
+    let floor = bench.mesh(&shadow_test_floor(), [1., 0., 1.]);
+    let cards = bench.bake(&cube);
+    let ground = Mat4::from_scale(Vec3::splat(7.));
+    let (mut results, mut failed) = (Vec::new(), false);
+    // Sun and camera angles between the baked views, from front to side light.
+    for (sun, yaw, pitch) in [
+        (0.3f32, 0.45f32, 0.25f32),
+        (0.3, 1.6, 0.4),
+        (1.9, 1.2, 0.15),
+        (1.9, 2.95, 0.55),
+        (-2.2, -1.1, 0.3),
+    ] {
+        let view = View {
+            yaw,
+            pitch,
+            sun,
+            ..Default::default()
+        };
+        // Halfway through the switch, the mesh draws and casts alongside its impostor.
+        for weight in [0f32, 0.5] {
+            // Lift the cube clear of the floor, so that its outline never
+            // borders its own shadow there.
+            let mut m = (Mat4::from_translation(Vec3::Y * 2.5)
+                * Mat4::from_quat(Quat::from_rotation_y(0.3))
+                * Mat4::from_scale(Vec3::splat(1.5)))
+            .to_cols_array();
+            m[3] = weight;
+            let scene = |impostor: bool, mesh: bool, cast_shadow: bool| {
+                let mut batches = vec![Batch {
+                    mesh: &floor,
+                    cast_shadow: true,
+                    pick_id: 1,
+                    card: None,
+                    transforms: buffer(&bench.d, &[ground.to_cols_array()]).into(),
+                }];
+                for (_, card) in [(impostor, Some(&cards)), (mesh, None)]
+                    .into_iter()
+                    .filter(|d| d.0)
+                {
+                    batches.push(Batch {
+                        mesh: &cube,
+                        cast_shadow,
+                        pick_id: 2,
+                        card,
+                        transforms: buffer(&bench.d, &[m]).into(),
+                    });
+                }
+                batches
+            };
+            let mesh = weight > 0.;
+            let (bare, impostor, unshadowed, shadowed) = (
+                scene(false, false, false),
+                scene(true, false, false),
+                scene(true, mesh, false),
+                scene(true, mesh, true),
+            );
+            let bare = bench.draw(&bare, view);
+            let impostor = bench.draw(&impostor, view);
+            let unshadowed = bench.draw(&unshadowed, view);
+            let shadowed = bench.draw(&shadowed, view);
+            // Pixels on the specimen's outline, and the impostor's soft
+            // edge, blend in the ground behind them. Judge only opaque
+            // pixels that the impostor draws itself, away from the
+            // outline; halfway through the switch the mesh draws the rest.
+            let side = ShadowBench::SIZE as usize;
+            let differs = |a: &[[u8; 4]], b: &[[u8; 4]]| -> Vec<bool> {
+                a.iter()
+                    .zip(b)
+                    .map(|(a, b)| (brightness(*a) - brightness(*b)).abs() > 24)
+                    .collect()
+            };
+            let covered = differs(&bare, &unshadowed);
+            let drawn = differs(&bare, &impostor);
+            let inside = |i: usize| {
+                let (x, y) = (i % side, i / side);
+                (x.saturating_sub(1)..(x + 2).min(side)).all(|x| {
+                    (y.saturating_sub(1)..(y + 2).min(side)).all(|y| covered[y * side + x])
+                })
+            };
+            let (mut own, mut darkest, mut cast) = (0, 0, 0);
+            for (i, (u, s)) in unshadowed.iter().zip(&shadowed).enumerate() {
+                let darker = brightness(*u) - brightness(*s);
+                if inside(i) && drawn[i] && u[3] == 255 {
+                    own += 1;
+                    darkest = darkest.max(darker);
+                } else if !covered[i] && darker > 30 {
+                    cast += 1;
+                }
+            }
+            assert!(
+                own > 150,
+                "sun {sun}, yaw {yaw}: only {own} impostor pixels"
+            );
+            // The impostor must really cast, or this test proves nothing.
+            assert!(
+                cast > 20,
+                "sun {sun}, yaw {yaw}: only {cast} pixels of cast shadow"
+            );
+            results.push(format!(
+                "sun {sun}, yaw {yaw}, weight {weight}: darkest pixel {darkest} darker"
+            ));
+            failed |= darkest > 6;
+        }
+    }
+    assert!(!failed, "{results:#?}");
+}

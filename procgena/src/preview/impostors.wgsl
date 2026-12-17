@@ -50,6 +50,8 @@ struct Card {
     @location(5) @interpolate(flat) height: f32,
     @location(6) @interpolate(flat) frame: vec2f,
     @location(7) @interpolate(flat) fade: f32,
+    // The point on the card in world metres.
+    @location(8) world: vec3f,
 }
 
 // Generate a four-vertex triangle strip from the instance alone.
@@ -71,7 +73,7 @@ fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
     let pos = centre + size * (p.x * right + p.y * up);
     let uv = vec2f(0.5) + p.xy * vec2f(1,-1);
     let lod = clamp(log2(VIEW_TEXELS / max(size * pixels, 0.001)), 0.0, log2(VIEW_TEXELS / 8.0));
-    return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w);
+    return Card(vec4f(pos,1), uv, axes[0], axes[1], axes[2], vec2f(size,lod), centre.y - t.w.y, vec2f(cell), t.x.w, pos);
 }
 
 @vertex
@@ -166,6 +168,23 @@ fn illumination(n: vec3f, sunlight: f32) -> vec3f {
         + sunlight * max(dot(n, camera.sun.xyz), 0.0) * camera.sun.w * vec3f(1, 0.91, 0.79);
 }
 
+// How far the shadow lookup moves the surface an impostor shows towards
+// the sun and out along its normal, as a fraction of the card's width.
+// The camera and the sun see an impostor through different baked views,
+// which agree only roughly on where its surface is; without this offset
+// a lone impostor shadows itself in speckles. In exchange, anything
+// closer to the surface than this casts no shadow on it: the impostor's
+// own branches, or a neighbour whose crown overlaps it.
+const SELF_SHADOW = 0.2;
+
+// Returns how much sunlight, from 0 to 1, reaches the surface point the
+// card shows. Meshes and the card's own shadow both count.
+fn sunlit(v: Card, s: Sampled) -> f32 {
+    let surface = v.world + camera.eye.xyz * s.offset;
+    let lifted = surface + (camera.sun.xyz + s.normal) * (SELF_SHADOW * v.size_lod.x);
+    return visibility(lifted / camera.entry.w, 0.0016);
+}
+
 @fragment
 fn shade_card(v: Card) -> CardPixel {
     transition(v.fade, v.clip.xy);
@@ -173,7 +192,8 @@ fn shade_card(v: Card) -> CardPixel {
     let tint = select(s.colour, vec3f(0.64, 0.57, 0.48), camera.settings.z == 1.0);
     // Alpha-to-coverage retains partial leaf coverage on the stage MSAA target.
     let alpha = saturate(s.coverage * (1.0 + 0.28 * v.size_lod.y));
-    return CardPixel(vec4f(tint * illumination(s.normal, 1.),alpha * (1.0 - camera.lod.y)), card_depth(v, s.offset));
+    let light = illumination(s.normal, sunlit(v, s));
+    return CardPixel(vec4f(tint * light, alpha * (1.0 - camera.lod.y)), card_depth(v, s.offset));
 }
 
 // Top-down coverage shares one depth buffer, including overhangs at
