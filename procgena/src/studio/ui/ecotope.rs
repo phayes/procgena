@@ -813,3 +813,35 @@ fn rebasing_after_a_save_never_mixes_two_settings_in_a_link() {
     assert_eq!(relinked, *floor.current.value);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_recipe_picked_with_unsaved_changes_stays_inline() {
+    use crate::recipes::ECOTOPE;
+    let folder = project_with_references("references-inline");
+    let mut lib = Library::open(Some(&folder));
+
+    // The project fern, changed and not saved, picked as the pickers do:
+    // its current settings, written in place.
+    lib.active = lib
+        .items
+        .iter()
+        .position(|d| !d.builtin && d.key == "my_fern" && d.current.kind == "plant")
+        .unwrap();
+    let mut fern = lib.current().current.clone();
+    Arc::make_mut(&mut fern.value)["lean"] = json!(0.7);
+    lib.selected().edit(fern.clone(), false);
+    let inline = (*fern.value).clone();
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["ground"]["entries"]["own_fern"]["plant"] = inline.clone();
+    });
+
+    // The settings stay as they were picked, with no link.
+    let floor = &project_draft(&lib, ECOTOPE, "my_floor").current.value;
+    let picked = &floor["layers"]["ground"]["entries"]["own_fern"]["plant"];
+    assert!(
+        procgena_core::library::link_parts(picked).is_none(),
+        "{picked}"
+    );
+    assert_eq!(*picked, inline);
+    std::fs::remove_dir_all(folder).unwrap();
+}
