@@ -1,7 +1,8 @@
 //! Bakes impostors on a real GPU: checks that each key is baked once, that
 //! an impostor arrives with every level filled in, that the saved files
-//! hold what the GPU holds, and that a bake the device can't do is refused.
-//! Prints how long a bake takes from request to ready.
+//! hold what the GPU holds and are loaded again instead of baking, and that
+//! a bake the device can't do is refused. Prints how long a bake takes from
+//! request to ready, how long saving and loading take, and file sizes.
 //!
 //! Needs a GPU, so it is ignored by default. Run it with:
 //!
@@ -14,9 +15,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
+use bevy::render::render_resource::TextureFormat;
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
@@ -36,8 +40,13 @@ const BAKE: BakeSettings = BakeSettings::new(8, 256);
 /// Mip levels of `BAKE`'s atlases: views of 256 down to 8 texels.
 const LEVELS: u32 = 6;
 
+/// The two saved textures: their name in the files, and whether they hold
+/// sRGB colour.
+const TEXTURES: [(&str, bool); 2] = [("albedo", true), ("normal", false)];
+
 /// An app that renders without a window, with impostors saved to `cache`.
-fn headless_app(cache: &Path) -> App {
+/// Unless `bc7` is set, the app acts as if the GPU couldn't sample BC7.
+fn headless_app(cache: &Path, bc7: bool) -> App {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -64,6 +73,15 @@ fn headless_app(cache: &Path) -> App {
     }
     app.finish();
     app.cleanup();
+    let supported = app.world().resource::<CompressedImageFormatSupport>().0;
+    if bc7 {
+        assert!(
+            supported.contains(CompressedImageFormats::BC),
+            "this GPU can't sample BC7"
+        );
+    } else {
+        app.insert_resource(CompressedImageFormatSupport(CompressedImageFormats::NONE));
+    }
     app
 }
 
@@ -137,6 +155,11 @@ fn baked(app: &App, entity: Entity) -> Option<BakedImpostor> {
     app.world().get::<BakedImpostor>(entity).cloned()
 }
 
+/// Whether `app` has saved everything it baked.
+fn saved_all(app: &mut App) -> bool {
+    app.world().resource::<ImpostorWrites>().pending() == 0
+}
+
 /// Reads level 0 of `image` back from the GPU, rows packed tightly.
 fn read_level_0(app: &mut App, image: Handle<Image>, size: u32) -> Vec<u8> {
     #[derive(Resource, Default)]
@@ -167,11 +190,136 @@ fn read_level_0(app: &mut App, image: Handle<Image>, size: u32) -> Vec<u8> {
         .collect()
 }
 
-/// Decodes `<key>.<atlas>.<level>.png` in `dir`.
-fn saved(dir: &Path, key: ImpostorKey, atlas: &str, level: u32) -> image::RgbaImage {
-    image::open(dir.join(format!("{key}.{atlas}.{level}.png")))
-        .unwrap_or_else(|error| panic!("{atlas} level {level}: {error}"))
-        .into_rgba8()
+/// The path of `key`'s saved `texture` in `dir`.
+fn file(dir: &Path, key: ImpostorKey, texture: &str) -> PathBuf {
+    dir.join(format!("{key}.{texture}.ktx2"))
+}
+
+/// Reads `key`'s saved `texture` in `dir` with Bevy's own KTX2 reader.
+fn saved(dir: &Path, key: ImpostorKey, (texture, srgb): (&str, bool)) -> Image {
+    let bytes =
+        std::fs::read(file(dir, key, texture)).unwrap_or_else(|error| panic!("{texture}: {error}"));
+    Image::from_buffer(
+        &bytes,
+        ImageType::Extension("ktx2"),
+        CompressedImageFormats::BC,
+        srgb,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .unwrap_or_else(|error| panic!("{texture}: {error}"))
+}
+
+/// One level of an RGBA texture.
+struct Level {
+    side: u32,
+    data: Vec<u8>,
+}
+
+impl Level {
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let at = (y * self.side + x) as usize * 4;
+        self.data[at..at + 4].try_into().unwrap()
+    }
+}
+
+/// Every level of `image`, an RGBA texture, from the full size down.
+fn levels(image: &Image) -> Vec<Level> {
+    let data = image.data.as_ref().unwrap();
+    let mut levels = Vec::new();
+    let mut at = 0;
+    for level in 0..image.texture_descriptor.mip_level_count {
+        let side = image.width() >> level;
+        let length = (side * side * 4) as usize;
+        levels.push(Level {
+            side,
+            data: data[at..at + length].to_vec(),
+        });
+        at += length;
+    }
+    assert_eq!(at, data.len(), "every byte belongs to a level");
+    levels
+}
+
+/// Every level of `image`, a BC7 texture, decoded to RGBA, from the full
+/// size down.
+fn decode_bc7(image: &Image) -> Vec<Level> {
+    let data = image.data.as_ref().unwrap();
+    let mut levels = Vec::new();
+    let mut at = 0;
+    for level in 0..image.texture_descriptor.mip_level_count {
+        let side = image.width() >> level;
+        let blocks = side / 4;
+        let mut pixels = vec![0; (side * side * 4) as usize];
+        for by in 0..blocks {
+            for bx in 0..blocks {
+                let start = ((by * 4 * side + bx * 4) * 4) as usize;
+                bcdec_rs::bc7(&data[at..at + 16], &mut pixels[start..], side as usize * 4);
+                at += 16;
+            }
+        }
+        levels.push(Level { side, data: pixels });
+    }
+    assert_eq!(at, data.len(), "every block belongs to a level");
+    levels
+}
+
+/// The median, 95th percentile and largest of `values`.
+fn spread(mut values: Vec<f32>) -> [f32; 3] {
+    values.sort_by(f32::total_cmp);
+    let at = |share: f32| values[((values.len() - 1) as f32 * share).round() as usize];
+    [at(0.5), at(0.95), at(1.0)]
+}
+
+/// Prints, for each level, how far the BC7 normals and depths are from the
+/// exact ones over the texels the exact colour covers: the normal's angle
+/// in degrees, and the depth as a share of the bounding sphere's radius.
+/// Also how many texels BC7 covers or uncovers. Each of `exact` and `bc7`
+/// is the colour levels, then the normal levels.
+fn print_bc7_error(exact: [&[Level]; 2], bc7: [&[Level]; 2]) {
+    // Depth 0 to 1 spans the sphere's diameter and a margin of 1/256 of
+    // its radius on each side.
+    let radius_per_step = 2.0 * (1.0 + 1.0 / 256.0) / 255.0;
+    let normal = |p: [u8; 4]| {
+        Vec3::new(f32::from(p[0]), f32::from(p[1]), f32::from(p[2])) / 127.5 - Vec3::ONE
+    };
+    println!(
+        "level  covered  changed at 0 / 0.5  angle median/p95/max (°)  \
+         depth median/p95/max (× radius)  colour median/p95/max (sRGB steps)"
+    );
+    for level in 0..exact[0].len() {
+        let [exact_colour, exact_normal] = exact.map(|levels| &levels[level]);
+        let [bc7_colour, bc7_normal] = bc7.map(|levels| &levels[level]);
+        let mut angles = Vec::new();
+        let mut depths = Vec::new();
+        let mut colours = Vec::new();
+        let mut changed = [0; 2];
+        for y in 0..exact_colour.side {
+            for x in 0..exact_colour.side {
+                let (a, b) = (exact_colour.pixel(x, y), bc7_colour.pixel(x, y));
+                changed[0] += usize::from((a[3] > 0) != (b[3] > 0));
+                changed[1] += usize::from((a[3] >= 128) != (b[3] >= 128));
+                if a[3] == 0 {
+                    continue;
+                }
+                let steps = (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap();
+                colours.push(f32::from(steps));
+                let (a, b) = (exact_normal.pixel(x, y), bc7_normal.pixel(x, y));
+                let cos = normal(a).normalize().dot(normal(b).normalize());
+                angles.push(cos.clamp(-1.0, 1.0).acos().to_degrees());
+                depths.push(f32::from(a[3].abs_diff(b[3])) * radius_per_step);
+            }
+        }
+        let covered = angles.len();
+        let [am, ap, ax] = spread(angles);
+        let [dm, dp, dx] = spread(depths);
+        let [cm, cp, cx] = spread(colours);
+        println!(
+            "{level:>5}  {covered:>7}  {:>8} / {:<8}  {am:.2} / {ap:.2} / {ax:.2}  \
+             {dm:.4} / {dp:.4} / {dx:.4}  {cm} / {cp} / {cx}",
+            changed[0], changed[1]
+        );
+    }
 }
 
 /// An sRGB byte in linear light.
@@ -189,54 +337,88 @@ fn linear(value: u8) -> f32 {
 /// then every level between is fully covered too, so its colour is the
 /// footprint's mean in linear light and its depth the footprint's mean,
 /// within one rounding per level. Also checks the level isn't empty.
-fn assert_made_from_full(full: &[image::RgbaImage; 2], small: [image::RgbaImage; 2], level: u32) {
+fn assert_made_from_full(full: [&Level; 2], small: [&Level; 2], level: u32) {
     let [full_colour, full_detail] = full;
     let [small_colour, small_detail] = small;
     let side = 1u32 << level;
     let mut checked = 0;
-    for (x, y, colour) in small_colour.enumerate_pixels() {
-        let footprint: Vec<(u32, u32)> = (0..side * side)
-            .map(|i| (x * side + i % side, y * side + i / side))
-            .collect();
-        if footprint
-            .iter()
-            .any(|&(fx, fy)| full_colour.get_pixel(fx, fy).0[3] == 0)
-        {
-            continue;
-        }
-        checked += 1;
-        let count = footprint.len() as f32;
-        for channel in 0..3 {
-            let mean = footprint
+    for y in 0..small_colour.side {
+        for x in 0..small_colour.side {
+            let colour = small_colour.pixel(x, y);
+            let footprint: Vec<(u32, u32)> = (0..side * side)
+                .map(|i| (x * side + i % side, y * side + i / side))
+                .collect();
+            if footprint
                 .iter()
-                .map(|&(fx, fy)| linear(full_colour.get_pixel(fx, fy).0[channel]))
+                .any(|&(fx, fy)| full_colour.pixel(fx, fy)[3] == 0)
+            {
+                continue;
+            }
+            checked += 1;
+            let count = footprint.len() as f32;
+            for (channel, &value) in colour[..3].iter().enumerate() {
+                let mean = footprint
+                    .iter()
+                    .map(|&(fx, fy)| linear(full_colour.pixel(fx, fy)[channel]))
+                    .sum::<f32>()
+                    / count;
+                let got = linear(value);
+                assert!(
+                    (got - mean).abs() <= 0.01 * level as f32,
+                    "level {level} ({x}, {y}) colour {channel}: {got} against {mean}"
+                );
+            }
+            let depth = footprint
+                .iter()
+                .map(|&(fx, fy)| f32::from(full_detail.pixel(fx, fy)[3]))
                 .sum::<f32>()
                 / count;
-            let got = linear(colour.0[channel]);
+            let got = f32::from(small_detail.pixel(x, y)[3]);
             assert!(
-                (got - mean).abs() <= 0.01 * level as f32,
-                "level {level} ({x}, {y}) colour {channel}: {got} against {mean}"
+                (got - depth).abs() <= level as f32,
+                "level {level} ({x}, {y}) depth: {got} against {depth}"
             );
         }
-        let depth = footprint
-            .iter()
-            .map(|&(fx, fy)| f32::from(full_detail.get_pixel(fx, fy).0[3]))
-            .sum::<f32>()
-            / count;
-        let got = f32::from(small_detail.get_pixel(x, y).0[3]);
-        assert!(
-            (got - depth).abs() <= level as f32,
-            "level {level} ({x}, {y}) depth: {got} against {depth}"
-        );
     }
     assert!(checked > 0, "level {level} has fully covered texels");
+}
+
+/// Asks a fresh app on `cache` for the impostor saved under `slot`, and
+/// checks that it is read from disk, not baked, with its textures in
+/// `formats` and every level. Returns how long it took to arrive.
+fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -> Duration {
+    let mut app = headless_app(cache, bc7);
+    let mut cameras = HashSet::new();
+    let asked = request(&mut app, slot, BAKE);
+    let entity = app.world_mut().spawn(asked).id();
+    let took = update_until(&mut app, "the saved impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(cameras.is_empty(), "a saved impostor is not baked again");
+    let impostor = baked(&app, entity).unwrap().0;
+    let images = app.world().resource::<Assets<Image>>();
+    for (handle, format) in [
+        (&impostor.albedo, formats[0]),
+        (&impostor.normal, formats[1]),
+    ] {
+        let image = images.get(handle).unwrap();
+        assert_eq!(image.texture_descriptor.format, format);
+        assert_eq!(image.texture_descriptor.mip_level_count, LEVELS);
+        assert_eq!(image.width(), BAKE.atlas_size());
+    }
+    took
+}
+
+/// The sizes of `key`'s saved files in `dir`, in bytes.
+fn file_sizes(dir: &Path, key: ImpostorKey) -> [u64; 2] {
+    TEXTURES.map(|(texture, _)| std::fs::metadata(file(dir, key, texture)).unwrap().len())
 }
 
 #[test]
 #[ignore = "requires a GPU"]
 fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
     let cache = folder("bakes");
-    let mut app = headless_app(&cache);
+    let mut app = headless_app(&cache, false);
     let mut cameras = HashSet::new();
 
     // One key asked for twice, another through a batch.
@@ -266,63 +448,134 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
 
     // The batch finishes, and every file is written.
     update_until(&mut app, "the batch and the files", &mut cameras, |app| {
-        let world = app.world();
-        let progress = world.get::<ImpostorBatchProgress>(batch).unwrap();
-        progress.done == 1
-            && progress.total == 1
-            && world.resource::<ImpostorWrites>().pending() == 0
+        let progress = app.world().get::<ImpostorBatchProgress>(batch).unwrap();
+        progress.done == 1 && progress.total == 1 && saved_all(app)
     });
     assert_eq!(cameras.len(), 4, "two cameras for each of the two keys");
 
-    // Warm: another bake with the pipelines built.
+    // Warm: another bake with the pipelines built, then its saving.
     let warm_request = request(&mut app, 3, BAKE);
     let warm_entity = app.world_mut().spawn(warm_request).id();
     let warm = update_until(&mut app, "the warm impostor", &mut cameras, |app| {
         baked(app, warm_entity).is_some()
     });
+    let save = update_until(&mut app, "the warm files", &mut cameras, saved_all);
     println!(
-        "8 × 8 by 256, request to ready: cold {:.0} ms, warm {:.0} ms",
+        "8 × 8 by 256, request to ready: cold {:.0} ms, warm {:.0} ms; \
+         ready to saved as RGBA: {:.0} ms",
         cold.as_secs_f64() * 1e3,
-        warm.as_secs_f64() * 1e3
+        warm.as_secs_f64() * 1e3,
+        save.as_secs_f64() * 1e3
     );
 
-    // The saved levels have the sizes their levels should have, and each
-    // smaller one halves the one above.
+    // The saved textures are exact RGBA with every level, each the size
+    // its level should be, and each smaller level made from the full size.
     let size = BAKE.atlas_size();
-    for atlas in ["albedo", "normal"] {
-        for level in 0..LEVELS {
-            let png = saved(&cache, key, atlas, level);
-            assert_eq!(
-                png.dimensions(),
-                (size >> level, size >> level),
-                "{atlas} {level}"
-            );
-        }
-    }
-    let full = [
-        saved(&cache, key, "albedo", 0),
-        saved(&cache, key, "normal", 0),
-    ];
-    for level in 1..LEVELS {
-        let small = [
-            saved(&cache, key, "albedo", level),
-            saved(&cache, key, "normal", level),
-        ];
-        assert_made_from_full(&full, small, level);
+    let [colour, detail] = TEXTURES.map(|texture| {
+        let image = saved(&cache, key, texture);
+        let format = if texture.1 {
+            TextureFormat::Rgba8UnormSrgb
+        } else {
+            TextureFormat::Rgba8Unorm
+        };
+        assert_eq!(image.texture_descriptor.format, format);
+        assert_eq!(image.texture_descriptor.mip_level_count, LEVELS);
+        assert_eq!(image.width(), size);
+        levels(&image)
+    });
+    for level in 1..LEVELS as usize {
+        assert_made_from_full(
+            [&colour[0], &detail[0]],
+            [&colour[level], &detail[level]],
+            level as u32,
+        );
     }
 
-    // The full-size files hold exactly what the GPU holds, read back on
+    // The full-size levels hold exactly what the GPU holds, read back on
     // their own path, and empty texels were filled from the object.
-    for (atlas, handle) in [("albedo", &impostor.albedo), ("normal", &impostor.normal)] {
+    for (levels, handle) in [(&colour, &impostor.albedo), (&detail, &impostor.normal)] {
         let gpu = read_level_0(&mut app, handle.clone(), size);
-        assert_eq!(saved(&cache, key, atlas, 0).into_raw(), gpu, "{atlas}");
+        assert!(
+            levels[0].data == gpu,
+            "a saved level differs from the GPU's"
+        );
     }
-    let albedo = saved(&cache, key, "albedo", 0);
-    let filled = albedo
-        .pixels()
-        .filter(|p| p.0[3] == 0 && p.0[..3] != [0, 0, 0])
+    let filled = colour[0]
+        .data
+        .chunks(4)
+        .filter(|p| p[3] == 0 && p[..3] != [0, 0, 0])
         .count();
     assert!(filled > 0, "empty texels are filled from the object");
+
+    // A later run reads it instead of baking it.
+    drop(app);
+    let rgba = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
+    let load = load_again(&cache, false, 1, rgba);
+    println!(
+        "RGBA files: {:?} bytes; request to ready from them: {:.0} ms",
+        file_sizes(&cache, key),
+        load.as_secs_f64() * 1e3
+    );
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+#[ignore = "requires a GPU with BC7"]
+fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
+    let cache = folder("bc7");
+    let mut app = headless_app(&cache, true);
+    let mut cameras = HashSet::new();
+
+    // A bake, then its saving in the background.
+    let baking = request(&mut app, 5, BAKE);
+    let key = baking.key;
+    let entity = app.world_mut().spawn(baking).id();
+    update_until(&mut app, "the impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    let save = update_until(&mut app, "the files", &mut cameras, saved_all);
+    drop(app);
+
+    // Both files are BC7 with every level.
+    let compressed = TEXTURES.map(|texture| {
+        let image = saved(&cache, key, texture);
+        let format = if texture.1 {
+            TextureFormat::Bc7RgbaUnormSrgb
+        } else {
+            TextureFormat::Bc7RgbaUnorm
+        };
+        assert_eq!(image.texture_descriptor.format, format);
+        assert_eq!(image.texture_descriptor.mip_level_count, LEVELS);
+        assert_eq!(image.width(), BAKE.atlas_size());
+        decode_bc7(&image)
+    });
+    let bc7_sizes = file_sizes(&cache, key);
+
+    // A later run reads them as BC7 instead of baking.
+    let bc7 = [TextureFormat::Bc7RgbaUnormSrgb, TextureFormat::Bc7RgbaUnorm];
+    let load = load_again(&cache, true, 5, bc7);
+    println!(
+        "BC7 files: {bc7_sizes:?} bytes; ready to saved: {:.0} ms; \
+         request to ready from them: {:.0} ms",
+        save.as_secs_f64() * 1e3,
+        load.as_secs_f64() * 1e3
+    );
+
+    // Where the GPU can't sample them, the impostor is baked again, and
+    // saved as exact RGBA over them.
+    let mut app = headless_app(&cache, false);
+    let mut cameras = HashSet::new();
+    let again = request(&mut app, 5, BAKE);
+    let entity = app.world_mut().spawn(again).id();
+    update_until(&mut app, "the bake without BC7", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(!cameras.is_empty(), "baked again without BC7");
+    update_until(&mut app, "the exact files", &mut cameras, saved_all);
+
+    // What BC7 lost, against that bake of the same object.
+    let exact = TEXTURES.map(|texture| levels(&saved(&cache, key, texture)));
+    print_bc7_error([&exact[0], &exact[1]], [&compressed[0], &compressed[1]]);
     let _ = std::fs::remove_dir_all(&cache);
 }
 
@@ -330,7 +583,7 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
 #[ignore = "requires a GPU"]
 fn a_bake_the_device_cannot_do_is_refused_once() {
     let cache = folder("refused");
-    let mut app = headless_app(&cache);
+    let mut app = headless_app(&cache, false);
 
     // An atlas of 64 × 512 = 32768 texels a side, over every GPU's limit.
     let too_large = request(&mut app, 4, BakeSettings::new(64, 512));

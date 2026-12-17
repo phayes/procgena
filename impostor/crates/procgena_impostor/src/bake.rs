@@ -510,6 +510,7 @@ pub(crate) fn finish_bakes(
     mut impostors: ResMut<Impostors>,
     mut writes: ResMut<ImpostorWrites>,
     mut materials: ResMut<Assets<ImpostorMaterial>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
 ) {
     // Count only frames drawn with every pipeline built.
     for bake in &mut active.bakes {
@@ -567,7 +568,8 @@ pub(crate) fn finish_bakes(
                 active.failed.insert(key);
             }
             FinishReport::Read(key, read) => {
-                writes.save(settings.cache_dir.as_deref(), key, read);
+                let bc7 = cache::supports_bc7(formats.as_deref());
+                writes.save(settings.cache_dir.as_deref(), key, read, bc7);
             }
         }
     }

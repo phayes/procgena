@@ -83,7 +83,7 @@ use bevy::prelude::*;
 use bevy::render::{ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::shader::{Shader, load_shader_library};
 
-pub use cache::{ImpostorWrites, compress_impostors};
+pub use cache::ImpostorWrites;
 
 pub use bake::{
     BakePart, BakedImpostor, Impostor, ImpostorBakeCamera, ImpostorQuad, ImpostorReady,
@@ -110,11 +110,17 @@ pub struct ImpostorSettings {
     pub settle_frames: u32,
     /// A folder baked impostors are saved to and read back from on later
     /// runs, created if missing. `None` keeps impostors in memory only.
+    ///
+    /// Each impostor is saved as KTX2 files, compressed in the background
+    /// after its bake: as BC7 where the GPU can sample it, which takes a
+    /// quarter of the GPU memory when the impostor is loaded again, and
+    /// otherwise as exact RGBA. A folder saved on a GPU with BC7 is not used
+    /// on one without it; those impostors are baked again.
     pub cache_dir: Option<PathBuf>,
     /// A read-only folder of impostors shipped with the game, looked in
-    /// before `cache_dir`; fill it with [`ImpostorWrites`]-tracked bakes
-    /// saved to a `cache_dir` ahead of time, then ideally run
-    /// [`compress_impostors`] on them.
+    /// before `cache_dir`. Fill it by baking into a `cache_dir` ahead of
+    /// time, waiting for [`ImpostorWrites::pending`] to reach 0, and
+    /// shipping that folder's files.
     pub shipped_dir: Option<PathBuf>,
 }
 
@@ -419,9 +425,10 @@ mod tests {
                 normal: vec![vec![128; 64]],
             },
         };
-        cache::write(&shipped, in_both.key, &stored(1.0)).unwrap();
-        cache::write(&cached, in_both.key, &stored(2.0)).unwrap();
-        cache::write(&cached, in_cache.key, &stored(3.0)).unwrap();
+        // As exact RGBA: this app has no GPU, so no BC7.
+        cache::write(&shipped, in_both.key, &stored(1.0), false).unwrap();
+        cache::write(&cached, in_both.key, &stored(2.0), false).unwrap();
+        cache::write(&cached, in_cache.key, &stored(3.0), false).unwrap();
         {
             let mut settings = app.world_mut().resource_mut::<ImpostorSettings>();
             settings.shipped_dir = Some(shipped.clone());

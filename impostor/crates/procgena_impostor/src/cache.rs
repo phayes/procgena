@@ -1,19 +1,23 @@
 //! Impostors on disk: a read-only folder shipped with a game, and a
 //! writable cache folder that bakes are saved to.
 //!
-//! Each impostor is named after its key: `<key>.txt` with its layout,
-//! bounds and number of mip levels, and its colour and normal atlases with
-//! every mip level, one PNG per level: `<key>.albedo.<level>.png` and
-//! `<key>.normal.<level>.png`, level 0 being the full size. After
-//! [`compress_impostors`] they are instead `<key>.albedo.ktx2` and
-//! `<key>.normal.ktx2`, each holding every level. Files are written under
-//! temporary names and renamed into place, so another process never reads
-//! half a file.
+//! Each impostor is a set of KTX2 files named after its key, one per
+//! texture: `<key>.albedo.ktx2` and `<key>.normal.ktx2`. Each holds every
+//! mip level, as BC7 blocks where the GPU can sample them and every level
+//! is a whole number of 4 × 4 blocks, otherwise as exact RGBA pixels, and
+//! each level is compressed with Zstd. Each file also holds the impostor's
+//! layout and bounds, and a number shared by the files of one bake; a set
+//! is used only if every file is there, can be read, and is from the same
+//! bake. Files are written under temporary names and renamed into place,
+//! so another process never reads half a file.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{
@@ -22,14 +26,13 @@ use bevy::image::{
 };
 use bevy::math::Vec3;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
+use bevy::tasks::{AsyncComputeTaskPool, IoTaskPool, Task, block_on, poll_once};
 
 use crate::ImpostorSettings;
 use crate::bake::{Impostor, Impostors};
 use crate::finish;
 use crate::key::ImpostorKey;
-use crate::ktx2::encode_bc7;
+use crate::ktx2::{self, Level, Pixels};
 use crate::material::ImpostorMaterial;
 
 /// An impostor's colour and normal atlases at every mip level, the
@@ -55,6 +58,90 @@ pub(crate) struct StoredImpostor {
     pub(crate) levels: MipChains,
 }
 
+/// One of the textures an impostor is saved as.
+#[derive(Debug, Clone, Copy)]
+struct TextureFile {
+    /// What follows the key in the file's name.
+    suffix: &'static str,
+    /// Whether the texture holds sRGB colour.
+    srgb: bool,
+    /// How many times the texture is halved along each side from the
+    /// atlas size.
+    shrink: u32,
+}
+
+/// The colour atlas, with coverage in alpha.
+const ALBEDO: TextureFile = TextureFile {
+    suffix: "albedo.ktx2",
+    srgb: true,
+    shrink: 0,
+};
+
+/// The normal atlas, with depth in alpha.
+const NORMAL: TextureFile = TextureFile {
+    suffix: "normal.ktx2",
+    srgb: false,
+    shrink: 0,
+};
+
+/// Version of the stored files; impostors of another version are ignored.
+///
+/// - 2: every mip level is stored, not only the full size.
+/// - 3: one KTX2 file per texture, holding the layout and bounds.
+const FORMAT: u32 = 3;
+
+/// The layout, bounds and bake that every file of a saved impostor holds,
+/// stored as text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Metadata {
+    /// A number shared only by the files of one bake.
+    bake: u64,
+    frames: u32,
+    /// Pixels along each side of the atlas at full size.
+    size: u32,
+    center: Vec3,
+    radius: f32,
+}
+
+impl Metadata {
+    /// The text stored in each file.
+    fn text(&self) -> String {
+        let c = self.center;
+        format!(
+            "format {FORMAT}\nbake {:016x}\nframes {}\nsize {}\ncenter {} {} {}\nradius {}\n",
+            self.bake, self.frames, self.size, c.x, c.y, c.z, self.radius
+        )
+    }
+
+    /// Reads `text` as [`Metadata::text`] writes it, or `None` if it is of
+    /// another format version or isn't whole.
+    fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        let mut field = |field: &str| -> Option<Vec<&str>> {
+            let rest = lines.next()?.strip_prefix(field)?.strip_prefix(' ')?;
+            Some(rest.split(' ').collect())
+        };
+        if field("format")?.first()?.parse::<u32>().ok()? != FORMAT {
+            return None;
+        }
+        let bake = u64::from_str_radix(field("bake")?.first()?, 16).ok()?;
+        let frames = field("frames")?.first()?.parse().ok()?;
+        let size = field("size")?.first()?.parse().ok()?;
+        let center: Vec<f32> = field("center")?
+            .iter()
+            .map(|v| v.parse().ok())
+            .collect::<Option<_>>()?;
+        let radius = field("radius")?.first()?.parse().ok()?;
+        Some(Self {
+            bake,
+            frames,
+            size,
+            center: Vec3::from_slice(center.get(..3)?),
+            radius,
+        })
+    }
+}
+
 /// An impostor read from disk, its atlases ready for the GPU with every
 /// mip level.
 struct LoadedImpostor {
@@ -65,56 +152,9 @@ struct LoadedImpostor {
     normal: Image,
 }
 
-/// An impostor's layout, bounds and number of mip levels, from its `.txt`
-/// file.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Layout {
-    frames: u32,
-    size: u32,
-    center: Vec3,
-    radius: f32,
-    levels: u32,
-}
-
-/// Version of the stored files; impostors of another version are ignored.
-///
-/// - 2: every mip level is stored, not only the full size.
-const FORMAT: &str = "procgena_impostor 2";
-
 /// The file holding `name`'s `suffix` in `dir`; `name` is a key as text.
 fn path(dir: &Path, name: &str, suffix: &str) -> PathBuf {
     dir.join(format!("{name}.{suffix}"))
-}
-
-/// Reads the layout stored for `name` in `dir`, or `None` if it isn't
-/// there, can't be read, is of another format version, or names more mip
-/// levels than the size can be halved into.
-fn read_layout(dir: &Path, name: &str) -> Option<Layout> {
-    let text = fs::read_to_string(path(dir, name, "txt")).ok()?;
-    let mut lines = text.lines();
-    if lines.next()? != FORMAT {
-        return None;
-    }
-    let mut field = |field: &str| -> Option<Vec<f32>> {
-        let line = lines.next()?;
-        let rest = line.strip_prefix(field)?.strip_prefix(' ')?;
-        rest.split(' ').map(|v| v.parse().ok()).collect()
-    };
-    let frames = *field("frames")?.first()? as u32;
-    let size = *field("size")?.first()? as u32;
-    let center = field("center")?;
-    let radius = *field("radius")?.first()?;
-    let levels = *field("levels")?.first()? as u32;
-    if levels == 0 || size.checked_shr(levels - 1).is_none_or(|side| side == 0) {
-        return None;
-    }
-    Some(Layout {
-        frames,
-        size,
-        center: Vec3::new(*center.first()?, *center.get(1)?, *center.get(2)?),
-        radius,
-        levels,
-    })
 }
 
 /// Writes `contents` to `target` under a temporary name, then renames it
@@ -126,120 +166,94 @@ fn write_atomically(target: &Path, contents: &[u8]) -> io::Result<()> {
     fs::rename(&temporary, target)
 }
 
-/// Writes `layout` for `name` into `dir`. Write it after the atlases, so
-/// a reader sees either the whole impostor or none of it.
-fn write_layout(dir: &Path, name: &str, layout: Layout) -> io::Result<()> {
-    let c = layout.center;
-    let text = format!(
-        "{FORMAT}\nframes {}\nsize {}\ncenter {} {} {}\nradius {}\nlevels {}\n",
-        layout.frames, layout.size, c.x, c.y, c.z, layout.radius, layout.levels
-    );
-    write_atomically(&path(dir, name, "txt"), text.as_bytes())
+/// A number unlikely to be given to any other bake.
+fn bake_number() -> u64 {
+    let mut hasher = RandomState::new().build_hasher();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    hasher.write_u128(now.as_nanos());
+    hasher.write_u32(std::process::id());
+    hasher.finish()
 }
 
-/// The suffix of mip `level` of the PNG atlas called `atlas` (`albedo` or
-/// `normal`).
-fn png_suffix(atlas: &str, level: usize) -> String {
-    format!("{atlas}.{level}.png")
-}
-
-/// Decodes every mip level of `name`'s PNG atlas called `atlas` in `dir`,
-/// as `layout` describes them, or `None` if a level is missing, can't be
-/// read, or isn't the size its level should be.
-fn read_pngs(dir: &Path, name: &str, atlas: &str, layout: Layout) -> Option<Vec<Vec<u8>>> {
-    (0..layout.levels as usize)
-        .map(|level| {
-            let side = layout.size >> level;
-            let image = image::open(path(dir, name, &png_suffix(atlas, level)))
-                .ok()?
-                .into_rgba8();
-            (image.width() == side && image.height() == side).then(|| image.into_raw())
-        })
-        .collect()
-}
-
-/// Reads the impostor stored as PNGs for `name` in `dir`, or `None` if it
-/// isn't there or can't be read.
-fn read_named(dir: &Path, name: &str) -> Option<StoredImpostor> {
-    let layout = read_layout(dir, name)?;
-    Some(StoredImpostor {
-        frames: layout.frames,
-        size: layout.size,
-        center: layout.center,
-        radius: layout.radius,
-        levels: MipChains {
-            albedo: read_pngs(dir, name, "albedo", layout)?,
-            normal: read_pngs(dir, name, "normal", layout)?,
-        },
-    })
-}
-
-/// Reads the impostor stored as PNGs for `key` in `dir`, or `None` if it
-/// isn't there or can't be read.
-#[cfg(test)]
-fn read(dir: &Path, key: ImpostorKey) -> Option<StoredImpostor> {
-    read_named(dir, &key.to_string())
-}
-
-/// Reads the impostor stored for `key` in `dir` and prepares its atlases
-/// for the GPU with their stored mip levels: the compressed files when
-/// `bc7` is set and they are there, otherwise the PNGs.
-fn load(dir: &Path, key: ImpostorKey, bc7: bool) -> Option<LoadedImpostor> {
-    let name = key.to_string();
-    let layout = read_layout(dir, &name)?;
-    let compressed = bc7
-        .then(|| {
-            let albedo = read_ktx2(dir, &name, "albedo.ktx2", layout, true)?;
-            let normal = read_ktx2(dir, &name, "normal.ktx2", layout, false)?;
-            Some((albedo, normal))
-        })
-        .flatten();
-    let (albedo, normal) = match compressed {
-        Some(atlases) => atlases,
-        None => {
-            let levels = MipChains {
-                albedo: read_pngs(dir, &name, "albedo", layout)?,
-                normal: read_pngs(dir, &name, "normal", layout)?,
-            };
-            atlas_images(layout.size, levels)
-        }
+/// The bytes of `texture`'s KTX2 file from `levels`, RGBA pixels from
+/// `size` texels square down, each half the side of the one before, with
+/// `metadata` as its text. The texels are BC7 if `bc7` is set and every
+/// level is whole blocks. They are compressed in parallel on the
+/// [`AsyncComputeTaskPool`].
+async fn encode(
+    texture: TextureFile,
+    levels: Arc<Vec<Vec<u8>>>,
+    size: u32,
+    bc7: bool,
+    metadata: Arc<str>,
+) -> Vec<u8> {
+    let pool = AsyncComputeTaskPool::get();
+    let pixels = if bc7 && ktx2::whole_blocks(size, levels.len()) {
+        Pixels::Bc7
+    } else {
+        Pixels::Rgba8
     };
-    Some(LoadedImpostor {
-        frames: layout.frames,
-        center: layout.center,
-        radius: layout.radius,
-        albedo,
-        normal,
-    })
-}
 
-/// Reads `name`'s compressed atlas with `suffix` in `dir`, if its size and
-/// number of mip levels are those `layout` gives.
-fn read_ktx2(dir: &Path, name: &str, suffix: &str, layout: Layout, srgb: bool) -> Option<Image> {
-    let bytes = fs::read(path(dir, name, suffix)).ok()?;
-    let mut image = Image::from_buffer(
-        &bytes,
-        ImageType::Extension("ktx2"),
-        CompressedImageFormats::BC,
-        srgb,
-        ImageSampler::Descriptor(ImageSamplerDescriptor::linear()),
-        RenderAssetUsages::RENDER_WORLD,
+    // Each level in its own task: its BC7 blocks in strips of block rows
+    // across the pool's threads, then compressed with Zstd.
+    let strips = pool.thread_num().max(1) as u32;
+    let tasks: Vec<Task<Level>> = (0..levels.len())
+        .map(|level| {
+            let side = size >> level;
+            let parts: Vec<Task<Vec<u8>>> = match pixels {
+                Pixels::Rgba8 => Vec::new(),
+                Pixels::Bc7 => {
+                    let rows = side / 4;
+                    let count = strips.min(rows);
+                    (0..count)
+                        .map(|strip| {
+                            let levels = levels.clone();
+                            let block_rows = strip * rows / count..(strip + 1) * rows / count;
+                            pool.spawn(
+                                async move { ktx2::bc7_blocks(&levels[level], side, block_rows) },
+                            )
+                        })
+                        .collect()
+                }
+            };
+            let levels = levels.clone();
+            pool.spawn(async move {
+                match pixels {
+                    Pixels::Rgba8 => Level::compress(&levels[level]),
+                    Pixels::Bc7 => {
+                        let mut blocks = Vec::with_capacity(ktx2::bc7_len(side));
+                        for part in parts {
+                            blocks.extend_from_slice(&part.await);
+                        }
+                        Level::compress(&blocks)
+                    }
+                }
+            })
+        })
+        .collect();
+    let mut stored = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        stored.push(task.await);
+    }
+    ktx2::file(
+        pixels,
+        texture.srgb,
+        size >> texture.shrink,
+        &stored,
+        &metadata,
     )
-    .ok()?;
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
-    let whole = image.width() == layout.size
-        && image.height() == layout.size
-        && image.texture_descriptor.mip_level_count == layout.levels;
-    whole.then_some(image)
 }
 
-/// Writes `stored` for `key` into `dir` as one PNG per atlas and mip level,
-/// creating `dir` if needed. The `.txt` comes last, so a reader sees
-/// either the whole impostor or none of it.
+/// Saves `stored` for `key` into `dir`, creating `dir` if needed: one KTX2
+/// file per texture, BC7 where `bc7` allows, as the [module](self)
+/// describes. Compressing runs on the [`AsyncComputeTaskPool`], which must
+/// exist.
 ///
-/// Fails if the atlases have no levels or different numbers of them, or a
-/// level isn't the size its level should be.
-pub(crate) fn write(dir: &Path, key: ImpostorKey, stored: &StoredImpostor) -> io::Result<()> {
+/// Fails if the atlases have no levels or different numbers of them, a
+/// level isn't the size its level should be, or a file can't be written.
+async fn save(dir: PathBuf, key: ImpostorKey, stored: StoredImpostor, bc7: bool) -> io::Result<()> {
     // Check every level before writing any.
     let levels = &stored.levels;
     let whole = |atlas: &[Vec<u8>]| {
@@ -259,131 +273,90 @@ pub(crate) fn write(dir: &Path, key: ImpostorKey, stored: &StoredImpostor) -> io
         ));
     }
 
-    // Each level of each atlas, then the layout.
-    fs::create_dir_all(dir)?;
-    let name = key.to_string();
-    for (atlas, chain) in [("albedo", &levels.albedo), ("normal", &levels.normal)] {
-        for (level, pixels) in chain.iter().enumerate() {
-            let side = stored.size >> level;
-            let mut png = Vec::new();
-            image::write_buffer_with_format(
-                &mut io::Cursor::new(&mut png),
-                pixels,
-                side,
-                side,
-                image::ColorType::Rgba8,
-                image::ImageFormat::Png,
-            )
-            .map_err(io::Error::other)?;
-            write_atomically(&path(dir, &name, &png_suffix(atlas, level)), &png)?;
-        }
-    }
-    write_layout(dir, &name, stored_layout(stored))
-}
-
-fn stored_layout(stored: &StoredImpostor) -> Layout {
-    Layout {
+    // Both textures compressed at once, each holding the same metadata.
+    let metadata: Arc<str> = Metadata {
+        bake: bake_number(),
         frames: stored.frames,
         size: stored.size,
         center: stored.center,
         radius: stored.radius,
-        levels: stored.levels.albedo.len() as u32,
     }
-}
+    .text()
+    .into();
+    let StoredImpostor { size, levels, .. } = stored;
+    let pool = AsyncComputeTaskPool::get();
+    let textures = [(ALBEDO, levels.albedo), (NORMAL, levels.normal)].map(|(texture, levels)| {
+        let file = encode(texture, Arc::new(levels), size, bc7, metadata.clone());
+        (texture, pool.spawn(file))
+    });
 
-/// Compresses every impostor saved as PNGs in `from` (a
-/// [`cache_dir`](ImpostorSettings::cache_dir)) into `to`, ready to ship as
-/// a [`shipped_dir`](ImpostorSettings::shipped_dir): both atlases as KTX2
-/// files of BC7 texels with the mip levels stored beside them, and a copy
-/// of each `.txt`. `to` is created if needed, and may be `from` itself.
-///
-/// Compressed atlases take a quarter of the GPU memory, load without
-/// decoding, and look smoother far away. They are used only on GPUs that
-/// support BC7 (every desktop GPU); elsewhere a shipped folder that holds
-/// only compressed files is skipped, and those impostors are baked.
-///
-/// Returns how many impostors were compressed. This takes a moment per
-/// impostor, so run it offline or behind a loading screen, not every frame.
-///
-/// # Errors
-///
-/// Fails if a folder can't be read or written, or a mip level of an
-/// impostor's atlases isn't a whole number of 4 × 4 blocks (for example,
-/// the settings' `frames × frame_size` isn't a multiple of 4). Impostors
-/// whose files are damaged, missing or of another version are skipped.
-pub fn compress_impostors(from: &Path, to: &Path) -> io::Result<usize> {
-    fs::create_dir_all(to)?;
-    let mut compressed = 0;
-    for entry in fs::read_dir(from)? {
-        let entry_path = entry?.path();
-        if entry_path.extension().is_none_or(|e| e != "txt") {
-            continue;
-        }
-        let Some(name) = entry_path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let Some(stored) = read_named(from, name) else {
-            continue;
-        };
-
-        // Each atlas, with its stored mip levels, compressed into a file.
-        for (suffix, levels, srgb) in [
-            ("albedo.ktx2", &stored.levels.albedo, true),
-            ("normal.ktx2", &stored.levels.normal, false),
-        ] {
-            let file = encode_bc7(levels, stored.size, srgb).ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!(
-                        "impostor {name}: atlases of {} pixels or their mip levels \
-                         aren't whole 4 × 4 blocks",
-                        stored.size
-                    ),
-                )
-            })?;
-            write_atomically(&path(to, name, suffix), &file)?;
-        }
-        write_layout(to, name, stored_layout(&stored))?;
-        compressed += 1;
+    // Then each file in turn.
+    fs::create_dir_all(&dir)?;
+    let name = key.to_string();
+    for (texture, file) in textures {
+        write_atomically(&path(&dir, &name, texture.suffix), &file.await)?;
     }
-    Ok(compressed)
+    Ok(())
 }
 
-/// GPU images of an impostor's colour (sRGB) and normal (linear) atlases
-/// from their mip chains, sampled smoothly, kept only on the GPU.
-pub(crate) fn atlas_images(size: u32, chains: MipChains) -> (Image, Image) {
-    (
-        atlas_image(size, chains.albedo, true),
-        atlas_image(size, chains.normal, false),
-    )
+/// Saves `stored` for `key` into `dir` as [`save`] does, and waits for it.
+#[cfg(test)]
+pub(crate) fn write(
+    dir: &Path,
+    key: ImpostorKey,
+    stored: &StoredImpostor,
+    bc7: bool,
+) -> io::Result<()> {
+    AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+    block_on(save(dir.to_path_buf(), key, stored.clone(), bc7))
 }
 
-/// A GPU image from `levels`, RGBA pixels from `size` pixels square down,
-/// halving each time.
-fn atlas_image(size: u32, levels: Vec<Vec<u8>>, srgb: bool) -> Image {
-    let format = if srgb {
-        TextureFormat::Rgba8UnormSrgb
+/// Reads `texture`'s file for `name` in `dir` and prepares it for the GPU,
+/// with its metadata. `None` if the file is missing, can't be read, holds
+/// no metadata of this format version, isn't the size its metadata gives,
+/// or holds BC7 and `bc7` isn't set.
+fn read_texture(
+    dir: &Path,
+    name: &str,
+    texture: TextureFile,
+    bc7: bool,
+) -> Option<(Metadata, Image)> {
+    let bytes = fs::read(path(dir, name, texture.suffix)).ok()?;
+    let metadata = Metadata::parse(ktx2::metadata(&bytes)?)?;
+    let formats = if bc7 {
+        CompressedImageFormats::BC
     } else {
-        TextureFormat::Rgba8Unorm
+        CompressedImageFormats::NONE
     };
-    // Made from the full-size level, then given every level.
-    let level_count = levels.len() as u32;
-    let all_levels = levels.concat();
-    let mut image = Image::new(
-        Extent3d {
-            width: size,
-            height: size,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        levels.into_iter().next().unwrap_or_default(),
-        format,
+    let mut image = Image::from_buffer(
+        &bytes,
+        ImageType::Extension("ktx2"),
+        formats,
+        texture.srgb,
+        ImageSampler::Default,
         RenderAssetUsages::RENDER_WORLD,
-    );
-    image.data = Some(all_levels);
-    image.texture_descriptor.mip_level_count = level_count;
+    )
+    .ok()?;
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
-    image
+    let side = metadata.size.checked_shr(texture.shrink)?;
+    (image.width() == side && image.height() == side).then_some((metadata, image))
+}
+
+/// Reads the impostor stored for `key` in `dir` and prepares its atlases
+/// for the GPU with their stored mip levels, or `None` if a file isn't
+/// there or can't be used, or the files aren't from the same bake. `bc7`
+/// says whether the GPU can sample BC7.
+fn load(dir: &Path, key: ImpostorKey, bc7: bool) -> Option<LoadedImpostor> {
+    let name = key.to_string();
+    let (metadata, albedo) = read_texture(dir, &name, ALBEDO, bc7)?;
+    let (normal_metadata, normal) = read_texture(dir, &name, NORMAL, bc7)?;
+    (normal_metadata == metadata).then_some(LoadedImpostor {
+        frames: metadata.frames,
+        center: metadata.center,
+        radius: metadata.radius,
+        albedo,
+        normal,
+    })
 }
 
 /// Impostors being read from disk, and keys known not to be there.
@@ -397,7 +370,7 @@ impl DiskReads {
     /// Whether `key` should wait for the disk: it is being read, or hasn't
     /// been looked for yet, in which case this starts reading it from the
     /// shipped folder, then the cache folder. `bc7` says whether the GPU
-    /// can use compressed atlases.
+    /// can sample BC7.
     pub(crate) fn wait_for(
         &mut self,
         key: ImpostorKey,
@@ -419,7 +392,7 @@ impl DiskReads {
     }
 }
 
-/// Whether the GPU can sample BC7 atlases. False without a GPU.
+/// Whether the GPU can sample BC7 textures. False without a GPU.
 pub(crate) fn supports_bc7(support: Option<&CompressedImageFormatSupport>) -> bool {
     support.is_some_and(|s| s.0.contains(CompressedImageFormats::BC))
 }
@@ -459,18 +432,18 @@ pub(crate) fn finish_reads(
 
 /// Baked impostors being saved to the
 /// [`cache_dir`](ImpostorSettings::cache_dir): read back from the GPU, then
-/// written in the background.
+/// compressed and written in the background.
 #[derive(Resource, Default)]
 pub struct ImpostorWrites {
     /// Impostors waiting for their textures to be read back.
     reading: HashMap<ImpostorKey, Impostor>,
-    /// Files being written.
+    /// Impostors being compressed and written.
     writing: Vec<(ImpostorKey, Task<io::Result<()>>)>,
 }
 
 impl ImpostorWrites {
-    /// How many baked impostors are still being read back or saved. Wait
-    /// for 0 before exiting a pre-baking app.
+    /// How many baked impostors are still being read back, compressed or
+    /// written. Wait for 0 before exiting a pre-baking app.
     pub fn pending(&self) -> usize {
         self.reading.len() + self.writing.len()
     }
@@ -482,13 +455,15 @@ impl ImpostorWrites {
 
     /// Saves the impostor expected under `key` from `read`, every level of
     /// both its textures as [`finish::readback_layout`] lays them out, or
-    /// logs why it can't be. The files are written in the background, into
-    /// `dir` if there is one.
+    /// logs why it can't be. The files are compressed and written in the
+    /// background, into `dir` if there is one, as BC7 where `bc7` says the
+    /// GPU can sample it.
     pub(crate) fn save(
         &mut self,
         dir: Option<&Path>,
         key: ImpostorKey,
         read: Result<Vec<u8>, String>,
+        bc7: bool,
     ) {
         let Some(impostor) = self.reading.remove(&key) else {
             return;
@@ -504,10 +479,11 @@ impl ImpostorWrites {
             return;
         };
         let config = finish::bake_config(key.bake());
-        let task = IoTaskPool::get().spawn(async move {
+        let task = AsyncComputeTaskPool::get().spawn(async move {
             let levels = finish::unpack(&data, &config).ok_or_else(|| {
                 io::Error::new(io::ErrorKind::UnexpectedEof, "the readback is too short")
             })?;
+            drop(data);
             let stored = StoredImpostor {
                 frames: impostor.frames,
                 size: config.atlas_size(),
@@ -515,13 +491,13 @@ impl ImpostorWrites {
                 radius: impostor.radius,
                 levels,
             };
-            write(&dir, key, &stored)
+            save(dir, key, stored, bc7).await
         });
         self.writing.push((key, task));
     }
 }
 
-/// Forgets files that have been written, and logs any that couldn't be.
+/// Forgets impostors that have been saved, and logs any that couldn't be.
 pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
     writes
         .writing
@@ -538,7 +514,15 @@ pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::render::render_resource::TextureFormat;
+
     use super::*;
+
+    /// Colour, then normals, as plain RGBA.
+    const RGBA: [TextureFormat; 2] = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
+
+    /// Colour, then normals, as BC7.
+    const BC7: [TextureFormat; 2] = [TextureFormat::Bc7RgbaUnormSrgb, TextureFormat::Bc7RgbaUnorm];
 
     /// A fresh, empty folder for one test.
     fn folder(name: &str) -> PathBuf {
@@ -580,21 +564,93 @@ mod tests {
         names
     }
 
+    /// Asserts that `loaded` holds `stored`'s layout and bounds, with its
+    /// textures in `formats` and as many levels as `stored`.
+    fn assert_loaded(
+        loaded: &LoadedImpostor,
+        stored: &StoredImpostor,
+        formats: [TextureFormat; 2],
+    ) {
+        assert_eq!(loaded.frames, stored.frames);
+        assert_eq!(loaded.center, stored.center);
+        assert_eq!(loaded.radius, stored.radius);
+        for (image, format) in [(&loaded.albedo, formats[0]), (&loaded.normal, formats[1])] {
+            assert_eq!(image.texture_descriptor.format, format);
+            assert_eq!(
+                image.texture_descriptor.mip_level_count,
+                stored.levels.albedo.len() as u32
+            );
+            assert_eq!(image.width(), stored.size);
+        }
+    }
+
     #[test]
-    fn impostors_round_trip_through_their_files() {
+    fn rgba_impostors_round_trip_exactly() {
         let dir = folder("round_trip");
         let key = ImpostorKey::test(1);
-        assert_eq!(read(&dir, key), None, "nothing is stored yet");
-        // Every level of both atlases comes back unchanged.
+        assert!(load(&dir, key, false).is_none(), "nothing is stored yet");
         let impostor = stored(16, 7, 3);
-        write(&dir, key, &impostor).unwrap();
-        assert_eq!(read(&dir, key), Some(impostor));
+        write(&dir, key, &impostor, false).unwrap();
 
-        // One file per atlas and level, then the layout; no temporary
-        // files are left behind.
-        let names = names(&dir);
-        assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
-        assert_eq!(names.len(), 2 * 3 + 1);
+        // Every level of both atlases comes back unchanged, through Bevy's
+        // own reader, on a GPU with BC7 or without.
+        for bc7 in [false, true] {
+            let loaded = load(&dir, key, bc7).expect("the files are read");
+            assert_loaded(&loaded, &impostor, RGBA);
+            assert_eq!(
+                loaded.albedo.data.as_ref(),
+                Some(&impostor.levels.albedo.concat())
+            );
+            assert_eq!(
+                loaded.normal.data.as_ref(),
+                Some(&impostor.levels.normal.concat())
+            );
+        }
+
+        // One file per texture; no temporary files are left behind.
+        let name = key.to_string();
+        assert_eq!(
+            names(&dir),
+            [format!("{name}.albedo.ktx2"), format!("{name}.normal.ktx2")]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bc7_is_written_where_the_gpu_supports_it() {
+        let dir = folder("bc7");
+        let key = ImpostorKey::test(5);
+        // Views of 32 pixels: levels of 32, 16 and 8 pixels a view.
+        let impostor = stored(64, 3, 3);
+        write(&dir, key, &impostor, true).unwrap();
+        let loaded = load(&dir, key, true).expect("the files are read");
+        assert_loaded(&loaded, &impostor, BC7);
+        // 16 × 16, 8 × 8 and 4 × 4 blocks of 16 bytes.
+        assert_eq!(
+            loaded.albedo.data.as_ref().unwrap().len(),
+            (256 + 64 + 16) * 16
+        );
+
+        // Not used where the GPU can't sample BC7.
+        assert!(load(&dir, key, false).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn levels_that_are_not_whole_blocks_are_written_exactly() {
+        let dir = folder("not_blocks");
+        // Levels of 8, 4 and 2 pixels; and a full size of 6.
+        for (id, size, levels) in [(6, 8, 3), (9, 6, 1)] {
+            let key = ImpostorKey::test(id);
+            let impostor = stored(size, 3, levels);
+            write(&dir, key, &impostor, true).unwrap();
+            let loaded = load(&dir, key, true).expect("the files are read");
+            assert_loaded(&loaded, &impostor, RGBA);
+            assert_eq!(
+                loaded.albedo.data.as_ref(),
+                Some(&impostor.levels.albedo.concat())
+            );
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -608,176 +664,96 @@ mod tests {
         wrong_size.levels.albedo[1].pop();
         let none = stored(16, 1, 0);
         for impostor in [uneven, wrong_size, none] {
-            assert!(write(&dir, key, &impostor).is_err());
-            assert_eq!(read(&dir, key), None);
+            assert!(write(&dir, key, &impostor, false).is_err());
+            assert!(load(&dir, key, false).is_none());
         }
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn damaged_or_foreign_files_are_ignored() {
+    fn missing_cut_off_or_mixed_files_are_ignored() {
         let dir = folder("damaged");
         let key = ImpostorKey::test(2);
         let name = key.to_string();
-        let file = |suffix: &str| path(&dir, &name, suffix);
-        write(&dir, key, &stored(8, 1, 2)).unwrap();
-        assert!(read(&dir, key).is_some());
-        assert!(load(&dir, key, false).is_some());
+        let file = |texture: TextureFile| path(&dir, &name, texture.suffix);
+        let impostor = stored(16, 1, 2);
+        for bc7 in [false, true] {
+            write(&dir, key, &impostor, bc7).unwrap();
+            assert!(load(&dir, key, bc7).is_some());
 
-        // A layout from another format version.
-        let text = fs::read_to_string(file("txt")).unwrap();
-        fs::write(file("txt"), text.replace(FORMAT, "procgena_impostor 0")).unwrap();
-        assert_eq!(read(&dir, key), None);
+            // A missing texture.
+            fs::remove_file(file(NORMAL)).unwrap();
+            assert!(load(&dir, key, bc7).is_none());
 
-        // A missing level.
-        write(&dir, key, &stored(8, 1, 2)).unwrap();
-        fs::remove_file(file("normal.1.png")).unwrap();
-        assert_eq!(read(&dir, key), None);
-        assert!(load(&dir, key, false).is_none());
+            // A texture cut off in its levels, or in its key/value data.
+            for cut in [|len: usize| len - 1, |_| 200] {
+                write(&dir, key, &impostor, bc7).unwrap();
+                let bytes = fs::read(file(ALBEDO)).unwrap();
+                fs::write(file(ALBEDO), &bytes[..cut(bytes.len())]).unwrap();
+                assert!(load(&dir, key, bc7).is_none());
+            }
 
-        // A level cut off part way.
-        write(&dir, key, &stored(8, 1, 2)).unwrap();
-        let png = fs::read(file("albedo.1.png")).unwrap();
-        fs::write(file("albedo.1.png"), &png[..png.len() / 2]).unwrap();
-        assert_eq!(read(&dir, key), None);
-        assert!(load(&dir, key, false).is_none());
-
-        // A level of the wrong size.
-        write(&dir, key, &stored(8, 1, 2)).unwrap();
-        fs::copy(file("albedo.0.png"), file("albedo.1.png")).unwrap();
-        assert_eq!(read(&dir, key), None);
-        assert!(load(&dir, key, false).is_none());
-
-        // More levels than the size can be halved into.
-        write(&dir, key, &stored(8, 1, 2)).unwrap();
-        let text = fs::read_to_string(file("txt")).unwrap();
-        fs::write(file("txt"), text.replace("levels 2", "levels 5")).unwrap();
-        assert_eq!(read(&dir, key), None);
+            // Textures from two bakes, even of the same impostor.
+            write(&dir, key, &impostor, bc7).unwrap();
+            let earlier = fs::read(file(ALBEDO)).unwrap();
+            write(&dir, key, &impostor, bc7).unwrap();
+            assert!(load(&dir, key, bc7).is_some());
+            fs::write(file(ALBEDO), earlier).unwrap();
+            assert!(load(&dir, key, bc7).is_none());
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn impostors_saved_in_the_old_format_are_ignored() {
-        // Version 1 stored only the full size, as `<key>.albedo.png` and
-        // `<key>.normal.png`, with no level count.
+    fn impostors_saved_in_older_formats_are_ignored() {
         let dir = folder("old_format");
         let key = ImpostorKey::test(8);
         let name = key.to_string();
         fs::create_dir_all(&dir).unwrap();
-        let pixels = vec![200u8; 8 * 8 * 4];
-        for suffix in ["albedo.png", "normal.png"] {
-            image::save_buffer(
-                path(&dir, &name, suffix),
-                &pixels,
-                8,
-                8,
-                image::ColorType::Rgba8,
-            )
-            .unwrap();
+
+        // Version 2: a `.txt` and a PNG per level, no KTX2 files.
+        for suffix in ["albedo.0.png", "normal.0.png"] {
+            fs::write(path(&dir, &name, suffix), b"\x89PNG").unwrap();
         }
         fs::write(
             path(&dir, &name, "txt"),
-            "procgena_impostor 1\nframes 2\nsize 8\ncenter 0 0 0\nradius 1\n",
+            "procgena_impostor 2\nframes 2\nsize 8\ncenter 0 0 0\nradius 1\nlevels 1\n",
         )
         .unwrap();
-        assert_eq!(read(&dir, key), None);
         assert!(load(&dir, key, false).is_none());
-        assert_eq!(compress_impostors(&dir, &dir).unwrap(), 0);
-        fs::remove_dir_all(&dir).unwrap();
-    }
 
-    #[test]
-    fn loaded_pngs_keep_their_stored_levels() {
-        let dir = folder("png_mips");
-        let key = ImpostorKey::test(4);
-        // Views of 32 pixels: levels of 32, 16 and 8 pixels a view.
-        let impostor = stored(64, 3, 3);
-        write(&dir, key, &impostor).unwrap();
-        for bc7 in [false, true] {
-            let loaded = load(&dir, key, bc7).expect("the PNGs are read");
-            assert_eq!(loaded.radius, 4.5);
-            for (image, levels) in [
-                (&loaded.albedo, &impostor.levels.albedo),
-                (&loaded.normal, &impostor.levels.normal),
-            ] {
-                assert_eq!(image.texture_descriptor.mip_level_count, 3);
-                assert_eq!(image.data.as_ref().unwrap(), &levels.concat());
+        // KTX2 files that Bevy can read, but without our metadata, or with
+        // that of another format version.
+        let metadata = Metadata {
+            bake: 1,
+            frames: 2,
+            size: 8,
+            center: Vec3::ZERO,
+            radius: 1.0,
+        }
+        .text();
+        let level = Level::compress(&[1; 8 * 8 * 4]);
+        let file = |texture: TextureFile, text: &str| {
+            ktx2::file(
+                Pixels::Rgba8,
+                texture.srgb,
+                8,
+                std::slice::from_ref(&level),
+                text,
+            )
+        };
+        for texture in [ALBEDO, NORMAL] {
+            fs::write(path(&dir, &name, texture.suffix), file(texture, &metadata)).unwrap();
+        }
+        assert!(load(&dir, key, false).is_some(), "this version is read");
+
+        let older = metadata.replace(&format!("format {FORMAT}"), "format 2");
+        for text in ["", older.as_str()] {
+            for texture in [ALBEDO, NORMAL] {
+                fs::write(path(&dir, &name, texture.suffix), file(texture, text)).unwrap();
             }
-            assert_eq!(
-                loaded.albedo.texture_descriptor.format,
-                TextureFormat::Rgba8UnormSrgb
-            );
-            assert_eq!(
-                loaded.normal.texture_descriptor.format,
-                TextureFormat::Rgba8Unorm
-            );
+            assert!(load(&dir, key, false).is_none(), "{text:?}");
         }
         fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn compressed_impostors_are_preferred_where_the_gpu_supports_them() {
-        let cache = folder("compress_from");
-        let shipped = folder("compress_to");
-        let key = ImpostorKey::test(5);
-        // Two levels, where the mip code would make three, each holding a
-        // pattern the mip code would not make.
-        let impostor = stored(64, 3, 2);
-        write(&cache, key, &impostor).unwrap();
-        fs::write(cache.join("notes.md"), "not an impostor").unwrap();
-        assert_eq!(compress_impostors(&cache, &shipped).unwrap(), 1);
-        let name = key.to_string();
-        assert_eq!(
-            names(&shipped),
-            [
-                format!("{name}.albedo.ktx2"),
-                format!("{name}.normal.ktx2"),
-                format!("{name}.txt"),
-            ]
-        );
-
-        // Each file is exactly the stored levels, compressed.
-        for (suffix, levels, srgb) in [
-            ("albedo.ktx2", &impostor.levels.albedo, true),
-            ("normal.ktx2", &impostor.levels.normal, false),
-        ] {
-            assert_eq!(
-                fs::read(path(&shipped, &name, suffix)).unwrap(),
-                encode_bc7(levels, 64, srgb).unwrap()
-            );
-        }
-
-        // Used compressed, with every mip level, when BC7 is supported.
-        let loaded = load(&shipped, key, true).expect("the compressed files are read");
-        assert_eq!(
-            loaded.albedo.texture_descriptor.format,
-            TextureFormat::Bc7RgbaUnormSrgb
-        );
-        assert_eq!(
-            loaded.normal.texture_descriptor.format,
-            TextureFormat::Bc7RgbaUnorm
-        );
-        assert_eq!(loaded.albedo.texture_descriptor.mip_level_count, 2);
-        assert_eq!(loaded.normal.texture_descriptor.mip_level_count, 2);
-        assert_eq!(loaded.center, Vec3::new(0.5, 3.25, -1.0));
-
-        // Skipped otherwise, since there are no PNGs beside them.
-        assert!(load(&shipped, key, false).is_none());
-
-        // A compressed file missing a level isn't used.
-        let short = encode_bc7(&impostor.levels.albedo[..1], 64, true).unwrap();
-        fs::write(path(&shipped, &name, "albedo.ktx2"), short).unwrap();
-        assert!(load(&shipped, key, true).is_none());
-
-        // Atlases that aren't whole blocks can't be compressed, at full
-        // size or at a smaller level.
-        for (id, size, levels) in [(6, 6, 1), (9, 8, 3)] {
-            let odd = ImpostorKey::test(id);
-            write(&cache, odd, &stored(size, 3, levels)).unwrap();
-            assert!(compress_impostors(&cache, &shipped).is_err());
-            fs::remove_file(path(&cache, &odd.to_string(), "txt")).unwrap();
-        }
-        fs::remove_dir_all(&cache).unwrap();
-        fs::remove_dir_all(&shipped).unwrap();
     }
 }

@@ -17,15 +17,18 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_log",
     "bevy_pbr",
     "ktx2",
+    "zstd_rust",
 ] }
-# Encodes and decodes cached atlases as PNG. Bevy already depends on this
-# version through bevy_image.
-image = { version = "0.25", default-features = false, features = ["png"] }
-# Compresses shipped atlases to BC7.
+# Compresses saved atlases to BC7.
 intel_tex_2 = "0.5.0"
+# Compresses each level of a saved atlas with Zstd. Bevy reads them with
+# the same crate.
+ruzstd = "0.9"
 
 [dev-dependencies]
 bevy = { version = "0.20.1" }
+# Decodes BC7 in tests, to measure what compressing a saved atlas loses.
+bcdec_rs = "0.2"
 
 [package.metadata.docs.rs]
 all-features = true

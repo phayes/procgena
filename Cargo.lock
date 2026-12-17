@@ -5871,11 +5871,12 @@ dependencies = [
 name = "procgena_impostor"
 version = "0.1.0"
 dependencies = [
+ "bcdec_rs",
  "bevy",
- "image",
  "intel_tex_2",
  "procgena_core",
  "procgena_impostor_bake",
+ "ruzstd 0.9.1",
 ]
 
 [[package]]
