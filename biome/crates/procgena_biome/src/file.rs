@@ -4,10 +4,8 @@ use crate::{
 };
 use procgena_core::{
     ChildKey,
-    recipe::{
-        self, Layer, Recipe, RecipeFileError, RecipeMeta, ReferenceSlot, References, Registry,
-        expand_slot, slot_reference,
-    },
+    library::{Layer, Library, ReferenceSlot, References, expand_slot, slot_reference},
+    recipe::{self, Recipe, RecipeFileError, RecipeMeta},
 };
 use procgena_terrain::{Flags, Landform, TerrainRecipe};
 use serde::{Deserialize, Serialize};
@@ -195,6 +193,7 @@ impl Recipe for BiomeFile {
                     name: p.name.into_owned(),
                     description: p.description.into_owned(),
                     group: p.group.into_owned(),
+                    ..RecipeMeta::default()
                 },
                 options: BiomeOptions {
                     terrain: p.biome.terrain,
@@ -239,8 +238,8 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
     result
 }
 
-fn expand(v: &mut Value, r: &Registry) -> Result<(), RecipeFileError> {
-    fn needs_expansion<P: Recipe>(v: &Value, r: &Registry) -> bool {
+fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
+    fn needs_expansion<P: Recipe>(v: &Value, r: &Library) -> bool {
         slot_reference(v).is_some_and(|name| {
             !v.is_string() || !matches!(r.find(P::KIND, name), Ok((Layer::BuiltIn, _)))
         })

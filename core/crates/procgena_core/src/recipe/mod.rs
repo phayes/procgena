@@ -18,6 +18,8 @@
 //! name: Tall pine          # optional: the key when not given
 //! description: A pine stretched to twice its height.   # optional
 //! group: My trees          # optional: "File" when not given
+//! tags: [conifer, tall]    # optional: words to find the recipe by
+//! aliases: [big_pine]      # optional: other names to find it by
 //! tree:                    # the options, under the file's kind
 //!   branch:
 //!     length:
@@ -38,6 +40,11 @@
 //!   setting is a plain value named `kind` writes it under another name.
 //! - Without a `base`, the settings are laid over the options' defaults.
 //!
+//! `name`, `description` and `group` are not taken from the base either,
+//! and neither are `tags` and `aliases`: each file lists its own. Tags and
+//! aliases only help people find a recipe; they never change its settings,
+//! its seeds or its content hash.
+//!
 //! A setting the options don't have, or a value of the wrong type, is an
 //! error that names the setting's path, such as `tree.branch.lengths`.
 //!
@@ -54,32 +61,21 @@
 //!
 //! # Projects
 //!
-//! A [`Registry`] holds the built-in recipes of every registered kind and a
-//! project's own recipe files, from a folder laid out as
-//! `recipes/<kind>/<key>.<kind>.yml`. A project file's `base` may name
-//! another project recipe, and its settings may refer to project recipes
-//! by key, such as a layer's trees. A bare key works while one layer has
-//! it; when a project recipe shares a built-in recipe's key, references
-//! write a namespace too: `builtin:pine_small`, or the project's own, such
-//! as `my_forest:pine_small`.
+//! A [`Library`](crate::library::Library) holds the built-in recipes of
+//! every registered kind and a project's own recipe files, and reads
+//! recipes whose `base` or settings name other recipes by key. See
+//! [`library`](crate::library).
 
 mod catalogue;
 mod document;
 mod error;
 mod file;
 mod merge;
-mod registry;
 
 pub use document::{Document, FILE_GROUP};
 pub use error::RecipeFileError;
 pub use file::{Recipe, RecipeMeta, groups, read, write};
 pub use merge::{diff, from_value, merge, to_value, to_yaml};
-pub use registry::{
-    BUILTIN, Entry, Layer, Problem, ProjectRecipe, RecipeRef, Reference, ReferenceSlot, References,
-    Registry, Use, check_namespace, expand_slot, recipe_path, slot_reference,
-};
 
-#[cfg(test)]
-mod registry_tests;
 #[cfg(test)]
 mod tests;

@@ -61,7 +61,7 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 
 | Workspace area | Responsibility |
 |---|---|
-| `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, recipe and metadata handling |
+| `core/crates/procgena_core` | Shared contracts: coordinates, ground, seeds, stable addresses, content hashes, specimen IDs, placement, masks, quality, LOD, recipe and metadata handling, and the asset library |
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
 | `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
 | `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
@@ -603,7 +603,11 @@ Far canopy and cover tints approximate the visual effect of many objects, indepe
 
 Recipes are reusable content definitions. Each generator shares its options across code, built-in catalogues and YAML files. Each level can reference recipes from the level below, so a World can be composed from a Biome catalogue, Ecotopes and assets without reproducing every setting.
 
-A `.<kind>.yml` recipe can name a `base` and specify only its differences. Named content children use stable keys, so references and overrides do not depend on list positions. An Ecotope definition contains `layers:` and `entries:` maps with explicit frozen keys; the entries refer to asset recipes or inline options. There is no separate Scatter recipe kind. A recipe reference can be renamed without changing a child identity or its seed. The recipe registry resolves references, validates options and detects ambiguous names. Namespace qualifiers disambiguate built-in and project recipes; the namespace does not change generation seed keys.
+A `.<kind>.yml` recipe can name a `base` and specify only its differences. Named content children use stable keys, so references and overrides do not depend on list positions. An Ecotope definition contains `layers:` and `entries:` maps with explicit frozen keys; the entries refer to asset recipes or inline options. There is no separate Scatter recipe kind. A recipe reference can be renamed without changing a child identity or its seed. Namespace qualifiers disambiguate built-in and project recipes; the namespace does not change generation seed keys.
+
+A recipe file may also list `tags` and `aliases`, words to find it by. They belong to their own file, are not taken from its `base`, and never change settings, seeds or content hashes.
+
+The asset library (`procgena_core::library`) is the one place to find recipes. Built-in recipes are files in the workspace's `assets/` folder, laid out like a project as `recipes/<kind>/<key>.<kind>.yml`; `assets_dir()` finds the folder, and `PROCGENA_ASSETS` overrides it. Its `procgena.yml` carries the reserved id `builtin`, and its `derived/` folder holds files that are regenerated on demand. A `Library` registers each kind (`register::<P>()`), reads the built-in folder (`load_assets`) and a project's `recipes` folder over it (`load_folder`), and lists every problem it finds without refusing the rest. It resolves references, lays each file over its `base` chain, validates options, detects ambiguous names and answers "used by". `resolve::<P>(reference)` returns an `Arc<P>`, and `entries(kind)` lists a kind's recipes. References written in a built-in recipe are held as `builtin:key`, so they always mean built-in recipes. A library is cheap to clone and remembers what it has resolved; `refresh()` reads the folders again and returns what changed, and `search` and `counts` search and filter every kind by text, kind, group, tag and layer. A kind with no folder under `assets/recipes/` yet takes its built-ins from its code catalogue (`catalogue!`); [ROADMAP](ROADMAP.md#asset-library-track) tracks which kinds have moved.
 
 The metadata system (`procgena_core::meta` and `<kind>.meta.yml`) describes settings, parts and editing constraints so tools can construct consistent controls. Options validation belongs in the generator or shared contract, not exclusively in a studio widget.
 

@@ -1,5 +1,5 @@
 use super::*;
-use procgena_core::recipe::Layer;
+use procgena_core::library::Layer;
 use procgena_gpu::Specimen;
 
 /// A new, missing folder for one test.
@@ -70,6 +70,45 @@ fn a_bundle_manifest_opens_as_a_project() {
         project.registry().namespace(Layer::Project),
         Some("alpine_pack")
     );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn updating_a_recipe_keeps_its_tags_and_aliases() {
+    let root = folder("tags");
+    let mut project = Project::create(&root, "forest", "Forest").unwrap();
+    let doc = Document {
+        base: Some("tg_english_oak_full".into()),
+        tags: vec!["broadleaf".into(), "old".into()],
+        aliases: vec!["big_oak".into()],
+        settings: Some((*Specimen::default().seeded(5).value).clone()),
+        ..Default::default()
+    };
+    let path = project.save_new("flora", "oak", &doc).unwrap();
+
+    // Saving edits starts from the recipe's own document, as Studio does.
+    let mut project = Project::open(&root).unwrap();
+    let mut edited = project
+        .registry()
+        .project_recipe("flora", "oak")
+        .unwrap()
+        .document
+        .clone();
+    edited.settings = Some((*Specimen::default().seeded(6).value).clone());
+    project.update("flora", "oak", &edited).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("seed: 6"), "{text}");
+    let saved = &project
+        .registry()
+        .project_recipe("flora", "oak")
+        .unwrap()
+        .document;
+    assert_eq!(saved.tags, ["broadleaf", "old"]);
+    assert_eq!(saved.aliases, ["big_oak"]);
+    let reread = Document::parse("flora", &text).unwrap();
+    assert_eq!(reread.tags, saved.tags);
+    assert_eq!(reread.aliases, saved.aliases);
     std::fs::remove_dir_all(&root).unwrap();
 }
 

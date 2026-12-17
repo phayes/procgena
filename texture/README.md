@@ -24,7 +24,8 @@ texture:
   weathering: 0.23
 ```
 
-Use the shared registry with `TextureRecipe` for inheritance and namespaces.
+Use the shared library (`procgena_core::library::Library`) with
+`TextureRecipe` for inheritance and namespaces.
 After resolving a project recipe, `texture.reference()` freezes effective
 settings for handing off to a renderer without access to the project.
 Resolve again when the dependency changes. `TextureOptions::from_reference`

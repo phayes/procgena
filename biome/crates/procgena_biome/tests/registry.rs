@@ -1,30 +1,31 @@
-//! Ecotope recipes read through a recipe registry, so a project's Ecotope
+//! Ecotope recipes read through a recipe library, so a project's Ecotope
 //! can use the project's flora, plants, stones, dead wood and mushrooms.
 
 use procgena_biome::{AssetOptions, EcotopeRecipe};
 use procgena_core::ChildKey;
-use procgena_core::recipe::{Layer, RecipeFileError, Registry};
+use procgena_core::library::{Layer, Library};
+use procgena_core::recipe::RecipeFileError;
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
 use procgena_mushroom::MushroomRecipe;
 use procgena_plant::PlantRecipe;
 use procgena_stone::StoneRecipe;
 
-fn registry() -> Registry {
-    let mut registry = Registry::new();
-    registry
+fn library() -> Library {
+    let mut library = Library::new();
+    library
         .register::<FloraRecipe>()
         .register::<PlantRecipe>()
         .register::<StoneRecipe>()
         .register::<DeadwoodRecipe>()
         .register::<MushroomRecipe>()
         .register::<EcotopeRecipe>();
-    registry
+    library
 }
 
 #[test]
-fn a_built_in_ecotope_reads_the_same_through_a_registry() {
-    let registry = registry();
+fn a_built_in_ecotope_reads_the_same_through_a_library() {
+    let library = library();
     for builtin in EcotopeRecipe::all() {
         let text = std::fs::read_to_string(format!(
             "{}/ecotopes/{}.ecotope.yml",
@@ -32,15 +33,15 @@ fn a_built_in_ecotope_reads_the_same_through_a_registry() {
             builtin.key
         ))
         .unwrap();
-        let read: EcotopeRecipe = registry.read(&builtin.key, &text).unwrap();
+        let read: EcotopeRecipe = library.read(&builtin.key, &text).unwrap();
         assert_eq!(read.ecotope, builtin.ecotope, "{}", builtin.key);
     }
 }
 
 #[test]
 fn coastal_forest_resolves_a_project_fir() {
-    let mut registry = registry();
-    registry
+    let mut library = library();
+    library
         .add(
             "flora",
             "short_fir",
@@ -48,7 +49,7 @@ fn coastal_forest_resolves_a_project_fir() {
             None,
         )
         .unwrap();
-    registry
+    library
         .add(
             "ecotope",
             "young_forest",
@@ -62,7 +63,7 @@ ecotope:
             None,
         )
         .unwrap();
-    let forest = registry.resolve::<EcotopeRecipe>("young_forest").unwrap();
+    let forest = library.resolve::<EcotopeRecipe>("young_forest").unwrap();
     let canopy = &forest.ecotope.layers[&ChildKey::from_static("canopy")];
     let firs = &canopy.entries[&ChildKey::from_static("firs")];
     let AssetOptions::Flora(fir) = firs.asset.options() else {
@@ -71,7 +72,7 @@ ecotope:
     assert_eq!(fir.recipe.species, "Douglas Fir");
     assert_eq!(fir.recipe.height, 12.5);
     assert_eq!(firs.placement.spacing, 4.);
-    let uses = registry.used_by("flora", Layer::Project, "short_fir");
+    let uses = library.used_by("flora", Layer::Project, "short_fir");
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].key, "young_forest");
     assert_eq!(
@@ -82,8 +83,8 @@ ecotope:
 
 #[test]
 fn a_project_ecotope_uses_project_assets() {
-    let mut registry = registry();
-    registry
+    let mut library = library();
+    library
         .add(
             "flora",
             "tall_pine",
@@ -91,13 +92,13 @@ fn a_project_ecotope_uses_project_assets() {
             None,
         )
         .unwrap();
-    registry
+    library
         .add("flora", "taller_pine", "base: tall_pine\n", None)
         .unwrap();
-    registry
+    library
         .add("stone", "my_boulder", "base: lichen_boulder\n", None)
         .unwrap();
-    registry
+    library
         .add(
             "ecotope",
             "dark_forest",
@@ -115,8 +116,8 @@ ecotope:
         )
         .unwrap();
 
-    let forest = registry.resolve::<EcotopeRecipe>("dark_forest").unwrap();
-    let taller = registry.resolve::<FloraRecipe>("taller_pine").unwrap();
+    let forest = library.resolve::<EcotopeRecipe>("dark_forest").unwrap();
+    let taller = library.resolve::<FloraRecipe>("taller_pine").unwrap();
 
     let pines = &forest.ecotope.layers[&ChildKey::from_static("pines")];
     let pine = &pines.entries[&ChildKey::from_static("pine_small")];
@@ -138,7 +139,7 @@ ecotope:
     assert_eq!(forest.ecotope.layers.len(), base.ecotope.layers.len());
 
     // "Used by" finds the Ecotope from each asset.
-    let uses = registry.used_by("flora", Layer::Project, "taller_pine");
+    let uses = library.used_by("flora", Layer::Project, "taller_pine");
     let paths: Vec<_> = uses
         .iter()
         .map(|used| (used.key.as_str(), used.path.as_deref()))
@@ -147,7 +148,7 @@ ecotope:
         paths,
         [("dark_forest", Some("layers.pines.entries.pine_small.flora"))]
     );
-    let uses = registry.used_by("stone", Layer::Project, "my_boulder");
+    let uses = library.used_by("stone", Layer::Project, "my_boulder");
     assert_eq!(
         uses[0].path.as_deref(),
         Some("layers.boulders.entries.boulders.stone")
@@ -156,8 +157,8 @@ ecotope:
 
 #[test]
 fn an_unknown_asset_names_its_setting() {
-    let mut registry = registry();
-    registry
+    let mut library = library();
+    library
         .add(
             "ecotope",
             "bad",
@@ -165,7 +166,7 @@ fn an_unknown_asset_names_its_setting() {
             None,
         )
         .unwrap();
-    let error = registry.resolve::<EcotopeRecipe>("bad").unwrap_err();
+    let error = library.resolve::<EcotopeRecipe>("bad").unwrap_err();
     let RecipeFileError::Setting { path, message } = error else {
         panic!("expected a setting error, got {error:?}");
     };
@@ -180,7 +181,7 @@ fn an_unknown_asset_names_its_setting() {
 fn project_terrain_and_ecotope_resolve_together() {
     use procgena_biome::BiomeFile;
     use procgena_terrain::TerrainRecipe;
-    let mut r = registry();
+    let mut r = library();
     r.register::<TerrainRecipe>().register::<BiomeFile>();
     r.add(
         "terrain",

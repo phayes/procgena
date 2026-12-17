@@ -1,7 +1,8 @@
 //! The editor and the GPU path share the generators' own file formats.
 use procgena_core::{
+    library::{Layer, Library},
     meta::{ChoiceLists, KindMeta},
-    recipe::{Layer, Recipe, Registry, from_value, to_value},
+    recipe::{Recipe, from_value, to_value},
 };
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
@@ -30,8 +31,8 @@ pub fn family(kind: &str) -> &'static str {
     }
 }
 
-pub fn registry() -> Registry {
-    let mut r = Registry::new();
+pub fn registry() -> Library {
+    let mut r = Library::new();
     r.register::<FloraRecipe>()
         .register::<MushroomRecipe>()
         .register::<PlantRecipe>()
@@ -135,8 +136,8 @@ impl Specimen {
         };
         next
     }
-    pub fn resolve(r: &Registry, kind: &str, key: &str, layer: Layer) -> Result<Self, String> {
-        fn read<P: Recipe>(r: &Registry, key: &str, layer: Layer) -> Result<Specimen, String> {
+    pub fn resolve(r: &Library, kind: &str, key: &str, layer: Layer) -> Result<Self, String> {
+        fn read<P: Recipe>(r: &Library, key: &str, layer: Layer) -> Result<Specimen, String> {
             let p = r.resolve_from::<P>(key, layer).map_err(|e| e.to_string())?;
             Ok(Specimen::of(&*p))
         }

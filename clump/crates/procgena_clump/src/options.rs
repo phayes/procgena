@@ -600,7 +600,7 @@ mod tests {
             "clump:\n  name: snow\n",
             "clump:\n  shape:\n    note: 1\n",
             "clump:\n  directions:\n    - { vector: [0.0, -1.0, 0.0], gust: 1.0 }\n",
-            "tags: [a]\n",
+            "labels: [a]\n",
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }

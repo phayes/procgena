@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// Named TreeGen recipe for the shared recipe registry.
+/// Named TreeGen recipe for the shared recipe library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FloraRecipe {
     pub key: Cow<'static, str>,

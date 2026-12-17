@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use super::RecipeFileError;
 use super::document::{Document, FILE_GROUP};
 use super::merge::{diff, from_value, merge, to_value};
-use super::registry::References;
+use crate::library::References;
 
 /// A named, ready-made set of options in a catalogue of built-in recipes.
 ///
@@ -14,7 +14,7 @@ use super::registry::References;
 /// tree recipe, so its recipes can be read from and written to
 /// `.<kind>.yml` files with [`read`] and [`write`](fn@write), and listed with
 /// [`groups`].
-pub trait Recipe: Sized + 'static {
+pub trait Recipe: Sized + Send + Sync + 'static {
     /// The options the recipe holds.
     type Options: Serialize + DeserializeOwned + Default;
 
@@ -70,7 +70,7 @@ pub trait Recipe: Sized + 'static {
     }
 
     /// How this kind's settings refer to recipes of other kinds by key,
-    /// such as a layer naming its trees. A [`Registry`](super::Registry)
+    /// such as a layer naming its trees. A [`Library`](crate::library::Library)
     /// uses it to read recipes that refer to project recipes, and to answer
     /// which recipes use a recipe. The default refers to nothing.
     fn references() -> References {
@@ -79,7 +79,7 @@ pub trait Recipe: Sized + 'static {
 }
 
 /// A recipe's name parts, as read from a file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecipeMeta {
     /// The key, from the file's name.
     pub key: String,
@@ -89,6 +89,31 @@ pub struct RecipeMeta {
     pub description: String,
     /// The file's `group`, or [`FILE_GROUP`].
     pub group: String,
+    /// The file's own `tags`, not its base's.
+    pub tags: Vec<String>,
+    /// The file's own `aliases`, not its base's.
+    pub aliases: Vec<String>,
+}
+
+impl RecipeMeta {
+    /// The name parts of the recipe file `key` that holds `document`. A file
+    /// without a `name` is named by its key, one without a `description`
+    /// gets an empty one, and one without a `group` is listed under
+    /// [`FILE_GROUP`].
+    #[must_use]
+    pub fn from_document(key: &str, document: &Document) -> Self {
+        Self {
+            key: key.to_owned(),
+            name: document.name.clone().unwrap_or_else(|| key.to_owned()),
+            description: document.description.clone().unwrap_or_default(),
+            group: document
+                .group
+                .clone()
+                .unwrap_or_else(|| FILE_GROUP.to_owned()),
+            tags: document.tags.clone(),
+            aliases: document.aliases.clone(),
+        }
+    }
 }
 
 /// Reads a recipe from the text of a `.<kind>.yml` file.
@@ -106,6 +131,7 @@ pub struct RecipeMeta {
 /// settings that fail [`Recipe::check`].
 pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
     let document = Document::parse(P::KIND, text)?;
+    let meta = RecipeMeta::from_document(key, &document);
 
     // Start from the base recipe's options, or the defaults.
     let base = match &document.base {
@@ -126,13 +152,6 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
     }
     let options: P::Options = from_value(value, P::KIND)?;
     P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
-
-    let meta = RecipeMeta {
-        key: key.to_owned(),
-        name: document.name.unwrap_or_else(|| key.to_owned()),
-        description: document.description.unwrap_or_default(),
-        group: document.group.unwrap_or_else(|| FILE_GROUP.to_owned()),
-    };
     Ok(P::from_parts(meta, options, base))
 }
 
@@ -142,8 +161,9 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
 /// With a `base`, the file names it and holds only the settings that
 /// differ from it; without one, only those that differ from the options'
 /// defaults. The key is not written: it is the file's name. The group is
-/// left out when it is [`FILE_GROUP`]. The text is written afresh, so
-/// saving it over a file drops that file's comments and layout.
+/// left out when it is [`FILE_GROUP`]. A recipe carries no tags or
+/// aliases, so none are written. The text is written afresh, so saving it
+/// over a file drops that file's comments, layout, tags and aliases.
 #[must_use]
 pub fn write<P: Recipe>(recipe: &P, base: Option<&P>) -> String {
     let base_value = match base {
@@ -155,6 +175,8 @@ pub fn write<P: Recipe>(recipe: &P, base: Option<&P>) -> String {
         name: Some(recipe.name().to_owned()),
         description: (!recipe.description().is_empty()).then(|| recipe.description().to_owned()),
         group: (recipe.group() != FILE_GROUP).then(|| recipe.group().to_owned()),
+        tags: Vec::new(),
+        aliases: Vec::new(),
         settings: diff(&base_value, &to_value(recipe.options())),
     };
     document.to_yaml(P::KIND)

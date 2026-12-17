@@ -1,0 +1,4 @@
+format: 1
+id: builtin
+name: procgena built-in assets
+description: The recipes, textures and licences that ship with procgena.

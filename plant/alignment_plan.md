@@ -136,7 +136,7 @@ kind (C3a's adapter), the pine forest floor grows an `undergrowth`, and
 bake.
 
 - **Not done:** a picker for the plant Scatter recipe in the studio's
-  Ecotope tab, and plant recipes in the recipe registry's reference
+  Ecotope tab, and plant recipes in the recipe library's reference
   slots (plant doesn't implement `procgena_core::recipe::Recipe` yet; a
   ROADMAP follow-up).
 - **Limits:** footprints are only as sharp as a texel, so a bare ring up

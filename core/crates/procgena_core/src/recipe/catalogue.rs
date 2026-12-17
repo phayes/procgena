@@ -24,7 +24,7 @@
 ///
 /// A recipe type whose settings refer to recipes of other kinds by key
 /// names how in `references: <expr>` before `check`, where the expression
-/// is a [`References`](crate::recipe::References); see
+/// is a [`References`](crate::library::References); see
 /// [`Recipe::references`](crate::recipe::Recipe::references).
 ///
 /// Each recipe's options are built once, the first time any recipe is
@@ -205,7 +205,7 @@ macro_rules! catalogue {
                 check(options)
             }
             $(
-                fn references() -> $crate::recipe::References {
+                fn references() -> $crate::library::References {
                     $references
                 }
             )?

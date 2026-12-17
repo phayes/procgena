@@ -1,9 +1,8 @@
-//! Studio projects use the shared recipe registry and format-1 manifest.
+//! Studio projects use the shared recipe library and format-1 manifest.
 //! Only editable families participate in external change detection.
 use crate::recipes::{kinds, registry};
-use procgena_core::recipe::{
-    Document, Problem, RecipeFileError, Registry, check_namespace, recipe_path,
-};
+use procgena_core::library::{Library, Problem, check_namespace, recipe_path};
+use procgena_core::recipe::{Document, RecipeFileError};
 use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -135,12 +134,12 @@ pub struct Project {
     root: PathBuf,
     recipes: PathBuf,
     manifest: Manifest,
-    registry: Registry,
+    library: Library,
     /// Content fingerprints as last read, including edits that keep the same timestamp.
     stamps: Vec<(PathBuf, Option<u64>)>,
 }
 
-/// A registry with every kind of recipe the studio can save.
+/// A library with every kind of recipe the studio can save.
 impl Project {
     /// Makes a new project in the folder `root`, which may be missing or
     /// empty, and opens it. `id` is its namespace (see [`Manifest::id`])
@@ -215,8 +214,8 @@ impl Project {
                 ),
             });
         }
-        let mut registry = registry();
-        registry
+        let mut library = registry();
+        library
             .set_namespace(&manifest.id)
             .map_err(|error| ProjectError::Manifest {
                 message: format!("id: {error}"),
@@ -225,7 +224,7 @@ impl Project {
             root: root.to_owned(),
             recipes: root.join("recipes"),
             manifest,
-            registry,
+            library,
             stamps: Vec::new(),
         };
         project.reload()?;
@@ -262,14 +261,14 @@ impl Project {
     }
 
     /// The project's recipes over the built-in ones.
-    pub fn registry(&self) -> &Registry {
-        &self.registry
+    pub fn registry(&self) -> &Library {
+        &self.library
     }
 
     /// What is wrong with the project's recipes: files that can't be read
     /// or are misplaced, and keys a newer built-in recipe now has too.
     pub fn problems(&self) -> Vec<Problem> {
-        self.registry
+        self.library
             .problems()
             .into_iter()
             .filter(|problem| !matches!(problem, Problem::UnknownKind { .. }))
@@ -283,7 +282,7 @@ impl Project {
     /// Returns [`ProjectError::Io`] if the recipes folder can't be read.
     pub fn reload(&mut self) -> Result<(), ProjectError> {
         let recipes = &self.recipes;
-        self.registry
+        self.library
             .load_folder(recipes)
             .map_err(|error| ProjectError::Io {
                 path: recipes.clone(),
@@ -306,7 +305,7 @@ impl Project {
     pub fn is_free(&self, kind: &str, key: &str) -> bool {
         ChildKey::new(key).is_ok()
             && self
-                .registry
+                .library
                 .entries(kind)
                 .iter()
                 .all(|entry| entry.key != key)
@@ -358,7 +357,7 @@ impl Project {
         if ChildKey::new(key).is_err() {
             return Err(ProjectError::BadKey(key.to_owned()));
         }
-        if self.registry.project_recipe(kind, key).is_some()
+        if self.library.project_recipe(kind, key).is_some()
             || recipe_path(self.recipes(), kind, key).exists()
         {
             return Err(ProjectError::KeyTaken {
@@ -385,7 +384,7 @@ impl Project {
         key: &str,
         document: &Document,
     ) -> Result<PathBuf, ProjectError> {
-        if self.registry.project_recipe(kind, key).is_none() {
+        if self.library.project_recipe(kind, key).is_none() {
             return Err(ProjectError::NotInProject {
                 kind: kind.to_owned(),
                 key: key.to_owned(),
@@ -394,7 +393,7 @@ impl Project {
         self.write(kind, key, document)
     }
 
-    /// Writes the file of the recipe `key` and adds it to the registry.
+    /// Writes the file of the recipe `key` and adds it to the library.
     fn write(
         &mut self,
         kind: &str,
@@ -405,14 +404,14 @@ impl Project {
             return Err(ProjectError::ChangedOnDisk);
         }
         let text = self
-            .registry
+            .library
             .file_text(kind, key, document)
             .map_err(ProjectError::Recipe)?;
         let path = recipe_path(self.recipes(), kind, key);
         write_file(&path, &text)?;
-        self.registry
+        self.library
             .add(kind, key, &text, Some(path.clone()))
-            .expect("a file the registry wrote reads back");
+            .expect("a file the library wrote reads back");
         self.stamps = stamps(self.recipes());
         Ok(path)
     }
@@ -428,7 +427,7 @@ fn write_file(path: &Path, text: &str) -> Result<(), ProjectError> {
     crate::files::write(path, text.as_bytes()).map_err(io)
 }
 
-/// Only files editable by this studio can invalidate its registry.
+/// Only files editable by this studio can invalidate its library.
 /// In particular, Finder metadata and other generators' files are unrelated.
 fn stamps(recipes: &Path) -> Vec<(PathBuf, Option<u64>)> {
     let mut paths: Vec<_> = kinds()

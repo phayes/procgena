@@ -584,7 +584,7 @@ mod tests {
         for text in [
             "stone:\n  name: boulder\n",
             "stone:\n  carve:\n    note: 1\n",
-            "tags: [a]\n",
+            "labels: [a]\n",
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }

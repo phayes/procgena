@@ -7,7 +7,7 @@
 //!
 //! [`Biome::build`] builds the ground. [`Biome::place`] reads its tags,
 //! blends neighbouring landforms and places the selected Ecotopes together.
-//! [`BiomeFile`] reads `.biome.yml` settings through the recipe registry.
+//! [`BiomeFile`] reads `.biome.yml` settings through the recipe library.
 //! For custom surfaces and borders, pass [`Biome::offers`] and canonical
 //! terrain labels to [`place_coverage`].
 //!

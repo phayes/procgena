@@ -14,6 +14,7 @@ use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::preview::Preview;
 use crate::recipes::{TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
+use procgena_core::library::{BUILTIN, Reference};
 use procgena_gpu::Specimen;
 
 const INK: Color32 = Color32::from_rgb(20, 25, 27);
@@ -23,6 +24,26 @@ const TEXT: Color32 = Color32::from_rgb(237, 240, 233);
 const MUTED: Color32 = Color32::from_rgb(158, 175, 171);
 const LIME: Color32 = Color32::from_rgb(188, 225, 144);
 const ACTIVE: Color32 = Color32::from_rgb(52, 72, 59);
+
+/// The key a recipe reference names, without its namespace, for showing
+/// it: `rolling_hills` for `builtin:rolling_hills`. Text that isn't a
+/// reference comes back as it is.
+fn reference_key(reference: &str) -> &str {
+    Reference::parse(reference).map_or(reference, |parsed| parsed.key)
+}
+
+/// Whether `reference` names the recipe `key`, which is built in when
+/// `builtin` is true. A bare key names a recipe of either layer,
+/// `builtin:key` only the built-in one, and any other namespace only the
+/// project's.
+fn names_recipe(reference: &str, key: &str, builtin: bool) -> bool {
+    Reference::parse(reference).is_ok_and(|parsed| {
+        parsed.key == key
+            && parsed
+                .namespace
+                .is_none_or(|namespace| (namespace == BUILTIN) == builtin)
+    })
+}
 
 /// Keep a long picker searchable without storing queries in recipe drafts.
 fn search_picker(ui: &mut Ui, hint: &str) -> String {
@@ -637,6 +658,23 @@ fn next_seed(seed: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn references_show_their_key_and_name_only_their_own_layer() {
+        assert_eq!(reference_key("builtin:rolling_hills"), "rolling_hills");
+        assert_eq!(reference_key("my_forest:hills"), "hills");
+        assert_eq!(reference_key("rolling_hills"), "rolling_hills");
+        assert_eq!(reference_key("Custom settings"), "Custom settings");
+
+        // A bare key names either layer; a namespace names one.
+        assert!(names_recipe("hills", "hills", true) && names_recipe("hills", "hills", false));
+        assert!(names_recipe("builtin:hills", "hills", true));
+        assert!(!names_recipe("builtin:hills", "hills", false));
+        assert!(names_recipe("my_forest:hills", "hills", false));
+        assert!(!names_recipe("my_forest:hills", "hills", true));
+        assert!(!names_recipe("builtin:hills", "dunes", true));
+        assert!(!names_recipe("a:b:c", "c", true));
+    }
 
     #[test]
     fn naming_a_recipe_with_enter_saves_and_selects_it_in_the_project() {

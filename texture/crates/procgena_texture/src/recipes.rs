@@ -1,7 +1,7 @@
 use crate::TextureOptions;
 use std::borrow::Cow;
 
-/// Named surface recipe for the shared recipe registry.
+/// Named surface recipe for the shared recipe library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextureRecipe {
     pub key: Cow<'static, str>,
