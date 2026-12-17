@@ -99,9 +99,29 @@ spread of directions catches. Bevy's lighting has no hook for that, so:
 - On a smooth surface the result must match Bevy's own lighting. A test
   checks this, so that a change in a new Bevy version shows up.
 
-Impostors that are wrong for other reasons, such as the fly agaric and the
-Douglas fir, have their causes found first. A lighting change made before
-that could hide a second fault.
+### The material texture
+
+Today every impostor is drawn as rough and as reflective as every other,
+which is the main reason the fly agaric is too bright and the Douglas fir
+too dark. So a bake also stores how the surface reflects light, in a third
+texture:
+
+- It holds roughness, reflectance, metallic and occlusion, one per channel.
+- It is half the size of the other two along each side, because these change
+  slowly across a surface. That adds an eighth to an impostor's textures:
+  a stone goes from 43 to 48 MiB.
+- The drawing shader reads it once per pixel, from the nearest view, instead
+  of once per blended view.
+- Its smaller sizes average these values by coverage. How much the normals
+  disagree stays in the normal's length, and the shader widens the roughness
+  with it when it draws.
+
+An asset that doesn't write its material gets today's fixed values.
+
+Build the material texture and the light calculation together, and judge
+them together. Each one alone hides or exaggerates the other's fault: with
+the old fixed roughness, simply lighting the short normal looked right for
+the dead branch, and with the right roughness it is too dark.
 
 ## The standalone crate
 
@@ -129,8 +149,10 @@ At the end `procgena_impostor` is the standalone crate and
    Then finish bakes on the GPU, and keep the CPU code only as a test
    reference. Close the gaps in the bake key: which textures it covers, a
    version for the shaders, and dead wood's card path.
-4. **Fix the lighting**, as "Lighting" describes: first find why the fly
-   agaric is too bright and the Douglas fir too dark, then build the fix.
+4. **Fix the lighting**, as "Lighting" describes: the light calculation, the
+   material texture in the baker and the drawing shader, then each asset
+   writing its own material. The assets' part follows AL2, which is changing
+   the same crates.
 5. **Move Flora over**, and delete its baker. This follows the asset
    library's [AL2](../asset-library-plan.md), which changes how Flora finds
    its textures. Compare keeping coverage with not keeping it, and choose
@@ -156,7 +178,8 @@ for that kind:
   that is larger;
 - drawing takes no more than 10% longer, for times above 1 ms. Repeated
   runs of the same code differ by up to 6%;
-- impostor textures take no more memory.
+- impostor textures take no more memory, apart from the material texture's
+  eighth.
 
 The comparison tool doesn't cover Studio. Its move is checked with Studio's
 own tests, and pictures from before and after.
@@ -181,8 +204,7 @@ wait for a later decision by the user:
   depth that makes today's impostors slow, so they may suit crowns, ferns
   and twigs. They would have to beat the lower mesh as well as the full
   one.
-- **Stored roughness**, a memory budget for impostors, and baking ahead of
-  need.
+- **A memory budget** for impostors, and baking ahead of need.
 
 The user has already settled these points for when that work starts
 (2026-12-16):
@@ -207,5 +229,6 @@ The user has already settled these points for when that work starts
 - 2026-12-17: fix the lighting by working out how much light a spread of
   directions catches from each light, after finding the fly agaric's and
   the Douglas fir's causes.
+- 2026-12-17: store roughness and reflectance in a half-size third texture.
 - 2026-12-17: the impostor system becomes a standalone crate with a thin
   Bevy layer, in the order the steps give.
