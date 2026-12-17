@@ -389,15 +389,24 @@ fn edit_and_reopen_ecotope() {
     );
     assert_eq!(editor.library.current().key, "pine_forest_floor");
     let mut next = editor.displayed().clone();
-    let layers = Arc::make_mut(&mut next.value)["layers"]
-        .as_object_mut()
-        .unwrap();
+    let mut value = (*next.value).clone();
+    let layers = value["layers"].as_object_mut().unwrap();
     layers.remove("logs");
     layers["pines"]["entries"]
         .as_object_mut()
         .unwrap()
         .remove("pine_small");
     add_layer(layers, true);
+
+    // The inspector links the new layer's references.
+    settle_links(
+        editor.library.core(),
+        crate::recipes::ECOTOPE,
+        &next.value,
+        &mut value,
+    )
+    .unwrap();
+    next.value = Arc::new(value);
     editor.library.selected().edit(next, false);
     editor.library.selected().undo();
     assert!(editor.displayed().value["layers"]["logs"].is_object());
@@ -506,18 +515,12 @@ fn project_draft<'a>(lib: &'a Library, kind: &str, key: &str) -> &'a crate::stud
         .unwrap()
 }
 
-/// Makes the project draft of `kind` named `key` the active one, applies
-/// `change` to its settings and saves it.
+/// Makes the project draft of `kind` named `key` the active one, edits its
+/// settings with `change` as its inspector does (see [`inspect`]) and
+/// saves it.
 #[cfg(test)]
 fn edit_and_save(lib: &mut Library, kind: &str, key: &str, change: impl FnOnce(&mut Value)) {
-    lib.active = lib
-        .items
-        .iter()
-        .position(|d| !d.builtin && d.key == key && d.current.kind == kind)
-        .unwrap();
-    let mut spec = lib.current().current.clone();
-    change(Arc::make_mut(&mut spec.value));
-    lib.selected().edit(spec, false);
+    inspect(lib, kind, key, change);
     lib.save(None).unwrap();
 }
 

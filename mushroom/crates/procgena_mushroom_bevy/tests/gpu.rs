@@ -107,9 +107,12 @@ fn spawn_scene(app: &mut App) -> usize {
         app.world_mut().spawn((
             MushroomLayerParams {
                 ecotope: {
-                    let mut patch = procgena_biome::EcotopeRecipe::from_yaml(
-                        "fungi",
-                        r"
+                    let mut library = procgena_core::library::Library::new();
+                    procgena_biome::register(&mut library);
+                    let mut patch = library
+                        .read::<procgena_biome::EcotopeRecipe>(
+                            "fungi",
+                            r"
 ecotope:
   layers:
     fungi:
@@ -119,9 +122,9 @@ ecotope:
       entries:
         growth: { mushroom: button, density: 20, variants: 2 }
 ",
-                    )
-                    .unwrap()
-                    .ecotope;
+                        )
+                        .unwrap()
+                        .ecotope;
                     let layer = patch.layers.values_mut().next().unwrap();
                     let growth = layer.entries.values_mut().next().unwrap();
                     growth.asset = procgena_biome::Asset::new(

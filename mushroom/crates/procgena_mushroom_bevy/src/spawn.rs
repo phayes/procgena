@@ -1524,10 +1524,13 @@ mod tests {
         let mut app = app();
         let ground: Arc<dyn Ground> =
             Arc::new(|p: bevy::math::DVec2| 0.3 * (p.x as f32 * 0.8).sin());
+        let mut library = procgena_core::library::Library::new();
+        procgena_biome::register(&mut library);
         let params = MushroomLayerParams {
-            ecotope: procgena_biome::EcotopeRecipe::from_yaml(
-                "fungi",
-                r"
+            ecotope: library
+                .read::<procgena_biome::EcotopeRecipe>(
+                    "fungi",
+                    r"
 ecotope:
   layers:
     fungi:
@@ -1537,9 +1540,9 @@ ecotope:
       entries:
         growth: { mushroom: button, density: 2, variants: 2, sink: 0.05 }
 ",
-            )
-            .unwrap()
-            .ecotope,
+                )
+                .unwrap()
+                .ecotope,
             ground: ground.clone(),
             area: PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(4.0)),
             mask: None,

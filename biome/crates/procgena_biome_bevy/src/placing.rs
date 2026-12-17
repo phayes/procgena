@@ -801,9 +801,12 @@ mod tests {
         use procgena_flora_bevy::FloraBatch;
         use std::collections::BTreeMap;
         let (mut app, entity) = app();
-        let recipe = EcotopeRecipe::from_yaml(
-            "test",
-            r#"
+        let mut library = procgena_core::library::Library::new();
+        procgena_biome::register(&mut library);
+        let recipe: EcotopeRecipe = library
+            .read(
+                "test",
+                r#"
 name: Flora
 ecotope:
   default_seed: 4
@@ -815,8 +818,8 @@ ecotope:
       entries:
         bushes: {flora: tg_salal, density: 0.12, spacing: 1, radius: 0.3, variants: 2}
 "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
         app.world_mut()
             .get_mut::<EcotopeParams>(entity)
             .unwrap()

@@ -247,11 +247,21 @@ fn edit_and_reopen_biome() {
     assert_eq!(editor.library.current().key, "pine_glade");
     let mut next = editor.displayed().clone();
 
-    let value = Arc::make_mut(&mut next.value);
+    let mut value = (*next.value).clone();
     value["terrain"] = json!("dunes");
     value["ecotopes"].as_object_mut().unwrap().remove("pines");
     value["ecotopes"]["glade"]["landforms"] = json!(["basin"]);
     value["ecotopes"]["glade"]["weight"] = json!(0.25);
+
+    // The inspector links the picked Terrain.
+    settle_links(
+        editor.library.core(),
+        crate::recipes::BIOME,
+        &next.value,
+        &mut value,
+    )
+    .unwrap();
+    next.value = Arc::new(value);
     editor.library.selected().edit(next, false);
     editor.library.selected().undo();
     assert_eq!(

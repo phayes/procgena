@@ -253,9 +253,10 @@ mod tests {
     }
     #[test]
     fn keyed_layer_compiles_with_explicit_density_and_slope() {
-        let recipe = EcotopeRecipe::from_yaml(
-            "bank",
-            r"
+        let recipe: EcotopeRecipe = library()
+            .read(
+                "bank",
+                r"
 ecotope:
   default_seed: 93
   layers:
@@ -270,8 +271,8 @@ ecotope:
       entries:
         fern: {plant: {base: fern, density: 0}, density: 2.5, max_slope: 31}
 ",
-        )
-        .unwrap();
+            )
+            .unwrap();
         let compiled = CompiledCover::from_layer(&recipe, "herbs").unwrap();
         assert_eq!(compiled.buffer.default_seed, 93);
         assert_eq!(compiled.buffer.density(), 2.5);
