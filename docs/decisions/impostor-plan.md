@@ -1,7 +1,8 @@
-# Impostor plan: one shared baker
+# Impostor plan: one shared baker, in a standalone crate
 
-> **Record status: decided** by the user on 2026-12-16, and narrowed by
-> the user on 2026-12-17 after step 1's measurements. What is built is in
+> **Record status: decided** by the user on 2026-12-16. On 2026-12-17 the
+> user narrowed it after step 1's measurements, then added the lighting
+> fix and the standalone crate. What is built is in
 > [ROADMAP.md](../../ROADMAP.md), milestone I3.
 
 ## Bottom line
@@ -9,8 +10,12 @@
 - **One baker replaces three.** The Bevy assets (stones, dead wood and
   mushrooms), Flora, and Studio each turn a mesh into impostor textures
   with code of their own. They will share one baker instead.
-- **Drawing stays as it is.** The chain of game level → lower mesh →
-  impostor keeps its steps and its switch distances.
+- **The drawing steps stay as they are.** The chain of game level → lower
+  mesh → impostor keeps its steps and its switch distances.
+- **Impostors get their own lighting**, so that they are as bright as the
+  mesh they replace.
+- **Everything that doesn't need Bevy ends up in a standalone crate**, with
+  a thin Bevy layer beside it.
 - **The baker is general purpose.** A configuration drives it. It knows
   nothing about drawing steps, distances or kinds of asset.
 - **It makes only today's kind of impostor**, an octahedral set of views.
@@ -19,9 +24,9 @@
 ## The baker
 
 A new engine-free crate, `procgena_impostor_bake`, works on `wgpu` devices,
-buffers and textures. `procgena_impostor` keeps its name, and keeps
-requests, keys, the disk cache and drawing in Bevy. Studio and Flora use
-the new crate directly.
+buffers and textures. `procgena_impostor` keeps requests, keys, the disk
+cache and drawing in Bevy. Studio and Flora use the new crate directly.
+Step 7 turns the pair into a standalone crate and a Bevy layer.
 
 The baker owns everything the three have in common:
 
@@ -76,6 +81,43 @@ Studio's canopy tiles use the same texture code today, but they are
 top-down pictures of whole areas, not views of one object. They stay in
 Studio, with their own code.
 
+## Lighting
+
+One impostor texel covers many small surfaces that face different ways. The
+bake averages their normals into one, and the shader then lights that as a
+smooth surface, which is too bright. The length of the averaged normal says
+how much the surfaces disagree, and today it is thrown away.
+
+The fix keeps that length, and works out how much light from each light a
+spread of directions catches. Bevy's lighting has no hook for that, so:
+
+- The maths is a WESL function with no Bevy in it. It takes the mean
+  normal, its length, the direction to one light and the direction to the
+  viewer.
+- The Bevy layer goes through the scene's lights, shadows and fog itself,
+  and calls that function for each light. Studio calls it with its own sun.
+- On a smooth surface the result must match Bevy's own lighting. A test
+  checks this, so that a change in a new Bevy version shows up.
+
+Impostors that are wrong for other reasons, such as the fly agaric and the
+Douglas fir, have their causes found first. A lighting change made before
+that could hide a second fault.
+
+## The standalone crate
+
+| Standalone | Bevy layer |
+|---|---|
+| Baking | Drawing assets with their own materials for the bake |
+| View directions, card placement and the search through stored depth | Passing in the camera |
+| Lighting a spread of directions | Going through the scene's lights, shadows and fog |
+| The file format | Asset handles, caching and scheduling |
+
+The Bevy layer stays because the lights, shadow maps and fog of a game
+belong to Bevy, and an impostor has to match the meshes around it.
+
+At the end `procgena_impostor` is the standalone crate and
+`procgena_impostor_bevy` the layer, named like the other crates here.
+
 ## Steps
 
 1. **Measure and fix.** Build a tool that compares impostors and meshes at
@@ -87,14 +129,21 @@ Studio, with their own code.
    Then finish bakes on the GPU, and keep the CPU code only as a test
    reference. Close the gaps in the bake key: which textures it covers, a
    version for the shaders, and dead wood's card path.
-4. **Move Flora over**, and delete its baker. This follows the asset
+4. **Fix the lighting**, as "Lighting" describes: first find why the fly
+   agaric is too bright and the Douglas fir too dark, then build the fix.
+5. **Move Flora over**, and delete its baker. This follows the asset
    library's [AL2](../asset-library-plan.md), which changes how Flora finds
    its textures. Compare keeping coverage with not keeping it, and choose
    the better for each recipe measured.
-5. **Move Studio over**, and delete its baker. Its cards, picking, shadows
+6. **Move Studio over**, and delete its baker. Its cards, picking, shadows
    and canopy tiles all read the old format, so they change together. Save
-   pictures from before the move to compare with.
-6. **Tidy up:** delete what nothing uses any more, such as the
+   pictures from before the move to compare with. Studio also takes the new
+   lighting.
+7. **Make the crate standalone.** Move the view directions, card placement,
+   depth search and file format out of the Bevy crate, then rename the two
+   crates. This touches nearly every asset crate, so it needs a time when
+   no other session is working in them.
+8. **Tidy up:** delete what nothing uses any more, such as the
    `Elevations` layout, and update the documents.
 
 **A move is accepted when**, against [step 1's measurements](impostor/README.md)
@@ -110,6 +159,11 @@ for that kind:
 
 The comparison tool doesn't cover Studio. Its move is checked with Studio's
 own tests, and pictures from before and after.
+
+**The lighting fix aims for** a median brightness between 0.95 and 1.05 for
+every recipe and size measured, with the other limits above unchanged. It
+may not be tuned for one recipe. Save new measurements after it, since the
+later moves are judged against those.
 
 ## Put off
 
@@ -149,3 +203,8 @@ The user has already settled these points for when that work starts
   shaders.
 - 2026-12-17: the current drawing system stays in place for now, and one
   new baker replaces the three.
+- 2026-12-17: fix the lighting by working out how much light a spread of
+  directions catches from each light, after finding the fly agaric's and
+  the Douglas fir's causes.
+- 2026-12-17: the impostor system becomes a standalone crate with a thin
+  Bevy layer, in the order the steps give.

@@ -1449,27 +1449,37 @@ go to the few copies near the camera.
 #### I3: One shared impostor baker
 
 Asked for by the user 2026-12-17, to replace the three bakers that the
-Bevy assets, Flora and Studio have today. The design and its six steps are
-in [the impostor plan](docs/decisions/impostor-plan.md). The drawing chain
-and its distances stay as they are.
+Bevy assets, Flora and Studio have today. The design and its eight steps
+are in [the impostor plan](docs/decisions/impostor-plan.md). The drawing
+chain and its distances stay as they are.
 
 - **Covers:** a new engine-free crate, `procgena_impostor_bake`; every
-  asset and Studio moved over to it; and the three old bakers deleted.
-- **Needs:** IX Steps 1–4. Step 4, Flora's move, also needs the asset
-  library's AL2 ([plan](docs/asset-library-plan.md)).
+  asset and Studio moved over to it; the three old bakers deleted; lighting
+  that makes impostors as bright as their meshes; and everything that
+  doesn't need Bevy moved into a standalone crate, with a thin Bevy layer
+  beside it.
+- **Needs:** IX Steps 1–4. Step 5, Flora's move, also needs the asset
+  library's AL2 ([plan](docs/asset-library-plan.md)). Step 7, the crate
+  rename, needs a time when no other session is working in the asset
+  crates.
 - **Done when:** one baker serves Flora, stone, dead wood, mushrooms and
   Studio, each move has met the plan's limits against the figures below,
-  and no other code makes impostor textures.
+  no other code makes impostor textures, every recipe measured has a median
+  brightness between 0.95 and 1.05, and the standalone crate has no Bevy in
+  it.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
 - **Status (2026-12-17): steps 1 and 2 are done, and step 3 is in
   progress.** Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
-  mesh, and with `--time` what each costs the GPU. The new crate finishes
-  atlases and measures spheres on the GPU, but nothing uses it yet, and the
-  view directions still live in `procgena_impostor`. The disk cache already
-  stores every mip level.
+  mesh, and with `--time` what each costs the GPU. Stones, dead wood and
+  mushrooms now finish their bakes on the GPU with the new crate, and the
+  disk cache stores every mip level. Step 3 still lacks the bake key's
+  fixes, which wait for AL2 because it is changing the same crates, and a
+  timing run on a quiet machine: crowded scenes cost the same as before, but
+  sparse ones measured 2–5 ms slower while other builds were running. Step 4
+  has started: the fly agaric's and the fir's causes are being looked for.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each
@@ -1505,8 +1515,8 @@ and its distances stay as they are.
 
 - **Every size and measure**, for judging each move, is in
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
-- **Faults found and not fixed.** None is caused by having three bakers, so
-  no step above fixes them:
+- **Faults found and not fixed.** Step 4 is for the brightness ones. No step
+  covers the others yet:
   - **The oak and the limb are too bright**, most of all when small. The
     shader makes the averaged normal full length again, which throws away
     how much the normals under a pixel disagree. Lighting the short normal
@@ -3388,7 +3398,7 @@ a cell run in order within the wave.
 | Wave | Run together | Notes |
 |------|--------------|-------|
 | 1–7 | Landed | Every milestone in them is done except R3 (plant P1–P3 only), C3, R4, B1, I2 and X1, which carry over to wave 8; D4 is settled by RS. |
-| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5; I3 (step 4 after the asset library's AL2) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
+| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5; I3 (step 5 after the asset library's AL2; step 7 when no other session is in the asset crates) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
 | 9 | S1 (World-wide); X1 (Biome and World hooks); ST3; ST5a; ST6; ST7b (after IX's chain preview); IX2 and FF (after IX's experiment); Later | ST5b follows X1's `part()`; ST9 follows B1 and W1. |
 | Terrain results (any wave with no other terrain work in flight) | G7 → RS; LK; TE7 | Each changes terrain results everywhere, so each runs in a wave of its own. LK and CT3 share the river, plan and carve files, so they run one at a time. (TE6 is done and left the results bitwise identical.) |
 | TE (from wave 8) | TE1 → TE2 → TE3 → TE3b; GPU1 (after TE2); TE4a → TE4b parked, only if needed | The terrain editing track, decided 2026-11-24. TE1–TE3 all edit `world.rs`, `procgena_terrain_bevy`'s stream and the studio's terrain scene, so they run one at a time. |
