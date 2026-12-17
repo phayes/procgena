@@ -31,6 +31,25 @@ pub fn link_parts(value: &Value) -> Option<(&Value, &Value)> {
     Some((map.get(REFERENCE)?, map.get(SETTINGS)?))
 }
 
+/// The reference and the settings of `value` when it is a link made by
+/// [`link`], and `None` when it isn't one.
+///
+/// # Errors
+///
+/// Returns a message saying what a link must hold when `value` is a map
+/// with a `$reference` or `$resolved` key that isn't such a link.
+pub fn read_link(value: &Value) -> Result<Option<(&Value, &Value)>, String> {
+    if let Some(parts) = link_parts(value) {
+        return Ok(Some(parts));
+    }
+    match value.as_object() {
+        Some(map) if map.contains_key(REFERENCE) || map.contains_key(SETTINGS) => Err(format!(
+            "a link holds `{REFERENCE}` and `{SETTINGS}`, and nothing else"
+        )),
+        _ => Ok(None),
+    }
+}
+
 /// Replaces every link in `value`, at any depth, with the reference its
 /// author wrote. Values without links are left unchanged.
 pub fn restore_references(value: &mut Value) {

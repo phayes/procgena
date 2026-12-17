@@ -1506,3 +1506,28 @@ fn only_a_map_with_exactly_both_keys_is_a_link() {
         assert_eq!(filled, value);
     }
 }
+
+#[test]
+fn reading_a_link_refuses_one_that_is_malformed() {
+    use serde_json::json;
+    let settings = json!({ "size": 5.0 });
+    assert_eq!(
+        read_link(&link(json!("tall"), settings.clone())),
+        Ok(Some((&json!("tall"), &settings)))
+    );
+    for plain in [
+        json!("tall"),
+        json!({ "base": "tall", "size": 5.0 }),
+        Value::Null,
+    ] {
+        assert_eq!(read_link(&plain), Ok(None), "{plain}");
+    }
+    for malformed in [
+        json!({ "$reference": "tall" }),
+        json!({ "$resolved": { "size": 5.0 } }),
+        json!({ "$reference": "tall", "$resolved": {}, "size": 1.0 }),
+    ] {
+        let error = read_link(&malformed).unwrap_err();
+        assert!(error.contains("`$reference` and `$resolved`"), "{error}");
+    }
+}

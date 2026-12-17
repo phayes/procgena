@@ -4,11 +4,16 @@ use std::borrow::Cow;
 use std::fmt;
 
 use crate::EcotopeRule;
+use crate::file::{Source, read_source};
+use procgena_core::library::link;
+use procgena_core::recipe::to_value;
 use procgena_core::region_seed;
 use procgena_terrain::{
     EdgeAgreement, OptionsError, Region, RegionId, Terrain, TerrainError, TerrainGenerator,
     TerrainOptions, TerrainRecipe,
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// One region's climate and character: its Terrain and the rules for which
 /// Ecotopes cover it.
@@ -25,9 +30,9 @@ pub struct Biome {
     pub ecotope_rules: Vec<EcotopeRule>,
 }
 
-/// The Terrain of a [`Biome`]: a Terrain recipe, or settings given inline.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(untagged)]
+/// The Terrain of a [`Biome`]: a Terrain recipe, settings given inline, or
+/// a link to a recipe's settings.
+#[derive(Debug, Clone, PartialEq)]
 pub enum BiomeTerrain {
     /// The key of a built-in Terrain recipe, such as `"rolling_hills"` (see
     /// [`TerrainRecipe::named`]). Many Biomes can share one. An unknown key
@@ -36,6 +41,39 @@ pub enum BiomeTerrain {
     /// Terrain settings given in full. Their `default_seed` is ignored: the
     /// Biome replaces it with the World seed.
     Inline(TerrainOptions),
+    /// A link (see [`link`](procgena_core::library::link)): the reference
+    /// its author wrote, and the settings it names. Written back as a link.
+    /// As with [`Inline`](Self::Inline), the World seed replaces
+    /// `default_seed`.
+    Linked {
+        /// The reference as its author wrote it.
+        reference: Value,
+        /// The Terrain settings the reference names, with any changes
+        /// applied.
+        options: TerrainOptions,
+    },
+}
+
+impl Serialize for BiomeTerrain {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Recipe(key) => key.serialize(s),
+            Self::Inline(options) => options.serialize(s),
+            Self::Linked { reference, options } => {
+                link(reference.clone(), to_value(options)).serialize(s)
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for BiomeTerrain {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match read_source(Value::deserialize(d)?, "Terrain")? {
+            Source::Name(key) => Self::Recipe(key.into()),
+            Source::Inline(options) => Self::Inline(options),
+            Source::Linked(reference, options) => Self::Linked { reference, options },
+        })
+    }
 }
 
 /// A Biome whose land could not be built.
@@ -119,8 +157,8 @@ impl Biome {
     /// The settings of this Biome's Terrain in a World with seed
     /// `world_seed`.
     ///
-    /// The `default_seed` in the result is `world_seed`, also for inline
-    /// settings: every Terrain in a World samples the World's shared noise,
+    /// The `default_seed` in the result is `world_seed`, also for inline and
+    /// linked settings: every Terrain in a World samples the World's shared noise,
     /// so neighbouring regions join at their borders. The settings are not
     /// checked; [`build`](Self::build) checks them.
     ///
@@ -134,7 +172,7 @@ impl Biome {
                 .ok_or_else(|| BiomeError::UnknownTerrainRecipe(key.to_string()))?
                 .terrain
                 .clone(),
-            BiomeTerrain::Inline(options) => options.clone(),
+            BiomeTerrain::Inline(options) | BiomeTerrain::Linked { options, .. } => options.clone(),
         };
         options.default_seed = world_seed;
         Ok(options)

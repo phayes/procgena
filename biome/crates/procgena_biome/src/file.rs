@@ -4,7 +4,9 @@ use crate::{
 };
 use procgena_core::{
     ChildKey,
-    library::{Layer, Library, ReferenceSlot, References, expand_slot, slot_reference},
+    library::{
+        Layer, Library, ReferenceSlot, References, expand_slot, link, read_link, slot_reference,
+    },
     recipe::{self, Recipe, RecipeFileError, RecipeMeta},
 };
 use procgena_terrain::{Flags, Landform, TerrainRecipe};
@@ -15,11 +17,81 @@ use std::{
     sync::LazyLock,
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+/// The Ecotope of a Biome rule, as its file gives it.
+#[derive(Debug, Clone, PartialEq)]
 pub enum EcotopeSource {
+    /// The key of a built-in Ecotope recipe, such as `"boulder_field"`.
     Recipe(String),
+    /// Ecotope settings given in full.
     Inline(Ecotope),
+    /// A link (see [`link`](procgena_core::library::link)): the reference
+    /// its author wrote, and the Ecotope it names. Written back as a link.
+    Linked {
+        /// The reference as its author wrote it.
+        reference: Value,
+        /// The Ecotope the reference names, with any changes applied.
+        ecotope: Ecotope,
+    },
+}
+
+impl Serialize for EcotopeSource {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Recipe(name) => name.serialize(s),
+            Self::Inline(ecotope) => ecotope.serialize(s),
+            Self::Linked { reference, ecotope } => {
+                link(reference.clone(), recipe::to_value(ecotope)).serialize(s)
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for EcotopeSource {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match read_source(Value::deserialize(d)?, "Ecotope")? {
+            Source::Name(name) => Self::Recipe(name),
+            Source::Inline(ecotope) => Self::Inline(ecotope),
+            Source::Linked(reference, ecotope) => Self::Linked { reference, ecotope },
+        })
+    }
+}
+
+/// A recipe named by its key, given inline, or given by a link.
+pub(crate) enum Source<T> {
+    Name(String),
+    Inline(T),
+    Linked(Value, T),
+}
+
+/// Reads `value` as a [`Source`] of `T`, which `what` names in errors,
+/// such as `"Terrain"`. A link is recognised first; a malformed link, or
+/// settings that don't read as `T`, give an error naming the setting's
+/// path within them.
+pub(crate) fn read_source<T: serde::de::DeserializeOwned, E: serde::de::Error>(
+    value: Value,
+    what: &str,
+) -> Result<Source<T>, E> {
+    let settings = |value: Value| {
+        recipe::from_value::<T>(value, "").map_err(|error| match error {
+            RecipeFileError::Setting { path, message } if path == "." => E::custom(message),
+            error => E::custom(error),
+        })
+    };
+    if let Some((reference, resolved)) = read_link(&value).map_err(E::custom)? {
+        if slot_reference(reference).is_none() {
+            return Err(E::custom(format!(
+                "Expected a {what} recipe reference in a link"
+            )));
+        }
+        return Ok(Source::Linked(
+            reference.clone(),
+            settings(resolved.clone())?,
+        ));
+    }
+    match value {
+        Value::String(name) => Ok(Source::Name(name)),
+        value => settings(value).map(Source::Inline),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,7 +155,7 @@ impl RuleOptions {
                     .ecotope
                     .clone()
             }
-            EcotopeSource::Inline(e) => e.clone(),
+            EcotopeSource::Inline(e) | EcotopeSource::Linked { ecotope: e, .. } => e.clone(),
         };
         ecotope.validate()?;
         let mut landforms = Vec::new();
