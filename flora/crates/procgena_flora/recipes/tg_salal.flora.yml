@@ -1,8 +1,0 @@
-name: Salal
-flora:
-  profile: treegen_2_17_2
-  default_seed: 51436
-  game_level: game
-  recipe:
-    species: Salal
-    detail: balanced

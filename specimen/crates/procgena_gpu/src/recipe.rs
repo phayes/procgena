@@ -156,11 +156,6 @@ impl PartialEq for Specimen {
             && (Arc::ptr_eq(&self.value, &other.value) || self.value == other.value)
     }
 }
-impl Default for Specimen {
-    fn default() -> Self {
-        Self::of(FloraRecipe::tg_english_oak_full())
-    }
-}
 impl Specimen {
     pub fn of<P: Recipe>(p: &P) -> Self {
         Self {
