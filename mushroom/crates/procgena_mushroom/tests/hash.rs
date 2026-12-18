@@ -24,7 +24,7 @@ fn hashes_are_pinned() {
     assert_eq!(GENERATOR_KIND.salt(), 0x93d1_50bc);
     assert_eq!(hash(&MushroomOptions::default()), 0x51e3_65fa_2708_f856);
     // Every built-in recipe, by key.
-    let pinned: [(&str, u64); 11] = [
+    let pinned: [(&str, u64); 14] = [
         ("fly_agaric", 0x1d5c_8771_b967_fedb),
         ("porcini", 0xce23_c528_4586_9a83),
         ("chanterelle", 0x23a6_32c7_92e1_f89c),
@@ -36,6 +36,9 @@ fn hashes_are_pinned() {
         ("puffball", 0x03da_5782_a5ac_3951),
         ("storybook", 0x5d5d_dfd0_6eb9_efc6),
         ("fairy_ring", 0x31de_f8e5_14c8_df28),
+        ("honey_fungus", 0xa79b_1bd4_d6a0_de61),
+        ("porcelain_ring", 0x6c9d_f365_6f69_25bf),
+        ("violet_ink", 0xf7e3_c36c_c96b_bb32),
     ];
     assert_eq!(recipes().len(), pinned.len());
     for (key, value) in pinned {

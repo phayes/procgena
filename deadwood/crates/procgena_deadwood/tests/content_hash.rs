@@ -29,6 +29,7 @@ const GOLDEN: &[(&str, u64)] = &[
     ("rotten_stump", 0x84756754578576e8),
     ("sprouting_stump", 0x8126a9558b8702e6),
     ("seedling_log", 0x79b3715563ea8500),
+    ("driftwood", 0xf86afb9032d6318c),
 ];
 
 #[test]
