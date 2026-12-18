@@ -1135,8 +1135,9 @@ plugins. Terrain arrays and standalone export clients still need integration.
 #### R4: Promotion and Bevy queries everywhere
 
 - **Covers:** TODO "Bevy queries and promotion" (rule 7), generalising
-  `GroveTrees` and `PromotedTree`. Picking returns a `DrawHandle`, turned
-  into an address through each loaded chunk's map (D3).
+  Flora's promotion (`procgena_flora_bevy`'s `promote.rs`). Picking
+  returns a `DrawHandle`, turned into an address through each loaded
+  chunk's map (D3).
 - **Needs:** R2, C2 (copy ids). Plant needs stable GPU identifiers from R3.
 
 #### I1: Impostors per specimen
@@ -1222,10 +1223,9 @@ confused with the B1 milestone or the D1 and D2 gates.
 
 #### I2: Impostors prepared per Ecotope
 
-- **Covers:** baking ahead moves from the grove to the Ecotope.
-  Preparing an Ecotope bakes every specimen slot its layers can draw,
-  across all their asset kinds, generalising today's `grove_variants` and
-  `PrepareGrove`. Streaming (S1) then prepares the Ecotopes of regions it
+- **Covers:** baking ahead for the Ecotope. Preparing an Ecotope bakes
+  every specimen slot its layers can draw, across all their asset kinds.
+  Streaming (S1) then prepares the Ecotopes of regions it
   plans ahead, and a World prepares the union of its Ecotopes' slots
   without baking a shared slot twice.
 - **Needs:** I1, C3 (Ecotopes, and each layer offering its slots' `Specimen`s
@@ -1492,8 +1492,9 @@ chain and its distances stay as they are.
   copy; stones, dead wood and mushrooms ask for one. It stores
   averaged normals unless a bake asks for unit ones, and lights every
   impostor with the light calculation through Bevy's lights, shadows and
-  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now;
-  trees wait for step 5. With each lit by its own material, the median
+  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now,
+  and so does the deprecated tree crate, with default settings and no
+  tuning; Flora's trees wait for step 5. With each lit by its own material, the median
   brightness against the mesh at sizes 0.04, 0.18 and 0.5 is 1.00, 1.00
   and 1.00 for the boulder, 1.06, 1.00 and 0.98 for the limb, and 1.03,
   1.01 and 1.00 for the agaric; no outline or area figure moved. In a
@@ -3320,7 +3321,7 @@ decisions and each step's "done when" are in
 | Milestone | Covers | Needs |
 |---|---|---|
 | **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: built (2026-12-16).** All 1,693 built-in recipes written out as files load in 187 ms in a release build. Churn window | None |
-| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** Still open: `procgena_tree_bevy`, which is not in the workspace and does not build, reads grove files without a library | AL1; step 1 of the impostor overhaul |
+| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** | AL1; step 1 of the impostor overhaul |
 | **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed | AL4 |
@@ -3339,7 +3340,7 @@ each other, keep superseded decisions, or report stale status. Every
 document is treated by its class:
 
 - **Evergreen** (ARCHITECTURE.md, ROADMAP.md, CLAUDE.md, READMEs, and
-  reference docs such as `tree/docs/groves.md` and `plant/docs/`):
+  reference docs such as `plant/docs/`):
   corrected in place, so they describe only the current design and
   current status, with no history.
 - **Obsolete plans** for finished work (for example

@@ -203,7 +203,12 @@ fn texture_kinds_match_the_manifest() {
             .map(|asset| str_field(asset, "id"))
             .collect()
     };
-    assert_eq!(ids("bark"), BARK_KINDS);
+    // Bark kinds name their images by their source's id.
+    let bark_sources: Vec<&str> = BARK_KINDS
+        .iter()
+        .map(|kind| procgena_core::texture::surface_source_id(kind))
+        .collect();
+    assert_eq!(ids("bark"), bark_sources);
     assert_eq!(ids("leaves"), LEAF_KINDS);
     let total = manifest["assets"]
         .as_array()
