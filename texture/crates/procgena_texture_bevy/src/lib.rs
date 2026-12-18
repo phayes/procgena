@@ -68,8 +68,8 @@ pub type Sources<'w> = (
 /// `build`; calling it again does nothing.
 ///
 /// Built-in textures painted while the app runs are saved in the
-/// background; when the app shuts down, it waits up to a minute for those
-/// still being saved.
+/// background; when the app shuts down, it waits up to 5 seconds for those
+/// still being saved. One not saved by then is painted again next time.
 pub fn install(app: &mut App) {
     AssetLibrary::register::<TextureRecipe>(app);
     if app.world().contains_resource::<TextureQueue>() {

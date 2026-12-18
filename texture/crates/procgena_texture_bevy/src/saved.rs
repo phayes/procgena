@@ -49,7 +49,7 @@ type Maps = [Vec<Vec<u8>>; 3];
 static SAVING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 
 /// The longest an app waits, as it shuts down, for textures being saved.
-const LONGEST_WAIT: Duration = Duration::from_secs(60);
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 /// Put in an app by [`install`](crate::install). When the app shuts down
 /// and drops it, it waits for the painted textures still being compressed
