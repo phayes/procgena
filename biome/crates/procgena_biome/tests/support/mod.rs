@@ -4,15 +4,27 @@
 #![allow(dead_code)]
 
 use procgena_biome::{Asset, BiomeFile, Ecotope, EcotopeRecipe};
-use procgena_core::library::Library;
+use std::sync::LazyLock;
+
+use procgena_core::library::{Library, assets_dir};
 use serde_json::{Value, json};
 
 /// A library of every kind an Ecotope or Biome names, and of Biomes, with
-/// the built-in recipes only.
+/// the built-in recipes of the assets folder only.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
 pub fn library() -> Library {
-    let mut library = Library::new();
-    procgena_biome::register(&mut library).register::<BiomeFile>();
-    library
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = Library::new();
+        procgena_biome::register(&mut library).register::<BiomeFile>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
+        library
+    });
+    LIBRARY.clone()
 }
 
 /// `source`, what an Ecotope entry of asset kind `kind` names (a

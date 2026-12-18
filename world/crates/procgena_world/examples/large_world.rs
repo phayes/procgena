@@ -35,7 +35,7 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec3};
 use procgena_biome::{BiomeFile, BiomeRecipe};
-use procgena_core::library::Library;
+use procgena_core::library::{Library, assets_dir};
 use procgena_terrain::{FeatureTier, RegionId};
 use procgena_world::{BiomePin, World, WorldRecipe};
 
@@ -216,6 +216,9 @@ fn main() -> std::io::Result<()> {
     }
     let mut library = Library::new();
     procgena_biome::register(&mut library).register::<BiomeFile>();
+    library
+        .load_assets(&assets_dir())
+        .expect("readable assets folder");
     let biomes = BiomeRecipe::built_in(&library).expect("readable built-in Biomes");
     let world = World::with_biomes(options, biomes).expect("valid World");
     let scale = world.options().scale;

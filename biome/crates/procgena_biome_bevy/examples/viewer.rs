@@ -116,6 +116,9 @@ fn main() {
             let mut library = procgena_core::library::Library::new();
             procgena_biome::register(&mut library);
             library
+                .load_assets(&procgena_core::library::assets_dir())
+                .expect("readable assets folder");
+            library
                 .read::<EcotopeRecipe>(&name, &text)
                 .unwrap_or_else(|e| panic!("{path}: {e}"))
         }

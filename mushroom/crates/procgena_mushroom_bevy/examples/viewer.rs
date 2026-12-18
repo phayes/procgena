@@ -273,6 +273,9 @@ fn setup(
     // The mushrooms it names are looked up among the built-in recipes.
     let mut library = procgena_core::library::Library::new();
     procgena_biome::register(&mut library);
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .expect("readable assets folder");
     let glade = library.read::<procgena_biome::EcotopeRecipe>("glade", r"
 ecotope:
   layers:

@@ -66,7 +66,7 @@ use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::time::Real;
-use procgena_core::library::Library;
+use procgena_core::library::{Library, assets_dir};
 use procgena_plant_bevy::CoverError;
 use procgena_plant_bevy::prelude::*;
 
@@ -287,10 +287,14 @@ fn parse_cli() -> Cli {
     cli
 }
 
-/// The built-in recipes, which the benchmark's fields come from.
+/// The built-in recipes of the assets folder, which the benchmark's fields
+/// come from.
 fn builtin_library() -> Library {
     let mut library = Library::new();
     procgena_biome::register(&mut library);
+    library
+        .load_assets(&assets_dir())
+        .expect("readable assets folder");
     library
 }
 

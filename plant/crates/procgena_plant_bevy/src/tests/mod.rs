@@ -8,18 +8,22 @@ use bevy::math::{Vec2, Vec3};
 use bevy::reflect::serde::{ReflectDeserializer, ReflectSerializer};
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{FromReflect, GetPath, PartialReflect, TypeRegistry};
-use procgena_core::library::Library;
+use procgena_core::library::{Library, assets_dir};
 use serde::de::DeserializeSeed;
 
 use super::*;
 
 mod recipes;
 
-/// A library of every kind an Ecotope can name, with only built-in recipes.
+/// A library of every kind an Ecotope can name, with only the built-in
+/// recipes of the assets folder.
 pub(crate) fn library() -> &'static Library {
     static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
         procgena_biome::register(&mut library);
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
         library
     });
     &LIBRARY

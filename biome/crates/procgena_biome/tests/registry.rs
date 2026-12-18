@@ -9,12 +9,9 @@ use procgena_flora::FloraRecipe;
 use procgena_stone::StoneRecipe;
 use serde_json::Value;
 
-/// A library of every kind an Ecotope or Biome names, and Biomes.
-fn library() -> Library {
-    let mut library = Library::new();
-    procgena_biome::register(&mut library).register::<procgena_biome::BiomeFile>();
-    library
-}
+mod support;
+
+use support::library;
 
 #[test]
 fn register_adds_every_kind_an_ecotope_or_biome_names() {

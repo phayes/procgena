@@ -3,15 +3,18 @@
 use std::sync::LazyLock;
 
 use procgena_biome::{BiomeFile, BiomeRecipe};
-use procgena_core::library::Library;
+use procgena_core::library::{Library, assets_dir};
 use procgena_world::{World, WorldError, WorldOptions};
 
-/// The built-in Biomes of a library of every built-in recipe, in the order
-/// [`BiomeRecipe::built_in`] gives them.
+/// The built-in Biomes of a library of every built-in recipe, read from the
+/// assets folder, in the order [`BiomeRecipe::built_in`] gives them.
 pub fn built_in_biomes() -> Vec<BiomeRecipe> {
     static BIOMES: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
         let mut library = Library::new();
         procgena_biome::register(&mut library).register::<BiomeFile>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
         BiomeRecipe::built_in(&library).expect("readable built-in Biomes")
     });
     BIOMES.clone()
