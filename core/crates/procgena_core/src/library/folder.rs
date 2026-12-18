@@ -222,46 +222,64 @@ pub fn scan_recipes(recipes: &Path, kinds: &[&'static str]) -> io::Result<Folder
             scan.problems.push(Problem::UnknownKind { path: kind_path });
             continue;
         };
-        let files = match sorted_entries(&kind_path) {
-            Ok(files) => files,
-            Err(error) => {
-                scan.problems.push(Problem::Io {
-                    path: kind_path,
-                    message: error.to_string(),
+        scan_kind(&root, &kind_path, kind, &mut scan);
+    }
+    Ok(scan)
+}
+
+/// Reads the recipe files of `kind` alone in `recipes`, from its folder
+/// `recipes/<kind>`, as [`scan_recipes`] would read that folder. A missing
+/// folder gives an empty scan.
+pub(crate) fn scan_kind_folder(recipes: &Path, kind: &'static str) -> FolderScan {
+    let mut scan = FolderScan::default();
+    let kind_path = recipes.join(kind);
+    if kind_path.is_dir() {
+        scan_kind(&file_name(recipes), &kind_path, kind, &mut scan);
+    }
+    scan
+}
+
+/// Adds the recipe files in `kind_path`, the folder of `kind` inside the
+/// `recipes` folder named `root`, to `scan`, with what was skipped.
+fn scan_kind(root: &str, kind_path: &Path, kind: &'static str, scan: &mut FolderScan) {
+    let files = match sorted_entries(kind_path) {
+        Ok(files) => files,
+        Err(error) => {
+            scan.problems.push(Problem::Io {
+                path: kind_path.to_owned(),
+                message: error.to_string(),
+            });
+            return;
+        }
+    };
+
+    // Each recipe file in it.
+    let suffix = format!(".{kind}.yml");
+    for path in files {
+        let name = file_name(&path);
+        let key = match name.strip_suffix(&suffix) {
+            Some(key) if path.is_file() => key.to_owned(),
+            _ => {
+                scan.problems.push(Problem::Misplaced {
+                    path,
+                    expected: format!("{root}/{kind}/<key>{suffix}"),
                 });
                 continue;
             }
         };
-
-        // Each recipe file in it.
-        let suffix = format!(".{kind}.yml");
-        for path in files {
-            let name = file_name(&path);
-            let key = match name.strip_suffix(&suffix) {
-                Some(key) if path.is_file() => key.to_owned(),
-                _ => {
-                    scan.problems.push(Problem::Misplaced {
-                        path,
-                        expected: format!("{root}/{kind}/<key>{suffix}"),
-                    });
-                    continue;
-                }
-            };
-            match std::fs::read_to_string(&path) {
-                Ok(text) => scan.files.push(RecipeFile {
-                    kind,
-                    key,
-                    path,
-                    text,
-                }),
-                Err(error) => scan.problems.push(Problem::Io {
-                    path,
-                    message: error.to_string(),
-                }),
-            }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => scan.files.push(RecipeFile {
+                kind,
+                key,
+                path,
+                text,
+            }),
+            Err(error) => scan.problems.push(Problem::Io {
+                path,
+                message: error.to_string(),
+            }),
         }
     }
-    Ok(scan)
 }
 
 /// The entries of `folder` that a scan reads, in name order.

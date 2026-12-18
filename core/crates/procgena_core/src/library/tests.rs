@@ -844,6 +844,65 @@ fn a_kind_with_a_folder_takes_its_built_ins_from_it_only() {
     std::fs::remove_dir_all(&assets).unwrap();
 }
 
+/// What a library holds for rocks and piles, as compared by
+/// [`kinds_registered_after_loading_the_assets_read_their_folders`].
+fn holdings(library: &Library) -> (Vec<Entry>, Vec<Entry>, Vec<Problem>, Value, Value) {
+    (
+        library.entries("rock"),
+        library.entries("pile"),
+        library.problems(),
+        library.settings("rock", "granite").unwrap(),
+        library.settings("pile", "cairn").unwrap(),
+    )
+}
+
+#[test]
+fn kinds_registered_after_loading_the_assets_read_their_folders() {
+    let assets = assets_folder(
+        "register_late",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            ("rock/broken.rock.yml", "rock: [\n"),
+            ("rock/notes.txt", "hello"),
+            ("moss/green.moss.yml", ""),
+        ],
+    );
+    let mut first = library();
+    first.load_assets(&assets).unwrap();
+    let mut late = Library::new();
+    late.load_assets(&assets).unwrap();
+    late.register::<RockRecipe>().register::<PileRecipe>();
+
+    // The same recipes and problems, whichever came first.
+    assert_eq!(holdings(&late), holdings(&first));
+    assert_eq!(keys(&late, "rock", Layer::BuiltIn), ["granite"]);
+    assert_eq!(late.problems().len(), 3);
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn a_kind_registered_late_without_a_folder_keeps_its_code_catalogue() {
+    let assets = assets_folder("register_late_code", &[("rock/granite.rock.yml", GRANITE)]);
+    let mut library = Library::new();
+    library.load_assets(&assets).unwrap();
+    library.register::<PileRecipe>().register::<RockRecipe>();
+    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["cairn"]);
+    assert_eq!(
+        *library.resolve::<PileRecipe>("cairn").unwrap(),
+        *PileRecipe::cairn()
+    );
+    assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
+    std::fs::remove_dir_all(&assets).unwrap();
+
+    // Built-in files given directly aren't read again from anywhere.
+    let mut given = Library::new();
+    given.register::<RockRecipe>();
+    given.load_builtin_files(&["rock"], Vec::new());
+    given.register::<PileRecipe>();
+    assert!(keys(&given, "rock", Layer::BuiltIn).is_empty());
+    assert_eq!(keys(&given, "pile", Layer::BuiltIn), ["cairn"]);
+}
+
 #[test]
 fn a_built_in_file_s_base_names_another_built_in() {
     let assets = assets_folder(
@@ -1400,6 +1459,36 @@ fn refreshing_reports_what_was_added_changed_and_removed() {
     for folder in [assets, project] {
         std::fs::remove_dir_all(folder).unwrap();
     }
+}
+
+#[test]
+fn refreshing_covers_a_kind_registered_after_loading_the_assets() {
+    let assets = assets_folder("refresh_late", &[("rock/granite.rock.yml", GRANITE)]);
+    let mut library = Library::new();
+    library.load_assets(&assets).unwrap();
+    library.register::<RockRecipe>();
+    assert!(library.refresh().unwrap().is_empty());
+
+    // An edit and a new file in the late kind's folder are seen.
+    let recipes = assets.join("recipes");
+    write_file(
+        &recipes,
+        "rock/granite.rock.yml",
+        &GRANITE.replace("3.0", "4.5"),
+    );
+    write_file(&recipes, "rock/marble.rock.yml", "rock:\n  size: 1.5\n");
+    assert_eq!(
+        changed(&library.refresh().unwrap()),
+        [
+            (Layer::BuiltIn, "rock", "granite", ChangeType::Changed),
+            (Layer::BuiltIn, "rock", "marble", ChangeType::Added),
+        ]
+    );
+    assert_eq!(
+        library.resolve::<RockRecipe>("granite").unwrap().rock.size,
+        4.5
+    );
+    std::fs::remove_dir_all(assets).unwrap();
 }
 
 #[test]
