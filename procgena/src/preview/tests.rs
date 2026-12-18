@@ -321,7 +321,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
     o["placement"]["min_embed_fraction"] = 0.25.into();
     o["placement"]["max_embed_fraction"] = 0.25.into();
     let rock = generator.encode(&d, &mut e, &stone).unwrap();
-    let atlas = stage.bake(&q, &d, &mut e, &rock);
+    let atlas = stage.bake(&q, &d, &mut e, &rock).unwrap();
 
     let mut wood =
         Specimen::resolve(&registry, "deadwood", "fresh_cut_log", Layer::BuiltIn).unwrap();
@@ -969,7 +969,7 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         vertices: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&quad),
-            usage: BufferUsages::VERTEX,
+            usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
         }),
         bounds: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
@@ -980,8 +980,10 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         indirect: None,
         materials: Default::default(),
     };
-    let atlas = stage.bake(&q, &d, &mut e, &mesh);
-    assert_eq!(atlas.bytes(), 1_092_200); // Two RGBA8 targets, 25 views, 64 through 1 texel.
+    let atlas = stage.bake(&q, &d, &mut e, &mesh).unwrap();
+    // Colour and detail, 25 views, 64 through 1 texel, and the material at
+    // half size, 32 through 1 texel: all RGBA8.
+    assert_eq!(atlas.bytes(), 1_228_700);
     let size = [128, 128];
     let target = Target::new(&d, size);
     let output = readable_output(&d, size);
@@ -1135,7 +1137,7 @@ fn flora_preview_bake_and_export() {
     let mesh = Generator::new(&d)
         .encode_flora(&d, &mut e, &spec, None, false)
         .unwrap();
-    let _atlas = stage.bake(&q, &d, &mut e, &mesh);
+    let _atlas = stage.bake(&q, &d, &mut e, &mesh).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = readable_output(&d, [256, 256]);
     stage.draw(
@@ -1375,7 +1377,7 @@ impl ShadowBench {
             vertices: self.d.create_buffer_init(&util::BufferInitDescriptor {
                 label: None,
                 contents: bytemuck::cast_slice(triangles),
-                usage: BufferUsages::VERTEX,
+                usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
             }),
             bounds: self.d.create_buffer_init(&util::BufferInitDescriptor {
                 label: None,
@@ -1388,9 +1390,9 @@ impl ShadowBench {
         }
     }
 
-    fn bake(&mut self, mesh: &procgena_gpu::GpuMesh) -> super::atlas::Atlas {
+    fn bake(&mut self, mesh: &procgena_gpu::GpuMesh) -> super::impostor::Impostor {
         let mut e = self.d.create_command_encoder(&Default::default());
-        let atlas = self.stage.bake(&self.q, &self.d, &mut e, mesh);
+        let atlas = self.stage.bake(&self.q, &self.d, &mut e, mesh).unwrap();
         self.q.submit([e.finish()]);
         atlas
     }
@@ -1762,4 +1764,304 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
     // find.
     assert!(vertices("project_bark", true) != vertices("project_bark", false));
     assert!(vertices("project_bark", false) == vertices("", false));
+}
+
+/// One subject of [`impostor_pictures`] as a batch: `mesh`, drawn as `card`
+/// when given, at each of `at`, picked as `pick_id`.
+fn picture_batch<'a>(
+    d: &Device,
+    mesh: &'a procgena_gpu::GpuMesh,
+    card: Option<&'a super::impostor::Impostor>,
+    pick_id: u32,
+    at: &[[f32; 16]],
+) -> Batch<'a> {
+    Batch {
+        pick_id,
+        cast_shadow: true,
+        mesh,
+        card,
+        transforms: super::ecotope::buffer(d, at).into(),
+    }
+}
+
+/// The mean brightness (0 to 765) of the pixels of `picture` that differ
+/// from `empty`, a picture of the same scene without the subject, and how
+/// many there are.
+fn subject_brightness(picture: &image::RgbaImage, empty: &image::RgbaImage) -> (f32, usize) {
+    let (mut sum, mut count) = (0i64, 0usize);
+    for (p, e) in picture.pixels().zip(empty.pixels()) {
+        if (brightness(p.0) - brightness(e.0)).abs() > 24 {
+            sum += i64::from(brightness(p.0));
+            count += 1;
+        }
+    }
+    (sum as f32 / count.max(1) as f32, count)
+}
+
+/// Draws Studio's impostors (cards) beside the meshes they stand for, for
+/// comparing pictures before and after a change, and picks a card.
+///
+/// An English oak and a boulder are each drawn as their mesh, as their card
+/// and half way between the two, side by side on a grey floor; the oak's
+/// scene again from above with long shadows; and grids of oaks and boulders
+/// far away, once as cards and once as meshes. Then the oak's card and the
+/// sky are picked, and the ids checked.
+///
+/// With `PROCGENA_IMPOSTOR_PICTURES` set to a folder, each scene is written
+/// there as a PNG, and the picks and the mean brightness and covered pixels
+/// of each subject alone, as mesh and as card, to `measures.txt`.
+#[test]
+#[ignore = "requires a GPU"]
+fn impostor_pictures() {
+    use glam::{Mat4, Vec3};
+    use procgena_core::library::Layer;
+    use std::fmt::Write as _;
+
+    const SIZE: u32 = 384;
+    const CARD_ID: u32 = 7;
+    const MESH_ID: u32 = 3;
+    let folder = std::env::var_os("PROCGENA_IMPOSTOR_PICTURES").map(std::path::PathBuf::from);
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let target = Target::new(&d, [SIZE; 2]);
+    let output = readable_output(&d, [SIZE; 2]);
+    let read = d.create_buffer(&BufferDescriptor {
+        label: Some("Impostor picture"),
+        size: u64::from(SIZE * SIZE * 4),
+        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+
+    // The subjects and their cards, and a floor to cast shadows on.
+    let generator = Generator::new(&d);
+    let registry = crate::recipes::registry();
+    let mut e = d.create_command_encoder(&Default::default());
+    let oak_spec = Specimen::resolve(&registry, "flora", "tg_english_oak", Layer::BuiltIn).unwrap();
+    let oak = generator
+        .encode_flora(&d, &mut e, &oak_spec, None, false)
+        .unwrap();
+    let boulder_spec = Specimen::resolve(&registry, "stone", "boulder", Layer::BuiltIn).unwrap();
+    let boulder = generator.encode(&d, &mut e, &boulder_spec).unwrap();
+    let oak_card = stage.bake(&q, &d, &mut e, &oak).unwrap();
+    let boulder_card = stage.bake(&q, &d, &mut e, &boulder).unwrap();
+    q.submit([e.finish()]);
+    let floor = {
+        use wgpu::util::DeviceExt;
+        let mut bounds = [0u32; 8];
+        for (i, x) in [1f32, 0., 1., 1., 0., 1.].iter().enumerate() {
+            bounds[i] = x.to_bits() ^ 0x80000000;
+        }
+        procgena_gpu::GpuMesh {
+            vertices: d.create_buffer_init(&util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&shadow_test_floor()),
+                usage: BufferUsages::VERTEX,
+            }),
+            bounds: d.create_buffer_init(&util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&bounds),
+                usage: BufferUsages::STORAGE,
+            }),
+            vertex_count: 6,
+            indirect: None,
+            materials: Default::default(),
+        }
+    };
+
+    // Draws `batches` in a Biome frame `span` metres across, picking at `pick`
+    // if given, and reads the picture back with the id picked.
+    let mut draw = |batches: &[Batch<'_>], view: View, span: f32, pick: Option<[f32; 2]>| {
+        let mut e = d.create_command_encoder(&Default::default());
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            batches,
+            &target,
+            &output.create_view(&Default::default()),
+            view,
+            pick.map(|at| Pick {
+                at,
+                done: Box::new(move |id| tx.send(id).unwrap()),
+            }),
+            Frame::Biome {
+                span,
+                centre: Vec3::ZERO,
+                scale: 1.,
+                ground: None,
+            },
+        );
+        e.copy_texture_to_buffer(
+            output.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &read,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            output.size(),
+        );
+        q.submit([e.finish()]);
+        read.map_async(MapMode::Read, .., |r| r.unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let bytes = read.get_mapped_range(..).unwrap().to_vec();
+        read.unmap();
+        let picture = image::RgbaImage::from_raw(SIZE, SIZE, bytes).unwrap();
+        (picture, rx.try_recv().ok())
+    };
+    let place = |x: f32, z: f32, fade: f32| {
+        let mut m = Mat4::from_translation(Vec3::new(x, 0., z)).to_cols_array();
+        m[3] = fade;
+        m
+    };
+    let floor_at = |half: f32| [Mat4::from_scale(Vec3::splat(half)).to_cols_array()];
+    let mut pictures: Vec<(&str, image::RgbaImage)> = Vec::new();
+    let mut measures = String::new();
+
+    // Each subject as mesh, half way, and card, side by side, then from
+    // above with long shadows. Alone and without the floor, each as mesh
+    // and as card gives its brightness and covered area.
+    for (name, mesh, card, span, spacing, height) in [
+        ("oak", &oak, &oak_card, 30., 14., 7.),
+        ("boulder", &boulder, &boulder_card, 5., 2.6, 0.6),
+    ] {
+        let mut view = View {
+            yaw: 0.,
+            pitch: 0.12,
+            grid: false,
+            ..Default::default()
+        };
+        view.centre_on(Vec3::new(0., height / span, 0.));
+        let floor_batch = picture_batch(&d, &floor, None, 0, &floor_at(3. * span));
+        let scene = [
+            picture_batch(
+                &d,
+                mesh,
+                None,
+                MESH_ID,
+                &[place(-spacing, 0., 0.), place(0., 0., 0.5)],
+            ),
+            picture_batch(
+                &d,
+                mesh,
+                Some(card),
+                CARD_ID,
+                &[place(0., 0., 0.5), place(spacing, 0., 0.)],
+            ),
+        ];
+        let mut all = vec![floor_batch];
+        all.extend(scene);
+        pictures.push((name, draw(&all, view, span, None).0));
+        let above = View {
+            pitch: 1.0,
+            sun: 1.9,
+            ..view
+        };
+        pictures.push((
+            if name == "oak" {
+                "oak_above"
+            } else {
+                "boulder_above"
+            },
+            draw(&all, above, span, None).0,
+        ));
+
+        let (empty, _) = draw(&[], view, span, None);
+        let alone = |card: Option<_>| {
+            let id = if card.is_some() { CARD_ID } else { MESH_ID };
+            [picture_batch(&d, mesh, card, id, &[place(0., 0., 0.)])]
+        };
+        let (as_mesh, _) = draw(&alone(None), view, span, None);
+        let (as_card, _) = draw(&alone(Some(card)), view, span, None);
+        let (mesh_light, mesh_area) = subject_brightness(&as_mesh, &empty);
+        let (card_light, card_area) = subject_brightness(&as_card, &empty);
+        writeln!(
+            measures,
+            "{name}: mesh brightness {mesh_light:.1} over {mesh_area} px, card {card_light:.1} \
+             over {card_area} px; card/mesh brightness {:.3}, area {:.3}",
+            card_light / mesh_light.max(1.),
+            card_area as f32 / mesh_area.max(1) as f32,
+        )
+        .unwrap();
+        assert!(mesh_area > 500 && card_area > 500, "{measures}");
+
+        // Pick the oak's card where it covers the picture nearest its middle,
+        // and the sky.
+        if name == "oak" {
+            let covered: Vec<(u32, u32)> = as_card
+                .enumerate_pixels()
+                .zip(empty.pixels())
+                .filter(|((_, _, p), e)| (brightness(p.0) - brightness(e.0)).abs() > 24)
+                .map(|((x, y, _), _)| (x, y))
+                .collect();
+            let n = covered.len() as f32;
+            let middle = covered.iter().fold((0., 0.), |(sx, sy), &(x, y)| {
+                (sx + x as f32 / n, sy + y as f32 / n)
+            });
+            let &(x, y) = covered
+                .iter()
+                .min_by(|a, b| {
+                    let d = |&(x, y): &(u32, u32)| {
+                        (x as f32 - middle.0).powi(2) + (y as f32 - middle.1).powi(2)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .unwrap();
+            let at = [
+                (x as f32 + 0.5) / SIZE as f32,
+                (y as f32 + 0.5) / SIZE as f32,
+            ];
+            let card_only = alone(Some(card));
+            let (_, card_pick) = draw(&card_only, view, span, Some(at));
+            let (_, sky_pick) = draw(&card_only, view, span, Some([0.02, 0.02]));
+            writeln!(
+                measures,
+                "pick at {at:.3?} on the oak's card: {card_pick:?}; sky: {sky_pick:?}"
+            )
+            .unwrap();
+            assert_eq!(card_pick, Some(CARD_ID), "{measures}");
+            assert_eq!(sky_pick, Some(0), "{measures}");
+        }
+    }
+
+    // Far away: a grid of oaks with boulders between them, as cards and as
+    // meshes.
+    let span = 150.;
+    let mut view = View {
+        yaw: 0.3,
+        pitch: 0.35,
+        grid: false,
+        ..Default::default()
+    };
+    view.centre_on(Vec3::new(0., 8. / span, 0.));
+    let grid = |offset: f32| -> Vec<[f32; 16]> {
+        (0..25)
+            .map(|i| {
+                let (x, z) = ((i % 5) as f32 - 2., (i / 5) as f32 - 2.);
+                place(x * 24. + offset, z * 24. + offset, 0.)
+            })
+            .collect()
+    };
+    for (name, cards) in [("far_cards", true), ("far_meshes", false)] {
+        let batches = [
+            picture_batch(&d, &floor, None, 0, &floor_at(span)),
+            picture_batch(&d, &oak, cards.then_some(&oak_card), 1, &grid(0.)),
+            picture_batch(&d, &boulder, cards.then_some(&boulder_card), 2, &grid(12.)),
+        ];
+        pictures.push((name, draw(&batches, view, span, None).0));
+    }
+
+    eprint!("{measures}");
+    if let Some(folder) = folder {
+        std::fs::create_dir_all(&folder).unwrap();
+        for (name, picture) in &pictures {
+            picture.save(folder.join(format!("{name}.png"))).unwrap();
+        }
+        std::fs::write(folder.join("measures.txt"), &measures).unwrap();
+    }
 }

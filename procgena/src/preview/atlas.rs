@@ -1,10 +1,10 @@
-//! GPU-resident colour/coverage and normal/depth pairs. Filtering both
-//! premultiplied images together keeps the empty sky out of the leaf colour.
+//! The canopy's GPU-resident colour/coverage and normal/height pairs.
+//! Filtering both premultiplied images together keeps the empty sky out of
+//! the leaf colour.
 use super::render::{DEPTH, FORMAT, attachment};
 use wgpu::*;
 
 pub const DETAIL: TextureFormat = TextureFormat::Rgba8Unorm;
-include!("atlas_size.rs");
 
 pub struct Atlas {
     pub colour: TextureView,
@@ -18,7 +18,7 @@ impl Atlas {
         let [width, height] = size;
         let textures = [FORMAT, DETAIL].map(|format| {
             device.create_texture(&TextureDescriptor {
-                label: Some("Impostor atlas"),
+                label: Some("Canopy atlas"),
                 size: Extent3d {
                     width,
                     height,
@@ -62,34 +62,28 @@ impl Atlas {
             .sum()
     }
 
+    /// Draws the first level with `draw`, then each smaller level from the
+    /// one above with the `downsample` pipeline.
     pub fn render(
         &self,
         device: &Device,
         encoder: &mut CommandEncoder,
         downsample: &RenderPipeline,
-        samples: u32,
         draw: impl FnOnce(&mut RenderPass<'_>),
     ) {
-        let depth = attachment(device, self.size, DEPTH, samples);
-        let multisample = (samples > 1)
-            .then(|| [FORMAT, DETAIL].map(|format| attachment(device, self.size, format, samples)));
+        let depth = attachment(device, self.size, DEPTH, 1);
         let mut draw = Some(draw);
         for (level, out) in self.levels.iter().enumerate() {
-            let msaa = multisample.as_ref().filter(|_| level == 0);
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                label: Some("Impostor level"),
+                label: Some("Canopy level"),
                 color_attachments: &[0, 1].map(|i| {
                     Some(RenderPassColorAttachment {
-                        view: msaa.map_or(&out[i], |views| &views[i]),
-                        resolve_target: msaa.map(|_| &out[i]),
+                        view: &out[i],
+                        resolve_target: None,
                         depth_slice: None,
                         ops: Operations {
                             load: LoadOp::Clear(Color::TRANSPARENT),
-                            store: if msaa.is_some() {
-                                StoreOp::Discard
-                            } else {
-                                StoreOp::Store
-                            },
+                            store: StoreOp::Store,
                         },
                     })
                 }),
@@ -110,7 +104,7 @@ impl Atlas {
             } else {
                 let input = &self.levels[level - 1];
                 let bindings = device.create_bind_group(&BindGroupDescriptor {
-                    label: Some("Impostor children"),
+                    label: Some("Canopy children"),
                     layout: &downsample.get_bind_group_layout(0),
                     entries: &[0, 1].map(|i| BindGroupEntry {
                         binding: i as u32,
@@ -127,13 +121,13 @@ impl Atlas {
 
 pub fn downsample(device: &Device) -> RenderPipeline {
     let module = device.create_shader_module(ShaderModuleDescriptor {
-        label: Some("Impostor reduction"),
+        label: Some("Canopy reduction"),
         source: ShaderSource::Wgsl(
             include_str!(concat!(env!("OUT_DIR"), "/downsample.wgsl")).into(),
         ),
     });
     device.create_render_pipeline(&RenderPipelineDescriptor {
-        label: Some("Impostor reduction"),
+        label: Some("Canopy reduction"),
         layout: None,
         vertex: VertexState {
             module: &module,
