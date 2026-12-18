@@ -21,13 +21,14 @@ only where they improve retrieval. Search and its filters live in
   names, regions, habitats and visual traits across kinds. Its stone facet
   mixes size/form (pebble) and geology (igneous). Keep those dimensions
   separate. Its scene tags explicitly describe representative settings.
-- Procgena at `6b77323` has 18 tracked [Studio project files](../procgena/recipes)
+- Procgena at `6b77323` has 18 tracked Studio project files (now built-ins in the group `Studio`, in the
+  [assets folder](../assets/recipes))
   across seven kinds (5 tree, 3 flower, 3 mushroom, 2 fruit, 2 plant,
   2 stone, 1 deadwood). These counts exclude built-ins. All 18 declare
   name, description, a built-in base and the same group, Studio.
   At this revision [library search](../procgena/src/studio/ui/library.rs) checked a lowercase
   substring of key, name, group and kind. Searching for “blocky” missed
-  [Basalt](../procgena/recipes/stone/basalt.stone.yml) even though its
+  [Basalt](../assets/recipes/stone/basalt.stone.yml) even though its
   description says exactly that.
 - Counting list entries beginning with an id in the six top-level
   `*/textures.yml` manifests gives 101 rows and 69 distinct id strings.
@@ -97,9 +98,9 @@ stone: …
 **Inheritance.** Resolve generator settings through the normal base chain.
 Tags and aliases are never taken from the base, and never change settings,
 seeds or content hashes. For example,
-[Black spruce](../procgena/recipes/tree/black_spruce.tree.yml) derives from
-`builtin:pine_medium`. Inheriting a pine's scientific name or range would
-mislabel the spruce. Offer explicit copying of selected tags at creation.
+[Agave](../assets/recipes/plant/agave.plant.yml) derives from
+`builtin:broad_leaf`. Inheriting a broad-leaved weed's names or range would
+mislabel the agave. Offer explicit copying of selected tags at creation.
 Keep dependency credits even when
 the child has no sources of its own. Preserve them when flattening a recipe.
 

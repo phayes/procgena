@@ -202,7 +202,8 @@ FruitRecipe (catalogue)                  }
 - **Recipes follow B0.** `FruitRecipe { key, name, description, group,
   options, default_seed }`, with `const`s such as `FruitRecipe::APPLE`, a
   `GROUPS` list, `all()` and `named(key)`. There is no file loading until
-  F3. Starting recipes: `APPLE`, `DOGWOOD_BLOOM`, `PUSSY_WILLOW_CATKIN`,
+  F3. (Superseded: the built-in fruit and flowers are files in the assets
+  folder, read through a library, and `all()` and `named(key)` are gone.) Starting recipes: `APPLE`, `DOGWOOD_BLOOM`, `PUSSY_WILLOW_CATKIN`,
   matching today's three trees. The other trees' disabled blocks are
   dropped (`None`).
 

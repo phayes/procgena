@@ -290,7 +290,7 @@ Recipe intent:
 |---|---|---|
 | 0 | Workspace restructure into `crates/procgena_clump`, README, this plan | ✅ |
 | 1 | **Spike:** `Surface`, ground, BVH, up-ness and exposure masks, and a single snow cap. Decision gate on the geometry approach. | ✅ subdivide-then-displace (see "Geometry: decisions and limits") |
-| 2 | Options, recipes, `validate()`, `OptionsError` and `ClumpError` | ✅ recipes are YAML in a `catalogue!` (fresh and dirty snow caps, moss patches and cushions, burl, and more) |
+| 2 | Options, recipes, `validate()`, `OptionsError` and `ClumpError` | ✅ recipes are `.clump.yml` files in the assets folder (fresh and dirty snow caps, moss patches and cushions, burl, and more) |
 | 3 | Masks, scatter placement, lumpiness, neck, edge sink, and the `fade` attribute | 🟡 facing and exposure masks, scattered clumps with spacing, lumpiness, neck and `fade` are built; cavity, height and noise masks and clump groups are not |
 | 4 | Stalks: `ClumpStalk` records, procgena_tree-style single and crossed cards, stalk texture kinds | ⬜ (stalk textures are sourced; see "Open items") |
 | 5 | Detail levels on the shared LOD type, OBJ and glTF export, determinism and geometry tests | ⬜ |

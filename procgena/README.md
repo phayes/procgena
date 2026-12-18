@@ -391,9 +391,10 @@ PROCGENA_PROJECT="$HOME/Orchard" cargo run --locked -p procgena
 
 The editor maintains `procgena.yml` and ordinary recipe files such as
 `recipes/flora/alley_oak.flora.yml`. Names get unique keys automatically.
-Saved variants inherit from a built-in or project recipe. Copies of
-[Studio collection](recipes/) recipes record their differences from
-the built-in ancestor, so the files work outside the studio. An update
+Saved variants inherit from a built-in or project recipe. The Studio
+collection is built-in recipes in the group `Studio`, variations of other
+built-ins kept in the [assets folder](../assets/recipes) with the rest; a
+copy of one records its differences from it. An update
 rewrites the recipe file and does not preserve hand-written comments.
 If files have changed on disk, choose **Reload** to reapply unsaved
 changes over the current files. A deleted draft with edits can be saved

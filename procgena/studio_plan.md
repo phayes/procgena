@@ -541,14 +541,13 @@ to `procgena_core::library`):
   reporting and skipping misplaced files, unknown kind folders, bad keys
   and unreadable files.
 - **Owned recipes.** `resolve::<P>(key)` returns an `Arc<P>`, for a
-  built-in and a project recipe alike. A project recipe's inherited
-  fields (such as a tree's stand) come from the built-in recipe at the
-  root of its `base` chain, since files can't set them.
+  built-in and a project recipe alike. A recipe type holds only its
+  name parts and options, so a file sets everything it has.
 - **User bases.** A file's `base` may name a project recipe; the chain is
   laid from its root, and a loop is an error naming the chain.
 - **References resolve through the library.** A kind whose settings
   name other recipes by key gives a `References` (`Recipe::references`,
-  `references:` in `catalogue!`): where its references are, and how to
+  `references:` in `recipe_type!`): where its references are, and how to
   replace them with the settings they name before reading. An Ecotope can refer
   to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in recipes refer only to built-in
   recipes. Settings read without a library refuse a reference and say
@@ -1071,7 +1070,9 @@ own folders.
   `procgena_core::library::Library` (project layer, user bases,
   namespaced keys, `References` for the tree Scatter and Ecotope,
   `used_by`, `file_text`, `builtin_root`, `base_for`). No change to
-  `Recipe`, `read` or `catalogue!`'s `&'static` recipes.
+  `Recipe`, `read` or `catalogue!`'s `&'static` recipes. (Superseded:
+  AL4 removed the `&'static` built-in recipes, and the macro is now
+  `recipe_type!`.)
 - **Project** (`studio/project/`): `procgena.yml` (format, `id` as the
   namespace, name, and the bundle manifest's optional fields), the
   default project in Documents, save new, update, free keys, reload on

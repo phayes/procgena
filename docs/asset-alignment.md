@@ -146,7 +146,7 @@ Each crate also has things worth spreading:
     recipe. Author placement in `.ecotope.yml` files. Tree mixes
     and plant fields belong in the Ecotope catalogue.
     - The shared code is `procgena_core::recipe`: the `Recipe` trait, the
-      `catalogue!` macro that implements it for a crate's recipe type, and
+      `recipe_type!` macro that implements it for a crate's recipe type, and
       reading and writing files. A recipe type reads a file that gives its
       settings in full with `from_yaml`; a file that names a `base` is
       read through a library. A file is the recipe written out: optional `base`,
@@ -177,15 +177,14 @@ Each crate also has things worth spreading:
       recipes of every registered kind, with a project's files
       (`recipes/<kind>/<key>.<kind>.yml`) over them. The built-in recipes
       are files in the workspace's `assets/` folder, laid out the same way
-      and found by `assets_dir()`; a kind with no folder there yet takes
-      them from its code catalogue (see
-      [ROADMAP](../ROADMAP.md#asset-library-track)). `register::<P>()`
+      and found by `assets_dir()`; a kind with no folder there has no
+      built-in recipes, and no recipe type holds any in code. `register::<P>()`
       adds a kind, `load_assets` reads the built-in folder, `load_folder`
       a project's `recipes` folder, and `problems()` lists what it could
       not read. Any recipe may name another as its `base` (a loop is an
       error; a built-in names only built-ins), and a kind whose settings
       name other recipes by key (Ecotope entries) gives a `References`
-      through `catalogue!`'s `references:`, so those references resolve
+      through `recipe_type!`'s `references:`, so those references resolve
       through the library. Built-in recipes refer only to built-in
       recipes, and their references are held as `builtin:key`.
       Reading a recipe links each reference: the setting holds what its

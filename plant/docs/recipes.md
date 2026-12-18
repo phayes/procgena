@@ -159,7 +159,7 @@ its own range and the top its highest point.
 
 ## Adding a recipe
 
-For a field, add a keyed Ecotope file and a matching catalogue entry
-in `procgena_biome/src/ecotope/recipes.rs`. For one plant, add its
+For a field, add its `<key>.ecotope.yml` file to the assets folder's
+`recipes/ecotope/`. For one plant, add its
 `<key>.plant.yml` file to the assets folder's `recipes/plant/`. Update the
 table above to match the new recipe.

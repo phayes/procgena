@@ -464,13 +464,14 @@ for the meta files, asset-alignment rule 10.
 3. Move the 18 Studio variations into `assets/recipes/` and delete
    `collection.rs`.
 4. Add a test in `procgena` that opens the whole folder, loads every recipe
-   and expects no problems. Clump is the one kind it doesn't know, so clump's
-   own test covers that folder.
+   and expects no problems. Clump and tree are the kinds it doesn't know, so
+   their own tests cover those folders.
 
 *Documents:* asset-alignment rule 10 (`catalogue!` and the recipe trait),
 ROADMAP's ST2, and the Studio collection in ARCHITECTURE and Studio's README.
 
-*Done when* a search of the workspace finds no `include_str!` of a recipe.
+*Done when* a search of the workspace finds no `include_str!` of a recipe
+outside plant's web example.
 
 After AL4 the impostor overhaul renames `game_level` in every recipe. It waits
 for AL4 so that each recipe exists once, as a file.
