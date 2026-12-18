@@ -635,6 +635,7 @@ mod tests {
             let reported = match &error {
                 OptionsError::IntOutOfRange { field, .. }
                 | OptionsError::FloatOutOfRange { field, .. } => *field,
+                OptionsError::Gpu(_) => panic!("validate reported a GPU error: {error}"),
             };
             assert_eq!(reported, field, "{error}");
         };
