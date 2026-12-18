@@ -247,6 +247,30 @@ struct KeptImpostor {
 pub(crate) struct SharedRequest;
 
 impl Impostors {
+    /// The key of every impostor kept: each one baked or read from disk
+    /// while the app runs, in no particular order.
+    pub fn keys(&self) -> impl Iterator<Item = ImpostorKey> + '_ {
+        self.kept.keys().copied()
+    }
+
+    /// How many impostors asked for through [`request`](Self::request) or
+    /// [`request_drawn`](Self::request_drawn) are neither kept nor failed
+    /// yet. Requests spawned directly as [`ImpostorRequest`] entities aren't
+    /// counted; look for those without a [`BakedImpostor`].
+    pub fn waiting(&self) -> usize {
+        let requested = self
+            .requested
+            .iter()
+            .filter(|key| !self.kept.contains_key(key) && !self.failures.contains_key(key))
+            .count();
+        requested + self.drawn.len()
+    }
+
+    /// Every key that failed, with why, in no particular order.
+    pub fn failures(&self) -> impl Iterator<Item = (ImpostorKey, &str)> + '_ {
+        self.failures.iter().map(|(key, why)| (*key, why.as_str()))
+    }
+
     /// The impostor baked for `key`, if any.
     pub fn get(&self, key: ImpostorKey) -> Option<&Impostor> {
         self.kept.get(&key).map(|kept| &kept.impostor)
