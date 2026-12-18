@@ -1,5 +1,11 @@
 # Procgena Road Builder — Algorithmic Redesign
 
+> **CPU terrain deprecated 2026-12-17** (the user): the goal is all
+> terrain work on the GPU, road routing included, with no CPU reference
+> ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)). "Keep the CPU
+> reference permanently" and the CPU path for headless servers below no
+> longer apply; routing reads the GPU field once it moves.
+
 **Status:** Proposed greenfield technical design (revision 2; aligned with [Canonical TIN Architecture v4](procgena-canonical-tin-design.md)). Reviewed against the code 2026-11-25: see section 17 for corrections and open decisions. Scheduled as the RB milestones in [ROADMAP.md](../ROADMAP.md).  
 **Revised 2026-11-26 (the user, with the new [ARCHITECTURE.md](../ARCHITECTURE.md); [reconciliation](coordination/architecture-reconciliation-2026-11-26.md) A01, A03, A05, A07, A13).** Route planning, the road network, alignments, cross-sections, the cost model and crossing nodes stand, and roads still plan on pre-construction ground. Changed: region boundaries are not ground mesh constraints (§10.5–10.6: only chunk borders at each level, and road breaklines at levels up to the road's edge level, are; drop "irregular region boundaries" and mixed-region patches). Roads carry an edge level and a carve level (TF; defaults 1 and 2), replacing Rough/Mid/Fine (§§10.1, 14). Ground geometry is chunk-local `f32` metres under a qualified float profile (D6d), but road distance costs and routing keep their own integer encodings and reproducibility rules (§11). Same-platform identity is the baseline; cross-platform identity is qualified, not assumed (§11).  
 **Scope:** Regional road planning, engineering, deterministic computation and chunk-conforming terrain realization  

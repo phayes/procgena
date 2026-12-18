@@ -1,5 +1,13 @@
 # Cheap region borders (TB): design
 
+> **Superseded 2026-12-17** (the user) by
+> [implicit region blending](../docs/implicit-region-blending.md)
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)). Borders come from the
+> region sites per point, with no edge profiles, corner heights,
+> equivalence test or segment field; every border is warped; Terrain
+> recipes have no seeds of their own. This design stays as the record of
+> what TB built, until IB removes it.
+>
 > **Ground paint removed 2026-11-26** (the user): mentions of paint below
 > are history; the terrain draws flat grey.
 >

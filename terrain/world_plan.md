@@ -1,5 +1,12 @@
 # WorldTerrain: plan
 
+> **Region borders superseded 2026-12-17** (the user): border profiles,
+> warped polygons and per-edge agreements below give way to
+> [implicit region blending](../docs/implicit-region-blending.md)
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)). The World hands out
+> per-point border distances, WorldTerrain blends recipe settings from
+> them, and every border is warped.
+
 `WorldTerrain` builds a whole world: an infinite tiling of regions, each
 with its own terrain type, joined seamlessly. It lives in
 `procgena_terrain` (module `world`) and replaces `StitchedWorld`, which

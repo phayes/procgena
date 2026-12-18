@@ -1,5 +1,9 @@
 # Terrain loading: algorithmic speed-up options (2026-11-26)
 
+> **Option 6 superseded 2026-12-17** (the user): cheap borders gives way
+> to [implicit region blending](../implicit-region-blending.md)
+> ([IB](../../ROADMAP.md#ib-implicit-region-blending)).
+>
 > **Context since 2026-11-26** (the new architecture, reconciliation
 > A04): GPU `H*` and GPU TIN construction are now core work. These CPU
 > options serve the test reference. Under the 2026-12-15 revision of

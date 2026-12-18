@@ -1,5 +1,13 @@
 # Procgena: Canonical TIN Terrain Architecture
 
+> **CPU terrain height deprecated 2026-12-17** (the user): the
+> deterministic CPU height reference, CPU fallback and CPU/GPU parity
+> below no longer apply to terrain height. The GPU evaluation is the only
+> `H*`, and the CPU height will be removed
+> ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)). The goal is all
+> terrain work on the GPU, planning, drainage and road routing included,
+> so "keep CPU planning" no longer holds either.
+>
 > **Amended 2026-12-15.** Pecania is the current name of MopMesh.
 > [Architecture §5](../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
 > supersedes proposals for a runtime CPU terrain fallback. Production

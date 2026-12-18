@@ -1,5 +1,11 @@
 # Progressive terrain classification
 
+> **Since 2026-12-17** (the user): the CPU terrain height is deprecated and
+> will be removed ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)),
+> so `procgena_terrain` keeps no CPU classification reference. Feature
+> placement is proposed to read a classification of the base field
+> instead ([SDF terrain features](sdf-terrain-features.md)).
+
 Classification is part of terrain generation. A coarse slope can tell a finer
 generator **where to cut a gully**. After carving, the finer surface can tell
 placement **where a gully actually exists**. The first decision must survive
