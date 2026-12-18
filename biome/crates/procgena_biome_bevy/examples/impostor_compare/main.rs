@@ -126,8 +126,8 @@
 //! - `--cache <folder>`: save baked impostors in `folder`, created if
 //!   missing, and on later runs with the same folder load them from there
 //!   instead of baking them. Without it nothing is saved, and every
-//!   impostor is baked afresh. It covers every subject, trees included.
-//!   Standard error says
+//!   impostor is baked afresh. It covers stones, dead wood and mushrooms;
+//!   trees have their own baker and are always baked. Standard error says
 //!   for each subject whether its impostor was baked or loaded. To
 //!   check that a saved impostor draws as a fresh one does, run once
 //!   without `--cache`, then twice with a new folder, and compare the last
@@ -771,6 +771,12 @@ fn cache_files(folder: &Path) -> BTreeSet<PathBuf> {
 /// folder listed in `cached_before`.
 fn report_cache(subject: Subject, options: &Options, cached_before: Option<&BTreeSet<PathBuf>>) {
     let name = subject.name;
+    if subject.kind == "flora" {
+        if options.cache.is_some() {
+            info!("{name}: Flora bakes its own impostor, without --cache");
+        }
+        return;
+    }
     let (Some(folder), Some(before)) = (&options.cache, cached_before) else {
         info!("{name}: impostor baked (no --cache)");
         return;

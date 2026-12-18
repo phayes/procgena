@@ -1,5 +1,4 @@
-// The split vertices that `split` writes, which the impostor's sphere is
-// measured from.
+// The split vertices that `split` writes and the sphere pass reads.
 
 // One split vertex, in the order of the crate's Bevy vertex layout:
 // position and normal X, normal Y and Z and UV, tangent, then colour.

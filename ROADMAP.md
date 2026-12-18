@@ -1470,9 +1470,11 @@ chain and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-18): all eight steps are done. Two follow-ups at the
-  end of this block remain: the Douglas fir's needles, which wait for the
-  user's decision, and a timing run on a quiet machine.**
+- **Status (2026-12-18): all eight steps are done, but step 5 is undone
+  for Flora: the user judged the trees' shared-baker impostors to look
+  worse, so Flora's trees are back on their own baker. Two follow-ups at
+  the end of this block remain: the Douglas fir's needles, which wait for
+  the user's decision, and a timing run on a quiet machine.**
   Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
@@ -1495,31 +1497,24 @@ chain and its distances stay as they are.
   impostor with the light calculation through Bevy's lights, shadows and
   fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now,
   and so does the deprecated tree crate, with default settings and no
-  tuning; Flora's trees use them since step 5. With each lit by its own material, the median
+  tuning. Flora's trees use the light calculation with their own
+  baker's atlases, which have no material texture and unit-length
+  normals. With each lit by its own material, the median
   brightness against the mesh at sizes 0.04, 0.18 and 0.5 is 1.00, 1.00
   and 1.00 for the boulder, 1.06, 1.00 and 0.98 for the limb, and 1.03,
   1.01 and 1.00 for the agaric; no outline or area figure moved. In a
   trial with matched materials the oak came within 0.03 of its mesh at
   every size, and the fir stayed 5–7% dark, from side views of its
   needles.
-  Step 5 has moved Flora's trees onto the shared baker. Flora draws each
-  tree's first level (`Impostors::request_drawn`), and the new crate frames, fills and shrinks it, with the trees'
-  material texture, averaged normals, and coverage averaged in the smaller
-  levels (`LevelCoverage::Averaged`); trees use the same keys and disk
-  cache as the other assets. The light calculation now averages Bevy's
-  ambient reflection over the surfaces' angles to the viewer, which the
-  fir's small levels needed. The median brightness against the mesh at
-  0.04, 0.18 and 0.5 is now 0.98, 1.01 and 1.02 for the oak, 0.75, 0.89
-  and 0.88 for the fir, 1.00, 1.00 and 1.00 for the boulder, 1.06, 1.00
-  and 0.99 for the limb, and 1.04, 1.01 and 1.01 for the agaric. Against
-  step 1 the trees miss the plan's limits six times, all at 0.04 or in
-  the fir's outline: the oak's area at 0.04 (0.93 against 0.96), the
-  fir's area (0.80 against 0.82) and brightness (0.75 against 0.80) at
-  0.04, and the fir's `edge_95` at 0.04, 0.18 and 0.5 (3.8, 6.2 and 12.6
-  against 3.2, 5.5 and 11.0). A tree's impostor textures take 15.2 MiB. In one
-  timing run on a busy machine tree impostors drew about twice as slowly
-  as in step 1; how much of that is step 5's and how much the light
-  calculation's is still to be measured.
+  Step 5 built a way for a caller to draw an impostor's first level and
+  have the new crate frame, fill and shrink it (`Impostors::request_drawn`,
+  `FirstLevelsToDraw`), with coverage averaged in the smaller levels
+  (`LevelCoverage::Averaged`), and the light calculation now averages
+  Bevy's ambient reflection over the surfaces' angles to the viewer.
+  Flora's trees used it for a time, and the user judged them to look
+  worse (2026-12-18), so Flora bakes, filters and measures its trees'
+  impostors with its own shaders again, in memory, with no key or disk
+  cache. Nothing calls `request_drawn` now.
   Step 6 has moved Studio onto the shared baker. Studio draws each
   specimen's first level itself and finishes it with `Finisher`, 25
   views of 64 texels with a material texture and averaged normals, kept
@@ -1587,20 +1582,30 @@ chain and its distances stay as they are.
   covers the others yet:
   - **Bake keys miss shared shader modules.** Each key covers the impostor
     crate's bake and finishing shaders, each asset's own bake shaders, the
-    linked shaders that generate the asset on the GPU (stone, mushroom,
-    dead wood, and Flora's grow and painter shaders), and a per-crate
+    linked shaders that generate the asset on the GPU (stone, mushroom
+    and dead wood), and a per-crate
     `IMPOSTOR_REVISION` raised by hand when CPU code changes the result.
     It doesn't cover the modules the bake shaders import (such as the
     shared dither and triplanar code) or Bevy's, so a change there doesn't
     re-bake. The finisher's list of shaders (`FINISHER_SHADERS`) is kept
-    by hand beside the code that builds them. A Flora tree's key also
-    misses what its authored branch-card files hold. Keys are made from
+    by hand beside the code that builds them. Keys are made from
     the settings and seed only, so a placed copy and one built on its own
     share a bake, except for stone: a pool's rock is meshed by the pool's
     own GPU path and hashes its settings with the pool's stretch jitter, so
     it never shares a key with the same rock built on its own.
-  - **One failed tree impostor fails its whole batch**, including one that
-    times out, so every tree in that batch keeps its lower mesh.
+  - **Every tree impostor is as rough and as reflective as every other.**
+    Flora's impostors have no material texture, so the shader uses
+    roughness 0.9 and reflectance 0.5 for all of them. The fir's needles
+    are about 0.48 rough, which is the fir's biggest fault, making it
+    12–15% too dark.
+  - **The oak is too bright**, most of all when small. Flora's impostors
+    make the averaged normal full length again, which throws away how much
+    the normals under a pixel disagree, so the light calculation can't
+    spread their light.
+  - **A tree's bark back faces** reach its impostor textures.
+  - **Tree impostors are never saved**: Flora bakes them in memory each
+    run, so the viewers and `impostor_compare --cache` bake every tree
+    afresh.
   - **The light calculation leaves out a few of Bevy's lighting
     features**: textures projected by lights, a point or spot light's
     radius (each lights impostors as a point), the atmosphere's dimming of
@@ -1625,6 +1630,9 @@ chain and its distances stay as they are.
     changes Flora's needle shading so needles facing away from the
     viewer don't shine, which changes the mesh's look as well. The
     figures are in the lighting worker's notes, `impostor_brightness/fir_sun/NOTES.md`.
+    They were measured on the shared baker's averaged normals, which
+    Flora's own baker doesn't keep, so they need measuring again before
+    either fix is chosen.
   - **Ambient light on smooth, dark surfaces strays when spread.** The
     light calculation averages Bevy's ambient reflection over the cosines
     to the viewer as an even interval, which strays up to 15% from the
@@ -3402,7 +3410,7 @@ loading. The design is in ARCHITECTURE §12 and
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window. **Status: built (2026-12-18).** Built-in recipes are files only: the library has no fallback to code, `Recipe::all` and `Recipe::named` are gone, and the macro that implements `Recipe` is `recipe_type!`. The 18 Studio variations are built-ins in the group `Studio`. The libraries are `procgena_gpu::asset_library()`, Studio's `builtin_library()` and `Project::library()`. No recipe file is carried in a program with `include_str!` except by plant's web example, which a test keeps in step with the folder. Still open: Studio's sedge got a seed head width of 0.012 m in place of 1.2 m, a guess to check by eye | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed. **Status: built (2026-12-18).** Studio keeps the library's entries and opens a draft only for the recipe shown, its parent and its neighbouring Terrain; reading the library at startup fell from 470 ms to 152 ms in release, while the first frame still takes about 6 s, mostly outside the library and not yet profiled. The search box ranks with `Library::search`, with Group and Tag filters; aliases and tags show in the list, the hover card and the inspectors. Thumbnails are drawn only for recipes on screen, at most 256 kept. Reload works without a project and re-reads every open draft. The Ecotope and Biome pickers store a reference to the recipe picked, never a copy of its settings. Also open: an `AssetLibrary` reads the whole assets folder when an app starts, about 65 ms per app in release, most of it the 1463 flora files, and every app with the plant plugin pays it | AL4 |
 | **AL6** Cards | Leaf and twig card images in `assets/textures/` **Status: built (2026-12-18).** `assets/textures/cards.json` lists the 26 tree cards with their URLs and checksums; the files download into `assets/textures/leaves/`, which Git ignores. The library lists the cards (`Library::cards`), and Studio downloads each card it draws into that folder and reads it from there afterwards, also offline. The Bevy plugins' `card_root` defaults to `textures`, and the viewers read the workspace's `assets/`. The cards stay at `tree/leaves/` in the bucket, so nothing was uploaded again. Clump's twig and moss stalk images stay in `clump/assets/textures/` | AL1 |
-| **AL7** Derived files | Previews, impostors and generated textures in `assets/derived/`, and the build command. **Status: built (2026-12-18); the done-when checks by eye are open below.** The store (`procgena_core::derived`: keys, `assets/derived/` and a project's `.cache/derived/`, listing and pruning). Studio saves its 256-pixel library pictures in `previews/` and reads them back; `procgena assets build` draws all 1,703 built-in pictures without Studio in about 2 minutes in release, and `check` and `prune` know them. Built-in textures painted by `procgena_texture_bevy` are saved as BC7 in `textures/` and loaded on later runs (about 5× faster than painting); the encoder is `procgena_core::ktx2`. The viewers keep impostors in `impostors/`, whose keys are the settings and the build seed plus the generator's shaders and a per-crate code revision; `procgena_biome_bevy`'s `bake_impostors` example bakes every built-in stone, dead wood and mushroom recipe at its own seed. Still open: stone has two generation paths, one rock alone and the GPU pool (`procgena_stone_bevy::pool`), whose variants add a per-pool stretch jitter outside the recipe; the same recipe and seed should give one rock and one impostor, so the jitter belongs in the recipe and the two paths should share one mesher; Flora in the bake example (`FloraBatch` must take the build seed, with Flora's six-digit seed cut in one place, and a flag for the TreeGen catalogue); checking by eye that a second Studio launch draws its library without generating, and that editing one shader redraws only what depends on it. **Follow-up:** save generated normal maps as BC5 instead of BC7: the same size, with more precision in the two channels a normal needs, but every shader that samples them must then rebuild the third channel | AL4 |
+| **AL7** Derived files | Previews, impostors and generated textures in `assets/derived/`, and the build command. **Status: built (2026-12-18); the done-when checks by eye are open below.** The store (`procgena_core::derived`: keys, `assets/derived/` and a project's `.cache/derived/`, listing and pruning). Studio saves its 256-pixel library pictures in `previews/` and reads them back; `procgena assets build` draws all 1,703 built-in pictures without Studio in about 2 minutes in release, and `check` and `prune` know them. Built-in textures painted by `procgena_texture_bevy` are saved as BC7 in `textures/` and loaded on later runs (about 5× faster than painting); the encoder is `procgena_core::ktx2`. The viewers keep impostors in `impostors/`, whose keys are the settings and the build seed plus the generator's shaders and a per-crate code revision; `procgena_biome_bevy`'s `bake_impostors` example bakes every built-in stone, dead wood and mushroom recipe at its own seed. Still open: stone has two generation paths, one rock alone and the GPU pool (`procgena_stone_bevy::pool`), whose variants add a per-pool stretch jitter outside the recipe; the same recipe and seed should give one rock and one impostor, so the jitter belongs in the recipe and the two paths should share one mesher; Flora in the bake example (Flora's trees bake their own impostors in memory and save none, so this waits for a tree bake the user accepts on the shared baker; then `FloraBatch` must take the build seed, with Flora's six-digit seed cut in one place, and a flag for the TreeGen catalogue); checking by eye that a second Studio launch draws its library without generating, and that editing one shader redraws only what depends on it. **Follow-up:** save generated normal maps as BC5 instead of BC7: the same size, with more precision in the two channels a normal needs, but every shader that samples them must then rebuild the third channel | AL4 |
 | **AL8** Final sweep | Remaining document echoes; the plan is deleted. **Status: built (2026-12-18).** | AL5, AL6, AL7 |
 | **AL9** Live edits | Asked for by the user 2026-12-18. An unsaved edit to a recipe shows at once everywhere it is used: an Ecotope that references an edited plant, a Biome that references an edited Ecotope, and so on, so the user always sees the current state, saved or not. Needs an in-memory layer over the project's recipes that tracks open edits and what uses each recipe, and resolves references through it. Design not started | AL5 |
 

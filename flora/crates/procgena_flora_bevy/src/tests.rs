@@ -145,33 +145,13 @@ fn patches_share_levels_and_promote_one_address() {
 }
 
 #[test]
-fn a_plant_key_is_its_settings_and_seed() {
-    let library = Library::default();
-    let key = |options: &FloraOptions| surface::impostor_key(options, &library);
-
-    // A patch grows each specimen from the seed its id gives; one grown
-    // on its own with that seed shares its key, whichever World and slot
-    // the seed came from.
-    let base = flora("alpine_fir");
-    let placed_id = base.specimen_id(1234, 5);
-    let mut placed = base.clone();
-    placed.default_seed = procgena_flora::slot_seed(placed_id.seed());
-    let mut alone = flora("alpine_fir");
-    alone.default_seed = placed.default_seed;
-    assert_eq!(key(&placed), key(&alone));
-
-    // Another seed or setting is another plant.
-    let mut other_seed = alone.clone();
-    other_seed.default_seed = (alone.default_seed + 1) % 1_000_000;
-    assert_ne!(key(&alone), key(&other_seed));
-    let mut other_bark = alone.clone();
-    other_bark.bark_texture = format!("{}_other", alone.bark_texture);
-    assert_ne!(key(&alone), key(&other_bark));
-}
-
-#[test]
 fn shaders_validate() {
-    for shader in [linked_wgsl!("split"), linked_wgsl!("bake")] {
+    for shader in [
+        linked_wgsl!("split"),
+        linked_wgsl!("bake"),
+        linked_wgsl!("atlas"),
+        linked_wgsl!("sphere"),
+    ] {
         let module = naga::front::wgsl::parse_str(shader)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(shader)));
         naga::valid::Validator::new(
@@ -235,8 +215,8 @@ fn spawn_baked(app: &mut App, key: &str) -> Entity {
 }
 
 /// Spawn one copy of a plant made from `options` and update until its
-/// impostor is drawn. Panics, naming it `key`, if generation fails, the
-/// impostor never turns on, or it turns on before the meshes are drawn.
+/// impostor is drawn. Panics, naming it `key`, if generation fails or the
+/// impostor never turns on.
 fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
     let entity = app
         .world_mut()
@@ -246,20 +226,18 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
             copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
         })
         .id();
-    let mut meshes_drawn = false;
     for _ in 0..100 {
         app.update();
         if let Some(err) = app.world().get::<FloraFailed>(entity) {
             panic!("{key}: {}", err.0);
         }
-        let Some(batch) = app.world().get::<InstanceBatch>(entity) else {
-            continue;
-        };
-        if batch.slots[0].impostor {
-            assert!(meshes_drawn, "{key}: the impostor came before the meshes");
+        if app
+            .world()
+            .get::<InstanceBatch>(entity)
+            .is_some_and(|b| b.slots[0].impostor)
+        {
             return entity;
         }
-        meshes_drawn |= app.world().get::<FloraGenerating>(entity).is_none();
     }
     panic!("{key}: no impostor");
 }
@@ -267,34 +245,16 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
 #[test]
 #[ignore = "requires a GPU"]
 fn gpu_bake_frames_fit_each_plant() {
-    use surface::{FRAME_MARGIN, TILE};
+    use surface::TILE;
     let mut app = gpu_app();
     for key in ["tg_english_oak", "tg_douglas_fir", "tg_western_sword_fern"] {
         let entity = spawn_baked(&mut app, key);
         let world = app.sub_app(RenderApp).world();
         let job = &app.world().get::<Job>(entity).unwrap().0;
 
-        // The impostor is framed around a sphere that holds every drawn
-        // vertex, centred on their bounds, with at most 1% to spare, and
-        // reaches past it by the frame margin.
-        let impostor = impostor_of(&app, job);
-        let (center, radius) = (impostor.center, impostor.radius / FRAME_MARGIN);
-
-        // It is drawn with its material texture and averaged normals.
-        let batch = app.world().get::<InstanceBatch>(entity).unwrap();
-        let part = batch.slots[0].parts.last().unwrap();
-        assert_eq!(part.step, Step::Impostor);
-        let material = app
-            .world()
-            .resource::<Assets<ImpostorMaterial>>()
-            .get(&part.material.clone().typed::<ImpostorMaterial>())
-            .unwrap();
-        assert!(
-            material.extension.material.is_some(),
-            "{key}: no material texture"
-        );
-        assert_eq!(material.extension.normals, Normals::Averaged);
-        assert_eq!(material.extension.params.center, center);
+        // The sphere holds every drawn vertex, centred on their bounds,
+        // with at most 1% to spare.
+        let sphere = job.measured.get().unwrap().clone().unwrap();
         let positions =
             read_positions(world, &world.resource::<ExternalMeshes>().0[&job.ids[0][0]]);
         let (lo, hi) = positions
@@ -304,24 +264,26 @@ fn gpu_bake_frames_fit_each_plant() {
             });
         let farthest = positions
             .iter()
-            .map(|p| p.distance(center))
+            .map(|p| p.distance(sphere.center))
             .fold(0., f32::max);
         assert!(
-            center.distance((lo + hi) / 2.) < 1e-4 * radius,
-            "{key}: centre {center} is not the bounds' centre {}",
+            sphere.center.distance((lo + hi) / 2.) < 1e-4 * sphere.radius,
+            "{key}: centre {} is not the bounds' centre {}",
+            sphere.center,
             (lo + hi) / 2.
         );
         assert!(
-            farthest <= radius * (1. + 1e-6) && radius <= 1.01 * farthest,
-            "{key}: radius {radius} for a farthest vertex at {farthest}"
+            farthest <= sphere.radius * (1. + 1e-6) && sphere.radius <= 1.01 * farthest,
+            "{key}: radius {} for a farthest vertex at {farthest}",
+            sphere.radius
         );
         let size = app.world().get::<InstanceBatch>(entity).unwrap().copies[0].size;
         println!(
             "{key}: measured diameter {:.2} m, copy size {size:.2} m",
-            2. * radius
+            2. * sphere.radius
         );
 
-        let views = atlas_views(world, &impostor.albedo);
+        let views = atlas_views(world, &job.bake.as_ref().unwrap().atlas[0]);
         // The share of each view's area inside the box around the plant.
         let mut shares = Vec::new();
         for (i, view) in views.iter().enumerate() {
@@ -367,24 +329,10 @@ fn gpu_splits_game_and_lower_draws_without_losing_triangles() {
         });
         assert!(counts[0] > counts[1], "{key}: {counts:?}");
         if key == "tg_english_oak" {
-            check_coverage(world, &impostor_of(&app, job).albedo);
+            check_coverage(world, &job.bake.as_ref().unwrap().atlas[0]);
         }
         app.world_mut().despawn(entity);
     }
-}
-
-/// The impostor kept for `job`'s specimen. Panics if it has none.
-fn impostor_of(app: &App, job: &Request) -> Impostor {
-    let key = job
-        .bake
-        .as_ref()
-        .expect("the request bakes an impostor")
-        .key;
-    app.world()
-        .resource::<Impostors>()
-        .get(key)
-        .expect("the impostor is kept")
-        .clone()
 }
 
 /// Test-only readback of the positions of a split mesh's live vertices.
@@ -517,30 +465,13 @@ fn materials_and_bake_share_each_surfaces_shading() {
             let handle = part.material.clone().typed::<InstancedStandardMaterial>();
             let base = &materials.get(&handle).unwrap().base;
             let shading = request.shading[i];
-            let card_roughness = authored.then_some(options.recipe.leaf_roughness as f32);
-            let expected = if i == 1 {
-                Shading::leaves(card_roughness)
-            } else {
-                Shading::BARK
-            };
-            assert_eq!(shading, expected);
+            assert_eq!(shading, Shading::new(i == 1, i == 1 && authored));
             assert_eq!(base.alpha_mode, shading.alpha_mode);
             assert_eq!(base.double_sided, shading.double_sided);
-            assert_eq!(base.perceptual_roughness, shading.roughness);
-            assert_eq!(base.metallic, shading.metallic);
-            assert_eq!(base.reflectance, shading.reflectance);
         }
         assert_eq!(request.shading[0].cutoff(), 0.);
         let leaf = if authored { 0.5 } else { 0.43 };
         assert_eq!(request.shading[1].cutoff(), leaf);
-        // Authored cards have no map for roughness and metallic.
-        let (roughness, metallic) = if authored {
-            (options.recipe.leaf_roughness as f32, 0.)
-        } else {
-            (1., 1.)
-        };
-        assert_eq!(request.shading[1].roughness, roughness);
-        assert_eq!(request.shading[1].metallic, metallic);
     }
 }
 
@@ -575,29 +506,24 @@ fn texel(
 }
 
 /// What one baked view shows at its centre: the direction towards its
-/// viewer and, if the quad covers the centre, the baked normal, depth and
-/// material texel.
+/// viewer and, if the quad covers the centre, the baked normal.
 struct View {
     direction: Vec3,
     normal: Option<Vec3>,
-    depth: Option<f32>,
-    material: Option<[u8; 4]>,
 }
 
 /// Bake a unit quad in the XZ plane (normal +Y, tangent +X with sign
 /// `tangent_w`, all UVs reading the single texel) as part `part`, with the
-/// given albedo alpha, normal map texel, occlusion, roughness and metallic
-/// map texel, and shading.
+/// given albedo alpha, normal map texel and shading.
 fn bake_quad(
     part: usize,
     alpha: u8,
     normal: Option<(wgpu::TextureFormat, &[u8])>,
-    orm: Option<[u8; 4]>,
     shading: surface::Shading,
     tangent_w: f32,
 ) -> Vec<View> {
     use bevy::{render::mesh::MeshVertexBufferLayouts, tasks::block_on};
-    use surface::{BAKE, COVERAGE, FRAMES, TILE};
+    use surface::{COVERAGE, FRAMES, TILE};
     use wgpu::util::DeviceExt;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -650,45 +576,48 @@ fn bake_quad(
         &[255, 255, 255, alpha],
     );
     let normal = normal.map(|(format, value)| (texel(&device, &queue, format, value), format));
-    let orm = orm.map(|value| texel(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, &value));
-    let config = procgena_impostor::BakeConfig {
-        views_per_side: BAKE.frames,
-        texels_per_view: BAKE.frame_size,
-        smallest_view: 8,
-        samples: 1,
-        coverage: procgena_impostor::Coverage::Averaged,
-        material: true,
-        normals: BAKE.normals,
-    };
     let side = FRAMES * TILE;
-    let [colour_target, detail_target] = config.first_level_descriptors();
-    let [material_target, _] = config.material_descriptors().unwrap();
-    let targets = [colour_target, detail_target, material_target].map(|mut descriptor| {
-        descriptor.usage |= wgpu::TextureUsages::COPY_SRC;
-        device.create_texture(&descriptor)
+    let targets = [
+        wgpu::TextureFormat::Rgba8UnormSrgb,
+        wgpu::TextureFormat::Rgba8Unorm,
+    ]
+    .map(|format| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
     });
     let views = targets
         .each_ref()
         .map(|t| t.create_view(&Default::default()));
 
-    // Bake and read every target back.
-    let drawer = bake::Drawer::new(&device);
+    // Bake and read both targets back.
+    let pipeline = bake::pipeline(&device);
     let sphere = buffer(
         bytemuck::cast_slice(&[0f32, 0., 0., 1.]),
         wgpu::BufferUsages::UNIFORM,
     );
     let mut encoder = device.create_command_encoder(&Default::default());
-    drawer.encode(
+    bake::encode(
         &device,
         &mut encoder,
-        &config,
+        &pipeline,
         &sphere,
         &parts,
         views.each_ref(),
         std::array::from_fn(|_| bake::Surface {
             albedo: &albedo,
             normal: normal.as_ref().map(|(view, format)| (view, *format)),
-            orm: orm.as_ref(),
             shading,
         }),
     );
@@ -721,7 +650,7 @@ fn bake_quad(
             .map_async(wgpu::MapMode::Read, |result| result.unwrap());
     }
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    let [colour, normals, material] = staging
+    let [colour, normals] = staging
         .each_ref()
         .map(|b| b.slice(..).get_mapped_range().unwrap().to_vec());
 
@@ -731,16 +660,13 @@ fn bake_quad(
             let cell = UVec2::new(i % FRAMES, i / FRAMES);
             let centre = cell * TILE + TILE / 2;
             let at = (centre.y * side + centre.x) as usize * 4;
-            let covered = colour[at + 3] > 127;
             View {
-                direction: procgena_impostor_bevy::view_direction(cell, FRAMES, COVERAGE),
-                normal: covered.then(|| {
+                direction: procgena_impostor::view_direction(cell, FRAMES, COVERAGE),
+                normal: (colour[at + 3] > 127).then(|| {
                     Vec3::from_array(std::array::from_fn(|c| {
                         f32::from(normals[at + c]) / 255. * 2. - 1.
                     }))
                 }),
-                depth: covered.then(|| f32::from(normals[at + 3]) / 255.),
-                material: covered.then(|| material[at..at + 4].try_into().unwrap()),
             }
         })
         .collect()
@@ -772,40 +698,32 @@ fn assert_normals(views: &[View], front: Vec3, back: Vec3) {
 fn gpu_bake_decodes_the_normal_map_along_the_tangent() {
     use surface::Shading;
     use wgpu::TextureFormat::*;
-    let leaf = Shading::leaves(None);
+    let leaf = Shading::new(true, false);
     let tilted = Vec3::new(1., 1., 0.).normalize();
     // Tilted towards the tangent; back faces of double-sided leaves are
     // lit from behind.
-    let views = bake_quad(
-        1,
-        255,
-        Some((Rgba8Unorm, &[218, 128, 218, 255])),
-        None,
-        leaf,
-        1.,
-    );
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[218, 128, 218, 255])), leaf, 1.);
     assert_normals(&views, tilted, -tilted);
     // Two-channel maps derive Z from X and Y.
-    let views = bake_quad(1, 255, Some((Rg8Unorm, &[218, 128])), None, leaf, 1.);
+    let views = bake_quad(1, 255, Some((Rg8Unorm, &[218, 128])), leaf, 1.);
     assert_normals(&views, tilted, -tilted);
     // A two-channel texel longer than 1, as compression can store, gets a
     // zero Z rather than an undefined normal. The bitangent here is -Z.
     let flat = Vec3::new(1., 0., -1.).normalize();
-    let views = bake_quad(1, 255, Some((Rg8Unorm, &[255, 255])), None, leaf, 1.);
+    let views = bake_quad(1, 255, Some((Rg8Unorm, &[255, 255])), leaf, 1.);
     assert_normals(&views, flat, -flat);
     // Tilted towards the bitangent, whose sign is the tangent's W.
     let up = Vec3::new(0., 1., 1.).normalize();
-    let tangent = Some((Rgba8Unorm, [128, 218, 218, 255].as_slice()));
-    let views = bake_quad(1, 255, tangent, None, leaf, -1.);
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[128, 218, 218, 255])), leaf, -1.);
     assert_normals(&views, up, -up);
-    let views = bake_quad(1, 255, tangent, None, leaf, 1.);
+    let views = bake_quad(1, 255, Some((Rgba8Unorm, &[128, 218, 218, 255])), leaf, 1.);
     assert_normals(
         &views,
         up * Vec3::new(1., 1., -1.),
         -up * Vec3::new(1., 1., -1.),
     );
     // Without a normal map, the vertex normal.
-    let views = bake_quad(1, 255, None, None, leaf, 1.);
+    let views = bake_quad(1, 255, None, leaf, 1.);
     assert_normals(&views, Vec3::Y, Vec3::NEG_Y);
 }
 
@@ -818,97 +736,38 @@ fn gpu_bake_cuts_out_leaves_at_the_materials_cutoff() {
         [128, 128, 255, 255].as_slice(),
     ));
     let covered = |part, alpha, shading| {
-        bake_quad(part, alpha, flat, None, shading, 1.)
+        bake_quad(part, alpha, flat, shading, 1.)
             .iter()
             .filter(|v| v.normal.is_some())
             .count()
     };
     // An alpha of 0.47 is kept by generated leaves (0.43), cut out of
     // authored cards (0.5), and ignored by opaque bark.
-    assert!(covered(1, 120, Shading::leaves(None)) > 0);
-    assert_eq!(covered(1, 120, Shading::leaves(Some(0.6))), 0);
-    assert!(covered(0, 20, Shading::BARK) > 0);
+    assert!(covered(1, 120, Shading::new(true, false)) > 0);
+    assert_eq!(covered(1, 120, Shading::new(true, true)), 0);
+    assert!(covered(0, 20, Shading::new(false, false)) > 0);
 }
 
 #[test]
-#[ignore = "requires a GPU"]
-fn gpu_bake_draws_bark_from_the_front_only() {
-    use surface::Shading;
-    // The quad faces up: bark is seen only from above, double-sided
-    // leaves from both sides.
-    let views = bake_quad(0, 255, None, None, Shading::BARK, 1.);
-    let steep = views.iter().filter(|v| v.direction.y.abs() > 0.2);
-    let (mut above, mut below) = (0, 0);
-    for view in steep {
-        if view.direction.y > 0. {
-            assert!(view.normal.is_some(), "seen from {}", view.direction);
-            above += 1;
-        } else {
-            assert!(
-                view.normal.is_none(),
-                "back face seen from {}",
-                view.direction
-            );
-            below += 1;
-        }
-    }
-    assert!(above > 0 && below > 0, "{above} views above, {below} below");
-    let views = bake_quad(1, 255, None, None, Shading::leaves(None), 1.);
-    assert!(
-        views
-            .iter()
-            .filter(|v| v.direction.y < -0.2)
-            .all(|v| v.normal.is_some())
-    );
-}
-
-#[test]
-#[ignore = "requires a GPU"]
-fn gpu_bake_stores_each_surfaces_material_and_depth() {
-    use surface::Shading;
-    let byte = |value: f32| (value * 255.).round() as u8;
-    let material = |views: Vec<View>| {
-        let shown: Vec<_> = views
-            .iter()
-            .filter(|v| v.direction.y > 0.2)
-            .map(|v| (v.material.unwrap(), v.depth.unwrap()))
-            .collect();
-        assert!(!shown.is_empty());
-        // The quad passes through the sphere's centre, at half depth.
-        for (_, depth) in &shown {
-            assert!((depth - 0.5).abs() < 2. / 255., "depth {depth}");
-        }
-        shown[0].0
-    };
-
-    // Generated maps: occlusion from red, roughness and metallic scaled by
-    // green and blue, and the standard reflectance.
-    let orm = [51, 153, 102, 255];
-    let baked = material(bake_quad(
-        1,
-        255,
-        None,
-        Some(orm),
-        Shading::leaves(None),
-        1.,
-    ));
-    let expected = [153, byte(0.5), 102, 51];
-    for (got, want) in baked.iter().zip(expected) {
-        assert!(got.abs_diff(want) <= 1, "{baked:?} for {expected:?}");
-    }
-
-    // An authored card has no map: its own roughness, not metallic, and
-    // no occlusion.
-    let card = Shading::leaves(Some(0.6));
-    let baked = material(bake_quad(1, 255, None, None, card, 1.));
-    let expected = [byte(0.6), byte(0.5), 0, 255];
-    for (got, want) in baked.iter().zip(expected) {
-        assert!(got.abs_diff(want) <= 1, "{baked:?} for {expected:?}");
+fn an_empty_measurement_fails_instead_of_framing_nothing() {
+    use surface::Sphere;
+    let sphere = Sphere::from_measured([1., 2., 3., 4.]).unwrap();
+    assert_eq!(sphere.center, Vec3::new(1., 2., 3.));
+    assert!(sphere.frame_radius() > 4. && sphere.frame_radius() < 4.04);
+    // No vertices drawn: the radius stays zero and the bounds are unset.
+    for values in [
+        [0.; 4],
+        [f32::NAN, f32::NAN, f32::NAN, 0.],
+        [0., 0., 0., f32::NAN],
+    ] {
+        let error = Sphere::from_measured(values).unwrap_err();
+        assert!(error.contains("empty"), "{error}");
     }
 }
 
 #[test]
-fn meshes_are_drawn_before_the_impostor_arrives() {
+fn meshes_are_drawn_before_the_impostor_is_measured() {
+    use surface::{FRAME_MARGIN, Sphere};
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Shader>()
@@ -917,7 +776,6 @@ fn meshes_are_drawn_before_the_impostor_arrives() {
         .init_asset::<Image>()
         .init_asset::<ImpostorMaterial>()
         .insert_resource(ImpostorQuad(Handle::default()))
-        .init_resource::<Impostors>()
         .add_plugins(FloraPlugin);
     let options = flora("tg_english_oak");
     let spawn = |app: &mut App, seed| {
@@ -941,7 +799,7 @@ fn meshes_are_drawn_before_the_impostor_arrives() {
     assert!(app.world().get::<FloraGenerating>(entity).is_some());
     assert!(!slot(&app, entity).impostor);
 
-    // Once submitted, the meshes are drawn while the impostor is awaited.
+    // Once submitted, the meshes are drawn while the frame is measured.
     job.submitted.set(Ok(())).unwrap();
     app.update();
     assert!(app.world().get::<FloraGenerating>(entity).is_none());
@@ -951,7 +809,36 @@ fn meshes_are_drawn_before_the_impostor_arrives() {
     assert!(meshes.parts.iter().all(|p| p.step.is_mesh()));
     app.update();
     assert!(!slot(&app, entity).impostor);
-    assert!(app.world().get::<FloraFailed>(entity).is_none());
+
+    // The measurement turns the impostor on, framed around its sphere.
+    let sphere = Sphere {
+        center: Vec3::new(0.5, 4., -0.25),
+        radius: 4.,
+    };
+    job.measured.set(Ok(sphere)).unwrap();
+    app.update();
+    let drawn = slot(&app, entity);
+    assert!(drawn.impostor);
+    assert_eq!(drawn.parts[..4], meshes.parts[..]);
+    let impostor = &drawn.parts[4];
+    assert_eq!(impostor.step, Step::Impostor);
+    let material = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&impostor.material.clone().typed::<ImpostorMaterial>())
+        .unwrap();
+    assert_eq!(material.extension.params.center, sphere.center);
+    assert_eq!(material.extension.params.radius, 4. * FRAME_MARGIN);
+
+    // A specimen that measures as empty fails.
+    let (empty, job) = spawn(&mut app, 2);
+    job.submitted.set(Ok(())).unwrap();
+    app.update();
+    job.measured.set(Sphere::from_measured([0.; 4])).unwrap();
+    app.update();
+    let failed = app.world().get::<FloraFailed>(empty).unwrap();
+    assert!(failed.0.contains("empty"), "{}", failed.0);
+    assert!(app.world().get::<InstanceBatch>(empty).is_none());
 }
 
 /// A project texture named `project_bark`, distinct from the species bark,
