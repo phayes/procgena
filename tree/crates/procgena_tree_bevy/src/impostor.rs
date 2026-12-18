@@ -193,7 +193,7 @@ fn tree_key(
         &[
             &detail.to_le_bytes(),
             textures.as_bytes(),
-            procgena_texture_bevy::surface_fingerprint(),
+            &procgena_texture_bevy::painter_fingerprint(),
             &fruit,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],

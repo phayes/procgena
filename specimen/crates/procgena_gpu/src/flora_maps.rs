@@ -166,24 +166,6 @@ fn paint_buffer(
     })
 }
 
-/// Impostors contain baked pixels. A recipe or shader edit must invalidate
-/// them even when shape, draw settings and the crate version stay constant.
-pub fn surface_fingerprint() -> &'static [u8; 8] {
-    static ID: OnceLock<[u8; 8]> = OnceLock::new();
-    ID.get_or_init(|| {
-        let mut hash = procgena_core::ContentHasher::new();
-        hash.write_str(MATERIAL);
-        hash.write_str(FERN);
-        hash.write_str(NEEDLES);
-        hash.write_str(MIPS);
-        for recipe in procgena_texture::TextureRecipe::all() {
-            hash.write_str(&recipe.key);
-            hash.write_str(&recipe.texture.reference());
-        }
-        hash.finish().to_le_bytes()
-    })
-}
-
 /// A fingerprint of the texture painter's shaders: it changes whenever the
 /// code that paints bark, rock, end grain and the other procedural textures
 /// changes.
@@ -1036,12 +1018,6 @@ mod tests {
             texture_fingerprint(&library, ["a", "nowhere"]),
             texture_fingerprint(&library, ["a"])
         );
-    }
-
-    #[test]
-    fn the_painter_fingerprint_leaves_out_the_textures() {
-        assert_eq!(painter_fingerprint(), painter_fingerprint());
-        assert_ne!(painter_fingerprint(), *surface_fingerprint());
     }
 
     #[test]

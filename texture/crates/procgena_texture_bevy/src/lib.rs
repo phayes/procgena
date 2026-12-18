@@ -15,7 +15,7 @@ use bevy::{
 use procgena_core::library::Library;
 pub use procgena_core_bevy::AssetLibrary;
 use procgena_gpu::flora_maps::Painter;
-pub use procgena_gpu::flora_maps::{painter_fingerprint, surface_fingerprint, texture_fingerprint};
+pub use procgena_gpu::flora_maps::{painter_fingerprint, texture_fingerprint};
 use procgena_texture::{TextureOptions, TextureRecipe};
 use std::sync::{Arc, Mutex};
 
