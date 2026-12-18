@@ -1976,6 +1976,7 @@ mod tests {
             impostor: procgena_impostor::Impostor {
                 albedo: Handle::default(),
                 normal: Handle::default(),
+                depth: None,
                 material: None,
                 normals: procgena_impostor::Normals::Unit,
                 frames: 8,

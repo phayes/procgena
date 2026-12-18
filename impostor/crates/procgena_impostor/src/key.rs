@@ -286,7 +286,8 @@ static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
 ///   default.
 /// - 9: the bake settings say how the smaller levels carry coverage, kept
 ///   by default.
-const BAKE_VERSION: u32 = 9;
+/// - 10: saved impostors keep depth in a file of their own.
+const BAKE_VERSION: u32 = 10;
 
 #[cfg(test)]
 mod tests {

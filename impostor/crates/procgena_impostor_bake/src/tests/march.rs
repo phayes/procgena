@@ -37,12 +37,15 @@ struct MarchCase {
 
 /// A view whose stored depth and coverage vary only across x, as the bake
 /// stores them: 8-bit depth and coverage in the atlas's own formats, read
-/// through a linear sampler, in an atlas holding just this view.
+/// through a linear sampler, in an atlas holding just this view. The depth
+/// is held twice: in the normal atlas's alpha, as a fresh bake keeps it, and
+/// in a one-channel texture of its own, as a loaded impostor keeps it.
 struct Row {
     device: Device,
     queue: Queue,
     albedo: Texture,
     normal: Texture,
+    depth: Texture,
 }
 
 impl Row {
@@ -75,28 +78,49 @@ impl Row {
         // The same row all the way down the atlas.
         let mut albedo = Vec::with_capacity(TEXELS * TEXELS * 4);
         let mut normal = Vec::with_capacity(TEXELS * TEXELS * 4);
+        let mut depth = Vec::with_capacity(TEXELS * TEXELS);
         for _ in 0..TEXELS {
             for t in 0..TEXELS {
                 let alpha = if covered[t] { 255 } else { 0 };
                 albedo.extend([200, 200, 200, alpha]);
                 let stored = ((filled[t] * 0.5 + 0.5) * 255.0).round() as u8;
                 normal.extend([128, 128, 255, stored]);
+                depth.push(stored);
             }
         }
         let (device, queue) = device(wgpu::Features::empty());
         let albedo = upload(&device, &queue, COLOUR_FORMAT, &albedo);
         let normal = upload(&device, &queue, DETAIL_FORMAT, &normal);
+        let depth = upload(&device, &queue, wgpu::TextureFormat::R8Unorm, &depth);
         Self {
             device,
             queue,
             albedo,
             normal,
+            depth,
         }
     }
 
     /// What the view shows along the ray from `entry` to `exit`, each a
     /// place on its square and a height.
     fn march(&self, entry: Vec3, exit: Vec3) -> Seen {
+        let [hit, guess, blocked, _] = self.march_raw(entry, exit, false);
+        if hit >= 0.0 {
+            Seen::Hit(hit)
+        } else if blocked != 0.0 {
+            Seen::Unknown {
+                guess: (guess >= 0.0).then_some(guess),
+            }
+        } else {
+            Seen::Clear
+        }
+    }
+
+    /// What `march_view` gives for the ray from `entry` to `exit`: the hit,
+    /// the guess, and 1 if blocked, as the shader writes them. With
+    /// `own_depth` it reads the depth from its own texture, otherwise from
+    /// the normal atlas's alpha.
+    fn march_raw(&self, entry: Vec3, exit: Vec3, own_depth: bool) -> [f32; 4] {
         let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -108,29 +132,21 @@ impl Row {
             exit: exit.to_array(),
             padding: 0.0,
         }];
-        let output = run_test_surface(
-            &self.device,
-            &self.queue,
-            "march",
-            1,
-            &[
-                (2, Binding::Texture(&self.albedo)),
-                (3, Binding::Texture(&self.normal)),
-                (4, Binding::Sampler(&sampler)),
-                (5, Binding::Input(bytemuck::cast_slice(&cases))),
-                (6, Binding::Output(16)),
-            ],
-        );
-        let [hit, guess, blocked, _]: [f32; 4] = bytemuck::cast_slice(&output)[0];
-        if hit >= 0.0 {
-            Seen::Hit(hit)
-        } else if blocked != 0.0 {
-            Seen::Unknown {
-                guess: (guess >= 0.0).then_some(guess),
-            }
+        let mut bindings = vec![
+            (2, Binding::Texture(&self.albedo)),
+            (4, Binding::Sampler(&sampler)),
+            (5, Binding::Input(bytemuck::cast_slice(&cases))),
+            (6, Binding::Output(16)),
+        ];
+        let entry_point = if own_depth {
+            bindings.push((13, Binding::Texture(&self.depth)));
+            "march_depth"
         } else {
-            Seen::Clear
-        }
+            bindings.push((3, Binding::Texture(&self.normal)));
+            "march"
+        };
+        let output = run_test_surface(&self.device, &self.queue, entry_point, 1, &bindings);
+        bytemuck::cast_slice(&output)[0]
     }
 }
 
@@ -156,7 +172,7 @@ fn upload(device: &Device, queue: &Queue, format: wgpu::TextureFormat, texels: &
         texels,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(TEXELS as u32 * 4),
+            bytes_per_row: Some(TEXELS as u32 * format.block_copy_size(None).unwrap()),
             rows_per_image: None,
         },
         size,
@@ -263,6 +279,34 @@ fn a_ray_passing_over_the_object_or_beside_it_sees_clear_through() {
     // Down beside it, under the outline's depth, never entering it.
     let seen = row.march(Vec3::new(0.4, 0.0, 0.5), Vec3::new(0.95, 0.0, -0.5));
     assert_eq!(seen, Seen::Clear);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn depth_in_its_own_texture_finds_the_same_surface_as_depth_in_alpha() {
+    // The scenes of the tests above, each crossed by rays coming down at
+    // several slopes from either side.
+    let scenes: [&[(f32, f32, f32)]; 4] = [
+        &[(-0.8, 0.8, -0.5), (0.2, 0.6, 0.5)],
+        &[(-0.95, 0.95, -0.2), (0.2, 0.5, 0.15)],
+        &[(-0.9, 0.9, -0.3), (-0.2, 0.1, 0.5)],
+        &[(0.0, 0.8, 0.3)],
+    ];
+    let mut hits = 0;
+    for surfaces in scenes {
+        let row = Row::new(surfaces);
+        for i in 0..16 {
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let drop = 0.1 + 0.15 * (i / 2) as f32;
+            let entry = Vec3::new(-0.9 * side, 0.0, 0.6);
+            let exit = Vec3::new(0.9 * side, 0.0, 0.6 - drop);
+            let in_alpha = row.march_raw(entry, exit, false);
+            let own = row.march_raw(entry, exit, true);
+            assert_eq!(own, in_alpha, "{surfaces:?} from {entry} to {exit}");
+            hits += usize::from(in_alpha[0] >= 0.0);
+        }
+    }
+    assert!(hits > 10, "only {hits} rays met a surface");
 }
 
 /// One view's part in a blend: its weight, whether it can tell what the ray

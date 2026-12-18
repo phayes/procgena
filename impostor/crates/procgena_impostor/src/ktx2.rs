@@ -1,10 +1,11 @@
 //! Textures as KTX2 files: every mip level, as BC7 blocks or plain RGBA
-//! with 8 bits per channel, each level compressed with Zstd, and text of
-//! our own in the file's key/value data.
+//! with 8 bits per channel, or as BC4 blocks or plain single bytes for
+//! one-channel textures, each level compressed with Zstd, and text of our
+//! own in the file's key/value data.
 
 use std::ops::Range;
 
-use intel_tex_2::{RgbaSurface, bc7};
+use intel_tex_2::{RSurface, RgbaSurface, bc4, bc7};
 use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 
 /// The 12 bytes every KTX2 file starts with.
@@ -30,6 +31,9 @@ const WRITER_KEY: &str = "KTXwriter";
 /// Bytes in a BC7 block, which holds 4 × 4 texels.
 const BLOCK_BYTES: usize = 16;
 
+/// Bytes in a BC4 block, which holds 4 × 4 texels of one channel.
+const BC4_BLOCK_BYTES: usize = 8;
+
 /// How a texture's texels are stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pixels {
@@ -38,22 +42,32 @@ pub(crate) enum Pixels {
     Bc7,
     /// RGBA with 8 bits per channel, exactly as given.
     Rgba8,
+    /// BC4 blocks of 4 × 4 texels of one channel, 8 bytes each, which the
+    /// GPU samples directly as red. Every level's side must be a multiple
+    /// of 4. Always linear.
+    Bc4,
+    /// One channel of 8 bits, exactly as given. Always linear.
+    R8,
 }
 
 impl Pixels {
-    /// Vulkan's number for these texels, sRGB or linear.
+    /// Vulkan's number for these texels, sRGB or linear. The one-channel
+    /// kinds are always linear.
     fn vk_format(self, srgb: bool) -> u32 {
         match (self, srgb) {
             (Pixels::Bc7, false) => 145,
             (Pixels::Bc7, true) => 146,
             (Pixels::Rgba8, false) => 37,
             (Pixels::Rgba8, true) => 43,
+            (Pixels::Bc4, _) => 139,
+            (Pixels::R8, _) => 9,
         }
     }
 }
 
 /// Whether `levels` levels of a texture `size` texels square, each half the
-/// side of the one before, are all whole BC7 blocks.
+/// side of the one before, are all whole 4 × 4 blocks, as BC7 and BC4
+/// need.
 pub(crate) fn whole_blocks(size: u32, levels: usize) -> bool {
     (0..levels as u32).all(|level| {
         let side = size.checked_shr(level).unwrap_or(0);
@@ -64,13 +78,15 @@ pub(crate) fn whole_blocks(size: u32, levels: usize) -> bool {
 /// The BC7 blocks of the block rows `block_rows` of `pixels`, an RGBA
 /// image with 8 bits per channel, `side` texels square, rows from the top.
 /// The blocks come row by row, as a level of a BC7 texture holds them, so
-/// the blocks of consecutive ranges join into the whole level.
+/// the blocks of consecutive ranges join into the whole level. Without
+/// `alpha`, the image's alpha is ignored, so the blocks spend their bits on
+/// colour, and decode with an alpha of 254 or 255.
 ///
 /// # Panics
 ///
 /// If `side` isn't a multiple of 4, `pixels` doesn't hold `side × side`
 /// texels, or `block_rows` goes past the last row of blocks.
-pub(crate) fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>) -> Vec<u8> {
+pub(crate) fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>, alpha: bool) -> Vec<u8> {
     assert!(side.is_multiple_of(4) && pixels.len() == (side * side * 4) as usize);
     assert!(block_rows.start <= block_rows.end && block_rows.end * 4 <= side);
     let row_bytes = side as usize * 4;
@@ -81,7 +97,31 @@ pub(crate) fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>) -> Ve
         height: (block_rows.end - block_rows.start) * 4,
         stride: side * 4,
     };
-    bc7::compress_blocks(&bc7::alpha_basic_settings(), &surface)
+    let settings = if alpha {
+        bc7::alpha_basic_settings()
+    } else {
+        bc7::opaque_basic_settings()
+    };
+    bc7::compress_blocks(&settings, &surface)
+}
+
+/// The BC4 blocks of `pixels`, a one-channel image with 8 bits per texel,
+/// `side` texels square, rows from the top, row by row as a level of a BC4
+/// texture holds them.
+///
+/// # Panics
+///
+/// If `side` isn't a multiple of 4 or `pixels` doesn't hold `side × side`
+/// texels.
+pub(crate) fn bc4_blocks(pixels: &[u8], side: u32) -> Vec<u8> {
+    assert!(side.is_multiple_of(4) && pixels.len() == (side * side) as usize);
+    let surface = RSurface {
+        data: pixels,
+        width: side,
+        height: side,
+        stride: side,
+    };
+    bc4::compress_blocks(&surface)
 }
 
 /// One mip level, compressed with Zstd and ready for [`file`].
@@ -215,6 +255,7 @@ fn key_value_data(entries: &[(&str, &str)]) -> Vec<u8> {
 /// descriptor's total length.
 fn data_format_descriptor(pixels: Pixels, srgb: bool) -> Vec<u8> {
     const MODEL_RGBSDA: u8 = 1;
+    const MODEL_BC4: u8 = 131;
     const MODEL_BC7: u8 = 134;
     const PRIMARIES_BT709: u8 = 1;
     const TRANSFER_LINEAR: u8 = 1;
@@ -231,6 +272,15 @@ fn data_format_descriptor(pixels: Pixels, srgb: bool) -> Vec<u8> {
     let (model, block, bytes, samples): (u8, u8, u8, Vec<Sample>) = match pixels {
         // One 128-bit sample, the BC7 colour channel.
         Pixels::Bc7 => (MODEL_BC7, 3, BLOCK_BYTES as u8, vec![(0, 127, 0, u32::MAX)]),
+        // One 64-bit sample, the BC4 red channel.
+        Pixels::Bc4 => (
+            MODEL_BC4,
+            3,
+            BC4_BLOCK_BYTES as u8,
+            vec![(0, 63, 0, u32::MAX)],
+        ),
+        // Red alone, 8 bits.
+        Pixels::R8 => (MODEL_RGBSDA, 0, 1, vec![(0, 7, 0, 255)]),
         // Red, green, blue and alpha, 8 bits each; alpha stays linear.
         Pixels::Rgba8 => {
             let alpha = if srgb { 15 | LINEAR } else { 15 };
@@ -296,11 +346,12 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(level, data)| match pixels {
-                Pixels::Rgba8 => Level::compress(data),
+                Pixels::Rgba8 | Pixels::R8 => Level::compress(data),
                 Pixels::Bc7 => {
                     let side = size >> level;
-                    Level::compress(&bc7_blocks(data, side, 0..side / 4))
+                    Level::compress(&bc7_blocks(data, side, 0..side / 4, true))
                 }
+                Pixels::Bc4 => Level::compress(&bc4_blocks(data, size >> level)),
             })
             .collect();
         file(pixels, srgb, size, &stored, text)
@@ -357,13 +408,72 @@ mod tests {
         }
     }
 
+    /// One-channel levels of a `size` image, each a gentle ramp, one step
+    /// per texel across and down, with its own offset, as depth across a
+    /// surface is.
+    fn depth_levels(size: u32, count: u32) -> Vec<Vec<u8>> {
+        (0..count)
+            .map(|level| {
+                let side = size >> level;
+                (0..side * side)
+                    .map(|i| (i % side + i / side + 40 + level * 9) as u8)
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn one_channel_levels_come_back_exactly_or_as_bc4() {
+        let levels = depth_levels(16, 3);
+
+        // Exact single bytes.
+        let file = encode(&levels, 16, Pixels::R8, false, "a");
+        let image = load(&file, CompressedImageFormats::NONE, false).unwrap();
+        assert_eq!(image.texture_descriptor.format, TextureFormat::R8Unorm);
+        assert_eq!(image.texture_descriptor.mip_level_count, 3);
+        assert_eq!(image.data.as_ref().unwrap(), &levels.concat());
+
+        // BC4 blocks, which decode close to the ramp.
+        let file = encode(&levels, 16, Pixels::Bc4, false, "a");
+        let image = load(&file, CompressedImageFormats::BC, false).unwrap();
+        assert_eq!(image.texture_descriptor.format, TextureFormat::Bc4RUnorm);
+        assert_eq!(image.texture_descriptor.mip_level_count, 3);
+        // 16, 4 and 1 blocks of 8 bytes, largest level first.
+        let data = image.data.as_ref().unwrap();
+        assert_eq!(data.len(), (16 + 4 + 1) * BC4_BLOCK_BYTES);
+        let mut decoded = vec![0u8; 16 * 16];
+        for (i, block) in data[..16 * BC4_BLOCK_BYTES]
+            .chunks(BC4_BLOCK_BYTES)
+            .enumerate()
+        {
+            let (bx, by) = (i % 4, i / 4);
+            bcdec_rs::bc4(block, &mut decoded[by * 4 * 16 + bx * 4..], 16, false);
+        }
+        let worst = decoded
+            .iter()
+            .zip(&levels[0])
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 1, "BC4 strays {worst} steps from a gentle ramp");
+
+        // Refused where the GPU has no BC4.
+        assert!(load(&file, CompressedImageFormats::NONE, false).is_none());
+    }
+
     #[test]
     fn block_rows_join_into_the_whole_level() {
         let level = &levels(32, 1)[0];
-        let whole = bc7_blocks(level, 32, 0..8);
-        let parts = [bc7_blocks(level, 32, 0..3), bc7_blocks(level, 32, 3..8)].concat();
-        assert_eq!(parts, whole);
-        assert_eq!(whole.len(), bc7_len(32));
+        for alpha in [true, false] {
+            let whole = bc7_blocks(level, 32, 0..8, alpha);
+            let parts = [
+                bc7_blocks(level, 32, 0..3, alpha),
+                bc7_blocks(level, 32, 3..8, alpha),
+            ]
+            .concat();
+            assert_eq!(parts, whole);
+            assert_eq!(whole.len(), bc7_len(32));
+        }
     }
 
     #[test]
@@ -497,7 +607,7 @@ mod tests {
         println!("level  covered  angle median/p95/max (°)  depth median/p95/max (× radius)");
         for index in 0..5 {
             let side = 1024 >> index;
-            let blocks = bc7_blocks(&level.0, side, 0..side / 4);
+            let blocks = bc7_blocks(&level.0, side, 0..side / 4, true);
             let mut decoded = vec![0u8; level.0.len()];
             for (i, block) in blocks.chunks(BLOCK_BYTES).enumerate() {
                 let (bx, by) = (i as u32 % (side / 4), i as u32 / (side / 4));

@@ -155,6 +155,12 @@ pub struct ImpostorExtension {
     /// does.
     #[texture(110)]
     pub material: Option<Handle<Image>>,
+    /// The depth of every view in its own single-channel texture, for
+    /// impostors loaded from disk; see
+    /// [`Impostor::depth`](crate::Impostor::depth). Without one, depth is
+    /// read from `normal`'s alpha.
+    #[texture(111)]
+    pub depth: Option<Handle<Image>>,
     /// How `normal` stores normals averaged from several: as the impostor's
     /// [`BakeSettings::normals`](crate::BakeSettings::normals), or it is lit
     /// wrongly.
@@ -193,6 +199,10 @@ pub struct ImpostorPipelineKey {
     /// shader then lights as a spread of surfaces
     /// ([`ImpostorExtension::normals`]); set from the material.
     pub averaged_normals: bool,
+    /// Whether depth comes from a texture of its own
+    /// ([`ImpostorExtension::depth`]) rather than the normal atlas's alpha;
+    /// set from the material.
+    pub depth: bool,
 }
 
 impl From<&ImpostorExtension> for ImpostorPipelineKey {
@@ -200,6 +210,7 @@ impl From<&ImpostorExtension> for ImpostorPipelineKey {
         Self {
             material: extension.material.is_some(),
             averaged_normals: extension.normals == Normals::Averaged,
+            depth: extension.depth.is_some(),
             ..Self::default()
         }
     }
@@ -249,6 +260,9 @@ impl MaterialExtension for ImpostorExtension {
             }
             if key.bind_group_data.averaged_normals {
                 fragment.shader_defs.push("AVERAGED_NORMALS".into());
+            }
+            if key.bind_group_data.depth {
+                fragment.shader_defs.push("IMPOSTOR_DEPTH".into());
             }
         }
         Ok(())
