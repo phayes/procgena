@@ -510,6 +510,12 @@ fn a_built_in_biome_that_cant_be_read_is_an_error_naming_it() {
         "biome:\n  terrain: plains\n  ecotopes:\n    reeds: { ecotope: nowhere }\n",
     )
     .unwrap();
+
+    // The terrain it names is there, so the missing Ecotope is the problem.
+    let recipes = procgena_core::library::assets_dir().join("recipes");
+    let plains = recipe_path(&assets.join("recipes"), "terrain", "plains");
+    std::fs::create_dir_all(plains.parent().unwrap()).unwrap();
+    std::fs::copy(recipe_path(&recipes, "terrain", "plains"), plains).unwrap();
     let mut library = library();
     library.load_assets(&assets).unwrap();
 
