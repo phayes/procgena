@@ -321,7 +321,15 @@ mod tests {
             ..Default::default()
         });
         let mut bytes = Vec::new();
-        glb(&mut bytes, &tri, &Materials::default(), &crate::recipes::registry(), None, None).unwrap();
+        glb(
+            &mut bytes,
+            &tri,
+            &Materials::default(),
+            &crate::recipes::registry(),
+            None,
+            None,
+        )
+        .unwrap();
         let file = gltf::Gltf::from_slice(&bytes).unwrap();
         let primitive = file.meshes().next().unwrap().primitives().next().unwrap();
         let bounds = primitive.bounding_box();
