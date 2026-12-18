@@ -157,19 +157,19 @@ impl TextureOptions {
             serde_json::to_string(self).expect("texture settings")
         )
     }
-    pub fn from_reference(key: &str) -> Result<Self, String> {
-        let options: Self = if let Some(json) = key.strip_prefix("texture:") {
-            serde_json::from_str(json).map_err(|e| e.to_string())?
-        } else {
-            TextureRecipe::named(
-                &key.strip_prefix("builtin:")
-                    .unwrap_or(key)
-                    .to_ascii_lowercase(),
-            )
-            .ok_or_else(|| format!("Unknown texture {key}"))?
-            .texture
-            .clone()
-        };
+    /// Reads settings frozen by [`reference`](Self::reference): a
+    /// `texture:` prefix followed by the settings as JSON. To find a texture
+    /// by its name, use [`find`](Self::find).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `reference` doesn't start with `texture:`, when its JSON
+    /// doesn't read, and when the settings are invalid.
+    pub fn from_reference(reference: &str) -> Result<Self, String> {
+        let json = reference
+            .strip_prefix("texture:")
+            .ok_or_else(|| format!("{reference} is not frozen texture settings"))?;
+        let options: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
         options.validate()?;
         Ok(options)
     }

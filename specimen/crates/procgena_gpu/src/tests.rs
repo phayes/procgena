@@ -466,12 +466,13 @@ fn maple_stems_and_authored_branch_cards() {
 #[test]
 fn native_card_selectors_are_separate_from_procedural_surfaces() {
     use procgena_texture::TextureOptions;
+    let r = registry();
     for id in procgena_flora::LEAF_KINDS
         .into_iter()
         .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
     {
         assert!(
-            TextureOptions::from_reference(id).is_err(),
+            TextureOptions::find(&r, id).is_err(),
             "card {id} aliases a surface"
         );
     }
@@ -483,7 +484,7 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
         procgena_stone::TEXTURE_SETS.as_slice(),
     ] {
         for &id in ids {
-            TextureOptions::from_reference(id).unwrap();
+            TextureOptions::find(&r, id).unwrap();
         }
     }
 }
@@ -623,17 +624,14 @@ fn read_back<P: procgena_core::recipe::Recipe + PartialEq + std::fmt::Debug>(
 fn every_built_in_reads_back_through_its_settings() {
     use procgena_flora::FloraRecipe;
     use procgena_plant::PlantRecipe;
-    use procgena_texture::TextureRecipe;
 
-    // Fruit, flower, stone, mushroom and dead wood recipes are files only,
-    // with no code recipes to compare.
-    let files_only = ["flower", "fruit", "stone", "mushroom", "deadwood"];
-    let r = registry();
-    let results = [
-        read_back::<FloraRecipe>(&r),
-        read_back::<PlantRecipe>(&r),
-        read_back::<TextureRecipe>(&r),
+    // Fruit, flower, stone, mushroom, dead wood and texture recipes are files
+    // only, with no code recipes to compare.
+    let files_only = [
+        "flower", "fruit", "stone", "mushroom", "deadwood", "texture",
     ];
+    let r = registry();
+    let results = [read_back::<FloraRecipe>(&r), read_back::<PlantRecipe>(&r)];
     let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
     let in_code: Vec<&str> = r
         .kinds()
@@ -646,12 +644,5 @@ fn every_built_in_reads_back_through_its_settings() {
         .iter()
         .map(|r| (r.kind, r.compared, r.without_references))
         .collect();
-    assert_eq!(
-        counts,
-        [
-            ("flora", 1463, 1463),
-            ("plant", 27, 27),
-            ("texture", 73, 73),
-        ]
-    );
+    assert_eq!(counts, [("flora", 1463, 1463), ("plant", 27, 27),]);
 }
