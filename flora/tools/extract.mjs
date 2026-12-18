@@ -51,8 +51,11 @@ for (const { id, createdAt, updatedAt, ...catalogue } of speciesCatalog) {
     const { name, kind } = catalogue
     const settings = rules({ species: name })
     if (settings.species !== name) throw Error('Missing recipe for ' + name)
-    const key = 'tg_' + name.normalize('NFD').toLowerCase()
+    // A recipe file's key may have at most 32 characters.
+    const shortened = { 'Rocky Mountain Bristlecone Pine': 'Rocky Mtn Bristlecone Pine' }
+    const key = 'tg_' + (shortened[name] ?? name).normalize('NFD').toLowerCase()
         .replace(/[\p{M}'’]/gu, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+    if (key.length > 32) throw Error('Recipe key longer than 32 characters: ' + key)
     if (keys.has(key)) throw Error('Duplicate recipe key ' + key)
     keys.add(key)
     const woody = !settings.planes && !settings.asset
