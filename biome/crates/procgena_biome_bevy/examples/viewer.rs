@@ -164,6 +164,11 @@ fn main() {
     } else {
         app.add_plugins((defaults, FreeCameraPlugin));
     }
+    // Baked impostors are kept in the assets folder for the next run.
+    app.add_plugins(procgena_impostor_bevy::ImpostorPlugin {
+        settings: procgena_impostor_bevy::ImpostorSettings::default()
+            .cached_in_assets(&procgena_core::library::assets_dir()),
+    });
     app.add_plugins((
         StonePlugin {
             textures: textured,

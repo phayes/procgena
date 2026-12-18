@@ -167,6 +167,35 @@ pub struct ImpostorSettings {
     pub caller_draw_frames: u32,
 }
 
+impl ImpostorSettings {
+    /// These settings, saving impostors to and reading them from the
+    /// impostors folder of the built-in assets folder `assets`:
+    /// `<assets>/derived/impostors`. Pass
+    /// [`assets_dir`](procgena_core::library::assets_dir) for the workspace's
+    /// assets. The folder is shared with other programs and may be pruned
+    /// by the asset build tools.
+    #[must_use]
+    pub fn cached_in_assets(mut self, assets: &std::path::Path) -> Self {
+        self.cache_dir = Some(impostors_folder(assets));
+        self
+    }
+}
+
+/// The folder that baked impostors of the built-in assets folder `assets`
+/// are saved in: `<assets>/derived/impostors`.
+#[must_use]
+pub fn impostors_folder(assets: &std::path::Path) -> PathBuf {
+    procgena_core::derived::DerivedStore::builtin(assets)
+        .root()
+        .join(IMPOSTORS_FOLDER)
+}
+
+/// The name of the folder of a [`DerivedStore`] that holds baked
+/// impostors.
+///
+/// [`DerivedStore`]: procgena_core::derived::DerivedStore
+pub const IMPOSTORS_FOLDER: &str = "impostors";
+
 impl Default for ImpostorSettings {
     fn default() -> Self {
         Self {

@@ -275,6 +275,11 @@ fn main() -> AppExit {
         ));
     }
 
+    // Baked impostors are kept in the assets folder for the next run.
+    app.add_plugins(procgena_impostor_bevy::ImpostorPlugin {
+        settings: procgena_impostor_bevy::ImpostorSettings::default()
+            .cached_in_assets(&procgena_core::library::assets_dir()),
+    });
     let impostor = viewer.impostors.then(default_tree_impostor);
     app.add_plugins(TreePlugin {
         textures: true,

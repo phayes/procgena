@@ -265,6 +265,11 @@ fn main() -> AppExit {
     }
     // The Ecotope view places the built-in boulder field, which names stones.
     procgena_core_bevy::AssetLibrary::register::<EcotopeRecipe>(&mut app);
+    // Baked impostors are kept in the assets folder for the next run.
+    app.add_plugins(procgena_impostor_bevy::ImpostorPlugin {
+        settings: procgena_impostor_bevy::ImpostorSettings::default()
+            .cached_in_assets(&procgena_core::library::assets_dir()),
+    });
     app.add_plugins(StonePlugin {
         textures: viewer.textured,
         ..default()
