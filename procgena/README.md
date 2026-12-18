@@ -128,13 +128,16 @@ filters them into larger groups. Zooming in or lowering the camera brings
 back individual impostors. Where the shadow map can resolve them, nearby
 impostors cast shadows using the view closest to the sun.
 
-Assets have a separate budget of two million mesh vertices and up to
-200 indirect Stone draws. Larger instances near the centre have first
+Assets have a separate triangle budget and up to 200 indirect Stone
+draws. Choose the budget, from 1M to 128M triangles, in the
+**Triangles** menu at the right of the viewport bar; it starts at 1M.
+Larger instances near the centre have first
 claim. An instance starts blending into its mesh at 16 pixels and can
 finish that blend at 22 pixels. Plant clumps use a reduced mesh here,
 then switch to full detail around 88 pixels. Both meshes keep the same
 roots, stems and branch attachment points. The flat Ecotope preview also
-uses both meshes. Near the budget limit a regional instance fades back to
+uses both meshes and the same budget, but draws a small instance as a
+mesh while the budget lasts. Near the budget limit an instance fades back to
 an impostor. Both representations select the same
 Ecotope entry, even when other instances of that specimen use different
 levels of detail. Clicking the distant canopy also uses individual instances.

@@ -5,7 +5,6 @@ use crate::preview::render::{Batch, SHADOW_PIXELS, Transforms, View};
 use glam::{Vec2, Vec3};
 use wgpu::{BufferDescriptor, BufferUsages, Device};
 
-const VERTICES: u32 = 2_000_000;
 // Stone and flora issue one indirect draw per copy, even for a very small mesh.
 const INDIRECT_DRAWS: u32 = 200;
 const FADE_START: f32 = 16.;
@@ -23,7 +22,7 @@ pub(super) fn scale(m: &Matrix) -> f32 {
 #[derive(Clone, Copy)]
 pub(super) struct Geometry {
     pub size: Vec3,
-    pub vertices: u32,
+    pub triangles: u32,
 }
 
 struct Candidate {
@@ -31,9 +30,12 @@ struct Candidate {
     index: usize,
     pixels: f32,
     score: f32,
-    vertices: u32,
+    triangles: u32,
     lower: bool,
     indirect: bool,
+    /// Whether this instance fades to an impostor as it gets smaller on
+    /// screen, even when its mesh fits within the triangle budget.
+    fades: bool,
     weight: f32,
 }
 
@@ -50,9 +52,10 @@ fn size_weight(pixels: f32) -> f32 {
 /// threshold and just above the first excluded priority. A small change
 /// in camera angle can then exchange two candidates while both look like
 /// impostors. Charge the full mesh even when only part of it is visible.
-fn allocate(candidates: &mut [Candidate]) {
+/// `budget` limits the total number of triangles in the selected meshes.
+fn allocate(candidates: &mut [Candidate], budget: u32) {
     candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let mut remaining = VERTICES;
+    let mut remaining = budget;
     let mut indirect = INDIRECT_DRAWS;
     let mut cutoff = 0.;
     let mut stone_cutoff = 0.;
@@ -63,13 +66,13 @@ fn allocate(candidates: &mut [Candidate]) {
             }
             continue;
         }
-        if c.vertices > remaining {
+        if c.triangles > remaining {
             cutoff = c.score;
             break;
         }
-        remaining -= c.vertices;
+        remaining -= c.triangles;
         indirect -= u32::from(c.indirect);
-        c.weight = size_weight(c.pixels);
+        c.weight = if c.fades { size_weight(c.pixels) } else { 1. };
     }
     for c in candidates {
         let edge = if c.indirect {
@@ -111,41 +114,40 @@ impl Split {
 }
 
 impl Group {
+    /// Returns a batch that draws every instance in this group as an impostor.
+    /// Pass the group's zero-based `index` in the scene for picking and the
+    /// screen scale `ppm` in pixels per metre to determine whether the group
+    /// casts shadows.
     fn batch(&self, index: usize, ppm: f32) -> Batch<'_> {
-        let variant = &self.variant;
-        let use_lower = variant.cards.is_none()
-            && variant
+        Batch {
+            cast_shadow: self
+                .variant
                 .geometry
                 .get()
                 .copied()
                 .flatten()
-                .is_none_or(|geo| geo.size.max_element() * self.max_scale * ppm < FULL_DETAIL);
-        Batch {
-            cast_shadow: self.variant.cards.is_none()
-                || self
-                    .variant
-                    .geometry
-                    .get()
-                    .copied()
-                    .flatten()
-                    .is_some_and(|geo| geo.size.length() * self.max_scale * ppm >= SHADOW_PIXELS),
+                .is_some_and(|geo| geo.size.length() * self.max_scale * ppm >= SHADOW_PIXELS),
             pick_id: index as u32 + 1,
-            mesh: variant
-                .lower
-                .as_ref()
-                .filter(|_| use_lower)
-                .unwrap_or(&variant.mesh),
+            mesh: &self.variant.mesh,
             transforms: self.transforms.clone().into(),
-            card: self.variant.cards.as_ref(),
+            card: Some(&self.variant.cards),
         }
     }
 }
 
 impl Scene {
+    /// Checks this scene's `batches` against the default triangle budget and
+    /// the indirect draw limit. Returns the number of instances drawn as
+    /// meshes and their total triangle count. Impostors count towards neither.
+    ///
+    /// # Panics
+    ///
+    /// Panics if either limit is exceeded, a batch refers to an invalid group
+    /// or the wrong mesh, or a full-detail mesh lacks a triangle count.
     #[cfg(test)]
     pub(in crate::preview) fn check_budget(&self, batches: &[Batch<'_>]) -> (u64, u64) {
         let mut meshes = 0;
-        let mut vertices = 0;
+        let mut triangles = 0;
         let mut indirect = 0;
         for batch in batches {
             let v = &self.groups[batch.pick_id as usize - 1].variant;
@@ -159,19 +161,19 @@ impl Scene {
             }
             let copies = u64::from(batch.transforms.count());
             meshes += copies;
-            vertices += copies
+            triangles += copies
                 * u64::from(if lower {
-                    batch.mesh.vertex_count
+                    batch.mesh.vertex_count / 3
                 } else {
-                    v.geometry.get().unwrap().unwrap().vertices
+                    v.geometry.get().unwrap().unwrap().triangles
                 });
             if batch.mesh.indirect.is_some() {
                 indirect += copies;
             }
         }
-        assert!(vertices <= u64::from(VERTICES));
+        assert!(triangles <= u64::from(crate::preview::render::DEFAULT_TRIANGLES));
         assert!(indirect <= u64::from(INDIRECT_DRAWS));
-        (meshes, vertices)
+        (meshes, triangles)
     }
     pub(super) fn instance_batches(
         &self,
@@ -179,17 +181,17 @@ impl Scene {
         view: View,
         size: [u32; 2],
     ) -> Vec<Batch<'_>> {
-        let viewport = size[0].min(size[1]).max(1) as f32;
-        let Some(region) = self.region() else {
-            let ppm = viewport * view.zoom / (1.44 * super::WIDTH);
-            return self
-                .groups
-                .iter()
-                .enumerate()
-                .map(|(i, g)| g.batch(i, ppm))
-                .collect();
+        // Measure visibility from the centre of each preview. The Biome
+        // camera aims at the origin and the flat Ecotope camera aims above
+        // the ground. Only the Biome fades instances to impostors based
+        // on screen size alone.
+        let (span, centre, fades) = match self.region() {
+            Some(region) => (region.span as f32, Vec3::ZERO, true),
+            None => (super::WIDTH, Vec3::Y * super::FLAT_CENTRE, false),
         };
-        let half = region.span as f32 * 0.72 / view.zoom;
+        let budget = view.triangles;
+        let viewport = size[0].min(size[1]).max(1) as f32;
+        let half = span * 0.72 / view.zoom;
         let ppm = viewport / (2. * half);
         let [right, up, _] = view.axes();
         let pan = Vec2::from_array(view.pan) * half;
@@ -199,7 +201,8 @@ impl Scene {
         for (group, g) in self.groups.iter().enumerate() {
             let geometry = g.variant.geometry.get().copied().flatten();
             let Some(geo) = geometry.filter(|s| {
-                s.size.max_element() * g.max_scale * ppm > FADE_START && s.vertices <= VERTICES
+                (!fades || s.size.max_element() * g.max_scale * ppm > FADE_START)
+                    && s.triangles <= budget
             }) else {
                 // Reuse the resident instance buffer for small and pending
                 // specimens. In the overview this skips every per-copy scan.
@@ -211,14 +214,15 @@ impl Scene {
             let diagonal = geo.size.length();
             for (index, m) in g.placements.iter().enumerate() {
                 let root = Vec3::from_slice(&m[12..]);
-                let p = Vec2::new(root.dot(right), -root.dot(up)) + pan;
+                let framed = root - centre;
+                let p = Vec2::new(framed.dot(right), -framed.dot(up)) + pan;
                 let scale = scale(m);
                 // Leave room for the entire specimen beyond each viewport edge.
                 if p.abs().cmpgt(edge + diagonal * scale).any() {
                     continue;
                 }
                 let pixels = nominal * scale;
-                if pixels <= FADE_START {
+                if fades && pixels <= FADE_START {
                     split.cards.push(*m);
                     continue;
                 }
@@ -236,16 +240,18 @@ impl Scene {
                     pixels,
                     // Enter the ranking continuously, so a copy that just
                     // crosses 16 px cannot displace a more visible mesh.
-                    score: pixels * size_weight(pixels) / (1. + 0.35 * (p / half).length_squared()),
-                    vertices: lower.map_or(geo.vertices, |mesh| mesh.vertex_count),
+                    score: pixels * if fades { size_weight(pixels) } else { 1. }
+                        / (1. + 0.35 * (p / half).length_squared()),
+                    triangles: lower.map_or(geo.triangles, |mesh| mesh.vertex_count / 3),
                     lower: lower.is_some(),
                     indirect: g.variant.mesh.indirect.is_some(),
+                    fades,
                     weight: 0.,
                 });
             }
             splits.push(Some(split));
         }
-        allocate(&mut candidates);
+        allocate(&mut candidates, budget);
         for c in candidates {
             let m = self.groups[c.group].placements[c.index];
             splits[c.group].as_mut().unwrap().push(m, c.weight, c.lower);
@@ -273,7 +279,7 @@ impl Scene {
                 batches.push(g.batch(i, ppm));
                 continue;
             };
-            let card = g.variant.cards.as_ref();
+            let card = Some(&g.variant.cards);
             for (copies, card, mesh) in [
                 (split.cards, card, &g.variant.mesh),
                 (
@@ -317,15 +323,16 @@ impl Scene {
 mod tests {
     use super::*;
 
-    fn candidate(group: usize, score: f32, vertices: u32) -> Candidate {
+    fn candidate(group: usize, score: f32, triangles: u32) -> Candidate {
         Candidate {
             group,
             index: 0,
             pixels: 40.,
             score,
-            vertices,
+            triangles,
             lower: false,
             indirect: false,
+            fades: true,
             weight: 0.,
         }
     }
@@ -333,11 +340,11 @@ mod tests {
     #[test]
     fn budget_spans_groups_and_charges_transition_geometry() {
         let mut list = [
-            candidate(0, 20., 750_000),
-            candidate(1, 35., 750_000),
-            candidate(2, 20.4, 750_000),
+            candidate(0, 20., 250_000),
+            candidate(1, 35., 250_000),
+            candidate(2, 20.4, 250_000),
         ];
-        allocate(&mut list);
+        allocate(&mut list, 600_000);
         assert_eq!(list.each_ref().map(|c| c.group), [1, 2, 0]);
         assert_eq!(list[0].weight, 1.);
         assert!((list[1].weight - 0.5).abs() < 0.001);
@@ -350,7 +357,7 @@ mod tests {
             pixels,
             ..candidate(1, pixels, 300)
         });
-        allocate(&mut list);
+        allocate(&mut list, 1 << 20);
         let mut split = Split::default();
         for c in list {
             let m = glam::Mat4::from_translation(Vec3::X * c.pixels).to_cols_array();
@@ -382,13 +389,51 @@ mod tests {
                 ..candidate(i % 3, 260. - i as f32, 300)
             })
             .collect::<Vec<_>>();
-        list.push(candidate(3, 27., 60_000));
-        allocate(&mut list);
+        list.push(candidate(3, 27., 20_000));
+        allocate(&mut list, 1 << 20);
         assert_eq!(
             list.iter().filter(|c| c.indirect && c.weight > 0.).count(),
             200
         );
         assert_eq!(list[200].weight, 0.);
         assert_eq!(list[201].weight, 1.);
+    }
+
+    #[test]
+    fn a_smaller_budget_draws_fewer_meshes_within_it() {
+        // Twenty equal copies of 100,000 triangles, ranked by score.
+        let list = || {
+            (0..20)
+                .map(|i| candidate(i, 100. - i as f32, 100_000))
+                .collect::<Vec<_>>()
+        };
+        let meshes = |budget: u32| {
+            let mut list = list();
+            allocate(&mut list, budget);
+            let drawn: Vec<_> = list.iter().filter(|c| c.weight > 0.).collect();
+            let triangles: u32 = drawn.iter().map(|c| c.triangles).sum();
+            assert!(triangles <= budget);
+            drawn.len()
+        };
+        assert_eq!(meshes(1 << 21), 20);
+        assert_eq!(meshes(1 << 20), 10);
+        assert_eq!(meshes(1 << 18), 2);
+    }
+
+    #[test]
+    fn without_fading_a_small_copy_within_budget_is_a_mesh() {
+        let mut list = [Candidate {
+            pixels: 4.,
+            fades: false,
+            ..candidate(0, 4., 300)
+        }];
+        allocate(&mut list, 1 << 20);
+        assert_eq!(list[0].weight, 1.);
+        let mut faded = [Candidate {
+            pixels: 4.,
+            ..candidate(0, 4., 300)
+        }];
+        allocate(&mut faded, 1 << 20);
+        assert_eq!(faded[0].weight, 0.);
     }
 }

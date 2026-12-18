@@ -16,6 +16,10 @@ use wgpu::{util::DeviceExt, *};
 
 pub const WIDTH: f32 = 24.;
 
+/// Height in metres above the ground of the point the camera aims at
+/// in the flat Ecotope preview.
+pub const FLAT_CENTRE: f32 = 5.;
+
 /// Placement workers submit compute while the previous level draws.
 pub(super) struct Prepared {
     survey: Option<Arc<Survey>>,
@@ -173,7 +177,7 @@ struct Variant {
     item: Specimen,
     mesh: GpuMesh,
     lower: Option<GpuMesh>,
-    cards: Option<super::atlas::Atlas>,
+    cards: super::atlas::Atlas,
     geometry: Arc<OnceLock<Option<lod::Geometry>>>,
 }
 
@@ -250,27 +254,26 @@ impl Scene {
                 .flat_map(|s| &s.groups)
                 .chain(&scene.groups)
                 .map(|g| &g.variant)
-                .find(|v| {
-                    v.flora_id == flora_id && v.item == item && v.cards.is_some() == regional
-                });
+                .find(|v| v.flora_id == flora_id && v.item == item);
             let variant = if let Some(v) = cached {
                 v.clone()
             } else {
+                // Measure each specimen to estimate its size on screen and count
+                // its triangles. Bake pictures of the mesh for instances that
+                // do not fit within the triangle budget.
                 let library = stage.maps.library();
                 let mesh = super::grow(generator, device, encoder, &item, library)?;
                 let lower = super::grow_lower(generator, device, encoder, &item, library)?;
-                let cards = regional.then(|| stage.bake(queue, device, encoder, &mesh));
+                let cards = stage.bake(queue, device, encoder, &mesh);
                 stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
-                if regional || lower.is_some() {
-                    let measured = geometry.clone();
-                    mesh.measure(device, encoder, move |result| {
-                        let _ = measured.set(result.ok().map(|(size, triangles)| lod::Geometry {
-                            size: Vec3::from(size),
-                            vertices: triangles * 3,
-                        }));
-                    });
-                }
+                let measured = geometry.clone();
+                mesh.measure(device, encoder, move |result| {
+                    let _ = measured.set(result.ok().map(|(size, triangles)| lod::Geometry {
+                        size: Vec3::from(size),
+                        triangles,
+                    }));
+                });
                 Arc::new(Variant {
                     flora_id,
                     item,
@@ -282,8 +285,11 @@ impl Scene {
             };
             scene.instances += transforms.len();
             scene.labels.push(label);
-            let gpu_transforms = if regional {
-                buffer(device, &transforms)
+            // The flat Ecotope preview samples the placement list at regular
+            // intervals, keeping up to 30,000 instances per plant variant
+            // and 4,096 per variant of any other kind.
+            let placements = if regional {
+                transforms
             } else {
                 let limit = if variant.item.kind == "plant" {
                     30000
@@ -291,20 +297,13 @@ impl Scene {
                     4096
                 };
                 let stride = transforms.len().div_ceil(limit);
-                buffer(
-                    device,
-                    &transforms
-                        .iter()
-                        .copied()
-                        .step_by(stride)
-                        .collect::<Vec<_>>(),
-                )
+                transforms.into_iter().step_by(stride).collect()
             };
             scene.groups.push(Group {
                 variant,
-                max_scale: transforms.iter().map(lod::scale).fold(0., f32::max),
-                placements: if regional { transforms } else { Vec::new() },
-                transforms: gpu_transforms,
+                max_scale: placements.iter().map(lod::scale).fold(0., f32::max),
+                transforms: buffer(device, &placements),
+                placements,
             });
         }
         if scene.window() == Window::default()
@@ -319,7 +318,7 @@ impl Scene {
             let cards: u64 = scene
                 .groups
                 .iter()
-                .filter_map(|g| g.variant.cards.as_ref())
+                .map(|g| &g.variant.cards)
                 .map(|a| a.bytes())
                 .sum();
             bevy::log::debug!(
@@ -341,7 +340,7 @@ impl Scene {
                     pick_id: 0,
                     mesh: &group.variant.mesh,
                     transforms: group.transforms.clone().into(),
-                    card: group.variant.cards.as_ref(),
+                    card: Some(&group.variant.cards),
                 })
                 .collect::<Vec<_>>();
             stage.composite(device, encoder, canopy, &batches);
@@ -369,9 +368,7 @@ impl Scene {
     ) {
         for group in &self.groups {
             let variant = &group.variant;
-            if let Some(cards) = &variant.cards {
-                stage.refresh(queue, device, encoder, &variant.mesh, cards);
-            }
+            stage.refresh(queue, device, encoder, &variant.mesh, &variant.cards);
         }
         self.bake_tiles(device, encoder, stage);
     }
@@ -419,10 +416,9 @@ impl Scene {
     }
 
     pub fn measuring(&self) -> bool {
-        self.groups.iter().any(|g| {
-            (self.ground.is_some() || g.variant.lower.is_some())
-                && g.variant.geometry.get().is_none()
-        })
+        self.groups
+            .iter()
+            .any(|g| g.variant.geometry.get().is_none())
     }
 
     pub fn batches(&self, device: &Device, view: View, size: [u32; 2]) -> Vec<Batch<'_>> {

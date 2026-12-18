@@ -27,8 +27,8 @@ use bevy::render::{
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
-pub use render::View;
 use render::{Stage, Target};
+pub use render::{TRIANGLE_BUDGETS, View};
 use std::{
     collections::HashMap,
     path::PathBuf,

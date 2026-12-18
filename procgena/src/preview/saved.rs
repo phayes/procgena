@@ -33,8 +33,8 @@ const REVISIONS: [(&str, u32); 11] = [
     ("stone", 1),
     ("texture", 1),
     (TERRAIN, 1),
-    (ECOTOPE, 1),
-    (BIOME, 1),
+    (ECOTOPE, 2),
+    (BIOME, 2),
 ];
 
 /// Where a library picture is kept: a PNG file in a store of derived

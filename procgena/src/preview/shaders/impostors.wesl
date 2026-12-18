@@ -2,7 +2,7 @@
 // cards: their colour, picking and shadows, and the top-down canopy tiles.
 // The baker and every draw use the impostor crate's atlas layout.
 
-import package::camera::{camera, decode, picked_pixel};
+import package::camera::{camera, decode, frame, picked_pixel};
 import package::impostor::layout::{view_basis, view_cell, view_direction};
 import package::instance::{InstanceTransform, dither, placed, transition};
 import package::light::illumination;
@@ -89,14 +89,14 @@ fn billboard(t: InstanceTransform, p: vec2f, eye: vec3f, pixels: f32) -> Card {
 @vertex
 fn card_model(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
-    v.clip = camera.view * vec4f(v.clip.xyz / camera.entry.w, 1);
+    v.clip = camera.view * vec4f(frame(v.clip.xyz), 1);
     return v;
 }
 
 @vertex
 fn card_selection(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.eye.xyz, camera.lod.x);
-    let clip = camera.view * vec4f(v.clip.xyz / camera.entry.w, 1);
+    let clip = camera.view * vec4f(frame(v.clip.xyz), 1);
     v.clip = vec4f((clip.xy - camera.selection.zw) * camera.settings.xy, clip.zw);
     return v;
 }
@@ -133,7 +133,7 @@ fn card_depth(v: Card, offset: f32) -> f32 {
 @vertex
 fn card_cast(t: InstanceTransform, @builtin(vertex_index) i: u32) -> Card {
     var v = billboard(t, corner(i), camera.sun.xyz, camera.lod.z);
-    v.clip = camera.light * vec4f(v.clip.xyz / camera.entry.w, 1);
+    v.clip = camera.light * vec4f(frame(v.clip.xyz), 1);
     if v.size_lod.x * camera.lod.z < 1.0 || v.size_lod.x * camera.lod.x < PADDING * camera.lod.w {
         v.clip = vec4f(2,2,2,1);
     }
@@ -186,7 +186,7 @@ const SELF_SHADOW = 0.2;
 fn sunlit(v: Card, s: Sampled) -> f32 {
     let surface = v.world + camera.eye.xyz * s.offset;
     let lifted = surface + (camera.sun.xyz + s.normal) * (SELF_SHADOW * v.size_lod.x);
-    return visibility(lifted / camera.entry.w, 0.0016);
+    return visibility(frame(lifted), 0.0016);
 }
 
 @fragment

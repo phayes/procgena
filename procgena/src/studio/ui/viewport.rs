@@ -159,7 +159,40 @@ impl Editor {
                     self.view.isolate = false;
                 }
             }
+            // Show Triangles at the right of the toolbar in Ecotope and Biome previews.
+            let kind = self.library.current().current.kind;
+            if kind == crate::recipes::ECOTOPE || kind == crate::recipes::BIOME {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.triangle_budget(ui);
+                });
+            }
         });
+    }
+
+    /// Adds the Triangles dropdown to `ui`. Raising the limit lets more
+    /// instances appear as meshes. Lowering it can make the preview faster.
+    fn triangle_budget(&mut self, ui: &mut Ui) {
+        let label = |triangles: u32| {
+            if triangles >= 1 << 20 {
+                format!("{}M", triangles >> 20)
+            } else {
+                format!("{}K", triangles >> 10)
+            }
+        };
+        ComboBox::from_id_salt("triangle budget")
+            .selected_text(label(self.view.triangles))
+            .width(56.)
+            .show_ui(ui, |ui| {
+                for triangles in crate::preview::TRIANGLE_BUDGETS {
+                    ui.selectable_value(&mut self.view.triangles, triangles, label(triangles));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Most mesh triangles drawn at once. The most visible copies \
+                 are meshes until the budget is spent; the rest are impostors.",
+            );
+        ui.weak("Triangles");
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {

@@ -20,6 +20,23 @@ pub(super) const IMPOSTORS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/
 /// The stage's shader for a Biome's ground.
 pub(super) const BIOME_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl"));
 
+/// Mesh triangle limits in the Triangles menu for Ecotope and Biome
+/// previews, in ascending order from 1M to 128M.
+pub const TRIANGLE_BUDGETS: [u32; 8] = [
+    1 << 20,
+    1 << 21,
+    1 << 22,
+    1 << 23,
+    1 << 24,
+    1 << 25,
+    1 << 26,
+    1 << 27,
+];
+
+/// The default mesh triangle limit for a new [`View`] is 1M, the smallest
+/// choice.
+pub const DEFAULT_TRIANGLES: u32 = 1 << 20;
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
     pub yaw: f32,
@@ -35,6 +52,11 @@ pub struct View {
     pub grid: bool,
     pub landforms: bool,
     pub coverage: bool,
+    /// Maximum number of mesh triangles for placed instances in an Ecotope
+    /// or Biome preview. The most visible instances get priority. Those that
+    /// do not fit appear as impostors, flat pictures of the mesh that face
+    /// the camera. Other previews ignore this limit.
+    pub triangles: u32,
 }
 
 impl Default for View {
@@ -53,6 +75,7 @@ impl Default for View {
             grid: true,
             landforms: false,
             coverage: false,
+            triangles: DEFAULT_TRIANGLES,
         }
     }
 }
@@ -703,14 +726,19 @@ impl Stage {
         pick: Option<Pick>,
         frame: Frame<'_>,
     ) {
-        let (pixels, shadow_texels) = if let Frame::Biome { span, scale, .. } = frame {
+        // Use each view's pixels per metre to size impostors separately
+        // on screen and in the shadow map.
+        let scene = match frame {
+            Frame::Biome { span, scale, .. } => Some((span, scale)),
+            Frame::Ecotope => Some((super::ecotope::WIDTH, 1.)),
+            Frame::Specimen => None,
+        };
+        let (pixels, shadow_texels) = scene.map_or((0., 0.), |(span, scale)| {
             (
                 target.size[0].min(target.size[1]) as f32 * view.zoom / (1.44 * span),
                 self.shadow.texture().width() as f32 / (2. * LIGHT_HALF * span * scale),
             )
-        } else {
-            (0., 0.)
-        };
+        });
         let ground = match frame {
             Frame::Biome { ground, .. } => ground,
             _ => None,
