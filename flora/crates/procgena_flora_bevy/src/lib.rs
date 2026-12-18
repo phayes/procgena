@@ -8,7 +8,7 @@ use bevy::{
     prelude::*,
     render::{RenderApp, combined_bind_group::CombinedBindGroupData},
 };
-use procgena_core::{CopyAddress, SpecimenId};
+use procgena_core::{CopyAddress, SpecimenId, library::Library};
 use procgena_core_bevy::AssetLibrary;
 use procgena_core_bevy::instanced::*;
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel};
@@ -79,25 +79,25 @@ pub struct FloraBatch {
 struct Job(Arc<Request>);
 
 /// The game and lower meshes are awaiting GPU submission. Once they are
-/// drawn, the impostor follows a few frames later, when its bake has been
-/// measured: watch [`InstancedSlot::impostor`].
+/// drawn, the impostor follows some frames later, when it has been read
+/// from disk or baked: watch [`InstancedSlot::impostor`].
 #[derive(Component)]
 pub struct FloraGenerating;
 
 /// The recipe was invalid, or the GPU could not generate this specimen or
-/// found it empty.
+/// bake its impostor, for example because it is empty.
 #[derive(Component, Debug)]
 pub struct FloraFailed(pub String);
 
 fn publish(
     mut commands: Commands,
     server: Option<Res<AssetServer>>,
-    mut baked: Option<ResMut<Assets<ImpostorMaterial>>>,
+    mut impostors: Option<ResMut<Impostors>>,
     mut batches: Query<(Entity, &Job, &mut InstanceBatch, Has<FloraGenerating>)>,
 ) {
     for (entity, job, mut batch, generating) in &mut batches {
         // Only update a batch whose meshes or impostor are still to come.
-        let awaiting_impostor = !batch.slots[0].impostor && job.0.measured.get().is_some();
+        let awaiting_impostor = !batch.slots[0].impostor && job.0.bake.is_some();
         if !generating && !awaiting_impostor {
             continue;
         }
@@ -123,9 +123,11 @@ fn publish(
         e.remove::<FloraGenerating>();
         match result
             .clone()
-            .and_then(|()| job.0.current_slot(baked.as_deref_mut()))
+            .and_then(|()| job.0.current_slot(impostors.as_deref_mut()))
         {
-            Ok(slot) => batch.slots = [slot].into(),
+            // Leave the batch unchanged while only the impostor is awaited.
+            Ok(slot) if generating || slot.impostor => batch.slots = [slot].into(),
+            Ok(_) => {}
             Err(message) => {
                 e.insert(FloraFailed(message)).remove::<InstanceBatch>();
             }
@@ -143,7 +145,7 @@ fn draw(
     mut materials: ResMut<Assets<InstancedStandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut removed: RemovedComponents<FloraBatch>,
-    mut baked: Option<ResMut<Assets<ImpostorMaterial>>>,
+    mut impostors: Option<ResMut<Impostors>>,
     quad: Option<Res<ImpostorQuad>>,
     root: Res<FloraCardRoot>,
     server: Option<Res<AssetServer>>,
@@ -183,6 +185,12 @@ fn draw(
         let (job, life) = cache.entry((id, detail)).or_insert_with(|| {
             let mut options = batch.options.clone();
             options.default_seed = procgena_flora::slot_seed(id.seed());
+            // Impostors are baked only where the impostor plugin draws them.
+            let bake = quad.as_deref().map(|quad| {
+                let empty = Library::default();
+                let library = library.as_deref().map_or(&empty, |library| &**library);
+                (surface::impostor_key(id, &options, library), quad)
+            });
             let request = Request::new(
                 id,
                 options,
@@ -213,7 +221,7 @@ fn draw(
                         })
                         .collect()
                 }),
-                baked.as_deref_mut().zip(quad.as_deref()),
+                bake,
             );
             (Job(Arc::new(request)), 60)
         });
@@ -225,7 +233,7 @@ fn draw(
             .map(|&(_, t)| instance(t, &batch.options))
             .collect();
         let mut e = commands.entity(entity);
-        let slot = match job.0.current_slot(baked.as_deref_mut()) {
+        let slot = match job.0.current_slot(impostors.as_deref_mut()) {
             Ok(slot) => slot,
             Err(message) => {
                 e.insert(FloraFailed(message))

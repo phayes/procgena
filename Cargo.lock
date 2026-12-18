@@ -5813,6 +5813,7 @@ dependencies = [
  "procgena_flora",
  "procgena_gpu",
  "procgena_impostor",
+ "procgena_impostor_bake",
  "procgena_texture",
  "wesl",
  "wgpu",

@@ -360,3 +360,49 @@ fn spread_lighting_is_close_to_the_average_over_its_spread() {
         "ambient error {ambient:?}"
     );
 }
+
+/// A dark, rough surface like conifer needles (about 0.75 rough) reflects
+/// most of its ambient light at grazing angles. As its directions spread,
+/// seen from a fixed view, its ambient light must follow the average over
+/// the directions the viewer sees, not fall with the light at their average
+/// direction.
+#[test]
+#[ignore = "requires a GPU"]
+fn ambient_light_follows_the_spread_of_a_dark_rough_surface() {
+    let direction = Vec3::Y;
+    let mut cases = Vec::new();
+    let mut labels = Vec::new();
+    for roughness in [0.75, 0.9] {
+        for view in [0.0, 30.0, 60.0] {
+            for mean_length in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5] {
+                let to_viewer = tilted(direction, Vec3::X, view, 0.0);
+                cases.push(Case {
+                    direction: direction.to_array(),
+                    mean_length,
+                    to_light: to_viewer.to_array(),
+                    perceptual_roughness: roughness,
+                    to_viewer: to_viewer.to_array(),
+                    reflectance: MATERIALS[1].1,
+                    base_color: MATERIALS[1].0,
+                    metallic: MATERIALS[1].2,
+                });
+                labels.push((roughness, view, mean_length));
+            }
+        }
+    }
+    let results = run(&cases);
+
+    // Each case's ambient light against its truth, as a share of the truth.
+    let mut worst = 0.0f32;
+    for (i, (roughness, view, mean_length)) in labels.into_iter().enumerate() {
+        let case = &results[i * VECTORS..(i + 1) * VECTORS];
+        let (model, truth) = (case[3][1], case[4][1]);
+        let share = (model - truth) / truth;
+        println!(
+            "roughness {roughness}, view {view}°, length {mean_length}: \
+             ambient {model:.5}, truth {truth:.5}, share {share:+.4}"
+        );
+        worst = worst.max(share.abs());
+    }
+    assert!(worst < 0.05, "ambient strays {worst:.4} from its truth");
+}

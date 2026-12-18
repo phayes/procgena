@@ -2,12 +2,8 @@
 // includes this file too, and gives each number to the shaders as
 // `constants::<NAME>`.
 
-/// Views along each side of an impostor atlas: `FRAMES` × `FRAMES` in all.
-pub const FRAMES: u32 = 6;
-
-/// Invocations in each workgroup of the split and sphere passes. Each
-/// invocation handles one triangle, so a workgroup covers `3 * WORKGROUP`
-/// vertices.
+/// Invocations in each workgroup of the split pass. Each invocation handles
+/// one triangle, so a workgroup covers `3 * WORKGROUP` vertices.
 pub const WORKGROUP: u32 = 64;
 
 /// Words in each indexed indirect draw of a split mesh's draw buffer. The
@@ -27,3 +23,7 @@ pub const NORMAL_MAP: u32 = 2;
 /// Bake flag: the normal map stores only X and Y, and Z is derived from
 /// them.
 pub const TWO_COMPONENT: u32 = 4;
+
+/// Bake flag: the part has an occlusion, roughness and metallic map, read
+/// from its red, green and blue channels.
+pub const ORM_MAP: u32 = 8;

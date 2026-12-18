@@ -4,6 +4,7 @@
 // and material the same way.
 
 import bevy_pbr::render::{mesh_functions, pbr_types::PbrInput};
+import procgena_impostor::shaders::drawing::{detail_texel, material_texel};
 
 /// The material texture's texel for a bake copy's fragment, from the
 /// `pbr_input` the lit shader would light: perceptual roughness,
@@ -11,7 +12,7 @@ import bevy_pbr::render::{mesh_functions, pbr_types::PbrInput};
 /// occlusion, in red, green, blue and alpha.
 fn baked_material(pbr_input: PbrInput) -> vec4<f32> {
     let reflectance = dot(pbr_input.material.reflectance, vec3<f32>(1.0 / 3.0));
-    return vec4<f32>(
+    return material_texel(
         pbr_input.material.perceptual_roughness,
         reflectance,
         pbr_input.material.metallic,
@@ -39,11 +40,11 @@ fn baked_normal(world_normal: vec3<f32>, frag_depth: f32, record: u32) -> vec4<f
     let normal = normalize(transpose(rotation) * world_normal);
 
     // The bake camera's depth range spans the bounding sphere and a margin
-    // on each side, centred on the sphere. Without the margin, depth is the
-    // surface's height towards the viewer: 0 at the sphere's far side, 0.5
-    // at its centre, 1 at its near side.
-    let depth = (frag_depth - 0.5) * (1.0 + DEPTH_MARGIN) + 0.5;
-    return vec4<f32>(normal * 0.5 + 0.5, depth);
+    // on each side, centred on the sphere, with 1 at its near side. Without
+    // the margin, it gives the surface's height towards the viewer: -1 at
+    // the sphere's far side, 0 at its centre, 1 at its near side.
+    let height = (2.0 * frag_depth - 1.0) * (1.0 + DEPTH_MARGIN);
+    return detail_texel(normal, height);
 }
 
 /// How far the bake cameras' depth range reaches past the bounding sphere on
