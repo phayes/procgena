@@ -172,7 +172,7 @@ fn gpu_branched_plants_with_every_look_term_compile_in_every_pass() {
         Transform::from_xyz(1.0, 3.0, 2.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     // As dense as the other plant, so the 20% share below is a share of plants.
-    let mut fern = PlantParams::FERN;
+    let mut fern = crate::tests::plant("fern");
     fern.density = every_term_plant().density;
     fern.levels[1] = PlantBranches {
         count: 3,

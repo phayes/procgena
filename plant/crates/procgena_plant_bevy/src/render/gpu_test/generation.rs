@@ -17,11 +17,12 @@ fn gpu_plants_and_accents_take_their_shares_and_accents_grow_in_their_tufts() {
         },
         ..PlantParams::MEADOW_GRASS
     };
+    let clover = crate::tests::plant("clover");
     let mut app = app_with_field(PlantCover::new(
         Vec2::ZERO,
         vec![
             // 18 clover and 42 grass plants per square metre: a 30% share.
-            CoverEntry::new(PlantParams::CLOVER).scaled(18.0 / PlantParams::CLOVER.density),
+            CoverEntry::new(clover).scaled(18.0 / clover.density),
             CoverEntry::new(grass).scaled(42.0 / grass.density),
         ],
     ));

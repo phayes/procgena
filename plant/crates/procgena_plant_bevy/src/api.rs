@@ -110,15 +110,16 @@ impl PlantCover {
     /// ```
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
-    /// # fn setup(mut commands: Commands) {
-    /// commands.spawn(PlantCover::new(
-    ///     Vec2::splat(16.0),
-    ///     vec![
-    ///         CoverEntry::new(PlantParams::FERN).scaled(0.5).clustered(0.5),
-    ///         CoverEntry::new(PlantParams::MOSS),
-    ///     ],
-    /// ));
-    /// # }
+    /// fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+    ///     let plant = |key| library.resolve::<PlantRecipe>(key).unwrap().plant;
+    ///     commands.spawn(PlantCover::new(
+    ///         Vec2::splat(16.0),
+    ///         vec![
+    ///             CoverEntry::new(plant("fern")).scaled(0.5).clustered(0.5),
+    ///             CoverEntry::new(plant("moss")),
+    ///         ],
+    ///     ));
+    /// }
     /// ```
     #[must_use]
     pub fn new(size: Vec2, plants: impl Into<Cow<'static, [CoverEntry]>>) -> Self {

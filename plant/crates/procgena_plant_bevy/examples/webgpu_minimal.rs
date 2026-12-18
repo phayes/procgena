@@ -10,6 +10,11 @@
 //! bevy = { version = "0.20", features = ["webgpu"] }
 //! ```
 //!
+//! In a browser the app reads no folder of built-in recipes, so the
+//! example carries the built-in plant files in the program and gives them
+//! to the app's library (`web_library`). A game does the same with the
+//! recipe files it uses.
+//!
 //! To run it in the browser, build it for `wasm32-unknown-unknown`, run
 //! `wasm-bindgen --target web` on it, and serve the page from localhost
 //! (WebGPU needs HTTPS or localhost); `docs/web.md` has the steps.
@@ -20,29 +25,32 @@
 use bevy::prelude::*;
 use procgena_plant_bevy::prelude::*;
 
+mod web_library;
+
 fn main() {
-    App::new()
-        .add_plugins((
-            DefaultPlugins.set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "procgena_plant on WebGPU".into(),
-                    // In a browser the canvas fills the element it is in.
-                    fit_canvas_to_parent: true,
-                    ..default()
-                }),
+    let mut app = App::new();
+    web_library::add_builtin_plants(&mut app);
+    app.add_plugins((
+        DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "procgena_plant on WebGPU".into(),
+                // In a browser the canvas fills the element it is in.
+                fit_canvas_to_parent: true,
                 ..default()
             }),
-            PlantPlugins.set(PlantPlugin {
-                settings: settings(),
-                ..default()
-            }),
-        ))
-        .add_systems(Startup, setup)
-        .add_systems(
-            Update,
-            tell_the_player.run_if(resource_changed::<PlantSupport>),
-        )
-        .run();
+            ..default()
+        }),
+        PlantPlugins.set(PlantPlugin {
+            settings: settings(),
+            ..default()
+        }),
+    ))
+    .add_systems(Startup, setup)
+    .add_systems(
+        Update,
+        tell_the_player.run_if(resource_changed::<PlantSupport>),
+    )
+    .run();
 }
 
 /// Grass costs more in a browser than natively on the same GPU, and on an

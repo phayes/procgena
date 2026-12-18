@@ -142,17 +142,17 @@ fn tops_match(name: &str, plant: &PlantParams) {
 #[test]
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_upright_branches_reach_the_modelled_height() {
-    tops_match("BROOM", &PlantParams::BROOM);
+    tops_match("broom", &crate::tests::plant("broom"));
 }
 
 #[test]
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_drooping_fronds_reach_the_modelled_height() {
-    tops_match("MATURE_BRACKEN", &PlantParams::MATURE_BRACKEN);
+    tops_match("mature_bracken", &crate::tests::plant("mature_bracken"));
 }
 
 #[test]
 #[ignore = "needs a GPU: cargo test -- --ignored gpu"]
 fn gpu_arching_canes_reach_the_modelled_height() {
-    tops_match("BRAMBLE", &PlantParams::BRAMBLE);
+    tops_match("bramble", &crate::tests::plant("bramble"));
 }

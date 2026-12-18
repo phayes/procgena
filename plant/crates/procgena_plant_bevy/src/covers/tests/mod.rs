@@ -7,6 +7,7 @@ use bevy::transform::components::Transform;
 
 use super::*;
 use crate::CompiledCover;
+use crate::tests::plant;
 use crate::{CoverBuffer, PlantAccent, Srgb};
 
 /// Stands in for Bevy's visibility propagation, which needs the whole
@@ -114,7 +115,7 @@ fn only_a_field_moving_rebuilds_the_tables() {
 fn clover_weighing(weights: &[f32]) -> Vec<CoverEntry> {
     weights
         .iter()
-        .map(|weight| CoverEntry::new(PlantParams::CLOVER).scaled(*weight))
+        .map(|weight| CoverEntry::new(plant("clover")).scaled(*weight))
         .collect()
 }
 
@@ -141,11 +142,11 @@ fn a_plants_own_density_and_its_scale_both_set_its_share() {
     // 30 sparse plants and 90 dense ones per square metre: a quarter sparse.
     let sparse = PlantParams {
         density: 30.0,
-        ..PlantParams::CLOVER
+        ..plant("clover")
     };
     let dense = PlantParams {
         density: 90.0,
-        ..PlantParams::CLOVER
+        ..plant("clover")
     };
     let chances = plant_chances(&[CoverEntry::new(sparse), CoverEntry::new(dense)]);
     assert!((chances[0] - 0.25).abs() < 1e-6, "{chances:?}");
@@ -210,18 +211,18 @@ fn every_plant_is_an_entry_after_its_field() {
     assert!(tables.chunks.iter().all(|chunk| chunk.ids.x == 0));
     let first = tables.fields[0];
     assert_eq!(first.mix.z, count as f32);
-    assert_eq!(first.mix.w, PlantParams::SEED_HEADS.height.y);
+    assert_eq!(first.mix.w, plant("seed_heads").height.y);
     // The seed heads' entry has their look and the field's placement.
     let heads = tables.fields[0];
-    assert_eq!(heads.shape.y, PlantParams::SEED_HEADS.height.y);
-    assert_eq!(heads.form.w, PlantParams::SEED_HEADS.head_length);
+    assert_eq!(heads.shape.y, plant("seed_heads").height.y);
+    assert_eq!(heads.form.w, plant("seed_heads").head_length);
     // Each plant has its own tufts, and the field its bare patches.
     let grass = tables.fields[count - 1];
     let main = plants[count - 1].plant;
     assert_eq!(heads.placement, grass.placement);
     assert_eq!(
         (heads.tufts.x, heads.tufts.y),
-        (0.0, PlantParams::SEED_HEADS.tuft_size)
+        (0.0, plant("seed_heads").tuft_size)
     );
     assert_eq!((grass.tufts.x, grass.tufts.y), (main.tufts, main.tuft_size));
     assert_eq!(
@@ -361,7 +362,7 @@ fn an_accent_is_an_entry_after_the_plants_that_its_plant_points_at() {
     };
     let plants = vec![
         CoverEntry::new(plumed).scaled(0.5),
-        CoverEntry::new(PlantParams::CLOVER).scaled(0.2),
+        CoverEntry::new(plant("clover")).scaled(0.2),
         CoverEntry::new(plumed).scaled(0.3),
     ];
     spawn_with(&mut app, PlantCover::new(Vec2::splat(32.0), plants));
@@ -1679,15 +1680,15 @@ fn heights_draw_the_same_in_either_order() {
     // Sort the height limits before passing them to the shaders, which draw
     // the plants, so reversing the limits does not change their appearance.
     let field = crate::tests::cover("summer_tall").buffer;
-    let plant = PlantParams::SUMMER_TALL_GRASS;
+    let tall = plant("summer_tall_grass");
     let swapped = PlantParams {
-        height: Vec2::new(plant.height.y, plant.height.x),
-        ..plant
+        height: Vec2::new(tall.height.y, tall.height.x),
+        ..tall
     };
-    assert_ne!(swapped.height, plant.height);
+    assert_ne!(swapped.height, tall.height);
     let entry = FieldGpu::default();
     let drawn = |plant: &PlantParams| look_entry(&entry, &field, plant, Vec4::ZERO);
-    assert_eq!(drawn(&swapped), drawn(&plant));
+    assert_eq!(drawn(&swapped), drawn(&tall));
 }
 
 #[test]

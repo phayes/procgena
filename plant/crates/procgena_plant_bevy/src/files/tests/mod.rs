@@ -2,7 +2,7 @@ use bevy::MinimalPlugins;
 use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
 
 use super::*;
-use crate::tests::{covers, library};
+use crate::tests::{covers, library, plant_recipes};
 
 /// An app that loads plant and cover files, with `library` inserted after
 /// the plugins if given.
@@ -35,9 +35,11 @@ fn load<A: Asset>(app: &mut App, handles: &[Handle<A>]) {
 fn every_recipe_is_shipped_as_an_embedded_file_that_is_the_recipe() {
     let mut app = app(None);
     let recipes = covers();
+    let plant_recipes = plant_recipes();
     let (plants, covers): (Vec<Handle<PlantRecipeAsset>>, Vec<Handle<CoverAsset>>) = {
         let server = app.world().resource::<AssetServer>();
-        let plants = PlantRecipe::all()
+        let plants = plant_recipes
+            .iter()
             .map(|recipe| {
                 server.load(format!(
                     "embedded://procgena_plant/plants/{}.plant.yml",
@@ -61,11 +63,11 @@ fn every_recipe_is_shipped_as_an_embedded_file_that_is_the_recipe() {
 
     // A loaded file's key is its file name, and it keeps its group.
     let plant_assets = app.world().resource::<Assets<PlantRecipeAsset>>();
-    for (recipe, handle) in PlantRecipe::all().zip(&plants) {
+    for (recipe, handle) in plant_recipes.iter().zip(&plants) {
         let loaded = plant_assets
             .get(handle)
             .unwrap_or_else(|| panic!("{} did not load", recipe.key));
-        assert_eq!(&loaded.0, recipe, "{}", recipe.key);
+        assert_eq!(loaded.0, **recipe, "{}", recipe.key);
     }
     let cover_assets = app.world().resource::<Assets<CoverAsset>>();
     for (recipe, handle) in recipes.iter().zip(&covers) {

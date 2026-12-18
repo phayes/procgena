@@ -120,33 +120,33 @@ its own range and the top its highest point.
 
 | Plant recipe | Name | Plants per m² | Height (m) | Top (m) |
 | --- | --- | --- | --- | --- |
-| `meadow_grass` | Meadow grass | 60 | 0.30–0.60 | 0.60 |
-| `summer_tall_grass` | Summer tall grass | 40 | 0.70–1.30 | 1.30 |
 | `lawn_grass` | Lawn grass | 250 | 0.05–0.12 | 0.12 |
-| `wheat` | Wheat | 90 | 0.90–1.20 | 1.20 |
 | `marram` | Marram | 45 | 0.50–0.95 | 0.95 |
+| `meadow_grass` | Meadow grass | 60 | 0.30–0.60 | 0.60 |
 | `pampas` | Pampas | 70 | 1.60–2.60 | 2.60 |
+| `summer_tall_grass` | Summer tall grass | 40 | 0.70–1.30 | 1.30 |
+| `wheat` | Wheat | 90 | 0.90–1.20 | 1.20 |
+| `bracken` | Bracken | 4 | 0.60–1.10 | 1.02 |
+| `broad_leaf` | Broad leaf | 20 | 0.20–0.45 | 0.45 |
+| `cattail` | Cattail | 30 | 1.60–2.40 | 2.40 |
+| `clover` | Clover | 100 | 0.08–0.20 | 0.20 |
+| `cornflower` | Cornflower | 20 | 0.70–1.10 | 1.10 |
+| `cotton_grass` | Cotton grass | 30 | 0.30–0.55 | 0.55 |
+| `fern` | Fern | 2 | 0.50–0.95 | 0.83 |
+| `leaf_litter` | Leaf litter | 40 | 0.05–0.15 | 0.15 |
+| `moss` | Moss | 200 | 0.02–0.07 | 0.07 |
+| `poppy` | Poppy | 20 | 0.80–1.25 | 1.25 |
 | `seed_heads` | Seed heads | 40 | 0.80–1.40 | 1.40 |
 | `white_flowers` | White flowers | 30 | 0.35–0.70 | 0.70 |
 | `yellow_flowers` | Yellow flowers | 40 | 0.30–0.60 | 0.60 |
-| `clover` | Clover | 100 | 0.08–0.20 | 0.20 |
-| `broad_leaf` | Broad leaf | 20 | 0.20–0.45 | 0.45 |
-| `moss` | Moss | 200 | 0.02–0.07 | 0.07 |
-| `fern` | Fern | 2 | 0.50–0.95 | 0.83 |
-| `bracken` | Bracken | 4 | 0.60–1.10 | 1.02 |
-| `leaf_litter` | Leaf litter | 40 | 0.05–0.15 | 0.15 |
-| `cotton_grass` | Cotton grass | 30 | 0.30–0.55 | 0.55 |
-| `cattail` | Cattail | 30 | 1.60–2.40 | 2.40 |
-| `cornflower` | Cornflower | 20 | 0.70–1.10 | 1.10 |
-| `poppy` | Poppy | 20 | 0.80–1.25 | 1.25 |
+| `broom` | Broom | 0.7 | 0.35–0.60 | 1.53 |
+| `bramble` | Bramble | 0.4 | 1.60–3.00 | 0.77 |
+| `huckleberry` | Huckleberry | 0.5 | 0.60–1.05 | 1.17 |
+| `mature_bracken` | Mature bracken | 1 | 1.60–2.40 | 2.41 |
+| `nettle` | Nettle | 5 | 0.60–1.00 | 1.01 |
+| `oregon_grape` | Oregon grape | 2.5 | 0.25–0.50 | 0.45 |
 | `salal` | Salal | 1.5 | 0.45–0.85 | 0.83 |
 | `sapling` | Sapling | 0.6 | 0.80–1.20 | 1.17 |
-| `huckleberry` | Huckleberry | 0.5 | 0.60–1.05 | 1.17 |
-| `oregon_grape` | Oregon grape | 2.5 | 0.25–0.50 | 0.45 |
-| `nettle` | Nettle | 5 | 0.60–1.00 | 1.01 |
-| `bramble` | Bramble | 0.4 | 1.60–3.00 | 0.77 |
-| `mature_bracken` | Mature bracken | 1 | 1.60–2.40 | 2.41 |
-| `broom` | Broom | 0.7 | 0.35–0.60 | 1.53 |
 
 <!-- end of recipe numbers -->
 

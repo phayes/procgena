@@ -29,6 +29,8 @@
 )]
 
 pub(crate) mod setting;
+#[path = "../web_library/mod.rs"]
+mod web_library;
 
 use std::time::Duration;
 
@@ -164,6 +166,7 @@ impl ExampleArgs {
                     ..default()
                 }),
         );
+        web_library::add_builtin_plants(app);
         if self.fixed_time {
             app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
                 1.0 / 60.0,

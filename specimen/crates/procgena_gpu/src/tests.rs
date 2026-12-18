@@ -216,7 +216,10 @@ fn stones() {
 fn plants() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_plant::PlantRecipe::all() {
+    let r = registry();
+    let plant = |key: &str| r.resolve::<procgena_plant::PlantRecipe>(key).unwrap();
+    for e in r.entries("plant") {
+        let p = &*plant(&e.key);
         let vertices = grow(&g, &d, &q, &Specimen::of(p));
         let spec = Specimen::of(p);
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -284,12 +287,12 @@ fn plants() {
             }
         }
     }
-    let mut custom = procgena_plant::PlantRecipe::MATURE_BRACKEN;
+    let mut custom = (*plant("mature_bracken")).clone();
     custom.plant.crowns_per_clump = 1;
     custom.plant.levels[0].count = 9;
     let odd = grow(&g, &d, &q, &Specimen::of(&custom));
     assert_eq!(odd.len(), 1935 * 3, "opposite branches must stay paired");
-    custom.plant.accent = procgena_plant::PlantRecipe::MEADOW_GRASS.plant.accent;
+    custom.plant.accent = procgena_plant::PlantParams::MEADOW_GRASS.accent;
     custom.plant.accent.share = 1.;
     custom.plant.accent.height = glam::Vec2::splat(0.25);
     custom.plant.accent.width = 0.02;

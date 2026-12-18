@@ -1,6 +1,5 @@
 use super::*;
 use crate::cover::CoverBuffer;
-use crate::recipes::PlantRecipe;
 fn assert_unit_segment(segment: &PlantSegment, name: &str, main_stem: bool) {
     for unit in [segment.profile, segment.stiffness, segment.fold] {
         assert!((0.0..=1.0).contains(&unit), "{name}");
@@ -42,7 +41,7 @@ fn assert_valid_plant(plant: &PlantParams, name: &str) {
 
 #[test]
 fn every_recipe_is_valid_and_looks_like_no_other() {
-    let plants: Vec<_> = PlantRecipe::all().collect();
+    let plants = crate::test_library::recipes();
     for recipe in &plants {
         assert_valid_plant(&recipe.plant, &recipe.key);
     }
@@ -61,11 +60,11 @@ fn every_recipe_is_valid_and_looks_like_no_other() {
 fn a_field_grows_each_plant_at_its_density_times_both_scales() {
     let sparse = PlantParams {
         density: 2.0,
-        ..PlantParams::FERN
+        ..crate::test_library::plant("fern")
     };
     let dense = PlantParams {
         density: 80.0,
-        ..PlantParams::MOSS
+        ..crate::test_library::plant("moss")
     };
     let field = CoverBuffer::default().with_plants(vec![
         CoverEntry::new(sparse).scaled(0.5),

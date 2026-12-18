@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn tight_tufts_face_outwards() {
-        for crown in PlantParams::MARRAM.crowns(19) {
+        for crown in crate::test_library::plant("marram").crowns(19) {
             let (x, z) = (TAU * crown.facing).sin_cos();
             assert!(Vec2::new(x, z).dot(crown.offset.normalize()) > 0.999);
         }

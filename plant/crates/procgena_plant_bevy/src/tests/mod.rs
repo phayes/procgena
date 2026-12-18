@@ -34,6 +34,27 @@ pub(crate) fn cover(key: &str) -> CompiledCover {
     CompiledCover::named(library(), key).unwrap_or_else(|error| panic!("{error}"))
 }
 
+/// The built-in plant recipe `key`.
+pub(crate) fn plant_recipe(key: &str) -> std::sync::Arc<PlantRecipe> {
+    library()
+        .resolve::<PlantRecipe>(key)
+        .unwrap_or_else(|error| panic!("{key}: {error}"))
+}
+
+/// The plant of the built-in plant recipe `key`.
+pub(crate) fn plant(key: &str) -> PlantParams {
+    plant_recipe(key).plant
+}
+
+/// Every built-in plant recipe, in the library's order.
+pub(crate) fn plant_recipes() -> Vec<std::sync::Arc<PlantRecipe>> {
+    library()
+        .entries("plant")
+        .into_iter()
+        .map(|entry| plant_recipe(&entry.key))
+        .collect()
+}
+
 /// Every built-in cover, in the order [`CompiledCover::all`] gives them.
 pub(crate) fn covers() -> Vec<CompiledCover> {
     CompiledCover::all(library())
@@ -135,7 +156,7 @@ fn a_field_can_be_built_from_a_recipe_or_plants_in_one_call() {
         cover("wheat").buffer.density_scale
     );
 
-    let plants = vec![CoverEntry::new(PlantParams::FERN)];
+    let plants = vec![CoverEntry::new(plant("fern"))];
     let field = PlantCover::new(Vec2::splat(4.0), plants.clone());
     assert_eq!(field.size, Vec2::splat(4.0));
     assert_eq!(field.options.plants.to_vec(), plants);
@@ -284,10 +305,10 @@ fn every_recipe_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
             let read = CompiledCover::from_reflect(read.as_ref()).expect(&recipe.key);
             assert_eq!(read, recipe);
         }
-        for recipe in PlantRecipe::all() {
-            let read = through_text(recipe.as_partial_reflect(), &registry);
+        for recipe in plant_recipes() {
+            let read = through_text((*recipe).as_partial_reflect(), &registry);
             let read = PlantRecipe::from_reflect(read.as_ref()).expect(&recipe.key);
-            assert_eq!(&read, recipe);
+            assert_eq!(read, *recipe);
         }
     }
 

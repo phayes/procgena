@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_library::{read, recipe, recipes};
 fn srgb(Srgb([red, green, blue]): Srgb) -> (f32, f32, f32) {
     (red, green, blue)
 }
@@ -134,7 +135,8 @@ fn serde_reads_and_writes_the_settings_a_file_holds() {
 }
 #[test]
 fn an_accent_names_only_what_differs() {
-    let plant = PlantParams::from_yaml(
+    let plant = read(
+        "accented",
         "base: meadow_grass
 plant:
   accent:
@@ -143,7 +145,8 @@ plant:
     head_length: 0.2
 ",
     )
-    .unwrap();
+    .unwrap()
+    .plant;
     assert_eq!(plant.accent.share, 0.1);
     assert_eq!(plant.accent.height, Vec2::new(0.9, 1.2));
     assert_eq!(plant.accent.head_length, 0.2);
@@ -151,20 +154,17 @@ plant:
     assert_eq!(plant.accent.segment, PlantAccent::NONE.segment);
 
     // Written over a base, a plant names its accent only when it differs.
-    let grass = PlantRecipe::MEADOW_GRASS;
+    let grass = recipe("meadow_grass");
     let accented = PlantRecipe {
         plant,
-        ..grass.clone()
+        ..(*grass).clone()
     };
-    let lawn = PlantRecipe::LAWN_GRASS;
+    let lawn = recipe("lawn_grass");
     assert!(!lawn.to_yaml(Some(&grass)).contains("accent"));
     let text = accented.to_yaml(Some(&grass));
     assert!(text.contains("accent"), "{text}");
     assert!(!text.contains("width"), "only what differs: {text}");
-    assert_eq!(
-        PlantRecipe::from_yaml("meadow_grass", &text).unwrap(),
-        accented
-    );
+    assert_eq!(read("meadow_grass", &text).unwrap(), accented);
 }
 
 #[test]
@@ -203,13 +203,13 @@ fn plant(settings: &str) -> Result<PlantParams, PlantFileError> {
 #[test]
 fn mistakes_are_reported() {
     assert!(matches!(
-        PlantParams::from_yaml("base: not_a_recipe"),
-        Err(PlantFileError::UnknownPlant(_))
+        read("mistake", "base: not_a_recipe"),
+        Err(RecipeFileError::UnknownBase { .. })
     ));
     // Keys are lower case, with no other spellings.
     assert!(matches!(
-        PlantParams::from_yaml("base: FERN"),
-        Err(PlantFileError::UnknownPlant(_))
+        read("mistake", "base: FERN"),
+        Err(RecipeFileError::UnknownBase { .. })
     ));
     assert!(matches!(
         plant("{ hieght: [0.1, 0.2] }"),
@@ -292,19 +292,25 @@ fn settings_the_plant_does_not_draw_are_kept_not_rejected() {
 
 #[test]
 fn every_recipe_reads_back_from_a_file_with_or_without_a_base() {
-    for recipe in PlantRecipe::all() {
-        for base in [None, Some(&PlantRecipe::FERN)] {
+    let fern = recipe("fern");
+    for recipe in recipes() {
+        for base in [None, Some(&*fern)] {
             let text = recipe.to_yaml(base);
-            let read = PlantRecipe::from_yaml(&recipe.key, &text)
-                .unwrap_or_else(|e| panic!("{}: {e}\n{text}", recipe.key));
-            assert_eq!(read, *recipe, "{}\n{text}", recipe.key);
+            let back =
+                read(&recipe.key, &text).unwrap_or_else(|e| panic!("{}: {e}\n{text}", recipe.key));
+            assert_eq!(back, *recipe, "{}\n{text}", recipe.key);
+            if base.is_none() {
+                let alone = PlantRecipe::from_yaml(&recipe.key, &text)
+                    .unwrap_or_else(|e| panic!("{}: {e}\n{text}", recipe.key));
+                assert_eq!(alone, *recipe, "{}\n{text}", recipe.key);
+            }
         }
     }
 }
 
 #[test]
 fn a_recipe_file_keeps_its_name_description_and_group() {
-    let plant = PlantRecipe::from_yaml(
+    let plant = read(
         "blue_fern",
         "base: fern\nname: Blue fern\ndescription: A fern, but blue.\n",
     )
@@ -313,19 +319,21 @@ fn a_recipe_file_keeps_its_name_description_and_group() {
     assert_eq!(plant.name, "Blue fern");
     assert_eq!(plant.description, "A fern, but blue.");
     assert_eq!(plant.group, FILE_GROUP);
-    assert_eq!(plant.plant, PlantParams::FERN);
+    assert_eq!(plant.plant, recipe("fern").plant);
     let again = PlantRecipe::from_yaml("blue_fern", &plant.to_yaml(None)).unwrap();
     assert_eq!(again, plant);
 }
 #[test]
 fn the_default_seed_is_a_setting_like_any_other() {
-    let plant = PlantParams::from_yaml("base: fern\nplant:\n  default_seed: 12\n").unwrap();
+    let plant = read("seeded", "base: fern\nplant:\n  default_seed: 12\n")
+        .unwrap()
+        .plant;
     assert_eq!(plant.default_seed, 12);
     assert_eq!(
         PlantParams {
             default_seed: 0,
             ..plant
         },
-        PlantParams::FERN
+        recipe("fern").plant
     );
 }

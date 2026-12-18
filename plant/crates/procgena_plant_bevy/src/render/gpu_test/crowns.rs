@@ -118,7 +118,7 @@ fn gpu_explicit_bracken_roots_replace_scatter_and_keep_their_height() {
     use crate::{PlacedCrown, PlacedCrowns};
     let mut app = app_with_field(PlantCover::new(
         Vec2::ONE,
-        vec![CoverEntry::new(PlantParams::MATURE_BRACKEN)],
+        vec![CoverEntry::new(crate::tests::plant("mature_bracken"))],
     ));
     let world = app.world_mut();
     let entity = world

@@ -8,6 +8,8 @@ mod files;
 mod look;
 mod recipes;
 pub mod tables;
+#[cfg(test)]
+mod test_library;
 
 pub use bake::{MAX_BAKE_TEXELS, PlantBake};
 pub use clump::Crown;

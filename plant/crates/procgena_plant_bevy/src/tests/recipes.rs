@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 
 use procgena_biome::EcotopeRecipe;
 
+use crate::PlantParams;
 use crate::compiled::is_cover;
-use crate::{PlantParams, PlantRecipe};
 
 /// The lines around the generated tables in `docs/recipes.md`.
 const TABLE_START: &str =
@@ -57,7 +57,8 @@ fn recipe_tables() -> String {
         "\n| Plant recipe | Name | Plants per m² | Height (m) | Top (m) |\n\
          | --- | --- | --- | --- | --- |\n",
     );
-    for recipe in PlantRecipe::all() {
+    // In the library's order: by group, then by name.
+    for recipe in super::plant_recipes() {
         let plant = &recipe.plant;
         writeln!(
             table,

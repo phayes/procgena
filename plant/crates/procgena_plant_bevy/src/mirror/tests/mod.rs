@@ -613,7 +613,7 @@ fn upright_with_one_child(length: f32) -> PlantParams {
         droop: 0.0,
         twist: 0.0,
         fold: 0.0,
-        ..PlantParams::FERN.segment
+        ..crate::tests::plant("fern").segment
     };
     PlantParams {
         height: Vec2::new(1.0, 1.0),
@@ -633,7 +633,7 @@ fn upright_with_one_child(length: f32) -> PlantParams {
             },
             PlantBranches::NONE,
         ],
-        ..PlantParams::FERN
+        ..crate::tests::plant("fern")
     }
 }
 
@@ -651,7 +651,7 @@ fn an_arching_stem_rests_its_tip_on_the_ground_well_below_its_length() {
         lean: 0.4,
         segment: crate::PlantSegment {
             droop: 2.0,
-            ..PlantParams::FERN.segment
+            ..crate::tests::plant("fern").segment
         },
         ..upright_with_one_child(0.1)
     };
@@ -679,7 +679,7 @@ fn stem_droop_varies_up_to_one_and_arches_above_it() {
 
 #[test]
 fn long_branches_raise_a_plant_above_its_stem_but_within_its_reach() {
-    let plant = PlantParams::BROOM;
+    let plant = crate::tests::plant("broom");
     let top = branched_top(&plant);
     let levels = level_entries(&plant);
     assert!(top > plant.height.y, "top {top}");
