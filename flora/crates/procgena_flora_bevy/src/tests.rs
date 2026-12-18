@@ -918,9 +918,11 @@ fn meshes_are_drawn_before_the_impostor_arrives() {
 /// A project texture named `project_bark`, distinct from the species bark,
 /// and a library holding it, as an app would set it.
 fn project_bark() -> (TextureOptions, procgena_core::library::Library) {
-    let mut texture = procgena_texture::TextureRecipe::silver_furrowed_bark()
-        .texture
-        .clone();
+    let mut texture = TextureOptions::find(
+        &project_library(&TextureOptions::default()),
+        "builtin:silver_furrowed_bark",
+    )
+    .unwrap();
     texture.resolution = 256;
     texture.relief = 2.;
     texture.cracks = 1.;
@@ -929,12 +931,16 @@ fn project_bark() -> (TextureOptions, procgena_core::library::Library) {
     (texture, library)
 }
 
-/// A library whose project has `texture` named `project_bark`.
+/// A library of the built-in textures in the assets folder whose project
+/// has `texture` named `project_bark`.
 fn project_library(texture: &TextureOptions) -> procgena_core::library::Library {
     let json = texture.reference();
     let json = json.strip_prefix("texture:").unwrap();
     let mut library = procgena_core::library::Library::new();
     library.register::<TextureRecipe>();
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .expect("the assets folder reads");
     library
         .add(
             "texture",
