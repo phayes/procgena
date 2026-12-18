@@ -17,16 +17,18 @@ cold; a warm run takes about 10 s.
 
 | Crate | Command (after `cargo run -p <crate> --example viewer --`) | Textures from |
 |---|---|---|
-| `procgena_deadwood_bevy` | `--headless --screenshot <png>`; also `--recipe <snake_name>`, `--scatter <kindling\|twig_litter>`, `--distance <m>` (for checking each step of the drawing chain), `--closeup`, `--orbit <deg>`, `--no-impostors`, `--no-textures` | `deadwood/assets/textures` |
+| `procgena_deadwood_bevy` | `--headless --screenshot <png>`; also `--recipe <snake_name>`, `--scatter <kindling\|twig_litter>`, `--distance <m>` (for checking each step of the drawing chain), `--closeup`, `--orbit <deg>`, `--no-impostors`, `--no-textures` | cards from `assets/textures/leaves`; surfaces painted on the GPU |
 | `procgena_mushroom_bevy` | `--headless --screenshot <png>`; also `--recipe <snake_name>`, `--closeup`, `--orbit <deg>`, `--no-impostors` | `mushroom/assets/textures` |
-| `procgena_clump_bevy` | `--headless --screenshot <png>`; also `--eye x y z --target x y z` | `clump`, `stone`, `tree` assets |
+| `procgena_clump_bevy` | `--headless --screenshot <png>`; also `--eye x y z --target x y z` | `clump` and `stone` assets, cards from `assets/textures/leaves` |
 | `procgena_stone_bevy` | `--headless --screenshot <png>`; also `--eye`, `--target`, `--resolution w h` | `stone/assets/textures` |
-| `procgena_tree_bevy` | `--headless --screenshot <png>`; also `--recipe`, `--eye`, `--target`, `--lod`, `--resolution` | `tree/assets/textures` |
+| `procgena_tree_bevy` | `--headless --screenshot <png>`; also `--recipe`, `--eye`, `--target`, `--lod`, `--resolution` | cards from `assets/textures/leaves`; bark painted on the GPU |
 | `procgena` (studio) | `cargo run -p procgena -- --headless <script>` (debug builds); script commands such as `click TEXT`, `wait S`, `shot PATH`, `dump`. See `procgena/src/headless.rs`. | all |
 
 Each example's opening doc comment lists every option; read it first.
 Download missing textures with `uv run --project tools textures download
-<project>`; viewers fall back to vertex colours when files are missing.
+<project>` (leaf cards: `textures download tree --only cards`); viewers fall
+back to vertex colours when files are missing. Studio downloads the cards it
+draws by itself.
 
 ## Adding `--headless` to a viewer
 
