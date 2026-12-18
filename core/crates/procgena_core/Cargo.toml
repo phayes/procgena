@@ -14,3 +14,13 @@ serde-saphyr = { workspace = true }
 # when a recipe file is written.
 serde_json = { workspace = true, features = ["preserve_order"] }
 serde_path_to_error = { workspace = true }
+# For the `ktx2` feature: decodes BC7 and BC4 blocks.
+bcdec_rs = { version = "0.2", optional = true }
+# For the `ktx2` feature: compresses textures to BC7 and BC4.
+intel_tex_2 = { version = "0.5.0", optional = true }
+# For the `ktx2` feature: compresses each level of a texture file with Zstd.
+ruzstd = { version = "0.9", optional = true }
+
+[features]
+# Textures saved as KTX2 files of BC7, BC4 or plain texels: `ktx2`.
+ktx2 = ["dep:bcdec_rs", "dep:intel_tex_2", "dep:ruzstd"]

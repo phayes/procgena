@@ -521,7 +521,8 @@ it, and again offline from the saved file.
 4. **Generated textures.** Measure painting against loading first. If loading
    isn't faster, stop and report rather than build it. Otherwise save BC7
    files with the encoder already in `procgena_impostor`, moved to
-   `procgena_core_bevy`.
+   `procgena_core` behind its `ktx2` feature, so the engine-free impostor
+   crate keeps no Bevy dependency.
 5. **Build command.** `cargo run -p procgena -- assets build` makes previews
    and textures, with `check` and `prune` beside it. Impostors need the Bevy
    asset crates, which Studio doesn't use, so they get an example in

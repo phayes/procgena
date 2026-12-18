@@ -5741,7 +5741,10 @@ dependencies = [
 name = "procgena_core"
 version = "0.1.0"
 dependencies = [
+ "bcdec_rs",
  "glam 0.33.12",
+ "intel_tex_2",
+ "ruzstd 0.9.1",
  "serde",
  "serde-saphyr",
  "serde_json",
@@ -5874,13 +5877,11 @@ dependencies = [
 name = "procgena_impostor"
 version = "0.1.0"
 dependencies = [
- "bcdec_rs",
  "bytemuck",
  "futures-lite",
  "glam 0.33.12",
- "intel_tex_2",
  "pecania",
- "ruzstd 0.9.1",
+ "procgena_core",
  "wesl",
  "wgpu",
 ]

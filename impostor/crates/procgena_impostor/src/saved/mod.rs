@@ -15,9 +15,6 @@
 //! the slow BC7 work over short tasks. To read, pass each file's bytes to
 //! [`read_impostor`]. Naming and writing the files is the caller's.
 
-mod blocks;
-mod ktx2;
-
 #[cfg(test)]
 mod tests;
 
@@ -27,8 +24,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use glam::Vec3;
 
-pub use blocks::{decode_bc4, decode_bc7, whole_blocks};
-pub use ktx2::{CompressedLevel, Pixels};
+use procgena_core::ktx2::{self, bc4_blocks, bc7_blocks};
+pub use procgena_core::ktx2::{CompressedLevel, Pixels, decode_bc4, decode_bc7, whole_blocks};
 
 /// Version of the saved files; files of another version are not read.
 ///
@@ -431,10 +428,8 @@ impl Encoding {
         let pixels = &self.levels[part.level];
         let side = self.size >> part.level;
         match self.pixels {
-            Pixels::Bc7 => {
-                blocks::bc7_blocks(pixels, side, part.rows.clone(), self.texture.alpha())
-            }
-            Pixels::Bc4 => blocks::bc4_blocks(pixels, side),
+            Pixels::Bc7 => bc7_blocks(pixels, side, part.rows.clone(), self.texture.alpha()),
+            Pixels::Bc4 => bc4_blocks(pixels, side),
             Pixels::Rgba8 | Pixels::R8 => {
                 let row = side as usize * self.texture.channels();
                 pixels[part.rows.start as usize * row..part.rows.end as usize * row].to_vec()

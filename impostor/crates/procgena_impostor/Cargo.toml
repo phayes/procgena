@@ -7,14 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# Decodes saved BC7 and BC4 levels.
-bcdec_rs = "0.2"
 bytemuck = { version = "1", features = ["derive"] }
 glam.workspace = true
-# Compresses saved atlases to BC7, and depth to BC4.
-intel_tex_2 = "0.5.0"
-# Compresses each level of a saved texture with Zstd, and decompresses it.
-ruzstd = "0.9"
+# Saves atlases as KTX2 files of BC7 blocks, and depth as BC4.
+procgena_core = { path = "../../../core/crates/procgena_core", features = ["ktx2"] }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [build-dependencies]

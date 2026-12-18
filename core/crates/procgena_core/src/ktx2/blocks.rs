@@ -5,10 +5,10 @@ use std::ops::Range;
 use intel_tex_2::{RSurface, RgbaSurface, bc4, bc7};
 
 /// Bytes in a BC7 block, which holds 4 × 4 texels.
-pub(crate) const BC7_BLOCK_BYTES: usize = 16;
+pub const BC7_BLOCK_BYTES: usize = 16;
 
 /// Bytes in a BC4 block, which holds 4 × 4 texels of one channel.
-pub(crate) const BC4_BLOCK_BYTES: usize = 8;
+pub const BC4_BLOCK_BYTES: usize = 8;
 
 /// Whether `levels` levels of a texture `size` texels square, each half the
 /// side of the one before, are all whole 4 × 4 blocks, as BC7 and BC4
@@ -31,7 +31,8 @@ pub fn whole_blocks(size: u32, levels: usize) -> bool {
 ///
 /// If `side` isn't a multiple of 4, `pixels` doesn't hold `side × side`
 /// texels, or `block_rows` goes past the last row of blocks.
-pub(crate) fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>, alpha: bool) -> Vec<u8> {
+#[must_use]
+pub fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>, alpha: bool) -> Vec<u8> {
     assert!(side.is_multiple_of(4) && pixels.len() == (side * side * 4) as usize);
     assert!(block_rows.start <= block_rows.end && block_rows.end * 4 <= side);
     let row_bytes = side as usize * 4;
@@ -58,7 +59,8 @@ pub(crate) fn bc7_blocks(pixels: &[u8], side: u32, block_rows: Range<u32>, alpha
 ///
 /// If `side` isn't a multiple of 4 or `pixels` doesn't hold `side × side`
 /// texels.
-pub(crate) fn bc4_blocks(pixels: &[u8], side: u32) -> Vec<u8> {
+#[must_use]
+pub fn bc4_blocks(pixels: &[u8], side: u32) -> Vec<u8> {
     assert!(side.is_multiple_of(4) && pixels.len() == (side * side) as usize);
     let surface = RSurface {
         data: pixels,
@@ -116,11 +118,13 @@ fn decode(
 }
 
 /// Bytes of the BC7 blocks of a level `side` texels square.
-pub(crate) fn bc7_len(side: u32) -> usize {
+#[must_use]
+pub fn bc7_len(side: u32) -> usize {
     (side as usize / 4).pow(2) * BC7_BLOCK_BYTES
 }
 
 /// Bytes of the BC4 blocks of a level `side` texels square.
-pub(crate) fn bc4_len(side: u32) -> usize {
+#[must_use]
+pub fn bc4_len(side: u32) -> usize {
     (side as usize / 4).pow(2) * BC4_BLOCK_BYTES
 }

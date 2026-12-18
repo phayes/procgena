@@ -4,9 +4,10 @@ use std::collections::HashMap;
 
 use glam::Vec3;
 
-use super::blocks::{BC4_BLOCK_BYTES, BC7_BLOCK_BYTES, bc7_blocks, bc7_len};
-use super::ktx2::{self, CompressedLevel};
 use super::*;
+use procgena_core::ktx2::{
+    self, BC4_BLOCK_BYTES, BC7_BLOCK_BYTES, CompressedLevel, bc7_blocks, bc7_len,
+};
 
 /// A bake number for tests.
 const BAKE: u64 = 0x0123_4567_89ab_cdef;
@@ -414,7 +415,7 @@ fn bc4_stays_within_a_step_of_a_gentle_ramp() {
     let ramp: Vec<u8> = (0..side * side)
         .map(|i| (i % side + i / side + 40) as u8)
         .collect();
-    let blocks = super::blocks::bc4_blocks(&ramp, side);
+    let blocks = ktx2::bc4_blocks(&ramp, side);
     let decoded = decode_bc4(&blocks, side).unwrap();
     let worst = decoded
         .iter()

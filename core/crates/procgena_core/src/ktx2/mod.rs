@@ -2,11 +2,22 @@
 //! with 8 bits per channel, or as BC4 blocks or plain single bytes for
 //! one-channel textures, each level compressed with Zstd, and text of our
 //! own in the file's key/value data.
+//!
+//! To save a texture, compress each level's texels with [`bc7_blocks`] or
+//! [`bc4_blocks`] when it is stored as blocks, wrap each level with
+//! [`CompressedLevel::compress`], and write them with [`file()`]. [`read`]
+//! reads such a file back; [`decode_bc7`] and [`decode_bc4`] turn blocks
+//! back into texels.
+
+mod blocks;
 
 use ruzstd::decoding::FrameDecoder;
 use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 
-use super::blocks::{BC4_BLOCK_BYTES, BC7_BLOCK_BYTES, bc4_len, bc7_len};
+pub use blocks::{
+    BC4_BLOCK_BYTES, BC7_BLOCK_BYTES, bc4_blocks, bc4_len, bc7_blocks, bc7_len, decode_bc4,
+    decode_bc7, whole_blocks,
+};
 
 /// The 12 bytes every KTX2 file starts with.
 const MAGIC: [u8; 12] = [
@@ -22,7 +33,7 @@ const LEVEL_INDEX_BYTES: usize = 24;
 /// KTX2's number for levels compressed with Zstd.
 const SUPERCOMPRESSION_ZSTD: u32 = 2;
 
-/// The key of this crate's text in a file's key/value data.
+/// The key of our text in a file's key/value data.
 const METADATA_KEY: &str = "procgena.impostor";
 
 /// The key/value entry naming the program that wrote a file.
@@ -109,7 +120,8 @@ pub struct CompressedLevel {
 
 impl CompressedLevel {
     /// Compresses `data`, the level's texels as its [`Pixels`] store them.
-    pub(crate) fn compress(data: &[u8]) -> Self {
+    #[must_use]
+    pub fn compress(data: &[u8]) -> Self {
         Self {
             compressed: compress_to_vec(data, CompressionLevel::Fastest),
             length: data.len(),
@@ -121,7 +133,8 @@ impl CompressedLevel {
 /// `levels` from the full size down, each half the side of the one before,
 /// stored as `pixels`. `srgb` marks the colour as sRGB; `metadata` is text
 /// that [`read`] gives back.
-pub(crate) fn file(
+#[must_use]
+pub fn file(
     pixels: Pixels,
     srgb: bool,
     size: u32,
@@ -180,24 +193,27 @@ pub(crate) fn file(
     file
 }
 
-/// A texture read from a KTX2 file that [`file`] wrote.
+/// A texture read from a KTX2 file that [`file()`] wrote.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Read<'a> {
-    pub(crate) pixels: Pixels,
-    pub(crate) srgb: bool,
+pub struct Read<'a> {
+    /// How the texels are stored.
+    pub pixels: Pixels,
+    /// Whether the colour is sRGB.
+    pub srgb: bool,
     /// Texels along each side at full size.
-    pub(crate) size: u32,
+    pub size: u32,
     /// Every level from the full size down, as `pixels` store them.
-    pub(crate) levels: Vec<Vec<u8>>,
-    /// The text [`file`] stored.
-    pub(crate) metadata: &'a str,
+    pub levels: Vec<Vec<u8>>,
+    /// The text [`file()`] stored.
+    pub metadata: &'a str,
 }
 
 /// The texture in `file`, or `None` unless it is a whole 2D KTX2 file of
-/// the kind [`file`] writes: one of [`Pixels`]' formats, every level
+/// the kind [`file()`] writes: one of [`Pixels`]' formats, every level
 /// compressed with Zstd and half the side of the one before, with text
-/// stored under this crate's key.
-pub(crate) fn read(file: &[u8]) -> Option<Read<'_>> {
+/// stored under our key.
+#[must_use]
+pub fn read(file: &[u8]) -> Option<Read<'_>> {
     // The header.
     if file.get(..MAGIC.len())? != MAGIC {
         return None;
@@ -253,9 +269,10 @@ pub(crate) fn read(file: &[u8]) -> Option<Read<'_>> {
     })
 }
 
-/// The text [`file`] stored in `file`'s key/value data, or `None` if the
+/// The text [`file()`] stored in `file`'s key/value data, or `None` if the
 /// file is too short, isn't KTX2, or holds no such text.
-pub(crate) fn metadata(file: &[u8]) -> Option<&str> {
+#[must_use]
+pub fn metadata(file: &[u8]) -> Option<&str> {
     if file.get(..MAGIC.len())? != MAGIC {
         return None;
     }

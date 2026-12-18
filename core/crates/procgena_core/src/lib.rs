@@ -28,6 +28,8 @@
 //!   the folder of built-in assets; and searching assets in memory.
 //! - [`derived`]: files made from recipes, such as previews, kept on disk
 //!   under a key of everything they were made from.
+//! - `ktx2`, with the feature of that name: textures compressed to BC7 or
+//!   BC4 blocks and saved as KTX2 files, and read back.
 //! - [`meta`]: each kind's names, parts and settings metadata, read from
 //!   `<kind>.meta.yml` files, for tools that edit recipes.
 //! - [`texture`]: the tiling texture sets each crate lists in its
@@ -43,6 +45,8 @@ mod content_hash;
 pub mod derived;
 mod ground;
 pub mod hash;
+#[cfg(feature = "ktx2")]
+pub mod ktx2;
 pub mod library;
 mod lod;
 pub mod meta;
