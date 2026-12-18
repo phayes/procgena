@@ -1520,9 +1520,13 @@ chain and its distances stay as they are.
   timing run on a busy machine tree impostors drew about twice as slowly
   as in step 1; how much of that is step 5's and how much the light
   calculation's is still to be measured.
-  Of step 7, the view directions, card placement and the depth search have
-  moved into the new crate. Each is one WESL source that Bevy loads and
-  Studio can link. Saved impostors are now KTX2 only, with Zstd, and by
+  Of step 7, the view directions, card placement, the depth search and the
+  saved-file format have moved into the new crate. The shaders are each
+  one WESL source that Bevy loads and Studio can link; the format
+  (`procgena_impostor_bake::saved`) writes and reads a whole impostor's
+  files without Bevy, and the Bevy crate keeps only the folders, the
+  background tasks and the `Image`s. What is left of step 7 is the
+  renaming. Saved impostors are now KTX2 only, with Zstd, and by
   default BC7, with depth as BC4 in a file of its own and none in the
   normal file. Loaded again, all five subjects stay within the plan's
   limits of their fresh bakes at 0.04, 0.18 and 0.5; the closest are the

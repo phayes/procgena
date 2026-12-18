@@ -90,7 +90,6 @@ mod drawn;
 mod finish;
 mod frame;
 mod key;
-mod ktx2;
 #[cfg(test)]
 mod layout_tests;
 mod material;
@@ -519,12 +518,12 @@ mod tests {
         let mut app = app();
         let in_both = request(&mut app, 10);
         let in_cache = request(&mut app, 11);
-        let stored = |radius: f32| cache::StoredImpostor {
+        let stored = |radius: f32| procgena_impostor_bake::saved::StoredImpostor {
             frames: 2,
             size: 4,
             center: Vec3::ZERO,
             radius,
-            levels: cache::MipChains {
+            levels: procgena_impostor_bake::saved::MipChains {
                 albedo: vec![vec![255; 64]],
                 normal: vec![vec![128; 64]],
                 depth: Vec::new(),

@@ -20,10 +20,10 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
+use procgena_impostor_bake::saved::MipChains;
 use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher, Sphere, read_sphere};
 
 use crate::bake::ActiveBakes;
-use crate::cache::MipChains;
 use crate::drawn::{FirstLevelToDraw, FirstLevelsToDraw};
 use crate::key::{BakeSettings, ImpostorKey, LevelCoverage};
 

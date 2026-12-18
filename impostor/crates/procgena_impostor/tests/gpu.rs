@@ -40,6 +40,7 @@ use procgena_impostor::{
     ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings,
     ImpostorWrites, Impostors, bake_standard,
 };
+use procgena_impostor_bake::saved;
 
 /// The longest the test waits for anything before failing.
 const LIMIT: Duration = Duration::from_secs(120);
@@ -290,15 +291,9 @@ fn decode_bc7(image: &Image) -> Vec<Level> {
     let mut at = 0;
     for level in 0..image.texture_descriptor.mip_level_count {
         let side = image.width() >> level;
-        let blocks = side / 4;
-        let mut pixels = vec![0; (side * side * 4) as usize];
-        for by in 0..blocks {
-            for bx in 0..blocks {
-                let start = ((by * 4 * side + bx * 4) * 4) as usize;
-                bcdec_rs::bc7(&data[at..at + 16], &mut pixels[start..], side as usize * 4);
-                at += 16;
-            }
-        }
+        let length = (side as usize / 4).pow(2) * 16;
+        let pixels = saved::decode_bc7(&data[at..at + length], side).unwrap();
+        at += length;
         levels.push(Level { side, data: pixels });
     }
     assert_eq!(at, data.len(), "every block belongs to a level");
@@ -320,21 +315,9 @@ fn depth_levels(image: &Image) -> Vec<Vec<u8>> {
             at += length;
             continue;
         }
-        let blocks = side / 4;
-        let mut pixels = vec![0; (side * side) as usize];
-        for by in 0..blocks {
-            for bx in 0..blocks {
-                let start = (by * 4 * side + bx * 4) as usize;
-                bcdec_rs::bc4(
-                    &data[at..at + 8],
-                    &mut pixels[start..],
-                    side as usize,
-                    false,
-                );
-                at += 8;
-            }
-        }
-        levels.push(pixels);
+        let length = (side as usize / 4).pow(2) * 8;
+        levels.push(saved::decode_bc4(&data[at..at + length], side).unwrap());
+        at += length;
     }
     assert_eq!(at, data.len(), "every byte belongs to a level");
     levels
