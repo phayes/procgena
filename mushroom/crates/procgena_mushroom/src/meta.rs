@@ -9,7 +9,7 @@ use crate::{CAP_TEXTURE_SETS, STEM_TEXTURE_SETS};
 /// each setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const MUSHROOM_META: &str = include_str!("../recipes/mushroom.meta.yml");
+pub const MUSHROOM_META: &str = include_str!("mushroom.meta.yml");
 
 /// The choice lists `mushroom.meta.yml` names: `cap_textures` and
 /// `stem_textures`, each "None" followed by the shipped texture sets.

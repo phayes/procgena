@@ -621,24 +621,18 @@ fn read_back<P: procgena_core::recipe::Recipe + PartialEq + std::fmt::Debug>(
 
 #[test]
 fn every_built_in_reads_back_through_its_settings() {
-    use procgena_deadwood::DeadwoodRecipe;
     use procgena_flora::FloraRecipe;
-    use procgena_mushroom::MushroomRecipe;
     use procgena_plant::PlantRecipe;
-    use procgena_stone::StoneRecipe;
     use procgena_texture::TextureRecipe;
 
-    // Fruit and flower recipes are files only, with no code recipes to
-    // compare.
-    let files_only = ["flower", "fruit"];
+    // Fruit, flower, stone, mushroom and dead wood recipes are files only,
+    // with no code recipes to compare.
+    let files_only = ["flower", "fruit", "stone", "mushroom", "deadwood"];
     let r = registry();
     let results = [
         read_back::<FloraRecipe>(&r),
-        read_back::<MushroomRecipe>(&r),
         read_back::<PlantRecipe>(&r),
-        read_back::<DeadwoodRecipe>(&r),
         read_back::<TextureRecipe>(&r),
-        read_back::<StoneRecipe>(&r),
     ];
     let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
     let in_code: Vec<&str> = r
@@ -656,11 +650,8 @@ fn every_built_in_reads_back_through_its_settings() {
         counts,
         [
             ("flora", 1463, 1463),
-            ("mushroom", 11, 11),
             ("plant", 27, 27),
-            ("deadwood", 16, 16),
             ("texture", 73, 73),
-            ("stone", 11, 11),
         ]
     );
 }

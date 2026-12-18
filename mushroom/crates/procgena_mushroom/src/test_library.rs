@@ -32,3 +32,13 @@ pub(crate) fn library() -> Library {
 pub(crate) fn recipe(key: &str) -> Arc<MushroomRecipe> {
     library().resolve(key).unwrap()
 }
+
+/// Every built-in mushroom recipe, in the library's order.
+pub(crate) fn recipes() -> Vec<Arc<MushroomRecipe>> {
+    let library = library();
+    library
+        .entries("mushroom")
+        .into_iter()
+        .map(|entry| library.resolve(&entry.key).unwrap())
+        .collect()
+}
