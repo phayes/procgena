@@ -285,7 +285,8 @@ pub(crate) fn grow(
     req.controls[0][0] = f32::from_bits(seed);
     req.controls[13][3] = if variants.is_some() { 1. } else { 3. };
     let result = req.run(gpu, false)?;
-    let rows = bytemuck::cast_slice::<_, [f32; 4]>(&result.prefix);
+    // The read-back bytes have no float alignment, so copy them into rows.
+    let rows = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&result.prefix);
     if rows[0][0] as u32 != n {
         return Err(OptionsError::Gpu("Missing mushroom records".into()));
     }
@@ -296,7 +297,7 @@ pub(crate) fn grow(
             body(gpu, o, BodyId { pool, seed, index }, &rows[k..])
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok((bodies, members(rows)))
+    Ok((bodies, members(&rows)))
 }
 
 mod scatter;
@@ -354,7 +355,8 @@ fn decode(result: patches::Output, o: &MushroomOptions, d: &MushroomDetail) -> M
     };
     let out = &mut mesh.surfaces;
     out.indices = result.indices;
-    for row in bytemuck::cast_slice::<_, [f32; 16]>(&result.vertices) {
+    // The read-back bytes have no float alignment, so copy them into rows.
+    for row in bytemuck::pod_collect_to_vec::<u8, [f32; 16]>(&result.vertices) {
         out.positions.push([row[0], row[1], row[2]]);
         out.zones.push(
             [

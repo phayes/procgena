@@ -17,7 +17,7 @@ wesl = "0.6"
 pecania.workspace = true
 
 [dependencies]
-bytemuck = "1"
+bytemuck = { version = "1", features = ["extern_crate_alloc"] }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 glam = { workspace = true, features = ["serde"] }
 procgena_core = { path = "../../../core/crates/procgena_core" }
