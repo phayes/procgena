@@ -2,8 +2,6 @@
 
 mod common;
 
-use std::path::Path;
-
 use glam::Vec3;
 use procgena_core::library::restore_references;
 use procgena_tree::procgena_fruit::{ClusterKind, Facing, FruitOptions, ItemShape};
@@ -31,24 +29,6 @@ fn flowers(options: &mut TreeOptions) -> &mut AttachedFruit {
 }
 use serde_json::Value;
 
-/// Reads a file in the crate's folder.
-fn crate_file(path: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
-        .unwrap_or_else(|error| panic!("{path}: {error}"))
-}
-
-/// The names of the files in a folder of the crate that end with `suffix`.
-fn files_ending(folder: &str, suffix: &str) -> Vec<String> {
-    let mut names: Vec<String> =
-        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(suffix))
-            .collect();
-    names.sort();
-    names
-}
-
 /// Reads tree recipe file text through a library of the built-ins, with
 /// the default key used by these tests.
 fn tree_yaml(text: &str) -> Result<TreeOptions, RecipeFileError> {
@@ -57,29 +37,15 @@ fn tree_yaml(text: &str) -> Result<TreeOptions, RecipeFileError> {
         .map(|recipe| recipe.tree)
 }
 
-/// Each recipe is its file in `recipes/`, and writes and reads back equal.
+/// Each built-in recipe writes and reads back equal, on its own and over
+/// another recipe.
 #[test]
-fn recipe_files_match_the_catalogue() {
-    let mut expected: Vec<String> = TreeRecipe::all()
-        .map(|recipe| format!("{}.tree.yml", recipe.key))
-        .collect();
-    expected.sort();
-    assert_eq!(files_ending("recipes", ".tree.yml"), expected);
-
+fn every_recipe_reads_back_from_its_file() {
     let library = common::library();
-    let other = TreeRecipe::oak_medium();
-    for recipe in TreeRecipe::all() {
+    let other = common::tree_recipe("oak_medium");
+    for recipe in common::tree_recipes() {
         let key = &recipe.key;
-        let file = library
-            .read::<TreeRecipe>(key, &crate_file(&format!("recipes/{key}.tree.yml")))
-            .unwrap_or_else(|error| panic!("{key}: {error}"));
-        assert_eq!(file.key, recipe.key);
-        assert_eq!(file.tree, recipe.tree, "{key}");
-        assert_eq!(file.name, recipe.name, "{key}");
-        assert_eq!(file.description, recipe.description, "{key}");
-        assert_eq!(file.group, recipe.group, "{key}");
-
-        for base in [None, Some(other)] {
+        for base in [None, Some(&*other)] {
             let text = recipe.to_yaml(base);
             let read = library
                 .read::<TreeRecipe>(key, &text)
@@ -94,11 +60,17 @@ fn recipe_files_match_the_catalogue() {
 
 #[test]
 fn recipes_are_valid_and_found_by_key() {
-    for recipe in TreeRecipe::all() {
+    let library = common::library();
+    let recipes = common::tree_recipes();
+    assert_eq!(recipes.len(), 23);
+    for recipe in &recipes {
         assert_eq!(recipe.tree.validate(), Ok(()), "{}", recipe.name);
-        assert_eq!(TreeRecipe::named(&recipe.key), Some(recipe));
+        assert_eq!(library.resolve::<TreeRecipe>(&recipe.key).unwrap(), *recipe);
     }
-    assert_eq!(TreeRecipe::named("maple"), None);
+    assert!(library.resolve::<TreeRecipe>("maple").is_err());
+    for key in procgena_tree::EZ_TREE_KEYS {
+        assert!(library.resolve::<TreeRecipe>(key).is_ok(), "{key}");
+    }
 }
 
 #[test]

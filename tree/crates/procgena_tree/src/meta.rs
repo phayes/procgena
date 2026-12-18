@@ -9,7 +9,7 @@ use crate::{BARK_KINDS, LEAF_KINDS};
 /// setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const TREE_META: &str = include_str!("../recipes/tree.meta.yml");
+pub const TREE_META: &str = include_str!("tree.meta.yml");
 
 /// The choice lists `tree.meta.yml` names: `bark_kinds` and `leaf_kinds`,
 /// the shipped bark and leaf texture kinds.
