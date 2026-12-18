@@ -1,0 +1,30 @@
+name: Moss Patches
+description: >-
+  A thin moss carpet, about 3 cm deep with small lumps, over tops and upper
+  sides. Ignores how sheltered the surface is.
+group: Moss
+clump:
+  default_seed: 3
+  mask:
+    facing_min: 0.0
+    facing_full: 0.6
+    exposure_power: 0.0
+  shape:
+    thickness: 0.03
+    max_slope: 2.0
+    lumpiness: 0.4
+    lump_size: 0.08
+  mesh:
+    edge_length: 0.02
+  grows_on:
+    any_of:
+    - rock
+    - bark
+    - wood
+    - ground
+  tags:
+  - clump
+  - moss
+  material:
+    texture: cushion_moss
+    texture_size: 0.5

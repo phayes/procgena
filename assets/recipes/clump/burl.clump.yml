@@ -1,0 +1,40 @@
+name: Burl
+description: >-
+  A single knobbly burl, about 35 cm across, bulging out of the thick part of a
+  trunk or rock on any side.
+group: Burl
+clump:
+  default_seed: 1
+  mask:
+    any_facing: true
+    exposure_rays: 0
+    exposure_power: 0.0
+  placement:
+    mode: scatter
+    radius: 0.18
+    size_variation: 0.2
+    min_spacing: 0.5
+  shape:
+    thickness: 0.18
+    max_slope: 2.0
+    min_support: 0.15
+    lumpiness: 0.6
+    lump_size: 0.06
+    neck: 0.35
+  mesh:
+    edge_length: 0.03
+  grows_on:
+    any_of:
+    - trunk
+    - limb
+    - rock
+    none_of: []
+  tags:
+  - burl
+  - clump
+  material:
+    color:
+    - 0.25
+    - 0.17
+    - 0.1
+    roughness: 0.9

@@ -1,0 +1,6 @@
+name: Dirty Snow Cap
+description: The same snow cap as Fresh Snow Cap, but with a weathered, grimy snow texture.
+group: Snow
+clump:
+  material:
+    texture: twig_strewn_snow

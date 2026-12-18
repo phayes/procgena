@@ -1,0 +1,37 @@
+name: Moss Cushions
+description: A dozen rounded moss cushions, about 15 cm across, on tops and upper sides.
+group: Moss
+clump:
+  default_seed: 5
+  mask:
+    facing_min: 0.0
+    facing_full: 0.6
+    exposure_rays: 0
+    exposure_power: 0.0
+  placement:
+    mode: scatter
+    count: 12
+    radius: 0.08
+    size_variation: 0.4
+    min_spacing: 0.12
+  shape:
+    thickness: 0.07
+    sink: 0.02
+    max_slope: 2.0
+    lumpiness: 0.25
+    lump_size: 0.03
+    neck: 0.15
+  mesh:
+    edge_length: 0.02
+  grows_on:
+    any_of:
+    - rock
+    - bark
+    - wood
+    - ground
+  tags:
+  - clump
+  - moss
+  material:
+    texture: dark_carpet_moss
+    texture_size: 0.5
