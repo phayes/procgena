@@ -19,6 +19,8 @@
 //! - [`shaders`] also places an impostor's quad for a camera and finds the
 //!   surface it shows at each fragment, for an engine's own impostor
 //!   material to call.
+//! - [`saved`] turns a finished impostor into files to save, as BC7 and
+//!   BC4 or exact pixels, and reads them back.
 //!
 //! The crate works with `wgpu` devices, encoders, buffers and textures, and
 //! knows nothing of engines or kinds of asset. The caller allocates every
@@ -37,6 +39,7 @@ mod error;
 mod finish;
 mod layout;
 mod measure;
+pub mod saved;
 mod shader_constants;
 
 #[cfg(test)]

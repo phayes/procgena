@@ -5873,22 +5873,22 @@ dependencies = [
 name = "procgena_impostor"
 version = "0.1.0"
 dependencies = [
- "bcdec_rs",
  "bevy",
- "intel_tex_2",
  "procgena_core",
  "procgena_impostor_bake",
- "ruzstd 0.9.1",
 ]
 
 [[package]]
 name = "procgena_impostor_bake"
 version = "0.1.0"
 dependencies = [
+ "bcdec_rs",
  "bytemuck",
  "futures-lite",
  "glam 0.33.12",
+ "intel_tex_2",
  "pecania",
+ "ruzstd 0.9.1",
  "wesl",
  "wgpu",
 ]
