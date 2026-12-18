@@ -29,7 +29,7 @@ use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, InstancedStandardMaterial,
     PartMesh, SpecimenCache,
 };
-use procgena_core_bevy::{LodQuality, visibility_range};
+use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
 use procgena_deadwood::gpu::Compute;
 use procgena_deadwood::{
     DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, FlatGround, Ground, HeightGrid, OptionsError,
@@ -148,10 +148,12 @@ pub enum LayerGround {
 /// A dead wood recipe loaded from a `.deadwood.yml` file for
 /// [`DeadwoodParams::Asset`].
 ///
-/// The file names a built-in recipe as its `base` and gives only what
-/// differs; see [`DeadwoodRecipe::from_yaml`]. Its key is the file name
-/// without `.deadwood.yml`. Files with unknown or out-of-range settings
-/// fail to load.
+/// The file can name another recipe as its `base` and give only what
+/// differs. It is read through the app's
+/// [`AssetLibrary`](procgena_core_bevy::AssetLibrary), so the base may be a
+/// built-in recipe or one of the library's project recipes. Its key is the
+/// file name without `.deadwood.yml`. Files with unknown or out-of-range
+/// settings, or a base the library doesn't have, fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
 pub struct DeadwoodRecipeAsset(pub DeadwoodRecipe);
 
@@ -253,9 +255,13 @@ impl From<OptionsError> for DeadwoodBuildError {
 }
 
 /// Reads and checks dead wood recipe files with the `.deadwood.yml`
-/// extension.
-#[derive(Debug, Default, TypePath)]
-pub(crate) struct DeadwoodRecipeLoader;
+/// extension, through the app's recipe library, which finds the recipe a
+/// file names as its `base`.
+#[derive(Debug, TypePath)]
+pub(crate) struct DeadwoodRecipeLoader {
+    /// The app's library, as it is when a load starts.
+    pub(crate) library: LoaderLibrary,
+}
 
 impl AssetLoader for DeadwoodRecipeLoader {
     type Asset = DeadwoodRecipeAsset;
@@ -277,7 +283,10 @@ impl AssetLoader for DeadwoodRecipeLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".deadwood.yml").unwrap_or(file_name);
-        let recipe = DeadwoodRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        let recipe = self
+            .library
+            .get()
+            .read::<DeadwoodRecipe>(key, std::str::from_utf8(&bytes)?)?;
         Ok(DeadwoodRecipeAsset(recipe))
     }
 
@@ -1426,6 +1435,11 @@ mod tests {
     #[derive(Resource, Default)]
     struct Finished(Vec<Result<(), DeadwoodBuildError>>);
 
+    /// The built-in dead wood recipe `key`, from the assets folder.
+    fn builtin(key: &str) -> Arc<DeadwoodRecipe> {
+        crate::test_library::recipe(key)
+    }
+
     /// An app running only the build systems, without rendering.
     fn app() -> App {
         app_with(AssetPlugin::default())
@@ -1479,7 +1493,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::rotten_log()))
+            .spawn(DeadwoodParams::recipe(&builtin("rotten_log")))
             .id();
         run_until_finished(&mut app, entity);
 
@@ -1531,7 +1545,7 @@ mod tests {
         // name a bark and an end-grain set.
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::dead_branch()))
+            .spawn(DeadwoodParams::recipe(&builtin("dead_branch")))
             .id();
         run_until_finished(&mut app, entity);
 
@@ -1559,7 +1573,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::dead_branch()))
+            .spawn(DeadwoodParams::recipe(&builtin("dead_branch")))
             .id();
         run_until_finished(&mut app, entity);
         let parts = parts(&mut app, entity);
@@ -1580,7 +1594,7 @@ mod tests {
         let mut app = app();
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::seedling_log()))
+            .spawn(DeadwoodParams::recipe(&builtin("seedling_log")))
             .id();
         run_until_finished(&mut app, entity);
         let parts = parts(&mut app, entity);
@@ -1597,7 +1611,7 @@ mod tests {
         });
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::seedling_log()))
+            .spawn(DeadwoodParams::recipe(&builtin("seedling_log")))
             .id();
         run_until_finished(&mut app, entity);
         let mut query = app.world_mut().query::<(
@@ -1628,11 +1642,11 @@ mod tests {
         let mut app = app();
         let a = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::stick()))
+            .spawn(DeadwoodParams::recipe(&builtin("stick")))
             .id();
         let b = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::stick()))
+            .spawn(DeadwoodParams::recipe(&builtin("stick")))
             .id();
         run_until_finished(&mut app, a);
         run_until_finished(&mut app, b);
@@ -1649,7 +1663,7 @@ mod tests {
         assert_eq!(meshes(&mut app, a), meshes(&mut app, b));
 
         // New options rebuild.
-        let mut options = DeadwoodRecipe::stick().deadwood.clone();
+        let mut options = builtin("stick").deadwood.clone();
         options.default_seed = 9;
         *app.world_mut().get_mut::<DeadwoodParams>(a).unwrap() = DeadwoodParams::new(options);
         run_until_finished(&mut app, a);
@@ -1687,7 +1701,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
 
         // Settings the file leaves out keep the base's values.
-        let mut expected = DeadwoodRecipe::stick().deadwood.clone();
+        let mut expected = builtin("stick").deadwood.clone();
         expected.default_seed = 9;
         expected.bark.cracks = 0.8;
         let assets = app.world().resource::<Assets<DeadwoodRecipeAsset>>();
@@ -1791,7 +1805,7 @@ mod tests {
         assert!(parts(&mut app, entity).is_empty());
         let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
         assert_eq!(drawn.slots.len(), 4);
-        let pool = DeadwoodRecipe::windthrow_log().deadwood.pool_id();
+        let pool = builtin("windthrow_log").deadwood.pool_id();
         for (v, slot) in drawn.slots.iter().enumerate() {
             assert_eq!(
                 slot.specimen,
@@ -1993,7 +2007,7 @@ mod tests {
             );
         let entity = app
             .world_mut()
-            .spawn(DeadwoodParams::recipe(DeadwoodRecipe::windthrow_log()))
+            .spawn(DeadwoodParams::recipe(&builtin("windthrow_log")))
             .id();
         run_until_finished(&mut app, entity);
         assert!(

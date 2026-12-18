@@ -14,23 +14,36 @@
 //! lost twigs, to a soft, flattened mound sinking into the ground. Most
 //! effects of decay also have their own setting that overrides it.
 //!
+//! The built-in recipes are files in procgena's assets folder; read them
+//! through a recipe library:
+//!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_deadwood::{DeadwoodRecipe, Piece};
 //!
-//! let log = Piece::from_recipe(DeadwoodRecipe::windthrow_log())?;
+//! let mut library = Library::new();
+//! library.register::<DeadwoodRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.resolve::<DeadwoodRecipe>("windthrow_log")?;
+//! let log = Piece::from_recipe(&recipe)?;
 //! for (step, mesh) in log.lod_meshes() {
 //!     println!("{}: {} triangles", step.name(), mesh.triangle_count());
 //! }
-//! # Ok::<(), procgena_deadwood::OptionsError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! A `.deadwood.yml` file names a recipe as its `base` and gives only the
-//! settings it changes:
+//! A `.deadwood.yml` file can name another recipe as its `base` and give
+//! only the settings it changes. Read it through a library, which finds the
+//! base:
 //!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_deadwood::{DeadwoodRecipe, Piece};
 //!
-//! let recipe = DeadwoodRecipe::from_yaml(
+//! let mut library = Library::new();
+//! library.register::<DeadwoodRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.read::<DeadwoodRecipe>(
 //!     "short_mossy_log",
 //!     "base: mossy_log\n\
 //!      deadwood:\n  \
@@ -93,6 +106,8 @@ pub use procgena_core::{FlatGround, Ground, HeightGrid};
 mod settle;
 mod specimen;
 pub mod surface;
+#[cfg(test)]
+mod test_library;
 mod texture;
 
 pub use colour::{linear_from_hex, srgb_to_linear};

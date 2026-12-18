@@ -17,23 +17,29 @@
 //! spawning. A single piece then gets a [`procgena_specimen::GeneratedSpecimen`],
 //! so moss or snow from `procgena_clump_bevy` can grow on it as a child.
 //!
+//! The built-in recipes are in the app's
+//! [`AssetLibrary`](procgena_core_bevy::AssetLibrary):
+//!
 //! ```no_run
 //! use bevy::prelude::*;
+//! use procgena_core_bevy::AssetLibrary;
 //! use procgena_deadwood::DeadwoodRecipe;
 //! use procgena_deadwood_bevy::{DeadwoodParams, DeadwoodPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, DeadwoodPlugin::default()))
-//!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(DeadwoodParams::recipe(DeadwoodRecipe::mossy_log()));
+//!     .add_systems(Startup, |mut commands: Commands, library: Res<AssetLibrary>| {
+//!         let recipe = library.resolve::<DeadwoodRecipe>("mossy_log").unwrap();
+//!         commands.spawn(DeadwoodParams::recipe(&recipe));
 //!     })
 //!     .run();
 //! ```
 //!
 //! A piece can also come from a `.deadwood.yml` recipe file in Bevy's
 //! asset folder, such as `assets/wood/short_log.deadwood.yml`. The file
-//! names a built-in recipe as its `base` and gives only the settings that
-//! differ; without a `base`, missing settings use their defaults:
+//! names another recipe in the app's library as its `base` and gives only
+//! the settings that differ; without a `base`, missing settings use their
+//! defaults:
 //!
 //! ```yaml
 //! base: mossy_log
@@ -77,6 +83,8 @@ mod impostor;
 mod material;
 mod mesh;
 mod spawn;
+#[cfg(test)]
+mod test_library;
 
 use bevy::asset::embedded_asset;
 use bevy::pbr::{MaterialPlugin, StandardMaterialKey};
@@ -143,7 +151,6 @@ impl Default for DeadwoodPlugin {
 
 impl Plugin for DeadwoodPlugin {
     fn build(&self, app: &mut App) {
-        procgena_core_bevy::AssetLibrary::register::<procgena_deadwood::DeadwoodRecipe>(app);
         procgena_texture_bevy::install(app);
         app.add_plugins(LodPlugin);
         load_shader_library!(app, "shaders/deadwood_billboard.wesl");
@@ -202,8 +209,10 @@ impl Plugin for DeadwoodPlugin {
 /// systems, without textures or impostors, and nothing for drawing. The
 /// plugin and the tests (which run without a renderer) both use it.
 pub(crate) fn add_systems(app: &mut App) {
+    procgena_core_bevy::AssetLibrary::register::<procgena_deadwood::DeadwoodRecipe>(app);
+    let library = procgena_core_bevy::AssetLibrary::loader_library(app);
     app.init_asset::<DeadwoodRecipeAsset>()
-        .register_asset_loader(DeadwoodRecipeLoader)
+        .register_asset_loader(DeadwoodRecipeLoader { library })
         .init_resource::<DeadwoodCache>()
         .init_resource::<impostor::CardFingerprints>()
         .init_resource::<SpecimenCache>()

@@ -1,7 +1,11 @@
 //! Conversion to `procgena_specimen::Specimen`, with tags other generators can
 //! grow on.
 
-use procgena_deadwood::{DeadwoodRecipe, Piece};
+mod common;
+
+use common::{recipe, recipes};
+
+use procgena_deadwood::Piece;
 use procgena_specimen::{TagFilter, tags};
 
 /// The surfaces procgena_clump's moss recipes grow on.
@@ -11,8 +15,8 @@ fn moss_filter() -> TagFilter {
 
 #[test]
 fn specimens_are_valid_closed_and_tagged() {
-    for recipe in DeadwoodRecipe::all() {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         let specimen = piece.specimen();
         specimen.validate().unwrap();
         assert_eq!(specimen.levels.len(), 2);
@@ -33,8 +37,8 @@ fn specimens_are_valid_closed_and_tagged() {
 
 #[test]
 fn bark_tag_follows_the_bark() {
-    let fresh = Piece::from_recipe(DeadwoodRecipe::fresh_cut_log()).unwrap();
-    let rotten = Piece::from_recipe(DeadwoodRecipe::rotten_log()).unwrap();
+    let fresh = Piece::from_recipe(&recipe("fresh_cut_log")).unwrap();
+    let rotten = Piece::from_recipe(&recipe("rotten_log")).unwrap();
     let has_bark = |p: &Piece| {
         p.specimen().levels[0]
             .parts
@@ -47,8 +51,8 @@ fn bark_tag_follows_the_bark() {
 
 #[test]
 fn moss_can_grow_on_bare_rotten_logs() {
-    for recipe in [DeadwoodRecipe::rotten_log(), DeadwoodRecipe::mossy_log()] {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in [recipe("rotten_log"), recipe("mossy_log")] {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         let specimen = piece.specimen();
         let merged = specimen
             .merged(0, &moss_filter())
@@ -60,7 +64,7 @@ fn moss_can_grow_on_bare_rotten_logs() {
 
 #[test]
 fn trunk_moss_grows_on_stumps_but_not_roots() {
-    let piece = Piece::from_recipe(DeadwoodRecipe::notched_stump()).unwrap();
+    let piece = Piece::from_recipe(&recipe("notched_stump")).unwrap();
     let specimen = piece.specimen();
     let trunk = TagFilter::any_of([tags::TRUNK, tags::LIMB]);
     let merged = specimen.merged(0, &trunk).unwrap();

@@ -17,7 +17,7 @@ fn fit_ends(base: EndKind, tip: EndKind, r0: f32, r1: f32, length: f32) -> (EndK
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DeadwoodRecipe, Piece};
+    use crate::Piece;
 
     /// The length both ends of `ends` take up, for radii `r0` and `r1`.
     fn spans(ends: (EndKind, EndKind), r0: f32, r1: f32) -> f32 {
@@ -118,7 +118,7 @@ mod tests {
             },
             EndKind::Taper {},
         ];
-        for recipe in DeadwoodRecipe::all() {
+        for recipe in crate::test_library::recipes() {
             for base in shapes {
                 for tip in shapes {
                     let mut o = recipe.deadwood.clone();

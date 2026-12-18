@@ -145,9 +145,13 @@ fn native_mushrooms() {
 fn native_deadwood() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_deadwood::DeadwoodRecipe::all() {
-        let model = procgena_deadwood::Piece::from_recipe(p).unwrap().mesh();
-        let vertices = grow(&g, &d, &q, &Specimen::of(p));
+    let r = registry();
+    for e in r.entries("deadwood") {
+        let p = r
+            .resolve::<procgena_deadwood::DeadwoodRecipe>(&e.key)
+            .unwrap();
+        let model = procgena_deadwood::Piece::from_recipe(&p).unwrap().mesh();
+        let vertices = grow(&g, &d, &q, &Specimen::of(&*p));
         let mut left = vertices.as_slice();
         for b in std::iter::once(&model.surfaces)
             .chain(model.leaves.as_ref())
@@ -486,7 +490,14 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
 
 #[test]
 fn deadwood_uses_the_published_tree_card_catalogue() {
-    let mut spec = Specimen::of(procgena_deadwood::DeadwoodRecipe::seedling_log());
+    let r = registry();
+    let mut spec = Specimen::resolve(
+        &r,
+        "deadwood",
+        "seedling_log",
+        procgena_core::library::Layer::BuiltIn,
+    )
+    .unwrap();
     for kind in procgena_deadwood::LEAF_TEXTURE_SETS {
         std::sync::Arc::make_mut(&mut spec.value)["leaves"]["texture"] = kind.into();
         let mut plan = plan::Plan::default();

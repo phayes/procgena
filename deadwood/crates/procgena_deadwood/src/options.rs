@@ -2,7 +2,7 @@
 //! colours and mesh detail.
 //!
 //! Start with [`DeadwoodOptions::default()`], a [`crate::DeadwoodRecipe`], or
-//! a `.deadwood.yml` file read with [`crate::DeadwoodRecipe::from_yaml`].
+//! a `.deadwood.yml` file read through a recipe library.
 //! Creating a [`crate::Piece`] validates the settings; call
 //! [`DeadwoodOptions::validate`] to check edits before that.
 
@@ -1132,18 +1132,24 @@ mod tests {
             ["lichen_flecked_grey_bark", "checked_end_grain"]
         );
         assert_eq!(
-            DeadwoodRecipe::felled_stump().deadwood.texture_names(),
+            crate::test_library::recipe("felled_stump")
+                .deadwood
+                .texture_names(),
             ["lichen_flecked_grey_bark", "split_heartwood"]
         );
         assert_eq!(
-            DeadwoodRecipe::birch_log().deadwood.texture_names(),
+            crate::test_library::recipe("birch_log")
+                .deadwood
+                .texture_names(),
             ["checked_end_grain"]
         );
     }
 
     /// Reads the options of a `.deadwood.yml` file with no base.
     fn read(text: &str) -> Result<DeadwoodOptions, procgena_core::recipe::RecipeFileError> {
-        DeadwoodRecipe::from_yaml("test", text).map(|recipe| recipe.deadwood)
+        crate::test_library::library()
+            .read::<DeadwoodRecipe>("test", text)
+            .map(|recipe| recipe.deadwood)
     }
 
     #[test]
@@ -1154,7 +1160,7 @@ mod tests {
         assert_eq!(o.bark.thickness, BarkOptions::default().thickness);
         let recipe = DeadwoodRecipe {
             deadwood: o.clone(),
-            ..DeadwoodRecipe::fresh_cut_log().clone()
+            ..(*crate::test_library::recipe("fresh_cut_log")).clone()
         };
         assert_eq!(read(&recipe.to_yaml(None)).unwrap(), o);
     }
@@ -1185,7 +1191,7 @@ mod tests {
 
     #[test]
     fn a_file_can_switch_piece_and_keep_the_rest_of_its_base() {
-        let base = DeadwoodRecipe::fresh_cut_log();
+        let base = crate::test_library::recipe("fresh_cut_log");
         let o = read("base: fresh_cut_log\ndeadwood:\n  piece: stump\n").unwrap();
         assert_eq!(o.kind, PieceKind::Stump);
         assert_eq!(o.decay, base.deadwood.decay);

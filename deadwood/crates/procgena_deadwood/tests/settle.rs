@@ -1,9 +1,13 @@
 //! Resting on the ground: logs and branches lie on y = 0, stumps stand in
 //! it, and every level of detail shares one position.
 
+mod common;
+
+use common::{recipe, recipes};
+
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, Piece, PieceKind, SettleOptions,
-    SizeClass, StubOptions,
+    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, Piece, PieceKind, SettleOptions, SizeClass,
+    StubOptions,
 };
 
 /// Lowest and highest Y of `mesh`'s part of `size`.
@@ -36,8 +40,8 @@ fn main_size(piece: &Piece) -> SizeClass {
 
 #[test]
 fn logs_and_branches_rest_on_the_ground() {
-    for recipe in DeadwoodRecipe::all() {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         if piece.options().kind == PieceKind::Stump {
             continue;
         }
@@ -104,7 +108,7 @@ fn burial_uses_the_base_diameter_for_every_piece() {
 
 #[test]
 fn stiff_wood_stays_above_the_ground() {
-    let mut o = DeadwoodRecipe::windthrow_log().deadwood.clone();
+    let mut o = recipe("windthrow_log").deadwood.clone();
     o.decay = 0.0;
     let piece = Piece::new(o).unwrap();
     let low = lowest(&piece.mesh_with_detail(&DeadwoodDetail::FULL));
@@ -167,11 +171,8 @@ fn decay_flattens_and_lowers() {
 
 #[test]
 fn every_level_shares_the_resting_position() {
-    for recipe in [
-        DeadwoodRecipe::windthrow_log(),
-        DeadwoodRecipe::fallen_limb(),
-    ] {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in [recipe("windthrow_log"), recipe("fallen_limb")] {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         let size = main_size(&piece);
         let ranges: Vec<(f32, f32)> = DeadwoodDetail::RECIPES
             .iter()
@@ -239,12 +240,12 @@ fn without_settling_the_log_keeps_its_direction() {
 #[test]
 fn stumps_stand_in_the_ground() {
     for recipe in [
-        DeadwoodRecipe::felled_stump(),
-        DeadwoodRecipe::notched_stump(),
-        DeadwoodRecipe::snapped_stump(),
-        DeadwoodRecipe::rotten_stump(),
+        recipe("felled_stump"),
+        recipe("notched_stump"),
+        recipe("snapped_stump"),
+        recipe("rotten_stump"),
     ] {
-        let piece = Piece::from_recipe(recipe).unwrap();
+        let piece = Piece::from_recipe(&recipe).unwrap();
         let o = piece.options();
         let mesh = piece.mesh_with_detail(&DeadwoodDetail::FULL);
         let (lo, hi) = y_range(&mesh, SizeClass::Trunk);
@@ -269,7 +270,7 @@ fn stumps_stand_in_the_ground() {
 
 #[test]
 fn stump_flare_widens_the_base() {
-    let piece = Piece::from_recipe(DeadwoodRecipe::notched_stump()).unwrap();
+    let piece = Piece::from_recipe(&recipe("notched_stump")).unwrap();
     let o = piece.options();
     let mesh = piece.mesh_with_detail(&DeadwoodDetail::FULL);
     let part = mesh
