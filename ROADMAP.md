@@ -1170,7 +1170,8 @@ work belongs to the shared LOD model: the impostor is the last step of every ass
   `Impostors::request` is the one bake path and cache, with a shared
   material per key. Stone's bake keeps its projected textures. Under IX
   every kind ends its chain in an impostor, single pieces and GPU pools
-  alike. `ViewCoverage`: trees and stone declare −45° at 8 × 8 views; 0° reproduces the old layout. A tree seen from about 42°
+  alike. `ViewCoverage`: every kind declares −45°, at 8 × 8 views, or
+  6 × 6 for Flora's trees; 0° reproduces the old layout. A tree seen from about 42°
   below, up a 40° hillside, shows a baked view from below. Not built:
   per-pool bake caps (they need the specimen budget's `N`, W1).
 
@@ -1449,7 +1450,7 @@ go to the few copies near the camera.
 #### I3: One shared impostor baker
 
 Asked for by the user 2026-12-17, to replace the three bakers that the
-Bevy assets, Flora and Studio have today. The design and its eight steps
+Bevy assets, Flora and Studio had. The design and its eight steps
 are in [the impostor plan](docs/decisions/impostor-plan.md). The drawing
 chain and its distances stay as they are.
 
@@ -1468,20 +1469,21 @@ chain and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-17): steps 1 and 2 are done, and step 3 is in
-  progress.** Step 1 built the `impostor_compare` example in
+- **Status (2026-12-18): steps 1–5 and 7 are done. Step 6, Studio's
+  move, is in progress on its own branch, and step 8 is partly done and
+  finishes after step 6. Still owed: a timing run on a quiet machine.**
+  Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
-  mushrooms now finish their bakes on the GPU with the new crate, and the
-  disk cache stores every mip level. Bake keys now cover the bake shaders
-  (the impostor crate's, the finisher's and each asset's) and what dead
-  wood's leaf card files hold rather than where they are. Step 3 still
-  lacks the key's last fix, which textures it covers, and a
-  timing run on a quiet machine: crowded scenes cost the same as before, but
-  sparse ones measured 2–5 ms slower while other builds were running. Step 4
-  has started: most of the fly agaric's and the fir's causes are found, and
-  listed under the faults below. The new crate can finish a half-size
-  material texture, keep the averaged length of normals, and read the
+  mushrooms finish their bakes on the GPU with the new crate, and the
+  disk cache stores every mip level. Bake keys cover the bake shaders
+  (the impostor crate's, the finisher's and each asset's), what dead
+  wood's leaf card files hold rather than where they are, and the
+  textures each asset paints. In a timing run on a busy machine, crowded
+  scenes cost the same as before, but sparse ones measured 2–5 ms slower
+  while other builds were running. Step 4 found most of the fly agaric's
+  and the fir's causes, listed under the faults below. The new crate finishes a half-size
+  material texture, keeps the averaged length of normals, and reads the
   material back in the surface shader. It also has the light calculation
   for a texel whose surfaces face different ways, which gives Bevy's
   lighting where they all face one way. `procgena_impostor_bevy` bakes, saves

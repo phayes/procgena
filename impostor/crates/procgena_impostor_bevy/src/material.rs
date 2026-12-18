@@ -3,16 +3,16 @@
 
 use bevy::asset::uuid_handle;
 use bevy::material::OpaqueRendererMethod;
-use bevy::mesh::{MeshVertexBufferLayoutRef, VertexBufferLayout};
+use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
 };
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
-    VertexAttribute, VertexFormat, VertexStepMode,
 };
 use bevy::shader::{Shader, ShaderRef};
+use procgena_core_bevy::instanced::instance_buffer_layout;
 use procgena_impostor::Normals;
 
 /// Vertex and fragment shader of impostors in the forward pass.
@@ -213,33 +213,6 @@ impl From<&ImpostorExtension> for ImpostorPipelineKey {
             depth: extension.depth.is_some(),
             ..Self::default()
         }
-    }
-}
-
-/// Shader location of the per-instance input of instanced pipelines.
-pub const INSTANCE_LOCATION: u32 = 12;
-/// Bytes per instance in the per-instance vertex buffer: two `u32`s.
-pub const INSTANCE_SIZE: u64 = 8;
-
-/// The second vertex buffer of an instanced impostor pipeline (see
-/// [`ImpostorPipelineKey::instanced`]): per instance, two `u32`s at
-/// [`INSTANCE_LOCATION`].
-///
-/// - The first is the instance's index in the mesh records (Bevy's
-///   `MeshUniform`s) bound as the mesh bind group, which hold its transform.
-/// - The second is its visibility-range dither level, an `i32` from -16
-///   (faded out, fading in) through 0 (fully drawn) to 16 (faded out,
-///   fading out), stored as its bits. It is read only when the pipeline's
-///   mesh key has `VISIBILITY_RANGE_DITHER`.
-pub fn instance_buffer_layout() -> VertexBufferLayout {
-    VertexBufferLayout {
-        array_stride: INSTANCE_SIZE,
-        step_mode: VertexStepMode::Instance,
-        attributes: vec![VertexAttribute {
-            format: VertexFormat::Uint32x2,
-            offset: 0,
-            shader_location: INSTANCE_LOCATION,
-        }],
     }
 }
 

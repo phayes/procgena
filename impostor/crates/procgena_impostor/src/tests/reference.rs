@@ -1,8 +1,7 @@
-//! Today's CPU filling and smaller levels from `procgena_impostor_bevy`
-//! (`dilate.rs` and `mips.rs`), copied as the reference the GPU finishing
-//! is compared with. The only changes: the smallest view and the cut-off
-//! are parameters rather than constants, `dilate` also returns each texel's
-//! distance to its source, and the unit tests are left out.
+//! The CPU filling and smaller levels the Bevy assets used before bakes
+//! were finished on the GPU, kept as the reference the GPU finishing is
+//! compared with. The smallest view and the cut-off are parameters, and
+//! `dilate` also returns each texel's distance to its source.
 
 use std::collections::VecDeque;
 
@@ -13,7 +12,7 @@ pub fn covers(alpha: u8, cutoff: f32) -> bool {
 }
 
 /// Fills every uncovered texel of every view from the nearest covered texel
-/// of the same view, as `procgena_impostor_bevy`'s `dilate`. Returns, per texel,
+/// of the same view. Returns, per texel,
 /// the Chebyshev distance to the texel it was filled from (0 for covered
 /// texels), or `None` where nothing in the view is covered.
 pub fn dilate(
@@ -105,7 +104,7 @@ pub struct MipChains {
     pub normal: Vec<Vec<u8>>,
 }
 
-/// Builds the mip levels as `procgena_impostor_bevy`'s `mip_chains`, stopping
+/// Builds the mip levels, stopping
 /// before a view would be smaller than `min_view` and keeping each view's
 /// share of texels at or above `cutoff`.
 pub fn mip_chains(
@@ -164,7 +163,7 @@ pub fn mip_chains(
 }
 
 /// Halves a `size × size` colour and normal atlas pair, averaging each
-/// 2 × 2 block, as `procgena_impostor_bevy`'s `halve`. With `keep_length`, the
+/// 2 × 2 block. With `keep_length`, the
 /// averaged normal keeps its length rather than being made unit length,
 /// which the original couldn't do.
 pub fn halve(albedo: &[u8], normal: &[u8], size: u32, keep_length: bool) -> (Vec<u8>, Vec<u8>) {
