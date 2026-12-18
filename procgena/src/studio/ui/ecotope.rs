@@ -251,43 +251,32 @@ impl Editor {
                                             if cover { &["plant"][..] } else { &POINTS[..] }
                                         {
                                             caption(ui, family);
-                                            for (d, open) in self.library.pickable(family).filter(|(d, _)| {
+                                            for (d, _) in self.library.pickable(family).filter(|(d, _)| {
                                                     query.is_empty() || d.name.to_lowercase().contains(&query) || d.key.contains(&query)
                                             }) {
-                                                let native = d.layer == Layer::BuiltIn;
-                                                let name = if native {
+                                                let builtin = d.layer == Layer::BuiltIn;
+                                                let name = if builtin {
                                                     d.name.clone()
                                                 } else {
-                                                    format!("{} · inline", d.name)
+                                                    format!("{} · project", d.name)
                                                 };
                                                 if ui
                                                     .selectable_label(
-                                                        native
-                                                            && names_recipe(source, &d.key, true),
+                                                        names_recipe(source, &d.key, builtin),
                                                         name,
                                                     )
                                                     .clicked()
                                                 {
-                                                    // A project recipe is copied in: its edits
-                                                    // if it is open, else its saved settings.
-                                                    let copied = || match open {
-                                                        Some(draft) => Some((*draft.current.value).clone()),
-                                                        None => self
-                                                            .library
-                                                            .saved(&RecipeId::recipe(d.kind, &d.key, false))
-                                                            .map(|s| (*s.value).clone()),
-                                                    };
-                                                    let source = if native && *family=="flora" {
-                                                        Some(json!({"base":d.key,"game_level":"game"}))
-                                                    } else if native {
-                                                        Some(Value::String(d.key.clone()))
+                                                    // The reference, so later edits to the
+                                                    // recipe reach the Ecotope; the inspector
+                                                    // links it.
+                                                    let reference = self.library.reference(d);
+                                                    let source = if *family == "flora" {
+                                                        json!({"base": reference, "game_level": "game"})
                                                     } else {
-                                                        copied()
+                                                        Value::String(reference)
                                                     };
-                                                    match source {
-                                                        Some(source) => replacement = Some((*family, source)),
-                                                        None => error = format!("{} can't be read", d.name),
-                                                    }
+                                                    replacement = Some((*family, source));
                                                 }
                                             }
                                         }
@@ -826,30 +815,88 @@ fn rebasing_after_a_save_never_mixes_two_settings_in_a_link() {
 }
 
 #[test]
-fn a_recipe_picked_with_unsaved_changes_stays_inline() {
-    use crate::recipes::ECOTOPE;
-    let folder = project_with_references("references-inline");
+fn a_recipe_picked_with_unsaved_changes_is_referenced_and_followed() {
+    use crate::recipes::{BIOME, ECOTOPE};
+    use procgena_core::library::recipe_path;
+    let folder = project_with_references("references-unsaved");
     let mut lib = Library::open(Some(&folder));
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    let typed = |lib: &Library, kind: &str, key: &str| {
+        let mut value = lib.core().settings(kind, key).unwrap();
+        lib.core().relink(kind, &mut value).unwrap();
+        value
+    };
+    // What a picker writes for the project recipe of `kind` named `key`.
+    let picked = |lib: &Library, kind: &str, key: &str| {
+        let (entry, _) = lib
+            .pickable(kind)
+            .find(|(e, _)| e.key == key && e.layer == Layer::Project)
+            .unwrap();
+        lib.reference(entry)
+    };
 
-    // The project fern, changed and not saved, picked as the pickers do:
-    // its current settings, written in place.
-    let id = lib.find("plant", "my_fern", false).unwrap();
-    lib.activate(id).unwrap();
-    let mut fern = lib.current().current.clone();
-    Arc::make_mut(&mut fern.value)["lean"] = json!(0.7);
-    lib.selected().edit(fern.clone(), false);
-    let inline = (*fern.value).clone();
+    // The project fern and floor, each changed and not saved.
+    inspect(&mut lib, "plant", "my_fern", |value| {
+        value["lean"] = json!(0.7)
+    });
     inspect(&mut lib, ECOTOPE, "my_floor", |value| {
-        value["layers"]["ground"]["entries"]["own_fern"]["plant"] = inline.clone();
+        value["layers"]["stones"]["priority"] = json!(901);
     });
 
-    // The settings stay as they were picked, with no link.
-    let floor = &project_draft(&mut lib, ECOTOPE, "my_floor").current.value;
-    let picked = &floor["layers"]["ground"]["entries"]["own_fern"]["plant"];
-    assert!(
-        procgena_core::library::link_parts(picked).is_none(),
-        "{picked}"
-    );
-    assert_eq!(*picked, inline);
+    // Picked as the pickers do, each is a reference to the saved recipe.
+    let fern = picked(&lib, "plant", "my_fern");
+    let floor = picked(&lib, ECOTOPE, "my_floor");
+    assert_eq!((fern.as_str(), floor.as_str()), ("my_fern", "my_floor"));
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["ground"]["entries"]["own_fern"]["plant"] = json!(fern);
+    });
+    inspect(&mut lib, BIOME, "my_biome", |value| {
+        value["ecotopes"]["floor"]["ecotope"] = json!(floor);
+    });
+    let value = project_draft(&mut lib, ECOTOPE, "my_floor")
+        .current
+        .value
+        .clone();
+    let (reference, settings) = link_at(&value, "layers.ground.entries.own_fern.plant");
+    assert_eq!(reference, "my_fern");
+    assert_eq!(*settings, typed(&lib, "plant", "my_fern"));
+    assert_ne!(settings["lean"], json!(0.7));
+    let value = project_draft(&mut lib, BIOME, "my_biome")
+        .current
+        .value
+        .clone();
+    let (reference, settings) = link_at(&value, "ecotopes.floor.ecotope");
+    assert_eq!(reference, "my_floor");
+    assert_ne!(settings["layers"]["stones"]["priority"], json!(901));
+
+    // Saved, the fern's and the floor's edits reach what references them,
+    // and the saved files name the keys.
+    for (kind, key) in [
+        ("plant", "my_fern"),
+        (ECOTOPE, "my_floor"),
+        (BIOME, "my_biome"),
+    ] {
+        let id = lib.find(kind, key, false).unwrap();
+        lib.activate(id).unwrap();
+        lib.save(None).unwrap();
+    }
+    let value = project_draft(&mut lib, ECOTOPE, "my_floor")
+        .current
+        .value
+        .clone();
+    let (_, settings) = link_at(&value, "layers.ground.entries.own_fern.plant");
+    assert_eq!(settings["lean"], json!(0.7));
+    let value = project_draft(&mut lib, BIOME, "my_biome")
+        .current
+        .value
+        .clone();
+    let (_, settings) = link_at(&value, "ecotopes.floor.ecotope");
+    assert_eq!(settings["layers"]["stones"]["priority"], json!(901));
+    let text = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+    assert!(!text.contains('$') && !text.contains("lean"), "{text}");
+    assert!(text.contains("plant: my_fern"), "{text}");
+    let text = std::fs::read_to_string(recipe_path(&recipes, BIOME, "my_biome")).unwrap();
+    assert!(!text.contains('$') && !text.contains("layers"), "{text}");
+    assert!(text.contains("ecotope: my_floor"), "{text}");
     std::fs::remove_dir_all(folder).unwrap();
 }

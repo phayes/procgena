@@ -68,34 +68,22 @@ impl Editor {
             .width(ui.available_width().min(230.))
             .selected_text(selected)
             .show_ui(ui, |ui| {
-                for (entry, draft) in self.library.pickable(kind) {
+                for (entry, _) in self.library.pickable(kind) {
                     let builtin = entry.layer == Layer::BuiltIn;
-                    let inline = draft.filter(|d| d.dirty());
-                    let label = if inline.is_some() {
-                        format!("{} · inline", entry.name)
-                    } else if !builtin {
-                        format!("{} · project", entry.name)
-                    } else {
+                    let label = if builtin {
                         entry.name.clone()
+                    } else {
+                        format!("{} · project", entry.name)
                     };
                     if ui
                         .selectable_label(
-                            inline.is_none()
-                                && reference.is_some_and(|r| names_recipe(r, &entry.key, builtin)),
+                            reference.is_some_and(|r| names_recipe(r, &entry.key, builtin)),
                             label,
                         )
                         .clicked()
                     {
                         // The reference; the inspector links it.
-                        replacement = Some(if let Some(d) = inline {
-                            (*d.current.value).clone()
-                        } else if !builtin {
-                            entry.key.clone().into()
-                        } else if self.library.find(kind, &entry.key, false).is_some() {
-                            format!("builtin:{}", entry.key).into()
-                        } else {
-                            entry.key.clone().into()
-                        });
+                        replacement = Some(self.library.reference(entry).into());
                     }
                 }
             });

@@ -42,9 +42,9 @@ cargo run --locked -p procgena -- --ecotope --recipe after_rain
 The preview places instances on a flat 24 × 24 m patch. Click a specimen to
 identify its layer and entry. Reroll changes the seed. **Save recipe** writes
 a project `.ecotope.yml`. Removing inherited keys can produce a standalone
-recipe so the base cannot bring them back. The editor embeds settings when
-you choose a project asset marked **inline**. Later changes to the source
-asset will leave that snapshot unchanged.
+recipe so the base cannot bring them back. Every asset you choose, built-in
+or project, is stored by its key, so saved changes to that asset show in
+the Ecotope. Unsaved edits to it show once they are saved.
 
 - **+ Points** adds a layer where trees, flora, stones, mushrooms and deadwood
   compete for space. **+ Cover** adds plants that respect higher layers'
@@ -153,9 +153,9 @@ levels of detail. Clicking the distant canopy also uses individual instances.
    is the transition reach in metres on each side of a landform edge.
    The wider request wins where rules exchange landforms. A pair of
    zeroes gives a sharp edge. Flags remain hard constraints.
-4. Save a project `.biome.yml`. Saved project and built-in choices
-   stay linked by key. Choices marked **inline** copy the current settings
-   into the Biome, including unsaved edits.
+4. Save a project `.biome.yml`. Every project and built-in choice stays
+   linked by key, so saved changes to it show in the Biome. Unsaved edits
+   to it show once they are saved.
 
 Every rule has its own stable key and seed stream. Changing a key changes
 the placement. All participating Ecotopes share one priority order and

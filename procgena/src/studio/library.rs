@@ -415,6 +415,21 @@ impl Library {
         Some(id_of(entry))
     }
 
+    /// The reference a picker writes for the recipe `entry` lists: its key,
+    /// or `builtin:` and its key for a built-in recipe whose key a project
+    /// recipe of its kind has too, since a bare key names the project's.
+    pub fn reference(&self, entry: &Entry) -> String {
+        let builtin = entry.layer == Layer::BuiltIn;
+        if builtin && self.find(entry.kind, &entry.key, false).is_some() {
+            procgena_core::library::Reference::qualified(
+                procgena_core::library::BUILTIN,
+                &entry.key,
+            )
+        } else {
+            entry.key.clone()
+        }
+    }
+
     /// The first recipe of the library, in its order, with the key `key`
     /// and of kind `kind` if one is given: a project recipe before a
     /// built-in one of the same kind.
