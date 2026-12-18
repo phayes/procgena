@@ -53,7 +53,7 @@ Made by the user, 2026-12-16:
    `library.yml`.
 3. `assets/derived/` is ignored by git, named by content hash, and filled on
    demand or by a build command. A project's own derived files go in its
-   `.cache/`.
+   `.cache/derived/`.
 4. Every TreeGen plant gets a short recipe file. `profiles.json` stays
    compiled into `procgena_flora`, because the generator needs it.
 5. Only the leaf and twig card images move into `assets/`. They are still
@@ -514,7 +514,7 @@ it, and again offline from the saved file.
    its baker (agreed 2026-12-16).
 2. **Previews.** Studio's library pictures are read back from the GPU, saved
    as 256-pixel PNGs in the background, and loaded next time. Unsaved edits
-   are never written. Project recipes save to the project's `.cache/`.
+   are never written. Project recipes save to the project's `.cache/derived/`.
 3. **Impostors.** Point `procgena_impostor_bevy`'s existing cache folder at
    `derived/impostors` in the viewers. Studio's small 25-view bakes use the
    same format from `procgena_impostor`, but stay in memory.

@@ -440,8 +440,19 @@ Select **Textures** in the library to edit a [procedural surface](../texture/REA
 available in the tree bark and stone surface selectors. The preview and GLB
 export use the same GPU painters for colour, normals and material maps.
 Native leaf and branch selectors address authored cards separately. Studio
-loads the original colour and alpha from local BC7 files or a checksum-verified
-download. GLB embeds that image at the original top-level resolution.
+downloads each card into the assets folder's `textures/leaves/`, checks it
+against its checksum, and reads it from there afterwards. GLB embeds that image at the original top-level resolution.
+
+Files made from the built-in recipes are kept in the assets folder's
+`derived/` (see [assets/README.md](../assets/README.md)). Make the missing
+ones, list what is missing or unused, or delete what is unused, without
+opening Studio:
+
+```sh
+cargo run -p procgena -- assets build
+cargo run -p procgena -- assets check
+cargo run -p procgena -- assets prune
+```
 
 Search matches words in the name, other names, tags, key, kind, group and
 description, best match first. Press Enter to open the first match. A

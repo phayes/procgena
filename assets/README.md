@@ -41,3 +41,17 @@ draws and checks it against its checksum; for the Bevy viewers, run
 
 Previews, impostors and other files made from the recipes go in `derived/`.
 You can delete it at any time: everything in it is made again when needed.
+
+Each file is named `<folder>/<name>.<key>.<ext>`, where the key is a hash of
+everything the file was made from (see `procgena_core::derived`), so an edit
+to a recipe or a shader makes a new file that replaces the old one. Baked
+impostors, which the Bevy viewers save in `derived/impostors/`, are named by
+their impostor key instead. From the workspace root:
+
+```bash
+cargo run -p procgena -- assets build   # make what is missing
+cargo run -p procgena -- assets check   # list what is missing or unused
+cargo run -p procgena -- assets prune   # delete what is unused
+```
+
+These leave `derived/impostors/` alone.

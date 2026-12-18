@@ -192,7 +192,7 @@ Made by the user on 2026-11-24 in this planning session.
    Figures from crates.io on 2026-11-24. Whoever takes up the goal runs
    the replace / insert nested key / remove spike first.
 6. **Thumbnails are cached, not committed.** Keyed by content hash under
-   the project's `.cache/`. Built-in recipes' thumbnails are not shipped
+   the project's `.cache/derived/`. Built-in recipes' thumbnails are not shipped
    pre-rendered; they are rendered on first use too.
 7. **Textures convert on import,** with `ctt` (MIT/Apache/Zlib, v0.6.1,
    about 100k downloads): BC7 KTX2 with mipmaps and Zstandard. UASTC
@@ -667,7 +667,8 @@ runtime), which the impostor bake then uses.
   `OptionsHash`), `default_seed`, the capture recipe and a
   `THUMBNAIL_VERSION`. A recipe whose references change (a tree used by
   an Ecotope) changes the key through the referenced recipes' hashes.
-- **Thumbnail cache:** `<project>/.cache/thumbnails/<kind>/<key>.png`,
+- **Thumbnail cache:** `<project>/.cache/derived/previews/<kind>/<key>.<hash>.png`
+  (`procgena_core::derived`),
   never committed (decided). Built-in recipes' thumbnails are not
   shipped either: they are rendered on first use, like any other
   (decided).
@@ -1281,7 +1282,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
    per variant to the test.
 4. ~~**Built-in thumbnails in git.**~~ Answered (the user, 2026-11-26):
    not shipped. Built-in recipes' thumbnails are rendered on first use
-   into `.cache/`, like impostor bakes.
+   into `assets/derived/`, like impostor bakes.
 5. **Where the capture module lives.** `procgena_core_bevy` (proposed) or
    a new `procgena_capture` crate, or inside `procgena_impostor_bevy` with the
    bake on top.
