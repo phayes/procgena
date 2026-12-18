@@ -1988,6 +1988,12 @@ fn the_assets_folder_lists_its_cards_and_where_they_go() {
     );
     assert_eq!(library.cards().len(), 1);
 
+    // Its derived files go in its derived/ folder.
+    assert_eq!(
+        library.derived().unwrap().root(),
+        assets.join("derived").as_path()
+    );
+
     // A list that can't be read is a problem, and lists no cards.
     std::fs::write(assets.join("textures/cards.json"), "[]").unwrap();
     library.refresh().unwrap();

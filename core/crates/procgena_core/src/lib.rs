@@ -26,6 +26,8 @@
 //! - [`library`]: the [`Library`](library::Library) of built-in and
 //!   project recipes, looked up by key, with the references between them;
 //!   the folder of built-in assets; and searching assets in memory.
+//! - [`derived`]: files made from recipes, such as previews, kept on disk
+//!   under a key of everything they were made from.
 //! - [`meta`]: each kind's names, parts and settings metadata, read from
 //!   `<kind>.meta.yml` files, for tools that edit recipes.
 //! - [`texture`]: the tiling texture sets each crate lists in its
@@ -38,6 +40,7 @@
 mod address;
 pub mod chain;
 mod content_hash;
+pub mod derived;
 mod ground;
 pub mod hash;
 pub mod library;

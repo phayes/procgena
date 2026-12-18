@@ -21,6 +21,7 @@ use super::{
     BUILTIN, Layer, Problem, Reference, ReferenceSlot, References, check_namespace, setting_mut,
 };
 use crate::ChildKey;
+use crate::derived::DerivedStore;
 use crate::recipe::{
     Document, Recipe, RecipeFileError, RecipeMeta, diff, from_value, merge, to_value,
 };
@@ -848,6 +849,15 @@ impl Library {
     pub fn card_file(&self, card: &Card) -> Option<PathBuf> {
         let folder = self.builtin.folder.as_ref()?;
         Some(folder.join("textures").join(&card.path))
+    }
+
+    /// The store of files derived from the built-in recipes: the `derived/`
+    /// folder of the folder loaded with [`load_assets`](Self::load_assets).
+    /// `None` when no folder was loaded. A project's derived files have
+    /// their own store, [`DerivedStore::project`].
+    #[must_use]
+    pub fn derived(&self) -> Option<DerivedStore> {
+        self.builtin.folder.as_deref().map(DerivedStore::builtin)
     }
 
     /// What is wrong with the recipes: the problems found by the last
