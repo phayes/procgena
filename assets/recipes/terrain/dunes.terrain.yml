@@ -1,0 +1,33 @@
+name: Dunes
+description: Closely spaced single-octave crests and soft hollows.
+group: Drylands
+terrain:
+  base:
+    elevation: 16.0
+    swells:
+      height: 3.0
+      wavelength: 650.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      height: 2.5
+      wavelength: 70.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: 13.0
+      wavelength: 205.0
+      coverage: 1.0
+      octaves: 1
+    erosion: 0.05
+  edges:
+    margin: 140.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

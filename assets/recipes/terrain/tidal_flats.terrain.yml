@@ -1,0 +1,33 @@
+name: Tidal flats
+description: Low banks of silt and narrow channels near sea level.
+group: Coasts and oceans
+terrain:
+  base:
+    elevation: 1.0
+    swells:
+      height: 3.0
+      wavelength: 840.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      height: 0.6
+      wavelength: 90.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: -4.0
+      wavelength: 240.0
+      coverage: 0.48
+      octaves: 2
+    erosion: 0.15
+  edges:
+    margin: 175.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

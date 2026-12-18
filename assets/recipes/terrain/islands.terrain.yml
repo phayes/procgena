@@ -1,0 +1,32 @@
+name: Islands
+description: A sunken shelf with rounded islets and a broken volcanic backbone.
+group: Coasts and oceans
+terrain:
+  base:
+    elevation: -12.0
+    swells:
+      height: 25.0
+      wavelength: 820.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      wavelength: 135.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: 61.0
+      wavelength: 510.0
+      coverage: 0.48
+      octaves: 4
+    erosion: 0.65
+  edges:
+    margin: 255.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

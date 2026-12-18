@@ -1,0 +1,33 @@
+name: Desert
+description: Low, smooth ridges break up a gently rippled desert floor.
+group: Drylands
+terrain:
+  base:
+    elevation: 28.0
+    swells:
+      height: 4.0
+      wavelength: 920.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      height: 1.8
+      wavelength: 95.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: 34.0
+      wavelength: 320.0
+      coverage: 0.82
+      octaves: 2
+    erosion: 0.3
+  edges:
+    margin: 155.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

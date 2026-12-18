@@ -1,0 +1,33 @@
+name: Badlands
+description: A high, eroded plain cut by branching ravines.
+group: Drylands
+terrain:
+  base:
+    elevation: 86.0
+    swells:
+      height: 11.0
+      wavelength: 760.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      height: 6.0
+      wavelength: 155.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: -73.0
+      wavelength: 420.0
+      coverage: 0.76
+      octaves: 4
+    erosion: 1.6
+  edges:
+    margin: 210.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12
