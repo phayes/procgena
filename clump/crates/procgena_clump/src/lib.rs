@@ -83,7 +83,7 @@ pub use recipes::ClumpRecipe;
 /// setting's label, description, range and conditions, for tools that edit
 /// clump recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const CLUMP_META: &str = include_str!("../recipes/clump.meta.yml");
+pub const CLUMP_META: &str = include_str!("clump.meta.yml");
 pub use procgena_core::recipe::RecipeFileError;
 
 #[cfg(test)]
