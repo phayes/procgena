@@ -314,11 +314,151 @@ Flaky bark is a more demanding test of very thin surfaces and
 overlapping layers. Flat granite or marble provides a control for
 the independent material sampler.
 
-## 8. Implementation and migration
+## 8. Prior art to research
+
+This is an established family of techniques, not a new method of
+texture synthesis. The implementation should study the following
+systems before settling its field, material and bake interfaces. They
+are references for the implementation; Procgena does not need to adopt
+their graph editors, dependencies or file formats.
+
+### Material Maker
+
+[Material Maker](https://github.com/RodZill4/material-maker) is the
+closest reference: a Godot-based, open-source procedural material tool.
+The [0.8 release in January 2020](https://rodzilla.itch.io/material-maker/devlog/120610/material-maker-08)
+introduced 3D SDF primitives, transforms and operations, and a
+raymarching node to project them into texture maps.
+
+The documented workflow separates the
+[3D SDF geometry nodes](https://rodzill4.github.io/material-maker/doc/node_3d_sdf.html)
+from the [3D texture nodes](https://rodzill4.github.io/material-maker/doc/node_3d_texture.html).
+Its Render node generates height and direct SDF normals. A colour
+index identifies the material of a shape; the Apply and Select nodes
+use the generated height and index to evaluate the appropriate 3D
+texture on the surface.
+
+Read the implementations themselves, pinned to revision
+`8ab66fa760e241a125cfcacf54a204778d349f51`:
+
+- [Render (`raymarching.mmg`)](https://github.com/RodZill4/material-maker/blob/8ab66fa760e241a125cfcacf54a204778d349f51/addons/material_maker/nodes/raymarching.mmg):
+  orthographic first-hit tracing, height, normal and colour-index
+  outputs. It uses a fixed 100-iteration limit and a distance
+  threshold; review the termination and failure behaviour rather than
+  carrying its constants or normal-coordinate convention into
+  Procgena unexamined.
+- [Apply (`tex3d_apply.mmg`)](https://github.com/RodZill4/material-maker/blob/8ab66fa760e241a125cfcacf54a204778d349f51/addons/material_maker/nodes/tex3d_apply.mmg):
+  reconstructs the material sample coordinates from UV, rendered
+  height and colour index. Compare this with a hit buffer retaining
+  metric position, normal and stable feature identity.
+- Inspect its primitive, Boolean, repetition, warp and 3D noise nodes
+  and the original skull and brick-pile example graphs. In particular,
+  study repeating feature ownership and distance evaluation near
+  tile boundaries.
+- Its [Occlusion](https://rodzill4.github.io/material-maker/doc/node_filter_occlusion.html)
+  and [HBAO](https://rodzill4.github.io/material-maker/doc/node_filter_hbao.html)
+  nodes use heightmaps. Use them as references for a cheap AO method
+  and compare that with direct visibility queries against implicit
+  geometry, rather than assuming the two produce equivalent results.
+
+Material Maker's repository is [MIT-licensed unless otherwise
+specified](https://github.com/RodZill4/material-maker/blob/master/LICENSE.md).
+Check the licence and attribution of each individual algorithm or file
+before reuse, including any third-party SDF implementations.
+
+### Adobe Substance 3D Designer
+
+[Designer 16.0, released April 14, 2026](https://experienceleague.adobe.com/en/docs/substance-3d-designer/using/release-notes/version-16-0),
+added a 3D SDF authoring toolset and Shape splatter v2. It is a recent
+commercial example of SDF-based material generation.
+
+- [Shape splatter v2](https://experienceleague.adobe.com/en/docs/substance-3d-designer/using/substance-graphs/nodes-reference-for-substance-graphs/node-library/texture-generators/patterns/shape-splatter-v2)
+  scatters, rotates and scales 3D procedural SDF shapes. It produces
+  height, normal, colour, roughness and metalness outputs and retains
+  shape and material IDs, surface coordinates and transforms for later
+  evaluation. Study its distribution, bounding frames, overlap
+  handling and background-height composition.
+- The [Shape splatter v2 colour mapper](https://experienceleague.adobe.com/en/docs/substance-3d-designer/using/substance-graphs/nodes-reference-for-substance-graphs/node-library/texture-generators/patterns/shape-splatter-v2-mapper-color)
+  uses the geometry outputs for independent UV, triplanar and custom
+  material mappings. Its custom mapping inputs include object-space
+  surface position, normal, shape ID and material ID, closely matching
+  the proposed surface-sample contract.
+- [Working with SDF functions](https://experienceleague.adobe.com/en/docs/substance-3d-designer/using/learning-tutorials/workflows/working-with-sdf-functions)
+  describes reusable shape functions and the authoring workflow.
+  Review the Rusty bolts sample as an example of geometry/material
+  separation and per-shape variation.
+
+Shape splatter is a scattering and composition tool, not evidence that
+its internal solver or AO implementation matches the proposed full
+periodic implicit field. Treat the public documentation and observable
+outputs as design references, not as a source of proprietary code.
+
+### Chisel for Blender
+
+[Chisel's SDF baking documentation](https://chisel.ezelar.com/v4/render-engine/baking)
+describes a mesh-free orthographic raymarcher that exports gradient-based
+world-space normals, linear depth and silhouette masks. Its diffuse
+output is a shaded image, not the independent procedural PBR material
+function proposed here.
+
+Study its bake framing, direction, depth encoding, silhouette treatment
+and normal convention. This is a useful example of direct geometry
+baking even without a separate procedural material system.
+
+### Mathematical foundations
+
+- Darwyn Peachey, [Solid Texturing of Complex Surfaces
+  (1985)](https://doi.org/10.1145/325165.325246), and the early solid
+  texturing and procedural noise work by Gardner and Perlin. See
+  [Physically Based Rendering, Solid and Procedural
+  Texturing](https://www.pbr-book.org/3ed-2018/Texture/Solid_and_Procedural_Texturing)
+  for an overview of evaluating materials in 3D rather than in UV
+  coordinates.
+- John C. Hart, [Sphere Tracing: A Geometric Method for the Antialiased
+  Ray Tracing of Implicit Surfaces
+  (1996)](https://doi.org/10.1007/s003710050084). Study the conservative
+  step guarantee and derivative bounds, especially for warped and
+  approximate distance fields. This is the basis for choosing a
+  reliable intersection policy rather than blindly adding fixed ray
+  steps.
+
+### Questions for the implementation
+
+Record findings and prototype measurements before fixing the new
+interfaces and migrating recipes:
+
+- Which distance primitives, bounds, repetition operators and
+  material-sampling contracts can be reused or independently
+  implemented with suitable licensing and metric units?
+- Can independent material evaluation reconstruct all necessary
+  attributes from height and IDs, or should the hit pass retain
+  feature-local coordinates and normals as additional fields?
+- Which analytic or bounded numerical hit strategy handles thin layers,
+  sharp seams and overlapping solids within the performance budget?
+- How do reference systems keep seamless geometry, material selection
+  and normals consistent across a tile boundary? Test our periodic
+  field directly, including out-of-tile AO samples.
+- What measurable benefit does direct SDF AO provide over
+  height-based AO, and at what GPU cost?
+- Which natural-surface examples best demonstrate independent shape and
+  material reuse? Compare at matched physical scale. Document the
+  limits of the reference systems rather than assuming their quality,
+  determinism or performance transfers to WESL/WGPU.
+
+The relevant contribution for Procgena is the integration of these
+established techniques into a seeded, shared recipe library with
+deterministic GPU generation and existing surface-map consumers.
+
+## 9. Implementation and migration
 
 Use an incremental, opt-in migration alongside the current painters.
 Do not reinterpret every shipped recipe or change imported TreeGen
 plant atlases and authored cards as part of the first implementation.
+
+Start with the prior-art investigation in [section 8](#8-prior-art-to-research).
+Review the reference implementations and document the trade-offs before
+settling the geometry and material interfaces. Use the prototypes to test
+those choices rather than attempting to reproduce either editor.
 
 1. **Options and validation.** Add the independent SDF selector and
    geometry controls to `procgena_texture`; add matching metadata and UI
@@ -366,7 +506,7 @@ combination. Avoid compiling a new pipeline for every seed or palette,
 and avoid storing a dense 3D volume. A two-dimensional bake scales with
 texel count and the bounded cost of the field queries.
 
-## 9. Validation and performance
+## 10. Validation and performance
 
 Before migrating the catalogue:
 
@@ -399,7 +539,7 @@ The prototype should establish a measurable visual or authoring benefit
 without an unacceptable increase in bake time or memory. Set a numerical
 performance budget using those measurements before broad migration.
 
-## 10. Limits and open choices
+## 11. Limits and open choices
 
 A 2D baked map represents the first visible surface from one projection.
 It cannot reproduce hidden surfaces, true overhangs, silhouette changes,
