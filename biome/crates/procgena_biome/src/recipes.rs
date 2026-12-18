@@ -131,14 +131,7 @@ impl BiomeRecipe {
     /// out.
     pub fn built_in(library: &Library) -> Result<Vec<BiomeRecipe>, BuiltInBiomesError> {
         use procgena_core::recipe::Recipe;
-        let kind = crate::BiomeFile::KIND;
-        if !library.kinds().any(|registered| registered == kind) {
-            return Err(BuiltInBiomesError::NoBiomeKind(
-                RecipeFileError::UnknownKind {
-                    kind: kind.to_owned(),
-                },
-            ));
-        }
+        Self::check_kind(library)?;
 
         // The built-in entries, in the code catalogue's order while it
         // exists, then any others in the library's order.
@@ -159,27 +152,70 @@ impl BiomeRecipe {
         entries
             .into_iter()
             .map(|entry| {
-                let failed = |error| BuiltInBiomesError::Biome {
-                    key: entry.key.clone(),
-                    error,
-                };
-                let file = library
-                    .resolve::<crate::BiomeFile>(&Reference::qualified(BUILTIN, &entry.key))
-                    .map_err(failed)?;
-                let biome = file
-                    .options
-                    .resolve()
-                    .map_err(|message| failed(RecipeFileError::Invalid { message }))?;
-                Ok(BiomeRecipe {
-                    key: entry.key.into(),
-                    name: file.name().to_owned().into(),
-                    description: file.description().to_owned().into(),
-                    group: file.group().to_owned().into(),
-                    biome,
-                    default_seed: file.options.default_seed,
-                })
+                let reference = Reference::qualified(BUILTIN, &entry.key);
+                Self::read(library, &reference, entry.key)
             })
             .collect()
+    }
+
+    /// The Biome `key` names in `library`, resolved: a project Biome, or a
+    /// built-in one (`builtin:` in front names only those). A bare key
+    /// finds the project's Biome first. The recipes it names are found in
+    /// `library` too.
+    ///
+    /// # Errors
+    ///
+    /// [`BuiltInBiomesError::NoBiomeKind`] if `library` has no Biome kind
+    /// (register [`BiomeFile`](crate::BiomeFile) in it), and
+    /// [`BuiltInBiomesError::Biome`] if there is no such Biome, it can't be
+    /// read, or its settings aren't valid.
+    pub fn find(library: &Library, key: &str) -> Result<BiomeRecipe, BuiltInBiomesError> {
+        Self::check_kind(library)?;
+        let short = Reference::parse(key).map_or(key, |reference| reference.key);
+        Self::read(library, key, short.to_owned())
+    }
+
+    /// Checks that `library` has the Biome kind.
+    fn check_kind(library: &Library) -> Result<(), BuiltInBiomesError> {
+        use procgena_core::recipe::Recipe;
+        let kind = crate::BiomeFile::KIND;
+        if library.kinds().any(|registered| registered == kind) {
+            Ok(())
+        } else {
+            Err(BuiltInBiomesError::NoBiomeKind(
+                RecipeFileError::UnknownKind {
+                    kind: kind.to_owned(),
+                },
+            ))
+        }
+    }
+
+    /// The Biome `reference` names in `library`, resolved, under `key`.
+    fn read(
+        library: &Library,
+        reference: &str,
+        key: String,
+    ) -> Result<BiomeRecipe, BuiltInBiomesError> {
+        use procgena_core::recipe::Recipe;
+        let failed = |error| BuiltInBiomesError::Biome {
+            key: key.clone(),
+            error,
+        };
+        let file = library
+            .resolve::<crate::BiomeFile>(reference)
+            .map_err(failed)?;
+        let biome = file
+            .options
+            .resolve()
+            .map_err(|message| failed(RecipeFileError::Invalid { message }))?;
+        Ok(BiomeRecipe {
+            name: file.name().to_owned().into(),
+            description: file.description().to_owned().into(),
+            group: file.group().to_owned().into(),
+            biome,
+            default_seed: file.options.default_seed,
+            key: key.into(),
+        })
     }
 
     /// Lists every built-in recipe in group order: the empty Biomes of

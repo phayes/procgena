@@ -1,6 +1,6 @@
 use glam::{DVec2, Vec2};
 use procgena_biome::{BiomeFile, BiomeRecipe, PlacementArea, PlacementInput};
-use procgena_core::recipe::{self, Recipe};
+use procgena_core::recipe;
 use procgena_terrain::{Boundary, Region, RegionId};
 
 mod support;
@@ -22,7 +22,7 @@ fn square() -> Region {
 #[test]
 fn covered_recipes_place_each_rule_and_respect_outer_masks() {
     for name in ["pine_glade", "rock_garden", "tg_coastal_glade"] {
-        let p = BiomeRecipe::named(name).unwrap();
+        let p = BiomeRecipe::find(&support::library(), name).unwrap();
         let terrain = p.biome.build(p.default_seed, square(), &[]).unwrap();
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(24.));
         let input = PlacementInput::new(&terrain, area, p.default_seed);
@@ -60,8 +60,8 @@ fn biome_documents_check_tags_and_weights() {
         let text = format!("biome:\n  ecotopes:\n    grass: {{{rule}}}\n");
         assert!(library.read::<BiomeFile>("test", &text).is_err(), "{bad}");
     }
-    let file = BiomeFile::named("pine_glade").unwrap();
-    let saved = recipe::write(file, None);
+    let file = library.resolve::<BiomeFile>("pine_glade").unwrap();
+    let saved = recipe::write(&*file, None);
     assert_eq!(
         library.read::<BiomeFile>("copy", &saved).unwrap().options,
         file.options
@@ -102,7 +102,9 @@ fn a_biome_naming_recipes_without_a_library_is_refused() {
 #[test]
 fn hard_filters_use_the_actual_ground_at_each_instance() {
     use procgena_terrain::{Flags, Landform};
-    let mut biome = BiomeRecipe::named("pine_glade").unwrap().biome.clone();
+    let mut biome = BiomeRecipe::find(&support::library(), "pine_glade")
+        .unwrap()
+        .biome;
     let terrain = biome.build(4, square(), &[]).unwrap();
     let input = PlacementInput::new(
         &terrain,
@@ -133,7 +135,9 @@ fn hard_filters_use_the_actual_ground_at_each_instance() {
 #[test]
 fn regional_map_applies_flags_and_weights_across_a_transition() {
     use procgena_terrain::{Flags, Labels, Landform};
-    let biome = &BiomeRecipe::named("pine_glade").unwrap().biome;
+    let biome = &BiomeRecipe::find(&support::library(), "pine_glade")
+        .unwrap()
+        .biome;
     let labels = (0..16)
         .map(|x| Labels {
             landform: if x < 8 {
@@ -162,7 +166,7 @@ fn regional_map_applies_flags_and_weights_across_a_transition() {
 #[test]
 fn region_preview_preserves_placements_when_adding_detail() {
     use procgena_core::FlatGround;
-    let recipe = BiomeRecipe::named("pine_glade").unwrap();
+    let recipe = BiomeRecipe::find(&support::library(), "pine_glade").unwrap();
     let biome = &recipe.biome;
     let glade = biome
         .ecotope_rules

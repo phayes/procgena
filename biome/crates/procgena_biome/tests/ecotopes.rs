@@ -258,7 +258,7 @@ fn per_layer_ground_and_slope_limit() {
 fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
     use procgena_biome::{BiomeRecipe, CoverageAgreement, EcotopeRule, place_coverage};
     use procgena_terrain::{Flags, Labels, Landform};
-    let mut biome = BiomeRecipe::named("plains").unwrap().biome.clone();
+    let mut biome = BiomeRecipe::find(&library(), "plains").unwrap().biome;
     for (name, width) in [("west", 2.), ("east", 8.)] {
         biome.ecotope_rules.push(EcotopeRule {
             key: key(name),

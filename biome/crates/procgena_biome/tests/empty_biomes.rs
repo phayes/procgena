@@ -3,6 +3,7 @@
 
 use glam::DVec2;
 use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
+use procgena_core::library::Reference;
 use procgena_terrain::{
     Boundary, Convergence, Elevation, Region, RegionId, RegionSpec, StitchedWorld, Terrain,
     TerrainGenerator, TerrainOptions,
@@ -106,10 +107,26 @@ fn assert_same_land(a: &Terrain, b: &Terrain, origin: DVec2, label: &str) -> Cov
 
 #[test]
 fn every_terrain_recipe_has_an_empty_biome() {
+    let library = support::library();
     for terrain in support::terrains() {
-        let recipe = BiomeRecipe::bare(&terrain.key)
-            .unwrap_or_else(|| panic!("{} has no empty Biome", terrain.name));
-        assert_eq!(recipe.biome.terrain, BiomeTerrain::recipe(&terrain));
+        let recipe = BiomeRecipe::find(&library, &terrain.key)
+            .unwrap_or_else(|error| panic!("{} has no empty Biome: {error}", terrain.name));
+        // It names the Terrain recipe, whether written with its layer or
+        // not, and has its settings.
+        let named = recipe
+            .biome
+            .terrain
+            .reference
+            .as_ref()
+            .and_then(|r| r.as_str());
+        let named = named.map(|r| Reference::parse(r).unwrap().key);
+        assert_eq!(named, Some(&*terrain.key), "{}", recipe.key);
+        assert_eq!(
+            recipe.biome.terrain.options,
+            BiomeTerrain::recipe(&terrain).options,
+            "{}",
+            recipe.key
+        );
         assert!(recipe.biome.is_empty(), "{}", recipe.key);
         assert_eq!(recipe.default_seed, 0, "{}", recipe.key);
     }
@@ -119,8 +136,10 @@ fn every_terrain_recipe_has_an_empty_biome() {
 fn empty_biome_builds_the_same_land_as_its_terrain() {
     let mut features = 0;
     let mut wet_points = 0;
+    let library = support::library();
     for terrain in support::terrains() {
-        let recipe = BiomeRecipe::bare(&terrain.key).expect("every recipe has an empty Biome");
+        let recipe =
+            BiomeRecipe::find(&library, &terrain.key).expect("every recipe has an empty Biome");
         for seed in SEEDS {
             let label = format!("{} seed {seed}", recipe.key);
             let built = recipe
@@ -203,7 +222,7 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
         let from_biomes = pairs.clone().map(|(id, origin, terrain)| RegionSpec {
             id,
             polygon: square(origin),
-            options: BiomeRecipe::bare(&terrain.key)
+            options: BiomeRecipe::find(&support::library(), &terrain.key)
                 .expect("every recipe has an empty Biome")
                 .biome
                 .terrain_options(seed),
@@ -237,8 +256,9 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
 }
 
 #[test]
-fn catalogue_keys_are_unique_and_named_finds_them() {
-    let recipes: Vec<_> = BiomeRecipe::all().collect();
+fn built_in_keys_are_unique_and_find_finds_them() {
+    let library = support::library();
+    let recipes = BiomeRecipe::built_in(&library).unwrap();
     assert_eq!(
         recipes.iter().filter(|p| p.biome.is_empty()).count(),
         support::terrains().len()
@@ -250,8 +270,8 @@ fn catalogue_keys_are_unique_and_named_finds_them() {
             "duplicate key {}",
             recipe.key
         );
-        assert_eq!(BiomeRecipe::named(&recipe.key), Some(*recipe));
+        assert_eq!(&BiomeRecipe::find(&library, &recipe.key).unwrap(), recipe);
         assert!(!recipe.name.is_empty() && !recipe.description.is_empty());
     }
-    assert_eq!(BiomeRecipe::named("PLAINS"), None);
+    assert!(BiomeRecipe::find(&library, "PLAINS").is_err());
 }

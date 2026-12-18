@@ -503,14 +503,16 @@ fn pick_translated_ecotope_instance() {
 #[test]
 #[ignore = "requires a GPU"]
 fn draw_biome_at_region_and_specimen_scales() {
-    use procgena_core::recipe::Recipe;
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
 
-    let spec = Specimen::of(procgena_biome::BiomeFile::named("pine_glade").unwrap());
+    let file = crate::recipes::registry()
+        .resolve::<procgena_biome::BiomeFile>("pine_glade")
+        .unwrap();
+    let spec = Specimen::of(&*file);
     use super::ecotope::{Prepared, Scene, Upload};
     let generator = Generator::new(&d);
     let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
@@ -689,7 +691,6 @@ fn measure_regional_drawing() {
         ecotope::{Prepared, Scene, Upload},
         tiles::Tiles,
     };
-    use procgena_core::recipe::Recipe;
     use std::{
         sync::{Arc, atomic::AtomicBool},
         time::Instant,
@@ -717,8 +718,10 @@ fn measure_regional_drawing() {
             view_formats: &[],
         })
         .create_view(&Default::default());
+    let library = crate::recipes::registry();
     for name in ["pine_glade", "rock_garden"] {
-        let spec = Specimen::of(procgena_biome::BiomeFile::named(name).unwrap());
+        let file = library.resolve::<procgena_biome::BiomeFile>(name).unwrap();
+        let spec = Specimen::of(&*file);
         let biome = crate::recipes::biome(&spec).unwrap();
         let region = Region::new(&biome, spec.seed()).unwrap();
         let cache = Arc::new(
