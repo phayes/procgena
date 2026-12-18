@@ -112,7 +112,7 @@ fn an_entry_read_from_a_link_writes_the_link_back_with_both_halves() {
 }
 
 #[test]
-fn an_entrys_own_changes_survive_a_link() {
+fn changes_to_an_entry_survive_a_link() {
     let source = json!({ "base": "river_stone", "scale": 0.7 });
     let read = ecotope(json!({
         "tuned": { "stone": linked("stone", source.clone()), "density": 0.05 }
