@@ -14,6 +14,7 @@ use serde::de::DeserializeSeed;
 use super::*;
 
 mod recipes;
+mod web_library;
 
 /// A library of every kind an Ecotope can name, with only the built-in
 /// recipes of the assets folder.

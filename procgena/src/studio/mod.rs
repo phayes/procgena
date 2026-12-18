@@ -8,6 +8,7 @@ use crate::recipes::{BIOME, TERRAIN, WORLD, family};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
 use library::Library;
+#[cfg(test)]
 pub(crate) use library::STUDIO_GROUP;
 use procgena_gpu::Specimen;
 

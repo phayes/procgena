@@ -240,6 +240,40 @@ fn terrain_inspector_covers_every_relief_and_border_control() {
 mod tests {
     use super::*;
 
+    /// The whole folder of built-in assets reads without a problem, and
+    /// every recipe in it reads, for every kind Studio edits. Studio edits
+    /// every kind with a folder there except clumps and trees, whose own
+    /// crates check their folders.
+    #[test]
+    fn the_whole_assets_folder_loads_without_a_problem() {
+        use std::collections::BTreeSet;
+        let library = builtin_library();
+        assert_eq!(library.problems(), &[], "the assets folder reads cleanly");
+
+        // Every kind with a folder is Studio's, but clumps and trees.
+        let recipes = procgena_core::library::assets_dir().join("recipes");
+        let folders: BTreeSet<String> = std::fs::read_dir(&recipes)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .filter(|entry| entry.file_type().unwrap().is_dir())
+            .map(|entry| entry.file_name().into_string().unwrap())
+            .collect();
+        let kinds: BTreeSet<String> = library.kinds().map(str::to_owned).collect();
+        let skipped: Vec<&String> = folders.difference(&kinds).collect();
+        assert_eq!(skipped, ["clump", "tree"]);
+
+        // Every recipe reads.
+        let mut problems = Vec::new();
+        for kind in library.kinds() {
+            for entry in library.entries(kind) {
+                if let Err(error) = resolve(&library, kind, &entry.key, entry.layer) {
+                    problems.push(format!("{kind}/{}: {error}", entry.key));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
     /// Saving a built-in recipe unchanged as a new project recipe, as the
     /// Studio does, keeps it as its base and writes no settings of its own:
     /// the settings the Studio holds read back as the base's full settings.
