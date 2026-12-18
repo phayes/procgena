@@ -1,0 +1,12 @@
+name: Lichen Boulder
+description: A boulder with softer edges and a lichen-covered appearance.
+group: Large
+stone:
+  default_seed: 412
+  carve:
+    steps: 14
+    smoothness: 0.12
+  surface:
+    displacement_scale: 0.1
+  material:
+    texture: yellow_lichen_outcrop

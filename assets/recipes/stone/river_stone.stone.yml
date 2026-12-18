@@ -1,0 +1,19 @@
+name: River Stone
+description: A flat, rounded stone with a 60 cm size setting, resembling a river rock.
+group: Small
+stone:
+  default_seed: 31
+  scale: 0.6
+  stretch:
+  - 1.0
+  - 0.45
+  - 0.75
+  carve:
+    steps: 4
+    smoothness: 0.3
+  surface:
+    displacement_scale: 0.03
+    displacement_spread: 6.0
+  material:
+    texture: coastal_pumice
+    texture_size: 0.3

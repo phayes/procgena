@@ -1,0 +1,26 @@
+name: Hewn Stone
+description: >-
+  A roughly squared stone block with chipped edges, rough faces and a 1 m size
+  setting.
+group: Medium
+stone:
+  default_seed: 17
+  scale: 1.0
+  stretch:
+  - 1.0
+  - 0.55
+  - 0.7
+  carve:
+    steps: 30
+    smoothness: 0.03
+    base_radius: 1.0
+    radius_min: 5.0
+    depth: 0.9
+    blockiness: 0.9
+  surface:
+    displacement_scale: 0.08
+    displacement_spread: 8.0
+  mesh:
+    mesher: dual_contouring
+  material:
+    texture_size: 0.8

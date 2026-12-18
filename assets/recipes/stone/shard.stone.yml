@@ -1,0 +1,22 @@
+name: Shard
+description: A slim rock fragment with sharp edges.
+group: Medium
+stone:
+  default_seed: 58
+  scale: 1.5
+  stretch:
+  - 0.5
+  - 1.0
+  - 0.45
+  placement:
+    settle: false
+  carve:
+    steps: 22
+    smoothness: 0.01
+    radius_min: 4.0
+    depth: 0.86
+  surface:
+    displacement_scale: 0.08
+  material:
+    texture: amber_gritstone
+    texture_size: 0.6
