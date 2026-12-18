@@ -93,16 +93,16 @@ pub use options::{
     ClusterKind, ClusterShape, Facing, FlowerShape, FruitOptions, FruitShape, ItemShape,
     OptionsError, Variation,
 };
-pub use recipes::{FlowerRecipe, FruitRecipe, cluster_recipes};
+pub use recipes::{FlowerRecipe, FruitRecipe};
 
 /// The text of `fruit.meta.yml`: each fruit setting's label, description,
 /// range and conditions, for tools that edit fruit recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const FRUIT_META: &str = include_str!("../recipes/fruit.meta.yml");
+pub const FRUIT_META: &str = include_str!("fruit.meta.yml");
 
 /// The text of `flower.meta.yml`: each flower setting's label,
 /// description, range and conditions, for tools that edit flower recipes.
 /// Read it with [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const FLOWER_META: &str = include_str!("../recipes/flower.meta.yml");
+pub const FLOWER_META: &str = include_str!("flower.meta.yml");
 pub use procgena_core::recipe::RecipeFileError;
 pub use skeleton::{ClusterItem, ClusterStalk, FruitSkeleton, ItemVariation};

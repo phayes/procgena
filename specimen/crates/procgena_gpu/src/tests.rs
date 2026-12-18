@@ -603,25 +603,29 @@ fn read_back<P: procgena_core::recipe::Recipe + PartialEq + std::fmt::Debug>(
 fn every_built_in_reads_back_through_its_settings() {
     use procgena_deadwood::DeadwoodRecipe;
     use procgena_flora::FloraRecipe;
-    use procgena_fruit::{FlowerRecipe, FruitRecipe};
     use procgena_mushroom::MushroomRecipe;
     use procgena_plant::PlantRecipe;
     use procgena_stone::StoneRecipe;
     use procgena_texture::TextureRecipe;
 
+    // Fruit and flower recipes are files only, with no code recipes to
+    // compare.
+    let files_only = ["flower", "fruit"];
     let r = registry();
     let results = [
         read_back::<FloraRecipe>(&r),
         read_back::<MushroomRecipe>(&r),
         read_back::<PlantRecipe>(&r),
-        read_back::<FlowerRecipe>(&r),
-        read_back::<FruitRecipe>(&r),
         read_back::<DeadwoodRecipe>(&r),
         read_back::<TextureRecipe>(&r),
         read_back::<StoneRecipe>(&r),
     ];
     let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
-    assert_eq!(r.kinds().collect::<Vec<_>>(), kinds);
+    let in_code: Vec<&str> = r
+        .kinds()
+        .filter(|kind| !files_only.contains(kind))
+        .collect();
+    assert_eq!(in_code, kinds);
     let problems: Vec<&String> = results.iter().flat_map(|r| &r.problems).collect();
     assert!(problems.is_empty(), "{problems:#?}");
     let counts: Vec<(&str, usize, usize)> = results
@@ -634,8 +638,6 @@ fn every_built_in_reads_back_through_its_settings() {
             ("flora", 1463, 1463),
             ("mushroom", 11, 11),
             ("plant", 27, 27),
-            ("flower", 1, 1),
-            ("fruit", 2, 2),
             ("deadwood", 16, 16),
             ("texture", 73, 73),
             ("stone", 11, 11),
