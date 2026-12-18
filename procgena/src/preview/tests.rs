@@ -2087,3 +2087,37 @@ fn impostor_pictures() {
         std::fs::write(folder.join("measures.txt"), &measures).unwrap();
     }
 }
+
+#[test]
+fn thumbnails_beyond_the_cap_drop_the_least_recently_shown() {
+    use crate::recipes::RecipeId;
+    let mut images = Default::default();
+    let mut textures = Default::default();
+    let mut preview = super::Preview::new(&mut images, &mut textures);
+    let id = |n: usize| RecipeId::recipe("flora", &format!("plant_{n}"), true);
+    let specimen = flora("tg_english_oak_full");
+
+    // The first recipe stays on screen while 300 others are shown, one a
+    // frame.
+    for n in 0..300 {
+        preview.visible = vec![id(0), id(n)];
+        preview.set_thumbnail(&mut images, &mut textures, id(n), specimen.clone());
+        preview.keep_thumbnails(&mut textures);
+    }
+    assert!(preview.thumbnail(&id(0)).is_some());
+    assert!(preview.thumbnail(&id(299)).is_some());
+    let kept = (0..300)
+        .filter(|&n| preview.thumbnail(&id(n)).is_some())
+        .count();
+    assert_eq!(kept, super::THUMBNAILS);
+    // The oldest after the first are the ones dropped.
+    assert!(preview.thumbnail(&id(1)).is_none());
+    assert!(
+        preview
+            .thumbnail(&id(300 - super::THUMBNAILS + 1))
+            .is_some()
+    );
+
+    preview.forget_thumbnails(&mut textures);
+    assert!((0..300).all(|n| preview.thumbnail(&id(n)).is_none()));
+}

@@ -13,9 +13,9 @@ use super::Library;
 use super::library::settle_links;
 use super::{Dialog, Editor, FLORA_SEEDS, seed_offset};
 use crate::preview::Preview;
-use crate::recipes::{TERRAIN, family, kinds, metadata, validate};
+use crate::recipes::{RecipeId, TERRAIN, family, kinds, metadata, validate};
 use bevy_egui::egui::{self, *};
-use procgena_core::library::{BUILTIN, Reference};
+use procgena_core::library::{BUILTIN, Layer, Reference};
 use procgena_gpu::Specimen;
 
 const INK: Color32 = Color32::from_rgb(20, 25, 27);
@@ -228,13 +228,16 @@ impl Editor {
                     }
                 }
                 if ui
-                    .add_enabled(self.library.project.is_some(), Button::new("Reload"))
-                    .on_hover_text("Keep unsaved drafts and refresh saved files")
+                    .button("Reload")
+                    .on_hover_text(
+                        "Read the recipe files again, built-in and project, keeping unsaved drafts",
+                    )
                     .clicked()
                 {
                     ui.close();
                     let previous = self.library.current().current.kind;
                     self.library.refresh();
+                    self.open_neighbour();
                     if self.neighbour().is_none() {
                         self.neighbour = None;
                         self.terrain.swap = false;
@@ -393,7 +396,7 @@ impl Editor {
                 let mut cancel = false;
                 let response = Modal::new("quit".into()).show(ctx, |ui| {
                     ui.heading("Discard unsaved edits?");
-                    for item in self.library.items.iter().filter(|item| item.dirty()) {
+                    for item in self.library.dirty_drafts() {
                         ui.label(&item.name);
                     }
                     ui.horizontal(|ui| {
@@ -701,7 +704,12 @@ mod tests {
             frame(&mut editor, vec![]);
         }
         // Leave room below the highlighted item even on a cold launch.
-        assert!(editor.visible.contains(&(editor.library.active + 1)));
+        let at = editor
+            .visible
+            .iter()
+            .position(|id| id == editor.library.active())
+            .unwrap();
+        assert!(editor.visible.len() > at + 1);
         let draft = editor.library.current().current.seeded(704);
         editor.library.selected().edit(draft, false);
         editor.save(false);
@@ -726,12 +734,10 @@ mod tests {
         assert_eq!(editor.displayed().seed(), 334);
         editor.compare = false;
         assert_eq!(editor.displayed().seed(), 704);
-        let opened = Library::open(Some(&folder));
-        assert!(
-            opened
-                .items
-                .iter()
-                .any(|d| d.key == "alley_oak" && d.saved.seed() == 704)
+        let mut opened = Library::open(Some(&folder));
+        assert_eq!(
+            opened.open_key("flora", "alley_oak", false).saved.seed(),
+            704
         );
         std::fs::remove_dir_all(folder).unwrap();
     }

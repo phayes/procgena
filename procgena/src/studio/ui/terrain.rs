@@ -166,23 +166,19 @@ impl Editor {
                         "Apply your edits to the centre and all surrounding regions as you drag",
                     );
                 ui.separator();
-                for d in self
-                    .library
-                    .items
-                    .iter()
-                    .filter(|d| d.saved.kind == TERRAIN && !d.detached)
-                {
-                    let label = if d.builtin {
+                for (d, _) in self.library.pickable(TERRAIN) {
+                    let label = if d.layer == Layer::BuiltIn {
                         d.name.clone()
                     } else {
                         format!("{} · Project", d.name)
                     };
-                    ui.selectable_value(&mut self.neighbour, Some(Neighbour::from_draft(d)), label)
+                    ui.selectable_value(&mut self.neighbour, Some(Neighbour::from_entry(d)), label)
                         .on_hover_text(format!("{}\n{}", d.description, d.key));
                 }
             })
             .response
             .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved recipe");
+        self.open_neighbour();
         if self.neighbour.is_none() {
             self.terrain.swap = false;
         }

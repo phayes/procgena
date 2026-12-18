@@ -4,7 +4,7 @@ mod project;
 mod ui;
 
 use crate::preview::{Preview, TerrainView, View};
-use crate::recipes::{BIOME, TERRAIN, WORLD, family};
+use crate::recipes::{BIOME, RecipeId, TERRAIN, WORLD, family};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
 use library::Library;
@@ -49,11 +49,16 @@ struct Neighbour {
 }
 
 impl Neighbour {
-    fn from_draft(draft: &library::Draft) -> Self {
+    fn from_entry(entry: &procgena_core::library::Entry) -> Self {
         Self {
-            builtin: draft.builtin,
-            key: draft.key.clone(),
+            builtin: entry.layer == procgena_core::library::Layer::BuiltIn,
+            key: entry.key.clone(),
         }
+    }
+
+    /// The neighbouring Terrain recipe.
+    fn id(&self) -> RecipeId {
+        RecipeId::recipe(TERRAIN, &self.key, self.builtin)
     }
 }
 
@@ -66,7 +71,12 @@ struct Editor {
     search: String,
     reveal: bool,
     library_height: f32,
-    visible: Vec<usize>,
+    /// The recipes whose thumbnails were on screen this frame.
+    visible: Vec<RecipeId>,
+    /// Whether the seed strip was on screen this frame.
+    seeds_visible: bool,
+    /// The recipes on screen that couldn't be read for a thumbnail.
+    unreadable: std::collections::HashSet<RecipeId>,
     inspector: ui::Inspector,
     group: String,
     dialog: Dialog,
@@ -101,11 +111,15 @@ impl Editor {
                         .is_some_and(|s| s.eq_ignore_ascii_case("self"))
                     {
                         state.neighbour = None;
-                    } else if let Some(d) = state.library.items.iter().find(|p| {
-                        p.current.kind == TERRAIN
-                            && name.as_ref().is_some_and(|key| key == p.key.as_str())
-                    }) {
-                        state.neighbour = Some(Neighbour::from_draft(d));
+                    } else if let Some(RecipeId::Recipe { layer, key, .. }) = name
+                        .as_ref()
+                        .and_then(|name| name.to_str())
+                        .and_then(|name| state.library.find_any(Some(TERRAIN), name))
+                    {
+                        state.neighbour = Some(Neighbour {
+                            builtin: layer == procgena_core::library::Layer::BuiltIn,
+                            key,
+                        });
                     } else {
                         state.library.note =
                             "Expected self or a terrain recipe after --neighbours".into();
@@ -135,10 +149,12 @@ impl Editor {
             recipe = Some("pine_glade".into());
         }
         if let Some(key) = recipe {
-            if let Some(i) = state.library.items.iter().position(|p| {
-                key == p.key.as_str() && kind.as_ref().is_none_or(|k| k == p.current.kind)
-            }) {
-                state.select(i);
+            let kind = kind.as_ref().and_then(|k| k.to_str());
+            if let Some(id) = key
+                .to_str()
+                .and_then(|key| state.library.find_any(kind, key))
+            {
+                state.select(id);
                 if state.is_terrain() || state.is_world() || state.is_patch() {
                     state.group = family(state.library.current().current.kind).into();
                 }
@@ -155,6 +171,7 @@ impl Editor {
             state.library.current().current.kind == BIOME && state.terrain.show_tags;
         state.variations =
             (seeds && !state.is_world()).then(|| state.library.current().current.seed());
+        state.open_neighbour();
         state
     }
 
@@ -173,8 +190,13 @@ impl Editor {
         self.library.current().current.kind == TERRAIN
     }
 
-    fn select(&mut self, index: usize) {
-        self.library.active = index;
+    /// Opens the recipe `id` for editing. If it can't be read, the note
+    /// says why and the active recipe stays.
+    fn select(&mut self, id: RecipeId) {
+        if let Err(err) = self.library.activate(id) {
+            self.library.note = err;
+            return;
+        }
         self.world.reset_selection();
         self.inspector = ui::Inspector::default();
         self.compare = false;
@@ -194,14 +216,21 @@ impl Editor {
         self.terrain.swap = false;
     }
 
+    /// The draft of the chosen neighbouring Terrain, once it is open (see
+    /// [`open_neighbour`](Self::open_neighbour)).
     fn neighbour(&self) -> Option<&library::Draft> {
-        let choice = self.neighbour.as_ref()?;
-        self.library.items.iter().find(|d| {
-            d.saved.kind == TERRAIN
-                && d.builtin == choice.builtin
-                && d.key == choice.key
-                && !d.detached
-        })
+        let draft = self.library.draft(&self.neighbour.as_ref()?.id())?;
+        (!draft.detached).then_some(draft)
+    }
+
+    /// Opens the chosen neighbouring Terrain's draft. If it can't be read,
+    /// the note says why.
+    fn open_neighbour(&mut self) {
+        if let Some(choice) = &self.neighbour
+            && let Err(err) = self.library.open_draft(&choice.id())
+        {
+            self.library.note = err;
+        }
     }
 
     fn displayed(&self) -> &Specimen {
@@ -227,6 +256,8 @@ impl Editor {
             }),
             library,
             visible: Vec::new(),
+            seeds_visible: false,
+            unreadable: default(),
             inspector: default(),
             search: String::new(),
             reveal: true,
@@ -320,6 +351,7 @@ fn editor(
         }
     }
     editor.visible.clear();
+    editor.seeds_visible = false;
     if let Some(start) = editor.variations {
         if page
             .as_ref()
@@ -333,29 +365,27 @@ fn editor(
                 start,
             });
         }
-        let first = editor.library.items.len();
-        editor.visible.extend(first..first + 5);
+        editor.seeds_visible = true;
     } else {
         *page = None;
     }
     let variants = page.iter().flat_map(|p| p.variants.iter().cloned());
-    preview.thumbnails(
-        &mut images,
-        &mut textures,
-        editor
-            .library
-            .items
-            .iter()
-            .map(|p| p.saved.clone())
-            .chain(variants),
-    );
+    preview.seed_thumbnails(&mut images, &mut textures, variants);
+    if editor.library.take_stale() == library::Stale::All {
+        preview.forget_thumbnails(&mut textures);
+        editor.unreadable.clear();
+    }
     let size = editor.show(ctx, &preview);
+    thumbnails(&mut editor, &mut preview, &mut images, &mut textures);
 
     preview.library = editor.library.core().clone();
     preview.terrain = editor.terrain;
     preview.terrain.provisional = editor.library.current().adjusting();
+    editor.open_neighbour();
     preview.neighbour = editor.neighbour().map(|d| d.saved.clone());
     preview.visible.clone_from(&editor.visible);
+    preview.seeds_visible = editor.seeds_visible;
+    preview.keep_thumbnails(&mut textures);
     // The first layout pass can run before the window reports its size.
     let pixels = size * ctx.pixels_per_point();
     let pixels = (pixels * (3072. / pixels.max_elem()).min(1.)).round();
@@ -368,6 +398,41 @@ fn editor(
     );
     preview.main.specimen = editor.displayed().clone();
     preview.view = editor.view;
+}
+
+/// How long one frame may spend reading recipes for their thumbnails.
+const THUMBNAIL_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
+
+/// Gives each recipe on screen its thumbnail: an open draft's saved
+/// settings, and a recipe that isn't open read from the library, as many
+/// as fit in [`THUMBNAIL_BUDGET`] each frame.
+fn thumbnails(
+    editor: &mut Editor,
+    preview: &mut Preview,
+    images: &mut Assets<Image>,
+    textures: &mut EguiUserTextures,
+) {
+    let start = std::time::Instant::now();
+    let visible = editor.visible.clone();
+    for id in visible {
+        let shown = preview.thumbnail(&id).map(|pic| &pic.specimen);
+        if let Some(draft) = editor.library.draft(&id) {
+            if shown != Some(&draft.saved) {
+                preview.set_thumbnail(images, textures, id, draft.saved.clone());
+            }
+            continue;
+        }
+        if shown.is_some() || editor.unreadable.contains(&id) || start.elapsed() > THUMBNAIL_BUDGET
+        {
+            continue;
+        }
+        match editor.library.saved(&id) {
+            Some(specimen) => preview.set_thumbnail(images, textures, id, specimen),
+            None => {
+                editor.unreadable.insert(id);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

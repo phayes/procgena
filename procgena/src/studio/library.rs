@@ -1,24 +1,36 @@
 //! Per-recipe drafts. View and lighting state never enter the history.
+//!
+//! Studio lists the library's recipes as they are, and reads a recipe in
+//! full, as a [`Draft`], only when it is opened.
 use super::project::Project;
-use crate::recipes::{Biomes, builtin_library, resolve, validate};
+use crate::recipes::{Biomes, RecipeId, builtin_library, resolve, validate};
 use procgena_biome::BiomeRecipe;
 use procgena_core::library::{
-    Entry, Layer, Library as CoreLibrary, link_parts, restore_references,
+    Entry, Layer, Library as CoreLibrary, Query, SearchIndex, Searchable, link_parts,
+    restore_references,
 };
 use procgena_core::recipe::Document;
 use procgena_core::recipe::{diff, merge};
 use procgena_gpu::Specimen;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// The group of the built-in recipes in the Studio collection.
 pub const STUDIO_GROUP: &str = "Studio";
+
+/// The recipe Studio opens first, when it is in the library.
+const FIRST: (&str, &str) = ("flora", "tg_english_oak_full");
 
 pub struct Draft {
     pub name: String,
     pub key: String,
     pub group: String,
     pub description: String,
+    /// Words to find the recipe by, from its file.
+    pub tags: Vec<String>,
+    /// Other names for the recipe, such as a plant's botanical name.
+    pub aliases: Vec<String>,
     pub builtin: bool,
     pub detached: bool,
     pub imported: bool,
@@ -32,10 +44,12 @@ pub struct Draft {
 impl Draft {
     pub(super) fn new(p: Entry, value: Specimen) -> Self {
         Self {
-            name: p.name.to_string(),
-            key: p.key.to_string(),
-            group: p.group.to_string(),
-            description: p.description.to_string(),
+            name: p.name,
+            key: p.key,
+            group: p.group,
+            description: p.description,
+            tags: p.tags,
+            aliases: p.aliases,
             builtin: p.layer == Layer::BuiltIn,
             detached: false,
             imported: false,
@@ -127,9 +141,64 @@ impl Draft {
     }
 }
 
+/// What Studio lists about one recipe, whether it is open or not.
+pub struct Listed<'a> {
+    pub kind: &'static str,
+    pub key: &'a str,
+    pub name: &'a str,
+    pub group: &'a str,
+    pub description: &'a str,
+    pub tags: &'a [String],
+    pub aliases: &'a [String],
+    /// Whether it is a built-in recipe.
+    pub builtin: bool,
+    /// Its draft, if it has been opened.
+    pub draft: Option<&'a Draft>,
+}
+
+impl Listed<'_> {
+    /// Whether it is a built-in recipe of the Studio collection.
+    pub fn in_studio_collection(&self) -> bool {
+        self.builtin && self.group == STUDIO_GROUP
+    }
+    /// Whether it has been opened and edited.
+    pub fn dirty(&self) -> bool {
+        self.draft.is_some_and(Draft::dirty)
+    }
+}
+
+/// What the plant filters know about a flora recipe: its TreeGen species
+/// profile, if it names one, and its height in metres.
+#[derive(Clone, Copy)]
+pub struct Plant {
+    pub profile: Option<&'static Value>,
+    pub height: f64,
+}
+
+/// Which thumbnails a change in the library may have made out of date.
+#[derive(Debug, Default, PartialEq)]
+pub enum Stale {
+    /// None.
+    #[default]
+    Nothing,
+    /// Any of them.
+    All,
+}
+
 pub struct Library {
-    pub items: Vec<Draft>,
-    pub active: usize,
+    /// Every recipe of the library, in the library's order.
+    entries: Vec<Entry>,
+    /// The position of each recipe of the library in `entries`.
+    index: HashMap<RecipeId, usize>,
+    /// The drafts opened so far.
+    drafts: HashMap<RecipeId, Draft>,
+    /// The drafts that aren't in the library, in the order they were
+    /// made: TreeGen imports, and recipes whose file was removed.
+    loose: Vec<RecipeId>,
+    /// The number the next loose draft takes.
+    next_loose: u32,
+    /// The open draft being edited.
+    active: RecipeId,
     pub project: Option<Project>,
     pub note: String,
     /// The built-in Biomes a World chooses among, or why they couldn't be
@@ -137,6 +206,20 @@ pub struct Library {
     pub biomes: Biomes,
     /// The built-in recipes, when no project is open.
     builtin: Option<CoreLibrary>,
+    /// The plant facts read so far, of recipes that aren't open.
+    plants: HashMap<RecipeId, Plant>,
+    /// Which thumbnails are out of date since [`take_stale`](Self::take_stale)
+    /// was last called.
+    stale: Stale,
+}
+
+/// The name of the recipe `entry` lists.
+fn id_of(entry: &Entry) -> RecipeId {
+    RecipeId::Recipe {
+        kind: entry.kind,
+        layer: entry.layer,
+        key: entry.key.clone(),
+    }
 }
 
 impl Library {
@@ -156,15 +239,12 @@ impl Library {
         self.biomes.as_deref().unwrap_or(&[])
     }
 
+    /// Opens the project in `root`, making one there if needed, or the
+    /// built-in recipes alone without a root or when the project can't be
+    /// opened. [`note`](Self::note) says what went wrong. One recipe is
+    /// opened and active: the English oak if the library has it.
     pub fn open(root: Option<&Path>) -> Self {
-        let mut lib = Self {
-            items: Vec::new(),
-            active: 0,
-            project: None,
-            note: String::new(),
-            biomes: Ok(Vec::new()),
-            builtin: None,
-        };
+        let mut lib = Self::empty();
         let mut issues = Vec::new();
         if let Some(root) = root {
             let name = root
@@ -189,30 +269,304 @@ impl Library {
         if lib.project.is_none() {
             lib.builtin = Some(builtin_library());
         }
-        let r = lib.core();
-        let biomes = BiomeRecipe::built_in(r);
-        let mut items = Vec::new();
-        for kind in r.kinds() {
-            for e in r.entries(kind) {
-                match resolve(r, kind, &e.key, e.layer) {
-                    Ok(spec) => items.push(Draft::new(e, spec)),
-                    Err(err) => issues.push(format!("{} / {}  {err}", kind, e.key)),
-                }
-            }
-        }
-        lib.biomes = biomes;
-        lib.items = items;
-        lib.note = issues.join("\n");
-        lib.active = lib
-            .items
-            .iter()
-            .position(|d| d.key == "tg_english_oak_full" && d.builtin && d.current.kind == "flora")
-            .unwrap_or(0);
+        lib.start(issues);
         lib
     }
 
+    /// Studio's library over `core` alone, with no project, for tests that
+    /// need built-in recipes of their own.
+    #[cfg(test)]
+    pub fn of_builtin(core: CoreLibrary) -> Self {
+        let mut lib = Self::empty();
+        lib.builtin = Some(core);
+        lib.start(Vec::new());
+        lib
+    }
+
+    /// A library with nothing open yet.
+    fn empty() -> Self {
+        Self {
+            entries: Vec::new(),
+            index: HashMap::new(),
+            drafts: HashMap::new(),
+            loose: Vec::new(),
+            next_loose: 0,
+            active: RecipeId::Loose(u32::MAX),
+            project: None,
+            note: String::new(),
+            biomes: Ok(Vec::new()),
+            builtin: None,
+            plants: HashMap::new(),
+            stale: Stale::Nothing,
+        }
+    }
+
+    /// Lists the recipes of the project or built-in library just set, and
+    /// opens the first one; `issues` and any problem doing so go in the
+    /// note.
+    fn start(&mut self, mut issues: Vec<String>) {
+        let lib = self;
+        lib.biomes = BiomeRecipe::built_in(lib.core());
+        lib.list();
+
+        // The first recipe, or the first one that can be read.
+        let first = RecipeId::recipe(FIRST.0, FIRST.1, true);
+        let candidates: Vec<RecipeId> = std::iter::once(first)
+            .filter(|id| lib.index.contains_key(id))
+            .chain(lib.entries.iter().map(id_of))
+            .collect();
+        for id in candidates {
+            match lib.activate(id) {
+                Ok(()) => break,
+                Err(err) => issues.push(err),
+            }
+        }
+        lib.note = issues.join("\n");
+    }
+
+    /// Lists the library's recipes again.
+    fn list(&mut self) {
+        let core = self.core();
+        let entries: Vec<Entry> = core.kinds().flat_map(|kind| core.entries(kind)).collect();
+        self.index = entries
+            .iter()
+            .enumerate()
+            .map(|(i, entry)| (id_of(entry), i))
+            .collect();
+        self.entries = entries;
+    }
+
+    /// Every recipe of the library, in the library's order.
+    #[cfg(test)]
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// The drafts that aren't recipes of the library, oldest first.
+    #[cfg(test)]
+    pub fn loose(&self) -> &[RecipeId] {
+        &self.loose
+    }
+
+    /// Every recipe Studio lists: the drafts that aren't in the library,
+    /// then the library's recipes in its order.
+    pub fn ids(&self) -> impl Iterator<Item = RecipeId> + '_ {
+        self.loose
+            .iter()
+            .cloned()
+            .chain(self.entries.iter().map(id_of))
+    }
+
+    /// The library's recipe named `id`, if it has one.
+    pub fn entry(&self, id: &RecipeId) -> Option<&Entry> {
+        self.index.get(id).map(|&i| &self.entries[i])
+    }
+
+    /// What Studio lists about the recipe `id`, or `None` if it lists no
+    /// such recipe.
+    pub fn listed(&self, id: &RecipeId) -> Option<Listed<'_>> {
+        let draft = self.drafts.get(id);
+        if let Some(entry) = self.entry(id) {
+            return Some(Listed {
+                kind: entry.kind,
+                key: &entry.key,
+                name: &entry.name,
+                group: &entry.group,
+                description: &entry.description,
+                tags: &entry.tags,
+                aliases: &entry.aliases,
+                builtin: entry.layer == Layer::BuiltIn,
+                draft,
+            });
+        }
+        let draft = draft?;
+        Some(Listed {
+            kind: draft.current.kind,
+            key: &draft.key,
+            name: &draft.name,
+            group: &draft.group,
+            description: &draft.description,
+            tags: &draft.tags,
+            aliases: &draft.aliases,
+            builtin: draft.builtin,
+            draft: Some(draft),
+        })
+    }
+
+    /// The library's recipes of kind `kind` a picker offers, each with its
+    /// draft if it has been opened.
+    pub fn pickable<'a>(
+        &'a self,
+        kind: &'a str,
+    ) -> impl Iterator<Item = (&'a Entry, Option<&'a Draft>)> + 'a {
+        self.entries
+            .iter()
+            .filter(move |entry| entry.kind == kind)
+            .map(|entry| (entry, self.drafts.get(&id_of(entry))))
+    }
+
+    /// The recipe of kind `kind` named `key`: the built-in one if
+    /// `builtin`, else the project's. `None` if the library has none.
+    pub fn find(&self, kind: &str, key: &str, builtin: bool) -> Option<RecipeId> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.kind == kind && e.key == key && (e.layer == Layer::BuiltIn) == builtin)?;
+        Some(id_of(entry))
+    }
+
+    /// The first recipe of the library, in its order, with the key `key`
+    /// and of kind `kind` if one is given: a project recipe before a
+    /// built-in one of the same kind.
+    pub fn find_any(&self, kind: Option<&str>, key: &str) -> Option<RecipeId> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.key == key && kind.is_none_or(|kind| kind == e.kind))?;
+        Some(id_of(entry))
+    }
+
+    /// The draft of the recipe of kind `kind` named `key`, built-in if
+    /// `builtin`, opened if need be.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such recipe, or it can't be read.
+    #[cfg(test)]
+    pub fn open_key(&mut self, kind: &str, key: &str, builtin: bool) -> &Draft {
+        let id = self
+            .find(kind, key, builtin)
+            .unwrap_or_else(|| panic!("no recipe {kind} / {key}"));
+        self.open_draft(&id).unwrap()
+    }
+
+    /// The recipes Studio lists that match `query`, best first. The drafts
+    /// that aren't in the library come first.
+    pub fn search(&self, query: &Query) -> Vec<RecipeId> {
+        let loose: Vec<&Draft> = self.loose.iter().map(|id| &self.drafts[id]).collect();
+        let index = SearchIndex::new(
+            loose.iter().map(|d| Searchable {
+                layer: Layer::Project,
+                kind: d.current.kind,
+                key: &d.key,
+                name: &d.name,
+                group: &d.group,
+                description: &d.description,
+                tags: &d.tags,
+                aliases: &d.aliases,
+            }),
+            None,
+        );
+        index
+            .search(query)
+            .into_iter()
+            .map(|i| self.loose[i].clone())
+            .chain(self.core().search(query).into_iter().map(id_of))
+            .collect()
+    }
+
+    /// The open draft named `id`, if it has been opened.
+    pub fn draft(&self, id: &RecipeId) -> Option<&Draft> {
+        self.drafts.get(id)
+    }
+
+    /// The draft of the recipe `id`, read from the library the first time.
+    ///
+    /// # Errors
+    ///
+    /// If Studio lists no such recipe, or it can't be read.
+    pub fn open_draft(&mut self, id: &RecipeId) -> Result<&mut Draft, String> {
+        if !self.drafts.contains_key(id) {
+            let entry = self
+                .entry(id)
+                .cloned()
+                .ok_or_else(|| format!("No recipe {id:?}"))?;
+            let specimen = resolve(self.core(), entry.kind, &entry.key, entry.layer)
+                .map_err(|err| format!("{} / {}  {err}", entry.kind, entry.key))?;
+            self.drafts.insert(id.clone(), Draft::new(entry, specimen));
+        }
+        Ok(self.drafts.get_mut(id).unwrap())
+    }
+
+    /// The saved settings of the recipe `id`, as its thumbnail draws it:
+    /// its draft's if it is open, else read from the library. `None` if it
+    /// can't be read.
+    pub fn saved(&self, id: &RecipeId) -> Option<Specimen> {
+        if let Some(draft) = self.drafts.get(id) {
+            return Some(draft.saved.clone());
+        }
+        let entry = self.entry(id)?;
+        resolve(self.core(), entry.kind, &entry.key, entry.layer).ok()
+    }
+
+    /// What the plant filters know about the flora recipe `id`: from its
+    /// current settings if it is open, else from its file's own settings,
+    /// without reading it in full.
+    pub fn plant(&mut self, id: &RecipeId) -> Plant {
+        let from = |recipe: &Value| {
+            let profile = recipe["species"].as_str().and_then(procgena_flora::profile);
+            let height = recipe["height"]
+                .as_f64()
+                .or_else(|| profile.and_then(|p| p["settings"]["height"].as_f64()))
+                .unwrap_or_default();
+            Plant { profile, height }
+        };
+        if let Some(draft) = self.drafts.get(id) {
+            return from(&draft.current.value["recipe"]);
+        }
+        if let Some(plant) = self.plants.get(id) {
+            return *plant;
+        }
+        let none = Plant {
+            profile: None,
+            height: 0.,
+        };
+        let plant = match id {
+            RecipeId::Recipe { kind, layer, key } if *kind == "flora" => {
+                let core = self.core();
+                let reference = match core.namespace(*layer) {
+                    Some(namespace) => procgena_core::library::Reference::qualified(namespace, key),
+                    None => key.clone(),
+                };
+                core.unlinked_settings(kind, &reference)
+                    .map_or(none, |settings| from(&settings["recipe"]))
+            }
+            _ => none,
+        };
+        self.plants.insert(id.clone(), plant);
+        plant
+    }
+
+    /// Opens the recipe `id` and makes it the active one, with its parent
+    /// opened too.
+    ///
+    /// # Errors
+    ///
+    /// As for [`open_draft`](Self::open_draft); the active recipe is
+    /// unchanged then.
+    pub fn activate(&mut self, id: RecipeId) -> Result<(), String> {
+        self.open_draft(&id)?;
+        self.active = id;
+        self.open_base();
+        Ok(())
+    }
+
+    /// The active recipe.
+    pub fn active(&self) -> &RecipeId {
+        &self.active
+    }
+
+    /// Opens the active draft's parent, if it has one.
+    fn open_base(&mut self) {
+        if let Some(id) = self.base_id()
+            && let Err(err) = self.open_draft(&id)
+        {
+            self.note = err;
+        }
+    }
+
     pub fn current(&self) -> &Draft {
-        &self.items[self.active]
+        &self.drafts[&self.active]
     }
 
     /// A TreeGen file is a source for a new draft. Save always writes a
@@ -221,7 +575,7 @@ impl Library {
         &mut self,
         path: &Path,
         accept_base: impl FnOnce() -> bool,
-    ) -> Result<usize, String> {
+    ) -> Result<RecipeId, String> {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         use std::io::Read;
         let mut text = String::new();
@@ -237,7 +591,7 @@ impl Library {
         let entry = Entry {
             layer: Layer::Project,
             kind: "flora",
-            key: format!("@treegen/{}", self.items.len()),
+            key: format!("@treegen/{}", self.next_loose),
             name: name.to_owned(),
             description: format!("{species} from a TreeGen plant file."),
             group: "TreeGen imports".into(),
@@ -254,46 +608,68 @@ impl Library {
         draft.detached = true;
         draft.imported = true;
         self.note = imported.diagnostics.join("\n");
-        self.items.push(draft);
-        Ok(self.items.len() - 1)
+        Ok(self.add_loose(draft))
     }
+
+    /// Keeps `draft`, which isn't a recipe of the library, under a new name.
+    fn add_loose(&mut self, draft: Draft) -> RecipeId {
+        let id = RecipeId::Loose(self.next_loose);
+        self.next_loose += 1;
+        self.drafts.insert(id.clone(), draft);
+        self.loose.push(id.clone());
+        id
+    }
+
+    /// The active draft's saved parent, if it has one. An unsaved edit to
+    /// a different draft must never change the controls on this one.
+    fn base_id(&self) -> Option<RecipeId> {
+        let item = self.current();
+        let kind = item.current.kind;
+        if !item.can_update() {
+            return None;
+        }
+        let r = self.project.as_ref()?.library();
+        let base = r
+            .project_recipe(kind, &item.key)?
+            .document
+            .base
+            .as_deref()?;
+        let (layer, key) = if base == item.key {
+            (Layer::BuiltIn, item.key.clone())
+        } else {
+            r.find_from(kind, base, Layer::Project).ok()?
+        };
+        Some(RecipeId::Recipe { kind, layer, key })
+    }
+
     /// Return the saved parent. An unsaved edit to a different draft
     /// must never change the controls on this one.
     pub fn base(&self) -> Option<&Draft> {
-        let item = self.current();
-        let kind = item.current.kind;
-        let (layer, key) = if item.can_update() {
-            let r = self.project.as_ref()?.library();
-            let base = r
-                .project_recipe(kind, &item.key)?
-                .document
-                .base
-                .as_deref()?;
-            if base == item.key {
-                (Layer::BuiltIn, item.key.clone())
-            } else {
-                r.find_from(kind, base, Layer::Project).ok()?
-            }
-        } else {
-            return None;
-        };
-        self.items.iter().find(|d| {
-            d.current.kind == kind && d.key == key && d.builtin == (layer == Layer::BuiltIn)
-        })
+        self.drafts.get(&self.base_id()?)
     }
     pub fn selected(&mut self) -> &mut Draft {
-        &mut self.items[self.active]
+        self.drafts.get_mut(&self.active).unwrap()
     }
     pub fn dirty(&self) -> bool {
-        self.items.iter().any(Draft::dirty)
+        self.drafts.values().any(Draft::dirty)
+    }
+    /// The open drafts with unsaved edits.
+    pub fn dirty_drafts(&self) -> impl Iterator<Item = &Draft> {
+        self.drafts.values().filter(|d| d.dirty())
+    }
+
+    /// Which thumbnails are out of date since the last call, which this
+    /// clears.
+    pub fn take_stale(&mut self) -> Stale {
+        std::mem::take(&mut self.stale)
     }
 
     /// Built-in drafts have no project dependencies. Let the
     /// user try an idea first and choose a destination afterwards.
     pub fn switch_project(&mut self, root: &Path) -> Result<(), String> {
         if self
-            .items
-            .iter()
+            .drafts
+            .values()
             .any(|d| !d.builtin && !d.imported && d.dirty())
         {
             return Err("Save or reset edits to project recipes before switching folders".into());
@@ -302,79 +678,126 @@ impl Library {
         if fresh.project.is_none() {
             return Err(fresh.note);
         }
-        for (i, draft) in self
-            .items
-            .drain(..)
-            .enumerate()
-            .filter(|(_, d)| d.builtin || d.imported)
-        {
+        fresh.next_loose = self.next_loose;
+
+        // TreeGen imports and built-in drafts come along, history and all.
+        for id in std::mem::take(&mut self.loose) {
+            let draft = self.drafts.remove(&id).unwrap();
             if draft.imported {
-                if i == self.active {
-                    fresh.active = fresh.items.len();
-                }
-                fresh.items.push(draft);
-                continue;
-            }
-            if let Some(j) = fresh.items.iter().position(|other| {
-                other.builtin && other.current.kind == draft.current.kind && other.key == draft.key
-            }) {
-                fresh.items[j] = draft;
-                if i == self.active {
-                    fresh.active = j;
+                fresh.drafts.insert(id.clone(), draft);
+                fresh.loose.push(id.clone());
+                if id == self.active {
+                    fresh.active = id;
                 }
             }
         }
+        for (id, draft) in self.drafts.drain() {
+            if draft.builtin && fresh.index.contains_key(&id) {
+                fresh.drafts.insert(id.clone(), draft);
+                if id == self.active {
+                    fresh.active = id;
+                }
+            }
+        }
+        fresh.open_base();
+        fresh.stale = Stale::All;
         *self = fresh;
         Ok(())
     }
 
-    /// Explicit refresh preserves edits and history. The disk value becomes
-    /// the new comparison and reset target. A deleted draft can be saved as new.
+    /// Reads the library's folders again, built-in and project, keeping
+    /// edits and history. The disk value becomes the new comparison and
+    /// reset target. A draft whose recipe was removed is kept, detached,
+    /// if it has edits, and can be saved as new.
     pub fn refresh(&mut self) {
-        let Some(project) = &self.project else { return };
-        let mut fresh = Self::open(Some(project.root()));
-        if fresh.project.is_none() {
-            self.note = fresh.note;
+        let changes = match (&mut self.project, &mut self.builtin) {
+            (Some(project), _) => project.refresh().map_err(|e| e.to_string()),
+            (None, Some(builtin)) => builtin.refresh().map_err(|e| e.to_string()),
+            (None, None) => unreachable!("an open library has a project or the built-in recipes"),
+        };
+        let changes = match changes {
+            Ok(changes) => changes,
+            Err(err) => {
+                self.note = err;
+                return;
+            }
+        };
+        let mut issues: Vec<String> = match &self.project {
+            Some(project) => project.problems().iter().map(|e| e.to_string()).collect(),
+            None => Vec::new(),
+        };
+        if !changes.is_empty() {
+            // Every open recipe is read again: a change reaches the recipes
+            // that use it, and the library can't name all of those.
+            self.biomes = BiomeRecipe::built_in(self.core());
+            self.list();
+            self.plants.clear();
+            self.stale = Stale::All;
+            let ids: Vec<RecipeId> = self
+                .drafts
+                .keys()
+                .filter(|id| !self.loose.contains(id))
+                .cloned()
+                .collect();
+            for id in ids {
+                self.reread(id, &mut issues);
+            }
+            if !self.drafts.contains_key(&self.active) {
+                let first = self.ids().next().unwrap();
+                if let Err(err) = self.activate(first) {
+                    issues.push(err);
+                }
+            }
+            self.open_base();
+        }
+        self.note = if issues.is_empty() {
+            "Reloaded recipes. Unsaved edits kept. Reset restores the disk version.".into()
+        } else {
+            issues.join("\n")
+        };
+    }
+
+    /// Reads the open draft `id` again after a reload, keeping its edits.
+    /// A draft whose recipe is gone is detached if it has edits, and
+    /// dropped otherwise.
+    fn reread(&mut self, id: RecipeId, issues: &mut Vec<String>) {
+        let RecipeId::Recipe { kind, layer, key } = &id else {
+            return;
+        };
+        if self.index.contains_key(&id) {
+            match resolve(self.core(), kind, key, *layer) {
+                Ok(saved) => {
+                    let mut draft = self.drafts.remove(&id).unwrap();
+                    draft.rebase(saved, &self.biomes, self.core());
+                    self.drafts.insert(id, draft);
+                }
+                Err(err) => issues.push(format!("{kind} / {key}  {err}")),
+            }
             return;
         }
-        for (i, mut item) in self.items.drain(..).enumerate() {
-            let index = fresh.items.iter().position(|other| {
-                other.current.kind == item.current.kind
-                    && other.key == item.key
-                    && other.builtin == item.builtin
-            });
-            let selected = if let Some(index) = index {
-                let saved = fresh.items[index].saved.clone();
-                item.rebase(saved, &self.biomes, fresh.core());
-                let new = &mut fresh.items[index];
-                new.current = item.current;
-                new.start = item.start;
-                new.undo = item.undo;
-                new.redo = item.redo;
-                index
-            } else if item.dirty() || item.imported {
-                item.detached = true;
-                fresh.items.push(item);
-                fresh.items.len() - 1
-            } else {
-                continue;
-            };
-            if i == self.active {
-                fresh.active = selected;
+        let mut draft = self.drafts.remove(&id).unwrap();
+        if draft.dirty() {
+            draft.detached = true;
+            let loose = self.add_loose(draft);
+            if id == self.active {
+                self.active = loose;
             }
         }
-        if fresh.note.is_empty() {
-            fresh.note =
-                "Reloaded project. Unsaved edits kept. Reset restores the disk version.".into();
-        }
-        *self = fresh;
     }
 
     pub fn save(&mut self, name: Option<&str>) -> Result<(), String> {
-        let project = self.project.as_mut().ok_or("Open a project to save")?;
-        let item = &mut self.items[self.active];
+        let Self {
+            project,
+            drafts,
+            active,
+            biomes,
+            loose,
+            ..
+        } = self;
+        let project = project.as_mut().ok_or("Open a project to save")?;
+        let item = drafts.get_mut(active).unwrap();
         let kind = item.current.kind;
-        validate(&item.current, &self.biomes)?;
+        validate(&item.current, biomes)?;
         let new_key = name.map(|n| project.free_key(kind, &slug(n)));
         let key = new_key.as_deref().unwrap_or(&item.key);
         let library = project.library();
@@ -438,32 +861,37 @@ impl Library {
                 .into_iter()
                 .find(|e| e.layer == Layer::Project && e.key == key)
                 .ok_or("Saved recipe could not be reloaded")?;
+            let new_id = id_of(&entry);
             let mut new = Draft::new(entry, recipe);
             std::mem::swap(&mut new.undo, &mut item.undo);
             std::mem::swap(&mut new.redo, &mut item.redo);
             if item.detached {
-                *item = new;
+                // The new recipe takes the detached draft's place.
+                drafts.remove(active);
+                loose.retain(|id| id != active);
             } else {
                 item.current = item.saved.clone();
-                self.active = self.items.len();
-                self.items.push(new);
             }
+            drafts.insert(new_id.clone(), new);
+            *active = new_id;
         } else {
             item.saved = item.current.clone();
             // Re-resolve inherited variants without discarding unsaved drafts.
-            for other in self.items.iter_mut().filter(|d| !d.builtin) {
-                let Ok(p) = resolve(
-                    project.library(),
-                    other.current.kind,
-                    &other.key,
-                    Layer::Project,
-                ) else {
+            for (id, other) in drafts.iter_mut().filter(|(_, d)| !d.builtin) {
+                let RecipeId::Recipe { layer, key, .. } = id else {
                     continue;
                 };
-                other.rebase(p, &self.biomes, project.library());
+                let Ok(p) = resolve(project.library(), other.current.kind, key, *layer) else {
+                    continue;
+                };
+                other.rebase(p, biomes, project.library());
             }
         }
         self.note = format!("Saved {}", path.display());
+        self.list();
+        self.plants.clear();
+        self.stale = Stale::All;
+        self.open_base();
         Ok(())
     }
 }
@@ -550,11 +978,8 @@ fn a_new_destination_keeps_edits_and_uses_the_folder_name() {
     let root = std::env::temp_dir().join(format!("procgena-switch-{}", std::process::id()));
     let folder = root.join("Garden Studies");
     let mut lib = Library::open(None);
-    lib.active = lib
-        .items
-        .iter()
-        .position(|d| d.key == "wild_cherry")
-        .unwrap();
+    let cherry = lib.find_any(None, "wild_cherry").unwrap();
+    lib.activate(cherry).unwrap();
     let specimen = lib.current().current.seeded(120);
     lib.selected().edit(specimen, false);
     lib.switch_project(&folder).unwrap();
@@ -597,7 +1022,7 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     let mut spec = original.seeded(3756);
     lib.selected().edit(spec.clone(), false);
     lib.save(Some("City oak")).unwrap();
-    let parent = lib.active;
+    let parent = lib.active().clone();
     assert_eq!(lib.current().name, "City oak");
     assert!(!lib.dirty());
     lib.selected().undo();
@@ -606,17 +1031,17 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     std::sync::Arc::make_mut(&mut spec.value)["recipe"]["forks"] = 3.into();
     lib.selected().edit(spec.clone(), false);
     lib.save(Some("City oak")).unwrap();
-    let child = lib.active;
+    let child = lib.active().clone();
     assert_eq!(lib.current().key, "city_oak_2");
     assert_eq!(lib.base().unwrap().key, "city_oak");
     let mut more = spec.clone();
     std::sync::Arc::make_mut(&mut more.value)["recipe"]["branches"] = 12.into();
     lib.selected().edit(more, false);
-    lib.active = parent;
+    lib.activate(parent).unwrap();
     lib.selected().edit(original.seeded(1024), false);
     lib.save(None).unwrap();
-    assert_eq!(lib.items[child].saved.seed(), 1024);
-    lib.active = child;
+    assert_eq!(lib.draft(&child).unwrap().saved.seed(), 1024);
+    lib.activate(child).unwrap();
     assert_eq!(lib.current().current.seed(), 1024);
     assert_eq!(lib.current().current.value["recipe"]["branches"], 12);
     lib.selected().undo();
@@ -643,8 +1068,8 @@ fn save_as_and_update_preserve_drafts_and_inheritance() {
     assert!(!lib.current().can_update());
     assert!(lib.save(None).is_err());
     lib.save(Some("Recovered")).unwrap();
-    let again = Library::open(Some(&folder));
-    let restored = again.items.iter().find(|d| d.key == "recovered").unwrap();
+    let mut again = Library::open(Some(&folder));
+    let restored = again.open_key("flora", "recovered", false);
     assert_eq!(restored.current.seed(), 22);
     // The original fork count came from the parent. Our branch count
     // change survived both the reload and the removal.
@@ -658,14 +1083,18 @@ fn studio_copies_reopen_in_an_ordinary_project() {
     let mut library = Library::open(Some(&folder));
     assert!(library.note.is_empty(), "{}", library.note);
     let mut saved = Vec::new();
-    for i in 0..library.items.len() {
-        let d = &library.items[i];
-        if !d.in_studio_collection() {
-            continue;
-        }
+    let collection: Vec<RecipeId> = library
+        .entries()
+        .iter()
+        .filter(|e| e.layer == Layer::BuiltIn && e.group == STUDIO_GROUP)
+        .map(id_of)
+        .collect();
+    for id in collection {
+        library.activate(id).unwrap();
+        let d = library.current();
+        assert!(d.in_studio_collection());
         let spec = d.current.clone();
         let name = d.name.clone();
-        library.active = i;
         library
             .save(Some(&name))
             .unwrap_or_else(|err| panic!("{name}: {err}"));
@@ -689,9 +1118,10 @@ fn import_treegen_edit_undo_and_save() {
         r#"{"kind":"treegen-plant","version":1,"species":"English Oak","height":12,"seed":0}"#;
     std::fs::write(&source, json).unwrap();
     let mut lib = Library::open(None);
-    lib.active = lib
+    let id = lib
         .import_treegen(&source, || panic!("plain recipe"))
         .unwrap();
+    lib.activate(id).unwrap();
     let imported = lib.current().current.clone();
     assert_eq!(imported.value["recipe"]["heightMode"], "legacy");
     lib.selected().edit(imported.seeded(23), false);
@@ -701,30 +1131,120 @@ fn import_treegen_edit_undo_and_save() {
     let project = folder.join("Forest");
     lib.switch_project(&project).unwrap();
     lib.save(Some("River Oak")).unwrap();
-    let restored = Library::open(Some(&project));
-    let oak = restored
-        .items
-        .iter()
-        .find(|d| d.key == "river_oak" && d.current.kind == "flora")
-        .unwrap();
+    let mut restored = Library::open(Some(&project));
+    let oak = restored.open_key("flora", "river_oak", false);
     assert_eq!(oak.current.seed(), 23);
     assert_eq!(oak.current.value["recipe"]["height"].as_f64(), Some(12.));
     assert_eq!(std::fs::read_to_string(&source).unwrap(), json);
     let graph = r#"{"kind":"treegen-plant","version":1,"species":"English Oak","shader":{"version":1,"vertex":[]}}"#;
     std::fs::write(&source, graph).unwrap();
-    let count = lib.items.len();
+    let count = lib.ids().count();
     assert!(lib.import_treegen(&source, || false).is_err());
-    assert_eq!(lib.items.len(), count);
+    assert_eq!(lib.ids().count(), count);
     let draft = lib.import_treegen(&source, || true).unwrap();
-    assert!(lib.items[draft].detached && lib.note.contains("shader graph"));
+    assert!(lib.draft(&draft).unwrap().detached && lib.note.contains("shader graph"));
+    assert_eq!(lib.loose().last(), Some(&draft));
     assert_eq!(std::fs::read_to_string(&source).unwrap(), graph);
     let invalid = folder.join("scene.json");
     std::fs::write(&invalid, r#"{"kind":"treegen-scene"}"#).unwrap();
-    let selected = lib.active;
+    let selected = lib.active().clone();
     assert!(
         lib.import_treegen(&invalid, || panic!("invalid recipe"))
             .is_err()
     );
-    assert_eq!(lib.active, selected);
+    assert_eq!(*lib.active(), selected);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Copies the files of the folder `from` into the folder `to`.
+#[cfg(test)]
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for file in std::fs::read_dir(from).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
+    }
+}
+
+#[test]
+fn reload_reads_an_edited_built_in_file_and_keeps_edits() {
+    // A folder of built-in assets of its own: the textures.
+    let assets = std::env::temp_dir().join(format!("procgena-builtin-{}", std::process::id()));
+    let source = procgena_core::library::assets_dir();
+    std::fs::create_dir_all(&assets).unwrap();
+    std::fs::copy(source.join("procgena.yml"), assets.join("procgena.yml")).unwrap();
+    let folder = Path::new("recipes").join("texture");
+    copy_folder(&source.join(&folder), &assets.join(&folder));
+    let mut core = CoreLibrary::new();
+    core.register::<procgena_texture::TextureRecipe>();
+    core.load_assets(&assets).unwrap();
+    let mut lib = Library::of_builtin(core);
+
+    // Amber gritstone, opened and edited, then its file changed on disk.
+    let grit = lib.find("texture", "amber_gritstone", true).unwrap();
+    lib.activate(grit).unwrap();
+    assert_eq!(lib.current().saved.value["grain"], 0.87);
+    let edit = lib.current().current.seeded(41);
+    lib.selected().edit(edit, false);
+    let path = assets.join("recipes/texture/amber_gritstone.texture.yml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("grain: 0.87", "grain: 0.4")).unwrap();
+    lib.take_stale();
+
+    lib.refresh();
+    assert_eq!(lib.current().saved.value["grain"], 0.4);
+    assert_eq!(lib.current().current.value["grain"], 0.4);
+    assert_eq!(lib.current().current.seed(), 41);
+    assert_eq!(lib.take_stale(), Stale::All);
+    std::fs::remove_dir_all(assets).unwrap();
+}
+
+#[test]
+fn a_plants_facts_read_without_opening_it_match_its_draft() {
+    let mut lib = Library::open(None);
+    for key in ["tg_english_oak_full", "alpine_fir", "wild_cherry"] {
+        let id = lib.find("flora", key, true).unwrap();
+        assert!(lib.draft(&id).is_none() || key == FIRST.1);
+        let unopened = Library::open(None).plant(&id);
+        lib.open_draft(&id).unwrap();
+        let opened = lib.plant(&id);
+        assert!(unopened.profile.is_some(), "{key}");
+        assert_eq!(unopened.profile, opened.profile, "{key}");
+        assert_eq!(unopened.height, opened.height, "{key}");
+    }
+}
+
+#[test]
+fn search_filters_by_group_and_tag() {
+    let lib = Library::open(None);
+    let studio = lib.search(&Query {
+        groups: vec![STUDIO_GROUP.into()],
+        ..Query::default()
+    });
+    assert_eq!(studio.len(), 18);
+    assert!(
+        studio
+            .iter()
+            .all(|id| lib.listed(id).unwrap().in_studio_collection())
+    );
+
+    let thorny = lib.search(&Query {
+        tags: vec!["thorn-scrub".into()],
+        ..Query::default()
+    });
+    assert!(!thorny.is_empty());
+    assert!(thorny.iter().all(|id| {
+        lib.listed(id)
+            .unwrap()
+            .tags
+            .iter()
+            .any(|t| t == "thorn-scrub")
+    }));
+    // A word of its description finds Basalt.
+    let blocky = lib.search(&Query::text("blocky"));
+    assert!(
+        blocky
+            .iter()
+            .any(|id| lib.listed(id).unwrap().name == "Basalt")
+    );
 }

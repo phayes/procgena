@@ -204,7 +204,6 @@ impl Editor {
     }
 
     fn seeds(&mut self, ui: &mut Ui, preview: &Preview, start: u32, tile: f32) {
-        let offset = self.library.items.len();
         let draft = self.library.selected();
         ui.horizontal(|ui| {
             for k in 0..5 {
@@ -220,7 +219,7 @@ impl Editor {
                 } else {
                     MUTED
                 };
-                if let Some(pic) = preview.thumbnails.get(offset + k as usize)
+                if let Some(pic) = preview.seeds.get(k as usize)
                     && pic.specimen.seed() == seed
                     && preview.ready(pic)
                 {

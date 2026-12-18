@@ -1,7 +1,7 @@
 //! Studio projects use the shared recipe library and format-1 manifest.
 //! Only editable families participate in external change detection.
 use crate::recipes::{builtin_library, kinds};
-use procgena_core::library::{Library, Problem, check_namespace, recipe_path};
+use procgena_core::library::{Change, Library, LoadError, Problem, check_namespace, recipe_path};
 use procgena_core::recipe::{Document, RecipeFileError};
 use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
 use serde::{Deserialize, Serialize};
@@ -290,6 +290,19 @@ impl Project {
             })?;
         self.stamps = stamps(recipes);
         Ok(())
+    }
+
+    /// Reads the built-in assets folder and the recipes folder again, and
+    /// returns every recipe that was added, changed or removed (see
+    /// [`Library::refresh`]).
+    ///
+    /// # Errors
+    ///
+    /// Why a folder can't be read; the library is unchanged then.
+    pub fn refresh(&mut self) -> Result<Vec<Change>, LoadError> {
+        let changes = self.library.refresh()?;
+        self.stamps = stamps(&self.recipes);
+        Ok(changes)
     }
 
     /// Whether a recipe file was added, removed or changed since the

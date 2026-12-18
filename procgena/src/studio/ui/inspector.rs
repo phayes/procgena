@@ -176,6 +176,44 @@ fn texture_choices(kind: &str, library: &CoreLibrary) -> ChoiceLists {
     lists
 }
 
+/// The other names and tags of `draft`'s recipe, on one line under its
+/// name, if it has any. They can't be edited here.
+pub(super) fn names_and_tags(ui: &mut Ui, draft: &Draft) {
+    if draft.aliases.is_empty() && draft.tags.is_empty() {
+        return;
+    }
+    let mut text = draft.aliases.join(", ");
+    if !draft.tags.is_empty() {
+        if !text.is_empty() {
+            text.push_str("  ·  ");
+        }
+        text.push_str(&draft.tags.join(" · "));
+    }
+    let mut job = egui::text::LayoutJob::default();
+    let aliases = draft.aliases.join(", ");
+    job.append(
+        &aliases,
+        0.,
+        TextFormat {
+            italics: true,
+            color: MUTED,
+            ..Default::default()
+        },
+    );
+    if !draft.tags.is_empty() {
+        let gap = if aliases.is_empty() { "" } else { "  ·  " };
+        job.append(
+            &format!("{gap}{}", draft.tags.join(" · ")),
+            0.,
+            TextFormat {
+                color: MUTED,
+                ..Default::default()
+            },
+        );
+    }
+    ui.add(Label::new(job).truncate()).on_hover_text(text);
+}
+
 impl Editor {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
         if self.library.current().current.kind == crate::recipes::BIOME {
@@ -218,6 +256,7 @@ impl Editor {
         });
         ui.add(Label::new(RichText::new(&d.name).strong().size(23.)).truncate())
             .on_hover_text(&d.description);
+        names_and_tags(ui, d);
         if kind == "flora" {
             flora::identity(ui, d, &mut self.inspector);
         }
@@ -392,15 +431,7 @@ impl Editor {
                                 let mut body = |ui: &mut Ui| {
                                     for row in &g.settings {
                                         ui.push_id((kind, &d.key, row.path.to_string()), |ui| {
-                                            setting(
-                                                ui,
-                                                row,
-                                                lists,
-                                                &self.library.items,
-                                                &mut next,
-                                                saved,
-                                                None,
-                                            );
+                                            setting(ui, row, lists, &mut next, saved, None);
                                         });
                                     }
                                 };
@@ -660,12 +691,11 @@ mod tests {
     fn inspector_stays_within_its_panel_after_edits() {
         use egui::containers::panel::PanelState;
         let mut editor = Editor::new(Library::open(None));
-        editor.library.active = editor
+        let oak = editor
             .library
-            .items
-            .iter()
-            .position(|d| d.key == "tg_english_oak_full")
+            .find("flora", "tg_english_oak_full", true)
             .unwrap();
+        editor.library.activate(oak).unwrap();
         let preview = Preview::new(&mut Default::default(), &mut Default::default());
         for (window, width, scale) in [(1440., 354., 1.), (1440., 480., 2.), (760., 284., 2.)] {
             let mut tree = editor.library.current().saved.clone();
@@ -751,15 +781,21 @@ mod tests {
         let ctx = Context::default();
         theme(&ctx);
         let mut seen = std::collections::HashSet::new();
-        for i in 0..editor.library.items.len() {
-            let kind = editor.library.items[i].current.kind;
-            if kind == "flora" && editor.library.items[i].key != "tg_english_oak_full" {
+        let entries: Vec<(&'static str, String, bool)> = editor
+            .library
+            .entries()
+            .iter()
+            .map(|e| (e.kind, e.key.clone(), e.layer == Layer::BuiltIn))
+            .collect();
+        for (kind, key, builtin) in entries {
+            if kind == "flora" && key != "tg_english_oak_full" {
                 continue;
             }
             if !seen.insert(kind) {
                 continue;
             }
-            editor.library.active = i;
+            let id = editor.library.find(kind, &key, builtin).unwrap();
+            editor.library.activate(id).unwrap();
             for tag in 0..=15 {
                 if tag > 0 && part(kind, tag).is_none() {
                     continue;

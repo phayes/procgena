@@ -14,7 +14,7 @@ pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
 
-use crate::recipes::{BIOME, ECOTOPE, TERRAIN};
+use crate::recipes::{BIOME, ECOTOPE, RecipeId, TERRAIN};
 use bevy::prelude::*;
 use bevy::render::{
     Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -113,11 +113,24 @@ pub struct Preview {
     pub main: Picture,
     pub terrain: TerrainView,
     pub neighbour: Option<Specimen>,
-    pub thumbnails: Vec<Picture>,
+    /// The library's thumbnails kept so far, each with the frame it was
+    /// last shown in.
+    thumbnails: HashMap<RecipeId, (Picture, u64)>,
+    /// The thumbnails of the seed strip, in order.
+    pub seeds: Vec<Picture>,
     pub view: View,
-    pub visible: Vec<usize>,
+    /// The recipes whose thumbnails are on screen.
+    pub visible: Vec<RecipeId>,
+    /// Whether the seed strip is on screen.
+    pub seeds_visible: bool,
+    /// The frame the thumbnails are kept for.
+    frame: u64,
     feedback: Arc<Mutex<Feedback>>,
 }
+
+/// The most library thumbnails kept at once. The least recently shown
+/// beyond it are dropped.
+pub const THUMBNAILS: usize = 256;
 
 impl Preview {
     fn terrain_key(&self) -> terrain::TerrainKey {
@@ -169,9 +182,12 @@ impl Preview {
             library,
             terrain: default(),
             neighbour: None,
-            thumbnails: Vec::new(),
+            thumbnails: HashMap::new(),
+            seeds: Vec::new(),
             view: View::default(),
             visible: Vec::new(),
+            seeds_visible: false,
+            frame: 0,
             feedback: default(),
         }
     }
@@ -233,7 +249,9 @@ impl Preview {
         }
     }
 
-    pub fn thumbnails(
+    /// The thumbnails of the seed strip: one for each of `specimens`, in
+    /// order.
+    pub fn seed_thumbnails(
         &mut self,
         images: &mut Assets<Image>,
         textures: &mut EguiUserTextures,
@@ -242,19 +260,87 @@ impl Preview {
         let mut len = 0;
         for (i, specimen) in specimens.enumerate() {
             len += 1;
-            if let Some(pic) = self.thumbnails.get_mut(i) {
+            if let Some(pic) = self.seeds.get_mut(i) {
                 pic.specimen = specimen;
             } else {
-                self.thumbnails
+                self.seeds
                     .push(Picture::new(images, textures, 128, specimen));
             }
         }
-        if self.thumbnails.len() > len {
-            let mut f = self.feedback.lock().unwrap();
-            for pic in self.thumbnails.drain(len..) {
-                f.ready.remove(&pic.handle.id());
+        for pic in self
+            .seeds
+            .drain(len.min(self.seeds.len())..)
+            .collect::<Vec<_>>()
+        {
+            self.drop_picture(textures, &pic);
+        }
+    }
+
+    /// The thumbnail of the recipe `id`, if one is kept.
+    pub fn thumbnail(&self, id: &RecipeId) -> Option<&Picture> {
+        self.thumbnails.get(id).map(|(pic, _)| pic)
+    }
+
+    /// Draws the recipe `id`'s thumbnail of `specimen` from now on, and
+    /// counts it as shown in this frame.
+    pub fn set_thumbnail(
+        &mut self,
+        images: &mut Assets<Image>,
+        textures: &mut EguiUserTextures,
+        id: RecipeId,
+        specimen: Specimen,
+    ) {
+        let frame = self.frame;
+        match self.thumbnails.get_mut(&id) {
+            Some((pic, shown)) => {
+                pic.specimen = specimen;
+                *shown = frame;
+            }
+            None => {
+                let pic = Picture::new(images, textures, 128, specimen);
+                self.thumbnails.insert(id, (pic, frame));
             }
         }
+    }
+
+    /// Ends a frame of thumbnails: counts the [`visible`](Self::visible)
+    /// ones as shown in it, and drops the least recently shown beyond
+    /// [`THUMBNAILS`].
+    pub fn keep_thumbnails(&mut self, textures: &mut EguiUserTextures) {
+        let frame = self.frame;
+        for id in &self.visible {
+            if let Some((_, shown)) = self.thumbnails.get_mut(id) {
+                *shown = frame;
+            }
+        }
+        if self.thumbnails.len() > THUMBNAILS {
+            let mut by_age: Vec<(u64, RecipeId)> = self
+                .thumbnails
+                .iter()
+                .map(|(id, (_, shown))| (*shown, id.clone()))
+                .collect();
+            by_age.sort_by_key(|(shown, _)| *shown);
+            let excess = self.thumbnails.len() - THUMBNAILS;
+            for (_, id) in by_age.into_iter().take(excess) {
+                let (pic, _) = self.thumbnails.remove(&id).unwrap();
+                self.drop_picture(textures, &pic);
+            }
+        }
+        self.frame += 1;
+    }
+
+    /// Drops every library thumbnail, to be drawn again when shown.
+    pub fn forget_thumbnails(&mut self, textures: &mut EguiUserTextures) {
+        for (_, (pic, _)) in std::mem::take(&mut self.thumbnails) {
+            self.drop_picture(textures, &pic);
+        }
+    }
+
+    /// Frees `pic`'s egui texture and forgets that it was drawn. Its image
+    /// is freed with its last handle.
+    fn drop_picture(&self, textures: &mut EguiUserTextures, pic: &Picture) {
+        textures.remove_image(pic.handle.id());
+        self.feedback.lock().unwrap().ready.remove(&pic.handle.id());
     }
 
     pub fn export(&self, specimen: Specimen, path: PathBuf) -> Result<(), String> {
@@ -929,10 +1015,12 @@ impl Renderer {
         // Spread the gallery's initial work across frames and keep just
         // the resolved thumbnails, never a library's worth of geometry.
         self.thumbnails.retain(|id, _| images.get(*id).is_some());
-        for &i in &preview.visible {
-            let Some(pic) = preview.thumbnails.get(i) else {
-                continue;
-            };
+        let seeds = preview.seeds.iter().filter(|_| preview.seeds_visible);
+        let shown = preview
+            .visible
+            .iter()
+            .filter_map(|id| preview.thumbnail(id));
+        for pic in shown.chain(seeds) {
             if pic.specimen.kind == crate::recipes::WORLD {
                 continue;
             }

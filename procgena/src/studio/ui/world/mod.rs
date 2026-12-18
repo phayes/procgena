@@ -206,6 +206,7 @@ impl Editor {
         });
         ui.add(Label::new(RichText::new(&draft.name).strong().size(23.)).truncate())
             .on_hover_text(&draft.description);
+        super::inspector::names_and_tags(ui, draft);
         let mut reset = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().button_padding = vec2(6., 5.);
@@ -260,7 +261,7 @@ impl Editor {
                             .region(ui, &mut options, self.library.biome_list())
                     }
                     Tab::Geography => {
-                        controls::geography(ui, &mut next, &draft.saved, &self.library.items);
+                        controls::geography(ui, &mut next, &draft.saved);
                         let centre = self.world.selected.and_then(|id| {
                             self.world
                                 .model
@@ -281,13 +282,9 @@ impl Editor {
             .selected()
             .edit(next, ui.input(|i| i.pointer.primary_down()));
         if let Some(key) = visit
-            && let Some(index) = self
-                .library
-                .items
-                .iter()
-                .position(|d| d.builtin && d.current.kind == TERRAIN && d.key == key)
+            && let Some(id) = self.library.find(TERRAIN, &key, true)
         {
-            self.select(index);
+            self.select(id);
             self.group = family(TERRAIN).into();
             self.search.clear();
             self.reveal = true;
@@ -394,12 +391,8 @@ mod tests {
         selection.suitability.get_mut("islands").unwrap().elevation = None;
         editor.library.selected().edit(Specimen::of(&recipe), false);
         editor.library.save(None).unwrap();
-        let reopened = Library::open(Some(&folder));
-        let item = reopened
-            .items
-            .iter()
-            .find(|d| d.key == "atoll" && d.current.kind == WORLD)
-            .unwrap();
+        let mut reopened = Library::open(Some(&folder));
+        let item = reopened.open_key(WORLD, "atoll", false);
         let loaded = recipes::world(&item.current).unwrap();
         assert_eq!(loaded, recipe.world);
         let w = recipes::world_of(loaded, &reopened.biomes).unwrap();
@@ -523,14 +516,25 @@ mod tests {
 
         // Other recipes still check out.
         for kind in [recipes::BIOME, recipes::ECOTOPE, recipes::TERRAIN, "flora"] {
+            let first = editor
+                .library
+                .entries()
+                .iter()
+                .find(|e| e.kind == kind)
+                .map(|e| {
+                    (
+                        e.key.clone(),
+                        e.layer == procgena_core::library::Layer::BuiltIn,
+                    )
+                })
+                .unwrap();
             let draft = editor
                 .library
-                .items
-                .iter()
-                .find(|d| d.current.kind == kind)
-                .unwrap();
+                .open_key(kind, &first.0, first.1)
+                .current
+                .clone();
             assert_eq!(
-                recipes::validate(&draft.current, &editor.library.biomes),
+                recipes::validate(&draft, &editor.library.biomes),
                 Ok(()),
                 "{kind}"
             );

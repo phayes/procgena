@@ -1,17 +1,20 @@
-use super::super::library::Draft;
+use super::super::library::{Draft, Listed, Plant, STUDIO_GROUP};
 use super::*;
+use procgena_core::library::Query;
 
-fn favourite_id(item: &Draft) -> Id {
-    Id::new((
-        "library-favourite",
-        item.current.kind,
-        item.builtin,
-        &item.key,
-    ))
+/// Where the favourite mark of the recipe `key` of kind `kind` is kept.
+fn favourite_id(kind: &str, builtin: bool, key: &str) -> Id {
+    Id::new(("library-favourite", kind, builtin, key))
+}
+
+/// Whether the recipe `item` lists is marked as a favourite.
+fn is_favourite(ui: &Ui, item: &Listed) -> bool {
+    let id = favourite_id(item.kind, item.builtin, item.key);
+    ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or_default()
 }
 
 pub(super) fn favourite(ui: &mut Ui, item: &Draft) {
-    let id = favourite_id(item);
+    let id = favourite_id(item.current.kind, item.builtin, &item.key);
     let selected = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or_default();
     if ui
         .selectable_label(selected, if selected { "★" } else { "☆" })
@@ -38,6 +41,10 @@ enum LayoutMode {
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Filters {
+    /// Only recipes listed under this group; any group when empty.
+    group: String,
+    /// Only recipes with every one of these tags.
+    labels: Vec<String>,
     kind: &'static str,
     category: &'static str,
     variant: &'static str,
@@ -90,12 +97,6 @@ fn species(item: &Draft) -> Option<&'static Value> {
     item.current.value["recipe"]["species"]
         .as_str()
         .and_then(procgena_flora::profile)
-}
-
-fn plant_height(item: &Draft) -> f64 {
-    item.current.value["recipe"]["height"]
-        .as_f64()
-        .unwrap_or_default()
 }
 
 fn picker(
@@ -151,11 +152,13 @@ impl Filters {
             || !self.variant.is_empty()
             || !self.tags.is_empty()
     }
-    fn includes(&self, item: &Draft) -> bool {
+    /// Whether a flora recipe with `plant`'s facts passes the plant
+    /// filters. Pass `None` for a recipe of another kind.
+    fn includes(&self, plant: Option<Plant>) -> bool {
         if !self.plant_filter() {
             return true;
         }
-        let Some(info) = species(item) else {
+        let Some(info) = plant.and_then(|p| p.profile) else {
             return false;
         };
         let c = &info["catalogue"];
@@ -242,7 +245,91 @@ impl Filters {
     }
 }
 
+/// A choice list of tags with a filter box, showing how many recipes each
+/// would show. Picking one adds it to `tags`.
+fn tag_picker(ui: &mut Ui, tags: &mut Vec<String>, counts: &BTreeMap<String, usize>, width: f32) {
+    ComboBox::from_id_salt("library-tag")
+        .width(width)
+        .selected_text("Add tag…")
+        .truncate()
+        .show_ui(ui, |ui| {
+            let query = search_picker(ui, "Filter tags");
+            let mut by_count: Vec<(&String, &usize)> = counts
+                .iter()
+                .filter(|(tag, _)| !tags.contains(tag))
+                .filter(|(tag, _)| query.is_empty() || tag.to_lowercase().contains(&query))
+                .collect();
+            by_count.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            for (tag, count) in by_count.into_iter().take(200) {
+                if ui
+                    .selectable_label(false, format!("{tag}  ({count})"))
+                    .clicked()
+                {
+                    tags.push(tag.clone());
+                }
+            }
+        });
+}
+
+/// A choice list of the groups, with how many recipes each would show.
+fn group_picker(ui: &mut Ui, group: &mut String, counts: &BTreeMap<String, usize>, width: f32) {
+    let title = match group.as_str() {
+        "" => "All groups",
+        STUDIO_GROUP => "Studio collection",
+        group => group,
+    };
+    ComboBox::from_id_salt("library-group")
+        .width(width)
+        .selected_text(title)
+        .truncate()
+        .show_ui(ui, |ui| {
+            let query = if counts.len() > 12 {
+                search_picker(ui, "Filter groups")
+            } else {
+                String::new()
+            };
+            ui.selectable_value(group, String::new(), "All groups");
+            for (name, count) in counts {
+                if !query.is_empty() && !name.to_lowercase().contains(&query) {
+                    continue;
+                }
+                let label = if name == STUDIO_GROUP {
+                    format!("Studio collection  ({count})")
+                } else {
+                    format!("{name}  ({count})")
+                };
+                ui.selectable_value(group, name.clone(), label);
+            }
+        });
+}
+
 impl Editor {
+    /// The library query the panel's search box, family and filters make.
+    fn query(&self, filters: &Filters) -> Query {
+        let kinds = match self.group.as_str() {
+            "" | "Project" | "Edited" => Vec::new(),
+            family_name => kinds()
+                .filter(|kind| family(kind) == family_name)
+                .map(str::to_owned)
+                .collect(),
+        };
+        Query {
+            text: self.search.clone(),
+            kinds,
+            groups: if filters.group.is_empty() {
+                Vec::new()
+            } else {
+                vec![filters.group.clone()]
+            },
+            tags: filters.labels.clone(),
+            layers: if self.group == "Project" {
+                vec![Layer::Project]
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
     pub(super) fn browser(&mut self, ui: &mut Ui, preview: &Preview) {
         let header = ui
             .horizontal(|ui| {
@@ -257,7 +344,7 @@ impl Editor {
                     .desired_width(f32::INFINITY)
                     .margin(Margin::symmetric(9, 7)),
             )
-            .on_hover_text("Match all words across name, family, key, group and description. Press Enter to open the first match.");
+            .on_hover_text("Match all words across name, other names, tags, key, group, family and description. Press Enter to open the first match.");
         let cleared = search.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape));
         if cleared {
             self.search.clear();
@@ -275,7 +362,6 @@ impl Editor {
                 ui.selectable_value(&mut self.group, String::new(), "All families");
                 ui.selectable_value(&mut self.group, "Project".into(), "Project");
                 ui.selectable_value(&mut self.group, "Edited".into(), "Unsaved edits");
-                ui.selectable_value(&mut self.group, "Studio".into(), "Studio collection");
                 for kind in kinds() {
                     let name = family(kind);
                     ui.selectable_value(&mut self.group, name.into(), name);
@@ -288,15 +374,35 @@ impl Editor {
         let before = filters.clone();
         if old_group != self.group && self.group != family("flora") {
             filters = Filters {
+                group: filters.group,
+                labels: filters.labels,
                 layout: filters.layout,
                 sort: filters.sort,
                 ..Default::default()
             };
         }
+
+        // The library's group and tag filters, with how many recipes each
+        // choice would show.
+        let counts = self.library.core().counts(&self.query(&filters));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            ui.spacing_mut().combo_width = 62.;
+            let w = (ui.available_width() - 5.) * 0.5;
+            group_picker(ui, &mut filters.group, &counts.groups, w);
+            tag_picker(ui, &mut filters.labels, &counts.tags, w);
+        });
+        if !filters.labels.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                filters
+                    .labels
+                    .retain(|tag| !ui.small_button(format!("{tag} ×")).clicked());
+            });
+        }
         filters.controls(ui, self.library.current().current.kind == "flora");
         if filters.plant_filter()
             && !before.plant_filter()
-            && !matches!(self.group.as_str(), "" | "Project" | "Edited" | "Studio")
+            && !matches!(self.group.as_str(), "" | "Project" | "Edited")
         {
             self.group = family("flora").into();
         }
@@ -304,6 +410,8 @@ impl Editor {
             cleared || search.changed() || self.group != old_group || filters != before;
         if !self.search.is_empty()
             || !self.group.is_empty()
+            || !filters.group.is_empty()
+            || !filters.labels.is_empty()
             || filters.plant_filter()
             || filters.favourites
         {
@@ -321,56 +429,67 @@ impl Editor {
             });
         }
         ui.data_mut(|d| d.insert_temp(id, filters.clone()));
-        let query = self.search.to_lowercase();
-        let mut matches: Vec<_> = self
-            .library
-            .items
-            .iter()
-            .enumerate()
-            .filter_map(|(i, item)| {
-                let family = family(item.current.kind);
-                let include = match self.group.as_str() {
-                    "" => true,
-                    "Studio" => item.in_studio_collection(),
-                    "Edited" => item.dirty(),
-                    "Project" => !item.builtin,
-                    group => group == family,
-                };
-                if !include
-                    || !filters.includes(item)
-                    || filters.favourites
-                        && !ui
-                            .data_mut(|d| d.get_temp::<bool>(favourite_id(item)))
-                            .unwrap_or_default()
-                {
-                    return None;
+
+        // The matches: the library's search, best first while there are
+        // words, then the filters it doesn't know about.
+        let query = self.query(&filters);
+        let mut matches = Vec::new();
+        for id in self.library.search(&query) {
+            let Some(item) = self.library.listed(&id) else {
+                continue;
+            };
+            if self.group == "Edited" && !item.dirty()
+                || filters.favourites && !is_favourite(ui, &item)
+            {
+                continue;
+            }
+            let flora = item.kind == "flora";
+            if filters.plant_filter() {
+                let plant = flora.then(|| self.library.plant(&id));
+                if !filters.includes(plant) {
+                    continue;
                 }
-                if !query.is_empty() {
-                    let text = format!(
-                        "{} {} {} {} {family} {}",
-                        item.key, item.name, item.group, item.current.kind, item.description
-                    )
-                    .to_lowercase();
-                    if !query.split_whitespace().all(|word| text.contains(word)) {
-                        return None;
-                    }
-                }
-                Some(i)
-            })
-            .collect();
+            }
+            matches.push(id);
+        }
         if filters.sort > 0 {
-            let items = &self.library.items;
-            matches.sort_by(|&a, &b| match filters.sort {
-                1 => items[a].name.cmp(&items[b].name),
-                2 => items[b].name.cmp(&items[a].name),
-                3 => plant_height(&items[b]).total_cmp(&plant_height(&items[a])),
-                _ => plant_height(&items[a]).total_cmp(&plant_height(&items[b])),
-            });
+            let height = |library: &mut super::super::library::Library, id: &RecipeId| {
+                let flora = library.listed(id).is_some_and(|l| l.kind == "flora");
+                if flora { library.plant(id).height } else { 0. }
+            };
+            match filters.sort {
+                1 | 2 => {
+                    let name = |id: &RecipeId| {
+                        self.library
+                            .listed(id)
+                            .map(|l| l.name.to_owned())
+                            .unwrap_or_default()
+                    };
+                    let mut named: Vec<(String, RecipeId)> =
+                        matches.drain(..).map(|id| (name(&id), id)).collect();
+                    named.sort_by(|a, b| a.0.cmp(&b.0));
+                    if filters.sort == 2 {
+                        named.reverse();
+                    }
+                    matches = named.into_iter().map(|(_, id)| id).collect();
+                }
+                _ => {
+                    let mut tall: Vec<(f64, RecipeId)> = matches
+                        .drain(..)
+                        .map(|id| (height(&mut self.library, &id), id))
+                        .collect();
+                    tall.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    if filters.sort == 3 {
+                        tall.reverse();
+                    }
+                    matches = tall.into_iter().map(|(_, id)| id).collect();
+                }
+            }
         }
         let count = matches.len();
         let mut select = None;
         if search.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-            select = matches.first().copied();
+            select = matches.first().cloned();
             self.reveal = true;
         }
         let grid = filters.layout == LayoutMode::Grid;
@@ -394,8 +513,9 @@ impl Editor {
             .animated(false)
             .id_salt(("library", columns, details))
             .auto_shrink([false, false]);
+        let active = self.library.active().clone();
         if (self.reveal || resized)
-            && let Some(index) = matches.iter().position(|i| *i == self.library.active)
+            && let Some(index) = matches.iter().position(|i| *i == active)
         {
             let top = (index / columns) as f32 * (row_height + ui.spacing().item_spacing.y);
             scroll = scroll.vertical_scroll_offset((top + (row_height - height) * 0.5).max(0.));
@@ -411,12 +531,10 @@ impl Editor {
                 let (_, bounds) = ui.allocate_space(vec2(ui.available_width(), row_height));
                 let step = (bounds.width() + 5.) / columns as f32;
                 let start = row * columns;
-                for (col, &i) in matches[start..count.min(start + columns)]
+                for (col, id) in matches[start..count.min(start + columns)]
                     .iter()
                     .enumerate()
                 {
-                    let item = &self.library.items[i];
-                    let selected = i == self.library.active;
                     let r = Rect::from_min_size(
                         bounds.left_top() + vec2(col as f32 * step, 0.),
                         vec2(step - 5., row_height),
@@ -424,18 +542,22 @@ impl Editor {
                     if !ui.is_rect_visible(r) {
                         continue;
                     }
-                    let response = ui.interact(r, ui.id().with(("recipe", i)), Sense::click());
+                    let plant = self
+                        .library
+                        .listed(id)
+                        .is_some_and(|l| l.kind == "flora")
+                        .then(|| self.library.plant(id));
+                    let Some(item) = self.library.listed(id) else {
+                        continue;
+                    };
+                    let selected = *id == active;
+                    let response = ui.interact(r, ui.id().with(("recipe", id)), Sense::click());
                     if response.gained_focus() {
                         response.scroll_to_me(None);
                     }
-                    self.visible.push(i);
+                    self.visible.push(id.clone());
                     response.widget_info(|| {
-                        WidgetInfo::selected(
-                            WidgetType::SelectableLabel,
-                            true,
-                            selected,
-                            &item.name,
-                        )
+                        WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, item.name)
                     });
                     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
                     if grid || selected || response.hovered() || response.has_focus() {
@@ -468,26 +590,27 @@ impl Editor {
                     } else {
                         pos2(r.left() + 9., r.center().y - side * 0.5)
                     };
-                    if item.current.kind == crate::recipes::WORLD {
-                        self.world.thumbnail(
-                            &p,
-                            photo + vec2((side - 50.) * 0.5, (side - 50.) * 0.5),
-                            &item.saved,
-                            &self.library.biomes,
-                        );
-                    } else if let Some(pic) = preview.thumbnails.get(i).filter(|p| preview.ready(p))
-                    {
-                        p.add(
-                            egui::epaint::RectShape::filled(
-                                Rect::from_min_size(photo, vec2(side, side)),
-                                4.,
-                                Color32::WHITE,
-                            )
-                            .with_texture(
-                                pic.texture,
-                                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                            ),
-                        );
+                    if let Some(pic) = preview.thumbnail(id) {
+                        if item.kind == crate::recipes::WORLD {
+                            self.world.thumbnail(
+                                &p,
+                                photo + vec2((side - 50.) * 0.5, (side - 50.) * 0.5),
+                                &pic.specimen,
+                                &self.library.biomes,
+                            );
+                        } else if preview.ready(pic) {
+                            p.add(
+                                egui::epaint::RectShape::filled(
+                                    Rect::from_min_size(photo, vec2(side, side)),
+                                    4.,
+                                    Color32::WHITE,
+                                )
+                                .with_texture(
+                                    pic.texture,
+                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                                ),
+                            );
+                        }
                     }
                     let left = if grid {
                         r.left_bottom() + vec2(6., -21.)
@@ -507,7 +630,7 @@ impl Editor {
                     };
                     line(
                         0.,
-                        &item.name,
+                        item.name,
                         if grid { 13. } else { 15. },
                         if selected { LIME } else { TEXT },
                     );
@@ -516,46 +639,42 @@ impl Editor {
                             "Studio collection"
                         } else if !item.builtin {
                             "Project"
-                        } else if matches!(item.current.kind, "flora" | "texture")
-                            && !item.group.is_empty()
+                        } else if matches!(item.kind, "flora" | "texture") && !item.group.is_empty()
                         {
-                            &item.group
+                            item.group
                         } else {
-                            family(item.current.kind)
+                            family(item.kind)
                         };
-                        if let Some(profile) = species(item) {
-                            let latin = profile["catalogue"]["botanicalName"]
-                                .as_str()
-                                .unwrap_or_default();
-                            let size = plant_height(item);
-                            let dimension = if size < 1. {
-                                format!("{:.1} cm", size * 100.)
+                        let subtitle = match plant {
+                            Some(plant) => {
+                                let size = plant.height;
+                                if size < 1. {
+                                    format!("{subtitle} · {:.1} cm", size * 100.)
+                                } else {
+                                    format!("{subtitle} · {size:.1} m")
+                                }
+                            }
+                            None => subtitle.to_owned(),
+                        };
+                        if details {
+                            let other = item.aliases.first().map_or(item.key, String::as_str);
+                            line(20., other, 12., MUTED);
+                            let tags: Vec<&str> =
+                                item.tags.iter().take(4).map(String::as_str).collect();
+                            let third = if tags.is_empty() {
+                                subtitle
                             } else {
-                                format!("{size:.1} m")
+                                format!("{subtitle} · {}", tags.join(", "))
                             };
-                            if details {
-                                line(20., latin, 12., MUTED);
-                            }
-                            line(
-                                if details { 39. } else { 21. },
-                                &format!("{subtitle} · {dimension}"),
-                                12.,
-                                MUTED,
-                            );
+                            line(39., &third, 12., MUTED);
                         } else {
-                            line(21., subtitle, 12., MUTED);
-                            if details {
-                                line(39., &item.key, 12., MUTED);
-                            }
+                            line(21., &subtitle, 12., MUTED);
                         }
                     }
                     if item.dirty() {
                         p.circle_filled(r.right_top() + vec2(-8., 8.), 3., LIME);
                     }
-                    if ui
-                        .data_mut(|d| d.get_temp::<bool>(favourite_id(item)))
-                        .unwrap_or(false)
-                    {
+                    if is_favourite(ui, &item) {
                         p.text(
                             r.left_top() + vec2(7., 4.),
                             Align2::LEFT_TOP,
@@ -565,7 +684,7 @@ impl Editor {
                         );
                     }
                     if response.secondary_clicked() {
-                        let id = favourite_id(item);
+                        let id = favourite_id(item.kind, item.builtin, item.key);
                         ui.data_mut(|d| {
                             let fav = d.get_temp::<bool>(id).unwrap_or_default();
                             d.insert_temp(id, !fav);
@@ -574,13 +693,19 @@ impl Editor {
                     if response
                         .on_hover_cursor(CursorIcon::PointingHand)
                         .on_hover_ui(|ui| {
-                            ui.strong(&item.name);
+                            ui.strong(item.name);
                             ui.weak(format!("{} / {}", item.group, item.key));
+                            if !item.aliases.is_empty() {
+                                ui.label(RichText::new(item.aliases.join(", ")).italics());
+                            }
                             if item.dirty() {
                                 ui.colored_label(LIME, "Unsaved changes");
                             }
                             if !item.description.is_empty() {
-                                ui.label(&item.description);
+                                ui.label(item.description);
+                            }
+                            if !item.tags.is_empty() {
+                                ui.weak(item.tags.join(" · "));
                             }
                             if !filters.variant.is_empty() {
                                 ui.colored_label(
@@ -592,7 +717,7 @@ impl Editor {
                         })
                         .clicked()
                     {
-                        select = Some(i);
+                        select = Some(id.clone());
                     }
                 }
             }
@@ -608,8 +733,8 @@ impl Editor {
             FontId::proportional(14.),
             MUTED,
         );
-        if let Some(i) = select {
-            self.select(i);
+        if let Some(id) = select {
+            self.select(id);
             // As in the TreeGen library, opening a filtered item applies
             // the active growth variant. Keep it as a single undoable edit.
             if !filters.variant.is_empty() {
@@ -639,13 +764,25 @@ impl Editor {
 #[test]
 fn texture_search_and_panel_toggle_keep_the_active_recipe() {
     let mut editor = Editor::new(Library::open(None));
+    // The last texture, and a search only it matches: its key, in capitals,
+    // and its kind.
     let index = editor
         .library
-        .items
+        .entries()
         .iter()
-        .rposition(|d| d.current.kind == "texture")
+        .rev()
+        .find(|e| e.kind == "texture")
+        .map(|e| RecipeId::recipe(e.kind, &e.key, e.layer == Layer::BuiltIn))
         .unwrap();
-    editor.select(index);
+    let RecipeId::Recipe { key, .. } = &index else {
+        unreachable!()
+    };
+    let only = format!("{}  texture", key.to_uppercase());
+    assert_eq!(
+        editor.library.search(&Query::text(&only)),
+        std::slice::from_ref(&index)
+    );
+    editor.select(index.clone());
     let ctx = Context::default();
     theme(&ctx);
     let preview = Preview::new(&mut Default::default(), &mut Default::default());
@@ -686,11 +823,10 @@ fn texture_search_and_panel_toggle_keep_the_active_recipe() {
     }
     assert!(editor.visible.contains(&index));
     assert!(editor.visible.len() <= 7);
-    editor.library.items[index].description = "Striped testcard".into();
-    editor.search = "TESTCARD  textures".into();
+    editor.search = only;
     frame(&mut editor, vec![]);
     let (normal, labels) = frame(&mut editor, vec![]);
-    assert_eq!(editor.visible, [index]);
+    assert_eq!(editor.visible, std::slice::from_ref(&index));
     assert!(labels.contains_key("1 recipe"));
     let click = |editor: &mut Editor, pos| {
         for pressed in [true, false] {
@@ -718,14 +854,21 @@ fn texture_search_and_panel_toggle_keep_the_active_recipe() {
     assert!(wide.x > normal.x + 400.);
     assert!(editor.visible.is_empty());
     let (_, labels) = click(&mut editor, labels["Show panels"]);
-    assert_eq!(editor.visible, [index]);
+    assert_eq!(editor.visible, std::slice::from_ref(&index));
     let (_, labels) = click(&mut editor, labels["Clear filters"]);
     assert!(editor.visible.contains(&index) && editor.visible.len() > 1);
-    assert_eq!(editor.library.active, index);
+    assert_eq!(*editor.library.active(), index);
 
-    editor.library.items[0].description = "Unique keyboard match".into();
+    // A word of a description finds its recipes, Basalt's "blocky edges"
+    // among them, and Enter opens the first.
+    let blocky = editor.library.search(&Query::text("blocky"));
+    assert!(
+        blocky
+            .iter()
+            .any(|id| editor.library.listed(id).unwrap().name == "Basalt")
+    );
     click(&mut editor, labels["Search recipes"]);
-    frame(&mut editor, vec![Event::Text("unique keyboard".into())]);
+    frame(&mut editor, vec![Event::Text("blocky".into())]);
     frame(
         &mut editor,
         vec![Event::Key {
@@ -736,5 +879,5 @@ fn texture_search_and_panel_toggle_keep_the_active_recipe() {
             modifiers: Modifiers::NONE,
         }],
     );
-    assert_eq!(editor.library.active, 0);
+    assert_eq!(*editor.library.active(), blocky[0]);
 }

@@ -1,6 +1,8 @@
 //! Author keyed terrain filters. Placement and specimen settings stay in the Ecotope.
 use super::ecotope::{add, change_key, key_controls, number};
 use super::*;
+#[cfg(test)]
+use crate::recipes::BIOME;
 use crate::recipes::ECOTOPE;
 use procgena_terrain::{Flags, Landform};
 use serde_json::{Value, json};
@@ -66,39 +68,33 @@ impl Editor {
             .width(ui.available_width().min(230.))
             .selected_text(selected)
             .show_ui(ui, |ui| {
-                for d in self
-                    .library
-                    .items
-                    .iter()
-                    .filter(|d| d.current.kind == kind && !d.detached)
-                {
-                    let inline = d.dirty();
-                    let label = if inline {
-                        format!("{} · inline", d.name)
-                    } else if !d.builtin {
-                        format!("{} · project", d.name)
+                for (entry, draft) in self.library.pickable(kind) {
+                    let builtin = entry.layer == Layer::BuiltIn;
+                    let inline = draft.filter(|d| d.dirty());
+                    let label = if inline.is_some() {
+                        format!("{} · inline", entry.name)
+                    } else if !builtin {
+                        format!("{} · project", entry.name)
                     } else {
-                        d.name.clone()
+                        entry.name.clone()
                     };
                     if ui
                         .selectable_label(
-                            !inline
-                                && reference.is_some_and(|r| names_recipe(r, &d.key, d.builtin)),
+                            inline.is_none()
+                                && reference.is_some_and(|r| names_recipe(r, &entry.key, builtin)),
                             label,
                         )
                         .clicked()
                     {
                         // The reference; the inspector links it.
-                        replacement = Some(if inline {
+                        replacement = Some(if let Some(d) = inline {
                             (*d.current.value).clone()
-                        } else if !d.builtin {
-                            d.key.clone().into()
-                        } else if self.library.items.iter().any(|other| {
-                            !other.builtin && other.key == d.key && other.current.kind == kind
-                        }) {
-                            format!("builtin:{}", d.key).into()
+                        } else if !builtin {
+                            entry.key.clone().into()
+                        } else if self.library.find(kind, &entry.key, false).is_some() {
+                            format!("builtin:{}", entry.key).into()
                         } else {
-                            d.key.clone().into()
+                            entry.key.clone().into()
                         });
                     }
                 }
@@ -122,6 +118,7 @@ impl Editor {
         );
         ui.add(Label::new(RichText::new(&draft.name).strong().size(21.)).truncate())
             .on_hover_text(&draft.description);
+        super::inspector::names_and_tags(ui, draft);
         let mut seed = spec.seed();
         let mut reset = false;
         ui.horizontal_wrapped(|ui| {
@@ -270,12 +267,8 @@ fn edit_and_reopen_biome() {
     );
     editor.library.selected().redo();
     editor.library.save(Some("Hollow")).unwrap();
-    let restored = Library::open(Some(&folder));
-    let item = restored
-        .items
-        .iter()
-        .find(|d| d.key == "hollow" && !d.builtin)
-        .unwrap();
+    let mut restored = Library::open(Some(&folder));
+    let item = restored.open_key(BIOME, "hollow", false);
     let spec = &item.current;
     assert_eq!(source_reference(&spec.value["terrain"]), Some("dunes"));
     let biome = crate::recipes::biome(spec).unwrap();
@@ -305,7 +298,8 @@ fn editing_tags_preserves_project_links() {
         std::fs::write(path, text).unwrap();
     }
     let mut lib = Library::open(Some(&folder));
-    lib.active = lib.items.iter().position(|d| d.key == "my_valley").unwrap();
+    let valley = lib.find(BIOME, "my_valley", false).unwrap();
+    lib.activate(valley).unwrap();
     let mut spec = lib.current().current.clone();
     assert_eq!(source_name(&spec.value["terrain"]), "my_hills");
     let rule = &mut Arc::make_mut(&mut spec.value)["ecotopes"]["lawn"];
@@ -318,12 +312,8 @@ fn editing_tags_preserves_project_links() {
         text.contains("my_grass") && text.contains("my_hills") && !text.contains("$resolved"),
         "{text}"
     );
-    let restored = Library::open(Some(&folder));
-    let item = restored
-        .items
-        .iter()
-        .find(|d| d.key == "my_valley")
-        .unwrap();
+    let mut restored = Library::open(Some(&folder));
+    let item = restored.open_key(BIOME, "my_valley", false);
     let biome = crate::recipes::biome(&item.current).unwrap();
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Plain]);
     std::fs::remove_dir_all(folder).unwrap();
@@ -331,12 +321,8 @@ fn editing_tags_preserves_project_links() {
 
 #[test]
 fn a_built_in_biome_shows_its_sources_by_key() {
-    let lib = Library::open(None);
-    let draft = lib
-        .items
-        .iter()
-        .find(|d| d.builtin && d.key == "pine_glade" && d.current.kind == crate::recipes::BIOME)
-        .unwrap();
+    let mut lib = Library::open(None);
+    let draft = lib.open_key(BIOME, "pine_glade", true);
     let terrain = &draft.current.value["terrain"];
     assert_eq!(source_reference(terrain), Some("builtin:rolling_hills"));
     assert_eq!(source_name(terrain), "rolling_hills");

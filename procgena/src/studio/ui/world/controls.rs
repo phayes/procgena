@@ -1,8 +1,7 @@
 use super::*;
-use crate::studio::library::Draft;
 use procgena_world::{BiomeRule, FieldRange};
 
-pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen, items: &[Draft]) {
+pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen) {
     let (meta, lists) = metadata(WORLD);
     for section in meta.layout(&next.value) {
         let title = &section.section.title;
@@ -22,7 +21,7 @@ pub(super) fn geography(ui: &mut Ui, next: &mut Specimen, saved: &Specimen, item
                     for row in g.settings {
                         if row.shown {
                             ui.push_id(row.path.to_string(), |ui| {
-                                inspector::setting(ui, &row, lists, items, next, saved, None)
+                                inspector::setting(ui, &row, lists, next, saved, None)
                             });
                         }
                     }

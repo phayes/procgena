@@ -345,9 +345,10 @@ below ground. Mesh export keeps the full specimen at its resting position.
 
 ## Try a variation
 
-1. Pick a recipe from the library. Search by name, group or key, or
-   filter to a family, the Studio collection, your project or unsaved
-   edits. On narrow windows, open **Library** in the top bar.
+1. Pick a recipe from the library. Search by name, other name, tag,
+   group or key, or filter to a family, your project or unsaved edits,
+   then narrow by group (such as the Studio collection) and by tags. On
+   narrow windows, open **Library** in the top bar.
 2. Click the model. For example, click a limb to open its branch level,
    or click the trunk to edit its length, radius, taper and twist. Use
    **Isolate** to see the selection without the other parts. To reach a
@@ -396,9 +397,9 @@ collection is built-in recipes in the group `Studio`, variations of other
 built-ins kept in the [assets folder](../assets/recipes) with the rest; a
 copy of one records its differences from it. An update
 rewrites the recipe file and does not preserve hand-written comments.
-If files have changed on disk, choose **Reload** to reapply unsaved
-changes over the current files. A deleted draft with edits can be saved
-under a new name.
+If files have changed on disk, built-in or project, choose **Reload** to
+reapply unsaved changes over the current files. A deleted draft with
+edits can be saved under a new name.
 
 **Export** is optional. It writes the mesh in metres, including parts
 hidden by isolation. Flora uses the recipe's **Game level**, so a thinned
@@ -442,8 +443,10 @@ Native leaf and branch selectors address authored cards separately. Studio
 loads the original colour and alpha from local BC7 files or a checksum-verified
 download. GLB embeds that image at the original top-level resolution.
 
-Search matches words in the name, key, family, group and description.
-Press Enter to open the first match. **Hide panels** expands the viewport.
+Search matches words in the name, other names, tags, key, kind, group and
+description, best match first. Press Enter to open the first match. A
+recipe's other names and tags show under its name in the inspector, and
+in the library's Details view and hover card. **Hide panels** expands the viewport.
 Use **Show panels** to return to the library and inspector.
 
 ```sh

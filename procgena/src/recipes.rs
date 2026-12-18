@@ -14,6 +14,38 @@ use std::sync::LazyLock;
 use procgena_biome::{
     Biome, BiomeFile, BiomeOptions, BiomeRecipe, BuiltInBiomesError, Ecotope, EcotopeRecipe,
 };
+/// Names one recipe Studio lists: a recipe of the library, or a draft
+/// that isn't one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum RecipeId {
+    /// The recipe `key` of kind `kind` in `layer`.
+    Recipe {
+        kind: &'static str,
+        layer: Layer,
+        key: String,
+    },
+    /// The `n`th draft of this run that isn't a recipe of the library: a
+    /// TreeGen import, or a recipe whose file was removed while it had
+    /// unsaved edits.
+    Loose(u32),
+}
+
+impl RecipeId {
+    /// The recipe `key` of kind `kind`: a built-in one if `builtin`, else
+    /// the project's.
+    pub fn recipe(kind: &'static str, key: &str, builtin: bool) -> Self {
+        Self::Recipe {
+            kind,
+            layer: if builtin {
+                Layer::BuiltIn
+            } else {
+                Layer::Project
+            },
+            key: key.to_owned(),
+        }
+    }
+}
+
 pub const BIOME: &str = BiomeFile::KIND;
 pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;

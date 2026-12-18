@@ -4,7 +4,6 @@ pub(in crate::studio::ui) fn setting(
     ui: &mut Ui,
     row: &SettingLayout<'_>,
     lists: &ChoiceLists,
-    _items: &[Draft],
     s: &mut Specimen,
     saved: &Specimen,
     label: Option<&str>,
