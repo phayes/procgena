@@ -187,7 +187,7 @@ the layer, named like the other crates here.
    writing its own material. The assets' part follows AL2, which is changing
    the same crates.
 5. **Move Flora over**, and delete its baker. This follows the asset
-   library's [AL2](../asset-library-plan.md), which changes how Flora finds
+   library's [AL2](../../ROADMAP.md#asset-library-track), which changes how Flora finds
    its textures. Compare keeping coverage with not keeping it, and choose
    the better for each recipe measured.
 6. **Move Studio over**, and delete its baker. Its cards, picking, shadows

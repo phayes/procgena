@@ -51,9 +51,9 @@ list was not kept.
   `BiomeError` with `Options`, `Terrain`; `terrain_seed`; `Biome::empty`,
   `Biome::is_empty`, `Biome::terrain_options`, `Biome::build`
 - `src/recipes.rs`: module doc; `BiomeRecipe` and its fields `key`, `name`,
-  `description`, `group`, `biome`, `default_seed`; `bare_recipe`; `PLAINS`,
-  `ROLLING_HILLS`, `MOUNTAINS` (each doc must match its `description`),
-  `BARE_LAND`, `GROUPS`; `BiomeRecipe::all`, `named`, `bare`
+  `description`, `group`, `biome`, `default_seed` (built-in Biomes are files in
+  `assets/recipes/biome/` now);
+  `BiomeRecipe::built_in`, `find`
 - `tests/empty_biomes.rs`: module doc; `SEEDS`, `SIDE`, `GRID`; `region`,
   `square`, `reference`, `assert_same_land`; `Covered` and its fields; the
   inline comments in `assert_same_land`,

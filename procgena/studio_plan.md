@@ -75,9 +75,10 @@ the "Studio track".
   specs (about 390 settings in `procgena/src/*/params.rs` and
   `environment.rs`) are migrated into it and deleted.
 - **User recipes live in a project folder** (decided): `recipes/<kind>/`,
-  `textures/`, and an ignored `.cache/` for thumbnails and bakes, all
-  git-friendly. A runtime **recipe library** (`procgena_core::library`)
-  layers project recipes over the built-in catalogues, so user recipes
+  `textures/`, and an ignored `.cache/` whose `derived/` holds thumbnails
+  and bakes, all git-friendly. A runtime **recipe library**
+  (`procgena_core::library`) layers project recipes over the built-in
+  recipe files in `assets/`, so user recipes
   can be the `base` of other user recipes, and Scatters and Ecotopes can
   refer to them by key. Built-in recipes only offer "Save as new"; user
   recipes offer "Update" too.
@@ -515,7 +516,7 @@ my_project/
   textures/
     textures.yml                # the project's texture catalogue
     bark/my_bark/…              # converted BC7 KTX2 (512, 1k, 2k)
-  .cache/                       # ignored: thumbnails, impostor bakes
+  .cache/derived/               # ignored: thumbnails, impostor bakes
   .gitignore                    # written when the project is made: .cache/
 ```
 
@@ -532,7 +533,7 @@ my_project/
 ### The registry
 
 `procgena_core::library::Library` (built in ST2 as the recipe registry,
-additive; the [asset library plan](../docs/asset-library-plan.md) moved it
+additive; the [asset library track](../ROADMAP.md#asset-library-track) moved it
 to `procgena_core::library`):
 
 - **Layers:** the built-in recipes and one project. `Library::register::<P>()`
@@ -1256,7 +1257,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
 - **ARCHITECTURE.md:** the "Studio" TODO ("a tab per new level") is
   reworded: each level is a kind in the studio's registry, opened from
   the Library and shown in the Outline. Rule 10 gains the metadata file
-  and the runtime registry (project recipes over built-in catalogues,
+  and the runtime library (project recipes over the built-in files,
   references resolved through it) when ST1 and ST2 land.
 - **ROADMAP.md:** the Studio track (ST0–ST9), with IX gaining the
   per-view override as a studio need and GM2 sharing the texture

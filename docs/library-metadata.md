@@ -1,8 +1,8 @@
 # Recipe library metadata
 
 **Recommendation.** Give each recipe file optional `tags` and `aliases`
-lists in its header, beside `name`, `description` and `group` (decision 2
-of the [asset library plan](asset-library-plan.md)). Index them with the
+lists in its header, beside `name`, `description` and `group` (built in the
+[asset library track](../ROADMAP.md#asset-library-track)'s AL1). Index them with the
 resolved library by **(namespace, kind, key)**. A recipe with no tags must
 still be discoverable. Start by indexing existing text. Add curated tags
 only where they improve retrieval. Search and its filters live in

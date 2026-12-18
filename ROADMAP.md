@@ -1461,7 +1461,7 @@ chain and its distances stay as they are.
   doesn't need Bevy moved into that standalone crate, with a thin Bevy
   layer, `procgena_impostor_bevy`, beside it.
 - **Needs:** IX Steps 1–4. Step 5, Flora's move, also needs the asset
-  library's AL2 ([plan](docs/asset-library-plan.md)).
+  library's [AL2](#asset-library-track).
 - **Done when:** one baker serves Flora, stone, dead wood, mushrooms and
   Studio, each move has met the plan's limits against the figures below,
   no other code makes impostor textures, every recipe measured has a median
@@ -3389,10 +3389,10 @@ summary below is for ordering.
 
 ### Asset library track
 
-Built-in recipes move out of the crates into one `assets/` folder, which a
-library scans into memory for lookup, search and loading. The design, the
-decisions and each step's "done when" are in
-[docs/asset-library-plan.md](docs/asset-library-plan.md).
+Built-in recipes live as files in one `assets/` folder, which a library
+(`procgena_core::library`) scans into memory for lookup, search and
+loading. The design is in ARCHITECTURE §12 and
+[assets/README.md](assets/README.md).
 
 | Milestone | Covers | Needs |
 |---|---|---|
@@ -3402,9 +3402,26 @@ decisions and each step's "done when" are in
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window. **Status: built (2026-12-18).** Built-in recipes are files only: the library has no fallback to code, `Recipe::all` and `Recipe::named` are gone, and the macro that implements `Recipe` is `recipe_type!`. The 18 Studio variations are built-ins in the group `Studio`. The libraries are `procgena_gpu::asset_library()`, Studio's `builtin_library()` and `Project::library()`. No recipe file is carried in a program with `include_str!` except by plant's web example, which a test keeps in step with the folder. Still open: Studio's sedge got a seed head width of 0.012 m in place of 1.2 m, a guess to check by eye | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed. **Status: built (2026-12-18).** Studio keeps the library's entries and opens a draft only for the recipe shown, its parent and its neighbouring Terrain; reading the library at startup fell from 470 ms to 152 ms in release, while the first frame still takes about 6 s, mostly outside the library and not yet profiled. The search box ranks with `Library::search`, with Group and Tag filters; aliases and tags show in the list, the hover card and the inspectors. Thumbnails are drawn only for recipes on screen, at most 256 kept. Reload works without a project and re-reads every open draft. The Ecotope and Biome pickers store a reference to the recipe picked, never a copy of its settings. Also open: an `AssetLibrary` reads the whole assets folder when an app starts, about 65 ms per app in release, most of it the 1463 flora files, and every app with the plant plugin pays it | AL4 |
 | **AL6** Cards | Leaf and twig card images in `assets/textures/` **Status: built (2026-12-18).** `assets/textures/cards.json` lists the 26 tree cards with their URLs and checksums; the files download into `assets/textures/leaves/`, which Git ignores. The library lists the cards (`Library::cards`), and Studio downloads each card it draws into that folder and reads it from there afterwards, also offline. The Bevy plugins' `card_root` defaults to `textures`, and the viewers read the workspace's `assets/`. The cards stay at `tree/leaves/` in the bucket, so nothing was uploaded again. Clump's twig and moss stalk images stay in `clump/assets/textures/` | AL1 |
-| **AL7** Derived files | Previews, impostors and generated textures in `assets/derived/`, and the build command. **Status: built, done-when not checked by eye (2026-12-18).** The store (`procgena_core::derived`: keys, `assets/derived/` and a project's `.cache/derived/`, listing and pruning). Studio saves its 256-pixel library pictures in `previews/` and reads them back; `procgena assets build` draws all 1,703 built-in pictures without Studio in about 2 minutes in release, and `check` and `prune` know them. Built-in textures painted by `procgena_texture_bevy` are saved as BC7 in `textures/` and loaded on later runs (about 5× faster than painting); the encoder is `procgena_core::ktx2`. The viewers keep impostors in `impostors/`, whose keys are the settings and the build seed plus the generator's shaders and a per-crate code revision; `procgena_biome_bevy`'s `bake_impostors` example bakes every built-in stone, dead wood and mushroom recipe at its own seed. Still open: stone has two generation paths, one rock alone and the GPU pool (`procgena_stone_bevy::pool`), whose variants add a per-pool stretch jitter outside the recipe; the same recipe and seed should give one rock and one impostor, so the jitter belongs in the recipe and the two paths should share one mesher; Flora in the bake example (`FloraBatch` must take the build seed, with Flora's six-digit seed cut in one place, and a flag for the TreeGen catalogue); checking by eye that a second Studio launch draws its library without generating, and that editing one shader redraws only what depends on it. **Follow-up:** save generated normal maps as BC5 instead of BC7: the same size, with more precision in the two channels a normal needs, but every shader that samples them must then rebuild the third channel | AL4 |
-| **AL8** Final sweep | Remaining document echoes; the plan is deleted | AL5, AL6, AL7 |
+| **AL7** Derived files | Previews, impostors and generated textures in `assets/derived/`, and the build command. **Status: built (2026-12-18); the done-when checks by eye are open below.** The store (`procgena_core::derived`: keys, `assets/derived/` and a project's `.cache/derived/`, listing and pruning). Studio saves its 256-pixel library pictures in `previews/` and reads them back; `procgena assets build` draws all 1,703 built-in pictures without Studio in about 2 minutes in release, and `check` and `prune` know them. Built-in textures painted by `procgena_texture_bevy` are saved as BC7 in `textures/` and loaded on later runs (about 5× faster than painting); the encoder is `procgena_core::ktx2`. The viewers keep impostors in `impostors/`, whose keys are the settings and the build seed plus the generator's shaders and a per-crate code revision; `procgena_biome_bevy`'s `bake_impostors` example bakes every built-in stone, dead wood and mushroom recipe at its own seed. Still open: stone has two generation paths, one rock alone and the GPU pool (`procgena_stone_bevy::pool`), whose variants add a per-pool stretch jitter outside the recipe; the same recipe and seed should give one rock and one impostor, so the jitter belongs in the recipe and the two paths should share one mesher; Flora in the bake example (`FloraBatch` must take the build seed, with Flora's six-digit seed cut in one place, and a flag for the TreeGen catalogue); checking by eye that a second Studio launch draws its library without generating, and that editing one shader redraws only what depends on it. **Follow-up:** save generated normal maps as BC5 instead of BC7: the same size, with more precision in the two channels a normal needs, but every shader that samples them must then rebuild the third channel | AL4 |
+| **AL8** Final sweep | Remaining document echoes; the plan is deleted. **Status: built (2026-12-18).** | AL5, AL6, AL7 |
 | **AL9** Live edits | Asked for by the user 2026-12-18. An unsaved edit to a recipe shows at once everywhere it is used: an Ecotope that references an edited plant, a Biome that references an edited Ecotope, and so on, so the user always sees the current state, saved or not. Needs an in-memory layer over the project's recipes that tracks open edits and what uses each recipe, and resolves references through it. Design not started | AL5 |
+
+Still open beyond AL9, none of them started:
+
+- **Downloading the folder.** `assets_dir()` also looks in an app
+  directory, and Studio downloads and unpacks a pack with `derived/`
+  already filled. The bundle format caps a file at 2 GiB and 10,000
+  entries, one reason to limit which impostors are baked.
+- **Redrawing Bevy scenes when a recipe changes.** The Bevy crates read the
+  library when they need an asset; what is drawn keeps its look, and the
+  texture and specimen caches go by name. Redrawing needs caches that go by
+  content (Studio has its own renderer).
+- **Writing built-ins from Studio.** Today a built-in is added by putting a
+  file in `assets/recipes/` and pressing Reload; Studio won't open
+  `assets/` as a project.
+- **Choosing textures by tag.** The allowed texture lists of stone, dead
+  wood and mushroom are still in code; read from the library, adding a
+  texture file would be enough to offer it.
 
 ### Documentation
 
