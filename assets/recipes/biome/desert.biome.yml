@@ -1,0 +1,5 @@
+name: Desert
+description: Low, smooth ridges break up a gently rippled desert floor.
+group: Bare land
+biome:
+  terrain: desert

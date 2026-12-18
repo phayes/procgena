@@ -1,0 +1,5 @@
+name: Rolling hills
+description: Bare rolling hills a few tens of metres high, and no cover.
+group: Bare land
+biome:
+  terrain: rolling_hills

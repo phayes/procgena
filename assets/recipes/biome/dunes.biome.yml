@@ -1,0 +1,5 @@
+name: Dunes
+description: Closely spaced single-octave crests and soft hollows.
+group: Bare land
+biome:
+  terrain: dunes

@@ -1,0 +1,5 @@
+name: Shallow ocean
+description: A rolling seabed with low submerged banks.
+group: Bare land
+biome:
+  terrain: shallow_ocean

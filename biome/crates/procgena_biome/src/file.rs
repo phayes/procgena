@@ -258,14 +258,17 @@ impl Recipe for BiomeFile {
                     })
             };
             let mut files = vec![
-                read("pine_glade", include_str!("../biomes/pine_glade.biome.yml")),
+                read(
+                    "pine_glade",
+                    include_str!("../../../../assets/recipes/biome/pine_glade.biome.yml"),
+                ),
                 read(
                     "rock_garden",
-                    include_str!("../biomes/rock_garden.biome.yml"),
+                    include_str!("../../../../assets/recipes/biome/rock_garden.biome.yml"),
                 ),
                 read(
                     "tg_coastal_glade",
-                    include_str!("../biomes/tg_coastal_glade.biome.yml"),
+                    include_str!("../../../../assets/recipes/biome/tg_coastal_glade.biome.yml"),
                 ),
             ];
             files.extend(crate::recipes::bare_land().iter().map(|p| BiomeFile {

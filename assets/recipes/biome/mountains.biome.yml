@@ -1,0 +1,5 @@
+name: Mountains
+description: Bare ridged mountain ranges, and no cover.
+group: Bare land
+biome:
+  terrain: mountains
