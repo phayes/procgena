@@ -1,0 +1,18 @@
+name: Japanese Wisteria
+group: Climber
+tags:
+- climber
+- asia
+- japan
+- garden
+- woodland
+- climbers
+- purple
+- flowering
+- vine
+aliases:
+- Wisteria floribunda
+flora:
+  default_seed: 263839
+  recipe:
+    species: Japanese Wisteria

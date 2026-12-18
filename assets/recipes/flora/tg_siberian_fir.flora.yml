@@ -1,0 +1,22 @@
+name: Siberian Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- siberia
+- russia
+- china
+- boreal
+- mountain
+- evergreen
+- conical
+- columnar
+- needle-leaf
+- fine-bark
+aliases:
+- Abies sibirica
+flora:
+  default_seed: 15174
+  recipe:
+    species: Siberian Fir

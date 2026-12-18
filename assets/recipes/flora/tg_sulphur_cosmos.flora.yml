@@ -1,0 +1,23 @@
+name: Sulphur Cosmos
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- mexico
+- central-america
+- north-america
+- meadow
+- grassland
+- garden
+- orange
+- annual
+- cutout
+aliases:
+- Cosmos sulphureus
+flora:
+  default_seed: 58954
+  recipe:
+    species: Sulphur Cosmos

@@ -1,0 +1,21 @@
+name: Kermes Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- dry
+- coastal
+- evergreen
+- spiny
+- glossy
+- low
+- oval-leaf
+- plate-bark
+aliases:
+- Quercus coccifera
+flora:
+  default_seed: 106792
+  recipe:
+    species: Kermes Oak

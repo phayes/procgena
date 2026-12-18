@@ -1,0 +1,19 @@
+name: Oats
+group: Crops
+tags:
+- crop
+- europe
+- north-america
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- panicle
+- cutout
+aliases:
+- Avena sativa
+flora:
+  default_seed: 78286
+  recipe:
+    species: Oats

@@ -1,0 +1,21 @@
+name: Flannel Flower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- australia
+- oceania
+- eastern-australia
+- sandstone
+- coastal
+- white
+- silver
+- bracts
+- cutout
+aliases:
+- Actinotus helianthi
+flora:
+  default_seed: 73990
+  recipe:
+    species: Flannel Flower

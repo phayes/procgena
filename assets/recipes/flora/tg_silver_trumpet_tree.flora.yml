@@ -1,0 +1,20 @@
+name: Silver Trumpet Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- floodplain
+- savanna
+- woodland
+- deciduous
+- yellow
+- bloom-leaf
+- cork-bark
+aliases:
+- Tabebuia aurea
+flora:
+  default_seed: 648898
+  recipe:
+    species: Silver Trumpet Tree

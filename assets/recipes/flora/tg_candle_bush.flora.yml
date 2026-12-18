@@ -1,0 +1,25 @@
+name: Candle Bush
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- marsh
+- wetland
+- disturbed
+- pinnate
+- yellow
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Senna alata
+flora:
+  default_seed: 650056
+  recipe:
+    species: Candle Bush

@@ -1,0 +1,21 @@
+name: Combretum lanceolatum
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- floodplain
+- riverbank
+- scrub
+- evergreen
+- yellow
+- flowering
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Combretum lanceolatum
+flora:
+  default_seed: 649863
+  recipe:
+    species: Combretum lanceolatum

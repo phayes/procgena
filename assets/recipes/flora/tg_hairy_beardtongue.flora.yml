@@ -1,0 +1,23 @@
+name: Hairy Beardtongue
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- lavender
+- summer
+- perennial
+- cutout
+aliases:
+- Penstemon hirsutus
+flora:
+  default_seed: 97797
+  recipe:
+    species: Hairy Beardtongue

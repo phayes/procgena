@@ -1,0 +1,20 @@
+name: Watermelon
+group: Crops
+tags:
+- crop
+- africa
+- asia
+- north-america
+- farmland
+- cultivated
+- edible
+- fruit
+- melon
+- vine
+- cutout
+aliases:
+- Citrullus lanatus
+flora:
+  default_seed: 81866
+  recipe:
+    species: Watermelon

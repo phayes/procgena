@@ -1,0 +1,24 @@
+name: Oriental Plane
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- mediterranean
+- greece
+- asia
+- mediterranean-basin
+- riparian
+- urban
+- woodland
+- deciduous
+- mottled
+- lobed
+- maple-leaf
+- lace-bark
+aliases:
+- Platanus orientalis
+flora:
+  default_seed: 86280
+  recipe:
+    species: Oriental Plane

@@ -1,0 +1,19 @@
+name: Wild Date Plum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- savanna
+- riparian
+- evergreen
+- oval
+- oval-leaf
+- block-bark
+aliases:
+- Diospyros mespiliformis
+flora:
+  default_seed: 133647
+  recipe:
+    species: Wild Date Plum

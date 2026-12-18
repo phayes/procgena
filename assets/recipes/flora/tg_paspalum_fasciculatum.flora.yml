@@ -1,0 +1,24 @@
+name: Paspalum fasciculatum
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- riverbank
+- wetland
+- floodplain
+- perennial
+- tall
+- spreading
+- cutout
+aliases:
+- Paspalum fasciculatum
+flora:
+  default_seed: 651407
+  recipe:
+    species: Paspalum fasciculatum

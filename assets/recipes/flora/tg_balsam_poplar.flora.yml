@@ -1,0 +1,21 @@
+name: Balsam Poplar
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- riparian
+- forest
+- deciduous
+- glossy
+- tower
+- oval-leaf
+- furrowed-bark
+aliases:
+- Populus balsamifera
+flora:
+  default_seed: 119499
+  recipe:
+    species: Balsam Poplar

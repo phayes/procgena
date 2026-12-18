@@ -1,0 +1,28 @@
+name: Indian Indigo
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- north-america
+- mexico
+- africa
+- south-africa
+- tropical
+- dry
+- scrub
+- disturbed
+- grassland
+- deciduous
+- compound
+- pink
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Indigofera tinctoria
+flora:
+  default_seed: 627282
+  recipe:
+    species: Indian Indigo

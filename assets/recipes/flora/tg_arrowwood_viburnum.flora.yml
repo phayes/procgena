@@ -1,0 +1,21 @@
+name: Arrowwood Viburnum
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- woodland
+- wetland
+- deciduous
+- flowering
+- white
+- vase
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Viburnum dentatum
+flora:
+  default_seed: 89742
+  recipe:
+    species: Arrowwood Viburnum

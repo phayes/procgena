@@ -1,0 +1,21 @@
+name: Mexican Sunflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- mexico
+- open
+- dry
+- roadside
+- annual
+- orange
+- tall
+- cutout
+aliases:
+- Tithonia rotundifolia
+flora:
+  default_seed: 619176
+  recipe:
+    species: Mexican Sunflower

@@ -1,0 +1,18 @@
+name: Blue Column Cactus
+group: Cactus
+tags:
+- cactus
+- south-america
+- brazil
+- arid
+- outcrop
+- scrub
+- columnar
+- blue
+- branching
+aliases:
+- Pilosocereus pachycladus
+flora:
+  default_seed: 646968
+  recipe:
+    species: Blue Column Cactus

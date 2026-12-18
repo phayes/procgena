@@ -1,0 +1,25 @@
+name: Whitebrush
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- north-america
+- usa
+- mexico
+- chile
+- rocky
+- scrub
+- grassland
+- evergreen
+- white
+- flowering
+- bloom-leaf
+- scaly-bark
+aliases:
+- Aloysia gratissima
+flora:
+  default_seed: 653144
+  recipe:
+    species: Whitebrush

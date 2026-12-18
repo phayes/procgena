@@ -1,0 +1,20 @@
+name: Golden Ash
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- temperate
+- woodland
+- deciduous
+- autumn
+- yellow
+- compound-leaf
+- diamond-bark
+aliases:
+- Fraxinus excelsior
+flora:
+  default_seed: 76
+  recipe:
+    species: Golden Ash

@@ -1,0 +1,24 @@
+name: Bay Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- asia
+- china
+- wetland
+- bog
+- woodland
+- riparian
+- deciduous
+- glossy
+- rounded
+- lance-leaf
+- fine-bark
+aliases:
+- Salix pentandra
+flora:
+  default_seed: 629405
+  recipe:
+    species: Bay Willow

@@ -1,0 +1,24 @@
+name: Wild Bergamot
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- prairie
+- woodland
+- lavender
+- tufted
+- perennial
+- cutout
+aliases:
+- Monarda fistulosa
+flora:
+  default_seed: 63429
+  recipe:
+    species: Wild Bergamot

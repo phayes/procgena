@@ -1,0 +1,22 @@
+name: Black Willow
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- mexico
+- wetland
+- riparian
+- deciduous
+- pendant
+- weeping
+- lance-leaf
+- furrowed-bark
+aliases:
+- Salix nigra
+flora:
+  default_seed: 119892
+  recipe:
+    species: Black Willow

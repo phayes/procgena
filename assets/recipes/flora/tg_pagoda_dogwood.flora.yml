@@ -1,0 +1,23 @@
+name: Pagoda Dogwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- spring
+- cymes
+- deciduous
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Cornus alternifolia
+flora:
+  default_seed: 95003
+  recipe:
+    species: Pagoda Dogwood

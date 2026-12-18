@@ -1,0 +1,20 @@
+name: Pumpkin Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- wetland
+- forest
+- deciduous
+- opposite
+- tower
+- compound-leaf
+- diamond-bark
+aliases:
+- Fraxinus profunda
+flora:
+  default_seed: 121202
+  recipe:
+    species: Pumpkin Ash

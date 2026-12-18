@@ -1,0 +1,24 @@
+name: New England Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- meadow
+- prairie
+- wetland
+- perennial
+- violet
+- autumn
+- yellow
+- cutout
+aliases:
+- Symphyotrichum novae-angliae
+flora:
+  default_seed: 613772
+  recipe:
+    species: New England Aster

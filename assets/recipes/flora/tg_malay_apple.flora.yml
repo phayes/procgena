@@ -1,0 +1,24 @@
+name: Malay Apple
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- southeast-asia
+- oceania
+- australia
+- tropical
+- rainforest
+- evergreen
+- opposite
+- edible
+- pink
+- cone
+- oval-leaf
+- plate-bark
+aliases:
+- Syzygium malaccense
+flora:
+  default_seed: 130896
+  recipe:
+    species: Malay Apple

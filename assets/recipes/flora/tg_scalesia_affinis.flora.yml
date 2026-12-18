@@ -1,0 +1,22 @@
+name: Scalesia affinis
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- dry
+- island
+- scrub
+- cream
+- heads
+- narrow
+- leaves
+- bloom-leaf
+- fine-bark
+aliases:
+- Scalesia affinis
+flora:
+  default_seed: 695604
+  recipe:
+    species: Scalesia affinis

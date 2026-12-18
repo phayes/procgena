@@ -1,0 +1,20 @@
+name: Queensland Kauri
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- rainforest
+- subtropical
+- evergreen
+- glossy
+- column
+- oval-leaf
+- mottled-bark
+aliases:
+- Agathis robusta
+flora:
+  default_seed: 136791
+  recipe:
+    species: Queensland Kauri

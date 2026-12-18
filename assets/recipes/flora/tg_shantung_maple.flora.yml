@@ -1,0 +1,21 @@
+name: Shantung Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- japan
+- dry
+- woodland
+- deciduous
+- opposite
+- oval
+- maple-leaf
+- plate-bark
+aliases:
+- Acer truncatum
+flora:
+  default_seed: 111639
+  recipe:
+    species: Shantung Maple

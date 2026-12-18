@@ -1,0 +1,24 @@
+name: Common Ninebark
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- michigan
+- woodland
+- streams
+- deciduous
+- flowering
+- white
+- arching
+- fountain
+- bloom-leaf
+- paper-bark
+aliases:
+- Physocarpus opulifolius
+flora:
+  default_seed: 90637
+  recipe:
+    species: Common Ninebark

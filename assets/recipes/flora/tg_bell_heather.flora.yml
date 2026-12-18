@@ -1,0 +1,22 @@
+name: Bell Heather
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- heath
+- moorland
+- dry
+- scrub
+- evergreen
+- magenta
+- bells
+- bloom-leaf
+- fine-bark
+aliases:
+- Erica cinerea
+flora:
+  default_seed: 630177
+  recipe:
+    species: Bell Heather

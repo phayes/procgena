@@ -1,0 +1,24 @@
+name: Giant Sequoia
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- california
+- sierra-nevada
+- montane
+- temperate
+- woodland
+- evergreen
+- massive
+- conical
+- red-bark
+- needle-leaf
+- fibrous-bark
+aliases:
+- Sequoiadendron giganteum
+flora:
+  default_seed: 9480
+  recipe:
+    species: Giant Sequoia

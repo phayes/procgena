@@ -1,0 +1,21 @@
+name: Red Angelim
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rainforest
+- upland
+- canopy
+- emergent
+- evergreen
+- bipinnate
+- compound-leaf
+- plate-bark
+aliases:
+- Dinizia excelsa
+flora:
+  default_seed: 630949
+  recipe:
+    species: Red Angelim

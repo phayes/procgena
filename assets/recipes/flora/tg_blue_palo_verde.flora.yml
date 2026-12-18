@@ -1,0 +1,24 @@
+name: Blue Palo Verde
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- arizona
+- mexico
+- dry
+- desert
+- riparian
+- deciduous
+- yellow
+- spreading
+- green-bark
+- flame-leaf
+- smooth-bark
+aliases:
+- Parkinsonia florida
+flora:
+  default_seed: 14783
+  recipe:
+    species: Blue Palo Verde

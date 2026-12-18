@@ -1,0 +1,23 @@
+name: Oenocarpus bataua
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- swamp
+- lowland
+- evergreen
+- feather
+- upright
+- frond-leaf
+- ringed-bark
+aliases:
+- Oenocarpus bataua
+flora:
+  default_seed: 634230
+  recipe:
+    species: Oenocarpus bataua

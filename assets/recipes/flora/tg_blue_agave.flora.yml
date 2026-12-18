@@ -1,0 +1,15 @@
+name: Blue Agave
+group: Succulent
+tags:
+- succulent
+- north-america
+- mexico
+- dry
+- garden
+- succulents
+aliases:
+- Agave tequilana
+flora:
+  default_seed: 120347
+  recipe:
+    species: Blue Agave

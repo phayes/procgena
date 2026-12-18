@@ -1,0 +1,22 @@
+name: Common Bulrush
+group: Aquatic
+tags:
+- aquatic
+- europe
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- uk
+- wetland
+- pond
+- aquatics
+- marsh
+aliases:
+- Schoenoplectus lacustris
+flora:
+  default_seed: 258891
+  recipe:
+    species: Common Bulrush

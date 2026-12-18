@@ -1,0 +1,17 @@
+name: Phragmipedium besseae
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- rocky
+- streams
+- scarlet
+- slipper
+- orchid
+aliases:
+- Phragmipedium besseae
+flora:
+  default_seed: 690779
+  recipe:
+    species: Phragmipedium besseae

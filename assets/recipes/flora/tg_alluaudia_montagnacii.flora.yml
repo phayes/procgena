@@ -1,0 +1,16 @@
+name: Alluaudia montagnacii
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- thicket
+- rocky
+- columnar
+aliases:
+- Alluaudia montagnacii
+flora:
+  default_seed: 662601
+  recipe:
+    species: Alluaudia montagnacii

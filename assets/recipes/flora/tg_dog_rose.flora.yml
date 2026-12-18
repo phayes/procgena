@@ -1,0 +1,22 @@
+name: Dog Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- ireland
+- british-hedgerows
+- hedgerow
+- scrub
+- pink
+- flowering
+- arching
+- bloom-leaf
+- smooth-bark
+aliases:
+- Rosa canina
+flora:
+  default_seed: 66293
+  recipe:
+    species: Dog Rose

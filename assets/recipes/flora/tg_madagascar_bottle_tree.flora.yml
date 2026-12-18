@@ -1,0 +1,21 @@
+name: Madagascar Bottle Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- forest
+- scrub
+- deciduous
+- bottle
+- compound
+- compound-leaf
+- satin-bark
+aliases:
+- Moringa drouhardii
+flora:
+  default_seed: 656618
+  recipe:
+    species: Madagascar Bottle Tree

@@ -1,0 +1,20 @@
+name: White Sapote
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- mexico
+- mountain
+- orchard
+- evergreen
+- edible
+- broad
+- palmate-leaf
+- fine-bark
+aliases:
+- Casimiroa edulis
+flora:
+  default_seed: 131944
+  recipe:
+    species: White Sapote

@@ -1,0 +1,23 @@
+name: Southern Blue Flag
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- aquatic
+- spring
+- iris
+- perennial
+- cutout
+aliases:
+- Iris virginica
+flora:
+  default_seed: 103704
+  recipe:
+    species: Southern Blue Flag

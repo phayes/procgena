@@ -1,0 +1,25 @@
+name: Soursop
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- central-america
+- mexico
+- south-america
+- colombia
+- north-america
+- ecuador
+- tropical
+- orchard
+- evergreen
+- glossy
+- edible
+- oval
+- oval-leaf
+- fine-bark
+aliases:
+- Annona muricata
+flora:
+  default_seed: 131420
+  recipe:
+    species: Soursop

@@ -1,0 +1,21 @@
+name: Courgette
+group: Crops
+tags:
+- crop
+- north-america
+- europe
+- australia
+- mexico
+- farmland
+- cultivated
+- edible
+- fruit
+- squash
+- zucchini
+- cutout
+aliases:
+- Cucurbita pepo
+flora:
+  default_seed: 82045
+  recipe:
+    species: Courgette

@@ -1,0 +1,17 @@
+name: Queen Victoria Agave
+group: Succulent
+tags:
+- succulent
+- north-america
+- mexico
+- dry
+- garden
+- succulents
+- rosette
+- white
+aliases:
+- Agave victoriae-reginae
+flora:
+  default_seed: 119110
+  recipe:
+    species: Queen Victoria Agave

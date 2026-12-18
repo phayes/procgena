@@ -1,0 +1,18 @@
+name: Tea Bush
+group: Plantation
+tags:
+- plantation
+- asia
+- china
+- india
+- farmland
+- cultivated
+- tropical
+- plantations
+- hedge
+aliases:
+- Camellia sinensis
+flora:
+  default_seed: 219307
+  recipe:
+    species: Tea Bush

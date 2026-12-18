@@ -1,0 +1,22 @@
+name: Nymphaea amazonum
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- freshwater
+- pond
+- wetland
+- floating
+- white
+- flowering
+aliases:
+- Nymphaea amazonum
+flora:
+  default_seed: 650635
+  recipe:
+    species: Nymphaea amazonum

@@ -1,0 +1,22 @@
+name: Sugar Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- mountain
+- forest
+- evergreen
+- cone-bearing
+- plume
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus lambertiana
+flora:
+  default_seed: 113997
+  recipe:
+    species: Sugar Pine

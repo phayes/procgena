@@ -1,0 +1,21 @@
+name: Chinese Tallow Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- japan
+- wetland
+- subtropical
+- deciduous
+- autumn
+- oval
+- oval-leaf
+- furrowed-bark
+aliases:
+- Triadica sebifera
+flora:
+  default_seed: 128014
+  recipe:
+    species: Chinese Tallow Tree

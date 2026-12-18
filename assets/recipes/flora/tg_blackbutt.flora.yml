@@ -1,0 +1,20 @@
+name: Blackbutt
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- forest
+- evergreen
+- rough-base
+- tower
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus pilularis
+flora:
+  default_seed: 101814
+  recipe:
+    species: Blackbutt

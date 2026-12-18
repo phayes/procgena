@@ -1,0 +1,20 @@
+name: African Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- south-africa
+- dry
+- savanna
+- deciduous
+- spreading
+- palmate-leaf
+- smooth-bark
+aliases:
+- Adansonia digitata
+flora:
+  default_seed: 1709
+  recipe:
+    species: African Baobab

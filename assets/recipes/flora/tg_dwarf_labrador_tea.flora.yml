@@ -1,0 +1,27 @@
+name: Dwarf Labrador Tea
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- canada
+- usa
+- asia
+- japan
+- china
+- boreal
+- tundra
+- wetland
+- bog
+- evergreen
+- white
+- flowering
+- narrow
+- bloom-leaf
+- fine-bark
+aliases:
+- Rhododendron tomentosum
+flora:
+  default_seed: 617825
+  recipe:
+    species: Dwarf Labrador Tea

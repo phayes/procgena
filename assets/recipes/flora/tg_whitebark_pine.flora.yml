@@ -1,0 +1,20 @@
+name: Whitebark Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mountain
+- alpine
+- evergreen
+- twisted
+- pine-leaf
+- shaggy-bark
+aliases:
+- Pinus albicaulis
+flora:
+  default_seed: 114914
+  recipe:
+    species: Whitebark Pine

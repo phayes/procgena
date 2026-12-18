@@ -1,0 +1,21 @@
+name: Giant Papyrus Sedge
+group: Marsh
+tags:
+- marsh
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- freshwater
+- floodplain
+- sedge
+- umbrella
+- upright
+aliases:
+- Cyperus giganteus
+flora:
+  default_seed: 651600
+  recipe:
+    species: Giant Papyrus Sedge

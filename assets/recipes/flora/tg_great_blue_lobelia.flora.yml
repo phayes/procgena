@@ -1,0 +1,24 @@
+name: Great Blue Lobelia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- riparian
+- woodland
+- blue
+- spikes
+- perennial
+- cutout
+aliases:
+- Lobelia siphilitica
+flora:
+  default_seed: 88489
+  recipe:
+    species: Great Blue Lobelia

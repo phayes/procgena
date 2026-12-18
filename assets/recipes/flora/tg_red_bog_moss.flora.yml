@@ -1,0 +1,17 @@
+name: Red Bog Moss
+group: Moss
+tags:
+- moss
+- europe
+- north-america
+- wetland
+- bog
+- carpets
+- red
+- low-growing
+aliases:
+- Sphagnum capillifolium
+flora:
+  default_seed: 309608
+  recipe:
+    species: Red Bog Moss

@@ -1,0 +1,22 @@
+name: Coastal Sandalwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- coastal
+- volcanic
+- dry
+- scrub
+- evergreen
+- leathery
+- rounded
+- oval-leaf
+- block-bark
+aliases:
+- Santalum ellipticum
+flora:
+  default_seed: 616088
+  recipe:
+    species: Coastal Sandalwood

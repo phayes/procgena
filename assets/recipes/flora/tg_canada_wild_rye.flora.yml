@@ -1,0 +1,23 @@
+name: Canada Wild Rye
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- prairie
+- riparian
+- nodding
+- awned
+- perennial
+- cutout
+aliases:
+- Elymus canadensis
+flora:
+  default_seed: 63071
+  recipe:
+    species: Canada Wild Rye

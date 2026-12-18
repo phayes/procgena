@@ -1,0 +1,19 @@
+name: Tallowwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- rainforest
+- forest
+- evergreen
+- oval
+- lance-leaf
+- stringybark-bark
+aliases:
+- Eucalyptus microcorys
+flora:
+  default_seed: 101945
+  recipe:
+    species: Tallowwood

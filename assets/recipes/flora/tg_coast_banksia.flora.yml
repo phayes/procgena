@@ -1,0 +1,21 @@
+name: Coast Banksia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- australia
+- oceania
+- dunes
+- coastal
+- woodland
+- evergreen
+- yellow
+- silver
+- brush-leaf
+- cork-bark
+aliases:
+- Banksia integrifolia
+flora:
+  default_seed: 73128
+  recipe:
+    species: Coast Banksia

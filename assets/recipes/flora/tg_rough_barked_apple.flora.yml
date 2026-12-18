@@ -1,0 +1,20 @@
+name: Rough-barked Apple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- woodland
+- riparian
+- evergreen
+- opposite
+- broad
+- lance-leaf
+- fibrous-bark
+aliases:
+- Angophora floribunda
+flora:
+  default_seed: 105482
+  recipe:
+    species: Rough-barked Apple

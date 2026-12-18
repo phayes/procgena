@@ -1,0 +1,26 @@
+name: Strawberry Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- mediterranean
+- spain
+- portugal
+- africa
+- mediterranean-basin
+- scrub
+- heathland
+- woodland
+- evergreen
+- peeling
+- glossy
+- edible
+- oval-leaf
+- scroll-bark
+aliases:
+- Arbutus unedo
+flora:
+  default_seed: 86499
+  recipe:
+    species: Strawberry Tree

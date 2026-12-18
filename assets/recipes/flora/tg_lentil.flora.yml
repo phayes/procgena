@@ -1,0 +1,20 @@
+name: Lentil
+group: Crops
+tags:
+- crop
+- asia
+- north-america
+- australia
+- farmland
+- cultivated
+- edible
+- pulse
+- legume
+- pods
+- cutout
+aliases:
+- Lens culinaris
+flora:
+  default_seed: 80434
+  recipe:
+    species: Lentil

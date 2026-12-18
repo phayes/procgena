@@ -1,0 +1,18 @@
+name: Moso Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- japan
+- woodland
+- garden
+- bamboos
+- tall
+- green
+aliases:
+- Phyllostachys edulis
+flora:
+  default_seed: 132717
+  recipe:
+    species: Moso Bamboo

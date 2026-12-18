@@ -1,0 +1,25 @@
+name: Attalea butyracea
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- lowland
+- forest
+- edge
+- large
+- arching
+- feather
+- frond-leaf
+- ringed-bark
+aliases:
+- Attalea butyracea
+flora:
+  default_seed: 690007
+  recipe:
+    species: Attalea butyracea

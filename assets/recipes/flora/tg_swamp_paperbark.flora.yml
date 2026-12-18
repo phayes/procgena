@@ -1,0 +1,19 @@
+name: Swamp Paperbark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- wetland
+- coastal
+- evergreen
+- low
+- lance-leaf
+- paper-bark
+aliases:
+- Melaleuca ericifolia
+flora:
+  default_seed: 105744
+  recipe:
+    species: Swamp Paperbark

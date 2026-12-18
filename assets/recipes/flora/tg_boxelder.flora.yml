@@ -1,0 +1,25 @@
+name: Boxelder
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- mexico
+- michigan
+- riparian
+- floodplain
+- plains
+- deciduous
+- compound
+- irregular
+- compound-leaf
+- furrowed-bark
+aliases:
+- Acer negundo
+flora:
+  default_seed: 85915
+  recipe:
+    species: Boxelder

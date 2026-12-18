@@ -1,0 +1,23 @@
+name: Chilean Firebush
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- chile
+- argentina
+- patagonia
+- temperate
+- rainforest
+- mountain
+- evergreen
+- red
+- spring
+- firebush-leaf
+- fine-bark
+aliases:
+- Embothrium coccineum
+flora:
+  default_seed: 14823
+  recipe:
+    species: Chilean Firebush

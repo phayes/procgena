@@ -1,0 +1,16 @@
+name: Organ Pipe Cactus
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- usa
+- desert
+- dry
+- cacti
+aliases:
+- Stenocereus thurberi
+flora:
+  default_seed: 104266
+  recipe:
+    species: Organ Pipe Cactus

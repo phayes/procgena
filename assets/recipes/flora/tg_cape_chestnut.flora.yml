@@ -1,0 +1,21 @@
+name: Cape Chestnut
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- southern-africa
+- forest
+- subtropical
+- garden
+- pink
+- rounded
+- bloom-leaf
+- fine-bark
+aliases:
+- Calodendrum capense
+flora:
+  default_seed: 87448
+  recipe:
+    species: Cape Chestnut

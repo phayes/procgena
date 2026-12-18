@@ -1,0 +1,21 @@
+name: Ombu
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- open
+- woodland
+- pasture
+- evergreen
+- buttress
+- rounded
+- oval-leaf
+- plate-bark
+aliases:
+- Phytolacca dioica
+flora:
+  default_seed: 652372
+  recipe:
+    species: Ombu

@@ -1,0 +1,19 @@
+name: Wild Service Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- woodland
+- dry
+- deciduous
+- dome
+- maple-leaf
+- block-bark
+aliases:
+- Sorbus torminalis
+flora:
+  default_seed: 123298
+  recipe:
+    species: Wild Service Tree

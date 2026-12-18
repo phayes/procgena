@@ -1,0 +1,20 @@
+name: Dombeya spectabilis
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- forest
+- slopes
+- white
+- flowering
+- cordate
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Dombeya spectabilis
+flora:
+  default_seed: 658934
+  recipe:
+    species: Dombeya spectabilis

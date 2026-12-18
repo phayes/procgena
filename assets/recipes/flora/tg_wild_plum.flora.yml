@@ -1,0 +1,23 @@
+name: Wild Plum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- southern-africa
+- coastal
+- forest
+- riparian
+- evergreen
+- compound
+- dense
+- edible
+- compound-leaf
+- furrowed-bark
+aliases:
+- Harpephyllum caffrum
+flora:
+  default_seed: 87594
+  recipe:
+    species: Wild Plum

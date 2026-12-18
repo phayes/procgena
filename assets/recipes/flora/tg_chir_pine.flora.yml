@@ -1,0 +1,22 @@
+name: Chir Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- himalayas
+- china
+- india
+- mountain
+- dry
+- evergreen
+- pendant
+- tower
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus roxburghii
+flora:
+  default_seed: 117272
+  recipe:
+    species: Chir Pine

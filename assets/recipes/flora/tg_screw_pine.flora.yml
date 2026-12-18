@@ -1,0 +1,18 @@
+name: Screw Pine
+group: Tropical
+tags:
+- tropical
+- oceania
+- pacific
+- north-america
+- usa
+- australia
+- coastal
+- tropicals
+- strap
+aliases:
+- Pandanus tectorius
+flora:
+  default_seed: 159931
+  recipe:
+    species: Screw Pine

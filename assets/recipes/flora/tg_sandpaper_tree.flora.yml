@@ -1,0 +1,25 @@
+name: Sandpaper Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- savanna
+- pasture
+- dry
+- evergreen
+- rounded
+- coarse
+- oval-leaf
+- plate-bark
+aliases:
+- Curatella americana
+flora:
+  default_seed: 640599
+  recipe:
+    species: Sandpaper Tree

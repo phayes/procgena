@@ -1,0 +1,21 @@
+name: Chinese Silver Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- china
+- japan
+- grassland
+- meadow
+- arching
+- silver
+- plumes
+- tall
+- cutout
+aliases:
+- Miscanthus sinensis
+flora:
+  default_seed: 34431
+  recipe:
+    species: Chinese Silver Grass

@@ -1,0 +1,21 @@
+name: Cariniana legalis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rainforest
+- lowland
+- canopy
+- emergent
+- buttress
+- furrowed
+- oval-leaf
+- furrowed-bark
+aliases:
+- Cariniana legalis
+flora:
+  default_seed: 635774
+  recipe:
+    species: Cariniana legalis

@@ -1,0 +1,18 @@
+name: Grass Tree
+group: Scrub
+tags:
+- scrub
+- australia
+- oceania
+- western-australia
+- outback
+- dry
+- woodland
+- outback-flora
+- spike
+aliases:
+- Xanthorrhoea preissii
+flora:
+  default_seed: 198278
+  recipe:
+    species: Grass Tree

@@ -1,0 +1,20 @@
+name: Tomato
+group: Crops
+tags:
+- crop
+- south-america
+- europe
+- asia
+- farmland
+- cultivated
+- edible
+- fruit
+- vegetable
+- truss
+- cutout
+aliases:
+- Solanum lycopersicum
+flora:
+  default_seed: 80792
+  recipe:
+    species: Tomato

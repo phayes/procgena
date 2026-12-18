@@ -1,0 +1,25 @@
+name: Wild Lupine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- sand
+- prairie
+- savanna
+- blue
+- spring
+- spikes
+- perennial
+- cutout
+aliases:
+- Lupinus perennis
+flora:
+  default_seed: 87952
+  recipe:
+    species: Wild Lupine

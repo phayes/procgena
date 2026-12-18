@@ -1,0 +1,21 @@
+name: Black Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- wetland
+- forest
+- deciduous
+- opposite
+- column
+- compound-leaf
+- plate-bark
+aliases:
+- Fraxinus nigra
+flora:
+  default_seed: 121071
+  recipe:
+    species: Black Ash

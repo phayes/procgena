@@ -1,0 +1,21 @@
+name: Parapiptadenia rigida
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- riverbank
+- seasonal
+- forest
+- deciduous
+- bipinnate
+- tall
+- compound-leaf
+- furrowed-bark
+aliases:
+- Parapiptadenia rigida
+flora:
+  default_seed: 652758
+  recipe:
+    species: Parapiptadenia rigida

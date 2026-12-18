@@ -1,0 +1,20 @@
+name: Red Snakebark Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- mountain
+- forest
+- deciduous
+- opposite
+- vase
+- maple-leaf
+- fibrous-bark
+aliases:
+- Acer capillipes
+flora:
+  default_seed: 112425
+  recipe:
+    species: Red Snakebark Maple

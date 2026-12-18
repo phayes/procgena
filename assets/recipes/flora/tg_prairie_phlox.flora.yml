@@ -1,0 +1,23 @@
+name: Prairie Phlox
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- pink
+- spring
+- perennial
+- cutout
+aliases:
+- Phlox pilosa
+flora:
+  default_seed: 98692
+  recipe:
+    species: Prairie Phlox

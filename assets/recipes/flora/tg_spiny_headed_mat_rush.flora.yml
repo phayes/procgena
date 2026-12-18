@@ -1,0 +1,22 @@
+name: Spiny Headed Mat Rush
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- australia
+- woodland
+- streambank
+- forest
+- understory
+- evergreen
+- perennial
+- rush
+- yellow
+- cutout
+aliases:
+- Lomandra longifolia
+flora:
+  default_seed: 621299
+  recipe:
+    species: Spiny Headed Mat Rush

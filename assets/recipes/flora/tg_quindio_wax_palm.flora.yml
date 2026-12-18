@@ -1,0 +1,24 @@
+name: Quindío Wax Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- colombia
+- andes
+- mountain-forest
+- montane
+- humid
+- cloud-forest
+- evergreen
+- pinnate
+- slender
+- waxy
+- frond-leaf
+- ringed-bark
+aliases:
+- Ceroxylon quindiuense
+flora:
+  default_seed: 241054
+  recipe:
+    species: Quindío Wax Palm

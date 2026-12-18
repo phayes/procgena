@@ -1,0 +1,20 @@
+name: Butternut
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- temperate
+- woodland
+- deciduous
+- open
+- compound-leaf
+- shaggy-bark
+aliases:
+- Juglans cinerea
+flora:
+  default_seed: 121333
+  recipe:
+    species: Butternut

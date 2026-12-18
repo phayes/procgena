@@ -1,0 +1,22 @@
+name: New Jersey Tea
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- prairie
+- woodland
+- deciduous
+- flowering
+- white
+- cushion
+- bloom-leaf
+- fine-bark
+aliases:
+- Ceanothus americanus
+flora:
+  default_seed: 90458
+  recipe:
+    species: New Jersey Tea

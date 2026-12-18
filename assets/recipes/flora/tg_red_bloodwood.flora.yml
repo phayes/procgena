@@ -1,0 +1,19 @@
+name: Red Bloodwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- woodland
+- evergreen
+- open
+- lance-leaf
+- block-bark
+aliases:
+- Corymbia gummifera
+flora:
+  default_seed: 105089
+  recipe:
+    species: Red Bloodwood

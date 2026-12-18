@@ -1,0 +1,21 @@
+name: Japanese Quince
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- east-asian-forests
+- scrub
+- garden
+- red
+- flowering
+- spreading
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Chaenomeles japonica
+flora:
+  default_seed: 69873
+  recipe:
+    species: Japanese Quince

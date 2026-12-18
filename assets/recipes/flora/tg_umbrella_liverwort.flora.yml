@@ -1,0 +1,16 @@
+name: Umbrella Liverwort
+group: Liverwort
+tags:
+- liverwort
+- global
+- streambank
+- wetland
+- carpets
+- umbrella
+- low-growing
+aliases:
+- Marchantia polymorpha
+flora:
+  default_seed: 313319
+  recipe:
+    species: Umbrella Liverwort

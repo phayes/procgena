@@ -1,0 +1,25 @@
+name: Blue Star Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- south-america
+- north-america
+- caribbean
+- colombia
+- usa
+- brazil
+- rainforest
+- tropical
+- understorey
+- shade
+- epiphyte
+- blue
+- lobed
+- cutout
+aliases:
+- Phlebodium aureum
+flora:
+  default_seed: 86162
+  recipe:
+    species: Blue Star Fern

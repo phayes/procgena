@@ -1,0 +1,23 @@
+name: Meadow Buttercup
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- north-america
+- usa
+- grassland
+- meadow
+- pasture
+- perennial
+- yellow
+- divided
+- cutout
+aliases:
+- Ranunculus acris
+flora:
+  default_seed: 630563
+  recipe:
+    species: Meadow Buttercup

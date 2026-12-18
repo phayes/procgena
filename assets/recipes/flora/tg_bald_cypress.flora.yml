@@ -1,0 +1,24 @@
+name: Bald Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- mexico
+- temperate
+- subtropical
+- wetland
+- riparian
+- deciduous
+- autumn
+- orange
+- conical
+- needle-leaf
+- fibrous-bark
+aliases:
+- Taxodium distichum
+flora:
+  default_seed: 5014
+  recipe:
+    species: Bald Cypress

@@ -1,0 +1,20 @@
+name: American Hornbeam
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- woodland
+- shade
+- deciduous
+- low
+- oval-leaf
+- smooth-bark
+aliases:
+- Carpinus caroliniana
+flora:
+  default_seed: 120154
+  recipe:
+    species: American Hornbeam

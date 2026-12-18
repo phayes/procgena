@@ -1,0 +1,23 @@
+name: Golden Bell
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- china
+- temperate
+- scrub
+- slopes
+- ravine
+- deciduous
+- yellow
+- flowering
+- arching
+- bloom-leaf
+- fine-bark
+aliases:
+- Forsythia suspensa
+flora:
+  default_seed: 624387
+  recipe:
+    species: Golden Bell

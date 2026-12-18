@@ -1,0 +1,23 @@
+name: European Silver Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- switzerland
+- france
+- austria
+- montane
+- mountain
+- forest
+- evergreen
+- tall
+- tiered
+- needle-leaf
+- plate-bark
+aliases:
+- Abies alba
+flora:
+  default_seed: 81582
+  recipe:
+    species: European Silver Fir

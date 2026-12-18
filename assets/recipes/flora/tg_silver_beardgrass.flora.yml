@@ -1,0 +1,24 @@
+name: Silver Beardgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- north-america
+- mexico
+- ecuador
+- chile
+- grassland
+- roadside
+- sunny
+- perennial
+- silver
+- plume
+- cutout
+aliases:
+- Bothriochloa laguroides
+flora:
+  default_seed: 655267
+  recipe:
+    species: Silver Beardgrass

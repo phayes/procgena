@@ -1,0 +1,17 @@
+name: African Marigold
+group: Ornamental
+tags:
+- ornamental
+- north-america
+- mexico
+- garden
+- urban
+- ornamentals
+- orange
+- flowering
+aliases:
+- Tagetes erecta
+flora:
+  default_seed: 237862
+  recipe:
+    species: African Marigold

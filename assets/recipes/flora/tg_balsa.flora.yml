@@ -1,0 +1,25 @@
+name: Balsa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- river
+- gap
+- rainforest
+- pale
+- palmate
+- layered
+- maple-leaf
+- satin-bark
+aliases:
+- Ochroma pyramidale
+flora:
+  default_seed: 674953
+  recipe:
+    species: Balsa

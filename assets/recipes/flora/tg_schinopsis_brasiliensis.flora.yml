@@ -1,0 +1,21 @@
+name: Schinopsis brasiliensis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- dry
+- forest
+- slope
+- deciduous
+- pinnate
+- dense
+- compound-leaf
+- furrowed-bark
+aliases:
+- Schinopsis brasiliensis
+flora:
+  default_seed: 645231
+  recipe:
+    species: Schinopsis brasiliensis

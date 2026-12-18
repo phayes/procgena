@@ -1,0 +1,22 @@
+name: Gray Dogwood
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- great-lakes
+- michigan
+- woodland
+- edge
+- fall
+- fruit
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Cornus foemina
+flora:
+  default_seed: 103167
+  recipe:
+    species: Gray Dogwood

@@ -1,0 +1,18 @@
+name: Climbing Rose
+group: Climber
+tags:
+- climber
+- asia
+- china
+- garden
+- woodland
+- climbers
+- yellow
+- flowering
+- vine
+aliases:
+- Rosa banksiae
+flora:
+  default_seed: 268787
+  recipe:
+    species: Climbing Rose

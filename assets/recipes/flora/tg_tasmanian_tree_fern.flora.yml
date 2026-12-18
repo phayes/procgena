@@ -1,0 +1,21 @@
+name: Tasmanian Tree Fern
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- australia
+- tasmania
+- temperate
+- rainforest
+- riparian
+- evergreen
+- arching
+- fern-leaf
+- fibrous-bark
+aliases:
+- Dicksonia antarctica
+flora:
+  default_seed: 14706
+  recipe:
+    species: Tasmanian Tree Fern

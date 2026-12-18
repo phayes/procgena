@@ -1,0 +1,22 @@
+name: Cape Honeysuckle
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- subtropical
+- woodland
+- scrub
+- garden
+- orange
+- flowering
+- arching
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Tecomaria capensis
+flora:
+  default_seed: 46245
+  recipe:
+    species: Cape Honeysuckle

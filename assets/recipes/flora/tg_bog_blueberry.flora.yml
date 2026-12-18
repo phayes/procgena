@@ -1,0 +1,29 @@
+name: Bog Blueberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- europe
+- uk
+- tundra
+- bog
+- boreal
+- wetland
+- deciduous
+- blue
+- berries
+- rounded
+- bloom-leaf
+- fine-bark
+aliases:
+- Vaccinium uliginosum
+flora:
+  default_seed: 615702
+  recipe:
+    species: Bog Blueberry

@@ -1,0 +1,21 @@
+name: Rosemary
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- africa
+- mediterranean
+- dry
+- evergreen
+- aromatic
+- upright
+- edible
+- lance-leaf
+- fibrous-bark
+aliases:
+- Salvia rosmarinus
+flora:
+  default_seed: 32641
+  recipe:
+    species: Rosemary

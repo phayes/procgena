@@ -1,0 +1,22 @@
+name: Showy Honey Myrtle
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- coastal
+- sandy
+- scrub
+- evergreen
+- flowering
+- pink
+- vase
+- bloom-leaf
+- paper-bark
+aliases:
+- Melaleuca nesophila
+flora:
+  default_seed: 87594
+  recipe:
+    species: Showy Honey Myrtle

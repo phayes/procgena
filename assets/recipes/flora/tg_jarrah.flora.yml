@@ -1,0 +1,22 @@
+name: Jarrah
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- western-australia
+- oceania
+- mediterranean
+- dry
+- woodland
+- evergreen
+- spreading
+- rough-bark
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus marginata
+flora:
+  default_seed: 19029
+  recipe:
+    species: Jarrah

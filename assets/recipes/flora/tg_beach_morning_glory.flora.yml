@@ -1,0 +1,33 @@
+name: Beach Morning Glory
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- colombia
+- india
+- africa
+- south-africa
+- brazil
+- madagascar
+- chile
+- beach
+- sand
+- dune
+- prostrate
+- pink
+- trumpet
+aliases:
+- Ipomoea pes-caprae
+flora:
+  default_seed: 688270
+  recipe:
+    species: Beach Morning Glory

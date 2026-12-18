@@ -1,0 +1,22 @@
+name: Engelmann Spruce
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mexico
+- alpine
+- mountain
+- evergreen
+- silver
+- spire
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea engelmannii
+flora:
+  default_seed: 117665
+  recipe:
+    species: Engelmann Spruce

@@ -1,0 +1,20 @@
+name: Pau-terra
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- cerrado
+- savanna
+- woodland
+- deciduous
+- spreading
+- oval-leaf
+- cork-bark
+aliases:
+- Qualea grandiflora
+flora:
+  default_seed: 81703
+  recipe:
+    species: Pau-terra

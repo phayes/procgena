@@ -1,0 +1,21 @@
+name: American Cranberry
+group: Berry
+tags:
+- berry
+- north-america
+- usa
+- canada
+- michigan
+- bog
+- wetland
+- berries
+- fruit
+- edible
+- trailing
+- red
+aliases:
+- Vaccinium macrocarpon
+flora:
+  default_seed: 286105
+  recipe:
+    species: American Cranberry

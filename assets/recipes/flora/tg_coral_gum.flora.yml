@@ -1,0 +1,20 @@
+name: Coral Gum
+group: Flowering trees
+tags:
+- tree
+- flowering
+- australia
+- oceania
+- desert
+- dry
+- evergreen
+- pink
+- low
+- lance-leaf
+- scaly-bark
+aliases:
+- Eucalyptus torquata
+flora:
+  default_seed: 104434
+  recipe:
+    species: Coral Gum

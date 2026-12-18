@@ -1,0 +1,22 @@
+name: Hinoki Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- east-asian-forests
+- mountain
+- woodland
+- temperate
+- evergreen
+- sprays
+- tiered
+- scale-leaf
+- fibrous-bark
+aliases:
+- Chamaecyparis obtusa
+flora:
+  default_seed: 86645
+  recipe:
+    species: Hinoki Cypress

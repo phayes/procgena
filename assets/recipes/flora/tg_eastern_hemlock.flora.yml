@@ -1,0 +1,24 @@
+name: Eastern Hemlock
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- temperate
+- woodland
+- shade
+- evergreen
+- pendulous
+- tiered
+- needle-leaf
+- furrowed-bark
+aliases:
+- Tsuga canadensis
+flora:
+  default_seed: 85404
+  recipe:
+    species: Eastern Hemlock

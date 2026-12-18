@@ -1,0 +1,22 @@
+name: Andean Cedar
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- cloud
+- forest
+- slope
+- tall
+- compound
+- fissured
+- compound-leaf
+- furrowed-bark
+aliases:
+- Cedrela montana
+flora:
+  default_seed: 679971
+  recipe:
+    species: Andean Cedar

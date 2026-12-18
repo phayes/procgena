@@ -1,0 +1,19 @@
+name: Overcup Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- wetland
+- floodplain
+- deciduous
+- oval
+- oak-leaf
+- plate-bark
+aliases:
+- Quercus lyrata
+flora:
+  default_seed: 108364
+  recipe:
+    species: Overcup Oak

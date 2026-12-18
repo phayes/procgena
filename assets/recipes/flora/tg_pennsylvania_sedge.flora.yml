@@ -1,0 +1,23 @@
+name: Pennsylvania Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- dry
+- sedge
+- arching
+- perennial
+- cutout
+aliases:
+- Carex pensylvanica
+flora:
+  default_seed: 89026
+  recipe:
+    species: Pennsylvania Sedge

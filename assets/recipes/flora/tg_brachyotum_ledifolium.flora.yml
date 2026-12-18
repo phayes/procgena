@@ -1,0 +1,22 @@
+name: Brachyotum ledifolium
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- upper
+- montane
+- scrub
+- hanging
+- red
+- bells
+- bloom-leaf
+- fine-bark
+aliases:
+- Brachyotum ledifolium
+flora:
+  default_seed: 682866
+  recipe:
+    species: Brachyotum ledifolium

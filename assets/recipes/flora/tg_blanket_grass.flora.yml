@@ -1,0 +1,26 @@
+name: Blanket Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- colombia
+- north-america
+- usa
+- mexico
+- brazil
+- ecuador
+- lowland
+- tropical
+- grassland
+- edge
+- perennial
+- creeping
+- broad
+- cutout
+aliases:
+- Axonopus compressus
+flora:
+  default_seed: 626124
+  recipe:
+    species: Blanket Grass

@@ -1,0 +1,17 @@
+name: Aerangis articulata
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- humid
+- forest
+- orchid
+- pendant
+- spur
+aliases:
+- Aerangis articulata
+flora:
+  default_seed: 669356
+  recipe:
+    species: Aerangis articulata

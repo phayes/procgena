@@ -1,0 +1,19 @@
+name: Chinese Zelkova
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- mountain
+- forest
+- deciduous
+- vase
+- oval-leaf
+- mottled-bark
+aliases:
+- Zelkova schneideriana
+flora:
+  default_seed: 126049
+  recipe:
+    species: Chinese Zelkova

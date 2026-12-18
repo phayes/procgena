@@ -1,0 +1,22 @@
+name: Pear Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- orchard
+- temperate
+- farmland
+- orchards
+- fruit
+- edible
+- deciduous
+- apple-leaf
+- furrowed-bark
+aliases:
+- Pyrus communis
+flora:
+  default_seed: 210648
+  recipe:
+    species: Pear Tree

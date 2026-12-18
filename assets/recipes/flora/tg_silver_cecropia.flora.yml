@@ -1,0 +1,21 @@
+name: Silver Cecropia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rainforest
+- gap
+- pioneer
+- evergreen
+- lobed
+- silver
+- maple-leaf
+- satin-bark
+aliases:
+- Cecropia glaziovii
+flora:
+  default_seed: 636353
+  recipe:
+    species: Silver Cecropia

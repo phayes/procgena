@@ -1,0 +1,25 @@
+name: White Mangrove
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- estuarine
+- wetland
+- mangrove
+- rounded
+- leaves
+- oval-leaf
+- reticulate-bark
+aliases:
+- Laguncularia racemosa
+flora:
+  default_seed: 687498
+  recipe:
+    species: White Mangrove

@@ -1,0 +1,21 @@
+name: Bristle-leaved Redtop
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- madagascar
+- grassland
+- mountain
+- savanna
+- pink
+- tufted
+- perennial
+- cutout
+aliases:
+- Melinis nerviglumis
+flora:
+  default_seed: 57880
+  recipe:
+    species: Bristle-leaved Redtop

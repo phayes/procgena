@@ -1,0 +1,23 @@
+name: Virginia Waterleaf
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- lavender
+- spring
+- perennial
+- cutout
+aliases:
+- Hydrophyllum virginianum
+flora:
+  default_seed: 101556
+  recipe:
+    species: Virginia Waterleaf

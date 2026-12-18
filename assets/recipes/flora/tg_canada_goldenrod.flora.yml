@@ -1,0 +1,23 @@
+name: Canada Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- fall
+- perennial
+- cutout
+aliases:
+- Solidago canadensis
+flora:
+  default_seed: 91174
+  recipe:
+    species: Canada Goldenrod

@@ -1,0 +1,17 @@
+name: Garden Thyme
+group: Herb
+tags:
+- herb
+- europe
+- mediterranean
+- garden
+- kitchen
+- edible
+- pink
+- low-growing
+aliases:
+- Thymus vulgaris
+flora:
+  default_seed: 293527
+  recipe:
+    species: Garden Thyme

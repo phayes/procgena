@@ -1,0 +1,20 @@
+name: Natal Mahogany
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- coastal
+- forest
+- evergreen
+- glossy
+- dome
+- compound-leaf
+- fine-bark
+aliases:
+- Trichilia emetica
+flora:
+  default_seed: 132730
+  recipe:
+    species: Natal Mahogany

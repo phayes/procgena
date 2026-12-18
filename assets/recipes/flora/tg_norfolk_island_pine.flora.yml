@@ -1,0 +1,22 @@
+name: Norfolk Island Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- australia
+- norfolk-island
+- pacific
+- coastal
+- subtropical
+- evergreen
+- conical
+- tiered
+- needle-leaf
+- scaly-bark
+aliases:
+- Araucaria heterophylla
+flora:
+  default_seed: 5183
+  recipe:
+    species: Norfolk Island Pine

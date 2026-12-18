@@ -1,0 +1,20 @@
+name: Narrow-leaved Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- riparian
+- forest
+- deciduous
+- opposite
+- oval
+- compound-leaf
+- furrowed-bark
+aliases:
+- Fraxinus angustifolia
+flora:
+  default_seed: 125525
+  recipe:
+    species: Narrow-leaved Ash

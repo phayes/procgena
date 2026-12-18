@@ -1,0 +1,21 @@
+name: Amburana cearensis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- dry
+- woodland
+- rocky
+- deciduous
+- peeling
+- cinnamon
+- compound-leaf
+- mottled-bark
+aliases:
+- Amburana cearensis
+flora:
+  default_seed: 645424
+  recipe:
+    species: Amburana cearensis

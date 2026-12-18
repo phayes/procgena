@@ -1,0 +1,22 @@
+name: Chilean Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- south-america
+- chile
+- argentina
+- southern-andes
+- mountain
+- dry
+- woodland
+- evergreen
+- columnar
+- scale-leaf
+- fibrous-bark
+aliases:
+- Austrocedrus chilensis
+flora:
+  default_seed: 87886
+  recipe:
+    species: Chilean Cedar

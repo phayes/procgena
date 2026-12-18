@@ -1,0 +1,21 @@
+name: American Holly
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- forest
+- shade
+- evergreen
+- glossy
+- spiny
+- cone
+- oval-leaf
+- lenticel-bark
+aliases:
+- Ilex opaca
+flora:
+  default_seed: 122643
+  recipe:
+    species: American Holly

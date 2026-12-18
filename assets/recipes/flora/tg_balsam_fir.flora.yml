@@ -1,0 +1,20 @@
+name: Balsam Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- boreal
+- mountain
+- evergreen
+- spire
+- needle-leaf
+- smooth-bark
+aliases:
+- Abies balsamea
+flora:
+  default_seed: 118058
+  recipe:
+    species: Balsam Fir

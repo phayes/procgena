@@ -1,0 +1,21 @@
+name: Common Tussock Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- oceania
+- australia
+- temperate
+- grassland
+- wet
+- meadow
+- perennial
+- tussock
+- fine
+- cutout
+aliases:
+- Poa labillardierei
+flora:
+  default_seed: 621492
+  recipe:
+    species: Common Tussock Grass

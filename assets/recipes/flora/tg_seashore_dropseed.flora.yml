@@ -1,0 +1,34 @@
+name: Seashore Dropseed
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- colombia
+- india
+- africa
+- south-africa
+- brazil
+- madagascar
+- chile
+- salt
+- flats
+- marsh
+- narrow
+- heads
+- cutout
+aliases:
+- Sporobolus virginicus
+flora:
+  default_seed: 688463
+  recipe:
+    species: Seashore Dropseed

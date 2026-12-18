@@ -1,0 +1,23 @@
+name: Purple Prairie Clover
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- purple
+- summer
+- perennial
+- cutout
+aliases:
+- Dalea purpurea
+flora:
+  default_seed: 96902
+  recipe:
+    species: Purple Prairie Clover

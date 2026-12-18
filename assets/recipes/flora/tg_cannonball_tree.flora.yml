@@ -1,0 +1,23 @@
+name: Cannonball Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- riverbank
+- lowland
+- fruiting
+- cauliflorous
+- buttress
+- citrus-leaf
+- furrowed-bark
+aliases:
+- Couroupita guianensis
+flora:
+  default_seed: 632107
+  recipe:
+    species: Cannonball Tree

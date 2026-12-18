@@ -1,0 +1,21 @@
+name: Stryphnodendron adstringens
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- savanna
+- slope
+- woodland
+- bipinnate
+- corky
+- spreading
+- compound-leaf
+- block-bark
+aliases:
+- Stryphnodendron adstringens
+flora:
+  default_seed: 641178
+  recipe:
+    species: Stryphnodendron adstringens

@@ -1,0 +1,26 @@
+name: Western Gorse
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- ireland
+- france
+- spain
+- heathland
+- coastal
+- moorland
+- evergreen
+- spiny
+- flowering
+- yellow
+- low
+- bloom-leaf
+- smooth-bark
+aliases:
+- Ulex gallii
+flora:
+  default_seed: 47677
+  recipe:
+    species: Western Gorse

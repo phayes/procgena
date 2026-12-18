@@ -1,0 +1,26 @@
+name: Northern Sweetgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- canada
+- usa
+- asia
+- china
+- europe
+- uk
+- prairie
+- moist
+- meadow
+- wetland
+- perennial
+- golden
+- open
+- cutout
+aliases:
+- Anthoxanthum nitens
+flora:
+  default_seed: 617439
+  recipe:
+    species: Northern Sweetgrass

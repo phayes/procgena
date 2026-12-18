@@ -1,0 +1,25 @@
+name: Andean Alder
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- colombia
+- north-america
+- mexico
+- ecuador
+- andean
+- montane
+- cloud-forest
+- riparian
+- deciduous
+- upright
+- pioneer
+- oval-leaf
+- lenticel-bark
+aliases:
+- Alnus acuminata
+flora:
+  default_seed: 624773
+  recipe:
+    species: Andean Alder

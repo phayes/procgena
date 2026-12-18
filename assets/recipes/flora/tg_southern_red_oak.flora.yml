@@ -1,0 +1,19 @@
+name: Southern Red Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- woodland
+- dry
+- deciduous
+- broad
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus falcata
+flora:
+  default_seed: 109281
+  recipe:
+    species: Southern Red Oak

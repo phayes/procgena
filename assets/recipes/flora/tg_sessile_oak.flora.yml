@@ -1,0 +1,19 @@
+name: Sessile Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- woodland
+- temperate
+- deciduous
+- broad
+- oak-leaf
+- reticulate-bark
+aliases:
+- Quercus petraea
+flora:
+  default_seed: 106006
+  recipe:
+    species: Sessile Oak

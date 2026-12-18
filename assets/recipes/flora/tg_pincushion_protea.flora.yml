@@ -1,0 +1,23 @@
+name: Pincushion Protea
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- cape
+- fynbos
+- scrub
+- slopes
+- evergreen
+- orange
+- flowering
+- rounded
+- bloom-leaf
+- cork-bark
+aliases:
+- Leucospermum cordifolium
+flora:
+  default_seed: 628054
+  recipe:
+    species: Pincushion Protea

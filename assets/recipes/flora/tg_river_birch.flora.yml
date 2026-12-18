@@ -1,0 +1,21 @@
+name: River Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- wetland
+- riparian
+- woodland
+- deciduous
+- arching
+- peeling
+- oval-leaf
+- paper-bark
+aliases:
+- Betula nigra
+flora:
+  default_seed: 3834
+  recipe:
+    species: River Birch

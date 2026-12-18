@@ -1,0 +1,16 @@
+name: Bunny Ears Cactus
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- desert
+- dry
+- cacti
+- paddle
+aliases:
+- Opuntia microdasys
+flora:
+  default_seed: 109214
+  recipe:
+    species: Bunny Ears Cactus

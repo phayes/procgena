@@ -1,0 +1,22 @@
+name: Silver Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- wetland
+- riparian
+- temperate
+- deciduous
+- silver
+- spreading
+- maple-leaf
+- shaggy-bark
+aliases:
+- Acer saccharinum
+flora:
+  default_seed: 70193
+  recipe:
+    species: Silver Maple

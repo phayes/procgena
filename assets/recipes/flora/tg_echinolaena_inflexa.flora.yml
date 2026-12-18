@@ -1,0 +1,21 @@
+name: Echinolaena inflexa
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- colombia
+- woodland
+- savanna
+- grassland
+- perennial
+- drooping
+- fine
+- cutout
+aliases:
+- Echinolaena inflexa
+flora:
+  default_seed: 644459
+  recipe:
+    species: Echinolaena inflexa

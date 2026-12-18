@@ -1,0 +1,20 @@
+name: Hawaiian Lovegrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- coastal
+- volcanic
+- grassland
+- perennial
+- tufted
+- arching
+- cutout
+aliases:
+- Eragrostis variabilis
+flora:
+  default_seed: 616474
+  recipe:
+    species: Hawaiian Lovegrass

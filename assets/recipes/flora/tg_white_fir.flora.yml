@@ -1,0 +1,21 @@
+name: White Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- mexico
+- mountain
+- forest
+- evergreen
+- silver
+- cone
+- needle-leaf
+- furrowed-bark
+aliases:
+- Abies concolor
+flora:
+  default_seed: 118451
+  recipe:
+    species: White Fir

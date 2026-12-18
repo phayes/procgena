@@ -1,0 +1,23 @@
+name: Ohio Spiderwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- violet
+- summer
+- perennial
+- cutout
+aliases:
+- Tradescantia ohiensis
+flora:
+  default_seed: 92427
+  recipe:
+    species: Ohio Spiderwort

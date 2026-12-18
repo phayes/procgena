@@ -1,0 +1,26 @@
+name: American Elm
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- temperate
+- riparian
+- floodplain
+- woodland
+- urban
+- deciduous
+- vase
+- arching
+- oval-leaf
+- reticulate-bark
+aliases:
+- Ulmus americana
+flora:
+  default_seed: 56741
+  recipe:
+    species: American Elm

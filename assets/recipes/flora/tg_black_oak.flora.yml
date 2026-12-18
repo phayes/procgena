@@ -1,0 +1,20 @@
+name: Black Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- woodland
+- dry
+- deciduous
+- broad
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus velutina
+flora:
+  default_seed: 108757
+  recipe:
+    species: Black Oak

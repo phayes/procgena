@@ -1,0 +1,22 @@
+name: Mountain Snowberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- rockies-and-high-plains
+- mountain
+- scrub
+- deciduous
+- white
+- berries
+- low
+- bloom-leaf
+- smooth-bark
+aliases:
+- Symphoricarpos oreophilus
+flora:
+  default_seed: 64503
+  recipe:
+    species: Mountain Snowberry

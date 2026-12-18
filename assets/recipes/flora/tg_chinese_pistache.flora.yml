@@ -1,0 +1,23 @@
+name: Chinese Pistache
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- east-asian-forests
+- india
+- hill
+- woodland
+- urban
+- deciduous
+- compound
+- rounded
+- compound-leaf
+- plate-bark
+aliases:
+- Pistacia chinensis
+flora:
+  default_seed: 86718
+  recipe:
+    species: Chinese Pistache

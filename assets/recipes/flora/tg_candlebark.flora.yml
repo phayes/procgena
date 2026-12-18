@@ -1,0 +1,21 @@
+name: Candlebark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- mountain
+- woodland
+- evergreen
+- peeling
+- silver
+- vase
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus rubida
+flora:
+  default_seed: 102600
+  recipe:
+    species: Candlebark

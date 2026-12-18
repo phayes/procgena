@@ -1,0 +1,22 @@
+name: White Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- mexico
+- temperate
+- forest
+- deciduous
+- opposite
+- oval
+- compound-leaf
+- diamond-bark
+aliases:
+- Fraxinus americana
+flora:
+  default_seed: 120809
+  recipe:
+    species: White Ash

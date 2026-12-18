@@ -1,0 +1,26 @@
+name: Wild Strawberry
+group: Berry
+tags:
+- berry
+- europe
+- asia
+- north-america
+- usa
+- canada
+- mexico
+- china
+- uk
+- michigan
+- meadow
+- woodland
+- berries
+- fruit
+- edible
+- red
+- low-growing
+aliases:
+- Fragaria vesca
+flora:
+  default_seed: 288579
+  recipe:
+    species: Wild Strawberry

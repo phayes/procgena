@@ -1,0 +1,20 @@
+name: Portuguese Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- mountain
+- dry
+- semi-evergreen
+- serrated
+- open
+- oval-leaf
+- block-bark
+aliases:
+- Quercus faginea
+flora:
+  default_seed: 106661
+  recipe:
+    species: Portuguese Oak

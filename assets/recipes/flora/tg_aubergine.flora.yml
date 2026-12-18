@@ -1,0 +1,23 @@
+name: Aubergine
+group: Crops
+tags:
+- crop
+- asia
+- africa
+- europe
+- china
+- india
+- madagascar
+- farmland
+- cultivated
+- edible
+- fruit
+- vegetable
+- eggplant
+- cutout
+aliases:
+- Solanum melongena
+flora:
+  default_seed: 80971
+  recipe:
+    species: Aubergine

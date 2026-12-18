@@ -1,0 +1,28 @@
+name: Bog Rosemary
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- uk
+- bog
+- wetland
+- evergreen
+- flowering
+- pink
+- low
+- columnar
+- bloom-leaf
+- smooth-bark
+aliases:
+- Andromeda polifolia
+flora:
+  default_seed: 93322
+  recipe:
+    species: Bog Rosemary

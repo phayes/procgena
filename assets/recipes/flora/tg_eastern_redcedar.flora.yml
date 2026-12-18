@@ -1,0 +1,23 @@
+name: Eastern Redcedar
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- temperate
+- woodland
+- old-field
+- evergreen
+- spire
+- juniper
+- scale-leaf
+- fibrous-bark
+aliases:
+- Juniperus virginiana
+flora:
+  default_seed: 613579
+  recipe:
+    species: Eastern Redcedar

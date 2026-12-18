@@ -1,0 +1,20 @@
+name: Yellow Delonix
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- madagascar
+- dry
+- forest
+- woodland
+- yellow
+- bipinnate
+- wattle-leaf
+- mottled-bark
+aliases:
+- Delonix floribunda
+flora:
+  default_seed: 657197
+  recipe:
+    species: Yellow Delonix

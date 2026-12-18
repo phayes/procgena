@@ -1,0 +1,20 @@
+name: Ginkgo
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- temperate
+- woodland
+- deciduous
+- yellow
+- autumn
+- fan-leaf
+- reticulate-bark
+aliases:
+- Ginkgo biloba
+flora:
+  default_seed: 931
+  recipe:
+    species: Ginkgo

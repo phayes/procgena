@@ -1,0 +1,34 @@
+name: Sea Purslane
+group: Marsh
+tags:
+- marsh
+- global
+- south-america
+- colombia
+- north-america
+- usa
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- brazil
+- africa
+- madagascar
+- ecuador
+- chile
+- saltmarsh
+- beach
+- coastal
+- marshes
+- trailing
+- pink
+- flowering
+aliases:
+- Sesuvium portulacastrum
+flora:
+  default_seed: 336822
+  recipe:
+    species: Sea Purslane

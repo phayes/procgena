@@ -1,0 +1,24 @@
+name: Brownseed Paspalum
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- north-america
+- usa
+- mexico
+- colombia
+- grassland
+- pasture
+- savanna
+- perennial
+- tufted
+- brown
+- cutout
+aliases:
+- Paspalum plicatulum
+flora:
+  default_seed: 644073
+  recipe:
+    species: Brownseed Paspalum

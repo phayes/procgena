@@ -1,0 +1,23 @@
+name: Oleander
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- africa
+- india
+- mediterranean
+- dry
+- evergreen
+- flowering
+- pink
+- upright
+- bloom-leaf
+- smooth-bark
+aliases:
+- Nerium oleander
+flora:
+  default_seed: 33178
+  recipe:
+    species: Oleander

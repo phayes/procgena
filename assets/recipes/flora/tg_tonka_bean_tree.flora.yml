@@ -1,0 +1,21 @@
+name: Tonka Bean Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rainforest
+- lowland
+- canopy
+- emergent
+- pinnate
+- spreading
+- compound-leaf
+- plate-bark
+aliases:
+- Dipteryx odorata
+flora:
+  default_seed: 631142
+  recipe:
+    species: Tonka Bean Tree

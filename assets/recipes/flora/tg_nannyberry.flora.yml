@@ -1,0 +1,23 @@
+name: Nannyberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- fall
+- fruit
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Viburnum lentago
+flora:
+  default_seed: 102451
+  recipe:
+    species: Nannyberry

@@ -1,0 +1,20 @@
+name: Cabbage Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- new-zealand
+- temperate
+- coastal
+- wetland
+- evergreen
+- rosette
+- sword-leaf
+- furrowed-bark
+aliases:
+- Cordyline australis
+flora:
+  default_seed: 2771
+  recipe:
+    species: Cabbage Tree

@@ -1,0 +1,20 @@
+name: Florida Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- woodland
+- forest
+- deciduous
+- opposite
+- oval
+- maple-leaf
+- plate-bark
+aliases:
+- Acer floridanum
+flora:
+  default_seed: 119106
+  recipe:
+    species: Florida Maple

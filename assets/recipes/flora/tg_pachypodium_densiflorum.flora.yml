@@ -1,0 +1,17 @@
+name: Pachypodium densiflorum
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- slopes
+- grassland
+- branched
+- yellow
+aliases:
+- Pachypodium densiflorum
+flora:
+  default_seed: 664724
+  recipe:
+    species: Pachypodium densiflorum

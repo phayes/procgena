@@ -1,0 +1,20 @@
+name: Gambel Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- mountain
+- dry
+- deciduous
+- low
+- oak-leaf
+- plate-bark
+aliases:
+- Quercus gambelii
+flora:
+  default_seed: 110067
+  recipe:
+    species: Gambel Oak

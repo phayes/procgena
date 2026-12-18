@@ -1,0 +1,19 @@
+name: Black Box
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- floodplain
+- dry
+- evergreen
+- twisted
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus largiflorens
+flora:
+  default_seed: 102993
+  recipe:
+    species: Black Box

@@ -1,0 +1,17 @@
+name: Aerangis citrata
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- humid
+- forest
+- orchid
+- pendant
+- miniature
+aliases:
+- Aerangis citrata
+flora:
+  default_seed: 669163
+  recipe:
+    species: Aerangis citrata

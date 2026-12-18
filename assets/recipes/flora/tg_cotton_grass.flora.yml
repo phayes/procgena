@@ -1,0 +1,23 @@
+name: Cotton Grass
+group: Herb
+tags:
+- herb
+- north-america
+- alaska
+- canada
+- europe
+- asia
+- usa
+- china
+- uk
+- michigan
+- tundra
+- bog
+- wetland
+- white
+aliases:
+- Eriophorum angustifolium
+flora:
+  default_seed: 203226
+  recipe:
+    species: Cotton Grass

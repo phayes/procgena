@@ -1,0 +1,24 @@
+name: Magellan Fuchsia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- argentina
+- chile
+- patagonia
+- woodland
+- riparian
+- temperate
+- flowering
+- red
+- purple
+- arching
+- bloom-leaf
+- smooth-bark
+aliases:
+- Fuchsia magellanica
+flora:
+  default_seed: 38190
+  recipe:
+    species: Magellan Fuchsia

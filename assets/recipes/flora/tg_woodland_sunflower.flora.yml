@@ -1,0 +1,22 @@
+name: Woodland Sunflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- woodland
+- dry
+- meadow
+- yellow
+- perennial
+- cutout
+aliases:
+- Helianthus divaricatus
+flora:
+  default_seed: 52689
+  recipe:
+    species: Woodland Sunflower

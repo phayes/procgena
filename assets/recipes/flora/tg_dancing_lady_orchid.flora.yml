@@ -1,0 +1,19 @@
+name: Dancing Lady Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- central-america
+- mexico
+- north-america
+- tropical
+- rainforest
+- epiphytes
+- yellow
+- flowering
+- spray
+aliases:
+- Oncidium sphacelatum
+flora:
+  default_seed: 302186
+  recipe:
+    species: Dancing Lady Orchid

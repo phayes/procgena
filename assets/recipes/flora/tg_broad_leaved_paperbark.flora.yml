@@ -1,0 +1,22 @@
+name: Broad-leaved Paperbark
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- oceania
+- eastern-australia
+- wetland
+- swamp
+- coastal
+- evergreen
+- peeling
+- white-bark
+- lance-leaf
+- scroll-bark
+aliases:
+- Melaleuca quinquenervia
+flora:
+  default_seed: 87302
+  recipe:
+    species: Broad-leaved Paperbark

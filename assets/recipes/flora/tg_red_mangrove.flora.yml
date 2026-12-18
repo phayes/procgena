@@ -1,0 +1,26 @@
+name: Red Mangrove
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- south-america
+- central-america
+- usa
+- brazil
+- colombia
+- mexico
+- ecuador
+- coastal
+- tropical
+- wetland
+- evergreen
+- prop-roots
+- oval-leaf
+- furrowed-bark
+aliases:
+- Rhizophora mangle
+flora:
+  default_seed: 226
+  recipe:
+    species: Red Mangrove

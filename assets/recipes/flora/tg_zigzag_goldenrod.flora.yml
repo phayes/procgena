@@ -1,0 +1,23 @@
+name: Zigzag Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- yellow
+- fall
+- perennial
+- cutout
+aliases:
+- Solidago flexicaulis
+flora:
+  default_seed: 100661
+  recipe:
+    species: Zigzag Goldenrod

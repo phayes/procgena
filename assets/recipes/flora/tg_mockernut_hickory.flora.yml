@@ -1,0 +1,20 @@
+name: Mockernut Hickory
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- dry
+- forest
+- deciduous
+- oval
+- compound-leaf
+- furrowed-bark
+aliases:
+- Carya tomentosa
+flora:
+  default_seed: 121857
+  recipe:
+    species: Mockernut Hickory

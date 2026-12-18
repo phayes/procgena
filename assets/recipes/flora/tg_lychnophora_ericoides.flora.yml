@@ -1,0 +1,21 @@
+name: Lychnophora ericoides
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- rocky
+- plateau
+- grassland
+- evergreen
+- silver
+- upright
+- lance-leaf
+- shaggy-bark
+aliases:
+- Lychnophora ericoides
+flora:
+  default_seed: 643301
+  recipe:
+    species: Lychnophora ericoides

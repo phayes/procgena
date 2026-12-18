@@ -1,0 +1,23 @@
+name: Jungle Geranium
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- sri-lanka
+- tropical
+- rainforest
+- garden
+- evergreen
+- flowering
+- red
+- clusters
+- bloom-leaf
+- smooth-bark
+aliases:
+- Ixora coccinea
+flora:
+  default_seed: 38548
+  recipe:
+    species: Jungle Geranium

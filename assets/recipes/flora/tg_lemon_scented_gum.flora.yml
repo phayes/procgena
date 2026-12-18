@@ -1,0 +1,20 @@
+name: Lemon-scented Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- subtropical
+- woodland
+- evergreen
+- aromatic
+- tower
+- lance-leaf
+- smooth-bark
+aliases:
+- Corymbia citriodora
+flora:
+  default_seed: 104958
+  recipe:
+    species: Lemon-scented Gum

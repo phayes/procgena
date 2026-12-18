@@ -1,0 +1,26 @@
+name: Aak
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- thorn-scrub
+- scrub
+- upright
+- grey-green
+- purple
+- white
+- flowering
+- bloom-leaf
+- cork-bark
+aliases:
+- Calotropis procera
+flora:
+  default_seed: 94754
+  recipe:
+    species: Aak

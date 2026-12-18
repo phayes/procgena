@@ -1,0 +1,22 @@
+name: Cedar of Lebanon
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- lebanon
+- turkey
+- mountain
+- mediterranean
+- landmark-trees
+- evergreen
+- tiered
+- spreading
+- pine-leaf
+- furrowed-bark
+aliases:
+- Cedrus libani
+flora:
+  default_seed: 272498
+  recipe:
+    species: Cedar of Lebanon

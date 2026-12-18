@@ -1,0 +1,20 @@
+name: Japanese Cherry Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- mountain
+- forest
+- deciduous
+- peeling
+- vase
+- oval-leaf
+- lenticel-bark
+aliases:
+- Betula grossa
+flora:
+  default_seed: 113604
+  recipe:
+    species: Japanese Cherry Birch

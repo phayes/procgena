@@ -1,0 +1,24 @@
+name: Jack-in-the-pulpit
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- wetland
+- striped
+- hooded
+- spring
+- perennial
+- cutout
+aliases:
+- Arisaema triphyllum
+flora:
+  default_seed: 95112
+  recipe:
+    species: Jack-in-the-pulpit

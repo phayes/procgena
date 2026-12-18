@@ -1,0 +1,24 @@
+name: Japanese Zelkova
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- japan
+- korea
+- china
+- temperate
+- woodland
+- urban
+- deciduous
+- vase
+- autumn
+- orange
+- oval-leaf
+- lenticel-bark
+aliases:
+- Zelkova serrata
+flora:
+  default_seed: 65137
+  recipe:
+    species: Japanese Zelkova

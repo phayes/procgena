@@ -1,0 +1,22 @@
+name: Cryptocarpus pyriformis
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- north-america
+- mexico
+- coastal
+- saline
+- thicket
+- evergreen
+- tangled
+- oval-leaf
+- fine-bark
+aliases:
+- Cryptocarpus pyriformis
+flora:
+  default_seed: 697341
+  recipe:
+    species: Cryptocarpus pyriformis

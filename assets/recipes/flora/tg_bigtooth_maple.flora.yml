@@ -1,0 +1,22 @@
+name: Bigtooth Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- mountain
+- dry
+- deciduous
+- autumn
+- opposite
+- twisted
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer grandidentatum
+flora:
+  default_seed: 111115
+  recipe:
+    species: Bigtooth Maple

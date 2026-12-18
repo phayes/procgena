@@ -1,0 +1,21 @@
+name: Hairpin Banksia
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- coastal
+- heathland
+- evergreen
+- flowering
+- yellow
+- spreading
+- bloom-leaf
+- cork-bark
+aliases:
+- Banksia spinulosa
+flora:
+  default_seed: 31746
+  recipe:
+    species: Hairpin Banksia

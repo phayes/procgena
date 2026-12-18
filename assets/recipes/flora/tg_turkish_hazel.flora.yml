@@ -1,0 +1,19 @@
+name: Turkish Hazel
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- woodland
+- urban
+- deciduous
+- serrated
+- cone
+- oval-leaf
+- cork-bark
+aliases:
+- Corylus colurna
+flora:
+  default_seed: 122774
+  recipe:
+    species: Turkish Hazel

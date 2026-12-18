@@ -1,0 +1,21 @@
+name: Swamp White Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- wetland
+- riparian
+- deciduous
+- silver
+- broad
+- oak-leaf
+- shaggy-bark
+aliases:
+- Quercus bicolor
+flora:
+  default_seed: 107840
+  recipe:
+    species: Swamp White Oak

@@ -1,0 +1,20 @@
+name: Chilean Hazelnut
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- temperate
+- forest
+- evergreen
+- dome
+- compound-leaf
+- smooth-bark
+aliases:
+- Gevuina avellana
+- Avellano chileno
+flora:
+  default_seed: 136136
+  recipe:
+    species: Chilean Hazelnut

@@ -1,0 +1,19 @@
+name: Cocoa Tree
+group: Plantation
+tags:
+- plantation
+- south-america
+- colombia
+- brazil
+- ecuador
+- farmland
+- cultivated
+- tropical
+- plantations
+- pod
+aliases:
+- Theobroma cacao
+flora:
+  default_seed: 218070
+  recipe:
+    species: Cocoa Tree

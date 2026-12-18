@@ -1,0 +1,22 @@
+name: Solitary Açaí Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- humid
+- lowland
+- forest
+- slender
+- drooping
+- frond-leaf
+- ringed-bark
+aliases:
+- Euterpe precatoria
+flora:
+  default_seed: 689042
+  recipe:
+    species: Solitary Açaí Palm

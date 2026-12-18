@@ -1,0 +1,17 @@
+name: Madagascar Pitcher Plant
+group: Carnivorous
+tags:
+- carnivorous
+- africa
+- madagascar
+- coastal
+- wetland
+- bog
+- yellow
+- pitcher
+aliases:
+- Nepenthes madagascariensis
+flora:
+  default_seed: 674181
+  recipe:
+    species: Madagascar Pitcher Plant

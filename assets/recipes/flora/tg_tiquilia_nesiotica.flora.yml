@@ -1,0 +1,20 @@
+name: Tiquilia nesiotica
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- arid
+- island
+- ash
+- silver
+- creeping
+- oval-leaf
+- fine-bark
+aliases:
+- Tiquilia nesiotica
+flora:
+  default_seed: 697920
+  recipe:
+    species: Tiquilia nesiotica

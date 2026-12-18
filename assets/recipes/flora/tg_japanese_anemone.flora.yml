@@ -1,0 +1,22 @@
+name: Japanese Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- china
+- east-asian-forests
+- india
+- woodland
+- meadow
+- pink
+- autumn
+- perennial
+- cutout
+aliases:
+- Anemone hupehensis
+flora:
+  default_seed: 70410
+  recipe:
+    species: Japanese Anemone

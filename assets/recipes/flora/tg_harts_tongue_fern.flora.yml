@@ -1,0 +1,29 @@
+name: Hart’s Tongue Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- europe
+- asia
+- north-america
+- usa
+- canada
+- mexico
+- japan
+- china
+- uk
+- michigan
+- woodland
+- temperate
+- limestone
+- understorey
+- shade
+- strap
+- evergreen
+- cutout
+aliases:
+- Asplenium scolopendrium
+flora:
+  default_seed: 85983
+  recipe:
+    species: Hart’s Tongue Fern

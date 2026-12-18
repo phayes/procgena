@@ -1,0 +1,21 @@
+name: Za Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- forest
+- savanna
+- deciduous
+- tall
+- palmate
+- palmate-leaf
+- fine-bark
+aliases:
+- Adansonia za
+flora:
+  default_seed: 656425
+  recipe:
+    species: Za Baobab

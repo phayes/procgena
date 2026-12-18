@@ -1,0 +1,24 @@
+name: Mimosa tenuiflora
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- thorn
+- scrub
+- dry
+- deciduous
+- bipinnate
+- cream
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Mimosa tenuiflora
+flora:
+  default_seed: 647547
+  recipe:
+    species: Mimosa tenuiflora

@@ -1,0 +1,23 @@
+name: Pussy Willow
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- spring
+- catkins
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Salix discolor
+flora:
+  default_seed: 102809
+  recipe:
+    species: Pussy Willow

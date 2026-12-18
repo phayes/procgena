@@ -1,0 +1,24 @@
+name: Flaky Juniper
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- nepal
+- china
+- himalayan-slopes
+- alpine
+- mountain
+- scrub
+- evergreen
+- low
+- blue
+- needle-leaf
+- fibrous-bark
+aliases:
+- Juniperus squamata
+flora:
+  default_seed: 71663
+  recipe:
+    species: Flaky Juniper

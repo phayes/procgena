@@ -1,0 +1,24 @@
+name: Drumstick Primrose
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- india
+- nepal
+- himalayan-slopes
+- china
+- montane
+- meadow
+- wetland
+- purple
+- spherical
+- spring
+- cutout
+aliases:
+- Primula denticulata
+flora:
+  default_seed: 72379
+  recipe:
+    species: Drumstick Primrose

@@ -1,0 +1,25 @@
+name: Flowering Dogwood
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- southeastern-us
+- canada
+- mexico
+- michigan
+- woodland
+- temperate
+- shade
+- deciduous
+- white
+- tiered
+- bloom-leaf
+- block-bark
+aliases:
+- Cornus florida
+flora:
+  default_seed: 85258
+  recipe:
+    species: Flowering Dogwood

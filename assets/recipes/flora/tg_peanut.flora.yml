@@ -1,0 +1,20 @@
+name: Peanut
+group: Crops
+tags:
+- crop
+- south-america
+- africa
+- asia
+- farmland
+- cultivated
+- edible
+- oilseed
+- legume
+- groundnut
+- cutout
+aliases:
+- Arachis hypogaea
+flora:
+  default_seed: 79718
+  recipe:
+    species: Peanut

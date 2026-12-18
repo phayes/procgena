@@ -1,0 +1,24 @@
+name: Salmonberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- riparian
+- wet
+- woodland
+- deciduous
+- thicket
+- pink
+- flowering
+- compound
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Rubus spectabilis
+flora:
+  default_seed: 612228
+  recipe:
+    species: Salmonberry

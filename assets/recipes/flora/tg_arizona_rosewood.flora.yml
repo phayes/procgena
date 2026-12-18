@@ -1,0 +1,22 @@
+name: Arizona Rosewood
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- desert
+- rocky
+- evergreen
+- flowering
+- white
+- vase
+- bloom-leaf
+- plate-bark
+aliases:
+- Vauquelinia californica
+flora:
+  default_seed: 90816
+  recipe:
+    species: Arizona Rosewood

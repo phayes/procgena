@@ -1,0 +1,23 @@
+name: Japanese Cherry
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- japan
+- montane
+- temperate
+- forest
+- slopes
+- deciduous
+- white
+- pink
+- spring
+- bloom-leaf
+- satin-bark
+aliases:
+- Prunus jamasakura
+flora:
+  default_seed: 622071
+  recipe:
+    species: Japanese Cherry

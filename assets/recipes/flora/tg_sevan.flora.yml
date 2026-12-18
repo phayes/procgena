@@ -1,0 +1,24 @@
+name: Sevan
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- grassland
+- desert
+- dunes
+- tufted
+- perennial
+- upright
+- straw
+- cutout
+aliases:
+- Lasiurus scindicus
+flora:
+  default_seed: 95291
+  recipe:
+    species: Sevan

@@ -1,0 +1,21 @@
+name: African Tulip Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- africa
+- tropical
+- forest
+- evergreen
+- opposite
+- orange
+- showy
+- vase
+- compound-leaf
+- fine-bark
+aliases:
+- Spathodea campanulata
+flora:
+  default_seed: 132599
+  recipe:
+    species: African Tulip Tree

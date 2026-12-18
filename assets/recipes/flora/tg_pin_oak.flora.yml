@@ -1,0 +1,21 @@
+name: Pin Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- wetland
+- forest
+- deciduous
+- autumn
+- cone
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus palustris
+flora:
+  default_seed: 108495
+  recipe:
+    species: Pin Oak

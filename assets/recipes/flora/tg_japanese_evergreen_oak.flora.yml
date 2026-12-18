@@ -1,0 +1,21 @@
+name: Japanese Evergreen Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- forest
+- garden
+- evergreen
+- glossy
+- column
+- lance-leaf
+- fine-bark
+aliases:
+- Quercus myrsinifolia
+flora:
+  default_seed: 107447
+  recipe:
+    species: Japanese Evergreen Oak

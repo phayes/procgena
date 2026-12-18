@@ -1,0 +1,21 @@
+name: Native Fuchsia
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- heathland
+- woodland
+- evergreen
+- flowering
+- red
+- fountain
+- bloom-leaf
+- fine-bark
+aliases:
+- Correa reflexa
+flora:
+  default_seed: 86699
+  recipe:
+    species: Native Fuchsia

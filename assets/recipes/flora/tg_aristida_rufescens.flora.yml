@@ -1,0 +1,19 @@
+name: Aristida rufescens
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- highland
+- grassland
+- perennial
+- tufted
+- awned
+- cutout
+aliases:
+- Aristida rufescens
+flora:
+  default_seed: 671672
+  recipe:
+    species: Aristida rufescens

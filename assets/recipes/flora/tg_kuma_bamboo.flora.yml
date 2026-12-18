@@ -1,0 +1,20 @@
+name: Kuma Bamboo
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- japan
+- montane
+- woodland
+- shade
+- evergreen
+- spreading
+- bamboo
+- cutout
+aliases:
+- Sasa veitchii
+flora:
+  default_seed: 50004
+  recipe:
+    species: Kuma Bamboo

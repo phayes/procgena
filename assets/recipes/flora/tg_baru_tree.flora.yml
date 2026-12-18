@@ -1,0 +1,21 @@
+name: Baru Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- savanna
+- woodland
+- upland
+- deciduous
+- pinnate
+- dense
+- compound-leaf
+- reticulate-bark
+aliases:
+- Dipteryx alata
+flora:
+  default_seed: 641564
+  recipe:
+    species: Baru Tree

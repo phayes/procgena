@@ -1,0 +1,21 @@
+name: Lancewood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- oceania
+- new-zealand
+- temperate
+- forest
+- woodland
+- evergreen
+- narrow
+- juvenile
+- lance-leaf
+- fine-bark
+aliases:
+- Pseudopanax crassifolius
+flora:
+  default_seed: 94871
+  recipe:
+    species: Lancewood

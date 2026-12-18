@@ -1,0 +1,23 @@
+name: Kangaroo Paw Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- australia
+- new-zealand
+- oceania
+- rainforest
+- temperate
+- woodland
+- understorey
+- shade
+- epiphyte
+- lobed
+- glossy
+- cutout
+aliases:
+- Microsorum diversifolium
+flora:
+  default_seed: 86341
+  recipe:
+    species: Kangaroo Paw Fern

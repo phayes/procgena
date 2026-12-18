@@ -1,0 +1,23 @@
+name: Northern Sea Oats
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- southeastern-us
+- canada
+- mexico
+- michigan
+- riparian
+- woodland
+- shade
+- flat
+- drooping
+- cutout
+aliases:
+- Chasmanthium latifolium
+flora:
+  default_seed: 61102
+  recipe:
+    species: Northern Sea Oats

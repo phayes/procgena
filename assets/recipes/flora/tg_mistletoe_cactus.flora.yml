@@ -1,0 +1,26 @@
+name: Mistletoe Cactus
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- africa
+- south-africa
+- brazil
+- madagascar
+- wet
+- forest
+- branches
+- hanging
+- white
+- berries
+aliases:
+- Rhipsalis baccifera
+flora:
+  default_seed: 694060
+  recipe:
+    species: Mistletoe Cactus

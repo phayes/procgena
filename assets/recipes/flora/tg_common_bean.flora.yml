@@ -1,0 +1,23 @@
+name: Common Bean
+group: Crops
+tags:
+- crop
+- north-america
+- south-america
+- africa
+- colombia
+- mexico
+- ecuador
+- farmland
+- cultivated
+- edible
+- pulse
+- legume
+- pods
+- cutout
+aliases:
+- Phaseolus vulgaris
+flora:
+  default_seed: 80255
+  recipe:
+    species: Common Bean

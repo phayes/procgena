@@ -1,0 +1,21 @@
+name: Japanese Forest Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- japan
+- woodland
+- mountain
+- temperate
+- shade
+- arching
+- green
+- low
+- cutout
+aliases:
+- Hakonechloa macra
+flora:
+  default_seed: 45887
+  recipe:
+    species: Japanese Forest Grass

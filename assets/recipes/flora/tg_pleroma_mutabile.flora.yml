@@ -1,0 +1,20 @@
+name: Pleroma mutabile
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- rainforest
+- pioneer
+- slope
+- evergreen
+- pink
+- bloom-leaf
+- plate-bark
+aliases:
+- Pleroma mutabile
+flora:
+  default_seed: 637704
+  recipe:
+    species: Pleroma mutabile

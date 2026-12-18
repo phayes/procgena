@@ -1,0 +1,16 @@
+name: Buddha Belly Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- woodland
+- garden
+- bamboos
+- swollen
+aliases:
+- Bambusa ventricosa
+flora:
+  default_seed: 138902
+  recipe:
+    species: Buddha Belly Bamboo

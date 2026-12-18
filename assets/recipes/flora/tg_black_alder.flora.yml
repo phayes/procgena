@@ -1,0 +1,22 @@
+name: Black Alder
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- africa
+- asia
+- wetland
+- riparian
+- temperate
+- deciduous
+- multi-stem
+- round-leaf
+- block-bark
+aliases:
+- Alnus glutinosa
+flora:
+  default_seed: 16227
+  recipe:
+    species: Black Alder

@@ -1,0 +1,21 @@
+name: Grandidier’s Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- tropical
+- woodland
+- deciduous
+- columnar
+- flat-top
+- palmate-leaf
+- smooth-bark
+aliases:
+- Adansonia grandidieri
+flora:
+  default_seed: 6737
+  recipe:
+    species: Grandidier’s Baobab

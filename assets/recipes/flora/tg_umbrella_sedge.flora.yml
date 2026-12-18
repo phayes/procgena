@@ -1,0 +1,17 @@
+name: Umbrella Sedge
+group: Aquatic
+tags:
+- aquatic
+- africa
+- madagascar
+- south-africa
+- marsh
+- freshwater
+- sedge
+- whorl
+aliases:
+- Cyperus alternifolius
+flora:
+  default_seed: 674760
+  recipe:
+    species: Umbrella Sedge

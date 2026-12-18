@@ -1,0 +1,20 @@
+name: Amazon Water Lily
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- colombia
+- freshwater
+- pond
+- floodplain
+- floating
+- circular
+- pink
+- ridged
+aliases:
+- Victoria amazonica
+flora:
+  default_seed: 633651
+  recipe:
+    species: Amazon Water Lily

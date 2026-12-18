@@ -1,0 +1,20 @@
+name: Japanese Red Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- wetland
+- forest
+- deciduous
+- opposite
+- oval
+- maple-leaf
+- shaggy-bark
+aliases:
+- Acer pycnanthum
+flora:
+  default_seed: 112294
+  recipe:
+    species: Japanese Red Maple

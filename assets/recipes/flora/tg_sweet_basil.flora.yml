@@ -1,0 +1,21 @@
+name: Sweet Basil
+group: Herb
+tags:
+- herb
+- asia
+- oceania
+- australia
+- china
+- india
+- garden
+- cultivated
+- kitchen
+- edible
+- aromatic
+- broad
+aliases:
+- Ocimum basilicum
+flora:
+  default_seed: 289816
+  recipe:
+    species: Sweet Basil

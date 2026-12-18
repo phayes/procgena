@@ -1,0 +1,19 @@
+name: Slash Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- wetland
+- forest
+- evergreen
+- tower
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus elliottii
+flora:
+  default_seed: 115569
+  recipe:
+    species: Slash Pine

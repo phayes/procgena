@@ -1,0 +1,20 @@
+name: Royal Poinciana
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- madagascar
+- tropical
+- dry
+- deciduous
+- red
+- umbrella
+- flame-leaf
+- mottled-bark
+aliases:
+- Delonix regia
+flora:
+  default_seed: 625
+  recipe:
+    species: Royal Poinciana

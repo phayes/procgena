@@ -1,0 +1,16 @@
+name: Living Stones
+group: Succulent
+tags:
+- succulent
+- africa
+- south-africa
+- desert
+- dry
+- succulents
+- mottled
+aliases:
+- Lithops aucampiae
+flora:
+  default_seed: 131480
+  recipe:
+    species: Living Stones

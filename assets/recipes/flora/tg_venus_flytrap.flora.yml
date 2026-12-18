@@ -1,0 +1,16 @@
+name: Venus Flytrap
+group: Carnivorous
+tags:
+- carnivorous
+- north-america
+- usa
+- bog
+- wetland
+- carnivores
+- trap
+aliases:
+- Dionaea muscipula
+flora:
+  default_seed: 244047
+  recipe:
+    species: Venus Flytrap

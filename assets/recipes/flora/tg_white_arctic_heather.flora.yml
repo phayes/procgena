@@ -1,0 +1,23 @@
+name: White Arctic Heather
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- canada
+- usa
+- tundra
+- alpine
+- rocky
+- evergreen
+- white
+- bells
+- low
+- bloom-leaf
+- fine-bark
+aliases:
+- Cassiope tetragona
+flora:
+  default_seed: 618018
+  recipe:
+    species: White Arctic Heather

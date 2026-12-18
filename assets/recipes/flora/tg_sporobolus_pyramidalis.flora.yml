@@ -1,0 +1,21 @@
+name: Sporobolus pyramidalis
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- south-africa
+- grassland
+- wet
+- meadow
+- perennial
+- tall
+- panicle
+- cutout
+aliases:
+- Sporobolus pyramidalis
+flora:
+  default_seed: 672444
+  recipe:
+    species: Sporobolus pyramidalis

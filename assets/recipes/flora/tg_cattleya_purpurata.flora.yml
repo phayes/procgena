@@ -1,0 +1,17 @@
+name: Cattleya purpurata
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- brazil
+- rainforest
+- canopy
+- shade
+- orchid
+- white
+aliases:
+- Cattleya purpurata
+flora:
+  default_seed: 639441
+  recipe:
+    species: Cattleya purpurata

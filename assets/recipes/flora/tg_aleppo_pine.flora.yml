@@ -1,0 +1,23 @@
+name: Aleppo Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- spain
+- italy
+- africa
+- asia
+- mediterranean
+- coastal
+- dry
+- evergreen
+- irregular
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus halepensis
+flora:
+  default_seed: 81623
+  recipe:
+    species: Aleppo Pine

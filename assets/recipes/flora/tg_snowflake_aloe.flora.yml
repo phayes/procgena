@@ -1,0 +1,17 @@
+name: Snowflake Aloe
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- rocky
+- slopes
+- mottled
+- red
+aliases:
+- Aloe rauhii
+flora:
+  default_seed: 666268
+  recipe:
+    species: Snowflake Aloe

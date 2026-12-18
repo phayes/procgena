@@ -1,0 +1,21 @@
+name: Korean Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- korea
+- china
+- forest
+- mountain
+- deciduous
+- opposite
+- vase
+- maple-leaf
+- fine-bark
+aliases:
+- Acer pseudosieboldianum
+flora:
+  default_seed: 111377
+  recipe:
+    species: Korean Maple

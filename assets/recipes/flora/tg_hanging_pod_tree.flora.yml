@@ -1,0 +1,22 @@
+name: Hanging Pod Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- lowland
+- rainforest
+- canopy
+- evergreen
+- bipinnate
+- umbrella
+- compound-leaf
+- plate-bark
+aliases:
+- Parkia pendula
+flora:
+  default_seed: 632300
+  recipe:
+    species: Hanging Pod Tree

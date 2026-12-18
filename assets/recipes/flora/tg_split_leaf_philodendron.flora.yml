@@ -1,0 +1,14 @@
+name: Split Leaf Philodendron
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- rainforest
+- tropicals
+aliases:
+- Thaumatophyllum bipinnatifidum
+flora:
+  default_seed: 154983
+  recipe:
+    species: Split Leaf Philodendron

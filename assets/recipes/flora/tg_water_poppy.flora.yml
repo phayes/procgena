@@ -1,0 +1,20 @@
+name: Water Poppy
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- colombia
+- ecuador
+- freshwater
+- marsh
+- pond
+- floating
+- yellow
+- flowering
+aliases:
+- Hydrocleys nymphoides
+flora:
+  default_seed: 650828
+  recipe:
+    species: Water Poppy

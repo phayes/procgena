@@ -1,0 +1,18 @@
+name: Century Plant
+group: Succulent
+tags:
+- succulent
+- north-america
+- mexico
+- usa
+- dry
+- garden
+- succulents
+- rosette
+- spiny
+aliases:
+- Agave americana
+flora:
+  default_seed: 117873
+  recipe:
+    species: Century Plant

@@ -1,0 +1,22 @@
+name: Beetroot
+group: Crops
+tags:
+- crop
+- europe
+- asia
+- australia
+- india
+- uk
+- farmland
+- cultivated
+- edible
+- root
+- beet
+- vegetable
+- cutout
+aliases:
+- Beta vulgaris
+flora:
+  default_seed: 82582
+  recipe:
+    species: Beetroot

@@ -1,0 +1,23 @@
+name: Foxglove Beardtongue
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Penstemon digitalis
+flora:
+  default_seed: 92785
+  recipe:
+    species: Foxglove Beardtongue

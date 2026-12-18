@@ -1,0 +1,25 @@
+name: Eastern Cottonwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- temperate
+- riparian
+- floodplain
+- wetland
+- deciduous
+- spreading
+- tall
+- oval-leaf
+- diamond-bark
+aliases:
+- Populus deltoides
+flora:
+  default_seed: 8202
+  recipe:
+    species: Eastern Cottonwood

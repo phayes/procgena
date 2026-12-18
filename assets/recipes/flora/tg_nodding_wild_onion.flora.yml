@@ -1,0 +1,23 @@
+name: Nodding Wild Onion
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- pink
+- summer
+- perennial
+- cutout
+aliases:
+- Allium cernuum
+flora:
+  default_seed: 97081
+  recipe:
+    species: Nodding Wild Onion

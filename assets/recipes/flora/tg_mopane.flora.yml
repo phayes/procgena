@@ -1,0 +1,23 @@
+name: Mopane
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- botswana
+- zimbabwe
+- savanna
+- dry
+- woodland
+- deciduous
+- spreading
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Colophospermum mopane
+flora:
+  default_seed: 73133
+  recipe:
+    species: Mopane

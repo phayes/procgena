@@ -1,0 +1,20 @@
+name: Sacred Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- mexico
+- montane
+- cloud-forest
+- evergreen
+- dark
+- tiered
+- needle-leaf
+- furrowed-bark
+aliases:
+- Abies religiosa
+flora:
+  default_seed: 618211
+  recipe:
+    species: Sacred Fir

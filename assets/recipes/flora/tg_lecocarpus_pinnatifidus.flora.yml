@@ -1,0 +1,21 @@
+name: Lecocarpus pinnatifidus
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- rocky
+- island
+- scrub
+- yellow
+- flowering
+- divided
+- bloom-leaf
+- fine-bark
+aliases:
+- Lecocarpus pinnatifidus
+flora:
+  default_seed: 696955
+  recipe:
+    species: Lecocarpus pinnatifidus

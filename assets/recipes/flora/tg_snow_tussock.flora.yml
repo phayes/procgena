@@ -1,0 +1,20 @@
+name: Snow Tussock
+group: Grasses
+tags:
+- grass
+- groundcover
+- new-zealand
+- oceania
+- alpine
+- mountain
+- grassland
+- arching
+- golden
+- tufted
+- cutout
+aliases:
+- Chionochloa rigida
+flora:
+  default_seed: 39622
+  recipe:
+    species: Snow Tussock

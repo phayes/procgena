@@ -1,0 +1,23 @@
+name: Yellow Flag Iris
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- africa
+- uk
+- wetland
+- riparian
+- marsh
+- yellow
+- perennial
+- upright
+- cutout
+aliases:
+- Iris pseudacorus
+flora:
+  default_seed: 40159
+  recipe:
+    species: Yellow Flag Iris

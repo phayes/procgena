@@ -1,0 +1,23 @@
+name: Common Hawthorn
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- uk
+- ireland
+- british-hedgerows
+- hedgerow
+- scrub
+- pasture
+- deciduous
+- white
+- thorny
+- bloom-leaf
+- plate-bark
+aliases:
+- Crataegus monogyna
+flora:
+  default_seed: 86134
+  recipe:
+    species: Common Hawthorn

@@ -1,0 +1,19 @@
+name: Mountain Grey Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- temperate
+- forest
+- evergreen
+- tower
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus cypellocarpa
+flora:
+  default_seed: 102731
+  recipe:
+    species: Mountain Grey Gum

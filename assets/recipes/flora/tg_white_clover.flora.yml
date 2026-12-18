@@ -1,0 +1,21 @@
+name: White Clover
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- india
+- uk
+- meadow
+- pasture
+- urban
+- weeds
+- white
+- flowering
+aliases:
+- Trifolium repens
+flora:
+  default_seed: 227966
+  recipe:
+    species: White Clover

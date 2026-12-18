@@ -1,0 +1,26 @@
+name: Kans Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- oceania
+- australia
+- japan
+- china
+- tropical
+- riparian
+- floodplain
+- grassland
+- perennial
+- tall
+- white
+- plumes
+- cutout
+aliases:
+- Saccharum spontaneum
+flora:
+  default_seed: 627668
+  recipe:
+    species: Kans Grass

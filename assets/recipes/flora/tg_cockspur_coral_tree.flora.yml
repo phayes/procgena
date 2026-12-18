@@ -1,0 +1,20 @@
+name: Cockspur Coral Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- riparian
+- grassland
+- woodland
+- deciduous
+- red
+- raceme-leaf
+- cork-bark
+aliases:
+- Erythrina crista-galli
+flora:
+  default_seed: 651793
+  recipe:
+    species: Cockspur Coral Tree

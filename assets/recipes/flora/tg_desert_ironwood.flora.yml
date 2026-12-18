@@ -1,0 +1,22 @@
+name: Desert Ironwood
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- mexico
+- arizona
+- desert
+- dry
+- evergreen
+- purple
+- spreading
+- flame-leaf
+- plate-bark
+aliases:
+- Olneya tesota
+flora:
+  default_seed: 15525
+  recipe:
+    species: Desert Ironwood

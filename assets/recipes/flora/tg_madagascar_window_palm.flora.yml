@@ -1,0 +1,19 @@
+name: Madagascar Window Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- coastal
+- rainforest
+- evergreen
+- pinnate
+- frond-leaf
+- ringed-bark
+aliases:
+- Beccariophoenix madagascariensis
+flora:
+  default_seed: 661250
+  recipe:
+    species: Madagascar Window Palm

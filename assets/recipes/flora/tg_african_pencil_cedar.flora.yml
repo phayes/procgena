@@ -1,0 +1,18 @@
+name: African Pencil Cedar
+group: Conifers
+tags:
+- tree
+- conifer
+- africa
+- mountain
+- forest
+- evergreen
+- spire
+- scale-leaf
+- fibrous-bark
+aliases:
+- Juniperus procera
+flora:
+  default_seed: 134040
+  recipe:
+    species: African Pencil Cedar

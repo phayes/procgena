@@ -1,0 +1,23 @@
+name: Cup Plant
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Silphium perfoliatum
+flora:
+  default_seed: 96365
+  recipe:
+    species: Cup Plant

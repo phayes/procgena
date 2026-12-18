@@ -1,0 +1,22 @@
+name: Tree Wisteria
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- south-africa
+- savanna
+- dry
+- woodland
+- rocky
+- deciduous
+- purple
+- compound
+- raceme-leaf
+- furrowed-bark
+aliases:
+- Bolusanthus speciosus
+flora:
+  default_seed: 628633
+  recipe:
+    species: Tree Wisteria

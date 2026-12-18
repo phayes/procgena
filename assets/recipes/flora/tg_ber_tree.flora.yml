@@ -1,0 +1,25 @@
+name: Ber Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- gujarat
+- kutch
+- china
+- dry
+- thorn-scrub
+- orchard
+- spreading
+- thorny
+- fruit
+- jujube
+- oval-leaf
+- plate-bark
+aliases:
+- Ziziphus mauritiana
+flora:
+  default_seed: 231144
+  recipe:
+    species: Ber Tree

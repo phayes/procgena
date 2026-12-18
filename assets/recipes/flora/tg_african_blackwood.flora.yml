@@ -1,0 +1,19 @@
+name: African Blackwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- savanna
+- dry
+- deciduous
+- low
+- compound-leaf
+- plate-bark
+aliases:
+- Dalbergia melanoxylon
+flora:
+  default_seed: 132861
+  recipe:
+    species: African Blackwood

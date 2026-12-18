@@ -1,0 +1,25 @@
+name: White Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- ireland
+- british-hedgerows
+- asia
+- china
+- riparian
+- wetland
+- floodplain
+- deciduous
+- silver
+- arching
+- lance-leaf
+- reticulate-bark
+aliases:
+- Salix alba
+flora:
+  default_seed: 86207
+  recipe:
+    species: White Willow

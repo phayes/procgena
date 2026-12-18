@@ -1,0 +1,21 @@
+name: Blakely’s Red Gum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- oceania
+- woodland
+- grassland
+- dry
+- evergreen
+- spreading
+- mottled
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus blakelyi
+flora:
+  default_seed: 81669
+  recipe:
+    species: Blakely’s Red Gum

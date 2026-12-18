@@ -1,0 +1,19 @@
+name: High Plateau Coconut
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- highland
+- riverbank
+- evergreen
+- pinnate
+- frond-leaf
+- ringed-bark
+aliases:
+- Beccariophoenix alfredii
+flora:
+  default_seed: 661057
+  recipe:
+    species: High Plateau Coconut

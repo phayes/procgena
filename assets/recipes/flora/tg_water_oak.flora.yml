@@ -1,0 +1,22 @@
+name: Water Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- southeastern-us
+- floodplain
+- wetland
+- woodland
+- deciduous
+- rounded
+- spoon-leaved
+- oval-leaf
+- reticulate-bark
+aliases:
+- Quercus nigra
+flora:
+  default_seed: 85185
+  recipe:
+    species: Water Oak

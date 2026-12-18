@@ -1,0 +1,24 @@
+name: Coigüe
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- chile
+- temperate
+- rainforest
+- coastal
+- mountain
+- evergreen
+- tall
+- alternate
+- glossy
+- serrated
+- oval-leaf
+- lenticel-bark
+aliases:
+- Nothofagus nitida
+flora:
+  default_seed: 698113
+  recipe:
+    species: Coigüe

@@ -1,0 +1,22 @@
+name: Paraná Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- south-america
+- brazil
+- argentina
+- subtropical
+- mountain
+- rainforest
+- evergreen
+- umbrella
+- tiered
+- scale-leaf
+- scaly-bark
+aliases:
+- Araucaria angustifolia
+flora:
+  default_seed: 3822
+  recipe:
+    species: Paraná Pine

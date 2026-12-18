@@ -1,0 +1,20 @@
+name: Rainforest Liana
+group: Climber
+tags:
+- climber
+- south-america
+- colombia
+- north-america
+- mexico
+- ecuador
+- tropical
+- rainforest
+- climbers
+- woody
+- vine
+aliases:
+- Entada gigas
+flora:
+  default_seed: 266313
+  recipe:
+    species: Rainforest Liana

@@ -1,0 +1,23 @@
+name: Great Basin Bristlecone Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- nevada
+- california
+- mountain
+- alpine
+- dry
+- evergreen
+- twisted
+- windswept
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus longaeva
+flora:
+  default_seed: 19301
+  recipe:
+    species: Great Basin Bristlecone Pine

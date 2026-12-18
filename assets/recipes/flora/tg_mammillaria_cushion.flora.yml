@@ -1,0 +1,16 @@
+name: Mammillaria Cushion
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- desert
+- dry
+- cacti
+- clustered
+aliases:
+- Mammillaria elongata
+flora:
+  default_seed: 115399
+  recipe:
+    species: Mammillaria Cushion

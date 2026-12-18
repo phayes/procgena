@@ -1,0 +1,24 @@
+name: American Elderberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- meadow
+- deciduous
+- white
+- cymes
+- compound
+- bloom-leaf
+- fine-bark
+aliases:
+- Sambucus canadensis
+flora:
+  default_seed: 89563
+  recipe:
+    species: American Elderberry

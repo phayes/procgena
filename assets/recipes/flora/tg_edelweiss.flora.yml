@@ -1,0 +1,24 @@
+name: Edelweiss
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- alps
+- austria
+- switzerland
+- alpine
+- mountain
+- meadow
+- white
+- silver
+- low
+- perennial
+- cutout
+aliases:
+- Leontopodium nivale
+flora:
+  default_seed: 40517
+  recipe:
+    species: Edelweiss

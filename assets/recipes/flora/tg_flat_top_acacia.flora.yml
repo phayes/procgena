@@ -1,0 +1,21 @@
+name: Flat-top Acacia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- asia
+- south-africa
+- savanna
+- dry
+- desert
+- deciduous
+- umbrella
+- compound-leaf
+- furrowed-bark
+aliases:
+- Vachellia tortilis
+flora:
+  default_seed: 365
+  recipe:
+    species: Flat-top Acacia

@@ -1,0 +1,20 @@
+name: Hildebrandt’s Moringa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- woodland
+- deciduous
+- pale
+- compound
+- compound-leaf
+- smooth-bark
+aliases:
+- Moringa hildebrandtii
+flora:
+  default_seed: 656811
+  recipe:
+    species: Hildebrandt’s Moringa

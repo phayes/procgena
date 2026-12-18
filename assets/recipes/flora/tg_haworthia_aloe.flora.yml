@@ -1,0 +1,17 @@
+name: Haworthia Aloe
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- highland
+- dwarf
+- bristly
+aliases:
+- Aloe haworthioides
+flora:
+  default_seed: 665882
+  recipe:
+    species: Haworthia Aloe

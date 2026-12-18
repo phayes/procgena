@@ -1,0 +1,17 @@
+name: Silver Thicket
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- coastal
+- scrub
+- leafless
+- silver
+aliases:
+- Euphorbia stenoclada
+flora:
+  default_seed: 658548
+  recipe:
+    species: Silver Thicket

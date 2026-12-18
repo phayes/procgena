@@ -1,0 +1,22 @@
+name: Camel Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- southern-africa
+- savanna
+- dry
+- grassland
+- flat-topped
+- bipinnate
+- thorny
+- compound-leaf
+- furrowed-bark
+aliases:
+- Vachellia erioloba
+flora:
+  default_seed: 87667
+  recipe:
+    species: Camel Thorn

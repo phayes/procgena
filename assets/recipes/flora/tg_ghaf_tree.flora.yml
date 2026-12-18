@@ -1,0 +1,30 @@
+name: Ghaf Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- middle-east
+- uae
+- oman
+- india
+- pakistan
+- gujarat
+- kutch
+- desert
+- oasis
+- dry
+- thorn-scrub
+- evergreen
+- weeping
+- open
+- drooping
+- compound-leaf
+- furrowed-bark
+aliases:
+- Prosopis cineraria
+- Khejri
+flora:
+  default_seed: 20705
+  recipe:
+    species: Ghaf Tree

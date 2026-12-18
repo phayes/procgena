@@ -1,0 +1,20 @@
+name: English Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- asia
+- uk
+- temperate
+- woodland
+- deciduous
+- spreading
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus robur
+flora:
+  default_seed: 334
+  recipe:
+    species: English Oak

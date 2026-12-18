@@ -1,0 +1,22 @@
+name: White Alder
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- mexico
+- riparian
+- woodland
+- deciduous
+- serrated
+- oval
+- oval-leaf
+- smooth-bark
+aliases:
+- Alnus rhombifolia
+flora:
+  default_seed: 119368
+  recipe:
+    species: White Alder

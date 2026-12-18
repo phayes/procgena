@@ -1,0 +1,19 @@
+name: Water Hyacinth
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- colombia
+- brazil
+- chile
+- wetland
+- pond
+- aquatics
+- floating
+- flowering
+aliases:
+- Pontederia crassipes
+flora:
+  default_seed: 256417
+  recipe:
+    species: Water Hyacinth

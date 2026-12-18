@@ -1,0 +1,23 @@
+name: American Cranberrybush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- spring
+- lacecaps
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Viburnum trilobum
+flora:
+  default_seed: 102272
+  recipe:
+    species: American Cranberrybush

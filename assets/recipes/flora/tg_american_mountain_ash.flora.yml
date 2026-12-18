@@ -1,0 +1,23 @@
+name: American Mountain Ash
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- canada
+- usa
+- montane
+- boreal
+- forest
+- edge
+- deciduous
+- compound
+- rounded
+- compound-leaf
+- lenticel-bark
+aliases:
+- Sorbus americana
+flora:
+  default_seed: 617053
+  recipe:
+    species: American Mountain Ash

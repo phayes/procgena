@@ -1,0 +1,17 @@
+name: Emu Bush
+group: Scrub
+tags:
+- scrub
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-flora
+- flowering
+aliases:
+- Eremophila maculata
+flora:
+  default_seed: 200752
+  recipe:
+    species: Emu Bush

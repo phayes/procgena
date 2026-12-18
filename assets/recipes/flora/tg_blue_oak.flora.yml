@@ -1,0 +1,21 @@
+name: Blue Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- dry
+- woodland
+- deciduous
+- silver
+- twisted
+- oak-leaf
+- plate-bark
+aliases:
+- Quercus douglasii
+flora:
+  default_seed: 109543
+  recipe:
+    species: Blue Oak

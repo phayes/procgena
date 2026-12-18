@@ -1,0 +1,23 @@
+name: Swiss Stone Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- alps
+- switzerland
+- austria
+- italy
+- alpine
+- mountain
+- woodland
+- evergreen
+- conical
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus cembra
+flora:
+  default_seed: 19418
+  recipe:
+    species: Swiss Stone Pine

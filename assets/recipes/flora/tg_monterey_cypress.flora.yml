@@ -1,0 +1,21 @@
+name: Monterey Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- california
+- coastal
+- mediterranean
+- evergreen
+- spreading
+- windswept
+- needle-leaf
+- furrowed-bark
+aliases:
+- Hesperocyparis macrocarpa
+flora:
+  default_seed: 831
+  recipe:
+    species: Monterey Cypress

@@ -1,0 +1,19 @@
+name: Wandoo
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- twisted
+- lance-leaf
+- smooth-bark
+aliases:
+- Eucalyptus wandoo
+flora:
+  default_seed: 104303
+  recipe:
+    species: Wandoo

@@ -1,0 +1,24 @@
+name: Virginia Wild Strawberry
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- meadow
+- white
+- runners
+- spring
+- perennial
+- cutout
+aliases:
+- Fragaria virginiana
+flora:
+  default_seed: 95470
+  recipe:
+    species: Virginia Wild Strawberry

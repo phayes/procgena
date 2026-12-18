@@ -1,0 +1,31 @@
+name: Sea Grape
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- caribbean
+- cuba
+- jamaica
+- north-america
+- usa
+- florida
+- central-america
+- south-america
+- colombia
+- mexico
+- ecuador
+- tropical
+- coastal
+- subtropical
+- evergreen
+- spreading
+- round-leaf
+- edible
+- seagrape-leaf
+- mottled-bark
+aliases:
+- Coccoloba uvifera
+flora:
+  default_seed: 20237
+  recipe:
+    species: Sea Grape

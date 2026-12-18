@@ -1,0 +1,17 @@
+name: Sugarcane
+group: Plantation
+tags:
+- plantation
+- oceania
+- asia
+- farmland
+- cultivated
+- tropical
+- plantations
+- tall
+aliases:
+- Saccharum officinarum
+flora:
+  default_seed: 221781
+  recipe:
+    species: Sugarcane

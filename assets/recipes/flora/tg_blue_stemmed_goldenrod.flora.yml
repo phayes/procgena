@@ -1,0 +1,23 @@
+name: Blue-stemmed Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- yellow
+- fall
+- perennial
+- cutout
+aliases:
+- Solidago caesia
+flora:
+  default_seed: 100840
+  recipe:
+    species: Blue-stemmed Goldenrod

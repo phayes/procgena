@@ -1,0 +1,21 @@
+name: Uapaca bojeri
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- highland
+- woodland
+- rocky
+- evergreen
+- corky
+- obovate
+- oval-leaf
+- block-bark
+aliases:
+- Uapaca bojeri
+flora:
+  default_seed: 660092
+  recipe:
+    species: Uapaca bojeri

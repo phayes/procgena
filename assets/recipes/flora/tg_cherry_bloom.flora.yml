@@ -1,0 +1,20 @@
+name: Cherry Bloom
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- japan
+- china
+- temperate
+- deciduous
+- pink
+- spring
+- bloom-leaf
+- satin-bark
+aliases:
+- Prunus serrulata
+flora:
+  default_seed: 984
+  recipe:
+    species: Cherry Bloom

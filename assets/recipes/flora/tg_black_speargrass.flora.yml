@@ -1,0 +1,32 @@
+name: Black Speargrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- north-america
+- usa
+- mexico
+- asia
+- japan
+- china
+- south-america
+- colombia
+- india
+- south-africa
+- brazil
+- ecuador
+- savanna
+- dry
+- grassland
+- perennial
+- dark
+- awned
+- cutout
+aliases:
+- Heteropogon contortus
+flora:
+  default_seed: 672637
+  recipe:
+    species: Black Speargrass

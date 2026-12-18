@@ -1,0 +1,20 @@
+name: Gentianella hirculus
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- ecuador
+- wet
+- highland
+- grassland
+- yellow
+- cups
+- cutout
+aliases:
+- Gentianella hirculus
+flora:
+  default_seed: 684603
+  recipe:
+    species: Gentianella hirculus

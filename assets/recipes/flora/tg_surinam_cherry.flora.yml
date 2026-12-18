@@ -1,0 +1,22 @@
+name: Surinam Cherry
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- subtropical
+- coastal
+- garden
+- evergreen
+- edible
+- red
+- hedge
+- oval-leaf
+- mottled-bark
+aliases:
+- Eugenia uniflora
+flora:
+  default_seed: 57913
+  recipe:
+    species: Surinam Cherry

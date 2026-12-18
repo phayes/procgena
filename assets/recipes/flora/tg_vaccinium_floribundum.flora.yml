@@ -1,0 +1,22 @@
+name: Vaccinium floribundum
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- high
+- andean
+- heath
+- blue
+- berries
+- low
+- bloom-leaf
+- fine-bark
+aliases:
+- Vaccinium floribundum
+flora:
+  default_seed: 683059
+  recipe:
+    species: Vaccinium floribundum

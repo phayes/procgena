@@ -1,0 +1,24 @@
+name: Japanese Kerria
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- montane
+- mountain
+- woodland
+- garden
+- deciduous
+- flowering
+- yellow
+- arching
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Kerria japonica
+flora:
+  default_seed: 49825
+  recipe:
+    species: Japanese Kerria

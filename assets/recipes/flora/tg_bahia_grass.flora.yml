@@ -1,0 +1,20 @@
+name: Bahia Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- grassland
+- pasture
+- sunny
+- perennial
+- low
+- turf
+- cutout
+aliases:
+- Paspalum notatum
+flora:
+  default_seed: 654881
+  recipe:
+    species: Bahia Grass

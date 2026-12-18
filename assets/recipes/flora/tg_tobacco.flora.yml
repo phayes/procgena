@@ -1,0 +1,16 @@
+name: Tobacco
+group: Plantation
+tags:
+- plantation
+- south-america
+- farmland
+- cultivated
+- tropical
+- plantations
+- flowering
+aliases:
+- Nicotiana tabacum
+flora:
+  default_seed: 223018
+  recipe:
+    species: Tobacco

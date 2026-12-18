@@ -1,0 +1,22 @@
+name: Wild Daffodil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- ireland
+- british-hedgerows
+- woodland
+- meadow
+- yellow
+- trumpet
+- spring
+- cutout
+aliases:
+- Narcissus pseudonarcissus
+flora:
+  default_seed: 67009
+  recipe:
+    species: Wild Daffodil

@@ -1,0 +1,21 @@
+name: Sweet Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- mountain
+- forest
+- deciduous
+- aromatic
+- tower
+- oval-leaf
+- satin-bark
+aliases:
+- Betula lenta
+flora:
+  default_seed: 112687
+  recipe:
+    species: Sweet Birch

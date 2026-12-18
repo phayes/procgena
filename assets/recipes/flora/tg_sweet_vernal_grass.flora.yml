@@ -1,0 +1,20 @@
+name: Sweet Vernal Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- grassland
+- meadow
+- pasture
+- perennial
+- tufted
+- golden
+- cutout
+aliases:
+- Anthoxanthum odoratum
+flora:
+  default_seed: 630756
+  recipe:
+    species: Sweet Vernal Grass

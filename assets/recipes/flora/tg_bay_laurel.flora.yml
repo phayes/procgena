@@ -1,0 +1,21 @@
+name: Bay Laurel
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- coastal
+- woodland
+- evergreen
+- aromatic
+- glossy
+- column
+- lance-leaf
+- fine-bark
+aliases:
+- Laurus nobilis
+flora:
+  default_seed: 125656
+  recipe:
+    species: Bay Laurel

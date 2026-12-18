@@ -1,0 +1,20 @@
+name: Blackberry Bramble
+group: Berry
+tags:
+- berry
+- europe
+- asia
+- woodland
+- hedgerow
+- garden
+- berries
+- fruit
+- edible
+- arching
+- thorny
+aliases:
+- Rubus fruticosus agg.
+flora:
+  default_seed: 281157
+  recipe:
+    species: Blackberry Bramble

@@ -1,0 +1,24 @@
+name: Winter’s Bark
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- chile
+- argentina
+- southern-andes
+- temperate
+- wetland
+- rainforest
+- evergreen
+- aromatic
+- glossy
+- oval-leaf
+- smooth-bark
+aliases:
+- Drimys winteri
+- Canelo
+flora:
+  default_seed: 87959
+  recipe:
+    species: Winter’s Bark

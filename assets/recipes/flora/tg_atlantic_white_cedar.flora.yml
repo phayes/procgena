@@ -1,0 +1,22 @@
+name: Atlantic White Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- coastal
+- swamp
+- bog
+- wetland
+- evergreen
+- scale
+- slender
+- scale-leaf
+- fibrous-bark
+aliases:
+- Chamaecyparis thyoides
+flora:
+  default_seed: 613965
+  recipe:
+    species: Atlantic White Cedar

@@ -1,0 +1,20 @@
+name: Scarlet Bromeliad
+group: Tropical
+tags:
+- tropical
+- south-america
+- colombia
+- north-america
+- mexico
+- brazil
+- ecuador
+- rainforest
+- tropicals
+- epiphyte
+- red
+aliases:
+- Guzmania lingulata
+flora:
+  default_seed: 147561
+  recipe:
+    species: Scarlet Bromeliad

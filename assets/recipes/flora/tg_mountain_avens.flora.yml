@@ -1,0 +1,21 @@
+name: Mountain Avens
+group: Herb
+tags:
+- herb
+- north-america
+- alaska
+- canada
+- europe
+- asia
+- china
+- uk
+- tundra
+- alpine
+- white
+- flowering
+aliases:
+- Dryas octopetala
+flora:
+  default_seed: 204463
+  recipe:
+    species: Mountain Avens

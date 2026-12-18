@@ -1,0 +1,21 @@
+name: Apache Plume
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- arid
+- rocky
+- flowering
+- pink
+- fountain
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Fallugia paradoxa
+flora:
+  default_seed: 91353
+  recipe:
+    species: Apache Plume

@@ -1,0 +1,21 @@
+name: Suarez Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- forest
+- limestone
+- deciduous
+- spreading
+- palmate
+- palmate-leaf
+- smooth-bark
+aliases:
+- Adansonia suarezensis
+flora:
+  default_seed: 656232
+  recipe:
+    species: Suarez Baobab

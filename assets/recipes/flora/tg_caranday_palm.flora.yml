@@ -1,0 +1,20 @@
+name: Caranday Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- wetland
+- savanna
+- evergreen
+- pleated
+- silver
+- pleated-leaf
+- fibrous-bark
+aliases:
+- Copernicia alba
+flora:
+  default_seed: 649670
+  recipe:
+    species: Caranday Palm

@@ -1,0 +1,24 @@
+name: Chilean Needle Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- chile
+- argentina
+- southern-andes
+- colombia
+- brazil
+- ecuador
+- grassland
+- steppe
+- purple
+- awned
+- tufted
+- cutout
+aliases:
+- Nassella neesiana
+flora:
+  default_seed: 77212
+  recipe:
+    species: Chilean Needle Grass

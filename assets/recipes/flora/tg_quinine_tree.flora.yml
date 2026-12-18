@@ -1,0 +1,20 @@
+name: Quinine Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- cloud
+- forest
+- rounded
+- evergreen
+- opposite
+- oval-leaf
+- reticulate-bark
+aliases:
+- Cinchona officinalis
+flora:
+  default_seed: 679585
+  recipe:
+    species: Quinine Tree

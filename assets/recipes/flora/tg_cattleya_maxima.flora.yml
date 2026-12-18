@@ -1,0 +1,18 @@
+name: Cattleya maxima
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- seasonal
+- forest
+- branches
+- orchid
+- lilac
+aliases:
+- Cattleya maxima
+flora:
+  default_seed: 690586
+  recipe:
+    species: Cattleya maxima

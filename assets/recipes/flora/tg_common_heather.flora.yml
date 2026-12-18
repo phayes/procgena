@@ -1,0 +1,22 @@
+name: Common Heather
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- uk
+- heathland
+- moorland
+- evergreen
+- flowering
+- purple
+- low
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Calluna vulgaris
+flora:
+  default_seed: 32104
+  recipe:
+    species: Common Heather

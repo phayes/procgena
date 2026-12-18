@@ -1,0 +1,22 @@
+name: Prairie Coreopsis
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- michigan
+- prairie
+- meadow
+- dry
+- yellow
+- perennial
+- lobed
+- cutout
+aliases:
+- Coreopsis palmata
+flora:
+  default_seed: 47319
+  recipe:
+    species: Prairie Coreopsis

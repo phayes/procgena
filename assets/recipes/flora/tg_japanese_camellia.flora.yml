@@ -1,0 +1,23 @@
+name: Japanese Camellia
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- korea
+- garden
+- woodland
+- evergreen
+- flowering
+- pink
+- columnar
+- bloom-leaf
+- smooth-bark
+aliases:
+- Camellia japonica
+flora:
+  default_seed: 89026
+  recipe:
+    species: Japanese Camellia

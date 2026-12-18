@@ -1,0 +1,18 @@
+name: Corsage Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- brazil
+- tropical
+- rainforest
+- epiphytes
+- pink
+- flowering
+- frilled
+aliases:
+- Cattleya labiata
+flora:
+  default_seed: 303423
+  recipe:
+    species: Corsage Orchid

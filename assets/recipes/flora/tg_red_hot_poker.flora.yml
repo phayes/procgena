@@ -1,0 +1,22 @@
+name: Red Hot Poker
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- grassland
+- wetland
+- garden
+- orange
+- yellow
+- spires
+- perennial
+- cutout
+aliases:
+- Kniphofia uvaria
+flora:
+  default_seed: 46603
+  recipe:
+    species: Red Hot Poker

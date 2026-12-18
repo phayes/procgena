@@ -1,0 +1,22 @@
+name: Ceiba insignis
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- dry
+- forest
+- plain
+- bottle
+- trunk
+- pink
+- flowers
+- floss-leaf
+- fine-bark
+aliases:
+- Ceiba insignis
+flora:
+  default_seed: 685568
+  recipe:
+    species: Ceiba insignis

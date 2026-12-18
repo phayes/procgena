@@ -1,0 +1,21 @@
+name: Silky Oak
+group: Flowering trees
+tags:
+- tree
+- flowering
+- australia
+- oceania
+- subtropical
+- forest
+- evergreen
+- silver
+- orange
+- tower
+- compound-leaf
+- furrowed-bark
+aliases:
+- Grevillea robusta
+flora:
+  default_seed: 136660
+  recipe:
+    species: Silky Oak

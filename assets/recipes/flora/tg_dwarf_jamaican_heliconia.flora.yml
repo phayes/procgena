@@ -1,0 +1,20 @@
+name: Dwarf Jamaican Heliconia
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- understory
+- moist
+- evergreen
+- scarlet
+- flowering
+aliases:
+- Heliconia stricta
+flora:
+  default_seed: 635388
+  recipe:
+    species: Dwarf Jamaican Heliconia

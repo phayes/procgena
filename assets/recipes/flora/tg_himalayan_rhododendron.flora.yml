@@ -1,0 +1,25 @@
+name: Himalayan Rhododendron
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- himalayas
+- india
+- nepal
+- bhutan
+- china
+- mountain
+- woodland
+- subtropical
+- evergreen
+- spring
+- red
+- rhododendron-leaf
+- plate-bark
+aliases:
+- Rhododendron arboreum
+flora:
+  default_seed: 19535
+  recipe:
+    species: Himalayan Rhododendron

@@ -1,0 +1,21 @@
+name: Illawarra Flame Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- australia
+- oceania
+- eastern-australia
+- rainforest
+- subtropical
+- urban
+- deciduous
+- red
+- bloom-leaf
+- fine-bark
+aliases:
+- Brachychiton acerifolius
+flora:
+  default_seed: 87375
+  recipe:
+    species: Illawarra Flame Tree

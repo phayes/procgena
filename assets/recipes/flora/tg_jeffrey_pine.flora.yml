@@ -1,0 +1,21 @@
+name: Jeffrey Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- mountain
+- dry
+- evergreen
+- cone
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus jeffreyi
+flora:
+  default_seed: 114128
+  recipe:
+    species: Jeffrey Pine

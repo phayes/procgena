@@ -1,0 +1,19 @@
+name: Guzmania sanguinea
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- branches
+- red
+- centre
+- bromeliad
+aliases:
+- Guzmania sanguinea
+flora:
+  default_seed: 693867
+  recipe:
+    species: Guzmania sanguinea

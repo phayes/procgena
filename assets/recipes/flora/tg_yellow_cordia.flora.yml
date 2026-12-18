@@ -1,0 +1,23 @@
+name: Yellow Cordia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- dry
+- coastal
+- scrub
+- yellow
+- flowers
+- rounded
+- leaves
+- bloom-leaf
+- fine-bark
+aliases:
+- Cordia lutea
+flora:
+  default_seed: 686726
+  recipe:
+    species: Yellow Cordia

@@ -1,0 +1,28 @@
+name: Humboldt Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- argentina
+- brazil
+- chile
+- central-america
+- mexico
+- colombia
+- north-america
+- ecuador
+- floodplain
+- riparian
+- wetland
+- deciduous
+- arching
+- narrow-leaved
+- lance-leaf
+- reticulate-bark
+aliases:
+- Salix humboldtiana
+flora:
+  default_seed: 73158
+  recipe:
+    species: Humboldt Willow

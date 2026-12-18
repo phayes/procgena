@@ -1,0 +1,23 @@
+name: Mango
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- china
+- orchard
+- tropical
+- subtropical
+- evergreen
+- spreading
+- fruit
+- edible
+- lance-leaf
+- furrowed-bark
+aliases:
+- Mangifera indica
+flora:
+  default_seed: 2826
+  recipe:
+    species: Mango

@@ -1,0 +1,22 @@
+name: Chinese Ground Orchid
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- china
+- japan
+- east-asian-forests
+- woodland
+- garden
+- pink
+- orchid
+- perennial
+- cutout
+aliases:
+- Bletilla striata
+flora:
+  default_seed: 70589
+  recipe:
+    species: Chinese Ground Orchid

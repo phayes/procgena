@@ -1,0 +1,19 @@
+name: Broad-leaved Ironbark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- twisted
+- lance-leaf
+- ironbark-bark
+aliases:
+- Eucalyptus fibrosa
+flora:
+  default_seed: 102338
+  recipe:
+    species: Broad-leaved Ironbark

@@ -1,0 +1,21 @@
+name: Cappadocian Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- india
+- mountain
+- forest
+- deciduous
+- opposite
+- dome
+- maple-leaf
+- smooth-bark
+aliases:
+- Acer cappadocicum
+flora:
+  default_seed: 111770
+  recipe:
+    species: Cappadocian Maple

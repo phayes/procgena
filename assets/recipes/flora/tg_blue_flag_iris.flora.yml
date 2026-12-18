@@ -1,0 +1,25 @@
+name: Blue Flag Iris
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- marsh
+- shore
+- violet
+- sword
+- summer
+- perennial
+- cutout
+aliases:
+- Iris versicolor
+flora:
+  default_seed: 93680
+  recipe:
+    species: Blue Flag Iris

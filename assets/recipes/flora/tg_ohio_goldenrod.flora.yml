@@ -1,0 +1,23 @@
+name: Ohio Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- fall
+- perennial
+- cutout
+aliases:
+- Solidago ohioensis
+flora:
+  default_seed: 98513
+  recipe:
+    species: Ohio Goldenrod

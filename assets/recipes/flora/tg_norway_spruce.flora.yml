@@ -1,0 +1,21 @@
+name: Norway Spruce
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- scandinavia
+- temperate
+- boreal
+- mountain
+- evergreen
+- conical
+- drooping
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea abies
+flora:
+  default_seed: 2203
+  recipe:
+    species: Norway Spruce

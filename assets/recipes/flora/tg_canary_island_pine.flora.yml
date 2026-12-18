@@ -1,0 +1,20 @@
+name: Canary Island Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- europe
+- mediterranean
+- mountain
+- dry
+- evergreen
+- pendant
+- cone
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus canariensis
+flora:
+  default_seed: 116486
+  recipe:
+    species: Canary Island Pine

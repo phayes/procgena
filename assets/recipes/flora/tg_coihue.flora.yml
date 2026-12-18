@@ -1,0 +1,23 @@
+name: Coihue
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- chile
+- argentina
+- southern-andes
+- temperate
+- rainforest
+- mountain
+- evergreen
+- tiered
+- horizontal
+- oval-leaf
+- plate-bark
+aliases:
+- Nothofagus dombeyi
+flora:
+  default_seed: 87740
+  recipe:
+    species: Coihue

@@ -1,0 +1,24 @@
+name: Palo Santo
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- dry
+- coastal
+- woodland
+- deciduous
+- sparse
+- pale
+- compound-leaf
+- mottled-bark
+aliases:
+- Bursera graveolens
+flora:
+  default_seed: 685954
+  recipe:
+    species: Palo Santo

@@ -1,0 +1,23 @@
+name: Big-leaved Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- lavender
+- fall
+- perennial
+- cutout
+aliases:
+- Eurybia macrophylla
+flora:
+  default_seed: 101198
+  recipe:
+    species: Big-leaved Aster

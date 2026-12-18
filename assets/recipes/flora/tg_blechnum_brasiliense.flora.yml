@@ -1,0 +1,23 @@
+name: Blechnum brasiliense
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- wet
+- woodland
+- floor
+- red
+- new
+- growth
+- fern
+aliases:
+- Blechnum brasiliense
+flora:
+  default_seed: 694832
+  recipe:
+    species: Blechnum brasiliense

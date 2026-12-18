@@ -1,0 +1,21 @@
+name: Cochlospermum regium
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- rocky
+- savanna
+- scrub
+- deciduous
+- yellow
+- flowering
+- bloom-leaf
+- scaly-bark
+aliases:
+- Cochlospermum regium
+flora:
+  default_seed: 643108
+  recipe:
+    species: Cochlospermum regium

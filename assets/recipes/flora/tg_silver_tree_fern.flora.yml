@@ -1,0 +1,21 @@
+name: Silver Tree Fern
+group: Tree ferns
+tags:
+- fern
+- tree
+- oceania
+- new-zealand
+- temperate
+- rainforest
+- woodland
+- evergreen
+- arching
+- silver
+- fern-leaf
+- fibrous-bark
+aliases:
+- Cyathea dealbata
+flora:
+  default_seed: 19886
+  recipe:
+    species: Silver Tree Fern

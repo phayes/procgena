@@ -1,0 +1,19 @@
+name: Post Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- dry
+- woodland
+- deciduous
+- twisted
+- oak-leaf
+- block-bark
+aliases:
+- Quercus stellata
+flora:
+  default_seed: 107971
+  recipe:
+    species: Post Oak

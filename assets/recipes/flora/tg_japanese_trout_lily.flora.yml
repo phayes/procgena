@@ -1,0 +1,25 @@
+name: Japanese Trout Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- japan
+- korea
+- china
+- woodland
+- mountain
+- temperate
+- shade
+- pink
+- nodding
+- spring
+- perennial
+- cutout
+aliases:
+- Erythronium japonicum
+flora:
+  default_seed: 46066
+  recipe:
+    species: Japanese Trout Lily

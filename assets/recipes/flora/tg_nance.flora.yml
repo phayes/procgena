@@ -1,0 +1,23 @@
+name: Nance
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- seasonal
+- savanna
+- edge
+- evergreen
+- yellow
+- brush-leaf
+- lenticel-bark
+aliases:
+- Byrsonima crassifolia
+flora:
+  default_seed: 641757
+  recipe:
+    species: Nance

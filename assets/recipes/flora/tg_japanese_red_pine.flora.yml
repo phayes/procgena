@@ -1,0 +1,20 @@
+name: Japanese Red Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- japan
+- china
+- mountain
+- forest
+- evergreen
+- layered
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus densiflora
+flora:
+  default_seed: 116748
+  recipe:
+    species: Japanese Red Pine

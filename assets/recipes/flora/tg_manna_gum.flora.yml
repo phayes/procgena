@@ -1,0 +1,21 @@
+name: Manna Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- temperate
+- riparian
+- forest
+- evergreen
+- ribbons
+- white-bark
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus viminalis
+flora:
+  default_seed: 84338
+  recipe:
+    species: Manna Gum

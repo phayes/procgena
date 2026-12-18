@@ -1,0 +1,23 @@
+name: Stinging Nettle
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- japan
+- china
+- india
+- uk
+- michigan
+- meadow
+- pasture
+- urban
+- weeds
+- serrated
+aliases:
+- Urtica dioica
+flora:
+  default_seed: 226729
+  recipe:
+    species: Stinging Nettle

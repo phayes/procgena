@@ -1,0 +1,18 @@
+name: African Locust Bean
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- savanna
+- dry
+- deciduous
+- umbrella
+- compound-leaf
+- furrowed-bark
+aliases:
+- Parkia biglobosa
+flora:
+  default_seed: 133516
+  recipe:
+    species: African Locust Bean

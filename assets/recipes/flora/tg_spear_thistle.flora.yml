@@ -1,0 +1,21 @@
+name: Spear Thistle
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- china
+- uk
+- meadow
+- pasture
+- urban
+- weeds
+- purple
+- spiny
+aliases:
+- Cirsium vulgare
+flora:
+  default_seed: 225492
+  recipe:
+    species: Spear Thistle

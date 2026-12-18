@@ -1,0 +1,23 @@
+name: Japanese Beautyberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- korea
+- east-asian-forests
+- woodland
+- garden
+- purple
+- berries
+- arching
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Callicarpa japonica
+flora:
+  default_seed: 69694
+  recipe:
+    species: Japanese Beautyberry

@@ -1,0 +1,22 @@
+name: Poinsettia
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- mexico
+- tropical
+- dry
+- forest
+- edge
+- red
+- flowering
+- broad
+- bloom-leaf
+- fine-bark
+aliases:
+- Euphorbia pulcherrima
+flora:
+  default_seed: 619562
+  recipe:
+    species: Poinsettia

@@ -1,0 +1,23 @@
+name: Sweet Chestnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- asia
+- mediterranean
+- temperate
+- woodland
+- orchard
+- deciduous
+- spreading
+- rounded
+- edible
+- lance-leaf
+- reticulate-bark
+aliases:
+- Castanea sativa
+flora:
+  default_seed: 6938
+  recipe:
+    species: Sweet Chestnut

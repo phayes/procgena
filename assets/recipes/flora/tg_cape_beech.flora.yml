@@ -1,0 +1,20 @@
+name: Cape Beech
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- madagascar
+- mountain
+- forest
+- evergreen
+- column
+- oval-leaf
+- fine-bark
+aliases:
+- Myrsine melanophloeos
+flora:
+  default_seed: 133909
+  recipe:
+    species: Cape Beech

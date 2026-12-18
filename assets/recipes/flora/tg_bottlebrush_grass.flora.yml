@@ -1,0 +1,22 @@
+name: Bottlebrush Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- forest
+- woodland
+- meadow
+- shade
+- perennial
+- upright
+- cutout
+aliases:
+- Elymus hystrix
+flora:
+  default_seed: 52510
+  recipe:
+    species: Bottlebrush Grass

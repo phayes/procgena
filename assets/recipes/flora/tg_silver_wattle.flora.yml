@@ -1,0 +1,21 @@
+name: Silver Wattle
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- temperate
+- woodland
+- mountain
+- evergreen
+- silver
+- bipinnate
+- compound-leaf
+- smooth-bark
+aliases:
+- Acacia dealbata
+flora:
+  default_seed: 95984
+  recipe:
+    species: Silver Wattle

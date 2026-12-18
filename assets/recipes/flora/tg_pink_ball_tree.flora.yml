@@ -1,0 +1,21 @@
+name: Pink Ball Tree
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- humid
+- forest
+- edge
+- pink
+- flowering
+- cordate
+- bloom-leaf
+- fine-bark
+aliases:
+- Dombeya wallichii
+flora:
+  default_seed: 658741
+  recipe:
+    species: Pink Ball Tree

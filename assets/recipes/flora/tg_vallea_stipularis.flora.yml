@@ -1,0 +1,22 @@
+name: Vallea stipularis
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- montane
+- woodland
+- edge
+- pink
+- hanging
+- flowers
+- bloom-leaf
+- scaly-bark
+aliases:
+- Vallea stipularis
+flora:
+  default_seed: 683252
+  recipe:
+    species: Vallea stipularis

@@ -1,0 +1,20 @@
+name: Dove Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- china
+- mountain
+- forest
+- deciduous
+- showy
+- dome
+- oval-leaf
+- plate-bark
+aliases:
+- Davidia involucrata
+flora:
+  default_seed: 127621
+  recipe:
+    species: Dove Tree

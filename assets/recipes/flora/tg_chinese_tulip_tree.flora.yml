@@ -1,0 +1,19 @@
+name: Chinese Tulip Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- mountain
+- forest
+- deciduous
+- tower
+- tulip-leaf
+- reticulate-bark
+aliases:
+- Liriodendron chinense
+flora:
+  default_seed: 127752
+  recipe:
+    species: Chinese Tulip Tree

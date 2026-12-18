@@ -1,0 +1,25 @@
+name: Kangaroo Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- australia
+- oceania
+- africa
+- asia
+- japan
+- china
+- india
+- south-africa
+- madagascar
+- grassland
+- savanna
+- tufted
+- copper
+- cutout
+aliases:
+- Themeda triandra
+flora:
+  default_seed: 34073
+  recipe:
+    species: Kangaroo Grass

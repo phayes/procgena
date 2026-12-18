@@ -1,0 +1,21 @@
+name: Bismarck Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- tropical
+- savanna
+- dry
+- evergreen
+- fan-shaped
+- silver
+- pleated-leaf
+- ringed-bark
+aliases:
+- Bismarckia nobilis
+flora:
+  default_seed: 616
+  recipe:
+    species: Bismarck Palm

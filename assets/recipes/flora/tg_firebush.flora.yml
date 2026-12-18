@@ -1,0 +1,28 @@
+name: Firebush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- south-america
+- colombia
+- brazil
+- ecuador
+- subtropical
+- woodland
+- forest
+- edge
+- evergreen
+- red
+- orange
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Hamelia patens
+flora:
+  default_seed: 615509
+  recipe:
+    species: Firebush

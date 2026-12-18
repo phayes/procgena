@@ -1,0 +1,23 @@
+name: Potato
+group: Crops
+tags:
+- crop
+- south-america
+- europe
+- asia
+- colombia
+- ecuador
+- chile
+- farmland
+- cultivated
+- edible
+- tuber
+- vegetable
+- flowering
+- cutout
+aliases:
+- Solanum tuberosum
+flora:
+  default_seed: 83477
+  recipe:
+    species: Potato

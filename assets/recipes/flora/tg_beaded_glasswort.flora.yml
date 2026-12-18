@@ -1,0 +1,19 @@
+name: Beaded Glasswort
+group: Marsh
+tags:
+- marsh
+- australia
+- oceania
+- new-zealand
+- saltmarsh
+- coastal
+- marshes
+- succulent
+- samphire
+- jointed
+aliases:
+- Salicornia quinqueflora
+flora:
+  default_seed: 335585
+  recipe:
+    species: Beaded Glasswort

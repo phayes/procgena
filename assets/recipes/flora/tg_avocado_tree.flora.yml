@@ -1,0 +1,21 @@
+name: Avocado Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- mexico
+- orchard
+- subtropical
+- orchards
+- fruit
+- edible
+- evergreen
+- citrus-leaf
+- plate-bark
+aliases:
+- Persea americana
+flora:
+  default_seed: 211885
+  recipe:
+    species: Avocado Tree

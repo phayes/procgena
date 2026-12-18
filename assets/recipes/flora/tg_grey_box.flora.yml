@@ -1,0 +1,19 @@
+name: Grey Box
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- dome
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus microcarpa
+flora:
+  default_seed: 103255
+  recipe:
+    species: Grey Box

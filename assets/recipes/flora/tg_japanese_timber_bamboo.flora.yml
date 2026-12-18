@@ -1,0 +1,16 @@
+name: Japanese Timber Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- japan
+- woodland
+- garden
+- bamboos
+aliases:
+- Phyllostachys bambusoides
+flora:
+  default_seed: 137665
+  recipe:
+    species: Japanese Timber Bamboo

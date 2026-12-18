@@ -1,0 +1,24 @@
+name: Little Bluestem
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- prairie
+- dry
+- grassland
+- perennial
+- clumping
+- blue-green
+- fluffy
+- cutout
+aliases:
+- Schizachyrium scoparium
+flora:
+  default_seed: 614351
+  recipe:
+    species: Little Bluestem

@@ -1,0 +1,21 @@
+name: Eastern White Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- mountain
+- evergreen
+- tiered
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus strobus
+flora:
+  default_seed: 2416
+  recipe:
+    species: Eastern White Pine

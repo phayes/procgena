@@ -1,0 +1,23 @@
+name: Sharp-lobed Hepatica
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- lavender
+- spring
+- perennial
+- cutout
+aliases:
+- Hepatica acutiloba
+flora:
+  default_seed: 99945
+  recipe:
+    species: Sharp-lobed Hepatica

@@ -1,0 +1,20 @@
+name: Andean Coral Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- colombia
+- forest
+- margins
+- red
+- trifoliate
+- flame-leaf
+- cork-bark
+aliases:
+- Erythrina edulis
+flora:
+  default_seed: 681129
+  recipe:
+    species: Andean Coral Tree

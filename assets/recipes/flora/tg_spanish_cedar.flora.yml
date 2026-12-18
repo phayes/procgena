@@ -1,0 +1,25 @@
+name: Spanish Cedar
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- moist
+- forest
+- riverbank
+- deciduous
+- pinnate
+- airy
+- compound-leaf
+- furrowed-bark
+aliases:
+- Cedrela odorata
+flora:
+  default_seed: 631914
+  recipe:
+    species: Spanish Cedar

@@ -1,0 +1,30 @@
+name: Wavy Hair-grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- sweden
+- norway
+- north-america
+- usa
+- canada
+- asia
+- japan
+- uk
+- south-america
+- chile
+- michigan
+- boreal
+- heathland
+- woodland
+- tufted
+- fine
+- perennial
+- cutout
+aliases:
+- Avenella flexuosa
+flora:
+  default_seed: 53405
+  recipe:
+    species: Wavy Hair-grass

@@ -1,0 +1,23 @@
+name: Common Snowberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- mexico
+- woodland
+- riparian
+- deciduous
+- white
+- berries
+- fountain
+- bloom-leaf
+- fine-bark
+aliases:
+- Symphoricarpos albus
+flora:
+  default_seed: 89384
+  recipe:
+    species: Common Snowberry

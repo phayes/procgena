@@ -1,0 +1,21 @@
+name: Mexican Feather Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- mexico
+- south-america
+- usa
+- dry
+- prairie
+- fine
+- feathery
+- golden
+- cutout
+aliases:
+- Nassella tenuissima
+flora:
+  default_seed: 33894
+  recipe:
+    species: Mexican Feather Grass

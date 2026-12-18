@@ -1,0 +1,22 @@
+name: Chinese Feather Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- china
+- temperate
+- dry
+- steppe
+- grassland
+- perennial
+- upright
+- fine
+- awned
+- cutout
+aliases:
+- Stipa grandis
+flora:
+  default_seed: 624580
+  recipe:
+    species: Chinese Feather Grass

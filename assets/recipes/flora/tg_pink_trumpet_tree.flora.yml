@@ -1,0 +1,25 @@
+name: Pink Trumpet Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- colombia
+- north-america
+- mexico
+- ecuador
+- lowland
+- tropical
+- seasonal
+- forest
+- deciduous
+- pink
+- palmate
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Tabebuia rosea
+flora:
+  default_seed: 625738
+  recipe:
+    species: Pink Trumpet Tree

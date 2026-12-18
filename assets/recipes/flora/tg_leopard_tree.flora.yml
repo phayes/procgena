@@ -1,0 +1,21 @@
+name: Leopard Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- seasonal
+- woodland
+- dry
+- semi-evergreen
+- mottled
+- yellow
+- bloom-leaf
+- mottled-bark
+aliases:
+- Libidibia ferrea
+flora:
+  default_seed: 646003
+  recipe:
+    species: Leopard Tree

@@ -1,0 +1,20 @@
+name: Norway Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- woodland
+- urban
+- deciduous
+- autumn
+- opposite
+- dome
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer platanoides
+flora:
+  default_seed: 110198
+  recipe:
+    species: Norway Maple

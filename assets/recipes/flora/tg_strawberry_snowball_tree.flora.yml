@@ -1,0 +1,19 @@
+name: Strawberry Snowball Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- madagascar
+- montane
+- forest
+- red
+- serrated
+- redbud-leaf
+- fine-bark
+aliases:
+- Dombeya cacuminum
+flora:
+  default_seed: 659127
+  recipe:
+    species: Strawberry Snowball Tree

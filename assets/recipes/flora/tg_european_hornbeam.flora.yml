@@ -1,0 +1,20 @@
+name: European Hornbeam
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- asia
+- uk
+- temperate
+- woodland
+- deciduous
+- rounded
+- oval-leaf
+- smooth-bark
+aliases:
+- Carpinus betulus
+flora:
+  default_seed: 3126
+  recipe:
+    species: European Hornbeam

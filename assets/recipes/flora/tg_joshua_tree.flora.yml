@@ -1,0 +1,21 @@
+name: Joshua Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- california
+- mexico
+- desert
+- dry
+- evergreen
+- rosette
+- sword-leaf
+- fibrous-bark
+aliases:
+- Yucca brevifolia
+flora:
+  default_seed: 739
+  recipe:
+    species: Joshua Tree

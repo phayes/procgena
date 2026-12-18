@@ -1,0 +1,22 @@
+name: Sweet Mock Orange
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- garden
+- woodland
+- deciduous
+- flowering
+- white
+- fragrant
+- fountain
+- bloom-leaf
+- scroll-bark
+aliases:
+- Philadelphus coronarius
+flora:
+  default_seed: 87952
+  recipe:
+    species: Sweet Mock Orange

@@ -1,0 +1,24 @@
+name: Chives
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- uk
+- garden
+- cultivated
+- kitchen
+- edible
+- purple
+- flowering
+aliases:
+- Allium schoenoprasum
+flora:
+  default_seed: 294764
+  recipe:
+    species: Chives

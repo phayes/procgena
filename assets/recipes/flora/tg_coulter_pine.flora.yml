@@ -1,0 +1,22 @@
+name: Coulter Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- mountain
+- dry
+- evergreen
+- cone-bearing
+- windswept
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus coulteri
+flora:
+  default_seed: 114259
+  recipe:
+    species: Coulter Pine

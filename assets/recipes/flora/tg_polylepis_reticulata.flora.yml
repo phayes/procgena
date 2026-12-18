@@ -1,0 +1,21 @@
+name: Polylepis reticulata
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- highland
+- forest
+- treeline
+- twisted
+- peeling
+- bark
+- compound-leaf
+- scroll-bark
+aliases:
+- Polylepis reticulata
+flora:
+  default_seed: 681901
+  recipe:
+    species: Polylepis reticulata

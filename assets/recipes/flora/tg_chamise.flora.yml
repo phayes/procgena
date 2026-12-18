@@ -1,0 +1,23 @@
+name: Chamise
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- chaparral
+- dry
+- scrub
+- evergreen
+- flowering
+- white
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Adenostoma fasciculatum
+flora:
+  default_seed: 59491
+  recipe:
+    species: Chamise

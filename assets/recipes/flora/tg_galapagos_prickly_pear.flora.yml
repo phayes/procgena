@@ -1,0 +1,17 @@
+name: Galápagos Prickly Pear
+group: Cactus
+tags:
+- cactus
+- south-america
+- ecuador
+- dry
+- lava
+- woodland
+- tree
+- pads
+aliases:
+- Opuntia galapageia
+flora:
+  default_seed: 695797
+  recipe:
+    species: Galápagos Prickly Pear

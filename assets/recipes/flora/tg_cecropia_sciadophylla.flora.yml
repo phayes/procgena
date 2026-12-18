@@ -1,0 +1,22 @@
+name: Cecropia sciadophylla
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- gaps
+- palmate
+- silver
+- sparse
+- palmate-leaf
+- ringed-bark
+aliases:
+- Cecropia sciadophylla
+flora:
+  default_seed: 675339
+  recipe:
+    species: Cecropia sciadophylla

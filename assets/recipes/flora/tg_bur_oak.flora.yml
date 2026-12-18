@@ -1,0 +1,24 @@
+name: Bur Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- prairie
+- savanna
+- woodland
+- temperate
+- deciduous
+- spreading
+- lobed
+- oak-leaf
+- cork-bark
+aliases:
+- Quercus macrocarpa
+flora:
+  default_seed: 73108
+  recipe:
+    species: Bur Oak

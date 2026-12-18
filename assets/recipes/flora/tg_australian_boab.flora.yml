@@ -1,0 +1,23 @@
+name: Australian Boab
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- western-australia
+- savanna
+- outback
+- dry
+- landmark-trees
+- deciduous
+- swollen
+- bottle-trunk
+- palmate-leaf
+- smooth-bark
+aliases:
+- Adansonia gregorii
+flora:
+  default_seed: 273735
+  recipe:
+    species: Australian Boab

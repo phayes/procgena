@@ -1,0 +1,28 @@
+name: Common Duckweed
+group: Aquatic
+tags:
+- aquatic
+- global
+- north-america
+- usa
+- canada
+- mexico
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- europe
+- uk
+- michigan
+- wetland
+- pond
+- aquatics
+- floating
+aliases:
+- Lemna minor
+flora:
+  default_seed: 255180
+  recipe:
+    species: Common Duckweed

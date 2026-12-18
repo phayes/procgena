@@ -1,0 +1,22 @@
+name: Longleaf Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- southeastern-us
+- sandhills
+- savanna
+- dry
+- evergreen
+- open
+- long-needles
+- pine-leaf
+- block-bark
+aliases:
+- Pinus palustris
+flora:
+  default_seed: 85112
+  recipe:
+    species: Longleaf Pine

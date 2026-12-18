@@ -1,0 +1,24 @@
+name: Fragrant White Water Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- great-lakes
+- michigan
+- wetland
+- aquatic
+- summer
+- pad
+- perennial
+- cutout
+aliases:
+- Nymphaea odorata
+flora:
+  default_seed: 104241
+  recipe:
+    species: Fragrant White Water Lily

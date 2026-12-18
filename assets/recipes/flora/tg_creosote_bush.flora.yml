@@ -1,0 +1,24 @@
+name: Creosote Bush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- arizona
+- california
+- mexico
+- desert
+- dry
+- evergreen
+- yellow
+- flowering
+- spreading
+- bloom-leaf
+- smooth-bark
+aliases:
+- Larrea tridentata
+flora:
+  default_seed: 38727
+  recipe:
+    species: Creosote Bush

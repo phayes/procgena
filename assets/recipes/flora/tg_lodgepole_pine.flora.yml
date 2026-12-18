@@ -1,0 +1,21 @@
+name: Lodgepole Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mexico
+- mountain
+- boreal
+- evergreen
+- spire
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus contorta
+flora:
+  default_seed: 113866
+  recipe:
+    species: Lodgepole Pine

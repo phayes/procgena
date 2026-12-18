@@ -1,0 +1,25 @@
+name: Seashore Paspalum
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- chile
+- coastal
+- dune
+- lawn
+- paired
+- seedheads
+- cutout
+aliases:
+- Paspalum vaginatum
+flora:
+  default_seed: 688656
+  recipe:
+    species: Seashore Paspalum

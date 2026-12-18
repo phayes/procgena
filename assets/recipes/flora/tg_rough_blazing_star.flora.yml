@@ -1,0 +1,23 @@
+name: Rough Blazing Star
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- dry
+- purple
+- fall
+- perennial
+- cutout
+aliases:
+- Liatris aspera
+flora:
+  default_seed: 91532
+  recipe:
+    species: Rough Blazing Star

@@ -1,0 +1,23 @@
+name: White Turtlehead
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- aquatic
+- summer
+- turtle
+- perennial
+- cutout
+aliases:
+- Chelone glabra
+flora:
+  default_seed: 103525
+  recipe:
+    species: White Turtlehead

@@ -1,0 +1,36 @@
+name: Common Reed
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- asia
+- africa
+- australia
+- oceania
+- north-america
+- south-america
+- colombia
+- usa
+- canada
+- mexico
+- japan
+- china
+- india
+- south-africa
+- uk
+- ecuador
+- chile
+- wetland
+- riparian
+- marsh
+- tall
+- plumes
+- upright
+- cutout
+aliases:
+- Phragmites australis
+flora:
+  default_seed: 38906
+  recipe:
+    species: Common Reed

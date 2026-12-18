@@ -1,0 +1,17 @@
+name: Flamingo Lily
+group: Tropical
+tags:
+- tropical
+- south-america
+- colombia
+- ecuador
+- rainforest
+- tropicals
+- flowering
+- spathe
+aliases:
+- Anthurium andraeanum
+flora:
+  default_seed: 150035
+  recipe:
+    species: Flamingo Lily

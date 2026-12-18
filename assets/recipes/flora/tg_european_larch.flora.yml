@@ -1,0 +1,21 @@
+name: European Larch
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- alps
+- temperate
+- mountain
+- deciduous
+- autumn
+- yellow
+- conical
+- needle-leaf
+- scaly-bark
+aliases:
+- Larix decidua
+flora:
+  default_seed: 857
+  recipe:
+    species: European Larch

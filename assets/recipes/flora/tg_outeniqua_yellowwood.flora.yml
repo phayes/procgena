@@ -1,0 +1,22 @@
+name: Outeniqua Yellowwood
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- southern-africa
+- subtropical
+- montane
+- rainforest
+- evergreen
+- rounded
+- tall
+- lance-leaf
+- plate-bark
+aliases:
+- Afrocarpus falcatus
+flora:
+  default_seed: 36962
+  recipe:
+    species: Outeniqua Yellowwood

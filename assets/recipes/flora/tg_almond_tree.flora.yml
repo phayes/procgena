@@ -1,0 +1,22 @@
+name: Almond Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- orchard
+- dry
+- mediterranean
+- orchards
+- nut
+- edible
+- deciduous
+- apple-leaf
+- satin-bark
+aliases:
+- Prunus dulcis
+flora:
+  default_seed: 213122
+  recipe:
+    species: Almond Tree

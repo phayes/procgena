@@ -1,0 +1,21 @@
+name: Western White Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mountain
+- forest
+- evergreen
+- silver
+- cone
+- pine-leaf
+- block-bark
+aliases:
+- Pinus monticola
+flora:
+  default_seed: 114783
+  recipe:
+    species: Western White Pine

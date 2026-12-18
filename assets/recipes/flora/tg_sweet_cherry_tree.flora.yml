@@ -1,0 +1,23 @@
+name: Sweet Cherry Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- uk
+- orchard
+- temperate
+- farmland
+- orchards
+- fruit
+- edible
+- deciduous
+- apple-leaf
+- satin-bark
+aliases:
+- Prunus avium
+flora:
+  default_seed: 215596
+  recipe:
+    species: Sweet Cherry Tree

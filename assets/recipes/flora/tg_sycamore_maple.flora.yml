@@ -1,0 +1,23 @@
+name: Sycamore Maple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- switzerland
+- italy
+- austria
+- montane
+- woodland
+- mountain
+- deciduous
+- lobed
+- rounded
+- maple-leaf
+- lace-bark
+aliases:
+- Acer pseudoplatanus
+flora:
+  default_seed: 81596
+  recipe:
+    species: Sycamore Maple

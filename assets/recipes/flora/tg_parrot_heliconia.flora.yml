@@ -1,0 +1,24 @@
+name: Parrot Heliconia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- amazon
+- central-america
+- colombia
+- tropical
+- rainforest
+- wetland
+- orange
+- upright
+- perennial
+- cutout
+aliases:
+- Heliconia psittacorum
+flora:
+  default_seed: 41233
+  recipe:
+    species: Parrot Heliconia

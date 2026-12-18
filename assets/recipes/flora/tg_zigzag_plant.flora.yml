@@ -1,0 +1,16 @@
+name: Zigzag Plant
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- thicket
+- dry
+- zigzag
+aliases:
+- Decarya madagascariensis
+flora:
+  default_seed: 663566
+  recipe:
+    species: Zigzag Plant

@@ -1,0 +1,19 @@
+name: Gongora quinquenervis
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- branches
+- pendant
+- spotted
+- orchid
+aliases:
+- Gongora quinquenervis
+flora:
+  default_seed: 692130
+  recipe:
+    species: Gongora quinquenervis

@@ -1,0 +1,19 @@
+name: Chilean Plum Yew
+group: Conifers
+tags:
+- tree
+- conifer
+- south-america
+- chile
+- mountain
+- forest
+- evergreen
+- cone
+- needle-leaf
+- smooth-bark
+aliases:
+- Prumnopitys andina
+flora:
+  default_seed: 136398
+  recipe:
+    species: Chilean Plum Yew

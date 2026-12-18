@@ -1,0 +1,22 @@
+name: Blue Star Water Lily
+group: Aquatic
+tags:
+- aquatic
+- africa
+- madagascar
+- oceania
+- australia
+- asia
+- china
+- india
+- south-africa
+- freshwater
+- pond
+- floating
+- violet
+aliases:
+- Nymphaea nouchali
+flora:
+  default_seed: 673602
+  recipe:
+    species: Blue Star Water Lily

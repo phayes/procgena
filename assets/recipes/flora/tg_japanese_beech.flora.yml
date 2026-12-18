@@ -1,0 +1,20 @@
+name: Japanese Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- japan
+- montane
+- forest
+- woodland
+- deciduous
+- spreading
+- oval-leaf
+- smooth-bark
+aliases:
+- Fagus crenata
+flora:
+  default_seed: 81640
+  recipe:
+    species: Japanese Beech

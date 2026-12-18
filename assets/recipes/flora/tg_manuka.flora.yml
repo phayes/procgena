@@ -1,0 +1,21 @@
+name: Mānuka
+group: Shrubs
+tags:
+- shrub
+- bush
+- new-zealand
+- australia
+- oceania
+- heathland
+- coastal
+- evergreen
+- flowering
+- pink
+- bloom-leaf
+- scroll-bark
+aliases:
+- Leptospermum scoparium
+flora:
+  default_seed: 32999
+  recipe:
+    species: Mānuka

@@ -1,0 +1,22 @@
+name: Coastal Wattle
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- eastern-australia
+- coastal
+- dunes
+- scrub
+- yellow
+- flowering
+- spikes
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Acacia longifolia
+flora:
+  default_seed: 73453
+  recipe:
+    species: Coastal Wattle

@@ -1,0 +1,29 @@
+name: Bilberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- uk
+- heathland
+- forest
+- deciduous
+- edible
+- low
+- blue
+- berries
+- cushion
+- bloom-leaf
+- smooth-bark
+aliases:
+- Vaccinium myrtillus
+flora:
+  default_seed: 92606
+  recipe:
+    species: Bilberry

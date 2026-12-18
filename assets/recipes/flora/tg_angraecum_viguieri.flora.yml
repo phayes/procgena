@@ -1,0 +1,17 @@
+name: Angraecum viguieri
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- humid
+- forest
+- orchid
+- orange
+- star
+aliases:
+- Angraecum viguieri
+flora:
+  default_seed: 669742
+  recipe:
+    species: Angraecum viguieri

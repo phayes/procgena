@@ -1,0 +1,18 @@
+name: Orange Bromeliad
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- coastal
+- dune
+- scrub
+- rosette
+- orange
+- flowering
+aliases:
+- Aechmea blanchetiana
+flora:
+  default_seed: 639248
+  recipe:
+    species: Orange Bromeliad

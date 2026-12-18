@@ -1,0 +1,22 @@
+name: Valley Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- california
+- savanna
+- woodland
+- floodplain
+- deciduous
+- lobed
+- spreading
+- oak-leaf
+- block-bark
+aliases:
+- Quercus lobata
+flora:
+  default_seed: 81714
+  recipe:
+    species: Valley Oak

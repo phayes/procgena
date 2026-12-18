@@ -1,0 +1,20 @@
+name: Jacaranda
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- argentina
+- subtropical
+- tropical
+- deciduous
+- purple
+- spreading
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Jacaranda mimosifolia
+flora:
+  default_seed: 122
+  recipe:
+    species: Jacaranda

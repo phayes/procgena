@@ -1,0 +1,22 @@
+name: Coconut Palm
+group: Palms
+tags:
+- palm
+- tree
+- asia
+- oceania
+- pacific
+- australia
+- coastal
+- tropical
+- evergreen
+- arching
+- edible
+- frond-leaf
+- ringed-bark
+aliases:
+- Cocos nucifera
+flora:
+  default_seed: 784
+  recipe:
+    species: Coconut Palm

@@ -1,0 +1,17 @@
+name: Elephant’s Foot Plant
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- scrub
+- yellow
+- swollen
+aliases:
+- Pachypodium rosulatum
+flora:
+  default_seed: 664338
+  recipe:
+    species: Elephant’s Foot Plant

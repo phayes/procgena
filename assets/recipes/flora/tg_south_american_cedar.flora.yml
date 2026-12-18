@@ -1,0 +1,22 @@
+name: South American Cedar
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- humid
+- forest
+- buttress
+- pinnate
+- rounded
+- compound-leaf
+- furrowed-bark
+aliases:
+- Cedrela fissilis
+flora:
+  default_seed: 675146
+  recipe:
+    species: South American Cedar

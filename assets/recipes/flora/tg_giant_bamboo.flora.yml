@@ -1,0 +1,18 @@
+name: Giant Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- myanmar
+- china
+- india
+- tropical
+- rainforest
+- bamboos
+- tall
+aliases:
+- Dendrocalamus giganteus
+flora:
+  default_seed: 136428
+  recipe:
+    species: Giant Bamboo

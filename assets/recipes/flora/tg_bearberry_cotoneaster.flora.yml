@@ -1,0 +1,22 @@
+name: Bearberry Cotoneaster
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- china
+- garden
+- groundcover
+- evergreen
+- red
+- berries
+- trailing
+- prostrate
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Cotoneaster dammeri
+flora:
+  default_seed: 93501
+  recipe:
+    species: Bearberry Cotoneaster

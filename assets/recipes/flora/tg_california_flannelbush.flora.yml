@@ -1,0 +1,23 @@
+name: California Flannelbush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- chaparral
+- rocky
+- evergreen
+- flowering
+- yellow
+- vase
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Fremontodendron californicum
+flora:
+  default_seed: 92069
+  recipe:
+    species: California Flannelbush

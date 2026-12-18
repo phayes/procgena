@@ -1,0 +1,21 @@
+name: Red Petunia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- rocky
+- outcrop
+- shade
+- annual
+- red
+- star
+- cutout
+aliases:
+- Petunia exserta
+flora:
+  default_seed: 654109
+  recipe:
+    species: Red Petunia

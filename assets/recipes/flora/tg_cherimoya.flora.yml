@@ -1,0 +1,21 @@
+name: Cherimoya
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- colombia
+- ecuador
+- mountain
+- orchard
+- semi-evergreen
+- edible
+- broad
+- oval-leaf
+- fibrous-bark
+aliases:
+- Annona cherimola
+flora:
+  default_seed: 131682
+  recipe:
+    species: Cherimoya

@@ -1,0 +1,18 @@
+name: Heliconia hirsuta
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- edge
+- upright
+- orange
+aliases:
+- Heliconia hirsuta
+flora:
+  default_seed: 679392
+  recipe:
+    species: Heliconia hirsuta

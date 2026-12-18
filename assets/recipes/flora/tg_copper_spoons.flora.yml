@@ -1,0 +1,17 @@
+name: Copper Spoons
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- thicket
+- rocky
+- copper
+- spoon
+aliases:
+- Kalanchoe orgyalis
+flora:
+  default_seed: 668198
+  recipe:
+    species: Copper Spoons

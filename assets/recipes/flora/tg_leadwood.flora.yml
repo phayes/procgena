@@ -1,0 +1,21 @@
+name: Leadwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- savanna
+- dry
+- semi-evergreen
+- opposite
+- silver
+- twisted
+- oval-leaf
+- block-bark
+aliases:
+- Combretum imberbe
+flora:
+  default_seed: 132992
+  recipe:
+    species: Leadwood

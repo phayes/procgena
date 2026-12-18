@@ -1,0 +1,20 @@
+name: Red Spruce
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mountain
+- forest
+- evergreen
+- cone
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea rubens
+flora:
+  default_seed: 117534
+  recipe:
+    species: Red Spruce

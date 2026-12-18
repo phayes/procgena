@@ -1,0 +1,22 @@
+name: Western Hemlock
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- coastal
+- rainforest
+- mountain
+- evergreen
+- drooping
+- shade
+- needle-leaf
+- furrowed-bark
+aliases:
+- Tsuga heterophylla
+flora:
+  default_seed: 81519
+  recipe:
+    species: Western Hemlock

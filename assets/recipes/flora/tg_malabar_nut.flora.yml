@@ -1,0 +1,23 @@
+name: Malabar Nut
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- tropical
+- forest
+- understory
+- scrub
+- evergreen
+- white
+- flowering
+- opposite
+- bloom-leaf
+- fine-bark
+aliases:
+- Justicia adhatoda
+flora:
+  default_seed: 626896
+  recipe:
+    species: Malabar Nut

@@ -1,0 +1,22 @@
+name: Long-headed Poppy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- spain
+- portugal
+- asia
+- meadow
+- grassland
+- dry
+- red
+- annual
+- cutout
+aliases:
+- Papaver dubium
+flora:
+  default_seed: 55374
+  recipe:
+    species: Long-headed Poppy

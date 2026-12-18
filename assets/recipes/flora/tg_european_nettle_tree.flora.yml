@@ -1,0 +1,25 @@
+name: European Nettle Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- mediterranean
+- italy
+- france
+- africa
+- mediterranean-basin
+- rocky
+- dry
+- woodland
+- deciduous
+- spreading
+- serrated
+- oval-leaf
+- fine-bark
+aliases:
+- Celtis australis
+flora:
+  default_seed: 86426
+  recipe:
+    species: European Nettle Tree

@@ -1,0 +1,21 @@
+name: Bigtooth Aspen
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- forest
+- pioneer
+- deciduous
+- serrated
+- column
+- round-leaf
+- lenticel-bark
+aliases:
+- Populus grandidentata
+flora:
+  default_seed: 119761
+  recipe:
+    species: Bigtooth Aspen

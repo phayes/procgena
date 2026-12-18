@@ -1,0 +1,22 @@
+name: Japanese Larch
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- montane
+- mountain
+- woodland
+- temperate
+- deciduous
+- tiered
+- needle-like
+- needle-leaf
+- scaly-bark
+aliases:
+- Larix kaempferi
+flora:
+  default_seed: 73141
+  recipe:
+    species: Japanese Larch

@@ -1,0 +1,22 @@
+name: Erythrina velutina
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- dry
+- forest
+- riverbank
+- deciduous
+- orange
+- bloom-leaf
+- fine-bark
+aliases:
+- Erythrina velutina
+flora:
+  default_seed: 646196
+  recipe:
+    species: Erythrina velutina

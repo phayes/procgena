@@ -1,0 +1,23 @@
+name: Smooth Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- grassland
+- lavender
+- fall
+- perennial
+- cutout
+aliases:
+- Symphyotrichum laeve
+flora:
+  default_seed: 91353
+  recipe:
+    species: Smooth Aster

@@ -1,0 +1,27 @@
+name: Trumpet Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- colombia
+- north-america
+- mexico
+- brazil
+- lowland
+- tropical
+- humid
+- forest
+- edge
+- evergreen
+- pioneer
+- lobed
+- open
+- maple-leaf
+- ringed-bark
+aliases:
+- Cecropia peltata
+flora:
+  default_seed: 625545
+  recipe:
+    species: Trumpet Tree

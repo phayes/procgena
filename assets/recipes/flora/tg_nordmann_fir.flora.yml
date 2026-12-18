@@ -1,0 +1,18 @@
+name: Nordmann Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- mountain
+- forest
+- evergreen
+- cone
+- needle-leaf
+- smooth-bark
+aliases:
+- Abies nordmanniana
+flora:
+  default_seed: 118582
+  recipe:
+    species: Nordmann Fir

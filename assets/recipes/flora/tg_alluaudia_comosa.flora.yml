@@ -1,0 +1,17 @@
+name: Alluaudia comosa
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- scrub
+- thorn
+- thorny
+- twiggy
+aliases:
+- Alluaudia comosa
+flora:
+  default_seed: 662987
+  recipe:
+    species: Alluaudia comosa

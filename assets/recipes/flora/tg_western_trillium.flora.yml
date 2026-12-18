@@ -1,0 +1,24 @@
+name: Western Trillium
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- moist
+- woodland
+- shade
+- forest
+- white
+- spring
+- perennial
+- whorl
+- cutout
+aliases:
+- Trillium ovatum
+flora:
+  default_seed: 612421
+  recipe:
+    species: Western Trillium

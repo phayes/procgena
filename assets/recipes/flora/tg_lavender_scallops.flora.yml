@@ -1,0 +1,16 @@
+name: Lavender Scallops
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- slopes
+- scalloped
+- pink
+aliases:
+- Kalanchoe fedtschenkoi
+flora:
+  default_seed: 667619
+  recipe:
+    species: Lavender Scallops

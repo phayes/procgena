@@ -1,0 +1,22 @@
+name: Mexican Bush Sage
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- mexico
+- mountain
+- woodland
+- edge
+- perennial
+- violet
+- flowering
+- spikes
+- bloom-leaf
+- fine-bark
+aliases:
+- Salvia leucantha
+flora:
+  default_seed: 618790
+  recipe:
+    species: Mexican Bush Sage

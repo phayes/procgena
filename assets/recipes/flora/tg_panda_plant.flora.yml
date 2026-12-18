@@ -1,0 +1,17 @@
+name: Panda Plant
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- scrub
+- fuzzy
+- spotted
+aliases:
+- Kalanchoe tomentosa
+flora:
+  default_seed: 667040
+  recipe:
+    species: Panda Plant

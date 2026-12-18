@@ -1,0 +1,21 @@
+name: Operculicarya pachypus
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- rocky
+- thicket
+- limestone
+- deciduous
+- swollen
+- compound
+- compound-leaf
+- cork-bark
+aliases:
+- Operculicarya pachypus
+flora:
+  default_seed: 657969
+  recipe:
+    species: Operculicarya pachypus

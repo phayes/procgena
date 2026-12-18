@@ -1,0 +1,22 @@
+name: Lychee
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- india
+- subtropical
+- orchard
+- evergreen
+- edible
+- bronze
+- dome
+- compound-leaf
+- fine-bark
+aliases:
+- Litchi chinensis
+flora:
+  default_seed: 129848
+  recipe:
+    species: Lychee

@@ -1,0 +1,24 @@
+name: Virginia Bluebells
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- floodplain
+- blue
+- nodding
+- spring
+- perennial
+- cutout
+aliases:
+- Mertensia virginica
+flora:
+  default_seed: 94575
+  recipe:
+    species: Virginia Bluebells

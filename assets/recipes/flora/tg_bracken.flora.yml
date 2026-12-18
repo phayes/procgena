@@ -1,0 +1,24 @@
+name: Bracken
+group: Ferns
+tags:
+- fern
+- groundcover
+- europe
+- asia
+- north-america
+- uk
+- michigan
+- heathland
+- woodland
+- temperate
+- understorey
+- shade
+- triangular
+- deciduous
+- cutout
+aliases:
+- Pteridium aquilinum
+flora:
+  default_seed: 85267
+  recipe:
+    species: Bracken

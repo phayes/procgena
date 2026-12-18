@@ -1,0 +1,24 @@
+name: Lady Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- europe
+- asia
+- north-america
+- china
+- uk
+- temperate
+- woodland
+- wetland
+- understorey
+- shade
+- lacy
+- deciduous
+- cutout
+aliases:
+- Athyrium filix-femina
+flora:
+  default_seed: 85088
+  recipe:
+    species: Lady Fern

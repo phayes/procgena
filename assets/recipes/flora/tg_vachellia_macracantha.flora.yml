@@ -1,0 +1,25 @@
+name: Vachellia macracantha
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- chile
+- seasonal
+- thorn
+- scrub
+- yellow
+- bipinnate
+- wattle-leaf
+- furrowed-bark
+aliases:
+- Vachellia macracantha
+flora:
+  default_seed: 686147
+  recipe:
+    species: Vachellia macracantha

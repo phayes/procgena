@@ -1,0 +1,16 @@
+name: Burro’s Tail
+group: Succulent
+tags:
+- succulent
+- north-america
+- mexico
+- dry
+- garden
+- succulents
+- trailing
+aliases:
+- Sedum morganianum
+flora:
+  default_seed: 129006
+  recipe:
+    species: Burro’s Tail

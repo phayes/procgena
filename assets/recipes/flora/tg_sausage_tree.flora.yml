@@ -1,0 +1,20 @@
+name: Sausage Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- savanna
+- riparian
+- deciduous
+- opposite
+- broad
+- compound-leaf
+- plate-bark
+aliases:
+- Kigelia africana
+flora:
+  default_seed: 132468
+  recipe:
+    species: Sausage Tree

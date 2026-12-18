@@ -1,0 +1,22 @@
+name: Fountain Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- australia
+- oceania
+- japan
+- china
+- india
+- grassland
+- meadow
+- arching
+- plumes
+- cutout
+aliases:
+- Cenchrus alopecuroides
+flora:
+  default_seed: 34252
+  recipe:
+    species: Fountain Grass

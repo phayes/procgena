@@ -1,0 +1,21 @@
+name: Dwarf Delonix
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- dry
+- scrub
+- limestone
+- dwarf
+- white
+- flowering
+- bloom-leaf
+- smooth-bark
+aliases:
+- Delonix pumila
+flora:
+  default_seed: 657390
+  recipe:
+    species: Dwarf Delonix

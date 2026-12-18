@@ -1,0 +1,19 @@
+name: Blushing Air Plant
+group: Epiphyte
+tags:
+- epiphyte
+- central-america
+- mexico
+- north-america
+- tropical
+- rainforest
+- epiphytes
+- red
+- rosette
+- flowering
+aliases:
+- Tillandsia ionantha
+flora:
+  default_seed: 305897
+  recipe:
+    species: Blushing Air Plant

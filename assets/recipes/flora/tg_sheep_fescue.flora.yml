@@ -1,0 +1,24 @@
+name: Sheep Fescue
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- spain
+- uk
+- asia
+- japan
+- china
+- grassland
+- dry
+- mountain
+- tufted
+- fine
+- perennial
+- cutout
+aliases:
+- Festuca ovina
+flora:
+  default_seed: 55195
+  recipe:
+    species: Sheep Fescue

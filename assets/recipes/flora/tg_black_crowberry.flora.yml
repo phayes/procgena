@@ -1,0 +1,23 @@
+name: Black Crowberry
+group: Herb
+tags:
+- herb
+- north-america
+- alaska
+- canada
+- europe
+- asia
+- usa
+- japan
+- china
+- uk
+- michigan
+- tundra
+- alpine
+- berry
+aliases:
+- Empetrum nigrum
+flora:
+  default_seed: 205700
+  recipe:
+    species: Black Crowberry

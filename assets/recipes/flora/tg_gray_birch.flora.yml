@@ -1,0 +1,21 @@
+name: Gray Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- pioneer
+- deciduous
+- white-bark
+- column
+- oval-leaf
+- paper-bark
+aliases:
+- Betula populifolia
+flora:
+  default_seed: 112818
+  recipe:
+    species: Gray Birch

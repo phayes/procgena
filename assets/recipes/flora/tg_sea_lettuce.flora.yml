@@ -1,0 +1,14 @@
+name: Sea Lettuce
+group: Marine
+tags:
+- marine
+- global
+- coastal
+- underwater
+- seaweed
+aliases:
+- Ulva lactuca
+flora:
+  default_seed: 250232
+  recipe:
+    species: Sea Lettuce

@@ -1,0 +1,32 @@
+name: Crimson Bluestem
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- north-america
+- usa
+- mexico
+- asia
+- china
+- colombia
+- india
+- africa
+- south-africa
+- madagascar
+- ecuador
+- chile
+- savanna
+- prairie
+- grassland
+- perennial
+- tufted
+- red
+- cutout
+aliases:
+- Schizachyrium sanguineum
+flora:
+  default_seed: 644266
+  recipe:
+    species: Crimson Bluestem

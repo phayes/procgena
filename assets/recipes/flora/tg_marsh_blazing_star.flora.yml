@@ -1,0 +1,24 @@
+name: Marsh Blazing Star
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- wetland
+- moist
+- purple
+- spikes
+- perennial
+- cutout
+aliases:
+- Liatris spicata
+flora:
+  default_seed: 87415
+  recipe:
+    species: Marsh Blazing Star

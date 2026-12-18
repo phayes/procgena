@@ -1,0 +1,23 @@
+name: Antelope Bitterbrush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- steppe
+- scrub
+- dry
+- yellow
+- flowering
+- low
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Purshia tridentata
+flora:
+  default_seed: 64324
+  recipe:
+    species: Antelope Bitterbrush

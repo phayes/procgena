@@ -1,0 +1,22 @@
+name: California Oatgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- south-america
+- chile
+- prairie
+- coastal
+- grassland
+- tufted
+- perennial
+- cutout
+aliases:
+- Danthonia californica
+flora:
+  default_seed: 51615
+  recipe:
+    species: California Oatgrass

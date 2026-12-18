@@ -1,0 +1,23 @@
+name: Coast Live Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- mexico
+- coastal
+- dry
+- evergreen
+- glossy
+- spiny
+- low
+- oval-leaf
+- block-bark
+aliases:
+- Quercus agrifolia
+flora:
+  default_seed: 109412
+  recipe:
+    species: Coast Live Oak

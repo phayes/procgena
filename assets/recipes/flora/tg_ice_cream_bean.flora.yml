@@ -1,0 +1,23 @@
+name: Ice Cream Bean
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- edge
+- riverbank
+- evergreen
+- pinnate
+- white
+- brush-leaf
+- lenticel-bark
+aliases:
+- Inga edulis
+flora:
+  default_seed: 635002
+  recipe:
+    species: Ice Cream Bean

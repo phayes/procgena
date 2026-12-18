@@ -1,0 +1,22 @@
+name: Rhizophora racemosa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- tidal
+- forest
+- mangrove
+- stilt
+- roots
+- oval-leaf
+- furrowed-bark
+aliases:
+- Rhizophora racemosa
+flora:
+  default_seed: 687691
+  recipe:
+    species: Rhizophora racemosa

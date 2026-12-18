@@ -1,0 +1,24 @@
+name: Guiana Chestnut
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- wetland
+- riverbank
+- swamp
+- palmate
+- cream
+- brush-leaf
+- smooth-bark
+aliases:
+- Pachira aquatica
+flora:
+  default_seed: 632686
+  recipe:
+    species: Guiana Chestnut

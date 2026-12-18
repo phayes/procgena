@@ -1,0 +1,19 @@
+name: Giant Arrowhead
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- colombia
+- ecuador
+- riverbank
+- marsh
+- swamp
+- emergent
+- arrowhead
+aliases:
+- Montrichardia arborescens
+flora:
+  default_seed: 633844
+  recipe:
+    species: Giant Arrowhead

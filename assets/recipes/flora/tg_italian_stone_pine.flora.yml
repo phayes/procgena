@@ -1,0 +1,20 @@
+name: Italian Stone Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- italy
+- spain
+- mediterranean
+- coastal
+- evergreen
+- umbrella
+- pine-leaf
+- block-bark
+aliases:
+- Pinus pinea
+flora:
+  default_seed: 826
+  recipe:
+    species: Italian Stone Pine

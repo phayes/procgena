@@ -1,0 +1,21 @@
+name: Breadfruit
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- oceania
+- pacific
+- tropical
+- rainforest
+- coastal
+- evergreen
+- edible
+- lobed
+- oval-leaf
+- smooth-bark
+aliases:
+- Artocarpus altilis
+flora:
+  default_seed: 18835
+  recipe:
+    species: Breadfruit

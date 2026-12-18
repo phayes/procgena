@@ -1,0 +1,23 @@
+name: Red Flowering Currant
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- canada
+- woodland
+- coastal
+- deciduous
+- flowering
+- pink
+- vase
+- bloom-leaf
+- scroll-bark
+aliases:
+- Ribes sanguineum
+flora:
+  default_seed: 90279
+  recipe:
+    species: Red Flowering Currant

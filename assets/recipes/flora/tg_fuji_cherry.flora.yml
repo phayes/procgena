@@ -1,0 +1,25 @@
+name: Fuji Cherry
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- japan
+- temperate
+- montane
+- woodland
+- slopes
+- deciduous
+- spreading
+- white
+- pink
+- spring
+- serrated
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Prunus incisa
+flora:
+  default_seed: 716448
+  recipe:
+    species: Fuji Cherry

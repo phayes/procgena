@@ -1,0 +1,24 @@
+name: Yellow Mombin
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- seasonal
+- rainforest
+- compound
+- spreading
+- twisted
+- compound-leaf
+- cork-bark
+aliases:
+- Spondias mombin
+flora:
+  default_seed: 676690
+  recipe:
+    species: Yellow Mombin

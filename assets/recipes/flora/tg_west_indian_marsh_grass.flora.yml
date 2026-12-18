@@ -1,0 +1,24 @@
+name: West Indian Marsh Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- riverbank
+- wetland
+- marsh
+- perennial
+- dense
+- upright
+- cutout
+aliases:
+- Hymenachne amplexicaulis
+flora:
+  default_seed: 651214
+  recipe:
+    species: West Indian Marsh Grass

@@ -1,0 +1,20 @@
+name: Dahurian Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- dry
+- woodland
+- deciduous
+- peeling
+- twisted
+- oval-leaf
+- scroll-bark
+aliases:
+- Betula dahurica
+flora:
+  default_seed: 113342
+  recipe:
+    species: Dahurian Birch

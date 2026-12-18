@@ -1,0 +1,22 @@
+name: Yellow Tingle
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- southwest
+- tall
+- forest
+- wet
+- evergreen
+- fibrous
+- open
+- lance-leaf
+- fibrous-bark
+aliases:
+- Eucalyptus guilfoylei
+flora:
+  default_seed: 619755
+  recipe:
+    species: Yellow Tingle

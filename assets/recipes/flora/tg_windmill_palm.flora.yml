@@ -1,0 +1,20 @@
+name: Windmill Palm
+group: Palms
+tags:
+- palm
+- tree
+- asia
+- china
+- mountain
+- temperate
+- subtropical
+- evergreen
+- fan-shaped
+- pleated-leaf
+- fibrous-bark
+aliases:
+- Trachycarpus fortunei
+flora:
+  default_seed: 7195
+  recipe:
+    species: Windmill Palm

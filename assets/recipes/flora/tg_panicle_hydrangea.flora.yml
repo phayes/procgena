@@ -1,0 +1,22 @@
+name: Panicle Hydrangea
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- woodland
+- mountain
+- garden
+- deciduous
+- flowering
+- white
+- bloom-leaf
+- scroll-bark
+aliases:
+- Hydrangea paniculata
+flora:
+  default_seed: 55911
+  recipe:
+    species: Panicle Hydrangea

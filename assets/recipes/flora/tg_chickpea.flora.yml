@@ -1,0 +1,20 @@
+name: Chickpea
+group: Crops
+tags:
+- crop
+- asia
+- africa
+- australia
+- farmland
+- cultivated
+- edible
+- pulse
+- legume
+- pods
+- cutout
+aliases:
+- Cicer arietinum
+flora:
+  default_seed: 80613
+  recipe:
+    species: Chickpea

@@ -1,0 +1,20 @@
+name: Purple Glory Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- rainforest
+- gap
+- edge
+- evergreen
+- purple
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Pleroma granulosum
+flora:
+  default_seed: 637511
+  recipe:
+    species: Purple Glory Tree

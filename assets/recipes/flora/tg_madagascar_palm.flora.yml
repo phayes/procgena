@@ -1,0 +1,17 @@
+name: Madagascar Palm
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- forest
+- rocky
+- spiny
+- rosette
+aliases:
+- Pachypodium lamerei
+flora:
+  default_seed: 663759
+  recipe:
+    species: Madagascar Palm

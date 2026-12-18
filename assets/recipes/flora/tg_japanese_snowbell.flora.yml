@@ -1,0 +1,20 @@
+name: Japanese Snowbell
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- japan
+- china
+- garden
+- woodland
+- deciduous
+- layered
+- oval-leaf
+- reticulate-bark
+aliases:
+- Styrax japonicus
+flora:
+  default_seed: 126966
+  recipe:
+    species: Japanese Snowbell

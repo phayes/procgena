@@ -1,0 +1,21 @@
+name: Korean Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- korea
+- japan
+- china
+- mountain
+- forest
+- evergreen
+- cone
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus koraiensis
+flora:
+  default_seed: 117141
+  recipe:
+    species: Korean Pine

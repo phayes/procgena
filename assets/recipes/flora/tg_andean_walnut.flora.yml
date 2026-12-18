@@ -1,0 +1,23 @@
+name: Andean Walnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- colombia
+- ecuador
+- andean
+- montane
+- valley
+- cloud-forest
+- deciduous
+- tall
+- compound
+- compound-leaf
+- reticulate-bark
+aliases:
+- Juglans neotropica
+flora:
+  default_seed: 624966
+  recipe:
+    species: Andean Walnut

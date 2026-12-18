@@ -1,0 +1,22 @@
+name: Upland Cotton
+group: Plantation
+tags:
+- plantation
+- north-america
+- mexico
+- south-america
+- colombia
+- brazil
+- ecuador
+- farmland
+- cultivated
+- tropical
+- plantations
+- white
+- fibre
+aliases:
+- Gossypium hirsutum
+flora:
+  default_seed: 220544
+  recipe:
+    species: Upland Cotton

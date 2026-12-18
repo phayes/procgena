@@ -1,0 +1,22 @@
+name: Primrose
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- shade
+- hedge
+- perennial
+- spring
+- yellow
+- rosette
+- cutout
+aliases:
+- Primula vulgaris
+flora:
+  default_seed: 629984
+  recipe:
+    species: Primrose

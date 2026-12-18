@@ -1,0 +1,25 @@
+name: Leadplant
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- michigan
+- prairie
+- grassland
+- dry
+- deciduous
+- silver
+- flowering
+- purple
+- spires
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Amorpha canescens
+flora:
+  default_seed: 46961
+  recipe:
+    species: Leadplant

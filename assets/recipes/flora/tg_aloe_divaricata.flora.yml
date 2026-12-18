@@ -1,0 +1,17 @@
+name: Aloe divaricata
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- scrub
+- coastal
+- branching
+- red
+aliases:
+- Aloe divaricata
+flora:
+  default_seed: 666654
+  recipe:
+    species: Aloe divaricata

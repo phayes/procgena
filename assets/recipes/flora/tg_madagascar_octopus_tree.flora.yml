@@ -1,0 +1,16 @@
+name: Madagascar Octopus Tree
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- forest
+- sand
+- tufted
+aliases:
+- Didierea madagascariensis
+flora:
+  default_seed: 663180
+  recipe:
+    species: Madagascar Octopus Tree

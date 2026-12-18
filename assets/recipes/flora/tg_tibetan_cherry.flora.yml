@@ -1,0 +1,21 @@
+name: Tibetan Cherry
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- mountain
+- temperate
+- garden
+- deciduous
+- glossy
+- copper
+- lance-leaf
+- satin-bark
+aliases:
+- Prunus serrula
+flora:
+  default_seed: 67154
+  recipe:
+    species: Tibetan Cherry

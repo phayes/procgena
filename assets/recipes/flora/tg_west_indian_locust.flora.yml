@@ -1,0 +1,25 @@
+name: West Indian Locust
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- seasonal
+- forest
+- upland
+- woodland
+- semi-evergreen
+- paired
+- umbrella
+- compound-leaf
+- smooth-bark
+aliases:
+- Hymenaea courbaril
+flora:
+  default_seed: 631335
+  recipe:
+    species: West Indian Locust

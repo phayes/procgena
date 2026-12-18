@@ -1,0 +1,23 @@
+name: Indian Rosewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- nepal
+- himalayan-slopes
+- riparian
+- foothills
+- dry
+- deciduous
+- irregular
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Dalbergia sissoo
+flora:
+  default_seed: 87083
+  recipe:
+    species: Indian Rosewood

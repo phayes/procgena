@@ -1,0 +1,19 @@
+name: Siberian Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- dry
+- woodland
+- deciduous
+- open
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ulmus pumila
+flora:
+  default_seed: 126311
+  recipe:
+    species: Siberian Elm

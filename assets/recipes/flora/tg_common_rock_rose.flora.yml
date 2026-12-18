@@ -1,0 +1,23 @@
+name: Common Rock Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- limestone
+- grassland
+- rocky
+- scrub
+- evergreen
+- yellow
+- flowering
+- creeping
+- bloom-leaf
+- scaly-bark
+aliases:
+- Helianthemum nummularium
+flora:
+  default_seed: 630370
+  recipe:
+    species: Common Rock Rose

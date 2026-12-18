@@ -1,0 +1,19 @@
+name: Roble Beech
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- temperate
+- forest
+- deciduous
+- oval
+- oval-leaf
+- plate-bark
+aliases:
+- Nothofagus obliqua
+flora:
+  default_seed: 135874
+  recipe:
+    species: Roble Beech

@@ -1,0 +1,21 @@
+name: Madagascar Elephant Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- thicket
+- scrub
+- deciduous
+- crooked
+- compound
+- compound-leaf
+- cork-bark
+aliases:
+- Operculicarya decaryi
+flora:
+  default_seed: 657776
+  recipe:
+    species: Madagascar Elephant Tree

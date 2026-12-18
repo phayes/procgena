@@ -1,0 +1,21 @@
+name: Madagascar Cycad
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- humid
+- coastal
+- forest
+- evergreen
+- cycad
+- pinnate
+- frond-leaf
+- block-bark
+aliases:
+- Cycas thouarsii
+flora:
+  default_seed: 659706
+  recipe:
+    species: Madagascar Cycad

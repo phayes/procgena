@@ -1,0 +1,21 @@
+name: Wild Dagga
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- southern-africa
+- grassland
+- rocky
+- orange
+- flowering
+- upright
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Leonotis leonurus
+flora:
+  default_seed: 75243
+  recipe:
+    species: Wild Dagga

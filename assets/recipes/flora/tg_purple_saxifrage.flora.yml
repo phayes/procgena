@@ -1,0 +1,22 @@
+name: Purple Saxifrage
+group: Herb
+tags:
+- herb
+- north-america
+- alaska
+- canada
+- europe
+- asia
+- usa
+- china
+- uk
+- tundra
+- alpine
+- pink
+- flowering
+aliases:
+- Saxifraga oppositifolia
+flora:
+  default_seed: 206937
+  recipe:
+    species: Purple Saxifrage

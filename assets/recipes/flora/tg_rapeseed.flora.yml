@@ -1,0 +1,20 @@
+name: Rapeseed
+group: Crops
+tags:
+- crop
+- europe
+- north-america
+- australia
+- farmland
+- cultivated
+- edible
+- oilseed
+- canola
+- yellow
+- cutout
+aliases:
+- Brassica napus
+flora:
+  default_seed: 79539
+  recipe:
+    species: Rapeseed

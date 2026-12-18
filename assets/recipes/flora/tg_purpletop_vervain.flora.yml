@@ -1,0 +1,22 @@
+name: Purpletop Vervain
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- chile
+- grassland
+- roadside
+- meadow
+- perennial
+- violet
+- upright
+- cutout
+aliases:
+- Verbena bonariensis
+flora:
+  default_seed: 654302
+  recipe:
+    species: Purpletop Vervain

@@ -1,0 +1,23 @@
+name: Swan River Daisy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- oceania
+- australia
+- southwest
+- sandy
+- meadow
+- heath
+- annual
+- purple
+- yellow
+- fine
+- cutout
+aliases:
+- Brachyscome iberidifolia
+flora:
+  default_seed: 620527
+  recipe:
+    species: Swan River Daisy

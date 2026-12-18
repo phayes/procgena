@@ -1,0 +1,21 @@
+name: Gynoxys buxifolia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- treeline
+- scrub
+- silver
+- yellow
+- flowers
+- bloom-leaf
+- fine-bark
+aliases:
+- Gynoxys buxifolia
+flora:
+  default_seed: 682480
+  recipe:
+    species: Gynoxys buxifolia

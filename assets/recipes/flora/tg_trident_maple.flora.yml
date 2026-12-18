@@ -1,0 +1,20 @@
+name: Trident Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- woodland
+- urban
+- deciduous
+- opposite
+- dome
+- maple-leaf
+- plate-bark
+aliases:
+- Acer buergerianum
+flora:
+  default_seed: 111508
+  recipe:
+    species: Trident Maple

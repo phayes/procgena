@@ -1,0 +1,25 @@
+name: Bell Pepper
+group: Crops
+tags:
+- crop
+- north-america
+- south-america
+- europe
+- colombia
+- usa
+- mexico
+- brazil
+- ecuador
+- farmland
+- cultivated
+- edible
+- fruit
+- vegetable
+- capsicum
+- cutout
+aliases:
+- Capsicum annuum
+flora:
+  default_seed: 81150
+  recipe:
+    species: Bell Pepper

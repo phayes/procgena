@@ -1,0 +1,23 @@
+name: Common Bristle Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- madagascar
+- savanna
+- open
+- grassland
+- meadow
+- perennial
+- tufted
+- golden
+- bristly
+- cutout
+aliases:
+- Setaria sphacelata
+flora:
+  default_seed: 629019
+  recipe:
+    species: Common Bristle Grass

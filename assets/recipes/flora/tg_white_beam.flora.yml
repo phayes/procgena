@@ -1,0 +1,20 @@
+name: White Beam
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- woodland
+- mountain
+- deciduous
+- silver
+- oval
+- oval-leaf
+- smooth-bark
+aliases:
+- Sorbus aria
+flora:
+  default_seed: 123167
+  recipe:
+    species: White Beam

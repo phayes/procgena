@@ -1,0 +1,23 @@
+name: White Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- forest
+- woodland
+- deciduous
+- spreading
+- lobed
+- oak-leaf
+- shaggy-bark
+aliases:
+- Quercus alba
+flora:
+  default_seed: 81535
+  recipe:
+    species: White Oak

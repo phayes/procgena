@@ -1,0 +1,16 @@
+name: String of Pearls
+group: Succulent
+tags:
+- succulent
+- africa
+- south-africa
+- dry
+- garden
+- succulents
+- trailing
+aliases:
+- Curio rowleyanus
+flora:
+  default_seed: 130243
+  recipe:
+    species: String of Pearls

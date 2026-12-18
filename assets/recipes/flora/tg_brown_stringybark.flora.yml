@@ -1,0 +1,20 @@
+name: Brown Stringybark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- heathland
+- coastal
+- evergreen
+- peeling
+- open
+- lance-leaf
+- stringybark-bark
+aliases:
+- Eucalyptus baxteri
+flora:
+  default_seed: 103779
+  recipe:
+    species: Brown Stringybark

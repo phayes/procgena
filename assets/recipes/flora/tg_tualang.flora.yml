@@ -1,0 +1,22 @@
+name: Tualang
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- malaysia
+- indonesia
+- borneo
+- tropical
+- rainforest
+- deciduous
+- emergent
+- buttressed
+- compound-leaf
+- fine-bark
+aliases:
+- Koompassia excelsa
+flora:
+  default_seed: 16344
+  recipe:
+    species: Tualang

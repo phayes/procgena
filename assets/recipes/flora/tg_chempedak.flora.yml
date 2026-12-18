@@ -1,0 +1,20 @@
+name: Chempedak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- tropical
+- rainforest
+- evergreen
+- edible
+- tower
+- oval-leaf
+- fine-bark
+aliases:
+- Artocarpus integer
+flora:
+  default_seed: 129455
+  recipe:
+    species: Chempedak

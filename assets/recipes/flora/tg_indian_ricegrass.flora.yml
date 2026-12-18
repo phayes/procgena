@@ -1,0 +1,25 @@
+name: Indian Ricegrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- california
+- arizona
+- canada
+- mexico
+- desert
+- dry
+- steppe
+- dunes
+- fine
+- airy
+- tufted
+- cutout
+aliases:
+- Eriocoma hymenoides
+flora:
+  default_seed: 45350
+  recipe:
+    species: Indian Ricegrass

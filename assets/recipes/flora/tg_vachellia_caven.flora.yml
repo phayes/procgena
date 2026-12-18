@@ -1,0 +1,21 @@
+name: Vachellia caven
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- chile
+- thorn
+- woodland
+- grassland
+- deciduous
+- yellow
+- wattle-leaf
+- furrowed-bark
+aliases:
+- Vachellia caven
+flora:
+  default_seed: 652565
+  recipe:
+    species: Vachellia caven

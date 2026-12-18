@@ -1,0 +1,18 @@
+name: European White Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- floodplain
+- forest
+- deciduous
+- vase
+- oval-leaf
+- shaggy-bark
+aliases:
+- Ulmus laevis
+flora:
+  default_seed: 124215
+  recipe:
+    species: European White Elm

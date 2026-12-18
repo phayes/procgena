@@ -1,0 +1,21 @@
+name: Heart of Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- rainforest
+- understory
+- shade
+- evergreen
+- feather
+- upright
+- frond-leaf
+- ringed-bark
+aliases:
+- Euterpe edulis
+flora:
+  default_seed: 636546
+  recipe:
+    species: Heart of Palm

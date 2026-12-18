@@ -1,0 +1,25 @@
+name: Bigleaf Mahogany
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- seasonal
+- rainforest
+- canopy
+- deciduous
+- pinnate
+- spreading
+- compound-leaf
+- furrowed-bark
+aliases:
+- Swietenia macrophylla
+flora:
+  default_seed: 631721
+  recipe:
+    species: Bigleaf Mahogany

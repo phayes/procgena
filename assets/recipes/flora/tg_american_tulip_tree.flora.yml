@@ -1,0 +1,22 @@
+name: American Tulip Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- woodland
+- deciduous
+- autumn
+- yellow
+- tulip-leaf
+- furrowed-bark
+aliases:
+- Liriodendron tulipifera
+flora:
+  default_seed: 6831
+  recipe:
+    species: American Tulip Tree

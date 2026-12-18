@@ -1,0 +1,26 @@
+name: Dhaman Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- gujarat
+- kutch
+- africa
+- south-africa
+- madagascar
+- dry
+- grassland
+- pasture
+- buffel
+- tufted
+- bristly
+- perennial
+- cutout
+aliases:
+- Cenchrus ciliaris
+flora:
+  default_seed: 95112
+  recipe:
+    species: Dhaman Grass

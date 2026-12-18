@@ -1,0 +1,24 @@
+name: Lenga Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- chile
+- argentina
+- patagonia
+- temperate
+- mountain
+- alpine
+- deciduous
+- red
+- autumn
+- windswept
+- round-leaf
+- plate-bark
+aliases:
+- Nothofagus pumilio
+flora:
+  default_seed: 15759
+  recipe:
+    species: Lenga Beech

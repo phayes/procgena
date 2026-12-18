@@ -1,0 +1,20 @@
+name: Noble Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- mountain
+- forest
+- evergreen
+- silver
+- spire
+- needle-leaf
+- furrowed-bark
+aliases:
+- Abies procera
+flora:
+  default_seed: 118320
+  recipe:
+    species: Noble Fir

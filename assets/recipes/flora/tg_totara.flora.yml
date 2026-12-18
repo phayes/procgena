@@ -1,0 +1,19 @@
+name: Tōtara
+group: Conifers
+tags:
+- tree
+- conifer
+- new-zealand
+- oceania
+- temperate
+- forest
+- evergreen
+- dome
+- needle-leaf
+- fibrous-bark
+aliases:
+- Podocarpus totara
+flora:
+  default_seed: 134695
+  recipe:
+    species: Tōtara

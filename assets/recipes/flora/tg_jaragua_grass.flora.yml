@@ -1,0 +1,22 @@
+name: Jaragua Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- asia
+- china
+- south-africa
+- savanna
+- grassland
+- perennial
+- rust
+- paired
+- cutout
+aliases:
+- Hyparrhenia rufa
+flora:
+  default_seed: 672830
+  recipe:
+    species: Jaragua Grass

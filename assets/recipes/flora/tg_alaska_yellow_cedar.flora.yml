@@ -1,0 +1,23 @@
+name: Alaska Yellow Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- boreal
+- coastal
+- rainforest
+- mountain
+- evergreen
+- weeping
+- scale
+- scale-leaf
+- fibrous-bark
+aliases:
+- Callitropsis nootkatensis
+flora:
+  default_seed: 615895
+  recipe:
+    species: Alaska Yellow Cedar

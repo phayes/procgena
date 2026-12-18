@@ -1,0 +1,21 @@
+name: Pōhutukawa
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- new-zealand
+- coastal
+- temperate
+- subtropical
+- evergreen
+- red
+- spreading
+- brush-leaf
+- furrowed-bark
+aliases:
+- Metrosideros excelsa
+flora:
+  default_seed: 8125
+  recipe:
+    species: Pōhutukawa

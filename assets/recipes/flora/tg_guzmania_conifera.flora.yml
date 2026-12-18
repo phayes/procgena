@@ -1,0 +1,19 @@
+name: Guzmania conifera
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- humid
+- forest
+- canopy
+- orange
+- cone
+- bromeliad
+aliases:
+- Guzmania conifera
+flora:
+  default_seed: 693674
+  recipe:
+    species: Guzmania conifera

@@ -1,0 +1,21 @@
+name: Spotted Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- woodland
+- forest
+- evergreen
+- tall
+- patches
+- lance-leaf
+- spotted-bark
+aliases:
+- Corymbia maculata
+flora:
+  default_seed: 53840
+  recipe:
+    species: Spotted Gum

@@ -1,0 +1,21 @@
+name: Madagascar Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- forest
+- riverbank
+- deciduous
+- coarse
+- palmate
+- palmate-leaf
+- smooth-bark
+aliases:
+- Adansonia madagascariensis
+flora:
+  default_seed: 655846
+  recipe:
+    species: Madagascar Baobab

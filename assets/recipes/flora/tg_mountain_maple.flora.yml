@@ -1,0 +1,21 @@
+name: Mountain Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- mountain
+- forest
+- deciduous
+- opposite
+- low
+- maple-leaf
+- fine-bark
+aliases:
+- Acer spicatum
+flora:
+  default_seed: 110722
+  recipe:
+    species: Mountain Maple

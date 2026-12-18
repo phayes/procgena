@@ -1,0 +1,25 @@
+name: Brazil Nut Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- peru
+- bolivia
+- amazon
+- colombia
+- tropical
+- rainforest
+- deciduous
+- emergent
+- rounded
+- edible
+- oval-leaf
+- furrowed-bark
+aliases:
+- Bertholletia excelsa
+flora:
+  default_seed: 14589
+  recipe:
+    species: Brazil Nut Tree

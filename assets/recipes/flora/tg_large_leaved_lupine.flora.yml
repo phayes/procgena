@@ -1,0 +1,21 @@
+name: Large-leaved Lupine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- meadow
+- mountain
+- purple
+- spires
+- perennial
+- cutout
+aliases:
+- Lupinus polyphyllus
+flora:
+  default_seed: 35863
+  recipe:
+    species: Large-leaved Lupine

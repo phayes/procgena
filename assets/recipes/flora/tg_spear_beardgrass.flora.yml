@@ -1,0 +1,28 @@
+name: Spear Beardgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- africa
+- colombia
+- north-america
+- usa
+- mexico
+- south-africa
+- madagascar
+- ecuador
+- cerrado
+- grassland
+- savanna
+- tufted
+- perennial
+- tall
+- cutout
+aliases:
+- Trachypogon spicatus
+flora:
+  default_seed: 58775
+  recipe:
+    species: Spear Beardgrass

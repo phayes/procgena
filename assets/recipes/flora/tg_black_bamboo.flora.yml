@@ -1,0 +1,16 @@
+name: Black Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- japan
+- woodland
+- garden
+- bamboos
+aliases:
+- Phyllostachys nigra
+flora:
+  default_seed: 133954
+  recipe:
+    species: Black Bamboo

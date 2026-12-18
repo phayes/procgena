@@ -1,0 +1,23 @@
+name: Autumn Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- asia
+- japan
+- china
+- korea
+- temperate
+- woodland
+- garden
+- understorey
+- shade
+- copper
+- evergreen
+- cutout
+aliases:
+- Dryopteris erythrosora
+flora:
+  default_seed: 84909
+  recipe:
+    species: Autumn Fern

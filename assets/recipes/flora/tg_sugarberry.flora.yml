@@ -1,0 +1,20 @@
+name: Sugarberry
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- wetland
+- floodplain
+- deciduous
+- broad
+- oval-leaf
+- fine-bark
+aliases:
+- Celtis laevigata
+flora:
+  default_seed: 120678
+  recipe:
+    species: Sugarberry

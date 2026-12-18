@@ -1,0 +1,17 @@
+name: Pachypodium baronii
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- scrub
+- limestone
+- spiny
+- red
+aliases:
+- Pachypodium baronii
+flora:
+  default_seed: 665110
+  recipe:
+    species: Pachypodium baronii

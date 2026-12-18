@@ -1,0 +1,16 @@
+name: Fishhook Barrel
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- usa
+- desert
+- dry
+- cacti
+aliases:
+- Ferocactus wislizeni
+flora:
+  default_seed: 106740
+  recipe:
+    species: Fishhook Barrel

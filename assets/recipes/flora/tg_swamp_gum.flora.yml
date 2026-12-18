@@ -1,0 +1,20 @@
+name: Swamp Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- wetland
+- woodland
+- evergreen
+- rough-base
+- broad
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus ovata
+flora:
+  default_seed: 102862
+  recipe:
+    species: Swamp Gum

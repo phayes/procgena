@@ -1,0 +1,17 @@
+name: Golden Barrel Cactus
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- desert
+- dry
+- cacti
+- barrel
+- golden
+aliases:
+- Echinocactus grusonii
+flora:
+  default_seed: 105503
+  recipe:
+    species: Golden Barrel Cactus

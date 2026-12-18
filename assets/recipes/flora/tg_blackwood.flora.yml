@@ -1,0 +1,23 @@
+name: Blackwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- east
+- temperate
+- wet
+- forest
+- riparian
+- evergreen
+- upright
+- dense
+- lance-leaf
+- furrowed-bark
+aliases:
+- Acacia melanoxylon
+flora:
+  default_seed: 620720
+  recipe:
+    species: Blackwood

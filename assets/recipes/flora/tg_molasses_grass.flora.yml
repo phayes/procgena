@@ -1,0 +1,20 @@
+name: Molasses Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- south-africa
+- savanna
+- grassland
+- perennial
+- loose
+- pink
+- cutout
+aliases:
+- Melinis minutiflora
+flora:
+  default_seed: 672058
+  recipe:
+    species: Molasses Grass

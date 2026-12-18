@@ -1,0 +1,23 @@
+name: Scots Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- asia
+- uk
+- scandinavia
+- china
+- temperate
+- boreal
+- woodland
+- evergreen
+- spreading
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus sylvestris
+flora:
+  default_seed: 98
+  recipe:
+    species: Scots Pine

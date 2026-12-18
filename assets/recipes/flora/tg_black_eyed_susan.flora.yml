@@ -1,0 +1,20 @@
+name: Black-eyed Susan
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- prairie
+- meadow
+- yellow
+- cutout
+aliases:
+- Rudbeckia hirta
+flora:
+  default_seed: 35505
+  recipe:
+    species: Black-eyed Susan

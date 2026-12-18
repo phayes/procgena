@@ -1,0 +1,23 @@
+name: Radiata Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- coastal
+- mediterranean
+- plantation
+- evergreen
+- tufted
+- cones
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus radiata
+flora:
+  default_seed: 83147
+  recipe:
+    species: Radiata Pine

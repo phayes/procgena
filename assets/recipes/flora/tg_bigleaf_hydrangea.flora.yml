@@ -1,0 +1,21 @@
+name: Bigleaf Hydrangea
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- temperate
+- garden
+- deciduous
+- flowering
+- blue
+- rounded
+- bloom-leaf
+- scroll-bark
+aliases:
+- Hydrangea macrophylla
+flora:
+  default_seed: 32462
+  recipe:
+    species: Bigleaf Hydrangea

@@ -1,0 +1,19 @@
+name: Mountain Cabbage Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- new-zealand
+- oceania
+- mountain
+- forest
+- evergreen
+- column
+- lance-leaf
+- cork-bark
+aliases:
+- Cordyline indivisa
+flora:
+  default_seed: 135219
+  recipe:
+    species: Mountain Cabbage Tree

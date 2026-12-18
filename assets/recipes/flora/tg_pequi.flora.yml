@@ -1,0 +1,20 @@
+name: Pequi
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- savanna
+- woodland
+- dry
+- deciduous
+- cream
+- brush-leaf
+- cork-bark
+aliases:
+- Caryocar brasiliense
+flora:
+  default_seed: 640213
+  recipe:
+    species: Pequi

@@ -1,0 +1,21 @@
+name: Perrier’s Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- rocky
+- forest
+- limestone
+- deciduous
+- sparse
+- palmate
+- palmate-leaf
+- fine-bark
+aliases:
+- Adansonia perrieri
+flora:
+  default_seed: 656039
+  recipe:
+    species: Perrier’s Baobab

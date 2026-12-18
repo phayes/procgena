@@ -1,0 +1,22 @@
+name: Sweet Thorn
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- botswana
+- grassland
+- savanna
+- dry
+- spiny
+- spreading
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Vachellia karroo
+flora:
+  default_seed: 81678
+  recipe:
+    species: Sweet Thorn

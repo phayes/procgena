@@ -1,0 +1,16 @@
+name: Jade Plant
+group: Succulent
+tags:
+- succulent
+- africa
+- south-africa
+- dry
+- garden
+- succulents
+- rounded
+aliases:
+- Crassula ovata
+flora:
+  default_seed: 127769
+  recipe:
+    species: Jade Plant

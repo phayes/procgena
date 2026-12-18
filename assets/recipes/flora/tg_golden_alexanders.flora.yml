@@ -1,0 +1,25 @@
+name: Golden Alexanders
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- woodland
+- meadow
+- yellow
+- spring
+- umbels
+- perennial
+- cutout
+aliases:
+- Zizia aurea
+flora:
+  default_seed: 87773
+  recipe:
+    species: Golden Alexanders

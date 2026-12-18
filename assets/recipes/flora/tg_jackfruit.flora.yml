@@ -1,0 +1,21 @@
+name: Jackfruit
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- india
+- tropical
+- orchard
+- evergreen
+- glossy
+- edible
+- oval
+- oval-leaf
+- mottled-bark
+aliases:
+- Artocarpus heterophyllus
+flora:
+  default_seed: 129324
+  recipe:
+    species: Jackfruit

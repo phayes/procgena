@@ -1,0 +1,23 @@
+name: Heart-leaved Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- blue
+- fall
+- perennial
+- cutout
+aliases:
+- Symphyotrichum cordifolium
+flora:
+  default_seed: 101019
+  recipe:
+    species: Heart-leaved Aster

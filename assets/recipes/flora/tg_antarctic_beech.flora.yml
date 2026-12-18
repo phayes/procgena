@@ -1,0 +1,19 @@
+name: Antarctic Beech
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- mountain
+- woodland
+- deciduous
+- windswept
+- oval-leaf
+- satin-bark
+aliases:
+- Nothofagus antarctica
+flora:
+  default_seed: 135612
+  recipe:
+    species: Antarctic Beech

@@ -1,0 +1,23 @@
+name: Tatar Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- asia
+- japan
+- china
+- woodland
+- dry
+- deciduous
+- opposite
+- serrated
+- low
+- oval-leaf
+- fine-bark
+aliases:
+- Acer tataricum
+flora:
+  default_seed: 111901
+  recipe:
+    species: Tatar Maple

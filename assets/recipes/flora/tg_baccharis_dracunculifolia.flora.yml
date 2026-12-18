@@ -1,0 +1,21 @@
+name: Baccharis dracunculifolia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- sunny
+- scrub
+- grassland
+- evergreen
+- white
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Baccharis dracunculifolia
+flora:
+  default_seed: 644652
+  recipe:
+    species: Baccharis dracunculifolia

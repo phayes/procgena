@@ -1,0 +1,19 @@
+name: Monarch Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- mountain
+- forest
+- deciduous
+- tower
+- oval-leaf
+- lenticel-bark
+aliases:
+- Betula maximowicziana
+flora:
+  default_seed: 113473
+  recipe:
+    species: Monarch Birch

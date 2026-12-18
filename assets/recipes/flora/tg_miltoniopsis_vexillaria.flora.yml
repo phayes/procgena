@@ -1,0 +1,18 @@
+name: Miltoniopsis vexillaria
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- humid
+- montane
+- forest
+- pansy
+- orchid
+aliases:
+- Miltoniopsis vexillaria
+flora:
+  default_seed: 691165
+  recipe:
+    species: Miltoniopsis vexillaria

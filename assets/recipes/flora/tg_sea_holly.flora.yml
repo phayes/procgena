@@ -1,0 +1,19 @@
+name: Sea Holly
+group: Marsh
+tags:
+- marsh
+- europe
+- uk
+- dunes
+- beach
+- coastal
+- marshes
+- blue
+- spiny
+- flowering
+aliases:
+- Eryngium maritimum
+flora:
+  default_seed: 334348
+  recipe:
+    species: Sea Holly

@@ -1,0 +1,19 @@
+name: Broad-leaved Dock
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- uk
+- meadow
+- pasture
+- urban
+- weeds
+- seeded
+aliases:
+- Rumex obtusifolius
+flora:
+  default_seed: 229203
+  recipe:
+    species: Broad-leaved Dock

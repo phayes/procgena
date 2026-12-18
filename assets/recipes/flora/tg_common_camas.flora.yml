@@ -1,0 +1,22 @@
+name: Common Camas
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- prairie
+- wetland
+- meadow
+- blue
+- spring
+- perennial
+- cutout
+aliases:
+- Camassia quamash
+flora:
+  default_seed: 51794
+  recipe:
+    species: Common Camas

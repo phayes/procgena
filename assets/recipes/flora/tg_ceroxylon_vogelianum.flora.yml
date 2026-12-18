@@ -1,0 +1,21 @@
+name: Ceroxylon vogelianum
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- colombia
+- montane
+- forest
+- wax
+- slender
+- tall
+- frond-leaf
+- ringed-bark
+aliases:
+- Ceroxylon vogelianum
+flora:
+  default_seed: 690200
+  recipe:
+    species: Ceroxylon vogelianum

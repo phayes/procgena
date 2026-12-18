@@ -1,0 +1,22 @@
+name: Blue Guarri
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- zimbabwe
+- savanna
+- scrub
+- woodland
+- evergreen
+- rounded
+- blue-green
+- oval-leaf
+- reticulate-bark
+aliases:
+- Euclea crispa
+flora:
+  default_seed: 57701
+  recipe:
+    species: Blue Guarri

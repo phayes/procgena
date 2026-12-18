@@ -1,0 +1,22 @@
+name: Thor
+group: Succulent
+tags:
+- succulent
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- thorn-scrub
+- scrub
+- leafless
+- spiny
+- ribbed
+- candelabra
+aliases:
+- Euphorbia caducifolia
+flora:
+  default_seed: 238019
+  recipe:
+    species: Thor

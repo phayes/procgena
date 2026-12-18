@@ -1,0 +1,31 @@
+name: Tufted Hairgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- asia
+- north-america
+- canada
+- usa
+- mexico
+- oceania
+- australia
+- japan
+- china
+- uk
+- michigan
+- alpine
+- boreal
+- wetland
+- meadow
+- tufted
+- golden
+- fine
+- cutout
+aliases:
+- Deschampsia cespitosa
+flora:
+  default_seed: 39085
+  recipe:
+    species: Tufted Hairgrass

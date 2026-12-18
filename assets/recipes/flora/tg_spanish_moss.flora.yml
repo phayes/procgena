@@ -1,0 +1,24 @@
+name: Spanish Moss
+group: Epiphyte
+tags:
+- epiphyte
+- north-america
+- south-america
+- colombia
+- usa
+- mexico
+- brazil
+- ecuador
+- chile
+- tropical
+- rainforest
+- epiphytes
+- silver
+- hanging
+- trailing
+aliases:
+- Tillandsia usneoides
+flora:
+  default_seed: 307134
+  recipe:
+    species: Spanish Moss

@@ -1,0 +1,20 @@
+name: White Box
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- silver
+- open
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus albens
+flora:
+  default_seed: 103124
+  recipe:
+    species: White Box

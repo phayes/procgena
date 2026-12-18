@@ -1,0 +1,21 @@
+name: Pecan
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- floodplain
+- orchard
+- deciduous
+- edible
+- dome
+- compound-leaf
+- shaggy-bark
+aliases:
+- Carya illinoinensis
+flora:
+  default_seed: 121464
+  recipe:
+    species: Pecan

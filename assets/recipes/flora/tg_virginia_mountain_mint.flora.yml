@@ -1,0 +1,24 @@
+name: Virginia Mountain Mint
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- wetland
+- white
+- aromatic
+- perennial
+- cutout
+aliases:
+- Pycnanthemum virginianum
+flora:
+  default_seed: 88310
+  recipe:
+    species: Virginia Mountain Mint

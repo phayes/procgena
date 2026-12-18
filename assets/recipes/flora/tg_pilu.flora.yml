@@ -1,0 +1,27 @@
+name: Pilu
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- gujarat
+- kutch
+- africa
+- south-africa
+- dry
+- saline
+- coastal
+- thorn-scrub
+- evergreen
+- spreading
+- drooping
+- toothbrush
+- oval-leaf
+- lenticel-bark
+aliases:
+- Salvadora persica
+flora:
+  default_seed: 231151
+  recipe:
+    species: Pilu

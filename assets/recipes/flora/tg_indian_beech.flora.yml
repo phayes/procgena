@@ -1,0 +1,25 @@
+name: Indian Beech
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- india
+- oceania
+- australia
+- japan
+- china
+- coastal
+- subtropical
+- evergreen
+- glossy
+- pink
+- dome
+- compound-leaf
+- fine-bark
+aliases:
+- Pongamia pinnata
+flora:
+  default_seed: 128800
+  recipe:
+    species: Indian Beech

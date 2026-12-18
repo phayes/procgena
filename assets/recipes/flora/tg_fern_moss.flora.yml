@@ -1,0 +1,17 @@
+name: Fern Moss
+group: Moss
+tags:
+- moss
+- europe
+- north-america
+- woodland
+- forest
+- carpets
+- feathery
+- low-growing
+aliases:
+- Thuidium delicatulum
+flora:
+  default_seed: 312082
+  recipe:
+    species: Fern Moss

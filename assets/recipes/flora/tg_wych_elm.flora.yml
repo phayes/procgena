@@ -1,0 +1,19 @@
+name: Wych Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- mountain
+- woodland
+- deciduous
+- broad
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ulmus glabra
+flora:
+  default_seed: 124346
+  recipe:
+    species: Wych Elm

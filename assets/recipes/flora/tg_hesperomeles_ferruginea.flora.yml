@@ -1,0 +1,22 @@
+name: Hesperomeles ferruginea
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- mountain
+- thicket
+- red
+- fruit
+- silver
+- leaves
+- bloom-leaf
+- scaly-bark
+aliases:
+- Hesperomeles ferruginea
+flora:
+  default_seed: 682673
+  recipe:
+    species: Hesperomeles ferruginea

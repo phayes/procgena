@@ -1,0 +1,20 @@
+name: Narrow-leaved Paperbark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- wetland
+- riparian
+- evergreen
+- aromatic
+- column
+- lance-leaf
+- scroll-bark
+aliases:
+- Melaleuca alternifolia
+flora:
+  default_seed: 105875
+  recipe:
+    species: Narrow-leaved Paperbark

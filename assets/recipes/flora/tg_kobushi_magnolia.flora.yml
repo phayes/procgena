@@ -1,0 +1,20 @@
+name: Kobushi Magnolia
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- japan
+- garden
+- woodland
+- deciduous
+- showy
+- vase
+- oval-leaf
+- smooth-bark
+aliases:
+- Magnolia kobus
+flora:
+  default_seed: 128145
+  recipe:
+    species: Kobushi Magnolia

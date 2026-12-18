@@ -1,0 +1,19 @@
+name: Water Tupelo
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- wetland
+- floodplain
+- deciduous
+- tower
+- oval-leaf
+- furrowed-bark
+aliases:
+- Nyssa aquatica
+flora:
+  default_seed: 122381
+  recipe:
+    species: Water Tupelo

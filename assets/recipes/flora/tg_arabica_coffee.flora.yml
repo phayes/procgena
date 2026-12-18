@@ -1,0 +1,17 @@
+name: Arabica Coffee
+group: Plantation
+tags:
+- plantation
+- africa
+- ethiopia
+- farmland
+- cultivated
+- tropical
+- plantations
+- berry
+aliases:
+- Coffea arabica
+flora:
+  default_seed: 216833
+  recipe:
+    species: Arabica Coffee

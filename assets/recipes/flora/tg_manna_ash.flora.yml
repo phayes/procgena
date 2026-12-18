@@ -1,0 +1,20 @@
+name: Manna Ash
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- mediterranean
+- dry
+- woodland
+- deciduous
+- opposite
+- dome
+- compound-leaf
+- smooth-bark
+aliases:
+- Fraxinus ornus
+flora:
+  default_seed: 125394
+  recipe:
+    species: Manna Ash

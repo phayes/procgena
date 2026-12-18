@@ -1,0 +1,19 @@
+name: Silver Air Plant
+group: Epiphyte
+tags:
+- epiphyte
+- central-america
+- mexico
+- north-america
+- tropical
+- rainforest
+- epiphytes
+- silver
+- curled
+- rosette
+aliases:
+- Tillandsia xerographica
+flora:
+  default_seed: 304660
+  recipe:
+    species: Silver Air Plant

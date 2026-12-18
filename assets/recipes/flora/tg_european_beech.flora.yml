@@ -1,0 +1,19 @@
+name: European Beech
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- temperate
+- woodland
+- deciduous
+- rounded
+- oval-leaf
+- smooth-bark
+aliases:
+- Fagus sylvatica
+flora:
+  default_seed: 316
+  recipe:
+    species: European Beech

@@ -1,0 +1,22 @@
+name: Silky Emu Bush
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- arid
+- scrub
+- evergreen
+- flowering
+- purple
+- silver
+- vase
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Eremophila nivea
+flora:
+  default_seed: 86520
+  recipe:
+    species: Silky Emu Bush

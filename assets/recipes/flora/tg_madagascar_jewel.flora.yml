@@ -1,0 +1,16 @@
+name: Madagascar Jewel
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- forest
+- understory
+- white
+- veined
+aliases:
+- Euphorbia leuconeura
+flora:
+  default_seed: 670900
+  recipe:
+    species: Madagascar Jewel

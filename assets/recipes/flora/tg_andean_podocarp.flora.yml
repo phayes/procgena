@@ -1,0 +1,24 @@
+name: Andean Podocarp
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- cloud
+- forest
+- ridge
+- evergreen
+- strap
+- leaves
+- lance-leaf
+- plate-bark
+aliases:
+- Podocarpus oleifolius
+flora:
+  default_seed: 680164
+  recipe:
+    species: Andean Podocarp

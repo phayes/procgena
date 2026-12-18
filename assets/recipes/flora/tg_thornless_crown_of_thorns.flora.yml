@@ -1,0 +1,17 @@
+name: Thornless Crown of Thorns
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- coastal
+- forest
+- scrub
+- red
+- bracts
+aliases:
+- Euphorbia geroldii
+flora:
+  default_seed: 671286
+  recipe:
+    species: Thornless Crown of Thorns

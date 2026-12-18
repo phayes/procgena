@@ -1,0 +1,24 @@
+name: Wild Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- riparian
+- rainforest
+- buttress
+- evergreen
+- spreading
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus insipida
+flora:
+  default_seed: 675918
+  recipe:
+    species: Wild Fig

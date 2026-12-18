@@ -1,0 +1,23 @@
+name: Gum Rockrose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- spain
+- portugal
+- africa
+- mediterranean
+- dry
+- scrub
+- evergreen
+- flowering
+- white
+- bloom-leaf
+- scaly-bark
+aliases:
+- Cistus ladanifer
+flora:
+  default_seed: 55016
+  recipe:
+    species: Gum Rockrose

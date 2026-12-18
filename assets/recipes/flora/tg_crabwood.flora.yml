@@ -1,0 +1,23 @@
+name: Crabwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- swamp
+- lowland
+- rainforest
+- evergreen
+- pinnate
+- buttress
+- compound-leaf
+- plate-bark
+aliases:
+- Carapa guianensis
+flora:
+  default_seed: 631528
+  recipe:
+    species: Crabwood

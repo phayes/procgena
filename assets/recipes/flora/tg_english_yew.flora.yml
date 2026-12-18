@@ -1,0 +1,23 @@
+name: English Yew
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- asia
+- uk
+- north-africa
+- temperate
+- woodland
+- urban
+- evergreen
+- dense
+- spreading
+- needle-leaf
+- fibrous-bark
+aliases:
+- Taxus baccata
+flora:
+  default_seed: 15509
+  recipe:
+    species: English Yew

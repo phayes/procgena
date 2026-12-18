@@ -1,0 +1,20 @@
+name: Red Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- boreal
+- forest
+- evergreen
+- plume
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus resinosa
+flora:
+  default_seed: 115962
+  recipe:
+    species: Red Pine

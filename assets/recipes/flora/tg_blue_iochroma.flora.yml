@@ -1,0 +1,21 @@
+name: Blue Iochroma
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- montane
+- forest
+- edge
+- purple
+- pendant
+- flowers
+- bloom-leaf
+- fine-bark
+aliases:
+- Iochroma cyaneum
+flora:
+  default_seed: 681708
+  recipe:
+    species: Blue Iochroma

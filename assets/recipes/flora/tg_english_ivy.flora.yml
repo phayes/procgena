@@ -1,0 +1,18 @@
+name: English Ivy
+group: Climber
+tags:
+- climber
+- europe
+- asia
+- uk
+- garden
+- woodland
+- climbers
+- evergreen
+- vine
+aliases:
+- Hedera helix
+flora:
+  default_seed: 262602
+  recipe:
+    species: English Ivy

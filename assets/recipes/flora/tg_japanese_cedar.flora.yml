@@ -1,0 +1,22 @@
+name: Japanese Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- china
+- montane
+- forest
+- temperate
+- evergreen
+- spire
+- tall
+- scale-leaf
+- fibrous-bark
+aliases:
+- Cryptomeria japonica
+flora:
+  default_seed: 81631
+  recipe:
+    species: Japanese Cedar

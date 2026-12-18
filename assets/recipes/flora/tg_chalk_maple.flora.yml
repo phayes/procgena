@@ -1,0 +1,20 @@
+name: Chalk Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- dry
+- woodland
+- deciduous
+- opposite
+- oval
+- maple-leaf
+- smooth-bark
+aliases:
+- Acer leucoderme
+flora:
+  default_seed: 110984
+  recipe:
+    species: Chalk Maple

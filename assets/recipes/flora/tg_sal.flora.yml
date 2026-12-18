@@ -1,0 +1,20 @@
+name: Sal
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- india
+- china
+- tropical
+- forest
+- semi-evergreen
+- tower
+- oval-leaf
+- furrowed-bark
+aliases:
+- Shorea robusta
+flora:
+  default_seed: 129193
+  recipe:
+    species: Sal

@@ -1,0 +1,20 @@
+name: Nerve Plant
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- colombia
+- brazil
+- humid
+- forest
+- floor
+- white
+- reticulated
+- groundcover
+aliases:
+- Fittonia albivenis
+flora:
+  default_seed: 679199
+  recipe:
+    species: Nerve Plant

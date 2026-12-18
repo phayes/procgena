@@ -1,0 +1,22 @@
+name: Silk Floss Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- argentina
+- tropical
+- subtropical
+- dry
+- deciduous
+- pink
+- spreading
+- floss-leaf
+- smooth-bark
+aliases:
+- Ceiba speciosa
+flora:
+  default_seed: 3339
+  recipe:
+    species: Silk Floss Tree

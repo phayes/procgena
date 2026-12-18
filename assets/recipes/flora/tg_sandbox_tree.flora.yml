@@ -1,0 +1,23 @@
+name: Sandbox Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- floodplain
+- lowland
+- deciduous
+- heart-shaped
+- buttress
+- oval-leaf
+- fine-bark
+aliases:
+- Hura crepitans
+flora:
+  default_seed: 632879
+  recipe:
+    species: Sandbox Tree

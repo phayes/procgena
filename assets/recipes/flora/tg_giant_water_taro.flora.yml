@@ -1,0 +1,15 @@
+name: Giant Water Taro
+group: Tropical
+tags:
+- tropical
+- asia
+- china
+- rainforest
+- tropicals
+- wetland
+aliases:
+- Colocasia gigantea
+flora:
+  default_seed: 153746
+  recipe:
+    species: Giant Water Taro

@@ -1,0 +1,22 @@
+name: Deodar Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- himalayas
+- india
+- china
+- temperate
+- mountain
+- evergreen
+- tiered
+- drooping
+- pine-leaf
+- plate-bark
+aliases:
+- Cedrus deodara
+flora:
+  default_seed: 2558
+  recipe:
+    species: Deodar Cedar

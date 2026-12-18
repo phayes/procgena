@@ -1,0 +1,24 @@
+name: Butterfly Milkweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- dry
+- sand
+- orange
+- umbels
+- perennial
+- cutout
+aliases:
+- Asclepias tuberosa
+flora:
+  default_seed: 86699
+  recipe:
+    species: Butterfly Milkweed

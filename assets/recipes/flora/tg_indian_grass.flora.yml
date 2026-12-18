@@ -1,0 +1,23 @@
+name: Indian Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- copper
+- upright
+- fall
+- perennial
+- cutout
+aliases:
+- Sorghastrum nutans
+flora:
+  default_seed: 94396
+  recipe:
+    species: Indian Grass

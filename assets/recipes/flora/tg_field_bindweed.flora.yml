@@ -1,0 +1,23 @@
+name: Field Bindweed
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- china
+- india
+- uk
+- meadow
+- pasture
+- urban
+- weeds
+- vine
+- white
+- flowering
+aliases:
+- Convolvulus arvensis
+flora:
+  default_seed: 230440
+  recipe:
+    species: Field Bindweed

@@ -1,0 +1,24 @@
+name: Bloodroot
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- white
+- lobed
+- spring
+- perennial
+- cutout
+aliases:
+- Sanguinaria canadensis
+flora:
+  default_seed: 94754
+  recipe:
+    species: Bloodroot

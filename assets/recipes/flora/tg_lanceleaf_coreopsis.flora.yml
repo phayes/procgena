@@ -1,0 +1,24 @@
+name: Lanceleaf Coreopsis
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- dry
+- meadow
+- prairie
+- open
+- perennial
+- yellow
+- summer
+- cutout
+aliases:
+- Coreopsis lanceolata
+flora:
+  default_seed: 614158
+  recipe:
+    species: Lanceleaf Coreopsis

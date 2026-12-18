@@ -1,0 +1,27 @@
+name: Wood Millet
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- michigan
+- woodland
+- temperate
+- shade
+- arching
+- green
+- perennial
+- cutout
+aliases:
+- Milium effusum
+flora:
+  default_seed: 44276
+  recipe:
+    species: Wood Millet

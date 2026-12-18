@@ -1,0 +1,22 @@
+name: Common Snowdrop
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- ireland
+- british-hedgerows
+- woodland
+- garden
+- white
+- nodding
+- winter
+- cutout
+aliases:
+- Galanthus nivalis
+flora:
+  default_seed: 66830
+  recipe:
+    species: Common Snowdrop

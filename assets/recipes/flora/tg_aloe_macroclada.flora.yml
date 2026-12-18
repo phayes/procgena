@@ -1,0 +1,17 @@
+name: Aloe macroclada
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- highland
+- grassland
+- rocky
+- spike
+- yellow
+aliases:
+- Aloe macroclada
+flora:
+  default_seed: 665496
+  recipe:
+    species: Aloe macroclada

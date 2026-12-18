@@ -1,0 +1,21 @@
+name: Ruellia asperula
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- dry
+- scrub
+- woodland
+- evergreen
+- red
+- tubular
+- bloom-leaf
+- fine-bark
+aliases:
+- Ruellia asperula
+flora:
+  default_seed: 648512
+  recipe:
+    species: Ruellia asperula

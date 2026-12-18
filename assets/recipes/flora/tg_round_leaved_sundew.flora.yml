@@ -1,0 +1,23 @@
+name: Round-leaved Sundew
+group: Carnivorous
+tags:
+- carnivorous
+- north-america
+- europe
+- asia
+- usa
+- canada
+- japan
+- china
+- uk
+- michigan
+- bog
+- wetland
+- carnivores
+- red
+aliases:
+- Drosera rotundifolia
+flora:
+  default_seed: 246521
+  recipe:
+    species: Round-leaved Sundew

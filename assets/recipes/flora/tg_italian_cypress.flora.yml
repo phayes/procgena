@@ -1,0 +1,20 @@
+name: Italian Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- asia
+- italy
+- mediterranean
+- dry
+- evergreen
+- columnar
+- needle-leaf
+- fibrous-bark
+aliases:
+- Cupressus sempervirens
+flora:
+  default_seed: 887
+  recipe:
+    species: Italian Cypress

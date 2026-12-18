@@ -1,0 +1,18 @@
+name: White Water Lily
+group: Aquatic
+tags:
+- aquatic
+- europe
+- asia
+- uk
+- wetland
+- pond
+- aquatics
+- floating
+- flowering
+aliases:
+- Nymphaea alba
+flora:
+  default_seed: 252706
+  recipe:
+    species: White Water Lily

@@ -1,0 +1,22 @@
+name: Goat Willow
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- asia
+- japan
+- china
+- wetland
+- woodland
+- deciduous
+- open
+- oval-leaf
+- diamond-bark
+aliases:
+- Salix caprea
+flora:
+  default_seed: 125132
+  recipe:
+    species: Goat Willow

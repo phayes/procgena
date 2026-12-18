@@ -1,0 +1,23 @@
+name: Switchgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- prairie
+- wetland
+- upright
+- airy
+- perennial
+- cutout
+aliases:
+- Panicum virgatum
+flora:
+  default_seed: 62892
+  recipe:
+    species: Switchgrass

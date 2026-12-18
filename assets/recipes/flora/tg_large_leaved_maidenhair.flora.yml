@@ -1,0 +1,22 @@
+name: Large-leaved Maidenhair
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- shaded
+- wet
+- banks
+- fern
+- dark
+- stems
+aliases:
+- Adiantum macrophyllum
+flora:
+  default_seed: 695025
+  recipe:
+    species: Large-leaved Maidenhair

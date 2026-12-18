@@ -1,0 +1,23 @@
+name: Dwarf Stone Pine
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- russia
+- china
+- alpine
+- montane
+- evergreen
+- conifer
+- low
+- layered
+- needle-leaf
+- plate-bark
+aliases:
+- Pinus pumila
+flora:
+  default_seed: 92785
+  recipe:
+    species: Dwarf Stone Pine

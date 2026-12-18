@@ -1,0 +1,22 @@
+name: Paperbark Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- mountain
+- woodland
+- garden
+- deciduous
+- autumn
+- peeling
+- copper
+- compound-leaf
+- scroll-bark
+aliases:
+- Acer griseum
+flora:
+  default_seed: 75739
+  recipe:
+    species: Paperbark Maple

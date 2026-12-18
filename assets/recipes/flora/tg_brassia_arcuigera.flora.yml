@@ -1,0 +1,18 @@
+name: Brassia arcuigera
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- humid
+- foothill
+- forest
+- spider
+- orchid
+aliases:
+- Brassia arcuigera
+flora:
+  default_seed: 691937
+  recipe:
+    species: Brassia arcuigera

@@ -1,0 +1,17 @@
+name: Aerangis fastuosa
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- humid
+- forest
+- orchid
+- miniature
+- white
+aliases:
+- Aerangis fastuosa
+flora:
+  default_seed: 669549
+  recipe:
+    species: Aerangis fastuosa

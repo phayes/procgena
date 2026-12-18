@@ -1,0 +1,23 @@
+name: Purple Moor Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- france
+- asia
+- heathland
+- moorland
+- wetland
+- bog
+- tufted
+- purple
+- perennial
+- cutout
+aliases:
+- Molinia caerulea
+flora:
+  default_seed: 47856
+  recipe:
+    species: Purple Moor Grass

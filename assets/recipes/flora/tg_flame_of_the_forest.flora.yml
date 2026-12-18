@@ -1,0 +1,23 @@
+name: Flame of the Forest
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- india
+- china
+- tropical
+- seasonal
+- dry
+- forest
+- deciduous
+- orange
+- trifoliate
+- bloom-leaf
+- block-bark
+aliases:
+- Butea monosperma
+flora:
+  default_seed: 626317
+  recipe:
+    species: Flame of the Forest

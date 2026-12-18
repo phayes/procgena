@@ -1,0 +1,23 @@
+name: Alpine Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- switzerland
+- italy
+- austria
+- alpine
+- mountain
+- heathland
+- evergreen
+- flowering
+- pink
+- bloom-leaf
+- scaly-bark
+aliases:
+- Rhododendron ferrugineum
+flora:
+  default_seed: 54121
+  recipe:
+    species: Alpine Rose

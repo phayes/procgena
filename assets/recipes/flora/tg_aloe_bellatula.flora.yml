@@ -1,0 +1,17 @@
+name: Aloe bellatula
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- cliffs
+- spotted
+- pink
+aliases:
+- Aloe bellatula
+flora:
+  default_seed: 666075
+  recipe:
+    species: Aloe bellatula

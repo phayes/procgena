@@ -1,0 +1,20 @@
+name: Purple Coneflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- michigan
+- prairie
+- meadow
+- pink
+- perennial
+- cutout
+aliases:
+- Echinacea purpurea
+flora:
+  default_seed: 36579
+  recipe:
+    species: Purple Coneflower

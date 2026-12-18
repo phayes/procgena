@@ -1,0 +1,19 @@
+name: Kahikatea
+group: Conifers
+tags:
+- tree
+- conifer
+- new-zealand
+- oceania
+- wetland
+- forest
+- evergreen
+- tower
+- scale-leaf
+- plate-bark
+aliases:
+- Dacrycarpus dacrydioides
+flora:
+  default_seed: 134564
+  recipe:
+    species: Kahikatea

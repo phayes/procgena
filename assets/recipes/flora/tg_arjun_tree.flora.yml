@@ -1,0 +1,22 @@
+name: Arjun Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- tropical
+- riparian
+- riverbank
+- woodland
+- evergreen
+- tall
+- spreading
+- oval-leaf
+- smooth-bark
+aliases:
+- Terminalia arjuna
+flora:
+  default_seed: 626703
+  recipe:
+    species: Arjun Tree

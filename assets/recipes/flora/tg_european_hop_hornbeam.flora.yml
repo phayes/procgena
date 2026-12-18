@@ -1,0 +1,20 @@
+name: European Hop Hornbeam
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- mountain
+- woodland
+- deciduous
+- peeling
+- oval
+- oval-leaf
+- shaggy-bark
+aliases:
+- Ostrya carpinifolia
+flora:
+  default_seed: 125787
+  recipe:
+    species: European Hop Hornbeam

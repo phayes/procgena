@@ -1,0 +1,19 @@
+name: Downy Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- dry
+- woodland
+- deciduous
+- low
+- oak-leaf
+- block-bark
+aliases:
+- Quercus pubescens
+flora:
+  default_seed: 106268
+  recipe:
+    species: Downy Oak

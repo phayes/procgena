@@ -1,0 +1,22 @@
+name: Mexican White Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- mexico
+- usa
+- mountain
+- dry
+- woodland
+- semi-evergreen
+- leathery
+- spreading
+- oval-leaf
+- plate-bark
+aliases:
+- Quercus polymorpha
+flora:
+  default_seed: 618597
+  recipe:
+    species: Mexican White Oak

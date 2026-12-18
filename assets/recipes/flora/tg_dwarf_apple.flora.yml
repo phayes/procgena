@@ -1,0 +1,20 @@
+name: Dwarf Apple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- heathland
+- evergreen
+- opposite
+- twisted
+- oval-leaf
+- scaly-bark
+aliases:
+- Angophora hispida
+flora:
+  default_seed: 105351
+  recipe:
+    species: Dwarf Apple

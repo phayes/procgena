@@ -1,0 +1,23 @@
+name: Blackthorn
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- ireland
+- british-hedgerows
+- hedgerow
+- scrub
+- deciduous
+- blue
+- berries
+- thorny
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Prunus spinosa
+flora:
+  default_seed: 66114
+  recipe:
+    species: Blackthorn

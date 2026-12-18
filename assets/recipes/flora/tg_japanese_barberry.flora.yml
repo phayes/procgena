@@ -1,0 +1,23 @@
+name: Japanese Barberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- garden
+- woodland
+- deciduous
+- hedge
+- red
+- berries
+- thorny
+- fountain
+- bloom-leaf
+- scaly-bark
+aliases:
+- Berberis thunbergii
+flora:
+  default_seed: 89205
+  recipe:
+    species: Japanese Barberry

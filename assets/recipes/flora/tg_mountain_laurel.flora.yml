@@ -1,0 +1,21 @@
+name: Mountain Laurel
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mountain
+- woodland
+- forest
+- evergreen
+- flowering
+- pink
+- bloom-leaf
+- scroll-bark
+aliases:
+- Kalmia latifolia
+flora:
+  default_seed: 52331
+  recipe:
+    species: Mountain Laurel

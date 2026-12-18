@@ -1,0 +1,22 @@
+name: Orchid Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- india
+- china
+- subtropical
+- garden
+- dry
+- deciduous
+- pink
+- split
+- oval-leaf
+- smooth-bark
+aliases:
+- Bauhinia variegata
+flora:
+  default_seed: 27342
+  recipe:
+    species: Orchid Tree

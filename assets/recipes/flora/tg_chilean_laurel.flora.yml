@@ -1,0 +1,20 @@
+name: Chilean Laurel
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- rainforest
+- forest
+- evergreen
+- opposite
+- tower
+- oval-leaf
+- furrowed-bark
+aliases:
+- Laurelia sempervirens
+flora:
+  default_seed: 136267
+  recipe:
+    species: Chilean Laurel

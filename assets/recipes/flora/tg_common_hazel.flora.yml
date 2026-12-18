@@ -1,0 +1,23 @@
+name: Common Hazel
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- asia
+- woodland
+- temperate
+- hedgerow
+- deciduous
+- rounded
+- coppice
+- edible
+- oval-leaf
+- lenticel-bark
+aliases:
+- Corylus avellana
+flora:
+  default_seed: 44097
+  recipe:
+    species: Common Hazel

@@ -1,0 +1,22 @@
+name: Iriartea deltoidea
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- amazon
+- rainforest
+- stilt
+- roots
+- feather
+- frond-leaf
+- ringed-bark
+aliases:
+- Iriartea deltoidea
+flora:
+  default_seed: 689235
+  recipe:
+    species: Iriartea deltoidea

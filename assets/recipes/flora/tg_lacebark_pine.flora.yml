@@ -1,0 +1,21 @@
+name: Lacebark Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- china
+- mountain
+- woodland
+- evergreen
+- needles
+- white-bark
+- patches
+- pine-leaf
+- mottled-bark
+aliases:
+- Pinus bungeana
+flora:
+  default_seed: 43056
+  recipe:
+    species: Lacebark Pine

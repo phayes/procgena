@@ -1,0 +1,20 @@
+name: Japanese Blood Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- japan
+- china
+- east-asian-forests
+- grassland
+- hillside
+- red-tipped
+- rhizomatous
+- cutout
+aliases:
+- Imperata cylindrica ‘Rubra’
+flora:
+  default_seed: 70052
+  recipe:
+    species: Japanese Blood Grass

@@ -1,0 +1,25 @@
+name: Black Tupelo
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- wetland
+- woodland
+- temperate
+- riparian
+- deciduous
+- autumn
+- red
+- oval-leaf
+- block-bark
+aliases:
+- Nyssa sylvatica
+flora:
+  default_seed: 719
+  recipe:
+    species: Black Tupelo

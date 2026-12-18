@@ -1,0 +1,19 @@
+name: Two-needle Pinyon
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- dry
+- desert
+- evergreen
+- low
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus edulis
+flora:
+  default_seed: 115307
+  recipe:
+    species: Two-needle Pinyon

@@ -1,0 +1,17 @@
+name: Epidendrum medusae
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- cloud
+- forest
+- branches
+- fringed
+- orchid
+aliases:
+- Epidendrum medusae
+flora:
+  default_seed: 692516
+  recipe:
+    species: Epidendrum medusae

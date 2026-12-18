@@ -1,0 +1,21 @@
+name: Heath Banksia
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- coastal
+- heathland
+- evergreen
+- flowering
+- orange
+- columnar
+- bloom-leaf
+- cork-bark
+aliases:
+- Banksia ericifolia
+flora:
+  default_seed: 87236
+  recipe:
+    species: Heath Banksia

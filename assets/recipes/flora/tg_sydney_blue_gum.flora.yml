@@ -1,0 +1,20 @@
+name: Sydney Blue Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- woodland
+- coastal
+- evergreen
+- rough-base
+- tower
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus saligna
+flora:
+  default_seed: 102076
+  recipe:
+    species: Sydney Blue Gum

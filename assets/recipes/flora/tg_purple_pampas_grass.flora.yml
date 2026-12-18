@@ -1,0 +1,19 @@
+name: Purple Pampas Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- ecuador
+- colombia
+- highland
+- grassland
+- mauve
+- plumes
+- cutout
+aliases:
+- Cortaderia jubata
+flora:
+  default_seed: 684989
+  recipe:
+    species: Purple Pampas Grass

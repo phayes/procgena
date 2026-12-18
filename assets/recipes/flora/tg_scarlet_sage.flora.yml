@@ -1,0 +1,29 @@
+name: Scarlet Sage
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- colombia
+- north-america
+- usa
+- mexico
+- brazil
+- ecuador
+- lowland
+- tropical
+- woodland
+- edge
+- meadow
+- perennial
+- red
+- flowering
+- spike
+- cutout
+aliases:
+- Salvia coccinea
+flora:
+  default_seed: 625931
+  recipe:
+    species: Scarlet Sage

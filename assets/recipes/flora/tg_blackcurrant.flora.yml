@@ -1,0 +1,19 @@
+name: Blackcurrant
+group: Berry
+tags:
+- berry
+- europe
+- asia
+- woodland
+- hedgerow
+- garden
+- berries
+- fruit
+- edible
+- black
+aliases:
+- Ribes nigrum
+flora:
+  default_seed: 283631
+  recipe:
+    species: Blackcurrant

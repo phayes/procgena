@@ -1,0 +1,16 @@
+name: Philodendron pastazanum
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- rainforest
+- floor
+- heart
+- pleated
+aliases:
+- Philodendron pastazanum
+flora:
+  default_seed: 679006
+  recipe:
+    species: Philodendron pastazanum

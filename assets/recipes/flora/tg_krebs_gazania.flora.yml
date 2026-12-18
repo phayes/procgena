@@ -1,0 +1,21 @@
+name: Krebs Gazania
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- grassland
+- dry
+- savanna
+- orange
+- low
+- perennial
+- cutout
+aliases:
+- Gazania krebsiana
+flora:
+  default_seed: 58059
+  recipe:
+    species: Krebs Gazania

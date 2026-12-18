@@ -1,0 +1,22 @@
+name: Tussock Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- meadow
+- green
+- summer
+- perennial
+- cutout
+aliases:
+- Carex stricta
+flora:
+  default_seed: 98155
+  recipe:
+    species: Tussock Sedge

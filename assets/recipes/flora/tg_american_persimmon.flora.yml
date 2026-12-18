@@ -1,0 +1,21 @@
+name: American Persimmon
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- woodland
+- floodplain
+- temperate
+- deciduous
+- edible
+- orange
+- oval-leaf
+- block-bark
+aliases:
+- Diospyros virginiana
+flora:
+  default_seed: 23850
+  recipe:
+    species: American Persimmon

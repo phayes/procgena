@@ -1,0 +1,23 @@
+name: Compass Plant
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- grassland
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Silphium laciniatum
+flora:
+  default_seed: 93143
+  recipe:
+    species: Compass Plant

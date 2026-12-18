@@ -1,0 +1,22 @@
+name: Blue Felicia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- coastal
+- scrub
+- sandy
+- slopes
+- perennial
+- blue
+- flowering
+- cutout
+aliases:
+- Felicia amelloides
+flora:
+  default_seed: 629212
+  recipe:
+    species: Blue Felicia

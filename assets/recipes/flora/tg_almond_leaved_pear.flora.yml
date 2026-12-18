@@ -1,0 +1,19 @@
+name: Almond-leaved Pear
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- mediterranean
+- woodland
+- dry
+- deciduous
+- oval
+- lance-leaf
+- block-bark
+aliases:
+- Pyrus spinosa
+flora:
+  default_seed: 124084
+  recipe:
+    species: Almond-leaved Pear

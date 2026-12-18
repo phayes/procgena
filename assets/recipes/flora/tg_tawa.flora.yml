@@ -1,0 +1,19 @@
+name: Tawa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- new-zealand
+- oceania
+- temperate
+- rainforest
+- evergreen
+- rounded
+- lance-leaf
+- fine-bark
+aliases:
+- Beilschmiedia tawa
+flora:
+  default_seed: 120
+  recipe:
+    species: Tawa

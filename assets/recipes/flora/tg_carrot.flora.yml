@@ -1,0 +1,22 @@
+name: Carrot
+group: Crops
+tags:
+- crop
+- asia
+- europe
+- north-america
+- china
+- uk
+- farmland
+- cultivated
+- edible
+- root
+- vegetable
+- divided
+- cutout
+aliases:
+- Daucus carota
+flora:
+  default_seed: 82761
+  recipe:
+    species: Carrot

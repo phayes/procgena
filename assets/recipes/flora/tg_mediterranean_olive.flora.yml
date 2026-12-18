@@ -1,0 +1,26 @@
+name: Mediterranean Olive
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- africa
+- asia
+- italy
+- spain
+- china
+- south-africa
+- mediterranean
+- dry
+- evergreen
+- spreading
+- silver
+- edible
+- lance-leaf
+- furrowed-bark
+aliases:
+- Olea europaea
+flora:
+  default_seed: 481
+  recipe:
+    species: Mediterranean Olive

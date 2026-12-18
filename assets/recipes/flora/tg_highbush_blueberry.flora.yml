@@ -1,0 +1,25 @@
+name: Highbush Blueberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- bog
+- woodland
+- wetland
+- blue
+- berries
+- deciduous
+- edible
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Vaccinium corymbosum
+flora:
+  default_seed: 62534
+  recipe:
+    species: Highbush Blueberry

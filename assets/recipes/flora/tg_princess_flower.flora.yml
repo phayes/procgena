@@ -1,0 +1,21 @@
+name: Princess Flower
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- subtropical
+- rainforest
+- garden
+- evergreen
+- flowering
+- purple
+- bloom-leaf
+- smooth-bark
+aliases:
+- Pleroma urvilleanum
+flora:
+  default_seed: 38369
+  recipe:
+    species: Princess Flower

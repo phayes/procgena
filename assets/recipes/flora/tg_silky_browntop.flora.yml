@@ -1,0 +1,24 @@
+name: Silky Browntop
+group: Grasses
+tags:
+- grass
+- groundcover
+- australia
+- oceania
+- asia
+- africa
+- south-africa
+- madagascar
+- woodland
+- savanna
+- grassland
+- tufted
+- golden
+- perennial
+- cutout
+aliases:
+- Eulalia aurea
+flora:
+  default_seed: 56985
+  recipe:
+    species: Silky Browntop

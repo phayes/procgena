@@ -1,0 +1,20 @@
+name: Salmon Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- glossy
+- umbrella
+- lance-leaf
+- satin-bark
+aliases:
+- Eucalyptus salmonophloia
+flora:
+  default_seed: 104565
+  recipe:
+    species: Salmon Gum

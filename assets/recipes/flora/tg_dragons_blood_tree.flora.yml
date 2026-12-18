@@ -1,0 +1,22 @@
+name: Dragon's Blood Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- yemen
+- socotra
+- dry
+- desert
+- mountain
+- evergreen
+- umbrella
+- rosette
+- sword-leaf
+- fine-bark
+aliases:
+- Dracaena cinnabari
+flora:
+  default_seed: 572
+  recipe:
+    species: Dragon's Blood Tree

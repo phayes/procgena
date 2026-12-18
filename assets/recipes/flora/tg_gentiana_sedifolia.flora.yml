@@ -1,0 +1,24 @@
+name: Gentiana sedifolia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- wet
+- alpine
+- meadow
+- blue
+- white
+- stars
+- cutout
+aliases:
+- Gentiana sedifolia
+flora:
+  default_seed: 684217
+  recipe:
+    species: Gentiana sedifolia

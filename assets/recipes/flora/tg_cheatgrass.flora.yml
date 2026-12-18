@@ -1,0 +1,20 @@
+name: Cheatgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- asia
+- china
+- dry
+- steppe
+- drooping
+- golden
+- annual
+- cutout
+aliases:
+- Bromus tectorum
+flora:
+  default_seed: 34968
+  recipe:
+    species: Cheatgrass

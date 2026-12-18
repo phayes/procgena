@@ -1,0 +1,23 @@
+name: Mexican Blue Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- mexico
+- mountain
+- rocky
+- dry
+- woodland
+- evergreen
+- blue
+- rounded
+- needles
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus maximartinezii
+flora:
+  default_seed: 618404
+  recipe:
+    species: Mexican Blue Pine

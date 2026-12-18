@@ -1,0 +1,23 @@
+name: Pink Everlasting
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- oceania
+- australia
+- semiarid
+- sandy
+- plains
+- meadow
+- annual
+- pink
+- papery
+- yellow
+- cutout
+aliases:
+- Rhodanthe chlorocephala
+flora:
+  default_seed: 620334
+  recipe:
+    species: Pink Everlasting

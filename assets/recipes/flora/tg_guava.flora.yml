@@ -1,0 +1,21 @@
+name: Guava
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- central-america
+- mexico
+- tropical
+- orchard
+- evergreen
+- opposite
+- edible
+- low
+- oval-leaf
+- mottled-bark
+aliases:
+- Psidium guajava
+flora:
+  default_seed: 130241
+  recipe:
+    species: Guava

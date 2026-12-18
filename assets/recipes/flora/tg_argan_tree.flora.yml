@@ -1,0 +1,22 @@
+name: Argan Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- morocco
+- algeria
+- mediterranean
+- dry
+- woodland
+- evergreen
+- twisted
+- spreading
+- oval-leaf
+- furrowed-bark
+aliases:
+- Sideroxylon spinosum
+flora:
+  default_seed: 20354
+  recipe:
+    species: Argan Tree

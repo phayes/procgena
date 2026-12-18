@@ -1,0 +1,22 @@
+name: Golden Chain Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- europe
+- alps
+- temperate
+- woodland
+- mountain
+- deciduous
+- yellow
+- spring
+- drooping
+- raceme-leaf
+- fine-bark
+aliases:
+- Laburnum anagyroides
+flora:
+  default_seed: 197
+  recipe:
+    species: Golden Chain Tree

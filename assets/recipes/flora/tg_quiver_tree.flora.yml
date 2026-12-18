@@ -1,0 +1,22 @@
+name: Quiver Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- namibia
+- south-africa
+- desert
+- dry
+- savanna
+- evergreen
+- rosette
+- forked
+- succulent-leaf
+- smooth-bark
+aliases:
+- Aloidendron dichotomum
+flora:
+  default_seed: 14472
+  recipe:
+    species: Quiver Tree

@@ -1,0 +1,20 @@
+name: Chinese Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- japan
+- garden
+- urban
+- deciduous
+- vase
+- oval-leaf
+- mottled-bark
+aliases:
+- Ulmus parvifolia
+flora:
+  default_seed: 126180
+  recipe:
+    species: Chinese Elm

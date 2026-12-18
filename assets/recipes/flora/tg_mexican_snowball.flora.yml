@@ -1,0 +1,15 @@
+name: Mexican Snowball
+group: Succulent
+tags:
+- succulent
+- north-america
+- mexico
+- dry
+- garden
+- succulents
+aliases:
+- Echeveria elegans
+flora:
+  default_seed: 124058
+  recipe:
+    species: Mexican Snowball

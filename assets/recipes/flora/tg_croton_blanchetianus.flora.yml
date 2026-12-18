@@ -1,0 +1,21 @@
+name: Croton blanchetianus
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- dry
+- woodland
+- scrub
+- deciduous
+- grey
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Croton blanchetianus
+flora:
+  default_seed: 647740
+  recipe:
+    species: Croton blanchetianus

@@ -1,0 +1,21 @@
+name: Madagascar Almond
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- woodland
+- forest
+- layered
+- tiered
+- obovate
+- oval-leaf
+- mottled-bark
+aliases:
+- Terminalia mantaly
+flora:
+  default_seed: 658355
+  recipe:
+    species: Madagascar Almond

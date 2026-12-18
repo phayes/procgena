@@ -1,0 +1,20 @@
+name: Golden Rain Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- china
+- urban
+- dry
+- deciduous
+- yellow
+- dome
+- compound-leaf
+- furrowed-bark
+aliases:
+- Koelreuteria paniculata
+flora:
+  default_seed: 127359
+  recipe:
+    species: Golden Rain Tree

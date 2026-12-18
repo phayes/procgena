@@ -1,0 +1,17 @@
+name: Pachypodium geayi
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- thicket
+- sand
+- columnar
+- blue
+aliases:
+- Pachypodium geayi
+flora:
+  default_seed: 663952
+  recipe:
+    species: Pachypodium geayi

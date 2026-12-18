@@ -1,0 +1,21 @@
+name: Shellbark Hickory
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- riparian
+- forest
+- deciduous
+- peeling
+- tower
+- compound-leaf
+- shaggy-bark
+aliases:
+- Carya laciniosa
+flora:
+  default_seed: 121726
+  recipe:
+    species: Shellbark Hickory

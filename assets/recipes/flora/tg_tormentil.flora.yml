@@ -1,0 +1,23 @@
+name: Tormentil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- france
+- asia
+- heathland
+- moorland
+- grassland
+- yellow
+- low
+- perennial
+- cutout
+aliases:
+- Potentilla erecta
+flora:
+  default_seed: 48035
+  recipe:
+    species: Tormentil

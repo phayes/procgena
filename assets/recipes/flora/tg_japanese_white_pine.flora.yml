@@ -1,0 +1,20 @@
+name: Japanese White Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- japan
+- mountain
+- garden
+- evergreen
+- silver
+- layered
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus parviflora
+flora:
+  default_seed: 116879
+  recipe:
+    species: Japanese White Pine

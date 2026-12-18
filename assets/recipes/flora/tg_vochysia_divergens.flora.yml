@@ -1,0 +1,20 @@
+name: Vochysia divergens
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- floodplain
+- forest
+- wetland
+- evergreen
+- yellow
+- brush-leaf
+- plate-bark
+aliases:
+- Vochysia divergens
+flora:
+  default_seed: 648705
+  recipe:
+    species: Vochysia divergens

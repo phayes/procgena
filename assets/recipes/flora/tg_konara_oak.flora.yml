@@ -1,0 +1,21 @@
+name: Konara Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- woodland
+- temperate
+- deciduous
+- serrated
+- oval
+- oval-leaf
+- reticulate-bark
+aliases:
+- Quercus serrata
+flora:
+  default_seed: 107316
+  recipe:
+    species: Konara Oak

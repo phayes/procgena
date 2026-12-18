@@ -1,0 +1,21 @@
+name: Cherry Plum
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- asia
+- china
+- garden
+- woodland
+- deciduous
+- pink
+- dome
+- oval-leaf
+- lenticel-bark
+aliases:
+- Prunus cerasifera
+flora:
+  default_seed: 123822
+  recipe:
+    species: Cherry Plum

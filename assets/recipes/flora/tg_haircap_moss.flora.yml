@@ -1,0 +1,17 @@
+name: Haircap Moss
+group: Moss
+tags:
+- moss
+- europe
+- north-america
+- woodland
+- wetland
+- mosses
+- carpet
+- spores
+aliases:
+- Polytrichum commune
+flora:
+  default_seed: 190856
+  recipe:
+    species: Haircap Moss

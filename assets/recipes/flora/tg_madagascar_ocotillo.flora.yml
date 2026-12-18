@@ -1,0 +1,17 @@
+name: Madagascar Ocotillo
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- forest
+- dry
+- paired
+- thorny
+aliases:
+- Alluaudia procera
+flora:
+  default_seed: 662215
+  recipe:
+    species: Madagascar Ocotillo

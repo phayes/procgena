@@ -1,0 +1,24 @@
+name: Neem
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- south-asia
+- tropical
+- subtropical
+- dry
+- woodland
+- urban
+- evergreen
+- spreading
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Azadirachta indica
+flora:
+  default_seed: 41917
+  recipe:
+    species: Neem

@@ -1,0 +1,20 @@
+name: Rose Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- rainforest
+- coastal
+- evergreen
+- tall
+- tower
+- lance-leaf
+- smooth-bark
+aliases:
+- Eucalyptus grandis
+flora:
+  default_seed: 103517
+  recipe:
+    species: Rose Gum

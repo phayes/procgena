@@ -1,0 +1,20 @@
+name: Weeping Willow
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- temperate
+- riparian
+- wetland
+- deciduous
+- drooping
+- lance-leaf
+- reticulate-bark
+aliases:
+- Salix babylonica
+flora:
+  default_seed: 137
+  recipe:
+    species: Weeping Willow

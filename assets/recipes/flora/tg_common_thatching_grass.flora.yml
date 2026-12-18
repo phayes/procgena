@@ -1,0 +1,23 @@
+name: Common Thatching Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- europe
+- asia
+- madagascar
+- savanna
+- grassland
+- dry
+- tufted
+- golden
+- perennial
+- cutout
+aliases:
+- Hyparrhenia hirta
+flora:
+  default_seed: 49288
+  recipe:
+    species: Common Thatching Grass

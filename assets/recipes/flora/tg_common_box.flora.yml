@@ -1,0 +1,22 @@
+name: Common Box
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- uk
+- woodland
+- temperate
+- garden
+- evergreen
+- hedge
+- rounded
+- oval-leaf
+- smooth-bark
+aliases:
+- Buxus sempervirens
+flora:
+  default_seed: 31925
+  recipe:
+    species: Common Box

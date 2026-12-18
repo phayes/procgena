@@ -1,0 +1,23 @@
+name: Northern White Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- summer
+- sprays
+- evergreen
+- scale-leaf
+- furrowed-bark
+aliases:
+- Thuja occidentalis
+flora:
+  default_seed: 95001
+  recipe:
+    species: Northern White Cedar

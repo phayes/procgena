@@ -1,0 +1,22 @@
+name: Winter Heath
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- alpine
+- heathland
+- groundcover
+- evergreen
+- flowering
+- pink
+- low
+- cushion
+- bloom-leaf
+- fine-bark
+aliases:
+- Erica carnea
+flora:
+  default_seed: 93143
+  recipe:
+    species: Winter Heath

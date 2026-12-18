@@ -1,0 +1,21 @@
+name: Jatropha mollissima
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- dry
+- rocky
+- scrub
+- deciduous
+- lobed
+- flowering
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Jatropha mollissima
+flora:
+  default_seed: 647933
+  recipe:
+    species: Jatropha mollissima

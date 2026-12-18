@@ -1,0 +1,20 @@
+name: Kielmeyera coriacea
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- rocky
+- savanna
+- woodland
+- deciduous
+- white
+- bloom-leaf
+- cork-bark
+aliases:
+- Kielmeyera coriacea
+flora:
+  default_seed: 640406
+  recipe:
+    species: Kielmeyera coriacea

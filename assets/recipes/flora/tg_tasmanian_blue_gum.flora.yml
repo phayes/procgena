@@ -1,0 +1,22 @@
+name: Tasmanian Blue Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- tasmania
+- temperate
+- woodland
+- landmark-trees
+- evergreen
+- peeling
+- silver
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus globulus
+flora:
+  default_seed: 274972
+  recipe:
+    species: Tasmanian Blue Gum

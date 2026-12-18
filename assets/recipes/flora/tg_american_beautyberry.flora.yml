@@ -1,0 +1,22 @@
+name: American Beautyberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- southeastern-us
+- woodland
+- forest
+- deciduous
+- purple
+- berries
+- arching
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Callicarpa americana
+flora:
+  default_seed: 60744
+  recipe:
+    species: American Beautyberry

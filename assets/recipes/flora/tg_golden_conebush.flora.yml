@@ -1,0 +1,21 @@
+name: Golden Conebush
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- southern-africa
+- fynbos
+- mountain
+- yellow
+- flowering
+- upright
+- bloom-leaf
+- cork-bark
+aliases:
+- Leucadendron laureolum
+flora:
+  default_seed: 75064
+  recipe:
+    species: Golden Conebush

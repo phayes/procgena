@@ -1,0 +1,22 @@
+name: Ulmo
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- chile
+- temperate
+- rainforest
+- forest
+- evergreen
+- white
+- opposite
+- glossy
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Eucryphia cordifolia
+flora:
+  default_seed: 698306
+  recipe:
+    species: Ulmo

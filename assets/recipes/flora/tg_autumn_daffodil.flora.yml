@@ -1,0 +1,21 @@
+name: Autumn Daffodil
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- mediterranean
+- mediterranean-basin
+- rocky
+- grassland
+- yellow
+- autumn
+- bulb
+- cutout
+aliases:
+- Sternbergia lutea
+flora:
+  default_seed: 68620
+  recipe:
+    species: Autumn Daffodil

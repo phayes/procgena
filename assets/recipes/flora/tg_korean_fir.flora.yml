@@ -1,0 +1,20 @@
+name: Korean Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- korea
+- mountain
+- alpine
+- evergreen
+- cone-bearing
+- cone
+- needle-leaf
+- smooth-bark
+aliases:
+- Abies koreana
+flora:
+  default_seed: 118713
+  recipe:
+    species: Korean Fir

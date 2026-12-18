@@ -1,0 +1,19 @@
+name: Japanese Stewartia
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- japan
+- garden
+- forest
+- deciduous
+- oval
+- oval-leaf
+- mottled-bark
+aliases:
+- Stewartia pseudocamellia
+flora:
+  default_seed: 127097
+  recipe:
+    species: Japanese Stewartia

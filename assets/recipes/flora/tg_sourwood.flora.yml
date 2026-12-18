@@ -1,0 +1,20 @@
+name: Sourwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mountain
+- forest
+- deciduous
+- autumn
+- open
+- lance-leaf
+- block-bark
+aliases:
+- Oxydendrum arboreum
+flora:
+  default_seed: 122512
+  recipe:
+    species: Sourwood

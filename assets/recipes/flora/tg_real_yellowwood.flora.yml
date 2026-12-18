@@ -1,0 +1,22 @@
+name: Real Yellowwood
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- south-africa
+- southern-africa
+- forest
+- mountain
+- shade
+- evergreen
+- broad
+- crown
+- lance-leaf
+- furrowed-bark
+aliases:
+- Podocarpus latifolius
+flora:
+  default_seed: 87521
+  recipe:
+    species: Real Yellowwood

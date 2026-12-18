@@ -1,0 +1,23 @@
+name: Black Sage
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- chaparral
+- coastal
+- fragrant
+- flowering
+- lavender
+- fountain
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Salvia mellifera
+flora:
+  default_seed: 91711
+  recipe:
+    species: Black Sage

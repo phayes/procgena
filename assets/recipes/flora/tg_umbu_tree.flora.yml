@@ -1,0 +1,21 @@
+name: Umbu Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- dry
+- forest
+- scrub
+- deciduous
+- fruiting
+- spreading
+- citrus-leaf
+- plate-bark
+aliases:
+- Spondias tuberosa
+flora:
+  default_seed: 644845
+  recipe:
+    species: Umbu Tree

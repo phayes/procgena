@@ -1,0 +1,29 @@
+name: Marsh Marigold
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- north-america
+- canada
+- usa
+- japan
+- china
+- india
+- uk
+- michigan
+- wetland
+- boreal
+- riparian
+- yellow
+- low
+- perennial
+- cutout
+aliases:
+- Caltha palustris
+flora:
+  default_seed: 40338
+  recipe:
+    species: Marsh Marigold

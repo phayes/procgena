@@ -1,0 +1,20 @@
+name: Scarlet Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- dry
+- woodland
+- deciduous
+- autumn
+- oval
+- oak-leaf
+- reticulate-bark
+aliases:
+- Quercus coccinea
+flora:
+  default_seed: 108626
+  recipe:
+    species: Scarlet Oak

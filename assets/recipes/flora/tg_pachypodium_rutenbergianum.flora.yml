@@ -1,0 +1,17 @@
+name: Pachypodium rutenbergianum
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- woodland
+- rocky
+- deciduous
+- white
+aliases:
+- Pachypodium rutenbergianum
+flora:
+  default_seed: 664145
+  recipe:
+    species: Pachypodium rutenbergianum

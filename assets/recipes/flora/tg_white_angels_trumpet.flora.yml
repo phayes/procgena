@@ -1,0 +1,22 @@
+name: White Angel’s Trumpet
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- chile
+- humid
+- montane
+- slopes
+- pendant
+- white
+- flowers
+- bloom-leaf
+- fine-bark
+aliases:
+- Brugmansia arborea
+flora:
+  default_seed: 680743
+  recipe:
+    species: White Angel’s Trumpet

@@ -1,0 +1,25 @@
+name: Bactris major
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- humid
+- forest
+- scrub
+- clustered
+- cane
+- spiny
+- frond-leaf
+- ringed-bark
+aliases:
+- Bactris major
+flora:
+  default_seed: 689814
+  recipe:
+    species: Bactris major

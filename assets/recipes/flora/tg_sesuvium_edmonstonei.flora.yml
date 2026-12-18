@@ -1,0 +1,17 @@
+name: Sesuvium edmonstonei
+group: Succulent
+tags:
+- succulent
+- south-america
+- ecuador
+- coastal
+- lava
+- flats
+- red
+- mat
+aliases:
+- Sesuvium edmonstonei
+flora:
+  default_seed: 697534
+  recipe:
+    species: Sesuvium edmonstonei

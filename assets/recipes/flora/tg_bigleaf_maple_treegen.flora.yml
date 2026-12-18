@@ -1,0 +1,21 @@
+name: Bigleaf Maple (treegen)
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- coastal
+- forest
+- deciduous
+- opposite
+- broad
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer macrophyllum
+flora:
+  default_seed: 110460
+  recipe:
+    species: Bigleaf Maple

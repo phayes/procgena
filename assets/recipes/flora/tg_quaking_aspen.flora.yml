@@ -1,0 +1,25 @@
+name: Quaking Aspen
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- temperate
+- boreal
+- mountain
+- deciduous
+- yellow
+- autumn
+- white-bark
+- round-leaf
+- lenticel-bark
+aliases:
+- Populus tremuloides
+flora:
+  default_seed: 673
+  recipe:
+    species: Quaking Aspen

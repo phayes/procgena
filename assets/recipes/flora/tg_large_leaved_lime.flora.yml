@@ -1,0 +1,19 @@
+name: Large-leaved Lime
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- temperate
+- forest
+- deciduous
+- dome
+- oval-leaf
+- furrowed-bark
+aliases:
+- Tilia platyphyllos
+flora:
+  default_seed: 124608
+  recipe:
+    species: Large-leaved Lime

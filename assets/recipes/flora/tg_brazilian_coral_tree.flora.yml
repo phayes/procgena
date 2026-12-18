@@ -1,0 +1,20 @@
+name: Brazilian Coral Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- wetland
+- swamp
+- forest
+- deciduous
+- scarlet
+- raceme-leaf
+- cork-bark
+aliases:
+- Erythrina speciosa
+flora:
+  default_seed: 637897
+  recipe:
+    species: Brazilian Coral Tree

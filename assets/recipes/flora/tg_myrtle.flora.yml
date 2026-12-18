@@ -1,0 +1,22 @@
+name: Myrtle
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- mediterranean
+- mediterranean-basin
+- dry
+- scrub
+- woodland
+- evergreen
+- white
+- flowering
+- bloom-leaf
+- smooth-bark
+aliases:
+- Myrtus communis
+flora:
+  default_seed: 68083
+  recipe:
+    species: Myrtle

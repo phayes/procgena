@@ -1,0 +1,21 @@
+name: Brazilian Ragwort
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- pasture
+- roadside
+- grassland
+- upright
+- yellow
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Senecio brasiliensis
+flora:
+  default_seed: 653530
+  recipe:
+    species: Brazilian Ragwort

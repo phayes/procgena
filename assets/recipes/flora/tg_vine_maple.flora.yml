@@ -1,0 +1,22 @@
+name: Vine Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- rainforest
+- deciduous
+- autumn
+- opposite
+- low
+- maple-leaf
+- smooth-bark
+aliases:
+- Acer circinatum
+flora:
+  default_seed: 110329
+  recipe:
+    species: Vine Maple

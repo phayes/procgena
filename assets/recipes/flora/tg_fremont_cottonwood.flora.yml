@@ -1,0 +1,20 @@
+name: Fremont Cottonwood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- riparian
+- desert
+- deciduous
+- broad
+- oval-leaf
+- furrowed-bark
+aliases:
+- Populus fremontii
+flora:
+  default_seed: 119630
+  recipe:
+    species: Fremont Cottonwood

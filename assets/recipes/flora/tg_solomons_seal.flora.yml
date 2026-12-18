@@ -1,0 +1,23 @@
+name: Solomon's Seal
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Polygonatum pubescens
+flora:
+  default_seed: 99050
+  recipe:
+    species: Solomon's Seal

@@ -1,0 +1,25 @@
+name: Cinnamon Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- understorey
+- shade
+- wetland
+- woodland
+- fertile-fronds
+- deciduous
+- summer
+- perennial
+- cutout
+aliases:
+- Osmundastrum cinnamomeum
+flora:
+  default_seed: 96007
+  recipe:
+    species: Cinnamon Fern

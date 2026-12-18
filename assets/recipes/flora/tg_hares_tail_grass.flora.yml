@@ -1,0 +1,21 @@
+name: Hare’s-tail Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- mediterranean
+- mediterranean-basin
+- coastal
+- dunes
+- dry
+- white
+- fluffy
+- annual
+- cutout
+aliases:
+- Lagurus ovatus
+flora:
+  default_seed: 68262
+  recipe:
+    species: Hare’s-tail Grass

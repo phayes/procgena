@@ -1,0 +1,25 @@
+name: Ostrich Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- europe
+- asia
+- japan
+- china
+- michigan
+- temperate
+- wetland
+- woodland
+- understorey
+- shade
+- vase
+- deciduous
+- cutout
+aliases:
+- Matteuccia struthiopteris
+flora:
+  default_seed: 84014
+  recipe:
+    species: Ostrich Fern

@@ -1,0 +1,21 @@
+name: Bishop Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- coastal
+- forest
+- evergreen
+- windswept
+- pine-leaf
+- block-bark
+aliases:
+- Pinus muricata
+flora:
+  default_seed: 114652
+  recipe:
+    species: Bishop Pine

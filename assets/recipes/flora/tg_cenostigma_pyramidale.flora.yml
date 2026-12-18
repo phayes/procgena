@@ -1,0 +1,20 @@
+name: Cenostigma pyramidale
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- dry
+- forest
+- scrub
+- deciduous
+- yellow
+- bloom-leaf
+- fine-bark
+aliases:
+- Cenostigma pyramidale
+flora:
+  default_seed: 645810
+  recipe:
+    species: Cenostigma pyramidale

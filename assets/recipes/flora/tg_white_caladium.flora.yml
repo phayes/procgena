@@ -1,0 +1,17 @@
+name: White Caladium
+group: Tropical
+tags:
+- tropical
+- south-america
+- colombia
+- brazil
+- ecuador
+- rainforest
+- tropicals
+- variegated
+aliases:
+- Caladium bicolor
+flora:
+  default_seed: 151272
+  recipe:
+    species: White Caladium

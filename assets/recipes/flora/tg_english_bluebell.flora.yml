@@ -1,0 +1,22 @@
+name: English Bluebell
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- temperate
+- shade
+- blue
+- bells
+- spring
+- perennial
+- cutout
+aliases:
+- Hyacinthoides non-scripta
+flora:
+  default_seed: 44455
+  recipe:
+    species: English Bluebell

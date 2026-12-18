@@ -1,0 +1,22 @@
+name: Esparto Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- africa
+- mediterranean
+- spain
+- morocco
+- dry
+- steppe
+- tufted
+- golden
+- awned
+- cutout
+aliases:
+- Macrochloa tenacissima
+flora:
+  default_seed: 44813
+  recipe:
+    species: Esparto Grass

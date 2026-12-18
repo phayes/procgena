@@ -1,0 +1,24 @@
+name: Red Sesbania
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- argentina
+- brazil
+- uruguay
+- floodplain
+- riparian
+- wetland
+- deciduous
+- flowering
+- red
+- compound
+- bloom-leaf
+- smooth-bark
+aliases:
+- Sesbania punicea
+flora:
+  default_seed: 50541
+  recipe:
+    species: Red Sesbania

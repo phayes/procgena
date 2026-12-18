@@ -1,0 +1,17 @@
+name: Flat-leaf Parsley
+group: Herb
+tags:
+- herb
+- europe
+- garden
+- cultivated
+- kitchen
+- edible
+- flat
+- lobed
+aliases:
+- Petroselinum crispum
+flora:
+  default_seed: 297238
+  recipe:
+    species: Flat-leaf Parsley

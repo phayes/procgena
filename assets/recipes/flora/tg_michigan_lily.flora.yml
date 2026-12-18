@@ -1,0 +1,23 @@
+name: Michigan Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- aquatic
+- summer
+- lily
+- perennial
+- cutout
+aliases:
+- Lilium michiganense
+flora:
+  default_seed: 103883
+  recipe:
+    species: Michigan Lily

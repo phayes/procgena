@@ -1,0 +1,23 @@
+name: Peach Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- china
+- orchard
+- temperate
+- farmland
+- orchards
+- fruit
+- edible
+- deciduous
+- apple-leaf
+- satin-bark
+aliases:
+- Prunus persica
+flora:
+  default_seed: 209411
+  recipe:
+    species: Peach Tree

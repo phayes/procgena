@@ -1,0 +1,22 @@
+name: Páramo Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- colombia
+- andes
+- paramo
+- alpine
+- grassland
+- perennial
+- tufted
+- bunchgrass
+- panicle
+- cutout
+aliases:
+- Calamagrostis effusa
+flora:
+  default_seed: 241137
+  recipe:
+    species: Páramo Grass

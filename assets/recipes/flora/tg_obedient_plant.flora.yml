@@ -1,0 +1,24 @@
+name: Obedient Plant
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- meadow
+- pink
+- spikes
+- summer
+- perennial
+- cutout
+aliases:
+- Physostegia virginiana
+flora:
+  default_seed: 94217
+  recipe:
+    species: Obedient Plant

@@ -1,0 +1,24 @@
+name: Northern Spicebush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- michigan
+- riparian
+- woodland
+- deciduous
+- fragrant
+- red
+- berries
+- layered
+- bloom-leaf
+- smooth-bark
+aliases:
+- Lindera benzoin
+flora:
+  default_seed: 89921
+  recipe:
+    species: Northern Spicebush

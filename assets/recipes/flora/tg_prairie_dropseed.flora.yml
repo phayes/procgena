@@ -1,0 +1,22 @@
+name: Prairie Dropseed
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- dry
+- fine
+- arching
+- perennial
+- cutout
+aliases:
+- Sporobolus heterolepis
+flora:
+  default_seed: 88847
+  recipe:
+    species: Prairie Dropseed

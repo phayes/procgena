@@ -1,0 +1,19 @@
+name: Yellow Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- broad
+- lance-leaf
+- smooth-bark
+aliases:
+- Eucalyptus leucoxylon
+flora:
+  default_seed: 102469
+  recipe:
+    species: Yellow Gum

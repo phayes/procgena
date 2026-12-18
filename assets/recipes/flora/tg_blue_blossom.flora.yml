@@ -1,0 +1,23 @@
+name: Blue Blossom
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- coastal
+- chaparral
+- evergreen
+- flowering
+- blue
+- rounded
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Ceanothus thyrsiflorus
+flora:
+  default_seed: 31567
+  recipe:
+    species: Blue Blossom

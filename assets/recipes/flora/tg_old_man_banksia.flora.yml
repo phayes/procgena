@@ -1,0 +1,21 @@
+name: Old Man Banksia
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- heathland
+- dry
+- evergreen
+- serrated
+- gnarled
+- oval-leaf
+- cork-bark
+aliases:
+- Banksia serrata
+flora:
+  default_seed: 40950
+  recipe:
+    species: Old Man Banksia

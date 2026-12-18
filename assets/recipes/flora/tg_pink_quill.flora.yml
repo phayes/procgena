@@ -1,0 +1,18 @@
+name: Pink Quill
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- tropical
+- rainforest
+- epiphytes
+- pink
+- flowering
+- spike
+aliases:
+- Wallisia cyanea
+flora:
+  default_seed: 308371
+  recipe:
+    species: Pink Quill

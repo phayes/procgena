@@ -1,0 +1,19 @@
+name: Leek
+group: Crops
+tags:
+- crop
+- europe
+- asia
+- farmland
+- cultivated
+- edible
+- leaf
+- allium
+- vegetable
+- cutout
+aliases:
+- Allium ampeloprasum
+flora:
+  default_seed: 83119
+  recipe:
+    species: Leek

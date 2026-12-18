@@ -1,0 +1,23 @@
+name: Cashew
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- colombia
+- ecuador
+- coastal
+- tropical
+- evergreen
+- bronze
+- edible
+- low
+- oval-leaf
+- plate-bark
+aliases:
+- Anacardium occidentale
+flora:
+  default_seed: 131289
+  recipe:
+    species: Cashew

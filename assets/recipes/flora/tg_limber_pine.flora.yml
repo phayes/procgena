@@ -1,0 +1,20 @@
+name: Limber Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mountain
+- dry
+- evergreen
+- windswept
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus flexilis
+flora:
+  default_seed: 115045
+  recipe:
+    species: Limber Pine

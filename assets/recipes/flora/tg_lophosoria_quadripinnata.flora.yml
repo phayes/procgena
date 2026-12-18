@@ -1,0 +1,23 @@
+name: Lophosoria quadripinnata
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- chile
+- moist
+- montane
+- forest
+- arching
+- divided
+- fern
+aliases:
+- Lophosoria quadripinnata
+flora:
+  default_seed: 694639
+  recipe:
+    species: Lophosoria quadripinnata

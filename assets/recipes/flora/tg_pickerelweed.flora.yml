@@ -1,0 +1,23 @@
+name: Pickerelweed
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- north-america
+- usa
+- canada
+- mexico
+- colombia
+- freshwater
+- pond
+- marsh
+- emergent
+- violet
+- flowering
+aliases:
+- Pontederia cordata
+flora:
+  default_seed: 650442
+  recipe:
+    species: Pickerelweed

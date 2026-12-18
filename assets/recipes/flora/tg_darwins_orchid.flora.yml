@@ -1,0 +1,16 @@
+name: Darwin’s Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- rainforest
+- orchid
+- white
+- star
+aliases:
+- Angraecum sesquipedale
+flora:
+  default_seed: 668391
+  recipe:
+    species: Darwin’s Orchid

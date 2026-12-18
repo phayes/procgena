@@ -1,0 +1,19 @@
+name: Chestnut Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mountain
+- woodland
+- deciduous
+- dome
+- oval-leaf
+- plate-bark
+aliases:
+- Quercus montana
+flora:
+  default_seed: 108102
+  recipe:
+    species: Chestnut Oak

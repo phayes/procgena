@@ -1,0 +1,24 @@
+name: Wood Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- sweden
+- finland
+- uk
+- temperate
+- woodland
+- forest
+- white
+- spring
+- shade
+- perennial
+- cutout
+aliases:
+- Anemone nemorosa
+flora:
+  default_seed: 53584
+  recipe:
+    species: Wood Anemone

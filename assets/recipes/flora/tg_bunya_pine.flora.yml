@@ -1,0 +1,22 @@
+name: Bunya Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- australia
+- oceania
+- eastern-australia
+- rainforest
+- subtropical
+- landmark-trees
+- evergreen
+- dome
+- whorled
+- needle-leaf
+- scaly-bark
+aliases:
+- Araucaria bidwillii
+flora:
+  default_seed: 271261
+  recipe:
+    species: Bunya Pine

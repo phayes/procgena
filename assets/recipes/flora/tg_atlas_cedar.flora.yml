@@ -1,0 +1,19 @@
+name: Atlas Cedar
+group: Conifers
+tags:
+- conifer
+- tree
+- africa
+- morocco
+- mediterranean
+- mountain
+- evergreen
+- tiered
+- pine-leaf
+- block-bark
+aliases:
+- Cedrus atlantica
+flora:
+  default_seed: 332
+  recipe:
+    species: Atlas Cedar

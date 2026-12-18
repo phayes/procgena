@@ -1,0 +1,24 @@
+name: Western Redcedar
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- canada
+- usa
+- pacific-northwest
+- temperate
+- rainforest
+- coastal
+- riparian
+- evergreen
+- conical
+- drooping
+- needle-leaf
+- fibrous-bark
+aliases:
+- Thuja plicata
+flora:
+  default_seed: 7107
+  recipe:
+    species: Western Redcedar

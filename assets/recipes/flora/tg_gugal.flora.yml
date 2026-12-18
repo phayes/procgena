@@ -1,0 +1,25 @@
+name: Gugal
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- thorn-scrub
+- scrub
+- spiny
+- crooked
+- peeling
+- sparse
+- compound-leaf
+- scroll-bark
+aliases:
+- Commiphora wightii
+flora:
+  default_seed: 94575
+  recipe:
+    species: Gugal

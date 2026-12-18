@@ -1,0 +1,23 @@
+name: Tidy Tips
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- california
+- mexico
+- grassland
+- meadow
+- coastal
+- yellow
+- white
+- annual
+- cutout
+aliases:
+- Layia platyglossa
+flora:
+  default_seed: 59849
+  recipe:
+    species: Tidy Tips

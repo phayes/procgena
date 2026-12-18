@@ -1,0 +1,20 @@
+name: Loxopterygium huasango
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- dry
+- rocky
+- slope
+- compound
+- branching
+- compound-leaf
+- plate-bark
+aliases:
+- Loxopterygium huasango
+flora:
+  default_seed: 686533
+  recipe:
+    species: Loxopterygium huasango

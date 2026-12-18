@@ -1,0 +1,22 @@
+name: Spiny Saltbush
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- arid
+- saline
+- scrub
+- evergreen
+- silver
+- spreading
+- layered
+- oval-leaf
+- shaggy-bark
+aliases:
+- Rhagodia spinescens
+flora:
+  default_seed: 87415
+  recipe:
+    species: Spiny Saltbush

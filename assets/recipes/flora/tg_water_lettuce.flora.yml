@@ -1,0 +1,32 @@
+name: Water Lettuce
+group: Aquatic
+tags:
+- aquatic
+- global
+- south-america
+- colombia
+- north-america
+- usa
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- brazil
+- madagascar
+- ecuador
+- wetland
+- pond
+- aquatics
+- floating
+- tropical
+aliases:
+- Pistia stratiotes
+flora:
+  default_seed: 261365
+  recipe:
+    species: Water Lettuce

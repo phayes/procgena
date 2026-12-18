@@ -1,0 +1,22 @@
+name: Sweetbay Magnolia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- southeastern-us
+- swamp
+- wetland
+- woodland
+- semi-evergreen
+- cream
+- fragrant
+- magnolia-leaf
+- lenticel-bark
+aliases:
+- Magnolia virginiana
+flora:
+  default_seed: 85331
+  recipe:
+    species: Sweetbay Magnolia

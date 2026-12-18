@@ -1,0 +1,21 @@
+name: Tillandsia complanata
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- brazil
+- montane
+- wet
+- forest
+- hanging
+- pink
+- spikes
+- bromeliad
+aliases:
+- Tillandsia complanata
+flora:
+  default_seed: 693288
+  recipe:
+    species: Tillandsia complanata

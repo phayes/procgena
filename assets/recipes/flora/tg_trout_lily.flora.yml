@@ -1,0 +1,23 @@
+name: Trout Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- yellow
+- spring
+- perennial
+- cutout
+aliases:
+- Erythronium americanum
+flora:
+  default_seed: 99587
+  recipe:
+    species: Trout Lily

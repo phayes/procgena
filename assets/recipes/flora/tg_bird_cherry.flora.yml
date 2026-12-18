@@ -1,0 +1,22 @@
+name: Bird Cherry
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- asia
+- japan
+- china
+- uk
+- riparian
+- woodland
+- deciduous
+- vase
+- oval-leaf
+- lenticel-bark
+aliases:
+- Prunus padus
+flora:
+  default_seed: 123560
+  recipe:
+    species: Bird Cherry

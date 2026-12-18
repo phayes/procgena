@@ -1,0 +1,33 @@
+name: Basketgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- africa
+- australia
+- oceania
+- south-america
+- colombia
+- north-america
+- usa
+- mexico
+- japan
+- china
+- south-africa
+- brazil
+- madagascar
+- ecuador
+- tropical
+- rainforest
+- woodland
+- low
+- spreading
+- shade
+- cutout
+aliases:
+- Oplismenus hirtellus
+flora:
+  default_seed: 39980
+  recipe:
+    species: Basketgrass

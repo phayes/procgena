@@ -1,0 +1,21 @@
+name: Barberton Daisy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- savanna
+- grassland
+- mountain
+- red
+- perennial
+- rosette
+- cutout
+aliases:
+- Gerbera jamesonii
+flora:
+  default_seed: 49467
+  recipe:
+    species: Barberton Daisy

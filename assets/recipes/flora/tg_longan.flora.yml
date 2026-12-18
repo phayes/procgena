@@ -1,0 +1,22 @@
+name: Longan
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- china
+- india
+- subtropical
+- orchard
+- evergreen
+- edible
+- broad
+- compound-leaf
+- furrowed-bark
+aliases:
+- Dimocarpus longan
+flora:
+  default_seed: 129979
+  recipe:
+    species: Longan

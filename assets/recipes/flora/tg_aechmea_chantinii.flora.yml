@@ -1,0 +1,19 @@
+name: Aechmea chantinii
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- colombia
+- brazil
+- lowland
+- rainforest
+- striped
+- bracts
+- bromeliad
+aliases:
+- Aechmea chantinii
+flora:
+  default_seed: 693481
+  recipe:
+    species: Aechmea chantinii

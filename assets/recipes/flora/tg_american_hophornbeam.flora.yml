@@ -1,0 +1,25 @@
+name: American Hophornbeam
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- woodland
+- dry
+- shade
+- deciduous
+- oval
+- shaggy
+- oval-leaf
+- shaggy-bark
+aliases:
+- Ostrya virginiana
+flora:
+  default_seed: 85623
+  recipe:
+    species: American Hophornbeam

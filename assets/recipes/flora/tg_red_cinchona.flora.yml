@@ -1,0 +1,21 @@
+name: Red Cinchona
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- colombia
+- montane
+- cloud
+- forest
+- pink
+- opposite
+- bloom-leaf
+- fine-bark
+aliases:
+- Cinchona pubescens
+flora:
+  default_seed: 679778
+  recipe:
+    species: Red Cinchona

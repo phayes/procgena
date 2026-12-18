@@ -1,0 +1,21 @@
+name: Red Stringybark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- mountain
+- evergreen
+- peeling
+- fibrous
+- lance-leaf
+- stringybark-bark
+aliases:
+- Eucalyptus macrorhyncha
+flora:
+  default_seed: 14948
+  recipe:
+    species: Red Stringybark

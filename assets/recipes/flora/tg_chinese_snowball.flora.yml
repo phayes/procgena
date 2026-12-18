@@ -1,0 +1,23 @@
+name: Chinese Snowball
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- china
+- temperate
+- forest
+- scrub
+- slopes
+- deciduous
+- flowering
+- white
+- rounded
+- bloom-leaf
+- fine-bark
+aliases:
+- Viburnum macrocephalum
+flora:
+  default_seed: 623808
+  recipe:
+    species: Chinese Snowball

@@ -1,0 +1,21 @@
+name: Hoary Sunray
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- australia
+- oceania
+- woodland
+- grassland
+- meadow
+- white
+- perennial
+- silver
+- cutout
+aliases:
+- Leucochrysum albicans
+flora:
+  default_seed: 57164
+  recipe:
+    species: Hoary Sunray

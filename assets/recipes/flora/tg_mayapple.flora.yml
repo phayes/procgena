@@ -1,0 +1,24 @@
+name: Mayapple
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- white
+- umbrella
+- spring
+- perennial
+- cutout
+aliases:
+- Podophyllum peltatum
+flora:
+  default_seed: 94933
+  recipe:
+    species: Mayapple

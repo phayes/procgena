@@ -1,0 +1,19 @@
+name: Coastal Tea Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- dune
+- evergreen
+- windswept
+- oval-leaf
+- scroll-bark
+aliases:
+- Leptospermum laevigatum
+flora:
+  default_seed: 105613
+  recipe:
+    species: Coastal Tea Tree

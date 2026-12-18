@@ -1,0 +1,17 @@
+name: African Reed
+group: Aquatic
+tags:
+- aquatic
+- africa
+- madagascar
+- south-africa
+- riverbank
+- marsh
+- tall
+- reed
+aliases:
+- Phragmites mauritianus
+flora:
+  default_seed: 673216
+  recipe:
+    species: African Reed

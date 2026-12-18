@@ -1,0 +1,23 @@
+name: Ponderosa Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- mountain
+- dry
+- woodland
+- evergreen
+- tall
+- orange-bark
+- pine-leaf
+- block-bark
+aliases:
+- Pinus ponderosa
+flora:
+  default_seed: 85696
+  recipe:
+    species: Ponderosa Pine

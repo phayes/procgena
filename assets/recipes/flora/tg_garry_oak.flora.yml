@@ -1,0 +1,21 @@
+name: Garry Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- canada
+- woodland
+- prairie
+- deciduous
+- broad
+- oak-leaf
+- reticulate-bark
+aliases:
+- Quercus garryana
+flora:
+  default_seed: 109805
+  recipe:
+    species: Garry Oak

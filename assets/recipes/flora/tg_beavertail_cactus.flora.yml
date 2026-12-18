@@ -1,0 +1,16 @@
+name: Beavertail Cactus
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- usa
+- desert
+- dry
+- cacti
+aliases:
+- Opuntia basilaris
+flora:
+  default_seed: 110451
+  recipe:
+    species: Beavertail Cactus

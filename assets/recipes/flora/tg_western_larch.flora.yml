@@ -1,0 +1,21 @@
+name: Western Larch
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- mountain
+- forest
+- deciduous
+- autumn
+- spire
+- needle-leaf
+- plate-bark
+aliases:
+- Larix occidentalis
+flora:
+  default_seed: 118844
+  recipe:
+    species: Western Larch

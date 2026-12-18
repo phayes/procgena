@@ -1,0 +1,21 @@
+name: Common Lilac
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- woodland
+- garden
+- deciduous
+- fragrant
+- flowering
+- purple
+- vase
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Syringa vulgaris
+flora:
+  default_seed: 88847
+  recipe:
+    species: Common Lilac

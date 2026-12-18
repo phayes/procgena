@@ -1,0 +1,17 @@
+name: Chandelier Plant
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- grassland
+- rocky
+- plantlets
+- narrow
+aliases:
+- Kalanchoe delagoensis
+flora:
+  default_seed: 667426
+  recipe:
+    species: Chandelier Plant

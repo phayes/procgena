@@ -1,0 +1,20 @@
+name: Karri
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- temperate
+- forest
+- evergreen
+- tall
+- tower
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus diversicolor
+flora:
+  default_seed: 101552
+  recipe:
+    species: Karri

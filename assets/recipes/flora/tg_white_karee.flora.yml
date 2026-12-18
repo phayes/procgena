@@ -1,0 +1,22 @@
+name: White Karee
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- namibia
+- riparian
+- dry
+- woodland
+- evergreen
+- weeping
+- compound
+- compound-leaf
+- fine-bark
+aliases:
+- Searsia pendulina
+flora:
+  default_seed: 81681
+  recipe:
+    species: White Karee

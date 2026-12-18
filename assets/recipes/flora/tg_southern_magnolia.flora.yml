@@ -1,0 +1,21 @@
+name: Southern Magnolia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- temperate
+- subtropical
+- woodland
+- evergreen
+- white
+- rounded
+- magnolia-leaf
+- lenticel-bark
+aliases:
+- Magnolia grandiflora
+flora:
+  default_seed: 3197
+  recipe:
+    species: Southern Magnolia

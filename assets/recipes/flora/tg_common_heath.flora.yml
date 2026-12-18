@@ -1,0 +1,23 @@
+name: Common Heath
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- australia
+- southeast
+- heath
+- scrub
+- woodland
+- evergreen
+- pink
+- flowering
+- tubular
+- bloom-leaf
+- fine-bark
+aliases:
+- Epacris impressa
+flora:
+  default_seed: 620913
+  recipe:
+    species: Common Heath

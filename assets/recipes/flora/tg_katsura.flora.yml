@@ -1,0 +1,23 @@
+name: Katsura
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- japan
+- china
+- east-asian-forests
+- riparian
+- mountain
+- temperate
+- deciduous
+- heart-shaped
+- upright
+- round-leaf
+- shaggy-bark
+aliases:
+- Cercidiphyllum japonicum
+flora:
+  default_seed: 86572
+  recipe:
+    species: Katsura

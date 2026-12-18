@@ -1,0 +1,22 @@
+name: Camphor Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- taiwan
+- japan
+- forest
+- subtropical
+- evergreen
+- aromatic
+- glossy
+- broad
+- oval-leaf
+- furrowed-bark
+aliases:
+- Cinnamomum camphora
+flora:
+  default_seed: 128407
+  recipe:
+    species: Camphor Tree

@@ -1,0 +1,20 @@
+name: Colville’s Glory
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- madagascar
+- seasonal
+- forest
+- woodland
+- orange
+- bipinnate
+- raceme-leaf
+- cork-bark
+aliases:
+- Colvillea racemosa
+flora:
+  default_seed: 657583
+  recipe:
+    species: Colville’s Glory

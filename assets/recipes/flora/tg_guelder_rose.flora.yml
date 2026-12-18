@@ -1,0 +1,23 @@
+name: Guelder Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- uk
+- woodland
+- hedge
+- damp
+- streambank
+- deciduous
+- white
+- flowering
+- lobed
+- bloom-leaf
+- fine-bark
+aliases:
+- Viburnum opulus
+flora:
+  default_seed: 629598
+  recipe:
+    species: Guelder Rose

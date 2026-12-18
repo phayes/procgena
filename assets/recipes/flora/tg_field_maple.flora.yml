@@ -1,0 +1,23 @@
+name: Field Maple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- ireland
+- british-hedgerows
+- hedgerow
+- woodland
+- chalk
+- deciduous
+- lobed
+- rounded
+- maple-leaf
+- plate-bark
+aliases:
+- Acer campestre
+flora:
+  default_seed: 86061
+  recipe:
+    species: Field Maple

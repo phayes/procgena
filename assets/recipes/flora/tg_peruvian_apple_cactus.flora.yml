@@ -1,0 +1,17 @@
+name: Peruvian Apple Cactus
+group: Cactus
+tags:
+- cactus
+- south-america
+- colombia
+- desert
+- dry
+- cacti
+- blue
+- fruit
+aliases:
+- Cereus repandus
+flora:
+  default_seed: 111688
+  recipe:
+    species: Peruvian Apple Cactus

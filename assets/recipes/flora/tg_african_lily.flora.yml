@@ -1,0 +1,21 @@
+name: African Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- southern-africa
+- fynbos
+- rocky
+- blue
+- umbel
+- perennial
+- cutout
+aliases:
+- Agapanthus africanus
+flora:
+  default_seed: 75780
+  recipe:
+    species: African Lily

@@ -1,0 +1,23 @@
+name: American Beech
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- michigan
+- woodland
+- temperate
+- forest
+- deciduous
+- smooth
+- shade
+- oval-leaf
+- smooth-bark
+aliases:
+- Fagus grandifolia
+flora:
+  default_seed: 8423
+  recipe:
+    species: American Beech

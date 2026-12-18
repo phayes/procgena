@@ -1,0 +1,21 @@
+name: Golden Cane Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- humid
+- forest
+- stream
+- clumping
+- pinnate
+- yellow
+- frond-leaf
+- ringed-bark
+aliases:
+- Chrysalidocarpus lutescens
+flora:
+  default_seed: 660285
+  recipe:
+    species: Golden Cane Palm

@@ -1,0 +1,21 @@
+name: African Wild Fig
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- madagascar
+- riparian
+- savanna
+- semi-evergreen
+- edible
+- broad
+- oval-leaf
+- mottled-bark
+aliases:
+- Ficus sycomorus
+flora:
+  default_seed: 133123
+  recipe:
+    species: African Wild Fig

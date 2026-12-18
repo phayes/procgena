@@ -1,0 +1,21 @@
+name: Magonia pubescens
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- dry
+- woodland
+- rocky
+- deciduous
+- pinnate
+- upright
+- compound-leaf
+- plate-bark
+aliases:
+- Magonia pubescens
+flora:
+  default_seed: 642529
+  recipe:
+    species: Magonia pubescens

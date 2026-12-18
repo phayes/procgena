@@ -1,0 +1,23 @@
+name: Golden Ragwort
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- yellow
+- spring
+- perennial
+- cutout
+aliases:
+- Packera aurea
+flora:
+  default_seed: 100482
+  recipe:
+    species: Golden Ragwort

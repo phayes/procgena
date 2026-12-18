@@ -1,0 +1,23 @@
+name: Prairie Dock
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Silphium terebinthinaceum
+flora:
+  default_seed: 96544
+  recipe:
+    species: Prairie Dock

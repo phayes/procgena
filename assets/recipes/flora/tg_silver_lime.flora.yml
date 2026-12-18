@@ -1,0 +1,19 @@
+name: Silver Lime
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- urban
+- woodland
+- deciduous
+- silver
+- oval
+- oval-leaf
+- furrowed-bark
+aliases:
+- Tilia tomentosa
+flora:
+  default_seed: 124739
+  recipe:
+    species: Silver Lime

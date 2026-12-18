@@ -1,0 +1,18 @@
+name: Sturt’s Desert Pea
+group: Scrub
+tags:
+- scrub
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-flora
+- flowering
+- red
+aliases:
+- Swainsona formosa
+flora:
+  default_seed: 199515
+  recipe:
+    species: Sturt’s Desert Pea

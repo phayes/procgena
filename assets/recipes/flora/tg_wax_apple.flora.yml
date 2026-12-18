@@ -1,0 +1,23 @@
+name: Wax Apple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- india
+- tropical
+- garden
+- evergreen
+- opposite
+- edible
+- bronze
+- dome
+- oval-leaf
+- plate-bark
+aliases:
+- Syzygium samarangense
+flora:
+  default_seed: 130765
+  recipe:
+    species: Wax Apple

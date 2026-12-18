@@ -1,0 +1,23 @@
+name: Boneset
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- wetland
+- white
+- summer
+- perennial
+- cutout
+aliases:
+- Eupatorium perfoliatum
+flora:
+  default_seed: 92069
+  recipe:
+    species: Boneset

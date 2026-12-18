@@ -1,0 +1,21 @@
+name: Uncarina roeoesliana
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- dry
+- scrub
+- limestone
+- yellow
+- trumpet
+- lobed
+- bloom-leaf
+- fine-bark
+aliases:
+- Uncarina roeoesliana
+flora:
+  default_seed: 670514
+  recipe:
+    species: Uncarina roeoesliana

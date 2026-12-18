@@ -1,0 +1,19 @@
+name: Field Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- dry
+- woodland
+- deciduous
+- oval
+- oval-leaf
+- shaggy-bark
+aliases:
+- Ulmus minor
+flora:
+  default_seed: 124477
+  recipe:
+    species: Field Elm

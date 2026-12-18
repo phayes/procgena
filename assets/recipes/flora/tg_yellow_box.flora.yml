@@ -1,0 +1,21 @@
+name: Yellow Box
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- oceania
+- woodland
+- grassland
+- temperate
+- evergreen
+- arching
+- narrow-leaved
+- lance-leaf
+- box-bark
+aliases:
+- Eucalyptus melliodora
+flora:
+  default_seed: 81654
+  recipe:
+    species: Yellow Box

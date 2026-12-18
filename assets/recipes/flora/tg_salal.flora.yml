@@ -1,0 +1,25 @@
+name: Salal
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- coastal
+- rainforest
+- woodland
+- evergreen
+- flowering
+- pink
+- shade
+- edible
+- bloom-leaf
+- scaly-bark
+aliases:
+- Gaultheria shallon
+flora:
+  default_seed: 51436
+  game_level: game
+  recipe:
+    species: Salal

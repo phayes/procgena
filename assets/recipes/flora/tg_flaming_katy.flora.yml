@@ -1,0 +1,17 @@
+name: Flaming Katy
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- highland
+- forest
+- rocky
+- flowering
+- pink
+aliases:
+- Kalanchoe blossfeldiana
+flora:
+  default_seed: 667812
+  recipe:
+    species: Flaming Katy

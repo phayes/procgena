@@ -1,0 +1,16 @@
+name: Peace Lily
+group: Tropical
+tags:
+- tropical
+- south-america
+- colombia
+- rainforest
+- tropicals
+- flowering
+- spathe
+aliases:
+- Spathiphyllum wallisii
+flora:
+  default_seed: 161168
+  recipe:
+    species: Peace Lily

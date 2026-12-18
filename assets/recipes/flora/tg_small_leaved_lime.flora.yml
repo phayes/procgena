@@ -1,0 +1,22 @@
+name: Small-leaved Lime
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- asia
+- uk
+- temperate
+- woodland
+- urban
+- deciduous
+- rounded
+- heart-shaped
+- oval-leaf
+- diamond-bark
+aliases:
+- Tilia cordata
+flora:
+  default_seed: 21183
+  recipe:
+    species: Small-leaved Lime

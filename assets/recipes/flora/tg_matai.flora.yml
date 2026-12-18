@@ -1,0 +1,19 @@
+name: Mataī
+group: Conifers
+tags:
+- tree
+- conifer
+- new-zealand
+- oceania
+- temperate
+- forest
+- evergreen
+- tower
+- needle-leaf
+- plate-bark
+aliases:
+- Prumnopitys taxifolia
+flora:
+  default_seed: 134826
+  recipe:
+    species: Mataī

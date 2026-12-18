@@ -1,0 +1,23 @@
+name: Yellow Ipê
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- bolivia
+- colombia
+- ecuador
+- cerrado
+- savanna
+- woodland
+- deciduous
+- yellow
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Handroanthus ochraceus
+flora:
+  default_seed: 81698
+  recipe:
+    species: Yellow Ipê

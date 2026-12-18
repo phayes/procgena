@@ -1,0 +1,22 @@
+name: Brazilian Pepper Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- coast
+- riverbank
+- woodland
+- evergreen
+- pinnate
+- red
+- fruiting
+- citrus-leaf
+- furrowed-bark
+aliases:
+- Schinus terebinthifolia
+flora:
+  default_seed: 637125
+  recipe:
+    species: Brazilian Pepper Tree

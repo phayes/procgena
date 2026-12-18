@@ -1,0 +1,23 @@
+name: Desert Five-spot
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- california
+- arizona
+- mexico
+- desert
+- dry
+- pink
+- spotted
+- annual
+- cutout
+aliases:
+- Eremalche rotundifolia
+flora:
+  default_seed: 45529
+  recipe:
+    species: Desert Five-spot

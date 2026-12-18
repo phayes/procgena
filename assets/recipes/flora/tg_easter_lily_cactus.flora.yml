@@ -1,0 +1,16 @@
+name: Easter Lily Cactus
+group: Cactus
+tags:
+- cactus
+- south-america
+- brazil
+- dry
+- grassland
+- cacti
+- flowering
+aliases:
+- Echinopsis oxygona
+flora:
+  default_seed: 116636
+  recipe:
+    species: Easter Lily Cactus

@@ -1,0 +1,22 @@
+name: Cavanillesia platanifolia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- lowland
+- dry
+- forest
+- tall
+- column
+- fan
+- maple-leaf
+- smooth-bark
+aliases:
+- Cavanillesia platanifolia
+flora:
+  default_seed: 686919
+  recipe:
+    species: Cavanillesia platanifolia

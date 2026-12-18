@@ -1,0 +1,21 @@
+name: Trailing Lantana
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- rocky
+- grassland
+- slope
+- trailing
+- purple
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Lantana montevidensis
+flora:
+  default_seed: 653337
+  recipe:
+    species: Trailing Lantana

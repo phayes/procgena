@@ -1,0 +1,17 @@
+name: Crown of Thorns
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- thicket
+- rocky
+- thorny
+- red
+aliases:
+- Euphorbia milii
+flora:
+  default_seed: 670707
+  recipe:
+    species: Crown of Thorns

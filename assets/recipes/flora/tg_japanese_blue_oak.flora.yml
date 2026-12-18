@@ -1,0 +1,22 @@
+name: Japanese Blue Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- india
+- forest
+- coastal
+- evergreen
+- silver
+- dome
+- oval-leaf
+- smooth-bark
+aliases:
+- Quercus glauca
+flora:
+  default_seed: 107578
+  recipe:
+    species: Japanese Blue Oak

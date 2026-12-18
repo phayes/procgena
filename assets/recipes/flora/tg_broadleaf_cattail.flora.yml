@@ -1,0 +1,27 @@
+name: Broadleaf Cattail
+group: Aquatic
+tags:
+- aquatic
+- north-america
+- europe
+- asia
+- south-america
+- colombia
+- usa
+- canada
+- mexico
+- japan
+- china
+- india
+- uk
+- michigan
+- wetland
+- pond
+- aquatics
+- marsh
+aliases:
+- Typha latifolia
+flora:
+  default_seed: 257654
+  recipe:
+    species: Broadleaf Cattail

@@ -1,0 +1,21 @@
+name: Jaboticaba
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- rainforest
+- orchard
+- evergreen
+- opposite
+- edible
+- low
+- lance-leaf
+- mottled-bark
+aliases:
+- Plinia cauliflora
+flora:
+  default_seed: 132206
+  recipe:
+    species: Jaboticaba

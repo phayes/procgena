@@ -1,0 +1,22 @@
+name: Oakleaf Hydrangea
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- southeastern-us
+- woodland
+- shade
+- deciduous
+- white
+- flowering
+- lobed
+- bloom-leaf
+- scroll-bark
+aliases:
+- Hydrangea quercifolia
+flora:
+  default_seed: 60923
+  recipe:
+    species: Oakleaf Hydrangea

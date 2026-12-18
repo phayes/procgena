@@ -1,0 +1,17 @@
+name: Felt Bush
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- thicket
+- woodland
+- felted
+- lobed
+aliases:
+- Kalanchoe beharensis
+flora:
+  default_seed: 666847
+  recipe:
+    species: Felt Bush

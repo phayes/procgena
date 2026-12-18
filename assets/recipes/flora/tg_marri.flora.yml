@@ -1,0 +1,19 @@
+name: Marri
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- forest
+- woodland
+- evergreen
+- broad
+- lance-leaf
+- block-bark
+aliases:
+- Corymbia calophylla
+flora:
+  default_seed: 105220
+  recipe:
+    species: Marri

@@ -1,0 +1,22 @@
+name: Pacific Silver Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- mountain
+- forest
+- moist
+- evergreen
+- layered
+- silvery
+- needle-leaf
+- plate-bark
+aliases:
+- Abies amabilis
+flora:
+  default_seed: 611649
+  recipe:
+    species: Pacific Silver Fir

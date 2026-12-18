@@ -1,0 +1,22 @@
+name: Soybean
+group: Crops
+tags:
+- crop
+- asia
+- north-america
+- south-america
+- japan
+- china
+- farmland
+- cultivated
+- edible
+- oilseed
+- legume
+- pulse
+- cutout
+aliases:
+- Glycine max
+flora:
+  default_seed: 79897
+  recipe:
+    species: Soybean

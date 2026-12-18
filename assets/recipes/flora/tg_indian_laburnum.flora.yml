@@ -1,0 +1,21 @@
+name: Indian Laburnum
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- india
+- dry
+- garden
+- deciduous
+- yellow
+- showy
+- open
+- compound-leaf
+- plate-bark
+aliases:
+- Cassia fistula
+flora:
+  default_seed: 128669
+  recipe:
+    species: Indian Laburnum

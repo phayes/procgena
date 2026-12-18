@@ -1,0 +1,18 @@
+name: Madagascar Sundew
+group: Carnivorous
+tags:
+- carnivorous
+- africa
+- madagascar
+- south-africa
+- wet
+- grassland
+- bog
+- sticky
+- red
+aliases:
+- Drosera madagascariensis
+flora:
+  default_seed: 673988
+  recipe:
+    species: Madagascar Sundew

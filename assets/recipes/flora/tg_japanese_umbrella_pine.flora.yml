@@ -1,0 +1,21 @@
+name: Japanese Umbrella Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- japan
+- mountain
+- temperate
+- forest
+- evergreen
+- conical
+- whorled
+- needle-leaf
+- fibrous-bark
+aliases:
+- Sciadopitys verticillata
+flora:
+  default_seed: 65345
+  recipe:
+    species: Japanese Umbrella Pine

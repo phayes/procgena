@@ -1,0 +1,20 @@
+name: Beach Spinifex
+group: Grasses
+tags:
+- grass
+- groundcover
+- australia
+- new-zealand
+- oceania
+- dunes
+- coastal
+- silver
+- spreading
+- perennial
+- cutout
+aliases:
+- Spinifex sericeus
+flora:
+  default_seed: 48572
+  recipe:
+    species: Beach Spinifex

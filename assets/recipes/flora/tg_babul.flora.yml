@@ -1,0 +1,27 @@
+name: Babul
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- gujarat
+- kutch
+- africa
+- south-africa
+- dry
+- thorn-scrub
+- savanna
+- rounded
+- bipinnate
+- thorny
+- yellow
+- flowering
+- wattle-leaf
+- furrowed-bark
+aliases:
+- Vachellia nilotica
+flora:
+  default_seed: 231155
+  recipe:
+    species: Babul

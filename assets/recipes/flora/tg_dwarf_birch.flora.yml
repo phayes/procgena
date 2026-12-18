@@ -1,0 +1,27 @@
+name: Dwarf Birch
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- scandinavia
+- asia
+- siberia
+- north-america
+- alaska
+- canada
+- uk
+- alpine
+- boreal
+- tundra
+- deciduous
+- low
+- spreading
+- round-leaf
+- lenticel-bark
+aliases:
+- Betula nana
+flora:
+  default_seed: 37832
+  recipe:
+    species: Dwarf Birch

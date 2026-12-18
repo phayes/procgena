@@ -1,0 +1,22 @@
+name: Common Sunflower
+group: Crops
+tags:
+- crop
+- north-america
+- europe
+- asia
+- usa
+- mexico
+- farmland
+- cultivated
+- edible
+- oilseed
+- yellow
+- flower-head
+- cutout
+aliases:
+- Helianthus annuus
+flora:
+  default_seed: 79360
+  recipe:
+    species: Common Sunflower

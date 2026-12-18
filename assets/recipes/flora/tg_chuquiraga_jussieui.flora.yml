@@ -1,0 +1,21 @@
+name: Chuquiraga jussieui
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- rocky
+- paramo
+- orange
+- spiky
+- upright
+- bloom-leaf
+- fine-bark
+aliases:
+- Chuquiraga jussieui
+flora:
+  default_seed: 683638
+  recipe:
+    species: Chuquiraga jussieui

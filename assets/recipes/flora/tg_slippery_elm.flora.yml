@@ -1,0 +1,21 @@
+name: Slippery Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- riparian
+- deciduous
+- serrated
+- vase
+- oval-leaf
+- reticulate-bark
+aliases:
+- Ulmus rubra
+flora:
+  default_seed: 120285
+  recipe:
+    species: Slippery Elm

@@ -1,0 +1,19 @@
+name: Blue Fescue
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- france
+- dry
+- meadow
+- tufted
+- blue
+- fine
+- cutout
+aliases:
+- Festuca glauca
+flora:
+  default_seed: 33715
+  recipe:
+    species: Blue Fescue

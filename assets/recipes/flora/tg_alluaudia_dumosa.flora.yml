@@ -1,0 +1,17 @@
+name: Alluaudia dumosa
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- scrub
+- limestone
+- twiggy
+- leafless
+aliases:
+- Alluaudia dumosa
+flora:
+  default_seed: 662794
+  recipe:
+    species: Alluaudia dumosa

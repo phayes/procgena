@@ -1,0 +1,23 @@
+name: Japanese Pieris
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- woodland
+- mountain
+- temperate
+- evergreen
+- white
+- flowering
+- bells
+- bloom-leaf
+- scroll-bark
+aliases:
+- Pieris japonica
+flora:
+  default_seed: 45708
+  recipe:
+    species: Japanese Pieris

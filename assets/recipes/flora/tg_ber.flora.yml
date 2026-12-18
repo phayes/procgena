@@ -1,0 +1,26 @@
+name: Ber
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- thorn-scrub
+- scrub
+- low
+- thorny
+- grey-green
+- mounding
+- jujube
+- round-leaf
+- fine-bark
+aliases:
+- Ziziphus nummularia
+flora:
+  default_seed: 93859
+  recipe:
+    species: Ber

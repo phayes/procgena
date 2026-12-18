@@ -1,0 +1,20 @@
+name: Honey Locust
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- mexico
+- floodplain
+- urban
+- deciduous
+- vase
+- compound-leaf
+- plate-bark
+aliases:
+- Gleditsia triacanthos
+flora:
+  default_seed: 122119
+  recipe:
+    species: Honey Locust

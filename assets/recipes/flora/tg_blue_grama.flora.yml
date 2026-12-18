@@ -1,0 +1,23 @@
+name: Blue Grama
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- mexico
+- prairie
+- dry
+- plains
+- comb
+- low
+- tufted
+- cutout
+aliases:
+- Bouteloua gracilis
+flora:
+  default_seed: 64682
+  recipe:
+    species: Blue Grama

@@ -1,0 +1,21 @@
+name: Rainbow Eucalyptus
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- oceania
+- philippines
+- indonesia
+- tropical
+- rainforest
+- evergreen
+- multicolour-bark
+- lance-leaf
+- rainbow-bark
+aliases:
+- Eucalyptus deglupta
+flora:
+  default_seed: 479
+  recipe:
+    species: Rainbow Eucalyptus

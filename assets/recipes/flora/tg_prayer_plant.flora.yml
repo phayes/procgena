@@ -1,0 +1,15 @@
+name: Prayer Plant
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- rainforest
+- tropicals
+- striped
+aliases:
+- Maranta leuconeura
+flora:
+  default_seed: 156220
+  recipe:
+    species: Prayer Plant

@@ -1,0 +1,24 @@
+name: Himalayan Blue Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- india
+- nepal
+- himalayan-slopes
+- china
+- montane
+- mountain
+- woodland
+- evergreen
+- pendulous
+- blue-green
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus wallichiana
+flora:
+  default_seed: 86864
+  recipe:
+    species: Himalayan Blue Pine

@@ -1,0 +1,19 @@
+name: Forest Red Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- woodland
+- evergreen
+- tower
+- lance-leaf
+- mottled-bark
+aliases:
+- Eucalyptus tereticornis
+flora:
+  default_seed: 103386
+  recipe:
+    species: Forest Red Gum

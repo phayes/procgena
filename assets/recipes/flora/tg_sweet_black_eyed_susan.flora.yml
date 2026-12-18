@@ -1,0 +1,23 @@
+name: Sweet Black-eyed Susan
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Rudbeckia subtomentosa
+flora:
+  default_seed: 93501
+  recipe:
+    species: Sweet Black-eyed Susan

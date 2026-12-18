@@ -1,0 +1,25 @@
+name: Genip Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- ecuador
+- seasonal
+- floodplain
+- forest
+- evergreen
+- fruiting
+- rounded
+- citrus-leaf
+- smooth-bark
+aliases:
+- Genipa americana
+flora:
+  default_seed: 649091
+  recipe:
+    species: Genip Tree

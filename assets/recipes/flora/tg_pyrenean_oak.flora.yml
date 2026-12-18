@@ -1,0 +1,19 @@
+name: Pyrenean Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- mountain
+- woodland
+- deciduous
+- twisted
+- oak-leaf
+- plate-bark
+aliases:
+- Quercus pyrenaica
+flora:
+  default_seed: 106530
+  recipe:
+    species: Pyrenean Oak

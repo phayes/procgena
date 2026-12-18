@@ -1,0 +1,21 @@
+name: Dwarf Cashew
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- dry
+- savanna
+- grassland
+- low
+- spreading
+- leathery
+- oval-leaf
+- scaly-bark
+aliases:
+- Anacardium humile
+flora:
+  default_seed: 641950
+  recipe:
+    species: Dwarf Cashew

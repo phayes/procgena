@@ -1,0 +1,23 @@
+name: Texas Sage
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- arid
+- desert
+- evergreen
+- silver
+- flowering
+- purple
+- cushion
+- bloom-leaf
+- scaly-bark
+aliases:
+- Leucophyllum frutescens
+flora:
+  default_seed: 91174
+  recipe:
+    species: Texas Sage

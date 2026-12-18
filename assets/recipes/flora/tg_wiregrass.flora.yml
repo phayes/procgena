@@ -1,0 +1,21 @@
+name: Wiregrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- southeastern-us
+- savanna
+- sandhills
+- dry
+- fine
+- tufted
+- awned
+- cutout
+aliases:
+- Aristida stricta
+flora:
+  default_seed: 61281
+  recipe:
+    species: Wiregrass

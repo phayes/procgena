@@ -1,0 +1,23 @@
+name: Crown Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- africa
+- mediterranean
+- italy
+- meadow
+- grassland
+- red
+- spring
+- perennial
+- cutout
+aliases:
+- Anemone coronaria
+flora:
+  default_seed: 44992
+  recipe:
+    species: Crown Anemone

@@ -1,0 +1,21 @@
+name: Geonoma schottiana
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- moist
+- forest
+- understory
+- evergreen
+- feather
+- shade
+- frond-leaf
+- fine-bark
+aliases:
+- Geonoma schottiana
+flora:
+  default_seed: 636932
+  recipe:
+    species: Geonoma schottiana

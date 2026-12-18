@@ -1,0 +1,24 @@
+name: West Himalayan Spruce
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- india
+- nepal
+- himalayan-slopes
+- china
+- montane
+- mountain
+- forest
+- evergreen
+- hanging
+- spire
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea smithiana
+flora:
+  default_seed: 86937
+  recipe:
+    species: West Himalayan Spruce

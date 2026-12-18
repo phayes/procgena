@@ -1,0 +1,18 @@
+name: Heliconia chartacea
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- slope
+- pink
+- pendulous
+aliases:
+- Heliconia chartacea
+flora:
+  default_seed: 678234
+  recipe:
+    species: Heliconia chartacea

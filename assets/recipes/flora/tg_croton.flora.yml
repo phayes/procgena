@@ -1,0 +1,16 @@
+name: Croton
+group: Tropical
+tags:
+- tropical
+- asia
+- oceania
+- australia
+- rainforest
+- tropicals
+- variegated
+aliases:
+- Codiaeum variegatum
+flora:
+  default_seed: 152509
+  recipe:
+    species: Croton

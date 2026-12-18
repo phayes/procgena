@@ -1,0 +1,23 @@
+name: Sheoak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- southwest
+- sand
+- woodland
+- dry
+- evergreen
+- wispy
+- narrow
+- drooping
+- needle-leaf
+- fibrous-bark
+aliases:
+- Allocasuarina fraseriana
+flora:
+  default_seed: 619948
+  recipe:
+    species: Sheoak

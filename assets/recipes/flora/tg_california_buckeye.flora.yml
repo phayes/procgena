@@ -1,0 +1,21 @@
+name: California Buckeye
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- foothill
+- dry
+- woodland
+- deciduous
+- palmate
+- spreading
+- palmate-leaf
+- smooth-bark
+aliases:
+- Aesculus californica
+flora:
+  default_seed: 612807
+  recipe:
+    species: California Buckeye

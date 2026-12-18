@@ -1,0 +1,21 @@
+name: California Black Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- mexico
+- mountain
+- forest
+- deciduous
+- open
+- oak-leaf
+- cork-bark
+aliases:
+- Quercus kelloggii
+flora:
+  default_seed: 109674
+  recipe:
+    species: California Black Oak

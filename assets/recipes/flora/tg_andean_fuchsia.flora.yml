@@ -1,0 +1,24 @@
+name: Andean Fuchsia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- colombia
+- andean
+- montane
+- humid
+- forest
+- edge
+- evergreen
+- red
+- flowering
+- pendant
+- bloom-leaf
+- fine-bark
+aliases:
+- Fuchsia venusta
+flora:
+  default_seed: 625159
+  recipe:
+    species: Andean Fuchsia

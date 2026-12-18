@@ -1,0 +1,21 @@
+name: Sacred Fig
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- india
+- tropical
+- garden
+- urban
+- evergreen
+- spreading
+- heart-shaped
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus religiosa
+flora:
+  default_seed: 66312
+  recipe:
+    species: Sacred Fig

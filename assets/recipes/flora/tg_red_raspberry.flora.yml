@@ -1,0 +1,27 @@
+name: Red Raspberry
+group: Berry
+tags:
+- berry
+- europe
+- asia
+- north-america
+- usa
+- canada
+- mexico
+- japan
+- china
+- uk
+- woodland
+- hedgerow
+- garden
+- berries
+- fruit
+- edible
+- cane
+- red
+aliases:
+- Rubus idaeus
+flora:
+  default_seed: 279920
+  recipe:
+    species: Red Raspberry

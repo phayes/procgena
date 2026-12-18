@@ -1,0 +1,23 @@
+name: Creeping Juniper
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- coastal
+- rocky
+- groundcover
+- evergreen
+- conifer
+- blue
+- prostrate
+- needle-leaf
+- fibrous-bark
+aliases:
+- Juniperus horizontalis
+flora:
+  default_seed: 92964
+  recipe:
+    species: Creeping Juniper

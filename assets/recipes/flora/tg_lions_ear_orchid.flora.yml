@@ -1,0 +1,17 @@
+name: Lion’s Ear Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- africa
+- madagascar
+- dry
+- forest
+- orchid
+- fan
+- white
+aliases:
+- Angraecum leonis
+flora:
+  default_seed: 668777
+  recipe:
+    species: Lion’s Ear Orchid

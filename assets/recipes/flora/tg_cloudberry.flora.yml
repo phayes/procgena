@@ -1,0 +1,26 @@
+name: Cloudberry
+group: Berry
+tags:
+- berry
+- europe
+- scandinavia
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- uk
+- tundra
+- bog
+- boreal
+- berries
+- fruit
+- edible
+- amber
+aliases:
+- Rubus chamaemorus
+flora:
+  default_seed: 287342
+  recipe:
+    species: Cloudberry

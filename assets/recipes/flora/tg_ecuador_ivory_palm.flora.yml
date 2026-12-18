@@ -1,0 +1,20 @@
+name: Ecuador Ivory Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- western
+- wet
+- forest
+- feather
+- fibrous
+- frond-leaf
+- ringed-bark
+aliases:
+- Phytelephas aequatorialis
+flora:
+  default_seed: 688849
+  recipe:
+    species: Ecuador Ivory Palm

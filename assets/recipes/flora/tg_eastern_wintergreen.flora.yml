@@ -1,0 +1,24 @@
+name: Eastern Wintergreen
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- forest
+- shade
+- groundcover
+- evergreen
+- low
+- red
+- berries
+- prostrate
+- bloom-leaf
+- fine-bark
+aliases:
+- Gaultheria procumbens
+flora:
+  default_seed: 92427
+  recipe:
+    species: Eastern Wintergreen

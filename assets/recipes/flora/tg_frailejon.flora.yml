@@ -1,0 +1,21 @@
+name: Frailejón
+group: Herb
+tags:
+- herb
+- south-america
+- colombia
+- andes
+- paramo
+- alpine
+- grassland
+- rosette
+- woolly
+- yellow
+- flowering
+- perennial
+aliases:
+- Espeletia grandiflora
+flora:
+  default_seed: 241134
+  recipe:
+    species: Frailejón

@@ -1,0 +1,24 @@
+name: Douglas Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- temperate
+- mountain
+- coastal
+- rainforest
+- evergreen
+- conical
+- needle-leaf
+- furrowed-bark
+aliases:
+- Pseudotsuga menziesii
+flora:
+  default_seed: 2274
+  game_level: game
+  recipe:
+    species: Douglas Fir

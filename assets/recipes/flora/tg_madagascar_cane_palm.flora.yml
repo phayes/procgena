@@ -1,0 +1,20 @@
+name: Madagascar Cane Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- humid
+- forest
+- slope
+- evergreen
+- pinnate
+- frond-leaf
+- ringed-bark
+aliases:
+- Chrysalidocarpus madagascariensis
+flora:
+  default_seed: 660671
+  recipe:
+    species: Madagascar Cane Palm

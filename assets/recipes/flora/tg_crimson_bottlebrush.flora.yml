@@ -1,0 +1,21 @@
+name: Crimson Bottlebrush
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- eastern-australia
+- wetland
+- garden
+- red
+- flowering
+- brush
+- bloom-leaf
+- scroll-bark
+aliases:
+- Melaleuca citrina
+flora:
+  default_seed: 73274
+  recipe:
+    species: Crimson Bottlebrush

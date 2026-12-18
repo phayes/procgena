@@ -1,0 +1,23 @@
+name: Velvet Mesquite
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- mexico
+- desert
+- wash
+- dry
+- woodland
+- deciduous
+- umbrella
+- bipinnate
+- compound-leaf
+- furrowed-bark
+aliases:
+- Neltuma velutina
+flora:
+  default_seed: 614737
+  recipe:
+    species: Velvet Mesquite

@@ -1,0 +1,20 @@
+name: Indian Banyan
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- tropical
+- subtropical
+- evergreen
+- spreading
+- aerial-roots
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus benghalensis
+flora:
+  default_seed: 3412
+  recipe:
+    species: Indian Banyan

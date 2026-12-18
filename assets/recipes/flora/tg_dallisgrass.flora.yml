@@ -1,0 +1,20 @@
+name: Dallisgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- grassland
+- moist
+- pasture
+- perennial
+- tufted
+- dense
+- cutout
+aliases:
+- Paspalum dilatatum
+flora:
+  default_seed: 655074
+  recipe:
+    species: Dallisgrass

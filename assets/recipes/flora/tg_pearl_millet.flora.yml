@@ -1,0 +1,19 @@
+name: Pearl Millet
+group: Crops
+tags:
+- crop
+- africa
+- asia
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- spike
+- cutout
+aliases:
+- Cenchrus americanus
+flora:
+  default_seed: 79002
+  recipe:
+    species: Pearl Millet

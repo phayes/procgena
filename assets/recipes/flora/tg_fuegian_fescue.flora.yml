@@ -1,0 +1,21 @@
+name: Fuegian Fescue
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- chile
+- argentina
+- southern-andes
+- patagonia
+- steppe
+- tufted
+- golden
+- fine
+- cutout
+aliases:
+- Festuca gracillima
+flora:
+  default_seed: 77391
+  recipe:
+    species: Fuegian Fescue

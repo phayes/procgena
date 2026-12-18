@@ -1,0 +1,21 @@
+name: Barley
+group: Crops
+tags:
+- crop
+- asia
+- europe
+- australia
+- china
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- awned
+- cutout
+aliases:
+- Hordeum vulgare
+flora:
+  default_seed: 78107
+  recipe:
+    species: Barley

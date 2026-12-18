@@ -1,0 +1,17 @@
+name: Mandacaru
+group: Cactus
+tags:
+- cactus
+- south-america
+- brazil
+- rocky
+- dry
+- scrub
+- columnar
+- branching
+aliases:
+- Cereus jamacaru
+flora:
+  default_seed: 646775
+  recipe:
+    species: Mandacaru

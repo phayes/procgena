@@ -1,0 +1,23 @@
+name: Northern Bayberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- coastal
+- dunes
+- fragrant
+- grey
+- berries
+- hedge
+- cushion
+- bloom-leaf
+- fine-bark
+aliases:
+- Morella pensylvanica
+flora:
+  default_seed: 90100
+  recipe:
+    species: Northern Bayberry

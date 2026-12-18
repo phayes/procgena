@@ -1,0 +1,23 @@
+name: Prairie Coneflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- mexico
+- prairie
+- dry
+- yellow
+- columnar
+- drooping
+- cutout
+aliases:
+- Ratibida columnifera
+flora:
+  default_seed: 65219
+  recipe:
+    species: Prairie Coneflower

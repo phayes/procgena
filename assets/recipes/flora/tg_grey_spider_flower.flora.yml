@@ -1,0 +1,21 @@
+name: Grey Spider Flower
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- heathland
+- scrub
+- evergreen
+- flowering
+- grey
+- layered
+- bloom-leaf
+- scaly-bark
+aliases:
+- Grevillea buxifolia
+flora:
+  default_seed: 87057
+  recipe:
+    species: Grey Spider Flower

@@ -1,0 +1,23 @@
+name: Red Maple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- wetland
+- woodland
+- deciduous
+- red
+- autumn
+- maple-leaf
+- lenticel-bark
+aliases:
+- Acer rubrum
+flora:
+  default_seed: 87
+  recipe:
+    species: Red Maple

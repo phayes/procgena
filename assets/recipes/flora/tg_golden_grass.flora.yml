@@ -1,0 +1,19 @@
+name: Golden Grass
+group: Herb
+tags:
+- herb
+- south-america
+- brazil
+- colombia
+- wet
+- grassland
+- meadow
+- golden
+- tufted
+- flowering
+aliases:
+- Syngonanthus nitens
+flora:
+  default_seed: 643880
+  recipe:
+    species: Golden Grass

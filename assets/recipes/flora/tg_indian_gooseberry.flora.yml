@@ -1,0 +1,24 @@
+name: Indian Gooseberry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- china
+- tropical
+- seasonal
+- forest
+- scrub
+- deciduous
+- edible
+- fruit
+- fine
+- citrus-leaf
+- plate-bark
+aliases:
+- Phyllanthus emblica
+flora:
+  default_seed: 626510
+  recipe:
+    species: Indian Gooseberry

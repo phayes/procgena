@@ -1,0 +1,19 @@
+name: Garden Cosmos
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- mexico
+- meadow
+- garden
+- pink
+- annual
+- cutout
+aliases:
+- Cosmos bipinnatus
+flora:
+  default_seed: 36400
+  recipe:
+    species: Garden Cosmos

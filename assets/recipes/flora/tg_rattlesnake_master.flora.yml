@@ -1,0 +1,23 @@
+name: Rattlesnake Master
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- grassland
+- white
+- summer
+- perennial
+- cutout
+aliases:
+- Eryngium yuccifolium
+flora:
+  default_seed: 92964
+  recipe:
+    species: Rattlesnake Master

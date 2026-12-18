@@ -1,0 +1,20 @@
+name: Broad-leaved Peppermint
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- mountain
+- evergreen
+- silver
+- vase
+- lance-leaf
+- stringybark-bark
+aliases:
+- Eucalyptus dives
+flora:
+  default_seed: 104041
+  recipe:
+    species: Broad-leaved Peppermint

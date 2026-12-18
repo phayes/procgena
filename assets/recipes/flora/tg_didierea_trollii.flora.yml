@@ -1,0 +1,16 @@
+name: Didierea trollii
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- forest
+- sandy
+- sprawling
+aliases:
+- Didierea trollii
+flora:
+  default_seed: 663373
+  recipe:
+    species: Didierea trollii

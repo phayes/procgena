@@ -1,0 +1,24 @@
+name: Mountain Birch
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- scandinavia
+- norway
+- sweden
+- finland
+- alpine
+- boreal
+- mountain
+- deciduous
+- multi-stem
+- windswept
+- round-leaf
+- paper-bark
+aliases:
+- Betula pubescens subsp. czerepanovii
+flora:
+  default_seed: 19652
+  recipe:
+    species: Mountain Birch

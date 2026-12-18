@@ -1,0 +1,21 @@
+name: Chinese Toon
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- india
+- mountain
+- forest
+- deciduous
+- bronze
+- tower
+- compound-leaf
+- shaggy-bark
+aliases:
+- Toona sinensis
+flora:
+  default_seed: 128538
+  recipe:
+    species: Chinese Toon

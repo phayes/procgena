@@ -1,0 +1,23 @@
+name: Dutchman's Breeches
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Dicentra cucullaria
+flora:
+  default_seed: 99766
+  recipe:
+    species: Dutchman's Breeches

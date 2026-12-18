@@ -1,0 +1,23 @@
+name: Culver's Root
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- white
+- summer
+- perennial
+- cutout
+aliases:
+- Veronicastrum virginicum
+flora:
+  default_seed: 92606
+  recipe:
+    species: Culver's Root

@@ -1,0 +1,20 @@
+name: King Protea
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- fynbos
+- mountain
+- evergreen
+- flowering
+- pink
+- bloom-leaf
+- cork-bark
+aliases:
+- Protea cynaroides
+flora:
+  default_seed: 33536
+  recipe:
+    species: King Protea

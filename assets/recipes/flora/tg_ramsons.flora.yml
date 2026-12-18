@@ -1,0 +1,22 @@
+name: Ramsons
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- uk
+- woodland
+- moist
+- shade
+- perennial
+- white
+- spring
+- edible
+- cutout
+aliases:
+- Allium ursinum
+flora:
+  default_seed: 629791
+  recipe:
+    species: Ramsons

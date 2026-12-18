@@ -1,0 +1,19 @@
+name: Dracula vampira
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- humid
+- cloud
+- forest
+- dark
+- striped
+- tails
+- orchid
+aliases:
+- Dracula vampira
+flora:
+  default_seed: 690393
+  recipe:
+    species: Dracula vampira

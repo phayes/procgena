@@ -1,0 +1,20 @@
+name: Star Magnolia
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- japan
+- garden
+- woodland
+- deciduous
+- showy
+- low
+- oval-leaf
+- smooth-bark
+aliases:
+- Magnolia stellata
+flora:
+  default_seed: 128276
+  recipe:
+    species: Star Magnolia

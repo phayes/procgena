@@ -1,0 +1,16 @@
+name: Zebra Haworthia
+group: Succulent
+tags:
+- succulent
+- africa
+- south-africa
+- dry
+- garden
+- succulents
+- striped
+aliases:
+- Haworthiopsis fasciata
+flora:
+  default_seed: 122821
+  recipe:
+    species: Zebra Haworthia

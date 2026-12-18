@@ -1,0 +1,17 @@
+name: Malagasy Tree Aloe
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- forest
+- rocky
+- evergreen
+- red
+aliases:
+- Aloe vaombe
+flora:
+  default_seed: 665303
+  recipe:
+    species: Malagasy Tree Aloe

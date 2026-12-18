@@ -1,0 +1,19 @@
+name: White Moth Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- asia
+- oceania
+- australia
+- tropical
+- rainforest
+- epiphytes
+- white
+- flowering
+- arching
+aliases:
+- Phalaenopsis amabilis
+flora:
+  default_seed: 299712
+  recipe:
+    species: White Moth Orchid

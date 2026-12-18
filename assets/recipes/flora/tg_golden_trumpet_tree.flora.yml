@@ -1,0 +1,21 @@
+name: Golden Trumpet Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- tropical
+- subtropical
+- woodland
+- deciduous
+- yellow
+- spreading
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Handroanthus chrysotrichus
+flora:
+  default_seed: 3268
+  recipe:
+    species: Golden Trumpet Tree

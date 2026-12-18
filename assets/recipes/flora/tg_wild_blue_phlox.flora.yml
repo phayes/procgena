@@ -1,0 +1,24 @@
+name: Wild Blue Phlox
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- lavender
+- spreading
+- spring
+- perennial
+- cutout
+aliases:
+- Phlox divaricata
+flora:
+  default_seed: 94038
+  recipe:
+    species: Wild Blue Phlox

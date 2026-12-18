@@ -1,0 +1,24 @@
+name: False Solomon's Seal
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- great-lakes
+- michigan
+- woodland
+- forest
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Maianthemum racemosum
+flora:
+  default_seed: 99229
+  recipe:
+    species: False Solomon's Seal

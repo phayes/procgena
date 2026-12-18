@@ -1,0 +1,21 @@
+name: Bowdichia virgilioides
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- colombia
+- seasonal
+- forest
+- savanna
+- deciduous
+- purple
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Bowdichia virgilioides
+flora:
+  default_seed: 641371
+  recipe:
+    species: Bowdichia virgilioides

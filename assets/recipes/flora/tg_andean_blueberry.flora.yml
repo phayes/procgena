@@ -1,0 +1,23 @@
+name: Andean Blueberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- colombia
+- andean
+- montane
+- forest
+- scrub
+- highland
+- evergreen
+- edible
+- berry
+- bloom-leaf
+- scaly-bark
+aliases:
+- Vaccinium meridionale
+flora:
+  default_seed: 625352
+  recipe:
+    species: Andean Blueberry

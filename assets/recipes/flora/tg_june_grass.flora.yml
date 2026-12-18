@@ -1,0 +1,22 @@
+name: June Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- silver
+- spring
+- perennial
+- cutout
+aliases:
+- Koeleria macrantha
+flora:
+  default_seed: 98334
+  recipe:
+    species: June Grass

@@ -1,0 +1,21 @@
+name: Sacred Lotus
+group: Aquatic
+tags:
+- aquatic
+- asia
+- australia
+- oceania
+- japan
+- china
+- india
+- wetland
+- pond
+- aquatics
+- pink
+- flowering
+aliases:
+- Nelumbo nucifera
+flora:
+  default_seed: 253943
+  recipe:
+    species: Sacred Lotus

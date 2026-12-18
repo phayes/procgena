@@ -1,0 +1,17 @@
+name: Aloe capitata
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- slopes
+- silver
+- orange
+aliases:
+- Aloe capitata
+flora:
+  default_seed: 665689
+  recipe:
+    species: Aloe capitata

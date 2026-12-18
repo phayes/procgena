@@ -1,0 +1,25 @@
+name: Japanese Holly
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- korea
+- china
+- india
+- garden
+- woodland
+- evergreen
+- hedge
+- black
+- berries
+- columnar
+- bloom-leaf
+- fine-bark
+aliases:
+- Ilex crenata
+flora:
+  default_seed: 88310
+  recipe:
+    species: Japanese Holly

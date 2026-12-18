@@ -1,0 +1,32 @@
+name: Grey Mangrove
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- gujarat
+- kutch
+- oceania
+- australia
+- japan
+- china
+- africa
+- south-africa
+- madagascar
+- coastal
+- wetland
+- saline
+- intertidal
+- evergreen
+- spreading
+- mangrove
+- pneumatophores
+- oval-leaf
+- lenticel-bark
+aliases:
+- Avicennia marina
+flora:
+  default_seed: 231151
+  recipe:
+    species: Grey Mangrove

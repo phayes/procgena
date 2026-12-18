@@ -1,0 +1,23 @@
+name: Cylindrical Blazing Star
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- purple
+- summer
+- perennial
+- cutout
+aliases:
+- Liatris cylindracea
+flora:
+  default_seed: 97439
+  recipe:
+    species: Cylindrical Blazing Star

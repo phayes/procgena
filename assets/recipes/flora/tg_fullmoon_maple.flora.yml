@@ -1,0 +1,20 @@
+name: Fullmoon Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- woodland
+- mountain
+- deciduous
+- opposite
+- broad
+- maple-leaf
+- smooth-bark
+aliases:
+- Acer japonicum
+flora:
+  default_seed: 111246
+  recipe:
+    species: Fullmoon Maple

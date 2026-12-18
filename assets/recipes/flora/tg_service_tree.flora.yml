@@ -1,0 +1,19 @@
+name: Service Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- dry
+- woodland
+- deciduous
+- broad
+- compound-leaf
+- block-bark
+aliases:
+- Sorbus domestica
+flora:
+  default_seed: 123429
+  recipe:
+    species: Service Tree

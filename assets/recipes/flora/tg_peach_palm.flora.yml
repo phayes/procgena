@@ -1,0 +1,23 @@
+name: Peach Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- rainforest
+- edge
+- lowland
+- evergreen
+- feather
+- arching
+- frond-leaf
+- ringed-bark
+aliases:
+- Bactris gasipaes
+flora:
+  default_seed: 634423
+  recipe:
+    species: Peach Palm

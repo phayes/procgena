@@ -1,0 +1,22 @@
+name: Canyon Live Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- california
+- mexico
+- mountain
+- dry
+- evergreen
+- silver
+- dome
+- oval-leaf
+- block-bark
+aliases:
+- Quercus chrysolepis
+flora:
+  default_seed: 109936
+  recipe:
+    species: Canyon Live Oak

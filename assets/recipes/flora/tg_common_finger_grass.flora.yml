@@ -1,0 +1,19 @@
+name: Common Finger Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- southern-africa
+- savanna
+- grassland
+- digitate
+- perennial
+- cutout
+aliases:
+- Digitaria eriantha
+flora:
+  default_seed: 75601
+  recipe:
+    species: Common Finger Grass

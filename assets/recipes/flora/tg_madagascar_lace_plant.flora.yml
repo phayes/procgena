@@ -1,0 +1,17 @@
+name: Madagascar Lace Plant
+group: Aquatic
+tags:
+- aquatic
+- africa
+- madagascar
+- stream
+- freshwater
+- submerged
+- perforated
+- lattice
+aliases:
+- Aponogeton madagascariensis
+flora:
+  default_seed: 673023
+  recipe:
+    species: Madagascar Lace Plant

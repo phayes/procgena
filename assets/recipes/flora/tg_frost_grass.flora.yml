@@ -1,0 +1,22 @@
+name: Frost Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- china
+- japan
+- korea
+- east-asian-forests
+- grassland
+- woodland
+- tufted
+- upright
+- bronze
+- cutout
+aliases:
+- Spodiopogon sibiricus
+flora:
+  default_seed: 70231
+  recipe:
+    species: Frost Grass

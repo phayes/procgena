@@ -1,0 +1,20 @@
+name: Páramo Bamboo
+group: Bamboo
+tags:
+- bamboo
+- south-america
+- colombia
+- andes
+- ecuador
+- paramo
+- alpine
+- grassland
+- evergreen
+- clumping
+- thicket
+aliases:
+- Chusquea tessellata
+flora:
+  default_seed: 241141
+  recipe:
+    species: Páramo Bamboo

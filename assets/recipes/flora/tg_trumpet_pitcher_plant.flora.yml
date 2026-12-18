@@ -1,0 +1,16 @@
+name: Trumpet Pitcher Plant
+group: Carnivorous
+tags:
+- carnivorous
+- north-america
+- usa
+- bog
+- wetland
+- carnivores
+- pitcher
+aliases:
+- Sarracenia flava
+flora:
+  default_seed: 245284
+  recipe:
+    species: Trumpet Pitcher Plant

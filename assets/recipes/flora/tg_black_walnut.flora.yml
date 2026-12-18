@@ -1,0 +1,24 @@
+name: Black Walnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- woodland
+- riparian
+- deciduous
+- spreading
+- compound
+- edible
+- compound-leaf
+- reticulate-bark
+aliases:
+- Juglans nigra
+flora:
+  default_seed: 54103
+  recipe:
+    species: Black Walnut

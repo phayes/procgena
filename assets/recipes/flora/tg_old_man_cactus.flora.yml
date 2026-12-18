@@ -1,0 +1,16 @@
+name: Old Man Cactus
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- desert
+- dry
+- cacti
+- hairy
+aliases:
+- Cephalocereus senilis
+flora:
+  default_seed: 112925
+  recipe:
+    species: Old Man Cactus

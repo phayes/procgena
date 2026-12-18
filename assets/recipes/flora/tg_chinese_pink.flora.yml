@@ -1,0 +1,23 @@
+name: Chinese Pink
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- china
+- india
+- temperate
+- grassland
+- meadow
+- slope
+- perennial
+- pink
+- fringed
+- cutout
+aliases:
+- Dianthus chinensis
+flora:
+  default_seed: 624194
+  recipe:
+    species: Chinese Pink

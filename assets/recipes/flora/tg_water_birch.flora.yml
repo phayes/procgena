@@ -1,0 +1,20 @@
+name: Water Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- riparian
+- mountain
+- deciduous
+- low
+- oval-leaf
+- lenticel-bark
+aliases:
+- Betula occidentalis
+flora:
+  default_seed: 112949
+  recipe:
+    species: Water Birch

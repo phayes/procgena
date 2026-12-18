@@ -1,0 +1,23 @@
+name: Golden Peruvian Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- chile
+- argentina
+- patagonia
+- woodland
+- mountain
+- temperate
+- orange
+- clusters
+- perennial
+- cutout
+aliases:
+- Alstroemeria aurea
+flora:
+  default_seed: 40875
+  recipe:
+    species: Golden Peruvian Lily

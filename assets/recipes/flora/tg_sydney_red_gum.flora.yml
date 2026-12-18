@@ -1,0 +1,22 @@
+name: Sydney Red Gum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- oceania
+- eastern-australia
+- sandstone
+- coastal
+- woodland
+- evergreen
+- salmon-bark
+- twisting
+- lance-leaf
+- spotted-bark
+aliases:
+- Angophora costata
+flora:
+  default_seed: 87156
+  recipe:
+    species: Sydney Red Gum

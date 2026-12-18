@@ -1,0 +1,21 @@
+name: Striped Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- forest
+- mountain
+- deciduous
+- opposite
+- vase
+- maple-leaf
+- satin-bark
+aliases:
+- Acer pensylvanicum
+flora:
+  default_seed: 110591
+  recipe:
+    species: Striped Maple

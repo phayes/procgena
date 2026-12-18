@@ -1,0 +1,20 @@
+name: Weeping Lovegrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- grassland
+- dry
+- savanna
+- arching
+- fine
+- tufted
+- cutout
+aliases:
+- Eragrostis curvula
+flora:
+  default_seed: 46424
+  recipe:
+    species: Weeping Lovegrass

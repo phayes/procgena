@@ -1,0 +1,25 @@
+name: Tree Dahlia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- mexico
+- south-america
+- colombia
+- montane
+- forest
+- edge
+- moist
+- pink
+- perennial
+- tall
+- compound
+- cutout
+aliases:
+- Dahlia imperialis
+flora:
+  default_seed: 618983
+  recipe:
+    species: Tree Dahlia

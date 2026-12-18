@@ -1,0 +1,23 @@
+name: Clusia multiflora
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- brazil
+- moist
+- montane
+- scrub
+- leathery
+- rounded
+- opposite
+- oval-leaf
+- fine-bark
+aliases:
+- Clusia multiflora
+flora:
+  default_seed: 680357
+  recipe:
+    species: Clusia multiflora

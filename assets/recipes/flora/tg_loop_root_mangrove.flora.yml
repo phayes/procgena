@@ -1,0 +1,26 @@
+name: Loop-root Mangrove
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- asia
+- india
+- indonesia
+- oceania
+- australia
+- japan
+- south-africa
+- wetland
+- tropical
+- coastal
+- evergreen
+- prop-roots
+- oval-leaf
+- box-bark
+aliases:
+- Rhizophora mucronata
+flora:
+  default_seed: 15876
+  recipe:
+    species: Loop-root Mangrove

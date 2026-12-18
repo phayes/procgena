@@ -1,0 +1,22 @@
+name: Brazilian Peroba
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- seasonal
+- forest
+- canopy
+- evergreen
+- emergent
+- layered
+- oval-leaf
+- block-bark
+aliases:
+- Aspidosperma polyneuron
+flora:
+  default_seed: 635967
+  recipe:
+    species: Brazilian Peroba

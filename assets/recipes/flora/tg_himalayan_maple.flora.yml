@@ -1,0 +1,21 @@
+name: Himalayan Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- himalayas
+- china
+- mountain
+- forest
+- deciduous
+- opposite
+- tower
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer caesium
+flora:
+  default_seed: 112163
+  recipe:
+    species: Himalayan Maple

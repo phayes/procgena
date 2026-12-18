@@ -1,0 +1,24 @@
+name: Canada Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- meadow
+- riparian
+- white
+- spreading
+- spring
+- perennial
+- cutout
+aliases:
+- Anemone canadensis
+flora:
+  default_seed: 95649
+  recipe:
+    species: Canada Anemone

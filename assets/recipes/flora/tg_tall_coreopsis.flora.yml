@@ -1,0 +1,23 @@
+name: Tall Coreopsis
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Coreopsis tripteris
+flora:
+  default_seed: 97260
+  recipe:
+    species: Tall Coreopsis

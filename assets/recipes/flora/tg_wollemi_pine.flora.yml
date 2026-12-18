@@ -1,0 +1,21 @@
+name: Wollemi Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- australia
+- oceania
+- eastern-australia
+- rainforest
+- canyon
+- landmark-trees
+- evergreen
+- tiered
+- needle-leaf
+- scaly-bark
+aliases:
+- Wollemia nobilis
+flora:
+  default_seed: 270024
+  recipe:
+    species: Wollemi Pine

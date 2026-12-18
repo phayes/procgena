@@ -1,0 +1,21 @@
+name: Scarlet Honey Myrtle
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- rocky
+- heathland
+- evergreen
+- flowering
+- scarlet
+- fountain
+- bloom-leaf
+- paper-bark
+aliases:
+- Melaleuca fulgens
+flora:
+  default_seed: 87773
+  recipe:
+    species: Scarlet Honey Myrtle

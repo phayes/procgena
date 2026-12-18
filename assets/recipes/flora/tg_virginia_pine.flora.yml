@@ -1,0 +1,19 @@
+name: Virginia Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- dry
+- woodland
+- evergreen
+- windswept
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus virginiana
+flora:
+  default_seed: 116093
+  recipe:
+    species: Virginia Pine

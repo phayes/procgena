@@ -1,0 +1,24 @@
+name: Sweetgum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- mexico
+- central-america
+- temperate
+- subtropical
+- wetland
+- deciduous
+- autumn
+- red
+- conical
+- star-leaf
+- reticulate-bark
+aliases:
+- Liquidambar styraciflua
+flora:
+  default_seed: 3055
+  recipe:
+    species: Sweetgum

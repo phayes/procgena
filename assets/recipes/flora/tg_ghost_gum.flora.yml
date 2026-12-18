@@ -1,0 +1,21 @@
+name: Ghost Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-trees
+- evergreen
+- white-bark
+- lance-leaf
+- spotted-bark
+aliases:
+- Corymbia aparrerinja
+flora:
+  default_seed: 193330
+  recipe:
+    species: Ghost Gum

@@ -1,0 +1,19 @@
+name: Royal Bluebell
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- australia
+- oceania
+- mountain
+- woodland
+- blue
+- perennial
+- cutout
+aliases:
+- Wahlenbergia gloriosa
+flora:
+  default_seed: 36221
+  recipe:
+    species: Royal Bluebell

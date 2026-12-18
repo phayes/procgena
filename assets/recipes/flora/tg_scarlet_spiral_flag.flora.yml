@@ -1,0 +1,22 @@
+name: Scarlet Spiral Flag
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- wet
+- forest
+- edge
+- red
+- spiral
+- ginger
+aliases:
+- Costus scaber
+flora:
+  default_seed: 678427
+  recipe:
+    species: Scarlet Spiral Flag

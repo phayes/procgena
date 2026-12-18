@@ -1,0 +1,22 @@
+name: Maize
+group: Crops
+tags:
+- crop
+- north-america
+- south-america
+- asia
+- africa
+- mexico
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- corn
+- cutout
+aliases:
+- Zea mays
+flora:
+  default_seed: 78823
+  recipe:
+    species: Maize

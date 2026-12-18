@@ -1,0 +1,27 @@
+name: Gumbo Limbo
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- mexico
+- south-america
+- colombia
+- brazil
+- tropical
+- coastal
+- dry
+- forest
+- deciduous
+- peeling
+- spreading
+- compound
+- compound-leaf
+- scroll-bark
+aliases:
+- Bursera simaruba
+flora:
+  default_seed: 615316
+  recipe:
+    species: Gumbo Limbo

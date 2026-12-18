@@ -1,0 +1,25 @@
+name: Date Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- asia
+- middle-east
+- egypt
+- iraq
+- desert
+- dry
+- oasis
+- evergreen
+- arching
+- silver
+- edible
+- frond-leaf
+- ringed-bark
+aliases:
+- Phoenix dactylifera
+flora:
+  default_seed: 15993
+  recipe:
+    species: Date Palm

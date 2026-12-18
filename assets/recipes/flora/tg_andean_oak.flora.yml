@@ -1,0 +1,24 @@
+name: Andean Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- colombia
+- andes
+- mountain-forest
+- montane
+- humid
+- woodland
+- evergreen
+- leathery
+- branching
+- oak
+- oval-leaf
+- block-bark
+aliases:
+- Quercus humboldtii
+flora:
+  default_seed: 241088
+  recipe:
+    species: Andean Oak

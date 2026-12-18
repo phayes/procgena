@@ -1,0 +1,27 @@
+name: Boston Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- south-america
+- caribbean
+- colombia
+- usa
+- mexico
+- brazil
+- ecuador
+- tropical
+- rainforest
+- garden
+- understorey
+- shade
+- arching
+- evergreen
+- cutout
+aliases:
+- Nephrolepis exaltata
+flora:
+  default_seed: 83835
+  recipe:
+    species: Boston Fern

@@ -1,0 +1,21 @@
+name: Violet Petunia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- open
+- grassland
+- slope
+- annual
+- violet
+- trumpet
+- cutout
+aliases:
+- Petunia integrifolia
+flora:
+  default_seed: 653916
+  recipe:
+    species: Violet Petunia

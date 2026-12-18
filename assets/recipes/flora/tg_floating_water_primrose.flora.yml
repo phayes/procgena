@@ -1,0 +1,35 @@
+name: Floating Water Primrose
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- argentina
+- colombia
+- north-america
+- usa
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- ecuador
+- chile
+- floodplain
+- wetland
+- riparian
+- marsh
+- yellow
+- spreading
+- aquatic
+- perennial
+- cutout
+aliases:
+- Ludwigia peploides
+flora:
+  default_seed: 50899
+  recipe:
+    species: Floating Water Primrose

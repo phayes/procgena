@@ -1,0 +1,23 @@
+name: Alligator Flag
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- north-america
+- usa
+- mexico
+- colombia
+- ecuador
+- marsh
+- riverbank
+- swamp
+- emergent
+- lilac
+- flowering
+aliases:
+- Thalia geniculata
+flora:
+  default_seed: 651021
+  recipe:
+    species: Alligator Flag

@@ -1,0 +1,25 @@
+name: Japanese Rose
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- coast
+- scrub
+- sand
+- dunes
+- deciduous
+- pink
+- flowering
+- thorny
+- compound
+- bloom-leaf
+- scaly-bark
+aliases:
+- Rosa rugosa
+flora:
+  default_seed: 622457
+  recipe:
+    species: Japanese Rose

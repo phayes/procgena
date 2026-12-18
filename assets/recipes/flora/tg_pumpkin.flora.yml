@@ -1,0 +1,20 @@
+name: Pumpkin
+group: Crops
+tags:
+- crop
+- south-america
+- north-america
+- australia
+- farmland
+- cultivated
+- edible
+- fruit
+- squash
+- vine
+- cutout
+aliases:
+- Cucurbita maxima
+flora:
+  default_seed: 81329
+  recipe:
+    species: Pumpkin

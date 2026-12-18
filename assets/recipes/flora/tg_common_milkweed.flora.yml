@@ -1,0 +1,25 @@
+name: Common Milkweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- roadside
+- pink
+- fragrant
+- umbels
+- perennial
+- cutout
+aliases:
+- Asclepias syriaca
+flora:
+  default_seed: 86520
+  recipe:
+    species: Common Milkweed

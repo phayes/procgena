@@ -1,0 +1,19 @@
+name: Japanese Pagoda Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- china
+- urban
+- garden
+- deciduous
+- broad
+- compound-leaf
+- furrowed-bark
+aliases:
+- Styphnolobium japonicum
+flora:
+  default_seed: 127228
+  recipe:
+    species: Japanese Pagoda Tree

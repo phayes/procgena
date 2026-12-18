@@ -1,0 +1,26 @@
+name: Kapok
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- central-america
+- africa
+- brazil
+- colombia
+- north-america
+- mexico
+- ecuador
+- tropical
+- rainforest
+- deciduous
+- buttressed
+- spreading
+- palmate-leaf
+- smooth-bark
+aliases:
+- Ceiba pentandra
+flora:
+  default_seed: 716
+  recipe:
+    species: Kapok

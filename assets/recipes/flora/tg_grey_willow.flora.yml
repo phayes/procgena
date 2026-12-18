@@ -1,0 +1,20 @@
+name: Grey Willow
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- wetland
+- woodland
+- deciduous
+- silver
+- low
+- oval-leaf
+- furrowed-bark
+aliases:
+- Salix cinerea
+flora:
+  default_seed: 125001
+  recipe:
+    species: Grey Willow

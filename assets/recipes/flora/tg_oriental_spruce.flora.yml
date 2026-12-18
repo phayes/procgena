@@ -1,0 +1,18 @@
+name: Oriental Spruce
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- mountain
+- forest
+- evergreen
+- cone
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea orientalis
+flora:
+  default_seed: 117927
+  recipe:
+    species: Oriental Spruce

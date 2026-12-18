@@ -1,0 +1,24 @@
+name: Patagonian Cypress
+group: Conifers
+tags:
+- conifer
+- tree
+- south-america
+- chile
+- argentina
+- southern-andes
+- temperate
+- rainforest
+- wetland
+- evergreen
+- tall
+- irregular
+- scale-leaf
+- fibrous-bark
+aliases:
+- Fitzroya cupressoides
+- Alerce
+flora:
+  default_seed: 87813
+  recipe:
+    species: Patagonian Cypress

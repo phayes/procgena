@@ -1,0 +1,22 @@
+name: Kōwhai
+group: Flowering trees
+tags:
+- tree
+- flowering
+- new-zealand
+- oceania
+- south-america
+- chile
+- riparian
+- forest
+- semi-evergreen
+- yellow
+- weeping
+- compound-leaf
+- smooth-bark
+aliases:
+- Sophora microphylla
+flora:
+  default_seed: 135350
+  recipe:
+    species: Kōwhai

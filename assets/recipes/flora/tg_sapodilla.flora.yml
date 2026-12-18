@@ -1,0 +1,24 @@
+name: Sapodilla
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- central-america
+- mexico
+- south-america
+- colombia
+- north-america
+- tropical
+- orchard
+- evergreen
+- edible
+- glossy
+- oval
+- oval-leaf
+- block-bark
+aliases:
+- Manilkara zapota
+flora:
+  default_seed: 131813
+  recipe:
+    species: Sapodilla

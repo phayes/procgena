@@ -1,0 +1,23 @@
+name: Pacific Dogwood
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- canada
+- moist
+- forest
+- riparian
+- woodland
+- deciduous
+- white
+- opposite
+- bloom-leaf
+- fine-bark
+aliases:
+- Cornus nuttallii
+flora:
+  default_seed: 611842
+  recipe:
+    species: Pacific Dogwood

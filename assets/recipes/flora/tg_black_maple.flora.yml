@@ -1,0 +1,22 @@
+name: Black Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- riparian
+- deciduous
+- opposite
+- pendant
+- tower
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer nigrum
+flora:
+  default_seed: 110853
+  recipe:
+    species: Black Maple

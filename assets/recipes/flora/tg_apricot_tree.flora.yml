@@ -1,0 +1,23 @@
+name: Apricot Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- china
+- orchard
+- temperate
+- farmland
+- orchards
+- fruit
+- edible
+- deciduous
+- apple-leaf
+- satin-bark
+aliases:
+- Prunus armeniaca
+flora:
+  default_seed: 214359
+  recipe:
+    species: Apricot Tree

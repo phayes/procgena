@@ -1,0 +1,20 @@
+name: Japanese Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- montane
+- evergreen
+- cool
+- forest
+- spire
+- needle-leaf
+- plate-bark
+aliases:
+- Abies firma
+flora:
+  default_seed: 621878
+  recipe:
+    species: Japanese Fir

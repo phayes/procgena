@@ -1,0 +1,21 @@
+name: Imbuia
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- montane
+- rainforest
+- upland
+- evergreen
+- glossy
+- dense
+- lance-leaf
+- plate-bark
+aliases:
+- Ocotea porosa
+flora:
+  default_seed: 636160
+  recipe:
+    species: Imbuia

@@ -1,0 +1,19 @@
+name: Raulí
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- mountain
+- forest
+- deciduous
+- tower
+- oval-leaf
+- furrowed-bark
+aliases:
+- Nothofagus alpina
+flora:
+  default_seed: 135743
+  recipe:
+    species: Raulí

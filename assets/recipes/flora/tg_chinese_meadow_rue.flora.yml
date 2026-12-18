@@ -1,0 +1,23 @@
+name: Chinese Meadow Rue
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- china
+- montane
+- moist
+- woodland
+- meadow
+- perennial
+- lavender
+- airy
+- divided
+- cutout
+aliases:
+- Thalictrum delavayi
+flora:
+  default_seed: 624001
+  recipe:
+    species: Chinese Meadow Rue

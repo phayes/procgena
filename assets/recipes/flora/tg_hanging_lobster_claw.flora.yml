@@ -1,0 +1,19 @@
+name: Hanging Lobster Claw
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- colombia
+- humid
+- forest
+- gap
+- pendant
+- red
+- yellow
+aliases:
+- Heliconia rostrata
+flora:
+  default_seed: 678041
+  recipe:
+    species: Hanging Lobster Claw

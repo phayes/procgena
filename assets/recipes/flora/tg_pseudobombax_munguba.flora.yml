@@ -1,0 +1,22 @@
+name: Pseudobombax munguba
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- floodplain
+- riparian
+- rainforest
+- deciduous
+- palmate
+- spreading
+- palmate-leaf
+- smooth-bark
+aliases:
+- Pseudobombax munguba
+flora:
+  default_seed: 633265
+  recipe:
+    species: Pseudobombax munguba

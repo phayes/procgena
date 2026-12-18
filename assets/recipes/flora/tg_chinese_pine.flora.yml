@@ -1,0 +1,19 @@
+name: Chinese Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- china
+- mountain
+- dry
+- evergreen
+- umbrella
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus tabuliformis
+flora:
+  default_seed: 117010
+  recipe:
+    species: Chinese Pine

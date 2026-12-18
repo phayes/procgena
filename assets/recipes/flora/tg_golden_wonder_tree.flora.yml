@@ -1,0 +1,25 @@
+name: Golden Wonder Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- seasonal
+- forest
+- margin
+- yellow
+- upright
+- clusters
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Senna spectabilis
+flora:
+  default_seed: 687112
+  recipe:
+    species: Golden Wonder Tree

@@ -1,0 +1,21 @@
+name: Erythroxylum suberosum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rocky
+- savanna
+- dry
+- deciduous
+- corky
+- open
+- oval-leaf
+- cork-bark
+aliases:
+- Erythroxylum suberosum
+flora:
+  default_seed: 642143
+  recipe:
+    species: Erythroxylum suberosum

@@ -1,0 +1,22 @@
+name: Guzmania monostachia
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- colombia
+- brazil
+- wet
+- forest
+- branches
+- scarlet
+- spike
+- bromeliad
+aliases:
+- Guzmania monostachia
+flora:
+  default_seed: 692709
+  recipe:
+    species: Guzmania monostachia

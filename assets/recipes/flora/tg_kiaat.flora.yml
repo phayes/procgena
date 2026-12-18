@@ -1,0 +1,19 @@
+name: Kiaat
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- woodland
+- dry
+- deciduous
+- open
+- compound-leaf
+- reticulate-bark
+aliases:
+- Pterocarpus angolensis
+flora:
+  default_seed: 133778
+  recipe:
+    species: Kiaat

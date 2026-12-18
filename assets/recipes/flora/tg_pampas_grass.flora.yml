@@ -1,0 +1,23 @@
+name: Pampas Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- argentina
+- chile
+- grassland
+- riparian
+- subtropical
+- white
+- plumes
+- arching
+- tall
+- cutout
+aliases:
+- Cortaderia selloana
+flora:
+  default_seed: 39264
+  recipe:
+    species: Pampas Grass

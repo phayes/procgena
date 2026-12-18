@@ -1,0 +1,21 @@
+name: Fony Baobab
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- dry
+- woodland
+- limestone
+- deciduous
+- palmate
+- bottle
+- palmate-leaf
+- mottled-bark
+aliases:
+- Adansonia fony
+flora:
+  default_seed: 655653
+  recipe:
+    species: Fony Baobab

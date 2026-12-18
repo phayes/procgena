@@ -1,0 +1,25 @@
+name: Boreal Bunchberry
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- canada
+- usa
+- asia
+- japan
+- china
+- boreal
+- forest
+- shade
+- perennial
+- white
+- whorl
+- cutout
+aliases:
+- Cornus canadensis
+flora:
+  default_seed: 616667
+  recipe:
+    species: Boreal Bunchberry

@@ -1,0 +1,24 @@
+name: Broad-leaved Arrowhead
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- great-lakes
+- michigan
+- wetland
+- aquatic
+- summer
+- arrow
+- perennial
+- cutout
+aliases:
+- Sagittaria latifolia
+flora:
+  default_seed: 104062
+  recipe:
+    species: Broad-leaved Arrowhead

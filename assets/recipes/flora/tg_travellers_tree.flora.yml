@@ -1,0 +1,20 @@
+name: Traveller’s Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- tropical
+- wetland
+- rainforest
+- evergreen
+- fan-shaped
+- paddle-leaf
+- ringed-bark
+aliases:
+- Ravenala madagascariensis
+flora:
+  default_seed: 20120
+  recipe:
+    species: Traveller’s Tree

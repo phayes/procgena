@@ -1,0 +1,23 @@
+name: Red Angel’s Trumpet
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- chile
+- mountain
+- forest
+- margin
+- pendant
+- red
+- flowers
+- bloom-leaf
+- fine-bark
+aliases:
+- Brugmansia sanguinea
+flora:
+  default_seed: 680550
+  recipe:
+    species: Red Angel’s Trumpet

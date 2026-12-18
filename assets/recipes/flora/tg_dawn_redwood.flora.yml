@@ -1,0 +1,21 @@
+name: Dawn Redwood
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- china
+- temperate
+- wetland
+- riparian
+- deciduous
+- conical
+- tall
+- needle-leaf
+- fibrous-bark
+aliases:
+- Metasequoia glyptostroboides
+flora:
+  default_seed: 7733
+  recipe:
+    species: Dawn Redwood

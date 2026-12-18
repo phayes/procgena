@@ -1,0 +1,51 @@
+name: Bigleaf Maple Large
+description: Five twisting leaders split into a broad, uneven crown of maple sprays.
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- coastal
+- forest
+- deciduous
+- opposite
+- broad
+- maple-leaf
+- furrowed-bark
+aliases:
+- Acer macrophyllum
+flora:
+  default_seed: 47425
+  bark_texture: bigleaf_maple_bark
+  recipe:
+    weathering: 0.65
+    irregularity: 0.34
+    height: 5.98
+    radius: 0.198
+    bend: 0.13
+    flare: 0.07
+    branching: continuation
+    stems: 5
+    stemAngle: 0.0
+    shoots: 5
+    leafCard: maple
+    branches: 5
+    start: 0.27090301
+    spread: 0.5
+    lift: 0.0
+    twist: 0.03
+    forks: 3
+    density: 1.0
+    leafSize: 0.9
+    droop: 0.1
+    leaf: "#bcd39e"
+    tips: "#dce9bf"
+    bark: "#756c61"
+    barkScale: 1.16
+    leafWidth: 0.5
+    transmission: 0.1
+    twigSmooth: 0.91
+    heightMode: legacy
+    species: Bigleaf Maple

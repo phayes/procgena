@@ -1,0 +1,23 @@
+name: Japanese Gentian
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- japan
+- china
+- meadow
+- edge
+- woodland
+- perennial
+- blue
+- upright
+- opposite
+- cutout
+aliases:
+- Gentiana scabra
+flora:
+  default_seed: 622650
+  recipe:
+    species: Japanese Gentian

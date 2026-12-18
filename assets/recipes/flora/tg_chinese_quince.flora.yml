@@ -1,0 +1,22 @@
+name: Chinese Quince
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- temperate
+- forest
+- hills
+- orchard
+- deciduous
+- oval
+- mottled
+- oval-leaf
+- mottled-bark
+aliases:
+- Pseudocydonia sinensis
+flora:
+  default_seed: 623615
+  recipe:
+    species: Chinese Quince

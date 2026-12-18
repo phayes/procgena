@@ -1,0 +1,17 @@
+name: English Lavender
+group: Ornamental
+tags:
+- ornamental
+- europe
+- mediterranean
+- garden
+- urban
+- ornamentals
+- purple
+- flowering
+aliases:
+- Lavandula angustifolia
+flora:
+  default_seed: 234151
+  recipe:
+    species: English Lavender

@@ -1,0 +1,23 @@
+name: Himalayan Birch
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- himalayas
+- india
+- nepal
+- china
+- mountain
+- temperate
+- deciduous
+- white-bark
+- multi-stem
+- oval-leaf
+- scroll-bark
+aliases:
+- Betula utilis
+flora:
+  default_seed: 6829
+  recipe:
+    species: Himalayan Birch

@@ -1,0 +1,24 @@
+name: Showy Fleabane
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- mountain
+- meadow
+- woodland
+- perennial
+- purple
+- yellow
+- summer
+- cutout
+aliases:
+- Erigeron speciosus
+flora:
+  default_seed: 613193
+  recipe:
+    species: Showy Fleabane

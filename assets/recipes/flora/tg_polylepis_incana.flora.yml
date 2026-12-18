@@ -1,0 +1,21 @@
+name: Polylepis incana
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- treeline
+- woodland
+- silver
+- peeling
+- compound
+- compound-leaf
+- scroll-bark
+aliases:
+- Polylepis incana
+flora:
+  default_seed: 682094
+  recipe:
+    species: Polylepis incana

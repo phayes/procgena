@@ -1,0 +1,22 @@
+name: Mugga Ironbark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- inland
+- evergreen
+- rough
+- dark
+- red
+- lance-leaf
+- ironbark-bark
+aliases:
+- Eucalyptus sideroxylon
+flora:
+  default_seed: 7128
+  recipe:
+    species: Mugga Ironbark

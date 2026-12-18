@@ -1,0 +1,22 @@
+name: Blood Iris
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- japan
+- korea
+- china
+- meadow
+- wetland
+- riparian
+- violet
+- perennial
+- cutout
+aliases:
+- Iris sanguinea
+flora:
+  default_seed: 56269
+  recipe:
+    species: Blood Iris

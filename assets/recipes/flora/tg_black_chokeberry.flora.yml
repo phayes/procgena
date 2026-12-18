@@ -1,0 +1,23 @@
+name: Black Chokeberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- bog
+- wetland
+- deciduous
+- black
+- berries
+- bloom-leaf
+- fine-bark
+aliases:
+- Aronia melanocarpa
+flora:
+  default_seed: 89921
+  recipe:
+    species: Black Chokeberry

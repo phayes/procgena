@@ -1,0 +1,23 @@
+name: Sticky Monkeyflower
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- coastal
+- chaparral
+- dry
+- scrub
+- evergreen
+- orange
+- flowering
+- tubular
+- bloom-leaf
+- fine-bark
+aliases:
+- Diplacus aurantiacus
+flora:
+  default_seed: 613000
+  recipe:
+    species: Sticky Monkeyflower

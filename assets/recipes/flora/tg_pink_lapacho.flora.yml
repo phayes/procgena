@@ -1,0 +1,23 @@
+name: Pink Lapacho
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- north-america
+- mexico
+- colombia
+- seasonal
+- forest
+- dry
+- deciduous
+- pink
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Handroanthus impetiginosus
+flora:
+  default_seed: 646389
+  recipe:
+    species: Pink Lapacho

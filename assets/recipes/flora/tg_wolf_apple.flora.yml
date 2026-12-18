@@ -1,0 +1,21 @@
+name: Wolf Apple
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- savanna
+- disturbed
+- pasture
+- evergreen
+- purple
+- flowering
+- bloom-leaf
+- cork-bark
+aliases:
+- Solanum lycocarpum
+flora:
+  default_seed: 642915
+  recipe:
+    species: Wolf Apple

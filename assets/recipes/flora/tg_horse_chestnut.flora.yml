@@ -1,0 +1,23 @@
+name: Horse Chestnut
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- balkans
+- uk
+- temperate
+- parkland
+- urban
+- landmark-trees
+- deciduous
+- rounded
+- palmate
+- palmate-leaf
+- plate-bark
+aliases:
+- Aesculus hippocastanum
+flora:
+  default_seed: 276209
+  recipe:
+    species: Horse Chestnut

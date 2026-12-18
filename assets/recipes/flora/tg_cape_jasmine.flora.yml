@@ -1,0 +1,23 @@
+name: Cape Jasmine
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- china
+- japan
+- garden
+- subtropical
+- evergreen
+- flowering
+- white
+- fragrant
+- cushion
+- bloom-leaf
+- smooth-bark
+aliases:
+- Gardenia jasminoides
+flora:
+  default_seed: 88131
+  recipe:
+    species: Cape Jasmine

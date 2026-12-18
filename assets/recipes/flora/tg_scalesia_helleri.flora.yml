@@ -1,0 +1,21 @@
+name: Scalesia helleri
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- island
+- upland
+- scrub
+- white
+- flowering
+- divided
+- bloom-leaf
+- fine-bark
+aliases:
+- Scalesia helleri
+flora:
+  default_seed: 697727
+  recipe:
+    species: Scalesia helleri

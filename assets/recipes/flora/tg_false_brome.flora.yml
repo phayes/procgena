@@ -1,0 +1,24 @@
+name: False Brome
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- nepal
+- europe
+- himalayan-slopes
+- japan
+- china
+- uk
+- woodland
+- shade
+- arching
+- spikelets
+- cutout
+aliases:
+- Brachypodium sylvaticum
+flora:
+  default_seed: 71842
+  recipe:
+    species: False Brome

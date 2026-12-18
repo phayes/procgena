@@ -1,0 +1,21 @@
+name: Sweet Bursaria
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- woodland
+- scrub
+- grassland
+- spiny
+- flowering
+- white
+- bloom-leaf
+- smooth-bark
+aliases:
+- Bursaria spinosa
+flora:
+  default_seed: 56806
+  recipe:
+    species: Sweet Bursaria

@@ -1,0 +1,20 @@
+name: Jelly Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- grassland
+- savanna
+- evergreen
+- silver
+- arching
+- frond-leaf
+- fibrous-bark
+aliases:
+- Butia odorata
+flora:
+  default_seed: 651986
+  recipe:
+    species: Jelly Palm

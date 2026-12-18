@@ -1,0 +1,25 @@
+name: Sensitive Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- understorey
+- shade
+- wetland
+- woodland
+- beaded
+- deciduous
+- summer
+- perennial
+- cutout
+aliases:
+- Onoclea sensibilis
+flora:
+  default_seed: 95828
+  recipe:
+    species: Sensitive Fern

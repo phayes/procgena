@@ -1,0 +1,27 @@
+name: Sickle Bush
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- south-africa
+- asia
+- india
+- oceania
+- australia
+- savanna
+- scrub
+- dry
+- spiny
+- flowering
+- yellow
+- pink
+- compound
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Dichrostachys cinerea
+flora:
+  default_seed: 49109
+  recipe:
+    species: Sickle Bush

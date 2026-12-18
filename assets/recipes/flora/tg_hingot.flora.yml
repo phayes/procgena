@@ -1,0 +1,25 @@
+name: Hingot
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- savanna
+- thorn-scrub
+- spiny
+- bifoliate
+- spreading
+- desert-date
+- compound-leaf
+- furrowed-bark
+aliases:
+- Balanites aegyptiaca
+flora:
+  default_seed: 231152
+  recipe:
+    species: Hingot

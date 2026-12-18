@@ -1,0 +1,24 @@
+name: Chokecherry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- mexico
+- great-lakes
+- michigan
+- woodland
+- edge
+- summer
+- fruit
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Prunus virginiana
+flora:
+  default_seed: 102988
+  recipe:
+    species: Chokecherry

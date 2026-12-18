@@ -1,0 +1,26 @@
+name: Delta Maidenhair
+group: Ferns
+tags:
+- fern
+- groundcover
+- south-america
+- central-america
+- colombia
+- north-america
+- mexico
+- brazil
+- ecuador
+- rainforest
+- tropical
+- garden
+- understorey
+- shade
+- maidenhair
+- fan-shaped
+- cutout
+aliases:
+- Adiantum raddianum
+flora:
+  default_seed: 84372
+  recipe:
+    species: Delta Maidenhair

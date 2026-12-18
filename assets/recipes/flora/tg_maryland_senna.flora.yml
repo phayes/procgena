@@ -1,0 +1,23 @@
+name: Maryland Senna
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Senna hebecarpa
+flora:
+  default_seed: 98871
+  recipe:
+    species: Maryland Senna

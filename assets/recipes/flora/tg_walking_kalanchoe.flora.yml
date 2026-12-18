@@ -1,0 +1,17 @@
+name: Walking Kalanchoe
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- forest
+- rocky
+- runners
+- toothed
+aliases:
+- Kalanchoe synsepala
+flora:
+  default_seed: 668005
+  recipe:
+    species: Walking Kalanchoe

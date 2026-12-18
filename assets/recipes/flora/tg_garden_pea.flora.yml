@@ -1,0 +1,20 @@
+name: Garden Pea
+group: Crops
+tags:
+- crop
+- asia
+- europe
+- north-america
+- farmland
+- cultivated
+- edible
+- pulse
+- legume
+- tendrils
+- cutout
+aliases:
+- Pisum sativum
+flora:
+  default_seed: 80076
+  recipe:
+    species: Garden Pea

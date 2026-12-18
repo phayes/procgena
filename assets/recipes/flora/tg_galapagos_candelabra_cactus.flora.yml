@@ -1,0 +1,17 @@
+name: Galápagos Candelabra Cactus
+group: Cactus
+tags:
+- cactus
+- south-america
+- ecuador
+- arid
+- island
+- slope
+- ribbed
+- column
+aliases:
+- Jasminocereus thouarsii
+flora:
+  default_seed: 695990
+  recipe:
+    species: Galápagos Candelabra Cactus

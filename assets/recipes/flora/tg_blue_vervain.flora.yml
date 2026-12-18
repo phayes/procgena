@@ -1,0 +1,24 @@
+name: Blue Vervain
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- meadow
+- blue
+- spikes
+- summer
+- perennial
+- cutout
+aliases:
+- Verbena hastata
+flora:
+  default_seed: 93859
+  recipe:
+    species: Blue Vervain

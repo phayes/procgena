@@ -1,0 +1,35 @@
+name: Hornwort
+group: Aquatic
+tags:
+- aquatic
+- global
+- south-america
+- colombia
+- north-america
+- usa
+- canada
+- mexico
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- africa
+- south-africa
+- europe
+- uk
+- brazil
+- madagascar
+- chile
+- michigan
+- wetland
+- pond
+- aquatics
+- submerged
+aliases:
+- Ceratophyllum demersum
+flora:
+  default_seed: 260128
+  recipe:
+    species: Hornwort

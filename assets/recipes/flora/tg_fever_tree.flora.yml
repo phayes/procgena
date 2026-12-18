@@ -1,0 +1,22 @@
+name: Fever Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- kenya
+- savanna
+- riparian
+- wetland
+- deciduous
+- green-bark
+- spreading
+- compound-leaf
+- smooth-bark
+aliases:
+- Vachellia xanthophloea
+flora:
+  default_seed: 3352
+  recipe:
+    species: Fever Tree

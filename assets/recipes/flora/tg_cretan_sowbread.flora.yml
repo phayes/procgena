@@ -1,0 +1,23 @@
+name: Cretan Sowbread
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- mediterranean
+- greece
+- mediterranean-basin
+- rocky
+- woodland
+- shade
+- white
+- reflexed
+- spring
+- cutout
+aliases:
+- Cyclamen creticum
+flora:
+  default_seed: 68799
+  recipe:
+    species: Cretan Sowbread

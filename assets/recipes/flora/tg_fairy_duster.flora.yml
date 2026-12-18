@@ -1,0 +1,24 @@
+name: Fairy Duster
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- desert
+- rocky
+- dry
+- scrub
+- pink
+- flowering
+- airy
+- bipinnate
+- bloom-leaf
+- fine-bark
+aliases:
+- Calliandra eriophylla
+flora:
+  default_seed: 614930
+  recipe:
+    species: Fairy Duster

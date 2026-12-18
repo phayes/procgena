@@ -1,0 +1,21 @@
+name: Rambutan
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- china
+- tropical
+- rainforest
+- evergreen
+- edible
+- dome
+- compound-leaf
+- fine-bark
+aliases:
+- Nephelium lappaceum
+flora:
+  default_seed: 129717
+  recipe:
+    species: Rambutan

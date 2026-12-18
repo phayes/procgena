@@ -1,0 +1,20 @@
+name: Chilean Wine Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- chile
+- mediterranean
+- dry
+- coastal
+- evergreen
+- arching
+- frond-leaf
+- ringed-bark
+aliases:
+- Jubaea chilensis
+flora:
+  default_seed: 20003
+  recipe:
+    species: Chilean Wine Palm

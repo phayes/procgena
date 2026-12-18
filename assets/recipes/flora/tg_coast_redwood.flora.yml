@@ -1,0 +1,21 @@
+name: Coast Redwood
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- california
+- temperate
+- coastal
+- rainforest
+- evergreen
+- conical
+- needle-leaf
+- fibrous-bark
+aliases:
+- Sequoia sempervirens
+flora:
+  default_seed: 2091
+  recipe:
+    species: Coast Redwood

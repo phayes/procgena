@@ -1,0 +1,26 @@
+name: Guanacaste
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- central-america
+- costa-rica
+- mexico
+- south-america
+- colombia
+- north-america
+- brazil
+- savanna
+- tropical
+- dry
+- deciduous
+- spreading
+- umbrella
+- compound-leaf
+- furrowed-bark
+aliases:
+- Enterolobium cyclocarpum
+flora:
+  default_seed: 15291
+  recipe:
+    species: Guanacaste

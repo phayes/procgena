@@ -1,0 +1,21 @@
+name: Annona crassiflora
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- savanna
+- grassland
+- dry
+- deciduous
+- fruiting
+- rounded
+- citrus-leaf
+- block-bark
+aliases:
+- Annona crassiflora
+flora:
+  default_seed: 640792
+  recipe:
+    species: Annona crassiflora

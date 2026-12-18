@@ -1,0 +1,20 @@
+name: Lettuce
+group: Crops
+tags:
+- crop
+- europe
+- asia
+- north-america
+- farmland
+- cultivated
+- edible
+- leaf
+- salad
+- looseleaf
+- cutout
+aliases:
+- Lactuca sativa
+flora:
+  default_seed: 82403
+  recipe:
+    species: Lettuce

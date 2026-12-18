@@ -1,0 +1,20 @@
+name: Cogon Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- south-africa
+- grassland
+- margin
+- perennial
+- rhizomatous
+- white
+- cutout
+aliases:
+- Imperata cylindrica
+flora:
+  default_seed: 671865
+  recipe:
+    species: Cogon Grass

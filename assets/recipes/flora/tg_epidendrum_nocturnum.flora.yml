@@ -1,0 +1,21 @@
+name: Epidendrum nocturnum
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- humid
+- woodland
+- white
+- orchid
+aliases:
+- Epidendrum nocturnum
+flora:
+  default_seed: 692323
+  recipe:
+    species: Epidendrum nocturnum

@@ -1,0 +1,23 @@
+name: Handroanthus chrysanthus
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- seasonal
+- dry
+- woodland
+- yellow
+- deciduous
+- bloom-leaf
+- plate-bark
+aliases:
+- Handroanthus chrysanthus
+flora:
+  default_seed: 685761
+  recipe:
+    species: Handroanthus chrysanthus

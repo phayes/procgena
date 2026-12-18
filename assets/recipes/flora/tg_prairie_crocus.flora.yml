@@ -1,0 +1,23 @@
+name: Prairie Crocus
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- canada
+- usa
+- prairie
+- grassland
+- meadow
+- spring
+- purple
+- perennial
+- divided
+- cutout
+aliases:
+- Pulsatilla nuttalliana
+flora:
+  default_seed: 617632
+  recipe:
+    species: Prairie Crocus

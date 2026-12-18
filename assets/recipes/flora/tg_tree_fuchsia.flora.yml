@@ -1,0 +1,21 @@
+name: Tree Fuchsia
+group: Flowering trees
+tags:
+- tree
+- flowering
+- africa
+- south-africa
+- forest
+- coastal
+- evergreen
+- opposite
+- red
+- dome
+- oval-leaf
+- furrowed-bark
+aliases:
+- Halleria lucida
+flora:
+  default_seed: 134171
+  recipe:
+    species: Tree Fuchsia

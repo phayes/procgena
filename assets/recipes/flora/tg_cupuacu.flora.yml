@@ -1,0 +1,21 @@
+name: Cupuaçu
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- rainforest
+- understory
+- moist
+- evergreen
+- drooping
+- dense
+- oval-leaf
+- lenticel-bark
+aliases:
+- Theobroma grandiflorum
+flora:
+  default_seed: 634809
+  recipe:
+    species: Cupuaçu

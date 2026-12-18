@@ -1,0 +1,24 @@
+name: Saskatoon Serviceberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- canada
+- usa
+- prairie
+- woodland
+- riparian
+- edge
+- deciduous
+- white
+- flowering
+- thicket
+- bloom-leaf
+- fine-bark
+aliases:
+- Amelanchier alnifolia
+flora:
+  default_seed: 617246
+  recipe:
+    species: Saskatoon Serviceberry

@@ -1,0 +1,23 @@
+name: Himalayan Honeysuckle
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- nepal
+- china
+- himalayan-slopes
+- montane
+- forest
+- pendant
+- burgundy
+- flowering
+- bloom-leaf
+- smooth-bark
+aliases:
+- Leycesteria formosa
+flora:
+  default_seed: 71484
+  recipe:
+    species: Himalayan Honeysuckle

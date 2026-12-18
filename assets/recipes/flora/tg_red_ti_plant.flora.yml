@@ -1,0 +1,16 @@
+name: Red Ti Plant
+group: Tropical
+tags:
+- tropical
+- asia
+- oceania
+- australia
+- rainforest
+- tropicals
+- red
+aliases:
+- Cordyline fruticosa
+flora:
+  default_seed: 157457
+  recipe:
+    species: Red Ti Plant

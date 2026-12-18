@@ -1,0 +1,15 @@
+name: Giant Kelp
+group: Marine
+tags:
+- marine
+- pacific
+- california
+- coastal
+- underwater
+- kelp
+aliases:
+- Macrocystis pyrifera
+flora:
+  default_seed: 247758
+  recipe:
+    species: Giant Kelp

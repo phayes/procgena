@@ -1,0 +1,21 @@
+name: Giant Feather Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- mediterranean
+- mediterranean-basin
+- grassland
+- dry
+- rocky
+- arching
+- airy
+- golden
+- cutout
+aliases:
+- Celtica gigantea
+flora:
+  default_seed: 68441
+  recipe:
+    species: Giant Feather Grass

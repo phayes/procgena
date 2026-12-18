@@ -1,0 +1,19 @@
+name: Cyathea arborea
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- colombia
+- humid
+- forest
+- gaps
+- tree
+- fern
+- umbrella
+aliases:
+- Cyathea arborea
+flora:
+  default_seed: 694446
+  recipe:
+    species: Cyathea arborea

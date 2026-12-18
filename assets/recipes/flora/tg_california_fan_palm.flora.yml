@@ -1,0 +1,21 @@
+name: California Fan Palm
+group: Palms
+tags:
+- palm
+- tree
+- north-america
+- usa
+- mexico
+- desert
+- dry
+- riparian
+- evergreen
+- fan-shaped
+- pleated-leaf
+- ringed-bark
+aliases:
+- Washingtonia filifera
+flora:
+  default_seed: 2700
+  recipe:
+    species: California Fan Palm

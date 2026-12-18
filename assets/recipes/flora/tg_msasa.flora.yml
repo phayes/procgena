@@ -1,0 +1,20 @@
+name: Msasa
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- south-africa
+- woodland
+- savanna
+- deciduous
+- bronze
+- umbrella
+- compound-leaf
+- reticulate-bark
+aliases:
+- Brachystegia spiciformis
+flora:
+  default_seed: 134302
+  recipe:
+    species: Msasa

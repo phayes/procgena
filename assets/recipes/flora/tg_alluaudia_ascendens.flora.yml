@@ -1,0 +1,16 @@
+name: Alluaudia ascendens
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- spiny
+- forest
+- limestone
+- upright
+aliases:
+- Alluaudia ascendens
+flora:
+  default_seed: 662408
+  recipe:
+    species: Alluaudia ascendens

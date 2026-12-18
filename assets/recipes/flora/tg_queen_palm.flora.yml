@@ -1,0 +1,21 @@
+name: Queen Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- forest
+- edge
+- riverbank
+- evergreen
+- feather
+- drooping
+- frond-leaf
+- ringed-bark
+aliases:
+- Syagrus romanzoffiana
+flora:
+  default_seed: 636739
+  recipe:
+    species: Queen Palm

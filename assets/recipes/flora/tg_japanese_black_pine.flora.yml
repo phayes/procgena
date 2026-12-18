@@ -1,0 +1,21 @@
+name: Japanese Black Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- korea
+- temperate
+- coastal
+- evergreen
+- windswept
+- tiered
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus thunbergii
+flora:
+  default_seed: 2487
+  recipe:
+    species: Japanese Black Pine

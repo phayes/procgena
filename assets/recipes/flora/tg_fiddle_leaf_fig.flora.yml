@@ -1,0 +1,20 @@
+name: Fiddle-leaf Fig
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- africa
+- tropical
+- rainforest
+- forest
+- evergreen
+- glossy
+- large-leaved
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ficus lyrata
+flora:
+  default_seed: 11457
+  recipe:
+    species: Fiddle-leaf Fig

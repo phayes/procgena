@@ -1,0 +1,21 @@
+name: Empress Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- asia
+- china
+- woodland
+- garden
+- deciduous
+- opposite
+- purple
+- open
+- oval-leaf
+- reticulate-bark
+aliases:
+- Paulownia tomentosa
+flora:
+  default_seed: 127490
+  recipe:
+    species: Empress Tree

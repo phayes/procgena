@@ -1,0 +1,19 @@
+name: Baron’s Rosewood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- rainforest
+- lowland
+- deciduous
+- compound
+- compound-leaf
+- furrowed-bark
+aliases:
+- Dalbergia baronii
+flora:
+  default_seed: 659320
+  recipe:
+    species: Baron’s Rosewood

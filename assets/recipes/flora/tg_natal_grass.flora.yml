@@ -1,0 +1,22 @@
+name: Natal Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- madagascar
+- savanna
+- grassland
+- dry
+- tropical
+- pink
+- plumes
+- feathery
+- cutout
+aliases:
+- Melinis repens
+flora:
+  default_seed: 39801
+  recipe:
+    species: Natal Grass

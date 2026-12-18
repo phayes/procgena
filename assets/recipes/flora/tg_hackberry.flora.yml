@@ -1,0 +1,20 @@
+name: Hackberry
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- urban
+- deciduous
+- vase
+- oval-leaf
+- cork-bark
+aliases:
+- Celtis occidentalis
+flora:
+  default_seed: 120547
+  recipe:
+    species: Hackberry

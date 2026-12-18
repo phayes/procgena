@@ -1,0 +1,20 @@
+name: Bitternut Hickory
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- woodland
+- temperate
+- deciduous
+- oval
+- compound-leaf
+- diamond-bark
+aliases:
+- Carya cordiformis
+flora:
+  default_seed: 121595
+  recipe:
+    species: Bitternut Hickory

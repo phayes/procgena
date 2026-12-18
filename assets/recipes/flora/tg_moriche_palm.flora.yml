@@ -1,0 +1,22 @@
+name: Moriche Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- wetland
+- swamp
+- evergreen
+- pleated
+- fan
+- pleated-leaf
+- ringed-bark
+aliases:
+- Mauritia flexuosa
+flora:
+  default_seed: 634037
+  recipe:
+    species: Moriche Palm

@@ -1,0 +1,21 @@
+name: Licuri Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- dry
+- rocky
+- grassland
+- evergreen
+- feather
+- upright
+- frond-leaf
+- fibrous-bark
+aliases:
+- Syagrus coronata
+flora:
+  default_seed: 646582
+  recipe:
+    species: Licuri Palm

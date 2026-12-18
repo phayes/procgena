@@ -1,0 +1,31 @@
+name: Fireweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- alaska
+- canada
+- europe
+- asia
+- usa
+- mexico
+- japan
+- china
+- india
+- uk
+- michigan
+- boreal
+- woodland
+- mountain
+- pink
+- spires
+- perennial
+- cutout
+aliases:
+- Chamaenerion angustifolium
+flora:
+  default_seed: 40696
+  recipe:
+    species: Fireweed

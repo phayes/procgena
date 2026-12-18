@@ -1,0 +1,22 @@
+name: Chinese Wingnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- lowland
+- riparian
+- forest
+- floodplain
+- deciduous
+- compound
+- pendant
+- raceme-leaf
+- furrowed-bark
+aliases:
+- Pterocarya stenoptera
+flora:
+  default_seed: 623422
+  recipe:
+    species: Chinese Wingnut

@@ -1,0 +1,23 @@
+name: Black Sapote
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- mexico
+- south-america
+- colombia
+- tropical
+- forest
+- evergreen
+- edible
+- glossy
+- dome
+- oval-leaf
+- block-bark
+aliases:
+- Diospyros nigra
+flora:
+  default_seed: 132337
+  recipe:
+    species: Black Sapote

@@ -1,0 +1,21 @@
+name: Pink Wood Sorrel
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- moist
+- grassland
+- pasture
+- perennial
+- pink
+- low
+- cutout
+aliases:
+- Oxalis articulata
+flora:
+  default_seed: 654495
+  recipe:
+    species: Pink Wood Sorrel

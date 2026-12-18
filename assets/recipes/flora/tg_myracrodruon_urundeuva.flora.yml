@@ -1,0 +1,21 @@
+name: Myracrodruon urundeuva
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- seasonal
+- forest
+- dry
+- deciduous
+- pinnate
+- upright
+- compound-leaf
+- plate-bark
+aliases:
+- Myracrodruon urundeuva
+flora:
+  default_seed: 645038
+  recipe:
+    species: Myracrodruon urundeuva

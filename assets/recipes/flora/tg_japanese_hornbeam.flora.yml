@@ -1,0 +1,19 @@
+name: Japanese Hornbeam
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- woodland
+- mountain
+- deciduous
+- oval
+- oval-leaf
+- smooth-bark
+aliases:
+- Carpinus japonica
+flora:
+  default_seed: 126573
+  recipe:
+    species: Japanese Hornbeam

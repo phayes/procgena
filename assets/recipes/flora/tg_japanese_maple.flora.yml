@@ -1,0 +1,22 @@
+name: Japanese Maple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- japan
+- korea
+- temperate
+- woodland
+- deciduous
+- red
+- autumn
+- tiered
+- maple-leaf
+- lenticel-bark
+aliases:
+- Acer palmatum
+flora:
+  default_seed: 261
+  recipe:
+    species: Japanese Maple

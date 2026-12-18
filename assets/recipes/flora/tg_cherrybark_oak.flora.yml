@@ -1,0 +1,19 @@
+name: Cherrybark Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- floodplain
+- forest
+- deciduous
+- tower
+- oak-leaf
+- shaggy-bark
+aliases:
+- Quercus pagoda
+flora:
+  default_seed: 109150
+  recipe:
+    species: Cherrybark Oak

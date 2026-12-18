@@ -1,0 +1,20 @@
+name: Dracaena reflexa
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- forest
+- margins
+- evergreen
+- strap
+- rosettes
+- lance-leaf
+- smooth-bark
+aliases:
+- Dracaena reflexa
+flora:
+  default_seed: 659899
+  recipe:
+    species: Dracaena reflexa

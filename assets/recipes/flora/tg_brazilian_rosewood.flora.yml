@@ -1,0 +1,19 @@
+name: Brazilian Rosewood
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- tropical
+- rainforest
+- deciduous
+- tower
+- compound-leaf
+- reticulate-bark
+aliases:
+- Dalbergia nigra
+flora:
+  default_seed: 136529
+  recipe:
+    species: Brazilian Rosewood

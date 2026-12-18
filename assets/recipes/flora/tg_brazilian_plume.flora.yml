@@ -1,0 +1,21 @@
+name: Brazilian Plume
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- moist
+- forest
+- shade
+- evergreen
+- pink
+- plume
+- bloom-leaf
+- fine-bark
+aliases:
+- Justicia carnea
+flora:
+  default_seed: 638283
+  recipe:
+    species: Brazilian Plume

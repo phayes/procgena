@@ -1,0 +1,23 @@
+name: White Stinkwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- forest
+- riparian
+- woodland
+- montane
+- deciduous
+- tall
+- rounded
+- oval-leaf
+- smooth-bark
+aliases:
+- Celtis africana
+flora:
+  default_seed: 628826
+  recipe:
+    species: White Stinkwood

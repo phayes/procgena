@@ -1,0 +1,19 @@
+name: Silver Beech
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- new-zealand
+- oceania
+- mountain
+- rainforest
+- evergreen
+- oval
+- round-leaf
+- lenticel-bark
+aliases:
+- Nothofagus menziesii
+flora:
+  default_seed: 135481
+  recipe:
+    species: Silver Beech

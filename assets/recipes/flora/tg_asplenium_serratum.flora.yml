@@ -1,0 +1,22 @@
+name: Asplenium serratum
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- humid
+- forest
+- branches
+- strap
+- fern
+aliases:
+- Asplenium serratum
+flora:
+  default_seed: 695218
+  recipe:
+    species: Asplenium serratum

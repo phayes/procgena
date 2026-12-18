@@ -1,0 +1,22 @@
+name: American Sycamore
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- riparian
+- woodland
+- deciduous
+- spreading
+- maple-leaf
+- lace-bark
+aliases:
+- Platanus occidentalis
+flora:
+  default_seed: 2913
+  recipe:
+    species: American Sycamore

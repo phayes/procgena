@@ -1,0 +1,22 @@
+name: Purple Needlegrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- california
+- mexico
+- prairie
+- grassland
+- woodland
+- tufted
+- purple
+- perennial
+- cutout
+aliases:
+- Nassella pulchra
+flora:
+  default_seed: 59670
+  recipe:
+    species: Purple Needlegrass

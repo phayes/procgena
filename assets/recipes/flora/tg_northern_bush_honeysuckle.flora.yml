@@ -1,0 +1,23 @@
+name: Northern Bush-honeysuckle
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- summer
+- flowers
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Diervilla lonicera
+flora:
+  default_seed: 103346
+  recipe:
+    species: Northern Bush-honeysuckle

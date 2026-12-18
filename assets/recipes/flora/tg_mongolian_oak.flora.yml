@@ -1,0 +1,21 @@
+name: Mongolian Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- korea
+- japan
+- china
+- mountain
+- forest
+- deciduous
+- dome
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus mongolica
+flora:
+  default_seed: 107185
+  recipe:
+    species: Mongolian Oak

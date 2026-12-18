@@ -1,0 +1,26 @@
+name: Buttonwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- sandy
+- coastal
+- strand
+- wind
+- bent
+- twisted
+- oval-leaf
+- shaggy-bark
+aliases:
+- Conocarpus erectus
+flora:
+  default_seed: 687884
+  recipe:
+    species: Buttonwood

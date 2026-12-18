@@ -1,0 +1,24 @@
+name: Wild Columbine
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- southeastern-us
+- canada
+- mexico
+- michigan
+- woodland
+- rocky
+- red
+- nodding
+- spurred
+- cutout
+aliases:
+- Aquilegia canadensis
+flora:
+  default_seed: 61639
+  recipe:
+    species: Wild Columbine

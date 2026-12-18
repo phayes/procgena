@@ -1,0 +1,17 @@
+name: Lobster Claw Bromeliad
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- brazil
+- rainforest
+- understory
+- shade
+- rosette
+- scarlet
+aliases:
+- Vriesea carinata
+flora:
+  default_seed: 639055
+  recipe:
+    species: Lobster Claw Bromeliad

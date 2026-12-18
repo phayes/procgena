@@ -1,0 +1,17 @@
+name: Blushing Bromeliad
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- brazil
+- rainforest
+- canopy
+- shade
+- rosette
+- red
+aliases:
+- Neoregelia carolinae
+flora:
+  default_seed: 638862
+  recipe:
+    species: Blushing Bromeliad

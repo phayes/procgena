@@ -1,0 +1,23 @@
+name: Japanese Primrose
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- japan
+- damp
+- woodland
+- streambank
+- meadow
+- perennial
+- pink
+- rosette
+- tiered
+- cutout
+aliases:
+- Primula japonica
+flora:
+  default_seed: 622843
+  recipe:
+    species: Japanese Primrose

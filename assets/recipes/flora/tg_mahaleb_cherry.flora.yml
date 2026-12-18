@@ -1,0 +1,19 @@
+name: Mahaleb Cherry
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- mediterranean
+- dry
+- mountain
+- deciduous
+- low
+- round-leaf
+- lenticel-bark
+aliases:
+- Prunus mahaleb
+flora:
+  default_seed: 123691
+  recipe:
+    species: Mahaleb Cherry

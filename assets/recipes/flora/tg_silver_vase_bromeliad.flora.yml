@@ -1,0 +1,16 @@
+name: Silver Vase Bromeliad
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- rainforest
+- tropicals
+- epiphyte
+- pink
+aliases:
+- Aechmea fasciata
+flora:
+  default_seed: 148798
+  recipe:
+    species: Silver Vase Bromeliad

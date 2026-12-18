@@ -1,0 +1,25 @@
+name: Labrador Tea
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- canada
+- usa
+- alaska
+- michigan
+- boreal
+- wetland
+- bog
+- evergreen
+- white
+- flowering
+- aromatic
+- bloom-leaf
+- scaly-bark
+aliases:
+- Rhododendron groenlandicum
+flora:
+  default_seed: 37653
+  recipe:
+    species: Labrador Tea

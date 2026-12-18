@@ -1,0 +1,17 @@
+name: Chinese Peony
+group: Ornamental
+tags:
+- ornamental
+- asia
+- china
+- garden
+- urban
+- ornamentals
+- pink
+- flowering
+aliases:
+- Paeonia lactiflora
+flora:
+  default_seed: 235388
+  recipe:
+    species: Chinese Peony

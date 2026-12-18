@@ -1,0 +1,26 @@
+name: Sideoats Grama
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- rockies-and-high-plains
+- south-america
+- colombia
+- canada
+- mexico
+- ecuador
+- michigan
+- prairie
+- dry
+- grassland
+- pendant
+- unilateral
+- cutout
+aliases:
+- Bouteloua curtipendula
+flora:
+  default_seed: 64861
+  recipe:
+    species: Sideoats Grama

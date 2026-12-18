@@ -1,0 +1,24 @@
+name: Polylepis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- colombia
+- andes
+- mountain-forest
+- montane
+- humid
+- treeline
+- evergreen
+- twisting
+- peeling
+- compound
+- compound-leaf
+- scroll-bark
+aliases:
+- Polylepis quadrijuga
+flora:
+  default_seed: 241128
+  recipe:
+    species: Polylepis

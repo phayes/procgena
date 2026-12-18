@@ -1,0 +1,20 @@
+name: Pitch Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- canada
+- coastal
+- barrens
+- evergreen
+- twisted
+- pine-leaf
+- block-bark
+aliases:
+- Pinus rigida
+flora:
+  default_seed: 115831
+  recipe:
+    species: Pitch Pine

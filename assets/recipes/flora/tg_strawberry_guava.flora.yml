@@ -1,0 +1,22 @@
+name: Strawberry Guava
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- subtropical
+- coastal
+- evergreen
+- opposite
+- edible
+- glossy
+- oval
+- oval-leaf
+- mottled-bark
+aliases:
+- Psidium cattleyanum
+flora:
+  default_seed: 130372
+  recipe:
+    species: Strawberry Guava

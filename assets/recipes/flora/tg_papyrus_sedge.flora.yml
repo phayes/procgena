@@ -1,0 +1,19 @@
+name: Papyrus Sedge
+group: Marsh
+tags:
+- marsh
+- africa
+- south-africa
+- madagascar
+- swamp
+- riverbank
+- tropical
+- marshes
+- umbrella
+- sedge
+aliases:
+- Cyperus papyrus
+flora:
+  default_seed: 329400
+  recipe:
+    species: Papyrus Sedge

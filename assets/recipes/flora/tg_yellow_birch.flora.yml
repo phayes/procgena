@@ -1,0 +1,21 @@
+name: Yellow Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- forest
+- temperate
+- deciduous
+- peeling
+- oval
+- oval-leaf
+- scroll-bark
+aliases:
+- Betula alleghaniensis
+flora:
+  default_seed: 112556
+  recipe:
+    species: Yellow Birch

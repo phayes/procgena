@@ -1,0 +1,27 @@
+name: Swamp Immortelle
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- oceania
+- australia
+- colombia
+- asia
+- india
+- brazil
+- africa
+- madagascar
+- floodplain
+- forest
+- scarlet
+- umbrella
+- flame-leaf
+- fine-bark
+aliases:
+- Erythrina fusca
+flora:
+  default_seed: 676304
+  recipe:
+    species: Swamp Immortelle

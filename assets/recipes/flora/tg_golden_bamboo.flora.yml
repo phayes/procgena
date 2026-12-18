@@ -1,0 +1,16 @@
+name: Golden Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- japan
+- woodland
+- garden
+- bamboos
+aliases:
+- Phyllostachys aurea
+flora:
+  default_seed: 135191
+  recipe:
+    species: Golden Bamboo

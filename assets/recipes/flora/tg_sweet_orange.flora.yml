@@ -1,0 +1,28 @@
+name: Sweet Orange
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- china
+- europe
+- spain
+- brazil
+- south-america
+- usa
+- north-america
+- orchard
+- subtropical
+- mediterranean
+- evergreen
+- fruit
+- rounded
+- edible
+- citrus-leaf
+- fine-bark
+aliases:
+- Citrus × sinensis
+flora:
+  default_seed: 20471
+  recipe:
+    species: Sweet Orange

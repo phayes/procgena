@@ -1,0 +1,23 @@
+name: Great White Trillium
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Trillium grandiflorum
+flora:
+  default_seed: 63250
+  recipe:
+    species: Great White Trillium

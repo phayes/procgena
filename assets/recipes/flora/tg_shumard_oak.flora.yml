@@ -1,0 +1,20 @@
+name: Shumard Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- riparian
+- woodland
+- deciduous
+- tower
+- oak-leaf
+- plate-bark
+aliases:
+- Quercus shumardii
+flora:
+  default_seed: 108888
+  recipe:
+    species: Shumard Oak

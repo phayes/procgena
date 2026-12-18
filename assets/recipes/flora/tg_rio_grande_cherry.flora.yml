@@ -1,0 +1,21 @@
+name: Rio Grande Cherry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- moist
+- woodland
+- understory
+- evergreen
+- glossy
+- fruiting
+- citrus-leaf
+- mottled-bark
+aliases:
+- Eugenia involucrata
+flora:
+  default_seed: 637318
+  recipe:
+    species: Rio Grande Cherry

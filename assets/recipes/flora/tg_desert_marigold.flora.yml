@@ -1,0 +1,22 @@
+name: Desert Marigold
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- mexico
+- desert
+- dry
+- rocky
+- yellow
+- silver
+- mound
+- cutout
+aliases:
+- Baileya multiradiata
+flora:
+  default_seed: 615123
+  recipe:
+    species: Desert Marigold

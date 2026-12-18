@@ -1,0 +1,20 @@
+name: Giant Yellow Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- south-africa
+- rainforest
+- riverbank
+- evergreen
+- buttressed
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus lutea
+flora:
+  default_seed: 659513
+  recipe:
+    species: Giant Yellow Fig

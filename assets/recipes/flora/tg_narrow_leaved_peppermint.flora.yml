@@ -1,0 +1,20 @@
+name: Narrow-leaved Peppermint
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- mountain
+- forest
+- evergreen
+- pendant
+- weeping
+- lance-leaf
+- fibrous-bark
+aliases:
+- Eucalyptus radiata
+flora:
+  default_seed: 103910
+  recipe:
+    species: Narrow-leaved Peppermint

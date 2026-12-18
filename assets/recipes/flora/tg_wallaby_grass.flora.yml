@@ -1,0 +1,20 @@
+name: Wallaby Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- australia
+- oceania
+- eastern-australia
+- woodland
+- pasture
+- white
+- tufts
+- dry
+- cutout
+aliases:
+- Rytidosperma caespitosum
+flora:
+  default_seed: 73632
+  recipe:
+    species: Wallaby Grass

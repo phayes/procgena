@@ -1,0 +1,21 @@
+name: Grumichama
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- brazil
+- rainforest
+- coastal
+- evergreen
+- opposite
+- edible
+- oval
+- oval-leaf
+- shaggy-bark
+aliases:
+- Eugenia brasiliensis
+flora:
+  default_seed: 132075
+  recipe:
+    species: Grumichama

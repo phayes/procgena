@@ -1,0 +1,17 @@
+name: White Flowered Aloe
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- woodland
+- rocky
+- spotted
+- white
+aliases:
+- Aloe albiflora
+flora:
+  default_seed: 666461
+  recipe:
+    species: White Flowered Aloe

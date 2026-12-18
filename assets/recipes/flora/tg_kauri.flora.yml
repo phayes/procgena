@@ -1,0 +1,21 @@
+name: Kauri
+group: Conifers
+tags:
+- conifer
+- tree
+- oceania
+- new-zealand
+- temperate
+- subtropical
+- rainforest
+- evergreen
+- emergent
+- rounded
+- lance-leaf
+- lace-bark
+aliases:
+- Agathis australis
+flora:
+  default_seed: 15642
+  recipe:
+    species: Kauri

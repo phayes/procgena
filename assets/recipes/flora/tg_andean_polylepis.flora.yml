@@ -1,0 +1,25 @@
+name: Andean Polylepis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- andes
+- bolivia
+- chile
+- argentina
+- peru
+- alpine
+- dry
+- mountain
+- evergreen
+- twisted
+- multi-stem
+- compound-leaf
+- scroll-bark
+aliases:
+- Polylepis tarapacana
+flora:
+  default_seed: 19769
+  recipe:
+    species: Andean Polylepis

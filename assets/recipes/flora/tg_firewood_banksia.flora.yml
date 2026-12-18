@@ -1,0 +1,22 @@
+name: Firewood Banksia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- australia
+- southwest
+- sandy
+- scrub
+- woodland
+- evergreen
+- red
+- toothed
+- brush-leaf
+- furrowed-bark
+aliases:
+- Banksia menziesii
+flora:
+  default_seed: 620141
+  recipe:
+    species: Firewood Banksia

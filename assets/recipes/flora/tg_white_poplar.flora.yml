@@ -1,0 +1,23 @@
+name: White Poplar
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- asia
+- china
+- floodplain
+- riparian
+- temperate
+- landmark-trees
+- deciduous
+- white-bark
+- silver
+- maple-leaf
+- lenticel-bark
+aliases:
+- Populus alba
+flora:
+  default_seed: 278683
+  recipe:
+    species: White Poplar

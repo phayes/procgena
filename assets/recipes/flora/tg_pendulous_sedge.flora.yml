@@ -1,0 +1,17 @@
+name: Pendulous Sedge
+group: Marsh
+tags:
+- marsh
+- europe
+- asia
+- uk
+- wetland
+- marshes
+- sedge
+- drooping
+aliases:
+- Carex pendula
+flora:
+  default_seed: 330637
+  recipe:
+    species: Pendulous Sedge

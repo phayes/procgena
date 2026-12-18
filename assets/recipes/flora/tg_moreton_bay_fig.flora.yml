@@ -1,0 +1,21 @@
+name: Moreton Bay Fig
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- subtropical
+- rainforest
+- coastal
+- evergreen
+- spreading
+- buttressed
+- oval-leaf
+- smooth-bark
+aliases:
+- Ficus macrophylla
+flora:
+  default_seed: 3552
+  recipe:
+    species: Moreton Bay Fig

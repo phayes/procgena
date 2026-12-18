@@ -1,0 +1,21 @@
+name: Cabbage
+group: Crops
+tags:
+- crop
+- europe
+- asia
+- north-america
+- uk
+- farmland
+- cultivated
+- edible
+- leaf
+- brassica
+- heading
+- cutout
+aliases:
+- Brassica oleracea
+flora:
+  default_seed: 82224
+  recipe:
+    species: Cabbage

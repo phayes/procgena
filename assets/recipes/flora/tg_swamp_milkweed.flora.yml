@@ -1,0 +1,24 @@
+name: Swamp Milkweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- wetland
+- marsh
+- riparian
+- pink
+- umbels
+- perennial
+- cutout
+aliases:
+- Asclepias incarnata
+flora:
+  default_seed: 86878
+  recipe:
+    species: Swamp Milkweed

@@ -1,0 +1,24 @@
+name: Paper Birch
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- canada
+- usa
+- alaska
+- michigan
+- boreal
+- woodland
+- riparian
+- deciduous
+- white-bark
+- peeling
+- oval-leaf
+- paper-bark
+aliases:
+- Betula papyrifera
+flora:
+  default_seed: 4832
+  recipe:
+    species: Paper Birch

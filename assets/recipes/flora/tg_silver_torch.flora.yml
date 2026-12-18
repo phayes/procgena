@@ -1,0 +1,17 @@
+name: Silver Torch
+group: Cactus
+tags:
+- cactus
+- south-america
+- bolivia
+- mountain
+- dry
+- cacti
+- white
+- flowering
+aliases:
+- Cleistocactus strausii
+flora:
+  default_seed: 114162
+  recipe:
+    species: Silver Torch

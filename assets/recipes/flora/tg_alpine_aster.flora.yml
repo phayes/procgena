@@ -1,0 +1,27 @@
+name: Alpine Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- switzerland
+- italy
+- asia
+- north-america
+- usa
+- canada
+- china
+- alpine
+- mountain
+- meadow
+- purple
+- low
+- perennial
+- cutout
+aliases:
+- Aster alpinus
+flora:
+  default_seed: 54479
+  recipe:
+    species: Alpine Aster

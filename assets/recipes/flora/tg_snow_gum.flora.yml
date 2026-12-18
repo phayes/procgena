@@ -1,0 +1,21 @@
+name: Snow Gum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- mountain
+- alpine
+- woodland
+- evergreen
+- multi-stem
+- windswept
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus pauciflora
+flora:
+  default_seed: 15057
+  recipe:
+    species: Snow Gum

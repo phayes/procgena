@@ -1,0 +1,24 @@
+name: Red Elderberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- north-america
+- usa
+- canada
+- forest
+- montane
+- deciduous
+- red
+- berries
+- vase
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Sambucus racemosa
+flora:
+  default_seed: 89563
+  recipe:
+    species: Red Elderberry

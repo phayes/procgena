@@ -1,0 +1,19 @@
+name: Spiral Ginger
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- colombia
+- rainforest
+- understory
+- shade
+- spiral
+- red
+- flowering
+aliases:
+- Costus spiralis
+flora:
+  default_seed: 635195
+  recipe:
+    species: Spiral Ginger

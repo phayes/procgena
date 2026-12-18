@@ -1,0 +1,21 @@
+name: Pseudobombax longiflorum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- savanna
+- floodplain
+- woodland
+- deciduous
+- palmate
+- open
+- palmate-leaf
+- satin-bark
+aliases:
+- Pseudobombax longiflorum
+flora:
+  default_seed: 649477
+  recipe:
+    species: Pseudobombax longiflorum

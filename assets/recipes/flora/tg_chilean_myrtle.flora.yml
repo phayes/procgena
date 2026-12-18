@@ -1,0 +1,21 @@
+name: Chilean Myrtle
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- south-america
+- chile
+- temperate
+- rainforest
+- evergreen
+- opposite
+- glossy
+- twisted
+- oval-leaf
+- mottled-bark
+aliases:
+- Luma apiculata
+flora:
+  default_seed: 136005
+  recipe:
+    species: Chilean Myrtle

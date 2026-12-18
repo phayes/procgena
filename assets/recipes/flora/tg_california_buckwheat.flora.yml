@@ -1,0 +1,23 @@
+name: California Buckwheat
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- chaparral
+- desert
+- evergreen
+- flowering
+- cream
+- layered
+- bloom-leaf
+- shaggy-bark
+aliases:
+- Eriogonum fasciculatum
+flora:
+  default_seed: 90995
+  recipe:
+    species: California Buckwheat

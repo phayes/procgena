@@ -1,0 +1,19 @@
+name: Willow Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- floodplain
+- wetland
+- deciduous
+- oval
+- lance-leaf
+- furrowed-bark
+aliases:
+- Quercus phellos
+flora:
+  default_seed: 109019
+  recipe:
+    species: Willow Oak

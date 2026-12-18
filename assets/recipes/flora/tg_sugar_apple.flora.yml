@@ -1,0 +1,23 @@
+name: Sugar Apple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- central-america
+- mexico
+- south-america
+- colombia
+- north-america
+- tropical
+- dry
+- deciduous
+- edible
+- open
+- lance-leaf
+- smooth-bark
+aliases:
+- Annona squamosa
+flora:
+  default_seed: 131551
+  recipe:
+    species: Sugar Apple

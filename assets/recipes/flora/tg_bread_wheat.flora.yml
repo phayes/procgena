@@ -1,0 +1,22 @@
+name: Bread Wheat
+group: Crops
+tags:
+- crop
+- europe
+- asia
+- north-america
+- australia
+- india
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- spike
+- cutout
+aliases:
+- Triticum aestivum
+flora:
+  default_seed: 77928
+  recipe:
+    species: Bread Wheat

@@ -1,0 +1,16 @@
+name: Black Rose Aeonium
+group: Succulent
+tags:
+- succulent
+- africa
+- canary-islands
+- dry
+- garden
+- succulents
+- dark
+aliases:
+- Aeonium arboreum Zwartkop
+flora:
+  default_seed: 126532
+  recipe:
+    species: Black Rose Aeonium

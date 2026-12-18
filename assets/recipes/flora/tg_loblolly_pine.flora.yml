@@ -1,0 +1,19 @@
+name: Loblolly Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- coastal
+- forest
+- evergreen
+- plume
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus taeda
+flora:
+  default_seed: 115438
+  recipe:
+    species: Loblolly Pine

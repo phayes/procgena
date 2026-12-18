@@ -1,0 +1,23 @@
+name: Gray-headed Coneflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- grassland
+- yellow
+- summer
+- perennial
+- cutout
+aliases:
+- Ratibida pinnata
+flora:
+  default_seed: 91711
+  recipe:
+    species: Gray-headed Coneflower

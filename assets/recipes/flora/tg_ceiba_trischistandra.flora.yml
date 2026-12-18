@@ -1,0 +1,22 @@
+name: Ceiba trischistandra
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- seasonal
+- dry
+- forest
+- green
+- swollen
+- trunk
+- open
+- palmate-leaf
+- smooth-bark
+aliases:
+- Ceiba trischistandra
+flora:
+  default_seed: 685375
+  recipe:
+    species: Ceiba trischistandra

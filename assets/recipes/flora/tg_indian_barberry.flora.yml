@@ -1,0 +1,24 @@
+name: Indian Barberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- china
+- montane
+- forest
+- edge
+- scrub
+- evergreen
+- yellow
+- flowering
+- thorny
+- bloom-leaf
+- scaly-bark
+aliases:
+- Berberis aristata
+flora:
+  default_seed: 627089
+  recipe:
+    species: Indian Barberry

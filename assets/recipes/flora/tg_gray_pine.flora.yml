@@ -1,0 +1,22 @@
+name: Gray Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- california
+- chaparral
+- woodland
+- dry
+- evergreen
+- irregular
+- silver
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus sabiniana
+flora:
+  default_seed: 81728
+  recipe:
+    species: Gray Pine

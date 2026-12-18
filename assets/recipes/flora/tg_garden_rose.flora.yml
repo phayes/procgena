@@ -1,0 +1,17 @@
+name: Garden Rose
+group: Ornamental
+tags:
+- ornamental
+- europe
+- asia
+- garden
+- urban
+- ornamentals
+- red
+- flowering
+aliases:
+- Rosa × hybrida
+flora:
+  default_seed: 231677
+  recipe:
+    species: Garden Rose

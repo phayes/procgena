@@ -1,0 +1,16 @@
+name: Fountain Bamboo
+group: Bamboo
+tags:
+- bamboo
+- asia
+- china
+- mountain
+- garden
+- bamboos
+- arching
+aliases:
+- Fargesia nitida
+flora:
+  default_seed: 141376
+  recipe:
+    species: Fountain Bamboo

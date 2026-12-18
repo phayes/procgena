@@ -1,0 +1,18 @@
+name: Polka Dot Begonia
+group: Tropical
+tags:
+- tropical
+- south-america
+- brazil
+- moist
+- forest
+- understory
+- evergreen
+- dotted
+- pink
+aliases:
+- Begonia maculata
+flora:
+  default_seed: 640020
+  recipe:
+    species: Polka Dot Begonia

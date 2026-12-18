@@ -1,0 +1,15 @@
+name: Bladderwrack
+group: Marine
+tags:
+- marine
+- europe
+- north-america
+- coastal
+- underwater
+- seaweed
+aliases:
+- Fucus vesiculosus
+flora:
+  default_seed: 251469
+  recipe:
+    species: Bladderwrack

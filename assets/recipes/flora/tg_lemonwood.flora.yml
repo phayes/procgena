@@ -1,0 +1,23 @@
+name: Lemonwood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- riverbank
+- floodplain
+- forest
+- evergreen
+- peeling
+- cinnamon
+- oval-leaf
+- mottled-bark
+aliases:
+- Calycophyllum spruceanum
+flora:
+  default_seed: 633072
+  recipe:
+    species: Lemonwood

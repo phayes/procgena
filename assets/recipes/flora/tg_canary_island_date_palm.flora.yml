@@ -1,0 +1,20 @@
+name: Canary Island Date Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- canary-islands
+- subtropical
+- coastal
+- dry
+- evergreen
+- arching
+- frond-leaf
+- ringed-bark
+aliases:
+- Phoenix canariensis
+flora:
+  default_seed: 2629
+  recipe:
+    species: Canary Island Date Palm

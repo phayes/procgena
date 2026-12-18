@@ -1,0 +1,23 @@
+name: Canada Mayflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- canada
+- usa
+- moist
+- forest
+- shade
+- boreal
+- perennial
+- white
+- paired
+- cutout
+aliases:
+- Maianthemum canadense
+flora:
+  default_seed: 616860
+  recipe:
+    species: Canada Mayflower

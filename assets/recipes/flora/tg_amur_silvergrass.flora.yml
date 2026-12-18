@@ -1,0 +1,23 @@
+name: Amur Silvergrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- japan
+- korea
+- china
+- floodplain
+- riparian
+- wetland
+- silver
+- spreading
+- tall
+- perennial
+- cutout
+aliases:
+- Miscanthus sacchariflorus
+flora:
+  default_seed: 56090
+  recipe:
+    species: Amur Silvergrass

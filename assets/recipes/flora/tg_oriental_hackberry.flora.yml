@@ -1,0 +1,19 @@
+name: Oriental Hackberry
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- dry
+- mountain
+- deciduous
+- twisted
+- oval-leaf
+- smooth-bark
+aliases:
+- Celtis tournefortii
+flora:
+  default_seed: 124870
+  recipe:
+    species: Oriental Hackberry

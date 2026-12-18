@@ -1,0 +1,24 @@
+name: Tepa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- chile
+- temperate
+- rainforest
+- wet
+- forest
+- evergreen
+- drooping
+- opposite
+- serrated
+- aromatic
+- lance-leaf
+- smooth-bark
+aliases:
+- Laureliopsis philippiana
+flora:
+  default_seed: 698499
+  recipe:
+    species: Tepa

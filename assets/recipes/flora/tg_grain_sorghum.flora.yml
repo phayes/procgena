@@ -1,0 +1,23 @@
+name: Grain Sorghum
+group: Crops
+tags:
+- crop
+- africa
+- asia
+- north-america
+- india
+- south-africa
+- madagascar
+- farmland
+- cultivated
+- edible
+- grain
+- cereal
+- panicle
+- cutout
+aliases:
+- Sorghum bicolor
+flora:
+  default_seed: 78644
+  recipe:
+    species: Grain Sorghum

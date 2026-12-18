@@ -1,0 +1,21 @@
+name: Northern Catalpa
+group: Flowering trees
+tags:
+- tree
+- flowering
+- north-america
+- usa
+- woodland
+- riparian
+- deciduous
+- showy
+- opposite
+- dome
+- oval-leaf
+- shaggy-bark
+aliases:
+- Catalpa speciosa
+flora:
+  default_seed: 122250
+  recipe:
+    species: Northern Catalpa

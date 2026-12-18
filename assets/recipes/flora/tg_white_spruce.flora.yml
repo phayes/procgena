@@ -1,0 +1,20 @@
+name: White Spruce
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- boreal
+- forest
+- evergreen
+- spire
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea glauca
+flora:
+  default_seed: 117403
+  recipe:
+    species: White Spruce

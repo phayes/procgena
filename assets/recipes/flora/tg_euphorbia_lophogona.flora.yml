@@ -1,0 +1,17 @@
+name: Euphorbia lophogona
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- coastal
+- forest
+- sand
+- pink
+- bracts
+aliases:
+- Euphorbia lophogona
+flora:
+  default_seed: 671093
+  recipe:
+    species: Euphorbia lophogona

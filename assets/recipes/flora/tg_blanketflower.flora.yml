@@ -1,0 +1,22 @@
+name: Blanketflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- prairie
+- dry
+- yellow
+- red
+- bicolour
+- cutout
+aliases:
+- Gaillardia aristata
+flora:
+  default_seed: 65040
+  recipe:
+    species: Blanketflower

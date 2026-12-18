@@ -1,0 +1,24 @@
+name: Sunshine Wattle
+group: Shrubs
+tags:
+- shrub
+- bush
+- oceania
+- australia
+- east
+- damp
+- forest
+- understory
+- scrub
+- evergreen
+- yellow
+- flowering
+- bipinnate
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Acacia terminalis
+flora:
+  default_seed: 621106
+  recipe:
+    species: Sunshine Wattle

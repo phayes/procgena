@@ -1,0 +1,21 @@
+name: Japanese Hop Hornbeam
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- mountain
+- forest
+- deciduous
+- peeling
+- tower
+- oval-leaf
+- shaggy-bark
+aliases:
+- Ostrya japonica
+flora:
+  default_seed: 126704
+  recipe:
+    species: Japanese Hop Hornbeam

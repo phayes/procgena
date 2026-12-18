@@ -1,0 +1,19 @@
+name: Spearmint
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- china
+- garden
+- cultivated
+- kitchen
+- edible
+- serrated
+- flowering
+aliases:
+- Mentha spicata
+flora:
+  default_seed: 291053
+  recipe:
+    species: Spearmint

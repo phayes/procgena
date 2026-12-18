@@ -1,0 +1,19 @@
+name: Cooktown Orchid
+group: Epiphyte
+tags:
+- epiphyte
+- australia
+- oceania
+- queensland
+- tropical
+- rainforest
+- epiphytes
+- pink
+- flowering
+- cane
+aliases:
+- Dendrobium bigibbum
+flora:
+  default_seed: 300949
+  recipe:
+    species: Cooktown Orchid

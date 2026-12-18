@@ -1,0 +1,23 @@
+name: Jacob's Ladder
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- blue
+- spring
+- perennial
+- cutout
+aliases:
+- Polemonium reptans
+flora:
+  default_seed: 101377
+  recipe:
+    species: Jacob's Ladder

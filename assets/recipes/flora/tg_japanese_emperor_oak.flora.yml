@@ -1,0 +1,20 @@
+name: Japanese Emperor Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- woodland
+- mountain
+- deciduous
+- broad
+- oak-leaf
+- cork-bark
+aliases:
+- Quercus dentata
+flora:
+  default_seed: 107054
+  recipe:
+    species: Japanese Emperor Oak

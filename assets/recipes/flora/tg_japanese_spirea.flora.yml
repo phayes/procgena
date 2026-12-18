@@ -1,0 +1,22 @@
+name: Japanese Spirea
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- china
+- temperate
+- garden
+- deciduous
+- flowering
+- pink
+- mounding
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Spiraea japonica
+flora:
+  default_seed: 33357
+  recipe:
+    species: Japanese Spirea

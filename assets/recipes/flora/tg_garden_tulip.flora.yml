@@ -1,0 +1,17 @@
+name: Garden Tulip
+group: Ornamental
+tags:
+- ornamental
+- europe
+- asia
+- garden
+- urban
+- ornamentals
+- spring
+- flowering
+aliases:
+- Tulipa gesneriana
+flora:
+  default_seed: 232914
+  recipe:
+    species: Garden Tulip

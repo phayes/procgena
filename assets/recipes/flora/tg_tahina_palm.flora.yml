@@ -1,0 +1,20 @@
+name: Tahina Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- limestone
+- woodland
+- evergreen
+- pleated
+- fan
+- pleated-leaf
+- ringed-bark
+aliases:
+- Tahina spectabilis
+flora:
+  default_seed: 661829
+  recipe:
+    species: Tahina Palm

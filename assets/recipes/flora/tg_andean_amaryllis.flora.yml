@@ -1,0 +1,22 @@
+name: Andean Amaryllis
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- chile
+- argentina
+- southern-andes
+- mountain
+- grassland
+- pink
+- spring
+- bulb
+- cutout
+aliases:
+- Zephyranthes andicola
+flora:
+  default_seed: 77749
+  recipe:
+    species: Andean Amaryllis

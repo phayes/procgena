@@ -1,0 +1,25 @@
+name: Balsam of Peru
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- humid
+- foothill
+- forest
+- glossy
+- compound
+- upright
+- compound-leaf
+- lenticel-bark
+aliases:
+- Myroxylon balsamum
+flora:
+  default_seed: 677076
+  recipe:
+    species: Balsam of Peru

@@ -1,0 +1,25 @@
+name: Geonoma undata
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- cloud
+- forest
+- understory
+- broad
+- pleated
+- drooping
+- frond-leaf
+- ringed-bark
+aliases:
+- Geonoma undata
+flora:
+  default_seed: 689621
+  recipe:
+    species: Geonoma undata

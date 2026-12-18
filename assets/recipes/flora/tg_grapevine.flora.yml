@@ -1,0 +1,18 @@
+name: Grapevine
+group: Climber
+tags:
+- climber
+- europe
+- asia
+- australia
+- farmland
+- garden
+- climbers
+- fruit
+- vine
+aliases:
+- Vitis vinifera
+flora:
+  default_seed: 265076
+  recipe:
+    species: Grapevine

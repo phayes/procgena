@@ -1,0 +1,26 @@
+name: Fish Poison Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- oceania
+- australia
+- asia
+- japan
+- india
+- shoreline
+- coastal
+- woodland
+- evergreen
+- glossy
+- leathery
+- oval-leaf
+- lenticel-bark
+aliases:
+- Barringtonia asiatica
+flora:
+  default_seed: 674567
+  recipe:
+    species: Fish Poison Tree

@@ -1,0 +1,20 @@
+name: Hard Spinifex
+group: Grasses
+tags:
+- grass
+- groundcover
+- australia
+- oceania
+- desert
+- dry
+- dunes
+- tufted
+- needle-like
+- golden
+- cutout
+aliases:
+- Triodia basedowii
+flora:
+  default_seed: 39443
+  recipe:
+    species: Hard Spinifex

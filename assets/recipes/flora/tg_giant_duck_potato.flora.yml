@@ -1,0 +1,20 @@
+name: Giant Duck Potato
+group: Aquatic
+tags:
+- aquatic
+- south-america
+- brazil
+- ecuador
+- chile
+- freshwater
+- marsh
+- riverbank
+- emergent
+- white
+- flowering
+aliases:
+- Sagittaria montevidensis
+flora:
+  default_seed: 650249
+  recipe:
+    species: Giant Duck Potato

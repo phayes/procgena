@@ -1,0 +1,24 @@
+name: Prairie Smoke
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- michigan
+- prairie
+- meadow
+- dry
+- pink
+- nodding
+- perennial
+- divided
+- cutout
+aliases:
+- Geum triflorum
+flora:
+  default_seed: 614544
+  recipe:
+    species: Prairie Smoke

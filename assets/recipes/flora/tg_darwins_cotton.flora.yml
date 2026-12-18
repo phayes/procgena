@@ -1,0 +1,21 @@
+name: Darwin’s Cotton
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- island
+- scrub
+- pale
+- yellow
+- lobed
+- leaves
+- bloom-leaf
+- fine-bark
+aliases:
+- Gossypium darwinii
+flora:
+  default_seed: 696569
+  recipe:
+    species: Darwin’s Cotton

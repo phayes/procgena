@@ -1,0 +1,21 @@
+name: Hymenaea stigonocarpa
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- savanna
+- plateau
+- dry
+- deciduous
+- paired
+- umbrella
+- compound-leaf
+- plate-bark
+aliases:
+- Hymenaea stigonocarpa
+flora:
+  default_seed: 642722
+  recipe:
+    species: Hymenaea stigonocarpa

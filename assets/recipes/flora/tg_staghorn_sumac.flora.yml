@@ -1,0 +1,23 @@
+name: Staghorn Sumac
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- roadside
+- dry
+- deciduous
+- compound
+- spreading
+- bloom-leaf
+- fine-bark
+aliases:
+- Rhus typhina
+flora:
+  default_seed: 93113
+  recipe:
+    species: Staghorn Sumac

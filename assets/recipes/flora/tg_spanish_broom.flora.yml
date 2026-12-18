@@ -1,0 +1,22 @@
+name: Spanish Broom
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- mediterranean
+- mediterranean-basin
+- dry
+- scrub
+- rocky
+- yellow
+- flowering
+- upright
+- bloom-leaf
+- smooth-bark
+aliases:
+- Spartium junceum
+flora:
+  default_seed: 67904
+  recipe:
+    species: Spanish Broom

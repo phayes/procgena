@@ -1,0 +1,20 @@
+name: Crested Dog’s-tail
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- ireland
+- british-hedgerows
+- pasture
+- meadow
+- upright
+- narrow
+- cutout
+aliases:
+- Cynosurus cristatus
+flora:
+  default_seed: 66651
+  recipe:
+    species: Crested Dog’s-tail

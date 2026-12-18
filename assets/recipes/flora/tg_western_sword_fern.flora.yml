@@ -1,0 +1,25 @@
+name: Western Sword Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- usa
+- canada
+- pacific-northwest
+- mexico
+- temperate
+- rainforest
+- woodland
+- understorey
+- shade
+- evergreen
+- sword
+- cutout
+aliases:
+- Polystichum munitum
+flora:
+  default_seed: 83656
+  recipe:
+    detail: closeup
+    species: Western Sword Fern

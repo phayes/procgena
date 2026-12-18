@@ -1,0 +1,14 @@
+name: Torch Ginger
+group: Tropical
+tags:
+- tropical
+- asia
+- rainforest
+- tropicals
+- flowering
+aliases:
+- Etlingera elatior
+flora:
+  default_seed: 158694
+  recipe:
+    species: Torch Ginger

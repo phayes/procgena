@@ -1,0 +1,25 @@
+name: European Aspen
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- sweden
+- finland
+- asia
+- japan
+- china
+- uk
+- boreal
+- woodland
+- temperate
+- deciduous
+- rounded
+- round-leaf
+- lenticel-bark
+aliases:
+- Populus tremula
+flora:
+  default_seed: 81567
+  recipe:
+    species: European Aspen

@@ -1,0 +1,27 @@
+name: Water Paspalum
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- argentina
+- amazon
+- colombia
+- north-america
+- usa
+- mexico
+- ecuador
+- floodplain
+- wetland
+- marsh
+- spreading
+- aquatic
+- perennial
+- cutout
+aliases:
+- Paspalum repens
+flora:
+  default_seed: 50720
+  recipe:
+    species: Water Paspalum

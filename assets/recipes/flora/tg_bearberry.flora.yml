@@ -1,0 +1,27 @@
+name: Bearberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- asia
+- north-america
+- usa
+- canada
+- uk
+- alpine
+- rocky
+- groundcover
+- evergreen
+- low
+- red
+- berries
+- prostrate
+- bloom-leaf
+- smooth-bark
+aliases:
+- Arctostaphylos uva-ursi
+flora:
+  default_seed: 92248
+  recipe:
+    species: Bearberry

@@ -1,0 +1,25 @@
+name: European Rowan
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- uk
+- ireland
+- british-hedgerows
+- asia
+- china
+- temperate
+- woodland
+- moorland
+- deciduous
+- compound
+- open
+- compound-leaf
+- fine-bark
+aliases:
+- Sorbus aucuparia
+flora:
+  default_seed: 85988
+  recipe:
+    species: European Rowan

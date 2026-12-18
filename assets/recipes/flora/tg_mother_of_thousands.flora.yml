@@ -1,0 +1,17 @@
+name: Mother of Thousands
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- dry
+- scrub
+- plantlets
+- toothed
+aliases:
+- Kalanchoe daigremontiana
+flora:
+  default_seed: 667233
+  recipe:
+    species: Mother of Thousands

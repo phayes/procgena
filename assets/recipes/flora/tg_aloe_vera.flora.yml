@@ -1,0 +1,17 @@
+name: Aloe Vera
+group: Succulent
+tags:
+- succulent
+- asia
+- arabia
+- dry
+- garden
+- succulents
+- spiny
+- flowering
+aliases:
+- Aloe vera
+flora:
+  default_seed: 121584
+  recipe:
+    species: Aloe Vera

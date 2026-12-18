@@ -1,0 +1,19 @@
+name: Sugar Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- dry
+- woodland
+- evergreen
+- tower
+- lance-leaf
+- lace-bark
+aliases:
+- Eucalyptus cladocalyx
+flora:
+  default_seed: 104696
+  recipe:
+    species: Sugar Gum

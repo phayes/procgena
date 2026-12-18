@@ -1,0 +1,17 @@
+name: Silvergreen Bryum
+group: Moss
+tags:
+- moss
+- global
+- urban
+- rocky
+- carpets
+- silver
+- low-growing
+- spores
+aliases:
+- Bryum argenteum
+flora:
+  default_seed: 310845
+  recipe:
+    species: Silvergreen Bryum

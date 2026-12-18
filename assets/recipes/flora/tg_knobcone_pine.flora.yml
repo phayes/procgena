@@ -1,0 +1,22 @@
+name: Knobcone Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- mexico
+- dry
+- chaparral
+- evergreen
+- cone-bearing
+- plume
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus attenuata
+flora:
+  default_seed: 114521
+  recipe:
+    species: Knobcone Pine

@@ -1,0 +1,21 @@
+name: White Petunia
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- rocky
+- grassland
+- edge
+- annual
+- white
+- trumpet
+- cutout
+aliases:
+- Petunia axillaris
+flora:
+  default_seed: 653723
+  recipe:
+    species: White Petunia

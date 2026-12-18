@@ -1,0 +1,20 @@
+name: Loudetia simplex
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- south-africa
+- savanna
+- grassland
+- perennial
+- tufted
+- golden
+- cutout
+aliases:
+- Loudetia simplex
+flora:
+  default_seed: 671479
+  recipe:
+    species: Loudetia simplex

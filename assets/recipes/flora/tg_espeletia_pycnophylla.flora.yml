@@ -1,0 +1,18 @@
+name: Espeletia pycnophylla
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- colombia
+- humid
+- paramo
+- silver
+- rosette
+- yellow
+aliases:
+- Espeletia pycnophylla
+flora:
+  default_seed: 683445
+  recipe:
+    species: Espeletia pycnophylla

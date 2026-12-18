@@ -1,0 +1,19 @@
+name: Dieffenbachia seguine
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- floor
+- ivory
+- spotted
+- foliage
+aliases:
+- Dieffenbachia seguine
+flora:
+  default_seed: 677655
+  recipe:
+    species: Dieffenbachia seguine

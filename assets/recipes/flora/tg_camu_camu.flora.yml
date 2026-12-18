@@ -1,0 +1,24 @@
+name: Camu Camu
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- colombia
+- ecuador
+- wetland
+- riparian
+- scrub
+- evergreen
+- red
+- berries
+- dense
+- oval-leaf
+- scaly-bark
+aliases:
+- Myrciaria dubia
+flora:
+  default_seed: 633458
+  recipe:
+    species: Camu Camu

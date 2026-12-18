@@ -1,0 +1,21 @@
+name: Climbing Fuchsia
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- montane
+- forest
+- edge
+- climbing
+- red
+- pendant
+- bloom-leaf
+- fine-bark
+aliases:
+- Fuchsia regia
+flora:
+  default_seed: 638476
+  recipe:
+    species: Climbing Fuchsia

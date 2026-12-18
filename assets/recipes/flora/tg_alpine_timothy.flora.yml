@@ -1,0 +1,32 @@
+name: Alpine Timothy
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- switzerland
+- austria
+- asia
+- north-america
+- usa
+- canada
+- mexico
+- japan
+- china
+- uk
+- south-america
+- chile
+- michigan
+- alpine
+- mountain
+- meadow
+- purple
+- tufted
+- perennial
+- cutout
+aliases:
+- Phleum alpinum
+flora:
+  default_seed: 54300
+  recipe:
+    species: Alpine Timothy

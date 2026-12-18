@@ -1,0 +1,21 @@
+name: Alpine Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- mountain
+- forest
+- evergreen
+- rough-base
+- peeling
+- tower
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus delegatensis
+flora:
+  default_seed: 101421
+  recipe:
+    species: Alpine Ash

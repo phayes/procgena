@@ -1,0 +1,16 @@
+name: Garden Dahlia
+group: Ornamental
+tags:
+- ornamental
+- north-america
+- mexico
+- garden
+- urban
+- ornamentals
+- flowering
+aliases:
+- Dahlia pinnata
+flora:
+  default_seed: 236625
+  recipe:
+    species: Garden Dahlia

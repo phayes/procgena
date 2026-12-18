@@ -1,0 +1,22 @@
+name: Cape Daisy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- cape
+- sandy
+- plains
+- meadow
+- annual
+- orange
+- flowering
+- cutout
+aliases:
+- Dimorphotheca sinuata
+flora:
+  default_seed: 628440
+  recipe:
+    species: Cape Daisy

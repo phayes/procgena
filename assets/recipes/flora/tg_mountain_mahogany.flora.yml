@@ -1,0 +1,23 @@
+name: Mountain Mahogany
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- mexico
+- mountain
+- rocky
+- dry
+- scrub
+- evergreen
+- narrow
+- leathery
+- lance-leaf
+- fibrous-bark
+aliases:
+- Cercocarpus ledifolius
+flora:
+  default_seed: 613386
+  recipe:
+    species: Mountain Mahogany

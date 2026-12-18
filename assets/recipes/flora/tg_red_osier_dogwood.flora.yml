@@ -1,0 +1,25 @@
+name: Red Osier Dogwood
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- riparian
+- wetland
+- white
+- berries
+- deciduous
+- red-stems
+- bloom-leaf
+- satin-bark
+aliases:
+- Cornus sericea
+flora:
+  default_seed: 62713
+  recipe:
+    species: Red Osier Dogwood

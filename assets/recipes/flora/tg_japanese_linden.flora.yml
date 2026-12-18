@@ -1,0 +1,20 @@
+name: Japanese Linden
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- woodland
+- temperate
+- deciduous
+- dome
+- oval-leaf
+- furrowed-bark
+aliases:
+- Tilia japonica
+flora:
+  default_seed: 126835
+  recipe:
+    species: Japanese Linden

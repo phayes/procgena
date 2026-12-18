@@ -1,0 +1,21 @@
+name: Attalea colenda
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- ecuador
+- colombia
+- pacific
+- lowland
+- forest
+- tall
+- arching
+- frond-leaf
+- smooth-bark
+aliases:
+- Attalea colenda
+flora:
+  default_seed: 689428
+  recipe:
+    species: Attalea colenda

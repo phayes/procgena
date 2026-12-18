@@ -1,0 +1,27 @@
+name: Kerda
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- india
+- gujarat
+- kutch
+- dry
+- desert
+- thorn-scrub
+- scrub
+- leafless
+- spiny
+- green-stems
+- red
+- flowering
+- spring
+- bloom-leaf
+- fine-bark
+aliases:
+- Capparis decidua
+flora:
+  default_seed: 231153
+  recipe:
+    species: Kerda

@@ -1,0 +1,24 @@
+name: Rubber Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- amazon
+- brazil
+- peru
+- colombia
+- tropical
+- rainforest
+- lowland
+- trifoliate
+- tall
+- spreading
+- palmate-leaf
+- smooth-bark
+aliases:
+- Hevea brasiliensis
+flora:
+  default_seed: 55625
+  recipe:
+    species: Rubber Tree

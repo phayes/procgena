@@ -1,0 +1,21 @@
+name: Black Spruce
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- canada
+- usa
+- michigan
+- boreal
+- wetland
+- evergreen
+- columnar
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea mariana
+flora:
+  default_seed: 2345
+  recipe:
+    species: Black Spruce

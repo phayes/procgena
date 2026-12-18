@@ -1,0 +1,21 @@
+name: Croton scouleri
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- dry
+- lava
+- scrub
+- twiggy
+- sparse
+- deciduous
+- lance-leaf
+- fine-bark
+aliases:
+- Croton scouleri
+flora:
+  default_seed: 697148
+  recipe:
+    species: Croton scouleri

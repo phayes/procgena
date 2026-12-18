@@ -1,0 +1,25 @@
+name: American Basswood
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- mexico
+- michigan
+- temperate
+- forest
+- riparian
+- deciduous
+- heart-shaped
+- shade
+- oval-leaf
+- furrowed-bark
+aliases:
+- Tilia americana
+flora:
+  default_seed: 85477
+  recipe:
+    species: American Basswood

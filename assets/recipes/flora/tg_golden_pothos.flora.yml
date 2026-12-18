@@ -1,0 +1,17 @@
+name: Golden Pothos
+group: Climber
+tags:
+- climber
+- oceania
+- tropical
+- rainforest
+- garden
+- climbers
+- trailing
+- vine
+aliases:
+- Epipremnum aureum
+flora:
+  default_seed: 267550
+  recipe:
+    species: Golden Pothos

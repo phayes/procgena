@@ -1,0 +1,17 @@
+name: Old Man Saltbush
+group: Scrub
+tags:
+- scrub
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-flora
+- silver
+aliases:
+- Atriplex nummularia
+flora:
+  default_seed: 197041
+  recipe:
+    species: Old Man Saltbush

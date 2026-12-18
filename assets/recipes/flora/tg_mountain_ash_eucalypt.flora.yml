@@ -1,0 +1,22 @@
+name: Mountain Ash Eucalypt
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- australia
+- oceania
+- eastern-australia
+- temperate
+- rainforest
+- mountain
+- evergreen
+- tall
+- open
+- lance-leaf
+- ribbon-bark
+aliases:
+- Eucalyptus regnans
+flora:
+  default_seed: 87229
+  recipe:
+    species: Mountain Ash Eucalypt

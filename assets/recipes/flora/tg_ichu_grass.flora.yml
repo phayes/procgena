@@ -1,0 +1,22 @@
+name: Ichu Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- high
+- altitude
+- grassland
+- straw
+- tussock
+- cutout
+aliases:
+- Jarava ichu
+flora:
+  default_seed: 684796
+  recipe:
+    species: Ichu Grass

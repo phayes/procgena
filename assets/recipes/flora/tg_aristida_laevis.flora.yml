@@ -1,0 +1,20 @@
+name: Aristida laevis
+group: Grasses
+tags:
+- grass
+- groundcover
+- south-america
+- brazil
+- dry
+- grassland
+- prairie
+- perennial
+- tufted
+- awned
+- cutout
+aliases:
+- Aristida laevis
+flora:
+  default_seed: 655460
+  recipe:
+    species: Aristida laevis

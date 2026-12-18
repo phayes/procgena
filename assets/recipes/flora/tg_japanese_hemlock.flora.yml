@@ -1,0 +1,21 @@
+name: Japanese Hemlock
+group: Conifers
+tags:
+- conifer
+- tree
+- asia
+- japan
+- montane
+- evergreen
+- cool
+- forest
+- tiered
+- drooping
+- needle-leaf
+- plate-bark
+aliases:
+- Tsuga sieboldii
+flora:
+  default_seed: 621685
+  recipe:
+    species: Japanese Hemlock

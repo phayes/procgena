@@ -1,0 +1,23 @@
+name: Japanese Wood Poppy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- japan
+- korea
+- china
+- montane
+- woodland
+- shade
+- yellow
+- spring
+- perennial
+- cutout
+aliases:
+- Hylomecon japonica
+flora:
+  default_seed: 50183
+  recipe:
+    species: Japanese Wood Poppy

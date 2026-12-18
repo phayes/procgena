@@ -1,0 +1,18 @@
+name: Philodendron mamei
+group: Tropical
+tags:
+- tropical
+- south-america
+- ecuador
+- wet
+- forest
+- floor
+- silver
+- heart
+- foliage
+aliases:
+- Philodendron mamei
+flora:
+  default_seed: 678813
+  recipe:
+    species: Philodendron mamei

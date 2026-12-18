@@ -1,0 +1,20 @@
+name: Hancornia speciosa
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- savanna
+- sandy
+- woodland
+- semi-evergreen
+- white
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Hancornia speciosa
+flora:
+  default_seed: 640985
+  recipe:
+    species: Hancornia speciosa

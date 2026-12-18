@@ -1,0 +1,22 @@
+name: Chinkapin Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- mexico
+- woodland
+- dry
+- deciduous
+- serrated
+- open
+- oval-leaf
+- shaggy-bark
+aliases:
+- Quercus muehlenbergii
+flora:
+  default_seed: 108233
+  recipe:
+    species: Chinkapin Oak

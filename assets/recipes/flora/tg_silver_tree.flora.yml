@@ -1,0 +1,22 @@
+name: Silver Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- cape
+- fynbos
+- slopes
+- woodland
+- evergreen
+- silver
+- upright
+- lance-leaf
+- satin-bark
+aliases:
+- Leucadendron argenteum
+flora:
+  default_seed: 627861
+  recipe:
+    species: Silver Tree

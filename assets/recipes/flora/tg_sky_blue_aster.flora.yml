@@ -1,0 +1,23 @@
+name: Sky-blue Aster
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- blue
+- fall
+- perennial
+- cutout
+aliases:
+- Symphyotrichum oolentangiense
+flora:
+  default_seed: 97976
+  recipe:
+    species: Sky-blue Aster

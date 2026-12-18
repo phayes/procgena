@@ -1,0 +1,19 @@
+name: Sobralia rosea
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- colombia
+- montane
+- clearings
+- reed
+- orchid
+- pink
+- lip
+aliases:
+- Sobralia rosea
+flora:
+  default_seed: 691551
+  recipe:
+    species: Sobralia rosea

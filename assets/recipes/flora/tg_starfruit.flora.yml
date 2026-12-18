@@ -1,0 +1,20 @@
+name: Starfruit
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- tropical
+- orchard
+- evergreen
+- edible
+- weeping
+- compound-leaf
+- fine-bark
+aliases:
+- Averrhoa carambola
+flora:
+  default_seed: 131027
+  recipe:
+    species: Starfruit

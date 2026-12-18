@@ -1,0 +1,18 @@
+name: Puya hamata
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- colombia
+- open
+- paramo
+- silver
+- spike
+- spiny
+aliases:
+- Puya hamata
+flora:
+  default_seed: 685182
+  recipe:
+    species: Puya hamata

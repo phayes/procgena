@@ -1,0 +1,21 @@
+name: Treasure Flower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- coastal
+- dunes
+- dry
+- orange
+- low
+- perennial
+- cutout
+aliases:
+- Gazania rigens
+flora:
+  default_seed: 41054
+  recipe:
+    species: Treasure Flower

@@ -1,0 +1,17 @@
+name: Melocactus zehntneri
+group: Cactus
+tags:
+- cactus
+- south-america
+- brazil
+- rocky
+- desert
+- scrub
+- globose
+- red
+aliases:
+- Melocactus zehntneri
+flora:
+  default_seed: 647161
+  recipe:
+    species: Melocactus zehntneri

@@ -1,0 +1,24 @@
+name: African Mahogany
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- west-africa
+- senegal
+- ghana
+- tropical
+- savanna
+- riparian
+- dry
+- spreading
+- compound
+- rounded
+- compound-leaf
+- plate-bark
+aliases:
+- Khaya senegalensis
+flora:
+  default_seed: 25301
+  recipe:
+    species: African Mahogany

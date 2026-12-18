@@ -1,0 +1,21 @@
+name: Wild Garlic
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- south-africa
+- southern-africa
+- grassland
+- rocky
+- lilac
+- umbel
+- perennial
+- cutout
+aliases:
+- Tulbaghia violacea
+flora:
+  default_seed: 75959
+  recipe:
+    species: Wild Garlic

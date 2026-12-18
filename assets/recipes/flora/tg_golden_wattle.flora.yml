@@ -1,0 +1,21 @@
+name: Golden Wattle
+group: Flowering trees
+tags:
+- flowering
+- tree
+- oceania
+- australia
+- dry
+- mediterranean
+- woodland
+- evergreen
+- yellow
+- spreading
+- wattle-leaf
+- fine-bark
+aliases:
+- Acacia pycnantha
+flora:
+  default_seed: 14355
+  recipe:
+    species: Golden Wattle

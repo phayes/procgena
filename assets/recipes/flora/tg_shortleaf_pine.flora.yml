@@ -1,0 +1,19 @@
+name: Shortleaf Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- woodland
+- dry
+- evergreen
+- cone
+- pine-leaf
+- plate-bark
+aliases:
+- Pinus echinata
+flora:
+  default_seed: 115700
+  recipe:
+    species: Shortleaf Pine

@@ -1,0 +1,19 @@
+name: Dandelion
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- north-america
+- meadow
+- pasture
+- urban
+- weeds
+- yellow
+- flowering
+aliases:
+- Taraxacum officinale
+flora:
+  default_seed: 224255
+  recipe:
+    species: Dandelion

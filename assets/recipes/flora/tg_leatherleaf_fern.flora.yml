@@ -1,0 +1,33 @@
+name: Leatherleaf Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- australia
+- africa
+- south-america
+- new-zealand
+- colombia
+- north-america
+- usa
+- oceania
+- south-africa
+- brazil
+- madagascar
+- ecuador
+- chile
+- rainforest
+- woodland
+- garden
+- understorey
+- shade
+- triangular
+- evergreen
+- glossy
+- cutout
+aliases:
+- Rumohra adiantiformis
+flora:
+  default_seed: 85446
+  recipe:
+    species: Leatherleaf Fern

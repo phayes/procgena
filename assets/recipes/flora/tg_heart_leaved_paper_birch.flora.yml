@@ -1,0 +1,21 @@
+name: Heart-leaved Paper Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- mountain
+- woodland
+- deciduous
+- peeling
+- column
+- oval-leaf
+- paper-bark
+aliases:
+- Betula cordifolia
+flora:
+  default_seed: 113211
+  recipe:
+    species: Heart-leaved Paper Birch

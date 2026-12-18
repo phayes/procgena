@@ -1,0 +1,23 @@
+name: Wild Ginger
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- shade
+- maroon
+- spring
+- perennial
+- cutout
+aliases:
+- Asarum canadense
+flora:
+  default_seed: 95291
+  recipe:
+    species: Wild Ginger

@@ -1,0 +1,15 @@
+name: Madagascar Arum
+group: Aquatic
+tags:
+- aquatic
+- africa
+- madagascar
+- swamp
+- riverbank
+- tropical
+aliases:
+- Typhonodorum lindleyanum
+flora:
+  default_seed: 673409
+  recipe:
+    species: Madagascar Arum

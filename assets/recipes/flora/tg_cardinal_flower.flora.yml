@@ -1,0 +1,26 @@
+name: Cardinal Flower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- southeastern-us
+- south-america
+- colombia
+- canada
+- mexico
+- michigan
+- wetland
+- streambank
+- red
+- spire
+- perennial
+- cutout
+aliases:
+- Lobelia cardinalis
+flora:
+  default_seed: 61460
+  recipe:
+    species: Cardinal Flower

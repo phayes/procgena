@@ -1,0 +1,24 @@
+name: Persian Silk Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- iran
+- china
+- japan
+- india
+- temperate
+- subtropical
+- woodland
+- deciduous
+- pink
+- umbrella
+- silk-leaf
+- fine-bark
+aliases:
+- Albizia julibrissin
+flora:
+  default_seed: 7438
+  recipe:
+    species: Persian Silk Tree

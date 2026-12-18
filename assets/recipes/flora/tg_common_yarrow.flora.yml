@@ -1,0 +1,23 @@
+name: Common Yarrow
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- north-america
+- uk
+- michigan
+- meadow
+- grassland
+- white
+- perennial
+- clusters
+- cutout
+aliases:
+- Achillea millefolium
+flora:
+  default_seed: 36758
+  recipe:
+    species: Common Yarrow

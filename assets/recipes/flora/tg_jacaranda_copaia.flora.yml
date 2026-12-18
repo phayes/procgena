@@ -1,0 +1,21 @@
+name: Jacaranda copaia
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- forest
+- clearing
+- violet
+- bipinnate
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Jacaranda copaia
+flora:
+  default_seed: 676497
+  recipe:
+    species: Jacaranda copaia

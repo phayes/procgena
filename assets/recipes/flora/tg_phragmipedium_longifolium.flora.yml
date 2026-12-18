@@ -1,0 +1,20 @@
+name: Phragmipedium longifolium
+group: Herb
+tags:
+- herb
+- south-america
+- ecuador
+- colombia
+- brazil
+- wet
+- stream
+- banks
+- green
+- slipper
+- orchid
+aliases:
+- Phragmipedium longifolium
+flora:
+  default_seed: 690972
+  recipe:
+    species: Phragmipedium longifolium

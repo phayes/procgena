@@ -1,0 +1,23 @@
+name: Winterberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- swamp
+- wetland
+- deciduous
+- red
+- berries
+- bloom-leaf
+- fine-bark
+aliases:
+- Ilex verticillata
+flora:
+  default_seed: 90100
+  recipe:
+    species: Winterberry

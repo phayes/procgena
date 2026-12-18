@@ -1,0 +1,21 @@
+name: Green Ash
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- riparian
+- woodland
+- deciduous
+- opposite
+- vase
+- compound-leaf
+- diamond-bark
+aliases:
+- Fraxinus pennsylvanica
+flora:
+  default_seed: 120940
+  recipe:
+    species: Green Ash

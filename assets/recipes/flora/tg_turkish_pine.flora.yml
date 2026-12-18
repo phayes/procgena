@@ -1,0 +1,19 @@
+name: Turkish Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- europe
+- mediterranean
+- coastal
+- dry
+- evergreen
+- open
+- pine-leaf
+- block-bark
+aliases:
+- Pinus brutia
+flora:
+  default_seed: 116617
+  recipe:
+    species: Turkish Pine

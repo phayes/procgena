@@ -1,0 +1,25 @@
+name: Annatto
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- forest
+- edge
+- pink
+- flowering
+- heart
+- leaves
+- bloom-leaf
+- fine-bark
+aliases:
+- Bixa orellana
+flora:
+  default_seed: 677269
+  recipe:
+    species: Annatto

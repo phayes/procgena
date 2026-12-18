@@ -1,0 +1,17 @@
+name: Prickly Pear
+group: Cactus
+tags:
+- cactus
+- north-america
+- mexico
+- desert
+- dry
+- cacti
+- paddle
+- fruit
+aliases:
+- Opuntia ficus-indica
+flora:
+  default_seed: 107977
+  recipe:
+    species: Prickly Pear

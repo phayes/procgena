@@ -1,0 +1,24 @@
+name: Christmas Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- understorey
+- shade
+- woodland
+- evergreen
+- glossy
+- summer
+- perennial
+- cutout
+aliases:
+- Polystichum acrostichoides
+flora:
+  default_seed: 96186
+  recipe:
+    species: Christmas Fern

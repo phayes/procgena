@@ -1,0 +1,23 @@
+name: Holm Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- spain
+- portugal
+- africa
+- mediterranean
+- dry
+- woodland
+- evergreen
+- rounded
+- spreading
+- oval-leaf
+- cork-bark
+aliases:
+- Quercus ilex
+flora:
+  default_seed: 81611
+  recipe:
+    species: Holm Oak

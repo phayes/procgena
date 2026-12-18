@@ -1,0 +1,20 @@
+name: Rimu
+group: Conifers
+tags:
+- tree
+- conifer
+- new-zealand
+- oceania
+- rainforest
+- temperate
+- evergreen
+- pendant
+- weeping
+- scale-leaf
+- plate-bark
+aliases:
+- Dacrydium cupressinum
+flora:
+  default_seed: 134433
+  recipe:
+    species: Rimu

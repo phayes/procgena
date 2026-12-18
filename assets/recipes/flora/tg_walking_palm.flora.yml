@@ -1,0 +1,23 @@
+name: Walking Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- lowland
+- rainforest
+- understory
+- evergreen
+- stilt-roots
+- feather
+- frond-leaf
+- ringed-bark
+aliases:
+- Socratea exorrhiza
+flora:
+  default_seed: 634616
+  recipe:
+    species: Walking Palm

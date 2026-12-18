@@ -1,0 +1,21 @@
+name: Polylepis pauta
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- high
+- andean
+- woodland
+- red
+- peeling
+- compound
+- compound-leaf
+- scroll-bark
+aliases:
+- Polylepis pauta
+flora:
+  default_seed: 682287
+  recipe:
+    species: Polylepis pauta

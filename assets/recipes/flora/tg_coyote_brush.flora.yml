@@ -1,0 +1,23 @@
+name: Coyote Brush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- mexico
+- coastal
+- chaparral
+- evergreen
+- hedge
+- spreading
+- layered
+- oval-leaf
+- shaggy-bark
+aliases:
+- Baccharis pilularis
+flora:
+  default_seed: 91890
+  recipe:
+    species: Coyote Brush

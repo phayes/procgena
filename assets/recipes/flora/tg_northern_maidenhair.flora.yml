@@ -1,0 +1,27 @@
+name: Northern Maidenhair
+group: Ferns
+tags:
+- fern
+- groundcover
+- north-america
+- great-lakes
+- usa
+- canada
+- asia
+- china
+- india
+- michigan
+- temperate
+- woodland
+- understorey
+- shade
+- maidenhair
+- fan-shaped
+- deciduous
+- cutout
+aliases:
+- Adiantum pedatum
+flora:
+  default_seed: 84551
+  recipe:
+    species: Northern Maidenhair

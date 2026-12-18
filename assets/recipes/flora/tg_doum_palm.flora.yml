@@ -1,0 +1,23 @@
+name: Doum Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- egypt
+- sudan
+- middle-east
+- savanna
+- desert
+- riparian
+- evergreen
+- forked
+- fan-shaped
+- pleated-leaf
+- ringed-bark
+aliases:
+- Hyphaene thebaica
+flora:
+  default_seed: 14940
+  recipe:
+    species: Doum Palm

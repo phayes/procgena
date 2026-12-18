@@ -1,0 +1,21 @@
+name: Brunfelsia uniflora
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- forest
+- understory
+- shade
+- evergreen
+- violet
+- flowering
+- bloom-leaf
+- fine-bark
+aliases:
+- Brunfelsia uniflora
+flora:
+  default_seed: 638090
+  recipe:
+    species: Brunfelsia uniflora

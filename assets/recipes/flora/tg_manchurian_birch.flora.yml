@@ -1,0 +1,19 @@
+name: Manchurian Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- riparian
+- forest
+- deciduous
+- weeping
+- oval-leaf
+- scroll-bark
+aliases:
+- Betula costata
+flora:
+  default_seed: 113735
+  recipe:
+    species: Manchurian Birch

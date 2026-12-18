@@ -1,0 +1,20 @@
+name: Madagascar Periwinkle
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- africa
+- madagascar
+- rocky
+- scrub
+- garden
+- pink
+- opposite
+- cutout
+aliases:
+- Catharanthus roseus
+flora:
+  default_seed: 669935
+  recipe:
+    species: Madagascar Periwinkle

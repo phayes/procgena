@@ -1,0 +1,22 @@
+name: White Correa
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- coastal
+- dunes
+- evergreen
+- flowering
+- white
+- hedge
+- cushion
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Correa alba
+flora:
+  default_seed: 86878
+  recipe:
+    species: White Correa

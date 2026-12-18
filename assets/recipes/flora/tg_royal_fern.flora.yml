@@ -1,0 +1,25 @@
+name: Royal Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- europe
+- asia
+- africa
+- south-africa
+- uk
+- madagascar
+- wetland
+- woodland
+- riverbank
+- understorey
+- shade
+- fertile-fronds
+- deciduous
+- cutout
+aliases:
+- Osmunda regalis
+flora:
+  default_seed: 85625
+  recipe:
+    species: Royal Fern

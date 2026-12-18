@@ -1,0 +1,17 @@
+name: Nepenthes masoalensis
+group: Carnivorous
+tags:
+- carnivorous
+- africa
+- madagascar
+- humid
+- forest
+- wetland
+- red
+- pitcher
+aliases:
+- Nepenthes masoalensis
+flora:
+  default_seed: 674374
+  recipe:
+    species: Nepenthes masoalensis

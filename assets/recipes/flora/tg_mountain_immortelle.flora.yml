@@ -1,0 +1,21 @@
+name: Mountain Immortelle
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- forest
+- margin
+- orange
+- trifoliate
+- flame-leaf
+- fine-bark
+aliases:
+- Erythrina poeppigiana
+flora:
+  default_seed: 675532
+  recipe:
+    species: Mountain Immortelle

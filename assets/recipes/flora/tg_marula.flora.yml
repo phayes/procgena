@@ -1,0 +1,21 @@
+name: Marula
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- south-africa
+- madagascar
+- savanna
+- dry
+- woodland
+- deciduous
+- spreading
+- compound-leaf
+- plate-bark
+aliases:
+- Sclerocarya birrea
+flora:
+  default_seed: 3481
+  recipe:
+    species: Marula

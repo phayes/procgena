@@ -1,0 +1,17 @@
+name: Common Sage
+group: Herb
+tags:
+- herb
+- europe
+- mediterranean
+- garden
+- kitchen
+- edible
+- silver
+- flowering
+aliases:
+- Salvia officinalis
+flora:
+  default_seed: 292290
+  recipe:
+    species: Common Sage

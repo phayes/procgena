@@ -1,0 +1,21 @@
+name: South American Sapote
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- lowland
+- rainforest
+- cordate
+- evergreen
+- oval-leaf
+- smooth-bark
+aliases:
+- Matisia cordata
+flora:
+  default_seed: 677462
+  recipe:
+    species: South American Sapote

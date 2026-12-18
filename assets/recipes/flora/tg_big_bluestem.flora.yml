@@ -1,0 +1,24 @@
+name: Big Bluestem
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- prairie
+- grassland
+- meadow
+- tall
+- upright
+- copper
+- perennial
+- cutout
+aliases:
+- Andropogon gerardii
+flora:
+  default_seed: 47140
+  recipe:
+    species: Big Bluestem

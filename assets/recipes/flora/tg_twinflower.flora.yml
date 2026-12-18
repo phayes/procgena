@@ -1,0 +1,29 @@
+name: Twinflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- asia
+- japan
+- china
+- europe
+- uk
+- forest
+- boreal
+- shade
+- woodland
+- pink
+- creeping
+- paired
+- evergreen
+- cutout
+aliases:
+- Linnaea borealis
+flora:
+  default_seed: 612614
+  recipe:
+    species: Twinflower

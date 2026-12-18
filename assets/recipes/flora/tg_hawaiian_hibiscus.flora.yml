@@ -1,0 +1,21 @@
+name: Hawaiian Hibiscus
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- dry
+- tropical
+- woodland
+- yellow
+- flowering
+- lobed
+- bloom-leaf
+- fine-bark
+aliases:
+- Hibiscus brackenridgei
+flora:
+  default_seed: 616281
+  recipe:
+    species: Hawaiian Hibiscus

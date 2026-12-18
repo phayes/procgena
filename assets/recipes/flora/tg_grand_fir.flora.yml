@@ -1,0 +1,20 @@
+name: Grand Fir
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- canada
+- usa
+- forest
+- temperate
+- evergreen
+- cone
+- needle-leaf
+- furrowed-bark
+aliases:
+- Abies grandis
+flora:
+  default_seed: 118189
+  recipe:
+    species: Grand Fir

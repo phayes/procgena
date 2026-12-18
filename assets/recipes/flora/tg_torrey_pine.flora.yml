@@ -1,0 +1,20 @@
+name: Torrey Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- california
+- coastal
+- dry
+- evergreen
+- windswept
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus torreyana
+flora:
+  default_seed: 114390
+  recipe:
+    species: Torrey Pine

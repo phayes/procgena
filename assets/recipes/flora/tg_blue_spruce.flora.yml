@@ -1,0 +1,20 @@
+name: Blue Spruce
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- mountain
+- temperate
+- evergreen
+- conical
+- silver
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea pungens
+flora:
+  default_seed: 755
+  recipe:
+    species: Blue Spruce

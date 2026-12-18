@@ -1,0 +1,21 @@
+name: Erman’s Birch
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- mountain
+- forest
+- deciduous
+- peeling
+- open
+- oval-leaf
+- paper-bark
+aliases:
+- Betula ermanii
+flora:
+  default_seed: 113080
+  recipe:
+    species: Erman’s Birch

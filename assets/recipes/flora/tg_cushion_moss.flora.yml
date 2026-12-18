@@ -1,0 +1,16 @@
+name: Cushion Moss
+group: Moss
+tags:
+- moss
+- europe
+- north-america
+- woodland
+- wetland
+- mosses
+- carpet
+aliases:
+- Leucobryum glaucum
+flora:
+  default_seed: 189619
+  recipe:
+    species: Cushion Moss

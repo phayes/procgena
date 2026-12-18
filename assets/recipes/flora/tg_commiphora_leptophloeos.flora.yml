@@ -1,0 +1,21 @@
+name: Commiphora leptophloeos
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- dry
+- scrub
+- rocky
+- deciduous
+- peeling
+- open
+- compound-leaf
+- mottled-bark
+aliases:
+- Commiphora leptophloeos
+flora:
+  default_seed: 645617
+  recipe:
+    species: Commiphora leptophloeos

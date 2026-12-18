@@ -1,0 +1,23 @@
+name: American Hazelnut
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- edge
+- fall
+- nuts
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Corylus americana
+flora:
+  default_seed: 102630
+  recipe:
+    species: American Hazelnut

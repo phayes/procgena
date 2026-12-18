@@ -1,0 +1,19 @@
+name: Turkey Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- woodland
+- dry
+- deciduous
+- oval
+- oak-leaf
+- furrowed-bark
+aliases:
+- Quercus cerris
+flora:
+  default_seed: 106137
+  recipe:
+    species: Turkey Oak

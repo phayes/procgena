@@ -1,0 +1,18 @@
+name: Dill
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- garden
+- cultivated
+- kitchen
+- edible
+- yellow
+- umbel
+aliases:
+- Anethum graveolens
+flora:
+  default_seed: 296001
+  recipe:
+    species: Dill

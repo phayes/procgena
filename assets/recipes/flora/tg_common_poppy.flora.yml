@@ -1,0 +1,20 @@
+name: Common Poppy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- africa
+- meadow
+- farmland
+- red
+- annual
+- cutout
+aliases:
+- Papaver rhoeas
+flora:
+  default_seed: 35326
+  recipe:
+    species: Common Poppy

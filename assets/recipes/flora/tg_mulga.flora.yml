@@ -1,0 +1,21 @@
+name: Mulga
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-trees
+- evergreen
+- silver
+- lance-leaf
+- plate-bark
+aliases:
+- Acacia aneura
+flora:
+  default_seed: 192093
+  recipe:
+    species: Mulga

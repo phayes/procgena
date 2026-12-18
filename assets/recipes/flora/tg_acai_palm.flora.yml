@@ -1,0 +1,26 @@
+name: Açaí Palm
+group: Palms
+tags:
+- palm
+- tree
+- south-america
+- brazil
+- amazon
+- colombia
+- ecuador
+- wetland
+- tropical
+- rainforest
+- riparian
+- evergreen
+- multi-stem
+- arching
+- edible
+- frond-leaf
+- ringed-bark
+aliases:
+- Euterpe oleracea
+flora:
+  default_seed: 15408
+  recipe:
+    species: Açaí Palm

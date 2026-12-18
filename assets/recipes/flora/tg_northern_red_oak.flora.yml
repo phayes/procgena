@@ -1,0 +1,23 @@
+name: Northern Red Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- woodland
+- deciduous
+- autumn
+- red
+- spreading
+- oak-leaf
+- reticulate-bark
+aliases:
+- Quercus rubra
+flora:
+  default_seed: 2984
+  recipe:
+    species: Northern Red Oak

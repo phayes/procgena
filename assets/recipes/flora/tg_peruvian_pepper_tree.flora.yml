@@ -1,0 +1,22 @@
+name: Peruvian Pepper Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- chile
+- dry
+- grassland
+- woodland
+- evergreen
+- pinnate
+- weeping
+- compound-leaf
+- shaggy-bark
+aliases:
+- Schinus molle
+flora:
+  default_seed: 652179
+  recipe:
+    species: Peruvian Pepper Tree

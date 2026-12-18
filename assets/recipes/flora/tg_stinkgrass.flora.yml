@@ -1,0 +1,25 @@
+name: Stinkgrass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- madagascar
+- asia
+- japan
+- china
+- india
+- south-africa
+- open
+- ground
+- grassland
+- annual
+- low
+- panicle
+- cutout
+aliases:
+- Eragrostis cilianensis
+flora:
+  default_seed: 672251
+  recipe:
+    species: Stinkgrass

@@ -1,0 +1,20 @@
+name: Peachleaf Willow
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- riparian
+- floodplain
+- deciduous
+- open
+- lance-leaf
+- shaggy-bark
+aliases:
+- Salix amygdaloides
+flora:
+  default_seed: 120023
+  recipe:
+    species: Peachleaf Willow

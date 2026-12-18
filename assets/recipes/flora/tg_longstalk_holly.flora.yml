@@ -1,0 +1,26 @@
+name: Longstalk Holly
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- japan
+- china
+- temperate
+- montane
+- woodland
+- forest
+- evergreen
+- upright
+- glossy
+- spineless
+- red
+- berries
+- bloom-leaf
+- smooth-bark
+aliases:
+- Ilex pedunculosa
+flora:
+  default_seed: 716641
+  recipe:
+    species: Longstalk Holly

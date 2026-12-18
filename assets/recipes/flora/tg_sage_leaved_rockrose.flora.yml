@@ -1,0 +1,25 @@
+name: Sage-leaved Rockrose
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- africa
+- asia
+- mediterranean
+- spain
+- italy
+- dry
+- scrub
+- evergreen
+- white
+- flowering
+- low
+- bloom-leaf
+- scaly-bark
+aliases:
+- Cistus salviifolius
+flora:
+  default_seed: 44634
+  recipe:
+    species: Sage-leaved Rockrose

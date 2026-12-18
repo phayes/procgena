@@ -1,0 +1,23 @@
+name: Sugar Maple
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- michigan
+- temperate
+- woodland
+- deciduous
+- autumn
+- orange
+- rounded
+- maple-leaf
+- shaggy-bark
+aliases:
+- Acer saccharum
+flora:
+  default_seed: 2842
+  recipe:
+    species: Sugar Maple

@@ -1,0 +1,24 @@
+name: Spotted Joe Pye Weed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- marsh
+- wetland
+- meadow
+- pink
+- whorled
+- perennial
+- cutout
+aliases:
+- Eutrochium maculatum
+flora:
+  default_seed: 87594
+  recipe:
+    species: Spotted Joe Pye Weed

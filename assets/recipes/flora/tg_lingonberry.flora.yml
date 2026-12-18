@@ -1,0 +1,32 @@
+name: Lingonberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- europe
+- sweden
+- finland
+- asia
+- north-america
+- usa
+- canada
+- japan
+- china
+- uk
+- michigan
+- boreal
+- heathland
+- forest
+- evergreen
+- low
+- white
+- flowering
+- edible
+- bloom-leaf
+- scaly-bark
+aliases:
+- Vaccinium vitis-idaea
+flora:
+  default_seed: 53226
+  recipe:
+    species: Lingonberry

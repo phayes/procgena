@@ -1,0 +1,24 @@
+name: Kentucky Coffeetree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- floodplain
+- woodland
+- urban
+- deciduous
+- open
+- bipinnate
+- compound-leaf
+- plate-bark
+aliases:
+- Gymnocladus dioicus
+flora:
+  default_seed: 85550
+  recipe:
+    species: Kentucky Coffeetree

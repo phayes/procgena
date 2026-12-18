@@ -1,0 +1,23 @@
+name: Missouri Ironweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- wetland
+- purple
+- summer
+- perennial
+- cutout
+aliases:
+- Vernonia missurica
+flora:
+  default_seed: 91890
+  recipe:
+    species: Missouri Ironweed

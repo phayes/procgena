@@ -1,0 +1,29 @@
+name: Apple Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- central-asia
+- kazakhstan
+- europe
+- uk
+- north-america
+- usa
+- oceania
+- new-zealand
+- china
+- orchard
+- temperate
+- deciduous
+- fruit
+- spreading
+- edible
+- apple-leaf
+- plate-bark
+aliases:
+- Malus domestica
+flora:
+  default_seed: 20588
+  recipe:
+    species: Apple Tree

@@ -1,0 +1,21 @@
+name: Ravenea xerophila
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- dry
+- scrub
+- rocky
+- evergreen
+- silver
+- pinnate
+- frond-leaf
+- smooth-bark
+aliases:
+- Ravenea xerophila
+flora:
+  default_seed: 661636
+  recipe:
+    species: Ravenea xerophila

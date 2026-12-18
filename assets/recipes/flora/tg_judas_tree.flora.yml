@@ -1,0 +1,21 @@
+name: Judas Tree
+group: Flowering trees
+tags:
+- tree
+- flowering
+- europe
+- mediterranean
+- dry
+- garden
+- deciduous
+- pink
+- showy
+- low
+- oval-leaf
+- fine-bark
+aliases:
+- Cercis siliquastrum
+flora:
+  default_seed: 125918
+  recipe:
+    species: Judas Tree

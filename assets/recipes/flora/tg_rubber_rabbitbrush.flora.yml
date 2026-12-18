@@ -1,0 +1,23 @@
+name: Rubber Rabbitbrush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- mexico
+- steppe
+- desert
+- silver
+- flowering
+- yellow
+- vase
+- bloom-leaf
+- fine-bark
+aliases:
+- Ericameria nauseosa
+flora:
+  default_seed: 91532
+  recipe:
+    species: Rubber Rabbitbrush

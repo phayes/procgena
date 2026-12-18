@@ -1,0 +1,16 @@
+name: Bird of Paradise
+group: Tropical
+tags:
+- tropical
+- africa
+- south-africa
+- subtropical
+- garden
+- tropicals
+- flowering
+aliases:
+- Strelitzia reginae
+flora:
+  default_seed: 146324
+  recipe:
+    species: Bird of Paradise

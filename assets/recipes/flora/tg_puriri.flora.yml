@@ -1,0 +1,21 @@
+name: Pūriri
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- new-zealand
+- oceania
+- coastal
+- rainforest
+- evergreen
+- opposite
+- glossy
+- broad
+- palmate-leaf
+- plate-bark
+aliases:
+- Vitex lucens
+flora:
+  default_seed: 134957
+  recipe:
+    species: Pūriri

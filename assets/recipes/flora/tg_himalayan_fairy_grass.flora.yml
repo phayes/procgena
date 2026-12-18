@@ -1,0 +1,22 @@
+name: Himalayan Fairy Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- nepal
+- himalayan-slopes
+- china
+- mountain
+- grassland
+- golden
+- plumes
+- arching
+- cutout
+aliases:
+- Miscanthus nepalensis
+flora:
+  default_seed: 72021
+  recipe:
+    species: Himalayan Fairy Grass

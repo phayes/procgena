@@ -1,0 +1,21 @@
+name: Lilly Pilly
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- rainforest
+- coastal
+- subtropical
+- evergreen
+- glossy
+- edible
+- oval-leaf
+- fine-bark
+aliases:
+- Syzygium smithii
+flora:
+  default_seed: 28507
+  recipe:
+    species: Lilly Pilly

@@ -1,0 +1,27 @@
+name: Silver Birch
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- asia
+- uk
+- scandinavia
+- north-america
+- usa
+- canada
+- japan
+- china
+- temperate
+- boreal
+- woodland
+- deciduous
+- white-bark
+- oval-leaf
+- paper-bark
+aliases:
+- Betula pendula
+flora:
+  default_seed: 6132
+  recipe:
+    species: Silver Birch

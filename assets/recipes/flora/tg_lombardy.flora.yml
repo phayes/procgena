@@ -1,0 +1,22 @@
+name: Lombardy
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- italy
+- asia
+- china
+- uk
+- temperate
+- riparian
+- deciduous
+- columnar
+- oval-leaf
+- furrowed-bark
+aliases:
+- Populus nigra
+flora:
+  default_seed: 382
+  recipe:
+    species: Lombardy

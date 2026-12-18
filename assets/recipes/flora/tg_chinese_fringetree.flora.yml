@@ -1,0 +1,23 @@
+name: Chinese Fringetree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- china
+- japan
+- montane
+- temperate
+- forest
+- riparian
+- deciduous
+- white
+- broad
+- brush-leaf
+- shaggy-bark
+aliases:
+- Chionanthus retusus
+flora:
+  default_seed: 623229
+  recipe:
+    species: Chinese Fringetree

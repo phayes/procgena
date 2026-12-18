@@ -1,0 +1,19 @@
+name: Black Locust
+group: Flowering trees
+tags:
+- tree
+- flowering
+- north-america
+- usa
+- dry
+- woodland
+- deciduous
+- open
+- compound-leaf
+- furrowed-bark
+aliases:
+- Robinia pseudoacacia
+flora:
+  default_seed: 121988
+  recipe:
+    species: Black Locust

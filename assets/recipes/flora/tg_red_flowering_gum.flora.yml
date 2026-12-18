@@ -1,0 +1,21 @@
+name: Red Flowering Gum
+group: Flowering trees
+tags:
+- tree
+- flowering
+- australia
+- oceania
+- coastal
+- garden
+- evergreen
+- red
+- showy
+- dome
+- lance-leaf
+- scaly-bark
+aliases:
+- Corymbia ficifolia
+flora:
+  default_seed: 104827
+  recipe:
+    species: Red Flowering Gum

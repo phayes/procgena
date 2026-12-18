@@ -1,0 +1,22 @@
+name: Bird’s Nest Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- asia
+- oceania
+- australia
+- rainforest
+- tropical
+- understorey
+- shade
+- epiphyte
+- strap
+- evergreen
+- cutout
+aliases:
+- Asplenium nidus
+flora:
+  default_seed: 85804
+  recipe:
+    species: Bird’s Nest Fern

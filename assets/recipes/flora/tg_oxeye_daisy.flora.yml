@@ -1,0 +1,20 @@
+name: Oxeye Daisy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- europe
+- asia
+- uk
+- meadow
+- temperate
+- white
+- perennial
+- cutout
+aliases:
+- Leucanthemum vulgare
+flora:
+  default_seed: 35147
+  recipe:
+    species: Oxeye Daisy

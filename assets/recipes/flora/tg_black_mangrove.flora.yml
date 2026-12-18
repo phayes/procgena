@@ -1,0 +1,26 @@
+name: Black Mangrove
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- coastal
+- wetland
+- intertidal
+- mangrove
+- pencil
+- roots
+- lance-leaf
+- furrowed-bark
+aliases:
+- Avicennia germinans
+flora:
+  default_seed: 687305
+  recipe:
+    species: Black Mangrove

@@ -1,0 +1,22 @@
+name: Cucumber
+group: Crops
+tags:
+- crop
+- asia
+- europe
+- north-america
+- china
+- india
+- farmland
+- cultivated
+- edible
+- fruit
+- vegetable
+- vine
+- cutout
+aliases:
+- Cucumis sativus
+flora:
+  default_seed: 81508
+  recipe:
+    species: Cucumber

@@ -1,0 +1,20 @@
+name: Chrysalidocarpus decipiens
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- highland
+- woodland
+- evergreen
+- arching
+- pinnate
+- frond-leaf
+- ringed-bark
+aliases:
+- Chrysalidocarpus decipiens
+flora:
+  default_seed: 660478
+  recipe:
+    species: Chrysalidocarpus decipiens

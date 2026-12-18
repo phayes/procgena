@@ -1,0 +1,18 @@
+name: Serbian Spruce
+group: Conifers
+tags:
+- tree
+- conifer
+- europe
+- mountain
+- forest
+- evergreen
+- spire
+- needle-leaf
+- scaly-bark
+aliases:
+- Picea omorika
+flora:
+  default_seed: 117796
+  recipe:
+    species: Serbian Spruce

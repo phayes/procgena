@@ -1,0 +1,20 @@
+name: California Poppy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- california
+- mexico
+- dry
+- grassland
+- orange
+- cutout
+aliases:
+- Eschscholzia californica
+flora:
+  default_seed: 36042
+  recipe:
+    species: California Poppy

@@ -1,0 +1,24 @@
+name: Subalpine Fir
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- rockies-and-high-plains
+- canada
+- subalpine
+- mountain
+- forest
+- evergreen
+- narrow
+- spire
+- blue-green
+- needle-leaf
+- fine-bark
+aliases:
+- Abies lasiocarpa
+flora:
+  default_seed: 85769
+  recipe:
+    species: Subalpine Fir

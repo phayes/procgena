@@ -1,0 +1,20 @@
+name: Radish
+group: Crops
+tags:
+- crop
+- asia
+- europe
+- north-america
+- farmland
+- cultivated
+- edible
+- root
+- brassica
+- vegetable
+- cutout
+aliases:
+- Raphanus sativus
+flora:
+  default_seed: 83298
+  recipe:
+    species: Radish

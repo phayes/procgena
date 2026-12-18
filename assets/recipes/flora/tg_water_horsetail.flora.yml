@@ -1,0 +1,23 @@
+name: Water Horsetail
+group: Marsh
+tags:
+- marsh
+- north-america
+- europe
+- asia
+- usa
+- canada
+- japan
+- china
+- uk
+- michigan
+- wetland
+- marshes
+- jointed
+- whorled
+aliases:
+- Equisetum fluviatile
+flora:
+  default_seed: 333111
+  recipe:
+    species: Water Horsetail

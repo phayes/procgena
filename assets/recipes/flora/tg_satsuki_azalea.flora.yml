@@ -1,0 +1,21 @@
+name: Satsuki Azalea
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- woodland
+- garden
+- evergreen
+- flowering
+- pink
+- rounded
+- bloom-leaf
+- scroll-bark
+aliases:
+- Rhododendron indicum
+flora:
+  default_seed: 32283
+  recipe:
+    species: Satsuki Azalea

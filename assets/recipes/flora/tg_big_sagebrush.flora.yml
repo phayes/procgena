@@ -1,0 +1,23 @@
+name: Big Sagebrush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- mexico
+- steppe
+- desert
+- dry
+- evergreen
+- silver
+- spreading
+- oval-leaf
+- fibrous-bark
+aliases:
+- Artemisia tridentata
+flora:
+  default_seed: 32820
+  recipe:
+    species: Big Sagebrush

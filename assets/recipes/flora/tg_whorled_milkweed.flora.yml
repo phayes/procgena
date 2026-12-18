@@ -1,0 +1,23 @@
+name: Whorled Milkweed
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- meadow
+- white
+- summer
+- perennial
+- cutout
+aliases:
+- Asclepias verticillata
+flora:
+  default_seed: 97618
+  recipe:
+    species: Whorled Milkweed

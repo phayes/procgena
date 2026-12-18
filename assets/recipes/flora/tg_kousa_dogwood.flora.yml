@@ -1,0 +1,24 @@
+name: Kousa Dogwood
+group: Flowering trees
+tags:
+- flowering
+- tree
+- asia
+- china
+- japan
+- korea
+- east-asian-forests
+- woodland
+- garden
+- temperate
+- deciduous
+- white
+- pointed
+- bloom-leaf
+- mottled-bark
+aliases:
+- Cornus kousa
+flora:
+  default_seed: 86791
+  recipe:
+    species: Kousa Dogwood

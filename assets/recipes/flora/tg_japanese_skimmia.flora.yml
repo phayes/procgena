@@ -1,0 +1,22 @@
+name: Japanese Skimmia
+group: Shrubs
+tags:
+- shrub
+- bush
+- asia
+- japan
+- woodland
+- garden
+- shade
+- evergreen
+- red
+- berries
+- cushion
+- bloom-leaf
+- smooth-bark
+aliases:
+- Skimmia japonica
+flora:
+  default_seed: 88489
+  recipe:
+    species: Japanese Skimmia

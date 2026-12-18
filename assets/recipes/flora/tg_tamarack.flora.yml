@@ -1,0 +1,24 @@
+name: Tamarack
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- usa
+- canada
+- alaska
+- michigan
+- boreal
+- wetland
+- deciduous
+- conical
+- yellow
+- autumn
+- needle-leaf
+- scaly-bark
+aliases:
+- Larix laricina
+flora:
+  default_seed: 14238
+  recipe:
+    species: Tamarack

@@ -1,0 +1,24 @@
+name: Shagbark Hickory
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- mexico
+- michigan
+- temperate
+- forest
+- woodland
+- deciduous
+- compound
+- peeling
+- compound-leaf
+- shaggy-bark
+aliases:
+- Carya ovata
+flora:
+  default_seed: 81548
+  recipe:
+    species: Shagbark Hickory

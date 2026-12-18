@@ -1,0 +1,22 @@
+name: Grey Alder
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- north-america
+- usa
+- canada
+- riparian
+- mountain
+- deciduous
+- silver
+- oval
+- oval-leaf
+- smooth-bark
+aliases:
+- Alnus incana
+flora:
+  default_seed: 122905
+  recipe:
+    species: Grey Alder

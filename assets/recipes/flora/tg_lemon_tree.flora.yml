@@ -1,0 +1,23 @@
+name: Lemon Tree
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- europe
+- australia
+- orchard
+- subtropical
+- mediterranean
+- orchards
+- fruit
+- edible
+- evergreen
+- citrus-leaf
+- fine-bark
+aliases:
+- Citrus × limon
+flora:
+  default_seed: 208174
+  recipe:
+    species: Lemon Tree

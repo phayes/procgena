@@ -1,0 +1,25 @@
+name: Deer Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- europe
+- north-america
+- pacific-northwest
+- usa
+- canada
+- uk
+- temperate
+- woodland
+- rainforest
+- understorey
+- shade
+- evergreen
+- fertile-fronds
+- cutout
+aliases:
+- Blechnum spicant
+flora:
+  default_seed: 84193
+  recipe:
+    species: Deer Fern

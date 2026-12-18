@@ -1,0 +1,20 @@
+name: Baron’s Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- forest
+- understory
+- stream
+- clumping
+- pinnate
+- frond-leaf
+- ringed-bark
+aliases:
+- Chrysalidocarpus baronii
+flora:
+  default_seed: 660864
+  recipe:
+    species: Baron’s Palm

@@ -1,0 +1,17 @@
+name: Scarlet Cattleya
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- brazil
+- montane
+- forest
+- cliff
+- orchid
+- red
+aliases:
+- Cattleya coccinea
+flora:
+  default_seed: 639634
+  recipe:
+    species: Scarlet Cattleya

@@ -1,0 +1,15 @@
+name: Hens and Chicks
+group: Succulent
+tags:
+- succulent
+- europe
+- alpine
+- garden
+- succulents
+- clustered
+aliases:
+- Sempervivum tectorum
+flora:
+  default_seed: 125295
+  recipe:
+    species: Hens and Chicks

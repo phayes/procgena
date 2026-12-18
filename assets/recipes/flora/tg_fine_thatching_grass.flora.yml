@@ -1,0 +1,25 @@
+name: Fine Thatching Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- africa
+- south-africa
+- southern-africa
+- oceania
+- australia
+- asia
+- china
+- madagascar
+- grassland
+- savanna
+- paired
+- straw
+- awned
+- cutout
+aliases:
+- Hyparrhenia filipendula
+flora:
+  default_seed: 75422
+  recipe:
+    species: Fine Thatching Grass

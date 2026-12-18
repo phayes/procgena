@@ -1,0 +1,23 @@
+name: Chilean Guava
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- chile
+- argentina
+- southern-andes
+- rainforest
+- woodland
+- red
+- berries
+- evergreen
+- edible
+- bloom-leaf
+- smooth-bark
+aliases:
+- Ugni molinae
+flora:
+  default_seed: 77033
+  recipe:
+    species: Chilean Guava

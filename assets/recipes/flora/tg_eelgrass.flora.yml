@@ -1,0 +1,22 @@
+name: Eelgrass
+group: Marine
+tags:
+- marine
+- north-america
+- europe
+- asia
+- usa
+- canada
+- mexico
+- japan
+- china
+- uk
+- coastal
+- underwater
+- seagrass
+aliases:
+- Zostera marina
+flora:
+  default_seed: 248995
+  recipe:
+    species: Eelgrass

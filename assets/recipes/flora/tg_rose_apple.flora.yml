@@ -1,0 +1,22 @@
+name: Rose Apple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- china
+- tropical
+- orchard
+- evergreen
+- opposite
+- edible
+- open
+- lance-leaf
+- plate-bark
+aliases:
+- Syzygium jambos
+flora:
+  default_seed: 130634
+  recipe:
+    species: Rose Apple

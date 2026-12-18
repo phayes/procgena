@@ -1,0 +1,19 @@
+name: Majesty Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- riparian
+- forest
+- evergreen
+- feather
+- frond-leaf
+- ringed-bark
+aliases:
+- Ravenea rivularis
+flora:
+  default_seed: 661443
+  recipe:
+    species: Majesty Palm

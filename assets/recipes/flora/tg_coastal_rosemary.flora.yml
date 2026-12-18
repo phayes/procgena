@@ -1,0 +1,22 @@
+name: Coastal Rosemary
+group: Shrubs
+tags:
+- shrub
+- bush
+- australia
+- oceania
+- dunes
+- coastal
+- heathland
+- evergreen
+- flowering
+- white
+- rounded
+- bloom-leaf
+- fibrous-bark
+aliases:
+- Westringia fruticosa
+flora:
+  default_seed: 48393
+  recipe:
+    species: Coastal Rosemary

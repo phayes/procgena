@@ -1,0 +1,21 @@
+name: Vetiver
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- india
+- tropical
+- riparian
+- floodplain
+- grassland
+- perennial
+- upright
+- tussock
+- cutout
+aliases:
+- Chrysopogon zizanioides
+flora:
+  default_seed: 627475
+  recipe:
+    species: Vetiver

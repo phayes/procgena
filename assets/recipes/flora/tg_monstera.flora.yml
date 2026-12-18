@@ -1,0 +1,16 @@
+name: Monstera
+group: Tropical
+tags:
+- tropical
+- north-america
+- mexico
+- rainforest
+- tropicals
+- split
+- fenestrated
+aliases:
+- Monstera deliciosa
+flora:
+  default_seed: 143850
+  recipe:
+    species: Monstera

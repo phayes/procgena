@@ -1,0 +1,22 @@
+name: Eastern Redbud
+group: Flowering trees
+tags:
+- flowering
+- tree
+- north-america
+- usa
+- mexico
+- michigan
+- temperate
+- woodland
+- deciduous
+- pink
+- spring
+- redbud-leaf
+- shaggy-bark
+aliases:
+- Cercis canadensis
+flora:
+  default_seed: 349
+  recipe:
+    species: Eastern Redbud

@@ -1,0 +1,23 @@
+name: Virola surinamensis
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- colombia
+- ecuador
+- swamp
+- floodplain
+- riverbank
+- evergreen
+- pointed
+- layered
+- lance-leaf
+- furrowed-bark
+aliases:
+- Virola surinamensis
+flora:
+  default_seed: 632493
+  recipe:
+    species: Virola surinamensis

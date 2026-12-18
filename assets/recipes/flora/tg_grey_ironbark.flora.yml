@@ -1,0 +1,20 @@
+name: Grey Ironbark
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- coastal
+- woodland
+- evergreen
+- dark
+- open
+- lance-leaf
+- ironbark-bark
+aliases:
+- Eucalyptus paniculata
+flora:
+  default_seed: 102207
+  recipe:
+    species: Grey Ironbark

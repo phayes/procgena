@@ -1,0 +1,26 @@
+name: Carob
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- mediterranean
+- spain
+- italy
+- africa
+- mediterranean-basin
+- dry
+- scrub
+- orchard
+- evergreen
+- rounded
+- leathery
+- edible
+- compound-leaf
+- furrowed-bark
+aliases:
+- Ceratonia siliqua
+flora:
+  default_seed: 86353
+  recipe:
+    species: Carob

@@ -1,0 +1,25 @@
+name: Japanese Painted Fern
+group: Ferns
+tags:
+- fern
+- groundcover
+- asia
+- japan
+- china
+- korea
+- india
+- temperate
+- woodland
+- garden
+- understorey
+- shade
+- silver
+- burgundy
+- deciduous
+- cutout
+aliases:
+- Athyrium niponicum
+flora:
+  default_seed: 84730
+  recipe:
+    species: Japanese Painted Fern

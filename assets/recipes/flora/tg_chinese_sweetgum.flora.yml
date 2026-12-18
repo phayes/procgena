@@ -1,0 +1,20 @@
+name: Chinese Sweetgum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- forest
+- subtropical
+- deciduous
+- autumn
+- tower
+- star-leaf
+- furrowed-bark
+aliases:
+- Liquidambar formosana
+flora:
+  default_seed: 127883
+  recipe:
+    species: Chinese Sweetgum

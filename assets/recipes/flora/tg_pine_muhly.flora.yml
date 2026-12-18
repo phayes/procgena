@@ -1,0 +1,21 @@
+name: Pine Muhly
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- mexico
+- usa
+- mountain
+- dry
+- grassland
+- tufted
+- upright
+- perennial
+- cutout
+aliases:
+- Muhlenbergia dubia
+flora:
+  default_seed: 619369
+  recipe:
+    species: Pine Muhly

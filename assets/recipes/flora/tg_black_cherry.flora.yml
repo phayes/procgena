@@ -1,0 +1,23 @@
+name: Black Cherry
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- forest
+- edge
+- deciduous
+- scaly
+- pyramidal
+- lance-leaf
+- plate-bark
+aliases:
+- Prunus serotina
+flora:
+  default_seed: 93131
+  recipe:
+    species: Black Cherry

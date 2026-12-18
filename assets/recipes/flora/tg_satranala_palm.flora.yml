@@ -1,0 +1,20 @@
+name: Satranala Palm
+group: Palms
+tags:
+- palm
+- tree
+- africa
+- madagascar
+- rainforest
+- slope
+- evergreen
+- divided
+- fan
+- pleated-leaf
+- ringed-bark
+aliases:
+- Satranala decussilvae
+flora:
+  default_seed: 662022
+  recipe:
+    species: Satranala Palm

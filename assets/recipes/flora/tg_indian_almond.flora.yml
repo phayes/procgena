@@ -1,0 +1,27 @@
+name: Indian Almond
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- oceania
+- australia
+- japan
+- china
+- india
+- africa
+- madagascar
+- coastal
+- tropical
+- deciduous
+- bronze
+- layered
+- oval-leaf
+- fine-bark
+aliases:
+- Terminalia catappa
+flora:
+  default_seed: 128931
+  recipe:
+    species: Indian Almond

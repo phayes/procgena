@@ -1,0 +1,17 @@
+name: Banana
+group: Tropical
+tags:
+- tropical
+- asia
+- oceania
+- china
+- india
+- rainforest
+- tropicals
+- paddle
+aliases:
+- Musa acuminata
+flora:
+  default_seed: 142613
+  recipe:
+    species: Banana

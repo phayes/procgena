@@ -1,0 +1,21 @@
+name: White Rain Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- brazil
+- wet
+- grassland
+- meadow
+- perennial
+- white
+- bulb
+- cutout
+aliases:
+- Zephyranthes candida
+flora:
+  default_seed: 654688
+  recipe:
+    species: White Rain Lily

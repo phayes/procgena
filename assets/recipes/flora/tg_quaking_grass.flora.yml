@@ -1,0 +1,23 @@
+name: Quaking Grass
+group: Grasses
+tags:
+- grass
+- groundcover
+- europe
+- uk
+- ireland
+- british-hedgerows
+- asia
+- china
+- india
+- meadow
+- chalk
+- drooping
+- heart-shaped
+- cutout
+aliases:
+- Briza media
+flora:
+  default_seed: 66472
+  recipe:
+    species: Quaking Grass

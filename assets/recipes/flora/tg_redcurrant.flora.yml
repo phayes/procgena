@@ -1,0 +1,20 @@
+name: Redcurrant
+group: Berry
+tags:
+- berry
+- europe
+- uk
+- woodland
+- hedgerow
+- garden
+- berries
+- fruit
+- edible
+- red
+- cluster
+aliases:
+- Ribes rubrum
+flora:
+  default_seed: 282394
+  recipe:
+    species: Redcurrant

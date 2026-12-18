@@ -1,0 +1,20 @@
+name: Desert Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-trees
+- drooping
+- needle-leaf
+- cork-bark
+aliases:
+- Allocasuarina decaisneana
+flora:
+  default_seed: 194567
+  recipe:
+    species: Desert Oak

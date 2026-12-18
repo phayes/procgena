@@ -1,0 +1,19 @@
+name: Coriander
+group: Herb
+tags:
+- herb
+- europe
+- asia
+- garden
+- cultivated
+- kitchen
+- edible
+- cilantro
+- flowering
+- umbel
+aliases:
+- Coriandrum sativum
+flora:
+  default_seed: 298475
+  recipe:
+    species: Coriander

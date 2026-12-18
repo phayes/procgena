@@ -1,0 +1,19 @@
+name: Glossy Abelia
+group: Shrubs
+tags:
+- shrub
+- bush
+- garden
+- temperate
+- flowering
+- pink
+- hedge
+- fountain
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Abelia × grandiflora
+flora:
+  default_seed: 88668
+  recipe:
+    species: Glossy Abelia

@@ -1,0 +1,20 @@
+name: Red Tingle
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- temperate
+- forest
+- evergreen
+- massive
+- tower
+- lance-leaf
+- fibrous-bark
+aliases:
+- Eucalyptus jacksonii
+flora:
+  default_seed: 104172
+  recipe:
+    species: Red Tingle

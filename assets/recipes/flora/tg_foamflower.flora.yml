@@ -1,0 +1,22 @@
+name: Foamflower
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- great-lakes
+- michigan
+- woodland
+- forest
+- white
+- spring
+- perennial
+- cutout
+aliases:
+- Tiarella cordifolia
+flora:
+  default_seed: 100303
+  recipe:
+    species: Foamflower

@@ -1,0 +1,22 @@
+name: Sawtooth Oak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- china
+- japan
+- india
+- woodland
+- temperate
+- deciduous
+- serrated
+- oval
+- oval-leaf
+- furrowed-bark
+aliases:
+- Quercus acutissima
+flora:
+  default_seed: 106923
+  recipe:
+    species: Sawtooth Oak

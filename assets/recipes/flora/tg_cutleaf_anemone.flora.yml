@@ -1,0 +1,26 @@
+name: Cutleaf Anemone
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- chile
+- argentina
+- southern-andes
+- north-america
+- usa
+- canada
+- michigan
+- alpine
+- meadow
+- cream
+- divided
+- perennial
+- cutout
+aliases:
+- Anemone multifida
+flora:
+  default_seed: 77570
+  recipe:
+    species: Cutleaf Anemone

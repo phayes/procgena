@@ -1,0 +1,23 @@
+name: Amazon Grape
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- rainforest
+- clearing
+- silver
+- lobed
+- high
+- crown
+- maple-leaf
+- fine-bark
+aliases:
+- Pourouma cecropiifolia
+flora:
+  default_seed: 676883
+  recipe:
+    species: Amazon Grape

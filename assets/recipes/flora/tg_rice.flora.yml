@@ -1,0 +1,20 @@
+name: Rice
+group: Crops
+tags:
+- crop
+- asia
+- africa
+- south-america
+- china
+- farmland
+- paddy
+- edible
+- grain
+- cereal
+- cutout
+aliases:
+- Oryza sativa
+flora:
+  default_seed: 78465
+  recipe:
+    species: Rice

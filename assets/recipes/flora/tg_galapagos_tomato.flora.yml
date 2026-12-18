@@ -1,0 +1,21 @@
+name: Galápagos Tomato
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- dry
+- volcanic
+- slope
+- orange
+- berries
+- low
+- bloom-leaf
+- fine-bark
+aliases:
+- Solanum cheesmaniae
+flora:
+  default_seed: 696762
+  recipe:
+    species: Galápagos Tomato

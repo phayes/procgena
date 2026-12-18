@@ -1,0 +1,21 @@
+name: Chocolate Lily
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- australia
+- oceania
+- eastern-australia
+- grassland
+- woodland
+- purple
+- scented
+- perennial
+- cutout
+aliases:
+- Arthropodium strictum
+flora:
+  default_seed: 74169
+  recipe:
+    species: Chocolate Lily

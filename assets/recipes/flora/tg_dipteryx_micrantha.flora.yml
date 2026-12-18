@@ -1,0 +1,23 @@
+name: Dipteryx micrantha
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- ecuador
+- colombia
+- brazil
+- terra
+- firme
+- forest
+- emergent
+- mottled
+- compound
+- compound-leaf
+- reticulate-bark
+aliases:
+- Dipteryx micrantha
+flora:
+  default_seed: 676111
+  recipe:
+    species: Dipteryx micrantha

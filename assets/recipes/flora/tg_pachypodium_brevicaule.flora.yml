@@ -1,0 +1,17 @@
+name: Pachypodium brevicaule
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- rocky
+- outcrop
+- highland
+- cushion
+- yellow
+aliases:
+- Pachypodium brevicaule
+flora:
+  default_seed: 664531
+  recipe:
+    species: Pachypodium brevicaule

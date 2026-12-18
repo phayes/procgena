@@ -1,0 +1,23 @@
+name: Showy Goldenrod
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- prairie
+- dry
+- yellow
+- fall
+- perennial
+- cutout
+aliases:
+- Solidago speciosa
+flora:
+  default_seed: 90995
+  recipe:
+    species: Showy Goldenrod

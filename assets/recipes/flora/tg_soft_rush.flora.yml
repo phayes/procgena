@@ -1,0 +1,31 @@
+name: Soft Rush
+group: Marsh
+tags:
+- marsh
+- global
+- south-america
+- colombia
+- north-america
+- usa
+- canada
+- mexico
+- asia
+- china
+- india
+- africa
+- south-africa
+- europe
+- uk
+- madagascar
+- ecuador
+- michigan
+- wetland
+- marshes
+- rush
+- tufted
+aliases:
+- Juncus effusus
+flora:
+  default_seed: 331874
+  recipe:
+    species: Soft Rush

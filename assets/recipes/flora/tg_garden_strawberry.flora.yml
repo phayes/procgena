@@ -1,0 +1,20 @@
+name: Garden Strawberry
+group: Crops
+tags:
+- crop
+- europe
+- north-america
+- asia
+- farmland
+- cultivated
+- edible
+- fruit
+- berries
+- runner
+- cutout
+aliases:
+- Fragaria × ananassa
+flora:
+  default_seed: 81687
+  recipe:
+    species: Garden Strawberry

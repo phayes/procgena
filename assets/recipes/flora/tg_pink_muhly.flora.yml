@@ -1,0 +1,20 @@
+name: Pink Muhly
+group: Grasses
+tags:
+- grass
+- groundcover
+- north-america
+- usa
+- mexico
+- prairie
+- coastal
+- pink
+- fine
+- plumes
+- cutout
+aliases:
+- Muhlenbergia capillaris
+flora:
+  default_seed: 34610
+  recipe:
+    species: Pink Muhly

@@ -1,0 +1,24 @@
+name: Ball Moss
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- chile
+- dry
+- woodland
+- branches
+- silver
+- ball
+- bromeliad
+aliases:
+- Tillandsia recurvata
+flora:
+  default_seed: 692902
+  recipe:
+    species: Ball Moss

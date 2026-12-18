@@ -1,0 +1,20 @@
+name: Siberian Larch
+group: Conifers
+tags:
+- tree
+- conifer
+- asia
+- china
+- boreal
+- mountain
+- deciduous
+- autumn
+- cone
+- needle-leaf
+- furrowed-bark
+aliases:
+- Larix sibirica
+flora:
+  default_seed: 118975
+  recipe:
+    species: Siberian Larch

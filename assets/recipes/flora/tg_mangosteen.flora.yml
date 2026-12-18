@@ -1,0 +1,22 @@
+name: Mangosteen
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- tropical
+- orchard
+- evergreen
+- opposite
+- glossy
+- edible
+- cone
+- oval-leaf
+- plate-bark
+aliases:
+- Garcinia mangostana
+flora:
+  default_seed: 130110
+  recipe:
+    species: Mangosteen

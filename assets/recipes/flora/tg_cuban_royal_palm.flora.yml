@@ -1,0 +1,24 @@
+name: Cuban Royal Palm
+group: Palms
+tags:
+- palm
+- tree
+- caribbean
+- cuba
+- north-america
+- usa
+- florida
+- mexico
+- tropical
+- coastal
+- wetland
+- evergreen
+- arching
+- frond-leaf
+- fine-bark
+aliases:
+- Roystonea regia
+flora:
+  default_seed: 14121
+  recipe:
+    species: Cuban Royal Palm

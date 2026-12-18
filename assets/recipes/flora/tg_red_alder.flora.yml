@@ -1,0 +1,21 @@
+name: Red Alder
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- canada
+- usa
+- coastal
+- riparian
+- deciduous
+- serrated
+- tower
+- oval-leaf
+- smooth-bark
+aliases:
+- Alnus rubra
+flora:
+  default_seed: 119237
+  recipe:
+    species: Red Alder

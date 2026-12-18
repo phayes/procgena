@@ -1,0 +1,17 @@
+name: Pachypodium horombense
+group: Succulent
+tags:
+- succulent
+- africa
+- madagascar
+- dry
+- rocky
+- slopes
+- rosette
+- yellow
+aliases:
+- Pachypodium horombense
+flora:
+  default_seed: 664917
+  recipe:
+    species: Pachypodium horombense

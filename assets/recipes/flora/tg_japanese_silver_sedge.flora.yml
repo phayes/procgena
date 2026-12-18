@@ -1,0 +1,21 @@
+name: Japanese Silver Sedge
+group: Grasses
+tags:
+- grass
+- groundcover
+- asia
+- japan
+- montane
+- forest
+- shade
+- understory
+- evergreen
+- sedge
+- tufted
+- cutout
+aliases:
+- Carex morrowii
+flora:
+  default_seed: 623036
+  recipe:
+    species: Japanese Silver Sedge

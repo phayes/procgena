@@ -1,0 +1,21 @@
+name: Decary’s Delonix
+group: Flowering trees
+tags:
+- flowering
+- tree
+- africa
+- madagascar
+- dry
+- woodland
+- rocky
+- deciduous
+- white
+- bipinnate
+- raceme-leaf
+- plate-bark
+aliases:
+- Delonix decaryi
+flora:
+  default_seed: 657004
+  recipe:
+    species: Decary’s Delonix

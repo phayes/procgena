@@ -1,0 +1,21 @@
+name: Miconia robinsoniana
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- humid
+- island
+- slopes
+- pink
+- panicles
+- evergreen
+- bloom-leaf
+- fine-bark
+aliases:
+- Miconia robinsoniana
+flora:
+  default_seed: 696376
+  recipe:
+    species: Miconia robinsoniana

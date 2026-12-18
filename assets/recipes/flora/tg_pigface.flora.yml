@@ -1,0 +1,21 @@
+name: Pigface
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- australia
+- oceania
+- dunes
+- coastal
+- succulent
+- pink
+- low
+- perennial
+- cutout
+aliases:
+- Carpobrotus glaucescens
+flora:
+  default_seed: 48751
+  recipe:
+    species: Pigface

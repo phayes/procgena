@@ -1,0 +1,23 @@
+name: Spring Beauty
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- north-america
+- usa
+- canada
+- great-lakes
+- michigan
+- woodland
+- forest
+- pink
+- spring
+- perennial
+- cutout
+aliases:
+- Claytonia virginica
+flora:
+  default_seed: 100124
+  recipe:
+    species: Spring Beauty

@@ -1,0 +1,23 @@
+name: Sassafras
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- north-america
+- usa
+- canada
+- michigan
+- woodland
+- temperate
+- pioneer
+- deciduous
+- lobed
+- aromatic
+- oval-leaf
+- reticulate-bark
+aliases:
+- Sassafras albidum
+flora:
+  default_seed: 8863
+  recipe:
+    species: Sassafras

@@ -1,0 +1,19 @@
+name: Mountain Gum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- mountain
+- forest
+- evergreen
+- oval
+- lance-leaf
+- smooth-bark
+aliases:
+- Eucalyptus dalrympleana
+flora:
+  default_seed: 103648
+  recipe:
+    species: Mountain Gum

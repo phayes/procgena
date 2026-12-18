@@ -1,0 +1,23 @@
+name: Himalayan Horse Chestnut
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- asia
+- india
+- nepal
+- himalayan-slopes
+- montane
+- valley
+- woodland
+- deciduous
+- palmate
+- spreading
+- palmate-leaf
+- plate-bark
+aliases:
+- Aesculus indica
+flora:
+  default_seed: 87010
+  recipe:
+    species: Himalayan Horse Chestnut

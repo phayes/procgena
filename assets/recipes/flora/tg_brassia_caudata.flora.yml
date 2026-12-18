@@ -1,0 +1,22 @@
+name: Brassia caudata
+group: Epiphyte
+tags:
+- epiphyte
+- south-america
+- ecuador
+- north-america
+- usa
+- mexico
+- colombia
+- brazil
+- wet
+- forest
+- canopy
+- spider
+- orchid
+aliases:
+- Brassia caudata
+flora:
+  default_seed: 691744
+  recipe:
+    species: Brassia caudata

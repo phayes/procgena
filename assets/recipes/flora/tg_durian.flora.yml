@@ -1,0 +1,21 @@
+name: Durian
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- southeast-asia
+- tropical
+- orchard
+- evergreen
+- bronze
+- edible
+- tower
+- oval-leaf
+- plate-bark
+aliases:
+- Durio zibethinus
+flora:
+  default_seed: 129586
+  recipe:
+    species: Durian

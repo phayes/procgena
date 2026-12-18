@@ -1,0 +1,22 @@
+name: Cork Oak
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- africa
+- portugal
+- spain
+- mediterranean
+- dry
+- woodland
+- evergreen
+- spreading
+- oval-leaf
+- cork-bark
+aliases:
+- Quercus suber
+flora:
+  default_seed: 3410
+  recipe:
+    species: Cork Oak

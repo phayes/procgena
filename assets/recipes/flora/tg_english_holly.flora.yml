@@ -1,0 +1,22 @@
+name: English Holly
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- uk
+- woodland
+- hedgerow
+- garden
+- landmark-trees
+- evergreen
+- spiny
+- glossy
+- oval-leaf
+- smooth-bark
+aliases:
+- Ilex aquifolium
+flora:
+  default_seed: 277446
+  recipe:
+    species: English Holly

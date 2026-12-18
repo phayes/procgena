@@ -1,0 +1,24 @@
+name: American Witch-hazel
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- canada
+- mexico
+- great-lakes
+- michigan
+- woodland
+- edge
+- fall
+- flowers
+- deciduous
+- bloom-leaf
+- fine-bark
+aliases:
+- Hamamelis virginiana
+flora:
+  default_seed: 101914
+  recipe:
+    species: American Witch-hazel

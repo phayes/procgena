@@ -1,0 +1,24 @@
+name: Java Plum
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- india
+- oceania
+- australia
+- china
+- tropical
+- riparian
+- evergreen
+- opposite
+- edible
+- broad
+- oval-leaf
+- plate-bark
+aliases:
+- Syzygium cumini
+flora:
+  default_seed: 130503
+  recipe:
+    species: Java Plum

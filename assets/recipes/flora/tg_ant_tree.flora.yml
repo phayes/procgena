@@ -1,0 +1,23 @@
+name: Ant Tree
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- brazil
+- gallery
+- forest
+- pink
+- copper
+- raceme-leaf
+- shaggy-bark
+aliases:
+- Triplaris americana
+flora:
+  default_seed: 675725
+  recipe:
+    species: Ant Tree

@@ -1,0 +1,22 @@
+name: Jack Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- north-america
+- canada
+- usa
+- michigan
+- boreal
+- dry
+- woodland
+- evergreen
+- irregular
+- pine-leaf
+- block-bark
+aliases:
+- Pinus banksiana
+flora:
+  default_seed: 16110
+  recipe:
+    species: Jack Pine

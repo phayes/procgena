@@ -1,0 +1,20 @@
+name: Montpellier Maple
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- europe
+- mediterranean
+- dry
+- mountain
+- deciduous
+- opposite
+- twisted
+- maple-leaf
+- reticulate-bark
+aliases:
+- Acer monspessulanum
+flora:
+  default_seed: 112032
+  recipe:
+    species: Montpellier Maple

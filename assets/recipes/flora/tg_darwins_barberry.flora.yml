@@ -1,0 +1,22 @@
+name: Darwin’s Barberry
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- chile
+- argentina
+- southern-andes
+- temperate
+- woodland
+- orange
+- flowering
+- evergreen
+- bloom-leaf
+- reticulate-bark
+aliases:
+- Berberis darwinii
+flora:
+  default_seed: 76854
+  recipe:
+    species: Darwin’s Barberry

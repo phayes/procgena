@@ -1,0 +1,20 @@
+name: Messmate
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- woodland
+- forest
+- evergreen
+- peeling
+- open
+- lance-leaf
+- stringybark-bark
+aliases:
+- Eucalyptus obliqua
+flora:
+  default_seed: 101683
+  recipe:
+    species: Messmate

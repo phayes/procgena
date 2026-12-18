@@ -1,0 +1,21 @@
+name: Uncarina grandidieri
+group: Shrubs
+tags:
+- shrub
+- bush
+- africa
+- madagascar
+- dry
+- forest
+- scrub
+- yellow
+- trumpet
+- caudex
+- bloom-leaf
+- smooth-bark
+aliases:
+- Uncarina grandidieri
+flora:
+  default_seed: 670321
+  recipe:
+    species: Uncarina grandidieri

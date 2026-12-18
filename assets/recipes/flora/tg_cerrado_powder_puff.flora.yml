@@ -1,0 +1,21 @@
+name: Cerrado Powder Puff
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- brazil
+- cerrado
+- savanna
+- scrub
+- flowering
+- red
+- compound
+- bloom-leaf
+- cork-bark
+aliases:
+- Calliandra dysantha
+flora:
+  default_seed: 58596
+  recipe:
+    species: Cerrado Powder Puff

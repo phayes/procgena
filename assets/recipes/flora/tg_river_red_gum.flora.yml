@@ -1,0 +1,20 @@
+name: River Red Gum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- oceania
+- australia
+- riparian
+- dry
+- woodland
+- evergreen
+- spreading
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus camaldulensis
+flora:
+  default_seed: 437
+  recipe:
+    species: River Red Gum

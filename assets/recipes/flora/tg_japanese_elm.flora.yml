@@ -1,0 +1,20 @@
+name: Japanese Elm
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- japan
+- china
+- forest
+- temperate
+- deciduous
+- vase
+- oval-leaf
+- furrowed-bark
+aliases:
+- Ulmus davidiana
+flora:
+  default_seed: 126442
+  recipe:
+    species: Japanese Elm

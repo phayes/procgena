@@ -1,0 +1,16 @@
+name: Lava Cactus
+group: Cactus
+tags:
+- cactus
+- south-america
+- ecuador
+- bare
+- lava
+- clumping
+- golden
+aliases:
+- Brachycereus nesioticus
+flora:
+  default_seed: 696183
+  recipe:
+    species: Lava Cactus

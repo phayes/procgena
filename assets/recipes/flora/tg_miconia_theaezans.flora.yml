@@ -1,0 +1,22 @@
+name: Miconia theaezans
+group: Shrubs
+tags:
+- shrub
+- bush
+- south-america
+- ecuador
+- colombia
+- brazil
+- forest
+- clearings
+- cream
+- panicles
+- opposite
+- bloom-leaf
+- lenticel-bark
+aliases:
+- Miconia theaezans
+flora:
+  default_seed: 680936
+  recipe:
+    species: Miconia theaezans

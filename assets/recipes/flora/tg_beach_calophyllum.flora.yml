@@ -1,0 +1,29 @@
+name: Beach Calophyllum
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- africa
+- madagascar
+- north-america
+- usa
+- oceania
+- australia
+- asia
+- japan
+- china
+- india
+- coastal
+- woodland
+- sand
+- evergreen
+- opposite
+- glossy
+- oval-leaf
+- reticulate-bark
+aliases:
+- Calophyllum inophyllum
+flora:
+  default_seed: 658162
+  recipe:
+    species: Beach Calophyllum

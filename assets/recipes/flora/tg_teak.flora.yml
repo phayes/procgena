@@ -1,0 +1,20 @@
+name: Teak
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- asia
+- india
+- tropical
+- forest
+- deciduous
+- opposite
+- tower
+- oval-leaf
+- fibrous-bark
+aliases:
+- Tectona grandis
+flora:
+  default_seed: 129062
+  recipe:
+    species: Teak

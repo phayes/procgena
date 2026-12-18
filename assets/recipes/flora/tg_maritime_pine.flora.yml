@@ -1,0 +1,25 @@
+name: Maritime Pine
+group: Conifers
+tags:
+- conifer
+- tree
+- europe
+- france
+- spain
+- portugal
+- africa
+- morocco
+- heathland
+- coastal
+- mediterranean
+- evergreen
+- irregular
+- tall
+- pine-leaf
+- block-bark
+aliases:
+- Pinus pinaster
+flora:
+  default_seed: 73115
+  recipe:
+    species: Maritime Pine

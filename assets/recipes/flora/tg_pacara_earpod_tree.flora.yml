@@ -1,0 +1,21 @@
+name: Pacara Earpod Tree
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- south-america
+- brazil
+- gallery-forest
+- floodplain
+- riverbank
+- deciduous
+- bipinnate
+- umbrella
+- compound-leaf
+- furrowed-bark
+aliases:
+- Enterolobium contortisiliquum
+flora:
+  default_seed: 649284
+  recipe:
+    species: Pacara Earpod Tree

@@ -1,0 +1,23 @@
+name: Werneria nubigena
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- south-america
+- ecuador
+- north-america
+- mexico
+- colombia
+- alpine
+- turf
+- yellow
+- white
+- daisy
+- cutout
+aliases:
+- Werneria nubigena
+flora:
+  default_seed: 684410
+  recipe:
+    species: Werneria nubigena

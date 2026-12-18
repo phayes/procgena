@@ -1,0 +1,25 @@
+name: Downy Birch
+group: Broadleaf trees
+tags:
+- broadleaf
+- tree
+- europe
+- norway
+- sweden
+- finland
+- north-america
+- canada
+- uk
+- boreal
+- bog
+- wetland
+- deciduous
+- white-bark
+- oval-leaf
+- paper-bark
+aliases:
+- Betula pubescens
+flora:
+  default_seed: 81576
+  recipe:
+    species: Downy Birch

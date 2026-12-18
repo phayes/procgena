@@ -1,0 +1,20 @@
+name: Red Mallee
+group: Broadleaf trees
+tags:
+- tree
+- broadleaf
+- australia
+- oceania
+- outback
+- desert
+- dry
+- outback-trees
+- multi-stem
+- lance-leaf
+- spotted-bark
+aliases:
+- Eucalyptus socialis
+flora:
+  default_seed: 195804
+  recipe:
+    species: Red Mallee

@@ -1,0 +1,21 @@
+name: Himalayan Blue Poppy
+group: Flowers
+tags:
+- flower
+- wildflower
+- groundcover
+- asia
+- india
+- nepal
+- himalayan-slopes
+- alpine
+- meadow
+- blue
+- perennial
+- cutout
+aliases:
+- Meconopsis grandis
+flora:
+  default_seed: 72200
+  recipe:
+    species: Himalayan Blue Poppy

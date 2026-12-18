@@ -1,0 +1,25 @@
+name: Brittlebush
+group: Shrubs
+tags:
+- shrub
+- bush
+- north-america
+- usa
+- california
+- arizona
+- mexico
+- desert
+- dry
+- scrub
+- silver
+- yellow
+- flowering
+- rounded
+- bloom-leaf
+- scaly-bark
+aliases:
+- Encelia farinosa
+flora:
+  default_seed: 45171
+  recipe:
+    species: Brittlebush

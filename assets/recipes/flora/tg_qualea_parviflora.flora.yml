@@ -1,0 +1,20 @@
+name: Qualea parviflora
+group: Flowering trees
+tags:
+- flowering
+- tree
+- south-america
+- brazil
+- savanna
+- woodland
+- sandy
+- deciduous
+- purple
+- bloom-leaf
+- furrowed-bark
+aliases:
+- Qualea parviflora
+flora:
+  default_seed: 642336
+  recipe:
+    species: Qualea parviflora

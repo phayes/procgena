@@ -1,0 +1,19 @@
+name: Rocky Mountain Bristlecone Pine
+group: Conifers
+tags:
+- tree
+- conifer
+- north-america
+- usa
+- mountain
+- alpine
+- evergreen
+- twisted
+- pine-leaf
+- furrowed-bark
+aliases:
+- Pinus aristata
+flora:
+  default_seed: 115176
+  recipe:
+    species: Rocky Mountain Bristlecone Pine
