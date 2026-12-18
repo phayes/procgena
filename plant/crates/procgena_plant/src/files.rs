@@ -21,15 +21,16 @@ use crate::recipes::PlantRecipe;
 const PLANT_KIND: &str = "plant";
 
 impl PlantParams {
-    /// Reads a plant from the text of a `.plant.yml` file.
+    /// Reads a plant from the text of a `.plant.yml` file that names no
+    /// `base`, as [`PlantRecipe::from_yaml`] does.
     ///
     /// The file's `name`, `description` and `group` are ignored; use
     /// [`PlantRecipe::from_yaml`] to keep them.
     ///
     /// # Errors
     ///
-    /// Returns [`PlantFileError`] for text that isn't a plant file, unknown
-    /// settings or base recipes, or out-of-range values.
+    /// Returns [`PlantFileError`] for text that isn't a plant file, a file
+    /// that names a `base`, unknown settings, or out-of-range values.
     pub fn from_yaml(text: &str) -> Result<Self, PlantFileError> {
         Ok(PlantRecipe::from_yaml("", text)?.plant)
     }
@@ -57,23 +58,34 @@ impl PlantParams {
 }
 
 impl PlantRecipe {
-    /// Reads a named plant recipe from the text of a `.plant.yml` file.
+    /// Reads a named plant recipe from the text of a `.plant.yml` file that
+    /// names no `base`. Settings the file leaves out are
+    /// [`PlantParams::default`]'s.
     ///
     /// The caller supplies `key`, usually the file's name without
     /// `.plant.yml`; it is not read from the text. Its name is the file's
     /// `name`, or `key`; its description is the file's `description`, or
     /// empty; its group is the file's `group`, or `"File"`.
     ///
+    /// A file that names a `base` recipe must be read through a recipe
+    /// library, which finds the base:
+    /// `procgena_core::library::Library::read`.
+    ///
     /// # Errors
     ///
-    /// Returns [`PlantFileError`] for text that isn't a plant file, unknown
-    /// settings or base recipes, or out-of-range values.
+    /// Returns [`PlantFileError`] for text that isn't a plant file, a file
+    /// that names a `base` ([`RecipeFileError::BaseNeedsLibrary`]), unknown
+    /// settings, or out-of-range values.
     pub fn from_yaml(key: &str, text: &str) -> Result<Self, PlantFileError> {
         let mut document = Document::parse(PLANT_KIND, text)?;
-        let base = match &document.base {
-            Some(base) => plant_recipe(base)?.plant,
-            None => PlantParams::default(),
-        };
+        if let Some(base) = &document.base {
+            return Err(RecipeFileError::BaseNeedsLibrary {
+                kind: PLANT_KIND.to_owned(),
+                key: base.clone(),
+            }
+            .into());
+        }
+        let base = PlantParams::default();
         let file: PlantParamsFile = match document.settings.take() {
             Some(settings) => from_value(settings, PLANT_KIND)?,
             None => PlantParamsFile::default(),
@@ -558,11 +570,6 @@ fn validate_entry(density_scale: f32, clustering: f32) -> Result<(), PlantSettin
     Ok(())
 }
 
-/// Looks up a plant recipe by key, reporting an unknown key as an error.
-fn plant_recipe(key: &str) -> Result<&'static PlantRecipe, PlantFileError> {
-    PlantRecipe::named(key).ok_or_else(|| PlantFileError::UnknownPlant(key.to_owned()))
-}
-
 impl From<PlantParams> for PlantParamsFile {
     fn from(plant: PlantParams) -> Self {
         Self::from_plant(&plant)
@@ -773,8 +780,8 @@ fn validate_variation(variation: &PlantVariation) -> Result<(), PlantSettingsErr
 /// An error reading plant or cover layer settings from a YAML file or through
 /// serde.
 ///
-/// Distinguishes unreadable files, text that isn't a recipe file, unknown
-/// recipes and invalid setting values.
+/// Distinguishes unreadable files, text that isn't a recipe file, and
+/// invalid setting values.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum PlantFileError {
@@ -785,10 +792,10 @@ pub enum PlantFileError {
     /// `base`, `name`, `description`, `group`, `tags`, `aliases` and its
     /// kind, `tags` or `aliases` is not a list of text, or a setting is
     /// unknown or of the wrong type (the message names its path, such as
-    /// `plant.segment.tip_colour`).
+    /// `plant.segment.tip_colour`). Also a file that names a `base`, which
+    /// only a recipe library can read
+    /// ([`RecipeFileError::BaseNeedsLibrary`]).
     File(RecipeFileError),
-    /// A plant's `base`, or a plant given by key, names no [`PlantRecipe`].
-    UnknownPlant(String),
     /// A value is out of range.
     Invalid(&'static str),
 }
@@ -824,16 +831,9 @@ impl From<RecipeFileError> for PlantFileError {
 
 impl fmt::Display for PlantFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let keys =
-            |keys: &mut dyn Iterator<Item = &'static str>| keys.collect::<Vec<_>>().join(", ");
         match self {
             Self::Io(error) => write!(f, "could not read the grass file: {error}"),
             Self::File(error) => write!(f, "not a grass file: {error}"),
-            Self::UnknownPlant(key) => write!(
-                f,
-                "no plant recipe called {key:?}; the plant recipes are {}",
-                keys(&mut PlantRecipe::all().map(|recipe| &*recipe.key))
-            ),
             Self::Invalid(why) => write!(f, "invalid grass file: {why}"),
         }
     }
@@ -873,7 +873,7 @@ impl Recipe for PlantRecipe {
         }
     }
     fn all() -> impl Iterator<Item = &'static Self> {
-        PlantRecipe::all()
+        std::iter::empty()
     }
     fn check(plant: &PlantParams) -> Result<(), String> {
         validate_plant(plant).map_err(|error| error.to_string())

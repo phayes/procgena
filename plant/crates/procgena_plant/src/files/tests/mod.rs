@@ -4,43 +4,14 @@ fn srgb(Srgb([red, green, blue]): Srgb) -> (f32, f32, f32) {
     (red, green, blue)
 }
 
-/// The shipped files under `assets/<folder>` whose names end in
-/// `.<extension>`, as (key, text) pairs.
-fn shipped(folder: &str, extension: &str) -> Vec<(String, String)> {
-    let dir = format!("{}/assets/{folder}", env!("CARGO_MANIFEST_DIR"));
-    let suffix = format!(".{extension}");
-    let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|error| panic!("{dir}: {error}"))
-        .map(|entry| entry.unwrap().path())
-        .filter_map(|path| {
-            let name = path.file_name()?.to_str()?.to_owned();
-            let key = name.strip_suffix(&suffix)?.to_owned();
-            let text = std::fs::read_to_string(&path).unwrap();
-            Some((key, text))
-        })
-        .collect();
-    files.sort();
-    files
-}
-
 #[test]
-fn every_plant_recipe_is_shipped_as_a_file_that_reads_back_as_it() {
-    let files = shipped("plants", "plant.yml");
-    for recipe in PlantRecipe::all() {
-        let (_, text) = files
-            .iter()
-            .find(|(key, _)| *key == recipe.key)
-            .unwrap_or_else(|| panic!("assets/plants has no {}.plant.yml", recipe.key));
-        let read = PlantRecipe::from_yaml(&recipe.key, text)
-            .unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
-        assert_eq!(read, *recipe, "{}", recipe.key);
-    }
-    for (key, _) in &files {
-        assert!(
-            PlantRecipe::named(key).is_some(),
-            "assets/plants/{key}.plant.yml is no built-in recipe"
-        );
-    }
+fn a_file_that_names_a_base_needs_a_library() {
+    assert!(matches!(
+        PlantRecipe::from_yaml("blue_fern", "base: fern\n"),
+        Err(PlantFileError::File(RecipeFileError::BaseNeedsLibrary { kind, key }))
+            if kind == "plant" && key == "fern"
+    ));
+    assert!(PlantParams::from_yaml("base: fern\n").is_err());
 }
 
 #[test]

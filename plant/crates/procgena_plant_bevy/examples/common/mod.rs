@@ -155,13 +155,13 @@ impl ExampleArgs {
                     ..default()
                 })
                 .set(AssetPlugin {
-                    // The recipe files in procgena_plant's `assets` folder, also
-                    // when the example's exe is started directly rather than
-                    // through `cargo run`.
+                    // procgena's folder of built-in assets, also when the
+                    // example's exe is started directly rather than through
+                    // `cargo run`.
                     file_path: if web {
                         "assets".into()
                     } else {
-                        concat!(env!("CARGO_MANIFEST_DIR"), "/../procgena_plant/assets").into()
+                        concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").into()
                     },
                     ..default()
                 }),

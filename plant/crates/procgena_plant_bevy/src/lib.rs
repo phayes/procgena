@@ -35,7 +35,8 @@
 //! [`CoverEntry`], and
 //! the settings they share. Start from a [`CompiledCover`], looked up in the
 //! app's recipe library, the [`AssetLibrary`] resource, or build one in
-//! code from [`PlantRecipe`]s. [`FarPlantMaterial`] carries the grass's
+//! code from [`PlantRecipe`]s, which the library also holds: the built-in
+//! plants are files in procgena's assets folder. [`FarPlantMaterial`] carries the grass's
 //! colour onto the ground beyond the last blade.
 //!
 //! A field can vary its grass the way real fields do: several plants

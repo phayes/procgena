@@ -65,8 +65,9 @@ pub const MAX_BRANCHES: u32 = 32;
 /// or fern stalk. Up to two [`levels`](PlantParams::levels) add branches to that segment
 /// and then to its children. Disable both levels for an unbranched blade.
 ///
-/// Start from a plant recipe such as [`PlantParams::MEADOW_GRASS`],
-/// [`PlantParams::SEED_HEADS`] or [`PlantParams::FERN`].
+/// Start from [`PlantParams::MEADOW_GRASS`], the default, or from a built-in
+/// plant recipe such as `seed_heads` or `fern`, read through a recipe
+/// library (see [`PlantRecipe`](crate::PlantRecipe)).
 ///
 /// With serde, a plant and each of its parts read and write the same
 /// settings as the `plant:` part of a `.plant.yml` file. Settings that are
@@ -552,6 +553,40 @@ impl Default for CoverEntry {
     fn default() -> Self {
         Self::new(PlantParams::MEADOW_GRASS)
     }
+}
+
+impl PlantParams {
+    /// Meadow grass: fresh green, soft blades of mixed heights. The default
+    /// plant, and the built-in `meadow_grass` recipe's plant.
+    pub const MEADOW_GRASS: Self = Self {
+        default_seed: 0,
+        crowns_per_clump: 12,
+        clump_radius: 0.23,
+        density: 60.0,
+        height: Vec2::new(0.3, 0.6),
+        width: 0.02,
+        lean: 0.15,
+        root_occlusion: 0.6,
+        translucency: 0.6,
+        specular: 0.3,
+        head_length: 0.0,
+        head_width: 0.03,
+        head_color: Srgb::new(0.85, 0.80, 0.60),
+        stems_per_plant: 1,
+        segment: PlantSegment {
+            profile: 0.0,
+            stiffness: 0.3,
+            root_color: Srgb::new(0.06, 0.13, 0.03),
+            tip_color: Srgb::new(0.38, 0.55, 0.16),
+            twist: 0.0,
+            droop: 0.0,
+            fold: 0.0,
+        },
+        levels: [PlantBranches::NONE, PlantBranches::NONE],
+        tufts: 0.0,
+        tuft_size: 0.6,
+        accent: PlantAccent::NONE,
+    };
 }
 
 impl Default for PlantParams {

@@ -1,37 +1,38 @@
 use std::collections::HashSet;
 
-use super::*;
+use crate::test_library::{library, recipe, recipes};
+use crate::{PlantParams, PlantRecipe};
+
 #[test]
-fn keys_and_names_are_unique_and_named_finds_every_recipe() {
+fn the_built_in_plants_have_unique_keys_and_names_and_a_description() {
+    let recipes = recipes();
+    assert_eq!(recipes.len(), 27);
     let (mut keys, mut names) = (HashSet::new(), HashSet::new());
-    for recipe in PlantRecipe::all() {
+    for recipe in &recipes {
         assert!(keys.insert(&recipe.key), "plant key {} twice", recipe.key);
         assert!(
             names.insert(&recipe.name),
             "plant name {} twice",
             recipe.name
         );
-        assert_eq!(PlantRecipe::named(&recipe.key), Some(recipe));
         assert!(!recipe.description.is_empty(), "{}", recipe.key);
     }
-    assert!(PlantRecipe::named("not_a_recipe").is_none());
-    // Keys are lower case; the constant's name is no other spelling of one.
-    assert!(PlantRecipe::named("FERN").is_none());
+    assert!(library().resolve::<PlantRecipe>("not_a_recipe").is_err());
+    // Keys are lower case, with no other spellings.
+    assert!(library().resolve::<PlantRecipe>("FERN").is_err());
 }
 
 #[test]
-fn a_plant_recipe_is_its_plant_constant() {
-    assert_eq!(PlantRecipe::FERN.plant, PlantParams::FERN);
-    assert_eq!(PlantRecipe::MEADOW_GRASS.plant, PlantParams::MEADOW_GRASS);
-    assert_eq!(PlantRecipe::BROOM.plant, PlantParams::BROOM);
-    assert_eq!(PlantRecipe::FERN.key, "fern");
-    assert_eq!(PlantRecipe::FERN.group, "Ground cover");
-    assert_eq!(PlantRecipe::GRASSES[0], PlantRecipe::MEADOW_GRASS);
+fn the_built_in_meadow_grass_is_the_default_plant() {
+    let grass = recipe("meadow_grass");
+    assert_eq!(grass.plant, PlantParams::MEADOW_GRASS);
+    assert_eq!(grass.plant, PlantParams::default());
+    assert_eq!(grass.group, "Grasses");
 }
 
 #[test]
 fn every_plant_has_a_finite_default_density() {
-    for recipe in PlantRecipe::all() {
+    for recipe in recipes() {
         assert!(recipe.plant.density > 0. && recipe.plant.density.is_finite());
     }
 }

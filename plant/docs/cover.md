@@ -140,17 +140,20 @@ on its own: 60 for `MEADOW_GRASS`, 40 for `SEED_HEADS`, 2 for `FERN`. In a
 field it grows at its density times its `density_scale` (1 by default):
 
 ```rust
+// A built-in plant recipe's plant, from the app's library.
+let plant = |key| library.resolve::<PlantRecipe>(key).unwrap().plant;
+let tall_grass = plant("summer_tall_grass");
 let options = CompiledCover::named(&library, "summer_tall").unwrap().buffer
     .with_plants(vec![
         // 40 × 0.1 = 4 seed heads per m².
-        CoverEntry::new(PlantParams::SEED_HEADS).scaled(0.1),
+        CoverEntry::new(plant("seed_heads")).scaled(0.1),
         // 30 × 0.04 = 1.2 white flowers per m², in patches.
-        CoverEntry::new(PlantParams::WHITE_FLOWERS).scaled(0.04).clustered(0.8),
+        CoverEntry::new(plant("white_flowers")).scaled(0.04).clustered(0.8),
         // A plant of your own sets its own density: 0.8 purple flowers per m².
         CoverEntry::new(PlantParams {
             density: 0.8,
             head_color: Srgb::new(0.70, 0.45, 0.95),
-            ..PlantParams::WHITE_FLOWERS
+            ..plant("white_flowers")
         })
         .clustered(0.8),
         // 40 × 0.85 = 34 grass plants per m².
@@ -158,9 +161,9 @@ let options = CompiledCover::named(&library, "summer_tall").unwrap().buffer
             tufts: 0.3, // gather the grass into tufts
             segment: PlantSegment {
                 droop: 0.25, // tall blades arch over
-                ..PlantParams::SUMMER_TALL_GRASS.segment
+                ..tall_grass.segment
             },
-            ..PlantParams::SUMMER_TALL_GRASS
+            ..tall_grass
         })
         .scaled(0.85),
     ]);
@@ -204,7 +207,7 @@ colour, dry tips, dead share, bare patches, the ground tint, toon bands,
 `wind_scale`, and a `density_scale` on all its plants. A `CoverEntry` adds
 how much denser or sparser that plant grows here, and its clustering.
 
-So a plant's density travels with it: drop `PlantParams::FERN` into any field
+So a plant's density travels with it: drop the `fern` plant into any field
 and it grows at its own 2 per m² unless the field scales it. `clustering`
 changes where they grow, not how many. That is why `FOREST_FLOOR` scales
 its moss to 109 per m² under the ferns instead of the carpet's 220.
@@ -228,7 +231,7 @@ a few great shards among a crystal cluster, seed stalks above blighted grass.
 Accent crowns grow in the same clumps as their neighbours.
 
 ```rust
-let pampas = PlantParams::PAMPAS;
+let pampas = library.resolve::<PlantRecipe>("pampas").unwrap().plant;
 let more_plumes = PlantParams {
     accent: PlantAccent { share: 0.1, ..pampas.accent },
     ..pampas
@@ -280,7 +283,7 @@ let fern = PlantParams {
         },
         PlantBranches::NONE,
     ],
-    ..PlantParams::FERN
+    ..library.resolve::<PlantRecipe>("fern").unwrap().plant
 };
 ```
 
@@ -306,9 +309,10 @@ plant:
       segment: { profile: 0.3, droop: 0.25, tip_color: [0.22, 0.44, 0.14] }
 ```
 
-Every branched plant recipe (`FERN`, `SALAL`, `MATURE_BRACKEN` and the others
+Every branched plant recipe (`fern`, `salal`, `mature_bracken` and the others
 in [Recipes](recipes.md)) has its settings written out this way in its file
-in [`assets/plants`](../crates/procgena_plant/assets/plants), to copy from.
+in the assets folder's [`recipes/plant`](../../assets/recipes/plant), to copy
+from.
 
 What to know about branched plants:
 

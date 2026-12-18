@@ -91,7 +91,7 @@ by how they branch.
 
 - **A kind of plant** is the branch counts of its two levels. Plants that
   branch alike are one kind, whatever their size, shape and colours: every
-  `PlantParams::FERN` in a scene, and any plant with 28 leaflets and no second
+  `fern` plant in a scene, and any plant with 28 leaflets and no second
   level, are one kind.
 - **At most 32 kinds** are drawn at once, across every field in use. A 33rd is
   left out with a warning (it says to give more plants the same counts), and

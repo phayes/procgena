@@ -73,8 +73,12 @@ All 40 field recipes are in docs/recipes.md.
 ## Installation
 
 Plant comes as two crates: `procgena_plant_bevy` draws the grass in Bevy,
-and `procgena_plant` holds the plant and GPU cover settings, recipes and their
-files with no game engine. A game adds the Bevy crate, which re-exports
+and `procgena_plant` holds the plant and GPU cover settings and their recipe
+files with no game engine. The built-in plant recipes are `.plant.yml` files
+in procgena's assets folder (`assets/recipes/plant/`), read through a recipe
+library: in a game, the `AssetLibrary` resource. In a browser the library
+reads no folder, so a web build gives it the files it needs (the examples'
+`web_library` module shows how). A game adds the Bevy crate, which re-exports
 every settings type. Neither is published on crates.io yet, so take them by
 path or git from the procgena repository:
 

@@ -4,7 +4,9 @@ The [Ecotope catalogue](../../biome/crates/procgena_biome/ecotopes)
 includes 40 single-layer fields. `CompiledCover::all(&library)` lists the
 GPU fields in a recipe library, such as the app's `AssetLibrary`, and
 `CompiledCover::named(&library, "meadow")` finds one by key.
-`PlantRecipe::all()` lists the individual plant specimens. See
+The individual plant specimens are `.plant.yml` files in the assets folder's
+[`recipes/plant`](../../assets/recipes/plant): `library.entries("plant")`
+lists them and `library.resolve::<PlantRecipe>("fern")` reads one. See
 [Plants and Ecotope cover](cover.md) for the file format.
 
 The pictures show every recipe, two rows per picture, each on a square of
@@ -50,10 +52,12 @@ as a `CoverEntry`:
 
 | Group | Recipes |
 | --- | --- |
-| `PlantRecipe::GRASSES` | `MEADOW_GRASS`, `SUMMER_TALL_GRASS`, `LAWN_GRASS`, `WHEAT`, `MARRAM`, `PAMPAS` |
-| `PlantRecipe::GROUND_COVER` | `SEED_HEADS`, `WHITE_FLOWERS`, `YELLOW_FLOWERS`, `CLOVER`, `BROAD_LEAF`, `MOSS`, `FERN`, `BRACKEN`, `LEAF_LITTER`, `COTTON_GRASS`, `CATTAIL`, `CORNFLOWER`, `POPPY` |
-| `PlantRecipe::UNDERSTORY` | `SALAL`, `SAPLING`, `HUCKLEBERRY`, `OREGON_GRAPE`, `NETTLE`, `MATURE_BRACKEN`, `BRAMBLE`: the branching plants of the understory recipes |
-| `PlantRecipe::SHRUBS` | `BROOM` |
+| Grasses | `meadow_grass`, `summer_tall_grass`, `lawn_grass`, `wheat`, `marram`, `pampas` |
+| Ground cover | `seed_heads`, `white_flowers`, `yellow_flowers`, `clover`, `broad_leaf`, `moss`, `fern`, `bracken`, `leaf_litter`, `cotton_grass`, `cattail`, `cornflower`, `poppy` |
+| Understory | `salal`, `sapling`, `huckleberry`, `oregon_grape`, `nettle`, `mature_bracken`, `bramble`: the branching plants of the understory recipes |
+| Shrubs | `broom` |
+
+Meadow grass is also `PlantParams::MEADOW_GRASS`, the default plant.
 
 A field recipe named after a plant, such as `SALAL` or `BROOM`, grows that
 plant with the moss or grass around it; the other fields mix them in. Most
@@ -153,6 +157,6 @@ its own range and the top its highest point.
 ## Adding a recipe
 
 For a field, add a keyed Ecotope file and a matching catalogue entry
-in `procgena_biome/src/ecotope/recipes.rs`. For one plant, use the
-`plant_recipe_group!` declaration and add its `assets/plants/<key>.plant.yml`
-file. Update the table above to match the new recipe.
+in `procgena_biome/src/ecotope/recipes.rs`. For one plant, add its
+`<key>.plant.yml` file to the assets folder's `recipes/plant/`. Update the
+table above to match the new recipe.
