@@ -357,6 +357,26 @@ task 0 is unchanged.
 
 ### AL3: Move the recipes, one kind at a time
 
+**First, every library reads the folder.** Today no library outside two tests
+calls `load_assets`, so every one of them falls back to the code catalogues,
+and deleting a kind's catalogue would quietly leave them without it. Before
+any kind moves:
+
+- A kind registered after `load_assets` also takes its built-ins from its
+  folder there, so registration order doesn't matter. Bevy plugins register
+  their kinds one at a time.
+- `procgena_gpu::registry()` (and so Studio), `procgena_biome`'s private
+  library and every test or example helper that builds a library of the
+  built-ins call `load_assets(&assets_dir())`. Test helpers keep one library
+  in a `LazyLock`, since reading the folder costs time.
+- An `AssetLibrary` that the plugins insert reads `assets_dir()` on native
+  builds. If it can't, it logs a warning and keeps the code catalogues until
+  AL4. An app that inserts its own library loads what it wants. On wasm,
+  nothing is read: plant's browser examples get their files when plant moves
+  (wave 2).
+
+No kind has a folder yet, so this changes no result.
+
 The same four steps for each kind:
 
 1. **Export** the built-ins to `assets/recipes/<kind>/` with a throwaway
@@ -390,6 +410,17 @@ Waves, where the kinds in one wave can be split between workers:
 | 2 | plant, terrain, flora | Meadow grass stays in code as the default for `PlantParams`. Terrain's test `fixtures` stay in code. |
 | 3 | ecotope | The files exist already; they move and gain headers. |
 | 4 | biome, then world | The 10 bare Biomes become files. |
+
+**Deleting waits where the impostor overhaul is working.** Until it hands
+them back, the impostor overhaul owns `src/` in the stone, dead wood,
+mushroom and flora Bevy crates, and `procgena/src/preview`. Mushroom and dead
+wood are used by name there, so their catalogues are deleted only once those
+folders are handed back (mushroom first). Texture's catalogue also waits
+until the impostor overhaul replaces `surface_fingerprint()`, which lists
+every built-in texture through it: deleting it earlier would still compile,
+but impostors would no longer notice texture edits. Fruit, flower, clump and
+stone are used by name nowhere there, so their four steps run straight
+through. Every kind still gets steps 1 to 3 now.
 
 **One key must change.** `tg_rocky_mountain_bristlecone_pine` is 34 characters
 and a recipe file's key may have at most 32, so it needs a shorter one. Nothing
