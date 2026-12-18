@@ -38,7 +38,7 @@ use procgena_deadwood::{
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
 
-use crate::impostor::{CardFiles, DeadwoodImpostorAssets};
+use crate::impostor::{CardFiles, DeadwoodImpostorAssets, painted_fingerprint};
 use crate::material::{
     BarkTextures, DeadwoodMaterial, EndTextures, LeafTextures, deadwood_material, leaf_material,
 };
@@ -412,7 +412,7 @@ pub(crate) struct VariantKey {
 
 impl VariantKey {
     /// The key of the piece built from `options`.
-    fn of(options: &DeadwoodOptions) -> Self {
+    pub(crate) fn of(options: &DeadwoodOptions) -> Self {
         Self {
             pool: options.pool_id(),
             seed: options.default_seed,
@@ -456,6 +456,10 @@ pub(crate) struct VariantAssets {
     /// The leaf card files its leaves are drawn with, if it has leaves
     /// drawn with textures.
     pub(crate) cards: Option<CardFiles>,
+    /// The fingerprint of the bark and end-grain textures painted on it, as
+    /// the library held them when it was uploaded; `None` when it is drawn
+    /// without textures.
+    pub(crate) textures: Option<[u8; 8]>,
 }
 
 /// One mesh step's mesh and material handles.
@@ -1316,10 +1320,14 @@ fn upload(
             set: leaf_set.clone(),
             compression: t.compression,
         });
+    // The bark and end-grain textures painted on it, as the library holds
+    // them now.
+    let painted = textures.map(|_| painted_fingerprint(&variant.options, library));
     let assets = Arc::new(VariantAssets {
         size: variant.size,
         levels,
         cards,
+        textures: painted,
     });
     cache.variants.insert(variant.key, assets.clone());
     assets

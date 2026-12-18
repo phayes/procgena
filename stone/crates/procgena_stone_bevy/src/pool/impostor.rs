@@ -58,6 +58,7 @@ pub(crate) fn bake_pool_impostors(
     quad: Option<Res<ImpostorQuad>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StoneMaterial>>,
+    library: Option<Res<procgena_texture_bevy::AssetLibrary>>,
 ) {
     let (Some(bake), Some(mut impostors), Some(quad)) = (settings.impostor, impostors, quad) else {
         return;
@@ -78,10 +79,16 @@ pub(crate) fn bake_pool_impostors(
         if state.0.contains_key(id) {
             continue;
         }
+        let textures = settings.textures.then(|| {
+            crate::impostor::textures_fingerprint(
+                library.as_deref(),
+                definition.pool.options.texture_names(),
+            )
+        });
         let variants = (0..definition.pool.variants)
             .map(|variant| {
                 let slot = &definition.slots[variant as usize];
-                let key = variant_key(&definition.pool, slot.specimen, bake, &settings);
+                let key = variant_key(&definition.pool, slot.specimen, bake, textures);
                 if impostors.material(key).is_some() {
                     return VariantImpostor::Baking(key);
                 }
@@ -161,23 +168,24 @@ pub(crate) fn bake_pool_impostors(
 }
 
 /// The impostor key of a pool variant: its specimen, baked with `bake` from
-/// `pool`'s game level, with the textures in use and this crate's version.
+/// `pool`'s game level, with the fingerprint of its painted textures
+/// (`textures`, `None` when drawn without textures) and this crate's
+/// version.
 fn variant_key(
     pool: &StonePool,
     specimen: procgena_core::SpecimenId,
     bake: BakeSettings,
-    settings: &SpawnSettings,
+    textures: Option<[u8; 8]>,
 ) -> ImpostorKey {
     let game_level = content_hash(&pool.options.mesh.game_level).to_le_bytes();
-    let textures = if settings.textures { "recipe" } else { "plain" };
     ImpostorKey::specimen(
         specimen,
         bake,
         &[
             b"pool-gpu-v1",
             &game_level,
-            textures.as_bytes(),
-            procgena_texture_bevy::surface_fingerprint(),
+            &crate::impostor::textures_part(textures),
+            &procgena_texture_bevy::painter_fingerprint(),
             &*crate::impostor::BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],

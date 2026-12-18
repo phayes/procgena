@@ -8,6 +8,7 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
+use procgena_core::library::Library;
 use procgena_impostor::{
     BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
     Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
@@ -63,7 +64,7 @@ pub(crate) fn request_impostors(
         return;
     };
     for (key, generated) in cache.ready_without_impostor() {
-        let impostor_key = stone_key(&key, bake, &settings);
+        let impostor_key = stone_key(&key, bake, generated.textures);
         let ready = impostors
             .request(&mut commands, impostor_key, || {
                 stone_request(impostor_key, &generated, &mut materials)
@@ -81,21 +82,41 @@ pub(crate) fn request_impostors(
 }
 
 /// The impostor key of the rock under `key`: its specimen, baked with
-/// `bake`, its game level and textures, and this crate's version.
-fn stone_key(key: &StoneKey, bake: BakeSettings, settings: &SpawnSettings) -> ImpostorKey {
+/// `bake`, its game level, the fingerprint of its painted textures
+/// (`textures`, `None` when drawn without textures), and this crate's
+/// version.
+fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> ImpostorKey {
     let detail = key.detail().to_le_bytes();
-    let textures = if settings.textures { "recipe" } else { "plain" };
     ImpostorKey::specimen(
         key.interim_specimen_id(),
         bake,
         &[
             &detail,
-            textures.as_bytes(),
-            procgena_texture_bevy::surface_fingerprint(),
+            &textures_part(textures),
+            &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
+}
+
+/// The fingerprint of the textures `names` name, as `library` resolves
+/// them; with no library, every name counts as missing, as it is when
+/// painting.
+pub(crate) fn textures_fingerprint<'a>(
+    library: Option<&procgena_texture_bevy::AssetLibrary>,
+    names: impl IntoIterator<Item = &'a str>,
+) -> [u8; 8] {
+    match library {
+        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
+        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
+    }
+}
+
+/// A rock's textures as an impostor key part: their fingerprint, or a
+/// marker when it is drawn without textures.
+pub(crate) fn textures_part(textures: Option<[u8; 8]>) -> [u8; 8] {
+    textures.unwrap_or(*b"plain   ")
 }
 
 /// The fingerprint of the shaders rocks' bake copies draw with, for their
@@ -195,6 +216,61 @@ mod tests {
         let largest = DistanceChain::DEFAULT.largest_impostor_size();
         assert!(
             bake.frame_size as f32 >= largest * procgena_impostor::REFERENCE_SCREEN_HEIGHT as f32
+        );
+    }
+
+    /// Libraries for key tests: the built-in textures alone; with a project
+    /// texture named `name` holding the built-in texture's settings; with
+    /// one holding other settings; and with a copy of it named `renamed`.
+    fn texture_libraries(name: &str, renamed: &str) -> [procgena_texture_bevy::AssetLibrary; 4] {
+        let mut app = App::new();
+        procgena_texture_bevy::install(&mut app);
+        let builtin: Library = (**app
+            .world()
+            .resource::<procgena_texture_bevy::AssetLibrary>())
+        .clone();
+        let settings = builtin.settings("texture", name).unwrap();
+        assert!(settings["roughness"].is_number(), "{settings}");
+        let mut changed = settings.clone();
+        changed["roughness"] = 0.05.into();
+        let with = |key: &str, settings: String| {
+            let mut library = builtin.clone();
+            let text = format!("texture: {settings}\n");
+            library.add("texture", key, &text, None).unwrap();
+            procgena_texture_bevy::AssetLibrary::new(library)
+        };
+        [
+            procgena_texture_bevy::AssetLibrary::new(builtin.clone()),
+            with(name, settings.to_string()),
+            with(name, changed.to_string()),
+            with(renamed, settings.to_string()),
+        ]
+    }
+
+    #[test]
+    fn keys_follow_the_texture_settings_not_where_or_under_which_name() {
+        let options = procgena_stone::StoneOptions::default();
+        let name = options.material.texture.clone();
+        let [builtin, project, changed, renamed] = texture_libraries(&name, "renamed_copy");
+        let bake = default_stone_impostor();
+        let key = |library: &procgena_texture_bevy::AssetLibrary, texture: &str| {
+            let mut used = options.clone();
+            used.material.texture = texture.to_owned();
+            let textures = textures_fingerprint(Some(library), used.texture_names());
+            // The rock's own id names its texture too, so the same id is
+            // kept here to compare only what the textures add.
+            stone_key(&StoneKey::of(&options), bake, Some(textures))
+        };
+
+        let base = key(&builtin, &name);
+        assert_eq!(base, key(&project, &name), "built-in or project copy");
+        assert_ne!(base, key(&changed, &name), "changed settings");
+        assert_eq!(base, key(&renamed, "renamed_copy"), "renamed copy");
+        assert_ne!(base, key(&builtin, "no_such_texture"), "missing texture");
+        assert_ne!(
+            base,
+            stone_key(&StoneKey::of(&options), bake, None),
+            "drawn without textures"
         );
     }
 }

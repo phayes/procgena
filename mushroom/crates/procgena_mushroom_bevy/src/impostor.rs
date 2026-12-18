@@ -9,12 +9,14 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
+use procgena_core::library::Library;
 use procgena_core::{LodRange, SpecimenId};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedPart, InstancedSlot, PartMesh};
 use procgena_impostor::{
     BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage,
     frame_size_for, shader_fingerprint,
 };
+use procgena_mushroom::MushroomOptions;
 
 use crate::material::{MushroomMaterial, bake_copy};
 use crate::spawn::{MushroomPart, SpawnSettings, bevy_range};
@@ -51,19 +53,23 @@ pub(crate) enum BakedAs {
 }
 
 /// The impostor key of `specimen` baked as `baked_as` with `bake`, from a
-/// game level whose content hash is `game_level`, with the textures in
-/// `settings` and this crate's version.
+/// game level whose content hash is `game_level`, with the texture size in
+/// `settings`, the fingerprint of the textures painted on it (`painted`,
+/// see [`painted_fingerprint`]) and this crate's version.
 pub(crate) fn impostor_key(
     specimen: SpecimenId,
     baked_as: BakedAs,
     game_level: u64,
     bake: BakeSettings,
     settings: &SpawnSettings,
+    painted: [u8; 8],
 ) -> ImpostorKey {
     let baked_as = match baked_as {
         BakedAs::Single => "single".to_owned(),
         BakedAs::Piece(piece) => format!("piece {piece}"),
     };
+    // The size picks the painted images' resolution, or `None` that there
+    // are none.
     let textures = format!("{:?}", settings.textures);
     ImpostorKey::specimen(
         specimen,
@@ -72,11 +78,31 @@ pub(crate) fn impostor_key(
             baked_as.as_bytes(),
             &game_level.to_le_bytes(),
             textures.as_bytes(),
-            procgena_texture_bevy::surface_fingerprint(),
+            &painted,
+            &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
+}
+
+/// The fingerprint of the textures painted on bodies built from `options`,
+/// as `library` resolves them, for [`impostor_key`]; a fixed marker when
+/// `settings` draws without textures. With no library, every texture counts
+/// as missing, as it does when painting.
+pub(crate) fn painted_fingerprint<'a>(
+    options: impl IntoIterator<Item = &'a MushroomOptions>,
+    library: Option<&procgena_texture_bevy::AssetLibrary>,
+    settings: &SpawnSettings,
+) -> [u8; 8] {
+    if settings.textures.is_none() {
+        return *b"plain   ";
+    }
+    let names = options.into_iter().flat_map(MushroomOptions::texture_names);
+    match library {
+        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
+        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
+    }
 }
 
 /// The fingerprint of the shaders mushrooms' bake copies draw with, for
@@ -112,17 +138,21 @@ pub(crate) struct BatchImpostors {
 
 impl BatchImpostors {
     /// Waits for the impostor of every slot in `slots`, where slot `i` was
-    /// built from a game level with content hash `game_levels[i]`.
+    /// built from a game level with content hash `game_levels[i]` and
+    /// painted with textures whose fingerprint is `painted[i]` (see
+    /// [`painted_fingerprint`]).
     pub(crate) fn new(
         slots: &[InstancedSlot],
         game_levels: &[u64],
+        painted: &[[u8; 8]],
         bake: BakeSettings,
         settings: &SpawnSettings,
     ) -> Self {
         let waiting = slots
             .iter()
             .zip(game_levels)
-            .map(|(slot, &game_level)| {
+            .zip(painted)
+            .map(|((slot, &game_level), &painted)| {
                 let baked_as = BakedAs::Piece(slot.piece);
                 Some(impostor_key(
                     slot.specimen,
@@ -130,6 +160,7 @@ impl BatchImpostors {
                     game_level,
                     bake,
                     settings,
+                    painted,
                 ))
             })
             .collect();
@@ -307,6 +338,89 @@ mod tests {
         let largest = DistanceChain::DEFAULT.largest_impostor_size();
         assert!(
             bake.frame_size as f32 >= largest * procgena_impostor::REFERENCE_SCREEN_HEIGHT as f32
+        );
+    }
+
+    /// Libraries for key tests: the built-in textures alone; with a project
+    /// texture named `name` holding the built-in texture's settings; with
+    /// one holding other settings; and with a copy of it named `renamed`.
+    fn texture_libraries(name: &str, renamed: &str) -> [procgena_texture_bevy::AssetLibrary; 4] {
+        let mut app = App::new();
+        procgena_texture_bevy::install(&mut app);
+        let builtin: Library = (**app
+            .world()
+            .resource::<procgena_texture_bevy::AssetLibrary>())
+        .clone();
+        let settings = builtin.settings("texture", name).unwrap();
+        assert!(settings["roughness"].is_number(), "{settings}");
+        let mut changed = settings.clone();
+        changed["roughness"] = 0.05.into();
+        let with = |key: &str, settings: String| {
+            let mut library = builtin.clone();
+            let text = format!("texture: {settings}\n");
+            library.add("texture", key, &text, None).unwrap();
+            procgena_texture_bevy::AssetLibrary::new(library)
+        };
+        [
+            procgena_texture_bevy::AssetLibrary::new(builtin.clone()),
+            with(name, settings.to_string()),
+            with(name, changed.to_string()),
+            with(renamed, settings.to_string()),
+        ]
+    }
+
+    #[test]
+    fn keys_follow_the_texture_settings_not_where_or_under_which_name() {
+        const NAME: &str = "striated_grey_granite";
+        let [builtin, project, changed, renamed] = texture_libraries(NAME, "renamed_copy");
+        let settings = SpawnSettings {
+            impostor: Some(default_mushroom_impostor()),
+            textures: Some(procgena_mushroom::TextureSize::Size1k),
+        };
+        // A specimen's id names its textures too, so one id is kept here to
+        // compare only what the textures add.
+        let pool = procgena_core::PoolId::new(
+            procgena_core::GeneratorKind::from_key("mushroom.test.kind"),
+            procgena_core::OptionsHash(1),
+        );
+        let specimen = SpecimenId::new(0, pool, 0);
+        let key_with =
+            |settings: &SpawnSettings, library: &procgena_texture_bevy::AssetLibrary, cap: &str| {
+                let mut options = MushroomOptions::default();
+                options.material.cap_texture = Some(cap.to_owned());
+                let painted = painted_fingerprint([&options], Some(library), settings);
+                impostor_key(
+                    specimen,
+                    BakedAs::Single,
+                    7,
+                    default_mushroom_impostor(),
+                    settings,
+                    painted,
+                )
+            };
+        let key = |library, cap| key_with(&settings, library, cap);
+
+        let base = key(&builtin, NAME);
+        assert_eq!(base, key(&project, NAME), "built-in or project copy");
+        assert_ne!(base, key(&changed, NAME), "changed settings");
+        assert_eq!(base, key(&renamed, "renamed_copy"), "renamed copy");
+        assert_ne!(base, key(&builtin, "no_such_texture"), "missing texture");
+
+        // The texture size picks the painted images' resolution, and
+        // without textures nothing is painted, whatever the library holds.
+        let small = SpawnSettings {
+            textures: Some(procgena_mushroom::TextureSize::Size512),
+            ..settings.clone()
+        };
+        assert_ne!(base, key_with(&small, &builtin, NAME), "texture size");
+        let plain = SpawnSettings {
+            textures: None,
+            ..settings.clone()
+        };
+        assert_eq!(
+            key_with(&plain, &builtin, NAME),
+            key_with(&plain, &changed, NAME),
+            "drawn without textures"
         );
     }
 }

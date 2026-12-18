@@ -12,9 +12,10 @@ use bevy::prelude::*;
 use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
 use procgena_core::ContentHasher;
 use procgena_core::chain::{DistanceChain, Step};
+use procgena_core::library::Library;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
-use procgena_deadwood::{LeafMap, TextureCompression, leaf_texture_path};
+use procgena_deadwood::{DeadwoodOptions, LeafMap, TextureCompression, leaf_texture_path};
 use procgena_impostor::{
     BakePart, BakeSettings, BakeStandardMaterial, Impostor, ImpostorKey, ImpostorMaterial,
     ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage, bake_standard, frame_size_for,
@@ -93,7 +94,7 @@ pub(crate) fn request_impostors(
             },
             None => None,
         };
-        let impostor_key = variant_key(key, bake, &settings, fingerprint);
+        let impostor_key = variant_key(key, bake, &settings, variant.textures, fingerprint);
         let ready = impostors
             .request(&mut commands, impostor_key, || {
                 bake_request(
@@ -118,21 +119,25 @@ pub(crate) fn request_impostors(
 }
 
 /// The impostor key of the variant under `key`: its pool, seed and game
-/// level, baked with `bake`, with the textures in use, what its leaf card
-/// files hold (`cards`, `None` without textured leaves) and this crate's
-/// version.
+/// level, baked with `bake`, with the texture size in use, the fingerprint
+/// of its painted textures (`painted`, `None` without textures), what its
+/// leaf card files hold (`cards`, `None` without textured leaves) and this
+/// crate's version.
 fn variant_key(
     key: VariantKey,
     bake: BakeSettings,
     settings: &SpawnSettings,
+    painted: Option<[u8; 8]>,
     cards: Option<CardFingerprint>,
 ) -> ImpostorKey {
-    // The size picks the generated bark and end-grain images; the cards
-    // are named by what their files hold, wherever they are found.
+    // The size picks the painted bark and end-grain images' resolution,
+    // and `painted` what they are painted from; the cards are named by
+    // what their files hold, wherever they are found.
     let textures = match &settings.textures {
         Some(t) => format!("recipe-bark-{}", t.size.as_str()),
         None => "plain".to_owned(),
     };
+    let painted = painted.unwrap_or(*b"plain   ");
     let cards = match cards {
         None => *b"no cards",
         Some(CardFingerprint::Read(bytes)) => bytes,
@@ -146,12 +151,28 @@ fn variant_key(
             &key.seed.to_le_bytes(),
             &key.game_level.to_le_bytes(),
             textures.as_bytes(),
+            &painted,
             &cards,
-            procgena_texture_bevy::surface_fingerprint(),
+            &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
+}
+
+/// The fingerprint of the bark and end-grain textures painted on a piece
+/// built from `options`, as `library` resolves them, for its impostor key.
+/// With no library, every texture counts as missing, as it does when
+/// painting.
+pub(crate) fn painted_fingerprint(
+    options: &DeadwoodOptions,
+    library: Option<&procgena_texture_bevy::AssetLibrary>,
+) -> [u8; 8] {
+    let names = options.texture_names();
+    match library {
+        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
+        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
+    }
 }
 
 /// The leaf card files a variant's leaves are drawn with: texture set
@@ -478,7 +499,15 @@ mod tests {
             }),
             impostor: Some(default_deadwood_impostor()),
         };
-        let key = |cards| variant_key(variant, default_deadwood_impostor(), &settings, cards);
+        let key = |cards| {
+            variant_key(
+                variant,
+                default_deadwood_impostor(),
+                &settings,
+                Some(*b"painted "),
+                cards,
+            )
+        };
         let [a, b, c, missing] = ["a", "b", "c", "missing"].map(read);
         assert!(matches!(a, CardFingerprint::Read(_)));
         assert_eq!(missing, CardFingerprint::Unreadable);
@@ -491,5 +520,82 @@ mod tests {
         assert_ne!(key(Some(a)), key(None));
         assert_ne!(key(Some(missing)), key(None));
         let _ = std::fs::remove_dir_all(&assets);
+    }
+
+    /// Libraries for key tests: the built-in textures alone; with a project
+    /// texture named `name` holding the built-in texture's settings; with
+    /// one holding other settings; and with a copy of it named `renamed`.
+    fn texture_libraries(name: &str, renamed: &str) -> [procgena_texture_bevy::AssetLibrary; 4] {
+        let mut app = App::new();
+        procgena_texture_bevy::install(&mut app);
+        let builtin: Library = (**app
+            .world()
+            .resource::<procgena_texture_bevy::AssetLibrary>())
+        .clone();
+        let settings = builtin.settings("texture", name).unwrap();
+        assert!(settings["roughness"].is_number(), "{settings}");
+        let mut changed = settings.clone();
+        changed["roughness"] = 0.05.into();
+        let with = |key: &str, settings: String| {
+            let mut library = builtin.clone();
+            let text = format!("texture: {settings}\n");
+            library.add("texture", key, &text, None).unwrap();
+            procgena_texture_bevy::AssetLibrary::new(library)
+        };
+        [
+            procgena_texture_bevy::AssetLibrary::new(builtin.clone()),
+            with(name, settings.to_string()),
+            with(name, changed.to_string()),
+            with(renamed, settings.to_string()),
+        ]
+    }
+
+    #[test]
+    fn keys_follow_the_texture_settings_not_where_or_under_which_name() {
+        let options = DeadwoodOptions::default();
+        let name = options.material.bark_texture.clone().unwrap();
+        let [builtin, project, changed, renamed] = texture_libraries(&name, "renamed_copy");
+        let settings = SpawnSettings {
+            textures: Some(crate::spawn::TextureSettings {
+                root: "unused".to_owned(),
+                size: procgena_deadwood::TextureSize::Size1k,
+                compression: TextureCompression::Bc7,
+            }),
+            impostor: Some(default_deadwood_impostor()),
+        };
+        // The piece's pool names its textures too, so one variant key is
+        // kept here to compare only what the textures add.
+        let variant = VariantKey::of(&options);
+        let key = |library: &procgena_texture_bevy::AssetLibrary, bark: &str| {
+            let mut used = options.clone();
+            used.material.bark_texture = Some(bark.to_owned());
+            let painted = painted_fingerprint(&used, Some(library));
+            variant_key(
+                variant,
+                default_deadwood_impostor(),
+                &settings,
+                Some(painted),
+                None,
+            )
+        };
+
+        let base = key(&builtin, &name);
+        assert_eq!(base, key(&project, &name), "built-in or project copy");
+        assert_ne!(base, key(&changed, &name), "changed settings");
+        assert_eq!(base, key(&renamed, "renamed_copy"), "renamed copy");
+        assert_ne!(base, key(&builtin, "no_such_texture"), "missing texture");
+
+        // The texture size picks the painted images' resolution.
+        let mut small = settings.clone();
+        small.textures.as_mut().unwrap().size = procgena_deadwood::TextureSize::Size512;
+        let painted = painted_fingerprint(&options, Some(&builtin));
+        let sized = variant_key(
+            variant,
+            default_deadwood_impostor(),
+            &small,
+            Some(painted),
+            None,
+        );
+        assert_ne!(base, sized, "texture size");
     }
 }

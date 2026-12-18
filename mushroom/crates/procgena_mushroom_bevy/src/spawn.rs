@@ -32,7 +32,7 @@ use procgena_mushroom::{
 };
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 
-use crate::impostor::{BakedAs, BatchImpostors, SingleImpostor, impostor_key};
+use crate::impostor::{BakedAs, BatchImpostors, SingleImpostor, impostor_key, painted_fingerprint};
 use crate::material::{MushroomMaterial, TextureSet, mushroom_material};
 use crate::mesh::mushroom_mesh;
 
@@ -883,6 +883,11 @@ pub(crate) fn finish_generation(
             // An attachment draws through the shared instanced renderer, and
             // waits for each body's impostor when impostors are on.
             let game_levels: Vec<u64> = built.variants.iter().map(|v| v.key.1).collect();
+            let painted: Vec<[u8; 8]> = built
+                .variants
+                .iter()
+                .map(|v| painted_fingerprint([&v.options], library.as_deref(), &settings))
+                .collect();
             let mut uploads = (&mut *cache, &mut *meshes, &mut *materials, textures);
             let attachment =
                 attachment_draw(built, input.world_scale(), &mut specimens, &mut uploads);
@@ -892,6 +897,7 @@ pub(crate) fn finish_generation(
                 drawn.insert(BatchImpostors::new(
                     &attachment.slots,
                     &game_levels,
+                    &painted,
                     bake,
                     &settings,
                 ));
@@ -903,6 +909,13 @@ pub(crate) fn finish_generation(
             });
             continue;
         };
+
+        // The textures painted on every member, for the impostor key.
+        let painted = painted_fingerprint(
+            built.variants.iter().map(|v| &v.options),
+            library.as_deref(),
+            &settings,
+        );
 
         // Add each variant to Bevy's assets, reusing identical variants that
         // other entities already added.
@@ -956,7 +969,14 @@ pub(crate) fn finish_generation(
                 .collect();
             let (specimen, game_level) = single.impostor;
             drawn.insert(SingleImpostor {
-                key: impostor_key(specimen, BakedAs::Single, game_level, bake, &settings),
+                key: impostor_key(
+                    specimen,
+                    BakedAs::Single,
+                    game_level,
+                    bake,
+                    &settings,
+                    painted,
+                ),
                 parts,
                 ranges: chain,
             });

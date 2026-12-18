@@ -160,7 +160,7 @@ impl StoneKey {
     }
 
     /// The key of a rock built from `options`.
-    fn of(options: &StoneOptions) -> Self {
+    pub(crate) fn of(options: &StoneOptions) -> Self {
         Self {
             pool: options.pool_id(),
             seed: options.default_seed,
@@ -234,6 +234,9 @@ pub(crate) struct Generated {
     embed_depth: f32,
     /// The rock as a tagged specimen, shared by every rock with these options.
     specimen: Arc<Specimen>,
+    /// The fingerprint of the textures painted on it, as the library held
+    /// them when it was generated; `None` when it is drawn without textures.
+    pub(crate) textures: Option<[u8; 8]>,
 }
 
 enum Entry {
@@ -506,11 +509,15 @@ pub(crate) fn finish_generation(
             }
         });
         let impostor_ranges = settings.impostor.map(|_| chain_ranges(size, quality.0));
+        let textures = settings.textures.then(|| {
+            crate::impostor::textures_fingerprint(library.as_deref(), options.texture_names())
+        });
         *entry = Entry::Ready(Arc::new(Generated {
             levels: level_assets,
             impostor_ranges,
             embed_depth,
             specimen,
+            textures,
         }));
     }
 }
