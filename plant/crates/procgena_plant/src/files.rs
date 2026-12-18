@@ -872,9 +872,6 @@ impl Recipe for PlantRecipe {
             plant,
         }
     }
-    fn all() -> impl Iterator<Item = &'static Self> {
-        std::iter::empty()
-    }
     fn check(plant: &PlantParams) -> Result<(), String> {
         validate_plant(plant).map_err(|error| error.to_string())
     }

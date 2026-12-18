@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::*;
+use crate::library::{Library, RecipeFile};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -61,6 +62,7 @@ struct Thing {
     thing: Options,
 }
 
+/// The built-in things that [`library`] holds as files.
 static ALL: LazyLock<Vec<Thing>> = LazyLock::new(|| {
     vec![
         Thing {
@@ -131,9 +133,6 @@ impl Recipe for Thing {
             thing,
         }
     }
-    fn all() -> impl Iterator<Item = &'static Self> {
-        ALL.iter()
-    }
     fn check(options: &Options) -> Result<(), String> {
         if options.height < 0.0 {
             return Err("height must not be negative".to_owned());
@@ -142,10 +141,27 @@ impl Recipe for Thing {
     }
 }
 
+/// A library of things whose built-in recipes are [`ALL`], written as files.
+fn library() -> Library {
+    let mut library = Library::new();
+    library.register::<Thing>();
+    let files = ALL
+        .iter()
+        .map(|thing| RecipeFile {
+            kind: Thing::KIND,
+            key: thing.key.to_string(),
+            path: format!("recipes/thing/{}.thing.yml", thing.key).into(),
+            text: write(thing, None),
+        })
+        .collect();
+    library.load_builtin_files(files);
+    library
+}
+
 #[test]
 fn a_file_changes_only_what_it_names() {
     let text = "base: tall\nthing:\n  enabled: yes\n  level:\n    1: 0.75\n";
-    let thing: Thing = read("mine", text).unwrap();
+    let thing: Thing = library().read("mine", text).unwrap();
     let expected = Options {
         enabled: true,
         level: PerLevel {
@@ -229,9 +245,14 @@ fn errors_name_the_setting() {
 
 #[test]
 fn errors_report_bad_files() {
-    let error = read::<Thing>("mine", "base: nope\n").unwrap_err();
+    let error = library().read::<Thing>("mine", "base: nope\n").unwrap_err();
     assert!(
         matches!(&error, RecipeFileError::UnknownBase { key, known } if key == "nope" && known.len() == 3),
+        "{error:?}"
+    );
+    let error = read::<Thing>("mine", "base: tall\n").unwrap_err();
+    assert!(
+        matches!(&error, RecipeFileError::BaseNeedsLibrary { key, .. } if key == "tall"),
         "{error:?}"
     );
 
@@ -284,7 +305,7 @@ fn a_written_file_holds_only_what_differs_and_reads_back() {
         text,
         "base: tall\nname: Mine\ndescription: My own.\nthing:\n  height: 0.6\n  end:\n    kind: axe\n    angle: 20.0\n    jaggedness: 0.1\n  level:\n    \"1\": 0.7\n"
     );
-    assert_eq!(read::<Thing>("mine", &text).unwrap(), thing);
+    assert_eq!(library().read::<Thing>("mine", &text).unwrap(), thing);
 
     // Without a base, the file is relative to the defaults.
     let text = write(&thing, None);
@@ -354,12 +375,16 @@ fn bad_tags_and_aliases_name_the_path() {
 
 #[test]
 fn read_passes_on_tags_and_aliases_without_changing_the_options() {
-    let plain = read::<Thing>("mine", "base: tall\nthing:\n  height: 4.0\n").unwrap();
-    let tagged = read::<Thing>(
-        "mine",
-        "base: tall\ntags: [conifer]\naliases: [old_mine]\nthing:\n  height: 4.0\n",
-    )
-    .unwrap();
+    let library = library();
+    let plain = library
+        .read::<Thing>("mine", "base: tall\nthing:\n  height: 4.0\n")
+        .unwrap();
+    let tagged = library
+        .read::<Thing>(
+            "mine",
+            "base: tall\ntags: [conifer]\naliases: [old_mine]\nthing:\n  height: 4.0\n",
+        )
+        .unwrap();
     assert_eq!(tagged.tags, ["conifer"]);
     assert_eq!(tagged.aliases, ["old_mine"]);
     assert_eq!(tagged.thing, plain.thing);
@@ -372,20 +397,7 @@ fn read_passes_on_tags_and_aliases_without_changing_the_options() {
     );
 }
 
-#[test]
-fn groups_keep_catalogue_order() {
-    let groups = groups::<Thing>();
-    let keys: Vec<(&str, Vec<&str>)> = groups
-        .iter()
-        .map(|(group, recipes)| (*group, recipes.iter().map(|recipe| recipe.key()).collect()))
-        .collect();
-    assert_eq!(
-        keys,
-        vec![("Big", vec!["tall", "huge"]), ("Little", vec!["small"])]
-    );
-}
-
-/// A recipe type whose built-in recipes are files only.
+/// A recipe type declared with the macro.
 #[derive(Debug, Clone, PartialEq)]
 struct Loose {
     key: Cow<'static, str>,
@@ -400,8 +412,7 @@ crate::catalogue! {
 }
 
 #[test]
-fn a_kind_without_recipes_in_code_reads_full_files_and_refuses_a_base() {
-    assert_eq!(Loose::all().count(), 0);
+fn from_yaml_reads_full_files_and_refuses_a_base() {
     let high = Loose::from_yaml("high", "loose:\n  height: 2.0\n").unwrap();
     assert_eq!(high.loose.height, 2.0);
     assert_eq!(Loose::from_yaml("high", &high.to_yaml(None)).unwrap(), high);

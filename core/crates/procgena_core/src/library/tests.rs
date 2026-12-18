@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "the catalogues here declare functions only some tests use"
+    reason = "the recipe types here have functions only some tests use"
 )]
 
 use std::borrow::Cow;
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::*;
-use crate::recipe::{Document, FILE_GROUP, RecipeFileError, to_value};
+use crate::recipe::{Document, FILE_GROUP, Recipe, RecipeFileError, to_value};
 
 /// A rock's settings. A pile's rock given as settings without a base
 /// leaves out what it doesn't change.
@@ -38,14 +38,11 @@ struct RockRecipe {
     description: Cow<'static, str>,
     group: Cow<'static, str>,
     rock: RockOptions,
-    /// Inherited from a base, never written in a file.
-    weight: f32,
 }
 
 crate::catalogue! {
     RockRecipe {
         rock: RockOptions,
-        inherit: [weight],
         check: |options| {
             if options.size < 0.0 {
                 return Err("size must not be negative".to_owned());
@@ -53,14 +50,37 @@ crate::catalogue! {
             Ok(())
         },
     }
-    "Large" {
-        boulder { name: "Boulder", description: "A big rock.", weight: 900.0 }
-            => RockOptions { size: 2.5, rough: true };
+}
+
+/// The built-in boulder's text.
+const BOULDER: &str =
+    "name: Boulder\ndescription: A big rock.\ngroup: Large\nrock:\n  size: 2.5\n  rough: true\n";
+
+/// The built-in pebble's text.
+const PEBBLE: &str =
+    "name: Pebble\ndescription: A small rock.\ngroup: Small\nrock:\n  size: 0.1\n  rough: false\n";
+
+/// The built-in cairn's text.
+const CAIRN: &str = "name: Cairn\ndescription: Stacked rocks.\ngroup: Piles\npile:\n  rocks:\n  \
+                     - size: 1.0\n    rough: false\n";
+
+/// A built-in recipe file of `kind` with `key` and `text`.
+fn builtin_file(kind: &'static str, key: &str, text: &str) -> RecipeFile {
+    RecipeFile {
+        kind,
+        key: key.to_owned(),
+        path: format!("recipes/{kind}/{key}.{kind}.yml").into(),
+        text: text.to_owned(),
     }
-    "Small" {
-        pebble { name: "Pebble", description: "A small rock.", weight: 0.1 }
-            => RockOptions { size: 0.1, rough: false };
-    }
+}
+
+/// The built-in rocks and piles: a boulder, a pebble and a cairn.
+fn builtin_files() -> Vec<RecipeFile> {
+    vec![
+        builtin_file("rock", "boulder", BOULDER),
+        builtin_file("rock", "pebble", PEBBLE),
+        builtin_file("pile", "cairn", CAIRN),
+    ]
 }
 
 /// A pile of rocks: each rock is a rock recipe's key, or settings laid
@@ -156,16 +176,19 @@ crate::catalogue! {
         references: References { slots: pile_slots },
         check: |_| Ok(()),
     }
-    "Piles" {
-        cairn { name: "Cairn", description: "Stacked rocks." }
-            => PileOptions { rocks: vec![RockOptions::default().into()] };
-    }
 }
 
+/// A library of rocks and piles holding [`builtin_files`].
 fn library() -> Library {
     let mut library = Library::new();
     library.register::<RockRecipe>().register::<PileRecipe>();
+    library.load_builtin_files(builtin_files());
     library
+}
+
+/// A recipe of `P` read on its own from `text`, as the built-in `key`.
+fn recipe<P: Recipe>(key: &str, text: &str) -> P {
+    crate::recipe::read(key, text).unwrap()
 }
 
 #[test]
@@ -194,12 +217,10 @@ fn a_project_recipe_can_be_the_base_of_another() {
     );
     assert_eq!(taller.name, "Taller");
     assert_eq!(taller.group, FILE_GROUP);
-    // Fields a file can't set come from the built-in at the chain's root.
-    assert_eq!(taller.weight, 900.0);
 
-    // A built-in recipe resolves to itself.
+    // A built-in recipe resolves to its file.
     let boulder = library.resolve::<RockRecipe>("boulder").unwrap();
-    assert_eq!(*boulder, *RockRecipe::boulder());
+    assert_eq!(*boulder, recipe::<RockRecipe>("boulder", BOULDER));
 }
 
 #[test]
@@ -216,7 +237,6 @@ fn a_recipe_without_a_base_inherits_defaults() {
             rough: false
         }
     );
-    assert_eq!(plain.weight, 0.0);
 }
 
 #[test]
@@ -283,7 +303,6 @@ fn a_key_in_two_layers_is_named_with_its_namespace() {
     // Each layer is reached by its namespace; the key never includes it.
     let mine = library.resolve::<RockRecipe>("quarry:boulder").unwrap();
     assert_eq!((mine.rock.size, mine.key.as_ref()), (7.0, "boulder"));
-    assert_eq!(mine.weight, 900.0);
     let builtin = library.resolve::<RockRecipe>("builtin:boulder").unwrap();
     assert_eq!(builtin.rock.size, 2.5);
 
@@ -682,7 +701,6 @@ fn a_file_s_references_look_in_its_own_layer_first() {
         .unwrap();
     let mine = library.resolve::<RockRecipe>("quarry:pebble").unwrap();
     assert_eq!(mine.rock.size, 0.5);
-    assert_eq!(mine.weight, 0.1);
 
     // A project file's bare key names the project's pebble...
     library
@@ -723,7 +741,6 @@ fn a_document_not_in_the_library_reads_over_project_bases() {
             rough: false
         }
     );
-    assert_eq!(rock.weight, 900.0);
 }
 
 #[test]
@@ -810,12 +827,12 @@ fn keys(library: &Library, kind: &str, layer: Layer) -> Vec<String> {
 const GRANITE: &str = "name: Granite\ngroup: Hard\nrock:\n  size: 3.0\n  rough: true\n";
 
 #[test]
-fn a_kind_with_a_folder_takes_its_built_ins_from_it_only() {
+fn loading_an_assets_folder_replaces_every_built_in() {
     let assets = assets_folder("folder_only", &[("rock/granite.rock.yml", GRANITE)]);
     let mut library = library();
     library.load_assets(&assets).unwrap();
 
-    // Rocks come from the folder, and the code catalogue's are gone.
+    // Rocks come from the folder, and the files loaded before are gone.
     assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
     assert!(matches!(
         library.resolve::<RockRecipe>("boulder"),
@@ -834,12 +851,13 @@ fn a_kind_with_a_folder_takes_its_built_ins_from_it_only() {
             rough: true
         }
     );
-    assert_eq!(granite.weight, 0.0);
 
-    // Piles have no folder, so they still come from their code catalogue.
-    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["cairn"]);
-    let cairn = library.resolve::<PileRecipe>("cairn").unwrap();
-    assert_eq!(*cairn, *PileRecipe::cairn());
+    // Piles have no folder, so there are none.
+    assert!(keys(&library, "pile", Layer::BuiltIn).is_empty());
+    assert!(matches!(
+        library.resolve::<PileRecipe>("cairn"),
+        Err(RecipeFileError::UnknownRecipe { .. })
+    ));
     assert!(library.problems().is_empty());
     std::fs::remove_dir_all(&assets).unwrap();
 }
@@ -864,6 +882,7 @@ fn kinds_registered_after_loading_the_assets_read_their_folders() {
             ("rock/granite.rock.yml", GRANITE),
             ("rock/broken.rock.yml", "rock: [\n"),
             ("rock/notes.txt", "hello"),
+            ("pile/cairn.pile.yml", CAIRN),
             ("moss/green.moss.yml", ""),
         ],
     );
@@ -881,26 +900,22 @@ fn kinds_registered_after_loading_the_assets_read_their_folders() {
 }
 
 #[test]
-fn a_kind_registered_late_without_a_folder_keeps_its_code_catalogue() {
-    let assets = assets_folder("register_late_code", &[("rock/granite.rock.yml", GRANITE)]);
+fn a_kind_registered_late_without_a_folder_has_no_built_ins() {
+    let assets = assets_folder("register_late_none", &[("rock/granite.rock.yml", GRANITE)]);
     let mut library = Library::new();
     library.load_assets(&assets).unwrap();
     library.register::<PileRecipe>().register::<RockRecipe>();
-    assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["cairn"]);
-    assert_eq!(
-        *library.resolve::<PileRecipe>("cairn").unwrap(),
-        *PileRecipe::cairn()
-    );
+    assert!(keys(&library, "pile", Layer::BuiltIn).is_empty());
     assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
     std::fs::remove_dir_all(&assets).unwrap();
 
     // Built-in files given directly aren't read again from anywhere.
     let mut given = Library::new();
     given.register::<RockRecipe>();
-    given.load_builtin_files(&["rock"], Vec::new());
+    given.load_builtin_files(vec![builtin_file("rock", "granite", GRANITE)]);
     given.register::<PileRecipe>();
-    assert!(keys(&given, "rock", Layer::BuiltIn).is_empty());
-    assert_eq!(keys(&given, "pile", Layer::BuiltIn), ["cairn"]);
+    assert_eq!(keys(&given, "rock", Layer::BuiltIn), ["granite"]);
+    assert!(keys(&given, "pile", Layer::BuiltIn).is_empty());
 }
 
 #[test]
@@ -1032,8 +1047,6 @@ fn a_project_recipe_can_take_a_folder_built_in_s_key_as_its_base() {
             rough: true
         }
     );
-    // A kind with a folder inherits nothing from its code catalogue.
-    assert_eq!(mine.weight, 0.0);
     assert_eq!(
         library.builtin_root("rock", "quarry:pebble").as_deref(),
         Some("pebble")
@@ -1245,32 +1258,28 @@ fn loading_built_ins_again_replaces_them() {
     let first = assets_folder("again_first", &[("rock/granite.rock.yml", GRANITE)]);
     let second = assets_folder(
         "again_second",
-        &[("pile/heap.pile.yml", "pile:\n  rocks: [pebble]\n")],
+        &[
+            ("rock/pebble.rock.yml", PEBBLE),
+            ("pile/heap.pile.yml", "pile:\n  rocks: [pebble]\n"),
+        ],
     );
     let mut library = library();
     library.load_assets(&first).unwrap();
     library.load_assets(&second).unwrap();
 
-    // Rocks have no folder now, so they come from their code catalogue
-    // again; piles come from the folder.
-    assert_eq!(
-        keys(&library, "rock", Layer::BuiltIn),
-        ["boulder", "pebble"]
-    );
+    // Only the second folder's recipes are built in.
+    assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["pebble"]);
     assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["heap"]);
     let heap = library.resolve::<PileRecipe>("heap").unwrap();
     assert_eq!(heap.pile.rocks[0].size, 0.1);
 
-    // Files given directly; a kind given with no files has no built-ins.
-    library.load_builtin_files(
-        &["rock"],
-        vec![RecipeFile {
-            kind: "pile",
-            key: "stack".to_owned(),
-            path: PathBuf::from("stack.pile.yml"),
-            text: "name: Stack\n".to_owned(),
-        }],
-    );
+    // Files given directly; a kind given no files has no built-ins.
+    library.load_builtin_files(vec![RecipeFile {
+        kind: "pile",
+        key: "stack".to_owned(),
+        path: PathBuf::from("stack.pile.yml"),
+        text: "name: Stack\n".to_owned(),
+    }]);
     assert!(keys(&library, "rock", Layer::BuiltIn).is_empty());
     assert_eq!(keys(&library, "pile", Layer::BuiltIn), ["stack"]);
     for folder in [first, second] {
@@ -1315,7 +1324,7 @@ fn a_recipe_read_twice_is_the_same_until_the_library_changes() {
         },
         &|library| library.set_namespace("quarry").unwrap(),
         &|library| {
-            library.load_builtin_files(&[], Vec::new());
+            library.load_builtin_files(builtin_files());
         },
     ];
     let mut last = first;
@@ -1330,6 +1339,7 @@ fn a_recipe_read_twice_is_the_same_until_the_library_changes() {
     // Registering a kind forgets too.
     let mut rocks = Library::new();
     rocks.register::<RockRecipe>();
+    rocks.load_builtin_files(vec![builtin_file("rock", "pebble", PEBBLE)]);
     let before = rocks.resolve::<RockRecipe>("pebble").unwrap();
     rocks.register::<PileRecipe>();
     assert!(!Arc::ptr_eq(
@@ -1763,10 +1773,6 @@ crate::catalogue! {
         references: References { slots: ring_slots },
         check: |_| Ok(()),
     }
-    "Rings" {
-        plain_ring { name: "Plain ring", description: "A ring on its own." }
-            => RingOptions::default();
-    }
 }
 
 /// A library with rocks and piles, and a pile `heap` of a project rock,
@@ -1930,6 +1936,11 @@ fn relinking_follows_an_edited_reference() {
 fn recipes_that_refer_to_each_other_in_a_loop_are_an_error() {
     let mut library = Library::new();
     library.register::<RingRecipe>();
+    library.load_builtin_files(vec![builtin_file(
+        "ring",
+        "plain_ring",
+        "name: Plain ring\ndescription: A ring on its own.\ngroup: Rings\n",
+    )]);
     library
         .add("ring", "a", "ring:\n  next: b\n", None)
         .unwrap();

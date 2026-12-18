@@ -26,16 +26,15 @@ pub enum RecipeFileError {
         /// The keys a file may have.
         expected: Vec<String>,
     },
-    /// `base` names no built-in recipe.
+    /// `base` names no recipe in the library.
     UnknownBase {
         /// The key the file gave.
         key: String,
-        /// Every built-in recipe's key.
+        /// The keys of the recipes the base could have named.
         known: Vec<String>,
     },
-    /// The file names a `base`, but its kind keeps no built-in recipes in
-    /// code, so only a [`Library`](crate::library::Library) can find the
-    /// base: read the file with
+    /// The file names a `base`, which only a
+    /// [`Library`](crate::library::Library) can find: read the file with
     /// [`Library::read`](crate::library::Library::read) instead.
     BaseNeedsLibrary {
         /// The file's kind, such as `"fruit"`.

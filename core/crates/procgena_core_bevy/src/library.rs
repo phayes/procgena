@@ -25,9 +25,10 @@ use {
 /// When the app has no library, the first plugin inserts one. On native
 /// builds it holds the built-in recipes of the folder of built-in assets,
 /// [`assets_dir`](procgena_core::library::assets_dir). If that folder
-/// can't be read, it logs a warning naming the folder and why, and each
-/// kind takes its built-in recipes from its code catalogue instead. On the
-/// web nothing is read, and every kind uses its code catalogue.
+/// can't be read, it logs a warning naming the folder and why, and the
+/// library has no built-in recipes. On the web nothing is read, and the
+/// library has no built-in recipes: give it some with
+/// [`load_builtin_files`](procgena_core::library::Library::load_builtin_files).
 ///
 /// An app may insert its own library with [`new`](Self::new), for example
 /// one holding a project's recipes, before or after the plugins. It gets
@@ -213,8 +214,8 @@ fn builtin_library() -> Library {
     read_builtin_assets(&assets_dir())
 }
 
-/// The library for an app that inserted none: on the web, one that reads
-/// nothing, so every kind uses its code catalogue.
+/// The library for an app that inserted none: on the web, one with no
+/// built-in recipes.
 #[cfg(target_arch = "wasm32")]
 fn builtin_library() -> Library {
     Library::new()
@@ -222,15 +223,14 @@ fn builtin_library() -> Library {
 
 /// A library holding the built-in recipes of the folder of built-in assets
 /// `assets`. If the folder can't be read, it logs a warning naming the
-/// folder and why, and returns a library that reads nothing, so every kind
-/// uses its code catalogue.
+/// folder and why, and returns a library with no built-in recipes.
 #[cfg(not(target_arch = "wasm32"))]
 fn read_builtin_assets(assets: &Path) -> Library {
     let mut library = Library::new();
     if let Err(error) = library.load_assets(assets) {
         warn!(
-            "can't read the built-in assets folder {}: {error}. Built-in recipes come from \
-             code instead; set {ASSETS_ENV} to the `assets` folder of a procgena checkout",
+            "can't read the built-in assets folder {}: {error}. There are no built-in \
+             recipes; set {ASSETS_ENV} to the `assets` folder of a procgena checkout",
             assets.display()
         );
     }
@@ -287,9 +287,6 @@ mod tests {
                 fn into_options(self) {}
                 fn from_parts(_: RecipeMeta, (): (), _: Option<&'static Self>) -> Self {
                     Self
-                }
-                fn all() -> impl Iterator<Item = &'static Self> {
-                    std::iter::empty()
                 }
             }
         };

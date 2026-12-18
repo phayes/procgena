@@ -1,10 +1,10 @@
 //! Recipes and recipe files for every procgena level.
 //!
 //! A recipe is a named, ready-made set of options: a tree, a stone, a
-//! layer of trees, a Terrain. Each generator crate lists its built-in
-//! recipes in a catalogue and implements [`Recipe`] for its recipe type.
-//! This module reads and writes those recipes as YAML files, so people can
-//! keep their own variants next to their game and comment them.
+//! layer of trees, a Terrain. Each generator crate implements [`Recipe`]
+//! for its recipe type, and its built-in recipes are files in the folder of
+//! built-in assets. This module reads and writes recipes as YAML files, so
+//! people can keep their own variants next to their game and comment them.
 //!
 //! # The file format
 //!
@@ -50,8 +50,8 @@
 //!
 //! # Reading and writing
 //!
-//! [`catalogue!`](crate::catalogue) declares a crate's built-in recipes and implements
-//! [`Recipe`] for them. [`read`] turns a file's text into a recipe, and
+//! [`catalogue!`](crate::catalogue) implements [`Recipe`] for a crate's
+//! recipe type. [`read`] turns a file's text into a recipe, and
 //! [`write`](fn@write) turns a recipe into a file's text, writing only what differs
 //! from a base. Writing always produces a fresh file: comments and layout
 //! in a file it replaces are lost.
@@ -74,7 +74,7 @@ mod merge;
 
 pub use document::{Document, FILE_GROUP};
 pub use error::RecipeFileError;
-pub use file::{Recipe, RecipeMeta, groups, read, write};
+pub use file::{Recipe, RecipeMeta, read, write};
 pub use merge::{diff, from_value, merge, to_value, to_yaml};
 
 #[cfg(test)]

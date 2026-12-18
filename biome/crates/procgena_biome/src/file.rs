@@ -247,9 +247,6 @@ impl Recipe for BiomeFile {
     fn from_parts(meta: RecipeMeta, options: Self::Options, _: Option<&'static Self>) -> Self {
         Self { meta, options }
     }
-    fn all() -> impl Iterator<Item = &'static Self> {
-        std::iter::empty()
-    }
     fn check(options: &BiomeOptions) -> Result<(), String> {
         options.resolve().map(drop)
     }

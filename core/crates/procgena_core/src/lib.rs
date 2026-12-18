@@ -21,7 +21,7 @@
 //! - [`CopyAddress`]: names one placed copy anywhere in a World, and
 //!   [`Address`] a part of one, through pinned [`PartStep`]s.
 //! - [`choose_slot`]: which specimen of a pool a placed copy draws.
-//! - [`recipe`]: named, ready-made options in catalogues, and `.<kind>.yml`
+//! - [`recipe`]: named, ready-made options, and `.<kind>.yml`
 //!   recipe files that name a base recipe and give only what differs.
 //! - [`library`]: the [`Library`](library::Library) of built-in and
 //!   project recipes, looked up by key, with the references between them;

@@ -2,7 +2,7 @@
 //! looked up together by key.
 
 use std::any::{Any, TypeId};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -210,8 +210,6 @@ struct KindEntry {
     kind: &'static str,
     default_value: fn() -> Value,
     references: References,
-    code_entries: fn() -> Vec<Entry>,
-    code_value: fn(&str) -> Option<Value>,
     /// The typed settings of a recipe of this kind, written back out with
     /// links: see [`typed_value`].
     typed: fn(&Library, Layer, &str, &mut Chain, Via) -> Result<Value, RecipeFileError>,
@@ -320,9 +318,8 @@ fn file_entry(layer: Layer, recipe: &LibraryRecipe) -> Entry {
 /// files over them, looked up by kind and key.
 ///
 /// Register each recipe type with [`register`](Self::register). Load the
-/// built-in recipe files with [`load_assets`](Self::load_assets): a kind
-/// with a folder there takes its built-in recipes from that folder only,
-/// and a kind without one takes them from its type's code catalogue. Then
+/// built-in recipe files with [`load_assets`](Self::load_assets): each
+/// kind takes its built-in recipes from its folder there. Then
 /// add a project with [`load_folder`](Self::load_folder) or
 /// [`add`](Self::add).
 ///
@@ -353,8 +350,6 @@ pub struct Library {
     kinds: Arc<Vec<KindEntry>>,
     namespace: Option<String>,
     project: Arc<RecipeSet>,
-    /// The kinds whose built-in recipes come from `builtin`.
-    builtin_kinds: Arc<HashSet<&'static str>>,
     builtin: Arc<RecipeSet>,
     memory: Arc<Memory>,
 }
@@ -365,7 +360,6 @@ impl fmt::Debug for Library {
             .field("kinds", &self.kinds().collect::<Vec<_>>())
             .field("namespace", &self.namespace)
             .field("project", &self.project)
-            .field("builtin_kinds", &self.builtin_kinds)
             .field("builtin", &self.builtin)
             .finish_non_exhaustive()
     }
@@ -421,12 +415,11 @@ impl Library {
 
     /// Adds the recipe type `P`.
     ///
-    /// Its built-in recipes follow the same rule whether it is registered
-    /// before or after [`load_assets`](Self::load_assets): when the folder
-    /// of built-in assets that was loaded has a folder for its kind, they
-    /// are the files there and nothing else; otherwise they are those of its
-    /// code catalogue. Registering after `load_assets` reads that kind's
-    /// folder at once. Built-in files given with
+    /// Its built-in recipes are the files in its kind's folder in the folder
+    /// of built-in assets, whether it is registered before or after
+    /// [`load_assets`](Self::load_assets): registering after `load_assets`
+    /// reads that kind's folder at once. A kind with no folder there has no
+    /// built-in recipes. Built-in files given with
     /// [`load_builtin_files`](Self::load_builtin_files) are not read again.
     ///
     /// # Panics
@@ -443,8 +436,6 @@ impl Library {
             kind: P::KIND,
             default_value: default_value::<P>,
             references: P::references(),
-            code_entries: code_entries::<P>,
-            code_value: code_value::<P>,
             typed: typed_value::<P>,
             check: checked_value::<P>,
         });
@@ -489,7 +480,6 @@ impl Library {
             builtin.insert(recipe);
         }
         builtin.problems = problems;
-        Arc::make_mut(&mut self.builtin_kinds).insert(kind);
     }
 
     /// Every registered kind, in the order registered.
@@ -510,11 +500,11 @@ impl Library {
     /// Replaces the built-in recipe files with those in `assets`, a folder
     /// of built-in assets, laid out as `recipes/<kind>/<key>.<kind>.yml`.
     ///
-    /// Each kind with a folder there takes its built-in recipes from that
-    /// folder, and nowhere else; the other kinds take theirs from their code
-    /// catalogues. This holds for kinds registered later too: the library
-    /// reads a kind's folder when [`register`](Self::register) adds it, so
-    /// the order of the calls doesn't matter.
+    /// Each kind takes its built-in recipes from its folder there, and a
+    /// kind with no folder has none. This holds for kinds registered later
+    /// too: the library reads a kind's folder when
+    /// [`register`](Self::register) adds it, so the order of the calls
+    /// doesn't matter.
     ///
     /// The folder holds the recipes of every kind, and a library may
     /// register only some of them: the folder of a kind it doesn't register
@@ -532,9 +522,8 @@ impl Library {
     /// folder, and [`LoadError::Folder`] when its `recipes` folder can't be
     /// read. The library is unchanged then.
     pub fn load_assets(&mut self, assets: &Path) -> Result<(), LoadError> {
-        let (kinds, builtin) = self.read_assets(assets)?;
+        let builtin = self.read_assets(assets)?;
         self.forget();
-        self.builtin_kinds = Arc::new(kinds);
         self.builtin = Arc::new(builtin);
         Ok(())
     }
@@ -543,20 +532,17 @@ impl Library {
     /// [`load_assets`](Self::load_assets) does with the files it reads.
     /// [`refresh`](Self::refresh) leaves them as they are.
     ///
-    /// Each registered kind in `kinds`, and each kind a file has, takes its
-    /// built-in recipes from `files` only, even when none of them is of
-    /// that kind. A file that isn't a recipe file of a registered kind is
-    /// listed in [`problems`](Self::problems) and skipped.
-    pub fn load_builtin_files(&mut self, kinds: &[&str], files: Vec<RecipeFile>) {
-        let (kinds, builtin) = self.read_files(kinds, files, Vec::new());
+    /// A file that isn't a recipe file of a registered kind is listed in
+    /// [`problems`](Self::problems) and skipped.
+    pub fn load_builtin_files(&mut self, files: Vec<RecipeFile>) {
+        let builtin = self.read_files(files, Vec::new());
         self.forget();
-        self.builtin_kinds = Arc::new(kinds);
         self.builtin = Arc::new(builtin);
     }
 
     /// The built-in layer that the folder of built-in assets `assets`
-    /// holds: the kinds it has folders for, and its files.
-    fn read_assets(&self, assets: &Path) -> Result<(HashSet<&'static str>, RecipeSet), LoadError> {
+    /// holds.
+    fn read_assets(&self, assets: &Path) -> Result<RecipeSet, LoadError> {
         check_assets_manifest(assets).map_err(LoadError::Manifest)?;
         let recipes = assets.join("recipes");
         let kinds: Vec<&'static str> = self.kinds().collect();
@@ -568,33 +554,16 @@ impl Library {
         // The folder holds every kind; one this library doesn't know is skipped quietly.
         scan.problems
             .retain(|problem| !matches!(problem, Problem::UnknownKind { .. }));
-        let folders: Vec<&'static str> = kinds
-            .into_iter()
-            .filter(|kind| recipes.join(kind).is_dir())
-            .collect();
-        let (kinds, mut builtin) = self.read_files(&folders, scan.files, scan.problems);
+        let mut builtin = self.read_files(scan.files, scan.problems);
         builtin.folder = Some(assets.to_owned());
-        Ok((kinds, builtin))
+        Ok(builtin)
     }
 
-    /// The built-in layer that `files` make, for `kinds` and the kinds of
-    /// `files`, with `problems` already found reading them.
-    fn read_files(
-        &self,
-        kinds: &[&str],
-        files: Vec<RecipeFile>,
-        mut problems: Vec<Problem>,
-    ) -> (HashSet<&'static str>, RecipeSet) {
-        let mut builtin_kinds: HashSet<&'static str> = kinds
-            .iter()
-            .filter_map(|kind| self.kind(kind))
-            .map(|entry| entry.kind)
-            .collect();
+    /// The built-in layer that `files` make, with `problems` already found
+    /// reading them.
+    fn read_files(&self, files: Vec<RecipeFile>, mut problems: Vec<Problem>) -> RecipeSet {
         let mut builtin = RecipeSet::default();
         for file in files {
-            if let Some(entry) = self.kind(file.kind) {
-                builtin_kinds.insert(entry.kind);
-            }
             match self.parse_file(file.kind, &file.key, &file.text, Some(file.path)) {
                 Ok(recipe) => builtin.insert(recipe),
                 Err(problem) => problems.push(problem),
@@ -604,7 +573,7 @@ impl Library {
         // List the problems in the order the folder is laid out.
         problems.sort_by(|a, b| a.path().cmp(&b.path()));
         builtin.problems = problems;
-        (builtin_kinds, builtin)
+        builtin
     }
 
     /// The project layer that the `recipes` folder of a project holds.
@@ -671,8 +640,7 @@ impl Library {
         // Replace the layers, and compare each with what it was.
         let before = self.clone();
         self.forget();
-        if let Some((kinds, builtin)) = builtin {
-            self.builtin_kinds = Arc::new(kinds);
+        if let Some(builtin) = builtin {
             self.builtin = Arc::new(builtin);
         }
         if let Some(project) = project {
@@ -706,27 +674,16 @@ impl Library {
             .collect())
     }
 
-    /// Every recipe of `layer`, by kind and key, with its file's parts:
-    /// `None` for one from a code catalogue.
-    fn documents(&self, layer: Layer) -> HashMap<(&'static str, String), Option<&Document>> {
-        match layer {
-            Layer::Project => self
-                .project
-                .list
-                .iter()
-                .map(|recipe| ((recipe.kind, recipe.key.clone()), Some(&recipe.document)))
-                .collect(),
-            Layer::BuiltIn => self
-                .kinds
-                .iter()
-                .flat_map(|entry| {
-                    self.builtin_keys(entry).into_iter().map(|key| {
-                        let file = self.builtin.get(entry.kind, &key);
-                        ((entry.kind, key), file.map(|file| &file.document))
-                    })
-                })
-                .collect(),
-        }
+    /// Every recipe of `layer`, by kind and key, with its file's parts.
+    fn documents(&self, layer: Layer) -> HashMap<(&'static str, String), &Document> {
+        let set = match layer {
+            Layer::Project => &self.project,
+            Layer::BuiltIn => &self.builtin,
+        };
+        set.list
+            .iter()
+            .map(|recipe| ((recipe.kind, recipe.key.clone()), &recipe.document))
+            .collect()
     }
 
     /// Adds the text of a recipe file to the project layer, replacing a
@@ -889,7 +846,6 @@ impl Library {
     fn has(&self, layer: Layer, entry: &KindEntry, key: &str) -> bool {
         match layer {
             Layer::Project => self.project.get(entry.kind, key).is_some(),
-            Layer::BuiltIn if self.code_backed(entry.kind) => (entry.code_value)(key).is_some(),
             Layer::BuiltIn => self.builtin.get(entry.kind, key).is_some(),
         }
     }
@@ -902,9 +858,6 @@ impl Library {
     /// The built-in recipes of the kind `entry` describes, as the library
     /// lists them, in no particular order.
     fn builtin_entries(&self, entry: &KindEntry) -> Vec<Entry> {
-        if self.code_backed(entry.kind) {
-            return (entry.code_entries)();
-        }
         self.builtin
             .of_kind(entry.kind)
             .map(|recipe| file_entry(Layer::BuiltIn, recipe))
@@ -1306,12 +1259,9 @@ impl Library {
         };
         match layer {
             Layer::BuiltIn => {
-                let mut value = if self.code_backed(entry.kind) {
-                    (entry.code_value)(key).ok_or_else(unknown)?
-                } else {
-                    let recipe = self.builtin.get(entry.kind, key).ok_or_else(unknown)?;
-                    self.over_base(entry, Layer::BuiltIn, key, &recipe.document, chain)?
-                };
+                let recipe = self.builtin.get(entry.kind, key).ok_or_else(unknown)?;
+                let mut value =
+                    self.over_base(entry, Layer::BuiltIn, key, &recipe.document, chain)?;
                 qualify_builtin_references(&entry.references, &mut value);
                 Ok(value)
             }
@@ -1520,11 +1470,6 @@ impl Library {
     /// The library remembers the recipe: asking again gives the same `Arc`
     /// until the library changes. Errors are not remembered.
     ///
-    /// A recipe takes the fields its type inherits from a base (see
-    /// [`catalogue!`](crate::catalogue)'s `inherit`) from the code
-    /// catalogue's recipe at the root of its `base` chain, and has their
-    /// defaults when the chain reaches none.
-    ///
     /// # Errors
     ///
     /// Returns the errors of [`settings`](Self::settings), the errors of
@@ -1622,24 +1567,13 @@ impl Library {
     ) -> Result<P, RecipeFileError> {
         let key = key.to_owned();
         let value = self.settings_of(P::KIND, layer, &key, chain)?;
-        let (meta, base) = match layer {
-            Layer::BuiltIn if self.code_backed(P::KIND) => {
-                let recipe = P::named(&key).expect("settings_of found the code recipe");
-                (code_meta(recipe), Some(recipe))
-            }
-            Layer::BuiltIn => {
-                let recipe = self.builtin.get(P::KIND, &key);
-                let document = &recipe.expect("settings_of found the file").document;
-                (RecipeMeta::from_document(&key, document), None)
-            }
-            Layer::Project => {
-                let recipe = self.project.get(P::KIND, &key);
-                let document = &recipe.expect("settings_of found the file").document;
-                let meta = RecipeMeta::from_document(&key, document);
-                (meta, self.root_builtin::<P>(&key, document))
-            }
+        let recipe = match layer {
+            Layer::BuiltIn => self.builtin.get(P::KIND, &key),
+            Layer::Project => self.project.get(P::KIND, &key),
         };
-        self.finish(value, meta, base, chain)
+        let document = &recipe.expect("settings_of found the file").document;
+        let meta = RecipeMeta::from_document(&key, document);
+        self.finish(value, meta, chain)
     }
 
     /// Reads a recipe of type `P` from the text of a file, like
@@ -1657,22 +1591,15 @@ impl Library {
         let mut chain = Vec::new();
         let value = self.over_base(entry, Layer::Project, key, &document, &mut chain)?;
         let meta = RecipeMeta::from_document(key, &document);
-        self.finish(
-            value,
-            meta,
-            self.root_builtin::<P>(key, &document),
-            &mut chain,
-        )
+        self.finish(value, meta, &mut chain)
     }
 
-    /// The recipe of type `P` with the full settings `value`, its name
-    /// parts and the code catalogue's recipe it inherits fields from, read
-    /// from the recipes in `chain`.
+    /// The recipe of type `P` with the full settings `value` and its name
+    /// parts, read from the recipes in `chain`.
     fn finish<P: Recipe>(
         &self,
         mut value: Value,
         meta: RecipeMeta,
-        base: Option<&'static P>,
         chain: &mut Chain,
     ) -> Result<P, RecipeFileError> {
         // References replaced by links to what they name.
@@ -1682,7 +1609,7 @@ impl Library {
         // Read and check the options.
         let options: P::Options = from_value(value, P::KIND)?;
         P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
-        Ok(P::from_parts(meta, options, base))
+        Ok(P::from_parts(meta, options, None))
     }
 
     /// Every recipe that uses the recipe `key` of kind `kind` in `layer`
@@ -1758,86 +1685,12 @@ impl Library {
                 })
             };
             for entry in self.kinds.iter() {
-                for builtin in self.builtin_keys(entry) {
-                    uses_in(entry, Layer::BuiltIn, &builtin, &names_builtin);
+                for builtin in self.builtin.of_kind(entry.kind) {
+                    uses_in(entry, Layer::BuiltIn, &builtin.key, &names_builtin);
                 }
             }
         }
         uses
-    }
-}
-
-/// Built-in recipes of kinds without a folder of built-in assets, taken
-/// from each recipe type's code catalogue. Everything that reads a code
-/// catalogue is here.
-impl Library {
-    /// Whether `kind`'s built-in recipes come from its code catalogue.
-    fn code_backed(&self, kind: &str) -> bool {
-        !self.builtin_kinds.contains(kind)
-    }
-
-    /// The keys of the built-in recipes of the kind `entry` describes.
-    fn builtin_keys(&self, entry: &KindEntry) -> Vec<String> {
-        if self.code_backed(entry.kind) {
-            return (entry.code_entries)()
-                .into_iter()
-                .map(|entry| entry.key)
-                .collect();
-        }
-        self.builtin
-            .of_kind(entry.kind)
-            .map(|recipe| recipe.key.clone())
-            .collect()
-    }
-
-    /// The code catalogue's recipe at the root of the `base` chain of
-    /// `document`, the project file `key`, if the chain ends in one.
-    fn root_builtin<P: Recipe>(&self, key: &str, document: &Document) -> Option<&'static P> {
-        if !self.code_backed(P::KIND) {
-            return None;
-        }
-        P::named(&self.chain_root(P::KIND, key, document)?)
-    }
-}
-
-/// The recipes of `P`'s code catalogue, as library entries.
-fn code_entries<P: Recipe>() -> Vec<Entry> {
-    P::all()
-        .map(|recipe| {
-            let meta = code_meta(recipe);
-            Entry {
-                layer: Layer::BuiltIn,
-                kind: P::KIND,
-                key: meta.key,
-                name: meta.name,
-                description: meta.description,
-                group: meta.group,
-                base: None,
-                tags: meta.tags,
-                aliases: meta.aliases,
-            }
-        })
-        .collect()
-}
-
-/// The settings tree of the recipe `key` of `P`'s code catalogue, as a
-/// file writes them.
-fn code_value<P: Recipe>(key: &str) -> Option<Value> {
-    P::named(key).map(|recipe| {
-        let mut value = to_value(recipe.options());
-        restore_references(&mut value);
-        value
-    })
-}
-
-/// The name parts of `recipe`, from a code catalogue.
-fn code_meta<P: Recipe>(recipe: &P) -> RecipeMeta {
-    RecipeMeta {
-        key: recipe.key().to_owned(),
-        name: recipe.name().to_owned(),
-        description: recipe.description().to_owned(),
-        group: recipe.group().to_owned(),
-        ..RecipeMeta::default()
     }
 }
 

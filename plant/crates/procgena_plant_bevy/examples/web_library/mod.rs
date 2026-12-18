@@ -48,7 +48,7 @@ mod web {
     );
 
     /// A library of plants whose built-in recipes are [`PLANT_FILES`]. The
-    /// plugins add their other kinds, which keep their code catalogues.
+    /// other kinds the plugins add have no built-in recipes here.
     pub(super) fn library() -> Library {
         let mut library = Library::new();
         library.register::<PlantRecipe>();
@@ -61,7 +61,7 @@ mod web {
                 text: text.to_owned(),
             })
             .collect();
-        library.load_builtin_files(&[PlantRecipe::KIND], files);
+        library.load_builtin_files(files);
         library
     }
 }
