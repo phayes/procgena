@@ -1,10 +1,15 @@
 use super::{
-    atlas::{self, Atlas},
+    atlas,
     biome::Survey,
+    impostor::{self, Impostor},
     terrain,
 };
 use bevy::math::Vec3;
 use procgena_gpu::{GpuMesh, Vertex};
+use procgena_impostor::{
+    BakeError, Bounds, COLOUR_FORMAT, DETAIL_FORMAT, Finisher, LiveCount, MATERIAL_FORMAT,
+    Measurer, Vertices,
+};
 use wgpu::{util::DeviceExt, *};
 
 // Fade in card shadows once the specimen diagonal covers this many
@@ -245,7 +250,7 @@ pub struct Batch<'a> {
     pub pick_id: u32,
     pub cast_shadow: bool,
     pub mesh: &'a GpuMesh,
-    pub card: Option<&'a Atlas>,
+    pub card: Option<&'a Impostor>,
     pub transforms: Transforms,
 }
 
@@ -253,6 +258,8 @@ pub struct Stage {
     ground: [GroundPass; 3],
     identity: Buffer,
     baker: RenderPipeline,
+    measurer: Measurer,
+    finisher: Finisher,
     composite: RenderPipeline,
     views: Buffer,
     downsample: RenderPipeline,
@@ -390,7 +397,7 @@ impl Stage {
             let pick = matches!(vertex, "pick_vertex" | "card_selection")
                 || fragment == Some("ground_pick");
             let tile = vertex == "tile_model";
-            let bake = vertex == "bake_model" || tile;
+            let bake = vertex == "bake_model";
             let card = tile || matches!(vertex, "card_model" | "card_selection" | "card_cast");
             let cast =
                 matches!(vertex, "shadow_vertex" | "card_cast") || fragment == Some("ground_mask");
@@ -401,6 +408,8 @@ impl Stage {
             } else {
                 &meshes
             };
+            let first_level =
+                [COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT].map(|f| Some(f.into()));
             let pair = [Some(FORMAT.into()), Some(atlas::DETAIL.into())];
             let targets = [Some(
                 if pick { TextureFormat::R32Uint } else { FORMAT }.into(),
@@ -426,6 +435,8 @@ impl Stage {
                     targets: if cast {
                         &[]
                     } else if bake {
+                        &first_level
+                    } else if tile {
                         &pair
                     } else {
                         &targets
@@ -464,16 +475,19 @@ impl Stage {
             }),
             composite: pipeline("tile_model", Some("tile_pixel")),
             baker: pipeline("bake_model", Some("bake_pixel")),
+            measurer: Measurer::new(device).expect("the device can measure impostor spheres"),
+            finisher: Finisher::new(device, impostor::CONFIG)
+                .expect("the device can finish Studio's impostor atlases"),
             cards: pipeline("card_model", Some("shade_card")),
             select_card: pipeline("card_selection", Some("pick_card")),
             downsample: atlas::downsample(device),
             views: super::ecotope::buffer(
                 device,
-                &(0..atlas::FRAMES.pow(2))
+                &(0..impostor::FRAMES.pow(2))
                     .map(|i| {
                         glam::Mat4::from_translation(Vec3::new(
-                            (i % atlas::FRAMES) as f32,
-                            (i / atlas::FRAMES) as f32,
+                            (i % impostor::FRAMES) as f32,
+                            (i / impostor::FRAMES) as f32,
                             0.,
                         ))
                         .to_cols_array()
@@ -542,35 +556,66 @@ impl Stage {
         );
     }
 
-    /// Bake all views in one instanced draw. The indirect path
-    /// issues one draw for each view, using the same GPU-generated mesh.
+    /// Bakes `mesh` into a new impostor: measures the sphere that frames
+    /// it, draws every view, and finishes the atlases, all on the GPU.
+    ///
+    /// # Errors
+    ///
+    /// A [`BakeError`] if the mesh can't be measured, such as when its
+    /// vertex buffer lacks `STORAGE` usage or holds no whole vertex.
     pub fn bake(
         &mut self,
         queue: &Queue,
         device: &Device,
         encoder: &mut CommandEncoder,
         mesh: &GpuMesh,
-    ) -> Atlas {
-        // End at one texel per frame, preserving its integrated coverage.
-        let atlas = Atlas::new(
+    ) -> Result<Impostor, BakeError> {
+        // Measure only the live vertices: a generated mesh keeps their
+        // count in its indirect arguments, a plain one in `vertex_count`.
+        let live = match &mesh.indirect {
+            Some(arguments) => arguments.clone(),
+            None => device.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Impostor live vertices"),
+                usage: BufferUsages::STORAGE,
+                contents: bytemuck::bytes_of(&mesh.vertex_count),
+            }),
+        };
+        let sphere = self.measurer.encode(
             device,
-            [atlas::VIEW * atlas::FRAMES; 2],
-            atlas::VIEW.ilog2() + 1,
-        );
-        self.refresh(queue, device, encoder, mesh, &atlas);
-        atlas
+            encoder,
+            Vertices {
+                buffer: &mesh.vertices,
+                stride: size_of::<Vertex>() as u64,
+                position_offset: 0,
+            },
+            Bounds::Ordered {
+                buffer: &mesh.bounds,
+                offset: 0,
+            },
+            Some(LiveCount {
+                buffer: &live,
+                offset: 0,
+            }),
+        )?;
+        let impostor = Impostor::new(device, sphere);
+        self.refresh(queue, device, encoder, mesh, &impostor);
+        Ok(impostor)
     }
 
+    /// Bakes `mesh` again into `impostor`, which was baked from the same
+    /// mesh, keeping its sphere: for when the mesh's texture maps change.
+    /// Every view is drawn in one instanced draw; a generated mesh issues
+    /// one indirect draw per view.
     pub fn refresh(
         &mut self,
         queue: &Queue,
         device: &Device,
         encoder: &mut CommandEncoder,
         mesh: &GpuMesh,
-        atlas: &Atlas,
+        impostor: &Impostor,
     ) {
         let maps = &mesh.materials;
-        let mut camera = View::default().uniform([atlas::VIEW; 2], [0.; 2], Frame::Specimen);
+        let mut camera = View::default().uniform([impostor::VIEW; 2], [0.; 2], Frame::Specimen);
         camera.material(maps);
         let camera = device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Impostor materials"),
@@ -589,10 +634,6 @@ impl Stage {
                 BindGroupEntry {
                     binding: 0,
                     resource: camera.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: mesh.bounds.as_entire_binding(),
                 },
                 BindGroupEntry {
                     binding: 4,
@@ -618,22 +659,69 @@ impl Stage {
                     binding: 9,
                     resource: BindingResource::TextureView(&leaf_detail),
                 },
+                BindGroupEntry {
+                    binding: 10,
+                    resource: impostor.sphere.as_entire_binding(),
+                },
             ],
         });
-        atlas.render(device, encoder, &self.downsample, 4, |pass| {
-            pass.set_pipeline(&self.baker);
-            pass.set_bind_group(0, &group, &[]);
-            draw_mesh(
-                pass,
-                &Batch {
-                    cast_shadow: false,
-                    pick_id: 0,
-                    mesh,
-                    card: None,
-                    transforms: self.views.clone().into(),
-                },
-            );
+
+        // Draw every view into the multisampled first level.
+        let config = impostor::CONFIG;
+        let [colour, detail] = config
+            .first_level_descriptors()
+            .map(|descriptor| device.create_texture(&descriptor));
+        let [material, _] = impostor::material_descriptors();
+        let first = [colour, detail, device.create_texture(&material)];
+        let views = first.each_ref().map(|t| t.create_view(&Default::default()));
+        let size = config.atlas_size();
+        let depth = attachment(device, [size; 2], DEPTH, config.samples);
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("Impostor first level"),
+            color_attachments: &views.each_ref().map(|view| {
+                Some(RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: Operations {
+                        load: LoadOp::Clear(Color::TRANSPARENT),
+                        store: StoreOp::Store,
+                    },
+                })
+            }),
+            depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+                view: &depth,
+                depth_ops: Some(Operations {
+                    load: LoadOp::Clear(1.),
+                    store: StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
         });
+        pass.set_pipeline(&self.baker);
+        pass.set_bind_group(0, &group, &[]);
+        draw_mesh(
+            &mut pass,
+            &Batch {
+                cast_shadow: false,
+                pick_id: 0,
+                mesh,
+                card: None,
+                transforms: self.views.clone().into(),
+            },
+        );
+        drop(pass);
+
+        // Resolve, fill and reduce it into the impostor's textures.
+        self.finisher
+            .encode_with_material(
+                device,
+                encoder,
+                first.each_ref(),
+                impostor.textures.each_ref(),
+            )
+            .expect("the impostor's textures match Studio's impostor configuration");
     }
 
     /// Render all solid layers into the same top-down coverage buffer.
@@ -657,7 +745,7 @@ impl Stage {
         let layout = self.composite.get_bind_group_layout(0);
         canopy
             .atlas
-            .render(device, encoder, &self.downsample, 1, |pass| {
+            .render(device, encoder, &self.downsample, |pass| {
                 pass.set_pipeline(&self.composite);
                 for batch in batches {
                     let Some(card) = batch.card else { continue };
@@ -684,6 +772,10 @@ impl Stage {
                             BindGroupEntry {
                                 binding: 7,
                                 resource: BindingResource::Sampler(&self.repeat),
+                            },
+                            BindGroupEntry {
+                                binding: 10,
+                                resource: card.sphere.as_entire_binding(),
                             },
                         ],
                     });
@@ -773,7 +865,7 @@ impl Stage {
             mapped
                 .slice(offset as usize..(offset + bytes) as usize)
                 .copy_from_slice(bytemuck::bytes_of(&camera));
-            let entries = [
+            let mut entries = vec![
                 BindGroupEntry {
                     binding: 0,
                     resource: BindingResource::Buffer(BufferBinding {
@@ -821,13 +913,27 @@ impl Stage {
                     resource: BindingResource::TextureView(&leaf_detail),
                 },
             ];
-            let group = |pipeline: &RenderPipeline, bindings: &[usize]| {
+            // Impostors also bind their sphere and material atlas.
+            if let Some(card) = card {
+                entries.extend([
+                    BindGroupEntry {
+                        binding: 10,
+                        resource: card.sphere.as_entire_binding(),
+                    },
+                    BindGroupEntry {
+                        binding: 11,
+                        resource: BindingResource::TextureView(&card.material),
+                    },
+                ]);
+            }
+            let group = |pipeline: &RenderPipeline, bindings: &[u32]| {
                 device.create_bind_group(&BindGroupDescriptor {
                     label: Some("Studio scene"),
                     layout: &pipeline.get_bind_group_layout(0),
-                    entries: &bindings
+                    entries: &entries
                         .iter()
-                        .map(|i| entries[*i].clone())
+                        .filter(|entry| bindings.contains(&entry.binding))
+                        .cloned()
                         .collect::<Vec<_>>(),
                 })
             };
@@ -837,18 +943,18 @@ impl Stage {
                 } else if card.is_none() {
                     Some(group(&self.cast, &[0, 1, 5, 7]))
                 } else if pixels >= 1. {
-                    Some(group(&self.cast_card, &[0, 1, 5, 6, 7]))
+                    Some(group(&self.cast_card, &[0, 1, 5, 6, 7, 10]))
                 } else {
                     None
                 },
                 if card.is_some() {
-                    group(&self.cards, &[0, 1, 2, 3, 5, 6, 7])
+                    group(&self.cards, &[0, 1, 2, 3, 5, 6, 7, 10, 11])
                 } else {
                     group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
                 },
                 pick.as_ref().map(|_| {
                     if card.is_some() {
-                        group(&self.select_card, &[0, 1, 5, 6, 7])
+                        group(&self.select_card, &[0, 1, 5, 6, 7, 10])
                     } else {
                         group(&self.pick, &[0, 1, 5, 7])
                     }

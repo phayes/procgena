@@ -321,7 +321,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
     o["placement"]["min_embed_fraction"] = 0.25.into();
     o["placement"]["max_embed_fraction"] = 0.25.into();
     let rock = generator.encode(&d, &mut e, &stone).unwrap();
-    let atlas = stage.bake(&q, &d, &mut e, &rock);
+    let atlas = stage.bake(&q, &d, &mut e, &rock).unwrap();
 
     let mut wood =
         Specimen::resolve(&registry, "deadwood", "fresh_cut_log", Layer::BuiltIn).unwrap();
@@ -969,7 +969,7 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         vertices: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&quad),
-            usage: BufferUsages::VERTEX,
+            usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
         }),
         bounds: d.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
@@ -980,8 +980,10 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         indirect: None,
         materials: Default::default(),
     };
-    let atlas = stage.bake(&q, &d, &mut e, &mesh);
-    assert_eq!(atlas.bytes(), 1_092_200); // Two RGBA8 targets, 25 views, 64 through 1 texel.
+    let atlas = stage.bake(&q, &d, &mut e, &mesh).unwrap();
+    // Colour and detail, 25 views, 64 through 1 texel, and the material at
+    // half size, 32 through 1 texel: all RGBA8.
+    assert_eq!(atlas.bytes(), 1_228_700);
     let size = [128, 128];
     let target = Target::new(&d, size);
     let output = readable_output(&d, size);
@@ -1135,7 +1137,7 @@ fn flora_preview_bake_and_export() {
     let mesh = Generator::new(&d)
         .encode_flora(&d, &mut e, &spec, None, false)
         .unwrap();
-    let _atlas = stage.bake(&q, &d, &mut e, &mesh);
+    let _atlas = stage.bake(&q, &d, &mut e, &mesh).unwrap();
     let target = Target::new(&d, [256, 256]);
     let output = readable_output(&d, [256, 256]);
     stage.draw(
@@ -1375,7 +1377,7 @@ impl ShadowBench {
             vertices: self.d.create_buffer_init(&util::BufferInitDescriptor {
                 label: None,
                 contents: bytemuck::cast_slice(triangles),
-                usage: BufferUsages::VERTEX,
+                usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
             }),
             bounds: self.d.create_buffer_init(&util::BufferInitDescriptor {
                 label: None,
@@ -1388,9 +1390,9 @@ impl ShadowBench {
         }
     }
 
-    fn bake(&mut self, mesh: &procgena_gpu::GpuMesh) -> super::atlas::Atlas {
+    fn bake(&mut self, mesh: &procgena_gpu::GpuMesh) -> super::impostor::Impostor {
         let mut e = self.d.create_command_encoder(&Default::default());
-        let atlas = self.stage.bake(&self.q, &self.d, &mut e, mesh);
+        let atlas = self.stage.bake(&self.q, &self.d, &mut e, mesh).unwrap();
         self.q.submit([e.finish()]);
         atlas
     }
@@ -1769,7 +1771,7 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
 fn picture_batch<'a>(
     d: &Device,
     mesh: &'a procgena_gpu::GpuMesh,
-    card: Option<&'a super::atlas::Atlas>,
+    card: Option<&'a super::impostor::Impostor>,
     pick_id: u32,
     at: &[[f32; 16]],
 ) -> Batch<'a> {
@@ -1842,8 +1844,8 @@ fn impostor_pictures() {
         .unwrap();
     let boulder_spec = Specimen::resolve(&registry, "stone", "boulder", Layer::BuiltIn).unwrap();
     let boulder = generator.encode(&d, &mut e, &boulder_spec).unwrap();
-    let oak_card = stage.bake(&q, &d, &mut e, &oak);
-    let boulder_card = stage.bake(&q, &d, &mut e, &boulder);
+    let oak_card = stage.bake(&q, &d, &mut e, &oak).unwrap();
+    let boulder_card = stage.bake(&q, &d, &mut e, &boulder).unwrap();
     q.submit([e.finish()]);
     let floor = {
         use wgpu::util::DeviceExt;

@@ -515,8 +515,8 @@ it, and again offline from the saved file.
    as 256-pixel PNGs in the background, and loaded next time. Unsaved edits
    are never written. Project recipes save to the project's `.cache/`.
 3. **Impostors.** Point `procgena_impostor_bevy`'s existing cache folder at
-   `derived/impostors` in the viewers. Studio's own small 25-view bakes use a
-   different format and stay in memory.
+   `derived/impostors` in the viewers. Studio's small 25-view bakes use the
+   same format from `procgena_impostor`, but stay in memory.
 4. **Generated textures.** Measure painting against loading first. If loading
    isn't faster, stop and report rather than build it. Otherwise save BC7
    files with the encoder already in `procgena_impostor`, moved to
