@@ -6067,6 +6067,7 @@ dependencies = [
  "procgena_core_bevy",
  "procgena_gpu",
  "procgena_texture",
+ "wgpu",
 ]
 
 [[package]]

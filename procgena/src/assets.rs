@@ -7,16 +7,17 @@
 //! - `prune` deletes the files no recipe wants any more.
 //!
 //! Each sort of derived file, such as library previews, has a [`Producer`]
-//! listed in [`producers`]. Baked impostors are made by the Bevy asset
-//! crates, not here: `build`, `check` and `prune` leave the store's
-//! `impostors/` folder alone.
+//! listed in [`producers`]. Baked impostors and painted textures are made
+//! by the Bevy asset crates as they are used, not here: `build`, `check`
+//! and `prune` leave the store's `impostors/` and `textures/` folders
+//! alone.
 
 use procgena_core::derived::{DerivedFile, DerivedKey, DerivedStore};
 use procgena_core::library::Library;
 
-/// The folder of a store that holds baked impostors, which this command
-/// leaves alone.
-const IMPOSTORS: &str = "impostors";
+/// The folders of a store that hold baked impostors and painted textures,
+/// which this command leaves alone.
+const LEFT_ALONE: [&str; 2] = ["impostors", "textures"];
 
 /// One file a [`Producer`] wants in the store: what
 /// [`DerivedStore::file`] takes.
@@ -190,11 +191,17 @@ fn unwanted(store: &DerivedStore, wanted: &[Wanted]) -> Vec<DerivedFile> {
         .collect()
 }
 
-/// Whether `file` is outside the impostors folder and nothing in `wanted`
-/// names it.
+/// Whether `file` is outside the folders this command leaves alone and
+/// nothing in `wanted` names it.
 fn is_unwanted(file: &DerivedFile, wanted: &[Wanted]) -> bool {
-    let impostor = file.folder == IMPOSTORS || file.folder.starts_with("impostors/");
-    !impostor
+    let left_alone = LEFT_ALONE.iter().any(|folder| {
+        file.folder == *folder
+            || file
+                .folder
+                .strip_prefix(folder)
+                .is_some_and(|rest| rest.starts_with('/'))
+    });
+    !left_alone
         && !wanted.iter().any(|w| {
             w.folder == file.folder
                 && w.name == file.name
@@ -244,9 +251,19 @@ mod tests {
             vec![Box::new(Notes { names, revision })]
         };
 
-        // An impostor and a file for a recipe that is gone.
+        // An impostor, a painted texture and a file for a recipe that is
+        // gone.
         std::fs::create_dir_all(root.join("impostors")).unwrap();
         std::fs::write(root.join("impostors/0123456789abcdef.albedo.ktx2"), b"x").unwrap();
+        store
+            .write(
+                "textures",
+                "basalt-1k-orm",
+                DerivedKey(3),
+                "albedo.ktx2",
+                b"x",
+            )
+            .unwrap();
         store
             .write("notes", "gone", DerivedKey(1), "txt", b"gone")
             .unwrap();
@@ -262,13 +279,15 @@ mod tests {
             "{report}"
         );
 
-        // Pruning deletes it and leaves the impostor.
+        // Pruning deletes it and leaves the impostor and the texture.
         prune(&library, &store, &producers).unwrap();
         check(&library, &store, &producers).unwrap();
         assert!(
             root.join("impostors/0123456789abcdef.albedo.ktx2")
                 .is_file()
         );
+        let texture = store.file("textures", "basalt-1k-orm", DerivedKey(3), "albedo.ktx2");
+        assert!(texture.unwrap().is_file());
 
         // A new revision is missing until built again, which replaces the old.
         let producers = notes(vec!["a", "b"], 2);

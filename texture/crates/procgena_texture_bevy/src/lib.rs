@@ -17,7 +17,10 @@ pub use procgena_core_bevy::AssetLibrary;
 use procgena_gpu::flora_maps::Painter;
 pub use procgena_gpu::flora_maps::{painter_fingerprint, texture_fingerprint};
 use procgena_texture::{TextureOptions, TextureRecipe};
+use saved::{FinishSaving, SavedTexture};
 use std::sync::{Arc, Mutex};
+
+mod saved;
 
 #[derive(Clone, Copy)]
 pub enum Layout {
@@ -29,12 +32,26 @@ struct Job {
     options: TextureOptions,
     height: bool,
     handles: [Handle<Image>; 3],
+    /// Where a built-in texture's maps are kept once painted.
+    saved: Option<SavedTexture>,
+}
+
+/// A texture whose saved maps are being read, with the maps once read, or
+/// `None` inside if they couldn't be.
+struct Loading {
+    job: Job,
+    result: Arc<Mutex<Option<Option<[Image; 3]>>>>,
 }
 
 /// Only unfinished requests own handles here. The material cache determines
 /// the lifetime of finished images.
 #[derive(Clone, Resource, Default)]
-pub struct TextureQueue(Arc<Mutex<Vec<Job>>>);
+pub struct TextureQueue {
+    /// The textures to paint.
+    paint: Arc<Mutex<Vec<Job>>>,
+    /// The textures being read from their saved files.
+    loading: Arc<Mutex<Vec<Loading>>>,
+}
 
 /// What a system needs to request textures: the asset server, the queue and
 /// the [`AssetLibrary`] the textures are looked up in. Works with minimal
@@ -49,6 +66,10 @@ pub type Sources<'w> = (
 /// Adds the texture queue, and the texture kind to the app's
 /// [`AssetLibrary`]. Asset plugins that draw textures call it from their
 /// `build`; calling it again does nothing.
+///
+/// Built-in textures painted while the app runs are saved in the
+/// background; when the app shuts down, it waits up to a minute for those
+/// still being saved.
 pub fn install(app: &mut App) {
     AssetLibrary::register::<TextureRecipe>(app);
     if app.world().contains_resource::<TextureQueue>() {
@@ -63,7 +84,50 @@ pub fn install(app: &mut App) {
                 .before(RenderSystems::Queue),
         );
     }
-    app.insert_resource(requests);
+    app.insert_resource(requests)
+        .init_resource::<FinishSaving>()
+        .add_systems(Update, finish_loads);
+}
+
+/// Shows the textures read from their saved files, once the device can
+/// sample BC7, and paints those that couldn't be read instead.
+fn finish_loads(
+    queue: Res<TextureQueue>,
+    device: Option<Res<RenderDevice>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Some(device) = device else {
+        return;
+    };
+    let compressed = device
+        .features()
+        .contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC);
+    let mut loading = queue.loading.lock().unwrap();
+    let mut index = 0;
+    while index < loading.len() {
+        let Some(result) = loading[index].result.lock().unwrap().take() else {
+            index += 1;
+            continue;
+        };
+        let Loading { mut job, .. } = loading.swap_remove(index);
+        match result {
+            Some(maps) if compressed => {
+                if let Some(saved) = &job.saved {
+                    debug!("Loaded the texture {} from its saved files", saved.name());
+                }
+                for (handle, image) in job.handles.iter().zip(maps) {
+                    let _ = images.insert(handle, image);
+                }
+            }
+            _ => {
+                // Painted now, and saved only where BC7 can be sampled.
+                if !compressed {
+                    job.saved = None;
+                }
+                queue.paint.lock().unwrap().push(job);
+            }
+        }
+    }
 }
 
 /// The impostor key part of a specimen drawn without textures, in place of
@@ -120,21 +184,32 @@ fn image(size: u32, color: bool) -> Image {
     if color {
         image.texture_descriptor.mip_level_count = size.ilog2() + 1;
     }
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+    image.sampler = sampler();
+    image
+}
+
+/// How every texture map is sampled: repeating, and filtered between
+/// texels and levels.
+fn sampler() -> ImageSampler {
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
         address_mode_v: ImageAddressMode::Repeat,
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
         mipmap_filter: ImageFilterMode::Linear,
         ..default()
-    });
-    image
+    })
 }
 
 impl TextureQueue {
     /// Return colour, normal and surface maps of the texture `key` names in
     /// `library`, with the surface channels requested by the material.
     /// Callers cache the returned handles by ID.
+    ///
+    /// A built-in texture painted before, with the same settings, size and
+    /// painter, is read from the files it was saved as in the library's
+    /// derived files, in the background, instead of being painted again.
+    /// Its images are filled once read.
     pub fn request(
         &self,
         library: &Library,
@@ -154,19 +229,42 @@ impl TextureQueue {
             _ => return Err(format!("Invalid texture size {size}")),
         };
         let height = matches!(layout, Layout::Orh);
-        let mut requests = self.0.lock().unwrap();
-        if let Some(job) = requests
+
+        // The same texture, already asked for and not yet painted or read.
+        let mut paint = self.paint.lock().unwrap();
+        let mut loading = self.loading.lock().unwrap();
+        let same = |job: &&Job| job.options == options && job.height == height;
+        if let Some(job) = paint
             .iter()
-            .find(|job| job.options == options && job.height == height)
+            .chain(loading.iter().map(|l| &l.job))
+            .find(same)
         {
             return Ok(job.handles.clone());
         }
+
+        // Read from its saved files if it has them, else painted.
         let handles = std::array::from_fn(|i| server.add(image(options.resolution, i == 0)));
-        requests.push(Job {
+        let saved = SavedTexture::find(library, key, &options, height);
+        let job = Job {
             options,
             height,
             handles: handles.clone(),
-        });
+            saved: saved.clone(),
+        };
+        match saved {
+            Some(saved) => {
+                let result = Arc::new(Mutex::new(None));
+                let done = result.clone();
+                bevy::tasks::IoTaskPool::get_or_init(bevy::tasks::TaskPool::new)
+                    .spawn(async move {
+                        let maps = saved.load(&sampler());
+                        *done.lock().unwrap() = Some(maps);
+                    })
+                    .detach();
+                loading.push(Loading { job, result });
+            }
+            None => paint.push(job),
+        }
         Ok(handles)
     }
 }
@@ -204,7 +302,10 @@ fn paint(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
-    let jobs = std::mem::take(&mut *pending.0.lock().unwrap());
+    let jobs = std::mem::take(&mut *pending.paint.lock().unwrap());
+    let compressed = device
+        .features()
+        .contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC);
     let mut waiting = Vec::new();
     for job in jobs {
         if job.handles.iter().any(|h| images.get(h).is_none()) {
@@ -242,10 +343,14 @@ fn paint(
                 );
             }
         }
+        // A built-in texture is saved, for a device that can sample it back.
+        if let Some(saved) = job.saved.filter(|_| compressed) {
+            saved.save_when_painted(&device, &mut encoder, &maps);
+        }
         queue.submit([encoder.finish()]);
     }
     if !waiting.is_empty() {
-        pending.0.lock().unwrap().extend(waiting);
+        pending.paint.lock().unwrap().extend(waiting);
     }
 }
 
@@ -275,15 +380,9 @@ mod tests {
         let large = request(&app, "silver_furrowed_bark", "1k", Layout::Orm).unwrap();
         assert_ne!(first[0].id(), large[0].id());
         assert!(request(&app, "missing", "512", Layout::Orm).is_err());
-        assert_eq!(
-            app.world()
-                .resource::<TextureQueue>()
-                .0
-                .lock()
-                .unwrap()
-                .len(),
-            3
-        );
+        let queue = app.world().resource::<TextureQueue>();
+        let queued = queue.paint.lock().unwrap().len() + queue.loading.lock().unwrap().len();
+        assert_eq!(queued, 3);
         app.update();
         let images = app.world().resource::<Assets<Image>>();
         let colour = &images.get(&large[0]).unwrap().texture_descriptor;

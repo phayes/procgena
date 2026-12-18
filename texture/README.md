@@ -48,6 +48,13 @@ mipmapped sRGB colour, a linear normal map and a linear surface map
 directly into Bevy images. Triplanar materials use height in blue.
 Bark uses green for roughness. A material holds the resulting handles.
 
+A built-in texture is painted once: its maps are then compressed to BC7
+in the background and saved in the assets folder's `derived/textures/`,
+and later runs load them from there instead of painting. The saved files
+are used again only for the same settings, size, layout and painter
+shaders, and only on a GPU that can sample BC7; otherwise the texture is
+painted as before. A project's textures are always painted.
+
 ## Authored cards
 
 Native trees and deadwood select leaf, twig and branch artwork by card
