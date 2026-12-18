@@ -186,9 +186,9 @@ procgena_core::catalogue! {
         cozy_pastel { name: "Cosy pastel", description: "Short, soft, floppy mint grass with pastel flowers and four soft bands of light: cosy and casual games.", } => ecotope_file!(cozy_pastel);
     }
     "Woodland floor" {
-        kindling { name: "Kindling", description: "Kindling", } => ecotope_file!(kindling);
-        twig_litter { name: "Twig litter", description: "Twig litter", } => ecotope_file!(twig_litter);
-        fallen_logs { name: "Fallen logs", description: "Fallen logs", } => ecotope_file!(fallen_logs);
-        boulder_field { name: "Boulder field", description: "Boulder field", } => ecotope_file!(boulder_field);
+        kindling { name: "Kindling", description: "Dry sticks scattered over the ground, lying along its slope.", } => ecotope_file!(kindling);
+        twig_litter { name: "Twig litter", description: "A dense litter of small twigs over the ground.", } => ecotope_file!(twig_litter);
+        fallen_logs { name: "Fallen logs", description: "A few wind-thrown logs lying far apart on gentle slopes.", } => ecotope_file!(fallen_logs);
+        boulder_field { name: "Boulder field", description: "Boulders, river stones and pebbles in loose clusters, the smaller stones in smaller patches.", } => ecotope_file!(boulder_field);
     }
 }

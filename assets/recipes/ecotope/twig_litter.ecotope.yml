@@ -1,5 +1,5 @@
 name: Twig litter
-description: Twig litter
+description: A dense litter of small twigs over the ground.
 group: Woodland floor
 ecotope:
   default_seed: 2
