@@ -251,14 +251,13 @@ fn generate(
         },
         geometry,
     )?;
+    // The read-back bytes have no float alignment, so copy them into rows.
     let mut mesh = FruitMesh::default();
     if !geometry {
-        return Ok((
-            req.decode(bytemuck::cast_slice(&result.prefix), o.cluster.stalk_radius)?,
-            mesh,
-        ));
+        let rows = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&result.prefix);
+        return Ok((req.decode(&rows, o.cluster.stalk_radius)?, mesh));
     }
-    for row in bytemuck::cast_slice::<_, [f32; 16]>(&result.vertices) {
+    for row in bytemuck::pod_collect_to_vec::<u8, [f32; 16]>(&result.vertices) {
         mesh.positions.push([row[0], row[1], row[2]]);
         mesh.flutter.push(row[3]);
         mesh.normals.push([row[4], row[5], row[6]]);
