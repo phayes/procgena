@@ -1,6 +1,14 @@
 use super::*;
 use procgena_terrain::TerrainRecipe;
 
+/// The built-in Terrain recipe `key`, from Studio's library of built-in
+/// recipes.
+fn terrain(key: &str) -> TerrainRecipe {
+    static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
+        std::sync::LazyLock::new(crate::recipes::registry);
+    (*LIBRARY.resolve::<TerrainRecipe>(key).unwrap()).clone()
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
@@ -33,7 +41,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     let wait = || device.poll(PollType::wait_indefinitely()).unwrap();
     preview.terrain.extent = 0;
     // Replace a mountain job mid-slice with a drag on the same recipe.
-    preview.main.specimen = Specimen::of(TerrainRecipe::mountains());
+    preview.main.specimen = Specimen::of(&terrain("mountains"));
     preview.neighbour = Some(preview.main.specimen.clone());
     assert!(tick(&mut stage, &preview, 0));
     assert!(tick(&mut stage, &preview, 200));
@@ -72,7 +80,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     assert!(tick(&mut stage, &preview, 1200));
     wait();
     assert!(preview.terrain_stats().is_none());
-    preview.main.specimen = Specimen::of(TerrainRecipe::plains());
+    preview.main.specimen = Specimen::of(&terrain("plains"));
     let mut corners = Vec::new();
     let mut pivot = None;
     for (pass, elevation) in [-30., 93.].into_iter().enumerate() {
@@ -184,7 +192,7 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
     );
 
     // The same preview also needs to mark actual zero crossings.
-    let mut trench = TerrainRecipe::mountains().clone();
+    let mut trench = terrain("mountains");
     trench.terrain.base.swells.height = -35.;
     trench.terrain.base.hills.height = -12.;
     trench.terrain.base.mountains.height = -285.;
@@ -266,7 +274,7 @@ fn shallow_water_transmits_more_ground_detail_than_deep_water() {
     // depths. It should still be visible through shallow water.
     preview.terrain.zoom = 16.;
     let mut sample = |elevation| {
-        let mut land = TerrainRecipe::plains().clone();
+        let mut land = terrain("plains");
         land.terrain.base.elevation = elevation;
         preview.main.specimen = Specimen::of(&land);
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -308,8 +316,8 @@ fn shallow_water_transmits_more_ground_detail_than_deep_water() {
 
 #[test]
 fn swap_and_self_preserve_the_edited_recipes_seed() {
-    let active = Specimen::of(TerrainRecipe::mountains()).seeded(23);
-    let outside = Specimen::of(TerrainRecipe::plains()).seeded(11);
+    let active = Specimen::of(&terrain("mountains")).seeded(23);
+    let outside = Specimen::of(&terrain("plains")).seeded(11);
     let mut view = TerrainView::default();
     let fixed = view.key(&active, Some(&outside));
     assert_eq!(
@@ -341,8 +349,8 @@ fn swap_and_self_preserve_the_edited_recipes_seed() {
 #[test]
 fn region_and_wide_show_the_same_place_at_two_densities() {
     let mut view = TerrainView::default();
-    let recipe = Specimen::of(TerrainRecipe::mountains()).seeded(1);
-    let plains = Specimen::of(TerrainRecipe::plains());
+    let recipe = Specimen::of(&terrain("mountains")).seeded(1);
+    let plains = Specimen::of(&terrain("plains"));
     let region = view.key(&recipe, Some(&plains)).neighbourhood().unwrap();
     let grid = view.grid(&region);
     assert_eq!(grid.first.min_corner(), DVec2::splat(-2048.));
@@ -360,14 +368,11 @@ fn region_and_wide_show_the_same_place_at_two_densities() {
     view.pan([0.1, 0.1]);
     view.zoom_at(1.5, [0., 0.]);
     assert!(view.key(&recipe, Some(&plains)) == key);
-    let hills = Specimen::of(TerrainRecipe::rolling_hills());
+    let hills = Specimen::of(&terrain("rolling_hills"));
     let other = view.key(&recipe, Some(&hills));
     assert!(other != key);
     let ring = other.neighbourhood().unwrap();
-    assert_eq!(
-        ring.neighbours.base,
-        TerrainRecipe::rolling_hills().terrain.base
-    );
+    assert_eq!(ring.neighbours.base, terrain("rolling_hills").terrain.base);
     assert_eq!(ring.centre().edges.len(), 5);
     assert_eq!(
         recipes::terrain(&other.recipe)
@@ -399,7 +404,7 @@ fn extent_follows_the_actual_outline() {
     // Seed 104 extends 50 m beyond the nominal 4.096 km square.
     for seed in [0, 1, 5, 31, 104, 2718, 99999, u32::MAX] {
         let mut view = TerrainView::default();
-        let recipe = Specimen::of(TerrainRecipe::mountains()).seeded(seed);
+        let recipe = Specimen::of(&terrain("mountains")).seeded(seed);
         let ring = view.key(&recipe, None).neighbourhood().unwrap();
         for extent in [TerrainView::REGION, TerrainView::WIDE] {
             view.extent = extent;
@@ -438,7 +443,7 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d, &q).unwrap();
     let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
-    preview.main.specimen = Specimen::of(TerrainRecipe::mountains()).seeded(0);
+    preview.main.specimen = Specimen::of(&terrain("mountains")).seeded(0);
     preview.neighbour = None;
     preview.terrain.set_map(true);
     let size = [768; 2];
