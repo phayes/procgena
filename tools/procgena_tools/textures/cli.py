@@ -38,7 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--images", action="store_true", help="download the JPEG/PNG export images instead")
     p.add_argument("--sizes", default="512,1k", help="comma-separated surface sizes: 128, 256, 512, 1k, 2k, as the project lists them (default 512,1k)")
     p.add_argument("--formats", default="bc7,uastc", help="comma-separated formats: bc7, uastc (default both)")
-    p.add_argument("--dest", type=Path, help="folder to save into (default <project>/assets/textures)")
+    p.add_argument("--dest", type=Path, help="folder to save into (default <project>/assets/textures, and the cards folder textures.yml names for cards)")
+    p.add_argument("--only", choices=("surfaces", "cards"), help="download only these files")
     p.set_defaults(run=run_download)
 
     # fetch: 2k source images from the texture sites.
@@ -60,6 +61,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_source_options(p)
     add_assets_option(p)
     p.set_defaults(run=run_manifest)
+
+    # cards: cards.json from the project's manifest, as it is.
+    p = project_command(
+        commands, "cards",
+        "write cards.json, the list of cards, from the project's assets_manifest.json; reads no texture files and downloads nothing",
+    )
+    p.set_defaults(run=run_cards)
 
     # images: export images and their manifest.
     p = project_command(commands, "images", "write JPEG/PNG images for exported models, and their manifest")
@@ -107,7 +115,7 @@ def add_source_options(p: argparse.ArgumentParser) -> None:
 
 def add_assets_option(p: argparse.ArgumentParser) -> None:
     """Option that moves the output folder."""
-    p.add_argument("--assets", type=Path, help="output folder (default <project>/assets/textures)")
+    p.add_argument("--assets", type=Path, help="output folder for everything (default <project>/assets/textures, and the cards folder textures.yml names for cards)")
 
 
 def load_project(args: argparse.Namespace) -> tuple[config.Project, Path]:
@@ -124,7 +132,11 @@ def run_download(args: argparse.Namespace) -> None:
     if args.images:
         download(project.assets / "images" / "images_manifest.json", dest / "images", split(args.sizes), None)
     else:
-        download(project.assets / "assets_manifest.json", dest, split(args.sizes), split(args.formats))
+        cards = (project.card_category, args.dest or project.card_assets) if project.cards else None
+        download(
+            project.assets / "assets_manifest.json", dest, split(args.sizes), split(args.formats),
+            cards=cards, only=args.only,
+        )
 
 
 def run_fetch(args: argparse.Namespace) -> None:
@@ -138,14 +150,20 @@ def run_convert(args: argparse.Namespace) -> None:
     from .convert import convert
 
     project, sources = load_project(args)
-    convert(project, sources, args.assets or project.assets, args.only, args.ids)
+    convert(project, sources, args.assets or project.assets, args.assets or project.card_assets, args.only, args.ids)
 
 
 def run_manifest(args: argparse.Namespace) -> None:
     from .manifest import write_manifest
 
     project, sources = load_project(args)
-    write_manifest(project, sources, args.assets or project.assets)
+    write_manifest(project, sources, args.assets or project.assets, args.assets or project.card_assets)
+
+
+def run_cards(args: argparse.Namespace) -> None:
+    from .manifest import write_cards
+
+    write_cards(config.load(args.project))
 
 
 def run_images(args: argparse.Namespace) -> None:

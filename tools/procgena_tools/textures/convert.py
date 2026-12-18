@@ -17,8 +17,10 @@ KTX_FORMATS = {
 }
 
 
-def convert(project: Project, sources: Path, assets: Path, only: str | None, ids: list[str]) -> None:
-    """Write KTX2 textures for the chosen sets and cards into `assets`.
+def convert(
+    project: Project, sources: Path, assets: Path, card_assets: Path, only: str | None, ids: list[str]
+) -> None:
+    """Write KTX2 textures for the chosen sets into `assets`, and cards into `card_assets`.
 
     `only` limits the work to "surfaces", "cards" or "clumps" (clump images
     without replacing the regular card textures). `ids` picks sets and card
@@ -37,7 +39,7 @@ def convert(project: Project, sources: Path, assets: Path, only: str | None, ids
         if only in (None, "cards", "clumps"):
             for card in cards:
                 prepare_card(project, card, stage / "cards")
-                prefix = assets / project.card_category / card.kind
+                prefix = card_assets / project.card_category / card.kind
                 if only != "clumps":
                     encode(stage / "cards" / f"{card.kind}-color.png", prefix, "color", "srgb", "rgba", rdo=True)
                     if "normal" in project.card_maps(card):
@@ -45,7 +47,7 @@ def convert(project: Project, sources: Path, assets: Path, only: str | None, ids
                 if project.clump_images:
                     clump = prepare_clump(card.kind, stage / "cards")
                     encode(clump, prefix, "clump", "srgb", "rgba", rdo=True)
-    log(f"Wrote {assets}")
+    log(f"Wrote {assets}" + (f" and {card_assets}" if card_assets != assets and cards else ""))
 
 
 def select(project: Project, ids: list[str]):

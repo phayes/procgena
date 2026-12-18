@@ -1,0 +1,1686 @@
+{
+  "version": 1,
+  "baseUrl": "https://storage.googleapis.com/ze_textures/tree/",
+  "pathPattern": "<category>/<id>-<map>-<format>.ktx2",
+  "maps": {
+    "color": "surface colour, with transparency for leaves; load as sRGB",
+    "normal": "surface lighting detail, OpenGL (+Y) convention; load as linear data",
+    "clump": "256 x 256 spray of leaves with transparency, for distant trees; load as sRGB"
+  },
+  "formats": {
+    "bc7": "BC7 with Zstandard compression, for GPUs that support BC7, commonly desktops",
+    "uastc": "Basis Universal UASTC with Zstandard compression; the loader converts it to a format the GPU supports"
+  },
+  "cards": [
+    {
+      "id": "ash",
+      "category": "leaves",
+      "title": "Ash",
+      "authors": [
+        "Daniel Greenheck"
+      ],
+      "source": "ez-tree",
+      "sourceUrl": "https://github.com/dgreenheck/ez-tree",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "leaves/ash-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 288280,
+          "sha256": "bc686eb3b783e83ebe65786c1742f6a1ee803d64e1bac5c56468908b758e7d44"
+        },
+        {
+          "path": "leaves/ash-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 281526,
+          "sha256": "ae6c947ce26c5433604d7dc388940d38e5b2458f97c563fb4bfa4c8c67066bc4"
+        },
+        {
+          "path": "leaves/ash-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 49997,
+          "sha256": "63931993f07532b9608ed310942ef3a921f5af6ca854fc91e83122d3a3c1dd9c"
+        },
+        {
+          "path": "leaves/ash-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 58351,
+          "sha256": "2abed35b754bd7126e34625b9123cf644d3f24b342e70c3d7d4a331a0cf381bd"
+        }
+      ]
+    },
+    {
+      "id": "aspen",
+      "category": "leaves",
+      "title": "Aspen",
+      "authors": [
+        "Daniel Greenheck"
+      ],
+      "source": "ez-tree",
+      "sourceUrl": "https://github.com/dgreenheck/ez-tree",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "leaves/aspen-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 269434,
+          "sha256": "60d46c9cd7918d2feb27001f87ec5619ce5b3f6b36b6b2aad1d550200dbc5c55"
+        },
+        {
+          "path": "leaves/aspen-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 263484,
+          "sha256": "247e1b9bbee9004734abbac6dafa0547dad36963740f6994c3b7acd9160529e2"
+        },
+        {
+          "path": "leaves/aspen-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 46968,
+          "sha256": "46d95436afa72091e53b88e4e3214c468cab9214ae13d91c60b7e6c29bde55bd"
+        },
+        {
+          "path": "leaves/aspen-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 54332,
+          "sha256": "3cd4dcb8517bad8ce9145da7d61fe8770231dbb58ad73021de348df665a109d2"
+        }
+      ]
+    },
+    {
+      "id": "oak",
+      "category": "leaves",
+      "title": "Oak",
+      "authors": [
+        "Daniel Greenheck"
+      ],
+      "source": "ez-tree",
+      "sourceUrl": "https://github.com/dgreenheck/ez-tree",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "leaves/oak-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 409673,
+          "sha256": "744e9a5e7e2ac7af6d82d7859f51769b9f4886bf45e49792c1a4c7521ca130b9"
+        },
+        {
+          "path": "leaves/oak-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 389142,
+          "sha256": "8195f2c98e2210cefb54b9d540d1f474460d2b0645534038a777cc7d3cee81f5"
+        },
+        {
+          "path": "leaves/oak-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 53197,
+          "sha256": "d840ae6064a4a4a44f548b33d931f9f2b57951c0684175af2d44b156d0b03e39"
+        },
+        {
+          "path": "leaves/oak-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 61066,
+          "sha256": "b50919c8ec4330847e743b14f7c8a471bc7357ccf23618a36ff01c0c67451d49"
+        }
+      ]
+    },
+    {
+      "id": "pine",
+      "category": "leaves",
+      "title": "Pine",
+      "authors": [
+        "Daniel Greenheck"
+      ],
+      "source": "ez-tree",
+      "sourceUrl": "https://github.com/dgreenheck/ez-tree",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "leaves/pine-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 435931,
+          "sha256": "fb7d962221a70630635e646597cdf5b0063b83b952683c99340eda1f0b7c6979"
+        },
+        {
+          "path": "leaves/pine-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 440913,
+          "sha256": "d1d271beaee238a0fa3b3c04c089c0af34661e6f11d8b20523f2e9959ec2e36d"
+        },
+        {
+          "path": "leaves/pine-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 53388,
+          "sha256": "93bac48dcabd49151bf27125fc2bdaaf9a4df31c536dfd2bf94eb154bd8fda4e"
+        },
+        {
+          "path": "leaves/pine-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 61193,
+          "sha256": "f97f8f1ee5b06db7d72af5ac3eb571ca735b4cafcbcf519062be9461b2fb635b"
+        }
+      ]
+    },
+    {
+      "id": "aspen_autumn",
+      "category": "leaves",
+      "title": "Quaking aspen, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/aspen_autumn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 406822,
+          "sha256": "027e4ea729e8f61042141671382cb793d74e2982f1789a4f9ff9e0a86ab6f98a"
+        },
+        {
+          "path": "leaves/aspen_autumn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 548584,
+          "sha256": "a335fe42c7deebb4f031c4a20f477d2821fea87ad9b600653bb9d9f3ab2126d5"
+        },
+        {
+          "path": "leaves/aspen_autumn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 432410,
+          "sha256": "43c160e36853b97e4dd867b983ce46ccd7c1db72c10028e4ce660f0d313f1043"
+        },
+        {
+          "path": "leaves/aspen_autumn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 431723,
+          "sha256": "b0f03065e453b9b3401b443e3d9a3ea3c42dad5c7699c9c875eb7456ef3be7ef"
+        },
+        {
+          "path": "leaves/aspen_autumn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 50610,
+          "sha256": "f97b0829d93414486ae625af07caa22604ce3614d89a10d9e844cc7f258d63cd"
+        },
+        {
+          "path": "leaves/aspen_autumn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 58630,
+          "sha256": "30d8dc2942a29379d5ffa6565ed40f519ae4908f65dc7c8e3155c49da0eddfb4"
+        }
+      ]
+    },
+    {
+      "id": "european_aspen",
+      "category": "leaves",
+      "title": "European aspen",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/european_aspen-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 627224,
+          "sha256": "5a9c099111a4299ce2c1b6e4ac8bf2fc2ef652faca19191b8a04c4f1c94939d5"
+        },
+        {
+          "path": "leaves/european_aspen-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 758396,
+          "sha256": "11485081b68aeb1a72dab07965020268ed5f5d88e9d9672b44cafd11f63e5428"
+        },
+        {
+          "path": "leaves/european_aspen-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 610538,
+          "sha256": "204691e47872a33b9da2c95cb8ae30b5cab8df2dc43e595c8cc369f22c36457f"
+        },
+        {
+          "path": "leaves/european_aspen-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 601241,
+          "sha256": "9386e5fceb69aadeaac750bde4f1077e2cba51e127d680829e09e9539b68ce07"
+        },
+        {
+          "path": "leaves/european_aspen-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 57052,
+          "sha256": "604330b21456fc3a05a7c22b1483865494aadab21ecddbd2030a700ec0b64aae"
+        },
+        {
+          "path": "leaves/european_aspen-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 61510,
+          "sha256": "c33df7399b1632f98507869c2fa63c2bb2c93abb0b5587659b7c16980fec68fc"
+        }
+      ]
+    },
+    {
+      "id": "bigtooth_aspen",
+      "category": "leaves",
+      "title": "Bigtooth aspen",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/bigtooth_aspen-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 741874,
+          "sha256": "7a3b23c66af8f7a1b3aa0265610ff918603365b1b65609d0fac4b977f533bdad"
+        },
+        {
+          "path": "leaves/bigtooth_aspen-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 828342,
+          "sha256": "d072d8852d3cc94f4d91cf539a917e7ac3a7171035ed92f012555ef970fbbea9"
+        },
+        {
+          "path": "leaves/bigtooth_aspen-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 707335,
+          "sha256": "17d84d07179bb9b246bff051f8ebf6e4ac0a67f86313aa85b761a7ddcf2a069f"
+        },
+        {
+          "path": "leaves/bigtooth_aspen-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 718697,
+          "sha256": "863251b67c79658b2faf9536c8bd22ad81b4f1767c96cd7027d1d64b1a1a1989"
+        },
+        {
+          "path": "leaves/bigtooth_aspen-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 59742,
+          "sha256": "06f6f30d5d59be60f753052b5e3bed5569f598cd7d51f4e3b27b96e36071d6d3"
+        },
+        {
+          "path": "leaves/bigtooth_aspen-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 58191,
+          "sha256": "1c583e3470f6db96e9d38507d41b437d5bca170e191ef0f58c71a41554976cb6"
+        }
+      ]
+    },
+    {
+      "id": "alder_buckthorn",
+      "category": "leaves",
+      "title": "Alder buckthorn, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/alder_buckthorn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 357205,
+          "sha256": "068040a95955663707158f51fc57d4447929ac4366c1a86cbbdffcfcf032b3a0"
+        },
+        {
+          "path": "leaves/alder_buckthorn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 502159,
+          "sha256": "8d7c958e134e4e21359d907c7d89de53dac7b4fd94c984e360869a247120c85d"
+        },
+        {
+          "path": "leaves/alder_buckthorn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 342781,
+          "sha256": "46ef02e9126dea49dc0e7e94b6f0197eed0705bce85842ec7911ff6678391d69"
+        },
+        {
+          "path": "leaves/alder_buckthorn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 350145,
+          "sha256": "3023a75ba732aae9a3b9e1e82eb4ad91f7c27ef18e73113d77290255e1afa426"
+        },
+        {
+          "path": "leaves/alder_buckthorn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 51464,
+          "sha256": "c3cf103ae9a41c3d9c4254f4006e8ff2c8415b5ccf891bbb6a8a0f86b5e13b77"
+        },
+        {
+          "path": "leaves/alder_buckthorn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 58418,
+          "sha256": "856023dd928c3632479bde798102444b480a59def4abe7abceffb5625f3050d1"
+        }
+      ]
+    },
+    {
+      "id": "smoke_bush",
+      "category": "leaves",
+      "title": "Purple smoke bush",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/smoke_bush-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 595507,
+          "sha256": "4df226390f2e164a8f4c62dee5e713d1494213ed365d779926dbe35e9f0ce7a1"
+        },
+        {
+          "path": "leaves/smoke_bush-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 789142,
+          "sha256": "b43ef2b9cb4f161dab3aa4889329225aaf173ed61bf54f0b6ccc0fa4e6a13678"
+        },
+        {
+          "path": "leaves/smoke_bush-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 532168,
+          "sha256": "0c36c15c2dab5ba6c011ec8c270c773a03d77690fc266255d3069ec1610ef93f"
+        },
+        {
+          "path": "leaves/smoke_bush-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 537211,
+          "sha256": "c36482a219d936808e15e3d8c5dd3a143ba95bcaa7843bce54a335ba04a81faf"
+        },
+        {
+          "path": "leaves/smoke_bush-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 60042,
+          "sha256": "9cb6aee9508f15dd350ba02138842f6104f38d87f8b15859923f511b9b44ba49"
+        },
+        {
+          "path": "leaves/smoke_bush-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 67316,
+          "sha256": "ee004d0935a9df573227c5e5b750c2302f210270bb068c355c973864d94e9018"
+        }
+      ]
+    },
+    {
+      "id": "field_maple_autumn",
+      "category": "leaves",
+      "title": "Field maple, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/field_maple_autumn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 526170,
+          "sha256": "5b4441c42dc9269ed1c845eec6eda8389168432d5ab1964cbcbe90df05c7cff3"
+        },
+        {
+          "path": "leaves/field_maple_autumn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 621549,
+          "sha256": "4c3120baf46f7bcb60b2a9cd4907249d0491a96f9d9f4aab1c79a5a91acc5c57"
+        },
+        {
+          "path": "leaves/field_maple_autumn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 568626,
+          "sha256": "39127b7ce3af4c804e7ee52ecfeb20b5684ec909902f7f7499c4a14fe075365f"
+        },
+        {
+          "path": "leaves/field_maple_autumn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 579649,
+          "sha256": "345eb63651b95a3254eaf1646b023240d763956ba748964534ed88527563dad1"
+        },
+        {
+          "path": "leaves/field_maple_autumn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 56162,
+          "sha256": "f396a1f24af175a82a66c72e4debc62aaa6521f9977771d450546cb6f4578011"
+        },
+        {
+          "path": "leaves/field_maple_autumn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 60660,
+          "sha256": "16ec69638e4998a4ddca358cc91bb2c122da3be3584fa01dbee7733c1181abdf"
+        }
+      ]
+    },
+    {
+      "id": "bamboo",
+      "category": "leaves",
+      "title": "Bamboo",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/bamboo-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 705307,
+          "sha256": "07f6a52dbedc8e652149f22831bbe732b35ec0876d8816f2bc87b31adcbc5851"
+        },
+        {
+          "path": "leaves/bamboo-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 674604,
+          "sha256": "d1a87df47160ddf2c0d30af216a24316f0ed7e55770d610de129790ffdd8d2d3"
+        },
+        {
+          "path": "leaves/bamboo-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 809779,
+          "sha256": "e22645d2662a35bfb067db72966225bfd3d06a7a4119218318a5b2174acae4f5"
+        },
+        {
+          "path": "leaves/bamboo-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 812697,
+          "sha256": "ee5c0c643435ec83dd82de1246fdcb4ab77c114e75940d1dde6a08ab74f4177e"
+        },
+        {
+          "path": "leaves/bamboo-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 59065,
+          "sha256": "88ea9e3622044244b8d091f259108218434ba029be5d1b2c1172513adb4409b5"
+        },
+        {
+          "path": "leaves/bamboo-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 63748,
+          "sha256": "889be69ee7160dd439cbed00df2b65b055021c914f17980f25f7863dd02029fe"
+        }
+      ]
+    },
+    {
+      "id": "fir",
+      "category": "leaves",
+      "title": "Fir",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/fir-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 468259,
+          "sha256": "969ac1ca72aeb18c43b216b47d4386b8c288bfc7e4f3c0d5f39e66ba1a5817ba"
+        },
+        {
+          "path": "leaves/fir-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 553222,
+          "sha256": "fd83237772bdc663d70c2e7e0fba3c10faf33bffa5e8ea4c82a746cba9bbfd46"
+        },
+        {
+          "path": "leaves/fir-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 488154,
+          "sha256": "0f8e6c7bf4c62f4ece2d541e794e55f5191c8342545fc22fe14d81d38cb356c8"
+        },
+        {
+          "path": "leaves/fir-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 499830,
+          "sha256": "866eac7cb3908ac7f06ffd5a9b2ddf201410a460db7bedc4de0052d3749d60bb"
+        },
+        {
+          "path": "leaves/fir-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 49683,
+          "sha256": "f750059db14361d53bd62cbdf4b954c155cc21fb4893ec10ec4668674ecb4504"
+        },
+        {
+          "path": "leaves/fir-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 52091,
+          "sha256": "ab2ff15d5162add2723d72e6c5ac02e5d34ca07ab50b555ea8e77b9afa0ebdd1"
+        }
+      ]
+    },
+    {
+      "id": "white_pine",
+      "category": "leaves",
+      "title": "White pine",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/white_pine-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 725472,
+          "sha256": "f76cfef6ecc563862ef6870a53187b25c6774e57aa386bab3bf203eb25410935"
+        },
+        {
+          "path": "leaves/white_pine-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 790721,
+          "sha256": "5e0505c2887b98781953023dd7314b3941836974b69fc1657b42d223803a5a0f"
+        },
+        {
+          "path": "leaves/white_pine-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 735972,
+          "sha256": "2a99a0c601f9d627fa2b730487b89374c9906bf06608e7b28bcc35674dccb851"
+        },
+        {
+          "path": "leaves/white_pine-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 772392,
+          "sha256": "610e3d8198d7c03790db93aec7711e4f2c34465434ad5a33f527feac61f91333"
+        },
+        {
+          "path": "leaves/white_pine-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 55305,
+          "sha256": "5bcf879b6ed05bf083080da825cbe015f8c6a4ed787ec346510b9df182f292eb"
+        },
+        {
+          "path": "leaves/white_pine-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 56666,
+          "sha256": "fcaff6f35e258e8b74bd6757b7a15a3392d11b043b2c2b17c9470e23283b5d19"
+        }
+      ]
+    },
+    {
+      "id": "arborvitae_autumn",
+      "category": "leaves",
+      "title": "Arborvitae, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/arborvitae_autumn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 698324,
+          "sha256": "e7c4321ef70c5c50ae15f5de268841ad423e2b30a760b2ab0fa617046953b87b"
+        },
+        {
+          "path": "leaves/arborvitae_autumn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 836803,
+          "sha256": "21ac2fd70f5bb00f3aab8c98dd73c87f4fc142c45438209009839e022939387d"
+        },
+        {
+          "path": "leaves/arborvitae_autumn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 731115,
+          "sha256": "a66b1d751ac49e51086fb2e683c8e310aaf709b09158b84d47aacdeb2ba8eeac"
+        },
+        {
+          "path": "leaves/arborvitae_autumn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 766515,
+          "sha256": "a57c2e58f2e3cdabce45c4e9e41dda0aecf0c6ec0424bd52de041efc34d5af4b"
+        },
+        {
+          "path": "leaves/arborvitae_autumn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 59193,
+          "sha256": "b7584a55d30b424d87b0edc9f579119edd94a76c035761321f9fb6623bfe61f3"
+        },
+        {
+          "path": "leaves/arborvitae_autumn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 62615,
+          "sha256": "d3338b1ac3291c2f16dc926c805460af732fab660bc2e5bc4fef20996f13206d"
+        }
+      ]
+    },
+    {
+      "id": "birch_autumn",
+      "category": "leaves",
+      "title": "Birch, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/birch_autumn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 240604,
+          "sha256": "b3ce035c8827237206a5b5173ca2ab7b94e9225889a5b148e47d32c766230e31"
+        },
+        {
+          "path": "leaves/birch_autumn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 360415,
+          "sha256": "d7394f4885ec382207c797a8d1019650495ba0e6f5c2afe674e997b9a87cd509"
+        },
+        {
+          "path": "leaves/birch_autumn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 232008,
+          "sha256": "697a8261bf5f1b030568bfedfb9bc9e3009eb6cdff0d5320c2d81cf5e8f033b1"
+        },
+        {
+          "path": "leaves/birch_autumn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 238205,
+          "sha256": "13c10a5fea55f857d881bf554a4b1df3185ea24142ca4b3a36e8d3449ca8612c"
+        },
+        {
+          "path": "leaves/birch_autumn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 48601,
+          "sha256": "6297769b8364067d1e03a67f07bfd1fdeab3d861f22b650fa10b3d71e7e0d260"
+        },
+        {
+          "path": "leaves/birch_autumn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 56695,
+          "sha256": "777bb8efbdb9a19e452ee891df475baa06b02e2c17d83f24bd46ee5c37bf0923"
+        }
+      ]
+    },
+    {
+      "id": "larch",
+      "category": "leaves",
+      "title": "Larch",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/larch-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 311257,
+          "sha256": "ba859f0888044b4d8c78e788c8054635c82027d3cf9d66f8f9f1a7a45f4b0c9c"
+        },
+        {
+          "path": "leaves/larch-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 414149,
+          "sha256": "e5c9255851440fb3bd2ae2dc814a5925e6471fe46b49d58c7033ba6b1f6e6a78"
+        },
+        {
+          "path": "leaves/larch-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 315070,
+          "sha256": "e91f2d91eeb01bbf3f2b58caf5c25eacc6ba669ad2f09adb9c2e1102329bc055"
+        },
+        {
+          "path": "leaves/larch-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 322188,
+          "sha256": "75ccdef3c0db3f52f5e8d273ecf92c847af43dc9b8c25d77624d939c5f627826"
+        },
+        {
+          "path": "leaves/larch-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 49535,
+          "sha256": "c97ae83528d4f4e76e955f382e3ff4e8553b4f65b5a484ab7832124b5487dc1c"
+        },
+        {
+          "path": "leaves/larch-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 54384,
+          "sha256": "2592f90b79a9f977d001e061817cd7592b4403d9203689bc54377decf47cbb24"
+        }
+      ]
+    },
+    {
+      "id": "black_locust",
+      "category": "leaves",
+      "title": "Black locust",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/black_locust-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 327846,
+          "sha256": "62e4b99daf2b8a26f72445b3a4bf689c12da6e36497769975b32a2e61d2ae942"
+        },
+        {
+          "path": "leaves/black_locust-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 397583,
+          "sha256": "e18e4fd7eed81cc32230c631a7bb47bbb8d857a145d87d40a8142d1798e02b47"
+        },
+        {
+          "path": "leaves/black_locust-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 347913,
+          "sha256": "95f53cd0a35a3cbf8e15d91deba0a597b957a54fed29a25221ef8a4b9910b1f2"
+        },
+        {
+          "path": "leaves/black_locust-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 349708,
+          "sha256": "9559c07b875e97a965a64ce794bd9b6e1ce62b6d74486fb1167d2c684ad45213"
+        },
+        {
+          "path": "leaves/black_locust-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 49245,
+          "sha256": "58540efb72640c651c39a894a39cbe164f448e87e1243dd1a63327f915f68d77"
+        },
+        {
+          "path": "leaves/black_locust-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 53703,
+          "sha256": "9ba6617d37a8748fbe445fda78c408d9e294ba04ad832aa9209379e5c2c985bf"
+        }
+      ]
+    },
+    {
+      "id": "olive",
+      "category": "leaves",
+      "title": "Olive",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/olive-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 268631,
+          "sha256": "ae4253efa73d98482ef24ebeb4b594b2bdcd25389d71b51da1cf68c0df3d84c3"
+        },
+        {
+          "path": "leaves/olive-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 364055,
+          "sha256": "6b60b060f9b328aaaceb6af77613c4693b5f31085aa10cd37b6d4969538915ef"
+        },
+        {
+          "path": "leaves/olive-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 287731,
+          "sha256": "545cefd9cb0a422621a66dff2e6a91661240d50c6146eab0a6c18d3a23cbbdd4"
+        },
+        {
+          "path": "leaves/olive-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 291391,
+          "sha256": "b7e73495c87345351a12aac7dbf86d3f707a1e21799b1b0351ed7c697f7a4901"
+        },
+        {
+          "path": "leaves/olive-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 49243,
+          "sha256": "366c1f5a2edaa6a7bb86138a5efd4d19515b03349d6787b9b72a4c6b26da9dc3"
+        },
+        {
+          "path": "leaves/olive-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 54185,
+          "sha256": "4c18e39927e4216c54aa3f7a310dd3051fc730ba68110fd6ac34f104fdf7ec0f"
+        }
+      ]
+    },
+    {
+      "id": "cotoneaster",
+      "category": "leaves",
+      "title": "Cotoneaster with berries",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/cotoneaster-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 292197,
+          "sha256": "ba301e4bb86d4ef7bcadc53f1ddc7c63e0874a279162df5b8c823262a823c41c"
+        },
+        {
+          "path": "leaves/cotoneaster-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 389934,
+          "sha256": "bf0dacb4cc91839a068d9626bec6079bf084bb968fea18c762d38486eac6d50e"
+        },
+        {
+          "path": "leaves/cotoneaster-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 303629,
+          "sha256": "43013417621133559ec607f66a7adb986ab1b522872a7ad1b9e80c77be1594f5"
+        },
+        {
+          "path": "leaves/cotoneaster-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309726,
+          "sha256": "490f4105e20285a067831ddbe5d4cc16a1cd570839b375b510c2c57fb2e3221e"
+        },
+        {
+          "path": "leaves/cotoneaster-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 47217,
+          "sha256": "9c1028806211068c28a09f967fb2760a64147d8902324b8a1b65c6452c5083d1"
+        },
+        {
+          "path": "leaves/cotoneaster-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 52211,
+          "sha256": "ecce778c2cdcc4c8ecf9a87ef3ae588c965cc2433228b1b2044ecaf4f4ceb9c7"
+        }
+      ]
+    },
+    {
+      "id": "bare_twig_1",
+      "category": "leaves",
+      "title": "Bare twig 1",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/bare_twig_1-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 162479,
+          "sha256": "905b1b6675dc1dd89a232ce985bd9cc8877e9ab27d381d12109d9c991629f32a"
+        },
+        {
+          "path": "leaves/bare_twig_1-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 214999,
+          "sha256": "a9904da6c29d1cb78d9ec3ff721273fa3a201dd9d247878a05d0e62d0d6684ba"
+        },
+        {
+          "path": "leaves/bare_twig_1-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 199560,
+          "sha256": "0ded2ba019d1a642d6306fd3b22d8d4f19748151cf2d6407a420479390b9ff01"
+        },
+        {
+          "path": "leaves/bare_twig_1-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 204918,
+          "sha256": "8e07aeeca59f9408d597e0fe2ab2816bbe79c61ceb13093ecc80916d9edc6442"
+        },
+        {
+          "path": "leaves/bare_twig_1-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 42924,
+          "sha256": "0ff43d3699025975c2b67d37914399b2a701b5ffe06c96be5f1c783ff9c5e678"
+        },
+        {
+          "path": "leaves/bare_twig_1-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 47340,
+          "sha256": "0307e4f15d7459616a5d6fd0abf989e660bae5d08a40e3e1c6ece966ecbd4c2c"
+        }
+      ]
+    },
+    {
+      "id": "bare_twig_2",
+      "category": "leaves",
+      "title": "Bare twig 2",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/bare_twig_2-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 216714,
+          "sha256": "e58b5c8028e8e5f091fa37d56149f925ed46dbccf3c2e11675a4612eb0365683"
+        },
+        {
+          "path": "leaves/bare_twig_2-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 357590,
+          "sha256": "3b55acff532916d43e605a9011556515883aa9ffbab09a19472c5535b12c8ade"
+        },
+        {
+          "path": "leaves/bare_twig_2-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 272349,
+          "sha256": "4bff621e678074401738a4b2cf48e4b2c7f6ecdc4da4c97fee84477b11a4d02d"
+        },
+        {
+          "path": "leaves/bare_twig_2-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 279966,
+          "sha256": "6ab4f9d1e966f57661fcc54ea1c852b2f62253df636d7cc757e701364c42ad5c"
+        },
+        {
+          "path": "leaves/bare_twig_2-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 48866,
+          "sha256": "14618ad4d6f4f637980782cb5df62444fb65ae4377ed1eac4ef88f28deae7f86"
+        },
+        {
+          "path": "leaves/bare_twig_2-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 55540,
+          "sha256": "f1e8619d01d660774a06a1506cc7865f81180602e2b726b96e376393944cabf3"
+        }
+      ]
+    },
+    {
+      "id": "white_oak_autumn",
+      "category": "leaves",
+      "title": "White oak, autumn",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/white_oak_autumn-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 557206,
+          "sha256": "9f5cb64e99093ecb1a36279c92bff7aaf3deba0e29628acf5ef26d09306d4f92"
+        },
+        {
+          "path": "leaves/white_oak_autumn-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 759589,
+          "sha256": "d85318d60b80d2233b684a55c0e8afd364c984dc64820ca7033d8564e12980fc"
+        },
+        {
+          "path": "leaves/white_oak_autumn-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 576170,
+          "sha256": "da8ce2838762afdf158df34de5b6b44ea7b930ea1e96a1eeecb20f17b3026654"
+        },
+        {
+          "path": "leaves/white_oak_autumn-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 570453,
+          "sha256": "24b413f168fe51cb20cb580ac7a4026a24943e7e147002a7e553a9f19e408a84"
+        },
+        {
+          "path": "leaves/white_oak_autumn-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 58301,
+          "sha256": "75e473dac1b6abb0f6239332835ecb6786df8a1befdda9afc5bea67175d200a6"
+        },
+        {
+          "path": "leaves/white_oak_autumn-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 66368,
+          "sha256": "7dcb89823c0f61c45cedc5be9805b8bb9c1214f2cbc7aecd8d1c6ff50350b358"
+        }
+      ]
+    },
+    {
+      "id": "white_oak",
+      "category": "leaves",
+      "title": "White oak",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/white_oak-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 538020,
+          "sha256": "44e11834f375c5793c81e89b4cb70ca21d10f86166d052fe4eaa4a32932bb8cf"
+        },
+        {
+          "path": "leaves/white_oak-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 668012,
+          "sha256": "96ad9c6e7833723f846df3b365861e4355fc873ea016d5b9ceb2cdffd21db053"
+        },
+        {
+          "path": "leaves/white_oak-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 576170,
+          "sha256": "da8ce2838762afdf158df34de5b6b44ea7b930ea1e96a1eeecb20f17b3026654"
+        },
+        {
+          "path": "leaves/white_oak-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 570453,
+          "sha256": "24b413f168fe51cb20cb580ac7a4026a24943e7e147002a7e553a9f19e408a84"
+        },
+        {
+          "path": "leaves/white_oak-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 55919,
+          "sha256": "55ef2665f11f51371e735a125dcfce2b5dc082a1b81e1e9e3a3420615b75aa50"
+        },
+        {
+          "path": "leaves/white_oak-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 61897,
+          "sha256": "5a007583db363c835c439ac2af09ae80260576e8ee94ae0f0c4e151e97eb62a0"
+        }
+      ]
+    },
+    {
+      "id": "white_oak_dead",
+      "category": "leaves",
+      "title": "White oak, dead leaves",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/white_oak_dead-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 527509,
+          "sha256": "4af9cba7470747c824b251206e7ed0be26c00d758d5273781387b4a1fb9bcaf5"
+        },
+        {
+          "path": "leaves/white_oak_dead-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 650002,
+          "sha256": "8669c02c50ec376bf9919e47786055b4d3952b0b2f0f65370bda6267f8b19cf6"
+        },
+        {
+          "path": "leaves/white_oak_dead-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 576170,
+          "sha256": "da8ce2838762afdf158df34de5b6b44ea7b930ea1e96a1eeecb20f17b3026654"
+        },
+        {
+          "path": "leaves/white_oak_dead-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 570453,
+          "sha256": "24b413f168fe51cb20cb580ac7a4026a24943e7e147002a7e553a9f19e408a84"
+        },
+        {
+          "path": "leaves/white_oak_dead-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 56445,
+          "sha256": "08e7b99184b3074f7708e286c5925709edc745ffba5e8d026d0b5a64be48a2d7"
+        },
+        {
+          "path": "leaves/white_oak_dead-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 61937,
+          "sha256": "e1292020c65d79cd2e8ee226ee4c15ed5314e2b6e7c1e418f3ec083560d95ab5"
+        }
+      ]
+    },
+    {
+      "id": "cedar",
+      "category": "leaves",
+      "title": "Cedar (arborvitae recoloured green)",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/cedar-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 668108,
+          "sha256": "5ac67dfe10b5f2d8b99d8bc8562781f1615d1e54c004ba0fc930774558c1b994"
+        },
+        {
+          "path": "leaves/cedar-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 800311,
+          "sha256": "b95548a88b945236b0be11dd4cc3a717dd7dc1fe043023ea241d622a1e0c3187"
+        },
+        {
+          "path": "leaves/cedar-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 731115,
+          "sha256": "a66b1d751ac49e51086fb2e683c8e310aaf709b09158b84d47aacdeb2ba8eeac"
+        },
+        {
+          "path": "leaves/cedar-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 766515,
+          "sha256": "a57c2e58f2e3cdabce45c4e9e41dda0aecf0c6ec0424bd52de041efc34d5af4b"
+        },
+        {
+          "path": "leaves/cedar-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 57721,
+          "sha256": "25e30622fff9258cfee0e760e99d66d00dc4e47839c1aa9888f4065f3f14c603"
+        },
+        {
+          "path": "leaves/cedar-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 62270,
+          "sha256": "ad8e44bedac0c83ab9e25db72fdae3744e8e548241c436398f4a9df954b5f51a"
+        }
+      ]
+    },
+    {
+      "id": "maple",
+      "category": "leaves",
+      "title": "Maple (field maple recoloured green)",
+      "authors": [
+        "Nobiax (yughues)"
+      ],
+      "source": "nobiax",
+      "sourceUrl": "https://nobiax.deviantart.com",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "leaves/maple-color-bc7.ktx2",
+          "map": "color",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 547925,
+          "sha256": "0d31cdc76b811ff89f7b4efa631b2fe3bd88665cdeb55e45fbe651de3921ba62"
+        },
+        {
+          "path": "leaves/maple-color-uastc.ktx2",
+          "map": "color",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 642145,
+          "sha256": "2848f3f2bb7cf1c07ef71a2cd6a0128558052ab38dc914833d80546485544027"
+        },
+        {
+          "path": "leaves/maple-normal-bc7.ktx2",
+          "map": "normal",
+          "format": "bc7",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 568626,
+          "sha256": "39127b7ce3af4c804e7ee52ecfeb20b5684ec909902f7f7499c4a14fe075365f"
+        },
+        {
+          "path": "leaves/maple-normal-uastc.ktx2",
+          "map": "normal",
+          "format": "uastc",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 579649,
+          "sha256": "345eb63651b95a3254eaf1646b023240d763956ba748964534ed88527563dad1"
+        },
+        {
+          "path": "leaves/maple-clump-bc7.ktx2",
+          "map": "clump",
+          "format": "bc7",
+          "width": 256,
+          "height": 256,
+          "bytes": 57694,
+          "sha256": "b9a30aa400077facdfaf659f90b05c2dfb747ae1f9732ca46b29ffe40fedbf29"
+        },
+        {
+          "path": "leaves/maple-clump-uastc.ktx2",
+          "map": "clump",
+          "format": "uastc",
+          "width": 256,
+          "height": 256,
+          "bytes": 63750,
+          "sha256": "1bf291545eb93c97ada9b62ca598463f182759b2bcd503bb4f230415480bbe69"
+        }
+      ]
+    }
+  ]
+}

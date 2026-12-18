@@ -59,8 +59,14 @@ sets:
 #            normal.tga (OpenGL +Y) from Nobiax's "Free 3D branches textures"
 #            packs 01-04 (CC0). Extract each pack's .7z into prior_art/.
 # `recolor` regrades the colour image to green; see tools/README.md.
+# The finished cards go into the workspace's assets folder, at
+# assets/textures/leaves/, with assets/textures/cards.json listing them for
+# download; they are still published under this project's folder in the
+# bucket, at tree/leaves/. The bark stays in tree/assets/textures/.
 cards:
   category: leaves
+  # The folder, relative to this file, that holds the cards and cards.json.
+  assets: ../assets/textures
   # Also write a 256 x 256 "clump" image per kind: several leaves on one card,
   # for distant trees.
   clump_images: true

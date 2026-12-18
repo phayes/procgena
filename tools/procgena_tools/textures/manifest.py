@@ -29,11 +29,13 @@ def size_notes(project: Project) -> dict[str, str]:
     return {name: f"fits within {px} x {px} pixels" for name, px in project.sizes}
 
 
-def write_manifest(project: Project, sources: Path, assets: Path) -> None:
-    """Write `assets/assets_manifest.json`, listing every KTX2 file `convert` made.
+def write_manifest(project: Project, sources: Path, assets: Path, card_assets: Path) -> None:
+    """Write `assets/assets_manifest.json`, listing every KTX2 file `convert` made,
+    and `card_assets/cards.json`, listing the cards alone.
 
     Surface attribution comes from each set's `sources/<id>/info.json`, written
-    by `fetch`. Raises ToolError if any expected file is missing.
+    by `fetch`. Card files are read from `card_assets`. Raises ToolError if any
+    expected file is missing.
     """
     require("ktx")
     surface_maps = surface_texture_maps(project)
@@ -55,7 +57,7 @@ def write_manifest(project: Project, sources: Path, assets: Path) -> None:
         for map_name in card_texture_maps(project, card):
             for fmt in FORMATS:
                 rel = f"{project.card_category}/{card.kind}-{map_name}-{fmt}.ktx2"
-                files.append(describe_ktx(assets, rel, {"map": map_name, "format": fmt}))
+                files.append(describe_ktx(card_assets, rel, {"map": map_name, "format": fmt}))
         entries.append(asset_entry(card.kind, project.card_category, card.attribution, files))
 
     # Write the manifest with short notes on the paths, maps and formats.
@@ -78,7 +80,42 @@ def write_manifest(project: Project, sources: Path, assets: Path) -> None:
     }
     write_json(assets / "assets_manifest.json", manifest)
     log(f"Wrote {assets / 'assets_manifest.json'}")
-    print_upload(project, assets, folders=categories(project), extra=["assets_manifest.json", "LICENSE.md"])
+    if project.cards:
+        write_card_list(project, manifest, card_assets)
+    print_upload(project, assets, card_assets, folders=categories(project), extra=["assets_manifest.json", "LICENSE.md"])
+
+
+def write_cards(project: Project) -> None:
+    """Write `cards.json` from the project's `assets_manifest.json`, as it is.
+
+    Reads no texture files and downloads nothing. Raises ToolError if the
+    project has no cards or no manifest.
+    """
+    if not project.cards:
+        raise ToolError(f"{project.name} has no cards")
+    path = project.assets / "assets_manifest.json"
+    if not path.is_file():
+        raise ToolError(f"missing {path}")
+    write_card_list(project, json.loads(path.read_text(encoding="utf-8")), project.card_assets)
+
+
+def write_card_list(project: Project, manifest: dict, card_assets: Path) -> None:
+    """Write `card_assets/cards.json`: the cards of `manifest`, with its URL and notes.
+
+    Each card file's path is relative to `card_assets`, and also to the
+    manifest's `baseUrl`, where it is published.
+    """
+    cards = [a for a in manifest["assets"] if a["category"] == project.card_category]
+    listing = {
+        "version": 1,
+        "baseUrl": manifest["baseUrl"],
+        "pathPattern": "<category>/<id>-<map>-<format>.ktx2",
+        "maps": {k: v for k, v in manifest["maps"].items() if any(f["map"] == k for c in cards for f in c["files"])},
+        "formats": manifest["formats"],
+        "cards": cards,
+    }
+    write_json(card_assets / "cards.json", listing)
+    log(f"Wrote {card_assets / 'cards.json'}")
 
 
 def write_images(project: Project, sources: Path, assets: Path) -> None:
@@ -136,7 +173,7 @@ def write_images(project: Project, sources: Path, assets: Path) -> None:
     write_json(out / "images_manifest.json", manifest)
     shutil.copyfile(project.license_file, out / "LICENSE.md")
     log(f"Wrote {out}")
-    print_upload(project, assets, folders=["images"], extra=[])
+    print_upload(project, assets, assets, folders=["images"], extra=[])
 
 
 def write_surface_images(project: Project, src: Path, prefix: Path, px: int) -> list[str]:
@@ -228,11 +265,13 @@ def describe(file: Path, rel: str, extra: dict, width: int, height: int) -> dict
     }
 
 
-def print_upload(project: Project, assets: Path, folders: list[str], extra: list[str]) -> None:
-    """Print the gcloud commands that publish these files to the bucket."""
+def print_upload(project: Project, assets: Path, card_assets: Path, folders: list[str], extra: list[str]) -> None:
+    """Print, without running them, the gcloud commands that publish these
+    files to the bucket. The card folder is read from `card_assets`."""
     target = f"{BUCKET_GS}{project.bucket}/"
     log("Upload with:")
     for folder in folders:
-        log(f"  gcloud storage rsync --recursive {assets / folder} {target}{folder}")
+        root = card_assets if folder == project.card_category else assets
+        log(f"  gcloud storage rsync --recursive {root / folder} {target}{folder}")
     if extra:
         log(f"  gcloud storage cp {' '.join(str(assets / f) for f in extra)} {target}")

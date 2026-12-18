@@ -99,6 +99,8 @@ class Project:
     card_category: str | None
     clump_images: bool
     cards: list[Card]
+    # Folder holding the finished card textures and cards.json, if not `assets`.
+    card_folder: Path | None = None
 
     @property
     def sources(self) -> Path:
@@ -109,6 +111,11 @@ class Project:
     def assets(self) -> Path:
         """Folder holding the finished KTX2 textures and their manifest."""
         return self.root / "assets" / "textures"
+
+    @property
+    def card_assets(self) -> Path:
+        """Folder holding the finished card textures and `cards.json`."""
+        return self.card_folder or self.assets
 
     @property
     def license_file(self) -> Path:
@@ -216,6 +223,7 @@ def load(name: str, prior_art: Path | None = None) -> Project:
         )
     if cards and not cards_data.get("category"):
         raise ConfigError(f"{path}: cards need a category")
+    card_folder = (root / cards_data["assets"]).resolve() if cards_data.get("assets") else None
 
     # Ids name files, so they must be unique within the project.
     ids = [s.id for s in sets] + [c.kind for c in cards]
@@ -234,6 +242,7 @@ def load(name: str, prior_art: Path | None = None) -> Project:
         card_category=cards_data.get("category"),
         clump_images=bool(cards_data.get("clump_images", False)),
         cards=cards,
+        card_folder=card_folder,
     )
 
 
