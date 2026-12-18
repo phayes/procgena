@@ -122,7 +122,7 @@ fn partial_yaml_keeps_nested_defaults() {
 #[test]
 fn bark_uv_mode_defaults_to_continuous_and_reads_from_yaml() {
     assert_eq!(TreeOptions::default().bark.uv_mode, BarkUvMode::Continuous);
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         assert_eq!(recipe.tree.bark.uv_mode, BarkUvMode::Continuous);
     }
     let options = tree_yaml("tree:\n  bark: { uv_mode: mirrored }\n").unwrap();
@@ -145,7 +145,7 @@ fn cluster_density_reads_from_yaml() {
     assert_eq!(fruit.fruit, FruitOptions::default());
 
     // The pussy willow recipe is leafless and places catkins by density.
-    let willow = &TreeRecipe::spring_pussy_willow().tree;
+    let willow = &common::tree_recipe("spring_pussy_willow").tree;
     assert_eq!(willow.leaves.count, 0);
     assert!(willow.fruit.as_ref().unwrap().placement.density > 0.0);
 }
@@ -231,7 +231,7 @@ fn unknown_settings_are_rejected() {
 
 #[test]
 fn serde_deserialize_requires_complete_options() {
-    let options = &TreeRecipe::oak_medium().tree;
+    let options = &common::tree_recipe("oak_medium").tree;
     let complete: TreeOptions =
         serde_json::from_str(&serde_json::to_string(options).unwrap()).unwrap();
     assert_eq!(&complete, options);
@@ -358,7 +358,7 @@ fn partial_fruit_and_flower_yaml_keeps_nested_defaults() {
 
 #[test]
 fn fruit_and_flower_settings_round_trip() {
-    let mut recipe = TreeRecipe::oak_medium().clone();
+    let mut recipe = (*common::tree_recipe("oak_medium")).clone();
     recipe.tree.fruit = Some(AttachedFruit::default());
     recipe.tree.flowers = Some(AttachedFruit::new(
         common::flower("dogwood_bloom"),
@@ -373,11 +373,11 @@ fn fruit_and_flower_settings_round_trip() {
     flowers(options).fruit.settings_mut().cluster.kind = ClusterKind::Catkin;
     flowers(options).fruit.settings_mut().maturity = 0.9;
 
-    for base in [
-        None,
-        Some(TreeRecipe::oak_medium()),
-        Some(TreeRecipe::apple()),
-    ] {
+    let (oak, apple) = (
+        common::tree_recipe("oak_medium"),
+        common::tree_recipe("apple"),
+    );
+    for base in [None, Some(&*oak), Some(&*apple)] {
         let text = recipe.to_yaml(base);
         assert_eq!(tree_yaml(&text).unwrap(), recipe.tree, "{text}");
     }

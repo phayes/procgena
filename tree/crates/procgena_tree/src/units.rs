@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn scaling_back_restores_the_options() {
-        let original = crate::TreeRecipe::ash_small().tree.clone();
+        let original = crate::test_library::tree_recipe("ash_small").tree.clone();
         let mut options = original.clone();
         options.scale_lengths(4.0);
         options.scale_lengths(0.25);

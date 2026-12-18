@@ -14,7 +14,7 @@ use procgena_tree::{
 
 #[test]
 fn equal_options_share_a_hash() {
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let a = recipe.tree.clone();
         let b = recipe.tree.clone();
         assert_eq!(a.options_hash(), b.options_hash(), "{}", recipe.name);
@@ -25,8 +25,9 @@ fn equal_options_share_a_hash() {
 
 #[test]
 fn recipes_have_distinct_pools() {
-    let pools: HashSet<_> = TreeRecipe::all().map(|p| p.tree.pool_id()).collect();
-    assert_eq!(pools.len(), TreeRecipe::all().count());
+    let recipes = common::tree_recipes();
+    let pools: HashSet<_> = recipes.iter().map(|p| p.tree.pool_id()).collect();
+    assert_eq!(pools.len(), recipes.len());
 }
 
 #[test]
@@ -36,14 +37,14 @@ fn pools_are_tree_pools() {
 
 #[test]
 fn cache_key_matches_its_options() {
-    let tree = Tree::from_recipe(TreeRecipe::ash_small()).unwrap();
+    let tree = Tree::from_recipe(&common::tree_recipe("ash_small")).unwrap();
     assert_eq!(tree.cache_key(), tree.options().cache_key());
 }
 
 #[test]
 fn yaml_round_trip_keeps_the_hash() {
     let library = common::library();
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let options = &recipe.tree;
         let restored = library
             .read::<TreeRecipe>(&recipe.key, &recipe.to_yaml(None))
@@ -218,7 +219,7 @@ fn default_hashes_are_pinned() {
 /// hash or the tree's pool.
 #[test]
 fn fruit_slots_and_seed_change_the_key_but_not_the_pool() {
-    let a = TreeRecipe::apple().tree.clone();
+    let a = common::tree_recipe("apple").tree.clone();
     let mut b = a.clone();
     b.fruit.as_mut().unwrap().default_slots += 1;
     let mut c = a.clone();

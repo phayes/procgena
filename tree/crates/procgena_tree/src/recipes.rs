@@ -197,27 +197,31 @@ procgena_core::catalogue! {
     }
 }
 
+/// The keys of the 13 built-in tree recipes whose settings match ez-tree's
+/// own recipes, in ez-tree display order. They grow no fruit or flowers.
+/// Their shapes differ from ez-tree's, since this crate draws its own
+/// random numbers.
+pub const EZ_TREE_KEYS: [&str; 13] = [
+    "ash_small",
+    "ash_medium",
+    "ash_large",
+    "aspen_small",
+    "aspen_medium",
+    "aspen_large",
+    "bush_1",
+    "bush_2",
+    "bush_3",
+    "pine_small",
+    "pine_medium",
+    "pine_large",
+    "trellis",
+];
+
 impl TreeRecipe {
-    /// The 13 recipes whose settings match ez-tree's own recipes, in ez-tree
-    /// display order. They grow no fruit or flowers. Their shapes differ from
-    /// ez-tree's, since this crate draws its own random numbers.
+    /// The built-in recipes [`EZ_TREE_KEYS`] names, in that order.
     pub fn ez_tree() -> impl Iterator<Item = &'static Self> {
-        const KEYS: [&str; 13] = [
-            "ash_small",
-            "ash_medium",
-            "ash_large",
-            "aspen_small",
-            "aspen_medium",
-            "aspen_large",
-            "bush_1",
-            "bush_2",
-            "bush_3",
-            "pine_small",
-            "pine_medium",
-            "pine_large",
-            "trellis",
-        ];
-        KEYS.into_iter()
+        EZ_TREE_KEYS
+            .into_iter()
             .map(|key| Self::named(key).expect("every ez-tree recipe is in the catalogue"))
     }
 }

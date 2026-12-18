@@ -7,12 +7,14 @@
 //! formats, then run the file checks with
 //! `cargo test -p procgena_tree --test material -- --ignored`.
 
+mod common;
+
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use procgena_tree::{
     BARK_KINDS, BarkMap, BarkMaterial, LEAF_KINDS, LeafMap, LeafMaterial, TextureCompression,
-    TextureSize, TreeOptions, TreeRecipe, TrellisMaterial, bark_average_color, bark_texture_path,
+    TextureSize, TreeOptions, TrellisMaterial, bark_average_color, bark_texture_path,
     leaf_has_normal_map, leaf_texture_path,
 };
 use serde_json::Value;
@@ -177,7 +179,7 @@ fn compression_from(name: &str) -> TextureCompression {
 
 #[test]
 fn every_recipe_texture_kind_is_provided() {
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let options = &recipe.tree;
         assert!(
             BARK_KINDS.contains(&options.bark.kind.as_str()),

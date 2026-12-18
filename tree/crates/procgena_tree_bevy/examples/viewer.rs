@@ -118,8 +118,9 @@ struct Shown;
 
 fn main() -> AppExit {
     let mut viewer = Viewer {
-        recipe: TreeRecipe::all()
-            .position(|p| p == TreeRecipe::oak_medium())
+        recipe: recipes()
+            .iter()
+            .position(|p| p.key == "oak_medium")
             .unwrap(),
         forest: false,
         sway: true,
@@ -153,7 +154,8 @@ fn main() -> AppExit {
         match args[i].as_str() {
             "--recipe" => {
                 let name = args[i + 1].replace('_', " ");
-                viewer.recipe = TreeRecipe::all()
+                viewer.recipe = recipes()
+                    .iter()
                     .position(|p| p.name.eq_ignore_ascii_case(&name))
                     .unwrap_or_else(|| panic!("unknown recipe {name}"));
                 i += 1;
@@ -371,17 +373,45 @@ fn setup(
     ));
 }
 
-/// The built-in recipe at `index` in [`TreeRecipe::all`].
+/// The built-in tree recipes, read from the assets folder with the fruit and
+/// flowers they name, in the library's order.
+///
+/// # Panics
+///
+/// Panics if the assets folder can't be read.
+fn recipes() -> &'static [TreeRecipe] {
+    use procgena_core::library::{Library, assets_dir};
+    use procgena_tree::procgena_fruit::{FlowerRecipe, FruitRecipe};
+
+    static RECIPES: std::sync::LazyLock<Vec<TreeRecipe>> = std::sync::LazyLock::new(|| {
+        let mut library = Library::new();
+        library
+            .register::<TreeRecipe>()
+            .register::<FruitRecipe>()
+            .register::<FlowerRecipe>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
+        library
+            .entries("tree")
+            .into_iter()
+            .map(|entry| (*library.resolve::<TreeRecipe>(&entry.key).unwrap()).clone())
+            .collect()
+    });
+    &RECIPES
+}
+
+/// The built-in recipe at `index` in [`recipes`].
 ///
 /// # Panics
 ///
 /// Panics if `index` is not below the number of recipes.
 fn recipe_at(index: usize) -> &'static TreeRecipe {
-    TreeRecipe::all().nth(index).expect("a recipe index")
+    recipes().get(index).expect("a recipe index")
 }
 
 fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
-    let count = TreeRecipe::all().count();
+    let count = recipes().len();
     if keys.just_pressed(KeyCode::ArrowRight) {
         viewer.recipe = (viewer.recipe + 1) % count;
         viewer.maturity = None;

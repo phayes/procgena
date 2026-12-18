@@ -79,9 +79,9 @@ impl TreeOptions {
     /// can share a hash only by rare chance.
     ///
     /// ```
-    /// use procgena_tree::TreeRecipe;
+    /// use procgena_tree::TreeOptions;
     ///
-    /// let a = TreeRecipe::oak_small().tree.clone();
+    /// let a = TreeOptions::default();
     /// let mut b = a.clone();
     /// b.default_seed += 1;
     /// assert_eq!(a.options_hash(), b.options_hash());
@@ -112,9 +112,9 @@ impl TreeOptions {
     /// [`game_level`](Self::game_level).
     ///
     /// ```
-    /// use procgena_tree::TreeRecipe;
+    /// use procgena_tree::TreeOptions;
     ///
-    /// let a = TreeRecipe::oak_small().tree.clone();
+    /// let a = TreeOptions::default();
     /// let mut b = a.clone();
     /// assert_eq!(a.cache_key(), b.cache_key());
     /// b.default_seed += 1;

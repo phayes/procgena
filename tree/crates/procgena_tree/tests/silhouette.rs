@@ -7,6 +7,10 @@
 //! combined area; 1 means identical masks. Leaf cards are solid squares here, so
 //! these approximate checks do not include texture transparency or lighting.
 
+mod common;
+
+use std::sync::Arc;
+
 use glam::{Vec2, Vec3};
 use procgena_core::chain::LowerDetail;
 use procgena_tree::{LodDetail, MeshBuffers, Skeleton, TreeMesh, TreeRecipe};
@@ -160,7 +164,7 @@ fn default_details() -> [LodDetail; 2] {
 fn measure(
     levels: [LodDetail; 2],
     change: impl Fn(usize, &mut TreeMesh),
-) -> Vec<(&'static TreeRecipe, Scores)> {
+) -> Vec<(Arc<TreeRecipe>, Scores)> {
     let directions: Vec<Vec3> = (0..DIRECTIONS)
         .map(|k| {
             let angle = std::f32::consts::TAU * k as f32 / DIRECTIONS as f32;
@@ -169,7 +173,7 @@ fn measure(
         .collect();
 
     let mut all = Vec::new();
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         let meshes: Vec<TreeMesh> = levels
@@ -202,7 +206,7 @@ const RECIPE_MINIMUM: f32 = 0.7;
 /// Prints every recipe's scores and their average, and returns each check
 /// that fails: an average below its minimum, or a recipe below
 /// [`RECIPE_MINIMUM`].
-fn failures(recipes: &[(&'static TreeRecipe, Scores)]) -> Vec<String> {
+fn failures(recipes: &[(Arc<TreeRecipe>, Scores)]) -> Vec<String> {
     let mut average = Scores::default();
     for (recipe, scores) in recipes {
         eprintln!(

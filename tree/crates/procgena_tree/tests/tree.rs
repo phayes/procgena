@@ -1,6 +1,8 @@
 //! Verify that `Tree` produces the same layout and geometry as generating them
 //! separately, and handles settings and detail levels.
 
+mod common;
+
 use procgena_core::chain::LowerDetail;
 use procgena_tree::{
     LodDetail, OptionsError, RecipeFileError, Skeleton, Tree, TreeOptions, TreeRecipe,
@@ -8,7 +10,7 @@ use procgena_tree::{
 
 #[test]
 fn new_combines_skeleton_and_full_detail_mesh() {
-    let options = TreeRecipe::oak_small().tree.clone();
+    let options = common::tree_recipe("oak_small").tree.clone();
     let tree = Tree::new(options.clone()).unwrap();
 
     let skeleton = Skeleton::generate(&options).unwrap();
@@ -28,7 +30,7 @@ fn new_combines_skeleton_and_full_detail_mesh() {
 
 #[test]
 fn the_lower_mesh_is_built_from_the_lower_detail() {
-    let tree = Tree::from_recipe(TreeRecipe::aspen_small()).unwrap();
+    let tree = Tree::from_recipe(&common::tree_recipe("aspen_small")).unwrap();
     let lod = tree.lod();
     assert_eq!(lod.game, tree.options().game_level);
     assert_eq!(lod.lower, tree.options().game_level.lower());
@@ -41,7 +43,7 @@ fn the_lower_mesh_is_built_from_the_lower_detail() {
 
 #[test]
 fn the_game_level_sets_the_stored_mesh() {
-    let mut options = TreeRecipe::aspen_small().tree.clone();
+    let mut options = common::tree_recipe("aspen_small").tree.clone();
     options.game_level.leaf_stride = 2;
     let tree = Tree::new(options.clone()).unwrap();
     assert_eq!(tree.mesh(), &tree.mesh_with_detail(&options.game_level));
@@ -49,8 +51,8 @@ fn the_game_level_sets_the_stored_mesh() {
 
 #[test]
 fn every_recipe_builds() {
-    for recipe in TreeRecipe::all() {
-        let tree = Tree::from_recipe(recipe).unwrap();
+    for recipe in common::tree_recipes() {
+        let tree = Tree::from_recipe(&recipe).unwrap();
         assert!(tree.triangle_count() > 0, "{}", recipe.name);
     }
 }
@@ -82,7 +84,7 @@ fn recipe_files_and_recipes_report_each_kind_of_error() {
         "{err:?}"
     );
 
-    let mut recipe = TreeRecipe::oak_small().clone();
+    let mut recipe = (*common::tree_recipe("oak_small")).clone();
     recipe.tree.branch.levels = 4;
     assert_eq!(
         Tree::from_recipe(&recipe),

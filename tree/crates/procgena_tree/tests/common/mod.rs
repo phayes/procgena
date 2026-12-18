@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use procgena_core::library::{Library, assets_dir};
 use procgena_tree::TreeRecipe;
@@ -27,6 +27,25 @@ pub fn library() -> Library {
         library
     });
     LIBRARY.clone()
+}
+
+/// The built-in tree recipe `key`.
+///
+/// # Panics
+///
+/// If there is none.
+pub fn tree_recipe(key: &str) -> Arc<TreeRecipe> {
+    library().resolve::<TreeRecipe>(key).unwrap()
+}
+
+/// Every built-in tree recipe, in the library's order.
+pub fn tree_recipes() -> Vec<Arc<TreeRecipe>> {
+    let library = library();
+    library
+        .entries("tree")
+        .into_iter()
+        .map(|entry| library.resolve::<TreeRecipe>(&entry.key).unwrap())
+        .collect()
 }
 
 /// The settings of the built-in fruit recipe `key`.

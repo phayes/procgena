@@ -72,10 +72,12 @@ impl TreeParams {
 
 /// A tree recipe loaded from a `.tree.yml` file for [`TreeParams::Asset`].
 ///
-/// The file names a built-in recipe as its `base` and gives only what
-/// differs; see [`TreeRecipe::from_yaml`]. Its key is the file name without
-/// `.tree.yml`. The loader checks the settings before making the asset
-/// available.
+/// The file can name another recipe as its `base` and give only what
+/// differs, and name its fruit and flowers by recipe. It is read through the
+/// app's [`AssetLibrary`](procgena_core_bevy::AssetLibrary), so these may
+/// be built-in recipes or the library's project recipes. Its key is the
+/// file name without `.tree.yml`. Files with unknown or out-of-range
+/// settings, or that name a recipe the library doesn't have, fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
 pub struct TreeRecipeAsset(pub TreeRecipe);
 
@@ -110,9 +112,14 @@ pub enum TreePartKind {
     Impostor,
 }
 
-/// Reads and checks tree recipe files with the `.tree.yml` extension.
-#[derive(Debug, Default, TypePath)]
-pub(crate) struct TreeRecipeLoader;
+/// Loads `.tree.yml` recipe files through the app's recipe library, which
+/// finds the recipes a file names, rejecting text that isn't a recipe file
+/// and unknown or out-of-range settings.
+#[derive(Debug, TypePath)]
+pub(crate) struct TreeRecipeLoader {
+    /// The app's library, as it is when a load starts.
+    pub(crate) library: procgena_core_bevy::LoaderLibrary,
+}
 
 impl AssetLoader for TreeRecipeLoader {
     type Asset = TreeRecipeAsset;
@@ -134,7 +141,10 @@ impl AssetLoader for TreeRecipeLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".tree.yml").unwrap_or(file_name);
-        let recipe = TreeRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        let recipe = self
+            .library
+            .get()
+            .read::<TreeRecipe>(key, std::str::from_utf8(&bytes)?)?;
         Ok(TreeRecipeAsset(recipe))
     }
 
@@ -952,13 +962,28 @@ mod tests {
     /// Creates a test app with the spawn systems and no impostors, without
     /// rendering or loading textures.
     fn spawn_app() -> App {
+        spawn_app_with(AssetPlugin::default())
+    }
+
+    /// Like [`spawn_app`], reading asset files as configured by `assets`,
+    /// with the tree recipe loader and the app's library of trees, fruit
+    /// and flowers.
+    fn spawn_app_with(assets: AssetPlugin) -> App {
+        use procgena_core_bevy::AssetLibrary;
+        use procgena_tree::procgena_fruit::{FlowerRecipe, FruitRecipe};
+
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        AssetLibrary::register::<TreeRecipe>(&mut app);
+        AssetLibrary::register::<FruitRecipe>(&mut app);
+        AssetLibrary::register::<FlowerRecipe>(&mut app);
+        let library = AssetLibrary::loader_library(&mut app);
+        app.add_plugins((MinimalPlugins, assets))
             .init_asset::<Mesh>()
             .init_asset::<Image>()
             .init_asset::<StandardMaterial>()
             .init_asset::<TreeMaterial>()
             .init_asset::<TreeRecipeAsset>()
+            .register_asset_loader(TreeRecipeLoader { library })
             .init_resource::<Wind>()
             .init_resource::<TreeCache>()
             .init_resource::<Finished>()
@@ -1006,12 +1031,71 @@ mod tests {
             .count()
     }
 
+    /// The built-in tree recipe `key` from `app`'s library.
+    fn tree(app: &App, key: &str) -> TreeRecipe {
+        (*app
+            .world()
+            .resource::<procgena_core_bevy::AssetLibrary>()
+            .resolve::<TreeRecipe>(key)
+            .unwrap())
+        .clone()
+    }
+
+    #[test]
+    fn recipe_files_name_their_flowers_by_recipe() {
+        // Write a file over a built-in tree, naming flowers, into a fresh
+        // asset folder.
+        let dir = std::env::temp_dir().join(format!(
+            "procgena_tree_bevy_fruit_assets_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("blooming_apple.tree.yml"),
+            "base: apple\ntree:\n  default_seed: 9\n  flowers:\n    fruit: dogwood_bloom\n",
+        )
+        .unwrap();
+
+        let mut app = spawn_app_with(AssetPlugin {
+            file_path: dir.to_string_lossy().into_owned(),
+            ..default()
+        });
+        let handle = app
+            .world()
+            .resource::<AssetServer>()
+            .load::<TreeRecipeAsset>("blooming_apple.tree.yml");
+        let entity = app
+            .world_mut()
+            .spawn(TreeParams::Asset(handle.clone()))
+            .id();
+        update_until_finished(&mut app, entity);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // Settings the file leaves out keep the base recipe's values, and
+        // the flowers are the built-in recipe's.
+        let library = app.world().resource::<procgena_core_bevy::AssetLibrary>();
+        let dogwood = library
+            .resolve::<procgena_tree::procgena_fruit::FlowerRecipe>("dogwood_bloom")
+            .unwrap();
+        let assets = app.world().resource::<Assets<TreeRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.key, "blooming_apple");
+        assert_eq!(recipe.tree.default_seed, 9);
+        assert_eq!(recipe.tree.fruit, tree(&app, "apple").tree.fruit);
+        let flowers = recipe.tree.flowers.as_ref().unwrap();
+        assert_eq!(flowers.fruit, dogwood.flower);
+        assert!(part_count(&mut app, entity) > 0);
+        assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
+    }
+
     #[test]
     fn generating_marker_lasts_until_parts_spawn() {
         let mut app = spawn_app();
         let tree = app
             .world_mut()
-            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
+            .spawn(TreeParams::recipe(&crate::test_library::tree_recipe(
+                "oak_small",
+            )))
             .id();
 
         // The marker is on the tree exactly while it has no parts. A small
@@ -1047,7 +1131,7 @@ mod tests {
         // finish generating within the frame that starts it, so the
         // generation is seen by its key and its finish, not by the marker.
         let old_key = *app.world().get::<TreeKey>(tree).unwrap();
-        let mut options = TreeRecipe::oak_small().tree.clone();
+        let mut options = crate::test_library::tree_recipe("oak_small").tree.clone();
         options.default_seed += 1;
         *app.world_mut().get_mut::<TreeParams>(tree).unwrap() = TreeParams::new(options);
         update_until_finished(&mut app, tree);
@@ -1071,14 +1155,16 @@ mod tests {
         };
         let tree = app
             .world_mut()
-            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
+            .spawn(TreeParams::recipe(&crate::test_library::tree_recipe(
+                "oak_small",
+            )))
             .id();
         app.update();
         specimen_matches_state(&app, tree);
 
         // The specimen arrives with the parts and is the tree's own.
         update_until_finished(&mut app, tree);
-        let expected = Tree::from_recipe(TreeRecipe::oak_small())
+        let expected = Tree::from_recipe(&crate::test_library::tree_recipe("oak_small"))
             .unwrap()
             .specimen();
         let specimen = app.world().get::<GeneratedSpecimen>(tree).unwrap();
@@ -1086,7 +1172,7 @@ mod tests {
 
         // Changing the options replaces the stale specimen with the new
         // tree's once the rebuild ends.
-        let mut options = TreeRecipe::oak_small().tree.clone();
+        let mut options = crate::test_library::tree_recipe("oak_small").tree.clone();
         options.default_seed += 1;
         let reseeded = Tree::new(options.clone()).unwrap().specimen();
         assert_ne!(reseeded, expected);
@@ -1113,13 +1199,13 @@ mod tests {
         let tree = app
             .world_mut()
             .spawn((
-                TreeParams::recipe(TreeRecipe::oak_small()),
+                TreeParams::recipe(&crate::test_library::tree_recipe("oak_small")),
                 Transform::from_scale(Vec3::splat(scale)),
             ))
             .id();
         update_until_finished(&mut app, tree);
 
-        let diameter = Tree::from_recipe(TreeRecipe::oak_small())
+        let diameter = Tree::from_recipe(&crate::test_library::tree_recipe("oak_small"))
             .unwrap()
             .mesh()
             .bounding_diameter();
@@ -1162,11 +1248,15 @@ mod tests {
         let mut app = spawn_app();
         let apple = app
             .world_mut()
-            .spawn(TreeParams::recipe(TreeRecipe::apple()))
+            .spawn(TreeParams::recipe(&crate::test_library::tree_recipe(
+                "apple",
+            )))
             .id();
         let oak = app
             .world_mut()
-            .spawn(TreeParams::recipe(TreeRecipe::oak_small()))
+            .spawn(TreeParams::recipe(&crate::test_library::tree_recipe(
+                "oak_small",
+            )))
             .id();
         update_until_finished(&mut app, apple);
         update_until_finished(&mut app, oak);
@@ -1185,7 +1275,7 @@ mod tests {
 
         // The tree's steps, then the fruit specimens, neither with an
         // impostor yet.
-        let tree = Tree::from_recipe(TreeRecipe::apple()).unwrap();
+        let tree = Tree::from_recipe(&crate::test_library::tree_recipe("apple")).unwrap();
         let (_, fruit) = tree.skeleton().clusters(ClusterPart::Fruit);
         assert_eq!(batch.slots.len(), 1 + fruit.len());
         assert!(batch.slots[0].parts.is_empty());
@@ -1257,7 +1347,7 @@ mod tests {
         let mut app = spawn_app();
         procgena_texture_bevy::install(&mut app);
         app.world_mut().resource_mut::<SpawnSettings>().textures = true;
-        let options = TreeRecipe::oak_small().tree.clone();
+        let options = crate::test_library::tree_recipe("oak_small").tree.clone();
         assert!(options.bark.textured);
         let tree = app.world_mut().spawn(TreeParams::new(options)).id();
         update_until_finished(&mut app, tree);
@@ -1288,7 +1378,7 @@ mod tests {
             update_until_finished(app, tree);
             tree
         };
-        let oak = TreeRecipe::oak_small().tree.clone();
+        let oak = crate::test_library::tree_recipe("oak_small").tree.clone();
 
         // Changing the random seed varies tree shape while preserving the
         // shared bark and leaf materials.
@@ -1348,16 +1438,10 @@ mod tests {
         )
         .unwrap();
 
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            AssetPlugin {
-                file_path: dir.to_string_lossy().into_owned(),
-                ..default()
-            },
-        ))
-        .init_asset::<TreeRecipeAsset>()
-        .register_asset_loader(TreeRecipeLoader);
+        let mut app = spawn_app_with(AssetPlugin {
+            file_path: dir.to_string_lossy().into_owned(),
+            ..default()
+        });
         let handle = app
             .world()
             .resource::<AssetServer>()
@@ -1375,7 +1459,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
 
         // Omitted settings keep the base's.
-        let mut expected = TreeRecipe::oak_small().tree.clone();
+        let mut expected = crate::test_library::tree_recipe("oak_small").tree.clone();
         expected.default_seed = 9;
         expected.branch.levels = 2;
         let assets = app.world().resource::<Assets<TreeRecipeAsset>>();
@@ -1387,7 +1471,7 @@ mod tests {
     #[test]
     fn rejected_options_finish_with_their_error() {
         let mut app = spawn_app();
-        let mut options = TreeRecipe::oak_small().tree.clone();
+        let mut options = crate::test_library::tree_recipe("oak_small").tree.clone();
         options.branch.sections[0] = 0;
         let tree = app.world_mut().spawn(TreeParams::new(options)).id();
 

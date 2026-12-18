@@ -1,9 +1,11 @@
 //! Check mesh layout, detail levels, texture and lighting data, and closed bark.
 
+mod common;
+
 use glam::{Quat, Vec3};
 use procgena_core::chain::LowerDetail;
 use procgena_tree::{
-    BarkUvMode, Billboard, LodDetail, MeshBuffers, Section, Skeleton, TreeOptions, TreeRecipe,
+    BarkUvMode, Billboard, LodDetail, MeshBuffers, Section, Skeleton, TreeOptions,
 };
 
 /// The default game-level detail and its lower detail.
@@ -16,7 +18,7 @@ fn details() -> [LodDetail; 2] {
 /// [`TreeOptions::height_bound`].
 #[test]
 fn recipes_stay_below_their_height_bound() {
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let bound = recipe.tree.height_bound();
         let mesh = procgena_tree::Tree::new(recipe.tree.clone()).unwrap();
         let mesh = mesh.mesh();
@@ -153,11 +155,7 @@ fn kept_leaves(skeleton: &Skeleton, stride: usize) -> Vec<usize> {
 /// rounds the retained count up when `n` leaves are divided by the stride.
 #[test]
 fn leaf_stride_keeps_each_branch_tip() {
-    for recipe in [
-        TreeRecipe::aspen_small(),
-        TreeRecipe::oak_medium(),
-        TreeRecipe::pine_medium(),
-    ] {
+    for recipe in ["aspen_small", "oak_medium", "pine_medium"].map(common::tree_recipe) {
         let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         for stride in [2, 3, 4, 7] {
@@ -205,7 +203,7 @@ fn leaf_stride_keeps_each_branch_tip() {
 /// corners.
 #[test]
 fn scaled_leaves_keep_their_tip() {
-    let options = TreeRecipe::oak_small().tree.clone();
+    let options = common::tree_recipe("oak_small").tree.clone();
     let skeleton = Skeleton::generate(&options).unwrap();
     let mesh_at = |leaf_scale| {
         let detail = LodDetail {
@@ -317,7 +315,7 @@ fn rounded_leaf_normals_are_unit_at_size_two() {
 /// Checks this on both meshes of every recipe.
 #[test]
 fn bark_and_leaf_tangents_are_unit_and_perpendicular() {
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let mut options = recipe.tree.clone();
         options.bark.uv_mode = BarkUvMode::Continuous;
         let skeleton = Skeleton::generate(&options).unwrap();
@@ -409,7 +407,7 @@ fn bark_tangents_follow_the_texture_coordinates() {
 /// triangles.
 #[test]
 fn the_lower_mesh_keeps_the_trunk_and_halves_the_triangles() {
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         let game = options.game_level;
@@ -540,7 +538,7 @@ fn closed_bark_is_watertight_and_faces_outward() {
         min_branch_radius: 0.01,
         ..LodDetail::default()
     };
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         let options = recipe.tree.clone();
         let skeleton = Skeleton::generate(&options).unwrap();
         for (level, detail) in [full, near, thinned].iter().enumerate() {
