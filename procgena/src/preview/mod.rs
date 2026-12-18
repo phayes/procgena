@@ -1200,7 +1200,9 @@ impl Renderer {
                 preview.feedback.lock().unwrap().note = Some(error);
                 continue;
             }
-            if let Some(saved) = &pic.saved {
+            // A picture drawn with a card still to come is drawn again when
+            // it arrives, and saved then.
+            if let Some(saved) = pic.saved.as_ref().filter(|_| !self.stage.maps.waiting()) {
                 save_when_drawn(device, &mut encoder, &image.texture, saved.clone());
             }
             queue.submit([encoder.finish()]);

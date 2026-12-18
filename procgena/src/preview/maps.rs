@@ -116,6 +116,12 @@ impl Maps {
         true
     }
 
+    /// Whether a leaf card is still downloading. Until it arrives, what is
+    /// drawn shows a blank placeholder in its place.
+    pub fn waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// The library textures are looked up in.
     pub fn library(&self) -> &Library {
         &self.library
