@@ -2,13 +2,14 @@
 
 use procgena_core::library::{BUILTIN, Layer, Library, Reference, assets_dir};
 use procgena_core::recipe::Recipe;
-use procgena_fruit::FruitRecipe;
+use procgena_fruit::{FlowerRecipe, FruitRecipe};
 
 /// A library of the fruit kinds that reads the assets folder, with no
 /// problems.
 fn library() -> Library {
     let mut library = Library::new();
     library.register::<FruitRecipe>();
+    library.register::<FlowerRecipe>();
     library.load_assets(&assets_dir()).unwrap();
     assert!(library.problems().is_empty(), "{:?}", library.problems());
     library
@@ -61,6 +62,28 @@ fn every_fruit_file_is_its_recipe_in_code() {
         assert_eq!(
             file.fruit.options_hash(),
             code.fruit.options_hash(),
+            "{}",
+            code.key
+        );
+    }
+}
+
+#[test]
+fn every_flower_file_is_its_recipe_in_code() {
+    let library = library();
+    assert_eq!(folder_keys::<FlowerRecipe>(), code_keys::<FlowerRecipe>());
+    assert_eq!(
+        file_keys::<FlowerRecipe>(&library),
+        code_keys::<FlowerRecipe>()
+    );
+    for code in FlowerRecipe::all() {
+        let file = library
+            .resolve::<FlowerRecipe>(&Reference::qualified(BUILTIN, &code.key))
+            .unwrap();
+        assert_eq!(*file, *code, "{}", code.key);
+        assert_eq!(
+            file.flower.options_hash(),
+            code.flower.options_hash(),
             "{}",
             code.key
         );
