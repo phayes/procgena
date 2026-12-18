@@ -148,7 +148,18 @@ pub(crate) fn build_changed(
 
 #[cfg(test)]
 mod tests {
+    use procgena_core::recipe::Recipe;
+    use procgena_core_bevy::AssetLibrary;
+
     use super::*;
+
+    /// The built-in recipe `key` of kind `P` in `app`'s library.
+    fn recipe<P: Recipe>(app: &App, key: &str) -> Arc<P> {
+        app.world()
+            .resource::<AssetLibrary>()
+            .resolve::<P>(key)
+            .unwrap()
+    }
 
     /// An app that grows clusters, without a window or renderer.
     fn app() -> App {
@@ -176,17 +187,16 @@ mod tests {
     #[test]
     fn both_mesh_steps_spawn_once_and_are_replaced_on_change() {
         let mut app = app();
-        let entity = app
-            .world_mut()
-            .spawn(FruitParams::recipe(FruitRecipe::apple()))
-            .id();
+        let apple = recipe::<FruitRecipe>(&app, "apple");
+        let entity = app.world_mut().spawn(FruitParams::recipe(&apple)).id();
         app.update();
         let both = vec![Step::Game, Step::Lower];
         assert_eq!(parts(&mut app), both);
 
-        app.world_mut().entity_mut(entity).insert(FruitParams::new(
-            procgena_fruit::FlowerRecipe::dogwood_bloom().flower.clone(),
-        ));
+        let bloom = recipe::<procgena_fruit::FlowerRecipe>(&app, "dogwood_bloom");
+        app.world_mut()
+            .entity_mut(entity)
+            .insert(FruitParams::new(bloom.flower.clone()));
         app.update();
         app.update();
         assert_eq!(parts(&mut app), both);
@@ -209,10 +219,8 @@ mod tests {
     #[test]
     fn invalid_settings_report_an_error_and_keep_the_old_cluster() {
         let mut app = app();
-        let entity = app
-            .world_mut()
-            .spawn(FruitParams::recipe(FruitRecipe::apple()))
-            .id();
+        let apple = recipe::<FruitRecipe>(&app, "apple");
+        let entity = app.world_mut().spawn(FruitParams::recipe(&apple)).id();
         app.update();
         let before = parts(&mut app);
 
@@ -225,7 +233,7 @@ mod tests {
                     *seen.lock().unwrap() += 1;
                 }
             });
-        let mut bad = FruitRecipe::apple().fruit.clone();
+        let mut bad = apple.fruit.clone();
         bad.maturity = 2.0;
         app.world_mut()
             .entity_mut(entity)

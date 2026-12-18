@@ -13,14 +13,19 @@ use crate::{
 /// [`SpecimenId`], ready to mesh at any detail.
 ///
 /// ```
+/// use procgena_core::library::{Library, assets_dir};
 /// use procgena_fruit::{ClusterDetail, Fruit, FruitRecipe};
 ///
-/// let apple = Fruit::from_recipe(FruitRecipe::apple())?;
+/// let mut library = Library::new();
+/// library.register::<FruitRecipe>();
+/// library.load_assets(&assets_dir())?;
+/// let recipe = library.resolve::<FruitRecipe>("apple")?;
+/// let apple = Fruit::from_recipe(&recipe)?;
 /// let meshes = apple.meshes();
 /// assert!(meshes.lower.triangle_count() < meshes.game.triangle_count());
 /// let full = apple.mesh(&ClusterDetail::FULL);
 /// assert!(full.triangle_count() > meshes.game.triangle_count());
-/// # Ok::<(), procgena_fruit::OptionsError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fruit {

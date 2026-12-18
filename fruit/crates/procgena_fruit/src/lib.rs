@@ -11,14 +11,22 @@
 //! frame, starting at the origin where it attaches and facing local +Y, so
 //! one cluster can be drawn at many places on its host.
 //!
+//! The built-in recipes are files in procgena's assets folder; read them
+//! through a recipe library:
+//!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_fruit::{Fruit, FruitRecipe};
 //!
-//! let catkins = Fruit::from_recipe(FruitRecipe::pussy_willow_catkin())?;
+//! let mut library = Library::new();
+//! library.register::<FruitRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.resolve::<FruitRecipe>("pussy_willow_catkin")?;
+//! let catkins = Fruit::from_recipe(&recipe)?;
 //! let meshes = catkins.meshes();
 //! println!("game level: {} triangles", meshes.game.triangle_count());
 //! println!("lower mesh: {} triangles", meshes.lower.triangle_count());
-//! # Ok::<(), procgena_fruit::OptionsError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! ## Drawing
@@ -40,17 +48,23 @@
 //!
 //! ## Recipe files
 //!
-//! A `.fruit.yml` file names a built-in recipe as its `base` and gives only
-//! the settings that differ:
+//! A `.fruit.yml` file can name another recipe as its `base` and give only
+//! the settings that differ. Read it through a library, which finds the
+//! base:
 //!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_fruit::FruitRecipe;
 //!
-//! let recipe = FruitRecipe::from_yaml(
+//! let mut library = Library::new();
+//! library.register::<FruitRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.read::<FruitRecipe>(
 //!     "green_apple",
 //!     "base: apple\nfruit:\n  item:\n    kind: fruit\n    color: 0x8fc040\n",
 //! )?;
-//! assert_eq!(recipe.fruit.size, FruitRecipe::apple().fruit.size);
+//! let apple = library.resolve::<FruitRecipe>("apple")?;
+//! assert_eq!(recipe.fruit.size, apple.fruit.size);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!

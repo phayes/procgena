@@ -98,10 +98,14 @@ fn compare(name: &str, vertices: &[Vertex], positions: &[[f32; 3]], indices: &[u
 fn native_models() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for s in procgena_fruit::FruitRecipe::all()
-        .map(Specimen::of)
-        .chain(procgena_fruit::FlowerRecipe::all().map(Specimen::of))
-    {
+    let r = registry();
+    let built_in = |kind| {
+        r.entries(kind)
+            .into_iter()
+            .map(|e| Specimen::resolve(&r, kind, &e.key, e.layer).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for s in built_in("fruit").into_iter().chain(built_in("flower")) {
         let o: procgena_fruit::FruitOptions = serde_json::from_value((*s.value).clone()).unwrap();
         let model = procgena_fruit::Fruit::new(o.clone(), o.default_seed, 0)
             .unwrap()

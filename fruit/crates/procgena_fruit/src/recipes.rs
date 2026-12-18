@@ -165,29 +165,55 @@ pub fn cluster_recipes() -> impl Iterator<Item = (&'static str, &'static FruitOp
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use procgena_core::library::{Library, assets_dir};
+    use procgena_core::recipe::Recipe;
+
     use super::*;
+
+    /// A library of the fruit and flower kinds with the built-in recipes of
+    /// the assets folder.
+    fn library() -> Library {
+        let mut library = Library::new();
+        library.register::<FruitRecipe>().register::<FlowerRecipe>();
+        library.load_assets(&assets_dir()).unwrap();
+        library
+    }
+
+    /// Every built-in recipe of kind `P` in `library`.
+    fn built_in<P: Recipe>(library: &Library) -> Vec<Arc<P>> {
+        library
+            .entries(P::KIND)
+            .into_iter()
+            .map(|entry| library.resolve::<P>(&entry.key).unwrap())
+            .collect()
+    }
 
     #[test]
     fn every_built_in_recipe_is_valid() {
-        for recipe in FruitRecipe::all() {
+        let library = library();
+        for recipe in built_in::<FruitRecipe>(&library) {
             check_items(&recipe.fruit, true).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
         }
-        for recipe in FlowerRecipe::all() {
+        for recipe in built_in::<FlowerRecipe>(&library) {
             check_items(&recipe.flower, false).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
         }
     }
 
     #[test]
     fn recipes_round_trip_through_their_files() {
-        for recipe in FruitRecipe::all() {
+        let library = library();
+        let apple = library.resolve::<FruitRecipe>("apple").unwrap();
+        for recipe in built_in::<FruitRecipe>(&library) {
             let text = recipe.to_yaml(None);
             let read = FruitRecipe::from_yaml(&recipe.key, &text).unwrap();
             assert_eq!(read.fruit, recipe.fruit, "{}", recipe.key);
-            let text = recipe.to_yaml(Some(FruitRecipe::apple()));
-            let read = FruitRecipe::from_yaml(&recipe.key, &text).unwrap();
+            let text = recipe.to_yaml(Some(&apple));
+            let read = library.read::<FruitRecipe>(&recipe.key, &text).unwrap();
             assert_eq!(read.fruit, recipe.fruit, "{} over apple", recipe.key);
         }
-        for recipe in FlowerRecipe::all() {
+        for recipe in built_in::<FlowerRecipe>(&library) {
             let text = recipe.to_yaml(None);
             let read = FlowerRecipe::from_yaml(&recipe.key, &text).unwrap();
             assert_eq!(read.flower, recipe.flower, "{}", recipe.key);
@@ -195,11 +221,21 @@ mod tests {
     }
 
     #[test]
-    fn fruit_and_flowers_are_separate_catalogues() {
-        let fruit: Vec<_> = FruitRecipe::all().map(|p| p.key.as_ref()).collect();
-        let flowers: Vec<_> = FlowerRecipe::all().map(|p| p.key.as_ref()).collect();
-        assert_eq!(fruit, ["apple", "pussy_willow_catkin"]);
-        assert_eq!(flowers, ["dogwood_bloom"]);
+    fn fruit_and_flowers_are_separate_kinds() {
+        let library = library();
+        let keys = |kind| {
+            library
+                .entries(kind)
+                .into_iter()
+                .map(|entry| entry.key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(FruitRecipe::KIND), ["apple", "pussy_willow_catkin"]);
+        assert_eq!(keys(FlowerRecipe::KIND), ["dogwood_bloom"]);
+    }
+
+    #[test]
+    fn key_of_finds_a_built_in_recipe_by_its_settings() {
         assert_eq!(
             FruitRecipe::key_of(&FruitRecipe::apple().fruit),
             Some("apple")
@@ -218,13 +254,18 @@ mod tests {
 
     #[test]
     fn each_file_type_refuses_the_other_kind_of_item() {
-        let flower_as_fruit = FlowerRecipe::dogwood_bloom()
+        let library = library();
+        let flower_as_fruit = library
+            .resolve::<FlowerRecipe>("dogwood_bloom")
+            .unwrap()
             .to_yaml(None)
             .replace("\nflower:", "\nfruit:");
         let error = FruitRecipe::from_yaml("bloom", &flower_as_fruit).unwrap_err();
         assert!(error.to_string().contains("must be fruit"), "{error}");
 
-        let fruit_as_flower = FruitRecipe::apple()
+        let fruit_as_flower = library
+            .resolve::<FruitRecipe>("apple")
+            .unwrap()
             .to_yaml(None)
             .replace("\nfruit:", "\nflower:");
         let error = FlowerRecipe::from_yaml("apple", &fruit_as_flower).unwrap_err();
