@@ -46,6 +46,9 @@
 //! over; `--no-fruit-impostor` keeps their lower mesh instead. `--prepass`
 //! gives the camera depth and normal prepasses.
 
+// The viewer shows the deprecated tree crate for as long as it is kept.
+#![allow(deprecated)]
+
 use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;

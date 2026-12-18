@@ -24,7 +24,6 @@ use procgena_tree::{
 use crate::clusters::{
     BuiltClusters, ClusterImpostors, TreeClusters, add_meshes, build_clusters, single_tree_clusters,
 };
-use crate::grove::PreparedTrees;
 use crate::impostor::{ImpostorShown, TreeImpostorAssets};
 use crate::material::{
     BarkTextures, LeafTextures, TreeMaterial, bark_material, flower_material, fruit_material,
@@ -194,8 +193,8 @@ pub(crate) fn copy_size(diameter: f32, transform: &Transform) -> f32 {
     diameter * transform.scale.abs().max_element()
 }
 
-/// The wind phase, from 0 to 1, of a tree drawn on its own, so that it sways
-/// as its copy in a grove would. Trees without it sway with phase 0.
+/// The wind phase, from 0 to 1, of a tree drawn on its own. Trees without
+/// it sway with phase 0.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct TreeWindPhase(pub(crate) f32);
 
@@ -205,14 +204,9 @@ pub(crate) struct TreeWindPhase(pub(crate) f32);
 pub(crate) struct TreeKey(TreeCacheKey);
 
 impl TreeKey {
-    /// An interim specimen id for the tree, used until the caller passes its
-    /// real [`SpecimenId`]: slot 0 of its pool, with its build seed (its
+    /// The tree's specimen id: slot 0 of its pool, with its build seed (its
     /// options' `default_seed`) in the World seed's place.
-    ///
-    /// For a tree built on its own this is the id the architecture gives it.
-    /// A grove variant's build seed is already its real specimen's seed, so
-    /// each variant still gets its own id, but not its real World slot.
-    pub(crate) fn interim_specimen_id(self) -> SpecimenId {
+    pub(crate) fn specimen_id(self) -> SpecimenId {
         SpecimenId::new(self.0.seed as u32, self.0.pool, 0)
     }
 
@@ -222,12 +216,6 @@ impl TreeKey {
         self.0.detail
     }
 }
-
-/// Keeps the generated trees with these keys in the [`TreeCache`] while the
-/// entity has it, for entities that draw trees without a [`TreeKey`] of their
-/// own, such as groves.
-#[derive(Component, Debug, Clone, Default, PartialEq)]
-pub(crate) struct HeldTreeKeys(pub(crate) Vec<TreeKey>);
 
 /// Present on a [`TreeParams`] entity while its tree is being prepared.
 ///
@@ -317,6 +305,8 @@ pub(crate) struct Generated {
     pub(crate) trellis: Option<(Handle<Mesh>, Handle<StandardMaterial>, Vec<Transform>)>,
     /// The tree as a tagged specimen, shared by every tree with these options.
     pub(crate) specimen: Arc<Specimen>,
+    /// The texture recipe its bark is painted with, when textures are on.
+    pub(crate) bark_kind: String,
 }
 
 impl Generated {
@@ -403,9 +393,6 @@ pub(crate) struct TreeCache {
     /// Each generated tree's impostor, once baked, from the shared
     /// [`Impostors`](procgena_impostor::Impostors) cache.
     impostors: HashMap<TreeKey, TreeImpostorAssets>,
-    /// The real specimen id of each tree an Ecotope asked for through
-    /// [`TreeCache::request_specimen`].
-    specimens: HashMap<TreeKey, SpecimenId>,
 }
 
 impl TreeCache {
@@ -425,29 +412,6 @@ impl TreeCache {
             Entry::Pending(task, options.clone())
         });
         key
-    }
-
-    /// [`request`](Self::request) for an Ecotope's tree whose real specimen
-    /// id is `specimen`, which its impostor is then keyed by.
-    pub(crate) fn request_specimen(
-        &mut self,
-        options: &Arc<TreeOptions>,
-        specimen: SpecimenId,
-        settings: &SpawnSettings,
-    ) -> TreeKey {
-        let key = self.request(options, settings);
-        self.specimens.insert(key, specimen);
-        key
-    }
-
-    /// The specimen id of the tree under `key`: the real one an Ecotope gave
-    /// through [`request_specimen`](Self::request_specimen), or for a tree
-    /// built on its own, [`TreeKey::interim_specimen_id`].
-    pub(crate) fn specimen_id(&self, key: TreeKey) -> SpecimenId {
-        self.specimens
-            .get(&key)
-            .copied()
-            .unwrap_or_else(|| key.interim_specimen_id())
     }
 
     /// Generated trees whose impostor isn't ready yet.
@@ -609,7 +573,7 @@ pub(crate) fn finish_generation(
     mut cache: ResMut<TreeCache>,
     settings: Res<SpawnSettings>,
     wind: Res<Wind>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     mut meshes: ResMut<Assets<Mesh>>,
     mut tree_materials: ResMut<Assets<TreeMaterial>>,
     mut standard_materials: ResMut<Assets<StandardMaterial>>,
@@ -676,6 +640,7 @@ pub(crate) fn finish_generation(
                         .or_insert_with(|| {
                             let [color, normal, roughness] = procgena_texture_bevy::generate(
                                 procedural.as_deref(),
+                                library.as_deref(),
                                 &asset_server,
                                 &options.bark.kind,
                                 size.as_str(),
@@ -745,6 +710,7 @@ pub(crate) fn finish_generation(
             baked_clusters,
             trellis,
             specimen,
+            bark_kind: options.bark.kind.clone(),
         };
         *entry = Entry::Ready(Arc::new(generated));
     }
@@ -784,7 +750,7 @@ pub(crate) fn spawn_parts(
         let result = match cache.trees.get(key) {
             Some(Entry::Ready(generated)) => {
                 // Drawn without the impostor until `show_impostors` adds it.
-                let specimen = cache.specimen_id(*key);
+                let specimen = key.specimen_id();
                 let copy = SingleTree::new(generated, transform, phase);
                 let ranges = mesh_ranges(copy.size, quality.0);
                 spawn_tree_parts(&mut commands, entity, generated, &ranges, copy);
@@ -901,7 +867,7 @@ fn spawn_tree_parts(
 ) {
     for (step, kind, mesh, material) in generated.parts() {
         // The tree shaders read the wind phase from the mesh tag, as the
-        // shared renderer writes it for a grove's copies.
+        // shared renderer writes it for attached fruit's copies.
         let mut part = commands.spawn((
             TreePart { step, kind },
             Mesh3d(mesh.mesh.clone()),
@@ -933,38 +899,22 @@ fn spawn_tree_parts(
 /// trellis materials. Their shapes and materials can be freed when nothing else
 /// references them. Texture images and shared fruit and flower materials stay
 /// cached for reuse.
-#[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 pub(crate) fn prune_cache(
     mut removed: RemovedComponents<TreeKey>,
-    mut removed_held: RemovedComponents<HeldTreeKeys>,
-    mut removed_prepared: RemovedComponents<PreparedTrees>,
-    changed_held: Query<(), Changed<HeldTreeKeys>>,
-    changed_prepared: Query<(), Changed<PreparedTrees>>,
     keys: Query<&TreeKey>,
-    held: Query<&HeldTreeKeys>,
-    prepared: Query<&PreparedTrees>,
     mut cache: ResMut<TreeCache>,
 ) {
-    let removed =
-        removed.read().count() + removed_held.read().count() + removed_prepared.read().count();
-    if removed == 0 && changed_held.is_empty() && changed_prepared.is_empty() {
+    if removed.read().count() == 0 {
         return;
     }
-    let used: HashSet<&TreeKey> = keys
-        .iter()
-        .chain(held.iter().flat_map(|held| &held.0))
-        .chain(prepared.iter().flat_map(|prepared| &prepared.keys))
-        .collect();
+    let used: HashSet<&TreeKey> = keys.iter().collect();
     cache.trees.retain(|key, _| used.contains(key));
 
-    // Drop the impostors and specimen ids of trees no longer cached. Bakes
-    // already started finish, and stay in the shared cache.
+    // Drop the impostors of trees no longer cached. Bakes already started
+    // finish, and stay in the shared cache.
     let cache = &mut *cache;
     cache
         .impostors
-        .retain(|key, _| cache.trees.contains_key(key));
-    cache
-        .specimens
         .retain(|key, _| cache.trees.contains_key(key));
 
     // Preserve materials referenced by the generated trees still in the cache.

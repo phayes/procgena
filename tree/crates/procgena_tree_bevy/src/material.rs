@@ -12,7 +12,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::attached_vertex;
-use procgena_impostor::{BakeOutput, instance_buffer_layout, use_bake_shader};
+use procgena_impostor::{BakeOutput, use_bake_shader};
 use procgena_tree::procgena_fruit::FruitMaterial;
 use procgena_tree::{
     BarkMaterial, BarkOptions, BarkUvMode, LeafMaterial, LeafOptions, TrellisMaterial,
@@ -70,9 +70,6 @@ pub fn bake_copy(material: &TreeMaterial, output: BakeOutput) -> TreeMaterial {
 /// pipeline per distinct key; you never need to create one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct WindKey {
-    /// Whether the pipeline draws grove trees: many trees from one mesh, each
-    /// naming its own mesh record through an extra per-tree vertex input.
-    pub(crate) grove: bool,
     /// Whether the pipeline draws fruit or flowers attached to trees, each
     /// naming its tree's mesh record and its place on the tree.
     pub(crate) attached: bool,
@@ -82,10 +79,9 @@ pub struct WindKey {
 
 impl From<&WindExtension> for WindKey {
     fn from(extension: &WindExtension) -> Self {
-        // Materials are always created for single trees; groves and attached
-        // fruit ask for their pipelines with `grove` or `attached` set.
+        // Materials are always created for single trees; attached fruit asks
+        // for its pipelines with `attached` set.
         Self {
-            grove: false,
             attached: false,
             bake: extension.bake,
         }
@@ -146,17 +142,14 @@ impl MaterialExtension for WindExtension {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        // Bake copies draw base colour or normals in the forward pass.
+        // Bake copies draw base colour, normals or the material in the
+        // forward pass.
         use_bake_shader(descriptor, key.bind_group_data.bake);
 
-        // Ecotope trees read their mesh record index and dither from a second,
-        // per-instance vertex buffer, laid out as for instanced impostors so
-        // a grove feeds both from one buffer.
+        // Attached fruit and flowers read their tree's mesh record, their
+        // dither and their place on the tree from per-instance inputs.
         if key.bind_group_data.attached {
             attached_vertex(descriptor);
-        } else if key.bind_group_data.grove {
-            descriptor.vertex.shader_defs.push("GROVE".into());
-            descriptor.vertex.buffers.push(instance_buffer_layout());
         }
 
         // Add the wind input to the vertex attributes selected by Bevy for this render pass.

@@ -1,5 +1,9 @@
 //! # procgena_tree
 //!
+//! **Deprecated.** This crate and `procgena_tree_bevy` are kept working but
+//! no longer developed. Use Flora instead: `procgena_flora` for tree
+//! recipes, and `procgena_flora_bevy` to draw them.
+//!
 //! Generate procedural trees in Rust, from small bushes to branching oaks and pines.
 //! Based on [ez-tree](https://github.com/dgreenheck/ez-tree), `procgena_tree` produces
 //! branch and leaf meshes, repeatable shapes from a seed, and simpler meshes for
@@ -198,7 +202,7 @@
 //! `BranchGrouping::parts` and `TreeMesh::part` let you extract separate tree parts.
 //! `TrellisOptions::wires` and `TrellisMaterial` describe the optional support wires.
 //!
-//! Use a `points` layer in `procgena_biome` to grow a woodland.
+//! Ecotopes in `procgena_biome` place Flora's trees, not this crate's.
 //!
 //! ## Bevy integration
 //!

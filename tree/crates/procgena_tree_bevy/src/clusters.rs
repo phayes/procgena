@@ -5,8 +5,8 @@
 //! placed many times. The specimens become slots of an
 //! [`InstanceBatch`], and the placements become the
 //! [`InstancedAttached`] rows of the tree's own slot, so each cluster is
-//! drawn at the step its own size on screen gives. A grove adds them to its
-//! Ecotope; a tree drawn on its own gets one child Ecotope for them.
+//! drawn at the step its own size on screen gives. Each tree gets one child
+//! instance batch for them.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -235,7 +235,7 @@ fn attached_rows(
 /// slot. A specimen that `impostors` has an impostor for draws it when it is
 /// small on screen. Returns the cluster slots, and each tree's rows, in the
 /// order `trees` gives them.
-pub(crate) fn grove_clusters<'a>(
+pub(crate) fn trees_clusters<'a>(
     trees: impl IntoIterator<Item = (&'a [TreeClusters], &'a chain::Lod<LodDetail>)>,
     first: u32,
     impostors: Option<ClusterImpostors>,
@@ -293,7 +293,7 @@ pub(crate) fn single_tree_clusters(
         parts: Vec::new(),
         bounds,
     };
-    let (cluster_slots, tables) = grove_clusters([(clusters, tree_lod)], 1, impostors);
+    let (cluster_slots, tables) = trees_clusters([(clusters, tree_lod)], 1, impostors);
     let slots: Vec<InstancedSlot> = std::iter::once(host).chain(cluster_slots).collect();
     Some((
         InstanceBatch {

@@ -3,17 +3,20 @@
 //! when it is small on screen, the last step of the shared drawing chain.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
+use procgena_core::library::Library;
 use procgena_core::{ContentHasher, SpecimenId};
 use procgena_core_bevy::LodQuality;
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad,
-    ImpostorRequest, Impostors, ViewCoverage, frame_size_for,
+    BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
+    Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
 };
+use procgena_texture_bevy::AssetLibrary;
 
 use crate::Wind;
 use crate::clusters::TreeClusters;
@@ -30,10 +33,11 @@ use crate::spawn::{
 /// How trees' impostors are baked unless told otherwise: 8 × 8 views
 /// covering viewers from straight above down to 45° below level, each large
 /// enough for the biggest size on screen the shared [`DistanceChain`] shows
-/// an impostor at (256 pixels with the default chain). Looking up a hillside
-/// of up to about 40° at a tree is covered; from further below, the tree
-/// shows its view from 45° below. Set it on
-/// [`TreePlugin::impostor`](crate::TreePlugin::impostor).
+/// an impostor at (256 pixels with the default chain), with a material
+/// texture so each is lit with its own roughness, reflectance, metallic and
+/// occlusion. Looking up a hillside of up to about 40° at a tree is
+/// covered; from further below, the tree shows its view from 45° below.
+/// Set it on [`TreePlugin::impostor`](crate::TreePlugin::impostor).
 ///
 /// Each distinct tree is baked once, from its game-level mesh with its fruit
 /// and flowers, in the background the first time it is generated; until
@@ -43,8 +47,22 @@ use crate::spawn::{
 /// cache folder before [`TreePlugin`](crate::TreePlugin).
 pub fn default_tree_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
-    BakeSettings::new(8, frame).with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+    BakeSettings::new(8, frame)
+        .with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+        .with_material()
 }
+
+/// The fingerprint of the shaders trees' bake copies draw with, for their
+/// impostor keys and their fruit's.
+pub(crate) static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    shader_fingerprint(&[
+        include_str!("shaders/tree.wesl"),
+        include_str!("shaders/tree_prepass.wesl"),
+        include_str!("shaders/tree_wind.wesl"),
+        include_str!("shaders/tree_wind_phase.wesl"),
+        procgena_tree::WIND_WESL,
+    ])
+});
 
 /// A tree's impostor, once baked, with the quad and material that draw it,
 /// and the impostors of its fruit and flower clusters.
@@ -75,6 +93,7 @@ pub(crate) fn request_impostors(
     settings: Res<SpawnSettings>,
     wind: Res<Wind>,
     quad: Res<ImpostorQuad>,
+    library: Option<Res<AssetLibrary>>,
     mut impostors: ResMut<Impostors>,
     mut cache: ResMut<TreeCache>,
     mut materials: ResMut<Assets<TreeMaterial>>,
@@ -122,11 +141,13 @@ pub(crate) fn request_impostors(
                 }
             }
         }
+        let painted = painted_fingerprint(&generated, library.as_deref(), &settings);
         let impostor_key = tree_key(
-            cache.specimen_id(key),
+            key.specimen_id(),
             bake,
             key.detail(),
             &settings,
+            painted,
             &cluster_specimens(&generated.clusters),
         );
         let ready = impostors
@@ -159,21 +180,42 @@ fn cluster_specimens(clusters: &[TreeClusters]) -> Vec<Vec<SpecimenId>> {
         .collect()
 }
 
+/// The fingerprint of the textures painted on `generated`'s bark, as
+/// `library` resolves them, for [`tree_key`]; a fixed marker when
+/// `settings` draws without textures. With no library, every texture counts
+/// as missing, as it does when painting.
+fn painted_fingerprint(
+    generated: &Generated,
+    library: Option<&AssetLibrary>,
+    settings: &SpawnSettings,
+) -> [u8; 8] {
+    if !settings.textures {
+        return *b"plain   ";
+    }
+    let names = [generated.bark_kind.as_str()];
+    match library {
+        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
+        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
+    }
+}
+
 /// The impostor key of tree specimen `specimen`, baked with `bake` from its
-/// game level (whose hash, with its fruit's, is `detail`) and textures, and
-/// this crate's version. `clusters` names the fruit and flower specimens it
-/// grows (see [`cluster_specimens`]): the tree's own specimen id leaves out
-/// which fruit pool, seed and number of slots they come from, and the bake
-/// shows them.
+/// game level (whose hash, with its fruit's, is `detail`), its leaf cards
+/// as `settings` loads them, its painted bark (`painted`, see
+/// [`painted_fingerprint`]), its bake shaders and this crate's version.
+/// `clusters` names the fruit and flower specimens it grows (see
+/// [`cluster_specimens`]): the tree's own specimen id leaves out which fruit
+/// pool, seed and number of slots they come from, and the bake shows them.
 fn tree_key(
     specimen: SpecimenId,
     bake: BakeSettings,
     detail: u64,
     settings: &SpawnSettings,
+    painted: [u8; 8],
     clusters: &[Vec<SpecimenId>],
 ) -> ImpostorKey {
-    let textures = format!(
-        "recipe-bark-authored-cards-{:?}",
+    let cards = format!(
+        "authored-cards-{:?}",
         settings
             .textures
             .then_some((&settings.card_root, settings.card_compression))
@@ -192,16 +234,18 @@ fn tree_key(
         bake,
         &[
             &detail.to_le_bytes(),
-            textures.as_bytes(),
+            cards.as_bytes(),
+            &painted,
             &procgena_texture_bevy::painter_fingerprint(),
             &fruit,
+            &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
 }
 
 /// The impostor request for the tree `generated` under impostor key `key`:
-/// its game-level parts and clusters with still, unlit copies of their
+/// its game-level parts and clusters with still bake copies of their
 /// materials, waiting for those materials' textures.
 fn tree_request(
     key: ImpostorKey,
@@ -234,9 +278,9 @@ fn tree_request(
             .flatten()
             .map(|t| t.id().untyped()),
         );
-        let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-        let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
-        parts.push(BakePart::new(mesh.clone(), albedo, normal));
+        parts.push(BakePart::new(mesh.clone(), |output| {
+            materials.add(bake_copy(&source, output))
+        }));
     }
 
     ImpostorRequest {
@@ -297,7 +341,7 @@ pub(crate) fn show_impostors(
             }
         }
         let clusters = SingleTreeClusters {
-            specimen: cache.specimen_id(*key),
+            specimen: key.specimen_id(),
             impostor: Some(assets),
             copy,
         };
@@ -351,34 +395,15 @@ mod tests {
         }
     }
 
-    /// An Ecotope's trees are keyed by their real specimen ids; a tree built
-    /// on its own by its interim one.
-    #[test]
-    fn grove_trees_key_their_impostors_by_their_real_specimens() {
-        bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
-        let settings = settings();
-        let species = procgena_tree::TreeRecipe::oak_small();
-        let mut cache = TreeCache::default();
-
-        let real = species.tree.specimen_id(17, 2);
-        let mut options = species.tree.clone();
-        options.default_seed = real.seed() as i32;
-        let options = std::sync::Arc::new(options);
-        let grove = cache.request_specimen(&options, real, &settings);
-        assert_eq!(cache.specimen_id(grove), real);
-        assert_ne!(real, grove.interim_specimen_id());
-
-        let single = cache.request(&std::sync::Arc::new(species.tree.clone()), &settings);
-        assert_eq!(cache.specimen_id(single), single.interim_specimen_id());
-    }
-
     /// The fruit a tree grows is part of its impostor's key: its number of
     /// slots and its seed leave the tree's own specimen id alone, but the
-    /// bake shows them. So is the game level's detail.
+    /// bake shows them. So are the game level's detail and the painted
+    /// textures.
     #[test]
     fn the_fruit_a_tree_grows_changes_its_impostor_key() {
         let settings = settings();
         let bake = default_tree_impostor();
+        let plain = *b"plain   ";
         let apple = procgena_tree::TreeRecipe::apple().tree.clone();
         let ids = |options: &procgena_tree::TreeOptions| -> Vec<Vec<SpecimenId>> {
             let tree = procgena_tree::Tree::new(options.clone()).unwrap();
@@ -388,7 +413,7 @@ mod tests {
         };
         let key = |options: &procgena_tree::TreeOptions| {
             let specimen = SpecimenId::new(options.default_seed as u32, options.pool_id(), 0);
-            tree_key(specimen, bake, 0, &settings, &ids(options))
+            tree_key(specimen, bake, 0, &settings, plain, &ids(options))
         };
 
         let mut more_slots = apple.clone();
@@ -403,14 +428,19 @@ mod tests {
 
         let bare = SpecimenId::new(0, apple.pool_id(), 0);
         assert_ne!(
-            tree_key(bare, bake, 0, &settings, &[]),
-            tree_key(bare, bake, 0, &settings, &[Vec::new()]),
+            tree_key(bare, bake, 0, &settings, plain, &[]),
+            tree_key(bare, bake, 0, &settings, plain, &[Vec::new()]),
             "a tree without clusters differs from one whose clusters have no slots"
         );
         assert_ne!(
-            tree_key(bare, bake, 0, &settings, &[]),
-            tree_key(bare, bake, 1, &settings, &[]),
+            tree_key(bare, bake, 0, &settings, plain, &[]),
+            tree_key(bare, bake, 1, &settings, plain, &[]),
             "a different game level bakes differently"
+        );
+        assert_ne!(
+            tree_key(bare, bake, 0, &settings, plain, &[]),
+            tree_key(bare, bake, 0, &settings, *b"painted ", &[]),
+            "differently painted bark bakes differently"
         );
     }
 }

@@ -1,5 +1,9 @@
 # procgena_tree_bevy
 
+> **Deprecated.** This crate and `procgena_tree` are kept working but no
+> longer developed. Use Flora instead: `procgena_flora` for tree recipes,
+> and `procgena_flora_bevy` to draw them.
+
 Display procedural trees in Bevy with background generation, textured materials,
 wind animation, and distance-based mesh detail. Built on `procgena_tree`, this crate
 targets Bevy 0.20.1.
@@ -128,107 +132,10 @@ key. A file with an invalid setting fails to load. The tree waits for the asset 
 then generates in the background. It rebuilds when Bevy reports that the asset
 has changed; detecting live file edits requires Bevy asset watching to be enabled.
 
-## Plant a grove
+## Many trees
 
-Spawn a `GroveParams` to spread a mix of trees over the ground around an
-entity. Start from a `procgena_biome::EcotopeRecipe`, or build a
-`procgena_biome::Ecotope` of your own:
-
-```no_run
-use bevy::prelude::*;
-use procgena_biome::EcotopeRecipe;
-use procgena_tree_bevy::GroveParams;
-
-fn plant_grove(mut commands: Commands) {
-    commands.spawn((
-        GroveParams::recipe(EcotopeRecipe::oak_woodland(), Vec2::new(60.0, 40.0)),
-        Transform::from_xyz(0.0, 0.0, -30.0),
-    ));
-}
-```
-
-The grove draws all its trees itself, without an entity per tree, so one
-grove can hold thousands of trees. Trees of the same species
-and shape variant share meshes and materials, so even a large grove generates
-only a handful of meshes. The grove entity gets:
-
-- `GroveInstances`: every tree's species, shape variant, copy address and
-  transform;
-- `GroveAssets`: each variant's meshes, materials and tagged specimen;
-- `GroveStats`: the tree count, and vertices and triangles for the
-  game-level and lower meshes.
-
-Change the component to change the grove. Only the trees that appear,
-disappear or change are affected, so lowering the density leaves the
-remaining trees exactly as they were. The grove has a `GroveGenerating`
-component until every tree is ready, and `GroveFinished` is triggered on
-it when the build ends, with an error if the grove could not be built.
-
-### Promote single trees
-
-To give one tree an entity of its own, for a collider or to interact with
-it, spawn a `PromotedTree` with whatever the tree needs:
-
-```rust,ignore
-commands.spawn((PromotedTree::new(grove, tree.address), MyCollider));
-```
-
-The entity becomes an ordinary tree, drawn exactly like the grove's copy,
-which stops drawing it. Despawn the entity to give the tree back.
-`GroveTrees` finds trees near a point (`within`) or under a ray
-(`ray_cast`). The `grove_promote` example promotes the trees near the camera,
-or the tree you click:
-
-```sh
-cargo run -p procgena_tree_bevy --example grove_promote -- --mode distance
-cargo run -p procgena_tree_bevy --example grove_promote -- --mode click
-```
-
-To stand the trees on terrain or another generated surface, spawn the grove as
-a child of an entity with a `GeneratedSpecimen`, and say which parts of it count
-as ground:
-
-```no_run
-use bevy::prelude::*;
-use procgena_specimen::{TagFilter, tags};
-use procgena_biome::EcotopeRecipe;
-use procgena_tree_bevy::GroveParams;
-
-fn plant_on(terrain: Entity, mut commands: Commands) {
-    commands.spawn((
-        GroveParams::recipe(EcotopeRecipe::pine_stand(), Vec2::splat(50.0))
-            .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
-        ChildOf(terrain),
-    ));
-}
-```
-
-The ground is sampled every 0.5 m here. Trees are left out where the host has
-no surface or the slope is too steep.
-
-Groves also load from files. Save a grove recipe as
-`assets/ecotopes/woods.ecotope.yml` (see
-[the grove guide](../../docs/groves.md) for the format), and load it
-with `GroveSource::Asset`:
-
-```no_run
-use bevy::prelude::*;
-use procgena_tree_bevy::{GroveGround, GroveParams, GroveSource};
-
-fn load_grove(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.spawn(GroveParams {
-        ecotope: GroveSource::Asset(
-            asset_server.load("ecotopes/woods.ecotope.yml"),
-        ),
-        size: Vec2::splat(80.0),
-        ground: GroveGround::Flat,
-    });
-}
-```
-
-The filename must end in `.ecotope.yml`. A file with an invalid setting
-fails to load. The grove updates when the file changes if Bevy is watching
-asset files.
+This crate draws single trees only. To spread many trees over the ground,
+use Flora's trees in an Ecotope (`procgena_biome` and `procgena_biome_bevy`).
 
 ## Control wind
 
@@ -310,17 +217,6 @@ If loading or saving fails, the viewer exits with an error. It also exits with a
 error if the scene is not ready within two minutes after the trees finish
 generating; tree generation itself has no time limit.
 See the top of `examples/viewer.rs` for all available options.
-
-To try groves, run:
-
-```sh
-cargo run -p procgena_tree_bevy --example grove -- --textures
-```
-
-Press Left/Right to switch grove recipes, Up/Down to make the grove
-denser or sparser, and F to switch between flat ground and hills. Leave out
-`--textures` to use plain colours instead of the procedural bark and authored
-leaf cards. See the top of `examples/grove.rs` for all options.
 
 ## Build your own entities
 
