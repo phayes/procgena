@@ -80,7 +80,7 @@ pub(crate) fn bake_pool_impostors(
             continue;
         }
         let textures = settings.textures.then(|| {
-            crate::impostor::textures_fingerprint(
+            procgena_texture_bevy::painted_fingerprint(
                 library.as_deref(),
                 definition.pool.options.texture_names(),
             )

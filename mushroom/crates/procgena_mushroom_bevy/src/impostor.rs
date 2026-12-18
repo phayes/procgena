@@ -9,7 +9,6 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::library::Library;
 use procgena_core::{LodRange, SpecimenId};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedPart, InstancedSlot, PartMesh};
 use procgena_impostor_bevy::{
@@ -96,13 +95,10 @@ pub(crate) fn painted_fingerprint<'a>(
     settings: &SpawnSettings,
 ) -> [u8; 8] {
     if settings.textures.is_none() {
-        return *b"plain   ";
+        return procgena_texture_bevy::UNTEXTURED_KEY_PART;
     }
     let names = options.into_iter().flat_map(MushroomOptions::texture_names);
-    match library {
-        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
-        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
-    }
+    procgena_texture_bevy::painted_fingerprint(library, names)
 }
 
 /// The fingerprint of the shaders mushrooms' bake copies draw with, for
@@ -329,6 +325,8 @@ fn bake_request(
 
 #[cfg(test)]
 mod tests {
+    use procgena_core::library::Library;
+
     use super::*;
 
     #[test]

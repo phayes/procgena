@@ -66,6 +66,27 @@ pub fn install(app: &mut App) {
     app.insert_resource(requests);
 }
 
+/// The impostor key part of a specimen drawn without textures, in place of
+/// its [`painted_fingerprint`].
+pub const UNTEXTURED_KEY_PART: [u8; 8] = *b"plain   ";
+
+/// The [`texture_fingerprint`] of the textures `names` name, as the app's
+/// `library` resolves them, for the key of anything that keeps painted
+/// pixels, such as an impostor.
+///
+/// With no library, every name counts as missing, as it does when painting:
+/// [`generate`] then gives default images.
+#[must_use]
+pub fn painted_fingerprint<'a>(
+    library: Option<&AssetLibrary>,
+    names: impl IntoIterator<Item = &'a str>,
+) -> [u8; 8] {
+    match library {
+        Some(library) => texture_fingerprint(library, names),
+        None => texture_fingerprint(&Library::new(), names),
+    }
+}
+
 /// Linear base colour for the end-grain tint applied by the log material,
 /// of the texture `key` names in `library`. White when there is no library
 /// or it has no such texture.

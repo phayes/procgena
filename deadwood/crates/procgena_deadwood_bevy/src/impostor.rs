@@ -12,7 +12,6 @@ use bevy::prelude::*;
 use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
 use procgena_core::ContentHasher;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::library::Library;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_deadwood::{DeadwoodOptions, LeafMap, TextureCompression, leaf_texture_path};
@@ -137,7 +136,7 @@ fn variant_key(
         Some(t) => format!("recipe-bark-{}", t.size.as_str()),
         None => "plain".to_owned(),
     };
-    let painted = painted.unwrap_or(*b"plain   ");
+    let painted = painted.unwrap_or(procgena_texture_bevy::UNTEXTURED_KEY_PART);
     let cards = match cards {
         None => *b"no cards",
         Some(CardFingerprint::Read(bytes)) => bytes,
@@ -168,11 +167,7 @@ pub(crate) fn painted_fingerprint(
     options: &DeadwoodOptions,
     library: Option<&procgena_texture_bevy::AssetLibrary>,
 ) -> [u8; 8] {
-    let names = options.texture_names();
-    match library {
-        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
-        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
-    }
+    procgena_texture_bevy::painted_fingerprint(library, options.texture_names())
 }
 
 /// The leaf card files a variant's leaves are drawn with: texture set
@@ -441,6 +436,8 @@ pub(crate) fn show_ecotope_impostors(
 
 #[cfg(test)]
 mod tests {
+    use procgena_core::library::Library;
+
     use super::*;
 
     #[test]

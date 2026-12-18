@@ -520,7 +520,7 @@ pub(crate) fn finish_generation(
         });
         let impostor_ranges = settings.impostor.map(|_| chain_ranges(size, quality.0));
         let textures = settings.textures.then(|| {
-            crate::impostor::textures_fingerprint(library.as_deref(), options.texture_names())
+            procgena_texture_bevy::painted_fingerprint(library.as_deref(), options.texture_names())
         });
         *entry = Entry::Ready(Arc::new(Generated {
             levels: level_assets,

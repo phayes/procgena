@@ -8,7 +8,6 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::library::Library;
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
     Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
@@ -100,23 +99,10 @@ fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> I
     )
 }
 
-/// The fingerprint of the textures `names` name, as `library` resolves
-/// them; with no library, every name counts as missing, as it is when
-/// painting.
-pub(crate) fn textures_fingerprint<'a>(
-    library: Option<&procgena_texture_bevy::AssetLibrary>,
-    names: impl IntoIterator<Item = &'a str>,
-) -> [u8; 8] {
-    match library {
-        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
-        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
-    }
-}
-
 /// A rock's textures as an impostor key part: their fingerprint, or a
 /// marker when it is drawn without textures.
 pub(crate) fn textures_part(textures: Option<[u8; 8]>) -> [u8; 8] {
-    textures.unwrap_or(*b"plain   ")
+    textures.unwrap_or(procgena_texture_bevy::UNTEXTURED_KEY_PART)
 }
 
 /// The fingerprint of the shaders rocks' bake copies draw with, for their
@@ -207,6 +193,8 @@ pub(crate) fn show_impostors(
 
 #[cfg(test)]
 mod tests {
+    use procgena_core::library::Library;
+
     use super::*;
 
     #[test]
@@ -257,7 +245,8 @@ mod tests {
         let key = |library: &procgena_texture_bevy::AssetLibrary, texture: &str| {
             let mut used = options.clone();
             used.material.texture = texture.to_owned();
-            let textures = textures_fingerprint(Some(library), used.texture_names());
+            let textures =
+                procgena_texture_bevy::painted_fingerprint(Some(library), used.texture_names());
             // The rock's own id names its texture too, so the same id is
             // kept here to compare only what the textures add.
             stone_key(&StoneKey::of(&options), bake, Some(textures))

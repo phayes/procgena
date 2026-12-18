@@ -9,7 +9,6 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::library::Library;
 use procgena_core::{ContentHasher, SpecimenId};
 use procgena_core_bevy::LodQuality;
 use procgena_impostor_bevy::{
@@ -190,13 +189,9 @@ fn painted_fingerprint(
     settings: &SpawnSettings,
 ) -> [u8; 8] {
     if !settings.textures {
-        return *b"plain   ";
+        return procgena_texture_bevy::UNTEXTURED_KEY_PART;
     }
-    let names = [generated.bark_kind.as_str()];
-    match library {
-        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
-        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
-    }
+    procgena_texture_bevy::painted_fingerprint(library, [generated.bark_kind.as_str()])
 }
 
 /// The impostor key of tree specimen `specimen`, baked with `bake` from its
