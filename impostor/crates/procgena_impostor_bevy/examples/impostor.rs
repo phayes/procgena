@@ -2,8 +2,8 @@
 //! impostor side by side, the object on the left.
 //!
 //! ```sh
-//! cargo run -p procgena_impostor --example impostor
-//! cargo run -p procgena_impostor --example impostor -- --headless --screenshot impostor.png
+//! cargo run -p procgena_impostor_bevy --example impostor
+//! cargo run -p procgena_impostor_bevy --example impostor -- --headless --screenshot impostor.png
 //! ```
 //!
 //! `--orbit <degrees>` turns the camera round the pair, and `--height <m>`
@@ -42,7 +42,7 @@ use bevy::shader::{Shader, ShaderRef};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakedImpostor, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor,
     ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorReady, ImpostorRequest,
     ImpostorSettings, ImpostorUniform, ImpostorWrites, Normals, ViewCoverage, bake_standard,
@@ -243,7 +243,7 @@ fn setup(
     options: Res<Options>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut bake_materials: ResMut<Assets<procgena_impostor::BakeStandardMaterial>>,
+    mut bake_materials: ResMut<Assets<procgena_impostor_bevy::BakeStandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     // A simple object: a trunk and two crowns, standing on the origin.

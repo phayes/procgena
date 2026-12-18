@@ -14,7 +14,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
 use procgena_core::{LodRange, Quality, SpecimenId};
 use procgena_core_bevy::{LodQuality, visibility_range};
-use procgena_impostor::BakeSettings;
+use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 use procgena_tree::{
     ClusterPart, LodDetail, MeshBuffers, OptionsError, TextureSize, Tree, TreeCacheKey, TreeMesh,
@@ -401,7 +401,7 @@ pub(crate) struct TreeCache {
     /// Shared flower appearance, retained even when no trees use it.
     flower_material: Option<Handle<TreeMaterial>>,
     /// Each generated tree's impostor, once baked, from the shared
-    /// [`Impostors`](procgena_impostor::Impostors) cache.
+    /// [`Impostors`](procgena_impostor_bevy::Impostors) cache.
     impostors: HashMap<TreeKey, TreeImpostorAssets>,
 }
 

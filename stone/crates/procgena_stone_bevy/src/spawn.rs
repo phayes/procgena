@@ -13,7 +13,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, PoolId, Quality, SpecimenId, content_hash};
 use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
-use procgena_impostor::BakeSettings;
+use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 use procgena_stone::{OptionsError, Stone, StoneDetail, StoneOptions, StoneRecipe, TextureSize};
@@ -264,7 +264,7 @@ pub(crate) struct StoneCache {
     textures: HashMap<(String, TextureSize), StoneTextures>,
     materials: HashMap<MaterialKey, Handle<StoneMaterial>>,
     /// Each generated rock's impostor, once baked, from the shared
-    /// [`Impostors`](procgena_impostor::Impostors) cache.
+    /// [`Impostors`](procgena_impostor_bevy::Impostors) cache.
     impostors: HashMap<StoneKey, StoneImpostorAssets>,
 }
 

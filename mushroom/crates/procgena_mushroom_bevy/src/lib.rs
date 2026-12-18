@@ -110,7 +110,7 @@ use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
 use procgena_core_bevy::{LodPlugin, LodQuality};
-use procgena_impostor::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
+use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 use procgena_mushroom::TextureSize;
 
 pub use impostor::default_mushroom_impostor;

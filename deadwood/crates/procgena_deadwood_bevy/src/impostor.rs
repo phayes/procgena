@@ -1,5 +1,5 @@
 //! Dead wood impostors: each built piece is baked into an impostor (see
-//! [`procgena_impostor`]) from its game-level mesh, and drawn as one quad
+//! [`procgena_impostor_bevy`]) from its game-level mesh, and drawn as one quad
 //! when it is small on screen, the last step of the shared drawing chain.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use procgena_core::library::Library;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_deadwood::{DeadwoodOptions, LeafMap, TextureCompression, leaf_texture_path};
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakeStandardMaterial, Impostor, ImpostorKey, ImpostorMaterial,
     ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage, bake_standard, frame_size_for,
     shader_fingerprint,
@@ -41,7 +41,7 @@ use crate::spawn::{
 /// background the first time it is built; until then its lower mesh is
 /// drawn until the piece is culled. Impostors cast no shadows. To keep
 /// bakes between runs, or ship them, add
-/// [`ImpostorPlugin`](procgena_impostor::ImpostorPlugin) yourself with a
+/// [`ImpostorPlugin`](procgena_impostor_bevy::ImpostorPlugin) yourself with a
 /// cache folder before [`DeadwoodPlugin`](crate::DeadwoodPlugin).
 pub fn default_deadwood_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
@@ -448,7 +448,8 @@ mod tests {
         let bake = default_deadwood_impostor();
         let largest = DistanceChain::DEFAULT.largest_impostor_size();
         assert!(
-            bake.frame_size as f32 >= largest * procgena_impostor::REFERENCE_SCREEN_HEIGHT as f32
+            bake.frame_size as f32
+                >= largest * procgena_impostor_bevy::REFERENCE_SCREEN_HEIGHT as f32
         );
     }
 

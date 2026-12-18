@@ -14,7 +14,7 @@ members = [
     "fruit/crates/procgena_fruit",
     "fruit/crates/procgena_fruit_bevy",
     "impostor/crates/procgena_impostor",
-    "impostor/crates/procgena_impostor_bake",
+    "impostor/crates/procgena_impostor_bevy",
     "mushroom/crates/procgena_mushroom",
     "mushroom/crates/procgena_mushroom_bevy",
     "specimen/crates/procgena_specimen",

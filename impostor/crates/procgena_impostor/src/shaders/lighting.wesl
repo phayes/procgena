@@ -340,7 +340,7 @@ const PI: f32 = 3.141592653589793;
 
 // Bevy's standard lighting terms, copied from `bevy_pbr`'s
 // `pbr_lighting.wesl` so that a length of 1 gives Bevy's result. The
-// procgena_impostor tests compare them with Bevy's own.
+// procgena_impostor_bevy tests compare them with Bevy's own.
 
 /// Bevy's `perceptualRoughnessToRoughness`.
 fn perceptual_to_roughness(perceptual: f32) -> f32 {

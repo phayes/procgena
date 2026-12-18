@@ -35,7 +35,7 @@ use procgena_deadwood::{
     DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, FlatGround, Ground, HeightGrid, OptionsError,
     Piece, RestingPose, TextureSize, specimen_from_meshes,
 };
-use procgena_impostor::BakeSettings;
+use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
 
 use crate::impostor::{CardFiles, DeadwoodImpostorAssets, painted_fingerprint};
@@ -1973,14 +1973,14 @@ mod tests {
     /// is ready.
     fn fake_impostor() -> crate::impostor::DeadwoodImpostorAssets {
         crate::impostor::DeadwoodImpostorAssets {
-            impostor: procgena_impostor::Impostor {
+            impostor: procgena_impostor_bevy::Impostor {
                 albedo: Handle::default(),
                 normal: Handle::default(),
                 depth: None,
                 material: None,
-                normals: procgena_impostor::Normals::Unit,
+                normals: procgena_impostor_bevy::Normals::Unit,
                 frames: 8,
-                coverage: procgena_impostor::ViewCoverage::default(),
+                coverage: procgena_impostor_bevy::ViewCoverage::default(),
                 center: Vec3::ZERO,
                 radius: 1.0,
             },
@@ -2001,7 +2001,7 @@ mod tests {
     #[test]
     fn a_piece_draws_its_impostor_once_baked() {
         let mut app = app();
-        app.insert_resource(procgena_impostor::ImpostorQuad(Handle::default()))
+        app.insert_resource(procgena_impostor_bevy::ImpostorQuad(Handle::default()))
             .add_systems(
                 Update,
                 crate::impostor::show_impostors.after(finish_generation),

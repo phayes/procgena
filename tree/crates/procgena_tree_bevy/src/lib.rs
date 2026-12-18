@@ -246,7 +246,7 @@ use bevy::pbr::StandardMaterialKey;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use procgena_core_bevy::LodPlugin;
 use procgena_core_bevy::instanced::InstancedMaterialPlugin;
-use procgena_impostor::{BakeSettings, ImpostorPlugin};
+use procgena_impostor_bevy::{BakeSettings, ImpostorPlugin};
 
 /// The pipeline key of a [`TreeMaterial`].
 type TreeMaterialKey = CombinedBindGroupData<StandardMaterialKey, WindKey>;

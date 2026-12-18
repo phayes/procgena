@@ -2,7 +2,7 @@
 // stands for, so `tests/lighting.rs` can measure its error.
 //
 // The truth is the lighting of a single surface (a length of 1, which the
-// procgena_impostor tests check against Bevy's own) averaged over the cone
+// procgena_impostor_bevy tests check against Bevy's own) averaged over the cone
 // of directions the length fixes, keeping only the directions that face the
 // viewer. The directions are spread evenly over the cone, in rings of equal
 // area turned by the golden angle.

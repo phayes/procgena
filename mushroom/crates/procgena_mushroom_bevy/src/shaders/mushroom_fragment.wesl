@@ -30,9 +30,9 @@ import bevy_pbr::render::{
 import procgena_core_bevy::shaders::dither::dither_discard;
 
 @if(BAKE_NORMAL)
-import procgena_impostor::shaders::bake_output::baked_normal;
+import procgena_impostor_bevy::shaders::bake_output::baked_normal;
 @if(BAKE_MATERIAL)
-import procgena_impostor::shaders::bake_output::baked_material;
+import procgena_impostor_bevy::shaders::bake_output::baked_material;
 
 /// Pattern, gill and wart settings; must match the Rust `MushroomSurface`.
 struct MushroomSurface {

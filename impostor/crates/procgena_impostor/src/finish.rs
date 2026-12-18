@@ -1,611 +1,708 @@
-//! Finishing bakes on the GPU. Once the first level of a bake's atlases is
-//! drawn, by its cameras or by its caller, the render world fills the texels around the
-//! object and makes the smaller levels, straight into the impostor's own
-//! textures, with [`procgena_impostor_bake`]. When baked impostors are
-//! saved, it also copies every level of every texture into a buffer and
-//! reads it back.
-
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageSampler, ImageSamplerDescriptor};
-use bevy::prelude::*;
-use bevy::render::Extract;
-use bevy::render::render_asset::RenderAssets;
-use bevy::render::render_resource::{
-    Buffer, BufferDescriptor, BufferUsages, CommandEncoder, CommandEncoderDescriptor, Extent3d,
-    MapMode, Origin3d, PollType, TexelCopyBufferInfo, TexelCopyBufferLayout, TexelCopyTextureInfo,
-    Texture, TextureAspect, TextureDescriptor,
+use bytemuck::{Pod, Zeroable};
+use wgpu::util::DeviceExt;
+use wgpu::{
+    BindGroup, BindGroupEntry, BindGroupLayout, BindingResource, Buffer, BufferDescriptor,
+    BufferUsages, Color, ColorTargetState, CommandEncoder, ComputePipeline,
+    ComputePipelineDescriptor, Device, FragmentState, LoadOp, Operations,
+    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
+    ShaderModule, ShaderModuleDescriptor, ShaderSource, StoreOp, Texture, TextureDescriptor,
+    TextureFormat, TextureView, TextureViewDescriptor, VertexState,
 };
-use bevy::render::renderer::{RenderDevice, RenderQueue};
-use bevy::render::texture::GpuImage;
-use procgena_impostor_bake::saved::MipChains;
-use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher, Sphere, read_sphere};
 
-use crate::bake::ActiveBakes;
-use crate::drawn::{FirstLevelToDraw, FirstLevelsToDraw};
-use crate::key::{BakeSettings, ImpostorKey, LevelCoverage};
+use crate::config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
+use crate::error::BakeError;
+use crate::shader_constants::LINE;
 
-/// The smallest view a smaller level may have, in texels along a side.
-const SMALLEST_VIEW: u32 = 8;
-
-/// The coverage below which the impostor shaders discard a texel. Smaller
-/// levels that keep coverage keep each view's share of texels at or above
-/// it.
-const CUTOFF: f32 = 0.5;
-
-/// How an impostor baked with `bake` is finished: drawn with one sample per
-/// texel, views halved down to 8 texels, coverage kept at the shaders'
-/// cut-off or averaged as `bake` says, normals stored as `bake` says, and a
-/// material texture when `bake` asks for one.
-pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
-    BakeConfig {
-        views_per_side: bake.frames,
-        texels_per_view: bake.frame_size,
-        smallest_view: SMALLEST_VIEW,
-        samples: 1,
-        coverage: match bake.level_coverage {
-            LevelCoverage::Kept => Coverage::Kept { cutoff: CUTOFF },
-            LevelCoverage::Averaged => Coverage::Averaged,
-        },
-        material: bake.material,
-        normals: bake.normals,
-    }
+/// Finishes impostor atlases for one [`BakeConfig`]: resolves the drawn
+/// first level, fills the empty texels around the object, and makes the
+/// smaller levels.
+///
+/// Build one per configuration and device, and reuse it: it holds the
+/// pipelines and scratch buffers. Bakes recorded with the same finisher
+/// share its scratch buffers, so they must run one after another, as they
+/// do when submitted to one queue.
+pub struct Finisher {
+    config: BakeConfig,
+    search: [ComputePipeline; 2],
+    fill: RenderPipeline,
+    coverage: ComputePipeline,
+    reduce: RenderPipeline,
+    /// The material's first and later levels, when asked for.
+    material: Option<[RenderPipeline; 2]>,
+    /// The full-size layout, for the search and fill passes.
+    atlas: Buffer,
+    /// Each smaller level's layout, from level 1.
+    levels: Vec<Buffer>,
+    /// Each byte's share of 255.
+    shares: Buffer,
+    scratch: Scratch,
 }
 
-/// An empty image with `descriptor`, whose pixels only the GPU writes.
-fn destination_image(descriptor: TextureDescriptor<'static>) -> Image {
-    Image {
-        data: None,
-        texture_descriptor: descriptor,
-        sampler: ImageSampler::Descriptor(ImageSamplerDescriptor::linear()),
-        asset_usage: RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-        ..Image::default()
-    }
+/// Buffers the passes hand to each other.
+struct Scratch {
+    /// Per full-size texel: the covered texel it takes its values from.
+    sources: Buffer,
+    /// Per texel of every smaller level: its unscaled alpha byte.
+    alpha: Buffer,
+    /// Per view: the full-size texels at or above the cut-off.
+    targets: Buffer,
+    /// Per smaller level and view: the alpha scale.
+    scales: Buffer,
 }
 
-/// The impostor's own textures for `config`, colour then normals and
-/// depth, with every mip level, for the GPU to finish into. They hold no
-/// pixels on the CPU.
-pub(crate) fn destination_images(config: &BakeConfig) -> [Image; 2] {
-    config.destination_descriptors().map(destination_image)
+/// The full-size layout, as `atlas.wesl`'s `Atlas`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct AtlasUniform {
+    views: u32,
+    view: u32,
+    size: u32,
+    padding: u32,
 }
 
-/// Empty textures for a caller to draw `config`'s first level into: colour,
-/// normals and depth, then the material's if `config` has one.
-pub(crate) fn first_level_images(config: &BakeConfig) -> ([Image; 2], Option<Image>) {
-    let drawn = config.first_level_descriptors().map(destination_image);
-    let material = config
-        .material_descriptors()
-        .map(|[first, _]| destination_image(first));
-    (drawn, material)
+/// One smaller level, as `atlas.wesl`'s `Level`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct LevelUniform {
+    views: u32,
+    view: u32,
+    size: u32,
+    level: u32,
+    alpha_offset: u32,
+    previous_offset: u32,
+    scale_offset: u32,
+    kept: u32,
+    cutoff: f32,
+    padding: [u32; 3],
 }
 
-/// The impostor's own material texture for `config`, with every mip level,
-/// if it has one, as [`destination_images`] makes the others.
-pub(crate) fn material_image(config: &BakeConfig) -> Option<Image> {
-    let [_, finished] = config.material_descriptors()?;
-    Some(destination_image(finished))
-}
+impl Finisher {
+    /// Builds the finisher for `config` on `device`.
+    ///
+    /// # Errors
+    ///
+    /// Whatever [`BakeConfig::validate`] returns for the device's limits.
+    pub fn new(device: &Device, config: BakeConfig) -> Result<Self, BakeError> {
+        config.validate(&device.limits())?;
+        let multisampled = config.samples > 1;
 
-/// What the render world reports to the app about a bake.
-pub(crate) enum FinishReport {
-    /// The bake's finishing was submitted: its textures are complete for
-    /// anything the GPU does after it, and its drawn first level is no
-    /// longer needed.
-    Finished(ImpostorKey),
-    /// The bake can't be finished, for the reason given.
-    Failed(ImpostorKey, String),
-    /// The sphere a caller-drawn bake is framed around, read back from the
-    /// buffer its caller handed over, or why it couldn't be.
-    Measured(ImpostorKey, Result<Sphere, BakeError>),
-    /// Every level of every texture, read back as [`readback_layout`] lays
-    /// them out, or why reading failed.
-    Read(ImpostorKey, Result<Vec<u8>, String>),
-}
-
-/// Reports from the render world to the app, shared by both. Present only
-/// in apps that render.
-#[derive(Resource, Clone, Default)]
-pub(crate) struct FinishReports(Arc<Mutex<Vec<FinishReport>>>);
-
-impl FinishReports {
-    fn push(&self, report: FinishReport) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(report);
-    }
-
-    /// Every report since the last call, oldest first.
-    pub(crate) fn take(&self) -> Vec<FinishReport> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-}
-
-/// A bake the app asks the render world to finish.
-#[derive(Clone)]
-pub(crate) struct ToFinish {
-    pub(crate) key: ImpostorKey,
-    pub(crate) config: BakeConfig,
-    /// The drawn first level: colour, then normals and depth.
-    pub(crate) first: [AssetId<Image>; 2],
-    /// The impostor's own textures: colour, then normals and depth.
-    pub(crate) destination: [AssetId<Image>; 2],
-    /// The material's drawn first level and own texture, when the
-    /// configuration has a material.
-    pub(crate) material: Option<[AssetId<Image>; 2]>,
-    /// Whether to read every level back, to save it.
-    pub(crate) read_back: bool,
-    /// Whether the caller draws the first level, and hands it over through
-    /// [`FirstLevelsToDraw`]. Otherwise the bake's cameras have drawn it.
-    pub(crate) drawn_by_caller: bool,
-}
-
-impl ToFinish {
-    /// The first level its caller is to draw, for a caller-drawn bake.
-    fn to_draw(&self) -> FirstLevelToDraw {
-        FirstLevelToDraw {
-            key: self.key,
-            config: self.config,
-            colour: self.first[0],
-            detail: self.first[1],
-            material: self.material.map(|[first, _]| first),
-        }
-    }
-}
-
-/// The render world's finishing: the bakes asked for, the finishers built,
-/// and readbacks in flight.
-#[derive(Resource, Default)]
-pub(crate) struct GpuFinishes {
-    /// Bakes the app asks to finish this frame.
-    asked: Vec<ToFinish>,
-    /// The configuration of every bake in progress, drawing or finishing.
-    in_use: Vec<BakeConfig>,
-    /// Keys already finished, until the app stops asking for them.
-    done: Vec<ImpostorKey>,
-    /// One finisher per configuration in use, built when first needed.
-    finishers: Vec<(BakeConfig, Finisher)>,
-    /// Readback buffers still being mapped.
-    mapping: Arc<AtomicUsize>,
-}
-
-/// Copies the bakes to finish, and the configurations in use, into the
-/// render world, with the first levels their callers are still to draw.
-pub(crate) fn extract_finishes(
-    mut finishes: ResMut<GpuFinishes>,
-    mut to_draw: ResMut<FirstLevelsToDraw>,
-    active: Extract<Res<ActiveBakes>>,
-) {
-    finishes.asked.clear();
-    finishes.asked.extend(active.to_finish());
-    finishes.in_use.clear();
-    finishes.in_use.extend(active.configs());
-
-    // What callers handed over is kept while the app still asks for it.
-    let asked = &finishes.asked;
-    to_draw
-        .handed
-        .retain(|(key, _)| asked.iter().any(|bake| bake.key == *key));
-    let waiting = asked
-        .iter()
-        .filter(|bake| bake.drawn_by_caller)
-        .filter(|bake| !to_draw.handed.iter().any(|(key, _)| *key == bake.key))
-        .map(ToFinish::to_draw)
-        .collect();
-    to_draw.waiting = waiting;
-}
-
-/// Finishes every bake asked for whose textures are on the GPU, and whose
-/// caller has handed it over if it draws the first level itself, after
-/// this frame's drawing, in one submission. Then reports each, and starts
-/// reading back caller-drawn spheres and the textures to be saved. A
-/// finisher is freed as soon as no bake in progress has its configuration.
-pub(crate) fn finish_on_gpu(
-    mut finishes: ResMut<GpuFinishes>,
-    to_draw: Res<FirstLevelsToDraw>,
-    reports: Res<FinishReports>,
-    device: Res<RenderDevice>,
-    queue: Res<RenderQueue>,
-    images: Res<RenderAssets<GpuImage>>,
-) {
-    let finishes = &mut *finishes;
-
-    // Forget what no bake needs any more.
-    let in_use = &finishes.in_use;
-    finishes
-        .finishers
-        .retain(|(config, _)| in_use.contains(config));
-    let asked = &finishes.asked;
-    finishes
-        .done
-        .retain(|key| asked.iter().any(|bake| bake.key == *key));
-
-    // Record each bake whose textures are all ready.
-    let mut encoder: Option<CommandEncoder> = None;
-    let mut finished = Vec::new();
-    let mut reads = Vec::new();
-    for bake in &finishes.asked {
-        if finishes.done.contains(&bake.key) {
-            continue;
-        }
-
-        // A caller-drawn bake waits for its caller to hand it over.
-        let sphere = if bake.drawn_by_caller {
-            match to_draw.handed.iter().find(|(key, _)| *key == bake.key) {
-                None => continue,
-                Some((_, Err(reason))) => {
-                    finishes.done.push(bake.key);
-                    reports.push(FinishReport::Failed(bake.key, reason.clone()));
-                    continue;
-                }
-                Some((_, Ok(sphere))) => Some(sphere.clone()),
-            }
+        // Pipelines.
+        let module = |label, source: &'static str| {
+            device.create_shader_module(ShaderModuleDescriptor {
+                label: Some(label),
+                source: ShaderSource::Wgsl(source.into()),
+            })
+        };
+        let search = if multisampled {
+            module("Impostor search", linked_wgsl!("search_multisampled"))
         } else {
-            None
+            module("Impostor search", linked_wgsl!("search"))
         };
-
-        let texture = |id: AssetId<Image>| images.get(id).map(|image| &image.texture);
-        let [
-            Some(first_colour),
-            Some(first_detail),
-            Some(colour),
-            Some(detail),
-        ] = [
-            bake.first[0],
-            bake.first[1],
-            bake.destination[0],
-            bake.destination[1],
-        ]
-        .map(texture)
-        else {
-            continue;
-        };
-        let material = match bake.material {
-            None => None,
-            Some(ids) => match ids.map(texture) {
-                [Some(first), Some(finished)] => Some([first, finished]),
-                _ => continue,
-            },
-        };
-        finishes.done.push(bake.key);
-
-        // This configuration's finisher, built once.
-        let index = match finishes
-            .finishers
-            .iter()
-            .position(|(config, _)| *config == bake.config)
-        {
-            Some(index) => index,
-            None => match Finisher::new(device.wgpu_device(), bake.config) {
-                Ok(finisher) => {
-                    finishes.finishers.push((bake.config, finisher));
-                    finishes.finishers.len() - 1
-                }
-                Err(error) => {
-                    reports.push(FinishReport::Failed(bake.key, error.to_string()));
-                    continue;
-                }
-            },
-        };
-
-        let encoder = encoder.get_or_insert_with(|| {
-            device.create_command_encoder(&CommandEncoderDescriptor {
-                label: Some("Impostor finishing"),
-            })
-        });
-        let finisher = &finishes.finishers[index].1;
-        let wgpu_device = device.wgpu_device();
-        let mut destination = vec![colour, detail];
-        let encoded = match material {
-            None => finisher.encode(
-                wgpu_device,
-                encoder,
-                [&**first_colour, &**first_detail],
-                [&**colour, &**detail],
+        let fill = match (multisampled, config.normals) {
+            (false, _) => module("Impostor fill", linked_wgsl!("fill")),
+            (true, Normals::Unit) => module("Impostor fill", linked_wgsl!("fill_multisampled")),
+            (true, Normals::Averaged) => module(
+                "Impostor fill",
+                linked_wgsl!("fill_multisampled_keep_length"),
             ),
-            Some([first_material, finished]) => {
-                destination.push(finished);
-                finisher.encode_with_material(
-                    wgpu_device,
-                    encoder,
-                    [&**first_colour, &**first_detail, &**first_material],
-                    [&**colour, &**detail, &**finished],
-                )
-            }
         };
-        if let Err(error) = encoded {
-            reports.push(FinishReport::Failed(bake.key, error.to_string()));
-            continue;
-        }
+        let coverage = module("Impostor coverage", linked_wgsl!("coverage"));
+        let reduce = match config.normals {
+            Normals::Unit => module("Impostor smaller levels", linked_wgsl!("reduce")),
+            Normals::Averaged => module(
+                "Impostor smaller levels",
+                linked_wgsl!("reduce_keep_length"),
+            ),
+        };
 
-        // A caller-drawn bake's sphere is read back with it.
-        if let Some(sphere) = sphere {
-            finishes.mapping.fetch_add(1, Ordering::Relaxed);
-            let mapping = finishes.mapping.clone();
-            let reports = reports.clone();
-            let key = bake.key;
-            read_sphere(wgpu_device, encoder, &sphere, move |measured| {
-                reports.push(FinishReport::Measured(key, measured));
-                mapping.fetch_sub(1, Ordering::Relaxed);
-            });
-        }
-        if bake.read_back {
-            let buffer = copy_levels(&device, encoder, &bake.config, &destination);
-            reads.push((bake.key, buffer));
-        }
-        finished.push(bake.key);
-    }
-
-    // Submit, then report and start mapping the readbacks.
-    if let Some(encoder) = encoder {
-        queue.submit([encoder.finish()]);
-    }
-    for key in finished {
-        reports.push(FinishReport::Finished(key));
-    }
-    for (key, buffer) in reads {
-        finishes.mapping.fetch_add(1, Ordering::Relaxed);
-        let mapping = finishes.mapping.clone();
-        let reports = reports.clone();
-        let mapped = buffer.clone();
-        buffer.slice(..).map_async(MapMode::Read, move |result| {
-            let read = result.map_err(|error| error.to_string()).and_then(|()| {
-                let data = mapped
-                    .slice(..)
-                    .get_mapped_range()
-                    .map(|view| view.to_vec())
-                    .map_err(|error| error.to_string());
-                mapped.unmap();
-                data
-            });
-            reports.push(FinishReport::Read(key, read));
-            mapping.fetch_sub(1, Ordering::Relaxed);
+        // Uniforms.
+        let atlas = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Impostor atlas layout"),
+            contents: bytemuck::bytes_of(&AtlasUniform {
+                views: config.views_per_side,
+                view: config.texels_per_view,
+                size: config.atlas_size(),
+                padding: 0,
+            }),
+            usage: BufferUsages::UNIFORM,
         });
+        let (kept, cutoff) = match config.coverage {
+            Coverage::Averaged => (0, 0.0),
+            Coverage::Kept { cutoff } => (1, cutoff),
+        };
+        let views = config.views_per_side * config.views_per_side;
+        let mut alpha_words = 0u64;
+        let levels = (1..config.levels())
+            .map(|level| {
+                let size = config.level_size(level);
+                let previous_offset = alpha_words - u64::from(size * 2).pow(2).min(alpha_words);
+                let uniform = LevelUniform {
+                    views: config.views_per_side,
+                    view: config.view_size(level),
+                    size,
+                    level,
+                    alpha_offset: alpha_words as u32,
+                    previous_offset: previous_offset as u32,
+                    scale_offset: level * views,
+                    kept,
+                    cutoff,
+                    padding: [0; 3],
+                };
+                alpha_words += u64::from(size).pow(2);
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Impostor level layout"),
+                    contents: bytemuck::bytes_of(&uniform),
+                    usage: BufferUsages::UNIFORM,
+                })
+            })
+            .collect();
+        let shares: Vec<f32> = (0..=255u8).map(|byte| f32::from(byte) / 255.0).collect();
+        let shares = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Impostor byte shares"),
+            contents: bytemuck::cast_slice(&shares),
+            usage: BufferUsages::UNIFORM,
+        });
+
+        // Scratch buffers. Each is at least one word, since bindings can't
+        // be empty.
+        let storage = |label, words: u64| {
+            device.create_buffer(&BufferDescriptor {
+                label: Some(label),
+                size: words.max(1) * 4,
+                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            })
+        };
+        let texels = u64::from(config.atlas_size()).pow(2);
+        let scratch = Scratch {
+            sources: storage("Impostor fill sources", texels),
+            alpha: storage("Impostor unscaled alpha", alpha_words),
+            targets: storage("Impostor coverage targets", views.into()),
+            scales: storage(
+                "Impostor coverage scales",
+                u64::from(config.levels()) * u64::from(views),
+            ),
+        };
+
+        // The material's passes, only when asked for.
+        let material = config.material.then(|| {
+            let material = if multisampled {
+                module("Impostor material", linked_wgsl!("material_multisampled"))
+            } else {
+                module("Impostor material", linked_wgsl!("material"))
+            };
+            ["first_material", "smaller_material"]
+                .map(|entry| render(device, &material, entry, &[MATERIAL_FORMAT]))
+        });
+
+        Ok(Self {
+            config,
+            search: ["rows_pass", "columns_pass"].map(|entry| compute(device, &search, entry)),
+            fill: render(device, &fill, "fill", &[COLOUR_FORMAT, DETAIL_FORMAT]),
+            coverage: compute(device, &coverage, "coverage"),
+            reduce: render(device, &reduce, "reduce", &[COLOUR_FORMAT, DETAIL_FORMAT]),
+            material,
+            atlas,
+            levels,
+            shares,
+            scratch,
+        })
     }
 
-    // Let mapped buffers report even in frames with nothing else to submit.
-    if finishes.mapping.load(Ordering::Relaxed) > 0 {
-        let _ = device.poll(PollType::Poll);
-    }
-}
-
-/// Where one mip level of one texture lies in a readback buffer.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct LevelSpan {
-    /// Which texture: 0 colour, 1 normal and depth, 2 material.
-    pub(crate) texture: usize,
-    /// The level within that texture.
-    pub(crate) level: u32,
-    /// Bytes from the start of the buffer.
-    pub(crate) offset: u64,
-    /// Texels along each side of the level.
-    pub(crate) side: u32,
-    /// Bytes from one row to the next, a multiple of 256 as GPU copies
-    /// need.
-    pub(crate) row: u32,
-}
-
-/// Where each level of the colour texture, then of the normal and depth
-/// texture, then of the material texture if `config` has one, lies in a
-/// buffer reading back an impostor finished with `config`, and the
-/// buffer's size in bytes.
-pub(crate) fn readback_layout(config: &BakeConfig) -> (Vec<LevelSpan>, u64) {
-    // Every texture's level sides: the material's start at half size.
-    let full: Vec<u32> = (0..config.levels())
-        .map(|level| config.level_size(level))
-        .collect();
-    let mut textures = vec![full.clone(), full];
-    if config.material_descriptors().is_some() {
-        textures.push(
-            (0..config.material_levels())
-                .map(|level| config.level_size(level + 1))
-                .collect(),
-        );
+    /// The configuration this finisher bakes.
+    pub fn config(&self) -> &BakeConfig {
+        &self.config
     }
 
-    // Each level in turn, its rows padded.
-    let mut spans = Vec::new();
-    let mut offset = 0;
-    for (texture, sides) in textures.iter().enumerate() {
-        for (level, &side) in sides.iter().enumerate() {
-            let row = (side * 4).next_multiple_of(256);
-            spans.push(LevelSpan {
-                texture,
-                level: level as u32,
-                offset,
-                side,
-                row,
+    /// Records the finishing of one impostor without a material into
+    /// `encoder`.
+    ///
+    /// `first` is the drawn first level, colour then normal and depth,
+    /// created from [`BakeConfig::first_level_descriptors`].
+    /// `destination` receives every level, colour then normal and depth,
+    /// created from [`BakeConfig::destination_descriptors`]. Extra usages
+    /// are fine. Both of `first` are only read.
+    ///
+    /// In the destination:
+    ///
+    /// - Colour and normals are those drawn, with several samples per texel
+    ///   averaged over the covered samples only, and alpha the share of
+    ///   covered samples. Normals averaged over samples are stored as the
+    ///   configuration's [`Normals`] say.
+    /// - A texel is covered when its alpha is above 0, however little, and
+    ///   empty when its alpha is 0. Covered texels keep their own values.
+    ///   Each empty texel of a view with anything in it takes the colour,
+    ///   normal (with its length) and depth of a nearest covered texel of
+    ///   the same view, counting diagonal steps as one, and keeps alpha 0.
+    ///   Views with nothing in them are left as drawn.
+    /// - Each smaller level halves the views of the one above, with colour,
+    ///   normal and depth weighted by coverage, normals stored as the
+    ///   configuration's [`Normals`] say, and coverage
+    ///   carried as its [`Coverage`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`BakeError::Config`] if the configuration has a
+    /// [`material`](BakeConfig::material), which needs
+    /// [`encode_with_material`](Self::encode_with_material) instead, and
+    /// [`BakeError::Texture`] if a texture doesn't match its descriptor,
+    /// lacks a usage it needs, or is used both as first level and
+    /// destination. Nothing is recorded then.
+    pub fn encode(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) -> Result<(), BakeError> {
+        if self.config.material {
+            return Err(BakeError::Config(
+                "this configuration has a material texture: finish it with encode_with_material"
+                    .into(),
+            ));
+        }
+        self.check_textures(first, destination)?;
+        self.encode_atlas(device, encoder, first, destination);
+        Ok(())
+    }
+
+    /// Records the finishing of one impostor with its material into
+    /// `encoder`. The configuration must have a
+    /// [`material`](BakeConfig::material).
+    ///
+    /// `first` and `destination` are as for [`encode`](Self::encode), each
+    /// followed by the material's texture, created from
+    /// [`BakeConfig::material_descriptors`]. The caller draws the material
+    /// into its first level at full size, over the same texels as the
+    /// colour, and the colour's alpha says where it is covered.
+    ///
+    /// Colour, normal and depth finish as with [`encode`](Self::encode).
+    /// The finished material's level `m` lines up with colour level
+    /// `m + 1`: each texel averages the full-size texels it covers,
+    /// weighted by the colour's coverage, without the coverage scaling
+    /// [`Coverage::Kept`] adds to the colour. Samples are averaged over the
+    /// covered samples, and empty texels take the material of the texel
+    /// their colour was filled from, so material and colour change in the
+    /// same places.
+    ///
+    /// # Errors
+    ///
+    /// [`BakeError::Config`] if the configuration has no material, and
+    /// [`BakeError::Texture`] as for [`encode`](Self::encode), for any of the
+    /// six textures. Nothing is recorded then.
+    pub fn encode_with_material(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 3],
+        destination: [&Texture; 3],
+    ) -> Result<(), BakeError> {
+        // Check the textures before recording anything.
+        let Some(pipelines) = &self.material else {
+            return Err(BakeError::Config(
+                "this configuration has no material texture: finish it with encode".into(),
+            ));
+        };
+        let [first_colour, first_detail, first_material] = first;
+        let [colour, detail, material] = destination;
+        self.check_textures([first_colour, first_detail], [colour, detail])?;
+        let [first_expected, expected] = self
+            .config
+            .material_descriptors()
+            .expect("a finisher with a material has views that halve");
+        check("first level material", first_material, &first_expected)?;
+        check("destination material", material, &expected)?;
+        let others = [first_colour, first_detail, colour, detail];
+        if others.contains(&first_material)
+            || others.contains(&material)
+            || first_material == material
+        {
+            return Err(BakeError::Texture {
+                which: "material",
+                reason: "each of the six textures must be a different texture".into(),
             });
-            offset += u64::from(row) * u64::from(side);
+        }
+
+        self.encode_atlas(
+            device,
+            encoder,
+            [first_colour, first_detail],
+            [colour, detail],
+        );
+        self.encode_material(device, encoder, pipelines, first, colour, material);
+        Ok(())
+    }
+
+    /// `Ok` if `first` and `destination` match their descriptors and are
+    /// four different textures.
+    fn check_textures(
+        &self,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) -> Result<(), BakeError> {
+        let [first_colour, first_detail] = self.config.first_level_descriptors();
+        let [colour, detail] = self.config.destination_descriptors();
+        check("first level colour", first[0], &first_colour)?;
+        check("first level normal and depth", first[1], &first_detail)?;
+        check("destination colour", destination[0], &colour)?;
+        check("destination normal and depth", destination[1], &detail)?;
+        if first.iter().any(|texture| destination.contains(texture))
+            || first[0] == first[1]
+            || destination[0] == destination[1]
+        {
+            return Err(BakeError::Texture {
+                which: "first level and destination",
+                reason: "each of the four textures must be a different texture".into(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Records every level of colour, normal and depth.
+    fn encode_atlas(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) {
+        self.encode_fill(device, encoder, first, destination);
+        for level in 1..self.config.levels() {
+            self.encode_level(device, encoder, destination, level);
         }
     }
-    (spans, offset)
-}
 
-/// Records copies of every level of `destination` (colour, normals and
-/// depth, then the material if `config` has one) into a new buffer laid
-/// out as [`readback_layout`] says, and returns the buffer.
-fn copy_levels(
-    device: &RenderDevice,
-    encoder: &mut CommandEncoder,
-    config: &BakeConfig,
-    destination: &[&Texture],
-) -> Buffer {
-    let (spans, size) = readback_layout(config);
-    let buffer = device.create_buffer(&BufferDescriptor {
-        label: Some("Impostor readback"),
-        size,
-        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    for span in &spans {
-        encoder.copy_texture_to_buffer(
-            TexelCopyTextureInfo {
-                texture: &**destination[span.texture],
-                mip_level: span.level,
-                origin: Origin3d::ZERO,
-                aspect: TextureAspect::All,
-            },
-            TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: TexelCopyBufferLayout {
-                    offset: span.offset,
-                    bytes_per_row: Some(span.row),
-                    rows_per_image: Some(span.side),
-                },
-            },
-            Extent3d {
-                width: span.side,
-                height: span.side,
-                depth_or_array_layers: 1,
-            },
+    /// Records every level of `material` from the drawn first level in
+    /// `first`, once [`encode_atlas`](Self::encode_atlas) has recorded the
+    /// colour's levels into `colour`.
+    fn encode_material(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        pipelines: &[RenderPipeline; 2],
+        first: [&Texture; 3],
+        colour: &Texture,
+        material: &Texture,
+    ) {
+        let drawn = first.map(|texture| texture.create_view(&Default::default()));
+        let scratch = &self.scratch;
+        for level in 0..self.config.material_levels() {
+            // Material level `level` lines up with colour level `level + 1`
+            // and is weighted by the colour level above it.
+            let uniform = self.levels[level as usize].as_entire_binding();
+            let previous = mip(colour, level);
+            let group = if level == 0 {
+                // Only resolving several samples reads the drawn colour.
+                let mut entries = vec![
+                    (0, uniform),
+                    (3, scratch.alpha.as_entire_binding()),
+                    (4, scratch.sources.as_entire_binding()),
+                    (6, self.shares.as_entire_binding()),
+                    (7, BindingResource::TextureView(&drawn[2])),
+                    (8, self.atlas.as_entire_binding()),
+                    (10, BindingResource::TextureView(&previous)),
+                ];
+                if self.config.samples > 1 {
+                    entries.push((1, BindingResource::TextureView(&drawn[0])));
+                }
+                bind(device, &pipelines[0].get_bind_group_layout(0), &entries)
+            } else {
+                let above = mip(material, level - 1);
+                bind(
+                    device,
+                    &pipelines[1].get_bind_group_layout(0),
+                    &[
+                        (0, uniform),
+                        (3, scratch.alpha.as_entire_binding()),
+                        (6, self.shares.as_entire_binding()),
+                        (9, BindingResource::TextureView(&above)),
+                        (10, BindingResource::TextureView(&previous)),
+                    ],
+                )
+            };
+            let pipeline = &pipelines[usize::from(level > 0)];
+            draw(encoder, pipeline, &group, &[mip(material, level)]);
+        }
+    }
+
+    /// Records the search and fill passes, which write level 0 of
+    /// `destination`.
+    fn encode_fill(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        first: [&Texture; 2],
+        destination: [&Texture; 2],
+    ) {
+        let drawn = first.map(|texture| texture.create_view(&Default::default()));
+        let size = self.config.atlas_size();
+        let scratch = &self.scratch;
+
+        // Find each texel's nearest covered texel: first in its row, then
+        // in its view.
+        let rows = bind(
+            device,
+            &self.search[0].get_bind_group_layout(0),
+            &[
+                (0, self.atlas.as_entire_binding()),
+                (1, BindingResource::TextureView(&drawn[0])),
+                (4, scratch.sources.as_entire_binding()),
+            ],
+        );
+        let columns = bind(
+            device,
+            &self.search[1].get_bind_group_layout(0),
+            &[
+                (0, self.atlas.as_entire_binding()),
+                (4, scratch.sources.as_entire_binding()),
+            ],
+        );
+        let views = self.config.views_per_side;
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.search[0]);
+        pass.set_bind_group(0, &rows, &[]);
+        pass.dispatch_workgroups((views * size).div_ceil(LINE), 1, 1);
+        pass.set_pipeline(&self.search[1]);
+        pass.set_bind_group(0, &columns, &[]);
+        pass.dispatch_workgroups(views, views, 1);
+        drop(pass);
+
+        // Write the full-size level.
+        let fill = bind(
+            device,
+            &self.fill.get_bind_group_layout(0),
+            &[
+                (0, self.atlas.as_entire_binding()),
+                (1, BindingResource::TextureView(&drawn[0])),
+                (2, BindingResource::TextureView(&drawn[1])),
+                (4, scratch.sources.as_entire_binding()),
+            ],
+        );
+        draw(
+            encoder,
+            &self.fill,
+            &fill,
+            &destination.map(|texture| mip(texture, 0)),
         );
     }
-    buffer
+
+    /// Records the coverage and reduce passes that write level `level` of
+    /// `destination` from the level above.
+    fn encode_level(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        destination: [&Texture; 2],
+        level: u32,
+    ) {
+        let uniform = self.levels[level as usize - 1].as_entire_binding();
+        let previous = destination.map(|texture| mip(texture, level - 1));
+        let scratch = &self.scratch;
+
+        // This level's unscaled alpha and each view's scale.
+        let coverage = bind(
+            device,
+            &self.coverage.get_bind_group_layout(0),
+            &[
+                (0, uniform.clone()),
+                (1, BindingResource::TextureView(&previous[0])),
+                (3, scratch.alpha.as_entire_binding()),
+                (4, scratch.targets.as_entire_binding()),
+                (5, scratch.scales.as_entire_binding()),
+                (6, self.shares.as_entire_binding()),
+            ],
+        );
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.coverage);
+        pass.set_bind_group(0, &coverage, &[]);
+        let views = self.config.views_per_side;
+        pass.dispatch_workgroups(views, views, 1);
+        drop(pass);
+
+        // The level itself.
+        let reduce = bind(
+            device,
+            &self.reduce.get_bind_group_layout(0),
+            &[
+                (0, uniform),
+                (1, BindingResource::TextureView(&previous[0])),
+                (2, BindingResource::TextureView(&previous[1])),
+                (3, scratch.alpha.as_entire_binding()),
+                (5, scratch.scales.as_entire_binding()),
+                (6, self.shares.as_entire_binding()),
+            ],
+        );
+        draw(
+            encoder,
+            &self.reduce,
+            &reduce,
+            &destination.map(|texture| mip(texture, level)),
+        );
+    }
+
+    /// The buffer of fill sources the last finish left: per full-size
+    /// texel, `y << 16 | x` within its view, or `u32::MAX`.
+    #[cfg(test)]
+    pub(crate) fn sources(&self) -> &Buffer {
+        &self.scratch.sources
+    }
 }
 
-/// Every level of every texture, rows packed tightly, from `data` read back
-/// as [`readback_layout`] lays it out for `config`, with depth still in the
-/// normal atlas's alpha (see [`MipChains::split_depth`]). `None` if `data`
-/// is shorter than the layout.
-pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
-    let (spans, size) = readback_layout(config);
-    if (data.len() as u64) < size {
-        return None;
+/// `Ok` if `texture` matches `expected` in everything but its label and
+/// has at least its usages.
+fn check(
+    which: &'static str,
+    texture: &Texture,
+    expected: &TextureDescriptor,
+) -> Result<(), BakeError> {
+    let mismatch = |reason: String| Err(BakeError::Texture { which, reason });
+    if texture.size() != expected.size {
+        return mismatch(format!(
+            "size {:?}, expected {:?}",
+            texture.size(),
+            expected.size
+        ));
     }
-    let level = |span: &LevelSpan| -> Vec<u8> {
-        let packed = span.side as usize * 4;
-        (0..span.side as usize)
-            .flat_map(|y| {
-                let start = span.offset as usize + y * span.row as usize;
-                &data[start..start + packed]
-            })
-            .copied()
-            .collect()
-    };
-    let chain = |texture: usize| -> Vec<Vec<u8>> {
-        spans
-            .iter()
-            .filter(|span| span.texture == texture)
-            .map(level)
-            .collect()
-    };
-    Some(MipChains {
-        albedo: chain(0),
-        normal: chain(1),
-        depth: Vec::new(),
-        material: chain(2),
+    if texture.format() != expected.format {
+        return mismatch(format!(
+            "format {:?}, expected {:?}",
+            texture.format(),
+            expected.format
+        ));
+    }
+    if texture.dimension() != expected.dimension {
+        return mismatch(format!(
+            "dimension {:?}, expected {:?}",
+            texture.dimension(),
+            expected.dimension
+        ));
+    }
+    if texture.mip_level_count() != expected.mip_level_count {
+        return mismatch(format!(
+            "{} mip levels, expected {}",
+            texture.mip_level_count(),
+            expected.mip_level_count
+        ));
+    }
+    if texture.sample_count() != expected.sample_count {
+        return mismatch(format!(
+            "{} samples per texel, expected {}",
+            texture.sample_count(),
+            expected.sample_count
+        ));
+    }
+    if !texture.usage().contains(expected.usage) {
+        return mismatch(format!(
+            "usage {:?} lacks {:?}",
+            texture.usage(),
+            expected.usage
+        ));
+    }
+    Ok(())
+}
+
+/// A view of mip level `level` of `texture` alone.
+fn mip(texture: &Texture, level: u32) -> TextureView {
+    texture.create_view(&TextureViewDescriptor {
+        base_mip_level: level,
+        mip_level_count: Some(1),
+        ..Default::default()
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// A compute pipeline for `entry` in `module`, with its layout taken from
+/// the shader.
+fn compute(device: &Device, module: &ShaderModule, entry: &str) -> ComputePipeline {
+    device.create_compute_pipeline(&ComputePipelineDescriptor {
+        label: Some(entry),
+        layout: None,
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
 
-    #[test]
-    fn settings_become_a_valid_configuration() {
-        let config = bake_config(BakeSettings::new(8, 256));
-        assert_eq!(config.atlas_size(), 2048);
-        // Views of 256 down to 8 texels.
-        assert_eq!(config.levels(), 6);
-        assert!(
-            config
-                .validate(&bevy::render::render_resource::WgpuLimits::default())
-                .is_ok()
-        );
-    }
+/// A full-screen render pipeline that writes targets of `formats` with the
+/// fragment entry `entry` in `module`.
+fn render(
+    device: &Device,
+    module: &ShaderModule,
+    entry: &str,
+    formats: &[TextureFormat],
+) -> RenderPipeline {
+    let targets: Vec<Option<ColorTargetState>> =
+        formats.iter().map(|&format| Some(format.into())).collect();
+    device.create_render_pipeline(&RenderPipelineDescriptor {
+        label: Some(entry),
+        layout: None,
+        vertex: VertexState {
+            module,
+            entry_point: Some("screen"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(FragmentState {
+            module,
+            entry_point: Some(entry),
+            targets: &targets,
+            compilation_options: Default::default(),
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
 
-    #[test]
-    fn readbacks_unpack_into_every_level() {
-        // Views of 12 texels, 2 a side: atlas levels of 24, 12 and 6
-        // texels, whose rows are padded to 256 bytes.
-        let config = BakeConfig {
-            texels_per_view: 12,
-            views_per_side: 2,
-            smallest_view: 3,
-            ..bake_config(BakeSettings::new(2, 12))
-        };
-        let (spans, size) = readback_layout(&config);
-        assert_eq!(
-            spans.iter().map(|s| s.side).collect::<Vec<_>>(),
-            [24, 12, 6, 24, 12, 6]
-        );
-        assert!(spans.iter().all(|s| s.row == 256 && s.offset % 256 == 0));
+/// Group 0 with `layout`, bound to `entries` by binding number.
+fn bind(
+    device: &Device,
+    layout: &BindGroupLayout,
+    entries: &[(u32, BindingResource)],
+) -> BindGroup {
+    let entries: Vec<BindGroupEntry> = entries
+        .iter()
+        .map(|(binding, resource)| BindGroupEntry {
+            binding: *binding,
+            resource: resource.clone(),
+        })
+        .collect();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout,
+        entries: &entries,
+    })
+}
 
-        // Each byte names its texture, level, row and column; padding is
-        // 0xEE.
-        let mut data = vec![0xEE; size as usize];
-        for (index, span) in spans.iter().enumerate() {
-            for y in 0..span.side as usize {
-                for x in 0..span.side as usize * 4 {
-                    let at = span.offset as usize + y * span.row as usize + x;
-                    data[at] = (index * 50 + y * 7 + x) as u8;
-                }
-            }
-        }
-        let levels = unpack(&data, &config).unwrap();
-        assert!(levels.material.is_empty());
-        for (index, span) in spans.iter().enumerate() {
-            let chain = if index < 3 {
-                &levels.albedo
-            } else {
-                &levels.normal
-            };
-            let pixels = &chain[index % 3];
-            let side = span.side as usize;
-            assert_eq!(pixels.len(), side * side * 4);
-            for y in 0..side {
-                for x in 0..side * 4 {
-                    assert_eq!(pixels[y * side * 4 + x], (index * 50 + y * 7 + x) as u8);
-                }
-            }
-        }
-
-        // A short readback isn't unpacked.
-        assert!(unpack(&data[..data.len() - 1], &config).is_none());
-    }
-
-    #[test]
-    fn readbacks_with_a_material_hold_it_last_at_half_size() {
-        let config = BakeConfig {
-            texels_per_view: 12,
-            views_per_side: 2,
-            smallest_view: 3,
-            ..bake_config(BakeSettings::new(2, 12).with_material())
-        };
-        let (spans, size) = readback_layout(&config);
-        assert_eq!(
-            spans
-                .iter()
-                .map(|s| (s.texture, s.level, s.side))
-                .collect::<Vec<_>>(),
-            [
-                (0, 0, 24),
-                (0, 1, 12),
-                (0, 2, 6),
-                (1, 0, 24),
-                (1, 1, 12),
-                (1, 2, 6),
-                (2, 0, 12),
-                (2, 1, 6),
-            ]
-        );
-
-        // Each level filled with its own index.
-        let mut data = vec![0xEE; size as usize];
-        for (index, span) in spans.iter().enumerate() {
-            for y in 0..span.side as usize {
-                let start = span.offset as usize + y * span.row as usize;
-                data[start..start + span.side as usize * 4].fill(index as u8);
-            }
-        }
-        let levels = unpack(&data, &config).unwrap();
-        assert_eq!(levels.material.len(), 2);
-        assert_eq!(levels.material[0], vec![6; 12 * 12 * 4]);
-        assert_eq!(levels.material[1], vec![7; 6 * 6 * 4]);
-        assert_eq!(levels.normal[2], vec![5; 6 * 6 * 4]);
-    }
+/// Draws the full-screen triangle with `pipeline` into `targets`.
+fn draw(
+    encoder: &mut CommandEncoder,
+    pipeline: &RenderPipeline,
+    group: &BindGroup,
+    targets: &[TextureView],
+) {
+    let attachments: Vec<Option<RenderPassColorAttachment>> = targets
+        .iter()
+        .map(|view| {
+            Some(RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: Operations {
+                    load: LoadOp::Clear(Color::TRANSPARENT),
+                    store: StoreOp::Store,
+                },
+            })
+        })
+        .collect();
+    let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+        label: Some("Impostor finishing"),
+        color_attachments: &attachments,
+        ..Default::default()
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..3, 0..1);
 }

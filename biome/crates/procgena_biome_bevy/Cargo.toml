@@ -30,7 +30,7 @@ gpu = ["procgena_stone_bevy/gpu"]
 [dev-dependencies]
 bevy = { version = "0.20.1", features = ["free_camera"] }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
-procgena_impostor = { path = "../../../impostor/crates/procgena_impostor" }
+procgena_impostor_bevy = { path = "../../../impostor/crates/procgena_impostor_bevy" }
 procgena_mushroom= { path = "../../../mushroom/crates/procgena_mushroom" }
 wgpu = { workspace = true }
 

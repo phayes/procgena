@@ -5,8 +5,8 @@ use super::shader_constants::{DOUBLE_SIDED, NORMAL_MAP, ORM_MAP, TWO_COMPONENT};
 use super::surface::{COVERAGE, FRAME_MARGIN, Shading};
 use bevy::math::UVec2;
 use procgena_core_bevy::instanced::ExternalMesh;
-use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT};
-use procgena_impostor_bake::{view_basis, view_direction};
+use procgena_impostor::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT};
+use procgena_impostor::{view_basis, view_direction};
 use wgpu::{util::DeviceExt, *};
 
 /// The textures and shading of one part, as its material draws it.

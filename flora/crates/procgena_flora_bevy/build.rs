@@ -14,7 +14,7 @@ mod shader_constants {
 /// The crate's shaders: `package::` paths start here.
 const SHADERS: &str = "src/shaders";
 /// The impostor baker's shaders, imported as `package::impostor`.
-const IMPOSTOR: &str = "../../../impostor/crates/procgena_impostor_bake/src/shaders";
+const IMPOSTOR: &str = "../../../impostor/crates/procgena_impostor/src/shaders";
 
 fn main() {
     println!("cargo:rerun-if-changed={SHADERS}");

@@ -12,7 +12,7 @@ use procgena_core::library::{Library, assets_dir, link};
 use procgena_core::{CopyAddress, FlatGround};
 use procgena_deadwood_bevy::{DeadwoodPlacedParams, default_deadwood_impostor};
 use procgena_flora_bevy::FloraBatch;
-use procgena_impostor::{BakeSettings, ViewCoverage};
+use procgena_impostor_bevy::{BakeSettings, ViewCoverage};
 use procgena_mushroom_bevy::{MushroomLayerParams, default_mushroom_impostor};
 use procgena_stone_bevy::{PooledStone, StonePool, default_stone_impostor};
 

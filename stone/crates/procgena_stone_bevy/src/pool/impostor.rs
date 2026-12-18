@@ -14,7 +14,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::Step;
 use procgena_core::content_hash;
 use procgena_core_bevy::instanced::{InstancedPart, PartMesh};
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
 };
 use procgena_specimen::gpu::Compute;

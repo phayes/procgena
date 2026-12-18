@@ -12,7 +12,7 @@ use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::{
     INSTANCED_MESH_SHADER, INSTANCED_PREPASS_SHADER, instanced_vertex,
 };
-use procgena_impostor::BakeOutput;
+use procgena_impostor_bevy::BakeOutput;
 use procgena_stone::MaterialOptions;
 
 /// Fragment shader for rocks in the main pass and in deferred rendering.
@@ -64,7 +64,7 @@ pub struct TriplanarExtension {
 
 /// A copy of `material` for an impostor bake, drawing `output` (the
 /// textured base colour, or the textured normal) instead of lit colour. See
-/// [`procgena_impostor`] for how bakes use it.
+/// [`procgena_impostor_bevy`] for how bakes use it.
 pub fn bake_copy(material: &StoneMaterial, output: BakeOutput) -> StoneMaterial {
     let mut copy = material.clone();
     copy.extension.bake = output;

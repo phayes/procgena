@@ -264,7 +264,7 @@ use procgena_core::chain::Step;
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedSlot};
 use procgena_deadwood_bevy::DeadwoodPlugin;
 use procgena_flora_bevy::{FloraFailed, FloraGenerating};
-use procgena_impostor::{ImpostorPlugin, ImpostorSettings, ImpostorWrites};
+use procgena_impostor_bevy::{ImpostorPlugin, ImpostorSettings, ImpostorWrites};
 use procgena_mushroom_bevy::MushroomPlugin;
 use procgena_stone_bevy::StonePlugin;
 
@@ -366,7 +366,7 @@ fn main() {
             .register_asset_reflect::<procgena_stone_bevy::StoneMaterial>()
             .register_asset_reflect::<procgena_deadwood_bevy::DeadwoodMaterial>()
             .register_asset_reflect::<procgena_mushroom_bevy::MushroomMaterial>()
-            .register_asset_reflect::<procgena_impostor::ImpostorMaterial>();
+            .register_asset_reflect::<procgena_impostor_bevy::ImpostorMaterial>();
     }
     app.run();
 }
