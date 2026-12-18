@@ -384,3 +384,45 @@ fn groups_keep_catalogue_order() {
         vec![("Big", vec!["tall", "huge"]), ("Little", vec!["small"])]
     );
 }
+
+/// A recipe type whose built-in recipes are files only.
+#[derive(Debug, Clone, PartialEq)]
+struct Loose {
+    key: Cow<'static, str>,
+    name: Cow<'static, str>,
+    description: Cow<'static, str>,
+    group: Cow<'static, str>,
+    loose: Options,
+}
+
+crate::catalogue! {
+    Loose { loose: Options, check: |_options| Ok(()) }
+}
+
+#[test]
+fn a_kind_without_recipes_in_code_reads_full_files_and_refuses_a_base() {
+    assert_eq!(Loose::all().count(), 0);
+    let high = Loose::from_yaml("high", "loose:\n  height: 2.0\n").unwrap();
+    assert_eq!(high.loose.height, 2.0);
+    assert_eq!(Loose::from_yaml("high", &high.to_yaml(None)).unwrap(), high);
+
+    // A base is refused, and the error says how to read the file instead.
+    let error = Loose::from_yaml("on_tall", "base: tall\n").unwrap_err();
+    assert_eq!(
+        error,
+        RecipeFileError::BaseNeedsLibrary {
+            kind: "loose".to_owned(),
+            key: "tall".to_owned(),
+        }
+    );
+    assert!(error.to_string().contains("Library::read"), "{error}");
+
+    // A library finds the base.
+    let mut library = crate::library::Library::new();
+    library.register::<Loose>();
+    library
+        .add("loose", "tall", "loose:\n  height: 3.0\n", None)
+        .unwrap();
+    let on_tall = library.read::<Loose>("on_tall", "base: tall\n").unwrap();
+    assert_eq!(on_tall.loose.height, 3.0);
+}

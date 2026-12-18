@@ -33,6 +33,16 @@ pub enum RecipeFileError {
         /// Every built-in recipe's key.
         known: Vec<String>,
     },
+    /// The file names a `base`, but its kind keeps no built-in recipes in
+    /// code, so only a [`Library`](crate::library::Library) can find the
+    /// base: read the file with
+    /// [`Library::read`](crate::library::Library::read) instead.
+    BaseNeedsLibrary {
+        /// The file's kind, such as `"fruit"`.
+        kind: String,
+        /// The base the file gave.
+        key: String,
+    },
     /// A setting is unknown, missing or of the wrong type.
     Setting {
         /// Where the setting is, such as `tree.branch.length`.
@@ -119,6 +129,11 @@ impl fmt::Display for RecipeFileError {
                 f,
                 "unknown base recipe {key:?}; valid keys are {}",
                 known.join(", ")
+            ),
+            Self::BaseNeedsLibrary { kind, key } => write!(
+                f,
+                "base {key:?} names a {kind} recipe that only a library can find: read the \
+                 file through a library (Library::read)"
             ),
             Self::Setting { path, message } => write!(f, "{path}: {message}"),
             Self::Invalid { message } => write!(f, "{message}"),
