@@ -22,7 +22,7 @@ use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::MainEntity;
 use bevy::render::view::RetainedViewEntity;
 use bevy::render::{Extract, RenderApp};
-use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT};
+use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
 
 use crate::ImpostorSettings;
 use crate::cache::{self, DiskReads, ImpostorWrites};
@@ -154,6 +154,13 @@ impl Impostor {
     /// A material drawing this impostor, with `base`'s lighting settings and
     /// colour tint. Start from [`ImpostorMaterial`]'s usual base with
     /// [`Impostor::material`].
+    ///
+    /// The material has no material texture, and lights the impostor as
+    /// baked with [`Normals::Unit`]. For one baked under a key with a
+    /// material texture or [`Normals::Averaged`], set the extension's
+    /// [`material`](ImpostorExtension::material) and
+    /// [`normals`](ImpostorExtension::normals) to match, or take the
+    /// material from [`Impostors::material`], which does.
     pub fn material_with(&self, base: StandardMaterial) -> ImpostorMaterial {
         ImpostorMaterial {
             base,
@@ -167,11 +174,13 @@ impl Impostor {
                 albedo: self.albedo.clone(),
                 normal: self.normal.clone(),
                 material: None,
+                normals: Normals::Unit,
             },
         }
     }
 
-    /// A material drawing this impostor: untinted, alpha-tested, rough.
+    /// A material drawing this impostor: untinted, alpha-tested, rough, and
+    /// lit as baked with [`Normals::Unit`] (see [`Impostor::material_with`]).
     pub fn material(&self) -> ImpostorMaterial {
         self.material_with(impostor_base())
     }
@@ -276,7 +285,8 @@ impl Impostors {
     }
 
     /// Keeps `impostor` under `key`, with a new shared material that draws
-    /// it with `material_texture` if it has one.
+    /// it with `material_texture` if it has one, and lights it as `key`
+    /// stores its normals.
     pub(crate) fn keep(
         &mut self,
         key: ImpostorKey,
@@ -286,6 +296,7 @@ impl Impostors {
     ) {
         let mut drawn = impostor.material();
         drawn.extension.material = material_texture;
+        drawn.extension.normals = key.bake().normals;
         let material = materials.add(drawn);
         self.kept.insert(key, KeptImpostor { impostor, material });
     }

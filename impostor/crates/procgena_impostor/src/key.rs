@@ -5,10 +5,11 @@ use std::fmt;
 
 use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
 
-use procgena_impostor_bake::ViewCoverage;
+use procgena_impostor_bake::{Normals, ViewCoverage};
 
 /// How one impostor is baked: how many views its atlas holds, how many
-/// pixels each view has, and which viewer elevations the views cover.
+/// pixels each view has, which viewer elevations the views cover, and how
+/// its normals are stored.
 ///
 /// More views switch less visibly as the camera moves round; more pixels
 /// keep detail closer to the camera. Both make the atlas larger. A wider
@@ -29,18 +30,26 @@ pub struct BakeSettings {
     /// `frame_size` must be even and at least 16; otherwise the request is
     /// logged as an error and not baked.
     pub material: bool,
+    /// How the atlas stores normals averaged from several. With
+    /// [`Normals::Averaged`], the impostor shader lights each texel as the
+    /// spread of surfaces it stands for, so far-off foliage and rough
+    /// shapes keep their brightness; with [`Normals::Unit`], as one smooth
+    /// surface.
+    pub normals: Normals,
 }
 
 impl BakeSettings {
     /// Settings with `frames` views along each side, each `frame_size`
     /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]),
-    /// without a material texture.
+    /// without a material texture, with averaged normals
+    /// ([`Normals::Averaged`]).
     pub const fn new(frames: u32, frame_size: u32) -> Self {
         Self {
             frames,
             frame_size,
             coverage: ViewCoverage::SPHERE,
             material: false,
+            normals: Normals::Averaged,
         }
     }
 
@@ -57,13 +66,19 @@ impl BakeSettings {
         }
     }
 
+    /// These settings with normals stored as `normals` says.
+    pub const fn with_normals(self, normals: Normals) -> Self {
+        Self { normals, ..self }
+    }
+
     /// Pixels along each side of the whole atlas.
     pub const fn atlas_size(&self) -> u32 {
         self.frames * self.frame_size
     }
 }
 
-/// 8 × 8 views of 128 pixels, a 1024-pixel atlas, covering every direction.
+/// 8 × 8 views of 128 pixels, a 1024-pixel atlas, covering every direction,
+/// with averaged normals.
 impl Default for BakeSettings {
     fn default() -> Self {
         Self::new(8, 128)
@@ -71,7 +86,8 @@ impl Default for BakeSettings {
 }
 
 /// Writes the view count, the view size, the coverage's lowest elevation as
-/// bits, then whether there is a material texture.
+/// bits, whether there is a material texture, then 0 for unit normals or 1
+/// for averaged ones.
 impl ContentHash for BakeSettings {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
@@ -79,11 +95,16 @@ impl ContentHash for BakeSettings {
             frame_size,
             coverage,
             material,
+            normals,
         } = self;
         hasher.write_u32(*frames);
         hasher.write_u32(*frame_size);
         hasher.write_u32(coverage.lowest_elevation_deg().to_bits());
         hasher.write_u32(u32::from(*material));
+        hasher.write_u32(match normals {
+            Normals::Unit => 0,
+            Normals::Averaged => 1,
+        });
     }
 }
 
@@ -198,7 +219,9 @@ impl fmt::Display for ImpostorKey {
 /// - 6: the bake settings no longer name a layout, since the octahedral
 ///   one is the only one.
 /// - 7: the bake settings say whether there is a material texture.
-const BAKE_VERSION: u32 = 7;
+/// - 8: the bake settings say how normals are stored, averaged by
+///   default.
+const BAKE_VERSION: u32 = 8;
 
 #[cfg(test)]
 mod tests {
@@ -230,6 +253,8 @@ mod tests {
         assert_ne!(base, key(id(TREE, 1, 0), slope, &[b"level 1", b"bc7"]));
         let material = bake.with_material();
         assert_ne!(base, key(id(TREE, 1, 0), material, &[b"level 1", b"bc7"]));
+        let unit = bake.with_normals(Normals::Unit);
+        assert_ne!(base, key(id(TREE, 1, 0), unit, &[b"level 1", b"bc7"]));
         assert_eq!(
             key(id(TREE, 1, 0), small, &[]).bake(),
             small,

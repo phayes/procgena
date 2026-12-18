@@ -35,7 +35,7 @@ use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
     BakeOutput, BakePart, BakeSettings, BakedImpostor, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER,
     Impostor, ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorReady,
-    ImpostorRequest, ImpostorSettings, ImpostorUniform, ImpostorWrites, ViewCoverage,
+    ImpostorRequest, ImpostorSettings, ImpostorUniform, ImpostorWrites, Normals, ViewCoverage,
     bake_standard,
 };
 
@@ -260,10 +260,19 @@ fn setup(
         OptionsHash(0),
     );
     let specimen = SpecimenId::new(0, pool, 0);
+    // The hung material draws every texel as one smooth surface, so it is
+    // baked with unit normals.
+    let normals = if options.hang {
+        Normals::Unit
+    } else {
+        Normals::Averaged
+    };
     commands.spawn(ImpostorRequest {
         key: ImpostorKey::specimen(
             specimen,
-            BakeSettings::default().with_coverage(options.coverage),
+            BakeSettings::default()
+                .with_coverage(options.coverage)
+                .with_normals(normals),
             &[],
         ),
         parts: bake_parts,
@@ -333,7 +342,9 @@ fn show_impostor(
             placement,
         ));
     } else {
-        let material = materials.add(impostor.material());
+        let mut material = impostor.material();
+        material.extension.normals = event.key.bake().normals;
+        let material = materials.add(material);
         commands.spawn((impostor.bundle(&quad, material), placement));
     }
     shown.0 = Some(0);

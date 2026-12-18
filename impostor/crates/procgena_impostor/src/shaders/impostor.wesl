@@ -1,7 +1,9 @@
 // Draws an impostor in the forward pass: one quad facing the nearest baked
 // view, showing the three nearest views blended (see `surface.wesl`), lit
-// with their normals through Bevy's own lighting and written at their
-// depth.
+// with their normals by every light Bevy has (see `lit.wesl`) and written
+// at their depth. With `AVERAGED_NORMALS`, the atlas's normals keep their
+// averaged length, and each texel is lit as the spread of surfaces it
+// stands for.
 //
 // The fragment shader also serves materials that place impostors with
 // their own vertex shader (see `vertex.wesl`): it needs only the bindings in
@@ -12,11 +14,13 @@ import bevy_pbr::render::{
     mesh_functions,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions,
-    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::main_pass_post_lighting_processing,
 };
 import package::shaders::camera::impostor_camera;
 import package::shaders::common::{Instance, albedo_atlas, atlas_sampler, impostor, normal_atlas};
-import package::shaders::surface::{impostor_material, impostor_surface, view_depth};
+import package::shaders::lighting::stored_length;
+import package::shaders::lit::lit_impostor;
+import package::shaders::surface::{ImpostorMaterial, impostor_material, impostor_surface, view_depth};
 import package::shaders::vertex::impostor_vertex;
 
 /// Places the quad's corner for this view, for the mesh record `index`.
@@ -86,19 +90,25 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Impostor
         vec4<f32>(surface.color * pbr_input.material.base_color.rgb, 1.0);
     pbr_input.N = surface.world_normal;
     pbr_input.world_normal = surface.world_normal;
+@if(AVERAGED_NORMALS)
+    let normal_length = stored_length(surface.normal_length);
+@else
+    let normal_length = 1.0;
 
-    // With a material texture, its values replace the base material's.
-@if(IMPOSTOR_MATERIAL) {
-    let stored = impostor_material(
+    // The base material's roughness, reflectance and metallic, replaced by
+    // the material texture's, with its occlusion, where there is one.
+    var material = ImpostorMaterial(
+        pbr_input.material.perceptual_roughness,
+        pbr_input.material.reflectance.x,
+        pbr_input.material.metallic,
+        1.0,
+    );
+@if(IMPOSTOR_MATERIAL)
+    material = impostor_material(
         impostor, package::shaders::common::material_atlas, atlas_sampler, surface,
     );
-    pbr_input.material.perceptual_roughness = stored.roughness;
-    pbr_input.material.reflectance = vec3<f32>(stored.reflectance);
-    pbr_input.material.metallic = stored.metallic;
-    pbr_input.diffuse_occlusion *= stored.occlusion;
-}
     var out: ImpostorFragmentOutput;
-    out.color = apply_pbr_lighting(pbr_input);
+    out.color = lit_impostor(pbr_input, normal_length, material);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     out.depth = view_depth(camera, surface.world_position);
     return out;

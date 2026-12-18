@@ -13,6 +13,7 @@ use bevy::render::render_resource::{
     VertexAttribute, VertexFormat, VertexStepMode,
 };
 use bevy::shader::{Shader, ShaderRef};
+use procgena_impostor_bake::Normals;
 
 /// Vertex and fragment shader of impostors in the forward pass.
 ///
@@ -142,9 +143,16 @@ pub struct ImpostorExtension {
     /// ([`BakeSettings::material`](crate::BakeSettings::material)). With
     /// one, the impostor is lit with these instead of the base material's
     /// roughness, reflectance and metallic, and its occlusion darkens the
-    /// diffuse light.
+    /// diffuse light it receives from ambient light, environment maps and
+    /// irradiance volumes, as a `StandardMaterial`'s occlusion texture
+    /// does.
     #[texture(110)]
     pub material: Option<Handle<Image>>,
+    /// How `normal` stores normals averaged from several: as the impostor's
+    /// [`BakeSettings::normals`](crate::BakeSettings::normals), or it is lit
+    /// wrongly.
+    #[reflect(ignore)]
+    pub normals: Normals,
 }
 
 /// An impostor's bounds and atlas size, in the layout the shaders read.
@@ -174,12 +182,17 @@ pub struct ImpostorPipelineKey {
     /// Whether the impostor has a material texture
     /// ([`ImpostorExtension::material`]); set from the material.
     pub material: bool,
+    /// Whether the normal atlas keeps averaged normals' length, which the
+    /// shader then lights as a spread of surfaces
+    /// ([`ImpostorExtension::normals`]); set from the material.
+    pub averaged_normals: bool,
 }
 
 impl From<&ImpostorExtension> for ImpostorPipelineKey {
     fn from(extension: &ImpostorExtension) -> Self {
         Self {
             material: extension.material.is_some(),
+            averaged_normals: extension.normals == Normals::Averaged,
             ..Self::default()
         }
     }
@@ -223,10 +236,13 @@ impl MaterialExtension for ImpostorExtension {
             descriptor.vertex.shader_defs.push("INSTANCED".into());
             descriptor.vertex.buffers.push(instance_buffer_layout());
         }
-        if key.bind_group_data.material
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("IMPOSTOR_MATERIAL".into());
+        if let Some(fragment) = &mut descriptor.fragment {
+            if key.bind_group_data.material {
+                fragment.shader_defs.push("IMPOSTOR_MATERIAL".into());
+            }
+            if key.bind_group_data.averaged_normals {
+                fragment.shader_defs.push("AVERAGED_NORMALS".into());
+            }
         }
         Ok(())
     }

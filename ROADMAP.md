@@ -1486,9 +1486,13 @@ chain and its distances stay as they are.
   for a texel whose surfaces face different ways, which gives Bevy's
   lighting where they all face one way. `procgena_impostor` bakes, saves
   and draws the material texture for a bake whose settings ask for one
-  (`BakeSettings::with_material`), and no asset asks yet; it doesn't use
-  the averaged normals or the light calculation yet. In a trial with
-  matched materials the oak, boulder,
+  (`BakeSettings::with_material`), and no asset asks yet. It stores
+  averaged normals unless a bake asks for unit ones, and lights every
+  impostor with the light calculation through Bevy's lights, shadows and
+  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now;
+  trees wait for step 5. With every impostor still as rough and reflective
+  as every other, the limb measures 1.22, 1.13 and 1.13 and the agaric
+  1.07 at every size. In a trial with matched materials the oak, boulder,
   agaric and limb came within 0.07 of their meshes at every size, and the
   fir stayed 5–7% dark, from side views of its needles.
   Of step 7, the view directions, card placement and the depth search have
@@ -1542,13 +1546,16 @@ chain and its distances stay as they are.
     agaric's own values are about 0.45 and 0.35, and the fir's needles are
     about 0.48 rough. This makes the agaric about 7% too bright and is the
     fir's biggest fault, making it 12–15% too dark.
-  - **The oak and the limb are too bright**, most of all when small. The
-    shader makes the averaged normal full length again, which throws away
-    how much the normals under a pixel disagree. Simply lighting the short
-    normal goes too far the other way once roughness and reflectance are
-    right: 0.86 for the oak and 0.88 for the limb at 0.04. Doing it properly
-    means averaging each light over the spread of normals, which Bevy's
-    lighting has no hook for.
+  - **The oak is too bright**, most of all when small. Flora's impostors
+    make the averaged normal full length again, which throws away how much
+    the normals under a pixel disagree. The light calculation fixes this
+    for impostors from the shared baker; the oak gets it with step 5.
+  - **The light calculation leaves out a few of Bevy's lighting
+    features**: textures projected by lights, a point or spot light's
+    radius (each lights impostors as a point), the atmosphere's dimming of
+    sunlight, and a tinted reflectance. No scene in procgena uses them
+    today. It also costs about 230 shader operations per light, against
+    about 80 for Bevy's.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
   - **The fir's mesh gets about 25% brighter when small**, through its leaf
