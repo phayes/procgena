@@ -454,8 +454,12 @@ for the meta files, asset-alignment rule 10.
 
 1. Rename the functions still called `registry()` in `procgena_gpu` and
    Studio, and `Project::registry()`, after the library they return.
-2. Delete the temporary fallback, `catalogue!`, and `all`, `named` and the
-   `base` argument on the `Recipe` trait.
+2. Delete the temporary fallback, the built-in half of `catalogue!` (its
+   groups, accessors, `all`, `named` and `groups`), and `all`, `named` and
+   the `base` argument on the `Recipe` trait. What stays is the macro form
+   with no groups, which AL3 adds and each kind uses once its built-ins are
+   files: it implements the recipe type, `from_yaml` and `to_yaml`. Rename it
+   then, since it no longer declares a catalogue.
 3. Move the 18 Studio variations into `assets/recipes/` and delete
    `collection.rs`.
 4. Add a test in `procgena` that opens the whole folder, loads every recipe
