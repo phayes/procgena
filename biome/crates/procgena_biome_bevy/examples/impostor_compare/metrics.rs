@@ -1,7 +1,7 @@
 //! Measures how different two pictures of the same object look: one drawn
 //! from its mesh, the other from its impostor.
 
-/// The alpha, in 255ths, at or above which a pixel counts as inside the
+/// The alpha, out of 255, at or above which a pixel counts as inside the
 /// object when [`compare`] traces outlines. Every other measure uses alpha
 /// as fractional coverage instead.
 pub const OUTLINE_ALPHA: u8 = 128;
@@ -11,7 +11,7 @@ pub const OUTLINE_ALPHA: u8 = 128;
 /// `rgba` holds `width * height` pixels, row by row, four values each.
 ///
 /// Alpha is how much of the pixel the object covers, from 0 (not at all) to
-/// 1 (fully). It is read rounded to 255ths, as an 8-bit picture would hold
+/// 1 (fully). It is read rounded to steps of 1/255, as an 8-bit picture would hold
 /// it, so coverage, overlap and outlines measure the same as they would on
 /// an 8-bit picture.
 ///
@@ -130,13 +130,13 @@ impl Picture<'_> {
         );
     }
 
-    /// The alpha of pixel `i`, in 255ths.
+    /// The alpha of pixel `i`, out of 255.
     fn alpha_255(&self, i: usize) -> u8 {
         alpha_255(self.rgba[i * 4 + 3])
     }
 }
 
-/// An alpha from 0 to 1 rounded to 255ths, as an 8-bit picture stores it.
+/// An alpha from 0 to 1 as a value out of 255, as an 8-bit picture stores it.
 pub fn alpha_255(alpha: f32) -> u8 {
     (alpha.clamp(0.0, 1.0) * 255.0).round() as u8
 }
@@ -174,7 +174,7 @@ impl Sums {
             .iter()
             .zip(candidate.rgba.as_chunks::<4>().0);
         for (r, c) in pairs {
-            // Coverage, in 255ths as an 8-bit picture holds it.
+            // Coverage, out of 255, as an 8-bit picture holds it.
             let r_alpha = f64::from(alpha_255(r[3])) / 255.0;
             let c_alpha = f64::from(alpha_255(c[3])) / 255.0;
             let shared = r_alpha.min(c_alpha);
