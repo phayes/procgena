@@ -6,7 +6,7 @@ mod common;
 use common::recipe;
 
 use procgena_mushroom::export::{gltf, obj};
-use procgena_mushroom::{Mushroom, MushroomMesh, MushroomRecipe};
+use procgena_mushroom::{Mushroom, MushroomMesh};
 
 fn meshes() -> (Mushroom, Vec<MushroomMesh>) {
     let mushroom = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap();
