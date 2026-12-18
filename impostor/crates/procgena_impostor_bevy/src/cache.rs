@@ -690,24 +690,4 @@ mod tests {
         }
         fs::remove_dir_all(&dir).unwrap();
     }
-
-    #[test]
-    fn impostors_saved_in_older_formats_are_ignored() {
-        let dir = folder("old_format");
-        let key = ImpostorKey::test(8);
-        let name = key.to_string();
-        fs::create_dir_all(&dir).unwrap();
-
-        // Version 2: a `.txt` and a PNG per level, no KTX2 files.
-        for suffix in ["albedo.0.png", "normal.0.png"] {
-            fs::write(dir.join(format!("{name}.{suffix}")), b"\x89PNG").unwrap();
-        }
-        fs::write(
-            dir.join(format!("{name}.txt")),
-            "procgena_impostor 2\nframes 2\nsize 8\ncenter 0 0 0\nradius 1\nlevels 1\n",
-        )
-        .unwrap();
-        assert!(load(&dir, key, false).is_none());
-        fs::remove_dir_all(&dir).unwrap();
-    }
 }

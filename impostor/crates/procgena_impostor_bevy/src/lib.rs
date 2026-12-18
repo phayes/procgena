@@ -62,12 +62,21 @@
 //!
 //! - Bind the impostor exactly as [`ImpostorExtension`] does: an
 //!   [`ImpostorUniform`] at binding 100, the albedo atlas at 101, its
-//!   sampler at 102 and the normal atlas at 103. Your own bindings follow.
+//!   sampler at 102, the normal atlas at 103, the material texture at 110
+//!   when the impostor has one (the `material` field of [`Impostor`]), and
+//!   the depth texture at 111 when it has one (its `depth` field). Your own
+//!   bindings follow.
+//! - An impostor loaded from disk always has a depth texture, and its
+//!   normal atlas holds no depth. Bind it at 111 and push `IMPOSTOR_DEPTH`
+//!   to the fragment shader's definitions in your `specialize`, or the
+//!   impostor is drawn at the wrong depth and casts wrong shadows. A fresh
+//!   bake has none, and keeps its depth in the normal atlas.
 //! - Use [`IMPOSTOR_SHADER`] as the fragment shader and
-//!   [`IMPOSTOR_PREPASS_SHADER`] as the prepass fragment shader. The
-//!   fragment shader lights the impostor as baked with [`Normals::Unit`];
-//!   for one baked with [`Normals::Averaged`], push `AVERAGED_NORMALS` to
-//!   the fragment shader's definitions in your `specialize`.
+//!   [`IMPOSTOR_PREPASS_SHADER`] as the prepass fragment shader, and push
+//!   the same definitions to both from your `specialize`. The fragment
+//!   shader lights the impostor as baked with [`Normals::Unit`]; for one
+//!   baked with [`Normals::Averaged`], push `AVERAGED_NORMALS`. For one
+//!   with a material texture bound at 110, push `IMPOSTOR_MATERIAL`.
 //! - In your vertex shader, import `impostor` from
 //!   `procgena_impostor_bevy::shaders::common`, and return
 //!   `impostor_vertex(impostor, corner, world_from_local, local_from_world,
@@ -116,8 +125,8 @@ pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_s
 pub use key::{BakeSettings, ImpostorKey, LevelCoverage, shader_fingerprint};
 pub use material::{
     BAKE_SHADER, BakeExtension, BakeKey, BakeOutput, BakeStandardMaterial, IMPOSTOR_PREPASS_SHADER,
-    IMPOSTOR_SHADER, INSTANCE_LOCATION, INSTANCE_SIZE, ImpostorExtension, ImpostorMaterial,
-    ImpostorPipelineKey, ImpostorUniform, bake_standard, instance_buffer_layout, use_bake_shader,
+    IMPOSTOR_SHADER, ImpostorExtension, ImpostorMaterial, ImpostorPipelineKey, ImpostorUniform,
+    bake_standard, use_bake_shader,
 };
 pub use procgena_impostor::{Normals, ViewCoverage, view_basis, view_cell, view_direction};
 

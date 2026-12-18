@@ -8,7 +8,11 @@ publish.workspace = true
 
 [dependencies]
 procgena_core = { path = "../../../core/crates/procgena_core" }
-# Finishes baked atlases on the GPU: filling and smaller levels.
+# The per-copy vertex buffer of the shared instanced renderer, which draws
+# impostors many at a time.
+procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
+# The engine-free baker: the view layout, finishing baked atlases on the GPU,
+# the shaders that place and light impostors, and the saved files.
 procgena_impostor = { path = "../procgena_impostor" }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",
@@ -22,6 +26,3 @@ bevy = { version = "0.20.1", default-features = false, features = [
 
 [dev-dependencies]
 bevy = { version = "0.20.1" }
-
-[package.metadata.docs.rs]
-all-features = true
