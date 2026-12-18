@@ -10,7 +10,7 @@ mod maps;
 mod render;
 mod saved;
 use saved::save_when_drawn;
-pub use saved::{PICTURE, SavedPicture};
+pub use saved::{PICTURE, Previews, SavedPicture};
 mod terrain;
 mod tiles;
 pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};

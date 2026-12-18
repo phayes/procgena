@@ -4,10 +4,11 @@
 use super::atlas::DOWNSAMPLE_WGSL;
 use super::render::{BIOME_WGSL, IMPOSTORS_WGSL, STAGE_WGSL};
 use super::terrain::TERRAIN_WGSL;
+use crate::assets::{Producer, Wanted};
 use crate::recipes::{self, BIOME, ECOTOPE, TERRAIN};
 use image::ImageEncoder;
 use procgena_core::derived::{DerivedKey, DerivedStore, KeyBuilder};
-use procgena_core::library::Library;
+use procgena_core::library::{Layer, Library};
 use procgena_gpu::Specimen;
 use procgena_gpu::flora_maps::texture_fingerprint;
 use std::collections::HashMap;
@@ -62,7 +63,7 @@ impl SavedPicture {
     ) -> Result<Self, String> {
         Ok(Self {
             store,
-            folder: format!("previews/{}", spec.kind),
+            folder: folder(spec.kind),
             name: name.to_owned(),
             key: key(library, spec)?,
         })
@@ -101,6 +102,48 @@ impl SavedPicture {
             .write(&self.folder, &self.name, self.key, "png", &png)
             .map(drop)
             .map_err(|e| format!("Can't save a library picture: {e}"))
+    }
+}
+
+/// The folder of a store that holds the pictures of `kind`.
+fn folder(kind: &str) -> String {
+    format!("previews/{kind}")
+}
+
+/// The library pictures of the built-in recipes, for `procgena assets`.
+/// It lists each one under the key it has now, but can't draw them yet:
+/// Studio draws and saves them as the library shows them.
+pub struct Previews;
+
+impl Producer for Previews {
+    fn label(&self) -> &str {
+        "previews"
+    }
+
+    fn wanted(&self, library: &Library) -> Vec<Wanted> {
+        // Every built-in recipe of a kind whose pictures are saved, read as
+        // Studio reads it. A recipe that can't be read has no picture.
+        REVISIONS
+            .iter()
+            .flat_map(|(kind, _)| library.entries(kind))
+            .filter(|entry| entry.layer == Layer::BuiltIn)
+            .filter_map(|entry| {
+                let spec = recipes::resolve(library, entry.kind, &entry.key, entry.layer).ok()?;
+                Some(Wanted {
+                    folder: folder(entry.kind),
+                    key: key(library, &spec).ok()?,
+                    name: entry.key,
+                    ext: "png".to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    fn make(&self, _: &Library, wanted: &Wanted) -> Result<Vec<u8>, String> {
+        Err(format!(
+            "The picture {}/{} can't be drawn here yet: open Studio and show it in the library",
+            wanted.folder, wanted.name
+        ))
     }
 }
 
@@ -281,6 +324,29 @@ mod tests {
         let world = builtin(&lib, crate::recipes::WORLD, "rain_shadow");
         assert!(key(lib.core(), &world).is_err());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_asset_command_wants_the_pictures_studio_saves() {
+        let lib = Studio::open(None);
+        let wanted = Previews.wanted(lib.core());
+
+        // The same file Studio saves for a built-in stone, and none for a
+        // World.
+        let id = lib.find("stone", "standing_stone", true).unwrap();
+        let saved = lib.saved_picture(&id, &lib.saved(&id).unwrap()).unwrap();
+        let stone = wanted
+            .iter()
+            .find(|w| w.folder == "previews/stone" && w.name == "standing_stone")
+            .unwrap();
+        assert_eq!((stone.key, stone.ext.as_str()), (saved.key, "png"));
+        assert!(
+            wanted
+                .iter()
+                .all(|w| !w.folder.ends_with(crate::recipes::WORLD))
+        );
+        assert!(wanted.iter().any(|w| w.folder == "previews/biome"));
+        assert!(Previews.make(lib.core(), stone).is_err());
     }
 
     #[test]
