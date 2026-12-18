@@ -3361,7 +3361,7 @@ decisions and each step's "done when" are in
 |---|---|---|
 | **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: built (2026-12-16).** All 1,693 built-in recipes written out as files load in 187 ms in a release build. Churn window | None |
 | **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** | AL1; step 1 of the impostor overhaul |
-| **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
+| **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted. **Status: in progress.** Every library reads the assets folder. Texture, stone, clump, mushroom, dead wood, fruit, flower, terrain and the deprecated tree are files only. Still in code: plant, flora, Ecotopes, Biomes and Worlds | AL2 |
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed | AL4 |
 | **AL6** Cards | Leaf and twig card images in `assets/textures/` | AL1 |
