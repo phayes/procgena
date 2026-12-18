@@ -410,7 +410,6 @@ fn shaders(kind: &str) -> Vec<&'static str> {
     } else if kind == ECOTOPE || kind == BIOME {
         // A placed scene draws every kind of asset, some as impostors.
         shaders.extend([IMPOSTORS_WGSL, BIOME_WGSL, DOWNSAMPLE_WGSL]);
-        shaders.extend(procgena_impostor::FINISHER_SHADERS);
         for asset in procgena_gpu::KINDS {
             shaders.extend(procgena_gpu::kind_shaders(asset));
         }

@@ -173,7 +173,7 @@ struct Variant {
     item: Specimen,
     mesh: GpuMesh,
     lower: Option<GpuMesh>,
-    cards: Option<super::impostor::Impostor>,
+    cards: Option<super::atlas::Atlas>,
     geometry: Arc<OnceLock<Option<lod::Geometry>>>,
 }
 
@@ -259,10 +259,7 @@ impl Scene {
                 let library = stage.maps.library();
                 let mesh = super::grow(generator, device, encoder, &item, library)?;
                 let lower = super::grow_lower(generator, device, encoder, &item, library)?;
-                let cards = regional
-                    .then(|| stage.bake(queue, device, encoder, &mesh))
-                    .transpose()
-                    .map_err(|e| e.to_string())?;
+                let cards = regional.then(|| stage.bake(queue, device, encoder, &mesh));
                 stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
                 if regional || lower.is_some() {

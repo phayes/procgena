@@ -2,8 +2,10 @@
 
 > **Record status: decided** by the user on 2026-12-16. On 2026-12-17 the
 > user narrowed it after step 1's measurements, then added the lighting
-> fix and the standalone crate. What is built is in
-> [ROADMAP.md](../../ROADMAP.md), milestone I3.
+> fix and the standalone crate. On 2026-12-18 the user moved Flora's
+> trees and Studio back to their own bakers, because their impostors on
+> the shared baker looked worse; only the Bevy assets use it. What is
+> built is in [ROADMAP.md](../../ROADMAP.md), milestone I3.
 
 ## Bottom line
 

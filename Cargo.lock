@@ -5650,7 +5650,6 @@ dependencies = [
  "procgena_core",
  "procgena_flora",
  "procgena_gpu",
- "procgena_impostor",
  "procgena_terrain",
  "procgena_terrain_gpu",
  "procgena_texture",

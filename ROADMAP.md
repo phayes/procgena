@@ -1471,8 +1471,9 @@ chain and its distances stay as they are.
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
 - **Status (2026-12-18): all eight steps are done, but step 5 is undone
-  for Flora: the user judged the trees' shared-baker impostors to look
-  worse, so Flora's trees are back on their own baker. Two follow-ups at
+  for Flora and step 6 is undone: the user judged the trees' shared-baker
+  impostors to look worse, so Flora's trees and Studio are back on their
+  own bakers. Two follow-ups at
   the end of this block remain: the Douglas fir's needles, which wait for
   the user's decision, and a timing run on a quiet machine.**
   Step 1 built the `impostor_compare` example in
@@ -1515,18 +1516,13 @@ chain and its distances stay as they are.
   worse (2026-12-18), so Flora bakes, filters and measures its trees'
   impostors with its own shaders again, in memory, with no key or disk
   cache. Nothing calls `request_drawn` now.
-  Step 6 has moved Studio onto the shared baker. Studio draws each
-  specimen's first level itself and finishes it with `Finisher`, 25
-  views of 64 texels with a material texture and averaged normals, kept
-  on the GPU; its cards, picking and shadows read the shared format, and
-  its own baking and filtering are gone. Cards are lit with Studio's own
-  shading averaged over each texel's spread: the sky and bounce exactly
-  at the unnormalised mean normal, the sun's cosine over the spread, and
-  the highlight widened by Toksvig's factor. Studio's `impostor_pictures`
-  test measures each card against its mesh: the oak at 1.03 of its
-  brightness and 1.04 of its area (0.89 and 1.35 before), the boulder at
-  1.01 and 1.01 (1.01 and 1.05 before). Light through leaves from behind
-  is left out; with it the oak overshoots by 8%.
+  Step 6 is undone: Studio bakes and filters its impostors with its own
+  code again, 25 views of 64 texels in its own atlas, after the user
+  judged its biome previews on the shared format to look worse and draw
+  slower (2026-12-18). On the shared format, Studio's
+  `impostor_pictures` test had measured the oak at 1.03 of its mesh's
+  brightness and 1.04 of its area, against 0.89 and 1.35 on Studio's
+  own baker, and the boulder at 1.01 and 1.01 against 1.01 and 1.05.
   Step 7 is done: the view directions, card placement, the depth search
   and the saved-file format have moved into the engine-free
   `procgena_impostor`, and the Bevy layer is `procgena_impostor_bevy`.

@@ -122,15 +122,11 @@ same horizontal positions. Ecotopes sample the ground for root heights,
 terrain tags and coverage weights. These samples also supply the ground
 tint for subpixel plants. Dense cover is sampled as you move closer.
 
-Each specimen supplies a shared mesh and an impostor baked with the shared
-impostor crate, `procgena_impostor`: 25 views of 64 × 64 pixels over the
-upper half of the sky, with colour, normal and depth, and material
-atlases, all kept on the GPU. Each impostor blends the three baked views
-nearest the camera and lights them with Studio's sun, sky and ground
-bounce. At long range Studio combines the instances into 128 m tiles and
+Each specimen supplies a shared mesh and 25 baked views at 64 × 64 pixels
+each. At long range Studio combines the instances into 128 m tiles and
 filters them into larger groups. Zooming in or lowering the camera brings
 back individual impostors. Where the shadow map can resolve them, nearby
-impostors cast shadows from the surface they show the sun.
+impostors cast shadows using the view closest to the sun.
 
 Assets have a separate budget of two million mesh vertices and up to
 200 indirect Stone draws. Larger instances near the centre have first

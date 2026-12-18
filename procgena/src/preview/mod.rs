@@ -5,7 +5,6 @@ mod biome;
 pub(crate) use biome::rule_colour;
 mod ecotope;
 mod export;
-mod impostor;
 mod maps;
 mod render;
 mod saved;
