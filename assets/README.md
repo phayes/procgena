@@ -54,4 +54,14 @@ cargo run -p procgena -- assets check   # list what is missing or unused
 cargo run -p procgena -- assets prune   # delete what is unused
 ```
 
-These leave `derived/impostors/` alone.
+These leave `derived/impostors/` alone. Impostors are made by the Bevy
+asset crates instead: the viewers save what they bake there, and
+
+```bash
+cargo run -p procgena_biome_bevy --example bake_impostors -- [--ecotope <key>]... [--prune]
+```
+
+bakes the impostors every built-in Ecotope draws (or only those named).
+With `--prune` it then deletes the other impostors in the folder, including
+ones the viewers baked for their own scenes; they bake them again when next
+run.
