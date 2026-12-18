@@ -328,7 +328,10 @@ fn show_host(
             commands.spawn(StoneParams::new(rock))
         }
         Host::Tree => {
-            let mut oak = FloraRecipe::tg_english_oak().clone();
+            let mut oak = (*library
+                .resolve::<FloraRecipe>("tg_english_oak")
+                .expect("the built-in English oak"))
+            .clone();
             oak.flora.recipe.height = 4.5;
             oak.flora.recipe.radius = 0.28;
             oak.flora.recipe.height_mode = "legacy".into();

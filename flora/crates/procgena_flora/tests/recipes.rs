@@ -1,9 +1,36 @@
+use std::sync::{Arc, LazyLock};
+
+use procgena_core::library::{Library, assets_dir};
 use procgena_flora::{FloraRecipe, GameLevel, import_treegen, slot_seed};
 use serde_json::{Value, json};
 
+/// A library of flora with the built-in recipes of the assets folder.
+fn library() -> Library {
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = Library::new();
+        library.register::<FloraRecipe>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
+        library
+    });
+    LIBRARY.clone()
+}
+
+/// Every built-in flora recipe, in the library's order.
+fn recipes() -> Vec<Arc<FloraRecipe>> {
+    let library = library();
+    library
+        .entries("flora")
+        .into_iter()
+        .map(|entry| library.resolve(&entry.key).unwrap())
+        .collect()
+}
+
 #[test]
 fn native_defaults_and_sparse_imports_are_identical() {
-    for recipe in FloraRecipe::all() {
+    let library = library();
+    for recipe in recipes() {
         let p = &recipe.flora;
         let json = json!({"kind":"treegen-plant","version":1,"species":p.recipe.species,"detail":p.recipe.detail});
         let mut imported = import_treegen(&json.to_string()).unwrap().options;
@@ -11,11 +38,12 @@ fn native_defaults_and_sparse_imports_are_identical() {
         assert_eq!(&imported, p);
         let text = recipe.to_yaml(None);
         assert_eq!(FloraRecipe::from_yaml("saved", &text).unwrap().flora, *p);
-        let copy = FloraRecipe::from_yaml(
-            "derived",
-            &format!("base: {}\nflora:\n  default_seed: 0\n", recipe.key),
-        )
-        .unwrap();
+        let copy = library
+            .read::<FloraRecipe>(
+                "derived",
+                &format!("base: {}\nflora:\n  default_seed: 0\n", recipe.key),
+            )
+            .unwrap();
         assert_eq!(copy.flora.default_seed, 0);
         assert_eq!(copy.flora.pool_id(), p.pool_id());
     }
@@ -67,7 +95,8 @@ fn json_limits_and_strict_yaml() {
     assert_eq!(imported.options.default_seed, 0);
     assert_eq!(imported.options.recipe.height, 6.);
     assert_eq!(imported.options.recipe.branches, 4);
-    let error = FloraRecipe::from_yaml("invalid", "base: tg_salal\nflora:\n  recipe: {height: 88}")
+    let error = library()
+        .read::<FloraRecipe>("invalid", "base: tg_salal\nflora:\n  recipe: {height: 88}")
         .unwrap_err();
     assert!(error.to_string().contains("recipe.height"));
     for (field, bad) in [
@@ -91,8 +120,8 @@ fn json_limits_and_strict_yaml() {
 
 #[test]
 fn texture_names_list_a_named_bark_texture_only() {
-    let maple = FloraRecipe::all()
-        .find(|recipe| recipe.key == "tg_bigleaf_maple")
+    let maple = library()
+        .resolve::<FloraRecipe>("tg_bigleaf_maple")
         .unwrap();
     assert_eq!(maple.flora.texture_names(), ["bigleaf_maple_bark"]);
     assert!(

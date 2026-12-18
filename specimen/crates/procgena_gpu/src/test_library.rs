@@ -1,0 +1,24 @@
+//! Built-in recipes for the crate's tests, read from the assets folder.
+
+use std::sync::{Arc, LazyLock};
+
+use procgena_core::library::Library;
+use procgena_flora::FloraRecipe;
+
+/// The crate's [`registry`](crate::registry): every kind it draws, with
+/// the built-in recipes of the assets folder, read once.
+pub(crate) fn library() -> Library {
+    static LIBRARY: LazyLock<Library> = LazyLock::new(crate::registry);
+    LIBRARY.clone()
+}
+
+/// The built-in flora recipe `key`.
+///
+/// # Panics
+///
+/// If there is none.
+pub(crate) fn flora(key: &str) -> Arc<FloraRecipe> {
+    library()
+        .resolve(key)
+        .unwrap_or_else(|error| panic!("no built-in flora recipe {key}: {error}"))
+}

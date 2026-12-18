@@ -1,5 +1,5 @@
 use super::Reference;
-use procgena_flora::{FloraRecipe, GameLevel, import_treegen};
+use procgena_flora::{GameLevel, import_treegen};
 use serde_json::{Value, json};
 
 #[test]
@@ -40,10 +40,10 @@ fn balanced_reductions_match_treegen_catalogue() {
     // TreeGen 2.17.2 editor/library-stats.json. The editor uses the balanced
     // form for both distance profiles even when the native recipe has fronds.
     for (recipe, game, mobile) in [
-        (FloraRecipe::tg_english_oak(), 39_006, 11_488),
-        (FloraRecipe::tg_douglas_fir(), 25_262, 6_562),
-        (FloraRecipe::tg_salal(), 19_324, 6_344),
-        (FloraRecipe::tg_western_sword_fern(), 6, 4),
+        (crate::test_library::flora("tg_english_oak"), 39_006, 11_488),
+        (crate::test_library::flora("tg_douglas_fir"), 25_262, 6_562),
+        (crate::test_library::flora("tg_salal"), 19_324, 6_344),
+        (crate::test_library::flora("tg_western_sword_fern"), 6, 4),
     ] {
         let mut o = recipe.flora.clone();
         o.game_level = GameLevel::Game;
@@ -106,7 +106,7 @@ fn legacy_woodland_project_geometry() {
 #[test]
 fn reference_parts_and_game_levels() {
     use procgena_specimen::{TagFilter, tags};
-    let oak = FloraRecipe::tg_english_oak()
+    let oak = crate::test_library::flora("tg_english_oak")
         .flora
         .reference_specimen()
         .unwrap();
@@ -118,7 +118,7 @@ fn reference_parts_and_game_levels() {
         assert!(wood > 0 && crown > 0);
         assert_eq!(wood + crown, count);
     }
-    let fern = FloraRecipe::tg_western_sword_fern()
+    let fern = crate::test_library::flora("tg_western_sword_fern")
         .flora
         .reference_specimen()
         .unwrap();

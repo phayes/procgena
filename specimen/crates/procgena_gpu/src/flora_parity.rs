@@ -7,7 +7,7 @@ use super::{
 };
 use futures_lite::future::block_on;
 use glam::{Vec2, Vec3};
-use procgena_flora::{FloraRecipe, GameLevel, import_treegen};
+use procgena_flora::{GameLevel, import_treegen};
 
 fn compare(label: &str, gpu: &[Vertex], surface: &Surface) {
     assert_eq!(gpu.len(), surface.idx.len(), "{label} triangle stream");
@@ -113,7 +113,7 @@ fn woody_vertices() {
         ("salal game", r#"{"species":"Salal"}"#, GameLevel::Game),
         ("salal mobile", r#"{"species":"Salal"}"#, GameLevel::Mobile),
     ] {
-        let mut recipe = FloraRecipe::tg_english_oak_full().clone();
+        let mut recipe = (*crate::test_library::flora("tg_english_oak_full")).clone();
         recipe.flora = import_treegen(input).unwrap().options;
         recipe.flora.game_level = level;
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -199,7 +199,7 @@ fn bending_a_frond_moves_its_leaflets_only() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let generator = Generator::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let spec = Specimen::of(FloraRecipe::tg_western_sword_fern());
+    let spec = Specimen::of(&*crate::test_library::flora("tg_western_sword_fern"));
     let mut mesh = generator
         .encode_flora(&d, &mut e, &spec, None, false)
         .unwrap();

@@ -348,18 +348,17 @@ fn flora_shader_validates() {
 #[ignore = "requires a GPU"]
 fn flora_growth() {
     use crate::flora_reference::Reference;
-    use procgena_flora::FloraRecipe;
     let (d, q) = device();
     let generator = Generator::new(&d);
     // These are the species covered by the independent TreeGen reference.
     for recipe in [
-        FloraRecipe::tg_english_oak(),
-        FloraRecipe::tg_english_oak_full(),
-        FloraRecipe::tg_douglas_fir(),
-        FloraRecipe::tg_salal(),
-        FloraRecipe::tg_western_sword_fern(),
+        crate::test_library::flora("tg_english_oak"),
+        crate::test_library::flora("tg_english_oak_full"),
+        crate::test_library::flora("tg_douglas_fir"),
+        crate::test_library::flora("tg_salal"),
+        crate::test_library::flora("tg_western_sword_fern"),
     ] {
-        let spec = Specimen::of(recipe);
+        let spec = Specimen::of(&*recipe);
         for lower in [false, true] {
             let mut encoder = d.create_command_encoder(&Default::default());
             let mesh = encode_any(&generator, &d, &mut encoder, &spec, lower);
@@ -422,14 +421,13 @@ fn flora_growth() {
 #[test]
 #[ignore = "requires a GPU"]
 fn maple_stems_and_authored_branch_cards() {
-    use procgena_flora::FloraRecipe;
     let (d, q) = device();
     let generator = Generator::new(&d);
     for (recipe, trunks) in [
-        (FloraRecipe::tg_bigleaf_maple(), 5),
-        (FloraRecipe::tg_bigleaf_maple_medium(), 1),
+        (crate::test_library::flora("tg_bigleaf_maple"), 5),
+        (crate::test_library::flora("tg_bigleaf_maple_medium"), 1),
     ] {
-        let spec = Specimen::of(recipe);
+        let spec = Specimen::of(&*recipe);
         for lower in [false, true] {
             let mut e = d.create_command_encoder(&Default::default());
             let mesh = encode_any(&generator, &d, &mut e, &spec, lower);

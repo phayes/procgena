@@ -769,7 +769,9 @@ mod tests {
 
     #[test]
     fn map_limits_apply_to_both_materials() {
-        let mut o = FloraRecipe::tg_english_oak_full().flora.clone();
+        let mut o = crate::test_library::flora("tg_english_oak_full")
+            .flora
+            .clone();
         o.recipe.resolution = 512;
         o.recipe.bark_resolution = 1024;
         assert!(check_maps(&o, None, 1024).is_ok());

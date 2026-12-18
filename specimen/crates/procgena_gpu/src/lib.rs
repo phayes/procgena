@@ -466,6 +466,8 @@ impl Generator {
     }
 }
 #[cfg(test)]
+mod test_library;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

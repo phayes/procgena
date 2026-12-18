@@ -4,7 +4,21 @@ use bevy::{
     shader::{Shader, ShaderLoader},
 };
 use procgena_core::chain::Step;
-use procgena_flora::FloraRecipe;
+use procgena_flora::{FloraOptions, FloraRecipe};
+
+/// The settings of the built-in flora recipe `key`, from the assets folder.
+fn flora(key: &str) -> FloraOptions {
+    static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
+        std::sync::LazyLock::new(|| {
+            let mut library = procgena_core::library::Library::new();
+            library.register::<FloraRecipe>();
+            library
+                .load_assets(&procgena_core::library::assets_dir())
+                .expect("the assets folder reads");
+            library
+        });
+    LIBRARY.resolve::<FloraRecipe>(key).unwrap().flora.clone()
+}
 
 #[test]
 fn patches_share_levels_and_promote_one_address() {
@@ -15,7 +29,7 @@ fn patches_share_levels_and_promote_one_address() {
         .init_asset::<Mesh>()
         .init_asset::<Image>()
         .add_plugins(FloraPlugin);
-    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let options = flora("tg_english_oak");
     let address = CopyAddress {
         index: 3,
         ..default()
@@ -191,7 +205,7 @@ fn gpu_app() -> App {
 /// Spawn one copy of recipe `key` and update until its impostor is drawn.
 /// Panics if generation fails or the impostor never turns on.
 fn spawn_baked(app: &mut App, key: &str) -> Entity {
-    let options = FloraRecipe::named(key).unwrap().flora.clone();
+    let options = flora(key);
     spawn_options(app, key, options)
 }
 
@@ -459,7 +473,7 @@ fn atlas_views(world: &World, handle: &Handle<Image>) -> Vec<AtlasView> {
 #[test]
 fn materials_and_bake_share_each_surfaces_shading() {
     use surface::Shading;
-    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let options = flora("tg_english_oak");
     for card in [None, Some(vec![Handle::default()])] {
         let authored = card.is_some();
         let mut materials = Assets::<InstancedStandardMaterial>::default();
@@ -880,7 +894,7 @@ fn meshes_are_drawn_before_the_impostor_arrives() {
         .insert_resource(ImpostorQuad(Handle::default()))
         .init_resource::<Impostors>()
         .add_plugins(FloraPlugin);
-    let options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let options = flora("tg_english_oak");
     let spawn = |app: &mut App, seed| {
         let entity = app
             .world_mut()
@@ -963,7 +977,7 @@ fn a_requests_bark_texture_comes_from_the_apps_library() {
         .add_plugins(FloraPlugin);
     let (texture, library) = project_bark();
     app.world_mut().resource_mut::<AssetLibrary>().set(library);
-    let mut options = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let mut options = flora("tg_english_oak");
     options.bark_texture = "project_bark".into();
     let entity = app
         .world_mut()
@@ -1037,7 +1051,7 @@ fn gpu_a_project_bark_texture_shapes_the_relief_and_the_paint() {
     other.relief = 0.2;
     other.cracks = 0.1;
     other.color = [0.8, 0.2, 0.1];
-    let mut oak = FloraRecipe::named("tg_english_oak").unwrap().flora.clone();
+    let mut oak = flora("tg_english_oak");
     oak.bark_texture = "project_bark".into();
     let grow = |texture: &TextureOptions| {
         let mut app = gpu_app();
