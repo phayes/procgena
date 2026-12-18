@@ -1834,9 +1834,9 @@ fn impostor_pictures() {
 
     // The subjects and their cards, and a floor to cast shadows on.
     let generator = Generator::new(&d);
-    let registry = registry();
+    let registry = crate::recipes::registry();
     let mut e = d.create_command_encoder(&Default::default());
-    let oak_spec = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
+    let oak_spec = Specimen::resolve(&registry, "flora", "tg_english_oak", Layer::BuiltIn).unwrap();
     let oak = generator
         .encode_flora(&d, &mut e, &oak_spec, None, false)
         .unwrap();
