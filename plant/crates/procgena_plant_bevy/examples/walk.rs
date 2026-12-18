@@ -121,13 +121,6 @@ fn main() {
         || RECIPES.iter().map(|name| (*name).to_owned()).collect(),
         |list| list.split(',').map(str::to_ascii_lowercase).collect(),
     );
-    for name in &recipes {
-        assert!(
-            CompiledCover::named(name).is_some(),
-            "--fields takes field recipe names, such as {}; {name} is not one",
-            RECIPES.join(",")
-        );
-    }
     let shot = args
         .value("--shot")
         .and_then(|seconds| seconds.parse().ok())
@@ -170,6 +163,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         DirectionalLight {
@@ -199,8 +193,13 @@ fn setup(
             center,
             Vec2::splat(GROUND),
         );
-        let recipe = CompiledCover::named(name).expect("checked in main");
-        let options = recipe.buffer.clone();
+        let recipe = CompiledCover::named(&library, name).unwrap_or_else(|error| {
+            panic!(
+                "--fields takes field recipe names, such as {}: {error}",
+                RECIPES.join(",")
+            )
+        });
+        let options = recipe.buffer;
         let density = options.density().max(MIN_DENSITY) * DENSITY;
         commands.spawn((
             PlantCover {

@@ -105,7 +105,7 @@ assets/
     leaves/<name>-<map>-<format>.ktx2    # ignored by git, downloaded
   derived/                     # ignored by git
     previews/<kind>/<key>.<hash>.png
-    impostors/<impostor key>.{txt,albedo.ktx2,normal.ktx2}
+    impostors/<impostor key>.{albedo,normal,material}.ktx2   # material only when baked
     textures/<key>.<hash>.<map>.ktx2
 ```
 
@@ -323,7 +323,7 @@ Tasks 3 and 1 share no files and can run together.
 | **6** Bevy library and textures | Point 8; `TextureQueue` uses the resource | `procgena_core_bevy`, `procgena_texture_bevy`, the asset Bevy crates | 3 |
 | **7** Plant covers | `CompiledCover::all` and `named` take a library, and the file loader uses the resource | `procgena_plant_bevy`, its examples and docs | 2, 6 |
 | **8** Studio | Pickers and drafts use links and `relink`; `Maps` and the exporter look textures up in a library; texture titles come from the library | `procgena/src` | 3, 5 |
-| **9** Refuse bare names | Point 9 and the private library; move the last callers of `EcotopeRecipe::from_yaml` | `procgena_biome` and those callers | 7, 8 |
+| **9** Refuse bare names | Point 9 and the private library; move the last callers of `EcotopeRecipe::from_yaml`; remove the generator's bark lookup | `procgena_biome`, `procgena_gpu` and those callers | 7, 8 |
 | **10** Documents and checks | The documents below; compare every crate's tests with `master` | `.md` files | 9 |
 
 - **Task 0** records only what must not change, for every built-in and for a
@@ -336,13 +336,17 @@ Tasks 3 and 1 share no files and can run together.
   project recipe based on a short plant file.
 - **Task 2** must keep `slots` and AL1's read-back tests honest: restore
   references before comparing, and keep the counts they assert.
+- **Task 3** leaves one lookup behind: `Generator::encode` and `encode_lower` in
+  `procgena_gpu` still find a plant's bark texture by name. Tasks 6 and 8 give
+  the generator the texture from their library, and task 9 removes the lookup.
 - **Task 7** changes the only crates CI checks. It also needs
   `plant/CHANGELOG.md`, the wasm check, and the tests with `--features rapier`
   and `--features avian`. `golden.rs` places each patch by its position in
   `CompiledCover::all()`, so it gets a written-out list of keys in today's
   order. The golden images must not change.
-- **Task 8** edits the same pickers as the planned asset picker for Studio. The
-  user decides which goes first.
+- **Task 8** connects Studio's current pickers to the library and leaves how they
+  look and work alone. The planned asset picker for Studio comes after it, and
+  replaces them.
 
 *Documents:* `texture/README.md`, `plant/docs/api.md`, and the crate docs of
 each changed API.
@@ -399,6 +403,13 @@ profile. Botanical names become `aliases` and the tag text now appended to
 descriptions becomes `tags`, so the comparison skips descriptions for flora. A
 test checks that every profile has a recipe and every recipe names a real
 profile.
+
+**Ecotope: measure app start again.** The plant plugin puts every built-in
+plant and cover file into the app, which takes about 93 ms per app in release
+(172 ms for the first). Of that, 22 ms is spent telling which Ecotopes are
+covers, through `Library::unlinked_settings`. Reading that from files should be
+much cheaper. If the whole step still takes over 50 ms, put each built-in
+file's own text into the app instead of reading it and writing it out again.
 
 *Documents,* with each kind: its README and crate docs, its CLAUDE.md row, and
 for the meta files, asset-alignment rule 10.
@@ -497,6 +508,11 @@ still open into ROADMAP and delete this plan.
   directory, and Studio downloads and unpacks a pack with `derived/` already
   filled. The bundle format caps a file at 2 GiB and 10,000 entries, which is
   one reason to limit which impostors are baked.
+- **Redrawing Bevy scenes when the library changes.** The Bevy crates read the
+  library when they need an asset. What is already drawn keeps its look, and
+  the texture and specimen caches go by name, so they can't tell that a recipe
+  was edited. Redrawing needs caches that go by content. Studio has its own
+  renderer and isn't affected.
 - **The unused `tree/` crates.** They aren't in the workspace and aren't
   built. Their recipes don't move, but `tree/textures.yml` stays in use as the
   source list for cards and bark photos.

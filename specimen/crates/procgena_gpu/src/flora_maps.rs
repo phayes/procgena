@@ -1,7 +1,8 @@
 //! Procedural material generation for TreeGen specimens.
 mod profile;
 use procgena_flora::{FloraOptions, Maps, srgb};
-use procgena_texture::{Pattern, TextureOptions};
+use procgena_texture::Pattern;
+pub use procgena_texture::TextureOptions;
 use std::sync::OnceLock;
 use wgpu::{util::DeviceExt, *};
 
@@ -13,11 +14,12 @@ pub struct GpuMaps {
     pub detail: Texture,
 }
 
-pub fn size(o: &FloraOptions, foliage: bool) -> u32 {
-    if !foliage
-        && !o.bark_texture.is_empty()
-        && let Ok(texture) = TextureOptions::from_reference(&o.bark_texture)
-    {
+/// The width and height of a plant's bark or foliage maps, in pixels.
+///
+/// `bark` is the texture that `o.bark_texture` names, or `None` to use the
+/// species bark. It sets the bark map's size; foliage ignores it.
+pub fn size(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
+    if !foliage && let Some(texture) = bark {
         return texture.resolution;
     }
     let r = &o.recipe;
@@ -31,23 +33,28 @@ pub fn size(o: &FloraOptions, foliage: bool) -> u32 {
 /// At 4x4 each quadrant still has an independent 2x2 footprint. Sampling
 /// the final levels of a mixed atlas turns green leaves the colour of its
 /// fruit or flowers. Keep all mip levels for downloads and coverage tests.
-pub fn last_albedo_mip(o: &FloraOptions, foliage: bool) -> u32 {
-    let last = size(o, foliage).max(1).ilog2();
+///
+/// `bark` is as for [`size`].
+pub fn last_albedo_mip(o: &FloraOptions, bark: Option<&TextureOptions>, foliage: bool) -> u32 {
+    let last = size(o, bark, foliage).max(1).ilog2();
     if foliage && profile::organ(&o.recipe) != 0 {
         last.saturating_sub(2)
     } else {
         last
     }
 }
-pub(crate) fn settings(d: &Device, o: &FloraOptions, foliage: bool) -> Buffer {
+/// The paint settings buffer for `o`. `bark` is as for [`size`].
+pub(crate) fn settings(
+    d: &Device,
+    o: &FloraOptions,
+    bark: Option<&TextureOptions>,
+    foliage: bool,
+) -> Buffer {
     // The same pattern, seed and frequency drive the trunk displacement
     // and its painted relief. Organ classification and seasonal colour
     // come from the host even when the bark is a separate texture recipe.
-    if !foliage
-        && !o.bark_texture.is_empty()
-        && let Ok(s) = TextureOptions::from_reference(&o.bark_texture)
-    {
-        return paint_buffer(d, &s.paint_settings(), false, Some(&s), false, &o.recipe);
+    if !foliage && let Some(s) = bark {
+        return paint_buffer(d, &s.paint_settings(), false, Some(s), false, &o.recipe);
     }
     paint_buffer(d, o, foliage, None, false, &o.recipe)
 }
@@ -73,7 +80,7 @@ fn paint_buffer(
     };
     let mut words = vec![
         o.default_seed,
-        size(o, foliage),
+        size(o, None, foliage),
         species(&r.species),
         species(leaf),
         u32::from(r.bark_type == "scaly"),
@@ -246,6 +253,7 @@ impl Painter {
             d,
             e,
             &options.paint_settings(),
+            None,
             false,
             Some(options),
             height,
@@ -263,48 +271,68 @@ impl Painter {
         maps.download(d, q, encoder)
     }
 
+    /// Paints and submits a plant's bark or foliage maps, returning views of
+    /// the albedo and detail maps. `bark` and the errors are as for
+    /// [`Painter::encode`].
     pub fn paint(
         &self,
         d: &Device,
         q: &Queue,
         o: &FloraOptions,
+        bark: Option<&TextureOptions>,
         foliage: bool,
     ) -> Result<(TextureView, TextureView), String> {
         let mut e = d.create_command_encoder(&Default::default());
-        let maps = self.encode(d, &mut e, o, foliage)?;
+        let maps = self.encode(d, &mut e, o, bark, foliage)?;
         q.submit([e.finish()]);
         Ok((
             maps.albedo.create_view(&TextureViewDescriptor {
-                mip_level_count: Some(last_albedo_mip(o, foliage) + 1),
+                mip_level_count: Some(last_albedo_mip(o, bark, foliage) + 1),
                 ..Default::default()
             }),
             maps.detail.create_view(&Default::default()),
         ))
     }
 
+    /// Records the commands that paint a plant's bark or foliage maps.
+    ///
+    /// `bark` is the texture that `o.bark_texture` names, or `None` when it
+    /// names none or it can't be found. Bark maps are painted from it, and a
+    /// fern's foliage grows its fronds with it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `o` is invalid, when `o.bark_texture` names a texture but
+    /// `bark` is `None` while painting bark, or when the maps can't be
+    /// painted on this device.
     pub fn encode(
         &self,
         d: &Device,
         e: &mut CommandEncoder,
         o: &FloraOptions,
+        bark: Option<&TextureOptions>,
         foliage: bool,
     ) -> Result<GpuMaps, String> {
         o.validate()?;
         if !foliage && !o.bark_texture.is_empty() {
-            return self.paint_texture(d, e, &TextureOptions::from_reference(&o.bark_texture)?);
+            let bark = bark.ok_or_else(|| format!("Unknown texture {}", o.bark_texture))?;
+            return self.paint_texture(d, e, bark);
         }
-        encode(self, d, e, o, foliage, None, false)
+        encode(self, d, e, o, bark, foliage, None, false)
     }
 
+    /// Paints a plant's bark or foliage maps and reads them back. `bark`
+    /// and the errors are as for [`Painter::encode`].
     pub fn readback(
         &self,
         d: &Device,
         q: &Queue,
         o: &FloraOptions,
+        bark: Option<&TextureOptions>,
         foliage: bool,
     ) -> Result<Maps, String> {
         let mut e = d.create_command_encoder(&Default::default());
-        let maps = self.encode(d, &mut e, o, foliage)?;
+        let maps = self.encode(d, &mut e, o, bark, foliage)?;
         maps.download(d, q, e)
     }
 }
@@ -384,17 +412,21 @@ fn run(
     pass.dispatch_workgroups(groups[0], groups[1], 1);
 }
 
+/// Records the commands that paint `o`'s maps. `bark` is the texture that
+/// `o.bark_texture` names, for the fern fronds grown to paint foliage.
+#[expect(clippy::too_many_arguments, reason = "one private painting entry")]
 fn encode(
     painter: &Painter,
     d: &Device,
     e: &mut CommandEncoder,
     o: &FloraOptions,
+    bark: Option<&TextureOptions>,
     foliage: bool,
     surface: Option<&TextureOptions>,
     height: bool,
 ) -> Result<GpuMaps, String> {
     use TextureUsages as U;
-    let n = size(o, foliage);
+    let n = size(o, None, foliage);
     if n < 8 || !n.is_power_of_two() || n > d.limits().max_texture_dimension_2d {
         return Err(format!("Unsupported flora map size {n}"));
     }
@@ -489,7 +521,7 @@ fn encode(
         groups,
     );
     if foliage && r.asset != "nature" && !r.planes.is_empty() {
-        project_fern(painter, d, e, o, &params, [&base, &fields], n)?;
+        project_fern(painter, d, e, o, bark, &params, [&base, &fields], n)?;
     } else if foliage
         && r.asset != "nature"
         && matches!(r.shape.as_str(), "needle" | "pine" | "scale")
@@ -736,11 +768,13 @@ fn project_shoots(
 }
 
 /// Project fronds into three cells for a close-up recipe or four for cards alone.
+#[expect(clippy::too_many_arguments, reason = "one private painting step")]
 fn project_fern(
     painter: &Painter,
     d: &Device,
     e: &mut CommandEncoder,
     o: &FloraOptions,
+    bark: Option<&TextureOptions>,
     params: &Buffer,
     views: [&TextureView; 2],
     n: u32,
@@ -753,7 +787,7 @@ fn project_fern(
         value: std::sync::Arc::new(procgena_core::recipe::to_value(&full)),
     };
     let growth = painter.growth.get_or_init(|| crate::flora::Flora::new(d));
-    let mesh = growth.encode(d, e, &spec, false)?;
+    let mesh = growth.encode(d, e, &spec, bark, false)?;
     let pipeline = painter
         .projection
         .get_or_init(|| projection(d, &module(d, FERN)));
@@ -893,7 +927,9 @@ mod tests {
                 .unwrap()
                 .options;
             for (slot, expected) in row["maps"].as_object().unwrap() {
-                let m = painter.readback(&d, &q, &options, slot == "leaf").unwrap();
+                let m = painter
+                    .readback(&d, &q, &options, None, slot == "leaf")
+                    .unwrap();
                 let visible =
                     |p: &[u8]| p.as_chunks::<4>().0.iter().filter(|c| c[3] >= 110).count();
                 let reference = expected["visible"].as_u64().unwrap() as usize;

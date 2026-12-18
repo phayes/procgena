@@ -30,7 +30,6 @@ use super::resources::PlantShared;
 use super::view::{
     BASE_AT, BUCKET_TABLE_WORDS, CAPACITY_AT, MAX_BUCKETS, PlantViewBuffers, ViewUniformData,
 };
-use crate::CompiledCover;
 use crate::PlantPlugin;
 use crate::PlantWind;
 use crate::covers::{CHUNK_SIZE, FieldTables};

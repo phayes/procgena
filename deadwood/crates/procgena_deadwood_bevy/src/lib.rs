@@ -143,6 +143,7 @@ impl Default for DeadwoodPlugin {
 
 impl Plugin for DeadwoodPlugin {
     fn build(&self, app: &mut App) {
+        procgena_core_bevy::AssetLibrary::register::<procgena_deadwood::DeadwoodRecipe>(app);
         procgena_texture_bevy::install(app);
         app.add_plugins(LodPlugin);
         load_shader_library!(app, "shaders/deadwood_billboard.wesl");

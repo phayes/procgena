@@ -49,8 +49,9 @@ use crate::{CompiledCover, CoverBuffer, CoverEntry, PlantBake, PlantSettings, Pl
 /// ```
 /// # use bevy::prelude::*;
 /// # use procgena_plant_bevy::prelude::*;
-/// # fn setup(mut commands: Commands) {
-/// let mut meadow = PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0));
+/// # fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+/// let mut meadow =
+///     PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(64.0));
 /// meadow.options.density_scale = 0.75;
 /// commands.spawn(meadow);
 /// # }
@@ -153,14 +154,15 @@ impl PlantCover {
     /// Copies a compiled Ecotope layer and sets its width and depth in metres.
     ///
     /// The field grows `recipe.buffer`, on flat ground with no density
-    /// map:
+    /// map. Get covers from the app's [`AssetLibrary`](crate::AssetLibrary):
     ///
     /// ```
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
-    /// # fn setup(mut commands: Commands) {
-    /// commands.spawn(PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
-    /// # }
+    /// fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+    ///     let meadow = CompiledCover::named(&library, "meadow").unwrap();
+    ///     commands.spawn(PlantCover::from_recipe(&meadow, Vec2::splat(64.0)));
+    /// }
     /// ```
     #[must_use]
     pub fn from_recipe(recipe: &CompiledCover, size: Vec2) -> Self {
@@ -188,12 +190,12 @@ impl PlantCover {
     /// ```no_run
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
-    /// # fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    /// # fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, library: Res<AssetLibrary>) {
     /// fn hills(point: Vec2) -> f32 {
     ///     3.0 * (point.x * 0.07).sin() * (point.y * 0.05).cos()
     /// }
     /// commands.spawn(
-    ///     PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+    ///     PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, hills),
     /// );
     /// # }
@@ -239,11 +241,11 @@ impl PlantCover {
     /// ```no_run
     /// # use bevy::prelude::*;
     /// # use procgena_plant_bevy::prelude::*;
-    /// # fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    /// # fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, library: Res<AssetLibrary>) {
     /// # fn island(point: Vec2) -> f32 { 10.0 - point.length() * 0.1 }
     /// const SEA_LEVEL: f32 = 0.0;
     /// commands.spawn(
-    ///     PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+    ///     PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(256.0))
     ///         .with_ground_from_fn(&mut images, 0.5, island)
     ///         // Nothing below the tide line, and thinning up the beach.
     ///         .with_density_from_fn(&mut images, 0.5, |point| {

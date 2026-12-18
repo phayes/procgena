@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use super::RecipeFileError;
 use super::document::{Document, FILE_GROUP};
 use super::merge::{diff, from_value, merge, to_value};
-use crate::library::References;
+use crate::library::{References, restore_references};
 
 /// A named, ready-made set of options in a catalogue of built-in recipes.
 ///
@@ -71,8 +71,10 @@ pub trait Recipe: Sized + Send + Sync + 'static {
 
     /// How this kind's settings refer to recipes of other kinds by key,
     /// such as a layer naming its trees. A [`Library`](crate::library::Library)
-    /// uses it to read recipes that refer to project recipes, and to answer
-    /// which recipes use a recipe. The default refers to nothing.
+    /// uses it to link each reference to the settings it names before the
+    /// options are read, so the options must accept a link there (see
+    /// [`References`]), and to answer which recipes use a recipe. The
+    /// default refers to nothing.
     fn references() -> References {
         References::NONE
     }
@@ -145,6 +147,7 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
         Some(base) => to_value(base.options()),
         None => to_value(&P::Options::default()),
     };
+    restore_references(&mut value);
 
     // Lay the file's settings over it, then read and check the options.
     if let Some(settings) = document.settings {
@@ -164,11 +167,19 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
 /// left out when it is [`FILE_GROUP`]. A recipe carries no tags or
 /// aliases, so none are written. The text is written afresh, so saving it
 /// over a file drops that file's comments, layout, tags and aliases.
+///
+/// Settings that hold links (see [`link`](crate::library::link)) are
+/// written with the references their authors wrote, never the links.
 #[must_use]
 pub fn write<P: Recipe>(recipe: &P, base: Option<&P>) -> String {
+    let file_value = |options: &P::Options| {
+        let mut value = to_value(options);
+        restore_references(&mut value);
+        value
+    };
     let base_value = match base {
-        Some(base) => to_value(base.options()),
-        None => to_value(&P::Options::default()),
+        Some(base) => file_value(base.options()),
+        None => file_value(&P::Options::default()),
     };
     let document = Document {
         base: base.map(|base| base.key().to_owned()),
@@ -177,7 +188,7 @@ pub fn write<P: Recipe>(recipe: &P, base: Option<&P>) -> String {
         group: (recipe.group() != FILE_GROUP).then(|| recipe.group().to_owned()),
         tags: Vec::new(),
         aliases: Vec::new(),
-        settings: diff(&base_value, &to_value(recipe.options())),
+        settings: diff(&base_value, &file_value(recipe.options())),
     };
     document.to_yaml(P::KIND)
 }

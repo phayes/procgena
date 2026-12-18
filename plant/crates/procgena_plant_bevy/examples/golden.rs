@@ -66,6 +66,52 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_plant_bevy::prelude::*;
 
+/// The covers with a golden image. Each patch's place in the row, and so its
+/// image, follows from this order, and the render paths come after them:
+/// adding or moving a cover changes the images after it.
+const COVERS: [&str; 40] = [
+    "meadow",
+    "tall_prairie",
+    "wheat",
+    "dry_savanna",
+    "lawn",
+    "stylized",
+    "summer_tall",
+    "autumn_tall",
+    "summer_wild",
+    "autumn_wild",
+    "wildflower_meadow",
+    "forest_moss",
+    "forest_ferns",
+    "forest_floor",
+    "forest_bracken",
+    "salal",
+    "sapling",
+    "huckleberry",
+    "oregon_grape",
+    "nettle",
+    "mature_bracken",
+    "bramble",
+    "forest_understory",
+    "broom",
+    "cotton_bog",
+    "reed_marsh",
+    "dune_marram",
+    "rye_and_cornflowers",
+    "pampas",
+    "spinifex",
+    "elephant_grass",
+    "frosted_meadow",
+    "burnt_regrowth",
+    "lavender",
+    "crystal_spires",
+    "corkscrew_alien",
+    "kelp_bed",
+    "blighted",
+    "cel_field",
+    "cozy_pastel",
+];
+
 /// Size of each image. A multiple of 64 pixels wide, so rows need no padding.
 const WIDTH: u32 = 384;
 const HEIGHT: u32 = 256;
@@ -291,6 +337,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         DirectionalLight {
@@ -324,11 +371,12 @@ fn setup(
     let forward = soil_and_person(OpaqueRendererMethod::Forward);
     let deferred = soil_and_person(OpaqueRendererMethod::Auto);
 
-    let recipes = CompiledCover::all().map(|recipe| (recipe.key.to_lowercase(), recipe, None));
-    let meadow = CompiledCover::named("meadow").expect("meadow Ecotope");
+    let cover = |key| CompiledCover::named(&library, key).expect("a built-in cover");
+    let recipes = COVERS.iter().map(|&key| (key.to_owned(), cover(key), None));
+    let meadow = cover("meadow");
     let paths = RENDER_PATHS
         .iter()
-        .map(|path| (format!("path_{}", path.name), meadow, Some(path)));
+        .map(|path| (format!("path_{}", path.name), meadow.clone(), Some(path)));
     for (index, (name, recipe, path)) in recipes.chain(paths).enumerate() {
         let at = Vec3::new(index as f32 * SPACING, 0.0, 0.0);
         let mut image =
@@ -362,7 +410,7 @@ fn setup(
             Transform::from_translation(at + Vec3::new(0.8, 0.9, 1.0)),
         ));
         commands.spawn((
-            PlantCover::from_recipe(recipe, Vec2::splat(8.0)),
+            PlantCover::from_recipe(&recipe, Vec2::splat(8.0)),
             Transform::from_translation(at),
         ));
     }

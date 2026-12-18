@@ -1,15 +1,34 @@
 //! The surface painter and authored card atlas share a per-device cache.
 use image::RgbaImage;
+use procgena_core::library::{Library, LibraryRecipe};
+use procgena_core::recipe::Recipe;
+use procgena_texture::{TextureOptions, TextureRecipe};
 use std::{collections::HashMap, path::Path};
 use wgpu::{util::DeviceExt, *};
 
-#[derive(Default)]
 pub struct Maps {
-    project: HashMap<String, procgena_gpu::Specimen>,
+    /// Where textures are looked up.
+    library: Library,
+    /// The project's texture files in `library`, to tell when they change.
+    project: Vec<LibraryRecipe>,
     flora: procgena_gpu::flora_maps::Painter,
     paint_error: Option<String>,
     textures: HashMap<String, (TextureView, Option<TextureView>)>,
     pending: Vec<(String, std::thread::JoinHandle<Result<RgbaImage, String>>)>,
+}
+
+/// Looks textures up in the built-in recipes alone.
+impl Default for Maps {
+    fn default() -> Self {
+        Self {
+            library: crate::recipes::registry(),
+            project: Vec::new(),
+            flora: Default::default(),
+            paint_error: None,
+            textures: HashMap::new(),
+            pending: Vec::new(),
+        }
+    }
 }
 /// Native trees and deadwood share one published set of authored cards.
 fn card_source(path: &str) -> Result<(String, String), String> {
@@ -86,22 +105,32 @@ impl Maps {
         }
         (changed, self.paint_error.take().or(error))
     }
-    pub fn project(&mut self, textures: &HashMap<String, procgena_gpu::Specimen>) -> bool {
-        if self.project == *textures {
+    /// Looks textures up in `library` from now on. Returns whether its
+    /// project textures differ from the last library's; their maps are
+    /// painted again then.
+    pub fn set_library(&mut self, library: &Library) -> bool {
+        self.library = library.clone();
+        let project: Vec<LibraryRecipe> = library
+            .project()
+            .iter()
+            .filter(|recipe| recipe.kind == TextureRecipe::KIND)
+            .cloned()
+            .collect();
+        if self.project == project {
             return false;
         }
-        self.project.clone_from(textures);
-        self.textures.retain(|key, _| !key.starts_with("texture/"));
+        self.project = project;
+        self.textures.retain(|key, _| !names_texture(key));
         true
     }
 
-    fn options(&self, key: &str) -> Result<procgena_texture::TextureOptions, String> {
-        let id = key.strip_prefix("texture/").unwrap_or(key);
-        if let Some(spec) = self.project.get(id) {
-            return procgena_core::recipe::from_value((*spec.value).clone(), "texture")
-                .map_err(|e| e.to_string());
-        }
-        procgena_texture::TextureOptions::from_reference(id)
+    /// The library textures are looked up in.
+    pub fn library(&self) -> &Library {
+        &self.library
+    }
+
+    fn options(&self, key: &str) -> Result<TextureOptions, String> {
+        TextureOptions::find(&self.library, key.strip_prefix("texture/").unwrap_or(key))
     }
 
     /// Snapshot project references for the exporter before reading maps back.
@@ -159,7 +188,10 @@ impl Maps {
                     ))
                 })
             } else {
-                generated(name).and_then(|(o, leaf)| self.flora.paint(d, q, &o, leaf))
+                generated(name).and_then(|(o, leaf)| {
+                    let bark = generated_bark(&self.library, &o, leaf)?;
+                    self.flora.paint(d, q, &o, bark.as_ref(), leaf)
+                })
             };
             match result {
                 Ok((base, detail)) => return self.insert(name, base, Some(detail)),
@@ -236,9 +268,53 @@ pub fn generated(key: &str) -> Result<(procgena_flora::FloraOptions, bool), Stri
     Ok((options, kind == "leaf"))
 }
 
+/// Whether the map `key` is painted from a texture recipe: a texture's
+/// map, or a plant's maps when the plant names a bark texture.
+fn names_texture(key: &str) -> bool {
+    key.starts_with("texture/") || generated(key).is_ok_and(|(o, _)| !o.bark_texture.is_empty())
+}
+
+/// The texture in `library` that a generated map's `bark_texture` names,
+/// to pass to the flora painter: `None` when it names none. Fails when it
+/// can't be found and `leaf` is false; foliage then gets `None`.
+pub fn generated_bark(
+    library: &Library,
+    o: &procgena_flora::FloraOptions,
+    leaf: bool,
+) -> Result<Option<TextureOptions>, String> {
+    if o.bark_texture.is_empty() {
+        return Ok(None);
+    }
+    match TextureOptions::find(library, &o.bark_texture) {
+        Ok(texture) => Ok(Some(texture)),
+        Err(error) if !leaf => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maps_painted_from_a_texture_recipe_are_known_by_their_key() {
+        let oak = crate::recipes::registry()
+            .resolve::<procgena_flora::FloraRecipe>("tg_english_oak")
+            .unwrap()
+            .flora
+            .clone();
+        let key = |kind: &str, bark: &str| {
+            let mut o = oak.clone();
+            o.bark_texture = bark.into();
+            format!("flora/{kind}/{}", serde_json::to_string(&o).unwrap())
+        };
+        assert!(names_texture("texture/project_bark"));
+        assert!(names_texture(&key("leaf", "project_bark")));
+        assert!(names_texture(&key("bark", "project_bark")));
+        assert!(!names_texture(&key("leaf", "")));
+        assert!(!names_texture(&key("bark", "")));
+        assert!(!names_texture("tree/leaves/maple-color-bc7.ktx2"));
+    }
 
     #[test]
     fn authored_cards_have_a_published_source_without_local_assets() {

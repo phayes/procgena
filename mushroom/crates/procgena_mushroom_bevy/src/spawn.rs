@@ -845,7 +845,7 @@ pub(crate) fn finish_generation(
     mut specimens: ResMut<SpecimenCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<MushroomMaterial>>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
 ) {
@@ -877,6 +877,7 @@ pub(crate) fn finish_generation(
             &*asset_server,
             settings.textures.as_ref(),
             procedural.as_deref(),
+            library.as_deref(),
         );
         let Some(single) = built.single.take() else {
             // An attachment draws through the shared instanced renderer, and
@@ -993,11 +994,13 @@ pub(crate) fn bevy_range(range: &LodRange) -> Option<VisibilityRange> {
     (!range.is_always()).then(|| visibility_range(range))
 }
 
-/// The asset server, and where to load textures from when they are wanted.
+/// The asset server, and where to load textures from when they are wanted:
+/// the texture queue and the library the textures are looked up in.
 type TextureSource<'a> = (
     &'a AssetServer,
     Option<&'a TextureSize>,
     Option<&'a procgena_texture_bevy::TextureQueue>,
+    Option<&'a procgena_texture_bevy::AssetLibrary>,
 );
 
 /// Builds the shared renderer's view of a built attachment: a slot per body,
@@ -1093,7 +1096,7 @@ fn upload(
     cache: &mut MushroomCache,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<MushroomMaterial>,
-    (asset_server, textures, procedural): TextureSource,
+    (asset_server, textures, procedural, library): TextureSource,
 ) -> Arc<VariantAssets> {
     if let Some(found) = cache.variants.get(&variant.key) {
         return found.clone();
@@ -1110,6 +1113,7 @@ fn upload(
                 .or_insert_with(|| {
                     let [color, normal, orh] = procgena_texture_bevy::generate(
                         procedural,
+                        library,
                         asset_server,
                         set,
                         t.as_str(),
@@ -1136,6 +1140,7 @@ fn upload(
                     double_sided,
                     cap.as_ref(),
                     stem.as_ref(),
+                    library,
                 ))
             })
             .clone()
@@ -1519,10 +1524,13 @@ mod tests {
         let mut app = app();
         let ground: Arc<dyn Ground> =
             Arc::new(|p: bevy::math::DVec2| 0.3 * (p.x as f32 * 0.8).sin());
+        let mut library = procgena_core::library::Library::new();
+        procgena_biome::register(&mut library);
         let params = MushroomLayerParams {
-            ecotope: procgena_biome::EcotopeRecipe::from_yaml(
-                "fungi",
-                r"
+            ecotope: library
+                .read::<procgena_biome::EcotopeRecipe>(
+                    "fungi",
+                    r"
 ecotope:
   layers:
     fungi:
@@ -1532,9 +1540,9 @@ ecotope:
       entries:
         growth: { mushroom: button, density: 2, variants: 2, sink: 0.05 }
 ",
-            )
-            .unwrap()
-            .ecotope,
+                )
+                .unwrap()
+                .ecotope,
             ground: ground.clone(),
             area: PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(4.0)),
             mask: None,

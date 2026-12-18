@@ -256,8 +256,9 @@ impl Scene {
             let variant = if let Some(v) = cached {
                 v.clone()
             } else {
-                let mesh = generator.encode(device, encoder, &item)?;
-                let lower = generator.encode_lower(device, encoder, &item)?;
+                let library = stage.maps.library();
+                let mesh = super::grow(generator, device, encoder, &item, library)?;
+                let lower = super::grow_lower(generator, device, encoder, &item, library)?;
                 let cards = regional.then(|| stage.bake(queue, device, encoder, &mesh));
                 stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
@@ -345,6 +346,18 @@ impl Scene {
                 .collect::<Vec<_>>();
             stage.composite(device, encoder, canopy, &batches);
         }
+    }
+
+    /// Whether a tree in the scene names a bark texture, which shapes its
+    /// trunk: the scene must be grown again when that texture changes.
+    pub fn names_bark(&self) -> bool {
+        self.groups.iter().any(|group| {
+            let item = &group.variant.item;
+            item.kind == "flora"
+                && item.value["bark_texture"]
+                    .as_str()
+                    .is_some_and(|s| !s.is_empty())
+        })
     }
 
     pub fn refresh_cards(

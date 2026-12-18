@@ -61,6 +61,7 @@ fn walk(time: Res<Time>, mut walkers: Query<(&Walker, &mut Transform)>) {
 )]
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -164,25 +165,17 @@ fn setup(
         ));
     }
 
+    let prairie = CompiledCover::named(&library, "tall_prairie").unwrap();
     let plant = PlantParams {
         // 36, not 45: the look approved at gate G1 drew 36 per m² while a
         // rounding bug capped 45 (fixed in the perf pass).
         density: 36.0,
         height: Vec2::new(0.4, 0.9),
         width: 0.05,
-        ..CompiledCover::named("tall_prairie")
-            .unwrap()
-            .clone()
-            .buffer
-            .plants[0]
-            .plant
+        ..prairie.buffer.plants[0].plant
     };
     commands.spawn(PlantCover::with_options(
         Vec2::splat(64.0),
-        CompiledCover::named("tall_prairie")
-            .unwrap()
-            .clone()
-            .buffer
-            .with_plants(vec![CoverEntry::new(plant)]),
+        prairie.buffer.with_plants(vec![CoverEntry::new(plant)]),
     ));
 }

@@ -24,7 +24,10 @@ hectare by 10,000. Spacing and radius are metres, slope limits are degrees,
 and `variants` selects 1 through 32 specimens. Keep layer and entry keys
 fixed when adjusting the mix. Changing a key changes its seed stream.
 
-Use `EcotopeRecipe::from_yaml` and `to_file` to read and save a file.
+A file whose entries name recipes is read through a library:
+`Library::read::<EcotopeRecipe>(key, text)`.
+`EcotopeRecipe::from_yaml` reads only a file that gives every entry's
+settings in full. Use `to_file` to save one.
 [The Bevy integration](../crates/procgena_tree_bevy/README.md#plant-a-grove)
 shows how to load a file through `GroveSource::Asset` or draw the built-in
 recipe. A grove draws only trees, after the Ecotope has placed all its layers.

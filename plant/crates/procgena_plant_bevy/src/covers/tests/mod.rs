@@ -60,7 +60,7 @@ fn app() -> App {
 fn spawn_field(app: &mut App, extra: impl Bundle) -> Entity {
     app.world_mut()
         .spawn((
-            PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(32.0)),
+            PlantCover::from_recipe(&crate::tests::cover("meadow"), Vec2::splat(32.0)),
             GlobalTransform::IDENTITY,
             extra,
         ))
@@ -199,19 +199,12 @@ fn a_field_with_nothing_to_grow_has_no_entries_and_no_chunks() {
 fn every_plant_is_an_entry_after_its_field() {
     let mut app = app();
     app.world_mut().spawn((
-        PlantCover::from_recipe(
-            CompiledCover::named("summer_wild").unwrap(),
-            Vec2::splat(32.0),
-        ),
+        PlantCover::from_recipe(&crate::tests::cover("summer_wild"), Vec2::splat(32.0)),
         GlobalTransform::IDENTITY,
     ));
     app.update();
     let tables = app.world().resource::<FieldTables>();
-    let plants = &CompiledCover::named("summer_wild")
-        .unwrap()
-        .clone()
-        .buffer
-        .plants;
+    let plants = crate::tests::cover("summer_wild").buffer.plants;
     let count = plants.len();
     assert_eq!(tables.fields.len(), count);
     assert!(tables.chunks.iter().all(|chunk| chunk.ids.x == 0));
@@ -403,10 +396,7 @@ fn an_accent_is_an_entry_after_the_plants_that_its_plant_points_at() {
 fn every_plant_of_a_hidden_field_is_hidden() {
     let mut app = app();
     app.world_mut().spawn((
-        PlantCover::from_recipe(
-            CompiledCover::named("summer_wild").unwrap(),
-            Vec2::splat(32.0),
-        ),
+        PlantCover::from_recipe(&crate::tests::cover("summer_wild"), Vec2::splat(32.0)),
         GlobalTransform::IDENTITY,
         Visibility::Hidden,
     ));
@@ -946,18 +936,13 @@ fn only_the_entries_of_the_edited_field_are_rewritten() {
     let one = |app: &mut App, recipe: &CompiledCover| {
         spawn_with(app, PlantCover::from_recipe(recipe, Vec2::splat(16.0)))
     };
-    let plain = one(&mut app, CompiledCover::named("meadow").unwrap());
-    let wild = one(&mut app, CompiledCover::named("summer_wild").unwrap());
-    one(&mut app, CompiledCover::named("meadow").unwrap());
+    let plain = one(&mut app, &crate::tests::cover("meadow"));
+    let wild = one(&mut app, &crate::tests::cover("summer_wild"));
+    one(&mut app, &crate::tests::cover("meadow"));
     settle(&mut app);
     let before = tables_now(&app);
     let start = stats(&app).entries_rewritten;
-    let wild_entries = CompiledCover::named("summer_wild")
-        .unwrap()
-        .clone()
-        .buffer
-        .plants
-        .len() as u64;
+    let wild_entries = crate::tests::cover("summer_wild").buffer.plants.len() as u64;
     assert_eq!(before.fields.len() as u64, 2 + wild_entries);
 
     edit_field(&mut app, plain, |field| {
@@ -1008,7 +993,7 @@ fn a_field_touched_without_a_change_uploads_nothing() {
     app.world_mut()
         .entity_mut(field)
         .insert(PlantCover::from_recipe(
-            CompiledCover::named("meadow").unwrap(),
+            &crate::tests::cover("meadow"),
             Vec2::splat(32.0),
         ));
     app.update();
@@ -1060,11 +1045,7 @@ fn a_fields_wind_and_density_are_its_own() {
     let before = entry_of(&app, changed);
     assert_eq!(before.shape, entry_of(&app, plain).shape);
 
-    let meadow = CompiledCover::named("meadow")
-        .unwrap()
-        .clone()
-        .buffer
-        .density();
+    let meadow = crate::tests::cover("meadow").buffer.density();
     edit_field(&mut app, changed, |field| {
         field.options.wind_scale = 0.25;
         field.options.density_scale = 0.5;
@@ -1259,12 +1240,7 @@ fn branched_plants_get_shape_classes_and_reach_past_their_height() {
     let mut app = self::app();
     small_field(
         &mut app,
-        CompiledCover::named("summer_wild")
-            .unwrap()
-            .clone()
-            .buffer
-            .plants
-            .to_vec(),
+        crate::tests::cover("summer_wild").buffer.plants.to_vec(),
     );
     settle(&mut app);
     let tables = tables_now(&app);
@@ -1306,11 +1282,11 @@ fn building_incrementally_gives_exactly_what_building_from_scratch_gives() {
         PlantCover {
             size: Vec2::new(48.0, 20.0),
             density_map: Some(small_mask.clone()),
-            ..PlantCover::from_recipe(CompiledCover::named("summer_wild").unwrap(), Vec2::ZERO)
+            ..PlantCover::from_recipe(&crate::tests::cover("summer_wild"), Vec2::ZERO)
         },
     );
     settle(&mut app);
-    let plants = |name: &str| CompiledCover::named(name).unwrap().buffer.plants.clone();
+    let plants = |name: &str| crate::tests::cover(name).buffer.plants.clone();
     let check = |app: &mut App, step: &str| {
         app.update();
         app.update();
@@ -1413,8 +1389,8 @@ fn branched_plants_build_incrementally_exactly_as_from_scratch() {
     // must receive the new numbers too.
     let mut app = app();
     let [plain, wild] = [
-        CompiledCover::named("meadow").unwrap().clone(),
-        CompiledCover::named("summer_wild").unwrap().clone(),
+        crate::tests::cover("meadow"),
+        crate::tests::cover("summer_wild"),
     ]
     .map(|recipe| {
         spawn_with(
@@ -1574,21 +1550,13 @@ fn plain_field() -> PlantCover {
         toon_bands: 0,
         ground_tint: GroundTint {
             amount: 0.0,
-            ..CompiledCover::named("meadow")
-                .unwrap()
-                .clone()
-                .buffer
-                .ground_tint
+            ..crate::tests::cover("meadow").buffer.ground_tint
         },
         variation: PlantVariation {
             patch_amount: 0.0,
             dry_tips: 0.0,
             dead_share: 0.0,
-            ..CompiledCover::named("meadow")
-                .unwrap()
-                .clone()
-                .buffer
-                .variation
+            ..crate::tests::cover("meadow").buffer.variation
         },
         ..CoverBuffer::default().with_plants(vec![CoverEntry::new(plain_plant())])
     };
@@ -1710,7 +1678,7 @@ fn a_field_on_a_ground_from_a_function_stands_on_it() {
 fn heights_draw_the_same_in_either_order() {
     // Sort the height limits before passing them to the shaders, which draw
     // the plants, so reversing the limits does not change their appearance.
-    let field = CompiledCover::named("summer_tall").unwrap().clone().buffer;
+    let field = crate::tests::cover("summer_tall").buffer;
     let plant = PlantParams::SUMMER_TALL_GRASS;
     let swapped = PlantParams {
         height: Vec2::new(plant.height.y, plant.height.x),

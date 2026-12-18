@@ -59,8 +59,7 @@ pub enum WorldError {
     DuplicateBiome(String),
     /// Two pins land on this region, by id or by a point inside it.
     DuplicatePin(RegionId),
-    /// The Terrain of the Biome with this key can't be resolved, or its
-    /// settings aren't valid.
+    /// The Terrain settings of the Biome with this key aren't valid.
     Biome(String, BiomeError),
     /// The land could not be set up.
     Terrain(procgena_terrain::WorldError),
@@ -129,15 +128,22 @@ pub struct RegionBiome<'a> {
 ///
 /// ```
 /// use glam::DVec2;
+/// use procgena_biome::{BiomeFile, BiomeRecipe};
+/// use procgena_core::library::Library;
 /// use procgena_terrain::HeightField;
 /// use procgena_world::{World, WorldOptions};
 ///
-/// let world = World::new(WorldOptions::default())?;
+/// // A library of the built-in Biomes and every recipe they name.
+/// let mut library = Library::new();
+/// procgena_biome::register(&mut library).register::<BiomeFile>();
+///
+/// let biomes = BiomeRecipe::built_in(&library)?;
+/// let world = World::with_biomes(WorldOptions::default(), biomes)?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
 /// assert!(world.terrain().height(p).is_finite());
-/// # Ok::<(), procgena_world::WorldError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub struct World {
     options: WorldOptions,
@@ -236,20 +242,12 @@ impl Choice {
 }
 
 impl World {
-    /// The World for `options`, choosing among the built-in Biome recipes
-    /// ([`BiomeRecipe::all`]). Builds no land yet.
-    ///
-    /// # Errors
-    ///
-    /// See [`with_biomes`](Self::with_biomes).
-    pub fn new(options: WorldOptions) -> Result<Self, WorldError> {
-        Self::with_biomes(options, BiomeRecipe::all().cloned().collect())
-    }
-
     /// The World for `options`, choosing among `biomes` only: the rules,
     /// the fallback, the pins and the weighted selection name Biomes by
     /// their keys in this list. The order of `biomes` doesn't change which
     /// Biome a region gets. Builds no land yet.
+    ///
+    /// [`BiomeRecipe::built_in`] gives the built-in Biomes of a library.
     ///
     /// # Errors
     ///
@@ -260,14 +258,14 @@ impl World {
     /// fallback are checked even when weighted selection is used),
     /// [`WorldError::DuplicatePin`] if two pins land
     /// on one region, and [`WorldError::Biome`] if one of `biomes` has a
-    /// Terrain that can't be resolved or isn't valid.
+    /// Terrain whose settings aren't valid.
     pub fn with_biomes(
         options: WorldOptions,
         biomes: Vec<BiomeRecipe>,
     ) -> Result<Self, WorldError> {
         options.validate().map_err(WorldError::Options)?;
 
-        // Resolve every Biome's Terrain up front, so that choosing a Biome
+        // Check every Biome's Terrain up front, so that choosing a Biome
         // for a region can't fail.
         let mut keys = BTreeSet::new();
         let mut resolved = Vec::with_capacity(biomes.len());
@@ -275,11 +273,10 @@ impl World {
             if !keys.insert(recipe.key.to_string()) {
                 return Err(WorldError::DuplicateBiome(recipe.key.to_string()));
             }
-            let terrain = recipe
-                .biome
-                .terrain_options(options.seed)
-                .and_then(|terrain| terrain.validate().map(|()| terrain).map_err(Into::into))
-                .map_err(|e| WorldError::Biome(recipe.key.to_string(), e))?;
+            let terrain = recipe.biome.terrain_options(options.seed);
+            terrain
+                .validate()
+                .map_err(|e| WorldError::Biome(recipe.key.to_string(), e.into()))?;
             resolved.push((recipe, terrain));
         }
         let index = |key: &str| {
@@ -409,8 +406,7 @@ impl World {
     /// screen. See [`ProgressHook`] for what the hook may do. Only stages
     /// started after this call are told.
     ///
-    /// Call it straight after [`new`](Self::new) or
-    /// [`with_biomes`](Self::with_biomes).
+    /// Call it straight after [`with_biomes`](Self::with_biomes).
     ///
     /// # Panics
     ///

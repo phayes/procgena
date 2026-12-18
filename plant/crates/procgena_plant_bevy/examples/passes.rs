@@ -61,6 +61,7 @@ fn main() {
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     args: Res<common::ExampleArgs>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -157,12 +158,12 @@ fn setup(
     ));
 
     commands.spawn(PlantCover::from_recipe(
-        CompiledCover::named("meadow").unwrap(),
+        &CompiledCover::named(&library, "meadow").unwrap(),
         Vec2::splat(60.0),
     ));
     commands.spawn((
         PlantCover::from_recipe(
-            CompiledCover::named("tall_prairie").unwrap(),
+            &CompiledCover::named(&library, "tall_prairie").unwrap(),
             Vec2::new(8.0, 6.0),
         ),
         Transform::from_xyz(4.0, 0.0, -5.0),

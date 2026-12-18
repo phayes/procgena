@@ -21,7 +21,7 @@ fields with the same seed that meet grow the blades one field would.
 ## Grow grass on a heightmap, with a density mask
 
 ```rust
-fn setup(mut commands: Commands, assets: Res<AssetServer>) {
+fn setup(mut commands: Commands, assets: Res<AssetServer>, library: Res<AssetLibrary>) {
     // Masks and heightmaps are data, not colour: load them as linear.
     let linear = |path: &'static str| {
         assets
@@ -35,7 +35,7 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
             height_scale: 40.0,
         },
         density_map: Some(linear("terrain/plant_mask.png")),
-        options: CompiledCover::named("summer_tall").unwrap().buffer.clone(),
+        options: CompiledCover::named(&library, "summer_tall").unwrap().buffer,
         size: Vec2::splat(512.0),
     });
 }
@@ -56,9 +56,9 @@ same function. A density function keeps grass out of the sea, off roads and
 off cliffs, with no mask to paint:
 
 ```rust
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, library: Res<AssetLibrary>) {
     commands.spawn(
-        PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(240.0))
+        PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(240.0))
             // Metres above the field's own height; NaN is no ground at all.
             .with_ground_from_fn(&mut images, 0.5, |point| island.height(point))
             // 0 bare to 1 full: nothing below the tide line or on cliffs.
@@ -94,6 +94,7 @@ fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    library: Res<AssetLibrary>,
 ) {
     let terrain: Handle<Mesh> =
         assets.load(GltfAssetLabel::Primitive { mesh: 0, primitive: 0 }.from_asset("terrain.glb"));
@@ -103,7 +104,7 @@ fn setup(
         PlantCover {
             ground: PlantGround::mesh(terrain),
             // The mesh's extent in X and Z.
-            ..PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(256.0))
+            ..PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(256.0))
         },
         Transform::from_rotation(Quat::from_rotation_y(0.5)),
     ));
@@ -149,12 +150,13 @@ fn ground(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<FarPlantMaterial>>,
+    library: Res<AssetLibrary>,
 ) {
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(1000.0, 1000.0))),
         MeshMaterial3d(materials.add(FarPlantMaterial {
             base: StandardMaterial::from_color(Color::srgb(0.20, 0.15, 0.09)),
-            extension: FarPlants::new(&CompiledCover::named("meadow").unwrap().buffer.clone()),
+            extension: FarPlants::new(&CompiledCover::named(&library, "meadow").unwrap().buffer),
         })),
     ));
 }
@@ -231,7 +233,7 @@ commands.entity(field).insert(Visibility::Hidden);
 // Split-screen, a minimap, a mirror: a camera draws the fields it shares a
 // render layer with. A field or camera without `RenderLayers` is on layer 0.
 commands.spawn((Camera3d::default(), RenderLayers::layer(1))); // a minimap
-commands.spawn((PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)),
+commands.spawn((PlantCover::from_recipe(&CompiledCover::named(&library, "meadow").unwrap(), Vec2::splat(64.0)),
                 RenderLayers::from_layers(&[0, 1])));          // seen by both
 
 // Or keep a camera from drawing any grass at all.

@@ -473,6 +473,7 @@ impl Editor {
                             &p,
                             photo + vec2((side - 50.) * 0.5, (side - 50.) * 0.5),
                             &item.saved,
+                            &self.library.biomes,
                         );
                     } else if let Some(pic) = preview.thumbnails.get(i).filter(|p| preview.ready(p))
                     {
@@ -624,7 +625,7 @@ impl Editor {
                     let mut next = draft.current.clone();
                     std::sync::Arc::make_mut(&mut next.value)["recipe"][field] =
                         filters.variant.into();
-                    match validate(&next) {
+                    match next.validate() {
                         Ok(()) => draft.edit(next, false),
                         Err(message) => self.library.note = message,
                     }

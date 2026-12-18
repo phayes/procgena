@@ -35,6 +35,7 @@ struct Cell {
     id: RegionId,
     site: DVec2,
     key: String,
+    name: String,
     pinned: bool,
     fields: FieldValues,
     outline: Vec<DVec2>,
@@ -75,6 +76,7 @@ impl Patch {
                     id,
                     site: graph.site(RegionKey::from_id(id)),
                     key: b.recipe.key.to_string(),
+                    name: b.recipe.name.to_string(),
                     pinned: b.pinned,
                     fields: b.fields,
                     outline,
@@ -228,7 +230,10 @@ impl Map {
                     continue;
                 }
                 if rect.contains(centre) {
-                    *counts.entry(cell.key.as_str()).or_insert(0usize) += 1;
+                    counts
+                        .entry(cell.key.as_str())
+                        .or_insert((cell.name.as_str(), 0usize))
+                        .1 += 1;
                     self.count += 1;
                 }
                 let fill = shade(layer, cell);
@@ -290,14 +295,10 @@ impl Map {
         let legend = match layer {
             Layer::Biomes => counts
                 .iter()
-                .map(|(&key, &n)| {
+                .map(|(&key, &(name, n))| {
                     (
                         colour(key),
-                        format!(
-                            "{}   {:.1}%",
-                            name(key),
-                            100. * n as f32 / self.count as f32
-                        ),
+                        format!("{}   {:.1}%", name, 100. * n as f32 / self.count as f32),
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -395,8 +396,12 @@ mod tests {
             lo: IVec2::splat(-2),
             hi: IVec2::splat(2),
         };
-        let old = Arc::new(World::new(WorldRecipe::medium_small().world.clone()).unwrap());
-        let new = Arc::new(World::new(WorldRecipe::headlands().world.clone()).unwrap());
+        let biomes = BiomeRecipe::built_in(&crate::recipes::registry()).unwrap();
+        let world = |recipe: &WorldRecipe| {
+            Arc::new(World::with_biomes(recipe.world.clone(), biomes.clone()).unwrap())
+        };
+        let old = world(WorldRecipe::medium_small());
+        let new = world(WorldRecipe::headlands());
         for world in [old.clone(), new.clone()] {
             let patch = Patch::build(world.clone(), bounds);
             assert_eq!(patch.cells.len(), 25);

@@ -88,13 +88,11 @@ impl Editor {
                         )
                         .clicked()
                     {
+                        // The reference; the inspector links it.
                         replacement = Some(if inline {
                             (*d.current.value).clone()
                         } else if !d.builtin {
-                            procgena_core::library::link(
-                                d.key.clone().into(),
-                                (*d.saved.value).clone(),
-                            )
+                            d.key.clone().into()
                         } else if self.library.items.iter().any(|other| {
                             !other.builtin && other.key == d.key && other.current.kind == kind
                         }) {
@@ -221,11 +219,17 @@ impl Editor {
         if !error.is_empty() {
             self.library.note = error;
         }
+        // A picked source, or a change inside a linked one, is linked again.
+        if !reset && value != *spec.value {
+            let core = self.library.core();
+            match settle_links(core, crate::recipes::BIOME, &spec.value, &mut value) {
+                Ok(()) => spec.value = Arc::new(value),
+                Err(error) => self.library.note = error,
+            }
+        }
         let draft = self.library.selected();
         if reset {
             spec = draft.saved.clone()
-        } else if value != *spec.value {
-            spec.value = Arc::new(value)
         }
         if draft.current != spec || draft.adjusting() {
             draft.edit(spec, ui.input(|i| i.pointer.primary_down()));
@@ -243,16 +247,26 @@ fn edit_and_reopen_biome() {
     assert_eq!(editor.library.current().key, "pine_glade");
     let mut next = editor.displayed().clone();
 
-    let value = Arc::make_mut(&mut next.value);
+    let mut value = (*next.value).clone();
     value["terrain"] = json!("dunes");
     value["ecotopes"].as_object_mut().unwrap().remove("pines");
     value["ecotopes"]["glade"]["landforms"] = json!(["basin"]);
     value["ecotopes"]["glade"]["weight"] = json!(0.25);
+
+    // The inspector links the picked Terrain.
+    settle_links(
+        editor.library.core(),
+        crate::recipes::BIOME,
+        &next.value,
+        &mut value,
+    )
+    .unwrap();
+    next.value = Arc::new(value);
     editor.library.selected().edit(next, false);
     editor.library.selected().undo();
     assert_eq!(
-        editor.displayed().value["ecotopes"]["pines"]["ecotope"],
-        "builtin:pine_stand"
+        source_reference(&editor.displayed().value["ecotopes"]["pines"]["ecotope"]),
+        Some("builtin:pine_stand")
     );
     editor.library.selected().redo();
     editor.library.save(Some("Hollow")).unwrap();
@@ -263,7 +277,7 @@ fn edit_and_reopen_biome() {
         .find(|d| d.key == "hollow" && !d.builtin)
         .unwrap();
     let spec = &item.current;
-    assert_eq!(spec.value["terrain"], "dunes");
+    assert_eq!(source_reference(&spec.value["terrain"]), Some("dunes"));
     let biome = crate::recipes::biome(spec).unwrap();
     assert_eq!(biome.ecotope_rules.len(), 1);
     assert_eq!(biome.ecotope_rules[0].landforms, [Landform::Basin]);

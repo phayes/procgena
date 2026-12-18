@@ -3,8 +3,11 @@ use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea, PlacementInpu
 use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
 use std::collections::BTreeMap;
 
+mod support;
+use support::{asset, library};
+
 fn load(text: &str) -> Ecotope {
-    EcotopeRecipe::from_yaml("test", text).unwrap().ecotope
+    support::ecotope(text)
 }
 fn patch() -> PlacementInput<'static> {
     PlacementInput::new(
@@ -53,8 +56,7 @@ fn replacing_oak_changes_only_the_specimen() {
         .unwrap();
     let mut edited = EcotopeRecipe::oak_woodland().ecotope.clone();
     let canopy = edited.layers.get_mut(&key("canopy")).unwrap();
-    canopy.entries.get_mut(&key("oaks")).unwrap().asset =
-        Asset::new("flora", "tg_bigleaf_maple".into()).unwrap();
+    canopy.entries.get_mut(&key("oaks")).unwrap().asset = asset("flora", "tg_bigleaf_maple".into());
     let changed = edited.place(&patch()).unwrap();
     let before = &original.layers()[0];
     let after = &changed.layers()[0];
@@ -66,7 +68,7 @@ fn replacing_oak_changes_only_the_specimen() {
     assert!(!after.settings.entries[&key("shrubs")].asset.is_tree());
     assert_ne!(before.variant_seed(&oak, 0), after.variant_seed(&oak, 0));
     assert_ne!(after.variant_seed(&oak, 0), after.variant_seed(&oak, 1));
-    assert!(EcotopeRecipe::from_yaml("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
+    assert!(library().read::<EcotopeRecipe>("bad", "ecotope:\n  layers:\n    floor:\n      algorithm: cover\n      priority: 1\n      entries:\n        oaks: { flora: tg_english_oak, density: 1 }").unwrap_err().to_string().contains("cover requires plants"));
 }
 
 #[test]
@@ -123,7 +125,7 @@ fn occupancy_does_not_lose_cells_when_entries_compete() {
         .entries
         .get_mut(&key("a"))
         .unwrap()
-        .asset = Asset::new("flora", "tg_english_oak_full".into()).unwrap();
+        .asset = asset("flora", "tg_english_oak_full".into());
     assert_eq!(eco.place(&patch()).unwrap().layers()[0].copies(), copies);
     let empty = |_: DVec2| 0.;
     assert!(
@@ -200,8 +202,39 @@ fn malformed_entries_and_ambiguous_orders_are_rejected() {
             "extra: { priority: 800, algorithm: points, entries: {} }\n    mixed:",
         ),
     ] {
-        assert!(EcotopeRecipe::from_yaml("bad", &bad).is_err(), "{bad}");
+        assert!(
+            library().read::<EcotopeRecipe>("bad", &bad).is_err(),
+            "{bad}"
+        );
     }
+}
+
+#[test]
+fn a_recipe_named_without_a_library_is_refused() {
+    let error = EcotopeRecipe::from_yaml("bare", MIX)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("layers.mixed.entries.a"), "{error}");
+    assert!(error.contains("flora recipe \"tg_scots_pine\""), "{error}");
+    assert!(
+        error.contains("Library::read or Library::resolve"),
+        "{error}"
+    );
+
+    // So is a map of changes with a base.
+    let based = MIX.replace(
+        "flora: tg_scots_pine",
+        "flora: { base: tg_scots_pine, game_level: game }",
+    );
+    let error = EcotopeRecipe::from_yaml("based", &based)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("flora recipe \"tg_scots_pine\""), "{error}");
+    assert!(
+        Asset::new("stone", "boulder".into())
+            .unwrap_err()
+            .contains("stone recipe \"boulder\"")
+    );
 }
 
 #[test]
@@ -225,7 +258,7 @@ fn per_layer_ground_and_slope_limit() {
 fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
     use procgena_biome::{BiomeRecipe, CoverageAgreement, EcotopeRule, place_coverage};
     use procgena_terrain::{Flags, Labels, Landform};
-    let mut biome = BiomeRecipe::PLAINS.biome;
+    let mut biome = BiomeRecipe::named("plains").unwrap().biome.clone();
     for (name, width) in [("west", 2.), ("east", 8.)] {
         biome.ecotope_rules.push(EcotopeRule {
             key: key(name),

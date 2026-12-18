@@ -17,6 +17,7 @@ fn main() {
 
 fn setup(
     mut commands: Commands,
+    library: Res<AssetLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -35,8 +36,6 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.2, 0.15, 0.09))),
     ));
-    commands.spawn(PlantCover::from_recipe(
-        CompiledCover::named("meadow").unwrap(),
-        Vec2::splat(64.0),
-    ));
+    let meadow = CompiledCover::named(&library, "meadow").unwrap();
+    commands.spawn(PlantCover::from_recipe(&meadow, Vec2::splat(64.0)));
 }

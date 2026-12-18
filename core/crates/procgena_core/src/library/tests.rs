@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::*;
-use crate::recipe::{Document, FILE_GROUP, RecipeFileError};
+use crate::recipe::{Document, FILE_GROUP, RecipeFileError, to_value};
 
 /// A rock's settings. A pile's rock given as settings without a base
 /// leaves out what it doesn't change.
@@ -68,7 +68,59 @@ crate::catalogue! {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PileOptions {
-    rocks: Vec<RockOptions>,
+    rocks: Vec<Rock>,
+}
+
+/// One rock of a pile: its settings, and the reference they were linked
+/// from, if any. Written back as a link when it was read from one.
+#[derive(Debug, Clone, PartialEq)]
+struct Rock {
+    reference: Option<Value>,
+    options: RockOptions,
+}
+
+impl From<RockOptions> for Rock {
+    fn from(options: RockOptions) -> Self {
+        Self {
+            reference: None,
+            options,
+        }
+    }
+}
+
+impl std::ops::Deref for Rock {
+    type Target = RockOptions;
+    fn deref(&self) -> &RockOptions {
+        &self.options
+    }
+}
+
+impl PartialEq<RockOptions> for Rock {
+    fn eq(&self, other: &RockOptions) -> bool {
+        self.options == *other
+    }
+}
+
+impl Serialize for Rock {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match &self.reference {
+            Some(reference) => link(reference.clone(), to_value(&self.options)).serialize(s),
+            None => self.options.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Rock {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let value = Value::deserialize(d)?;
+        let (reference, settings) = match read_link(&value).map_err(D::Error::custom)? {
+            Some((reference, settings)) => (Some(reference.clone()), settings.clone()),
+            None => (None, value),
+        };
+        let options = serde_json::from_value(settings).map_err(D::Error::custom)?;
+        Ok(Self { reference, options })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,26 +150,15 @@ fn pile_slots(settings: &Value) -> Vec<ReferenceSlot> {
         .collect()
 }
 
-/// Replaces each rock reference in a pile's settings with its settings.
-fn pile_expand(settings: &mut Value, library: &Library) -> Result<(), RecipeFileError> {
-    if let Some(Value::Array(rocks)) = settings.get_mut("rocks") {
-        for (i, rock) in rocks.iter_mut().enumerate() {
-            expand_slot::<RockRecipe>(rock, library)
-                .map_err(|error| error.at(&format!("rocks.{i}")))?;
-        }
-    }
-    Ok(())
-}
-
 crate::catalogue! {
     PileRecipe {
         pile: PileOptions,
-        references: References { slots: pile_slots, expand: pile_expand },
+        references: References { slots: pile_slots },
         check: |_| Ok(()),
     }
     "Piles" {
         cairn { name: "Cairn", description: "Stacked rocks." }
-            => PileOptions { rocks: vec![RockOptions::default()] };
+            => PileOptions { rocks: vec![RockOptions::default().into()] };
     }
 }
 
@@ -354,6 +395,39 @@ fn a_bad_reference_names_its_setting() {
         message.contains("unknown rock recipe \"nope\""),
         "{message}"
     );
+}
+
+#[test]
+fn unlinked_settings_read_a_file_whose_reference_names_nothing() {
+    let mut library = library();
+    library
+        .add("pile", "heap", "pile:\n  rocks: [nope]\n", None)
+        .unwrap();
+    library
+        .add(
+            "pile",
+            "new_cairn",
+            "base: cairn\npile:\n  rocks: [nope]\n",
+            None,
+        )
+        .unwrap();
+    library
+        .add("pile", "on_heap", "base: heap\n", None)
+        .unwrap();
+    assert!(library.settings("pile", "heap").is_err());
+    assert_eq!(
+        library.unlinked_settings("pile", "heap").unwrap(),
+        serde_json::json!({"rocks": ["nope"]})
+    );
+    // The file's own settings lie over a good base's, unchecked...
+    assert!(library.settings("pile", "new_cairn").is_err());
+    assert_eq!(
+        library.unlinked_settings("pile", "new_cairn").unwrap(),
+        serde_json::json!({"rocks": ["nope"]})
+    );
+    // ...but a base is read in full, so a broken base still fails.
+    assert!(library.unlinked_settings("pile", "on_heap").is_err());
+    assert!(library.unlinked_settings("pile", "no_such_pile").is_err());
 }
 
 #[test]
@@ -1505,4 +1579,251 @@ fn only_a_map_with_exactly_both_keys_is_a_link() {
         fill_in_references(&mut filled);
         assert_eq!(filled, value);
     }
+}
+
+#[test]
+fn reading_a_link_refuses_one_that_is_malformed() {
+    use serde_json::json;
+    let settings = json!({ "size": 5.0 });
+    assert_eq!(
+        read_link(&link(json!("tall"), settings.clone())),
+        Ok(Some((&json!("tall"), &settings)))
+    );
+    for plain in [
+        json!("tall"),
+        json!({ "base": "tall", "size": 5.0 }),
+        Value::Null,
+    ] {
+        assert_eq!(read_link(&plain), Ok(None), "{plain}");
+    }
+    for malformed in [
+        json!({ "$reference": "tall" }),
+        json!({ "$resolved": { "size": 5.0 } }),
+        json!({ "$reference": "tall", "$resolved": {}, "size": 1.0 }),
+    ] {
+        let error = read_link(&malformed).unwrap_err();
+        assert!(error.contains("`$reference` and `$resolved`"), "{error}");
+    }
+}
+
+/// A ring of rings: each names the next ring, as a key or a link.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct RingOptions {
+    size: f32,
+    next: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct RingRecipe {
+    key: Cow<'static, str>,
+    name: Cow<'static, str>,
+    description: Cow<'static, str>,
+    group: Cow<'static, str>,
+    ring: RingOptions,
+}
+
+/// The ring a ring's settings name next, if any.
+fn ring_slots(settings: &Value) -> Vec<ReferenceSlot> {
+    slot_reference(&settings["next"])
+        .map(|reference| ReferenceSlot {
+            path: "next".to_owned(),
+            kind: "ring",
+            reference: reference.to_owned(),
+        })
+        .into_iter()
+        .collect()
+}
+
+crate::catalogue! {
+    RingRecipe {
+        ring: RingOptions,
+        references: References { slots: ring_slots },
+        check: |_| Ok(()),
+    }
+    "Rings" {
+        plain_ring { name: "Plain ring", description: "A ring on its own." }
+            => RingOptions::default();
+    }
+}
+
+/// A library with rocks and piles, and a pile `heap` of a project rock,
+/// a built-in rock with a change, and a rock given inline.
+fn heap_library() -> Library {
+    let mut library = library();
+    library
+        .add("rock", "tall", "base: boulder\nrock:\n  size: 5.0\n", None)
+        .unwrap();
+    library
+        .add(
+            "pile",
+            "heap",
+            "pile:\n  rocks: [tall, { base: pebble, rough: true }, { size: 4.0 }]\n",
+            None,
+        )
+        .unwrap();
+    library
+}
+
+#[test]
+fn a_recipe_holds_links_beside_what_its_author_wrote() {
+    use serde_json::json;
+    let library = heap_library();
+    let heap = library.resolve::<PileRecipe>("heap").unwrap();
+    let rocks: Vec<(Option<Value>, RockOptions)> = heap
+        .pile
+        .rocks
+        .iter()
+        .map(|rock| (rock.reference.clone(), rock.options.clone()))
+        .collect();
+    let rock = |size, rough| RockOptions { size, rough };
+    assert_eq!(
+        rocks,
+        [
+            (Some(json!("tall")), rock(5.0, true)),
+            (
+                Some(json!({ "base": "pebble", "rough": true })),
+                rock(0.1, true)
+            ),
+            (None, rock(4.0, false)),
+        ]
+    );
+
+    // Its typed settings write the links back out with both halves.
+    let written = to_value(&heap.pile);
+    assert_eq!(
+        written["rocks"][0],
+        link(json!("tall"), json!({ "size": 5.0, "rough": true }))
+    );
+
+    // Its full settings, and its saved file, hold the references.
+    let settings = library.settings("pile", "heap").unwrap();
+    assert_eq!(
+        settings,
+        json!({ "rocks": ["tall", { "base": "pebble", "rough": true }, { "size": 4.0, "rough": false }] })
+    );
+    let document = Document {
+        settings: Some(settings),
+        ..Document::default()
+    };
+    let text = library.file_text("pile", "heap", &document).unwrap();
+    assert!(!text.contains('$'), "{text}");
+    assert!(text.contains("- tall"), "{text}");
+}
+
+#[test]
+fn a_built_in_reference_names_the_built_in_when_the_project_has_its_key() {
+    use serde_json::json;
+    let mut library = library();
+    library
+        .add("rock", "boulder", "rock:\n  size: 100.0\n", None)
+        .unwrap();
+    library
+        .add(
+            "pile",
+            "heap",
+            "pile:\n  rocks: [builtin:boulder, boulder]\n",
+            None,
+        )
+        .unwrap();
+    let heap = library.resolve::<PileRecipe>("heap").unwrap();
+    assert_eq!(heap.pile.rocks[0].reference, Some(json!("builtin:boulder")));
+    assert_eq!(heap.pile.rocks[0].size, 2.5);
+    assert_eq!(heap.pile.rocks[1].size, 100.0);
+    let settings = library.settings("pile", "heap").unwrap();
+    assert_eq!(settings["rocks"], json!(["builtin:boulder", "boulder"]));
+}
+
+#[test]
+fn a_slots_changes_are_read_and_checked_again() {
+    let mut library = library();
+    library
+        .add(
+            "pile",
+            "bad",
+            "pile:\n  rocks: [{ base: pebble, size: -1.0 }]\n",
+            None,
+        )
+        .unwrap();
+    let error = library
+        .resolve::<PileRecipe>("bad")
+        .unwrap_err()
+        .to_string();
+    assert!(error.starts_with("pile.rocks.0"), "{error}");
+    assert!(error.contains("size must not be negative"), "{error}");
+
+    library
+        .add(
+            "pile",
+            "wrong",
+            "pile:\n  rocks: [{ base: pebble, size: big }]\n",
+            None,
+        )
+        .unwrap();
+    let error = library
+        .resolve::<PileRecipe>("wrong")
+        .unwrap_err()
+        .to_string();
+    assert!(error.starts_with("pile.rocks.0"), "{error}");
+    assert!(!error.contains('$'), "{error}");
+}
+
+#[test]
+fn relinking_follows_an_edited_reference() {
+    use serde_json::json;
+    let library = heap_library();
+    let heap = library.resolve::<PileRecipe>("heap").unwrap();
+    let mut value = to_value(&heap.pile);
+
+    // A link replaced by a plain name, and a link whose reference changed.
+    value["rocks"][0] = json!("pebble");
+    value["rocks"][1]["$reference"] = json!({ "base": "boulder", "rough": false });
+    library.relink("pile", &mut value).unwrap();
+    assert_eq!(
+        value["rocks"][0],
+        link(json!("pebble"), json!({ "size": 0.1, "rough": false }))
+    );
+    assert_eq!(
+        value["rocks"][1],
+        link(
+            json!({ "base": "boulder", "rough": false }),
+            json!({ "size": 2.5, "rough": false })
+        )
+    );
+    assert_eq!(value["rocks"][2], json!({ "size": 4.0, "rough": false }));
+    let relinked: PileOptions = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(relinked.rocks[1].size, 2.5);
+
+    // A reference that names nothing changes nothing.
+    let before = value.clone();
+    value["rocks"][0] = json!("nope");
+    let mut edited = value.clone();
+    let error = library.relink("pile", &mut edited).unwrap_err();
+    assert!(error.to_string().starts_with("rocks.0"), "{error}");
+    assert_eq!(edited, value);
+    assert_ne!(edited, before);
+}
+
+#[test]
+fn recipes_that_refer_to_each_other_in_a_loop_are_an_error() {
+    let mut library = Library::new();
+    library.register::<RingRecipe>();
+    library
+        .add("ring", "a", "ring:\n  next: b\n", None)
+        .unwrap();
+    library
+        .add("ring", "b", "ring:\n  next: a\n", None)
+        .unwrap();
+    let error = library.resolve::<RingRecipe>("a").unwrap_err();
+    let RecipeFileError::Setting { path, message } = &error else {
+        panic!("expected an error at a setting, got {error:?}");
+    };
+    assert!(path.starts_with("ring.next"), "{path}");
+    assert!(message.contains("ring/a → ring/b → ring/a"), "{message}");
+
+    // A ring that names one outside the loop reads.
+    library
+        .add("ring", "c", "ring:\n  next: plain_ring\n", None)
+        .unwrap();
+    assert!(library.resolve::<RingRecipe>("c").is_ok());
 }

@@ -107,6 +107,9 @@ pub(super) struct Request {
     /// The bake's sphere, set once the GPU has measured it.
     pub measured: OnceLock<Result<Sphere, String>>,
     pub options: FloraOptions,
+    /// The bark texture that `options.bark_texture` names, found in the
+    /// app's library when the request was made.
+    pub bark: crate::Bark,
     pub maps: [Vec<Handle<Image>>; 2],
     /// The bark's and the leaves' shading, in the order of `maps`.
     pub shading: [Shading; 2],
@@ -118,6 +121,7 @@ impl Request {
     pub fn new(
         id: SpecimenId,
         options: FloraOptions,
+        bark: crate::Bark,
         materials: &mut Assets<InstancedStandardMaterial>,
         images: &mut Assets<Image>,
         card: Option<Vec<Handle<Image>>>,
@@ -137,9 +141,10 @@ impl Request {
             })
         });
         let shading = std::array::from_fn(|i| Shading::new(i == 1, i == 1 && card.is_some()));
+        let found = bark.as_ref().ok().and_then(Option::as_ref);
         let maps = std::array::from_fn(|i| {
             let leaf = i == 1;
-            let size = procgena_gpu::flora_maps::size(&options, leaf);
+            let size = procgena_gpu::flora_maps::size(&options, found, leaf);
             let authored = leaf && card.is_some();
             let channels = if let Some(pair) = card.as_ref().filter(|_| leaf) {
                 pair.to_vec()
@@ -151,7 +156,8 @@ impl Request {
                             && let ImageSampler::Descriptor(sampler) = &mut map.sampler
                         {
                             sampler.lod_max_clamp =
-                                procgena_gpu::flora_maps::last_albedo_mip(&options, leaf) as f32;
+                                procgena_gpu::flora_maps::last_albedo_mip(&options, found, leaf)
+                                    as f32;
                         }
                         images.add(map)
                     })
@@ -218,6 +224,7 @@ impl Request {
             submitted: Default::default(),
             measured: Default::default(),
             options,
+            bark,
             maps,
             shading,
             bake,

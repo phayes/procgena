@@ -71,7 +71,9 @@ of the path before bending. Start controls the fraction spent on the stem.
 The stem count determines how many leaders grow.
 
 `bark_texture` names a texture recipe. An empty value uses the species
-settings. `recipe.leafCard` selects an authored cutout independently of
+settings. A tree that names one is grown with `procgena_gpu`'s
+`Generator::encode_flora`, which takes the texture's settings: look them up
+with `TextureOptions::find(&library, name)`. `recipe.leafCard` selects an authored cutout independently of
 the surface. The `native` choice uses the species atlas. Bevy looks for
 authored cards under `FloraCardRoot` in the tree assets. Keep the maple
 card available when using the two Procgena maples.

@@ -4,13 +4,17 @@
 //! [`BiomeRecipe::named`] looks one up by its exact key.
 
 use std::borrow::Cow;
+use std::fmt;
+use std::sync::LazyLock;
+
+use procgena_core::library::{BUILTIN, Layer, Library, Reference};
+use procgena_core::recipe::RecipeFileError;
+use procgena_terrain::TerrainRecipe;
+use serde_json::Value;
 
 use crate::biome::{Biome, BiomeTerrain};
 
 /// A named, ready-made Biome.
-///
-/// Bare recipes are available as constants, such as
-/// [`BiomeRecipe::PLAINS`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeRecipe {
     /// The recipe's key, such as `"plains"`: lower case with underscores.
@@ -28,126 +32,161 @@ pub struct BiomeRecipe {
     pub default_seed: u32,
 }
 
-/// The default empty Biome on the Terrain recipe with key `terrain`.
-const fn bare_recipe(
-    key: &'static str,
-    name: &'static str,
-    description: &'static str,
-    terrain: &'static str,
-) -> BiomeRecipe {
-    BiomeRecipe {
-        key: Cow::Borrowed(key),
-        name: Cow::Borrowed(name),
-        description: Cow::Borrowed(description),
-        group: Cow::Borrowed("Bare land"),
-        biome: Biome::empty(BiomeTerrain::Recipe(Cow::Borrowed(terrain))),
-        default_seed: 0,
-    }
-}
-
-impl BiomeRecipe {
-    /// Bare plains: nearly flat land with slow swells, and no cover.
-    pub const PLAINS: Self = bare_recipe(
+/// The default empty Biome of each Terrain recipe, in the Terrain recipes'
+/// order: its key, which is also its Terrain recipe's key, its name and its
+/// description.
+const BARE_LAND: [(&str, &str, &str); 10] = [
+    (
         "plains",
         "Plains",
         "Bare plains: nearly flat land with slow swells, and no cover.",
-        "plains",
-    );
-
-    /// Bare rolling hills a few tens of metres high, and no cover.
-    pub const ROLLING_HILLS: Self = bare_recipe(
+    ),
+    (
         "rolling_hills",
         "Rolling hills",
         "Bare rolling hills a few tens of metres high, and no cover.",
-        "rolling_hills",
-    );
-
-    /// Bare ridged mountain ranges, and no cover.
-    pub const MOUNTAINS: Self = bare_recipe(
+    ),
+    (
         "mountains",
         "Mountains",
         "Bare ridged mountain ranges, and no cover.",
-        "mountains",
-    );
-
-    /// Low, smooth ridges break up a gently rippled desert floor.
-    pub const DESERT: Self = bare_recipe(
+    ),
+    (
         "desert",
         "Desert",
         "Low, smooth ridges break up a gently rippled desert floor.",
-        "desert",
-    );
-
-    /// Closely spaced single-octave crests and soft hollows.
-    pub const DUNES: Self = bare_recipe(
+    ),
+    (
         "dunes",
         "Dunes",
         "Closely spaced single-octave crests and soft hollows.",
-        "dunes",
-    );
-
-    /// A high, eroded plain cut by branching ravines.
-    pub const BADLANDS: Self = bare_recipe(
+    ),
+    (
         "badlands",
         "Badlands",
         "A high, eroded plain cut by branching ravines.",
-        "badlands",
-    );
-
-    /// Low banks of silt and narrow channels near sea level.
-    pub const TIDAL_FLATS: Self = bare_recipe(
+    ),
+    (
         "tidal_flats",
         "Tidal flats",
         "Low banks of silt and narrow channels near sea level.",
-        "tidal_flats",
-    );
-
-    /// A sunken shelf with rounded islets and a broken volcanic backbone.
-    pub const ISLANDS: Self = bare_recipe(
+    ),
+    (
         "islands",
         "Islands",
         "A sunken shelf with rounded islets and a broken volcanic backbone.",
-        "islands",
-    );
-
-    /// A rolling seabed with low submerged banks.
-    pub const SHALLOW_OCEAN: Self = bare_recipe(
+    ),
+    (
         "shallow_ocean",
         "Shallow ocean",
         "A rolling seabed with low submerged banks.",
-        "shallow_ocean",
-    );
-
-    /// A deep basin with long trenches and gentle abyssal hills.
-    pub const DEEP_OCEAN: Self = bare_recipe(
+    ),
+    (
         "deep_ocean",
         "Deep ocean",
         "A deep basin with long trenches and gentle abyssal hills.",
-        "deep_ocean",
-    );
+    ),
+];
 
-    /// The default empty Biome for each Terrain recipe, in the Terrain
-    /// recipes' order.
-    pub const BARE_LAND: [Self; 10] = [
-        Self::PLAINS,
-        Self::ROLLING_HILLS,
-        Self::MOUNTAINS,
-        Self::DESERT,
-        Self::DUNES,
-        Self::BADLANDS,
-        Self::TIDAL_FLATS,
-        Self::ISLANDS,
-        Self::SHALLOW_OCEAN,
-        Self::DEEP_OCEAN,
-    ];
+/// The built-in empty Biomes, in [`BARE_LAND`]'s order, each on its
+/// Terrain recipe.
+pub(crate) fn bare_land() -> &'static [BiomeRecipe] {
+    static RECIPES: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
+        BARE_LAND
+            .into_iter()
+            .map(|(key, name, description)| {
+                let terrain = crate::library::builtin()
+                    .resolve::<TerrainRecipe>(key)
+                    .expect("every bare Biome has a built-in Terrain recipe");
+                BiomeRecipe {
+                    key: Cow::Borrowed(key),
+                    name: Cow::Borrowed(name),
+                    description: Cow::Borrowed(description),
+                    group: Cow::Borrowed("Bare land"),
+                    biome: Biome::empty(BiomeTerrain::recipe(&terrain)),
+                    default_seed: 0,
+                }
+            })
+            .collect()
+    });
+    &RECIPES
+}
 
-    /// Bare terrain groups. Covered recipes are loaded from Biome files.
-    pub const GROUPS: &'static [&'static [Self]] = &[&Self::BARE_LAND];
+impl BiomeRecipe {
+    /// The built-in Biomes of `library`, ready to pass to a World: the
+    /// empty Biome of each Terrain recipe, then the Biomes with Ecotopes.
+    /// A project's own Biomes are never listed, even one with a built-in's
+    /// key.
+    ///
+    /// Each is read through `library`, so the recipes it names are found
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// [`BuiltInBiomesError::NoBiomeKind`] if `library` has no Biome kind
+    /// (register [`BiomeFile`](crate::BiomeFile) in it), and
+    /// [`BuiltInBiomesError::Biome`] for the first built-in Biome that can't
+    /// be read or whose settings aren't valid. A World made from fewer
+    /// Biomes could put different Biomes in its regions, so none is left
+    /// out.
+    pub fn built_in(library: &Library) -> Result<Vec<BiomeRecipe>, BuiltInBiomesError> {
+        use procgena_core::recipe::Recipe;
+        let kind = crate::BiomeFile::KIND;
+        if !library.kinds().any(|registered| registered == kind) {
+            return Err(BuiltInBiomesError::NoBiomeKind(
+                RecipeFileError::UnknownKind {
+                    kind: kind.to_owned(),
+                },
+            ));
+        }
 
-    /// Lists every built-in recipe in group order.
+        // The built-in entries, in the code catalogue's order while it
+        // exists, then any others in the library's order.
+        let order: Vec<&str> = Self::all().map(|recipe| recipe.key.as_ref()).collect();
+        let mut entries: Vec<_> = library
+            .entries(crate::BiomeFile::KIND)
+            .into_iter()
+            .filter(|entry| entry.layer == Layer::BuiltIn)
+            .collect();
+        entries.sort_by_key(|entry| {
+            order
+                .iter()
+                .position(|key| *key == entry.key)
+                .unwrap_or(order.len())
+        });
+
+        // Each read from the built-in layer and resolved.
+        entries
+            .into_iter()
+            .map(|entry| {
+                let failed = |error| BuiltInBiomesError::Biome {
+                    key: entry.key.clone(),
+                    error,
+                };
+                let file = library
+                    .resolve::<crate::BiomeFile>(&Reference::qualified(BUILTIN, &entry.key))
+                    .map_err(failed)?;
+                let biome = file
+                    .options
+                    .resolve()
+                    .map_err(|message| failed(RecipeFileError::Invalid { message }))?;
+                Ok(BiomeRecipe {
+                    key: entry.key.into(),
+                    name: file.name().to_owned().into(),
+                    description: file.description().to_owned().into(),
+                    group: file.group().to_owned().into(),
+                    biome,
+                    default_seed: file.options.default_seed,
+                })
+            })
+            .collect()
+    }
+
+    /// Lists every built-in recipe in group order: the empty Biomes of
+    /// each Terrain recipe, then the Biomes with Ecotopes.
     pub fn all() -> impl Iterator<Item = &'static Self> {
         use procgena_core::recipe::Recipe;
-        static COVERED: std::sync::LazyLock<Vec<BiomeRecipe>> = std::sync::LazyLock::new(|| {
+        static COVERED: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
             crate::BiomeFile::all()
                 .filter(|f| !f.options.ecotopes.is_empty())
                 .map(|f| BiomeRecipe {
@@ -160,16 +199,13 @@ impl BiomeRecipe {
                 })
                 .collect()
         });
-        Self::GROUPS
-            .iter()
-            .flat_map(|group| group.iter())
-            .chain(COVERED.iter())
+        bare_land().iter().chain(COVERED.iter())
     }
 
     /// Finds a built-in recipe by its exact key.
     ///
-    /// For example, `"plains"` matches; a display name or the constant's
-    /// name `"PLAINS"` does not. Returns `None` for unknown keys.
+    /// For example, `"plains"` matches; a display name such as `"Plains"`
+    /// does not. Returns `None` for unknown keys.
     #[must_use]
     pub fn named(key: &str) -> Option<&'static Self> {
         Self::all().find(|recipe| recipe.key == key)
@@ -182,8 +218,48 @@ impl BiomeRecipe {
     /// default Biome yet.
     #[must_use]
     pub fn bare(terrain: &str) -> Option<&'static Self> {
-        Self::GROUPS.iter().flat_map(|group| group.iter()).find(
-            |recipe| matches!(&recipe.biome.terrain, BiomeTerrain::Recipe(key) if key == terrain),
-        )
+        bare_land().iter().find(|recipe| {
+            recipe
+                .biome
+                .terrain
+                .reference
+                .as_ref()
+                .and_then(Value::as_str)
+                == Some(terrain)
+        })
+    }
+}
+
+/// Why [`BiomeRecipe::built_in`] couldn't list a library's built-in Biomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuiltInBiomesError {
+    /// The library has no Biome kind: register
+    /// [`BiomeFile`](crate::BiomeFile) in it. Holds the library's
+    /// [`RecipeFileError::UnknownKind`].
+    NoBiomeKind(RecipeFileError),
+    /// The built-in Biome `key` can't be read, or its settings aren't
+    /// valid.
+    Biome {
+        /// The Biome's key.
+        key: String,
+        /// Why it can't be read.
+        error: RecipeFileError,
+    },
+}
+
+impl fmt::Display for BuiltInBiomesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoBiomeKind(error) => write!(f, "the library has no Biomes: {error}"),
+            Self::Biome { key, error } => write!(f, "built-in Biome {key}: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for BuiltInBiomesError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::NoBiomeKind(error) | Self::Biome { error, .. } => Some(error),
+        }
     }
 }

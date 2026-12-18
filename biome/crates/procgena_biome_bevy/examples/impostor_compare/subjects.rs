@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use procgena_biome::{
     Asset, AssetOptions, Ecotope, EcotopePlacement, EcotopeRecipe, PlacementArea, PlacementInput,
 };
+use procgena_core::library::{Library, link};
 use procgena_core::{CopyAddress, FlatGround};
 use procgena_deadwood_bevy::{DeadwoodPlacedParams, default_deadwood_impostor};
 use procgena_flora_bevy::FloraBatch;
@@ -40,7 +41,28 @@ pub fn subjects() -> Vec<Subject> {
     .collect()
 }
 
+/// A library of the built-in recipes of every kind an Ecotope names.
+fn library() -> Library {
+    let mut library = Library::new();
+    procgena_biome::register(&mut library);
+    library
+}
+
 impl Subject {
+    /// The subject's built-in recipe as an Ecotope entry's asset.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the recipe is unknown or its settings don't
+    /// read as its kind's.
+    fn asset(self) -> Result<Asset, String> {
+        let failed = |e: &dyn std::fmt::Display| format!("{} {}: {e}", self.kind, self.name);
+        let settings = library()
+            .settings(self.kind, self.name)
+            .map_err(|e| failed(&e))?;
+        Asset::new(self.kind, link(self.name.into(), settings)).map_err(|e| failed(&e))
+    }
+
     /// How the subject's impostor is baked: its view count and the
     /// directions it covers. `None` for a kind this tool can't place.
     pub fn bake_settings(self) -> Option<BakeSettings> {
@@ -66,8 +88,7 @@ impl Subject {
     /// Returns a message when the recipe is unknown or its kind is not one
     /// this tool can place.
     pub fn spawn(self, world: &mut World) -> Result<Entity, String> {
-        let asset = Asset::new(self.kind, self.name.into())
-            .map_err(|e| format!("{} {}: {e}", self.kind, self.name))?;
+        let asset = self.asset()?;
         match asset.options() {
             AssetOptions::Flora(options) => Ok(world
                 .spawn(FloraBatch {
@@ -126,7 +147,8 @@ impl Subject {
              entries:\n        subject: {{ {}: {}, density: 0.04, variants: 1 }}\n",
             self.kind, self.name
         );
-        let mut ecotope = EcotopeRecipe::from_yaml(self.name, &yaml)
+        let mut ecotope = library()
+            .read::<EcotopeRecipe>(self.name, &yaml)
             .map_err(|e| format!("{}: {e}", self.name))?
             .ecotope;
         for seed in 0..1000 {
@@ -187,7 +209,7 @@ mod tests {
     #[test]
     fn every_subject_is_a_known_recipe() {
         for subject in subjects() {
-            Asset::new(subject.kind, subject.name.into()).unwrap();
+            subject.asset().unwrap();
         }
     }
 

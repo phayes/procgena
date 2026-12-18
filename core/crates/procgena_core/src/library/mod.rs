@@ -30,14 +30,16 @@
 //!
 //! # Links
 //!
-//! An editor that has looked a reference up can keep both in its copy of
-//! the settings: a link, made by [`link`], holds the reference as its
-//! author wrote it beside the full settings it names. Code that draws or
-//! checks the settings can then work without a library, and code that
-//! saves them still writes the reference. [`fill_in_references`] replaces
+//! A recipe read through a [`Library`] holds each reference in its
+//! settings as a link, made by [`link`]: the reference as its author wrote
+//! it beside the full settings it names. Code that draws or checks the
+//! settings can then work without a library, and code that saves them
+//! still writes the reference. [`Library::relink`] links an edited
+//! reference again. [`fill_in_references`] replaces
 //! every link with its settings, ready for a typed reader;
 //! [`restore_references`] replaces every link with its reference, ready to
-//! save. [`link_parts`] reads one link's two halves. Links are for memory
+//! save. [`link_parts`] reads one link's two halves, and [`read_link`]
+//! also refuses a map that looks like a link but isn't one. Links are for memory
 //! only: restore the references before writing settings to a file.
 
 mod folder;
@@ -51,11 +53,11 @@ pub use folder::{
     ASSETS_ENV, FolderScan, ManifestError, RecipeFile, assets_dir, check_assets_manifest,
     scan_recipes,
 };
-pub use link::{fill_in_references, link, link_parts, restore_references};
+pub use link::{fill_in_references, link, link_parts, read_link, restore_references};
 pub use problem::Problem;
 pub use reference::{
-    BUILTIN, Layer, Reference, ReferenceSlot, References, check_namespace, expand_slot,
-    setting_mut, slot_reference,
+    BUILTIN, Layer, Reference, ReferenceSlot, References, check_namespace, setting_mut,
+    slot_reference,
 };
 pub use search::{Counts, Query, SearchIndex, Searchable};
 pub use store::{Change, ChangeType, Entry, Library, LibraryRecipe, LoadError, Use, recipe_path};

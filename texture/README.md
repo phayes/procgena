@@ -26,17 +26,23 @@ texture:
 
 Use the shared library (`procgena_core::library::Library`) with
 `TextureRecipe` for inheritance and namespaces.
-After resolving a project recipe, `texture.reference()` freezes effective
-settings for handing off to a renderer without access to the project.
-Resolve again when the dependency changes. `TextureOptions::from_reference`
-also accepts a built-in key. Reuse a `procgena_gpu::flora_maps::Painter` per
+`TextureOptions::find(&library, name)` looks a texture up by the name a
+material or recipe gives. A bare name finds the project's texture first,
+then a built-in one; `builtin:` in front names only built-ins. After resolving a project recipe,
+`texture.reference()` freezes effective settings for handing off to a
+renderer without access to the project, and `find` reads them back.
+Resolve again when the dependency changes. A tree that names a bark
+texture is grown with `procgena_gpu`'s `Generator::encode_flora`, which
+takes that texture's settings; `encode` refuses such a tree. Reuse a `procgena_gpu::flora_maps::Painter` per
 device. Encode `paint_texture` before drawing, or use `readback_texture` for
 export. Both synthesize the pixels on the GPU.
 
 ## Bevy
 
 Add the asset plugins after Bevy's default plugins. Trees, deadwood,
-mushrooms, stones and clumps share one render-world texture queue. Set
+mushrooms, stones and clumps share one render-world texture queue, and
+look textures up in the app's `AssetLibrary` resource, where each of
+those plugins registers the texture kind. Set
 `textures: false` on a plugin for plain colours. The painter writes
 mipmapped sRGB colour, a linear normal map and a linear surface map
 directly into Bevy images. Triplanar materials use height in blue.

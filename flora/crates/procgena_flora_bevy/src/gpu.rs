@@ -191,17 +191,22 @@ impl Pipelines {
             kind: "flora",
             value: procgena_core::recipe::to_value(&r.options).into(),
         };
-        let game = self.generator.encode(d, e, &spec)?;
-        let lower = self
-            .generator
-            .encode_lower(d, e, &spec)?
-            .ok_or("missing flora lower level")?;
+        // The meshes use the bark texture if it was found.
+        let grown = r.bark.as_ref().ok().and_then(Option::as_ref);
+        let game = self.generator.encode_flora(d, e, &spec, grown, false)?;
+        let lower = self.generator.encode_flora(d, e, &spec, grown, true)?;
         for (i, handles) in r.maps.iter().enumerate() {
             // The asset system has already uploaded both authored card channels.
             if i == 1 && r.options.recipe.uses_card() {
                 continue;
             }
-            let maps = self.painter.encode(d, e, &r.options, i == 1)?;
+            // Bark maps need the texture; foliage uses it only if found.
+            let found = match &r.bark {
+                Ok(found) => found.as_ref(),
+                Err(error) if i == 0 => return Err(error.clone()),
+                Err(_) => None,
+            };
+            let maps = self.painter.encode(d, e, &r.options, found, i == 1)?;
             for (src, h) in [&maps.albedo, &maps.normal, &maps.orm]
                 .into_iter()
                 .zip(handles)

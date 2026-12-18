@@ -22,6 +22,7 @@ use bevy::render::{
     texture::GpuImage,
 };
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
+use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
 pub use render::View;
 use render::{Stage, Target};
@@ -105,7 +106,9 @@ struct Feedback {
 
 #[derive(Resource, Clone)]
 pub struct Preview {
-    pub project_textures: HashMap<String, Specimen>,
+    /// The recipe library that textures, such as a tree's bark, are looked
+    /// up in.
+    pub library: Library,
     pub main: Picture,
     pub terrain: TerrainView,
     pub neighbour: Option<Specimen>,
@@ -157,7 +160,7 @@ impl Preview {
     pub(crate) fn new(images: &mut Assets<Image>, textures: &mut EguiUserTextures) -> Self {
         Self {
             main: Picture::new(images, textures, 256, Specimen::default()),
-            project_textures: default(),
+            library: crate::recipes::registry(),
             terrain: default(),
             neighbour: None,
             thumbnails: Vec::new(),
@@ -438,6 +441,60 @@ fn viewed(spec: &Specimen) -> Specimen {
     spec
 }
 
+/// Records the commands that grow `spec`, as [`Generator::encode`] does,
+/// except that a tree's bark texture is looked up in `library`, so a
+/// project texture shapes its trunk as well as its paint.
+///
+/// # Errors
+///
+/// The generator's errors.
+pub(crate) fn grow(
+    generator: &Generator,
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    library: &Library,
+) -> Result<GpuMesh, String> {
+    if spec.kind != "flora" {
+        return generator.encode(device, encoder, spec);
+    }
+    let bark = bark(spec, library);
+    generator.encode_flora(device, encoder, spec, bark.as_ref(), false)
+}
+
+/// Records the commands that grow `spec` at its lower level, as
+/// [`Generator::encode_lower`] does, with a tree's bark texture looked up
+/// in `library` as [`grow`] does.
+///
+/// # Errors
+///
+/// The generator's errors.
+pub(crate) fn grow_lower(
+    generator: &Generator,
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    library: &Library,
+) -> Result<Option<GpuMesh>, String> {
+    if spec.kind != "flora" {
+        return generator.encode_lower(device, encoder, spec);
+    }
+    let bark = bark(spec, library);
+    generator
+        .encode_flora(device, encoder, spec, bark.as_ref(), true)
+        .map(Some)
+}
+
+/// The texture in `library` that a tree's `bark_texture` names, or `None`
+/// when it names none or none is found; the species bark is used then.
+fn bark(spec: &Specimen, library: &Library) -> Option<procgena_texture::TextureOptions> {
+    let name = spec.value["bark_texture"].as_str()?;
+    if name.is_empty() {
+        return None;
+    }
+    procgena_texture::TextureOptions::find(library, name).ok()
+}
+
 #[test]
 fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
     let mut flora = Specimen::default();
@@ -465,11 +522,19 @@ impl Renderer {
             Export::Terrain(key, faces) => {
                 let stage = self.terrain.as_ref().ok_or("Terrain preview unavailable")?;
                 let bytes = stage.read_vertices(device, queue, &key, faces)?;
-                export::write(path, bytemuck::cast_slice(&bytes), &default(), None, None)
+                export::write(
+                    path,
+                    bytemuck::cast_slice(&bytes),
+                    &default(),
+                    self.stage.maps.library(),
+                    None,
+                    None,
+                )
             }
             Export::Asset(spec) => {
                 let mut encoder = device.create_command_encoder(&default());
-                let mut mesh = self.generator.encode(device, &mut encoder, &spec)?;
+                let library = self.stage.maps.library();
+                let mut mesh = grow(&self.generator, device, &mut encoder, &spec, library)?;
                 self.stage.maps.freeze(&mut mesh.materials)?;
                 queue.submit([encoder.finish()]);
                 let vertices = mesh.read_vertices(device, queue)?;
@@ -477,6 +542,7 @@ impl Renderer {
                     path,
                     &vertices,
                     &mesh.materials,
+                    library,
                     Some((device, queue)),
                     mesh.indirect.as_ref(),
                 )
@@ -492,7 +558,7 @@ impl Renderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<(), String> {
-        let changed = self.stage.maps.project(&preview.project_textures);
+        let changed = self.stage.maps.set_library(&preview.library);
         let pending = preview.feedback.lock().unwrap().export.take();
         if let Some((request, path)) = pending {
             let result = self.export(device, queue, request, &path);
@@ -509,6 +575,18 @@ impl Renderer {
         let (loaded, error) = self.stage.maps.poll(device, queue);
         if let Some(message) = error {
             preview.feedback.lock().unwrap().note = Some(message);
+        }
+        if changed {
+            // A tree's trunk is shaped by its bark texture: grow it again.
+            self.mesh = None;
+            if self
+                .overview
+                .as_ref()
+                .is_some_and(ecotope::Scene::names_bark)
+            {
+                self.overview = None;
+                self.refined = None;
+            }
         }
         if changed || loaded {
             self.drawn = None;
@@ -764,8 +842,14 @@ impl Renderer {
                     );
                 } else {
                     if self.mesh.as_ref().is_none_or(|m| &m.0 != spec) {
-                        let mesh = match self.generator.encode(device, &mut encoder, &viewed(spec))
-                        {
+                        let library = self.stage.maps.library();
+                        let mesh = match grow(
+                            &self.generator,
+                            device,
+                            &mut encoder,
+                            &viewed(spec),
+                            library,
+                        ) {
                             Ok(mesh) => mesh,
                             Err(error) => {
                                 // Keep the UI responsive until the user changes
@@ -914,10 +998,13 @@ impl Renderer {
                     None,
                     scene.frame(device, queue, view, terrain.as_ref()),
                 );
-            } else if let Ok(mesh) =
-                self.generator
-                    .encode(device, &mut encoder, &viewed(&pic.specimen))
-            {
+            } else if let Ok(mesh) = grow(
+                &self.generator,
+                device,
+                &mut encoder,
+                &viewed(&pic.specimen),
+                self.stage.maps.library(),
+            ) {
                 self.stage.draw(
                     queue,
                     device,

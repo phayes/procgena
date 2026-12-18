@@ -1,4 +1,5 @@
 use std::any::TypeId;
+use std::sync::LazyLock;
 
 use bevy::app::App;
 use bevy::asset::{AssetPlugin, Assets, ReflectAsset};
@@ -7,11 +8,34 @@ use bevy::math::{Vec2, Vec3};
 use bevy::reflect::serde::{ReflectDeserializer, ReflectSerializer};
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{FromReflect, GetPath, PartialReflect, TypeRegistry};
+use procgena_core::library::Library;
 use serde::de::DeserializeSeed;
 
 use super::*;
 
 mod recipes;
+
+/// A library of every kind an Ecotope can name, with only built-in recipes.
+pub(crate) fn library() -> &'static Library {
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = Library::new();
+        procgena_biome::register(&mut library);
+        library
+    });
+    &LIBRARY
+}
+
+/// The built-in cover `key`.
+pub(crate) fn cover(key: &str) -> CompiledCover {
+    CompiledCover::named(library(), key).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// Every built-in cover, in the order [`CompiledCover::all`] gives them.
+pub(crate) fn covers() -> Vec<CompiledCover> {
+    CompiledCover::all(library())
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|error| panic!("{error}"))
+}
 
 /// An app with exactly what the plugin registers for reflection.
 fn app() -> App {
@@ -92,29 +116,19 @@ fn fields_and_recipes_can_be_compared() {
             height_scale: 1.0
         }
     );
-    assert_ne!(
-        CompiledCover::named("meadow").unwrap().buffer,
-        CompiledCover::named("wheat").unwrap().buffer
-    );
+    assert_ne!(cover("meadow").buffer, cover("wheat").buffer);
 }
 
 #[test]
 fn a_field_can_be_built_from_a_recipe_or_plants_in_one_call() {
-    let field = PlantCover::from_recipe(CompiledCover::named("wheat").unwrap(), Vec2::splat(8.0));
+    let field = PlantCover::from_recipe(&cover("wheat"), Vec2::splat(8.0));
     assert_eq!(field.size, Vec2::splat(8.0));
     assert_eq!(field.ground, PlantGround::Flat);
     assert_eq!(field.density_map, None);
-    assert_eq!(
-        field.options.plants,
-        CompiledCover::named("wheat").unwrap().clone().buffer.plants
-    );
+    assert_eq!(field.options.plants, cover("wheat").buffer.plants);
     assert_eq!(
         field.options.density_scale,
-        CompiledCover::named("wheat")
-            .unwrap()
-            .clone()
-            .buffer
-            .density_scale
+        cover("wheat").buffer.density_scale
     );
 
     let plants = vec![CoverEntry::new(PlantParams::FERN)];
@@ -261,10 +275,10 @@ fn every_recipe_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
     // Every field recipe, mixed ones with all their plants included.
     {
         let registry = app.world().resource::<AppTypeRegistry>().read();
-        for recipe in CompiledCover::all() {
+        for recipe in covers() {
             let read = through_text(recipe.as_partial_reflect(), &registry);
             let read = CompiledCover::from_reflect(read.as_ref()).expect(&recipe.key);
-            assert_eq!(&read, recipe);
+            assert_eq!(read, recipe);
         }
         for recipe in PlantRecipe::all() {
             let read = through_text(recipe.as_partial_reflect(), &registry);
@@ -282,7 +296,7 @@ fn every_recipe_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
         .expect("ReflectAsset");
     let handle = reflect_asset.add(
         app.world_mut(),
-        CoverAsset(CompiledCover::named("meadow").unwrap().clone()).as_partial_reflect(),
+        CoverAsset(cover("meadow")).as_partial_reflect(),
     );
     let asset = reflect_asset
         .get_mut(app.world_mut(), handle.id())
@@ -305,14 +319,7 @@ fn every_recipe_survives_a_save_file_and_can_be_edited_like_an_inspector_does() 
         .buffer;
     assert_eq!(edited.plants[0].plant.height.y, 2.5);
     assert_eq!(edited.plants[0].plant.tufts, 0.7);
-    assert_eq!(
-        edited.density_scale,
-        CompiledCover::named("meadow")
-            .unwrap()
-            .clone()
-            .buffer
-            .density_scale
-    );
+    assert_eq!(edited.density_scale, cover("meadow").buffer.density_scale);
 }
 
 #[test]

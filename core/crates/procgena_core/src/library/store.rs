@@ -11,9 +11,12 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 
 use super::folder::{ManifestError, RecipeFile, check_assets_manifest, scan_recipes};
+use super::link::{link, restore_references};
 use super::reference::qualify_builtin_references;
 use super::search::{Counts, Query, SearchIndex, Searchable};
-use super::{BUILTIN, Layer, Problem, Reference, References, check_namespace};
+use super::{
+    BUILTIN, Layer, Problem, Reference, ReferenceSlot, References, check_namespace, setting_mut,
+};
 use crate::ChildKey;
 use crate::recipe::{
     Document, Recipe, RecipeFileError, RecipeMeta, diff, from_value, merge, to_value,
@@ -207,11 +210,80 @@ struct KindEntry {
     references: References,
     code_entries: fn() -> Vec<Entry>,
     code_value: fn(&str) -> Option<Value>,
+    /// The typed settings of a recipe of this kind, written back out with
+    /// links: see [`typed_value`].
+    typed: fn(&Library, Layer, &str, &mut Chain, Via) -> Result<Value, RecipeFileError>,
+    /// Settings read and checked as this kind's options, and written back
+    /// out: see [`checked_value`].
+    check: fn(Value) -> Result<Value, RecipeFileError>,
 }
 
-/// The settings tree of `P`'s default options.
+/// The recipes being read, outermost first, each with how it was reached,
+/// so that a recipe met again is reported as a loop.
+type Chain = Vec<(&'static str, Layer, String, Via)>;
+
+/// How a recipe being read was reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Via {
+    /// Asked for directly.
+    Start,
+    /// As the `base` of the recipe before it.
+    Base,
+    /// By a reference in the settings of the recipe before it.
+    Reference,
+}
+
+/// The error for the recipe `key` of kind `kind`, reached as `via`, which
+/// `looped` (the end of a [`Chain`]) starts with: a loop of bases, or of
+/// references.
+fn cycle(
+    looped: &[(&'static str, Layer, String, Via)],
+    kind: &str,
+    key: &str,
+    via: Via,
+) -> RecipeFileError {
+    let by_base = via == Via::Base && looped[1..].iter().all(|(.., via)| *via == Via::Base);
+    if by_base {
+        let mut keys: Vec<String> = looped.iter().map(|(_, _, key, _)| key.clone()).collect();
+        keys.push(key.to_owned());
+        return RecipeFileError::BaseCycle {
+            kind: kind.to_owned(),
+            keys,
+        };
+    }
+    let mut recipes: Vec<String> = looped
+        .iter()
+        .map(|(kind, _, key, _)| format!("{kind}/{key}"))
+        .collect();
+    recipes.push(format!("{kind}/{key}"));
+    RecipeFileError::ReferenceCycle { recipes }
+}
+
+/// The settings tree of `P`'s default options, as a file writes them.
 fn default_value<P: Recipe>() -> Value {
-    to_value(&P::Options::default())
+    let mut value = to_value(&P::Options::default());
+    restore_references(&mut value);
+    value
+}
+
+/// The options of the recipe `key` of `P`'s kind in `layer`, read through
+/// `library` and written back out, references as links.
+fn typed_value<P: Recipe>(
+    library: &Library,
+    layer: Layer,
+    key: &str,
+    chain: &mut Chain,
+    via: Via,
+) -> Result<Value, RecipeFileError> {
+    let recipe = library.resolve_found::<P>((layer, key.to_owned()), chain, via)?;
+    Ok(to_value(recipe.options()))
+}
+
+/// `value` read and checked as `P`'s options, and written back out.
+fn checked_value<P: Recipe>(value: Value) -> Result<Value, RecipeFileError> {
+    let options: P::Options = from_value(value, P::KIND)?;
+    P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
+    Ok(to_value(&options))
 }
 
 /// The recipes of one kind as the library lists them: by group, then by
@@ -365,6 +437,8 @@ impl Library {
             references: P::references(),
             code_entries: code_entries::<P>,
             code_value: code_value::<P>,
+            typed: typed_value::<P>,
+            check: checked_value::<P>,
         });
         self
     }
@@ -970,9 +1044,10 @@ impl Library {
     }
 
     /// The full settings tree of the recipe of kind `kind` that `reference`
-    /// names, in file form: its file's settings laid over its base's, down
-    /// to a recipe without a base or the defaults. References to other
-    /// recipes in it are kept as written, except that references a
+    /// names, in file form: every setting of its options as the recipe
+    /// reads them, including those its base, or a short file's own reader,
+    /// fills in. References to other recipes in it are written as their
+    /// authors wrote them, never as links, except that references a
     /// built-in recipe wrote without a namespace get `builtin:` in front,
     /// so they keep naming built-in recipes.
     ///
@@ -980,21 +1055,46 @@ impl Library {
     ///
     /// Returns the errors of [`find`](Self::find) for the reference and for
     /// every `base` in the chain (an unknown base as
-    /// [`RecipeFileError::UnknownBase`]), and
-    /// [`RecipeFileError::BaseCycle`] when the chain loops.
+    /// [`RecipeFileError::UnknownBase`]), [`RecipeFileError::BaseCycle`]
+    /// when the chain loops, and the errors of
+    /// [`resolve`](Self::resolve) reading the recipe.
     pub fn settings(&self, kind: &str, reference: &str) -> Result<Value, RecipeFileError> {
+        let (layer, key) = self.find(kind, reference)?;
+        self.full(kind, layer, &key, &mut Vec::new(), Via::Start)
+    }
+
+    /// The settings tree of the recipe of kind `kind` that `reference`
+    /// names, as its file gives them: its own settings laid over its base's
+    /// full settings. Cheaper than [`settings`](Self::settings), for a quick
+    /// look at a recipe's own settings, such as how many layers an Ecotope
+    /// has.
+    ///
+    /// Unlike [`settings`](Self::settings), the references to other recipes
+    /// in it are neither followed nor checked, so one may name no recipe at
+    /// all, and the recipe's own settings aren't completed or checked by
+    /// its type: a setting the file leaves out may be missing, and one may
+    /// be invalid. Its `base` is still read in full. References a built-in
+    /// recipe wrote without a namespace get `builtin:` in front.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`find`](Self::find) for the reference, and of
+    /// reading its `base` chain as [`settings`](Self::settings) does.
+    pub fn unlinked_settings(&self, kind: &str, reference: &str) -> Result<Value, RecipeFileError> {
         let (layer, key) = self.find(kind, reference)?;
         self.settings_of(kind, layer, &key, &mut Vec::new())
     }
 
     /// The full settings tree of `document`, a project file of kind `kind`
-    /// named `key`, laid over its base through this library the way
-    /// [`settings`](Self::settings) does. The document need not be in the
-    /// library, such as one about to be saved.
+    /// named `key`, in file form as [`settings`](Self::settings) gives
+    /// it: its settings laid over its base's full settings, read and
+    /// checked. The document need not be in the library, such as one about
+    /// to be saved.
     ///
     /// # Errors
     ///
-    /// As for [`settings`](Self::settings).
+    /// As for [`settings`](Self::settings), and the errors reading and
+    /// checking the document's settings as the kind's options.
     pub fn document_settings(
         &self,
         kind: &str,
@@ -1002,17 +1102,137 @@ impl Library {
         document: &Document,
     ) -> Result<Value, RecipeFileError> {
         let entry = self.kind_or_error(kind)?;
-        self.over_base(entry, Layer::Project, key, document, &mut Vec::new())
+        let mut chain = Vec::new();
+        let value = self.over_base(entry, Layer::Project, key, document, &mut chain)?;
+        let mut full = self
+            .complete(entry, value, &mut chain)
+            .map_err(|error| error.at(entry.kind))?;
+        restore_references(&mut full);
+        Ok(full)
     }
 
-    /// The full settings tree of the recipe `key` of kind `kind` in
-    /// `layer`, with the recipes being laid in `chain`.
+    /// The full settings of the recipe `key` of kind `kind` in `layer`, in
+    /// file form, reached as `via` from the recipes in `chain`.
+    fn full(
+        &self,
+        kind: &str,
+        layer: Layer,
+        key: &str,
+        chain: &mut Chain,
+        via: Via,
+    ) -> Result<Value, RecipeFileError> {
+        let entry = self.kind_or_error(kind)?;
+        let mut value = (entry.typed)(self, layer, key, chain, via)?;
+        restore_references(&mut value);
+        Ok(value)
+    }
+
+    /// `value`, settings of the kind `entry` describes in file form, with
+    /// every reference linked, read and checked as the kind's options, and
+    /// written back out.
+    fn complete(
+        &self,
+        entry: &KindEntry,
+        mut value: Value,
+        chain: &mut Chain,
+    ) -> Result<Value, RecipeFileError> {
+        self.link_slots(entry.references.slots, &mut value, chain)?;
+        (entry.check)(value)
+    }
+
+    /// Replaces each reference `slots` finds in `value` with a link to the
+    /// full settings it names, with the slot's own changes laid over them.
+    /// A reference inside another one is linked as part of it. Errors name
+    /// the slot's path.
+    fn link_slots(
+        &self,
+        slots: fn(&Value) -> Vec<ReferenceSlot>,
+        value: &mut Value,
+        chain: &mut Chain,
+    ) -> Result<(), RecipeFileError> {
+        let mut slots = slots(value);
+        slots.sort_by_key(|slot| slot.path.matches('.').count());
+        let mut linked: Vec<String> = Vec::new();
+        for slot in slots {
+            let inside = |outer: &String| {
+                slot.path
+                    .strip_prefix(outer.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+            };
+            if linked.iter().any(inside) {
+                continue;
+            }
+            let Some(authored) = setting_mut(value, &slot.path) else {
+                continue;
+            };
+            let settings = self
+                .slot_settings(&slot, authored, chain)
+                .map_err(|error| error.at(&slot.path))?;
+            *authored = link(authored.take(), settings);
+            linked.push(slot.path);
+        }
+        Ok(())
+    }
+
+    /// The full settings `slot` names, as links in its kind's typed
+    /// settings: the recipe's, or with the changes in `authored`, a map
+    /// with a `base`, laid over them and checked again.
+    fn slot_settings(
+        &self,
+        slot: &ReferenceSlot,
+        authored: &Value,
+        chain: &mut Chain,
+    ) -> Result<Value, RecipeFileError> {
+        let entry = self.kind_or_error(slot.kind)?;
+        let (layer, key) = self.find_from(slot.kind, &slot.reference, Layer::Project)?;
+        let changes = authored
+            .as_object()
+            .map(|map| {
+                let mut map = map.clone();
+                map.remove("base");
+                map
+            })
+            .filter(|map| !map.is_empty());
+        match changes {
+            None => (entry.typed)(self, layer, &key, chain, Via::Reference),
+            Some(changes) => {
+                let mut value = self.full(slot.kind, layer, &key, chain, Via::Reference)?;
+                merge(&mut value, Value::Object(changes));
+                self.complete(entry, value, chain)
+            }
+        }
+    }
+
+    /// Links again the references in `value`, settings of a recipe of kind
+    /// `kind` that hold links (see [`link`](super::link)), after an edit:
+    /// a link replaced by a plain reference, or a link whose reference was
+    /// changed while its settings were not, is linked to the settings its
+    /// reference names now. References are read as a project file's are.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecipeFileError::UnknownKind`] for an unregistered kind,
+    /// and the errors of reading what a reference names, at the
+    /// reference's path. `value` is unchanged then.
+    pub fn relink(&self, kind: &str, value: &mut Value) -> Result<(), RecipeFileError> {
+        let entry = self.kind_or_error(kind)?;
+        let mut relinked = value.clone();
+        restore_references(&mut relinked);
+        self.link_slots(entry.references.slots, &mut relinked, &mut Vec::new())?;
+        *value = relinked;
+        Ok(())
+    }
+
+    /// The settings tree of the recipe `key` of kind `kind` in `layer`
+    /// before it is read: its file's settings laid over its base's full
+    /// settings, references as written, reached from the recipes in
+    /// `chain`.
     fn settings_of(
         &self,
         kind: &str,
         layer: Layer,
         key: &str,
-        chain: &mut Vec<(Layer, String)>,
+        chain: &mut Chain,
     ) -> Result<Value, RecipeFileError> {
         let entry = self.kind_or_error(kind)?;
         let unknown = || RecipeFileError::UnknownRecipe {
@@ -1039,37 +1259,24 @@ impl Library {
     }
 
     /// `document`'s settings laid over its base's full settings, for the
-    /// file `key` in `layer` of the kind `entry` describes, with the
-    /// recipes being laid in `chain`.
+    /// file `key` in `layer` of the kind `entry` describes, reached from
+    /// the recipes in `chain`.
     fn over_base(
         &self,
         entry: &KindEntry,
         layer: Layer,
         key: &str,
         document: &Document,
-        chain: &mut Vec<(Layer, String)>,
+        chain: &mut Chain,
     ) -> Result<Value, RecipeFileError> {
-        // A recipe already being laid closes a loop.
-        let this = (layer, key.to_owned());
-        if chain.contains(&this) {
-            let mut keys: Vec<String> = chain.iter().map(|(_, key)| key.clone()).collect();
-            keys.push(key.to_owned());
-            return Err(RecipeFileError::BaseCycle {
-                kind: entry.kind.to_owned(),
-                keys,
-            });
-        }
-
-        // The base's settings, or the defaults.
-        chain.push(this);
-        let base = match &document.base {
-            Some(base) => self
-                .find_base(entry.kind, base, layer, key)
-                .and_then(|(layer, base)| self.settings_of(entry.kind, layer, &base, chain)),
-            None => Ok((entry.default_value)()),
+        // The base's full settings, or the defaults.
+        let mut value = match &document.base {
+            Some(base) => {
+                let (layer, base) = self.find_base(entry.kind, base, layer, key)?;
+                self.full(entry.kind, layer, &base, chain, Via::Base)?
+            }
+            None => (entry.default_value)(),
         };
-        chain.pop();
-        let mut value = base?;
 
         // This file's settings over them.
         if let Some(settings) = &document.settings {
@@ -1165,7 +1372,7 @@ impl Library {
         let base = match &document.base {
             Some(base) => {
                 let (layer, base) = self.find_base(entry.kind, base, Layer::Project, key)?;
-                self.settings_of(entry.kind, layer, &base, &mut Vec::new())?
+                self.full(entry.kind, layer, &base, &mut Vec::new(), Via::Start)?
             }
             None => (entry.default_value)(),
         };
@@ -1240,6 +1447,12 @@ impl Library {
     /// the recipes it refers to found here too. The recipe's key never
     /// includes the namespace. [`find`](Self::find) gives its layer.
     ///
+    /// Each reference in its settings (see [`References`]) is read as a
+    /// [`link`](super::link): the reference as written, beside the full
+    /// settings it names with the reference's own changes laid over them,
+    /// so the recipe can be drawn, and written back to a file, without a
+    /// library.
+    ///
     /// The library remembers the recipe: asking again gives the same `Arc`
     /// until the library changes. Errors are not remembered.
     ///
@@ -1251,11 +1464,13 @@ impl Library {
     /// # Errors
     ///
     /// Returns the errors of [`settings`](Self::settings), the errors of
-    /// expanding the recipes it refers to, and the errors of reading and
-    /// checking its options, as [`read`](crate::recipe::read) does.
+    /// reading the recipes it refers to (at the referring setting's path),
+    /// [`RecipeFileError::ReferenceCycle`] when they lead back to a recipe
+    /// being read, and the errors of reading and checking its options, as
+    /// [`read`](crate::recipe::read) does.
     pub fn resolve<P: Recipe>(&self, reference: &str) -> Result<Arc<P>, RecipeFileError> {
         let found = self.find(P::KIND, reference)?;
-        self.resolve_found(found)
+        self.resolve_found(found, &mut Vec::new(), Via::Start)
     }
 
     /// [`resolve`](Self::resolve) for a reference written in a file of
@@ -1271,14 +1486,17 @@ impl Library {
         from: Layer,
     ) -> Result<Arc<P>, RecipeFileError> {
         let found = self.find_from(P::KIND, reference, from)?;
-        self.resolve_found(found)
+        self.resolve_found(found, &mut Vec::new(), Via::Start)
     }
 
-    /// The recipe of type `P` found as `(layer, key)`: the one read before,
-    /// or one read now and remembered.
+    /// The recipe of type `P` found as `(layer, key)`, reached as `via`
+    /// from the recipes in `chain`: the one read before, or one read now
+    /// and remembered.
     fn resolve_found<P: Recipe>(
         &self,
         (layer, key): (Layer, String),
+        chain: &mut Chain,
+        via: Via,
     ) -> Result<Arc<P>, RecipeFileError> {
         let remembered = |recipes: &HashMap<_, Remembered>, name| {
             recipes
@@ -1298,7 +1516,7 @@ impl Library {
 
         // Read it without the lock, since reading resolves the recipes it
         // refers to; keep the first copy if another thread read it too.
-        let recipe = Arc::new(self.read_found::<P>(layer, &name.2)?);
+        let recipe = Arc::new(self.read_found::<P>(layer, &name.2, chain, via)?);
         let mut recipes = recipes();
         if let Some(first) = remembered(&recipes, &name) {
             return Ok(first);
@@ -1307,10 +1525,39 @@ impl Library {
         Ok(recipe)
     }
 
-    /// Reads the recipe of type `P` found as `(layer, key)`.
-    fn read_found<P: Recipe>(&self, layer: Layer, key: &str) -> Result<P, RecipeFileError> {
+    /// Reads the recipe of type `P` found as `(layer, key)`, reached as
+    /// `via` from the recipes in `chain`. A recipe already in `chain`
+    /// closes a loop: [`RecipeFileError::BaseCycle`] when only bases lead
+    /// back to it, and [`RecipeFileError::ReferenceCycle`] otherwise.
+    fn read_found<P: Recipe>(
+        &self,
+        layer: Layer,
+        key: &str,
+        chain: &mut Chain,
+        via: Via,
+    ) -> Result<P, RecipeFileError> {
+        let same = |(kind, l, k, _): &(&str, Layer, String, Via)| {
+            *kind == P::KIND && *l == layer && k == key
+        };
+        if let Some(start) = chain.iter().position(same) {
+            return Err(cycle(&chain[start..], P::KIND, key, via));
+        }
+        chain.push((P::KIND, layer, key.to_owned(), via));
+        let read = self.read_in_chain::<P>(layer, key, chain);
+        chain.pop();
+        read
+    }
+
+    /// Reads the recipe of type `P` found as `(layer, key)`, the last of
+    /// the recipes in `chain`.
+    fn read_in_chain<P: Recipe>(
+        &self,
+        layer: Layer,
+        key: &str,
+        chain: &mut Chain,
+    ) -> Result<P, RecipeFileError> {
         let key = key.to_owned();
-        let value = self.settings_of(P::KIND, layer, &key, &mut Vec::new())?;
+        let value = self.settings_of(P::KIND, layer, &key, chain)?;
         let (meta, base) = match layer {
             Layer::BuiltIn if self.code_backed(P::KIND) => {
                 let recipe = P::named(&key).expect("settings_of found the code recipe");
@@ -1328,7 +1575,7 @@ impl Library {
                 (meta, self.root_builtin::<P>(&key, document))
             }
         };
-        self.finish(value, meta, base)
+        self.finish(value, meta, base, chain)
     }
 
     /// Reads a recipe of type `P` from the text of a file, like
@@ -1342,21 +1589,31 @@ impl Library {
     /// [`Document::parse`] gives them.
     pub fn read<P: Recipe>(&self, key: &str, text: &str) -> Result<P, RecipeFileError> {
         let document = Document::parse(P::KIND, text)?;
-        let value = self.document_settings(P::KIND, key, &document)?;
+        let entry = self.kind_or_error(P::KIND)?;
+        let mut chain = Vec::new();
+        let value = self.over_base(entry, Layer::Project, key, &document, &mut chain)?;
         let meta = RecipeMeta::from_document(key, &document);
-        self.finish(value, meta, self.root_builtin::<P>(key, &document))
+        self.finish(
+            value,
+            meta,
+            self.root_builtin::<P>(key, &document),
+            &mut chain,
+        )
     }
 
     /// The recipe of type `P` with the full settings `value`, its name
-    /// parts and the code catalogue's recipe it inherits fields from.
+    /// parts and the code catalogue's recipe it inherits fields from, read
+    /// from the recipes in `chain`.
     fn finish<P: Recipe>(
         &self,
         mut value: Value,
         meta: RecipeMeta,
         base: Option<&'static P>,
+        chain: &mut Chain,
     ) -> Result<P, RecipeFileError> {
-        // References replaced by what they name.
-        (P::references().expand)(&mut value, self).map_err(|error| error.at(P::KIND))?;
+        // References replaced by links to what they name.
+        self.link_slots(P::references().slots, &mut value, chain)
+            .map_err(|error| error.at(P::KIND))?;
 
         // Read and check the options.
         let options: P::Options = from_value(value, P::KIND)?;
@@ -1499,9 +1756,14 @@ fn code_entries<P: Recipe>() -> Vec<Entry> {
         .collect()
 }
 
-/// The settings tree of the recipe `key` of `P`'s code catalogue.
+/// The settings tree of the recipe `key` of `P`'s code catalogue, as a
+/// file writes them.
 fn code_value<P: Recipe>(key: &str) -> Option<Value> {
-    P::named(key).map(|recipe| to_value(recipe.options()))
+    P::named(key).map(|recipe| {
+        let mut value = to_value(recipe.options());
+        restore_references(&mut value);
+        value
+    })
 }
 
 /// The name parts of `recipe`, from a code catalogue.

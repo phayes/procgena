@@ -270,7 +270,10 @@ fn setup(
         Transform::from_xyz(0.0, -0.001, GROUND_Z),
     ));
     // One request lets the ring clear the ground before porcini grow.
-    let glade = procgena_biome::EcotopeRecipe::from_yaml("glade", r"
+    // The mushrooms it names are looked up among the built-in recipes.
+    let mut library = procgena_core::library::Library::new();
+    procgena_biome::register(&mut library);
+    let glade = library.read::<procgena_biome::EcotopeRecipe>("glade", r"
 ecotope:
   layers:
     rings:

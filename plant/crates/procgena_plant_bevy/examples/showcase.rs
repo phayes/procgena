@@ -152,6 +152,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
     let rows = PAGES[page.0];
     let layout = Layout::for_columns(widest_row(rows));
@@ -166,7 +167,7 @@ fn setup(
         for (column, name) in names.iter().enumerate() {
             let across = (column as f32 - (names.len() as f32 - 1.0) * 0.5) * layout.across;
             let center = right * across + away * (up / pitch);
-            let recipe = CompiledCover::named(name).expect("a field recipe");
+            let recipe = CompiledCover::named(&library, name).expect("a field recipe");
             let density_map = common::setting::spawn_setting(
                 &mut commands,
                 &mut meshes,
@@ -179,7 +180,7 @@ fn setup(
             commands.spawn((
                 PlantCover {
                     density_map,
-                    ..PlantCover::from_recipe(recipe, Vec2::splat(layout.patch))
+                    ..PlantCover::from_recipe(&recipe, Vec2::splat(layout.patch))
                 },
                 Transform::from_translation(center),
             ));

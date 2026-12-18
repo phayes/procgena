@@ -22,6 +22,10 @@ exclude = ["/tests/golden/"]
 # for the game (a Bevy feature change costs DEMO ARPG GAME a full Bevy rebuild).
 [dependencies]
 procgena_biome = { path = "../../../biome/crates/procgena_biome" }
+# The recipe library covers and plant files are looked up in, and the Bevy
+# resource that holds the app's library.
+procgena_core = { path = "../../../core/crates/procgena_core" }
+procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 bevy = { version = "0.20", default-features = false, features = [
   "std",
   "bevy_asset",

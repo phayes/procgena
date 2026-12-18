@@ -3302,7 +3302,7 @@ decisions and each step's "done when" are in
 | Milestone | Covers | Needs |
 |---|---|---|
 | **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: built (2026-12-16).** All 1,693 built-in recipes written out as files load in 187 ms in a release build. Churn window | None |
-| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in | AL1; step 1 of the impostor overhaul |
+| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** Still open: `procgena_tree_bevy`, which is not in the workspace and does not build, reads grove files without a library | AL1; step 1 of the impostor overhaul |
 | **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed | AL4 |
@@ -3613,15 +3613,12 @@ where the details are.
 30. **What a name inside a built-in recipe means (ST2).** A project saves
     its own `pine_small`. The built-in `pine_forest_floor` Ecotope says
     `tree: pine_small`, meaning the built-in tree. A project Ecotope based
-    on `pine_forest_floor` inherits that line. Today the bare name is then
-    ambiguous (built-in or project), and you can't add the prefix because
-    the line lives in the built-in file. **Decided by the user
-    (2026-11-24):** a name resolves first in the namespace of the file it
-    was written in, so
-    names in built-in files always mean `builtin:`, and project files see
-    their own recipes first. This needs the merge to remember which file
-    each line came from. The alternative is to keep it ambiguous and make
-    the user override the line in their own file.
+    on `pine_forest_floor` inherits that line, and the bare name could mean
+    either. **Decided by the user (2026-11-24):** a name resolves first in
+    the namespace of the file it was written in, so names in built-in
+    files always mean `builtin:`, and project files see their own recipes
+    first. The library holds a built-in file's references as
+    `builtin:key`.
 31. **Relief height for ground rules.** *Retired 2026-11-26:* ground
     paint was removed (see "Ground paint"); BP may raise it again.
 

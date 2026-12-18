@@ -350,15 +350,7 @@ fn editor(
     );
     let size = editor.show(ctx, &preview);
 
-    preview.project_textures.clear();
-    preview.project_textures.extend(
-        editor
-            .library
-            .items
-            .iter()
-            .filter(|d| !d.builtin && !d.detached && d.saved.kind == "texture")
-            .map(|d| (d.key.clone(), d.saved.clone())),
-    );
+    preview.library = editor.library.core().clone();
     preview.terrain = editor.terrain;
     preview.terrain.provisional = editor.library.current().adjusting();
     preview.neighbour = editor.neighbour().map(|d| d.saved.clone());

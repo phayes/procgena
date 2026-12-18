@@ -143,7 +143,9 @@ fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut far_materials: ResMut<Assets<FarPlantMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    library: Res<AssetLibrary>,
 ) {
+    let meadow = CompiledCover::named(&library, "meadow").unwrap();
     let mut camera = commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(-6.0, 3.0, 14.0).looking_at(Vec3::new(2.0, 0.0, 0.0), Vec3::Y),
@@ -187,15 +189,11 @@ fn setup(
         let half = MEADOW * 0.5;
         commands.spawn((
             ground,
-            MeshMaterial3d(
-                far_materials.add(FarPlantMaterial {
-                    base: soil,
-                    extension: FarPlants::new(
-                        &CompiledCover::named("meadow").unwrap().clone().buffer,
-                    )
-                    .with_area(Rect::new(-half, -half, half, half)),
-                }),
-            ),
+            MeshMaterial3d(far_materials.add(FarPlantMaterial {
+                base: soil,
+                extension:
+                    FarPlants::new(&meadow.buffer).with_area(Rect::new(-half, -half, half, half)),
+            })),
         ));
     }
     let _ = common::spawn_person(
@@ -208,12 +206,12 @@ fn setup(
     // The meadow, with a clearing 12 m across at its centre.
     commands.spawn(PlantCover {
         density_map: Some(images.add(clearing_mask(1024, Vec2::splat(0.5), 6.0 / MEADOW))),
-        ..PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(MEADOW))
+        ..PlantCover::from_recipe(&meadow, Vec2::splat(MEADOW))
     });
     // A patch of tall prairie beyond the clearing.
     commands.spawn((
         PlantCover::from_recipe(
-            CompiledCover::named("tall_prairie").unwrap(),
+            &CompiledCover::named(&library, "tall_prairie").unwrap(),
             Vec2::new(24.0, 16.0),
         ),
         Transform::from_xyz(4.0, 0.0, -16.0),

@@ -34,12 +34,14 @@ use crate::{PlantQuality, PlantSettings};
 ///     mut commands: Commands,
 ///     mut meshes: ResMut<Assets<Mesh>>,
 ///     mut materials: ResMut<Assets<FarPlantMaterial>>,
+///     library: Res<AssetLibrary>,
 /// ) {
+///     let meadow = CompiledCover::named(&library, "meadow").unwrap();
 ///     commands.spawn((
 ///         Mesh3d(meshes.add(Plane3d::default().mesh().size(500.0, 500.0))),
 ///         MeshMaterial3d(materials.add(FarPlantMaterial {
 ///             base: StandardMaterial::from_color(Color::srgb(0.2, 0.15, 0.09)),
-///             extension: FarPlants::new(&CompiledCover::named("meadow").unwrap().clone().buffer),
+///             extension: FarPlants::new(&meadow.buffer),
 ///         })),
 ///     ));
 /// }

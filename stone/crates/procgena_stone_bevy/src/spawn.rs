@@ -442,7 +442,7 @@ pub(crate) fn finish_generation(
     mut cache: ResMut<StoneCache>,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
-    (asset_server, procedural): procgena_texture_bevy::Sources,
+    (asset_server, procedural, library): procgena_texture_bevy::Sources,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StoneMaterial>>,
 ) {
@@ -487,6 +487,7 @@ pub(crate) fn finish_generation(
                         .or_insert_with(|| {
                             let [color, normal, orh] = procgena_texture_bevy::generate(
                                 procedural.as_deref(),
+                                library.as_deref(),
                                 &asset_server,
                                 set,
                                 size.as_str(),

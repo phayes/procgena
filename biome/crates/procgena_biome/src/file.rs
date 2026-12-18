@@ -1,10 +1,8 @@
 //! Preserve authored references separately from resolved placement data.
-use crate::{
-    Biome, BiomeRecipe, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed,
-};
+use crate::{Biome, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed};
 use procgena_core::{
     ChildKey,
-    library::{Layer, Library, ReferenceSlot, References, expand_slot, slot_reference},
+    library::{ReferenceSlot, References, link, read_link, slot_reference},
     recipe::{self, Recipe, RecipeFileError, RecipeMeta},
 };
 use procgena_terrain::{Flags, Landform, TerrainRecipe};
@@ -15,11 +13,91 @@ use std::{
     sync::LazyLock,
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+/// The Ecotope of a Biome rule, as its file gives it.
+///
+/// A recipe reference such as `"boulder_field"` doesn't read as one: read
+/// the file through
+/// [`Library::read`](procgena_core::library::Library::read) or
+/// [`Library::resolve`](procgena_core::library::Library::resolve), which
+/// turn its references into links.
+#[derive(Debug, Clone, PartialEq)]
 pub enum EcotopeSource {
-    Recipe(String),
+    /// Ecotope settings given in full.
     Inline(Ecotope),
+    /// A link (see [`link`](procgena_core::library::link)): the reference
+    /// its author wrote, and the Ecotope it names. Written back as a link.
+    Linked {
+        /// The reference as its author wrote it.
+        reference: Value,
+        /// The Ecotope the reference names, with any changes applied.
+        ecotope: Ecotope,
+    },
+}
+
+impl Serialize for EcotopeSource {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Inline(ecotope) => ecotope.serialize(s),
+            Self::Linked { reference, ecotope } => {
+                link(reference.clone(), recipe::to_value(ecotope)).serialize(s)
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for EcotopeSource {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match read_source(Value::deserialize(d)?, "ecotope")? {
+            Source::Inline(ecotope) => Self::Inline(ecotope),
+            Source::Linked(reference, ecotope) => Self::Linked { reference, ecotope },
+        })
+    }
+}
+
+/// Why a recipe reference was refused: the `kind` recipe `reference` is
+/// named in settings read without a library to look it up in.
+pub(crate) fn unlinked(kind: &str, reference: &str) -> String {
+    format!(
+        "the {kind} recipe {reference:?} can't be looked up without a library: \
+         open the file through a library (Library::read or Library::resolve)"
+    )
+}
+
+/// A recipe given inline, or given by a link.
+pub(crate) enum Source<T> {
+    Inline(T),
+    Linked(Value, T),
+}
+
+/// Reads `value` as a [`Source`] of `T`, whose recipe kind is `kind`, such
+/// as `"terrain"`. A link is recognised first; a recipe reference is
+/// refused (see [`unlinked`]); a malformed link, or settings that don't
+/// read as `T`, give an error naming the setting's path within them.
+pub(crate) fn read_source<T: serde::de::DeserializeOwned, E: serde::de::Error>(
+    value: Value,
+    kind: &str,
+) -> Result<Source<T>, E> {
+    let settings = |value: Value| {
+        recipe::from_value::<T>(value, "").map_err(|error| match error {
+            RecipeFileError::Setting { path, message } if path == "." => E::custom(message),
+            error => E::custom(error),
+        })
+    };
+    if let Some((reference, resolved)) = read_link(&value).map_err(E::custom)? {
+        if slot_reference(reference).is_none() {
+            return Err(E::custom(format!(
+                "Expected a {kind} recipe reference in a link"
+            )));
+        }
+        return Ok(Source::Linked(
+            reference.clone(),
+            settings(resolved.clone())?,
+        ));
+    }
+    if let Some(reference) = slot_reference(&value) {
+        return Err(E::custom(unlinked(kind, reference)));
+    }
+    settings(value).map(Source::Inline)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,7 +131,11 @@ impl Default for BiomeOptions {
     fn default() -> Self {
         Self {
             default_seed: 0,
-            terrain: BiomeTerrain::Recipe("plains".into()),
+            terrain: BiomeTerrain::recipe(
+                &crate::library::builtin()
+                    .resolve::<TerrainRecipe>("plains")
+                    .expect("the built-in plains Terrain"),
+            ),
             ecotopes: BTreeMap::new(),
         }
     }
@@ -77,13 +159,7 @@ fn flags(names: &[String]) -> Result<Flags, String> {
 impl RuleOptions {
     fn resolve(&self, key: &ChildKey) -> Result<EcotopeRule, String> {
         let ecotope = match &self.ecotope {
-            EcotopeSource::Recipe(name) => {
-                EcotopeRecipe::named(name.strip_prefix("builtin:").unwrap_or(name))
-                    .ok_or_else(|| format!("Unknown Ecotope {name}"))?
-                    .ecotope
-                    .clone()
-            }
-            EcotopeSource::Inline(e) => e.clone(),
+            EcotopeSource::Inline(e) | EcotopeSource::Linked { ecotope: e, .. } => e.clone(),
         };
         ecotope.validate()?;
         let mut landforms = Vec::new();
@@ -115,16 +191,7 @@ impl BiomeOptions {
     /// Resolve a checked terrain and a set of independently addressed Ecotopes.
     pub fn resolve(&self) -> Result<Biome, String> {
         let mut biome = Biome::empty(self.terrain.clone());
-        if let BiomeTerrain::Recipe(key) = &mut biome.terrain
-            && let Some(name) = key.strip_prefix("builtin:")
-        {
-            *key = name.to_owned().into();
-        }
-        TerrainRecipe::check(
-            &biome
-                .terrain_options(self.default_seed)
-                .map_err(|e| e.to_string())?,
-        )?;
+        TerrainRecipe::check(&biome.terrain_options(self.default_seed))?;
         let mut salts = BTreeSet::new();
         for (key, options) in &self.ecotopes {
             if !salts.insert(key.salt()) {
@@ -141,6 +208,14 @@ impl BiomeOptions {
 }
 
 /// A `.biome.yml` document. Resolve its options to obtain the runtime [`Biome`].
+///
+/// A Biome that names a Terrain or an Ecotope recipe, including one that
+/// leaves out its Terrain and so takes the plains recipe's, can only be
+/// read through a library: read files with
+/// [`Library::read`](procgena_core::library::Library::read) or
+/// [`Library::resolve`](procgena_core::library::Library::resolve).
+/// Reading one with [`procgena_core::recipe::read`] refuses each recipe
+/// reference.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeFile {
     pub meta: RecipeMeta,
@@ -173,30 +248,36 @@ impl Recipe for BiomeFile {
     }
     fn all() -> impl Iterator<Item = &'static Self> {
         static FILES: LazyLock<Vec<BiomeFile>> = LazyLock::new(|| {
+            // The embedded files, with the recipes they name looked up
+            // among the built-in recipes.
+            let read = |key: &str, text: &str| {
+                crate::library::builtin()
+                    .read::<BiomeFile>(key, text)
+                    .unwrap_or_else(|error| {
+                        panic!("built-in recipe {key} is not a valid Biome file: {error}")
+                    })
+            };
             let mut files = vec![
-                recipe::read("pine_glade", include_str!("../biomes/pine_glade.biome.yml"))
-                    .expect("pine_glade"),
-                recipe::read(
+                read("pine_glade", include_str!("../biomes/pine_glade.biome.yml")),
+                read(
                     "rock_garden",
                     include_str!("../biomes/rock_garden.biome.yml"),
-                )
-                .expect("rock_garden"),
-                recipe::read(
+                ),
+                read(
                     "tg_coastal_glade",
                     include_str!("../biomes/tg_coastal_glade.biome.yml"),
-                )
-                .expect("tg_coastal_glade"),
+                ),
             ];
-            files.extend(BiomeRecipe::BARE_LAND.into_iter().map(|p| BiomeFile {
+            files.extend(crate::recipes::bare_land().iter().map(|p| BiomeFile {
                 meta: RecipeMeta {
-                    key: p.key.into_owned(),
-                    name: p.name.into_owned(),
-                    description: p.description.into_owned(),
-                    group: p.group.into_owned(),
+                    key: p.key.to_string(),
+                    name: p.name.to_string(),
+                    description: p.description.to_string(),
+                    group: p.group.to_string(),
                     ..RecipeMeta::default()
                 },
                 options: BiomeOptions {
-                    terrain: p.biome.terrain,
+                    terrain: p.biome.terrain.clone(),
                     default_seed: p.default_seed,
                     ..Default::default()
                 },
@@ -209,7 +290,7 @@ impl Recipe for BiomeFile {
         options.resolve().map(drop)
     }
     fn references() -> References {
-        References { slots, expand }
+        References { slots }
     }
 }
 
@@ -236,33 +317,4 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
         }
     }
     result
-}
-
-fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
-    fn needs_expansion<P: Recipe>(v: &Value, r: &Library) -> bool {
-        slot_reference(v).is_some_and(|name| {
-            !v.is_string() || !matches!(r.find(P::KIND, name), Ok((Layer::BuiltIn, _)))
-        })
-    }
-    if needs_expansion::<TerrainRecipe>(&v["terrain"], r) {
-        expand_slot::<TerrainRecipe>(&mut v["terrain"], r).map_err(|e| e.at("terrain"))?;
-    }
-    for (key, rule) in v
-        .get_mut("ecotopes")
-        .and_then(Value::as_object_mut)
-        .into_iter()
-        .flatten()
-    {
-        let Some(source) = rule.get_mut("ecotope") else {
-            continue;
-        };
-        let path = format!("ecotopes.{key}.ecotope");
-        if needs_expansion::<EcotopeRecipe>(source, r) {
-            expand_slot::<EcotopeRecipe>(source, r).map_err(|e| e.at(&path))?;
-        }
-        if source.is_object() {
-            (EcotopeRecipe::references().expand)(source, r).map_err(|e| e.at(&path))?;
-        }
-    }
-    Ok(())
 }

@@ -12,8 +12,9 @@
 //!         .run();
 //! }
 //!
-//! fn setup(mut commands: Commands) {
-//!     commands.spawn(PlantCover::from_recipe(CompiledCover::named("meadow").unwrap(), Vec2::splat(64.0)));
+//! fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+//!     let meadow = CompiledCover::named(&library, "meadow").unwrap();
+//!     commands.spawn(PlantCover::from_recipe(&meadow, Vec2::splat(64.0)));
 //! }
 //! ```
 //!
@@ -32,7 +33,8 @@
 //! A [`PlantCover`] holds everything about how it looks: the plants that
 //! grow in it, each a [`PlantParams`] at its own density, scaled by a
 //! [`CoverEntry`], and
-//! the settings they share. Start from a [`CompiledCover`] or build one in
+//! the settings they share. Start from a [`CompiledCover`], looked up in the
+//! app's recipe library, the [`AssetLibrary`] resource, or build one in
 //! code from [`PlantRecipe`]s. [`FarPlantMaterial`] carries the grass's
 //! colour onto the ground beyond the last blade.
 //!
@@ -63,7 +65,7 @@ mod packed;
 mod physics;
 mod reach;
 mod render;
-pub use compiled::CompiledCover;
+pub use compiled::{CompiledCover, CoverError};
 pub use covers::{PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns};
 mod covers;
 mod settings;
@@ -86,6 +88,7 @@ pub use edit::{
 pub use far::{FarPlantMaterial, FarPlantPlugin, FarPlantUniform, FarPlants};
 pub use files::{CoverAsset, CoverLoader, PlantFilePlugin, PlantParamsLoader, PlantRecipeAsset};
 pub use physics::{PlantColliderBounds, PlantColliderSystems, PlantInteractorFromCollider};
+pub use procgena_core_bevy::AssetLibrary;
 /// The engine-free settings, recipes and files, from `procgena_plant`.
 pub use procgena_plant::{
     CoverBuffer, CoverEntry, GroundTint, MAX_BAKE_TEXELS, MAX_BRANCHES, MAX_PLANTS,
@@ -110,15 +113,15 @@ use bevy::shader::load_shader_library;
 /// The things a game needs, in one import.
 pub mod prelude {
     pub use crate::{
-        CompiledCover, CoverAsset, CoverBuffer, CoverEntry, FarPlantMaterial, FarPlantPlugin,
-        FarPlants, GroundTint, NoPlants, PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns,
-        PlantAccent, PlantArrangement, PlantBranches, PlantBrush, PlantBrushFootprint,
-        PlantBrushShape, PlantCamera, PlantColliderBounds, PlantColliderSystems, PlantCover,
-        PlantEdit, PlantEditOp, PlantFilePlugin, PlantGround, PlantInteractor,
-        PlantInteractorFootprint, PlantInteractorFromCollider, PlantInteractorSpread,
-        PlantLightFrame, PlantLightPlugin, PlantLightSystems, PlantParams, PlantPlugin,
-        PlantPlugins, PlantQuality, PlantRecipe, PlantRecipeAsset, PlantRegrowth, PlantSample,
-        PlantSampler, PlantSegment, PlantSettings, PlantShadows, PlantStats, PlantSun,
+        AssetLibrary, CompiledCover, CoverAsset, CoverBuffer, CoverEntry, FarPlantMaterial,
+        FarPlantPlugin, FarPlants, GroundTint, NoPlants, PlacedClump, PlacedClumps, PlacedCrown,
+        PlacedCrowns, PlantAccent, PlantArrangement, PlantBranches, PlantBrush,
+        PlantBrushFootprint, PlantBrushShape, PlantCamera, PlantColliderBounds,
+        PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp, PlantFilePlugin, PlantGround,
+        PlantInteractor, PlantInteractorFootprint, PlantInteractorFromCollider,
+        PlantInteractorSpread, PlantLightFrame, PlantLightPlugin, PlantLightSystems, PlantParams,
+        PlantPlugin, PlantPlugins, PlantQuality, PlantRecipe, PlantRecipeAsset, PlantRegrowth,
+        PlantSample, PlantSampler, PlantSegment, PlantSettings, PlantShadows, PlantStats, PlantSun,
         PlantSupport, PlantSystems, PlantVariation, PlantWind, PlantWindFrame, PlantWindPlugin,
         PlantWindSystems, Srgb,
     };
@@ -234,6 +237,10 @@ impl PluginGroup for PlantPlugins {
 /// the passes that draw them. Part of [`PlantPlugins`]; add it alone to leave
 /// out the far-grass material or plant and field file loading.
 ///
+/// It inserts an [`AssetLibrary`] if the app has none, and makes the app's
+/// library know Ecotopes, plants and the other kinds an Ecotope can name, so
+/// [`CompiledCover::named`] can look covers up in it.
+///
 /// The settings are the [`PlantSettings`] resource from then on; change that
 /// to change them at runtime. The built-in wind, and the built-in choice of
 /// light ([`PlantLightPlugin`]), can be left out:
@@ -296,6 +303,7 @@ impl Plugin for PlantPlugin {
             trample: load_embedded_asset!(app, "shaders/trample.wesl"),
         };
         register_types(app);
+        register_kinds(app);
         app.init_resource::<PlantWind>()
             .init_resource::<PlantWindFrame>()
             .init_resource::<clock::PlantClock>()
@@ -322,6 +330,14 @@ impl Plugin for PlantPlugin {
             app.add_plugins(PlantLightPlugin);
         }
     }
+}
+
+/// Makes the app's [`AssetLibrary`] know Ecotopes, plants and every other
+/// kind an Ecotope can name, so covers can be looked up and read in it.
+fn register_kinds(app: &mut App) {
+    AssetLibrary::register_kinds(app, "procgena_biome", |library| {
+        procgena_biome::register(library);
+    });
 }
 
 /// Registers everything a game puts in a scene, an inspector or a save file,

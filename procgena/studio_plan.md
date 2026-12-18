@@ -551,7 +551,8 @@ to `procgena_core::library`):
   `references:` in `catalogue!`): where its references are, and how to
   replace them with the settings they name before reading. An Ecotope can refer
   to assets. A Biome can refer to one Terrain and several Ecotopes. Built-in recipes refer only to built-in
-  recipes. Reading without a library is unchanged.
+  recipes. Settings read without a library refuse a reference and say
+  to open the file through a library.
 - **Used by.** `used_by(kind, key)` lists recipes that use a recipe as
   their `base` or refer to it, with the setting's path. ST1's metadata
   `ref` fields can replace the per-kind slot lists later.

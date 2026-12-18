@@ -1,7 +1,9 @@
 //! Preserve authored references for standalone saves and resolve project references via the library.
 use super::*;
-use procgena_core::library::{Library, ReferenceSlot, References, expand_slot, slot_reference};
-use procgena_core::recipe::{Recipe, RecipeFileError, from_value, merge, to_value};
+use procgena_core::library::{
+    ReferenceSlot, References, link, link_parts, read_link, slot_reference,
+};
+use procgena_core::recipe::{Recipe, from_value, merge, to_value};
 use serde::{Deserializer, Serializer, de::Error as _};
 use serde_json::Value;
 
@@ -37,30 +39,64 @@ use procgena_stone::StoneRecipe;
 
 pub const KINDS: [&str; 5] = ["flora", "stone", "mushroom", "deadwood", "plant"];
 
+/// The options `source` gives: a map of changes over the defaults, or a
+/// link, whose settings are read as they are. A recipe reference, alone or
+/// as a map's `base`, is refused: only a library can look it up.
 fn options<P: Recipe>(source: &Value) -> Result<P::Options, String> {
-    if source.get("base").is_some_and(|v| !v.is_string()) {
+    // A link holds its settings in full.
+    if let Some((reference, settings)) = read_link(source)? {
+        if slot_reference(reference).is_none() {
+            return Err(format!("Expected a {} recipe reference in a link", P::KIND));
+        }
+        if !settings.is_object() {
+            return Err(format!("Expected {} settings in a link", P::KIND));
+        }
+        let parsed = from_value(settings.clone(), P::KIND).map_err(|e| e.to_string())?;
+        P::check(&parsed)?;
+        return Ok(parsed);
+    }
+
+    // A reference needs a library to look it up.
+    if let Some(reference) = slot_reference(source) {
+        return Err(crate::file::unlinked(P::KIND, reference));
+    }
+    if source.get("base").is_some() {
         return Err(format!("Expected a {} recipe name in base", P::KIND));
     }
-    let mut changes = source.clone();
-    let mut value = if let Some(name) = slot_reference(source) {
-        let key = name.strip_prefix("builtin:").unwrap_or(name);
-        let recipe = P::named(key).ok_or_else(|| format!("Unknown {} recipe {name}", P::KIND))?;
-        to_value(recipe.options())
-    } else {
-        to_value(&P::Options::default())
-    };
-    if let Some(map) = changes.as_object_mut() {
-        map.remove("base");
-        merge(&mut value, changes);
-    } else if !source.is_string() {
-        return Err(format!("Expected {} recipe or options", P::KIND));
+
+    // Changes over the defaults.
+    if !source.is_object() {
+        return Err(format!("Expected {} options or a link", P::KIND));
     }
+    parse::<P>(to_value(&P::Options::default()), source.clone())
+}
+
+/// `changes` laid over `value`, read and checked as options of `P`.
+fn parse<P: Recipe>(mut value: Value, changes: Value) -> Result<P::Options, String> {
+    merge(&mut value, changes);
     let parsed = from_value(value, P::KIND).map_err(|e| e.to_string())?;
     P::check(&parsed)?;
     Ok(parsed)
 }
 
 impl Asset {
+    /// The asset of kind `kind`, such as `"stone"`, that `source` gives: a
+    /// link (see [`link`](procgena_core::library::link)) whose full
+    /// settings are used as they are, or a map of changes over the kind's
+    /// default options. An asset read from a link is written back as a
+    /// link, with its settings in full.
+    ///
+    /// A recipe reference such as `"boulder"`, or a map with a `base`, is
+    /// refused, since only a library can look it up: read the file through
+    /// [`Library::read`](procgena_core::library::Library::read) or
+    /// [`Library::resolve`](procgena_core::library::Library::resolve),
+    /// which turn its references into links.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for an unknown kind, a recipe reference, settings
+    /// that don't read or check as that kind's options, and a malformed
+    /// link.
     pub fn new(kind: &str, source: Value) -> Result<Self, String> {
         let options = Arc::new(match kind {
             "flora" => AssetOptions::Flora(options::<FloraRecipe>(&source)?),
@@ -70,7 +106,15 @@ impl Asset {
             "plant" => AssetOptions::Plant(options::<PlantRecipe>(&source)?),
             _ => return Err(format!("Unknown asset kind {kind}")),
         });
-        Ok(Self { source, options })
+        let (source, linked) = match link_parts(&source) {
+            Some((reference, _)) => (reference.clone(), true),
+            None => (source, false),
+        };
+        Ok(Self {
+            source,
+            options,
+            linked,
+        })
     }
     pub fn kind(&self) -> &'static str {
         match &*self.options {
@@ -102,15 +146,27 @@ impl Asset {
             AssetOptions::Plant(o) => to_value(o),
         }
     }
+    /// What the author wrote for this asset: a recipe reference, a map of
+    /// changes, or both. For an asset read from a link, the link's
+    /// reference.
     pub fn source(&self) -> &Value {
         &self.source
+    }
+    /// The asset as an Ecotope file's entry holds it: what the author
+    /// wrote, or for an asset read from a link, a link to its full settings.
+    fn data(&self) -> Value {
+        if self.linked {
+            link(self.source.clone(), self.settings())
+        } else {
+            self.source.clone()
+        }
     }
 }
 
 impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut value = to_value(&self.placement);
-        value[self.asset.kind()] = self.asset.source.clone();
+        value[self.asset.kind()] = self.asset.data();
         value.serialize(s)
     }
 }
@@ -134,7 +190,7 @@ impl<'de> Deserialize<'de> for Entry {
         Ok(Self { asset, placement })
     }
 }
-pub(super) const REFERENCES: References = References { slots, expand };
+pub(super) const REFERENCES: References = References { slots };
 
 fn slots(v: &Value) -> Vec<ReferenceSlot> {
     let mut result = Vec::new();
@@ -152,30 +208,4 @@ fn slots(v: &Value) -> Vec<ReferenceSlot> {
         }
     }
     result
-}
-fn expand(v: &mut Value, r: &Library) -> Result<(), RecipeFileError> {
-    for slot in slots(v) {
-        // Keep built-in names editable. Project definitions must be resolved
-        // through this library before the generator can use them.
-        if matches!(
-            r.find(slot.kind, &slot.reference),
-            Ok((procgena_core::library::Layer::BuiltIn, _))
-        ) {
-            continue;
-        }
-        let mut value = &mut *v;
-        for k in slot.path.split('.') {
-            value = &mut value[k];
-        }
-        match slot.kind {
-            "flora" => expand_slot::<FloraRecipe>(value, r).map(drop),
-            "stone" => expand_slot::<StoneRecipe>(value, r).map(drop),
-            "mushroom" => expand_slot::<MushroomRecipe>(value, r).map(drop),
-            "deadwood" => expand_slot::<DeadwoodRecipe>(value, r).map(drop),
-            "plant" => expand_slot::<PlantRecipe>(value, r).map(drop),
-            _ => unreachable!(),
-        }
-        .map_err(|e| e.at(&slot.path))?;
-    }
-    Ok(())
 }

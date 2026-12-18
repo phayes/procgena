@@ -126,8 +126,12 @@ fn default_patch() -> f32 {
 /// The file spelling is kept independently of the resolved generator options.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Asset {
+    /// What the author wrote: a recipe reference, a map of changes, or
+    /// both.
     source: serde_json::Value,
     options: Arc<AssetOptions>,
+    /// Whether the asset was read from a link; it is written back as one.
+    linked: bool,
 }
 #[derive(Debug, Clone, PartialEq)]
 // Each asset already lives behind a shared pointer. Boxing individual

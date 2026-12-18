@@ -9,9 +9,11 @@ use bevy::{
     render::{RenderApp, combined_bind_group::CombinedBindGroupData},
 };
 use procgena_core::{CopyAddress, SpecimenId};
+use procgena_core_bevy::AssetLibrary;
 use procgena_core_bevy::instanced::*;
-use procgena_flora::{FloraOptions, GameLevel};
+use procgena_flora::{FloraOptions, FloraRecipe, GameLevel};
 use procgena_impostor::*;
+use procgena_texture::{TextureOptions, TextureRecipe};
 
 /// The WGSL that `build.rs` linked from the WESL entry module `$name` in
 /// `src/shaders`.
@@ -45,6 +47,8 @@ impl Default for FloraCardRoot {
 
 impl Plugin for FloraPlugin {
     fn build(&self, app: &mut App) {
+        AssetLibrary::register::<FloraRecipe>(app);
+        AssetLibrary::register::<TextureRecipe>(app);
         app.init_resource::<FloraCardRoot>()
             .add_plugins(InstancedPlugin)
             .add_systems(Update, (draw, publish, promote::sync).chain());
@@ -143,6 +147,7 @@ fn draw(
     quad: Option<Res<ImpostorQuad>>,
     root: Res<FloraCardRoot>,
     server: Option<Res<AssetServer>>,
+    library: Option<Res<AssetLibrary>>,
 ) {
     for entity in removed.read() {
         if !batches.contains(entity)
@@ -161,7 +166,8 @@ fn draw(
             continue;
         }
         let card = batch.options.recipe.uses_card();
-        if let Err(message) = validate(&batch.options).and_then(|()| {
+        let bark = find_bark(library.as_deref(), &batch.options);
+        if let Err(message) = validate(&batch.options, &bark).and_then(|()| {
             if card && server.is_none() {
                 Err("Authored branch cards require an AssetServer".into())
             } else {
@@ -180,6 +186,7 @@ fn draw(
             let request = Request::new(
                 id,
                 options,
+                bark.clone(),
                 &mut materials,
                 &mut images,
                 card.then(|| {
@@ -248,10 +255,27 @@ fn draw(
     });
 }
 
-fn validate(options: &FloraOptions) -> Result<(), String> {
+/// The bark texture that `options.bark_texture` names, as
+/// [`find_bark`] gives it.
+type Bark = Result<Option<TextureOptions>, String>;
+
+/// The texture that `options.bark_texture` names in `library`: `Ok(None)`
+/// when it names none, and an error when it can't be found.
+fn find_bark(library: Option<&AssetLibrary>, options: &FloraOptions) -> Bark {
+    if options.bark_texture.is_empty() {
+        return Ok(None);
+    }
+    let library = library.ok_or("Asset library unavailable")?;
+    TextureOptions::find(library, &options.bark_texture).map(Some)
+}
+
+/// Checks `options` and the sizes of its maps with `bark`, its bark
+/// texture; a bark texture that can't be found is left to the painter.
+fn validate(options: &FloraOptions, bark: &Bark) -> Result<(), String> {
     options.validate()?;
+    let bark = bark.as_ref().ok().and_then(Option::as_ref);
     for foliage in [false, true] {
-        let size = procgena_gpu::flora_maps::size(options, foliage);
+        let size = procgena_gpu::flora_maps::size(options, bark, foliage);
         if size < 8 || !size.is_power_of_two() {
             return Err(format!("Unsupported flora map size {size}"));
         }

@@ -10,7 +10,6 @@ use bevy::math::{Quat, Vec3};
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::CompiledCover;
 use crate::covers::MaskKey;
 use crate::{CoverBuffer, CoverEntry, PlantAccent, PlantParams};
 
@@ -721,7 +720,7 @@ fn the_sampler_reads_what_each_field_grows() {
     let image = mask(&mut app, 16, 255, 128);
     let meadow = spawn(&mut app, 16.0, Some(image));
     let tall = spawn(&mut app, 4.0, None);
-    let prairie = CompiledCover::named("tall_prairie").unwrap().clone().buffer;
+    let prairie = crate::tests::cover("tall_prairie").buffer;
     app.world_mut().entity_mut(tall).insert((
         PlantCover::with_options(
             Vec2::splat(4.0),
@@ -746,16 +745,7 @@ fn the_sampler_reads_what_each_field_grows() {
     assert!((sampled.height_scale - 128.0 / 255.0).abs() < 1e-6);
     let typical = f32::midpoint(meadow_blade.height.x, meadow_blade.height.y);
     assert!((sampled.height - typical * 128.0 / 255.0).abs() < 1e-5);
-    assert!(
-        (sampled.blades_per_m2
-            - CompiledCover::named("meadow")
-                .unwrap()
-                .clone()
-                .buffer
-                .density())
-        .abs()
-            < 1e-3
-    );
+    assert!((sampled.blades_per_m2 - crate::tests::cover("meadow").buffer.density()).abs() < 1e-3);
 
     // Where the two overlap, the taller grass is the answer, and both are
     // there to read.

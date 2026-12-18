@@ -1,8 +1,9 @@
 # Recipes
 
 The [Ecotope catalogue](../../biome/crates/procgena_biome/ecotopes)
-includes 40 single-layer fields. `CompiledCover::all()` lists the GPU
-fields, and `CompiledCover::named("meadow")` finds one by key.
+includes 40 single-layer fields. `CompiledCover::all(&library)` lists the
+GPU fields in a recipe library, such as the app's `AssetLibrary`, and
+`CompiledCover::named(&library, "meadow")` finds one by key.
 `PlantRecipe::all()` lists the individual plant specimens. See
 [Plants and Ecotope cover](cover.md) for the file format.
 
@@ -57,7 +58,7 @@ as a `CoverEntry`:
 A field recipe named after a plant, such as `SALAL` or `BROOM`, grows that
 plant with the moss or grass around it; the other fields mix them in. Most
 field recipes grow a grass of their own that is not a plant recipe; copy it
-from the field (`CompiledCover::named("tall_prairie").unwrap().buffer.clone().plants[0].plant`).
+from the field (`CompiledCover::named(&library, "tall_prairie").unwrap().buffer.plants[0].plant`).
 
 ## Sizes
 

@@ -36,7 +36,7 @@
 //! The fields are the M3 look, without the optional terms (sheen, ground tint,
 //! toon bands) or any variation, so runs stay comparable across versions;
 //! each term and each kind of variation has a flag, to measure what it
-//! costs. The variation flags take `CompiledCover::named("summer_wild").unwrap().clone()`'s settings:
+//! costs. The variation flags take the `summer_wild` cover's settings:
 //! `--species` its other plants (whose heads also turn on the shape code),
 //! `--tufts` its grass's tufts and the field's bare patches, `--shape` its
 //! grass's twist, droop and fold, `--variation` its colour patches, dry tips
@@ -66,6 +66,8 @@ use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::time::Real;
+use procgena_core::library::Library;
+use procgena_plant_bevy::CoverError;
 use procgena_plant_bevy::prelude::*;
 
 const TERRAIN_SIZE: f32 = 2000.0;
@@ -134,7 +136,7 @@ struct Bench {
     shape: bool,
     variation: bool,
     /// Optional `--field` recipe used in place of the benchmark's default field.
-    field: Option<&'static CompiledCover>,
+    field: Option<CompiledCover>,
     /// Distances marked by `--lod-rings`, in metres from the camera.
     ///
     /// The rings follow the ground and mark the start of mid detail, far detail
@@ -172,7 +174,7 @@ struct Cli {
     tufts: bool,
     shape: bool,
     variation: bool,
-    field: Option<&'static CompiledCover>,
+    field: Option<CompiledCover>,
     lod_rings: bool,
     single_threaded: bool,
     plugin: bool,
@@ -236,8 +238,8 @@ fn parse_cli() -> Cli {
             "--variation" => cli.variation = true,
             "--field" => {
                 let name = args.next().expect("--field needs a recipe name");
-                let recipe = named_field(&name).unwrap_or_else(|| {
-                    panic!("unknown field {name}; use a CompiledCover, such as forest_ferns")
+                let recipe = named_field(&name).unwrap_or_else(|error| {
+                    panic!("{error}; use a plant cover, such as forest_ferns")
                 });
                 cli.field = Some(recipe);
             }
@@ -285,10 +287,17 @@ fn parse_cli() -> Cli {
     cli
 }
 
-/// Finds a Cover recipe case-insensitively; `Forest_Ferns` selects
+/// The built-in recipes, which the benchmark's fields come from.
+fn builtin_library() -> Library {
+    let mut library = Library::new();
+    procgena_biome::register(&mut library);
+    library
+}
+
+/// Finds a built-in cover case-insensitively; `Forest_Ferns` selects
 /// `forest_ferns`.
-fn named_field(name: &str) -> Option<&'static CompiledCover> {
-    CompiledCover::named(&name.to_ascii_lowercase())
+fn named_field(name: &str) -> Result<CompiledCover, CoverError> {
+    CompiledCover::named(&builtin_library(), &name.to_ascii_lowercase())
 }
 
 fn main() {
@@ -470,10 +479,12 @@ fn terrain_mesh() -> Mesh {
 fn bench_field(bench: &Bench) -> CoverBuffer {
     // DEMO ARPG GAME's blades are wider and fewer than a perspective game's (the
     // `arpg_camera` example's field); its camera asks for 2-pixel minimum width.
-    let mut field = if let Some(recipe) = bench.field {
+    let library = builtin_library();
+    let cover = |key| CompiledCover::named(&library, key).unwrap().buffer;
+    let mut field = if let Some(recipe) = &bench.field {
         recipe.buffer.clone()
     } else if bench.orthographic {
-        let prairie = &CompiledCover::named("tall_prairie").unwrap().clone().buffer;
+        let prairie = &cover("tall_prairie");
         let plant = PlantParams {
             // 36, not 45: the look approved at gate G1 drew 36 per m² while a
             // rounding bug capped 45 (fixed in the perf pass).
@@ -484,9 +495,9 @@ fn bench_field(bench: &Bench) -> CoverBuffer {
         };
         prairie.clone().with_plants(vec![CoverEntry::new(plant)])
     } else {
-        CompiledCover::named("meadow").unwrap().buffer.clone()
+        cover("meadow")
     };
-    let wild = &CompiledCover::named("summer_wild").unwrap().clone().buffer;
+    let wild = &cover("summer_wild");
     let (wild_grass, wild_others) = wild.plants.split_last().expect("summer wild has plants");
 
     // The field's settings.
@@ -874,15 +885,10 @@ mod tests {
 
     #[test]
     fn a_field_is_named_in_any_case() {
-        assert_eq!(
-            named_field("forest_ferns"),
-            Some(CompiledCover::named("forest_ferns").unwrap())
-        );
-        assert_eq!(
-            named_field("Forest_Ferns"),
-            Some(CompiledCover::named("forest_ferns").unwrap())
-        );
-        assert_eq!(named_field("no_such_field"), None);
+        let ferns = CompiledCover::named(&builtin_library(), "forest_ferns").unwrap();
+        assert_eq!(named_field("forest_ferns"), Ok(ferns.clone()));
+        assert_eq!(named_field("Forest_Ferns"), Ok(ferns));
+        assert!(named_field("no_such_field").is_err());
     }
 
     #[test]

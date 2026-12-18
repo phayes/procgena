@@ -15,8 +15,10 @@ pub(super) fn add(map: &mut Map<String, Value>, prefix: &str, value: Value) {
     }
 }
 /// What an Ecotope entry's asset is drawn from, as written: its recipe
-/// reference, its base's, a TreeGen species, or "Custom settings".
+/// reference, its base's, a TreeGen species, or "Custom settings". For a
+/// link, what its reference names.
 fn entry_source(asset: &Value) -> &str {
+    let asset = procgena_core::library::link_parts(asset).map_or(asset, |(reference, _)| reference);
     asset
         .as_str()
         .or_else(|| asset["base"].as_str())
@@ -360,11 +362,17 @@ impl Editor {
         if !error.is_empty() {
             self.library.note = error;
         }
+        // A picked asset, or a change inside a linked one, is linked again.
+        if !reset && value != *spec.value {
+            let core = self.library.core();
+            match settle_links(core, crate::recipes::ECOTOPE, &spec.value, &mut value) {
+                Ok(()) => spec.value = Arc::new(value),
+                Err(error) => self.library.note = error,
+            }
+        }
         let draft = self.library.selected();
         if reset {
             spec = draft.saved.clone()
-        } else if value != *spec.value {
-            spec.value = Arc::new(value)
         }
         if draft.current != spec || draft.adjusting() {
             draft.edit(spec, ui.input(|i| i.pointer.primary_down()));
@@ -381,15 +389,24 @@ fn edit_and_reopen_ecotope() {
     );
     assert_eq!(editor.library.current().key, "pine_forest_floor");
     let mut next = editor.displayed().clone();
-    let layers = Arc::make_mut(&mut next.value)["layers"]
-        .as_object_mut()
-        .unwrap();
+    let mut value = (*next.value).clone();
+    let layers = value["layers"].as_object_mut().unwrap();
     layers.remove("logs");
     layers["pines"]["entries"]
         .as_object_mut()
         .unwrap()
         .remove("pine_small");
     add_layer(layers, true);
+
+    // The inspector links the new layer's references.
+    settle_links(
+        editor.library.core(),
+        crate::recipes::ECOTOPE,
+        &next.value,
+        &mut value,
+    )
+    .unwrap();
+    next.value = Arc::new(value);
     editor.library.selected().edit(next, false);
     editor.library.selected().undo();
     assert!(editor.displayed().value["layers"]["logs"].is_object());
@@ -425,4 +442,409 @@ fn a_built_in_ecotope_shows_its_assets_by_key() {
     assert_eq!(source, "builtin:lichen_boulder");
     assert_eq!(reference_key(source), "lichen_boulder");
     assert!(names_recipe(source, "lichen_boulder", true));
+}
+
+/// A project with a fern and a boulder of its own, an Ecotope `my_floor`
+/// that names both, and a Biome `my_biome` that names the Ecotope. Each
+/// test passes its own `name`, so tests don't share a folder.
+#[cfg(test)]
+fn project_with_references(name: &str) -> std::path::PathBuf {
+    use procgena_core::library::recipe_path;
+    let folder = std::env::temp_dir().join(format!("procgena-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let lib = Library::open(Some(&folder));
+    let recipes = lib.project.as_ref().unwrap().recipes();
+    for (kind, key, text) in [
+        (
+            "stone",
+            "my_boulder",
+            "base: boulder\nstone:\n  scale: 1.5\n",
+        ),
+        ("plant", "my_fern", "base: fern\nplant:\n  width: 0.04\n"),
+        (
+            "ecotope",
+            "my_floor",
+            "ecotope:
+  default_seed: 5
+  layers:
+    stones:
+      priority: 900
+      algorithm: points
+      entries:
+        own_stone: { stone: my_boulder, density: 0.05, spacing: 2.0, variants: 3 }
+    ground:
+      priority: 100
+      algorithm: cover
+      entries:
+        own_fern: { plant: {base: my_fern, width: 0.05}, density: 1.0 }
+",
+        ),
+        (
+            "biome",
+            "my_biome",
+            "biome:\n  terrain: rolling_hills\n  ecotopes:\n    floor: { ecotope: my_floor }\n",
+        ),
+    ] {
+        let path = recipe_path(recipes, kind, key);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    folder
+}
+
+/// Every copy `ecotope` places on a small flat patch, written out.
+#[cfg(test)]
+fn placed(ecotope: &procgena_biome::Ecotope) -> Vec<String> {
+    use procgena_biome::{PlacementArea, PlacementInput};
+    let area = PlacementArea::new(glam::DVec2::new(10., -6.), glam::Vec2::splat(16.));
+    let input = PlacementInput::new(&procgena_core::FlatGround, area, ecotope.default_seed);
+    let placement = ecotope.place(&input).unwrap();
+    placement
+        .layers()
+        .iter()
+        .flat_map(|layer| layer.copies().iter().map(|copy| format!("{copy:?}")))
+        .collect()
+}
+
+/// The project draft of `kind` named `key` in `lib`.
+#[cfg(test)]
+fn project_draft<'a>(lib: &'a Library, kind: &str, key: &str) -> &'a crate::studio::library::Draft {
+    lib.items
+        .iter()
+        .find(|d| !d.builtin && d.key == key && d.current.kind == kind)
+        .unwrap()
+}
+
+/// Makes the project draft of `kind` named `key` the active one, edits its
+/// settings with `change` as its inspector does (see [`inspect`]) and
+/// saves it.
+#[cfg(test)]
+fn edit_and_save(lib: &mut Library, kind: &str, key: &str, change: impl FnOnce(&mut Value)) {
+    inspect(lib, kind, key, change);
+    lib.save(None).unwrap();
+}
+
+#[test]
+fn a_project_ecotope_and_biome_save_their_references_and_read_back() {
+    use crate::recipes::{BIOME, ECOTOPE, biome, ecotope};
+    use procgena_core::library::recipe_path;
+    let folder = project_with_references("references-saved");
+    let mut lib = Library::open(Some(&folder));
+    let floor = project_draft(&lib, ECOTOPE, "my_floor").current.clone();
+
+    // Saving each, with a change elsewhere, writes the references. The
+    // Biome is taken once the Ecotope it names has changed.
+    edit_and_save(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["stones"]["priority"] = json!(901);
+    });
+    let valley = project_draft(&lib, BIOME, "my_biome").current.clone();
+    let floor_in_valley = &valley.value["ecotopes"]["floor"]["ecotope"]["$resolved"];
+    assert_eq!(floor_in_valley["layers"]["stones"]["priority"], 901);
+    edit_and_save(&mut lib, BIOME, "my_biome", |value| {
+        value["ecotopes"]["floor"]["weight"] = json!(0.5);
+    });
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    let text = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+    assert!(!text.contains('$'), "{text}");
+    assert!(text.contains("stone: my_boulder"), "{text}");
+    assert!(text.contains("base: my_fern"), "{text}");
+    let text = std::fs::read_to_string(recipe_path(&recipes, BIOME, "my_biome")).unwrap();
+    assert!(!text.contains('$') && !text.contains("layers"), "{text}");
+    assert!(text.contains("ecotope: my_floor"), "{text}");
+
+    // Read back, they hold the same settings and place the same copies.
+    let restored = Library::open(Some(&folder));
+    let mut expected = (*floor.value).clone();
+    expected["layers"]["stones"]["priority"] = json!(901);
+    let read = &project_draft(&restored, ECOTOPE, "my_floor").current;
+    assert_eq!(*read.value, expected);
+    let before = ecotope(&floor).unwrap();
+    let after = ecotope(read).unwrap();
+    assert_eq!(placed(&after), placed(&before));
+    assert!(!placed(&after).is_empty());
+
+    let mut expected = (*valley.value).clone();
+    expected["ecotopes"]["floor"]["weight"] = json!(0.5);
+    let read = &project_draft(&restored, BIOME, "my_biome").current;
+    assert_eq!(*read.value, expected);
+    let before = biome(&valley).unwrap();
+    let after = biome(read).unwrap();
+    assert_eq!(
+        placed(&after.ecotope_rules[0].ecotope),
+        placed(&before.ecotope_rules[0].ecotope)
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn editing_a_project_plant_changes_the_ecotope_that_names_it() {
+    use crate::recipes::{ECOTOPE, ecotope};
+    use procgena_biome::AssetOptions;
+    use procgena_core::library::recipe_path;
+    let folder = project_with_references("references-followed");
+    let mut lib = Library::open(Some(&folder));
+    edit_and_save(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["stones"]["priority"] = json!(901);
+    });
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    let saved = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+
+    // The fern's lean, which the Ecotope doesn't change.
+    let lean = |spec: &crate::studio::library::Draft| {
+        let floor = ecotope(&spec.current).unwrap();
+        let ground = &floor.layers[&ChildKey::from_static("ground")];
+        let entry = &ground.entries[&ChildKey::from_static("own_fern")];
+        let AssetOptions::Plant(fern) = entry.asset.options() else {
+            panic!("expected a plant");
+        };
+        (fern.lean, fern.width)
+    };
+    let (old_lean, width) = lean(project_draft(&lib, ECOTOPE, "my_floor"));
+    assert_eq!(width, 0.05);
+    assert_ne!(old_lean, 0.9);
+    edit_and_save(&mut lib, "plant", "my_fern", |value| {
+        value["lean"] = json!(0.9);
+    });
+
+    // The open Ecotope follows at once, its file is untouched, and it
+    // reads the new fern when opened again.
+    assert_eq!(lean(project_draft(&lib, ECOTOPE, "my_floor")), (0.9, 0.05));
+    let text = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+    assert_eq!(text, saved);
+    let restored = Library::open(Some(&folder));
+    assert_eq!(
+        lean(project_draft(&restored, ECOTOPE, "my_floor")),
+        (0.9, 0.05)
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_entry_changed_in_the_inspector_saves_its_change() {
+    use crate::recipes::ECOTOPE;
+    use procgena_core::library::recipe_path;
+    let folder = project_with_references("references-replaced");
+    let mut lib = Library::open(Some(&folder));
+
+    // As the picker does: the fern's link is replaced whole, by a built-in's
+    // key, and the entry's density changes too.
+    edit_and_save(&mut lib, ECOTOPE, "my_floor", |value| {
+        let entry = &mut value["layers"]["ground"]["entries"]["own_fern"];
+        entry["plant"] = json!("moss");
+        entry["density"] = json!(3.0);
+    });
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    let text = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+    assert!(
+        text.contains("plant: moss") && !text.contains("my_fern"),
+        "{text}"
+    );
+
+    // Read back, the entry is the moss, linked again, with its density.
+    let restored = Library::open(Some(&folder));
+    let floor = &project_draft(&restored, ECOTOPE, "my_floor").current;
+    let entry = &floor.value["layers"]["ground"]["entries"]["own_fern"];
+    assert_eq!(entry_source(&entry["plant"]), "moss");
+    assert_eq!(entry["density"], 3.0);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Edits the project draft of `kind` named `key` as its inspector does:
+/// applies `change` to its settings, then settles its links.
+#[cfg(test)]
+fn inspect(lib: &mut Library, kind: &str, key: &str, change: impl FnOnce(&mut Value)) {
+    lib.active = lib
+        .items
+        .iter()
+        .position(|d| !d.builtin && d.key == key && d.current.kind == kind)
+        .unwrap();
+    let mut spec = lib.current().current.clone();
+    let mut value = (*spec.value).clone();
+    change(&mut value);
+    settle_links(lib.core(), kind, &spec.value, &mut value).unwrap();
+    spec.value = Arc::new(value);
+    lib.selected().edit(spec, false);
+}
+
+/// The two halves of the link at `path` in `value`.
+#[cfg(test)]
+fn link_at<'a>(value: &'a Value, path: &str) -> (&'a Value, &'a Value) {
+    let found = path.split('.').fold(value, |value, key| &value[key]);
+    procgena_core::library::link_parts(found)
+        .unwrap_or_else(|| panic!("no link at {path}: {found}"))
+}
+
+#[test]
+fn a_picked_reference_is_linked_by_the_library() {
+    use crate::recipes::{BIOME, ECOTOPE};
+    let folder = project_with_references("references-picked");
+    let mut lib = Library::open(Some(&folder));
+
+    // As the pickers write them: a built-in's key, and a project's.
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["ground"]["entries"]["own_fern"]["plant"] = json!("moss");
+    });
+    inspect(&mut lib, BIOME, "my_biome", |value| {
+        value["terrain"] = json!("dunes");
+        value["ecotopes"]["floor"]["ecotope"] = json!("my_floor");
+    });
+
+    // Each is a link to the settings the library gives for it.
+    let core = lib.core();
+    let typed = |kind: &str, key: &str| {
+        let mut value = core.settings(kind, key).unwrap();
+        core.relink(kind, &mut value).unwrap();
+        value
+    };
+    let floor = &project_draft(&lib, ECOTOPE, "my_floor").current.value;
+    let (reference, settings) = link_at(floor, "layers.ground.entries.own_fern.plant");
+    assert_eq!(reference, "moss");
+    assert_eq!(*settings, typed("plant", "moss"));
+    let valley = &project_draft(&lib, BIOME, "my_biome").current.value;
+    let (reference, settings) = link_at(valley, "terrain");
+    assert_eq!(reference, "dunes");
+    assert_eq!(*settings, typed("terrain", "dunes"));
+    let (reference, settings) = link_at(valley, "ecotopes.floor.ecotope");
+    assert_eq!(reference, "my_floor");
+    assert_eq!(*settings, typed(ECOTOPE, "my_floor"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_edit_inside_a_link_goes_into_its_reference() {
+    use crate::recipes::{BIOME, ECOTOPE, ecotope};
+    use procgena_biome::AssetOptions;
+    use procgena_core::library::recipe_path;
+    let folder = project_with_references("references-edited");
+    let mut lib = Library::open(Some(&folder));
+    let fern = "layers.ground.entries.own_fern.plant";
+
+    // A change made in the fern's settings alone becomes a change over
+    // the fern it names, and is saved.
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        let link = fern
+            .split('.')
+            .fold(&mut *value, |value, key| &mut value[key]);
+        link["$resolved"]["lean"] = json!(0.9);
+    });
+    let floor = &project_draft(&lib, ECOTOPE, "my_floor").current.value;
+    let (reference, settings) = link_at(floor, fern);
+    assert_eq!(
+        *reference,
+        json!({ "base": "my_fern", "width": 0.05, "lean": 0.9 })
+    );
+    assert_eq!(settings["lean"], 0.9);
+    lib.save(None).unwrap();
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    let text = std::fs::read_to_string(recipe_path(&recipes, ECOTOPE, "my_floor")).unwrap();
+    assert!(text.contains("lean: 0.9") && !text.contains('$'), "{text}");
+    let restored = Library::open(Some(&folder));
+    let floor = ecotope(&project_draft(&restored, ECOTOPE, "my_floor").current).unwrap();
+    let ground = &floor.layers[&ChildKey::from_static("ground")];
+    let AssetOptions::Plant(plant) = ground.entries[&ChildKey::from_static("own_fern")]
+        .asset
+        .options()
+    else {
+        panic!("expected a plant");
+    };
+    assert_eq!((plant.lean, plant.width), (0.9, 0.05));
+
+    // Inside a link inside a link: the fern of the Biome's Ecotope.
+    let mut lib = restored;
+    let nested = format!("ecotopes.floor.ecotope.$resolved.{fern}");
+    inspect(&mut lib, BIOME, "my_biome", |value| {
+        let link = nested
+            .split('.')
+            .fold(&mut *value, |value, key| &mut value[key]);
+        link["$resolved"]["lean"] = json!(0.3);
+    });
+    let valley = &project_draft(&lib, BIOME, "my_biome").current.value;
+    let (reference, settings) = link_at(valley, "ecotopes.floor.ecotope");
+    let changed = &reference["layers"]["ground"]["entries"]["own_fern"]["plant"];
+    assert_eq!(reference["base"], "my_floor");
+    assert_eq!(changed["lean"], 0.3);
+    assert_eq!(link_at(settings, fern).1["lean"], 0.3);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn rebasing_after_a_save_never_mixes_two_settings_in_a_link() {
+    use crate::recipes::ECOTOPE;
+    use procgena_core::library::recipe_path;
+    let folder = std::env::temp_dir().join(format!("procgena-rebased-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let lib = Library::open(Some(&folder));
+    let recipes = lib.project.as_ref().unwrap().recipes().to_path_buf();
+    for (kind, key, text) in [
+        (
+            "stone",
+            "my_boulder",
+            "base: river_stone\nstone:\n  scale: 1.5\n",
+        ),
+        (
+            "ecotope",
+            "my_floor",
+            "ecotope:\n  layers:\n    stones:\n      priority: 900\n      algorithm: points\n      entries:\n        own: { stone: my_boulder, density: 0.05 }\n",
+        ),
+    ] {
+        let path = recipe_path(&recipes, kind, key);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut lib = Library::open(Some(&folder));
+    let river = lib.core().settings("stone", "river_stone").unwrap();
+    assert_ne!(river["default_seed"], 777);
+
+    // The Ecotope's stone is changed to the river stone, unsaved; then the
+    // boulder it named is saved with a seed the river stone doesn't have.
+    let stone = "layers.stones.entries.own.stone";
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["stones"]["entries"]["own"]["stone"] = json!("river_stone");
+    });
+    edit_and_save(&mut lib, "stone", "my_boulder", |value| {
+        value["default_seed"] = json!(777);
+    });
+
+    // The unsaved Ecotope keeps its river stone, whole.
+    let floor = project_draft(&lib, ECOTOPE, "my_floor");
+    assert!(floor.dirty());
+    let (reference, settings) = link_at(&floor.current.value, stone);
+    assert_eq!(reference, "river_stone");
+    assert_eq!(settings["default_seed"], river["default_seed"]);
+    let mut relinked = (*floor.current.value).clone();
+    lib.core().relink(ECOTOPE, &mut relinked).unwrap();
+    assert_eq!(relinked, *floor.current.value);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_recipe_picked_with_unsaved_changes_stays_inline() {
+    use crate::recipes::ECOTOPE;
+    let folder = project_with_references("references-inline");
+    let mut lib = Library::open(Some(&folder));
+
+    // The project fern, changed and not saved, picked as the pickers do:
+    // its current settings, written in place.
+    lib.active = lib
+        .items
+        .iter()
+        .position(|d| !d.builtin && d.key == "my_fern" && d.current.kind == "plant")
+        .unwrap();
+    let mut fern = lib.current().current.clone();
+    Arc::make_mut(&mut fern.value)["lean"] = json!(0.7);
+    lib.selected().edit(fern.clone(), false);
+    let inline = (*fern.value).clone();
+    inspect(&mut lib, ECOTOPE, "my_floor", |value| {
+        value["layers"]["ground"]["entries"]["own_fern"]["plant"] = inline.clone();
+    });
+
+    // The settings stay as they were picked, with no link.
+    let floor = &project_draft(&lib, ECOTOPE, "my_floor").current.value;
+    let picked = &floor["layers"]["ground"]["entries"]["own_fern"]["plant"];
+    assert!(
+        procgena_core::library::link_parts(picked).is_none(),
+        "{picked}"
+    );
+    assert_eq!(*picked, inline);
+    std::fs::remove_dir_all(folder).unwrap();
 }

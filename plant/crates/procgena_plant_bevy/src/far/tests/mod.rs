@@ -1,9 +1,8 @@
 use super::*;
-use crate::CompiledCover;
 
 #[test]
 fn a_terrain_of_your_own_gets_what_far_plant_material_uploads() {
-    let far = FarPlants::new(&CompiledCover::named("meadow").unwrap().clone().buffer)
+    let far = FarPlants::new(&crate::tests::cover("meadow").buffer)
         .with_area(Rect::new(-10.0, -20.0, 30.0, 40.0));
     let wind = PlantWindFrame {
         strength: 0.7,
@@ -50,9 +49,7 @@ fn a_terrain_of_your_own_gets_what_far_plant_material_uploads() {
 fn far_plants_mix_only_the_plants_a_field_grows() {
     use crate::{CoverEntry, MAX_PLANTS, Srgb};
 
-    let grown: Vec<CoverEntry> = CompiledCover::named("meadow")
-        .unwrap()
-        .clone()
+    let grown: Vec<CoverEntry> = crate::tests::cover("meadow")
         .buffer
         .plants
         .iter()
@@ -66,13 +63,7 @@ fn far_plants_mix_only_the_plants_a_field_grows() {
     let mut extra = grown.clone();
     extra.push(red);
 
-    let field = |plants: Vec<CoverEntry>| {
-        CompiledCover::named("meadow")
-            .unwrap()
-            .clone()
-            .buffer
-            .with_plants(plants)
-    };
+    let field = |plants: Vec<CoverEntry>| crate::tests::cover("meadow").buffer.with_plants(plants);
     assert_eq!(
         FarPlants::new(&field(extra)).color,
         FarPlants::new(&field(grown)).color

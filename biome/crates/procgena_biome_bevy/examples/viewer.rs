@@ -112,7 +112,12 @@ fn main() {
                 .and_then(|n| n.strip_suffix(".ecotope.yml"))
                 .unwrap_or("file")
                 .to_owned();
-            EcotopeRecipe::from_yaml(&name, &text).unwrap_or_else(|e| panic!("{path}: {e}"))
+            // The recipes it names are looked up among the built-in ones.
+            let mut library = procgena_core::library::Library::new();
+            procgena_biome::register(&mut library);
+            library
+                .read::<EcotopeRecipe>(&name, &text)
+                .unwrap_or_else(|e| panic!("{path}: {e}"))
         }
         None => {
             let name = value("--recipe").unwrap_or_else(|| "pine_forest_floor".to_owned());

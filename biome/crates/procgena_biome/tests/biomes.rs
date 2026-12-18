@@ -3,6 +3,8 @@ use procgena_biome::{BiomeFile, BiomeRecipe, PlacementArea, PlacementInput};
 use procgena_core::recipe::{self, Recipe};
 use procgena_terrain::{Boundary, Region, RegionId};
 
+mod support;
+
 fn square() -> Region {
     Region {
         id: RegionId(1),
@@ -41,6 +43,7 @@ fn covered_recipes_place_each_rule_and_respect_outer_masks() {
 
 #[test]
 fn biome_documents_check_tags_and_weights() {
+    let library = support::library();
     for bad in [
         "required: [bogus]",
         "landforms: [forest]",
@@ -55,14 +58,45 @@ fn biome_documents_check_tags_and_weights() {
             format!("ecotope: meadow, {bad}")
         };
         let text = format!("biome:\n  ecotopes:\n    grass: {{{rule}}}\n");
-        assert!(recipe::read::<BiomeFile>("test", &text).is_err(), "{bad}");
+        assert!(library.read::<BiomeFile>("test", &text).is_err(), "{bad}");
     }
     let file = BiomeFile::named("pine_glade").unwrap();
     let saved = recipe::write(file, None);
     assert_eq!(
-        recipe::read::<BiomeFile>("copy", &saved).unwrap().options,
+        library.read::<BiomeFile>("copy", &saved).unwrap().options,
         file.options
     );
+}
+
+#[test]
+fn a_biome_naming_recipes_without_a_library_is_refused() {
+    // The Terrain is given in full, so only the Ecotope names a recipe.
+    let terrain = recipe::to_value(&procgena_terrain::TerrainRecipe::plains().terrain);
+    let text = recipe::to_yaml(&serde_json::json!({ "biome": {
+        "terrain": terrain,
+        "ecotopes": { "grass": { "ecotope": "meadow" } },
+    }}));
+    let ecotope = recipe::read::<BiomeFile>("bare", &text)
+        .unwrap_err()
+        .to_string();
+    assert!(ecotope.contains("ecotopes.grass.ecotope"), "{ecotope}");
+    assert!(ecotope.contains("ecotope recipe \"meadow\""), "{ecotope}");
+    assert!(
+        ecotope.contains("Library::read or Library::resolve"),
+        "{ecotope}"
+    );
+    let terrain = recipe::read::<BiomeFile>("bare", "biome:\n  terrain: plains\n")
+        .unwrap_err()
+        .to_string();
+    assert!(terrain.contains("biome.terrain"), "{terrain}");
+    assert!(terrain.contains("terrain recipe \"plains\""), "{terrain}");
+
+    // A Biome without a Terrain takes the plains recipe's, so it is
+    // refused too.
+    let default = recipe::read::<BiomeFile>("bare", "biome:\n  default_seed: 3\n")
+        .unwrap_err()
+        .to_string();
+    assert!(default.contains("terrain recipe \"plains\""), "{default}");
 }
 
 #[test]

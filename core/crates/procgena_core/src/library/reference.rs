@@ -1,15 +1,13 @@
 //! Layers, namespaces and references: how one recipe names another.
 
 use std::fmt;
-use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::Library;
 use crate::ChildKey;
-use crate::recipe::{Recipe, RecipeFileError, merge, to_value};
+use crate::recipe::RecipeFileError;
 
-/// Where a recipe in a [`Library`] comes from.
+/// Where a recipe in a [`Library`](super::Library) comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Layer {
     /// A recipe file in the open project.
@@ -19,7 +17,7 @@ pub enum Layer {
 }
 
 impl Layer {
-    /// Every layer, in the order [`Library::entries`] lists them.
+    /// Every layer, in the order [`Library::entries`](super::Library::entries) lists them.
     pub const ALL: [Self; 2] = [Self::Project, Self::BuiltIn];
 }
 
@@ -110,26 +108,26 @@ impl fmt::Display for Reference<'_> {
 }
 
 /// How one kind's settings refer to recipes of other kinds by key, such as
-/// a layer naming its trees. Returned by [`Recipe::references`].
+/// a layer naming its trees. Returned by
+/// [`Recipe::references`](crate::recipe::Recipe::references).
+///
+/// Before a [`Library`](super::Library) reads a recipe's typed settings, it replaces each
+/// reference [`slots`](Self::slots) lists with a [`link`](super::link) to
+/// the settings it names, so the kind's options must accept a link
+/// wherever a slot can be.
 #[derive(Debug, Clone, Copy)]
 pub struct References {
     /// Lists the references in a full settings tree of this kind (its
-    /// file's settings laid over its base), with where each one is.
+    /// file's settings laid over its base), with where each one is. A
+    /// reference is a recipe's key, or a map of settings with a `base`
+    /// (see [`slot_reference`]); a link is not a reference.
     pub slots: fn(&Value) -> Vec<ReferenceSlot>,
-    /// Replaces every reference in a full settings tree of this kind with
-    /// the settings it names, looked up in the library, so the tree reads
-    /// with [`from_value`](crate::recipe::from_value) without a library.
-    /// Errors name the setting's path within the tree, such as
-    /// `trees.0.tree` (see [`RecipeFileError::at`]); the library puts the
-    /// kind in front.
-    pub expand: fn(&mut Value, &Library) -> Result<(), RecipeFileError>,
 }
 
 impl References {
     /// For kinds whose settings refer to no other recipe.
     pub const NONE: Self = Self {
         slots: |_| Vec::new(),
-        expand: |_, _| Ok(()),
     };
 }
 
@@ -154,51 +152,6 @@ pub fn slot_reference(slot: &Value) -> Option<&str> {
         Value::String(text) => Some(text),
         Value::Object(map) => map.get("base").and_then(Value::as_str),
         _ => None,
-    }
-}
-
-/// Replaces the reference in `slot` with the full settings it names, and
-/// returns the recipe it names.
-///
-/// A key gives the recipe's settings. A map with a `base` key gives the
-/// rest of the map laid over the base recipe's settings. A map without a
-/// `base`, and anything else, is left as it is and gives `None`.
-///
-/// The reference is read as a project file writes it (see
-/// [`Library::resolve_from`]): a bare key names the project's recipe when
-/// the project has one. References a built-in recipe wrote already name
-/// their namespace in a settings tree from [`Library::settings`].
-///
-/// # Errors
-///
-/// Returns the library's error when the reference names no recipe, or
-/// names one that can't be read, and [`RecipeFileError::Setting`] at
-/// `base` when `base` isn't text.
-pub fn expand_slot<P: Recipe>(
-    slot: &mut Value,
-    library: &Library,
-) -> Result<Option<Arc<P>>, RecipeFileError> {
-    match slot {
-        Value::String(text) => {
-            let recipe = library.resolve_from::<P>(text, Layer::Project)?;
-            *slot = to_value(recipe.options());
-            Ok(Some(recipe))
-        }
-        Value::Object(map) => match map.remove("base") {
-            None => Ok(None),
-            Some(Value::String(text)) => {
-                let recipe = library.resolve_from::<P>(&text, Layer::Project)?;
-                let mut full = to_value(recipe.options());
-                merge(&mut full, slot.take());
-                *slot = full;
-                Ok(Some(recipe))
-            }
-            Some(_) => Err(RecipeFileError::Setting {
-                path: "base".to_owned(),
-                message: format!("must be a {} recipe key", P::KIND),
-            }),
-        },
-        _ => Ok(None),
     }
 }
 

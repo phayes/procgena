@@ -1,7 +1,7 @@
 //! GPU growth and meshing from authored generator options.
 //! Only export and conformance tests request a vertex readback.
 mod recipe;
-pub use recipe::{KINDS, Specimen, family, metadata, part, registry};
+pub use recipe::{KINDS, Specimen, choice_lists, family, metadata, part, registry};
 mod deadwood;
 mod flora;
 pub mod flora_maps;
@@ -173,6 +173,18 @@ pub struct Generator(
     std::sync::OnceLock<procgena_deadwood::gpu::Planner>,
 );
 
+/// Fails when the flora specimen `spec` names a bark texture, which only
+/// [`Generator::encode_flora`] can be given.
+fn without_bark_texture(spec: &Specimen) -> Result<(), String> {
+    match spec.value["bark_texture"].as_str() {
+        Some(name) if !name.is_empty() => Err(format!(
+            "This plant names the bark texture {name}: look it up and grow the plant \
+             with Generator::encode_flora"
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn pipeline(device: &wgpu::Device, entry: &str) -> wgpu::ComputePipeline {
     let label = Some("Procgena specimen");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -204,6 +216,13 @@ impl Generator {
         )
     }
 
+    /// Records the commands that grow `spec` at full detail.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `spec`'s options are invalid or its kind is unknown, and
+    /// for a flora specimen that names a bark texture: grow that with
+    /// [`encode_flora`](Self::encode_flora) and the texture.
     pub fn encode(
         &self,
         device: &wgpu::Device,
@@ -219,10 +238,8 @@ impl Generator {
                     .encode(device, encoder, spec);
             }
             "flora" => {
-                return self
-                    .2
-                    .get_or_init(|| flora::Flora::new(device))
-                    .encode(device, encoder, spec, false);
+                without_bark_texture(spec)?;
+                return self.encode_flora(device, encoder, spec, None, false);
             }
             "plant" => plant::plan(spec, &mut plan, false)?,
             "texture" => recipe::texture(spec, &mut plan)?,
@@ -243,8 +260,42 @@ impl Generator {
         self.encode_plan(device, encoder, plan)
     }
 
+    /// Records the commands that grow the flora specimen `spec`, at its
+    /// lower level when `lower` is set, as [`encode`](Self::encode) and
+    /// [`encode_lower`](Self::encode_lower) do.
+    ///
+    /// `bark` is the texture that the plant's `bark_texture` names, looked
+    /// up by the caller, for example in a library; it shapes the trunk's
+    /// relief and sets the bark map's size. Pass `None` when it names none
+    /// or the texture can't be found; the species bark is used then.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `spec` isn't a flora specimen, when its options are
+    /// invalid, and when the plant is too large for the device.
+    pub fn encode_flora(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        spec: &Specimen,
+        bark: Option<&procgena_texture::TextureOptions>,
+        lower: bool,
+    ) -> Result<GpuMesh, String> {
+        if spec.kind != "flora" {
+            return Err(format!("Expected a flora specimen, not {}", spec.kind));
+        }
+        self.2
+            .get_or_init(|| flora::Flora::new(device))
+            .encode(device, encoder, spec, bark, lower)
+    }
+
     /// Optional intermediate mesh for instanced scenes. Export and the
     /// individual specimen inspector always use the full resolution mesh.
+    ///
+    /// # Errors
+    ///
+    /// As for [`encode`](Self::encode), a flora specimen that names a bark
+    /// texture included.
     pub fn encode_lower(
         &self,
         device: &wgpu::Device,
@@ -268,10 +319,9 @@ impl Generator {
             "mushroom" => mushroom::plan(spec, &mut plan, true)?,
             "fruit" | "flower" => fruit::plan(spec, &mut plan, true)?,
             "flora" => {
+                without_bark_texture(spec)?;
                 return self
-                    .2
-                    .get_or_init(|| flora::Flora::new(device))
-                    .encode(device, encoder, spec, true)
+                    .encode_flora(device, encoder, spec, None, true)
                     .map(Some);
             }
             _ => return Ok(None),

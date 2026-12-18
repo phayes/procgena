@@ -253,7 +253,8 @@ pub struct TextureSet {
 /// [`MaterialOptions::stem_texture`], tinted to the stem's vertex colours
 /// and repeating every [`MaterialOptions::stem_texture_size`]. It is ignored
 /// when `stem_texture` doesn't name a stem set, since the tint needs that
-/// set's average colour.
+/// set's average colour, which comes from the texture of that name in
+/// `library`.
 ///
 /// [`MushroomDetail::paint_warts`]: procgena_mushroom::MushroomDetail::paint_warts
 /// [`MaterialOptions::cap_texture`]: procgena_mushroom::MaterialOptions::cap_texture
@@ -265,13 +266,14 @@ pub fn mushroom_material(
     double_sided: bool,
     cap: Option<&TextureSet>,
     stem: Option<&TextureSet>,
+    library: Option<&procgena_texture_bevy::AssetLibrary>,
 ) -> MushroomMaterial {
     let m = &options.material;
     // The stem texture needs its set's average colour for the tint.
     let stem_average = m
         .stem_texture
         .as_deref()
-        .map(procgena_texture_bevy::base_color);
+        .map(|name| procgena_texture_bevy::base_color(library, name));
     let stem = stem.filter(|_| stem_average.is_some());
     let [r, g, b] = linear_from_hex(&m.pattern_colour).unwrap_or([1.0; 3]);
     let base = StandardMaterial {

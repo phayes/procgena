@@ -181,7 +181,7 @@ impl Region {
         let hi = outline.iter().copied().reduce(DVec2::max).unwrap();
         let centre = (lo + hi) * 0.5;
         let span = (hi - lo).max_element() * 1.015;
-        let options = biome.terrain_options(seed).map_err(|e| e.to_string())?;
+        let options = biome.terrain_options(seed);
         let recipe = Specimen {
             kind: crate::recipes::TERRAIN,
             value: Arc::new(procgena_core::recipe::to_value(&options)),
