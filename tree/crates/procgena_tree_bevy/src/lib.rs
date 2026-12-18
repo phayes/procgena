@@ -1,5 +1,9 @@
 //! # procgena_tree_bevy
 //!
+//! **Deprecated.** This crate and `procgena_tree` are kept working but no
+//! longer developed. Use Flora instead: `procgena_flora` for tree
+//! recipes, and `procgena_flora_bevy` to draw them.
+//!
 //! Display procedural trees in Bevy with background generation, textured materials,
 //! wind animation, and distance-based mesh detail. Built on `procgena_tree`, this crate
 //! targets Bevy 0.20.1.
@@ -92,88 +96,11 @@
 //! component rebuilds its generated parts; removing the component removes those
 //! children. Moving the parent entity moves the whole tree.
 //!
-//! ## Plant a grove
+//! This crate draws single trees only. To spread many trees over the
+//! ground, use Flora's trees in an Ecotope (`procgena_biome` and
+//! `procgena_biome_bevy`).
 //!
-//! Spawn a `GroveParams` to spread a mix of trees over the ground around an
-//! entity. Start from a `procgena_biome::EcotopeRecipe`, or build a
-//! `procgena_tree::Ecotope` of your own:
-//!
-//! ```no_run
-//! use bevy::prelude::*;
-//! use procgena_biome::EcotopeRecipe;
-//! use procgena_tree_bevy::GroveParams;
-//!
-//! fn plant_grove(mut commands: Commands) {
-//!     commands.spawn((
-//!         GroveParams::recipe(EcotopeRecipe::oak_woodland(), Vec2::new(60.0, 40.0)),
-//!         Transform::from_xyz(0.0, 0.0, -30.0),
-//!     ));
-//! }
-//! ```
-//!
-//! The grove draws all its trees through the shared instanced renderer of
-//! `procgena_core_bevy` (an `InstanceBatch` on the grove entity), without an
-//! entity per tree, so one grove can hold thousands of trees. Trees of the same species and shape variant share
-//! meshes and materials, so even a large grove generates only a handful of meshes.
-//! `GroveInstances` on the grove lists every tree.
-//!
-//! Change the component to change the grove: only the trees that appear, disappear
-//! or change are affected, so lowering the density leaves the remaining trees exactly
-//! as they were. `GroveGenerating` is present until every tree is ready, and
-//! `GroveFinished` is triggered on the grove when it is.
-//!
-//! To give single trees an entity of their own, for a collider or to interact with
-//! them, spawn a `PromotedTree` naming the grove and the tree. `GroveTrees`
-//! finds trees near a point or under the mouse:
-//!
-//! ```no_run
-//! use bevy::prelude::*;
-//! use procgena_tree_bevy::{PromotedTree, GroveTrees};
-//!
-//! /// A game's own component.
-//! #[derive(Component)]
-//! struct Collider;
-//!
-//! fn promote_nearby(
-//!     mut commands: Commands,
-//!     trees: GroveTrees,
-//!     player: Single<&GlobalTransform, With<Camera3d>>,
-//!     promoted: Query<&PromotedTree>,
-//! ) {
-//!     for (grove, tree) in trees.within(player.translation(), 10.0) {
-//!         let promotion = PromotedTree::new(grove, tree.address);
-//!         if !promoted.iter().any(|p| *p == promotion) {
-//!             commands.spawn((promotion, Collider));
-//!         }
-//!     }
-//! }
-//! ```
-//!
-//! To stand the trees on terrain or another generated surface, spawn the grove as a
-//! child of an entity with a `GeneratedSpecimen` and use `on_host`:
-//!
-//! ```no_run
-//! use bevy::prelude::*;
-//! use procgena_specimen::{TagFilter, tags};
-//! use procgena_biome::EcotopeRecipe;
-//! use procgena_tree_bevy::GroveParams;
-//!
-//! fn plant_on(terrain: Entity, mut commands: Commands) {
-//!     commands.spawn((
-//!         GroveParams::recipe(EcotopeRecipe::pine_stand(), Vec2::splat(50.0))
-//!             .on_host(TagFilter::any_of([tags::GROUND]), 0.5),
-//!         ChildOf(terrain),
-//!     ));
-//! }
-//! ```
-//!
-//! Groves also load from `.ecotope.yml` files through
-//! `GroveSource::Asset`, and update when the file changes if Bevy is watching
-//! asset files. Try it with `cargo run -p procgena_tree_bevy --example grove`.
-//!
-//! Far away, trees are drawn as baked impostors; see `default_tree_impostor`. To generate a
-//! grove's trees and bake their impostors before the grove appears, for example
-//! behind a loading screen, spawn a `PrepareGrove` first.
+//! Far away, trees are drawn as baked impostors; see `default_tree_impostor`.
 //!
 //! ## Load a recipe file
 //!
@@ -278,7 +205,6 @@
 
 mod clusters;
 mod fruit_impostor;
-mod grove;
 mod impostor;
 mod material;
 mod material_key;
@@ -293,12 +219,6 @@ use bevy::shader::{Shader, load_shader_library};
 use procgena_tree::WIND_WESL;
 
 pub use fruit_impostor::default_fruit_impostor;
-pub use grove::{
-    GroveAsset, GroveAssets, GroveBuildError, GroveFinished, GroveGenerating, GroveGround,
-    GroveHit, GroveInstances, GroveLevelSize, GroveParams, GrovePart, GrovePreparing, GroveReady,
-    GroveSource, GroveStats, GroveTrees, GroveVariant, PlacedTree, PrepareGrove, PromotedTree,
-    grove_variants,
-};
 pub use impostor::default_tree_impostor;
 pub use material::{
     BarkTextures, LeafTextures, TreeMaterial, WindExtension, WindKey, WindUniform, bake_copy,
@@ -314,26 +234,23 @@ use bevy::pbr::StandardMaterialKey;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use procgena_core_bevy::LodPlugin;
 use procgena_core_bevy::instanced::InstancedMaterialPlugin;
-use procgena_impostor::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
+use procgena_impostor::{BakeSettings, ImpostorPlugin};
 
 /// The pipeline key of a [`TreeMaterial`].
 type TreeMaterialKey = CombinedBindGroupData<StandardMaterialKey, WindKey>;
-
-/// The pipeline key of an [`ImpostorMaterial`].
-type ImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, ImpostorPipelineKey>;
 
 /// The pipeline key of a [`FruitImpostorMaterial`].
 type FruitImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, FruitImpostorKey>;
 use fruit_impostor::{FruitImpostorKey, FruitImpostorMaterial};
 
-use grove::GroveLoader;
 use spawn::{SpawnSettings, TreeCache, TreeRecipeLoader};
 
-/// Enables tree generation, rendering, wind, groves, and `.tree.yml` and
-/// `.ecotope.yml` loading.
+/// Enables tree generation, rendering, wind, and `.tree.yml` loading.
 ///
-/// Add after Bevy's default plugins, then spawn entities with [`TreeParams`]
-/// or [`GroveParams`].
+/// Add after Bevy's default plugins, then spawn entities with [`TreeParams`].
+#[deprecated(
+    note = "procgena_tree_bevy is deprecated; use Flora (procgena_flora and procgena_flora_bevy) instead"
+)]
 #[derive(Debug, Clone)]
 pub struct TreePlugin {
     /// Paint surfaces and load authored foliage cards. Disable for plain colours.
@@ -356,6 +273,7 @@ pub struct TreePlugin {
     pub fruit_impostor: Option<BakeSettings>,
 }
 
+#[allow(deprecated)]
 impl Default for TreePlugin {
     fn default() -> Self {
         Self {
@@ -373,6 +291,7 @@ impl Default for TreePlugin {
 #[derive(Resource)]
 struct WindShader(#[allow(dead_code)] Handle<Shader>);
 
+#[allow(deprecated)]
 impl Plugin for TreePlugin {
     fn build(&self, app: &mut App) {
         procgena_texture_bevy::install(app);
@@ -409,19 +328,13 @@ impl Plugin for TreePlugin {
             app.add_plugins(ImpostorPlugin::default());
         }
 
-        // Groves draw through the shared instanced renderer, with tree
-        // materials and, beyond the farthest level, impostor materials.
+        // Fruit and flowers draw through the shared instanced renderer,
+        // attached to their trees, with tree materials and their impostors'.
         app.add_plugins((
             LodPlugin,
             MaterialPlugin::<TreeMaterial>::default(),
-            InstancedMaterialPlugin::<TreeMaterial, TreeMaterialKey>::new(|key| {
-                key.extension.grove = true;
-            }),
             InstancedMaterialPlugin::<TreeMaterial, TreeMaterialKey>::attached(|key| {
                 key.extension.attached = true;
-            }),
-            InstancedMaterialPlugin::<ImpostorMaterial, ImpostorMaterialKey>::new(|key| {
-                key.extension.instanced = true;
             }),
             MaterialPlugin::<FruitImpostorMaterial>::default(),
             InstancedMaterialPlugin::<FruitImpostorMaterial, FruitImpostorMaterialKey>::attached(
@@ -431,48 +344,29 @@ impl Plugin for TreePlugin {
         .init_resource::<impostor::FruitImpostorMaterials>()
         .init_asset::<TreeRecipeAsset>()
         .register_asset_loader(TreeRecipeLoader)
-        .init_asset::<GroveAsset>()
-        .register_asset_loader(GroveLoader)
         .init_resource::<Wind>()
         .init_resource::<TreeCache>()
         .insert_resource(settings)
         .add_systems(
             Update,
             (
-                // Ecotope variants requested here are generated by the tree
-                // systems below in the same frame.
-                grove::remove_groves,
-                grove::finish_placing,
-                grove::start_groves,
-                grove::stop_preparing,
-                grove::start_preparing,
-                // Promoted trees' parts are generated below in the
-                // same frame.
-                grove::sync_promoted_trees,
-                grove::demote_trees,
                 spawn::reload_modified_options,
                 spawn::reset_changed_trees,
                 spawn::start_generation,
                 spawn::finish_generation,
                 spawn::spawn_parts,
-                grove::refresh_grove_assets,
                 spawn::prune_cache,
-                grove::finish_groves,
-                grove::update_grove_draws,
                 wind::sync_wind,
                 fruit_impostor::sync_fruit_wind,
             )
                 .chain(),
-        )
-        .add_systems(Update, grove::track_preparing.after(spawn::prune_cache));
-        // Impostors that became ready are kept before groves count them.
+        );
         if impostor.is_some() {
             app.add_systems(
                 Update,
                 (impostor::request_impostors, impostor::show_impostors)
                     .chain()
-                    .after(spawn::prune_cache)
-                    .before(grove::track_preparing),
+                    .after(spawn::prune_cache),
             );
         }
     }

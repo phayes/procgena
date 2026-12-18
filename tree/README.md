@@ -1,5 +1,10 @@
 # procgena_tree
 
+> **Deprecated.** `procgena_tree` and `procgena_tree_bevy` are kept working
+> but no longer developed. Use Flora instead: `procgena_flora` for tree
+> recipes, and `procgena_flora_bevy` to draw them. Ecotopes place Flora's
+> trees, not this crate's.
+
 Generate procedural trees in Rust, from small bushes to branching oaks and pines.
 A port of [ez-tree](https://github.com/dgreenheck/ez-tree), `procgena_tree` produces
 branch and leaf meshes, repeatable shapes from a seed, and simpler meshes for
@@ -200,32 +205,11 @@ create joints with `Tree::rig` and vertex weights with `Rig::skin`.
 `BranchGrouping::parts` and `TreeMesh::part` let you extract separate tree parts.
 `TrellisOptions::wires` and `TrellisMaterial` describe the optional support wires.
 
-## Plant a grove
-
-Tree mixes live in `procgena_biome`. The [grove guide](docs/groves.md)
-shows how to adjust stand density, spacing and the number of specimens
-in each entry of an Ecotope. For example, to get copies on flat ground,
-
-```rust
-use glam::{DVec2, Vec2};
-use procgena_biome::{EcotopeRecipe, PlacementArea, PlacementInput};
-use procgena_core::FlatGround;
-
-let grove = &EcotopeRecipe::oak_woodland().ecotope;
-let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(40.0));
-let input = PlacementInput::new(&FlatGround, area, grove.default_seed);
-let placed = grove.place(&input).unwrap();
-for layer in placed.layers() {
-    for copy in layer.copies() {
-        println!("{} {:?}", copy.entry, copy.transform);
-    }
-}
-```
-
 ## Bevy integration
 
 The workspace also includes `procgena_tree_bevy`. Add its `TreePlugin` after Bevy's
 default plugins and spawn a `TreeParams` component to generate and display trees.
 It handles background generation, materials, wind, and mesh detail switching.
-Spawn a `GroveParams` component to grow a whole grove.
+It draws single trees only: to spread many trees over the ground, use Flora's
+trees in an Ecotope (`procgena_biome`).
 See that crate's documentation for setup and texture paths.

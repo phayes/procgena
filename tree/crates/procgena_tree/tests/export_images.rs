@@ -1,5 +1,6 @@
 //! Check that `TextureRef::image_path` names exactly the export images listed in
 //! `assets/textures/images/images_manifest.json`, for every bark and leaf kind.
+#![cfg(any(feature = "export-obj", feature = "export-gltf"))]
 
 use std::collections::BTreeSet;
 use std::path::Path;
