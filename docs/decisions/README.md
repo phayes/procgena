@@ -25,7 +25,9 @@ built in [ROADMAP.md](../../ROADMAP.md).
   [terrain-gpu](terrain-gpu.md) terrain on the GPU (superseded by
   GPU-only generation with Pecania, see ARCHITECTURE §5),
   [terrain-speedup-options](terrain-speedup-options.md) the
-  one-thread speed-up options that led to TB.
+  one-thread speed-up options that led to TB;
+  [texture-sdf](texture-sdf.md) the proposal for independent material
+  and 3D SDF patterns baked into surface maps (TX1).
 - **The 2026-11-26 architecture change**, which amended D6a, D6b and D6d
   and superseded parts of several records here, is registered in
   [architecture-reconciliation-2026-11-26](../coordination/architecture-reconciliation-2026-11-26.md)
