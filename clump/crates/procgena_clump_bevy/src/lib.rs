@@ -16,6 +16,7 @@
 //! use procgena_clump_bevy::{ClumpParams, ClumpPlugin};
 //! use procgena_stone::StoneOptions;
 //! use procgena_stone_bevy::{StoneParams, StonePlugin};
+//! use procgena_texture_bevy::AssetLibrary;
 //!
 //! fn main() {
 //!     App::new()
@@ -28,12 +29,13 @@
 //!         .run();
 //! }
 //!
-//! fn setup(mut commands: Commands) {
+//! fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
 //!     let mut rock = StoneOptions::default();
 //!     rock.material.color = [0.35, 0.33, 0.3];
+//!     let snow = library.resolve::<ClumpRecipe>("fresh_snow_cap").unwrap();
 //!     commands
 //!         .spawn(StoneParams::new(rock))
-//!         .with_child(ClumpParams::recipe(ClumpRecipe::fresh_snow_cap()));
+//!         .with_child(ClumpParams::recipe(&snow));
 //!     commands.spawn((
 //!         Camera3d::default(),
 //!         Transform::from_xyz(3.0, 2.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),

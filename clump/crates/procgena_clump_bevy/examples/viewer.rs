@@ -45,6 +45,7 @@ use procgena_specimen::gpu::Compute;
 use procgena_specimen::tags;
 use procgena_stone::StoneOptions;
 use procgena_stone_bevy::{StoneParams, StonePlugin};
+use procgena_texture_bevy::AssetLibrary;
 
 /// Frames to wait after the clump appears before a screenshot, for textures
 /// and shadows to settle.
@@ -70,12 +71,23 @@ impl Host {
     }
 }
 
+/// The built-in clump recipes Tab steps through, in this order.
+const RECIPES: [&str; 5] = [
+    "fresh_snow_cap",
+    "dirty_snow_cap",
+    "moss_patches",
+    "moss_cushions",
+    "burl",
+];
+
 #[derive(Resource)]
 struct Viewer {
     host: Host,
     host_seed: u32,
+    /// The shown recipe's index in [`RECIPES`].
     recipe: usize,
-    clump_seed: u32,
+    /// The clump seed; `None` until `setup` takes the starting recipe's own.
+    clump_seed: Option<u32>,
     /// Quarter turns of the host about the x axis.
     turns: u32,
     screenshot: Option<String>,
@@ -101,7 +113,7 @@ fn main() -> AppExit {
         host: Host::Rock,
         host_seed: 0,
         recipe: 0,
-        clump_seed: ClumpRecipe::fresh_snow_cap().clump.default_seed,
+        clump_seed: None,
         turns: 0,
         screenshot: None,
         headless: false,
@@ -132,9 +144,10 @@ fn main() -> AppExit {
             }
             "--recipe" => {
                 i += 1;
-                let recipe = ClumpRecipe::named(&args[i]).expect("unknown recipe");
-                viewer.recipe = ClumpRecipe::all().position(|p| p == recipe).unwrap();
-                viewer.clump_seed = recipe.clump.default_seed;
+                viewer.recipe = RECIPES
+                    .iter()
+                    .position(|key| *key == args[i])
+                    .expect("unknown recipe");
             }
             "--untextured" => textured = false,
             "--eye" => {
@@ -209,9 +222,18 @@ fn main() -> AppExit {
 fn setup(
     mut commands: Commands,
     camera: Res<CameraSetup>,
-    viewer: Res<Viewer>,
+    mut viewer: ResMut<Viewer>,
+    library: Res<AssetLibrary>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    // Start from the starting recipe's own seed.
+    if viewer.clump_seed.is_none() {
+        let recipe = library
+            .resolve::<ClumpRecipe>(RECIPES[viewer.recipe])
+            .expect("a built-in clump recipe");
+        viewer.clump_seed = Some(recipe.clump.default_seed);
+    }
+
     // Create an image to hold the camera's view for a headless screenshot.
     let mut entity = commands.spawn((
         Camera3d::default(),
@@ -246,7 +268,7 @@ fn setup(
 
 /// Changes the host, recipe and seeds from the keyboard.
 fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
-    let recipes = ClumpRecipe::all().count();
+    let recipes = RECIPES.len();
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     if keys.just_pressed(KeyCode::KeyH) {
         viewer.host = viewer.host.next();
@@ -259,10 +281,10 @@ fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
         };
     }
     if keys.just_pressed(KeyCode::ArrowRight) {
-        viewer.clump_seed = viewer.clump_seed.wrapping_add(1);
+        viewer.clump_seed = viewer.clump_seed.map(|seed| seed.wrapping_add(1));
     }
     if keys.just_pressed(KeyCode::ArrowLeft) {
-        viewer.clump_seed = viewer.clump_seed.wrapping_sub(1);
+        viewer.clump_seed = viewer.clump_seed.map(|seed| seed.wrapping_sub(1));
     }
     if keys.just_pressed(KeyCode::ArrowUp) {
         viewer.host_seed = viewer.host_seed.wrapping_add(1);
@@ -279,6 +301,7 @@ fn controls(keys: Res<ButtonInput<KeyCode>>, mut viewer: ResMut<Viewer>) {
 fn show_host(
     mut commands: Commands,
     viewer: Res<Viewer>,
+    library: Res<AssetLibrary>,
     shown: Query<Entity, With<Shown>>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
@@ -364,15 +387,16 @@ fn show_host(
     host.insert((Shown, Transform::from_rotation(turn)));
 
     // Grow the chosen recipe on it.
-    let recipe = ClumpRecipe::all()
-        .nth(viewer.recipe)
-        .expect("the viewer's recipe index is in range");
+    let recipe = library
+        .resolve::<ClumpRecipe>(RECIPES[viewer.recipe])
+        .expect("a built-in clump recipe");
+    let clump_seed = viewer.clump_seed.expect("setup sets the clump seed");
     let mut options = recipe.clump.clone();
-    options.default_seed = viewer.clump_seed;
+    options.default_seed = clump_seed;
     host.with_child(ClumpParams::new(options));
     info!(
         "host {:?} seed {}, clump {} seed {}",
-        viewer.host, viewer.host_seed, recipe.key, viewer.clump_seed
+        viewer.host, viewer.host_seed, recipe.key, clump_seed
     );
 }
 

@@ -670,8 +670,17 @@ mod tests {
     #[derive(Resource, Default)]
     struct Finished(Vec<Result<ClumpBuilt, ClumpBuildError>>);
 
+    /// The built-in clump recipe `key` in `app`'s library.
+    fn recipe(app: &App, key: &str) -> std::sync::Arc<ClumpRecipe> {
+        app.world()
+            .resource::<procgena_texture_bevy::AssetLibrary>()
+            .resolve(key)
+            .unwrap()
+    }
+
     /// An app running the clump systems and transform propagation, without
-    /// rendering or textures.
+    /// rendering or textures, with the built-in clump recipes in its
+    /// library.
     fn clump_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
@@ -689,6 +698,7 @@ mod tests {
             .add_observer(|event: On<ClumpFinished>, mut finished: ResMut<Finished>| {
                 finished.0.push(event.result.clone());
             });
+        procgena_texture_bevy::AssetLibrary::register::<ClumpRecipe>(&mut app);
         app
     }
 
@@ -704,12 +714,10 @@ mod tests {
             .world_mut()
             .spawn((transform, Visibility::default()))
             .id();
+        let snow = recipe(app, "dirty_snow_cap");
         let clump = app
             .world_mut()
-            .spawn((
-                ClumpParams::recipe(ClumpRecipe::dirty_snow_cap()),
-                ChildOf(host),
-            ))
+            .spawn((ClumpParams::recipe(&snow), ChildOf(host)))
             .id();
         (host, clump)
     }
@@ -797,8 +805,9 @@ mod tests {
             *app.world_mut().get_mut::<ClumpParams>(clump).unwrap() = ClumpParams::recipe(recipe);
             app.update();
         };
-        set(&mut app, ClumpRecipe::moss_cushions());
-        set(&mut app, ClumpRecipe::moss_patches());
+        let (cushions, patches) = (recipe(&app, "moss_cushions"), recipe(&app, "moss_patches"));
+        set(&mut app, &cushions);
+        set(&mut app, &patches);
         update_until_finished(&mut app, clump);
 
         // The previous clump stayed until then, and only one build finished.
@@ -826,7 +835,7 @@ mod tests {
         let before = material(&mut app);
 
         // Tint the snow blue: the material changes, the mesh is kept.
-        let mut options = ClumpRecipe::dirty_snow_cap().clump.clone();
+        let mut options = recipe(&app, "dirty_snow_cap").clump.clone();
         options.material.color = [0.2, 0.3, 1.0];
         *app.world_mut().get_mut::<ClumpParams>(clump).unwrap() = ClumpParams::new(options);
         app.update();
@@ -909,12 +918,10 @@ mod tests {
             .world_mut()
             .spawn((Mesh3d(mesh), ObjectTags([tags::GROUND].into())))
             .id();
+        let snow = recipe(&app, "dirty_snow_cap");
         let clump = app
             .world_mut()
-            .spawn((
-                ClumpParams::recipe(ClumpRecipe::dirty_snow_cap()),
-                ChildOf(host),
-            ))
+            .spawn((ClumpParams::recipe(&snow), ChildOf(host)))
             .id();
         update_until_finished(&mut app, clump);
         assert_eq!(part_count(&mut app, clump), 1);

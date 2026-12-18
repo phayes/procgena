@@ -586,7 +586,7 @@ mod tests {
         options.material.texture = Some("speckled_moss".to_owned());
         let recipe = crate::ClumpRecipe {
             clump: options.clone(),
-            ..crate::ClumpRecipe::fresh_snow_cap().clone()
+            ..(*crate::test_library::recipe("fresh_snow_cap")).clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mode: scatter"), "{text}");

@@ -18,14 +18,20 @@
 //! ```
 //!
 //! Start from a [`ClumpRecipe`], or from a `.clump.yml` file that names a
-//! recipe as its `base` and gives only the settings it changes:
+//! recipe as its `base` and gives only the settings it changes. The
+//! built-in recipes are files in procgena's assets folder; read through a
+//! recipe library, which finds the base:
 //!
 //! ```
 //! use procgena_clump::{Clump, ClumpRecipe};
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_specimen::SurfaceMesh;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let recipe = ClumpRecipe::from_yaml(
+//! let mut library = Library::new();
+//! library.register::<ClumpRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.read::<ClumpRecipe>(
 //!     "deep_snow",
 //!     "base: fresh_snow_cap\n\
 //!      clump:\n  \
@@ -58,6 +64,8 @@ mod recipes;
 pub mod shaders;
 #[cfg(test)]
 mod shell;
+#[cfg(test)]
+mod test_library;
 
 pub use content::CLUMP_KIND;
 pub use material::{
@@ -313,6 +321,7 @@ mod tests {
     use procgena_specimen::{SpecimenError, tags};
 
     use super::*;
+    use crate::test_library::{recipe, recipes};
 
     /// A small flat card hovering 30 cm over the ground, tagged as a leaf.
     fn leaf_card() -> Part {
@@ -336,7 +345,7 @@ mod tests {
         assert_eq!(snow.mesh(), bare.mesh());
 
         // A clump that grows only on bark finds nothing here.
-        let burl = Clump::on(&specimen, &ClumpRecipe::burl().clump).unwrap();
+        let burl = Clump::on(&specimen, &recipe("burl").clump).unwrap();
         assert!(burl.mesh().is_empty());
         assert!(burl.specimen().levels[0].parts.is_empty());
     }
@@ -358,7 +367,7 @@ mod tests {
     #[test]
     fn a_clump_is_a_specimen_other_clumps_grow_on() {
         let ground = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(1.0, 4))]);
-        let moss = Clump::on(&ground, &ClumpRecipe::moss_patches().clump).unwrap();
+        let moss = Clump::on(&ground, &recipe("moss_patches").clump).unwrap();
         let specimen = moss.specimen();
         specimen.validate().unwrap();
         let [part] = &specimen.levels[0].parts[..] else {
@@ -397,8 +406,8 @@ mod tests {
     #[test]
     fn every_recipe_covers_the_ground() {
         let ground = SurfaceMesh::ground(1.0, 4);
-        for recipe in ClumpRecipe::all() {
-            let clump = Clump::from_recipe(ground.surface().unwrap(), recipe).unwrap();
+        for recipe in recipes() {
+            let clump = Clump::from_recipe(ground.surface().unwrap(), &recipe).unwrap();
             assert!(!clump.mesh().is_empty(), "{}", recipe.key);
         }
     }

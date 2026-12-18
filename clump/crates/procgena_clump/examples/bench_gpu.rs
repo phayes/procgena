@@ -21,6 +21,7 @@ use procgena_clump::gpu::{
     GpuVertexFormat,
 };
 use procgena_clump::{Clump, ClumpOptions, ClumpRecipe};
+use procgena_core::library::{Library, assets_dir};
 use procgena_specimen::SurfaceMesh;
 use procgena_stone::StoneOptions;
 use procgena_stone::gpu::{
@@ -61,10 +62,22 @@ fn main() {
     let meshes = read_rocks(&device, &queue, &rocks);
 
     // Each recipe, and the snow cap in strict mode.
-    let mut cases: Vec<(String, ClumpOptions)> = ClumpRecipe::all()
-        .map(|p| (p.key.to_string(), p.clump.clone()))
+    let mut library = Library::new();
+    library.register::<ClumpRecipe>();
+    library
+        .load_assets(&assets_dir())
+        .expect("the assets folder reads");
+    let recipe = |key: &str| {
+        library
+            .resolve::<ClumpRecipe>(key)
+            .expect("a built-in clump recipe")
+    };
+    let mut cases: Vec<(String, ClumpOptions)> = library
+        .entries("clump")
+        .into_iter()
+        .map(|entry| (entry.key.clone(), recipe(&entry.key).clump.clone()))
         .collect();
-    let mut strict = ClumpRecipe::dirty_snow_cap().clump.clone();
+    let mut strict = recipe("dirty_snow_cap").clump.clone();
     strict.mesh.strict = true;
     cases.push(("dirty_snow_cap strict".to_string(), strict));
 
