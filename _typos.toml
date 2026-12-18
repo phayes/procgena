@@ -9,5 +9,5 @@ extend-words = { lod = "lod", Lod = "Lod", LOD = "LOD", wesl = "wesl", WESL = "W
 extend-ignore-re = [
     "PNGs",
     "flate2",
-    "\\b(americanus|californica|cardinalis|chinense|parana|pennsylvanica|terminalis|utilis)\\b",
+    "(americanus|californica|cardinalis|chinense|parana|pennsylvanica|terminalis|utilis)",
 ]
