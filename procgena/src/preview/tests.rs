@@ -3,6 +3,14 @@ use futures_lite::future::block_on;
 use procgena_gpu::{Generator, KINDS, Specimen, registry};
 use wgpu::*;
 
+/// The built-in flora recipe `key`, as a specimen.
+fn flora(key: &str) -> Specimen {
+    static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
+        std::sync::LazyLock::new(registry);
+    let recipe = LIBRARY.resolve::<procgena_flora::FloraRecipe>(key).unwrap();
+    Specimen::of(&*recipe)
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn gallery() {
@@ -39,11 +47,8 @@ fn gallery() {
         }
     }
     let skip = recipes.len();
-    for tree in [
-        procgena_flora::FloraRecipe::tg_english_oak(),
-        procgena_flora::FloraRecipe::tg_douglas_fir(),
-    ] {
-        recipes.push((tree.key.to_string(), Specimen::of(tree)));
+    for key in ["tg_english_oak", "tg_douglas_fir"] {
+        recipes.push((key.to_owned(), flora(key)));
     }
     for d in crate::studio::collection::variations().unwrap() {
         recipes.push((d.key, d.current));
@@ -146,7 +151,7 @@ fn pick_oak() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
+    let s = flora("tg_english_oak");
     let mesh = Generator::new(&d)
         .encode_flora(&d, &mut e, &s, None, false)
         .unwrap();
@@ -227,7 +232,7 @@ fn exported_maple_has_embedded_cutout_foliage() {
         &Generator::new(&d),
         &d,
         &mut e,
-        &Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple()),
+        &flora("tg_bigleaf_maple"),
         &registry(),
     )
     .unwrap();
@@ -445,7 +450,7 @@ fn pick_translated_ecotope_instance() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let s = Specimen::of(procgena_flora::FloraRecipe::tg_english_oak());
+    let s = flora("tg_english_oak");
     let mesh = Generator::new(&d)
         .encode_flora(&d, &mut e, &s, None, false)
         .unwrap();
@@ -1125,13 +1130,12 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
 #[test]
 #[ignore = "requires a GPU"]
 fn flora_preview_bake_and_export() {
-    use procgena_flora::FloraRecipe;
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
-    let spec = Specimen::of(FloraRecipe::tg_english_oak());
+    let spec = flora("tg_english_oak");
     let mesh = Generator::new(&d)
         .encode_flora(&d, &mut e, &spec, None, false)
         .unwrap();
@@ -1277,7 +1281,7 @@ fn texture_preview_and_project_export() {
     library
         .add("texture", "project_bark", project_bark, None)
         .unwrap();
-    let mut maple = Specimen::of(procgena_flora::FloraRecipe::tg_bigleaf_maple());
+    let mut maple = flora("tg_bigleaf_maple");
     std::sync::Arc::make_mut(&mut maple.value)["bark_texture"] = "project_bark".into();
     let mut tree = super::grow(&generator, &d, &mut e, &maple, &library).unwrap();
     q.submit([e.finish()]);

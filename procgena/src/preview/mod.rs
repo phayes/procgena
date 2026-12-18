@@ -158,9 +158,14 @@ impl Preview {
     }
 
     pub(crate) fn new(images: &mut Assets<Image>, textures: &mut EguiUserTextures) -> Self {
+        // Studio starts on the built-in full English oak.
+        let library = crate::recipes::registry();
+        let oak = library
+            .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
+            .expect("the built-in English oak");
         Self {
-            main: Picture::new(images, textures, 256, Specimen::default()),
-            library: crate::recipes::registry(),
+            main: Picture::new(images, textures, 256, Specimen::of(&*oak)),
+            library,
             terrain: default(),
             neighbour: None,
             thumbnails: Vec::new(),
@@ -497,7 +502,10 @@ fn bark(spec: &Specimen, library: &Library) -> Option<procgena_texture::TextureO
 
 #[test]
 fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
-    let mut flora = Specimen::default();
+    let oak = crate::recipes::registry()
+        .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
+        .unwrap();
+    let mut flora = Specimen::of(&*oak);
     for level in ["full", "game", "mobile"] {
         Arc::make_mut(&mut flora.value)["game_level"] = level.into();
         let shown = viewed(&flora);

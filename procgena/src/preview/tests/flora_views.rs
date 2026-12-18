@@ -1,6 +1,14 @@
 //! Render the material cutouts, shadows and two distances in a fixed camera sweep.
 use super::*;
-use procgena_flora::FloraRecipe;
+
+/// The TreeGen reference species the sheet shows, one pair of rows each.
+const KEYS: [&str; 5] = [
+    "tg_english_oak",
+    "tg_english_oak_full",
+    "tg_douglas_fir",
+    "tg_salal",
+    "tg_western_sword_fern",
+];
 
 #[test]
 #[ignore = "requires a GPU"]
@@ -21,8 +29,8 @@ fn flora_views() {
     });
     let mut stage = Stage::new(&device);
     let mut sheet = image::RgbaImage::new(8 * N, 10 * N);
-    for (row, recipe) in FloraRecipe::all().enumerate() {
-        let s = Specimen::of(recipe);
+    for (row, key) in KEYS.into_iter().enumerate() {
+        let s = super::flora(key);
         let mut e = device.create_command_encoder(&Default::default());
         let library = registry();
         let mut high = super::super::grow(&generator, &device, &mut e, &s, &library).unwrap();
@@ -79,7 +87,7 @@ fn flora_views() {
                 both += usize::from(a != c && b != c);
                 either += usize::from(a != c || b != c);
             }
-            assert!(both > 100, "{} view {angle} disappeared", recipe.key);
+            assert!(both > 100, "{} view {angle} disappeared", key);
             scores.push(both as f32 / either as f32);
             for (level, pic) in [&a, &b].into_iter().enumerate() {
                 image::imageops::replace(
@@ -90,19 +98,15 @@ fn flora_views() {
                 );
             }
         }
-        eprintln!("{} lit pixel overlap {scores:.2?}", recipe.key);
+        eprintln!("{} lit pixel overlap {scores:.2?}", key);
         // A fern reduces from individual pinnae to three projected planes.
         // A wrong atlas cell exposed a solid square and drove overlap to 0.33.
-        let floor = if recipe.key == "tg_western_sword_fern" {
+        let floor = if key == "tg_western_sword_fern" {
             0.38
         } else {
             0.70
         };
-        assert!(
-            scores.iter().all(|&s| s >= floor),
-            "{} {scores:.2?}",
-            recipe.key
-        );
+        assert!(scores.iter().all(|&s| s >= floor), "{} {scores:.2?}", key);
     }
     if let Some(path) = std::env::var_os("PROCGENA_FLORA_GALLERY") {
         sheet.save(path).unwrap();
