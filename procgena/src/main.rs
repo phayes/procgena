@@ -1,4 +1,8 @@
 //! A recipe editor with GPU previews of individual specimens.
+//!
+//! `procgena assets build|check|prune` makes, checks or prunes the files
+//! derived from the built-in recipes instead of opening the editor.
+mod assets;
 mod bc7;
 mod download;
 mod files;
@@ -10,6 +14,16 @@ use bevy::{prelude::*, window::WindowResizeConstraints};
 use bevy_egui::EguiPlugin;
 
 fn main() -> AppExit {
+    // The asset command runs without a window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(ok) = assets::run(&args) {
+        return if ok {
+            AppExit::Success
+        } else {
+            AppExit::error()
+        };
+    }
+
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
