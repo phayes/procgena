@@ -1,8 +1,23 @@
-// What a bake copy writes into the normal atlas. Shared by the crate's own
-// bake shader and by generators whose shaders draw their bake copies
-// themselves, so every atlas stores normals and depth the same way.
+// What a bake copy writes into the normal atlas and the material texture.
+// Shared by the crate's own bake shader and by generators whose shaders
+// draw their bake copies themselves, so every atlas stores normals, depth
+// and material the same way.
 
-import bevy_pbr::render::mesh_functions;
+import bevy_pbr::render::{mesh_functions, pbr_types::PbrInput};
+
+/// The material texture's texel for a bake copy's fragment, from the
+/// `pbr_input` the lit shader would light: perceptual roughness,
+/// reflectance (the mean of its three channels), metallic and diffuse
+/// occlusion, in red, green, blue and alpha.
+fn baked_material(pbr_input: PbrInput) -> vec4<f32> {
+    let reflectance = dot(pbr_input.material.reflectance, vec3<f32>(1.0 / 3.0));
+    return vec4<f32>(
+        pbr_input.material.perceptual_roughness,
+        reflectance,
+        pbr_input.material.metallic,
+        pbr_input.diffuse_occlusion.r,
+    );
+}
 
 /// The normal atlas texel for a bake copy's fragment: the surface normal in
 /// the baked object's own coordinates, packed as `n * 0.5 + 0.5`, and the

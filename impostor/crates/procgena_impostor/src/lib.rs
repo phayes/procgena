@@ -19,13 +19,23 @@
 //! [`Impostors::request`], which bakes each key once and keeps it with a
 //! shared material.
 //!
-//! Bake materials draw base colour or normals instead of lit colour.
-//! [`bake_standard`] makes them from a [`StandardMaterial`]; a generator
-//! with its own material extension calls [`use_bake_shader`] from its
-//! `specialize` instead, keeping its vertex shader. A generator whose own
-//! fragment shader draws its bake copies writes the normal atlas with
-//! `baked_normal` from `procgena_impostor::shaders::bake_output`, so every
-//! atlas stores normals and depth the same way.
+//! Bake materials draw base colour, normals or the material (see
+//! [`BakeOutput`]) instead of lit colour. [`bake_standard`] makes them from
+//! a [`StandardMaterial`]; a generator with its own material extension
+//! calls [`use_bake_shader`] from its `specialize` instead, keeping its
+//! vertex shader. A generator whose own fragment shader draws its bake
+//! copies writes the normal atlas with `baked_normal`, and the material
+//! texture with `baked_material`, both from
+//! `procgena_impostor::shaders::bake_output`, so every impostor stores them
+//! the same way.
+//!
+//! Impostors are lit by every light Bevy lights a [`StandardMaterial`]
+//! with, through the crate's own shader. A texel stands for every surface
+//! it covers, and by default ([`Normals::Averaged`]) the normal atlas keeps
+//! how far those surfaces' normals agree, so far-off foliage and rough
+//! shapes are lit as the spread of surfaces they are rather than as one
+//! smooth one. A bake with [`Normals::Unit`] in its [`BakeSettings`] is lit
+//! exactly as Bevy would light that smooth surface.
 //!
 //! Each bake declares which viewer elevations it covers, as a
 //! [`ViewCoverage`] in its [`BakeSettings`]: every direction by default.
@@ -48,7 +58,10 @@
 //!   [`ImpostorUniform`] at binding 100, the albedo atlas at 101, its
 //!   sampler at 102 and the normal atlas at 103. Your own bindings follow.
 //! - Use [`IMPOSTOR_SHADER`] as the fragment shader and
-//!   [`IMPOSTOR_PREPASS_SHADER`] as the prepass fragment shader.
+//!   [`IMPOSTOR_PREPASS_SHADER`] as the prepass fragment shader. The
+//!   fragment shader lights the impostor as baked with [`Normals::Unit`];
+//!   for one baked with [`Normals::Averaged`], push `AVERAGED_NORMALS` to
+//!   the fragment shader's definitions in your `specialize`.
 //! - In your vertex shader, import `impostor` from
 //!   `procgena_impostor::shaders::common`, and return
 //!   `impostor_vertex(impostor, corner, world_from_local, local_from_world,
@@ -93,13 +106,13 @@ pub use bake::{
 };
 pub use batch::{ImpostorBatch, ImpostorBatchFinished, ImpostorBatchProgress};
 pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_size_for};
-pub use key::{BakeSettings, ImpostorKey};
+pub use key::{BakeSettings, ImpostorKey, shader_fingerprint};
 pub use material::{
     BAKE_SHADER, BakeExtension, BakeKey, BakeOutput, BakeStandardMaterial, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, INSTANCE_LOCATION, INSTANCE_SIZE, ImpostorExtension, ImpostorMaterial,
     ImpostorPipelineKey, ImpostorUniform, bake_standard, instance_buffer_layout, use_bake_shader,
 };
-pub use procgena_impostor_bake::{ViewCoverage, view_basis, view_cell, view_direction};
+pub use procgena_impostor_bake::{Normals, ViewCoverage, view_basis, view_cell, view_direction};
 
 /// How impostors are baked and stored. Each impostor's view count and size
 /// come from its key's [`BakeSettings`].
@@ -146,7 +159,7 @@ impl Default for ImpostorSettings {
 /// The shader libraries whose source is the engine-free baker's, each as
 /// its handle, the path that gives its import path (`layout.wesl` is
 /// imported as `procgena_impostor::shaders::layout`), and its source.
-const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 3] = [
+const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 4] = [
     (
         uuid_handle!("1273ea72-a742-4043-b360-518e26c381fb"),
         "embedded://procgena_impostor/shaders/layout.wesl",
@@ -162,6 +175,11 @@ const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 3] = [
         "embedded://procgena_impostor/shaders/surface.wesl",
         procgena_impostor_bake::shaders::SURFACE,
     ),
+    (
+        uuid_handle!("b3f0d6a2-7c41-4e9a-8d25-1a6e9f40c7b3"),
+        "embedded://procgena_impostor/shaders/lighting.wesl",
+        procgena_impostor_bake::shaders::LIGHTING,
+    ),
 ];
 
 /// Bakes [`ImpostorRequest`]s and draws [`ImpostorMaterial`]s. Add it after
@@ -174,7 +192,7 @@ pub struct ImpostorPlugin {
 
 impl Plugin for ImpostorPlugin {
     fn build(&self, app: &mut App) {
-        // The layout, placement and surface maths have one WESL source,
+        // The layout, placement, surface and lighting maths have one WESL source,
         // the engine-free baker's; they keep this crate's import paths for
         // the shaders that use them.
         let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
@@ -188,6 +206,7 @@ impl Plugin for ImpostorPlugin {
         load_shader_library!(app, "shaders/vertex_prepass.wesl");
         load_shader_library!(app, "shaders/common.wesl");
         load_shader_library!(app, "shaders/bake_output.wesl");
+        load_shader_library!(app, "shaders/lit.wesl");
         embedded_asset!(app, "shaders/impostor.wesl");
         embedded_asset!(app, "shaders/impostor_prepass.wesl");
         load_internal_asset!(app, BAKE_SHADER, "shaders/bake.wesl", Shader::from_wesl);
@@ -301,11 +320,7 @@ mod tests {
         let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::default());
         let mut materials = world.resource_mut::<Assets<BakeStandardMaterial>>();
         let base = StandardMaterial::default();
-        let part = BakePart::new(
-            mesh,
-            materials.add(bake_standard(&base, BakeOutput::Albedo)),
-            materials.add(bake_standard(&base, BakeOutput::Normal)),
-        );
+        let part = BakePart::new(mesh, |output| materials.add(bake_standard(&base, output)));
         ImpostorRequest {
             key,
             parts: vec![part],
@@ -417,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn a_material_is_baked_only_when_every_part_draws_one() {
+    fn a_material_is_baked_only_when_the_key_asks_for_one() {
         let mut app = app();
         let pool = procgena_core::PoolId::new(
             procgena_core::GeneratorKind::from_key("impostor.test.material"),
@@ -427,30 +442,10 @@ mod tests {
             ImpostorKey::pool_part(pool, part, BakeSettings::default().with_material(), &[])
         };
 
-        // Without a material copy, the request is refused: no bake starts.
-        let refused = cube_request(&mut app, key("without"));
-        let refused = app.world_mut().spawn(refused).id();
-        for _ in 0..5 {
-            app.update();
-            assert_eq!(cameras(&mut app), 0, "a bake started");
-        }
-        assert!(app.world().get::<BakedImpostor>(refused).is_none());
-
-        // With one, a third camera draws it, and the impostor's material
-        // binds the finished material texture at half the atlas size.
-        let mut asked = cube_request(&mut app, key("with"));
-        let copy = app
-            .world_mut()
-            .resource_mut::<Assets<BakeStandardMaterial>>()
-            .add(bake_standard(
-                &StandardMaterial::default(),
-                BakeOutput::Albedo,
-            ));
-        asked.parts = asked
-            .parts
-            .into_iter()
-            .map(|part| part.with_material(copy.clone()))
-            .collect();
+        // A third camera draws the material, and the impostor and its
+        // material bind the finished material texture at half the atlas
+        // size.
+        let asked = cube_request(&mut app, key("with"));
         let asked_key = asked.key;
         let entity = app.world_mut().spawn(asked).id();
         app.update();

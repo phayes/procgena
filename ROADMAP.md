@@ -1475,8 +1475,10 @@ chain and its distances stay as they are.
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
   mushrooms now finish their bakes on the GPU with the new crate, and the
-  disk cache stores every mip level. Step 3 still lacks the bake key's
-  fixes, which wait for AL2 because it is changing the same crates, and a
+  disk cache stores every mip level. Bake keys now cover the bake shaders
+  (the impostor crate's, the finisher's and each asset's) and what dead
+  wood's leaf card files hold rather than where they are. Step 3 still
+  lacks the key's last fix, which textures it covers, and a
   timing run on a quiet machine: crowded scenes cost the same as before, but
   sparse ones measured 2–5 ms slower while other builds were running. Step 4
   has started: most of the fly agaric's and the fir's causes are found, and
@@ -1486,11 +1488,18 @@ chain and its distances stay as they are.
   for a texel whose surfaces face different ways, which gives Bevy's
   lighting where they all face one way. `procgena_impostor` bakes, saves
   and draws the material texture for a bake whose settings ask for one
-  (`BakeSettings::with_material`), and no asset asks yet; it doesn't use
-  the averaged normals or the light calculation yet. In a trial with
-  matched materials the oak, boulder,
-  agaric and limb came within 0.07 of their meshes at every size, and the
-  fir stayed 5–7% dark, from side views of its needles.
+  (`BakeSettings::with_material`), from each part's `BakeOutput::Material`
+  copy; stones, dead wood and mushrooms ask for one. It stores
+  averaged normals unless a bake asks for unit ones, and lights every
+  impostor with the light calculation through Bevy's lights, shadows and
+  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now;
+  trees wait for step 5. With each lit by its own material, the median
+  brightness against the mesh at sizes 0.04, 0.18 and 0.5 is 1.00, 1.00
+  and 1.00 for the boulder, 1.06, 1.00 and 0.98 for the limb, and 1.03,
+  1.01 and 1.00 for the agaric; no outline or area figure moved. In a
+  trial with matched materials the oak came within 0.03 of its mesh at
+  every size, and the fir stayed 5–7% dark, from side views of its
+  needles.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
   Studio can link. Saved impostors are now KTX2 only, as exact
@@ -1537,18 +1546,27 @@ chain and its distances stay as they are.
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
 - **Faults found and not fixed.** Step 4 is for the brightness ones. No step
   covers the others yet:
-  - **Every impostor is as rough and as reflective as every other.** The
-    shader uses roughness 0.9 and reflectance 0.5 for all of them. The fly
-    agaric's own values are about 0.45 and 0.35, and the fir's needles are
-    about 0.48 rough. This makes the agaric about 7% too bright and is the
-    fir's biggest fault, making it 12–15% too dark.
-  - **The oak and the limb are too bright**, most of all when small. The
-    shader makes the averaged normal full length again, which throws away
-    how much the normals under a pixel disagree. Simply lighting the short
-    normal goes too far the other way once roughness and reflectance are
-    right: 0.86 for the oak and 0.88 for the limb at 0.04. Doing it properly
-    means averaging each light over the spread of normals, which Bevy's
-    lighting has no hook for.
+  - **Every tree impostor is as rough and as reflective as every other.**
+    Flora's impostors have no material texture, so the shader uses
+    roughness 0.9 and reflectance 0.5 for all of them. The fir's needles
+    are about 0.48 rough, which is the fir's biggest fault, making it
+    12–15% too dark. Trees get their own material with step 5.
+  - **Bake keys miss shared shader modules.** Each key covers the impostor
+    crate's bake and finishing shaders and each asset's own bake shaders,
+    but not the modules those import (such as the shared dither and
+    triplanar code) or Bevy's, so a change there doesn't re-bake. The
+    finisher's list of shaders (`FINISHER_SHADERS`) is kept by hand beside
+    the code that builds them.
+  - **The oak is too bright**, most of all when small. Flora's impostors
+    make the averaged normal full length again, which throws away how much
+    the normals under a pixel disagree. The light calculation fixes this
+    for impostors from the shared baker; the oak gets it with step 5.
+  - **The light calculation leaves out a few of Bevy's lighting
+    features**: textures projected by lights, a point or spot light's
+    radius (each lights impostors as a point), the atmosphere's dimming of
+    sunlight, and a tinted reflectance. No scene in procgena uses them
+    today. It also costs about 230 shader operations per light, against
+    about 80 for Bevy's.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
   - **The fir's mesh gets about 25% brighter when small**, through its leaf

@@ -20,7 +20,7 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
-use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher, Normals};
+use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher};
 
 use crate::bake::ActiveBakes;
 use crate::cache::MipChains;
@@ -35,7 +35,8 @@ const CUTOFF: f32 = 0.5;
 
 /// How an impostor baked with `bake` is finished: drawn with one sample per
 /// texel, views halved down to 8 texels, coverage kept at the shaders'
-/// cut-off, unit normals, and a material texture when `bake` asks for one.
+/// cut-off, normals stored as `bake` says, and a material texture when
+/// `bake` asks for one.
 pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
     BakeConfig {
         views_per_side: bake.frames,
@@ -44,7 +45,7 @@ pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
         samples: 1,
         coverage: Coverage::Kept { cutoff: CUTOFF },
         material: bake.material,
-        normals: Normals::Unit,
+        normals: bake.normals,
     }
 }
 

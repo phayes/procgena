@@ -88,3 +88,16 @@ fn json_limits_and_strict_yaml() {
         assert!(e.contains(field), "{field} {e}");
     }
 }
+
+#[test]
+fn texture_names_list_a_named_bark_texture_only() {
+    let maple = FloraRecipe::all()
+        .find(|recipe| recipe.key == "tg_bigleaf_maple")
+        .unwrap();
+    assert_eq!(maple.flora.texture_names(), ["bigleaf_maple_bark"]);
+    assert!(
+        procgena_flora::FloraOptions::default()
+            .texture_names()
+            .is_empty()
+    );
+}

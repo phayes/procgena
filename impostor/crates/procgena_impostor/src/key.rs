@@ -2,13 +2,15 @@
 //! impostors can be found again, and the settings each one is baked with.
 
 use std::fmt;
+use std::sync::LazyLock;
 
 use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
 
-use procgena_impostor_bake::ViewCoverage;
+use procgena_impostor_bake::{FINISHER_SHADERS, Normals, ViewCoverage};
 
 /// How one impostor is baked: how many views its atlas holds, how many
-/// pixels each view has, and which viewer elevations the views cover.
+/// pixels each view has, which viewer elevations the views cover, and how
+/// its normals are stored.
 ///
 /// More views switch less visibly as the camera moves round; more pixels
 /// keep detail closer to the camera. Both make the atlas larger. A wider
@@ -23,24 +25,31 @@ pub struct BakeSettings {
     /// The viewer elevations the views cover.
     pub coverage: ViewCoverage,
     /// Whether the impostor also has a material texture: roughness,
-    /// reflectance, metallic and occlusion at half the atlas size. Every
-    /// part of a request for it needs a material copy (see
-    /// [`BakePart::with_material`](crate::BakePart::with_material)), and
-    /// `frame_size` must be even and at least 16; otherwise the request is
-    /// logged as an error and not baked.
+    /// reflectance, metallic and occlusion at half the atlas size, drawn by
+    /// each part's [`BakeOutput::Material`](crate::BakeOutput::Material)
+    /// copy. `frame_size` must then be even and at least 16; otherwise the
+    /// request is logged as an error and not baked.
     pub material: bool,
+    /// How the atlas stores normals averaged from several. With
+    /// [`Normals::Averaged`], the impostor shader lights each texel as the
+    /// spread of surfaces it stands for, so far-off foliage and rough
+    /// shapes keep their brightness; with [`Normals::Unit`], as one smooth
+    /// surface.
+    pub normals: Normals,
 }
 
 impl BakeSettings {
     /// Settings with `frames` views along each side, each `frame_size`
     /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]),
-    /// without a material texture.
+    /// without a material texture, with averaged normals
+    /// ([`Normals::Averaged`]).
     pub const fn new(frames: u32, frame_size: u32) -> Self {
         Self {
             frames,
             frame_size,
             coverage: ViewCoverage::SPHERE,
             material: false,
+            normals: Normals::Averaged,
         }
     }
 
@@ -57,13 +66,19 @@ impl BakeSettings {
         }
     }
 
+    /// These settings with normals stored as `normals` says.
+    pub const fn with_normals(self, normals: Normals) -> Self {
+        Self { normals, ..self }
+    }
+
     /// Pixels along each side of the whole atlas.
     pub const fn atlas_size(&self) -> u32 {
         self.frames * self.frame_size
     }
 }
 
-/// 8 × 8 views of 128 pixels, a 1024-pixel atlas, covering every direction.
+/// 8 × 8 views of 128 pixels, a 1024-pixel atlas, covering every direction,
+/// with averaged normals.
 impl Default for BakeSettings {
     fn default() -> Self {
         Self::new(8, 128)
@@ -71,7 +86,8 @@ impl Default for BakeSettings {
 }
 
 /// Writes the view count, the view size, the coverage's lowest elevation as
-/// bits, then whether there is a material texture.
+/// bits, whether there is a material texture, then 0 for unit normals or 1
+/// for averaged ones.
 impl ContentHash for BakeSettings {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
@@ -79,11 +95,16 @@ impl ContentHash for BakeSettings {
             frame_size,
             coverage,
             material,
+            normals,
         } = self;
         hasher.write_u32(*frames);
         hasher.write_u32(*frame_size);
         hasher.write_u32(coverage.lowest_elevation_deg().to_bits());
         hasher.write_u32(u32::from(*material));
+        hasher.write_u32(match normals {
+            Normals::Unit => 0,
+            Normals::Averaged => 1,
+        });
     }
 }
 
@@ -105,9 +126,10 @@ impl ImpostorKey {
     /// The key of specimen `specimen`'s impostor, baked with `bake`.
     ///
     /// `extra` holds every other setting that changes the picture, such as
-    /// the detail level baked, texture choices and the generator's version.
-    /// The impostor crate's own bake version is mixed in, so impostors baked
-    /// by an older bake are never reused.
+    /// the detail level baked, texture choices, the generator's version and
+    /// the [`shader_fingerprint`] of the shaders its bake copies draw with.
+    /// The impostor crate's own bake version and bake shaders are mixed in,
+    /// so impostors baked by an older bake are never reused.
     pub fn specimen(specimen: SpecimenId, bake: BakeSettings, extra: &[&[u8]]) -> Self {
         Self::build(0, |hasher| hasher.write(&specimen), bake, extra)
     }
@@ -127,8 +149,8 @@ impl ImpostorKey {
         )
     }
 
-    /// Hashes the bake version, what is baked (after its `subject` tag), the
-    /// bake settings and every `extra` part.
+    /// Hashes the bake version and shaders, what is baked (after its
+    /// `subject` tag), the bake settings and every `extra` part.
     fn build(
         subject: u32,
         write_subject: impl FnOnce(&mut ContentHasher),
@@ -137,6 +159,7 @@ impl ImpostorKey {
     ) -> Self {
         let mut hasher = ContentHasher::new();
         hasher.write_u32(BAKE_VERSION);
+        hasher.write_bytes(&*BAKE_SHADERS);
         hasher.write_u32(subject);
         write_subject(&mut hasher);
         hasher.write(&bake);
@@ -184,8 +207,33 @@ impl fmt::Display for ImpostorKey {
     }
 }
 
-/// Raised whenever baking or the atlas layout changes, so keys made before
-/// no longer match.
+/// A fingerprint of shader sources `sources`, for the `extra` of an
+/// [`ImpostorKey`]: pass the text of every shader a generator's bake copies
+/// draw with, so its impostors are baked again whenever one changes. The
+/// same sources in the same order give the same fingerprint on every run
+/// and platform.
+pub fn shader_fingerprint(sources: &[&str]) -> [u8; 8] {
+    let mut hasher = ContentHasher::new();
+    hasher.write_usize(sources.len());
+    for source in sources {
+        hasher.write_str(source);
+    }
+    hasher.finish().to_le_bytes()
+}
+
+/// The fingerprint of the crate's bake shader, the bake output functions
+/// that generators' own bake shaders call, and the finisher's shaders.
+static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    let mut sources = vec![
+        include_str!("shaders/bake.wesl"),
+        include_str!("shaders/bake_output.wesl"),
+    ];
+    sources.extend(FINISHER_SHADERS);
+    shader_fingerprint(&sources)
+});
+
+/// Raised whenever baking or the atlas layout changes in a way the bake
+/// shaders' text doesn't show, so keys made before no longer match.
 ///
 /// - 2: bake cameras no longer see grove trees (version 1 bakes made next
 ///   to a grove could show its trees in some views).
@@ -198,7 +246,9 @@ impl fmt::Display for ImpostorKey {
 /// - 6: the bake settings no longer name a layout, since the octahedral
 ///   one is the only one.
 /// - 7: the bake settings say whether there is a material texture.
-const BAKE_VERSION: u32 = 7;
+/// - 8: the bake settings say how normals are stored, averaged by
+///   default.
+const BAKE_VERSION: u32 = 8;
 
 #[cfg(test)]
 mod tests {
@@ -230,6 +280,8 @@ mod tests {
         assert_ne!(base, key(id(TREE, 1, 0), slope, &[b"level 1", b"bc7"]));
         let material = bake.with_material();
         assert_ne!(base, key(id(TREE, 1, 0), material, &[b"level 1", b"bc7"]));
+        let unit = bake.with_normals(Normals::Unit);
+        assert_ne!(base, key(id(TREE, 1, 0), unit, &[b"level 1", b"bc7"]));
         assert_eq!(
             key(id(TREE, 1, 0), small, &[]).bake(),
             small,
@@ -260,11 +312,24 @@ mod tests {
         assert_eq!(key.value(), {
             let mut h = ContentHasher::new();
             h.write_u32(BAKE_VERSION);
+            h.write_bytes(&*BAKE_SHADERS);
             h.write_u32(0);
             h.write(&id(TREE, 1, 0));
             h.write(&BakeSettings::default());
             h.write_usize(0);
             h.finish()
         });
+    }
+
+    #[test]
+    fn shader_fingerprints_change_with_any_source() {
+        let base = shader_fingerprint(&["fn a() {}", "fn b() {}"]);
+        assert_eq!(base, shader_fingerprint(&["fn a() {}", "fn b() {}"]));
+        assert_ne!(base, shader_fingerprint(&["fn a() {}", "fn b() { }"]));
+        assert_ne!(base, shader_fingerprint(&["fn b() {}", "fn a() {}"]));
+        assert_ne!(base, shader_fingerprint(&["fn a() {}fn b() {}"]));
+
+        // The crate's own bake shaders are in every key.
+        assert_ne!(*BAKE_SHADERS, shader_fingerprint(&[]));
     }
 }

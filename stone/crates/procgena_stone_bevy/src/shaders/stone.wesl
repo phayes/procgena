@@ -27,6 +27,8 @@ import bevy_pbr::render::pbr_functions::visibility_range_dither;
 
 @if(BAKE_NORMAL)
 import procgena_impostor::shaders::bake_output::baked_normal;
+@if(BAKE_MATERIAL)
+import procgena_impostor::shaders::bake_output::baked_material;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -54,8 +56,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr_input.material.base_color,
     );
 
-    // Impostor bake copies draw the textured base colour, or the normal
-    // and depth the impostor crate's atlases store, instead of lit colour.
+    // Impostor bake copies draw the textured base colour, the normal and
+    // depth, or the textured material that the impostor crate's textures
+    // store, instead of lit colour.
 @if(BAKE_ALBEDO) {
     var baked: FragmentOutput;
     baked.color = vec4<f32>(pbr_input.material.base_color.rgb, 1.0);
@@ -64,6 +67,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @if(BAKE_NORMAL) {
     var baked: FragmentOutput;
     baked.color = baked_normal(pbr_input.N, in.position.z, in.instance_index);
+    return baked;
+}
+@if(BAKE_MATERIAL) {
+    var baked: FragmentOutput;
+    baked.color = baked_material(pbr_input);
     return baked;
 }
     apply_decals(&pbr_input);

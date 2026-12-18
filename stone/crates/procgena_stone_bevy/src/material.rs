@@ -154,6 +154,7 @@ impl MaterialExtension for TriplanarExtension {
             BakeOutput::None => None,
             BakeOutput::Albedo => Some("BAKE_ALBEDO"),
             BakeOutput::Normal => Some("BAKE_NORMAL"),
+            BakeOutput::Material => Some("BAKE_MATERIAL"),
         };
         if let (Some(define), false, Some(fragment)) = (define, prepass, &mut descriptor.fragment) {
             fragment.shader_defs.push(define.into());

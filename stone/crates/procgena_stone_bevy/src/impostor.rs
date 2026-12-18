@@ -2,13 +2,16 @@
 //! [`procgena_impostor`]) from its game-level mesh, and drawn as one quad
 //! when it is small on screen, the last step of the shared drawing chain.
 
+use std::sync::LazyLock;
+
 use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
+use procgena_core::library::Library;
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad,
-    ImpostorRequest, Impostors, ViewCoverage, frame_size_for,
+    BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
+    Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
 };
 
 use crate::material::{StoneMaterial, bake_copy};
@@ -20,7 +23,9 @@ use crate::spawn::{
 /// viewers from straight above down to 45° below level, as for a boulder
 /// seen up a hillside, each large enough for the biggest size on screen the
 /// shared [`DistanceChain`] shows an impostor at (256 pixels with the
-/// default chain). Set it on [`StonePlugin::impostor`](crate::StonePlugin::impostor).
+/// default chain), with a material texture so each rock is lit with its own
+/// roughness, reflectance, metallic and occlusion. Set it on
+/// [`StonePlugin::impostor`](crate::StonePlugin::impostor).
 ///
 /// Each distinct rock is baked once, from its game-level mesh, in the
 /// background the first time it is generated; until then its lower mesh is
@@ -30,7 +35,9 @@ use crate::spawn::{
 /// cache folder before [`StonePlugin`](crate::StonePlugin).
 pub fn default_stone_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
-    BakeSettings::new(8, frame).with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+    BakeSettings::new(8, frame)
+        .with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+        .with_material()
 }
 
 /// A rock's impostor, once baked, with the material that draws it.
@@ -57,7 +64,7 @@ pub(crate) fn request_impostors(
         return;
     };
     for (key, generated) in cache.ready_without_impostor() {
-        let impostor_key = stone_key(&key, bake, &settings);
+        let impostor_key = stone_key(&key, bake, generated.textures);
         let ready = impostors
             .request(&mut commands, impostor_key, || {
                 stone_request(impostor_key, &generated, &mut materials)
@@ -75,21 +82,52 @@ pub(crate) fn request_impostors(
 }
 
 /// The impostor key of the rock under `key`: its specimen, baked with
-/// `bake`, its game level and textures, and this crate's version.
-fn stone_key(key: &StoneKey, bake: BakeSettings, settings: &SpawnSettings) -> ImpostorKey {
+/// `bake`, its game level, the fingerprint of its painted textures
+/// (`textures`, `None` when drawn without textures), and this crate's
+/// version.
+fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> ImpostorKey {
     let detail = key.detail().to_le_bytes();
-    let textures = if settings.textures { "recipe" } else { "plain" };
     ImpostorKey::specimen(
         key.interim_specimen_id(),
         bake,
         &[
             &detail,
-            textures.as_bytes(),
-            procgena_texture_bevy::surface_fingerprint(),
+            &textures_part(textures),
+            &procgena_texture_bevy::painter_fingerprint(),
+            &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
 }
+
+/// The fingerprint of the textures `names` name, as `library` resolves
+/// them; with no library, every name counts as missing, as it is when
+/// painting.
+pub(crate) fn textures_fingerprint<'a>(
+    library: Option<&procgena_texture_bevy::AssetLibrary>,
+    names: impl IntoIterator<Item = &'a str>,
+) -> [u8; 8] {
+    match library {
+        Some(library) => procgena_texture_bevy::texture_fingerprint(library, names),
+        None => procgena_texture_bevy::texture_fingerprint(&Library::new(), names),
+    }
+}
+
+/// A rock's textures as an impostor key part: their fingerprint, or a
+/// marker when it is drawn without textures.
+pub(crate) fn textures_part(textures: Option<[u8; 8]>) -> [u8; 8] {
+    textures.unwrap_or(*b"plain   ")
+}
+
+/// The fingerprint of the shaders rocks' bake copies draw with, for their
+/// impostor keys.
+pub(crate) static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    shader_fingerprint(&[
+        include_str!("shaders/stone.wesl"),
+        include_str!("shaders/stone_material.wesl"),
+        include_str!("shaders/stone_triplanar.wesl"),
+    ])
+});
 
 /// The impostor request for the rock `generated` under impostor key `key`:
 /// its game-level mesh with bake copies of its material, waiting for that
@@ -110,9 +148,9 @@ fn stone_request(
                 .flatten()
                 .map(|t| t.id().untyped()),
         );
-        let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-        let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
-        parts.push(BakePart::new(mesh.clone(), albedo, normal));
+        parts.push(BakePart::new(mesh.clone(), |output| {
+            materials.add(bake_copy(&source, output))
+        }));
     }
     ImpostorRequest {
         key,
@@ -178,6 +216,61 @@ mod tests {
         let largest = DistanceChain::DEFAULT.largest_impostor_size();
         assert!(
             bake.frame_size as f32 >= largest * procgena_impostor::REFERENCE_SCREEN_HEIGHT as f32
+        );
+    }
+
+    /// Libraries for key tests: the built-in textures alone; with a project
+    /// texture named `name` holding the built-in texture's settings; with
+    /// one holding other settings; and with a copy of it named `renamed`.
+    fn texture_libraries(name: &str, renamed: &str) -> [procgena_texture_bevy::AssetLibrary; 4] {
+        let mut app = App::new();
+        procgena_texture_bevy::install(&mut app);
+        let builtin: Library = (**app
+            .world()
+            .resource::<procgena_texture_bevy::AssetLibrary>())
+        .clone();
+        let settings = builtin.settings("texture", name).unwrap();
+        assert!(settings["roughness"].is_number(), "{settings}");
+        let mut changed = settings.clone();
+        changed["roughness"] = 0.05.into();
+        let with = |key: &str, settings: String| {
+            let mut library = builtin.clone();
+            let text = format!("texture: {settings}\n");
+            library.add("texture", key, &text, None).unwrap();
+            procgena_texture_bevy::AssetLibrary::new(library)
+        };
+        [
+            procgena_texture_bevy::AssetLibrary::new(builtin.clone()),
+            with(name, settings.to_string()),
+            with(name, changed.to_string()),
+            with(renamed, settings.to_string()),
+        ]
+    }
+
+    #[test]
+    fn keys_follow_the_texture_settings_not_where_or_under_which_name() {
+        let options = procgena_stone::StoneOptions::default();
+        let name = options.material.texture.clone();
+        let [builtin, project, changed, renamed] = texture_libraries(&name, "renamed_copy");
+        let bake = default_stone_impostor();
+        let key = |library: &procgena_texture_bevy::AssetLibrary, texture: &str| {
+            let mut used = options.clone();
+            used.material.texture = texture.to_owned();
+            let textures = textures_fingerprint(Some(library), used.texture_names());
+            // The rock's own id names its texture too, so the same id is
+            // kept here to compare only what the textures add.
+            stone_key(&StoneKey::of(&options), bake, Some(textures))
+        };
+
+        let base = key(&builtin, &name);
+        assert_eq!(base, key(&project, &name), "built-in or project copy");
+        assert_ne!(base, key(&changed, &name), "changed settings");
+        assert_eq!(base, key(&renamed, "renamed_copy"), "renamed copy");
+        assert_ne!(base, key(&builtin, "no_such_texture"), "missing texture");
+        assert_ne!(
+            base,
+            stone_key(&StoneKey::of(&options), bake, None),
+            "drawn without textures"
         );
     }
 }

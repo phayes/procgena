@@ -718,7 +718,7 @@ pub enum OptionsError {
 impl fmt::Display for OptionsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OptionsError::Gpu(message) => write!(f,"deadwood GPU generation failed: {message}"),
+            OptionsError::Gpu(message) => write!(f, "deadwood GPU generation failed: {message}"),
             OptionsError::IntOutOfRange {
                 field,
                 value,
@@ -771,6 +771,21 @@ impl fmt::Display for OptionsError {
 impl std::error::Error for OptionsError {}
 
 impl DeadwoodOptions {
+    /// The names of the procedural textures a renderer paints for this
+    /// piece: the bark and end-grain sets [`MaterialOptions::bark_texture`]
+    /// and [`MaterialOptions::end_texture`] name, when set. The leaf cards'
+    /// [`LeafOptions::texture`] is a set of image files, not a painted
+    /// texture, so it is left out. Pass them to the texture fingerprint of
+    /// anything that keeps the piece's painted pixels, such as an impostor.
+    #[must_use]
+    pub fn texture_names(&self) -> Vec<&str> {
+        [&self.material.bark_texture, &self.material.end_texture]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
+
     /// Checks every setting, including [`game_level`](Self::game_level), and reports
     /// the first problem found.
     ///
@@ -1106,6 +1121,24 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         DeadwoodOptions::default().validate().unwrap();
+    }
+
+    #[test]
+    fn texture_names_list_bark_and_end_grain_but_not_leaves() {
+        let mut leafy = DeadwoodOptions::default();
+        leafy.leaves.per_metre = 4.0;
+        assert_eq!(
+            leafy.texture_names(),
+            ["lichen_flecked_grey_bark", "checked_end_grain"]
+        );
+        assert_eq!(
+            DeadwoodRecipe::felled_stump().deadwood.texture_names(),
+            ["lichen_flecked_grey_bark", "split_heartwood"]
+        );
+        assert_eq!(
+            DeadwoodRecipe::birch_log().deadwood.texture_names(),
+            ["checked_end_grain"]
+        );
     }
 
     /// Reads the options of a `.deadwood.yml` file with no base.

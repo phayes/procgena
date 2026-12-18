@@ -315,6 +315,15 @@ impl fmt::Display for OptionsError {
 impl std::error::Error for OptionsError {}
 
 impl StoneOptions {
+    /// The names of the procedural textures a renderer paints for this rock:
+    /// the texture set [`MaterialOptions::texture`] names. Pass them to the
+    /// texture fingerprint of anything that keeps the rock's painted pixels,
+    /// such as an impostor.
+    #[must_use]
+    pub fn texture_names(&self) -> Vec<&str> {
+        vec![self.material.texture.as_str()]
+    }
+
     /// Checks all settings for allowed ranges and finite floating-point values.
     ///
     /// Passing validation does not guarantee a nonempty rock or that extreme
@@ -514,6 +523,18 @@ mod tests {
         assert_eq!(StoneOptions::default().validate(), Ok(()));
     }
 
+    #[test]
+    fn texture_names_list_the_texture_set() {
+        assert_eq!(
+            StoneOptions::default().texture_names(),
+            ["striated_grey_granite"]
+        );
+        assert_eq!(
+            StoneRecipe::cliff_chunk().stone.texture_names(),
+            ["rust_brown_outcrop"]
+        );
+    }
+
     /// Reads the options of a `.stone.yml` file with no base.
     fn read(text: &str) -> Result<StoneOptions, procgena_core::recipe::RecipeFileError> {
         StoneRecipe::from_yaml("test", text).map(|recipe| recipe.stone)
@@ -614,6 +635,7 @@ mod tests {
             let reported = match &error {
                 OptionsError::IntOutOfRange { field, .. }
                 | OptionsError::FloatOutOfRange { field, .. } => *field,
+                OptionsError::Gpu(_) => panic!("validate reported a GPU error: {error}"),
             };
             assert_eq!(reported, field, "{error}");
         };

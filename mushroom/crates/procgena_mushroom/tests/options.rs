@@ -253,3 +253,20 @@ fn bigger_mushrooms_switch_further_away() {
     let ratio = lower_from(&big) / lower_from(&small);
     assert!((ratio - 4.0).abs() < 1e-3, "{ratio}");
 }
+
+#[test]
+fn texture_names_list_the_cap_and_stem_sets() {
+    let named = |key: &str| {
+        MushroomRecipe::all()
+            .find(|recipe| recipe.key == key)
+            .unwrap()
+            .mushroom
+            .texture_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert!(MushroomOptions::default().texture_names().is_empty());
+    assert_eq!(named("fly_agaric"), ["fly_agaric_cap"]);
+    assert_eq!(named("porcini"), ["brown_reticulate_stipe"]);
+}

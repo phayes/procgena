@@ -26,10 +26,9 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, Impostor,
-    ImpostorBakeCamera, ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorMaterial,
-    ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings, ImpostorWrites, Impostors,
-    bake_standard,
+    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, Impostor, ImpostorBakeCamera,
+    ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorMaterial, ImpostorPlugin,
+    ImpostorQuad, ImpostorRequest, ImpostorSettings, ImpostorWrites, Impostors, bake_standard,
 };
 
 /// The longest the test waits for anything before failing.
@@ -101,6 +100,18 @@ fn folder(name: &str) -> PathBuf {
 /// A request for a coloured cube with a sphere on top, under specimen slot
 /// `slot`, baked with `bake`.
 fn request(app: &mut App, slot: u32, bake: BakeSettings) -> ImpostorRequest {
+    request_with(app, slot, bake, |_, material| material)
+}
+
+/// [`request`], with each part's material changed by `change`, which is
+/// given the part's index (0 for the cube, 1 for the sphere) and its
+/// material.
+fn request_with(
+    app: &mut App,
+    slot: u32,
+    bake: BakeSettings,
+    mut change: impl FnMut(usize, StandardMaterial) -> StandardMaterial,
+) -> ImpostorRequest {
     let world = app.world_mut();
     let shapes = [
         (
@@ -113,13 +124,13 @@ fn request(app: &mut App, slot: u32, bake: BakeSettings) -> ImpostorRequest {
         ),
     ];
     let mut parts = Vec::new();
-    for (mesh, colour) in shapes {
+    for (index, (mesh, colour)) in shapes.into_iter().enumerate() {
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
-        let material = StandardMaterial::from(colour);
+        let material = change(index, StandardMaterial::from(colour));
         let mut bake_materials = world.resource_mut::<Assets<BakeStandardMaterial>>();
-        let albedo = bake_materials.add(bake_standard(&material, BakeOutput::Albedo));
-        let normal = bake_materials.add(bake_standard(&material, BakeOutput::Normal));
-        parts.push(BakePart::new(mesh, albedo, normal));
+        parts.push(BakePart::new(mesh, |output| {
+            bake_materials.add(bake_standard(&material, output))
+        }));
     }
     let pool = PoolId::new(GeneratorKind::from_key("impostor.gpu_test"), OptionsHash(0));
     ImpostorRequest {
@@ -416,28 +427,17 @@ fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -
 /// glossy cube and a rough metal sphere.
 const MATERIALS: [[f32; 3]; 2] = [[0.2, 0.5, 0.0], [0.9, 0.3, 1.0]];
 
-/// [`request`] for an impostor with a material texture, whose parts draw
-/// [`MATERIALS`] into it.
-///
-/// Each part's material copy is a base-colour bake copy whose base colour
-/// holds the part's values, which it writes unchanged into the linear
-/// material texture; it writes 1 into alpha, the occlusion.
+/// [`request`] for an impostor with a material texture, whose parts have
+/// the roughness, reflectance and metallic of [`MATERIALS`], and no
+/// occlusion texture.
 fn material_request(app: &mut App, slot: u32, bake: BakeSettings) -> ImpostorRequest {
-    let mut asked = request(app, slot, bake.with_material());
-    let mut bake_materials = app
-        .world_mut()
-        .resource_mut::<Assets<BakeStandardMaterial>>();
-    asked.parts = asked
-        .parts
-        .into_iter()
-        .zip(MATERIALS)
-        .map(|(part, [roughness, reflectance, metallic])| {
-            let values =
-                StandardMaterial::from(Color::linear_rgb(roughness, reflectance, metallic));
-            part.with_material(bake_materials.add(bake_standard(&values, BakeOutput::Albedo)))
-        })
-        .collect();
-    asked
+    request_with(app, slot, bake.with_material(), |index, mut material| {
+        let [roughness, reflectance, metallic] = MATERIALS[index];
+        material.perceptual_roughness = roughness;
+        material.reflectance = reflectance;
+        material.metallic = metallic;
+        material
+    })
 }
 
 /// The shared material drawing `key`'s impostor, and the material texture
@@ -457,17 +457,29 @@ fn drawn_with(app: &App, key: ImpostorKey) -> (Handle<ImpostorMaterial>, Option<
     (handle, texture)
 }
 
-/// Draws `impostor` with `material` from a camera 3 m away, lit by one sun,
-/// and reads the picture back once two pictures in a row agree and show
-/// the impostor. Removes what it spawned.
+/// Draws `impostor` with `material` from a camera 3 m away, lit by one sun
+/// and the app's ambient light, and reads the picture back once two
+/// pictures in a row agree and show the impostor. Removes what it spawned.
 fn draw(app: &mut App, impostor: &Impostor, material: Handle<ImpostorMaterial>) -> Vec<u8> {
+    draw_lit(app, impostor, material, true)
+}
+
+/// [`draw`], lit by the app's ambient light alone unless `sun` is set.
+/// Without the sun the picture is not tone mapped, so its linear values are
+/// proportional to the light.
+fn draw_lit(
+    app: &mut App,
+    impostor: &Impostor,
+    material: Handle<ImpostorMaterial>,
+    sun: bool,
+) -> Vec<u8> {
     const SIZE: u32 = 128;
     let world = app.world_mut();
     let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
     let target = world.resource_mut::<Assets<Image>>().add(image);
     let quad = world.resource::<ImpostorQuad>().clone();
-    let spawned = [
+    let mut spawned = vec![
         world
             .spawn((
                 Camera3d::default(),
@@ -480,14 +492,23 @@ fn draw(app: &mut App, impostor: &Impostor, material: Handle<ImpostorMaterial>) 
                 Transform::from_xyz(0.0, 0.6, 3.0).looking_at(Vec3::Y * 0.2, Vec3::Y),
             ))
             .id(),
-        world
-            .spawn((
-                DirectionalLight::default(),
-                Transform::from_xyz(1.0, 2.0, 1.5).looking_at(Vec3::ZERO, Vec3::Y),
-            ))
-            .id(),
         world.spawn(impostor.bundle(&quad, material)).id(),
     ];
+    if !sun {
+        world
+            .entity_mut(spawned[0])
+            .insert(bevy::core_pipeline::tonemapping::Tonemapping::None);
+    }
+    if sun {
+        spawned.push(
+            world
+                .spawn((
+                    DirectionalLight::default(),
+                    Transform::from_xyz(1.0, 2.0, 1.5).looking_at(Vec3::ZERO, Vec3::Y),
+                ))
+                .id(),
+        );
+    }
 
     // Until the pipelines are built and the picture settles.
     let start = Instant::now();
@@ -642,6 +663,98 @@ fn materials_are_baked_saved_loaded_and_drawn() {
     let image = images.get(&texture.unwrap()).unwrap();
     assert_eq!(image.texture_descriptor.format, TextureFormat::Bc7RgbaUnorm);
     assert_eq!(image.width(), half);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_material_textures_occlusion_darkens_the_drawn_impostor() {
+    // Occlusion is the red channel of a material's occlusion texture: here
+    // one texel of 64 / 255, about a quarter, for both parts.
+    const OCCLUSION: u8 = 64;
+    let cache = folder("occlusion");
+    let mut app = headless_app(&cache, true, false);
+    let texture = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::new_fill(
+            bevy::render::render_resource::Extent3d::default(),
+            bevy::render::render_resource::TextureDimension::D2,
+            &[OCCLUSION, OCCLUSION, OCCLUSION, 255],
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::default(),
+        ));
+
+    // Two impostors of the same rough, dull object, one with the occlusion
+    // texture and one without, so that diffuse ambient light is nearly all
+    // the light they reflect.
+    let dull = |mut material: StandardMaterial| {
+        material.perceptual_roughness = 1.0;
+        material.reflectance = 0.0;
+        material.metallic = 0.0;
+        material
+    };
+    let mut cameras = HashSet::new();
+    let bake = BAKE.with_material();
+    let mut drawn = Vec::new();
+    for (slot, occluded) in [(8, false), (9, true)] {
+        let asked = request_with(&mut app, slot, bake, |_, material| {
+            let mut material = dull(material);
+            if occluded {
+                material.occlusion_texture = Some(texture.clone());
+            }
+            material
+        });
+        let key = asked.key;
+        let entity = app.world_mut().spawn(asked).id();
+        update_until(&mut app, "the impostor", &mut cameras, |app| {
+            baked(app, entity).is_some()
+        });
+        let impostor = baked(&app, entity).unwrap().0;
+        let (material, _) = drawn_with(&app, key);
+        drawn.push((impostor, material));
+    }
+
+    // The occluded impostor's material texture holds the occlusion, the
+    // other's holds 1, everywhere: the filling copies covered texels'
+    // values outwards.
+    let half = BAKE.atlas_size() / 2;
+    for ((impostor, _), expected) in drawn.iter().zip([255, OCCLUSION]) {
+        let material = impostor.material.clone().expect("a material texture");
+        let gpu = read_level_0(&mut app, material, half);
+        let worst = gpu
+            .chunks(4)
+            .map(|texel| texel[3].abs_diff(expected))
+            .max()
+            .unwrap();
+        assert!(worst <= 1, "occlusion off by {worst} from {expected}");
+    }
+
+    // Lit by ambient light alone, the occluded impostor is about as much
+    // darker as its occlusion says, summed over the pixels it covers.
+    app.world_mut()
+        .resource_mut::<GlobalAmbientLight>()
+        .brightness = 500.0;
+    let [open, occluded] = [0, 1].map(|index| {
+        let (impostor, material) = drawn[index].clone();
+        draw_lit(&mut app, &impostor, material, false)
+    });
+    let brightness = |pixel: &[u8]| pixel[..3].iter().map(|&c| linear(c)).sum::<f32>();
+    let (mut lit, mut darkened) = (0.0, 0.0);
+    for (a, b) in open.chunks(4).zip(occluded.chunks(4)) {
+        if a[..3] != [0, 0, 0] {
+            lit += brightness(a);
+            darkened += brightness(b);
+        }
+    }
+    let ratio = darkened / lit;
+    let expected = f32::from(OCCLUSION) / 255.0;
+    println!("occluded / open ambient light: {ratio:.3}, occlusion {expected:.3}");
+    assert!(
+        (ratio - expected).abs() < 0.1,
+        "occlusion {expected:.3} let through {ratio:.3} of the ambient light"
+    );
     drop(app);
     let _ = std::fs::remove_dir_all(&cache);
 }

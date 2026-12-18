@@ -47,7 +47,7 @@ pub struct BakeConfig {
 /// of one texel when the first level is drawn with several, and from the
 /// texels each texel of a smaller level replaces. With one sample per
 /// texel, the full-size level keeps its normals as drawn either way.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Normals {
     /// Unit length, as a normal is usually stored.
     #[default]
