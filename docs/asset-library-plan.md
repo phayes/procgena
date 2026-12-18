@@ -304,8 +304,7 @@ code catalogues. `procgena_biome::register(&mut Library)` registers every kind
 an Ecotope or Biome can name, and it stays.
 
 **Left as it is:** `surface_fingerprint()` still hashes the built-in texture
-catalogue. The impostor overhaul replaces it when it rewrites the impostor keys.
-If AL4 comes first, AL4 does it.
+catalogue. AL3 replaces it (see "Deleting waits" there).
 
 **Tasks**
 
@@ -415,10 +414,16 @@ Waves, where the kinds in one wave can be split between workers:
 them back, the impostor overhaul owns `src/` in the stone, dead wood,
 mushroom and flora Bevy crates, and `procgena/src/preview`. Mushroom and dead
 wood are used by name there, so their catalogues are deleted only once those
-folders are handed back (mushroom first). Texture's catalogue also waits
-until the impostor overhaul replaces `surface_fingerprint()`, which lists
-every built-in texture through it: deleting it earlier would still compile,
-but impostors would no longer notice texture edits. Fruit, flower, clump and
+folders are handed back (mushroom first). Texture's catalogue also waits for
+`surface_fingerprint()` to go, which lists every built-in texture through it:
+deleting it earlier would still compile, but impostors would no longer notice
+texture edits. AL3 adds its replacement in `procgena_gpu`: a fingerprint of
+the painter's shaders, and one of the full settings of the textures a
+specimen names, looked up in the library it was grown with, so a project
+texture that shares a built-in's name gives another key and an unused
+texture changes nothing. Each asset kind lists the texture names its options
+use. The impostor overhaul moves its impostor keys onto them when it next
+changes those keys; then `surface_fingerprint()` is deleted. Fruit, flower, clump and
 stone are used by name nowhere there, so their four steps run straight
 through. Every kind still gets steps 1 to 3 now.
 
