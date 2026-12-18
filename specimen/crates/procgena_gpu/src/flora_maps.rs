@@ -953,14 +953,32 @@ impl GpuMaps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use procgena_core::library::Library;
+    use procgena_core::library::{Library, assets_dir};
     use procgena_texture::TextureRecipe;
+    use std::sync::LazyLock;
 
-    /// A library of textures with project textures `(key, colour)`, each
-    /// the default texture in that colour.
+    /// A library of textures with the built-in recipes of the assets folder.
+    fn builtin_textures() -> Library {
+        static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+            let mut library = Library::new();
+            library.register::<TextureRecipe>();
+            library
+                .load_assets(&assets_dir())
+                .expect("the assets folder reads");
+            library
+        });
+        LIBRARY.clone()
+    }
+
+    /// The built-in texture `key`.
+    fn builtin(key: &str) -> TextureOptions {
+        TextureOptions::find(&builtin_textures(), key).unwrap()
+    }
+
+    /// A library of the built-in textures with project textures `(key,
+    /// colour)`, each the default texture in that colour.
     fn textures(project: &[(&str, [f32; 3])]) -> Library {
-        let mut library = Library::new();
-        library.register::<TextureRecipe>();
+        let mut library = builtin_textures();
         for (key, color) in project {
             let options = TextureOptions {
                 color: *color,
@@ -1097,7 +1115,7 @@ mod tests {
         let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
         let painter = Painter::default();
         let read = |key| {
-            let mut o = TextureOptions::from_reference(key).unwrap();
+            let mut o = builtin(key);
             o.resolution = 128;
             painter.readback_texture(&d, &q, &o).unwrap()
         };
@@ -1126,7 +1144,7 @@ mod tests {
         );
         // The triplanar stone shader reads height from blue. The GLB
         // metallic channel above must remain zero for the same recipe.
-        let mut o = TextureOptions::from_reference("striated_grey_granite").unwrap();
+        let mut o = builtin("striated_grey_granite");
         o.resolution = 128;
         let mut encoder = d.create_command_encoder(&Default::default());
         let orh = painter
@@ -1177,7 +1195,7 @@ mod tests {
             ("coarse_brown_granite", [142, 120, 97], 244, 25.0),
             ("rippled_powder_snow", [148, 149, 150], 73, 13.0),
         ] {
-            let options = TextureOptions::from_reference(key).unwrap();
+            let options = builtin(key);
             let maps = painter.readback_texture(&d, &q, &options).unwrap();
             let count = maps.size.pow(2);
             let mean = |bytes: &[u8], channel: usize| {
@@ -1251,7 +1269,7 @@ mod tests {
             ("coastal_pumice", [12., 47., 52.]),
             ("spalled_sandstone", [2., 14., 35.]),
         ] {
-            let options = TextureOptions::from_reference(key).unwrap();
+            let options = builtin(key);
             let maps = painter.readback_texture(&d, &q, &options).unwrap();
             let size = maps.size as usize;
             assert_eq!(size, 512);

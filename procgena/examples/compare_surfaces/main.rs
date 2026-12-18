@@ -163,6 +163,8 @@ fn main() -> Result<()> {
     let adapter = block_on(instance.request_adapter(&Default::default()))?;
     let (device, queue) = block_on(adapter.request_device(&Default::default()))?;
     let painter = Painter::default();
+    // The built-in textures, from the assets folder.
+    let library = procgena_gpu::registry();
     let mut rows = vec![];
     let mut processed = BTreeMap::new();
     for family in ["tree", "deadwood", "stone", "terrain", "clump", "mushroom"] {
@@ -174,7 +176,7 @@ fn main() -> Result<()> {
                 continue;
             }
             let source = asset["id"].as_str().ok_or("Missing ID")?;
-            let recipe = TextureRecipe::for_source(source)
+            let recipe = TextureRecipe::for_source(&library, source)
                 .ok_or_else(|| format!("Missing surface recipe for {family}/{source}"))?;
             let id = recipe.key.to_string();
             let options = &recipe.texture;
@@ -236,7 +238,9 @@ fn main() -> Result<()> {
         }
     }
     let entries = rows.len();
-    for recipe in TextureRecipe::all() {
+    for entry in library.entries("texture") {
+        let recipe: std::sync::Arc<TextureRecipe> =
+            library.resolve(&format!("builtin:{}", entry.key))?;
         let id = recipe.key.as_ref();
         if processed.contains_key(id) {
             continue;

@@ -1,5 +1,8 @@
 use crate::TextureOptions;
+use procgena_core::library::{BUILTIN, Layer, Library, Reference};
+use procgena_core::recipe::Recipe;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// Named surface recipe for the shared recipe library.
 #[derive(Clone, Debug, PartialEq)]
@@ -12,10 +15,17 @@ pub struct TextureRecipe {
 }
 
 impl TextureRecipe {
-    /// Find the surface that corresponds to a published set in a download manifest.
+    /// The built-in texture in `library` that stands for the published set
+    /// `id` of a download manifest, such as `Bark001`, if there is one.
     #[must_use]
-    pub fn for_source(id: &str) -> Option<&'static Self> {
-        Self::all().find(|recipe| procgena_core::texture::surface_source_id(&recipe.key) == id)
+    pub fn for_source(library: &Library, id: &str) -> Option<Arc<Self>> {
+        let entry = library.entries(Self::KIND).into_iter().find(|entry| {
+            entry.layer == Layer::BuiltIn
+                && procgena_core::texture::surface_source_id(&entry.key) == id
+        })?;
+        library
+            .resolve(&Reference::qualified(BUILTIN, &entry.key))
+            .ok()
     }
 }
 
