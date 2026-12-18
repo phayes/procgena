@@ -407,7 +407,7 @@ fn a_file_based_on_a_thin_treegen_file_saves_only_its_changes() {
 }
 
 #[test]
-fn built_in_biomes_are_the_files_in_the_librarys_order() {
+fn built_in_biomes_are_the_files_in_library_order() {
     use procgena_biome::BiomeRecipe;
     let keys = |biomes: &[BiomeRecipe]| -> Vec<String> {
         biomes.iter().map(|recipe| recipe.key.to_string()).collect()
