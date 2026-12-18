@@ -9,11 +9,12 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::{ContentHasher, SpecimenId};
+use procgena_core::{ContentHasher, PoolId, SpecimenId};
 use procgena_core_bevy::LodQuality;
 use procgena_impostor_bevy::{
-    BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
-    Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
+    BakePart, BakeSettings, FileFingerprint, FileFingerprints, Impostor, ImpostorKey,
+    ImpostorMaterial, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage, frame_size_for,
+    shader_fingerprint,
 };
 use procgena_texture_bevy::AssetLibrary;
 
@@ -22,7 +23,7 @@ use crate::clusters::TreeClusters;
 use crate::fruit_impostor::{
     FruitImpostor, FruitImpostorMaterial, fruit_impostor_material, fruit_key, fruit_request,
 };
-use crate::material::{TreeMaterial, WindUniform, bake_copy};
+use crate::material::{LeafTextures, TreeMaterial, WindUniform, bake_copy};
 use crate::spawn::{
     CacheState, Generated, SingleTree, SingleTreeClusters, SpawnSettings, TreeCache,
     TreeGenerating, TreeKey, TreePart, TreePartKind, TreeWindPhase, chain_ranges, part_range,
@@ -104,11 +105,30 @@ pub(crate) fn request_impostors(
     mut materials: ResMut<Assets<TreeMaterial>>,
     mut fruit_materials: ResMut<Assets<FruitImpostorMaterial>>,
     mut shared: ResMut<FruitImpostorMaterials>,
+    mut card_files: ResMut<FileFingerprints>,
+    asset_server: Res<AssetServer>,
 ) {
     let Some(bake) = settings.impostor else {
         return;
     };
+    card_files.poll();
     for (key, generated) in cache.ready_without_impostor() {
+        // With textures on, the tree waits for its leaf card files to be
+        // read.
+        let cards = if settings.textures {
+            let paths = LeafTextures::paths(
+                &settings.card_root,
+                &generated.leaf_kind,
+                settings.card_compression,
+            );
+            match card_files.get(&paths, &asset_server) {
+                Some(fingerprint) => Some(fingerprint),
+                None => continue,
+            }
+        } else {
+            None
+        };
+
         // The clusters' impostors, each baked once however many trees
         // grow it.
         let mut clusters = HashMap::new();
@@ -148,10 +168,10 @@ pub(crate) fn request_impostors(
         }
         let painted = painted_fingerprint(&generated, library.as_deref(), &settings);
         let impostor_key = tree_key(
-            key.specimen_id(),
+            (key.settings(), key.seed()),
             bake,
             key.detail(),
-            &settings,
+            cards,
             painted,
             &cluster_specimens(&generated.clusters),
         );
@@ -176,12 +196,18 @@ pub(crate) fn request_impostors(
     }
 }
 
-/// The fruit and flower specimens a tree draws, one list per kind of
-/// cluster it grows, in slot order.
-fn cluster_specimens(clusters: &[TreeClusters]) -> Vec<Vec<SpecimenId>> {
+/// The settings and seed of each fruit and flower specimen a tree draws, one
+/// list per kind of cluster it grows, in slot order.
+fn cluster_specimens(clusters: &[TreeClusters]) -> Vec<Vec<(PoolId, u32)>> {
     clusters
         .iter()
-        .map(|clusters| clusters.specimens.iter().map(|s| s.id).collect())
+        .map(|clusters| {
+            clusters
+                .specimens
+                .iter()
+                .map(|s| (s.id.pool, s.id.seed()))
+                .collect()
+        })
         .collect()
 }
 
@@ -200,42 +226,40 @@ fn painted_fingerprint(
     procgena_texture_bevy::painted_fingerprint(library, [generated.bark_kind.as_str()])
 }
 
-/// The impostor key of tree specimen `specimen`, baked with `bake` from its
-/// game level (whose hash, with its fruit's, is `detail`), its leaf cards
-/// as `settings` loads them, its painted bark (`painted`, see
-/// [`painted_fingerprint`]), its bake shaders and [`IMPOSTOR_REVISION`].
-/// `clusters` names the fruit and flower specimens it grows (see
-/// [`cluster_specimens`]): the tree's own specimen id leaves out which fruit
-/// pool, seed and number of slots they come from, and the bake shows them.
+/// The impostor key of a tree grown from settings `tree` (their kind and
+/// content hash, and the seed it grows from), baked with `bake` from its
+/// game level (whose hash, with its fruit's, is `detail`), with leaf cards
+/// whose files hold `cards` (`None` when drawn without textures), its
+/// painted bark (`painted`, see [`painted_fingerprint`]), its bake shaders
+/// and [`IMPOSTOR_REVISION`]. `clusters` names the settings and seed of each
+/// fruit and flower cluster it grows (see [`cluster_specimens`]): the tree's
+/// settings hash leaves out their seeds and number of slots, and the bake
+/// shows them.
 fn tree_key(
-    specimen: SpecimenId,
+    tree: (PoolId, u32),
     bake: BakeSettings,
     detail: u64,
-    settings: &SpawnSettings,
+    cards: Option<FileFingerprint>,
     painted: [u8; 8],
-    clusters: &[Vec<SpecimenId>],
+    clusters: &[Vec<(PoolId, u32)>],
 ) -> ImpostorKey {
-    let cards = format!(
-        "authored-cards-{:?}",
-        settings
-            .textures
-            .then_some((&settings.card_root, settings.card_compression))
-    );
     let mut fruit = ContentHasher::new();
     fruit.write_usize(clusters.len());
     for specimens in clusters {
         fruit.write_usize(specimens.len());
-        for id in specimens {
-            fruit.write(id);
+        for (settings, seed) in specimens {
+            fruit.write(settings);
+            fruit.write_u32(*seed);
         }
     }
     let fruit = fruit.finish().to_le_bytes();
     ImpostorKey::specimen(
-        specimen,
+        tree.0,
+        tree.1,
         bake,
         &[
             &detail.to_le_bytes(),
-            cards.as_bytes(),
+            &FileFingerprint::key_part(cards),
             &painted,
             &procgena_texture_bevy::painter_fingerprint(),
             &fruit,
@@ -369,19 +393,6 @@ mod tests {
 
     use crate::fruit_impostor::default_fruit_impostor;
 
-    /// Spawn settings with the default tree and fruit impostors and no
-    /// texture folder.
-    fn settings() -> SpawnSettings {
-        SpawnSettings {
-            textures: false,
-            card_root: "textures".into(),
-            card_compression: procgena_tree::TextureCompression::Bc7,
-
-            impostor: Some(default_tree_impostor()),
-            fruit_impostor: Some(default_fruit_impostor()),
-        }
-    }
-
     /// Both default bakes are large enough for the biggest size on screen
     /// the shared chain shows an impostor at, at any quality.
     #[test]
@@ -396,25 +407,24 @@ mod tests {
         }
     }
 
-    /// The fruit a tree grows is part of its impostor's key: its number of
-    /// slots and its seed leave the tree's own specimen id alone, but the
-    /// bake shows them. So are the game level's detail and the painted
-    /// textures.
+    /// The fruit a tree grows is part of its impostor's key: their number
+    /// of slots and their seeds leave the tree's own settings hash alone,
+    /// but the bake shows them. So are the game level's detail, the leaf
+    /// cards and the painted textures.
     #[test]
     fn the_fruit_a_tree_grows_changes_its_impostor_key() {
-        let settings = settings();
         let bake = default_tree_impostor();
         let plain = *b"plain   ";
         let apple = crate::test_library::tree_recipe("apple").tree.clone();
-        let ids = |options: &procgena_tree::TreeOptions| -> Vec<Vec<SpecimenId>> {
+        let clusters = |options: &procgena_tree::TreeOptions| -> Vec<Vec<(PoolId, u32)>> {
             let tree = procgena_tree::Tree::new(options.clone()).unwrap();
             let skeleton = tree.skeleton();
             let (_, slots) = skeleton.clusters(procgena_tree::ClusterPart::Fruit);
-            vec![slots.iter().map(|fruit| fruit.id()).collect()]
+            vec![slots.iter().map(|f| (f.id().pool, f.id().seed())).collect()]
         };
         let key = |options: &procgena_tree::TreeOptions| {
-            let specimen = SpecimenId::new(options.default_seed as u32, options.pool_id(), 0);
-            tree_key(specimen, bake, 0, &settings, plain, &ids(options))
+            let tree = (options.pool_id(), options.default_seed as u32);
+            tree_key(tree, bake, 0, None, plain, &clusters(options))
         };
 
         let mut more_slots = apple.clone();
@@ -433,21 +443,59 @@ mod tests {
         }
         assert_eq!(key(&apple), key(&apple.clone()));
 
-        let bare = SpecimenId::new(0, apple.pool_id(), 0);
+        let bare = (apple.pool_id(), 0);
+        let cards = Some(FileFingerprint::Read(*b"cards   "));
         assert_ne!(
-            tree_key(bare, bake, 0, &settings, plain, &[]),
-            tree_key(bare, bake, 0, &settings, plain, &[Vec::new()]),
+            tree_key(bare, bake, 0, None, plain, &[]),
+            tree_key(bare, bake, 0, None, plain, &[Vec::new()]),
             "a tree without clusters differs from one whose clusters have no slots"
         );
         assert_ne!(
-            tree_key(bare, bake, 0, &settings, plain, &[]),
-            tree_key(bare, bake, 1, &settings, plain, &[]),
+            tree_key(bare, bake, 0, None, plain, &[]),
+            tree_key(bare, bake, 1, None, plain, &[]),
             "a different game level bakes differently"
         );
         assert_ne!(
-            tree_key(bare, bake, 0, &settings, plain, &[]),
-            tree_key(bare, bake, 0, &settings, *b"painted ", &[]),
+            tree_key(bare, bake, 0, None, plain, &[]),
+            tree_key(bare, bake, 0, None, *b"painted ", &[]),
             "differently painted bark bakes differently"
         );
+        assert_ne!(
+            tree_key(bare, bake, 0, None, plain, &[]),
+            tree_key(bare, bake, 0, cards, plain, &[]),
+            "leaf cards bake differently from plain leaves"
+        );
+    }
+
+    /// A tree's key is made from its settings and the seed it grows from,
+    /// and nothing else: the specimen id its seed came from isn't in it.
+    /// Another seed or setting gives another key.
+    #[test]
+    fn a_tree_key_is_its_settings_and_seed() {
+        let bake = default_tree_impostor();
+        let plain = *b"plain   ";
+        let apple = crate::test_library::tree_recipe("apple").tree.clone();
+        let key = |options: &procgena_tree::TreeOptions| {
+            let key = options.cache_key();
+            tree_key((key.pool, key.seed as u32), bake, 0, None, plain, &[])
+        };
+
+        // Two specimens of different Worlds and slots, each grown with its
+        // seed, share a key exactly when their seeds agree.
+        let seeded = |id: SpecimenId| {
+            let mut options = apple.clone();
+            options.default_seed = id.seed() as i32;
+            options
+        };
+        let a = apple.specimen_id(1234, 5);
+        let b = SpecimenId::new(99, apple.pool_id(), 0);
+        let mut b_same = seeded(b);
+        b_same.default_seed = seeded(a).default_seed;
+        assert_eq!(key(&seeded(a)), key(&b_same));
+        assert_ne!(key(&seeded(a)), key(&seeded(b)));
+
+        let mut other_setting = seeded(a);
+        other_setting.branch.levels += 1;
+        assert_ne!(key(&seeded(a)), key(&other_setting));
     }
 }

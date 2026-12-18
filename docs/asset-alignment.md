@@ -58,8 +58,8 @@ Each crate also has things worth spreading:
      is drawn until the cull.
    - **Attached assets own their chain.** Fruit and flowers are their own
      asset: each cluster specimen has its own game level, lower mesh and
-     impostor, sized by the cluster, keyed by its `SpecimenId` like any
-     specimen and inside the specimen budget. The host decides which
+     impostor, sized by the cluster, keyed by its settings and seed like
+     any specimen and inside the specimen budget. The host decides which
      attached copies each of its steps draws; the attached asset decides
      how each looks. The host picks them in two steps: a coarse range per
      host on the CPU, then, only for hosts that span more than one
@@ -302,8 +302,9 @@ Three shared crates (decided by the user 2026-11-23, gate D1, see
 One pair of utility crates stays apart: **`procgena_impostor`** (engine-free)
 and its Bevy layer **`procgena_impostor_bevy`** bake a specimen into an
 octahedral impostor, the last step of the shared LOD chain
-(rule 2). A bake is keyed by the specimen's `SpecimenId` and its bake
-settings. Baking ahead is done per Ecotope: every specimen slot its
+(rule 2). A bake is keyed by the specimen's settings (their content
+hash) and the seed it is built from, and by its bake settings, not by
+where that seed came from. Baking ahead is done per Ecotope: every specimen slot its
 layers can draw (ROADMAP I2). Each bake sets its own view count and frame
 size, and its view coverage, which its recipe declares as the lowest
 viewer elevation baked (`ViewCoverage`, −90°, the full sphere, by

@@ -96,6 +96,7 @@ mod bake;
 mod batch;
 mod cache;
 mod drawn;
+mod files;
 mod finish;
 mod frame;
 mod key;
@@ -121,6 +122,7 @@ pub use bake::{
 };
 pub use batch::{ImpostorBatch, ImpostorBatchFinished, ImpostorBatchProgress};
 pub use drawn::{FirstLevelToDraw, FirstLevelsToDraw};
+pub use files::{FileFingerprint, FileFingerprints};
 pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_size_for};
 pub use key::{BakeSettings, ImpostorKey, LevelCoverage, shader_fingerprint};
 pub use material::{
@@ -160,6 +162,11 @@ pub struct ImpostorSettings {
     /// seconds to compress. `true` by default; `false` saves exact pixels,
     /// as on a GPU without BC7.
     pub save_as_bc7: bool,
+    /// Most impostors compressed and saved at once, each on one of Bevy's
+    /// compute threads at a time. 1 by default, which leaves the other
+    /// threads to the game; raise it to the number of cores to bake many
+    /// impostors ahead of time faster. Below 1 counts as 1.
+    pub saves_at_once: usize,
     /// Frames an impostor asked for with [`Impostors::request_drawn`] waits
     /// for its caller to draw its first level and for its sphere to be read
     /// back, counted from when its textures are made. If it isn't ready by
@@ -204,6 +211,7 @@ impl Default for ImpostorSettings {
             cache_dir: None,
             shipped_dir: None,
             save_as_bc7: true,
+            saves_at_once: 1,
             caller_draw_frames: 600,
         }
     }
@@ -283,6 +291,7 @@ impl Plugin for ImpostorPlugin {
         .insert_resource(self.settings.clone())
         .insert_resource(ImpostorQuad(quad))
         .init_resource::<Impostors>()
+        .init_resource::<FileFingerprints>()
         .init_resource::<bake::ActiveBakes>()
         .init_resource::<cache::DiskReads>()
         .init_resource::<ImpostorWrites>()
@@ -451,13 +460,11 @@ mod tests {
                 procgena_core::OptionsHash(5),
             )
         };
-        let tree = ImpostorKey::specimen(
-            procgena_core::SpecimenId::new(1, pool("tree.generator.kind"), 0),
-            BakeSettings::default(),
-            &[],
-        );
+        let tree =
+            ImpostorKey::specimen(pool("tree.generator.kind"), 1, BakeSettings::default(), &[]);
         let rock = ImpostorKey::specimen(
-            procgena_core::SpecimenId::new(1, pool("stone.generator.kind"), 0),
+            pool("stone.generator.kind"),
+            1,
             BakeSettings::new(4, 64),
             &[],
         );
@@ -497,14 +504,14 @@ mod tests {
             procgena_core::GeneratorKind::from_key("impostor.test.material"),
             procgena_core::OptionsHash(0),
         );
-        let key = |part: &str| {
-            ImpostorKey::pool_part(pool, part, BakeSettings::default().with_material(), &[])
+        let key = |seed: u32| {
+            ImpostorKey::specimen(pool, seed, BakeSettings::default().with_material(), &[])
         };
 
         // A third camera draws the material, and the impostor and its
         // material bind the finished material texture at half the atlas
         // size.
-        let asked = cube_request(&mut app, key("with"));
+        let asked = cube_request(&mut app, key(1));
         let asked_key = asked.key;
         let entity = app.world_mut().spawn(asked).id();
         app.update();

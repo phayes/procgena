@@ -214,7 +214,7 @@ pub(crate) fn add_systems(app: &mut App) {
     app.init_asset::<DeadwoodRecipeAsset>()
         .register_asset_loader(DeadwoodRecipeLoader { library })
         .init_resource::<DeadwoodCache>()
-        .init_resource::<impostor::CardFingerprints>()
+        .init_resource::<procgena_impostor_bevy::FileFingerprints>()
         .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()
         .init_resource::<SpawnSettings>()

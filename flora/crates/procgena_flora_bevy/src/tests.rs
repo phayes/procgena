@@ -145,6 +145,31 @@ fn patches_share_levels_and_promote_one_address() {
 }
 
 #[test]
+fn a_plant_key_is_its_settings_and_seed() {
+    let library = Library::default();
+    let key = |options: &FloraOptions| surface::impostor_key(options, &library);
+
+    // A patch grows each specimen from the seed its id gives; one grown
+    // on its own with that seed shares its key, whichever World and slot
+    // the seed came from.
+    let base = flora("alpine_fir");
+    let placed_id = base.specimen_id(1234, 5);
+    let mut placed = base.clone();
+    placed.default_seed = procgena_flora::slot_seed(placed_id.seed());
+    let mut alone = flora("alpine_fir");
+    alone.default_seed = placed.default_seed;
+    assert_eq!(key(&placed), key(&alone));
+
+    // Another seed or setting is another plant.
+    let mut other_seed = alone.clone();
+    other_seed.default_seed = (alone.default_seed + 1) % 1_000_000;
+    assert_ne!(key(&alone), key(&other_seed));
+    let mut other_bark = alone.clone();
+    other_bark.bark_texture = format!("{}_other", alone.bark_texture);
+    assert_ne!(key(&alone), key(&other_bark));
+}
+
+#[test]
 fn shaders_validate() {
     for shader in [linked_wgsl!("split"), linked_wgsl!("bake")] {
         let module = naga::front::wgsl::parse_str(shader)

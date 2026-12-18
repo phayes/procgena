@@ -208,6 +208,18 @@ impl LeafTextures {
             normal: leaf_has_normal_map(kind).then(|| load(LeafMap::Normal)),
         }
     }
+
+    /// The asset paths [`load`](Self::load) reads for leaf kind `kind` under
+    /// `root` in `compression`: the colour image, then the normal map when
+    /// the kind has one.
+    pub(crate) fn paths(root: &str, kind: &str, compression: TextureCompression) -> Vec<String> {
+        let path = |map| format!("{root}/{}", leaf_texture_path(kind, map, compression));
+        let mut paths = vec![path(LeafMap::Color)];
+        if leaf_has_normal_map(kind) {
+            paths.push(path(LeafMap::Normal));
+        }
+        paths
+    }
 }
 
 /// Starts loading one leaf image under `root`, using sRGB for colour images

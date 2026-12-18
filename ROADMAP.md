@@ -1147,8 +1147,8 @@ With I2, this is TODO "Impostors per specimen, prepared per Ecotope".
 work belongs to the shared LOD model: the impostor is the last step of every asset's chain
 (rule 2).
 
-- **Covers:** the bake key comes from the `SpecimenId` plus the bake
-  settings, instead of a kind name and the tree's own id. Any asset's
+- **Covers:** the bake key comes from the specimen's settings and seed
+  plus the bake settings, instead of a kind name and the tree's own id. Any asset's
   `Specimen` can be baked, not only trees: stone, deadwood and mushroom
   gain an impostor level where their draw range calls for one. The
   impostor's place in the shared LOD type, its dither transition and
@@ -1164,9 +1164,10 @@ work belongs to the shared LOD model: the impostor is the last step of every ass
   baked view rather than a horizon view.
 - **Needs:** R1, F2.
 - **Done when:** a tree and a boulder share one bake path and cache keyed
-  by `SpecimenId`, and fade from mesh to impostor in the same way.
-- **Status: done.** `ImpostorKey` comes from a `SpecimenId` plus
-  `BakeSettings` (view count, size and view coverage per bake);
+  by their settings and seed, and fade from mesh to impostor in the same
+  way.
+- **Status: done.** `ImpostorKey` comes from the settings' content hash
+  and the build seed plus `BakeSettings` (view count, size and view coverage per bake);
   `Impostors::request` is the one bake path and cache, with a shared
   material per key. Stone's bake keeps its projected textures. Under IX
   every kind ends its chain in an impostor, single pieces and GPU pools
@@ -1593,7 +1594,11 @@ chain and its distances stay as they are.
     shared dither and triplanar code) or Bevy's, so a change there doesn't
     re-bake. The finisher's list of shaders (`FINISHER_SHADERS`) is kept
     by hand beside the code that builds them. A Flora tree's key also
-    misses what its authored branch-card files hold.
+    misses what its authored branch-card files hold. Keys are made from
+    the settings and seed only, so a placed copy and one built on its own
+    share a bake, except for stone: a pool's rock is meshed by the pool's
+    own GPU path and hashes its settings with the pool's stretch jitter, so
+    it never shares a key with the same rock built on its own.
   - **One failed tree impostor fails its whole batch**, including one that
     times out, so every tree in that batch keeps its lower mesh.
   - **The light calculation leaves out a few of Bevy's lighting

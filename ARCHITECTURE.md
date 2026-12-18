@@ -583,7 +583,7 @@ GPU culling and LOD operate on the current view and origin-relative transforms. 
 
 ### 11.3 Impostors and far-field hierarchy
 
-An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key includes the specimen identity, game-level geometry and bake settings. Graphics quality does not change the underlying specimen.
+An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key is made from what the generator builds from: the content hash of the specimen's fully resolved settings, the seed it is built from, its game-level detail, and the bake settings, textures, shaders and code revisions that change the picture. Where the seed came from (World seed, pool, slot, Ecotope or region) is not in the key except through the seed itself, so every copy of one recipe and seed shares one impostor, whether it was placed or built on its own. Graphics quality does not change the underlying specimen.
 
 Beyond the distance where individual specimen impostors are economical, rendering aggregates them spatially:
 
@@ -708,7 +708,7 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 | Realized classification | Canonical geometry and halo revisions, source grids, feature contributions, scales, rule and bit layout versions |
 | Placement | Chunk, Ecotope and layer identity, canonical placement level, classification inputs, coverage, placement dependencies and edits |
 | Specimen | Specimen ID and relevant geometry detail |
-| Impostor | Specimen identity, game-level geometry and bake settings |
+| Impostor | Settings content hash and build seed, game-level geometry and bake settings |
 | Ground paint | Canonical level and class attributes, Biome material rules and relevant texture inputs (no placement dependency) |
 | Far-field tile | Tile identity and the revisions of its constituent visual products |
 

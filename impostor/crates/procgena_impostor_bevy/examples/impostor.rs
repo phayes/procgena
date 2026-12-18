@@ -41,7 +41,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::shader::{Shader, ShaderRef};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
+use procgena_core::{GeneratorKind, OptionsHash, PoolId};
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakedImpostor, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor,
     ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorReady, ImpostorRequest,
@@ -314,7 +314,6 @@ fn setup(
             GeneratorKind::from_key("impostor.example.kind"),
             OptionsHash(0),
         );
-        let specimen = SpecimenId::new(0, pool, slot as u32);
         // The hung material draws every texel as one smooth surface, so it
         // is baked with unit normals.
         let normals = if options.hang {
@@ -328,7 +327,7 @@ fn setup(
         if options.materials {
             bake = bake.with_material();
         }
-        let key = ImpostorKey::specimen(specimen, bake, &[]);
+        let key = ImpostorKey::specimen(pool, slot as u32, bake, &[]);
         placements
             .0
             .insert(key, Transform::from_xyz(x + 1.5, 0.0, 0.0));

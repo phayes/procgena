@@ -33,7 +33,7 @@ use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
+use procgena_core::{GeneratorKind, OptionsHash, PoolId};
 use procgena_impostor::saved;
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, FirstLevelToDraw,
@@ -162,7 +162,7 @@ fn request_with(
     }
     let pool = PoolId::new(GeneratorKind::from_key("impostor.gpu_test"), OptionsHash(0));
     ImpostorRequest {
-        key: ImpostorKey::specimen(SpecimenId::new(0, pool, slot), bake, &[]),
+        key: ImpostorKey::specimen(pool, slot, bake, &[]),
         parts,
         wait_for: Vec::new(),
     }
@@ -1417,7 +1417,7 @@ fn drawn_key(slot: u32, bake: BakeSettings) -> ImpostorKey {
         GeneratorKind::from_key("impostor.gpu_drawn"),
         OptionsHash(0),
     );
-    ImpostorKey::specimen(SpecimenId::new(0, pool, slot), bake, &[])
+    ImpostorKey::specimen(pool, slot, bake, &[])
 }
 
 /// Asks `app` for every key in `keys` with `margin` each frame, until

@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
-use procgena_core::{LodRange, PoolId, Quality, SpecimenId, content_hash};
+use procgena_core::{LodRange, PoolId, Quality, content_hash};
 use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
 use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::gpu::Compute;
@@ -153,15 +153,15 @@ pub(crate) struct StoneKey {
 }
 
 impl StoneKey {
-    /// An interim specimen id for the rock, used until the caller passes
-    /// its real [`SpecimenId`]: slot 0 of its pool, with its build seed (its
-    /// options' `default_seed`) in the World seed's place.
-    ///
-    /// For a rock built on its own this is the id the architecture gives it.
-    /// A pool variant's build seed is already its real specimen's seed, so
-    /// each variant still gets its own id, but not its real World slot.
-    pub(crate) fn interim_specimen_id(&self) -> SpecimenId {
-        SpecimenId::new(self.seed, self.pool, 0)
+    /// The kind and content hash of the rock's settings, leaving out its
+    /// seed and detail.
+    pub(crate) fn settings(&self) -> PoolId {
+        self.pool
+    }
+
+    /// The seed the rock is built from: its options' `default_seed`.
+    pub(crate) fn seed(&self) -> u32 {
+        self.seed
     }
 
     /// The hash of the rock's game level.

@@ -42,7 +42,7 @@ use bevy::shader::ShaderRef;
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
+use procgena_core::{GeneratorKind, OptionsHash, PoolId};
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, Impostor, ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad,
@@ -225,7 +225,7 @@ fn bake(
         }));
     }
     let pool = PoolId::new(GeneratorKind::from_key("impostor.lit_test"), OptionsHash(0));
-    let key = ImpostorKey::specimen(SpecimenId::new(0, pool, 0), bake, &[]);
+    let key = ImpostorKey::specimen(pool, 0, bake, &[]);
     let request = world
         .spawn(ImpostorRequest {
             key,

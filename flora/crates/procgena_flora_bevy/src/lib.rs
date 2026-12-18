@@ -190,7 +190,7 @@ fn draw(
             let bake = quad.as_deref().map(|quad| {
                 let empty = Library::default();
                 let library = library.as_deref().map_or(&empty, |library| &**library);
-                (surface::impostor_key(id, &options, library), quad)
+                (surface::impostor_key(&options, library), quad)
             });
             let request = Request::new(
                 id,

@@ -178,8 +178,11 @@ fn variant_key(
     textures: Option<[u8; 8]>,
 ) -> ImpostorKey {
     let game_level = content_hash(&pool.options.mesh.game_level).to_le_bytes();
+    // The variant is built from the pool's settings and the specimen's
+    // seed, through the pool's own GPU meshing path.
     ImpostorKey::specimen(
-        specimen,
+        specimen.pool,
+        specimen.seed(),
         bake,
         &[
             b"pool",

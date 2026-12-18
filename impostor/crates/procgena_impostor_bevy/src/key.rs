@@ -4,7 +4,7 @@
 use std::fmt;
 use std::sync::LazyLock;
 
-use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
+use procgena_core::{ContentHash, ContentHasher, PoolId};
 
 use procgena_impostor::{FINISHER_SHADERS, Normals, ViewCoverage};
 
@@ -146,10 +146,11 @@ impl ContentHash for BakeSettings {
 /// everything else that changes how it looks. Two requests with the same
 /// key share one bake.
 ///
-/// Build it with [`ImpostorKey::specimen`] for a whole specimen, or with
-/// [`ImpostorKey::pool_part`] for a part shared by every specimen of a
-/// pool. The key is the same on every run and platform, so it can name
-/// files.
+/// Build it with [`ImpostorKey::specimen`] from what the generator builds
+/// from: the specimen's settings and seed. Where those came from, such as
+/// which World, Ecotope or slot, doesn't change it, so every copy of one
+/// recipe and seed shares one impostor. The key is the same on every run and
+/// platform, so it can name files.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ImpostorKey {
     hash: u64,
@@ -157,47 +158,29 @@ pub struct ImpostorKey {
 }
 
 impl ImpostorKey {
-    /// The key of specimen `specimen`'s impostor, baked with `bake`.
+    /// The key of the impostor of a specimen built from settings `settings`
+    /// with seed `seed`, baked with `bake`.
     ///
-    /// `extra` holds every other setting that changes the picture, such as
-    /// the detail level baked, texture choices, a revision number raised
-    /// whenever the generator's CPU code changes the result, and the
+    /// `settings` is the generator kind and the content hash of the fully
+    /// resolved settings, leaving out the seed and the detail level, as the
+    /// kind's `pool()` gives them. `seed` is the seed the generator builds
+    /// the specimen from: for a placed copy, its specimen's
+    /// [`SpecimenId::seed`](procgena_core::SpecimenId::seed); for one built on
+    /// its own, its settings' `default_seed`.
+    ///
+    /// `extra` holds every other input that changes the picture: the detail
+    /// level baked, texture choices, a revision number raised whenever the
+    /// generator's CPU code changes the result, and the
     /// [`shader_fingerprint`] of the shaders that generate it and that its
-    /// bake copies draw with.
-    /// The impostor crate's own bake version and bake shaders are mixed in,
-    /// so impostors baked by an older bake are never reused.
-    pub fn specimen(specimen: SpecimenId, bake: BakeSettings, extra: &[&[u8]]) -> Self {
-        Self::build(0, |hasher| hasher.write(&specimen), bake, extra)
-    }
-
-    /// The key of a part named `part`, such as `"fruit_cluster"`, that
-    /// every specimen of `pool` shares, baked with `bake`. `extra` is as for
-    /// [`specimen`](Self::specimen).
-    pub fn pool_part(pool: PoolId, part: &str, bake: BakeSettings, extra: &[&[u8]]) -> Self {
-        Self::build(
-            1,
-            |hasher| {
-                hasher.write(&pool);
-                hasher.write_str(part);
-            },
-            bake,
-            extra,
-        )
-    }
-
-    /// Hashes the bake version and shaders, what is baked (after its
-    /// `subject` tag), the bake settings and every `extra` part.
-    fn build(
-        subject: u32,
-        write_subject: impl FnOnce(&mut ContentHasher),
-        bake: BakeSettings,
-        extra: &[&[u8]],
-    ) -> Self {
+    /// bake copies draw with. The impostor crate's own bake version and bake
+    /// shaders are mixed in, so impostors baked by an older bake are never
+    /// reused.
+    pub fn specimen(settings: PoolId, seed: u32, bake: BakeSettings, extra: &[&[u8]]) -> Self {
         let mut hasher = ContentHasher::new();
         hasher.write_u32(BAKE_VERSION);
         hasher.write_bytes(&*BAKE_SHADERS);
-        hasher.write_u32(subject);
-        write_subject(&mut hasher);
+        hasher.write(&settings);
+        hasher.write_u32(seed);
         hasher.write(&bake);
         hasher.write_usize(extra.len());
         for part in extra {
@@ -219,15 +202,15 @@ impl ImpostorKey {
         self.bake
     }
 
-    /// A key for tests: slot `slot` of a test pool, with default bake
+    /// A key for tests: seed `seed` of test settings, with default bake
     /// settings.
     #[cfg(test)]
-    pub(crate) fn test(slot: u32) -> Self {
-        let pool = PoolId::new(
+    pub(crate) fn test(seed: u32) -> Self {
+        let settings = PoolId::new(
             procgena_core::GeneratorKind::from_key("impostor.test.kind"),
             procgena_core::OptionsHash(0),
         );
-        Self::specimen(SpecimenId::new(0, pool, slot), BakeSettings::default(), &[])
+        Self::specimen(settings, seed, BakeSettings::default(), &[])
     }
 }
 
@@ -300,14 +283,17 @@ mod tests {
     const TREE: GeneratorKind = GeneratorKind::from_key("tree.generator.kind");
     const STONE: GeneratorKind = GeneratorKind::from_key("stone.generator.kind");
 
-    fn id(kind: GeneratorKind, options: u64, slot: u32) -> SpecimenId {
-        SpecimenId::new(7, PoolId::new(kind, OptionsHash(options)), slot)
+    /// Settings of `kind` whose content hash is `options`, and seed `seed`.
+    fn id(kind: GeneratorKind, options: u64, seed: u32) -> (PoolId, u32) {
+        (PoolId::new(kind, OptionsHash(options)), seed)
     }
 
     #[test]
     fn every_ingredient_changes_the_key() {
         let bake = BakeSettings::default();
-        let key = |specimen, bake, extra: &[&[u8]]| ImpostorKey::specimen(specimen, bake, extra);
+        let key = |(settings, seed): (PoolId, u32), bake, extra: &[&[u8]]| {
+            ImpostorKey::specimen(settings, seed, bake, extra)
+        };
         let base = key(id(TREE, 1, 0), bake, &[b"level 1", b"bc7"]);
         assert_eq!(base, key(id(TREE, 1, 0), bake, &[b"level 1", b"bc7"]));
         assert_ne!(base, key(id(STONE, 1, 0), bake, &[b"level 1", b"bc7"]));
@@ -334,28 +320,21 @@ mod tests {
             key(id(TREE, 1, 0), bake, &[b"ab", b"c"]),
             key(id(TREE, 1, 0), bake, &[b"a", b"bc"])
         );
-
-        // A pool's part never shares a key with a specimen, nor with the
-        // pool's other parts.
-        let pool = PoolId::new(TREE, OptionsHash(1));
-        let fruit = ImpostorKey::pool_part(pool, "fruit", bake, &[]);
-        assert_eq!(fruit, ImpostorKey::pool_part(pool, "fruit", bake, &[]));
-        assert_ne!(fruit, ImpostorKey::pool_part(pool, "flower", bake, &[]));
-        assert_ne!(fruit, key(id(TREE, 1, 0), bake, &[]));
     }
 
     #[test]
     fn keys_are_the_same_on_every_run() {
         // A fixed value: if this changes, every saved impostor is orphaned,
         // so raise BAKE_VERSION on purpose instead.
-        let key = ImpostorKey::specimen(id(TREE, 1, 0), BakeSettings::default(), &[]);
+        let (settings, seed) = id(TREE, 1, 0);
+        let key = ImpostorKey::specimen(settings, seed, BakeSettings::default(), &[]);
         assert_eq!(key.to_string(), format!("{:016x}", key.value()));
         assert_eq!(key.value(), {
             let mut h = ContentHasher::new();
             h.write_u32(BAKE_VERSION);
             h.write_bytes(&*BAKE_SHADERS);
-            h.write_u32(0);
-            h.write(&id(TREE, 1, 0));
+            h.write(&settings);
+            h.write_u32(seed);
             h.write(&BakeSettings::default());
             h.write_usize(0);
             h.finish()

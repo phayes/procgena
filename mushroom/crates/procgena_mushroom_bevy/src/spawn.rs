@@ -18,7 +18,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_biome::{AssetOptions, Ecotope, Mask, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
-use procgena_core::{ContentHasher, Ground, LodRange, Quality, SpecimenId, content_hash};
+use procgena_core::{ContentHasher, Ground, LodRange, PoolId, Quality, SpecimenId, content_hash};
 use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, PartMesh, SpecimenCache,
 };
@@ -366,9 +366,9 @@ struct BuiltSingle {
     /// placed as in the cluster, for the impostor bake; `None` for a variant
     /// with no triangles.
     bake_meshes: Vec<Option<Mesh>>,
-    /// The specimen the impostor is baked for, and the hash of the game
-    /// level it is baked from.
-    impostor: (SpecimenId, u64),
+    /// The settings (kind and content hash) and seed the impostor is baked
+    /// for, and the hash of the game level it is baked from.
+    impostor: (PoolId, u32, u64),
 }
 
 /// Names one body meshed at one game level: its id, and the content hash of
@@ -643,10 +643,7 @@ fn build(gpu: &Compute, input: &Input) -> Result<Built, MushroomBuildError> {
                     .iter()
                     .map(|m| (m.surfaces.triangle_count() > 0).then(|| mushroom_mesh(&m.surfaces)))
                     .collect(),
-                impostor: (
-                    SpecimenId::new(options.default_seed, options.pool(), 0),
-                    content_hash(&game),
-                ),
+                impostor: (options.pool(), options.default_seed, content_hash(&game)),
             };
             Ok(Built {
                 variants,
@@ -976,10 +973,11 @@ pub(crate) fn finish_generation(
                     Some((mesh?, material.clone()))
                 })
                 .collect();
-            let (specimen, game_level) = single.impostor;
+            let (specimen, seed, game_level) = single.impostor;
             drawn.insert(SingleImpostor {
                 key: impostor_key(
                     specimen,
+                    seed,
                     BakedAs::Single,
                     game_level,
                     bake,

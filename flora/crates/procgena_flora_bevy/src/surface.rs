@@ -7,7 +7,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use procgena_core::{
-    ContentHasher, SpecimenId,
+    ContentHasher, GeneratorKind, OptionsHash, PoolId, SpecimenId,
     chain::{DistanceChain, Step},
     library::Library,
     recipe,
@@ -96,18 +96,29 @@ pub const BAKE: BakeSettings = BakeSettings::new(FRAMES, TILE)
     .with_normals(Normals::Averaged)
     .with_level_coverage(LevelCoverage::Averaged);
 
-/// The key of the impostor of specimen `id`, grown from `options` (with
-/// its seed already set) and painted with the textures `library` holds.
-/// It also covers the shaders that grow, paint and draw it, and the
-/// revision of the CPU code that shapes it.
-pub fn impostor_key(id: SpecimenId, options: &FloraOptions, library: &Library) -> ImpostorKey {
-    let options_text = recipe::to_yaml(&recipe::to_value(options));
+/// The key of the impostor of a plant grown from `options`, with the seed
+/// it grows from already in their `default_seed`, and painted with the
+/// textures `library` holds. It covers every setting and the seed, the
+/// shaders that grow, paint and draw it, and the revision of the CPU code
+/// that shapes it, but not where the seed came from: every copy of one
+/// recipe and seed shares the key.
+pub fn impostor_key(options: &FloraOptions, library: &Library) -> ImpostorKey {
+    // Every setting but the seed, as a content hash.
+    let mut unseeded = options.clone();
+    unseeded.default_seed = 0;
+    let mut hasher = ContentHasher::new();
+    hasher.write_str(&recipe::to_yaml(&recipe::to_value(&unseeded)));
+    let settings = PoolId::new(
+        GeneratorKind::from_key("flora.generator.kind"),
+        OptionsHash(hasher.finish()),
+    );
+
     let textures = texture_fingerprint(library, options.texture_names());
     ImpostorKey::specimen(
-        id,
+        settings,
+        options.default_seed,
         BAKE,
         &[
-            options_text.as_bytes(),
             &painter_fingerprint(),
             &textures,
             &*DRAW_SHADERS,

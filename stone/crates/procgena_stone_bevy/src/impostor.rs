@@ -80,14 +80,15 @@ pub(crate) fn request_impostors(
     }
 }
 
-/// The impostor key of the rock under `key`: its specimen, baked with
+/// The impostor key of the rock under `key`: its settings and seed, baked with
 /// `bake`, its game level, the fingerprint of its painted textures
 /// (`textures`, `None` when drawn without textures), the shaders that
 /// make and draw it, and this crate's [`IMPOSTOR_REVISION`].
 fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> ImpostorKey {
     let detail = key.detail().to_le_bytes();
     ImpostorKey::specimen(
-        key.interim_specimen_id(),
+        key.settings(),
+        key.seed(),
         bake,
         &[
             &detail,
@@ -279,5 +280,28 @@ mod tests {
             stone_key(&StoneKey::of(&options), bake, None),
             "drawn without textures"
         );
+    }
+
+    #[test]
+    fn a_rock_key_is_its_settings_and_seed() {
+        let bake = default_stone_impostor();
+        let key = |options: &procgena_stone::StoneOptions| {
+            stone_key(&StoneKey::of(options), bake, None)
+        };
+
+        // A World's slot gives a rock its seed; built on its own with that
+        // seed, the rock shares the slot's key, whichever World and slot it
+        // came from.
+        let base = procgena_stone::StoneOptions::default();
+        let placed = base.variant(1234, 5, 0.0);
+        let mut alone = base.clone();
+        alone.default_seed = placed.default_seed;
+        assert_eq!(key(&placed), key(&alone));
+
+        // Another seed or another setting is another rock.
+        assert_ne!(key(&placed), key(&base.variant(1234, 6, 0.0)));
+        let mut larger = alone.clone();
+        larger.scale *= 2.0;
+        assert_ne!(key(&alone), key(&larger));
     }
 }

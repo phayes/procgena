@@ -12,7 +12,7 @@ use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
-use procgena_core::{LodRange, Quality, SpecimenId};
+use procgena_core::{LodRange, PoolId, Quality, SpecimenId};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
@@ -220,6 +220,17 @@ impl TreeKey {
         SpecimenId::new(self.0.seed as u32, self.0.pool, 0)
     }
 
+    /// The kind and content hash of the tree's settings, leaving out its
+    /// seed and detail.
+    pub(crate) fn settings(self) -> PoolId {
+        self.0.pool
+    }
+
+    /// The seed the tree is grown from: its options' `default_seed`.
+    pub(crate) fn seed(self) -> u32 {
+        self.0.seed as u32
+    }
+
     /// The hash of the game levels of the tree and its attached fruit,
     /// which fix its meshes but not its specimen id.
     pub(crate) fn detail(self) -> u64 {
@@ -317,6 +328,8 @@ pub(crate) struct Generated {
     pub(crate) specimen: Arc<Specimen>,
     /// The texture recipe its bark is painted with, when textures are on.
     pub(crate) bark_kind: String,
+    /// The leaf kind its cards are drawn from, when textures are on.
+    pub(crate) leaf_kind: String,
 }
 
 impl Generated {
@@ -721,6 +734,7 @@ pub(crate) fn finish_generation(
             trellis,
             specimen,
             bark_kind: options.bark.kind.clone(),
+            leaf_kind: options.leaves.kind.clone(),
         };
         *entry = Entry::Ready(Arc::new(generated));
     }

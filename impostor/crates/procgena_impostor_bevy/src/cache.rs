@@ -266,26 +266,27 @@ struct ToSave {
 
 /// Baked impostors being saved to the
 /// [`cache_dir`](ImpostorSettings::cache_dir): read back from the GPU, then
-/// compressed and written in the background, one impostor at a time.
+/// compressed and written in the background, up to
+/// [`saves_at_once`](ImpostorSettings::saves_at_once) impostors at a time.
 #[derive(Resource, Default)]
 pub struct ImpostorWrites {
     /// Impostors waiting for their textures to be read back.
     reading: HashMap<ImpostorKey, Impostor>,
     /// Impostors read back, waiting their turn to be saved.
     waiting: VecDeque<ToSave>,
-    /// The impostor being compressed and written.
-    writing: Option<(ImpostorKey, Task<io::Result<()>>)>,
+    /// The impostors being compressed and written.
+    writing: Vec<(ImpostorKey, Task<io::Result<()>>)>,
 }
 
 impl ImpostorWrites {
     /// How many baked impostors are still being read back, compressed or
     /// written. Wait for 0 before exiting a pre-baking app.
     ///
-    /// Impostors are compressed one at a time, on at most one of Bevy's
-    /// [`AsyncComputeTaskPool`] threads; a large one with BC7 takes several
-    /// seconds.
+    /// Each impostor is compressed on at most one of Bevy's
+    /// [`AsyncComputeTaskPool`] threads at a time, and a large one with BC7
+    /// takes several seconds.
     pub fn pending(&self) -> usize {
-        self.reading.len() + self.waiting.len() + usize::from(self.writing.is_some())
+        self.reading.len() + self.waiting.len() + self.writing.len()
     }
 
     /// Waits for `impostor`'s textures, baked under `key`, to be read back.
@@ -327,11 +328,16 @@ impl ImpostorWrites {
         });
     }
 
-    /// Starts saving the next waiting impostor, if none is being saved.
-    fn start_next(&mut self) {
-        if self.writing.is_some() {
-            return;
+    /// Starts saving the next waiting impostors, while fewer than `limit`
+    /// are being saved.
+    fn start_next(&mut self, limit: usize) {
+        while self.writing.len() < limit.max(1) && !self.waiting.is_empty() {
+            self.start_one();
         }
+    }
+
+    /// Starts saving the next waiting impostor, if there is one.
+    fn start_one(&mut self) {
         let Some(ToSave {
             key,
             impostor,
@@ -359,29 +365,32 @@ impl ImpostorWrites {
             };
             save(dir, key, stored, bc7).await
         });
-        self.writing = Some((key, task));
+        self.writing.push((key, task));
     }
 }
 
 impl ImpostorWrites {
-    /// Forgets the impostor being saved once it has been, logging it if it
-    /// couldn't be, and starts saving the next one.
-    fn poll(&mut self) {
-        if let Some((key, task)) = &mut self.writing
-            && let Some(written) = block_on(poll_once(task))
-        {
+    /// Forgets the impostors saved since the last call, logging any that
+    /// couldn't be, and starts saving the next ones, keeping up to `limit`
+    /// saving at once.
+    fn poll(&mut self, limit: usize) {
+        self.writing.retain_mut(|(key, task)| {
+            let Some(written) = block_on(poll_once(task)) else {
+                return true;
+            };
             if let Err(error) = written {
                 error!("procgena_impostor_bevy: cannot save impostor {key}: {error}");
             }
-            self.writing = None;
-        }
-        self.start_next();
+            false
+        });
+        self.start_next(limit);
     }
 }
 
-/// Moves the saving of baked impostors along, one impostor at a time.
-pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
-    writes.poll();
+/// Moves the saving of baked impostors along, up to
+/// [`saves_at_once`](ImpostorSettings::saves_at_once) impostors at a time.
+pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>, settings: Res<ImpostorSettings>) {
+    writes.poll(settings.saves_at_once);
 }
 
 #[cfg(test)]
@@ -452,7 +461,7 @@ mod tests {
             procgena_core::OptionsHash(0),
         );
         let bake = crate::BakeSettings::default().with_material();
-        ImpostorKey::pool_part(pool, &slot.to_string(), bake, &[])
+        ImpostorKey::specimen(pool, slot, bake, &[])
     }
 
     /// The names of the files in `dir`, sorted.
@@ -646,13 +655,11 @@ mod tests {
         assert!(!dir.exists(), "nothing is written");
     }
 
-    #[test]
-    fn impostors_are_saved_one_at_a_time_in_turn() {
-        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
-        let dir = folder("one_at_a_time");
+    /// Writes waiting to save the impostors under `keys`, with empty
+    /// readbacks, into `dir`.
+    fn waiting_writes(dir: &Path, keys: &[ImpostorKey]) -> ImpostorWrites {
         let mut writes = ImpostorWrites::default();
-        let keys = [ImpostorKey::test(11), ImpostorKey::test(12)];
-        for key in keys {
+        for &key in keys {
             let impostor = Impostor {
                 albedo: Handle::default(),
                 normal: Handle::default(),
@@ -666,16 +673,26 @@ mod tests {
             };
             writes.expect(key, &impostor);
             let (_, length) = finish::readback_layout(&finish::bake_config(key.bake()));
-            writes.save(Some(&dir), key, Ok(vec![0; length as usize]), false);
+            writes.save(Some(dir), key, Ok(vec![0; length as usize]), false);
         }
+        writes
+    }
+
+    #[test]
+    fn impostors_are_saved_one_at_a_time_in_turn() {
+        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+        let dir = folder("one_at_a_time");
+        let keys = [ImpostorKey::test(11), ImpostorKey::test(12)];
+        let mut writes = waiting_writes(&dir, &keys);
         assert_eq!(writes.pending(), 2);
 
         // The first starts alone; the second waits until it is written.
         let started = std::time::Instant::now();
         let mut order = Vec::new();
         while writes.pending() > 0 {
-            writes.poll();
-            if let Some((key, _)) = &writes.writing
+            writes.poll(1);
+            assert!(writes.writing.len() <= 1);
+            if let Some((key, _)) = writes.writing.first()
                 && order.last() != Some(key)
             {
                 order.push(*key);
@@ -685,6 +702,29 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!(order, keys);
+        for key in keys {
+            assert!(load(&dir, key, false).is_some(), "{key} was saved");
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn several_impostors_save_at_once_up_to_the_limit() {
+        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+        let dir = folder("at_once");
+        let keys = [21, 22, 23].map(ImpostorKey::test);
+        let mut writes = waiting_writes(&dir, &keys);
+
+        // Two start together, and the third waits for one of them.
+        writes.poll(2);
+        assert_eq!((writes.writing.len(), writes.waiting.len()), (2, 1));
+        let started = std::time::Instant::now();
+        while writes.pending() > 0 {
+            writes.poll(2);
+            assert!(writes.writing.len() <= 2);
+            assert!(started.elapsed().as_secs() < 60, "the saves never finished");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         for key in keys {
             assert!(load(&dir, key, false).is_some(), "{key} was saved");
         }

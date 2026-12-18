@@ -2,23 +2,20 @@
 //! [`procgena_impostor_bevy`]) from its game-level mesh, and drawn as one quad
 //! when it is small on screen, the last step of the shared drawing chain.
 
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use bevy::asset::{AssetPath, UntypedAssetId};
+use bevy::asset::UntypedAssetId;
 use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::tasks::{IoTaskPool, Task, block_on, poll_once};
-use procgena_core::ContentHasher;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedStandardMaterial};
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_deadwood::{DeadwoodOptions, LeafMap, TextureCompression, leaf_texture_path};
 use procgena_impostor_bevy::{
-    BakePart, BakeSettings, BakeStandardMaterial, Impostor, ImpostorKey, ImpostorMaterial,
-    ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage, bake_standard, frame_size_for,
-    shader_fingerprint,
+    BakePart, BakeSettings, BakeStandardMaterial, FileFingerprint, FileFingerprints, Impostor,
+    ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage,
+    bake_standard, frame_size_for, shader_fingerprint,
 };
 
 use crate::material::{DeadwoodMaterial, bake_copy};
@@ -70,7 +67,7 @@ pub(crate) fn request_impostors(
     mut materials: ResMut<Assets<DeadwoodMaterial>>,
     standard: Res<Assets<InstancedStandardMaterial>>,
     mut bake_materials: ResMut<Assets<BakeStandardMaterial>>,
-    mut cards: ResMut<CardFingerprints>,
+    mut cards: ResMut<FileFingerprints>,
     asset_server: Res<AssetServer>,
 ) {
     let Some(bake) = settings.impostor else {
@@ -87,7 +84,7 @@ pub(crate) fn request_impostors(
         // Variants with textured leaves wait for their card files to be
         // read.
         let fingerprint = match &variant.cards {
-            Some(files) => match cards.get(files, &asset_server) {
+            Some(files) => match cards.get(&files.paths(), &asset_server) {
                 Some(fingerprint) => Some(fingerprint),
                 None => continue,
             },
@@ -117,7 +114,7 @@ pub(crate) fn request_impostors(
     }
 }
 
-/// The impostor key of the variant under `key`: its pool, seed and game
+/// The impostor key of the variant under `key`: its settings, seed and game
 /// level, baked with `bake`, with the texture size in use, the fingerprint
 /// of its painted textures (`painted`, `None` without textures), what its
 /// leaf card files hold (`cards`, `None` without textured leaves), the
@@ -127,7 +124,7 @@ fn variant_key(
     bake: BakeSettings,
     settings: &SpawnSettings,
     painted: Option<[u8; 8]>,
-    cards: Option<CardFingerprint>,
+    cards: Option<FileFingerprint>,
 ) -> ImpostorKey {
     // The size picks the painted bark and end-grain images' resolution,
     // and `painted` what they are painted from; the cards are named by
@@ -137,17 +134,12 @@ fn variant_key(
         None => "plain".to_owned(),
     };
     let painted = painted.unwrap_or(procgena_texture_bevy::UNTEXTURED_KEY_PART);
-    let cards = match cards {
-        None => *b"no cards",
-        Some(CardFingerprint::Read(bytes)) => bytes,
-        Some(CardFingerprint::Unreadable) => *b"unread  ",
-    };
-    ImpostorKey::pool_part(
+    let cards = FileFingerprint::key_part(cards);
+    ImpostorKey::specimen(
         key.pool,
-        "deadwood",
+        key.seed,
         bake,
         &[
-            &key.seed.to_le_bytes(),
             &key.game_level.to_le_bytes(),
             textures.as_bytes(),
             &painted,
@@ -182,99 +174,17 @@ pub(crate) struct CardFiles {
 
 impl CardFiles {
     /// The asset paths of the colour and normal files.
-    fn paths(&self) -> [String; 2] {
-        LeafMap::ALL.map(|map| {
-            format!(
-                "{}/{}",
-                self.root,
-                leaf_texture_path(&self.set, map, self.compression)
-            )
-        })
-    }
-}
-
-/// What a variant's leaf card files hold, for its impostor key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CardFingerprint {
-    /// A hash of the bytes of the colour file, then the normal file.
-    Read([u8; 8]),
-    /// One of the files could not be read; the error was logged.
-    Unreadable,
-}
-
-/// The fingerprints of the leaf card files in use, read once each in the
-/// background.
-#[derive(Resource, Default)]
-pub(crate) struct CardFingerprints {
-    known: HashMap<CardFiles, CardFingerprint>,
-    reading: HashMap<CardFiles, Task<CardFingerprint>>,
-}
-
-impl CardFingerprints {
-    /// The fingerprint of `files`, or `None` while they are read. Starts
-    /// reading them through `asset_server` the first time it is asked.
-    fn get(&mut self, files: &CardFiles, asset_server: &AssetServer) -> Option<CardFingerprint> {
-        if let Some(known) = self.known.get(files) {
-            return Some(*known);
-        }
-        if !self.reading.contains_key(files) {
-            let task = IoTaskPool::get().spawn(read_cards(asset_server.clone(), files.clone()));
-            self.reading.insert(files.clone(), task);
-        }
-        None
-    }
-
-    /// Keeps the fingerprints whose files have been read.
-    fn poll(&mut self) {
-        let finished: Vec<(CardFiles, CardFingerprint)> = self
-            .reading
-            .iter_mut()
-            .filter_map(|(files, task)| {
-                block_on(poll_once(task)).map(|fingerprint| (files.clone(), fingerprint))
+    fn paths(&self) -> Vec<String> {
+        LeafMap::ALL
+            .map(|map| {
+                format!(
+                    "{}/{}",
+                    self.root,
+                    leaf_texture_path(&self.set, map, self.compression)
+                )
             })
-            .collect();
-        for (files, fingerprint) in finished {
-            self.reading.remove(&files);
-            self.known.insert(files, fingerprint);
-        }
+            .to_vec()
     }
-}
-
-/// Reads `files` through `asset_server`'s asset sources, as they are
-/// stored, and hashes their bytes. Logs an error and returns
-/// [`CardFingerprint::Unreadable`] if one can't be read.
-async fn read_cards(asset_server: AssetServer, files: CardFiles) -> CardFingerprint {
-    let mut hasher = ContentHasher::new();
-    for path in files.paths() {
-        let asset_path = AssetPath::parse(&path);
-        let read = async {
-            let source = asset_server
-                .get_source(asset_path.source())
-                .map_err(|e| e.to_string())?;
-            let mut reader = source
-                .reader()
-                .read(asset_path.path())
-                .await
-                .map_err(|e| e.to_string())?;
-            let mut bytes = Vec::new();
-            reader
-                .read_to_end(&mut bytes)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok::<_, String>(bytes)
-        };
-        match read.await {
-            Ok(bytes) => hasher.write_bytes(&bytes),
-            Err(error) => {
-                error!(
-                    "procgena_deadwood_bevy: cannot read leaf card file {path} for impostor \
-                     keys: {error}"
-                );
-                return CardFingerprint::Unreadable;
-            }
-        }
-    }
-    CardFingerprint::Read(hasher.finish().to_le_bytes())
 }
 
 /// The revision of this crate's CPU code that shapes dead wood and its
@@ -490,7 +400,14 @@ mod tests {
             },
         ));
         let server = app.world().resource::<AssetServer>().clone();
-        let read = |root: &str| block_on(read_cards(server.clone(), files(root)));
+        let mut fingerprints = FileFingerprints::default();
+        let mut read = |root: &str| loop {
+            fingerprints.poll();
+            if let Some(found) = fingerprints.get(&files(root).paths(), &server) {
+                break found;
+            }
+            std::thread::yield_now();
+        };
 
         // Keys for one variant with each root's cards.
         let variant = VariantKey {
@@ -518,9 +435,9 @@ mod tests {
                 cards,
             )
         };
-        let [a, b, c, missing] = ["a", "b", "c", "missing"].map(read);
-        assert!(matches!(a, CardFingerprint::Read(_)));
-        assert_eq!(missing, CardFingerprint::Unreadable);
+        let [a, b, c, missing] = ["a", "b", "c", "missing"].map(&mut read);
+        assert!(matches!(a, FileFingerprint::Read(_)));
+        assert_eq!(missing, FileFingerprint::Unreadable);
 
         // The same bytes under another root give the same key; other
         // bytes, unreadable files or no cards give other keys.
@@ -607,5 +524,43 @@ mod tests {
             None,
         );
         assert_ne!(base, sized, "texture size");
+    }
+
+    #[test]
+    fn a_piece_key_is_its_settings_and_seed() {
+        let settings = SpawnSettings {
+            textures: None,
+            impostor: Some(default_deadwood_impostor()),
+        };
+        let key = |options: &DeadwoodOptions| {
+            variant_key(
+                VariantKey::of(options),
+                default_deadwood_impostor(),
+                &settings,
+                None,
+                None,
+            )
+        };
+
+        // An Ecotope gives a placed piece its specimen's seed; one built on
+        // its own with that seed shares its key, whichever World and slot
+        // the seed came from.
+        let base = DeadwoodOptions::default();
+        let placed_id = procgena_core::SpecimenId::new(1234, base.pool_id(), 5);
+        let mut placed = base.clone();
+        placed.default_seed = placed_id.seed();
+        let alone = DeadwoodOptions {
+            default_seed: placed_id.seed(),
+            ..DeadwoodOptions::default()
+        };
+        assert_eq!(key(&placed), key(&alone));
+
+        // Another seed or setting is another piece.
+        let mut other_seed = alone.clone();
+        other_seed.default_seed += 1;
+        assert_ne!(key(&alone), key(&other_seed));
+        let mut longer = alone.clone();
+        longer.length *= 2.0;
+        assert_ne!(key(&alone), key(&longer));
     }
 }

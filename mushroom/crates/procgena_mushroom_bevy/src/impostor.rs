@@ -9,7 +9,7 @@ use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
-use procgena_core::{LodRange, SpecimenId};
+use procgena_core::{LodRange, PoolId};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedPart, InstancedSlot, PartMesh};
 use procgena_impostor_bevy::{
     BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage,
@@ -51,13 +51,16 @@ pub(crate) enum BakedAs {
     Piece(u32),
 }
 
-/// The impostor key of `specimen` baked as `baked_as` with `bake`, from a
+/// The impostor key of a mushroom or cluster built from settings
+/// `specimen` (their kind and content hash, as `MushroomOptions::pool`
+/// gives them) with seed `seed`, baked as `baked_as` with `bake`, from a
 /// game level whose content hash is `game_level`, with the texture size in
 /// `settings`, the fingerprint of the textures painted on it (`painted`,
 /// see [`painted_fingerprint`]), the shaders that grow and draw it, and
 /// [`IMPOSTOR_REVISION`].
 pub(crate) fn impostor_key(
-    specimen: SpecimenId,
+    specimen: PoolId,
+    seed: u32,
     baked_as: BakedAs,
     game_level: u64,
     bake: BakeSettings,
@@ -73,6 +76,7 @@ pub(crate) fn impostor_key(
     let textures = format!("{:?}", settings.textures);
     ImpostorKey::specimen(
         specimen,
+        seed,
         bake,
         &[
             baked_as.as_bytes(),
@@ -163,8 +167,10 @@ impl BatchImpostors {
             .zip(painted)
             .map(|((slot, &game_level), &painted)| {
                 let baked_as = BakedAs::Piece(slot.piece);
+                // A placed body is grown from its specimen's seed.
                 Some(impostor_key(
-                    slot.specimen,
+                    slot.specimen.pool,
+                    slot.specimen.seed(),
                     baked_as,
                     game_level,
                     bake,
@@ -389,20 +395,20 @@ mod tests {
             impostor: Some(default_mushroom_impostor()),
             textures: Some(procgena_mushroom::TextureSize::Size1k),
         };
-        // A specimen's id names its textures too, so one id is kept here to
-        // compare only what the textures add.
+        // One settings hash and seed are kept here, to compare only what
+        // the textures add.
         let pool = procgena_core::PoolId::new(
             procgena_core::GeneratorKind::from_key("mushroom.test.kind"),
             procgena_core::OptionsHash(1),
         );
-        let specimen = SpecimenId::new(0, pool, 0);
         let key_with =
             |settings: &SpawnSettings, library: &procgena_texture_bevy::AssetLibrary, cap: &str| {
                 let mut options = MushroomOptions::default();
                 options.material.cap_texture = Some(cap.to_owned());
                 let painted = painted_fingerprint([&options], Some(library), settings);
                 impostor_key(
-                    specimen,
+                    pool,
+                    3,
                     BakedAs::Single,
                     7,
                     default_mushroom_impostor(),
@@ -433,6 +439,49 @@ mod tests {
             key_with(&plain, &builtin, NAME),
             key_with(&plain, &changed, NAME),
             "drawn without textures"
+        );
+    }
+
+    #[test]
+    fn a_mushroom_key_is_its_settings_and_seed() {
+        let settings = SpawnSettings {
+            impostor: Some(default_mushroom_impostor()),
+            textures: None,
+        };
+        let key = |pool, seed, baked_as| {
+            impostor_key(
+                pool,
+                seed,
+                baked_as,
+                7,
+                default_mushroom_impostor(),
+                &settings,
+                *b"painted ",
+            )
+        };
+
+        // A placed body is keyed by its specimen's settings and seed; one
+        // built on its own from those settings with that seed shares the
+        // key, whichever World and slot the seed came from.
+        let base = MushroomOptions::default();
+        let placed = procgena_core::SpecimenId::new(1234, base.pool(), 5);
+        let mut alone = base.clone();
+        alone.default_seed = placed.seed();
+        let piece = BakedAs::Piece(0);
+        assert_eq!(
+            key(placed.pool, placed.seed(), piece),
+            key(alone.pool(), alone.default_seed, piece)
+        );
+
+        // Another seed, setting or way of baking is another impostor.
+        let base_key = key(alone.pool(), alone.default_seed, piece);
+        assert_ne!(base_key, key(alone.pool(), alone.default_seed + 1, piece));
+        let mut more = alone.clone();
+        more.cluster.stems += 1;
+        assert_ne!(base_key, key(more.pool(), more.default_seed, piece));
+        assert_ne!(
+            base_key,
+            key(alone.pool(), alone.default_seed, BakedAs::Single)
         );
     }
 }

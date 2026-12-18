@@ -179,9 +179,9 @@ pub(crate) fn fruit_impostor_material(
     }
 }
 
-/// The impostor key of cluster specimen `specimen`, one of a tree's
-/// `part` clusters, baked with `bake` from its game level, whose hash is
-/// `detail`, with the trees' bake shaders and the crate's impostor revision. The
+/// The impostor key of a cluster grown from settings `specimen.pool` with
+/// seed `specimen.seed()`, one of a tree's `part` clusters, baked with
+/// `bake` from its game level, whose hash is `detail`, with the trees' bake shaders and the crate's impostor revision. The
 /// cluster's look on trees comes from the part's material, so the part is
 /// in the key.
 pub(crate) fn fruit_key(
@@ -194,8 +194,10 @@ pub(crate) fn fruit_key(
         ClusterPart::Fruit => "fruit",
         ClusterPart::Flowers => "flowers",
     };
+    // A cluster is grown from its settings and its specimen's seed.
     ImpostorKey::specimen(
-        specimen,
+        specimen.pool,
+        specimen.seed(),
         bake,
         &[
             part.as_bytes(),
