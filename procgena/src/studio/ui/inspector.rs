@@ -203,7 +203,7 @@ impl Editor {
                     family(kind),
                     if d.imported {
                         "TreeGen import"
-                    } else if d.prototype.is_some() {
+                    } else if d.in_studio_collection() {
                         "Studio collection"
                     } else if d.builtin {
                         "Built-in"

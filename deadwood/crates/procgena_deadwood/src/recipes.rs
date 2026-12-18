@@ -62,7 +62,7 @@ mod tests {
                 recipe.name
             );
         }
-        assert_eq!(names.len(), 16);
+        assert_eq!(names.len(), 17);
     }
 
     /// Checks that every recipe survives a trip through a `.deadwood.yml`

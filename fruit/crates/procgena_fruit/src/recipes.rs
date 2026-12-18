@@ -143,8 +143,14 @@ mod tests {
                 .map(|entry| entry.key)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(keys(FruitRecipe::KIND), ["apple", "pussy_willow_catkin"]);
-        assert_eq!(keys(FlowerRecipe::KIND), ["dogwood_bloom"]);
+        assert_eq!(
+            keys(FruitRecipe::KIND),
+            ["apple", "pussy_willow_catkin", "damson", "red_currant"]
+        );
+        assert_eq!(
+            keys(FlowerRecipe::KIND),
+            ["dogwood_bloom", "cosmos", "crocus", "marigold"]
+        );
     }
 
     #[test]

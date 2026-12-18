@@ -331,7 +331,7 @@ impl Editor {
                 let family = family(item.current.kind);
                 let include = match self.group.as_str() {
                     "" => true,
-                    "Studio" => item.prototype.is_some(),
+                    "Studio" => item.in_studio_collection(),
                     "Edited" => item.dirty(),
                     "Project" => !item.builtin,
                     group => group == family,
@@ -512,7 +512,7 @@ impl Editor {
                         if selected { LIME } else { TEXT },
                     );
                     if !grid {
-                        let subtitle = if item.prototype.is_some() {
+                        let subtitle = if item.in_studio_collection() {
                             "Studio collection"
                         } else if !item.builtin {
                             "Project"

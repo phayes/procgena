@@ -61,7 +61,7 @@ mod tests {
                 recipe.name
             );
         }
-        assert_eq!(names.len(), 11);
+        assert_eq!(names.len(), 14);
     }
 
     /// Checks that every recipe survives a trip through a `.mushroom.yml`

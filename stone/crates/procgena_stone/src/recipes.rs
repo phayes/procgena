@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn every_recipe_is_valid_and_listed_once() {
         let recipes = recipes();
-        assert_eq!(recipes.len(), 11);
+        assert_eq!(recipes.len(), 13);
         let mut keys = HashSet::new();
         let mut names = HashSet::new();
         for recipe in &recipes {

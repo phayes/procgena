@@ -72,7 +72,7 @@ impl Editor {
                     .iter()
                     .filter(|d| d.current.kind == kind && !d.detached)
                 {
-                    let inline = d.prototype.is_some() || d.dirty();
+                    let inline = d.dirty();
                     let label = if inline {
                         format!("{} · inline", d.name)
                     } else if !d.builtin {

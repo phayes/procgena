@@ -40,8 +40,14 @@ fn gallery() {
     // collection. Only the collection and two original trees go on the sheet.
     let registry = asset_library();
     let mut recipes = Vec::new();
+    let studio = |p: &procgena_core::library::Entry| p.group == crate::studio::STUDIO_GROUP;
     for kind in KINDS {
-        for p in registry.entries(kind).into_iter().take(4) {
+        for p in registry
+            .entries(kind)
+            .into_iter()
+            .filter(|p| !studio(p))
+            .take(4)
+        {
             let spec = Specimen::resolve(&registry, kind, &p.key, p.layer).unwrap();
             recipes.push((p.key, spec));
         }
@@ -50,8 +56,11 @@ fn gallery() {
     for key in ["tg_english_oak", "tg_douglas_fir"] {
         recipes.push((key.to_owned(), flora(key)));
     }
-    for d in crate::studio::collection::variations().unwrap() {
-        recipes.push((d.key, d.current));
+    for kind in KINDS {
+        for p in registry.entries(kind).into_iter().filter(|p| studio(p)) {
+            let spec = Specimen::resolve(&registry, kind, &p.key, p.layer).unwrap();
+            recipes.push((p.key, spec));
+        }
     }
     let mut sheet = image::RgbaImage::new(n * 4, n * (recipes.len() - skip).div_ceil(4) as u32);
     for (ordinal, (key, spec)) in recipes.into_iter().enumerate() {

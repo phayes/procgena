@@ -11,6 +11,9 @@ use procgena_gpu::Specimen;
 use serde_json::Value;
 use std::path::Path;
 
+/// The group of the built-in recipes in the Studio collection.
+pub const STUDIO_GROUP: &str = "Studio";
+
 pub struct Draft {
     pub name: String,
     pub key: String,
@@ -19,7 +22,6 @@ pub struct Draft {
     pub builtin: bool,
     pub detached: bool,
     pub imported: bool,
-    pub prototype: Option<String>,
     pub saved: Specimen,
     pub current: Specimen,
     undo: Vec<Specimen>,
@@ -37,7 +39,6 @@ impl Draft {
             builtin: p.layer == Layer::BuiltIn,
             detached: false,
             imported: false,
-            prototype: None,
             saved: value.clone(),
             current: value,
             undo: Vec::new(),
@@ -75,6 +76,11 @@ impl Draft {
             .chain(&mut self.start)
             .for_each(apply);
         self.saved = saved;
+    }
+    /// Whether the draft is a built-in recipe of the Studio collection:
+    /// variations of other built-ins, listed under the group `Studio`.
+    pub fn in_studio_collection(&self) -> bool {
+        self.builtin && self.group == STUDIO_GROUP
     }
     pub fn can_update(&self) -> bool {
         !self.builtin && !self.detached
@@ -196,10 +202,6 @@ impl Library {
         }
         lib.biomes = biomes;
         lib.items = items;
-        match super::collection::variations() {
-            Ok(variants) => lib.items.extend(variants),
-            Err(e) => issues.push(e),
-        }
         lib.note = issues.join("\n");
         lib.active = lib
             .items
@@ -260,9 +262,7 @@ impl Library {
     pub fn base(&self) -> Option<&Draft> {
         let item = self.current();
         let kind = item.current.kind;
-        let (layer, key) = if let Some(key) = &item.prototype {
-            (Layer::BuiltIn, key.clone())
-        } else if item.can_update() {
+        let (layer, key) = if item.can_update() {
             let r = self.project.as_ref()?.library();
             let base = r
                 .project_recipe(kind, &item.key)?
@@ -278,10 +278,7 @@ impl Library {
             return None;
         };
         self.items.iter().find(|d| {
-            d.current.kind == kind
-                && d.key == key
-                && d.builtin == (layer == Layer::BuiltIn)
-                && d.prototype.is_none()
+            d.current.kind == kind && d.key == key && d.builtin == (layer == Layer::BuiltIn)
         })
     }
     pub fn selected(&mut self) -> &mut Draft {
@@ -291,7 +288,7 @@ impl Library {
         self.items.iter().any(Draft::dirty)
     }
 
-    /// Built-in and Studio drafts have no project dependencies. Let the
+    /// Built-in drafts have no project dependencies. Let the
     /// user try an idea first and choose a destination afterwards.
     pub fn switch_project(&mut self, root: &Path) -> Result<(), String> {
         if self
@@ -319,10 +316,7 @@ impl Library {
                 continue;
             }
             if let Some(j) = fresh.items.iter().position(|other| {
-                other.builtin
-                    && other.current.kind == draft.current.kind
-                    && other.key == draft.key
-                    && other.prototype == draft.prototype
+                other.builtin && other.current.kind == draft.current.kind && other.key == draft.key
             }) {
                 fresh.items[j] = draft;
                 if i == self.active {
@@ -391,14 +385,7 @@ impl Library {
                 Layer::Project
             };
             Document {
-                base: (!item.detached).then(|| {
-                    library.base_for(
-                        kind,
-                        key,
-                        layer,
-                        item.prototype.as_deref().unwrap_or(&item.key),
-                    )
-                }),
+                base: (!item.detached).then(|| library.base_for(kind, key, layer, &item.key)),
                 name: name.map(|n| n.trim().to_string()),
                 description: Some(item.description.clone()),
                 group: Some(item.group.clone()),
@@ -673,7 +660,7 @@ fn studio_copies_reopen_in_an_ordinary_project() {
     let mut saved = Vec::new();
     for i in 0..library.items.len() {
         let d = &library.items[i];
-        if d.prototype.is_none() {
+        if !d.in_studio_collection() {
             continue;
         }
         let spec = d.current.clone();

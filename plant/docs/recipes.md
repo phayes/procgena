@@ -56,6 +56,7 @@ as a `CoverEntry`:
 | Ground cover | `seed_heads`, `white_flowers`, `yellow_flowers`, `clover`, `broad_leaf`, `moss`, `fern`, `bracken`, `leaf_litter`, `cotton_grass`, `cattail`, `cornflower`, `poppy` |
 | Understory | `salal`, `sapling`, `huckleberry`, `oregon_grape`, `nettle`, `mature_bracken`, `bramble`: the branching plants of the understory recipes |
 | Shrubs | `broom` |
+| Studio | `agave`, `sedge`: variations of `broad_leaf` and `marram` from Studio's collection |
 
 Meadow grass is also `PlantParams::MEADOW_GRASS`, the default plant.
 
@@ -144,6 +145,8 @@ its own range and the top its highest point.
 | `white_flowers` | White flowers | 30 | 0.35–0.70 | 0.70 |
 | `yellow_flowers` | Yellow flowers | 40 | 0.30–0.60 | 0.60 |
 | `broom` | Broom | 0.7 | 0.35–0.60 | 1.53 |
+| `agave` | Agave | 20 | 0.41–0.74 | 0.74 |
+| `sedge` | Sedge | 45 | 0.34–0.89 | 0.89 |
 | `bramble` | Bramble | 0.4 | 1.60–3.00 | 0.77 |
 | `huckleberry` | Huckleberry | 0.5 | 0.60–1.05 | 1.17 |
 | `mature_bracken` | Mature bracken | 1 | 1.60–2.40 | 2.41 |

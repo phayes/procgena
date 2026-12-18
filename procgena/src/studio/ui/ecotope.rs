@@ -254,7 +254,7 @@ impl Editor {
                                                 d.current.kind == *family && !d.detached &&
                                                     (query.is_empty() || d.name.to_lowercase().contains(&query) || d.key.contains(&query))
                                             }) {
-                                                let native = d.builtin && d.prototype.is_none();
+                                                let native = d.builtin;
                                                 let name = if native {
                                                     d.name.clone()
                                                 } else {

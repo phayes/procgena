@@ -41,9 +41,9 @@ mod web {
     }
 
     const PLANT_FILES: &[(&str, &str)] = &plant_files!(
-        bracken bramble broad_leaf broom cattail clover cornflower cotton_grass fern
+        agave bracken bramble broad_leaf broom cattail clover cornflower cotton_grass fern
         huckleberry lawn_grass leaf_litter marram mature_bracken meadow_grass moss nettle
-        oregon_grape pampas poppy salal sapling seed_heads summer_tall_grass wheat
+        oregon_grape pampas poppy salal sapling sedge seed_heads summer_tall_grass wheat
         white_flowers yellow_flowers
     );
 

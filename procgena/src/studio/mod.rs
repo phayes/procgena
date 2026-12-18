@@ -1,5 +1,4 @@
 //! One library, one viewport, and a persistent draft for each recipe.
-pub(crate) mod collection;
 mod library;
 mod project;
 mod ui;
@@ -9,6 +8,7 @@ use crate::recipes::{BIOME, TERRAIN, WORLD, family};
 use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
 use library::Library;
+pub(crate) use library::STUDIO_GROUP;
 use procgena_gpu::Specimen;
 
 pub struct StudioPlugin;

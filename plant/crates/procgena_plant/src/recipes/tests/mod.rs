@@ -6,7 +6,7 @@ use crate::{PlantParams, PlantRecipe};
 #[test]
 fn the_built_in_plants_have_unique_keys_and_names_and_a_description() {
     let recipes = recipes();
-    assert_eq!(recipes.len(), 27);
+    assert_eq!(recipes.len(), 29);
     let (mut keys, mut names) = (HashSet::new(), HashSet::new());
     for recipe in &recipes {
         assert!(keys.insert(&recipe.key), "plant key {} twice", recipe.key);

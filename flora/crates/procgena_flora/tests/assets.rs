@@ -17,12 +17,14 @@ fn library() -> Library {
     library
 }
 
-/// The built-in flora entries of `library`.
+/// The built-in flora entries of `library` made from the species profiles:
+/// every one but the variations of the Studio collection, in the group
+/// `Studio`.
 fn built_in(library: &Library) -> Vec<Entry> {
     library
         .entries(FloraRecipe::KIND)
         .into_iter()
-        .filter(|entry| entry.layer == Layer::BuiltIn)
+        .filter(|entry| entry.layer == Layer::BuiltIn && entry.group != "Studio")
         .collect()
 }
 
