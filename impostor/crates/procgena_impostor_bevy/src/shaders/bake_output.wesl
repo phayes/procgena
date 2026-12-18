@@ -4,7 +4,7 @@
 // and material the same way.
 
 import bevy_pbr::render::{mesh_functions, pbr_types::PbrInput};
-import procgena_impostor::shaders::drawing::{detail_texel, material_texel};
+import procgena_impostor_bevy::shaders::drawing::{detail_texel, material_texel};
 
 /// The material texture's texel for a bake copy's fragment, from the
 /// `pbr_input` the lit shader would light: perceptual roughness,

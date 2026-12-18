@@ -23,10 +23,11 @@
 
 ## The baker
 
-A new engine-free crate, `procgena_impostor_bake`, works on `wgpu` devices,
-buffers and textures. `procgena_impostor` keeps requests, keys, the disk
-cache and drawing in Bevy. Studio and Flora use the new crate directly.
-Step 7 turns the pair into a standalone crate and a Bevy layer.
+A new engine-free crate, `procgena_impostor`, works on `wgpu` devices,
+buffers and textures. Its Bevy layer, `procgena_impostor_bevy`, keeps
+requests, keys, the disk cache and drawing in Bevy. Studio and Flora use
+the engine-free crate directly. Step 7 moves everything that doesn't need
+Bevy into it.
 
 The baker owns everything the three have in common:
 
@@ -167,8 +168,8 @@ the dead branch, and with the right roughness it is too dark.
 The Bevy layer stays because the lights, shadow maps and fog of a game
 belong to Bevy, and an impostor has to match the meshes around it.
 
-At the end `procgena_impostor` is the standalone crate and
-`procgena_impostor_bevy` the layer, named like the other crates here.
+`procgena_impostor` is the standalone crate and `procgena_impostor_bevy`
+the layer, named like the other crates here.
 
 ## Steps
 
@@ -196,9 +197,10 @@ At the end `procgena_impostor` is the standalone crate and
 7. **Make the crate standalone.** Save every impostor as KTX2, as "Saved
    files" describes. Move card placement, the depth search and the file
    format out of the Bevy crate. All of that touches only the two impostor
-   crates, so it can happen at any point. Then rename the two
-   crates, which touches nearly every asset crate, so it needs a time when
-   no other session is working in them.
+   crates, so it can happen at any point. Then rename the two crates to
+   `procgena_impostor` and `procgena_impostor_bevy`, which touches nearly
+   every asset crate, so it needs a time when no other session is working
+   in them.
 8. **Tidy up:** delete what nothing uses any more, and update the
    documents.
 

@@ -12,7 +12,7 @@ use procgena_core::{CopyAddress, SpecimenId, library::Library};
 use procgena_core_bevy::AssetLibrary;
 use procgena_core_bevy::instanced::*;
 use procgena_flora::{FloraOptions, FloraRecipe, GameLevel};
-use procgena_impostor::*;
+use procgena_impostor_bevy::*;
 use procgena_texture::{TextureOptions, TextureRecipe};
 
 /// The WGSL that `build.rs` linked from the WESL entry module `$name` in

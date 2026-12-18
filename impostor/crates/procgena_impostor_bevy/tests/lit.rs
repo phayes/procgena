@@ -13,12 +13,12 @@
 //! surfaces are smooth.
 //!
 //! Each test writes both pictures and their difference as PPM files to
-//! `CARGO_TARGET_TMPDIR/procgena_impostor_lit/`.
+//! `CARGO_TARGET_TMPDIR/procgena_impostor_bevy_lit/`.
 //!
 //! Needs a GPU, so the tests are ignored by default. Run them with:
 //!
 //! ```bash
-//! cargo test -p procgena_impostor --test lit -- --include-ignored --nocapture --test-threads=1
+//! cargo test -p procgena_impostor_bevy --test lit -- --include-ignored --nocapture --test-threads=1
 //! ```
 
 use std::path::Path;
@@ -43,7 +43,7 @@ use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, Impostor, ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad,
     ImpostorRequest, ImpostorUniform, Impostors, Normals, bake_standard,
@@ -67,9 +67,9 @@ import bevy_pbr::render::{
     pbr_functions,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
-import procgena_impostor::shaders::camera::impostor_camera;
-import procgena_impostor::shaders::common::bound_surface;
-import procgena_impostor::shaders::surface::view_depth;
+import procgena_impostor_bevy::shaders::camera::impostor_camera;
+import procgena_impostor_bevy::shaders::common::bound_surface;
+import procgena_impostor_bevy::shaders::surface::view_depth;
 
 struct ImpostorFragmentOutput {
     @location(0) color: vec4<f32>,
@@ -163,7 +163,7 @@ fn headless_app() -> App {
             BEVY_LIT_SHADER.id(),
             Shader::from_wesl(
                 BEVY_LIT_SOURCE,
-                "embedded://procgena_impostor/tests/impostor_bevy_lit.wesl",
+                "embedded://procgena_impostor_bevy/tests/impostor_bevy_lit.wesl",
             ),
         )
         .unwrap();
@@ -657,7 +657,7 @@ fn compare(case: Case) {
         .collect();
 
     // Save the pictures and their difference, ten times brighter.
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("procgena_impostor_lit");
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("procgena_impostor_bevy_lit");
     std::fs::create_dir_all(&folder).unwrap();
     let brightest = bevy.iter().map(luminance).fold(0.0, f32::max);
     write_ppm(

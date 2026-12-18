@@ -228,7 +228,7 @@ use bevy::prelude::*;
 use bevy::shader::load_shader_library;
 use procgena_core_bevy::LodPlugin;
 use procgena_core_bevy::instanced::InstancedPlugin;
-use procgena_impostor::{BakeSettings, ImpostorPlugin};
+use procgena_impostor_bevy::{BakeSettings, ImpostorPlugin};
 
 pub use impostor::default_stone_impostor;
 pub use material::{

@@ -1,5 +1,5 @@
 //! Rock impostors: each generated rock is baked into an impostor (see
-//! [`procgena_impostor`]) from its game-level mesh, and drawn as one quad
+//! [`procgena_impostor_bevy`]) from its game-level mesh, and drawn as one quad
 //! when it is small on screen, the last step of the shared drawing chain.
 
 use std::sync::LazyLock;
@@ -9,7 +9,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::library::Library;
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
     Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
 };
@@ -31,7 +31,7 @@ use crate::spawn::{
 /// background the first time it is generated; until then its lower mesh is
 /// drawn until the rock is culled. Impostors cast no shadows. To keep bakes
 /// between runs, or ship them, add
-/// [`ImpostorPlugin`](procgena_impostor::ImpostorPlugin) yourself with a
+/// [`ImpostorPlugin`](procgena_impostor_bevy::ImpostorPlugin) yourself with a
 /// cache folder before [`StonePlugin`](crate::StonePlugin).
 pub fn default_stone_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
@@ -215,7 +215,8 @@ mod tests {
         assert_eq!(bake.frame_size, 256);
         let largest = DistanceChain::DEFAULT.largest_impostor_size();
         assert!(
-            bake.frame_size as f32 >= largest * procgena_impostor::REFERENCE_SCREEN_HEIGHT as f32
+            bake.frame_size as f32
+                >= largest * procgena_impostor_bevy::REFERENCE_SCREEN_HEIGHT as f32
         );
     }
 

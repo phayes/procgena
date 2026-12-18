@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use procgena_tree::WindParams;
 
-use procgena_impostor::BakeOutput;
+use procgena_impostor_bevy::BakeOutput;
 
 use crate::material::{TreeMaterial, WindUniform};
 

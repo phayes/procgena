@@ -1,5 +1,5 @@
 //! Tests. Those that need a GPU are ignored by default: run them with
-//! `cargo test -p procgena_impostor_bake -- --include-ignored`.
+//! `cargo test -p procgena_impostor -- --include-ignored`.
 
 mod bench;
 mod config;

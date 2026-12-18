@@ -22,8 +22,8 @@ use bevy::{
 };
 use procgena_core_bevy::instanced::*;
 use procgena_gpu::{Generator, GpuMesh, Specimen, flora_maps::Painter};
-use procgena_impostor::{FirstLevelToDraw, FirstLevelsToDraw};
-use procgena_impostor_bake::{BakeError, Bounds, LiveCount, Measurer, Vertices};
+use procgena_impostor::{BakeError, Bounds, LiveCount, Measurer, Vertices};
+use procgena_impostor_bevy::{FirstLevelToDraw, FirstLevelsToDraw};
 use std::{collections::HashMap, sync::Arc};
 use wgpu::{BufferUsages as U, util::DeviceExt};
 

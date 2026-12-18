@@ -612,12 +612,12 @@ fn bake_quad(
     );
     let normal = normal.map(|(format, value)| (texel(&device, &queue, format, value), format));
     let orm = orm.map(|value| texel(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, &value));
-    let config = procgena_impostor_bake::BakeConfig {
+    let config = procgena_impostor::BakeConfig {
         views_per_side: BAKE.frames,
         texels_per_view: BAKE.frame_size,
         smallest_view: 8,
         samples: 1,
-        coverage: procgena_impostor_bake::Coverage::Averaged,
+        coverage: procgena_impostor::Coverage::Averaged,
         material: true,
         normals: BAKE.normals,
     };
@@ -694,7 +694,7 @@ fn bake_quad(
             let at = (centre.y * side + centre.x) as usize * 4;
             let covered = colour[at + 3] > 127;
             View {
-                direction: procgena_impostor::view_direction(cell, FRAMES, COVERAGE),
+                direction: procgena_impostor_bevy::view_direction(cell, FRAMES, COVERAGE),
                 normal: covered.then(|| {
                     Vec3::from_array(std::array::from_fn(|c| {
                         f32::from(normals[at + c]) / 255. * 2. - 1.

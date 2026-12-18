@@ -13,19 +13,19 @@ use bevy::render::render_resource::{
     VertexAttribute, VertexFormat, VertexStepMode,
 };
 use bevy::shader::{Shader, ShaderRef};
-use procgena_impostor_bake::Normals;
+use procgena_impostor::Normals;
 
 /// Vertex and fragment shader of impostors in the forward pass.
 ///
 /// A material that draws impostors with a vertex shader of its own can use
 /// this as its fragment shader; see the crate's "Drawing impostors with
 /// your own transform" section for what the material must bind.
-pub const IMPOSTOR_SHADER: &str = "embedded://procgena_impostor/shaders/impostor.wesl";
+pub const IMPOSTOR_SHADER: &str = "embedded://procgena_impostor_bevy/shaders/impostor.wesl";
 /// Vertex and fragment shader of impostors in depth, normal and shadow
 /// passes. A material with its own vertex shader can use this as its
 /// prepass fragment shader, like [`IMPOSTOR_SHADER`].
 pub const IMPOSTOR_PREPASS_SHADER: &str =
-    "embedded://procgena_impostor/shaders/impostor_prepass.wesl";
+    "embedded://procgena_impostor_bevy/shaders/impostor_prepass.wesl";
 
 /// The fragment shader of bake copies: base colour, or the normal with
 /// `BAKE_NORMAL`, or the material with `BAKE_MATERIAL`, instead of lit

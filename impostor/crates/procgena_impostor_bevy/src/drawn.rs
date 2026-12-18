@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 use bevy::render::render_resource::Buffer;
-use procgena_impostor_bake::BakeConfig;
+use procgena_impostor::BakeConfig;
 
 use crate::key::ImpostorKey;
 
@@ -41,11 +41,11 @@ pub struct FirstLevelToDraw {
 /// [`RenderSystems::Cleanup`](bevy::render::RenderSystems::Cleanup), takes
 /// the textures from `RenderAssets<GpuImage>` once they are there, clears
 /// them to zero, and draws the first level into them as
-/// `procgena_impostor_bake` describes: covered texels with alpha above 0,
+/// `procgena_impostor` describes: covered texels with alpha above 0,
 /// colour not multiplied by coverage, and normals, depth and material
 /// written with its `drawing` shader module. In the same submission, before
 /// or after drawing, it fills a buffer with the sphere the views are framed
-/// around, as `procgena_impostor_bake::Measurer` writes one. Once that
+/// around, as `procgena_impostor::Measurer` writes one. Once that
 /// submission is on the queue, it calls [`drawn`](Self::drawn) with the
 /// buffer. If it can't draw the impostor, it calls [`fail`](Self::fail).
 #[derive(Resource, Default)]

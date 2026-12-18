@@ -73,8 +73,8 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `world/crates/procgena_world` | World definitions, world-scale settings, region-to-Biome selection, cross-region orchestration |
 | `flora/`, `plant/`, `stone/`, `deadwood/`, `mushroom/`, `fruit/` | Individual asset generators, their recipes, and associated Bevy integration |
 | `clump/` | Surface modifiers such as snow, moss, mud and litter |
-| `impostor/crates/procgena_impostor_bake` | Engine-free impostor baking: view directions, framing, atlas format and filtering |
-| `impostor/crates/procgena_impostor` | Impostor requests, cache and drawing in Bevy |
+| `impostor/crates/procgena_impostor` | Engine-free impostor baking: view directions, framing, atlas format and filtering, and the saved files |
+| `impostor/crates/procgena_impostor_bevy` | Impostor requests, cache and drawing in Bevy |
 | Pecania | Reusable WESL/WGPU dynamic triangle-mesh topology engine, independent of terrain policy |
 | `procgena/` | Desktop recipe editor, GPU previews, project files and mesh export |
 
@@ -583,7 +583,7 @@ GPU culling and LOD operate on the current view and origin-relative transforms. 
 
 ### 11.3 Impostors and far-field hierarchy
 
-An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor_bake`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, and the filling and filtering of the atlases. Each renderer draws its own surfaces into the first level. `procgena_impostor` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key includes the specimen identity, game-level geometry and bake settings. Graphics quality does not change the underlying specimen.
+An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key includes the specimen identity, game-level geometry and bake settings. Graphics quality does not change the underlying specimen.
 
 Beyond the distance where individual specimen impostors are economical, rendering aggregates them spatially:
 
@@ -768,7 +768,7 @@ Use these entry points to follow a particular subsystem. Directory paths are wor
 | Terrain runtime | `terrain/crates/procgena_terrain_bevy/src/lib.rs`, `stream.rs`, GPU modules |
 | World and Biome composition | `world/crates/procgena_world/src/`, `biome/crates/procgena_biome/src/biome.rs`, `ecotope/` |
 | Shared rendering | `core/crates/procgena_core_bevy/src/instanced/`, `shaders/` |
-| Impostors and assets | `impostor/crates/procgena_impostor/src/`, individual asset crate `src/`, examples and recipes |
+| Impostors and assets | `impostor/crates/procgena_impostor/src/`, `impostor/crates/procgena_impostor_bevy/src/`, individual asset crate `src/`, examples and recipes |
 | Studio and tools | `procgena/`, `tools/`, workspace [README.md](README.md) |
 
 The design documents explain the detailed policies and rationale:

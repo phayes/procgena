@@ -514,7 +514,7 @@ it, and again offline from the saved file.
 2. **Previews.** Studio's library pictures are read back from the GPU, saved
    as 256-pixel PNGs in the background, and loaded next time. Unsaved edits
    are never written. Project recipes save to the project's `.cache/`.
-3. **Impostors.** Point `procgena_impostor`'s existing cache folder at
+3. **Impostors.** Point `procgena_impostor_bevy`'s existing cache folder at
    `derived/impostors` in the viewers. Studio's own small 25-view bakes use a
    different format and stay in memory.
 4. **Generated textures.** Measure painting against loading first. If loading

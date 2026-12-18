@@ -300,8 +300,9 @@ Three shared crates (decided by the user 2026-11-23, gate D1, see
   wind, texture loading, promotion, and the coordinate bridge to the host
   scene.
 
-One utility crate stays apart: **`procgena_impostor`** bakes a specimen
-into an octahedral impostor, the last step of the shared LOD chain
+One pair of utility crates stays apart: **`procgena_impostor`** (engine-free)
+and its Bevy layer **`procgena_impostor_bevy`** bake a specimen into an
+octahedral impostor, the last step of the shared LOD chain
 (rule 2). A bake is keyed by the specimen's `SpecimenId` and its bake
 settings. Baking ahead is done per Ecotope: every specimen slot its
 layers can draw (ROADMAP I2). Each bake sets its own view count and frame

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
 
-use procgena_impostor_bake::{FINISHER_SHADERS, Normals, ViewCoverage};
+use procgena_impostor::{FINISHER_SHADERS, Normals, ViewCoverage};
 
 /// How one impostor is baked: how many views its atlas holds, how many
 /// pixels each view has, which viewer elevations the views cover, and how
@@ -262,7 +262,7 @@ static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
     let mut sources = vec![
         include_str!("shaders/bake.wesl"),
         include_str!("shaders/bake_output.wesl"),
-        procgena_impostor_bake::shaders::DRAWING,
+        procgena_impostor::shaders::DRAWING,
     ];
     sources.extend(FINISHER_SHADERS);
     shader_fingerprint(&sources)

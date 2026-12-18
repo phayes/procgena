@@ -14,7 +14,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::instanced_vertex;
-use procgena_impostor::BakeOutput;
+use procgena_impostor_bevy::BakeOutput;
 use procgena_mushroom::{MushroomOptions, Pattern, linear_from_hex};
 
 /// Vertex shader for the main (visible) pass.
@@ -83,7 +83,7 @@ pub struct MushroomExtension {
 /// A copy of `material` for an impostor bake, drawing `output` (the
 /// finished base colour, or the surface direction, with every texture,
 /// pattern, gill line and wart) instead of lit colour. See
-/// [`procgena_impostor`] for how bakes use it.
+/// [`procgena_impostor_bevy`] for how bakes use it.
 pub fn bake_copy(material: &MushroomMaterial, output: BakeOutput) -> MushroomMaterial {
     let mut copy = material.clone();
     copy.extension.bake = output;

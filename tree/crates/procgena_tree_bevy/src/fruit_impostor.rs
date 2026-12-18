@@ -16,7 +16,7 @@ use bevy::shader::ShaderRef;
 use procgena_core::SpecimenId;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core_bevy::instanced::attached_vertex;
-use procgena_impostor::{
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor, ImpostorKey,
     ImpostorRequest, ImpostorUniform, Normals, frame_size_for,
 };

@@ -380,7 +380,7 @@ contracts") and the decision records.
 **Done 2026-11-23.**
 
 - **Covers:** commit the tree impostor and grove-loading work, the
-  `procgena_impostor` crate, deadwood's leaf cards, mushroom's whole-growth
+  `procgena_impostor_bevy` crate, deadwood's leaf cards, mushroom's whole-growth
   change and terrain Phase 2.8 as far as it goes. Tick Phase 2.5 in
   [terrain/plan.md](terrain/plan.md). Review terrain Phases 1–2.8 with the
   user (see "For the user").
@@ -1143,8 +1143,8 @@ plugins. Terrain arrays and standalone export clients still need integration.
 #### I1: Impostors per specimen
 
 With I2, this is TODO "Impostors per specimen, prepared per Ecotope".
-`procgena_impostor` stays a utility crate. Its work belongs to the shared
-LOD model: the impostor is the last step of every asset's chain
+`procgena_impostor` and `procgena_impostor_bevy` stay utility crates. Their
+work belongs to the shared LOD model: the impostor is the last step of every asset's chain
 (rule 2).
 
 - **Covers:** the bake key comes from the `SpecimenId` plus the bake
@@ -1402,7 +1402,7 @@ go to the few copies near the camera.
   "As built" section there has the details):**
   - **Steps 0–3 done:** `procgena_core::chain` (`Step`, `Lod<D>`,
     `LowerDetail`, `DistanceChain`, `ViewScale`, `ChainError`) and
-    `procgena_impostor::frame_size_for`; `game_level` on stone (default
+    `procgena_impostor_bevy::frame_size_for`; `game_level` on stone (default
     Medium Low), tree and fruit (trees level 0), mushroom and dead wood
     (default `HIGH`), each with one lower mesh; single pieces, layers,
     GPU pools and fruit clusters drawn game level → lower mesh → impostor
@@ -1453,15 +1453,13 @@ Bevy assets, Flora and Studio have today. The design and its eight steps
 are in [the impostor plan](docs/decisions/impostor-plan.md). The drawing
 chain and its distances stay as they are.
 
-- **Covers:** a new engine-free crate, `procgena_impostor_bake`; every
+- **Covers:** a new engine-free crate, `procgena_impostor`; every
   asset and Studio moved over to it; the three old bakers deleted; lighting
   that makes impostors as bright as their meshes; and everything that
-  doesn't need Bevy moved into a standalone crate, with a thin Bevy layer
-  beside it.
+  doesn't need Bevy moved into that standalone crate, with a thin Bevy
+  layer, `procgena_impostor_bevy`, beside it.
 - **Needs:** IX Steps 1–4. Step 5, Flora's move, also needs the asset
-  library's AL2 ([plan](docs/asset-library-plan.md)). Step 7, the crate
-  rename, needs a time when no other session is working in the asset
-  crates.
+  library's AL2 ([plan](docs/asset-library-plan.md)).
 - **Done when:** one baker serves Flora, stone, dead wood, mushrooms and
   Studio, each move has met the plan's limits against the figures below,
   no other code makes impostor textures, every recipe measured has a median
@@ -1486,7 +1484,7 @@ chain and its distances stay as they are.
   material texture, keep the averaged length of normals, and read the
   material back in the surface shader. It also has the light calculation
   for a texel whose surfaces face different ways, which gives Bevy's
-  lighting where they all face one way. `procgena_impostor` bakes, saves
+  lighting where they all face one way. `procgena_impostor_bevy` bakes, saves
   and draws the material texture for a bake whose settings ask for one
   (`BakeSettings::with_material`), from each part's `BakeOutput::Material`
   copy; stones, dead wood and mushrooms ask for one. It stores
@@ -1520,13 +1518,13 @@ chain and its distances stay as they are.
   timing run on a busy machine tree impostors drew about twice as slowly
   as in step 1; how much of that is step 5's and how much the light
   calculation's is still to be measured.
-  Of step 7, the view directions, card placement, the depth search and the
-  saved-file format have moved into the new crate. The shaders are each
-  one WESL source that Bevy loads and Studio can link; the format
-  (`procgena_impostor_bake::saved`) writes and reads a whole impostor's
-  files without Bevy, and the Bevy crate keeps only the folders, the
-  background tasks and the `Image`s. What is left of step 7 is the
-  renaming. Saved impostors are now KTX2 only, with Zstd, and by
+  Step 7 is done: the view directions, card placement, the depth search
+  and the saved-file format have moved into the engine-free
+  `procgena_impostor`, and the Bevy layer is `procgena_impostor_bevy`.
+  The shaders are each one WESL source that Bevy loads and Studio can
+  link; the format (`procgena_impostor::saved`) writes and reads a whole
+  impostor's files without Bevy, and the Bevy crate keeps only the
+  folders, the background tasks and the `Image`s. Saved impostors are now KTX2 only, with Zstd, and by
   default BC7, with depth as BC4 in a file of its own and none in the
   normal file. Loaded again, all five subjects stay within the plan's
   limits of their fresh bakes at 0.04, 0.18 and 0.5; the closest are the
@@ -3330,7 +3328,7 @@ summary below is for ordering.
 | **ST1** Metadata | `procgena_core::meta`, a `<kind>.meta.yml` and drift test per crate, the generated Inspector with parts and tooltips. **Status (2026-11-24): mostly built.** Core module, metadata for tree, tree layer, stone, clump, mushroom, dead wood, fruit, flower, terrain and World; the generated Inspector for every kind but plant, plant layer and Ecotope (later, with their metadata) | Core module, then per-crate workers beside ST0; studio half after ST0 |
 | **ST2** Saving recipes | Runtime recipe library (user bases, references resolved through it), project folder, Save as new and Update (whole-file rewrite, lossy for comments for now), namespaced keys (`builtin:` or the project/bundle id), undo, unsaved state, reset to base, used by. **Status (2026-11-25): built** (see the plan's "ST2 as built"): the recipe library, the project folder, documents with undo, redo and unsaved state, Save, Save as new with a key dialog, Reset to base, the Library and the Ecotope's and tree layer's recipe pickers listing project recipes, and saved recipes picked in an Ecotope still resolving after reopening. **Left:** the per-setting "differs from base" mark and reset in the Inspector (ST1's Inspector), renaming an existing recipe with its references, autosave, reloading open documents after outside edits, the Biome's Terrain reference; plant and plant layer are in the recipe library and save (2026-11-25), but plant files read through it lay a file over its base with the shared merge, not plant's own reader (the F3 follow-up "Plant: implement core's `Recipe` trait, and replace its `levels` list whole in files" is otherwise still open), and the Plant layer's plant pickers list built-in plants only (waits for `.biome.yml`). **Follow-ups:** comment-keeping saves (long-term goal, plan decision 5); the full GPU suite is slow on a loaded machine (headless `settle` timeouts at load averages near 235) | Registry beside ST0; studio half after ST0; new dependency through the coordinator |
 | **ST3** Library and Outline | Search, filters, shared selection, editing a referenced recipe in context | ST1, ST2 |
-| **ST4** Capture and thumbnails | `procgena_core_bevy::capture`, the impostor bake on it, cached thumbnails | ST0; `procgena_impostor` agreed with fruit D2 and IX; studio half after ST3 |
+| **ST4** Capture and thumbnails | `procgena_core_bevy::capture`, the impostor bake on it, cached thumbnails | ST0; `procgena_impostor_bevy` agreed with fruit D2 and IX; studio half after ST3 |
 | **ST5a** Picking by tags | CPU ray picks to parts, hover, highlight | ST3; R4 for layers other than trees |
 | **ST5b** Picking by part paths | D3 part paths for single parts | X1's `part()`, fruit AC1 |
 | **ST6** Texture library | One `TextureCatalogue` for every crate's texture list, import to BC7 KTX2 with `ctt` | ST2, ST3, ST4 |
@@ -3494,7 +3492,7 @@ a cell run in order within the wave.
 | Wave | Run together | Notes |
 |------|--------------|-------|
 | 1–7 | Landed | Every milestone in them is done except R3 (plant P1–P3 only), C3, R4, B1, I2 and X1, which carry over to wave 8; D4 is settled by RS. |
-| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5; I3 (step 5 after the asset library's AL2; step 7 when no other session is in the asset crates) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
+| 8 | C3; R4; B1; I2; X1 (layer part); ED; R3a → R3's remaining asset parts (deadwood → mushroom → tree); GP (after C3 and plant P4; D2's owed timing runs any time); W1; S1 (single Biome; see GP's question); ST1; ST2; ST4; ST7a; ST8; IX Step 4 and Step 5; I3 (step 5 after the asset library's AL2) | Each studio milestone works in its own folder under `procgena/src/studio/`, so up to three run at once. ST1's per-crate metadata workers wait for the crate's other writers. ST4 touches `procgena_impostor_bevy` and agrees it with IX. ST2's move from `&'static` recipes to owned ones, if needed, is a workspace churn window of its own. R3a works in `stone/` plus one studio feature flag. |
 | 9 | S1 (World-wide); X1 (Biome and World hooks); ST3; ST5a; ST6; ST7b (after IX's chain preview); IX2 and FF (after IX's experiment); Later | ST5b follows X1's `part()`; ST9 follows B1 and W1. |
 | Terrain results (any wave with no other terrain work in flight) | G7 → RS; LK; TE7 | Each changes terrain results everywhere, so each runs in a wave of its own. LK and CT3 share the river, plan and carve files, so they run one at a time. (TE6 is done and left the results bitwise identical.) |
 | TE (from wave 8) | TE1 → TE2 → TE3 → TE3b; GPU1 (after TE2); TE4a → TE4b parked, only if needed | The terrain editing track, decided 2026-11-24. TE1–TE3 all edit `world.rs`, `procgena_terrain_bevy`'s stream and the studio's terrain scene, so they run one at a time. |
@@ -3515,8 +3513,8 @@ not resolved.
    rules, pins); bare land is a World of empty Biomes, with no terrain-type
    table in the terrain crate. Recorded in ARCHITECTURE.md and
    [terrain/world_plan.md](terrain/world_plan.md).
-2. ~~**Where `procgena_impostor` lives.**~~ Decided 2026-11-23: it stays
-   a utility crate, and its work is part of the shared LOD model. Its
+2. ~~**Where the impostor crates live.**~~ Decided 2026-11-23: they stay
+   utility crates, and their work is part of the shared LOD model. Their
    units move from the tree and the grove to the specimen and the Ecotope
    (I1 and I2). Recorded in ARCHITECTURE.md.
 3. ~~**Plant consumers outside this repository.**~~ Settled 2026-11-23:

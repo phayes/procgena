@@ -4,8 +4,8 @@
 import bevy_pbr::prepass::io::{Vertex, VertexOutput, decompress_vertex};
 import bevy_render::globals::Globals;
 import procgena_core_bevy::shaders::instanced::{copy_record, copy_dither};
-import procgena_impostor::shaders::common::impostor;
-import procgena_impostor::shaders::vertex_prepass::impostor_prepass_vertex;
+import procgena_impostor_bevy::shaders::common::impostor;
+import procgena_impostor_bevy::shaders::vertex_prepass::impostor_prepass_vertex;
 import package::shaders::fruit_impostor_place::{Attached, ClusterPlace, place_cluster};
 
 /// The prepass view's time, as the tree's own prepass shader binds it.

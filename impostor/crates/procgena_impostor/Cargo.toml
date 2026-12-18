@@ -1,27 +1,28 @@
 [package]
 name = "procgena_impostor"
 version = "0.1.0"
-description = "Bakes generated Bevy objects into octahedral impostors and draws them far away as single quads"
+description = "Finishes impostor atlases on the GPU: resolve, filling, smaller levels, and the bounding sphere of a mesh"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-procgena_core = { path = "../../../core/crates/procgena_core" }
-# Finishes baked atlases on the GPU: filling and smaller levels.
-procgena_impostor_bake = { path = "../procgena_impostor_bake" }
-bevy = { version = "0.20.1", default-features = false, features = [
-    "std",
-    "async_executor",
-    "bevy_asset",
-    "bevy_log",
-    "bevy_pbr",
-    "ktx2",
-    "zstd_rust",
-] }
+# Decodes saved BC7 and BC4 levels.
+bcdec_rs = "0.2"
+bytemuck = { version = "1", features = ["derive"] }
+glam.workspace = true
+# Compresses saved atlases to BC7, and depth to BC4.
+intel_tex_2 = "0.5.0"
+# Compresses each level of a saved texture with Zstd, and decompresses it.
+ruzstd = "0.9"
+wgpu = { workspace = true, features = ["std", "wgsl"] }
+
+[build-dependencies]
+pecania.workspace = true
+wesl = "0.6"
 
 [dev-dependencies]
-bevy = { version = "0.20.1" }
-
-[package.metadata.docs.rs]
-all-features = true
+# `block_on` for the device requests in the GPU tests.
+futures-lite = "2"
+# The GPU tests need wgpu's native backends, such as Metal.
+wgpu = { workspace = true, default-features = true }

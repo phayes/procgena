@@ -58,7 +58,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_biome::{AssetOptions, EcotopeRecipe, PlacementArea, PlacementInput};
-use procgena_impostor::{BakedImpostor, ImpostorRequest};
+use procgena_impostor_bevy::{BakedImpostor, ImpostorRequest};
 use procgena_stone::{Ground, HeightGrid, Mesher, StoneOptions, TEXTURE_SETS};
 use procgena_stone_bevy::{
     PooledStone, StoneEmbedDepth, StoneGenerating, StoneMaterial, StoneParams, StonePart,
