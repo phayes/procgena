@@ -1469,8 +1469,9 @@ chain and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-18): all eight steps are done. Still owed: a timing
-  run on a quiet machine.**
+- **Status (2026-12-18): all eight steps are done. Two follow-ups at the
+  end of this block remain: the Douglas fir's needles, which wait for the
+  user's decision, and a timing run on a quiet machine.**
   Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
@@ -1639,6 +1640,23 @@ chain and its distances stay as they are.
     shader keeps its scalars ahead of its vectors to avoid it (the user,
     2026-12-17), and a test builds it into a Metal pipeline. Fixing Naga
     would mean a patched copy for Bevy as well.
+- **Follow-up (waits for the user's decision, 2026-12-18): the Douglas
+  fir's needles.** The fir's impostor is still 11–25% darker than its
+  mesh, so it misses the "Done when" brightness range. Under a small
+  texel its needles face two opposite ways, which the light calculation's
+  even spread can't hold (the fault "The fir's impostor gets darker in
+  sunlight when small" above has the figures). One of two fixes:
+  - Store the average of the facing needles and of the grazing ones
+    separately: a texture more per impostor and twice the work per light,
+    recovering about half the loss with a high sun.
+  - Change Flora's needle shading so needles facing away from the viewer
+    don't shine, which changes the mesh's look as well.
+- **Follow-up: a timing run on a quiet machine.** In one run on a busy
+  machine, tree impostors drew about twice as slowly as in step 1. Run
+  `impostor_compare --time` with nothing else working, and find how much
+  of the cost is the three-view blend with the depth search, and how much
+  the light calculation. The user put performance off until then
+  (2026-12-17).
 
 #### IX2: Impostors that ignore the quality level (later)
 
