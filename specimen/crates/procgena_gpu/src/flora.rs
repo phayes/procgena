@@ -9,8 +9,8 @@ use wgpu::{util::DeviceExt, *};
 mod plants;
 mod woody;
 
-const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
-const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
+pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wgsl"));
+pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
 const AXIS_BYTES: u64 = 145 * 16 + 5 * 16;
 
 // Twice the least common multiple of the authored grid sizes. In these

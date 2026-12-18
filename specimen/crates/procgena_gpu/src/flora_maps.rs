@@ -179,12 +179,18 @@ pub fn painter_fingerprint() -> [u8; 8] {
     static ID: OnceLock<[u8; 8]> = OnceLock::new();
     *ID.get_or_init(|| {
         let mut hash = procgena_core::ContentHasher::new();
-        hash.write_str(MATERIAL);
-        hash.write_str(FERN);
-        hash.write_str(NEEDLES);
-        hash.write_str(MIPS);
+        for source in painter_shaders() {
+            hash.write_str(source);
+        }
         hash.finish().to_le_bytes()
     })
+}
+
+/// The text of every shader the [`Painter`] runs: bark, rock, end grain,
+/// foliage and the other procedural textures, and their mipmaps.
+#[must_use]
+pub fn painter_shaders() -> [&'static str; 4] {
+    [MATERIAL, FERN, NEEDLES, MIPS]
 }
 
 /// A fingerprint of the textures `names` name, as `library` resolves them.

@@ -13,6 +13,7 @@ pub use classification::{
     TagMeasures, TerrainTags,
 };
 pub use field::{Area, AreaSample, Border, Field, Grid, Neighbourhood, Source};
+pub use gpu::SHADERS;
 pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};
 
 /// Reusable pipelines and single-tile scratch. [Generator::begin_build]

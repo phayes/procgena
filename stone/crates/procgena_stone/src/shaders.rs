@@ -63,8 +63,10 @@ pub const SHADER_MODULES: [(&str, &str); 10] = [
 ];
 
 /// WGSL compiled at build time from the modules with entry points, as
-/// `(module name, source)`.
-pub(crate) const COMPILED_WGSL: [(&str, &str); 6] = [
+/// `(module name, source)`: every shader the GPU stone generator runs.
+/// Hash the sources into the key of anything made from them, so that
+/// editing one makes the old result stale.
+pub const COMPILED_WGSL: [(&str, &str); 6] = [
     ("cuts", include_str!(concat!(env!("OUT_DIR"), "/cuts.wgsl"))),
     (
         "generate",

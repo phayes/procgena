@@ -14,6 +14,16 @@ use wgpu::{Buffer, BufferUsages as U, CommandEncoder, ComputePipeline, Device, u
 /// renderer vertex, followed by tangent, wood, pivot and axis.
 const STRIDE: u64 = 128;
 
+const GROWTH: &str = include_str!(concat!(env!("OUT_DIR"), "/growth.wgsl"));
+const SETTLE: &str = include_str!(concat!(env!("OUT_DIR"), "/settle.wgsl"));
+const LAYOUT: &str = include_str!(concat!(env!("OUT_DIR"), "/layout.wgsl"));
+const MESH: &str = include_str!(concat!(env!("OUT_DIR"), "/mesh.wgsl"));
+
+/// The text of every shader that grows and meshes deadwood on the GPU.
+/// Hash it into the key of anything made from those shaders, so that
+/// editing one makes the old result stale.
+pub const SHADERS: [&str; 4] = [GROWTH, SETTLE, LAYOUT, MESH];
+
 /// Pipelines cached on a particular device.
 pub struct Planner {
     grow: ComputePipeline,
@@ -96,22 +106,10 @@ impl Planner {
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             })
         };
-        let growth = module(
-            "Deadwood growth",
-            include_str!(concat!(env!("OUT_DIR"), "/growth.wgsl")),
-        );
-        let settle = module(
-            "Deadwood contact",
-            include_str!(concat!(env!("OUT_DIR"), "/settle.wgsl")),
-        );
-        let layout = module(
-            "Deadwood layout",
-            include_str!(concat!(env!("OUT_DIR"), "/layout.wgsl")),
-        );
-        let mesh = module(
-            "Deadwood mesh",
-            include_str!(concat!(env!("OUT_DIR"), "/mesh.wgsl")),
-        );
+        let growth = module("Deadwood growth", GROWTH);
+        let settle = module("Deadwood contact", SETTLE);
+        let layout = module("Deadwood layout", LAYOUT);
+        let mesh = module("Deadwood mesh", MESH);
         let compile = |module, name| {
             d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(name),

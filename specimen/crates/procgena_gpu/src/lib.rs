@@ -16,6 +16,9 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 include!(concat!(env!("OUT_DIR"), "/dispatch.rs"));
 const SHADER: &str = include_str!(concat!(env!("OUT_DIR"), "/generate.wgsl"));
+const PLANT_GROWTH: &str = include_str!(concat!(env!("OUT_DIR"), "/plant_growth.wgsl"));
+mod shaders;
+pub use shaders::kind_shaders;
 
 /// Three successive vertices make one triangle in metres. Part codes are
 /// family-local and instance is the ordinal within the original skeleton.
@@ -383,11 +386,7 @@ impl Generator {
                 plan::Kernel::Mushroom => {
                     (&self.5, procgena_mushroom::gpu::GROWTH, "plan_mushroom")
                 }
-                plan::Kernel::Plant => (
-                    &self.3,
-                    include_str!(concat!(env!("OUT_DIR"), "/plant_growth.wgsl")),
-                    "plan_plant",
-                ),
+                plan::Kernel::Plant => (&self.3, PLANT_GROWTH, "plan_plant"),
             };
             let pipeline = cache.get_or_init(|| {
                 let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {

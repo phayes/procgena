@@ -70,6 +70,11 @@ impl Dispatch {
 
 macro_rules! kernels {
     ($($entry:ident),+ $(,)?) => {
+        /// The text of every shader that builds terrain on the GPU. Hash it
+        /// into the key of anything made from those shaders, so that
+        /// editing one makes the old result stale.
+        pub const SHADERS: &[&str] =
+            &[$(include_str!(concat!(env!("OUT_DIR"), "/", stringify!($entry), ".wgsl")),)+];
         pub(crate) struct Kernels { $(pub $entry: Kernel,)+ }
         impl Kernels {
             pub(crate) fn new(device: &Device) -> Self {
