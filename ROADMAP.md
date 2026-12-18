@@ -3457,6 +3457,18 @@ document is treated by its class:
 
 ### Later
 
+- TODO "Two-level specimen seeds" (asked for by the user 2026-12-18): a
+  specimen's seed comes from two levels only, the World seed and a
+  specimen seed. A small deterministic PRNG seeded from the World seed
+  gives the specimen seeds in order, and a recipe with N variants uses the
+  first N of them; outside a World, the recipe's `default_seed` stands in
+  for the World seed. A variant is then recipe plus specimen seed, so an
+  edit to a recipe no longer reseeds its variants, and impostors and
+  previews baked for one World seed serve every recipe. Replaces
+  `SpecimenId::seed` (World seed, pool and slot hashed together) and
+  ARCHITECTURE §8.2's "The specimen seed follows from this identity";
+  slot choice by rendezvous hashing stays. Placement seeds (region,
+  Ecotope, layer, entry, copy) are not part of it. Not designed yet.
 - TODO "Modifiers pushed down" (a Biome's snow line, an Ecotope's
   wetness), after B1.
 - TODO "`MushroomGrowth` and `PlantGrowth`", after C1 moves mushrooms off
