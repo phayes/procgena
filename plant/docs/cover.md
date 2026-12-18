@@ -67,9 +67,10 @@ use bevy::prelude::*;
 use procgena_biome::EcotopeRecipe;
 use procgena_plant_bevy::prelude::*;
 
-let field = PlantCover::from_ecotope(
-    EcotopeRecipe::meadow(), "foliage", Vec2::splat(64.0)
-).unwrap();
+fn foliage(library: Res<AssetLibrary>) {
+    let meadow = library.resolve::<EcotopeRecipe>("meadow").unwrap();
+    let field = PlantCover::from_ecotope(&meadow, "foliage", Vec2::splat(64.0)).unwrap();
+}
 ```
 
 A GPU field supports up to 16 plant entries with a common slope limit.
