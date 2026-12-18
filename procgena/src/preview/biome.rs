@@ -486,7 +486,8 @@ impl Ground for Survey {
 #[test]
 fn survey_covers_the_seeded_region() {
     let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::registry(), "pine_glade").unwrap();
+        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
+            .unwrap();
     let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
     let survey = Survey::sample(region, &recipe.biome, Window::default(), true).unwrap();
     assert!(survey.region.km2 > 1. && survey.span > 1000.);
@@ -510,7 +511,8 @@ fn survey_covers_the_seeded_region() {
 #[test]
 fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
     let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::registry(), "pine_glade").unwrap();
+        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
+            .unwrap();
     let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
     let mut view = View {
         pitch: 1.15,
@@ -543,7 +545,7 @@ fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
 fn measure_biome_panning() {
     use procgena_gpu::Specimen;
     use std::time::Instant;
-    let library = crate::recipes::registry();
+    let library = crate::recipes::builtin_library();
     for name in ["pine_glade", "rock_garden"] {
         let file = library.resolve::<procgena_biome::BiomeFile>(name).unwrap();
         let spec = Specimen::of(&*file);
@@ -590,7 +592,8 @@ fn measure_biome_panning() {
 #[test]
 fn refinement_reuses_only_the_matching_terrain_grid() {
     let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::registry(), "pine_glade").unwrap();
+        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
+            .unwrap();
     let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
     let window = Window {
         level: 4,

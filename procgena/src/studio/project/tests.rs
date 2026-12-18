@@ -5,7 +5,7 @@ use procgena_gpu::Specimen;
 /// A new, missing folder for one test.
 /// The built-in full English oak, as a specimen.
 fn oak() -> Specimen {
-    let library = crate::recipes::registry();
+    let library = crate::recipes::builtin_library();
     let oak = library
         .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
         .unwrap();
@@ -25,7 +25,7 @@ fn a_new_project_has_its_file_folders_and_gitignore() {
     let project = Project::create(&root, "my_forest", "My forest").unwrap();
     assert_eq!(project.manifest().name, "My forest");
     assert_eq!(
-        project.registry().namespace(Layer::Project),
+        project.library().namespace(Layer::Project),
         Some("my_forest")
     );
     assert!(root.join("recipes").is_dir());
@@ -76,7 +76,7 @@ fn a_bundle_manifest_opens_as_a_project() {
     assert_eq!(manifest.authors, ["Jo Example"]);
     assert_eq!(manifest.roots, ["biome/alpine"]);
     assert_eq!(
-        project.registry().namespace(Layer::Project),
+        project.library().namespace(Layer::Project),
         Some("alpine_pack")
     );
     std::fs::remove_dir_all(&root).unwrap();
@@ -98,7 +98,7 @@ fn updating_a_recipe_keeps_its_tags_and_aliases() {
     // Saving edits starts from the recipe's own document, as Studio does.
     let mut project = Project::open(&root).unwrap();
     let mut edited = project
-        .registry()
+        .library()
         .project_recipe("flora", "oak")
         .unwrap()
         .document
@@ -109,7 +109,7 @@ fn updating_a_recipe_keeps_its_tags_and_aliases() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("seed: 6"), "{text}");
     let saved = &project
-        .registry()
+        .library()
         .project_recipe("flora", "oak")
         .unwrap()
         .document;
@@ -137,7 +137,7 @@ fn gpu_variants_survive_reopening_and_external_edits_are_protected() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("seed: 989") && !text.contains("palette"));
     let mut project = Project::open(&root).unwrap();
-    let read = Specimen::resolve(project.registry(), "flora", "spiky", Layer::Project).unwrap();
+    let read = Specimen::resolve(project.library(), "flora", "spiky", Layer::Project).unwrap();
     assert_eq!(read.seed(), 989);
     assert!(project.is_free("mushroom", "spiky"));
     std::fs::write(path.with_file_name(".DS_Store"), "metadata").unwrap();

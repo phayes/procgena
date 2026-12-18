@@ -31,9 +31,10 @@ pub fn family(kind: &str) -> &'static str {
     }
 }
 
-/// A library of every kind in [`KINDS`], holding the built-in recipes from
-/// the folder of built-in assets, [`assets_dir`], and no project. Kinds
-/// registered in it later take their built-ins from that folder too.
+/// A plain [`Library`] of the asset kinds in [`KINDS`], holding the built-in
+/// recipes from the folder of built-in assets, [`assets_dir`], and no
+/// project: the same thing an `AssetLibrary` resource holds in an app.
+/// Kinds registered in it later take their built-ins from that folder too.
 ///
 /// # Panics
 ///
@@ -41,7 +42,7 @@ pub fn family(kind: &str) -> &'static str {
 /// message names the folder, and says to set `PROCGENA_ASSETS` to the
 /// `assets` folder of a procgena checkout.
 #[must_use]
-pub fn registry() -> Library {
+pub fn asset_library() -> Library {
     let mut r = Library::new();
     r.register::<FloraRecipe>()
         .register::<MushroomRecipe>()
@@ -59,7 +60,7 @@ pub fn registry() -> Library {
 ///
 /// # Panics
 ///
-/// If the folder can't be read, as for [`registry`].
+/// If the folder can't be read, as for [`asset_library`].
 fn load_builtin_assets(library: &mut Library) {
     let assets = assets_dir();
     if let Err(error) = library.load_assets(&assets) {
@@ -279,12 +280,12 @@ fn surface_pickers_show_titles_and_store_keys() {
             "Pale Reticulate Stipe",
         ),
     ] {
-        let lists = choice_lists(kind, &registry());
+        let lists = choice_lists(kind, &asset_library());
         let list = lists.get(slot).unwrap();
         let choice = list.iter().find(|item| item.value == key).unwrap();
         assert_eq!(choice.label, title);
     }
-    let lists = choice_lists("mushroom", &registry());
+    let lists = choice_lists("mushroom", &asset_library());
     let stems = lists.get("stem_textures").unwrap();
     assert_eq!(stems[0].label, "None");
     assert!(stems[0].value.is_null());

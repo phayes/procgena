@@ -305,7 +305,17 @@ mod tests {
             leaf: Some("texture/missing".into()),
             ..Default::default()
         };
-        assert!(write(&path, &tri, &maps, &crate::recipes::registry(), None, None).is_err());
+        assert!(
+            write(
+                &path,
+                &tri,
+                &maps,
+                &crate::recipes::builtin_library(),
+                None,
+                None
+            )
+            .is_err()
+        );
         assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
         std::fs::remove_file(path).unwrap();
     }
@@ -325,7 +335,7 @@ mod tests {
             &mut bytes,
             &tri,
             &Materials::default(),
-            &crate::recipes::registry(),
+            &crate::recipes::builtin_library(),
             None,
             None,
         )
@@ -348,7 +358,7 @@ mod tests {
             &path,
             &tri,
             &Materials::default(),
-            &crate::recipes::registry(),
+            &crate::recipes::builtin_library(),
             None,
             None,
         )

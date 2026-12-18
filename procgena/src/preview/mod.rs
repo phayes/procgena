@@ -160,7 +160,7 @@ impl Preview {
 
     pub(crate) fn new(images: &mut Assets<Image>, textures: &mut EguiUserTextures) -> Self {
         // Studio starts on the built-in full English oak.
-        let library = crate::recipes::registry();
+        let library = crate::recipes::builtin_library();
         let oak = library
             .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
             .expect("the built-in English oak");
@@ -503,7 +503,7 @@ fn bark(spec: &Specimen, library: &Library) -> Option<procgena_texture::TextureO
 
 #[test]
 fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
-    let oak = crate::recipes::registry()
+    let oak = crate::recipes::builtin_library()
         .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
         .unwrap();
     let mut flora = Specimen::of(&*oak);
@@ -516,7 +516,7 @@ fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
         assert_eq!(flora.value["game_level"], level);
     }
     let bark = Specimen::resolve(
-        &crate::recipes::registry(),
+        &crate::recipes::builtin_library(),
         "texture",
         "silver_furrowed_bark",
         procgena_core::library::Layer::BuiltIn,

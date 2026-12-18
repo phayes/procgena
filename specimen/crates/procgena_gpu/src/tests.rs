@@ -32,7 +32,7 @@ fn encode_any(
         let bark = spec.value["bark_texture"]
             .as_str()
             .filter(|name| !name.is_empty())
-            .map(|name| procgena_texture::TextureOptions::find(&registry(), name).unwrap());
+            .map(|name| procgena_texture::TextureOptions::find(&asset_library(), name).unwrap());
         return g.encode_flora(d, e, spec, bark.as_ref(), lower).unwrap();
     }
     if lower {
@@ -44,7 +44,7 @@ fn encode_any(
 
 #[test]
 fn a_tree_that_names_a_bark_texture_needs_encode_flora() {
-    let library = registry();
+    let library = asset_library();
     let tree =
         |key: &str| Specimen::of(&*library.resolve::<procgena_flora::FloraRecipe>(key).unwrap());
     let error = without_bark_texture(&tree("tg_bigleaf_maple")).unwrap_err();
@@ -98,7 +98,7 @@ fn compare(name: &str, vertices: &[Vertex], positions: &[[f32; 3]], indices: &[u
 fn native_models() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    let r = registry();
+    let r = asset_library();
     let built_in = |kind| {
         r.entries(kind)
             .into_iter()
@@ -123,7 +123,7 @@ fn native_models() {
 fn native_mushrooms() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    let r = registry();
+    let r = asset_library();
     for e in r.entries("mushroom") {
         let p = r
             .resolve::<procgena_mushroom::MushroomRecipe>(&e.key)
@@ -145,7 +145,7 @@ fn native_mushrooms() {
 fn native_deadwood() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    let r = registry();
+    let r = asset_library();
     for e in r.entries("deadwood") {
         let p = r
             .resolve::<procgena_deadwood::DeadwoodRecipe>(&e.key)
@@ -168,7 +168,7 @@ fn native_deadwood() {
 #[ignore = "requires a GPU"]
 fn stone_vertices_are_in_metres_before_burial() {
     let (d, q) = device();
-    let mut recipe = (*registry()
+    let mut recipe = (*asset_library()
         .resolve::<procgena_stone::StoneRecipe>("boulder")
         .unwrap())
     .clone();
@@ -197,7 +197,7 @@ fn stone_vertices_are_in_metres_before_burial() {
 fn stones() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    let r = registry();
+    let r = asset_library();
     for e in r.entries("stone") {
         let p = r.resolve::<procgena_stone::StoneRecipe>(&e.key).unwrap();
         let vertices = grow(&g, &d, &q, &Specimen::of(&*p));
@@ -216,7 +216,7 @@ fn stones() {
 fn plants() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    let r = registry();
+    let r = asset_library();
     let plant = |key: &str| r.resolve::<procgena_plant::PlantRecipe>(key).unwrap();
     for e in r.entries("plant") {
         let p = &*plant(&e.key);
@@ -302,7 +302,7 @@ fn plants() {
 }
 #[test]
 fn the_inspector_knows_the_native_catalogues() {
-    let r = registry();
+    let r = asset_library();
     for kind in KINDS {
         let (meta, lists) = metadata(kind);
         let samples: Vec<_> = r
@@ -467,7 +467,7 @@ fn maple_stems_and_authored_branch_cards() {
 #[test]
 fn native_card_selectors_are_separate_from_procedural_surfaces() {
     use procgena_texture::TextureOptions;
-    let r = registry();
+    let r = asset_library();
     for id in procgena_flora::LEAF_KINDS
         .into_iter()
         .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
@@ -492,7 +492,7 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
 
 #[test]
 fn deadwood_uses_the_published_tree_card_catalogue() {
-    let r = registry();
+    let r = asset_library();
     let mut spec = Specimen::resolve(
         &r,
         "deadwood",

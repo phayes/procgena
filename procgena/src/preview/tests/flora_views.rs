@@ -32,7 +32,7 @@ fn flora_views() {
     for (row, key) in KEYS.into_iter().enumerate() {
         let s = super::flora(key);
         let mut e = device.create_command_encoder(&Default::default());
-        let library = registry();
+        let library = asset_library();
         let mut high = super::super::grow(&generator, &device, &mut e, &s, &library).unwrap();
         let low = super::super::grow_lower(&generator, &device, &mut e, &s, &library)
             .unwrap()

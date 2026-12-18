@@ -5,7 +5,7 @@ use procgena_terrain::TerrainRecipe;
 /// recipes.
 fn terrain(key: &str) -> TerrainRecipe {
     static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
-        std::sync::LazyLock::new(crate::recipes::registry);
+        std::sync::LazyLock::new(crate::recipes::builtin_library);
     (*LIBRARY.resolve::<TerrainRecipe>(key).unwrap()).clone()
 }
 

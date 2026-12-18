@@ -19,8 +19,16 @@ pub const ECOTOPE: &str = EcotopeRecipe::KIND;
 pub const WORLD: &str = WorldRecipe::KIND;
 pub const TERRAIN: &str = TerrainRecipe::KIND;
 
-pub fn registry() -> Library {
-    let mut library = procgena_gpu::registry();
+/// A library of every kind Studio edits: the asset kinds of
+/// [`procgena_gpu::asset_library`], with Ecotopes, Terrains, Biomes and
+/// Worlds, holding the built-in recipes and no project.
+///
+/// # Panics
+///
+/// If the folder of built-in assets can't be read, as for
+/// [`procgena_gpu::asset_library`].
+pub fn builtin_library() -> Library {
+    let mut library = procgena_gpu::asset_library();
     library
         .register::<EcotopeRecipe>()
         .register::<TerrainRecipe>()
@@ -185,7 +193,9 @@ pub fn validate(spec: &Specimen, biomes: &Biomes) -> Result<(), String> {
 
 #[test]
 fn terrain_inspector_covers_every_relief_and_border_control() {
-    let mountains = registry().resolve::<TerrainRecipe>("mountains").unwrap();
+    let mountains = builtin_library()
+        .resolve::<TerrainRecipe>("mountains")
+        .unwrap();
     let spec = Specimen::of(&*mountains);
     let (meta, _) = metadata(TERRAIN);
     let rows = meta
@@ -236,7 +246,7 @@ mod tests {
     #[test]
     fn a_built_in_saved_unchanged_keeps_its_base() {
         use procgena_core::recipe::Document;
-        let library = registry();
+        let library = builtin_library();
         let mut checked = 0;
         let mut problems = Vec::new();
         for kind in library.kinds() {

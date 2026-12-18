@@ -396,7 +396,7 @@ mod tests {
             lo: IVec2::splat(-2),
             hi: IVec2::splat(2),
         };
-        let library = crate::recipes::registry();
+        let library = crate::recipes::builtin_library();
         let biomes = BiomeRecipe::built_in(&library).unwrap();
         let world = |recipe: &WorldRecipe| {
             Arc::new(World::with_biomes(recipe.world.clone(), biomes.clone()).unwrap())

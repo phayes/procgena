@@ -21,7 +21,7 @@ pub struct Maps {
 impl Default for Maps {
     fn default() -> Self {
         Self {
-            library: crate::recipes::registry(),
+            library: crate::recipes::builtin_library(),
             project: Vec::new(),
             flora: Default::default(),
             paint_error: None,
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn maps_painted_from_a_texture_recipe_are_known_by_their_key() {
-        let oak = crate::recipes::registry()
+        let oak = crate::recipes::builtin_library()
             .resolve::<procgena_flora::FloraRecipe>("tg_english_oak")
             .unwrap()
             .flora

@@ -336,7 +336,7 @@ mod tests {
             .and_then(|s| s.parse().ok())
             .unwrap_or(1usize)
             .max(1);
-        let library = crate::recipes::registry();
+        let library = crate::recipes::builtin_library();
         for name in ["pine_glade", "rock_garden"] {
             let recipe = BiomeRecipe::find(&library, name).unwrap();
             let mut timings = Vec::new();

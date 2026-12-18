@@ -1,12 +1,12 @@
 use super::render::*;
 use futures_lite::future::block_on;
-use procgena_gpu::{Generator, KINDS, Specimen, registry};
+use procgena_gpu::{Generator, KINDS, Specimen, asset_library};
 use wgpu::*;
 
 /// The built-in flora recipe `key`, as a specimen.
 fn flora(key: &str) -> Specimen {
     static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
-        std::sync::LazyLock::new(registry);
+        std::sync::LazyLock::new(asset_library);
     let recipe = LIBRARY.resolve::<procgena_flora::FloraRecipe>(key).unwrap();
     Specimen::of(&*recipe)
 }
@@ -38,7 +38,7 @@ fn gallery() {
     });
     // Exercise every native rendering family, then the entire studio
     // collection. Only the collection and two original trees go on the sheet.
-    let registry = registry();
+    let registry = asset_library();
     let mut recipes = Vec::new();
     for kind in KINDS {
         for p in registry.entries(kind).into_iter().take(4) {
@@ -233,7 +233,7 @@ fn exported_maple_has_embedded_cutout_foliage() {
         &d,
         &mut e,
         &flora("tg_bigleaf_maple"),
-        &registry(),
+        &asset_library(),
     )
     .unwrap();
     q.submit([e.finish()]);
@@ -243,7 +243,7 @@ fn exported_maple_has_embedded_cutout_foliage() {
         &path,
         &verts,
         &mesh.materials,
-        &registry(),
+        &asset_library(),
         Some((&d, &q)),
         mesh.indirect.as_ref(),
     )
@@ -314,7 +314,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
         usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let registry = registry();
+    let registry = asset_library();
     let mut stone = Specimen::resolve(&registry, "stone", "boulder", Layer::BuiltIn).unwrap();
     let o = Arc::make_mut(&mut stone.value);
     // Smooth sphere 1.6 m across, resting on y = 0 before burial.
@@ -509,7 +509,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     let mut stage = Stage::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
 
-    let file = crate::recipes::registry()
+    let file = crate::recipes::builtin_library()
         .resolve::<procgena_biome::BiomeFile>("pine_glade")
         .unwrap();
     let spec = Specimen::of(&*file);
@@ -718,7 +718,7 @@ fn measure_regional_drawing() {
             view_formats: &[],
         })
         .create_view(&Default::default());
-    let library = crate::recipes::registry();
+    let library = crate::recipes::builtin_library();
     for name in ["pine_glade", "rock_garden"] {
         let file = library.resolve::<procgena_biome::BiomeFile>(name).unwrap();
         let spec = Specimen::of(&*file);
@@ -1092,7 +1092,7 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
     let mut stage = Stage::new(&d);
     let mut encoder = d.create_command_encoder(&Default::default());
     let spec = Specimen::resolve(
-        &registry(),
+        &asset_library(),
         "ecotope",
         "mature_bracken",
         procgena_core::library::Layer::BuiltIn,
@@ -1173,7 +1173,7 @@ fn flora_preview_bake_and_export() {
         &path,
         &verts,
         &mesh.materials,
-        &registry(),
+        &asset_library(),
         Some((&d, &q)),
         mesh.indirect.as_ref(),
     )
@@ -1247,7 +1247,7 @@ mod flora_views;
 fn texture_references_follow_project_changes_and_respect_builtin_scope() {
     use procgena_texture::TextureOptions;
     let mut maps = super::maps::Maps::default();
-    let mut library = registry();
+    let mut library = asset_library();
     let custom = "base: builtin:silver_furrowed_bark\ntexture:\n  default_seed: 7654\n";
     library
         .add("texture", "silver_furrowed_bark", custom, None)
@@ -1268,7 +1268,7 @@ fn texture_references_follow_project_changes_and_respect_builtin_scope() {
         TextureOptions::find(&library, "builtin:silver_furrowed_bark").unwrap()
     );
     assert_eq!(m.leaf.as_deref(), Some("tree/leaves/maple-color-bc7.ktx2"));
-    assert!(maps.set_library(&registry()));
+    assert!(maps.set_library(&asset_library()));
     m.surface = Some("texture/unknown".into());
     assert!(maps.freeze(&mut m).unwrap_err().contains("unknown"));
 }
@@ -1283,7 +1283,7 @@ fn texture_preview_and_project_export() {
     let generator = Generator::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let mut stage = Stage::new(&d);
-    let mut library = registry();
+    let mut library = asset_library();
     let mut texture =
         Specimen::resolve(&library, "texture", "silver_furrowed_bark", Layer::BuiltIn).unwrap();
     std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
@@ -1734,7 +1734,7 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let generator = Generator::new(&d);
-    let builtins = crate::recipes::registry();
+    let builtins = crate::recipes::builtin_library();
     let mut library = builtins.clone();
     let project_bark = "base: builtin:silver_furrowed_bark\n\
         texture:\n  resolution: 256\n  relief: 2.0\n  cracks: 1.0\n  scale: 0.5\n";
@@ -1849,7 +1849,7 @@ fn impostor_pictures() {
 
     // The subjects and their cards, and a floor to cast shadows on.
     let generator = Generator::new(&d);
-    let registry = crate::recipes::registry();
+    let registry = crate::recipes::builtin_library();
     let mut e = d.create_command_encoder(&Default::default());
     let oak_spec = Specimen::resolve(&registry, "flora", "tg_english_oak", Layer::BuiltIn).unwrap();
     let oak = generator

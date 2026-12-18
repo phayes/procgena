@@ -1,6 +1,6 @@
 //! Per-recipe drafts. View and lighting state never enter the history.
 use super::project::Project;
-use crate::recipes::{Biomes, registry, resolve, validate};
+use crate::recipes::{Biomes, builtin_library, resolve, validate};
 use procgena_biome::BiomeRecipe;
 use procgena_core::library::{
     Entry, Layer, Library as CoreLibrary, link_parts, restore_references,
@@ -138,7 +138,7 @@ impl Library {
     /// the built-in recipes alone when no project is open.
     pub fn core(&self) -> &CoreLibrary {
         match (&self.project, &self.builtin) {
-            (Some(project), _) => project.registry(),
+            (Some(project), _) => project.library(),
             (None, Some(builtin)) => builtin,
             (None, None) => unreachable!("an open library has a project or the built-in recipes"),
         }
@@ -181,7 +181,7 @@ impl Library {
             }
         }
         if lib.project.is_none() {
-            lib.builtin = Some(registry());
+            lib.builtin = Some(builtin_library());
         }
         let r = lib.core();
         let biomes = BiomeRecipe::built_in(r);
@@ -263,7 +263,7 @@ impl Library {
         let (layer, key) = if let Some(key) = &item.prototype {
             (Layer::BuiltIn, key.clone())
         } else if item.can_update() {
-            let r = self.project.as_ref()?.registry();
+            let r = self.project.as_ref()?.library();
             let base = r
                 .project_recipe(kind, &item.key)?
                 .document
@@ -383,7 +383,7 @@ impl Library {
         validate(&item.current, &self.biomes)?;
         let new_key = name.map(|n| project.free_key(kind, &slug(n)));
         let key = new_key.as_deref().unwrap_or(&item.key);
-        let library = project.registry();
+        let library = project.library();
         let mut doc = if new_key.is_some() {
             let layer = if item.builtin {
                 Layer::BuiltIn
@@ -444,9 +444,9 @@ impl Library {
         }
         .map_err(|e| e.to_string())?;
         if let Some(key) = new_key {
-            let recipe = resolve(project.registry(), kind, &key, Layer::Project)?;
+            let recipe = resolve(project.library(), kind, &key, Layer::Project)?;
             let entry = project
-                .registry()
+                .library()
                 .entries(kind)
                 .into_iter()
                 .find(|e| e.layer == Layer::Project && e.key == key)
@@ -466,14 +466,14 @@ impl Library {
             // Re-resolve inherited variants without discarding unsaved drafts.
             for other in self.items.iter_mut().filter(|d| !d.builtin) {
                 let Ok(p) = resolve(
-                    project.registry(),
+                    project.library(),
                     other.current.kind,
                     &other.key,
                     Layer::Project,
                 ) else {
                     continue;
                 };
-                other.rebase(p, &self.biomes, project.registry());
+                other.rebase(p, &self.biomes, project.library());
             }
         }
         self.note = format!("Saved {}", path.display());
@@ -687,7 +687,7 @@ fn studio_copies_reopen_in_an_ordinary_project() {
     assert_eq!(saved.len(), 18);
     let project = Project::open(&folder).unwrap();
     for (key, spec) in saved {
-        let restored = resolve(project.registry(), spec.kind, &key, Layer::Project).unwrap();
+        let restored = resolve(project.library(), spec.kind, &key, Layer::Project).unwrap();
         assert_eq!(restored, spec, "{key}");
     }
     std::fs::remove_dir_all(folder).unwrap();

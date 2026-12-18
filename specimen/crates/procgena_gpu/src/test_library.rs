@@ -5,10 +5,10 @@ use std::sync::{Arc, LazyLock};
 use procgena_core::library::Library;
 use procgena_flora::FloraRecipe;
 
-/// The crate's [`registry`](crate::registry): every kind it draws, with
+/// The crate's [`asset_library`](crate::asset_library): every kind it draws, with
 /// the built-in recipes of the assets folder, read once.
 pub(crate) fn library() -> Library {
-    static LIBRARY: LazyLock<Library> = LazyLock::new(crate::registry);
+    static LIBRARY: LazyLock<Library> = LazyLock::new(crate::asset_library);
     LIBRARY.clone()
 }
 

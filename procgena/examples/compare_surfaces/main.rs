@@ -164,7 +164,7 @@ fn main() -> Result<()> {
     let (device, queue) = block_on(adapter.request_device(&Default::default()))?;
     let painter = Painter::default();
     // The built-in textures, from the assets folder.
-    let library = procgena_gpu::registry();
+    let library = procgena_gpu::asset_library();
     let mut rows = vec![];
     let mut processed = BTreeMap::new();
     for family in ["tree", "deadwood", "stone", "terrain", "clump", "mushroom"] {

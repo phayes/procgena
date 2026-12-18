@@ -1,6 +1,6 @@
 //! Studio projects use the shared recipe library and format-1 manifest.
 //! Only editable families participate in external change detection.
-use crate::recipes::{kinds, registry};
+use crate::recipes::{builtin_library, kinds};
 use procgena_core::library::{Library, Problem, check_namespace, recipe_path};
 use procgena_core::recipe::{Document, RecipeFileError};
 use procgena_core::{CHILD_KEY_MAX_LEN, ChildKey};
@@ -214,7 +214,7 @@ impl Project {
                 ),
             });
         }
-        let mut library = registry();
+        let mut library = builtin_library();
         library
             .set_namespace(&manifest.id)
             .map_err(|error| ProjectError::Manifest {
@@ -261,7 +261,7 @@ impl Project {
     }
 
     /// The project's recipes over the built-in ones.
-    pub fn registry(&self) -> &Library {
+    pub fn library(&self) -> &Library {
         &self.library
     }
 

@@ -2,7 +2,7 @@
 //! a user's project can never shadow a base or accidentally depend on a
 //! private namespace. Saving records differences from the native ancestor.
 use super::library::Draft;
-use crate::recipes::{registry, resolve};
+use crate::recipes::{builtin_library, resolve};
 use procgena_core::library::Layer;
 
 const RECIPES: &[(&str, &str, &str)] = &[
@@ -99,7 +99,7 @@ const RECIPES: &[(&str, &str, &str)] = &[
 ];
 
 pub fn variations() -> Result<Vec<Draft>, String> {
-    let mut r = registry();
+    let mut r = builtin_library();
     for &(kind, key, text) in RECIPES {
         r.add(kind, key, text, None).map_err(|e| e.to_string())?;
     }

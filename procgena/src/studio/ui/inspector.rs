@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn texture_titles_come_from_the_library() {
-        let mut library = crate::recipes::registry();
+        let mut library = crate::recipes::builtin_library();
         let text = "name: Mossy Slab\nbase: builtin:silver_furrowed_bark\n";
         library.add("texture", "mossy_slab", text, None).unwrap();
 
