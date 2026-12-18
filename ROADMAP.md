@@ -1469,10 +1469,8 @@ chain and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-18): steps 1–7 are done, and step 8 is done but for
-  Bevy's `ktx2` and `zstd_rust` features, which `procgena_impostor_bevy`
-  turns on until the mushroom crate turns them on itself. Still owed: a
-  timing run on a quiet machine.**
+- **Status (2026-12-18): all eight steps are done. Still owed: a timing
+  run on a quiet machine.**
   Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
