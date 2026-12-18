@@ -178,7 +178,13 @@ ecotope:
     let rock = &boulders.entries[&ChildKey::from_static("boulders")];
     assert_eq!(
         rock.asset.options(),
-        &AssetOptions::Stone(StoneRecipe::lichen_boulder().stone.clone())
+        &AssetOptions::Stone(
+            library
+                .resolve::<StoneRecipe>("builtin:lichen_boulder")
+                .unwrap()
+                .stone
+                .clone()
+        )
     );
     assert_eq!(rock.placement.spacing, 5.);
     // Everything else comes from the base.

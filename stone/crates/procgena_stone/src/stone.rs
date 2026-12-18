@@ -355,7 +355,7 @@ mod tests {
     /// widest span. Prints how much larger each is than the widest span.
     #[test]
     fn the_bounding_diameters_enclose_every_recipe() {
-        for recipe in crate::StoneRecipe::all() {
+        for recipe in crate::test_library::recipes() {
             let mut options = recipe.stone.clone();
             options.mesh.game_level = StoneDetail::new(32, TextureSize::Size512);
             let stone = Stone::new(options).unwrap();

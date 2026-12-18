@@ -500,8 +500,8 @@ fn gpu_meshes_match_cpu() {
 fn ecotope_stone_options() -> Vec<StoneOptions> {
     let world_seed = 11;
     [
-        (crate::StoneRecipe::lichen_boulder(), 4),
-        (crate::StoneRecipe::river_stone(), 3),
+        (crate::test_library::recipe("lichen_boulder"), 4),
+        (crate::test_library::recipe("river_stone"), 3),
     ]
     .into_iter()
     .flat_map(|(recipe, variants)| {

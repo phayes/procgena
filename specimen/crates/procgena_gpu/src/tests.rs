@@ -164,7 +164,10 @@ fn native_deadwood() {
 #[ignore = "requires a GPU"]
 fn stone_vertices_are_in_metres_before_burial() {
     let (d, q) = device();
-    let mut recipe = procgena_stone::StoneRecipe::boulder().clone();
+    let mut recipe = (*registry()
+        .resolve::<procgena_stone::StoneRecipe>("boulder")
+        .unwrap())
+    .clone();
     let o = &mut recipe.stone;
     o.scale = 2.;
     o.carve.steps = 0;
@@ -190,8 +193,10 @@ fn stone_vertices_are_in_metres_before_burial() {
 fn stones() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_stone::StoneRecipe::all() {
-        let vertices = grow(&g, &d, &q, &Specimen::of(p));
+    let r = registry();
+    for e in r.entries("stone") {
+        let p = r.resolve::<procgena_stone::StoneRecipe>(&e.key).unwrap();
+        let vertices = grow(&g, &d, &q, &Specimen::of(&*p));
         assert!(
             vertices.len() > 100
                 && vertices

@@ -592,7 +592,7 @@ mod tests {
         options.material.texture = "yellow_lichen_outcrop".to_owned();
         let recipe = StoneRecipe {
             stone: options.clone(),
-            ..StoneRecipe::boulder().clone()
+            ..(*crate::test_library::recipe("boulder")).clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mesher: dual_contouring"), "{text}");
