@@ -1,0 +1,31 @@
+name: Cotton grass
+description: "Slender stems with a white tuft of cotton: bog cotton grass."
+group: Ground cover
+plant:
+  density: 30.0
+  height:
+  - 0.3
+  - 0.55
+  width: 0.008
+  lean: 0.06
+  crowns_per_clump: 8
+  clump_radius: 0.26
+  root_occlusion: 0.65
+  translucency: 0.4
+  specular: 0.0
+  head_length: 0.14
+  head_width: 0.035
+  head_color:
+  - 0.96
+  - 0.96
+  - 0.93
+  segment:
+    stiffness: 0.4
+    root_color:
+    - 0.08
+    - 0.1
+    - 0.04
+    tip_color:
+    - 0.32
+    - 0.36
+    - 0.16

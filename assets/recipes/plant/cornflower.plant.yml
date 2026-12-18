@@ -1,0 +1,31 @@
+name: Cornflower
+description: Blue flowers on tall stems, like cornflowers in a rye field.
+group: Ground cover
+plant:
+  density: 20.0
+  height:
+  - 0.7
+  - 1.1
+  width: 0.01
+  lean: 0.08
+  crowns_per_clump: 8
+  clump_radius: 0.26
+  root_occlusion: 0.65
+  translucency: 0.4
+  specular: 0.0
+  head_length: 0.1
+  head_width: 0.05
+  head_color:
+  - 0.22
+  - 0.38
+  - 0.92
+  segment:
+    stiffness: 0.5
+    root_color:
+    - 0.05
+    - 0.11
+    - 0.03
+    tip_color:
+    - 0.24
+    - 0.42
+    - 0.12
