@@ -190,8 +190,17 @@ fn main() -> std::io::Result<()> {
     let args = args();
     std::fs::create_dir_all(&args.dir)?;
 
-    let mut options = WorldRecipe::named(&args.recipe)
-        .unwrap_or_else(|| panic!("no World recipe is named {:?}", args.recipe))
+    // The built-in Worlds and Biomes, and every recipe they name.
+    let mut library = Library::new();
+    procgena_biome::register(&mut library)
+        .register::<BiomeFile>()
+        .register::<WorldRecipe>();
+    library
+        .load_assets(&assets_dir())
+        .expect("readable assets folder");
+    let mut options = library
+        .resolve::<WorldRecipe>(&args.recipe)
+        .unwrap_or_else(|error| panic!("no World recipe is named {:?}: {error}", args.recipe))
         .world
         .clone();
     options.seed = args.seed.unwrap_or(options.seed);
@@ -214,11 +223,6 @@ fn main() -> std::io::Result<()> {
             selection.neighbour_strength = s;
         }
     }
-    let mut library = Library::new();
-    procgena_biome::register(&mut library).register::<BiomeFile>();
-    library
-        .load_assets(&assets_dir())
-        .expect("readable assets folder");
     let biomes = BiomeRecipe::built_in(&library).expect("readable built-in Biomes");
     let world = World::with_biomes(options, biomes).expect("valid World");
     let scale = world.options().scale;

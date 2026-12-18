@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use procgena_biome::{BiomeFile, BiomeRecipe};
 use procgena_core::library::{Library, assets_dir};
 use procgena_terrain::TerrainRecipe;
-use procgena_world::{World, WorldError, WorldOptions};
+use procgena_world::{World, WorldError, WorldOptions, WorldRecipe};
 
 /// A library of every built-in recipe, read from the assets folder.
 ///
@@ -17,7 +17,9 @@ use procgena_world::{World, WorldError, WorldOptions};
 pub fn library() -> Library {
     static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
-        procgena_biome::register(&mut library).register::<BiomeFile>();
+        procgena_biome::register(&mut library)
+            .register::<BiomeFile>()
+            .register::<WorldRecipe>();
         library
             .load_assets(&assets_dir())
             .expect("the assets folder reads");
@@ -60,4 +62,25 @@ pub fn biome(key: &str) -> BiomeRecipe {
 /// The World for `options`, choosing among the built-in Biomes.
 pub fn world(options: WorldOptions) -> Result<World, WorldError> {
     World::with_biomes(options, built_in_biomes())
+}
+
+/// The built-in World recipe `key`.
+///
+/// # Panics
+///
+/// If there is none.
+pub fn world_recipe(key: &str) -> Arc<WorldRecipe> {
+    library()
+        .resolve(key)
+        .unwrap_or_else(|error| panic!("no built-in World recipe {key}: {error}"))
+}
+
+/// Every built-in World recipe, in the library's order.
+pub fn world_recipes() -> Vec<Arc<WorldRecipe>> {
+    let library = library();
+    library
+        .entries("world")
+        .into_iter()
+        .map(|entry| library.resolve(&entry.key).unwrap())
+        .collect()
 }

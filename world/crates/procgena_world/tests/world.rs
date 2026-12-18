@@ -503,13 +503,16 @@ fn scale_stretches_e_and_the_fields() {
 
 #[test]
 fn every_scale_class_builds_a_world() {
-    for recipe in WorldRecipe::all() {
+    for recipe in common::world_recipes() {
         let world =
             common::world(recipe.world.clone()).unwrap_or_else(|e| panic!("{}: {e}", recipe.key));
         let biome = world.biome_at(DVec2::new(100.0, 200.0));
         assert!(!biome.pinned, "{}", recipe.key);
     }
-    assert_eq!(WorldRecipe::medium_small().world, WorldOptions::default());
+    assert_eq!(
+        common::world_recipe("medium_small").world,
+        WorldOptions::default()
+    );
 }
 
 #[test]
@@ -528,7 +531,8 @@ fn the_default_is_valheim_sized_and_medium_keeps_the_old_land() {
 
     // The medium class at scale 2 gives exactly the E, selector fields and
     // rules of the earlier medium-scale default.
-    let medium = &WorldRecipe::medium().world;
+    let medium = common::world_recipe("medium");
+    let medium = &medium.world;
     assert_eq!(medium.scaled_elevation(), fixtures::elevation_medium());
     assert_eq!(medium.regions, fixtures::regions_medium());
     let horizontal = medium.scale.horizontal;
@@ -550,7 +554,7 @@ fn world_files_round_trip() {
     // A pin on a region west of the origin has an id above `i64::MAX`.
     let region = RegionKey(IVec2::new(-3, 2)).id();
     assert!(region.0 > i64::MAX as u64);
-    let mut recipe = WorldRecipe::large().clone();
+    let mut recipe = (*common::world_recipe("large")).clone();
     recipe.key = Cow::Borrowed("mine");
     recipe.world.seed = 77;
     recipe
@@ -576,7 +580,7 @@ fn world_files_round_trip() {
         min: Some(-0.5),
         max: Some(0.75),
     };
-    let text = recipe.to_yaml(Some(WorldRecipe::large()));
+    let text = recipe.to_yaml(Some(&common::world_recipe("large")));
     let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
     assert_eq!(read.world, recipe.world, "{text}");
 
@@ -723,10 +727,10 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
     );
 
     // Written to a file and read back.
-    let mut recipe = WorldRecipe::large().clone();
+    let mut recipe = (*common::world_recipe("large")).clone();
     recipe.key = Cow::Borrowed("mine");
     recipe.world.ground_mesh = ground_mesh;
-    let text = recipe.to_yaml(Some(WorldRecipe::large()));
+    let text = recipe.to_yaml(Some(&common::world_recipe("large")));
     let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
     assert_eq!(read.world.ground_mesh, ground_mesh);
 

@@ -23,14 +23,17 @@
 //! use procgena_core::library::{Library, assets_dir};
 //! use procgena_world::{World, WorldRecipe};
 //!
-//! // A library of the built-in Biomes and every recipe they name, read
-//! // from the folder of built-in assets.
+//! // A library of the built-in Worlds and Biomes and every recipe they
+//! // name, read from the folder of built-in assets.
 //! let mut library = Library::new();
-//! procgena_biome::register(&mut library).register::<BiomeFile>();
+//! procgena_biome::register(&mut library)
+//!     .register::<BiomeFile>()
+//!     .register::<WorldRecipe>();
 //! library.load_assets(&assets_dir())?;
 //!
 //! let biomes = BiomeRecipe::built_in(&library)?;
-//! let world = World::with_biomes(WorldRecipe::medium().world.clone(), biomes)?;
+//! let medium = library.resolve::<WorldRecipe>("medium")?;
+//! let world = World::with_biomes(medium.world.clone(), biomes)?;
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
 //! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);

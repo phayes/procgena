@@ -329,7 +329,7 @@ fn pins_hold_in_weighted_worlds() {
 
 #[test]
 fn every_scale_class_builds_a_weighted_world() {
-    for recipe in WorldRecipe::all() {
+    for recipe in common::world_recipes() {
         let world = common::world(WorldOptions {
             biome_selection: Some(BiomeSelectionOptions::default()),
             ..recipe.world.clone()
@@ -427,16 +427,16 @@ fn bad_selection_settings_are_refused() {
 
 #[test]
 fn weighted_settings_round_trip_through_world_files() {
-    let mut recipe = WorldRecipe::medium().clone();
+    let mut recipe = (*common::world_recipe("medium")).clone();
     recipe.key = Cow::Borrowed("weighted");
     recipe.world.biome_selection = Some(BiomeSelectionOptions::default());
-    let text = recipe.to_yaml(Some(WorldRecipe::medium()));
+    let text = recipe.to_yaml(Some(&common::world_recipe("medium")));
     assert!(text.contains("biome_selection"), "{text}");
     let read = WorldRecipe::from_yaml("weighted", &text).expect("written file reads back");
     assert_eq!(read.world, recipe.world, "{text}");
 
     // Rule-based Worlds write no selection at all.
-    let text = WorldRecipe::medium().to_yaml(None);
+    let text = common::world_recipe("medium").to_yaml(None);
     assert!(!text.contains("biome_selection"), "{text}");
 
     // A hand-written file, as the docs show it.
@@ -555,11 +555,17 @@ fn landscape_worlds_draw_their_landmarks_and_reload() {
         .collect();
     for (recipe, landmarks) in [
         (
-            WorldRecipe::archipelago(),
+            common::world_recipe("archipelago"),
             ["islands", "shallow_ocean", "deep_ocean"],
         ),
-        (WorldRecipe::rain_shadow(), ["desert", "badlands", "dunes"]),
-        (WorldRecipe::headlands(), ["mountains", "plains", "islands"]),
+        (
+            common::world_recipe("rain_shadow"),
+            ["desert", "badlands", "dunes"],
+        ),
+        (
+            common::world_recipe("headlands"),
+            ["mountains", "plains", "islands"],
+        ),
     ] {
         let text = recipe.to_yaml(None);
         let read = WorldRecipe::from_yaml("landscape", &text).unwrap();

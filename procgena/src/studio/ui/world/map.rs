@@ -396,12 +396,13 @@ mod tests {
             lo: IVec2::splat(-2),
             hi: IVec2::splat(2),
         };
-        let biomes = BiomeRecipe::built_in(&crate::recipes::registry()).unwrap();
+        let library = crate::recipes::registry();
+        let biomes = BiomeRecipe::built_in(&library).unwrap();
         let world = |recipe: &WorldRecipe| {
             Arc::new(World::with_biomes(recipe.world.clone(), biomes.clone()).unwrap())
         };
-        let old = world(WorldRecipe::medium_small());
-        let new = world(WorldRecipe::headlands());
+        let old = world(&library.resolve::<WorldRecipe>("medium_small").unwrap());
+        let new = world(&library.resolve::<WorldRecipe>("headlands").unwrap());
         for world in [old.clone(), new.clone()] {
             let patch = Patch::build(world.clone(), bounds);
             assert_eq!(patch.cells.len(), 25);

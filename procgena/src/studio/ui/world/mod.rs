@@ -365,7 +365,10 @@ mod tests {
         assert_ne!(editor.displayed().value["seed"], 27);
         editor.library.selected().undo();
         assert_eq!(editor.displayed().value["seed"], 27);
-        let mut recipe = WorldRecipe::archipelago().clone();
+        let mut recipe = (*crate::recipes::registry()
+            .resolve::<WorldRecipe>("archipelago")
+            .unwrap())
+        .clone();
         let options = &mut recipe.world;
         options.seed = 813;
         options
