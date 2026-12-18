@@ -5,8 +5,12 @@
 //! union": the area both cover divided by the area either covers. 1 means
 //! identical outlines.
 
+mod common;
+
+use common::recipes;
+
 use glam::{Vec2, Vec3};
-use procgena_mushroom::{MushroomDetail, MushroomMesh, MushroomRecipe};
+use procgena_mushroom::{MushroomDetail, MushroomMesh};
 
 /// Mask resolution along each side.
 const GRID: usize = 96;
@@ -91,8 +95,8 @@ fn overlap(a: &[bool], b: &[bool]) -> f32 {
 #[test]
 fn coarse_levels_keep_the_outline() {
     let mut failures = Vec::new();
-    for recipe in MushroomRecipe::all() {
-        let mushroom = procgena_mushroom::Mushroom::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let mushroom = procgena_mushroom::Mushroom::from_recipe(&recipe).unwrap();
         let full = mushroom.mesh_with_detail(&MushroomDetail::FULL).unwrap();
         for view in &VIEWS {
             // Frame the full mesh with a small margin.

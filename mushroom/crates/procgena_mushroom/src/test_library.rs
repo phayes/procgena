@@ -1,0 +1,34 @@
+//! The built-in mushroom recipes for the crate's tests, read from the assets
+//! folder.
+
+use std::sync::{Arc, LazyLock};
+
+use procgena_core::library::{Library, assets_dir};
+
+use crate::MushroomRecipe;
+
+/// A library of mushrooms with the built-in recipes of the assets folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+pub(crate) fn library() -> Library {
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = Library::new();
+        library.register::<MushroomRecipe>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
+        library
+    });
+    LIBRARY.clone()
+}
+
+/// The built-in mushroom recipe `key`.
+///
+/// # Panics
+///
+/// If there is none.
+pub(crate) fn recipe(key: &str) -> Arc<MushroomRecipe> {
+    library().resolve(key).unwrap()
+}

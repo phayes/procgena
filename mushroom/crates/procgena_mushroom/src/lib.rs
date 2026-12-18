@@ -10,14 +10,20 @@
 //! shape. Renderers draw a coarser mesh derived from it when the mushroom is
 //! small on screen, then an impostor baked from it, as every procgena asset
 //! does (see [`procgena_core::chain`]). [`Mushroom::lod_meshes`] builds the
-//! two meshes:
+//! two meshes. The built-in recipes are files in procgena's assets folder;
+//! read them through a recipe library:
 //!
 //! ```
 //! use procgena_core::Quality;
 //! use procgena_core::chain::{DistanceChain, ViewScale};
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_mushroom::{Mushroom, MushroomRecipe};
 //!
-//! let mushroom = Mushroom::from_recipe(MushroomRecipe::porcini()).unwrap();
+//! let mut library = Library::new();
+//! library.register::<MushroomRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let porcini = library.resolve::<MushroomRecipe>("porcini")?;
+//! let mushroom = Mushroom::from_recipe(&porcini)?;
 //! let chain = DistanceChain::DEFAULT;
 //! let factor = DistanceChain::factor(mushroom.bounding_diameter(), ViewScale::DEFAULT);
 //! let ranges = chain.ranges(factor, Quality::High);
@@ -25,16 +31,22 @@
 //!     let until = ranges[step.index()].fade_out.end;
 //!     println!("{} until {until} m: {} triangles", step.name(), mesh.triangle_count());
 //! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! A recipe can also come from a `.mushroom.yml` file, which names a
-//! built-in recipe as its `base` and gives only the settings it changes.
-//! Colours start with `#`, so quote them in the file:
+//! A recipe can also come from a `.mushroom.yml` file, which can name
+//! another recipe as its `base` and give only the settings it changes. Read
+//! it through a library, which finds the base. Colours start with `#`, so
+//! quote them in the file:
 //!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_mushroom::{Mushroom, MushroomRecipe};
 //!
-//! let recipe = MushroomRecipe::from_yaml(
+//! let mut library = Library::new();
+//! library.register::<MushroomRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.read::<MushroomRecipe>(
 //!     "pale_porcini",
 //!     "base: porcini\n\
 //!      mushroom:\n  \
@@ -43,7 +55,8 @@
 //!          cap_centre: \"#c09060\"\n",
 //! )?;
 //! let mushroom = Mushroom::from_recipe(&recipe)?;
-//! assert_eq!(mushroom.options().size, MushroomRecipe::porcini().mushroom.size);
+//! let porcini = library.resolve::<MushroomRecipe>("porcini")?;
+//! assert_eq!(mushroom.options().size, porcini.mushroom.size);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -82,6 +95,8 @@ mod rng;
 mod shape;
 mod specimen;
 mod specimen_id;
+#[cfg(test)]
+mod test_library;
 mod texture;
 
 pub use cluster::{

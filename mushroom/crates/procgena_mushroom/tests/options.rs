@@ -1,5 +1,9 @@
 //! Options validation and `.mushroom.yml` recipe files.
 
+mod common;
+
+use common::{library, recipe, recipes};
+
 use procgena_core::Quality;
 use procgena_core::chain::{DistanceChain, ViewScale};
 use procgena_mushroom::{
@@ -9,20 +13,22 @@ use procgena_mushroom::{
 
 /// Reads the options of a `.mushroom.yml` file.
 fn read(text: &str) -> Result<MushroomOptions, RecipeFileError> {
-    MushroomRecipe::from_yaml("test", text).map(|recipe| recipe.mushroom)
+    library()
+        .read::<MushroomRecipe>("test", text)
+        .map(|recipe| recipe.mushroom)
 }
 
 #[test]
 fn defaults_and_recipes_validate() {
     MushroomOptions::default().validate().unwrap();
-    for recipe in MushroomRecipe::all() {
+    for recipe in recipes() {
         recipe.mushroom.validate().unwrap();
     }
 }
 
 #[test]
 fn a_file_round_trips() {
-    for recipe in MushroomRecipe::all() {
+    for recipe in recipes() {
         let back = read(&recipe.to_yaml(None)).unwrap();
         assert_eq!(back, recipe.mushroom, "{}", recipe.name);
     }
@@ -44,7 +50,7 @@ fn a_partial_file_keeps_nested_defaults() {
 fn a_file_with_a_base_keeps_the_base_settings() {
     let options =
         read("base: porcini\nmushroom:\n  material:\n    cap_rim: \"#102030\"\n").unwrap();
-    let mut expected = MushroomRecipe::porcini().mushroom.clone();
+    let mut expected = recipe("porcini").mushroom.clone();
     expected.material.cap_rim = "#102030".into();
     assert_eq!(options, expected);
 }
@@ -257,9 +263,7 @@ fn bigger_mushrooms_switch_further_away() {
 #[test]
 fn texture_names_list_the_cap_and_stem_sets() {
     let named = |key: &str| {
-        MushroomRecipe::all()
-            .find(|recipe| recipe.key == key)
-            .unwrap()
+        recipe(key)
             .mushroom
             .texture_names()
             .into_iter()

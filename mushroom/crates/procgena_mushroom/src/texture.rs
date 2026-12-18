@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn stem_options_accept_only_stem_sets() {
-        let mut options = crate::MushroomRecipe::porcini().mushroom.clone();
+        let mut options = crate::test_library::recipe("porcini").mushroom.clone();
         options.material.stem_texture = Some("brown_reticulate_stipe".into());
         assert!(options.validate().is_ok());
         options.material.stem_texture = Some("fly_agaric_cap".into());
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn options_accept_only_listed_sets() {
-        let mut options = crate::MushroomRecipe::fly_agaric().mushroom.clone();
+        let mut options = crate::test_library::recipe("fly_agaric").mushroom.clone();
         assert!(options.validate().is_ok());
         options.material.cap_texture = Some("no_such_set".into());
         assert!(matches!(

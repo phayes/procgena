@@ -123,14 +123,18 @@ fn native_models() {
 fn native_mushrooms() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_mushroom::MushroomRecipe::all() {
-        let model = procgena_mushroom::Mushroom::from_recipe(p)
+    let r = registry();
+    for e in r.entries("mushroom") {
+        let p = r
+            .resolve::<procgena_mushroom::MushroomRecipe>(&e.key)
+            .unwrap();
+        let model = procgena_mushroom::Mushroom::from_recipe(&p)
             .unwrap()
             .mesh()
             .surfaces;
         compare(
             &p.key,
-            &grow(&g, &d, &q, &Specimen::of(p)),
+            &grow(&g, &d, &q, &Specimen::of(&*p)),
             &model.positions,
             &model.indices,
         );

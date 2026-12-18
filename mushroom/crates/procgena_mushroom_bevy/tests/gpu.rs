@@ -84,16 +84,27 @@ fn spawn_scene(app: &mut App) -> usize {
     // 8 cm mushrooms from near to far, so every step is on screen. The fly
     // agaric adds an annulus and warts; the porcini a cap pattern and no
     // gills.
-    let near = |recipe: &MushroomRecipe| MushroomOptions {
+    // The built-in recipes of every kind an Ecotope names, from the assets
+    // folder.
+    let mut library = procgena_core::library::Library::new();
+    procgena_biome::register(&mut library);
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .unwrap();
+    let near = |key: &str| MushroomOptions {
         size: 0.08,
-        ..recipe.mushroom.clone()
+        ..library
+            .resolve::<MushroomRecipe>(key)
+            .unwrap()
+            .mushroom
+            .clone()
     };
     let singles = [
-        (0.0, near(MushroomRecipe::fly_agaric())),
-        (-2.5, near(MushroomRecipe::porcini())),
-        (-6.0, near(MushroomRecipe::fly_agaric())),
-        (-15.0, near(MushroomRecipe::porcini())),
-        (-25.0, near(MushroomRecipe::fly_agaric())),
+        (0.0, near("fly_agaric")),
+        (-2.5, near("porcini")),
+        (-6.0, near("fly_agaric")),
+        (-15.0, near("porcini")),
+        (-25.0, near("fly_agaric")),
     ];
     let count = singles.len();
     for (z, options) in singles {
@@ -107,8 +118,6 @@ fn spawn_scene(app: &mut App) -> usize {
         app.world_mut().spawn((
             MushroomLayerParams {
                 ecotope: {
-                    let mut library = procgena_core::library::Library::new();
-                    procgena_biome::register(&mut library);
                     let mut patch = library
                         .read::<procgena_biome::EcotopeRecipe>(
                             "fungi",
