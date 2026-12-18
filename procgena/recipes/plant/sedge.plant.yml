@@ -9,5 +9,5 @@ plant:
   width: 0.025
   lean: 0.42
   head_length: 0.14
-  head_width: 1.2
+  head_width: 0.012
   segment: {droop: 0.81, twist: 0.24, fold: 0.33}
