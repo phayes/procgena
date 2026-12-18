@@ -180,7 +180,7 @@ Suggested structure within `world/crates/procgena_world/src/`:
 ```text
 world.rs                 existing World, shared Choice and TerrainSource
 options.rs               existing WorldOptions + versioned selection config
-recipes.rs               existing WorldRecipe catalogue
+recipes.rs               existing WorldRecipe (built-ins in assets/recipes/world)
 selection/mod.rs         validated selector and shared entry point
 selection/suitability.rs field scores and candidate resolution
 selection/compatibility.rs dense affinity matrix and validation
@@ -426,7 +426,7 @@ The intended outcome is geographically coherent, naturally varied worlds, not ma
 - WorldTerrain plan: https://github.com/phayes/procgena/blob/master/terrain/world_plan.md
 - World implementation: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/world.rs
 - World settings: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/options.rs
-- World recipes: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/recipes.rs
+- World recipes: https://github.com/phayes/procgena/blob/master/world/crates/procgena_world/src/recipes.rs, with the built-in files in https://github.com/phayes/procgena/tree/master/assets/recipes/world
 - Biome: https://github.com/phayes/procgena/blob/master/biome/crates/procgena_biome/src/biome.rs
 - Seed derivation: https://github.com/phayes/procgena/blob/master/core/crates/procgena_core/src/seed.rs
 

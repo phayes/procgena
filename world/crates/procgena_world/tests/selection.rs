@@ -432,7 +432,9 @@ fn weighted_settings_round_trip_through_world_files() {
     recipe.world.biome_selection = Some(BiomeSelectionOptions::default());
     let text = recipe.to_yaml(Some(&common::world_recipe("medium")));
     assert!(text.contains("biome_selection"), "{text}");
-    let read = WorldRecipe::from_yaml("weighted", &text).expect("written file reads back");
+    let read = common::library()
+        .read::<WorldRecipe>("weighted", &text)
+        .expect("written file reads back");
     assert_eq!(read.world, recipe.world, "{text}");
 
     // Rule-based Worlds write no selection at all.
@@ -440,9 +442,10 @@ fn weighted_settings_round_trip_through_world_files() {
     assert!(!text.contains("biome_selection"), "{text}");
 
     // A hand-written file, as the docs show it.
-    let read = WorldRecipe::from_yaml(
-        "hand",
-        "base: medium_small
+    let read = common::library()
+        .read::<WorldRecipe>(
+            "hand",
+            "base: medium_small
 world:
   biome_selection:
     version: 1
@@ -455,8 +458,8 @@ world:
     compatibility:
       default: 0.5
 ",
-    )
-    .expect("valid file");
+        )
+        .expect("valid file");
     let selection = read.world.biome_selection.expect("selection read");
     assert_eq!(selection.iterations, 2);
     assert_eq!(selection.suitability.len(), 2);
@@ -471,14 +474,21 @@ world:
          temperature: 1.0\n    neighbour_strength: 1.0\n    suitability: { plains: { prevalence: 1.0 } }\n    \
          compatibility: { default: 1.0 }\n",
     ] {
-        assert!(WorldRecipe::from_yaml("bad", bad).is_err(), "{bad}");
+        assert!(
+            common::library().read::<WorldRecipe>("bad", bad).is_err(),
+            "{bad}"
+        );
     }
 
     // A Biome listed twice under `suitability` is refused, not merged.
     let twice = "base: medium_small\nworld:\n  biome_selection:\n    version: 1\n    iterations: 1\n    \
          temperature: 1.0\n    neighbour_strength: 1.0\n    suitability:\n      plains: { prevalence: 1.0 }\n      \
          plains: { prevalence: 2.0 }\n    compatibility: { default: 1.0 }\n";
-    assert!(WorldRecipe::from_yaml("twice", twice).is_err());
+    assert!(
+        common::library()
+            .read::<WorldRecipe>("twice", twice)
+            .is_err()
+    );
 }
 
 #[test]
@@ -568,7 +578,9 @@ fn landscape_worlds_draw_their_landmarks_and_reload() {
         ),
     ] {
         let text = recipe.to_yaml(None);
-        let read = WorldRecipe::from_yaml("landscape", &text).unwrap();
+        let read = common::library()
+            .read::<WorldRecipe>("landscape", &text)
+            .unwrap();
         assert_eq!(read.world, recipe.world);
         let world = common::world(read.world).unwrap();
         let biomes = world.biomes(&ids);

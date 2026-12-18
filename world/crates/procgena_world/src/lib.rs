@@ -57,5 +57,5 @@ pub use recipes::WorldRecipe;
 /// The text of `world.meta.yml`: each World setting's label, description
 /// and range, for tools that edit World recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const WORLD_META: &str = include_str!("../recipes/world.meta.yml");
+pub const WORLD_META: &str = include_str!("world.meta.yml");
 pub use world::{FieldValues, RegionBiome, World, WorldError};

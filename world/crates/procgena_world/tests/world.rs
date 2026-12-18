@@ -581,21 +581,24 @@ fn world_files_round_trip() {
         max: Some(0.75),
     };
     let text = recipe.to_yaml(Some(&common::world_recipe("large")));
-    let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
+    let read = common::library()
+        .read::<WorldRecipe>("mine", &text)
+        .expect("written file reads back");
     assert_eq!(read.world, recipe.world, "{text}");
 
     // A file changes one value and keeps the rest of its base.
-    let read = WorldRecipe::from_yaml(
-        "wider",
-        "base: medium_small\nworld:\n  scale:\n    horizontal: 2.0\n",
-    )
-    .expect("valid file");
+    let read = common::library()
+        .read::<WorldRecipe>(
+            "wider",
+            "base: medium_small\nworld:\n  scale:\n    horizontal: 2.0\n",
+        )
+        .expect("valid file");
     assert_eq!(read.world.scale.horizontal, 2.0);
     assert_eq!(read.world.scale.vertical, 1.0);
     assert_eq!(read.world.regions, WorldOptions::default().regions);
 
     // A file that makes E too steep is refused.
-    let steep = WorldRecipe::from_yaml(
+    let steep = common::library().read::<WorldRecipe>(
         "taller",
         "base: medium_small\nworld:\n  scale:\n    vertical: 2.0\n",
     );
@@ -731,7 +734,9 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
     recipe.key = Cow::Borrowed("mine");
     recipe.world.ground_mesh = ground_mesh;
     let text = recipe.to_yaml(Some(&common::world_recipe("large")));
-    let read = WorldRecipe::from_yaml("mine", &text).expect("written file reads back");
+    let read = common::library()
+        .read::<WorldRecipe>("mine", &text)
+        .expect("written file reads back");
     assert_eq!(read.world.ground_mesh, ground_mesh);
 
     // An error that isn't positive is refused.
