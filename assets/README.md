@@ -54,8 +54,13 @@ cargo run -p procgena -- assets check   # list what is missing or unused
 cargo run -p procgena -- assets prune   # delete what is unused
 ```
 
-These leave `derived/impostors/` alone. Impostors are made by the Bevy
-asset crates instead: the viewers save what they bake there, and
+These leave `derived/impostors/` and `derived/textures/` alone.
+Generated textures are saved in `derived/textures/` by the Bevy asset
+crates the first time they paint a built-in texture, as one BC7 KTX2 file
+per map named `<key>-<size>-<orm|orh>`, and read back from there
+afterwards; a project's textures are painted every time. Impostors are
+made by the Bevy asset crates too: the viewers save what they bake there,
+and
 
 ```bash
 cargo run -p procgena_biome_bevy --example bake_impostors -- [--recipe <kind>/<key>]... [--prune]
