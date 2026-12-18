@@ -29,6 +29,12 @@
 //! `procgena_impostor::shaders::bake_output`, so every impostor stores them
 //! the same way.
 //!
+//! An object that exists only in GPU buffers, which Bevy's cameras can't
+//! draw, asks with [`Impostors::request_drawn`] instead, and draws the
+//! first level of its atlases itself in the render world, through
+//! [`FirstLevelsToDraw`]. Its impostor is then finished, kept and saved
+//! like any other.
+//!
 //! Impostors are lit by every light Bevy lights a [`StandardMaterial`]
 //! with, through the crate's own shader. A texel stands for every surface
 //! it covers, and by default ([`Normals::Averaged`]) the normal atlas keeps
@@ -80,6 +86,7 @@
 mod bake;
 mod batch;
 mod cache;
+mod drawn;
 mod finish;
 mod frame;
 mod key;
@@ -105,8 +112,9 @@ pub use bake::{
     ImpostorRequest, Impostors,
 };
 pub use batch::{ImpostorBatch, ImpostorBatchFinished, ImpostorBatchProgress};
+pub use drawn::{FirstLevelToDraw, FirstLevelsToDraw};
 pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_size_for};
-pub use key::{BakeSettings, ImpostorKey, shader_fingerprint};
+pub use key::{BakeSettings, ImpostorKey, LevelCoverage, shader_fingerprint};
 pub use material::{
     BAKE_SHADER, BakeExtension, BakeKey, BakeOutput, BakeStandardMaterial, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, INSTANCE_LOCATION, INSTANCE_SIZE, ImpostorExtension, ImpostorMaterial,
@@ -142,6 +150,11 @@ pub struct ImpostorSettings {
     /// several seconds to compress. `false`, the default, saves exact RGBA,
     /// as on a GPU without BC7.
     pub save_as_bc7: bool,
+    /// Frames an impostor asked for with [`Impostors::request_drawn`] waits
+    /// for its caller to draw its first level and for its sphere to be read
+    /// back, counted from when its textures are made. If it isn't ready by
+    /// then, it fails, as [`Impostors::failure`] reports.
+    pub caller_draw_frames: u32,
 }
 
 impl Default for ImpostorSettings {
@@ -152,6 +165,7 @@ impl Default for ImpostorSettings {
             cache_dir: None,
             shipped_dir: None,
             save_as_bc7: false,
+            caller_draw_frames: 600,
         }
     }
 }
@@ -159,7 +173,7 @@ impl Default for ImpostorSettings {
 /// The shader libraries whose source is the engine-free baker's, each as
 /// its handle, the path that gives its import path (`layout.wesl` is
 /// imported as `procgena_impostor::shaders::layout`), and its source.
-const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 4] = [
+const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 5] = [
     (
         uuid_handle!("1273ea72-a742-4043-b360-518e26c381fb"),
         "embedded://procgena_impostor/shaders/layout.wesl",
@@ -180,6 +194,11 @@ const BAKER_SHADERS: [(Handle<Shader>, &str, &str); 4] = [
         "embedded://procgena_impostor/shaders/lighting.wesl",
         procgena_impostor_bake::shaders::LIGHTING,
     ),
+    (
+        uuid_handle!("6d2c8e51-0f3a-4b7e-9c14-58a7e2d0b9f6"),
+        "embedded://procgena_impostor/shaders/drawing.wesl",
+        procgena_impostor_bake::shaders::DRAWING,
+    ),
 ];
 
 /// Bakes [`ImpostorRequest`]s and draws [`ImpostorMaterial`]s. Add it after
@@ -192,7 +211,7 @@ pub struct ImpostorPlugin {
 
 impl Plugin for ImpostorPlugin {
     fn build(&self, app: &mut App) {
-        // The layout, placement, surface and lighting maths have one WESL source,
+        // The layout, placement, surface, lighting and drawing maths have one WESL source,
         // the engine-free baker's; they keep this crate's import paths for
         // the shaders that use them.
         let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
@@ -241,6 +260,7 @@ impl Plugin for ImpostorPlugin {
                 .insert_resource(reports.clone())
                 .init_resource::<bake::ExtractedBakeCameras>()
                 .init_resource::<finish::GpuFinishes>()
+                .init_resource::<FirstLevelsToDraw>()
                 .add_systems(
                     ExtractSchedule,
                     (bake::extract_bake_cameras, finish::extract_finishes),
@@ -570,5 +590,18 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(app.world().resource::<Seen>().finished, vec![batch, empty]);
+    }
+
+    #[test]
+    fn a_caller_drawn_request_fails_without_a_render_world() {
+        let mut app = app();
+        let key = ImpostorKey::test(9);
+        let mut impostors = app.world_mut().resource_mut::<Impostors>();
+        assert!(impostors.request_drawn(key, 1.0).is_none());
+        app.update();
+        let impostors = app.world().resource::<Impostors>();
+        assert!(impostors.get(key).is_none());
+        let failure = impostors.failure(key).expect("the request fails");
+        assert!(failure.contains("render world"), "{failure}");
     }
 }

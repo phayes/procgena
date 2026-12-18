@@ -1494,13 +1494,32 @@ chain and its distances stay as they are.
   impostor with the light calculation through Bevy's lights, shadows and
   fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now,
   and so does the deprecated tree crate, with default settings and no
-  tuning; Flora's trees wait for step 5. With each lit by its own material, the median
+  tuning; Flora's trees use them since step 5. With each lit by its own material, the median
   brightness against the mesh at sizes 0.04, 0.18 and 0.5 is 1.00, 1.00
   and 1.00 for the boulder, 1.06, 1.00 and 0.98 for the limb, and 1.03,
   1.01 and 1.00 for the agaric; no outline or area figure moved. In a
   trial with matched materials the oak came within 0.03 of its mesh at
   every size, and the fir stayed 5–7% dark, from side views of its
   needles.
+  Step 5 has moved Flora's trees onto the shared baker. Flora draws each
+  tree's first level (`Impostors::request_drawn`, which Studio can use
+  too), and the new crate frames, fills and shrinks it, with the trees'
+  material texture, averaged normals, and coverage averaged in the smaller
+  levels (`LevelCoverage::Averaged`); trees use the same keys and disk
+  cache as the other assets. The light calculation now averages Bevy's
+  ambient reflection over the surfaces' angles to the viewer, which the
+  fir's small levels needed. The median brightness against the mesh at
+  0.04, 0.18 and 0.5 is now 0.98, 1.01 and 1.02 for the oak, 0.75, 0.89
+  and 0.88 for the fir, 1.00, 1.00 and 1.00 for the boulder, 1.06, 1.00
+  and 0.99 for the limb, and 1.04, 1.01 and 1.01 for the agaric. Against
+  step 1 the trees miss the plan's limits six times, all at 0.04 or in
+  the fir's outline: the oak's area at 0.04 (0.93 against 0.96), the
+  fir's area (0.80 against 0.82) and brightness (0.75 against 0.80) at
+  0.04, and the fir's `edge_95` at 0.04, 0.18 and 0.5 (3.8, 6.2 and 12.6
+  against 3.2, 5.5 and 11.0). A tree's impostor textures take 15.2 MiB. In one
+  timing run on a busy machine tree impostors drew about twice as slowly
+  as in step 1; how much of that is step 5's and how much the light
+  calculation's is still to be measured.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
   Studio can link. Saved impostors are now KTX2 only, as exact
@@ -1547,21 +1566,15 @@ chain and its distances stay as they are.
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
 - **Faults found and not fixed.** Step 4 is for the brightness ones. No step
   covers the others yet:
-  - **Every tree impostor is as rough and as reflective as every other.**
-    Flora's impostors have no material texture, so the shader uses
-    roughness 0.9 and reflectance 0.5 for all of them. The fir's needles
-    are about 0.48 rough, which is the fir's biggest fault, making it
-    12–15% too dark. Trees get their own material with step 5.
   - **Bake keys miss shared shader modules.** Each key covers the impostor
     crate's bake and finishing shaders and each asset's own bake shaders,
     but not the modules those import (such as the shared dither and
     triplanar code) or Bevy's, so a change there doesn't re-bake. The
     finisher's list of shaders (`FINISHER_SHADERS`) is kept by hand beside
-    the code that builds them.
-  - **The oak is too bright**, most of all when small. Flora's impostors
-    make the averaged normal full length again, which throws away how much
-    the normals under a pixel disagree. The light calculation fixes this
-    for impostors from the shared baker; the oak gets it with step 5.
+    the code that builds them. A tree's key also misses the tree
+    generator's own shader code and any authored branch-card files.
+  - **One failed tree impostor fails its whole batch**, including one that
+    times out, so every tree in that batch keeps its lower mesh.
   - **The light calculation leaves out a few of Bevy's lighting
     features**: textures projected by lights, a point or spot light's
     radius (each lights impostors as a point), the atmosphere's dimming of
@@ -1570,16 +1583,28 @@ chain and its distances stay as they are.
     about 80 for Bevy's.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
-  - **The fir's mesh gets about 25% brighter when small**, through its leaf
+  - **The fir's impostor gets darker in sunlight when small.** Lit by the
+    sun alone, its median brightness falls from 0.128 at 0.18 to 0.118 at
+    0.04 while its colour and material stay the same at every level. As
+    the smaller levels average the needles, the average normal turns
+    towards the viewer and shortens. Cause not yet traced.
+  - **Ambient light on smooth, dark surfaces strays when spread.** The
+    light calculation averages Bevy's ambient reflection over the cosines
+    to the viewer as an even interval, which strays up to 15% from the
+    average over the cone for a dark surface 0.5 rough. It stays within 4%
+    at the fir's roughness.
+  - **The fir's mesh gets about 15% brighter when small**, through its leaf
     texture's smaller mip levels. The impostor doesn't follow it. Flora's
-    bake also reads that texture without the mesh's anisotropic filtering.
+    bake reads that texture without the mesh's anisotropic filtering. Read
+    with the mesh's own sampler, the fir's impostor covered 11–12% less
+    area at every size and the oak's 4% less at 0.04, which misses the
+    plan's limits by more, so the bake keeps its own sampler.
   - **The fir loses area when small.** Flora's small mip levels aren't the
     cause: the ones used at these sizes hold 2–8% more leaf than full size.
   - **The limb loses area when small**, because twigs thinner than a texel
     average below the 0.5 cut-off in the smaller mip levels. Parallax adds
     5–8%.
   - **Studio's canopy tiles** are lit as if in full sun.
-  - **A tree's bark back faces** reach its impostor textures.
   - **Naga's Metal output can't multiply some vectors by a matrix.** In a
     WESL struct, a three-component vector followed by a scalar is written
     as a packed vector, which Metal won't multiply by a matrix. The surface

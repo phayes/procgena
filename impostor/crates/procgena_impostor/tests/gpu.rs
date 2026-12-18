@@ -12,6 +12,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
@@ -20,15 +22,23 @@ use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats, ImageSam
 use bevy::prelude::*;
 use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_asset::RenderAssets;
+use bevy::render::render_resource::{
+    BufferInitDescriptor, BufferUsages, LoadOp, Operations, RenderPassColorAttachment,
+    RenderPassDescriptor, StoreOp, TextureFormat,
+};
+use bevy::render::renderer::{RenderDevice, RenderQueue};
+use bevy::render::texture::GpuImage;
+use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, Impostor, ImpostorBakeCamera,
-    ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorMaterial, ImpostorPlugin,
-    ImpostorQuad, ImpostorRequest, ImpostorSettings, ImpostorWrites, Impostors, bake_standard,
+    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, FirstLevelToDraw,
+    FirstLevelsToDraw, Impostor, ImpostorBakeCamera, ImpostorBatch, ImpostorBatchProgress,
+    ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings,
+    ImpostorWrites, Impostors, bake_standard,
 };
 
 /// The longest the test waits for anything before failing.
@@ -950,6 +960,312 @@ fn a_bake_the_device_cannot_do_is_refused_once() {
     });
     assert!(cameras.is_empty(), "no bake starts");
     assert!(baked(&app, entity).is_none());
+    let key = app.world().get::<ImpostorRequest>(entity).unwrap().key;
+    let failure = app.world().resource::<Impostors>().failure(key);
+    assert!(
+        failure.is_some_and(|reason| reason.contains("limit")),
+        "{failure:?}"
+    );
+    assert_eq!(app.world().resource::<ImpostorWrites>().pending(), 0);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// What the test's caller does with each caller-drawn key's first level.
+#[derive(Clone, Debug)]
+enum Plan {
+    /// Clears every texture to [`DRAWN`] and hands it over with this
+    /// sphere: the centre's x, y and z, then the radius.
+    Draw([f32; 4]),
+    /// Fails it for this reason.
+    Fail(&'static str),
+    /// Never draws it.
+    Never,
+}
+
+/// Linear values the test's caller clears each first-level texture to:
+/// colour, normal and depth, then material.
+const DRAWN: [[f32; 4]; 3] = [
+    [0.25, 0.5, 1.0, 1.0],
+    [0.5, 1.0, 0.5, 0.75],
+    [0.3, 0.5, 0.0, 0.8],
+];
+
+/// The test's caller, in the render world: a plan per key, and how many
+/// first levels it has drawn.
+#[derive(Resource, Clone, Default)]
+struct Caller {
+    plans: Vec<(ImpostorKey, Plan)>,
+    draws: Arc<AtomicUsize>,
+}
+
+/// Adds the test's caller to `app`'s render world, following `plans`.
+/// Returns the count of first levels it draws.
+fn add_caller(app: &mut App, plans: Vec<(ImpostorKey, Plan)>) -> Arc<AtomicUsize> {
+    let caller = Caller {
+        plans,
+        draws: Arc::default(),
+    };
+    let draws = caller.draws.clone();
+    app.sub_app_mut(RenderApp)
+        .insert_resource(caller)
+        .add_systems(Render, draw_first_levels.in_set(RenderSystems::Queue));
+    draws
+}
+
+/// Draws, fails or ignores every first level waiting, as the test's
+/// caller's plans say.
+fn draw_first_levels(
+    mut to_draw: ResMut<FirstLevelsToDraw>,
+    caller: Res<Caller>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    images: Res<RenderAssets<GpuImage>>,
+) {
+    let waiting: Vec<FirstLevelToDraw> = to_draw.iter().cloned().collect();
+    for first in waiting {
+        let Some((_, plan)) = caller.plans.iter().find(|(key, _)| *key == first.key) else {
+            continue;
+        };
+        let sphere = match plan {
+            Plan::Draw(sphere) => sphere,
+            Plan::Fail(reason) => {
+                to_draw.fail(first.key, *reason);
+                continue;
+            }
+            Plan::Never => continue,
+        };
+
+        // Clear every texture, once they are all on the GPU.
+        let ids = [Some(first.colour), Some(first.detail), first.material];
+        let views: Vec<_> = ids
+            .into_iter()
+            .flatten()
+            .map(|id| images.get(id).map(|image| image.texture_view.clone()))
+            .collect();
+        let Some(views) = views.into_iter().collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let attachments: Vec<_> = views
+            .iter()
+            .zip(DRAWN)
+            .map(|(view, [r, g, b, a])| {
+                Some(RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: Operations {
+                        load: LoadOp::Clear(LinearRgba::new(r, g, b, a).into()),
+                        store: StoreOp::Store,
+                    },
+                })
+            })
+            .collect();
+        drop(encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("Test first level"),
+            color_attachments: &attachments,
+            ..Default::default()
+        }));
+        let buffer = device.create_buffer_with_data(&BufferInitDescriptor {
+            label: Some("Test sphere"),
+            contents: &sphere.map(f32::to_ne_bytes).concat(),
+            usage: BufferUsages::COPY_SRC,
+        });
+        queue.submit([encoder.finish()]);
+        to_draw.drawn(first.key, buffer);
+        caller.draws.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The key of a caller-drawn test impostor in specimen slot `slot`.
+fn drawn_key(slot: u32, bake: BakeSettings) -> ImpostorKey {
+    let pool = PoolId::new(
+        GeneratorKind::from_key("impostor.gpu_drawn"),
+        OptionsHash(0),
+    );
+    ImpostorKey::specimen(SpecimenId::new(0, pool, slot), bake, &[])
+}
+
+/// Asks `app` for every key in `keys` with `margin` each frame, until
+/// `done` holds. Panics after [`LIMIT`].
+fn request_drawn_until(
+    app: &mut App,
+    what: &str,
+    keys: &[ImpostorKey],
+    margin: f32,
+    mut done: impl FnMut(&Impostors) -> bool,
+) {
+    let mut cameras = HashSet::new();
+    update_until(app, what, &mut cameras, |app| {
+        let mut impostors = app.world_mut().resource_mut::<Impostors>();
+        for &key in keys {
+            impostors.request_drawn(key, margin);
+        }
+        done(&impostors)
+    });
+    assert!(cameras.is_empty(), "the plugin's cameras draw nothing");
+}
+
+/// The 4 × 4 views of 32 texels caller-drawn test impostors are baked
+/// with, and their material texture.
+const DRAWN_BAKE: BakeSettings = BakeSettings::new(4, 32).with_material();
+
+#[test]
+#[ignore = "requires a GPU"]
+fn caller_drawn_impostors_are_finished_kept_saved_and_loaded_again() {
+    let cache = folder("caller_drawn");
+    let key = drawn_key(1, DRAWN_BAKE);
+    let sphere = [0.5, 2.0, -1.0, 3.0];
+    let margin = 1.25;
+
+    // Drawn by the caller once, finished, kept and saved.
+    let mut app = headless_app(&cache, false, false);
+    let draws = add_caller(&mut app, vec![(key, Plan::Draw(sphere))]);
+    request_drawn_until(
+        &mut app,
+        "the drawn impostor",
+        &[key],
+        margin,
+        |impostors| impostors.get(key).is_some(),
+    );
+    request_drawn_until(&mut app, "more frames", &[key], margin, |_| true);
+    update_until(&mut app, "the files", &mut HashSet::new(), saved_all);
+    assert_eq!(draws.load(Ordering::Relaxed), 1, "drawn once");
+    let fresh = app
+        .world()
+        .resource::<Impostors>()
+        .get(key)
+        .unwrap()
+        .clone();
+    assert_eq!(fresh.center, Vec3::new(0.5, 2.0, -1.0));
+    assert_eq!(fresh.radius, 3.0 * margin);
+    assert_eq!(fresh.frames, DRAWN_BAKE.frames);
+    assert_eq!(fresh.coverage, DRAWN_BAKE.coverage);
+    assert_eq!(fresh.normals, DRAWN_BAKE.normals);
+    assert!(fresh.material.is_some());
+
+    // The finished textures hold what was drawn.
+    let size = DRAWN_BAKE.atlas_size();
+    let colour = read_level_0(&mut app, fresh.albedo.clone(), size);
+    let detail = read_level_0(&mut app, fresh.normal.clone(), size);
+    let material = read_level_0(&mut app, fresh.material.clone().unwrap(), size / 2);
+    let expected_colour = Color::from(LinearRgba::from_f32_array(DRAWN[0]))
+        .to_srgba()
+        .to_u8_array();
+    let byte = |value: f32| (value * 255.0).round() as u8;
+    for (texels, expected) in [
+        (&colour, expected_colour),
+        (&detail, DRAWN[1].map(byte)),
+        (&material, DRAWN[2].map(byte)),
+    ] {
+        for texel in texels.chunks(4) {
+            for (got, want) in texel.iter().zip(expected) {
+                assert!(got.abs_diff(want) <= 1, "{texel:?} for {expected:?}");
+            }
+        }
+    }
+    let fresh_material = drawn_with(&app, key);
+    let fresh_binding = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&fresh_material.0)
+        .unwrap()
+        .extension
+        .clone();
+    drop(app);
+    for texture in ["albedo", "normal", "material"] {
+        assert!(file(&cache, key, texture).exists(), "{texture} saved");
+    }
+
+    // A later run reads it from disk under the same key, without drawing,
+    // and binds it as the fresh one was bound.
+    let mut app = headless_app(&cache, false, false);
+    let draws = add_caller(&mut app, vec![(key, Plan::Draw(sphere))]);
+    request_drawn_until(
+        &mut app,
+        "the saved impostor",
+        &[key],
+        margin,
+        |impostors| impostors.get(key).is_some(),
+    );
+    assert_eq!(
+        draws.load(Ordering::Relaxed),
+        0,
+        "read from disk, not drawn"
+    );
+    let loaded = app
+        .world()
+        .resource::<Impostors>()
+        .get(key)
+        .unwrap()
+        .clone();
+    assert_eq!(loaded.center, fresh.center);
+    assert_eq!(loaded.radius, fresh.radius);
+    assert_eq!(loaded.frames, fresh.frames);
+    assert_eq!(loaded.coverage, fresh.coverage);
+    assert_eq!(loaded.normals, fresh.normals);
+    assert!(loaded.material.is_some());
+    let (handle, _) = drawn_with(&app, key);
+    let binding = &app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&handle)
+        .unwrap()
+        .extension;
+    assert_eq!(binding.params, fresh_binding.params);
+    assert_eq!(binding.normals, fresh_binding.normals);
+    assert!(binding.material.is_some());
+    let loaded_material = read_level_0(&mut app, loaded.material.clone().unwrap(), size / 2);
+    assert!(
+        loaded_material == material,
+        "the saved material is what was drawn"
+    );
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn caller_drawn_impostors_that_fail_or_are_never_drawn_fail_without_hanging() {
+    let cache = folder("caller_failed");
+    let mut app = headless_app(&cache, false, false);
+    app.world_mut()
+        .resource_mut::<ImpostorSettings>()
+        .caller_draw_frames = 30;
+    let failed = drawn_key(1, DRAWN_BAKE);
+    let empty = drawn_key(2, DRAWN_BAKE);
+    let never = drawn_key(3, DRAWN_BAKE);
+    // An atlas of 64 × 512 = 32768 texels a side, over every GPU's limit.
+    let refused = drawn_key(4, BakeSettings::new(64, 512));
+    let draws = add_caller(
+        &mut app,
+        vec![
+            (failed, Plan::Fail("the specimen has no mesh")),
+            (empty, Plan::Draw([0.0; 4])),
+            (never, Plan::Never),
+            (refused, Plan::Draw([0.0, 0.0, 0.0, 1.0])),
+        ],
+    );
+    let keys = [failed, empty, never, refused];
+    request_drawn_until(&mut app, "every failure", &keys, 1.0, |impostors| {
+        keys.iter().all(|key| impostors.failure(*key).is_some())
+    });
+    let impostors = app.world().resource::<Impostors>();
+    let failure = |key| impostors.failure(key).unwrap().to_string();
+    assert!(failure(failed).contains("no mesh"), "{}", failure(failed));
+    assert!(failure(empty).contains("empty"), "{}", failure(empty));
+    assert!(failure(never).contains("30 frames"), "{}", failure(never));
+    assert!(failure(refused).contains("limit"), "{}", failure(refused));
+    assert!(keys.iter().all(|key| impostors.get(*key).is_none()));
+    assert_eq!(
+        draws.load(Ordering::Relaxed),
+        1,
+        "only the empty one is drawn"
+    );
+
+    // A failed key isn't tried again.
+    request_drawn_until(&mut app, "more frames", &keys, 1.0, |_| true);
+    assert_eq!(draws.load(Ordering::Relaxed), 1);
     assert_eq!(app.world().resource::<ImpostorWrites>().pending(), 0);
     let _ = std::fs::remove_dir_all(&cache);
 }

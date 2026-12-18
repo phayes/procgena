@@ -1,10 +1,12 @@
 //! Submit generated buffers directly to the shared renderer. A single
-//! command buffer orders painting, both levels and the game-level bake
-//! before any camera can use the resulting draw calls.
+//! command buffer orders painting and both levels before any camera can
+//! use the resulting draw calls. When the impostor plugin waits for a
+//! specimen's impostor, a later command buffer measures the game level
+//! and draws the impostor's first level from it.
 use super::{
     Job, Request,
+    bake::{Drawer, Surface},
     shader_constants::{DRAW_WORDS, LIVE_COUNT, WORKGROUP},
-    surface::Sphere,
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -20,6 +22,8 @@ use bevy::{
 };
 use procgena_core_bevy::instanced::*;
 use procgena_gpu::{Generator, GpuMesh, Specimen, flora_maps::Painter};
+use procgena_impostor::{FirstLevelToDraw, FirstLevelsToDraw};
+use procgena_impostor_bake::{BakeError, Bounds, LiveCount, Measurer, Vertices};
 use std::{collections::HashMap, sync::Arc};
 use wgpu::{BufferUsages as U, util::DeviceExt};
 
@@ -29,6 +33,9 @@ struct Jobs(HashMap<ExternalMeshId, Job>);
 #[derive(Default)]
 struct Resident {
     jobs: HashMap<ExternalMeshId, Job>,
+    /// The bounds of each generated request's game level, which its
+    /// impostor is framed by.
+    bounds: HashMap<ExternalMeshId, wgpu::Buffer>,
     pipelines: Option<Pipelines>,
 }
 
@@ -36,9 +43,10 @@ struct Pipelines {
     generator: Generator,
     painter: Painter,
     split: wgpu::ComputePipeline,
-    measure: wgpu::ComputePipeline,
-    bake: wgpu::RenderPipeline,
-    filter: super::bake::Filter,
+    /// Measures the sphere an impostor is framed by, or why the device
+    /// can't.
+    measurer: Result<Measurer, BakeError>,
+    drawer: Drawer,
     layout: MeshVertexBufferLayoutRef,
 }
 
@@ -61,10 +69,12 @@ fn extract(mut jobs: ResMut<Jobs>, batches: Extract<Query<&Job>>) {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn prepare(
     jobs: Res<Jobs>,
     mut resident: Local<Resident>,
     mut external: ResMut<ExternalMeshes>,
+    mut to_draw: ResMut<FirstLevelsToDraw>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
     images: Res<RenderAssets<GpuImage>>,
@@ -72,6 +82,7 @@ fn prepare(
 ) {
     let Resident {
         jobs: ready,
+        bounds,
         pipelines,
     } = &mut *resident;
     ready.retain(|id, job| {
@@ -85,8 +96,11 @@ fn prepare(
         for part in job.0.ids.into_iter().flatten() {
             external.0.remove(&part);
         }
+        bounds.remove(id);
         false
     });
+
+    // Generate and paint every new request whose maps are on the GPU.
     let d = device.wgpu_device();
     for (id, job) in &jobs.0 {
         if ready.contains_key(id) {
@@ -97,7 +111,6 @@ fn prepare(
             .maps
             .iter()
             .flatten()
-            .chain(request.bake.iter().flat_map(|bake| &bake.atlas))
             .any(|h| images.get(h).is_none())
         {
             continue;
@@ -105,7 +118,7 @@ fn prepare(
         let pipelines = pipelines.get_or_insert_with(|| Pipelines::new(d, &mut layouts));
         let mut encoder = d.create_command_encoder(&Default::default());
         match pipelines.encode(d, &mut encoder, request, &images) {
-            Ok(parts) => {
+            Ok((parts, game_bounds)) => {
                 queue.submit([encoder.finish()]);
                 let _ = request.submitted.set(Ok(()));
                 external.0.extend(
@@ -115,6 +128,7 @@ fn prepare(
                         .flatten()
                         .zip(parts.into_iter().flatten()),
                 );
+                bounds.insert(*id, game_bounds);
             }
             Err(message) => {
                 error!(
@@ -125,6 +139,48 @@ fn prepare(
             }
         }
         ready.insert(*id, job.clone());
+    }
+
+    // Draw the first level of every impostor the impostor plugin is
+    // waiting for, once its meshes are generated.
+    for (id, job) in ready.iter() {
+        let request = &job.0;
+        let Some(bake) = &request.bake else {
+            continue;
+        };
+        let Some(first) = to_draw.get(bake.key).cloned() else {
+            continue;
+        };
+        if let Some(Err(message)) = request.submitted.get() {
+            to_draw.fail(bake.key, message.clone());
+            continue;
+        }
+        let (Some(pipelines), Some(game_bounds)) = (pipelines.as_ref(), bounds.get(id)) else {
+            continue;
+        };
+        let parts = request.ids[0].map(|part| external.0.get(&part));
+        let [Some(wood), Some(leaves)] = parts else {
+            continue;
+        };
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let parts = [wood.clone(), leaves.clone()];
+        match pipelines.draw_impostor(
+            d,
+            &mut encoder,
+            request,
+            &first,
+            &parts,
+            game_bounds,
+            &images,
+        ) {
+            Ok(Some(sphere)) => {
+                queue.submit([encoder.finish()]);
+                to_draw.drawn(bake.key, sphere);
+            }
+            // Its textures aren't on the GPU yet.
+            Ok(None) => {}
+            Err(message) => to_draw.fail(bake.key, message),
+        }
     }
 }
 
@@ -157,25 +213,12 @@ impl Pipelines {
             compilation_options: Default::default(),
             cache: None,
         });
-        let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Flora bake sphere"),
-            source: wgpu::ShaderSource::Wgsl(linked_wgsl!("sphere").into()),
-        });
-        let measure = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("Flora bake sphere"),
-            layout: None,
-            module: &shader,
-            entry_point: Some("measure"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
         Self {
             generator: Generator::new(d),
             painter: Painter::default(),
             split,
-            measure,
-            bake: super::bake::pipeline(d),
-            filter: super::bake::Filter::new(d),
+            measurer: Measurer::new(d),
+            drawer: Drawer::new(d),
             layout: vertex_layout(layouts),
         }
     }
@@ -186,7 +229,7 @@ impl Pipelines {
         e: &mut wgpu::CommandEncoder,
         r: &Arc<Request>,
         images: &RenderAssets<GpuImage>,
-    ) -> Result<[[ExternalMesh; 2]; 2], String> {
+    ) -> Result<([[ExternalMesh; 2]; 2], wgpu::Buffer), String> {
         let spec = Specimen {
             kind: "flora",
             value: procgena_core::recipe::to_value(&r.options).into(),
@@ -230,82 +273,92 @@ impl Pipelines {
             }
         }
         let levels = [self.parts(d, e, &game)?, self.parts(d, e, &lower)?];
-        if let Some(bake) = &r.bake {
-            let sphere = self.measure(d, e, &game, &levels[0][0]);
-            let targets = bake
-                .atlas
-                .each_ref()
-                .map(|h| &*images.get(h).unwrap().texture);
-            let surfaces = std::array::from_fn(|i| {
-                let image = |h| images.get(h).unwrap();
-                super::bake::Surface {
-                    albedo: &image(&r.maps[i][0]).texture_view,
-                    normal: r.maps[i].get(1).map(|h| {
-                        let normal = image(h);
-                        (&*normal.texture_view, normal.texture_descriptor.format)
-                    }),
-                    shading: r.shading[i],
-                }
-            });
-            self.filter.encode(d, e, targets, |e, targets| {
-                super::bake::encode(d, e, &self.bake, &sphere, &levels[0], targets, surfaces)
-            });
-            // Hand the sphere to the main world once the GPU has measured it.
-            let staging = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("Flora bake sphere readback"),
-                size: 16,
-                usage: U::COPY_DST | U::MAP_READ,
-                mapped_at_creation: false,
-            });
-            e.copy_buffer_to_buffer(&sphere, 0, &staging, 0, 16);
-            let request = r.clone();
-            e.map_buffer_on_submit(&staging.clone(), wgpu::MapMode::Read, .., move |result| {
-                let measured = result.map_err(|e| e.to_string()).and_then(|()| {
-                    let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
-                    let values: [f32; 4] = bytemuck::pod_read_unaligned(&bytes);
-                    Sphere::from_measured(values)
-                });
-                let _ = request.measured.set(measured);
-            });
-        }
-        Ok(levels)
+        Ok((levels, game.bounds))
     }
 
-    /// Measure the sphere the bake of `game` is framed by, from its bounds
-    /// and its split vertices `split`. Returns a 16-byte buffer holding the
-    /// centre and the radius as four `f32`, usable as a uniform.
-    fn measure(
+    /// Records the measuring of the game level `parts` (wood, then leaves,
+    /// sharing one vertex buffer), whose bounds are in `game_bounds`, and
+    /// the drawing of `first`, its impostor's first level, framed around
+    /// the measured sphere. Returns the sphere's buffer, or `None` while
+    /// `first`'s textures aren't on the GPU yet.
+    ///
+    /// Returns an error if the device can't measure the mesh, or the
+    /// impostor's settings have no material texture.
+    #[expect(clippy::too_many_arguments, reason = "one bake's inputs")]
+    fn draw_impostor(
         &self,
         d: &wgpu::Device,
         e: &mut wgpu::CommandEncoder,
-        game: &GpuMesh,
-        split: &ExternalMesh,
-    ) -> wgpu::Buffer {
-        let sphere = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Flora bake sphere"),
-            contents: &[0; 16],
-            usage: U::STORAGE | U::UNIFORM | U::COPY_SRC,
-        });
-        let entries = [&*split.vertices, &game.bounds, &*split.args, &sphere]
-            .into_iter()
-            .enumerate()
-            .map(|(i, b)| wgpu::BindGroupEntry {
-                binding: i as u32,
-                resource: b.as_entire_binding(),
-            })
-            .collect::<Vec<_>>();
-        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &self.measure.get_bind_group_layout(0),
-            entries: &entries,
-            label: None,
-        });
-        let mut pass = e.begin_compute_pass(&Default::default());
-        pass.set_pipeline(&self.measure);
-        pass.set_bind_group(0, &group, &[]);
-        // `parts` has checked this count against the device's limits.
-        pass.dispatch_workgroups(workgroups(game.vertex_count), 1, 1);
-        drop(pass);
-        sphere
+        r: &Request,
+        first: &FirstLevelToDraw,
+        parts: &[ExternalMesh; 2],
+        game_bounds: &wgpu::Buffer,
+        images: &RenderAssets<GpuImage>,
+    ) -> Result<Option<wgpu::Buffer>, String> {
+        // The textures to draw, once the GPU has them.
+        let Some(material) = first.material else {
+            return Err("tree impostors are baked with a material texture".into());
+        };
+        let view = |id| images.get(id).map(|image| &*image.texture_view);
+        let (Some(colour), Some(detail), Some(material)) =
+            (view(first.colour), view(first.detail), view(material))
+        else {
+            return Ok(None);
+        };
+
+        // The sphere, from the split vertices the main pass draws.
+        let measurer = self.measurer.as_ref().map_err(ToString::to_string)?;
+        let sphere = measurer
+            .encode(
+                d,
+                e,
+                Vertices {
+                    buffer: &parts[0].vertices,
+                    stride: 64,
+                    position_offset: 0,
+                },
+                Bounds::Ordered {
+                    buffer: game_bounds,
+                    offset: 0,
+                },
+                Some(LiveCount {
+                    buffer: &parts[0].args,
+                    offset: u64::from(LIVE_COUNT * 4),
+                }),
+            )
+            .map_err(|error| error.to_string())?;
+
+        // Each part's maps.
+        let map = |h: &Handle<Image>| {
+            images
+                .get(h)
+                .map(|image| (&*image.texture_view, image.texture_descriptor.format))
+        };
+        let mut surfaces = Vec::new();
+        for (maps, shading) in r.maps.iter().zip(r.shading) {
+            let [albedo, normal, orm] = [0, 1, 2].map(|i| maps.get(i).and_then(map));
+            let Some((albedo, _)) = albedo else {
+                return Ok(None);
+            };
+            surfaces.push(Surface {
+                albedo,
+                normal,
+                orm: orm.map(|(orm, _)| orm),
+                shading,
+            });
+        }
+        let surfaces: [Surface; 2] = surfaces.try_into().ok().expect("bark and leaves");
+
+        self.drawer.encode(
+            d,
+            e,
+            &first.config,
+            &sphere,
+            parts,
+            [colour, detail, material],
+            surfaces,
+        );
+        Ok(Some(sphere))
     }
 
     fn parts(

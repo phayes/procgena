@@ -196,15 +196,34 @@ fn spread_light(surface: SpreadSurface, to_light: vec3<f32>) -> vec3<f32> {
 ///
 /// Bevy's ambient light reaches a surface equally from every direction, so
 /// the spread changes only how much of it is reflected at grazing angles;
-/// this takes that at the axis of the surfaces the viewer sees. It is
-/// Bevy's `ambient_light` for an ordinary `StandardMaterial` facing that
-/// axis.
+/// this averages that over the surfaces the viewer sees. With a length of
+/// 1 it is Bevy's `ambient_light` for an ordinary `StandardMaterial`.
 fn spread_ambient(surface: SpreadSurface) -> vec3<f32> {
     let rough_ab = F_AB(1.0, surface.NdotV);
     let diffuse = surface.diffuse_color * rough_ab.x + rough_ab.y;
-    let f_ab = F_AB(surface.perceptual_roughness, surface.NdotV);
+    let f_ab = seen_f_ab(surface);
     let specular = (surface.f0 * f_ab.x + f_ab.y) * surface.f90;
     return diffuse + specular;
+}
+
+/// Bevy's `F_AB` for `surface`'s roughness, averaged over the cosines to
+/// the viewer of the surfaces the viewer sees: spread evenly over the
+/// interval with the cone's mean and variance, cut at 0 and 1. When the
+/// interval is narrow, as at a length of 1, it is `F_AB` at the axis.
+fn seen_f_ab(surface: SpreadSurface) -> vec2<f32> {
+    let mean = surface.cone.length * dot(surface.direction, surface.to_viewer);
+    let low = clamp(mean - surface.view_half_width, 0.0001, 1.0);
+    let high = clamp(mean + surface.view_half_width, 0.0001, 1.0);
+    if high - low <= 1e-3 {
+        return F_AB(surface.perceptual_roughness, surface.NdotV);
+    }
+    // The midpoints of four equal parts of the interval.
+    var sum = vec2<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let x = mix(low, high, (f32(k) + 0.5) * 0.25);
+        sum += F_AB(surface.perceptual_roughness, x);
+    }
+    return sum * 0.25;
 }
 
 /// The length to light a texel with, from the length `raw` of its average
