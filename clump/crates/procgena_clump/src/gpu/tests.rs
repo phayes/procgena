@@ -439,7 +439,7 @@ fn crevice() -> SurfaceMesh {
 
 /// A procgena_stone flat slab at `resolution` cells per axis.
 fn slab(resolution: u32) -> SurfaceMesh {
-    let mut options = procgena_stone::StoneRecipe::flat_slab().stone.clone();
+    let mut options = crate::test_library::stone("flat_slab").stone.clone();
     options.mesh.game_level =
         procgena_stone::StoneDetail::new(resolution, procgena_stone::TextureSize::Size1k);
     let stone = procgena_stone::Stone::new(options).unwrap();
@@ -997,8 +997,8 @@ fn vec3_at(words: &[u32], at: u32) -> Vec3 {
 #[test]
 #[ignore = "gpu: needs a GPU adapter"]
 fn gpu_facing_triangles_match_the_cpu() {
-    use crate::patch::{facing_triangles, welded_normals};
     use crate::Direction;
+    use crate::patch::{facing_triangles, welded_normals};
 
     let (device, queue) = device();
     let mut bumpy = SurfaceMesh::ground(2.0, 24);

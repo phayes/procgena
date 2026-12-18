@@ -1003,9 +1003,9 @@ mod tests {
             ("flat grid", SurfaceMesh::ground(1.0, 64)),
             (
                 "flat slab",
-                stone(procgena_stone::StoneRecipe::flat_slab(), 64),
+                stone(&crate::test_library::stone("flat_slab"), 64),
             ),
-            ("boulder", stone(procgena_stone::StoneRecipe::boulder(), 96)),
+            ("boulder", stone(&crate::test_library::stone("boulder"), 96)),
         ];
         let mut options = ClumpOptions::default();
         options.mask.exposure_rays = 0;

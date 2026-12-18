@@ -1,13 +1,15 @@
-//! The built-in clump recipes for the crate's tests, read from the assets
-//! folder.
+//! The built-in clump and stone recipes for the crate's tests, read from the
+//! assets folder.
 
 use std::sync::{Arc, LazyLock};
 
 use procgena_core::library::{Library, assets_dir};
+use procgena_stone::StoneRecipe;
 
 use crate::ClumpRecipe;
 
-/// A library of clumps with the built-in recipes of the assets folder.
+/// A library of clumps and stones with the built-in recipes of the assets
+/// folder.
 ///
 /// # Panics
 ///
@@ -15,7 +17,7 @@ use crate::ClumpRecipe;
 pub(crate) fn library() -> Library {
     static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
-        library.register::<ClumpRecipe>();
+        library.register::<ClumpRecipe>().register::<StoneRecipe>();
         library
             .load_assets(&assets_dir())
             .expect("the assets folder reads");
@@ -30,6 +32,15 @@ pub(crate) fn library() -> Library {
 ///
 /// If there is none.
 pub(crate) fn recipe(key: &str) -> Arc<ClumpRecipe> {
+    library().resolve(key).unwrap()
+}
+
+/// The built-in stone recipe `key`, for rocks to grow clumps on.
+///
+/// # Panics
+///
+/// If there is none.
+pub(crate) fn stone(key: &str) -> Arc<StoneRecipe> {
     library().resolve(key).unwrap()
 }
 

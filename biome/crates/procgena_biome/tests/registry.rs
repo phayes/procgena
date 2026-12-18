@@ -535,6 +535,19 @@ fn built_in_biomes_read_from_files_keep_the_catalogue_order() {
     let _ = std::fs::remove_dir_all(&assets);
     std::fs::create_dir_all(&assets).unwrap();
     std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+
+    // The other kinds' built-in files, which the Biomes' Ecotopes name.
+    let built_ins = procgena_core::library::assets_dir().join("recipes");
+    for kind in std::fs::read_dir(&built_ins).unwrap() {
+        let kind = kind.unwrap().path();
+        let copy = assets.join("recipes").join(kind.file_name().unwrap());
+        std::fs::create_dir_all(&copy).unwrap();
+        for file in std::fs::read_dir(&kind).unwrap() {
+            let file = file.unwrap().path();
+            std::fs::copy(&file, copy.join(file.file_name().unwrap())).unwrap();
+        }
+    }
+
     for file in procgena_biome::BiomeFile::all() {
         let document = Document {
             name: Some(file.name().to_owned()),

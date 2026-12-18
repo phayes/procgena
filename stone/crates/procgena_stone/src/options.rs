@@ -530,7 +530,9 @@ mod tests {
             ["striated_grey_granite"]
         );
         assert_eq!(
-            StoneRecipe::cliff_chunk().stone.texture_names(),
+            crate::test_library::recipe("cliff_chunk")
+                .stone
+                .texture_names(),
             ["rust_brown_outcrop"]
         );
     }
