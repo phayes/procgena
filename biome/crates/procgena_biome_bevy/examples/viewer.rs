@@ -24,8 +24,8 @@
 //!
 //! - `--no-textures` uses procedural foliage and plain stone, mushroom and
 //!   deadwood colours. By default the renderer paints surfaces on the GPU
-//!   and loads authored cards from tree/assets/textures.
-//!   Prepare the cards with `uv run --project tools textures download tree`.
+//!   and loads authored cards from assets/textures.
+//!   Prepare the cards with `uv run --project tools textures download tree --only cards`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -170,7 +170,7 @@ fn main() {
             ..default()
         },
         DeadwoodPlugin {
-            card_root: "tree/assets/textures".into(),
+            card_root: "assets/textures".into(),
             textures: textured,
             ..default()
         },
@@ -182,9 +182,7 @@ fn main() {
         PlantPlugins,
         EcotopePlugin,
     ))
-    .insert_resource(procgena_flora_bevy::FloraCardRoot(
-        "tree/assets/textures".into(),
-    ))
+    .insert_resource(procgena_flora_bevy::FloraCardRoot("assets/textures".into()))
     .insert_resource(ClearColor(Color::srgb(0.62, 0.72, 0.8)))
     .insert_resource(ScreenshotPath(value("--screenshot")))
     .insert_resource(Scene {

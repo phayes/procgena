@@ -35,13 +35,14 @@ use surface::Request;
 /// ends at the lower mesh.
 pub struct FloraPlugin;
 
-/// Asset path for authored branch cards shared with deadwood.
+/// The asset folder holding the `leaves/` folder of authored cards, shared
+/// with deadwood. Defaults to `textures`.
 #[derive(Resource)]
 pub struct FloraCardRoot(pub String);
 
 impl Default for FloraCardRoot {
     fn default() -> Self {
-        Self("procgena_tree/textures".into())
+        Self("textures".into())
     }
 }
 

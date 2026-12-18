@@ -55,12 +55,20 @@ kind. The colour image contains the alpha cutout. Bevy uses the authored
 normal map where available. A surface recipe with the same key cannot
 change the image, its alpha mask or the placement of the card.
 
-Set `card_root` to the Bevy asset directory containing `leaves/`. The
-plugins share the default `procgena_tree/textures`.
-Choose BC7 or UASTC with `card_compression`. The biome viewer shares the
-tree directory for both. Run `uv run --project tools textures download tree`
-at the workspace root for that viewer. Studio also looks for the BC7 files
-in the workspace, then uses a checksum-verified cache and download.
+The workspace's `assets/textures/cards.json` lists every card with its
+download URL and checksum; the card files themselves are downloaded into
+`assets/textures/leaves/` and are not committed. Run
+`uv run --project tools textures download tree --only cards` at the
+workspace root to fetch them for the viewers. Studio downloads each card
+it needs into the same folder, checks it against its checksum, and then
+reads the saved file, also offline.
+
+In a game, set `card_root` to the Bevy asset folder containing `leaves/`.
+The plugins share the default `textures`, so the cards go in
+`<your assets folder>/textures/leaves/`; add `--dest <your assets
+folder>/textures` to the download. Games that kept cards under the old
+default, `procgena_tree/textures`, must move them or set `card_root`.
+Choose BC7 or UASTC with `card_compression`.
 
 ## Compare surface maps
 

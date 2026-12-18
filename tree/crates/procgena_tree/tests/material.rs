@@ -44,16 +44,27 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-/// The repository's `assets/textures/` folder.
+/// The tree's `assets/textures/` folder, which holds the bark and the manifest.
 fn texture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/textures")
 }
 
-/// Reads metadata for a path relative to `assets/textures/`.
+/// The workspace's `assets/textures/` folder, which holds the leaf cards.
+fn card_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../assets/textures")
+}
+
+/// Reads metadata for a path relative to a texture folder: the workspace's
+/// for leaf cards, the tree's for everything else.
 /// Panics if the file cannot be read, lacks the KTX2 signature, or is too short
 /// for the fields read here. This is a test helper, not a full file validator.
 fn ktx2_header(rel: &str) -> Ktx2Header {
-    let path = texture_dir().join(rel);
+    let dir = if rel.starts_with("leaves/") {
+        card_dir()
+    } else {
+        texture_dir()
+    };
+    let path = dir.join(rel);
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     assert_eq!(bytes[..12], KTX2_IDENTIFIER, "{rel} is not KTX2");
 

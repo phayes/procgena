@@ -142,7 +142,7 @@ impl Default for DeadwoodPlugin {
         Self {
             impostor: Some(default_deadwood_impostor()),
             textures: true,
-            card_root: "procgena_tree/textures".into(),
+            card_root: "textures".into(),
             card_compression: procgena_deadwood::TextureCompression::Bc7,
             texture_size: TextureSize::Size1k,
         }

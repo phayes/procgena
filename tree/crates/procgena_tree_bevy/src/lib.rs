@@ -61,8 +61,10 @@
 //! ## Textures
 //!
 //! The plugin paints bark on the GPU. Set `card_root` to the asset folder
-//! containing `leaves/` for the authored cards. It defaults to
-//! `procgena_tree/textures`. Select BC7 or UASTC with `card_compression`.
+//! containing `leaves/` for the authored cards. It defaults to `textures`,
+//! so the cards go in `<your assets folder>/textures/leaves/`; download them
+//! with `uv run --project tools textures download tree --only cards --dest
+//! <your assets folder>/textures`. Select BC7 or UASTC with `card_compression`.
 //! Use `textures: false` to draw plain colours.
 //!
 //! Bark normal maps add lighting detail without extra geometry. Keep the default
@@ -290,7 +292,7 @@ impl Default for TreePlugin {
     fn default() -> Self {
         Self {
             textures: true,
-            card_root: "procgena_tree/textures".into(),
+            card_root: "textures".into(),
             card_compression: procgena_tree::TextureCompression::Bc7,
 
             impostor: Some(default_tree_impostor()),

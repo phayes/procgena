@@ -149,12 +149,11 @@ fn main() {
             .unwrap_or_else(|error| panic!("no recipe called {name:?}: {error}"))
     });
 
-    let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tree/assets");
+    let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     let plugin_defaults = DeadwoodPlugin::default();
     let plugin = DeadwoodPlugin {
         impostor: plugin_defaults.impostor.filter(|_| !has("--no-impostors")),
         textures: !has("--no-textures"),
-        card_root: "textures".into(),
         ..plugin_defaults
     };
     // With `--headless`, run without a window on a fixed 60 Hz loop.

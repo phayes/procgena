@@ -37,8 +37,9 @@ const LIMIT: Duration = Duration::from_secs(180);
 /// Frames with no pipeline compiling that count as finished.
 const SETTLED_FRAMES: u32 = 10;
 
-/// The shared authored cards from `uv run --project tools textures download tree`.
-const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tree/assets");
+/// The workspace's assets folder, which holds the authored cards once
+/// `uv run --project tools textures download tree --only cards` has run.
+const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
 
 /// An app that renders into an image instead of a window.
 fn headless_app() -> App {
@@ -58,10 +59,7 @@ fn headless_app() -> App {
                 file_path: ASSETS.to_owned(),
                 ..default()
             }),
-        DeadwoodPlugin {
-            card_root: "textures".into(),
-            ..default()
-        },
+        DeadwoodPlugin::default(),
     ));
 
     // The renderer starts in the background; wait for it.

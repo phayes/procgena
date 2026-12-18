@@ -215,7 +215,8 @@
 //! [`BarkMaterial`] and [`LeafMaterial`] describe appearance settings for a renderer.
 //! Texture images are not bundled with the crate. From the workspace root, run
 //! `uv run --project tools textures download tree` to save ready-made KTX2
-//! textures in `tree/assets/textures/`. The command downloads all leaf textures and the 512 and 1k bark sizes by default;
+//! textures: bark in `tree/assets/textures/` and leaf cards in the workspace's
+//! `assets/textures/leaves/`. The command downloads all leaf textures and the 512 and 1k bark sizes by default;
 //! add `--sizes 512,1k,2k` to include 2k bark. Each image comes in two formats:
 //!
 //! - BC7 for GPUs that support it, including most desktop GPUs.

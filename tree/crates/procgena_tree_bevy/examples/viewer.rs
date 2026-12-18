@@ -243,7 +243,7 @@ fn main() -> AppExit {
     let headless = viewer.headless;
     let defaults = DefaultPlugins
         .set(AssetPlugin {
-            file_path: "../../assets".to_owned(),
+            file_path: "../../../assets".to_owned(),
             ..default()
         })
         .set(RenderPlugin {
@@ -277,7 +277,6 @@ fn main() -> AppExit {
 
     let impostor = viewer.impostors.then(default_tree_impostor);
     app.add_plugins(TreePlugin {
-        card_root: "textures".into(),
         textures: true,
         impostor,
         fruit_impostor,

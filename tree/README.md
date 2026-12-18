@@ -217,7 +217,7 @@ Studio and Bevy generate [texture recipes](../texture/README.md) from the select
 
 For standalone image export, the optional `assets/textures/` directory holds KTX2 textures, which are not
 included in the crate. Download them with `uv run --project tools textures download tree`, which
-fetches every leaf and the 512 and 1k bark sizes (add `--sizes 512,1k,2k` for
+fetches every leaf card, into the workspace's `assets/textures/leaves/`, and the 512 and 1k bark sizes (add `--sizes 512,1k,2k` for
 2k bark). Every texture comes in two formats:
 
 - BC7 for GPUs that support BC7 compression, including most desktop GPUs.

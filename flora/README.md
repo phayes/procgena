@@ -75,8 +75,9 @@ settings. A tree that names one is grown with `procgena_gpu`'s
 `Generator::encode_flora`, which takes the texture's settings: look them up
 with `TextureOptions::find(&library, name)`. `recipe.leafCard` selects an authored cutout independently of
 the surface. The `native` choice uses the species atlas. Bevy looks for
-authored cards under `FloraCardRoot` in the tree assets. Keep the maple
-card available when using the two Procgena maples.
+authored cards in the `leaves/` folder under `FloraCardRoot`, by default
+`textures/leaves/` in the app's assets folder. Keep the maple card
+available when using the two Procgena maples.
 
 ## Run examples
 

@@ -210,7 +210,7 @@ fn main() -> AppExit {
             ..default()
         },
     ))
-    .insert_resource(FloraCardRoot("tree/assets/textures".into()))
+    .insert_resource(FloraCardRoot("assets/textures".into()))
     .insert_resource(viewer)
     .insert_resource(camera)
     .add_systems(Startup, setup)

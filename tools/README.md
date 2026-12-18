@@ -17,6 +17,12 @@ bark, snow…) and cards (transparent leaf or stalk images). The finished files
 live in a public bucket, `gs://ze_textures/<project>/`, and are listed with
 SHA-256 checksums in `<project>/assets/textures/assets_manifest.json`.
 
+A project's `textures.yml` may give its cards their own folder, as `tree`
+does: its leaf cards go into the workspace's `assets/textures/leaves/`, which
+Git ignores, and `assets/textures/cards.json`, which is committed, lists them
+with their download URLs and checksums for Studio and the library. They are
+still published in the project's bucket folder, at `tree/leaves/`.
+
 ### Getting the textures
 
 Most people only need the finished textures, to run the viewers, examples and
@@ -27,9 +33,14 @@ uv run --project tools textures download tree
 ```
 
 This saves the 512 and 1k sizes in both GPU formats into
-`<project>/assets/textures/`. Add `--sizes 512,1k,2k` for the large size,
-`--formats bc7` for one format, or `--images` for the JPEG/PNG images that
-model export (glTF, OBJ) uses. Files that already match the manifest are kept.
+`<project>/assets/textures/`, and cards into their own folder if the project
+names one. Add `--sizes 512,1k,2k` for the large size,
+`--formats bc7` for one format, `--only cards` or `--only surfaces` for part
+of the files, or `--images` for the JPEG/PNG images that
+model export (glTF, OBJ) uses. `--dest <folder>` saves everything, cards
+included, into one folder, such as a game's `assets/textures`. Files that
+already match the manifest are kept. Studio downloads the cards it needs by
+itself.
 
 ### Making textures
 
@@ -38,8 +49,8 @@ To add or change textures, edit the project's `textures.yml`, then:
 | Step | Command | What it does |
 |------|---------|--------------|
 | 1 | `textures fetch <project> [ID…]` | Downloads each surface set's 2k source images from its website into `<project>/prior_art/textures/<id>/`, with an `info.json` holding the title, authors and licence. |
-| 2 | `textures convert <project> [ID…]` | Writes the KTX2 GPU textures into `<project>/assets/textures/`. `--only surfaces`, `cards` or `clumps` limits the work. |
-| 3 | `textures manifest <project>` | Writes `assets_manifest.json` from the KTX2 files and prints the upload commands. |
+| 2 | `textures convert <project> [ID…]` | Writes the KTX2 GPU textures into `<project>/assets/textures/`, and cards into their own folder if the project names one. `--only surfaces`, `cards` or `clumps` limits the work. |
+| 3 | `textures manifest <project>` | Writes `assets_manifest.json` from the KTX2 files, and `cards.json` beside the cards if the project names a folder for them, and prints the upload commands. It uploads nothing itself. |
 | 4 | `textures images <project>` | Writes the JPEG/PNG export images and `images/images_manifest.json`, and prints the upload command. |
 
 `prior_art/` is ignored by Git. Cards and hand-downloaded (`manual`) sets read
@@ -74,6 +85,9 @@ OpenGL (+Y) convention.
 - `textures average-colors <project>` prints each surface set's average colour
   as Rust table rows, for tables such as procgena_tree's `BARK_AVERAGE_COLORS`.
   Run it after changing bark textures and paste the output into the table.
+- `textures cards <project>` writes `cards.json` from the project's committed
+  `assets_manifest.json`, without reading any texture file or downloading
+  anything. Use it when the manifest changed but the KTX2 files aren't at hand.
 - `textures key-card INPUT PREFIX` cuts reddish stalks (such as moss
   sporophytes) out of a photo on a light background, writing a card image and
   a normal map for a `generated` card.

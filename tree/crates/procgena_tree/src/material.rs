@@ -184,11 +184,12 @@ impl LeafMap {
     }
 }
 
-/// Builds a path relative to `assets/textures/`, such as `"leaves/oak-color-bc7.ktx2"`.
+/// Builds a path relative to a texture folder, such as `"leaves/oak-color-bc7.ktx2"`.
 ///
 /// Use a name from [`LEAF_KINDS`] for `kind`. Leaf textures have one size per kind,
 /// so no size argument is needed. Download the files with
-/// `uv run --project tools textures download tree` from the workspace root.
+/// `uv run --project tools textures download tree --only cards` from the
+/// workspace root; they go into the workspace's `assets/textures/`.
 ///
 /// This function only builds a path; it does not check that the file exists. Request
 /// [`LeafMap::Normal`] only when [`leaf_has_normal_map`] returns true for `kind`.

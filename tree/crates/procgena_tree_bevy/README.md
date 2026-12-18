@@ -61,8 +61,10 @@ rectangles. Add textures to give leaves their outline and bark its surface detai
 ## Textures
 
 The plugin paints bark on the GPU. Set `card_root` to the asset folder
-containing `leaves/` for the authored cards. It defaults to
-`procgena_tree/textures`. Select BC7 or UASTC with `card_compression`.
+containing `leaves/` for the authored cards. It defaults to `textures`,
+so the cards go in `<your assets folder>/textures/leaves/`; download them
+with `uv run --project tools textures download tree --only cards --dest
+<your assets folder>/textures`. Select BC7 or UASTC with `card_compression`.
 Use `textures: false` for plain colours.
 
 Bark normal maps add lighting detail without extra geometry. Keep the default
