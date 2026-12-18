@@ -1522,13 +1522,16 @@ chain and its distances stay as they are.
   calculation's is still to be measured.
   Of step 7, the view directions, card placement and the depth search have
   moved into the new crate. Each is one WESL source that Bevy loads and
-  Studio can link. Saved impostors are now KTX2 only, as exact
-  RGBA with Zstd. BC7 is off unless asked for: saved as BC7, the lichen
-  boulder's outline and the fallen limb's overlap and brightness move by
-  more than the plan allows, and one 2048-texel impostor takes about 20 s
-  to compress on one background thread. Depth alone causes it: colour,
-  outline and normals pass as BC7 when depth is stored exactly. The plan's
-  "Saved files" stands until the user decides where depth goes.
+  Studio can link. Saved impostors are now KTX2 only, with Zstd, and by
+  default BC7, with depth as BC4 in a file of its own and none in the
+  normal file. Loaded again, all five subjects stay within the plan's
+  limits of their fresh bakes at 0.04, 0.18 and 0.5; the closest are the
+  fallen limb's `edge_95` at 0.04 (4.74 to 5.00, limit 5.24) and the
+  Douglas fir's at 0.18 (6.24 to 6.52, limit 6.87). A 2048-texel
+  impostor loaded from disk takes 14.0 MB without its material texture,
+  against 44.7 MB for a fresh bake. Compressing one takes several seconds
+  on one background thread. A fresh bake still keeps depth in the normal
+  atlas's alpha, so its GPU memory is unchanged.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each
@@ -1585,9 +1588,20 @@ chain and its distances stay as they are.
     when small. Cause not found.
   - **The fir's impostor gets darker in sunlight when small.** Lit by the
     sun alone, its median brightness falls from 0.128 at 0.18 to 0.118 at
-    0.04 while its colour and material stay the same at every level. As
-    the smaller levels average the needles, the average normal turns
-    towards the viewer and shortens. Cause not yet traced.
+    0.04 while its colour and material stay the same at every level. The
+    light calculation treats the normals under a texel as spread evenly
+    around their average. Under a small fir texel they form two groups:
+    most lie near the average, and 5–18% point nearly the opposite way.
+    The opposite group catches a bright rim of sunlight on the mesh that
+    the calculation mostly loses. The error depends on the sun: 16–33%
+    too dark with the sun 45–75° high, and up to 17% too bright at 15°,
+    so no fixed correction helps. Two fixes wait for the user's decision.
+    One stores the average of the facing needles and of the grazing ones
+    separately: a texture more per impostor and twice the work per
+    light, recovering about half the loss with a high sun. The other
+    changes Flora's needle shading so needles facing away from the
+    viewer don't shine, which changes the mesh's look as well. The
+    figures are in the lighting worker's notes, `impostor_brightness/fir_sun/NOTES.md`.
   - **Ambient light on smooth, dark surfaces strays when spread.** The
     light calculation averages Bevy's ambient reflection over the cosines
     to the viewer as an even interval, which strays up to 15% from the

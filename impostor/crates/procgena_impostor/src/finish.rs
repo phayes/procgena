@@ -468,8 +468,9 @@ fn copy_levels(
 }
 
 /// Every level of every texture, rows packed tightly, from `data` read back
-/// as [`readback_layout`] lays it out for `config`. `None` if `data` is
-/// shorter than the layout.
+/// as [`readback_layout`] lays it out for `config`, with depth still in the
+/// normal atlas's alpha (see [`MipChains::split_depth`]). `None` if `data`
+/// is shorter than the layout.
 pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
     let (spans, size) = readback_layout(config);
     if (data.len() as u64) < size {
@@ -495,6 +496,7 @@ pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
     Some(MipChains {
         albedo: chain(0),
         normal: chain(1),
+        depth: Vec::new(),
         material: chain(2),
     })
 }

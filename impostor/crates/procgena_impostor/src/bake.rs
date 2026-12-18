@@ -116,14 +116,20 @@ pub struct Impostor {
     /// Base colour and coverage of every view. Texels the object doesn't
     /// cover have alpha 0 and the nearest covered texel's colour.
     pub albedo: Handle<Image>,
-    /// Normals and depth of every view. Normals are in the object's own
-    /// coordinates, encoded as `n * 0.5 + 0.5`, so every view stores them
-    /// alike. Alpha is the surface's depth across the bounding sphere,
-    /// towards that view's viewer: 0 at the sphere's far side, 0.5 at its
-    /// centre, 1 at its near side. Texels the object doesn't cover hold the
-    /// nearest covered texel's values, so filtering never pulls in
-    /// background.
+    /// Normals of every view, and their depth unless [`depth`](Self::depth)
+    /// holds it. Normals are in the object's own coordinates, encoded as
+    /// `n * 0.5 + 0.5`, so every view stores them alike. Alpha is the
+    /// surface's depth across the bounding sphere, towards that view's
+    /// viewer: 0 at the sphere's far side, 0.5 at its centre, 1 at its near
+    /// side. Texels the object doesn't cover hold the nearest covered
+    /// texel's values, so filtering never pulls in background.
     pub normal: Handle<Image>,
+    /// The depth of every view, as `normal`'s alpha would hold it, in a
+    /// single-channel texture of the atlas's size with every mip level.
+    /// Impostors loaded from disk have one, and `normal`'s alpha is then
+    /// unused; freshly baked ones keep depth in `normal`'s alpha and have
+    /// none. A material drawing the impostor must bind it when it is set.
+    pub depth: Option<Handle<Image>>,
     /// Roughness, reflectance, metallic and occlusion of every view, at
     /// half the atlas size with one mip level fewer, when the bake settings
     /// asked for a material texture
@@ -159,6 +165,7 @@ impl Impostor {
                 albedo: self.albedo.clone(),
                 normal: self.normal.clone(),
                 material: self.material.clone(),
+                depth: self.depth.clone(),
                 normals: self.normals,
             },
         }
@@ -680,6 +687,7 @@ fn start_caller_bake(
             albedo: images.add(albedo),
             normal: images.add(normal),
             material: material.as_ref().map(|[_, finished]| finished.clone()),
+            depth: None,
             normals: bake.normals,
             frames: bake.frames,
             coverage: bake.coverage,
@@ -995,6 +1003,7 @@ fn spawn_bake(
         albedo: images.add(albedo),
         normal: images.add(normal),
         material: material.as_ref().map(|(_, finished)| finished.clone()),
+        depth: None,
         normals: bake.normals,
         frames,
         coverage: bake.coverage,

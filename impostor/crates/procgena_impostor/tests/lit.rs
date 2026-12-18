@@ -68,8 +68,8 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 import procgena_impostor::shaders::camera::impostor_camera;
-import procgena_impostor::shaders::common::{albedo_atlas, atlas_sampler, impostor, normal_atlas};
-import procgena_impostor::shaders::surface::{impostor_surface, view_depth};
+import procgena_impostor::shaders::common::bound_surface;
+import procgena_impostor::shaders::surface::view_depth;
 
 struct ImpostorFragmentOutput {
     @location(0) color: vec4<f32>,
@@ -79,9 +79,7 @@ struct ImpostorFragmentOutput {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> ImpostorFragmentOutput {
     let camera = impostor_camera();
-    let surface = impostor_surface(
-        camera, impostor, albedo_atlas, normal_atlas, atlas_sampler, in.world_position.xyz, in.uv,
-    );
+    let surface = bound_surface(camera, in.world_position.xyz, in.uv);
 @if(VISIBILITY_RANGE_DITHER)
     pbr_functions::visibility_range_dither(in.position, in.visibility_range_dither);
     if surface.coverage < 0.5 {

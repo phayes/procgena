@@ -64,12 +64,16 @@ pub(crate) struct FruitImpostorExtension {
     #[texture(101)]
     #[sampler(102)]
     pub(crate) albedo: Handle<Image>,
-    /// Normals of every view.
+    /// Normals of every view, with depth in alpha unless `depth` holds it.
     #[texture(103)]
     pub(crate) normal: Handle<Image>,
     /// The trees' wind, kept in step with [`Wind`](crate::Wind).
     #[uniform(104)]
     pub(crate) wind: WindUniform,
+    /// Depth of every view in a texture of its own, as an impostor loaded
+    /// from disk has it.
+    #[texture(111)]
+    pub(crate) depth: Option<Handle<Image>>,
     /// How `normal` stores normals, as the impostor was baked.
     #[reflect(ignore)]
     pub(crate) normals: Normals,
@@ -84,12 +88,16 @@ pub(crate) struct FruitImpostorKey {
     /// Whether the normal atlas keeps averaged normals' length; set from
     /// the material.
     pub(crate) averaged_normals: bool,
+    /// Whether depth comes from a texture of its own; set from the
+    /// material.
+    pub(crate) depth: bool,
 }
 
 impl From<&FruitImpostorExtension> for FruitImpostorKey {
     fn from(extension: &FruitImpostorExtension) -> Self {
         Self {
             averaged_normals: extension.normals == Normals::Averaged,
+            depth: extension.depth.is_some(),
             ..Self::default()
         }
     }
@@ -121,10 +129,13 @@ impl MaterialExtension for FruitImpostorExtension {
         if key.bind_group_data.attached {
             attached_vertex(descriptor);
         }
-        if key.bind_group_data.averaged_normals
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("AVERAGED_NORMALS".into());
+        if let Some(fragment) = &mut descriptor.fragment {
+            if key.bind_group_data.averaged_normals {
+                fragment.shader_defs.push("AVERAGED_NORMALS".into());
+            }
+            if key.bind_group_data.depth {
+                fragment.shader_defs.push("IMPOSTOR_DEPTH".into());
+            }
         }
         Ok(())
     }
@@ -162,6 +173,7 @@ pub(crate) fn fruit_impostor_material(
             albedo: impostor.albedo.clone(),
             normal: impostor.normal.clone(),
             wind,
+            depth: impostor.depth.clone(),
             normals: impostor.normals,
         },
     }

@@ -135,19 +135,21 @@ pub struct ImpostorSettings {
     /// runs, created if missing. `None` keeps impostors in memory only.
     ///
     /// Each impostor is saved as KTX2 files, compressed in the background
-    /// after its bake, as BC7 or as exact RGBA (see `save_as_bc7`). A file
-    /// of either kind is read whenever the GPU can sample it; BC7 files are
-    /// not used on a GPU without BC7, and those impostors are baked again.
+    /// after its bake, as BC7 with its depth as BC4, or as exact pixels
+    /// (see `save_as_bc7`). A file of either kind is read whenever the GPU
+    /// can sample it; BC files are not used on a GPU without them, and
+    /// those impostors are baked again.
     pub cache_dir: Option<PathBuf>,
     /// A read-only folder of impostors shipped with the game, looked in
     /// before `cache_dir`. Fill it by baking into a `cache_dir` ahead of
     /// time, waiting for [`ImpostorWrites::pending`] to reach 0, and
     /// shipping that folder's files.
     pub shipped_dir: Option<PathBuf>,
-    /// Whether impostors are saved as BC7 where the GPU can sample it. BC7
-    /// takes a quarter of the GPU memory when the impostor is loaded again,
-    /// but loses detail that can show in an impostor's outline, and takes
-    /// several seconds to compress. `false`, the default, saves exact RGBA,
+    /// Whether impostors are saved as BC7, with depth as BC4, where the GPU
+    /// can sample them. An impostor loaded again from them takes a little
+    /// over a quarter of the GPU memory it does as exact pixels, and draws within a
+    /// few steps of colour of the fresh bake, but each takes several
+    /// seconds to compress. `true` by default; `false` saves exact pixels,
     /// as on a GPU without BC7.
     pub save_as_bc7: bool,
     /// Frames an impostor asked for with [`Impostors::request_drawn`] waits
@@ -164,7 +166,7 @@ impl Default for ImpostorSettings {
             settle_frames: 3,
             cache_dir: None,
             shipped_dir: None,
-            save_as_bc7: false,
+            save_as_bc7: true,
             caller_draw_frames: 600,
         }
     }
@@ -525,8 +527,10 @@ mod tests {
             levels: cache::MipChains {
                 albedo: vec![vec![255; 64]],
                 normal: vec![vec![128; 64]],
+                depth: Vec::new(),
                 material: Vec::new(),
-            },
+            }
+            .split_depth(),
         };
         // As exact RGBA: this app has no GPU, so no BC7.
         cache::write(&shipped, in_both.key, &stored(1.0), false).unwrap();

@@ -28,9 +28,15 @@ use bevy::asset::{load_internal_asset, uuid_handle};
 use bevy::camera::RenderTarget;
 use bevy::camera::visibility::NoAutoAabb;
 use bevy::material::OpaqueRendererMethod;
-use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin};
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{
+    ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
+    MaterialPlugin,
+};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, ShaderType, TextureFormat};
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureFormat,
+};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::shader::{Shader, ShaderRef};
 use bevy::window::ExitCondition;
@@ -55,6 +61,7 @@ type HungImpostorMaterial = ExtendedMaterial<StandardMaterial, HungImpostor>;
 /// The impostor's own bindings, at the numbers the impostor shaders read,
 /// then where it hangs.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[bind_group_data(HungKey)]
 struct HungImpostor {
     #[uniform(100)]
     params: ImpostorUniform,
@@ -65,6 +72,23 @@ struct HungImpostor {
     normal: Handle<Image>,
     #[uniform(104)]
     hang: Hang,
+    #[texture(111)]
+    depth: Option<Handle<Image>>,
+}
+
+/// The pipeline variant of a [`HungImpostor`]: whether depth comes from a
+/// texture of its own, as it does for an impostor loaded from disk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct HungKey {
+    depth: bool,
+}
+
+impl From<&HungImpostor> for HungKey {
+    fn from(hung: &HungImpostor) -> Self {
+        Self {
+            depth: hung.depth.is_some(),
+        }
+    }
 }
 
 /// Where a hung impostor hangs within its entity, and how far it is moved.
@@ -76,6 +100,20 @@ struct Hang {
 }
 
 impl MaterialExtension for HungImpostor {
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(fragment) = &mut descriptor.fragment
+            && key.bind_group_data.depth
+        {
+            fragment.shader_defs.push("IMPOSTOR_DEPTH".into());
+        }
+        Ok(())
+    }
+
     fn vertex_shader() -> ShaderRef {
         HUNG_SHADER.into()
     }
@@ -405,6 +443,7 @@ fn hung_material(impostor: &Impostor) -> HungImpostorMaterial {
             },
             albedo: impostor.albedo.clone(),
             normal: impostor.normal.clone(),
+            depth: impostor.depth.clone(),
             hang: Hang {
                 entity_from_object: hung,
                 object_from_entity: hung.inverse(),
@@ -426,8 +465,8 @@ fn screenshot(
     let (Some(path), Some(frames)) = (&options.screenshot, &mut shown.0) else {
         return;
     };
-    // Let the impostor be saved before exiting.
-    if *frames >= SETTLE_FRAMES && writes.pending() > 0 {
+    // Let the impostor be saved before the picture, which exits.
+    if *frames + 1 >= SETTLE_FRAMES && writes.pending() > 0 {
         return;
     }
     *frames += 1;

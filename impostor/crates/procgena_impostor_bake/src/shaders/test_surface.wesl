@@ -52,7 +52,21 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x;
     if i >= arrayLength(&march_cases) {return;}
     let c = march_cases[i];
-    let found = march_view(albedo_atlas, normal_atlas, atlas_sampler, 1u, vec2u(0u), c.entry, c.exit, c.level);
+    let found = march_view(albedo_atlas, normal_atlas, 3u, atlas_sampler, 1u, vec2u(0u), c.entry, c.exit, c.level);
+    marches[i] = vec4f(found.hit, found.guess, select(0., 1., found.blocked), 0.);
+}
+
+// The same view's depth in a one-channel texture of its own, as a loaded
+// impostor keeps it.
+@group(0) @binding(13) var depth_atlas: texture_2d<f32>;
+
+// `march`, with depth read from `depth_atlas` instead of the normal atlas.
+@compute @workgroup_size(1)
+fn march_depth(@builtin(global_invocation_id) id: vec3u) {
+    let i = id.x;
+    if i >= arrayLength(&march_cases) {return;}
+    let c = march_cases[i];
+    let found = march_view(albedo_atlas, depth_atlas, 0u, atlas_sampler, 1u, vec2u(0u), c.entry, c.exit, c.level);
     marches[i] = vec4f(found.hit, found.guess, select(0., 1., found.blocked), 0.);
 }
 
@@ -146,7 +160,9 @@ fn surface_material(@location(0) world_position: vec3f, @location(1) uv: vec2f) 
     camera.clip_from_world = mat4x4f(
         vec4f(1., 0., 0., 0.), vec4f(0., 1., 0., 0.), vec4f(0., 0., 1., 0.), vec4f(0., 0., 0., 1.),
     );
-    let found = impostor_surface(camera, params, albedo_atlas, normal_atlas, atlas_sampler, world_position, uv);
+    let found = impostor_surface(
+        camera, params, albedo_atlas, normal_atlas, normal_atlas, 3u, atlas_sampler, world_position, uv,
+    );
     let read = impostor_material(params, material_atlas, atlas_sampler, found);
     return vec4f(found.color * read.roughness, found.normal_length);
 }
@@ -161,7 +177,9 @@ fn surface(@location(0) world_position: vec3f, @location(1) uv: vec2f) -> @built
     camera.clip_from_world = mat4x4f(
         vec4f(1., 0., 0., 0.), vec4f(0., 1., 0., 0.), vec4f(0., 0., 1., 0.), vec4f(0., 0., 0., 1.),
     );
-    let found = impostor_surface(camera, params, albedo_atlas, normal_atlas, atlas_sampler, world_position, uv);
+    let found = impostor_surface(
+        camera, params, albedo_atlas, normal_atlas, normal_atlas, 3u, atlas_sampler, world_position, uv,
+    );
     if found.coverage < 0.5 {
         discard;
     }

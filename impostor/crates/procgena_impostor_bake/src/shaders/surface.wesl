@@ -1,8 +1,8 @@
 // The surface an impostor shows at one fragment of its quad: the three
 // baked views nearest the camera's ray, each marched along that ray to the
 // depth it stores, and blended there. It needs no bindings and no engine:
-// the caller passes the camera, the impostor, its two atlas textures and
-// their sampler.
+// the caller passes the camera, the impostor, its atlas textures and their
+// sampler.
 //
 // The quad faces the nearest view, and each fragment's quad position says
 // which view that is and where on its square the fragment lies. Its
@@ -57,9 +57,11 @@ struct ViewSample {
 /// The surface at the fragment of an impostor quad at `world_position`
 /// whose quad position is `uv`, as `impostor_corner` placed them for
 /// `camera`. `params` describes the impostor; `albedo_atlas` holds its
-/// colour and coverage, `normal_atlas` its normals and depth, both with
-/// every mip level, sampled with `atlas_sampler`, which must filter
-/// linearly.
+/// colour and coverage, `normal_atlas` its normals, and channel
+/// `depth_channel` (0 for red to 3 for alpha) of `depth_atlas` its depth:
+/// the normal atlas's alpha (3) for a freshly finished impostor, or the red
+/// of a texture of its own (0). All are the same size with every mip
+/// level, sampled with `atlas_sampler`, which must filter linearly.
 ///
 /// Fragment shaders only. Call it in uniform control flow, before any
 /// `discard`: it uses screen space derivatives.
@@ -68,6 +70,8 @@ fn impostor_surface(
     params: ImpostorParams,
     albedo_atlas: texture_2d<f32>,
     normal_atlas: texture_2d<f32>,
+    depth_atlas: texture_2d<f32>,
+    depth_channel: u32,
     atlas_sampler: sampler,
     world_position: vec3<f32>,
     uv: vec2<f32>,
@@ -178,7 +182,8 @@ fn impostor_surface(
         let end = on_quad + ray * span.y;
         cells[i] = corner;
         samples[i] = view_sample(
-            params, albedo_atlas, normal_atlas, atlas_sampler, corner, start, end, level, duv_x, duv_y,
+            params, albedo_atlas, normal_atlas, depth_atlas, depth_channel, atlas_sampler, corner, start,
+            end, level, duv_x, duv_y,
         );
     }
     let blended = blend_views(weights, samples);
@@ -307,6 +312,8 @@ fn view_sample(
     params: ImpostorParams,
     albedo_atlas: texture_2d<f32>,
     normal_atlas: texture_2d<f32>,
+    depth_atlas: texture_2d<f32>,
+    depth_channel: u32,
     atlas_sampler: sampler,
     cell: vec2<u32>,
     start: vec3<f32>,
@@ -330,7 +337,9 @@ fn view_sample(
     // Both change linearly along the ray, since the view is orthographic.
     let entry = vec3<f32>(square(params, start, basis), height(params, start, basis));
     let exit = vec3<f32>(square(params, end, basis), height(params, end, basis));
-    let marched = march_view(albedo_atlas, normal_atlas, atlas_sampler, params.frames, cell, entry, exit, level);
+    let marched = march_view(
+        albedo_atlas, depth_atlas, depth_channel, atlas_sampler, params.frames, cell, entry, exit, level,
+    );
 
     // Where the ray meets the surface, or the view's best guess.
     out.known = marched.hit >= 0.0 || !marched.blocked;
@@ -368,9 +377,10 @@ struct March {
 }
 
 /// Marches the ray from `entry` to `exit` across the view in atlas cell
-/// `cell`, of an atlas with `frames` views along each side, at mip `level`.
-/// Each end is its place on the view's square and its height towards the
-/// view's camera, all -1 to 1 over the bounding sphere (see `square` and
+/// `cell`, of an atlas with `frames` views along each side, at mip `level`,
+/// reading depth from channel `depth_channel` of `depth_atlas`. Each end is
+/// its place on the view's square and its height towards the view's
+/// camera, all -1 to 1 over the bounding sphere (see `square` and
 /// `height`).
 ///
 /// Each view stores only the surface nearest its own camera, as a height
@@ -379,7 +389,8 @@ struct March {
 /// their outlines from doubling.
 fn march_view(
     albedo_atlas: texture_2d<f32>,
-    normal_atlas: texture_2d<f32>,
+    depth_atlas: texture_2d<f32>,
+    depth_channel: u32,
     atlas_sampler: sampler,
     frames: u32,
     cell: vec2<u32>,
@@ -389,7 +400,7 @@ fn march_view(
 ) -> March {
     // Step about one texel at a time across the view, so thin parts aren't
     // stepped over; far impostors march at a coarse mip in a few steps.
-    let view_texels = f32(textureDimensions(normal_atlas).x) / f32(frames) * exp2(-level);
+    let view_texels = f32(textureDimensions(depth_atlas).x) / f32(frames) * exp2(-level);
     let texels = length(exit.xy - entry.xy) * 0.5 * view_texels;
     let steps = u32(clamp(ceil(texels), f32(MIN_STEPS), f32(MAX_STEPS)));
 
@@ -417,7 +428,7 @@ fn march_view(
     for (var i = 0u; i <= steps; i += 1u) {
         let s = f32(i) / f32(steps);
         let point = mix(entry, exit, s);
-        let gap_here = gap(frames, normal_atlas, atlas_sampler, cell, point, level);
+        let gap_here = gap(frames, depth_atlas, depth_channel, atlas_sampler, cell, point, level);
         if gap_here > 0.0 {
             below = false;
             above = s;
@@ -425,7 +436,7 @@ fn march_view(
             continue;
         }
         if below {
-            if !out.blocked && covers(frames, albedo_atlas, normal_atlas, atlas_sampler, cell, point.xy, level) {
+            if !out.blocked && covers(frames, albedo_atlas, atlas_sampler, cell, point.xy, level) {
                 break;
             }
             continue;
@@ -446,7 +457,9 @@ fn march_view(
                 // Find where the ray crosses the depth between the two
                 // steps, since a ray grazing the silhouette may cross it
                 // only briefly.
-                let found = cross_depth(frames, normal_atlas, atlas_sampler, cell, entry, exit, above, s, level);
+                let found = cross_depth(
+                    frames, depth_atlas, depth_channel, atlas_sampler, cell, entry, exit, above, s, level,
+                );
                 crossing = found.at;
                 jump = found.jump;
             }
@@ -461,7 +474,7 @@ fn march_view(
         }
 
         // See whether the view saw the object where the ray crosses.
-        if covers(frames, albedo_atlas, normal_atlas, atlas_sampler, cell, mix(entry.xy, exit.xy, crossing), level) {
+        if covers(frames, albedo_atlas, atlas_sampler, cell, mix(entry.xy, exit.xy, crossing), level) {
             out.hit = crossing;
             break;
         }
@@ -478,7 +491,8 @@ fn march_view(
 /// rather than holding a surface the ray meets.
 fn cross_depth(
     frames: u32,
-    normal_atlas: texture_2d<f32>,
+    depth_atlas: texture_2d<f32>,
+    depth_channel: u32,
     atlas_sampler: sampler,
     cell: vec2<u32>,
     entry: vec3<f32>,
@@ -491,14 +505,14 @@ fn cross_depth(
     var low = below;
     for (var i = 0u; i < REFINE_STEPS; i += 1u) {
         let middle = (high + low) * 0.5;
-        if gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, middle), level) <= 0.0 {
+        if gap(frames, depth_atlas, depth_channel, atlas_sampler, cell, mix(entry, exit, middle), level) <= 0.0 {
             low = middle;
         } else {
             high = middle;
         }
     }
-    let gap_high = gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, high), level);
-    let gap_low = gap(frames, normal_atlas, atlas_sampler, cell, mix(entry, exit, low), level);
+    let gap_high = gap(frames, depth_atlas, depth_channel, atlas_sampler, cell, mix(entry, exit, high), level);
+    let gap_low = gap(frames, depth_atlas, depth_channel, atlas_sampler, cell, mix(entry, exit, low), level);
     var out: Crossing;
     out.at = mix(high, low, clamp(gap_high / max(gap_high - gap_low, 1e-6), 0.0, 1.0));
 
@@ -517,10 +531,12 @@ struct Crossing {
 
 /// How far a point on the ray, given as its place on the view's square and
 /// its height (see `march_view`), is above the surface view `cell` stores
-/// there. Off the view's square nothing is stored, so the point is above it.
+/// there, in channel `depth_channel` of `depth_atlas`. Off the view's
+/// square nothing is stored, so the point is above it.
 fn gap(
     frames: u32,
-    normal_atlas: texture_2d<f32>,
+    depth_atlas: texture_2d<f32>,
+    depth_channel: u32,
     atlas_sampler: sampler,
     cell: vec2<u32>,
     point: vec3<f32>,
@@ -529,7 +545,8 @@ fn gap(
     if any(abs(point.xy) > vec2<f32>(1.0)) {
         return 1.0;
     }
-    let stored = textureSampleLevel(normal_atlas, atlas_sampler, cell_uv(frames, normal_atlas, cell, point.xy, level), level).a;
+    let at = cell_uv(frames, depth_atlas, cell, point.xy, level);
+    let stored = textureSampleLevel(depth_atlas, atlas_sampler, at, level)[depth_channel];
     return point.z - (stored * 2.0 - 1.0);
 }
 
@@ -538,13 +555,12 @@ fn gap(
 fn covers(
     frames: u32,
     albedo_atlas: texture_2d<f32>,
-    normal_atlas: texture_2d<f32>,
     atlas_sampler: sampler,
     cell: vec2<u32>,
     across: vec2<f32>,
     level: f32,
 ) -> bool {
-    let alpha = textureSampleLevel(albedo_atlas, atlas_sampler, cell_uv(frames, normal_atlas, cell, across, level), level).a;
+    let alpha = textureSampleLevel(albedo_atlas, atlas_sampler, cell_uv(frames, albedo_atlas, cell, across, level), level).a;
     return alpha >= 0.5;
 }
 
@@ -591,13 +607,14 @@ fn square(params: ImpostorParams, point: vec3<f32>, basis: mat3x3<f32>) -> vec2<
 /// The atlas position in cell `cell` of `across`, a position across its
 /// view as `square` gives it, for sampling at mip `level`, which must be no
 /// more than the atlas's last level. The atlas has `frames` views along
-/// each side and is as large as `normal_atlas`.
+/// each side and is as large as `atlas`, any of the impostor's full-size
+/// textures.
 ///
 /// Positions are kept half a texel inside the cell at that level and the
 /// one above it, so filtering never reaches into the neighbouring view.
-fn cell_uv(frames: u32, normal_atlas: texture_2d<f32>, cell: vec2<u32>, across: vec2<f32>, level: f32) -> vec2<f32> {
+fn cell_uv(frames: u32, atlas: texture_2d<f32>, cell: vec2<u32>, across: vec2<f32>, level: f32) -> vec2<f32> {
     let f = f32(frames);
-    let view_size = f32(textureDimensions(normal_atlas).x) / f;
+    let view_size = f32(textureDimensions(atlas).x) / f;
     let inset = 0.5 * exp2(floor(level) + 1.0) / view_size;
     let in_cell = vec2<f32>(across.x * 0.5 + 0.5, 0.5 - across.y * 0.5);
     return (vec2<f32>(cell) + clamp(in_cell, vec2<f32>(inset), vec2<f32>(1.0 - inset))) / f;
