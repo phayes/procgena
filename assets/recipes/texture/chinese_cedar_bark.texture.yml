@@ -1,0 +1,27 @@
+name: Chinese Cedar Bark
+description: Fine vertical fibres in dark brown bark.
+group: Bark
+texture:
+  pattern: fibrous
+  default_seed: 453706
+  color:
+  - 0.323
+  - 0.245
+  - 0.178
+  accent:
+  - 0.252
+  - 0.15
+  - 0.094
+  highlight:
+  - 0.425
+  - 0.349
+  - 0.289
+  contrast: 0.55
+  grain: 0.45
+  cracks: 0.34
+  scars: 0.15
+  roughness: 0.934
+  roughness_variation: 0.08
+  relief: 0.379
+  scale: 0.82
+  weathering: 0.59

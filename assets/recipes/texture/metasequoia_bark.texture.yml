@@ -1,0 +1,28 @@
+name: Metasequoia Bark
+description: Reddish cedar-like fibres with sparse pale deposits.
+group: Bark
+texture:
+  pattern: fibrous
+  default_seed: 304605
+  color:
+  - 0.333
+  - 0.218
+  - 0.142
+  accent:
+  - 0.252
+  - 0.144
+  - 0.089
+  highlight:
+  - 0.487
+  - 0.424
+  - 0.328
+  contrast: 0.74
+  grain: 0.52
+  cracks: 0.35
+  lichen: 0.32
+  scars: 0.0
+  roughness: 0.927
+  roughness_variation: 0.06
+  relief: 0.43
+  scale: 1.12
+  weathering: 0.05

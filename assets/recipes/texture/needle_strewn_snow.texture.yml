@@ -1,0 +1,28 @@
+name: Needle-Strewn Snow
+description: Cool snow with exposed plant fragments and small depressions.
+group: Snow
+texture:
+  pattern: snow
+  default_seed: 110939
+  color:
+  - 0.69
+  - 0.714
+  - 0.762
+  accent:
+  - 0.067
+  - 0.069
+  - 0.038
+  highlight:
+  - 0.396
+  - 0.427
+  - 0.282
+  grain: 0.75
+  coverage: 0.185
+  roughness: 0.5
+  occlusion_strength: 0.63
+  occlusion_bias: -0.002
+  height_center: 0.5066
+  height_contrast: 2.22
+  relief: 1.166
+  scale: 1.24
+  weathering: 0.6

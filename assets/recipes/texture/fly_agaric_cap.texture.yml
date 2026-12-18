@@ -1,0 +1,26 @@
+name: Fly Agaric Cap
+description: A scarlet fly agaric cap dotted with irregular white warts.
+group: Cap
+texture:
+  pattern: cap
+  default_seed: 260988
+  color:
+  - 0.59
+  - 0.088
+  - 0.056
+  accent:
+  - 0.32
+  - 0.024
+  - 0.008
+  highlight:
+  - 0.825
+  - 0.91
+  - 0.922
+  grain: 0.48
+  coverage: 0.68
+  roughness: 0.792
+  roughness_variation: 1.19
+  height_center: 0.5131
+  height_contrast: 2.27
+  relief: 1.42
+  weathering: 0.65

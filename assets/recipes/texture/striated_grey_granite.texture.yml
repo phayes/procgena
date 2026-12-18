@@ -1,0 +1,31 @@
+name: Striated Grey Granite
+description: Fine, warm grey granite with shallow relief.
+group: Rock
+texture:
+  pattern: striated
+  default_seed: 457400
+  color:
+  - 0.463
+  - 0.423
+  - 0.372
+  accent:
+  - 0.605
+  - 0.447
+  - 0.323
+  highlight:
+  - 0.656
+  - 0.609
+  - 0.498
+  contrast: 0.88
+  grain: 0.88
+  coverage: 0.64
+  cracks: 0.0
+  scars: 0.63
+  roughness: 0.5166
+  roughness_variation: 0.99
+  occlusion_strength: 1.5021
+  occlusion_bias: -0.124
+  height_center: 0.5408
+  height_contrast: 3.9152
+  relief: 0.9186
+  weathering: 0.58

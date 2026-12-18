@@ -1,0 +1,28 @@
+name: Scarred Palm Trunk
+description: Fine horizontal streaks on muted brown bark.
+group: Bark
+texture:
+  pattern: horizontal
+  default_seed: 320876
+  color:
+  - 0.355
+  - 0.313
+  - 0.277
+  accent:
+  - 0.286
+  - 0.243
+  - 0.211
+  highlight:
+  - 0.429
+  - 0.385
+  - 0.337
+  contrast: 0.51
+  grain: 0.37
+  coverage: 0.42
+  cracks: 0.37
+  scars: 0.0
+  roughness: 0.929
+  roughness_variation: 0.07
+  relief: 0.657
+  scale: 0.82
+  weathering: 0.05

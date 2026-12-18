@@ -1,0 +1,27 @@
+name: Sakura Bark
+description: Warm satin bark with short horizontal lenticels.
+group: Bark
+texture:
+  pattern: lenticel
+  default_seed: 103303
+  color:
+  - 0.49
+  - 0.417
+  - 0.349
+  accent:
+  - 0.343
+  - 0.24
+  - 0.166
+  highlight:
+  - 0.732
+  - 0.576
+  - 0.427
+  contrast: 0.88
+  grain: 0.55
+  coverage: 0.45
+  cracks: 0.19
+  scars: 0.0
+  roughness: 0.596
+  relief: 0.58
+  scale: 0.58
+  weathering: 0.37

@@ -1,0 +1,28 @@
+name: Cushion Moss
+description: Fine green tufts over shallow mounds.
+group: Moss
+texture:
+  pattern: moss
+  default_seed: 775686
+  color:
+  - 0.297
+  - 0.405
+  - 0.102
+  accent:
+  - 0.196
+  - 0.298
+  - 0.047
+  highlight:
+  - 0.412
+  - 0.525
+  - 0.173
+  grain: 0.78
+  coverage: 0.81
+  roughness: 0.609
+  occlusion_strength: 0.93
+  occlusion_bias: -0.078
+  height_center: 0.5484
+  height_contrast: 1.89
+  relief: 0.534
+  scale: 0.72
+  weathering: 0.55

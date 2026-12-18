@@ -1,0 +1,29 @@
+name: Autumn Leaf Litter
+description: Overlapping ochre, orange and tan leaves on brown duff.
+group: Litter
+texture:
+  pattern: litter
+  default_seed: 503299
+  color:
+  - 0.338
+  - 0.258
+  - 0.137
+  accent:
+  - 0.717
+  - 0.428
+  - 0.062
+  highlight:
+  - 0.619
+  - 0.552
+  - 0.445
+  contrast: 1.03
+  grain: 0.64
+  coverage: 0.96
+  cracks: 0.09
+  roughness: 0.712
+  occlusion_strength: 1.5
+  occlusion_bias: -0.171
+  height_center: 0.5305
+  height_contrast: 2.7
+  relief: 0.87
+  weathering: 0.89

@@ -1,0 +1,30 @@
+name: Twig-Strewn Snow
+description: Grey snow over scattered needles and twigs.
+group: Snow
+texture:
+  pattern: snow
+  default_seed: 397482
+  color:
+  - 0.655
+  - 0.655
+  - 0.663
+  accent:
+  - 0.105
+  - 0.104
+  - 0.119
+  highlight:
+  - 0.495
+  - 0.493
+  - 0.514
+  contrast: 1.04
+  grain: 0.85
+  coverage: 0.12
+  roughness: 0.801
+  roughness_variation: 0.57
+  occlusion_strength: 0.64
+  occlusion_bias: -0.404
+  height_center: 0.4752
+  height_contrast: 1.38
+  relief: 1.974
+  scale: 1.55
+  weathering: 1.0

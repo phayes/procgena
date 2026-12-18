@@ -1,0 +1,28 @@
+name: Yellow Lichen Bark
+description: Pale vertical furrows with yellow-green lichen.
+group: Bark
+texture:
+  default_seed: 800211
+  color:
+  - 0.644
+  - 0.604
+  - 0.487
+  accent:
+  - 0.315
+  - 0.262
+  - 0.162
+  highlight:
+  - 0.488
+  - 0.488
+  - 0.109
+  contrast: 0.74
+  grain: 0.46
+  coverage: 0.32
+  cracks: 0.41
+  lichen: 0.58
+  scars: 0.09
+  roughness: 0.984
+  roughness_variation: 0.33
+  relief: 0.651
+  scale: 0.415
+  weathering: 0.13

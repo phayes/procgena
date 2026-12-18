@@ -1,0 +1,23 @@
+name: Brushed Steel
+description: Pale, reflective metal with small pits and hairline scratches.
+group: Rock
+texture:
+  pattern: metal
+  default_seed: 355911
+  color:
+  - 0.746
+  - 0.757
+  - 0.757
+  accent:
+  - 0.34
+  - 0.276
+  - 0.24
+  contrast: 0.7
+  grain: 0.8
+  scars: 0.35
+  roughness: 0.374
+  roughness_variation: 1.19
+  height_center: 0.5466
+  height_contrast: 27.5
+  relief: 0.46
+  weathering: 0.5

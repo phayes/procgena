@@ -1,0 +1,29 @@
+name: Bigleaf Maple Bark
+description: Interlacing grey-brown ridges with warm fissures and islands of olive lichen.
+group: Bark
+texture:
+  pattern: reticulate
+  default_seed: 494172
+  color:
+  - 0.459
+  - 0.423
+  - 0.381
+  accent:
+  - 0.252
+  - 0.199
+  - 0.162
+  highlight:
+  - 0.429
+  - 0.489
+  - 0.286
+  contrast: 0.86
+  grain: 0.46
+  coverage: 0.61
+  cracks: 0.48
+  lichen: 0.65
+  scars: 0.084
+  roughness: 0.856
+  roughness_variation: 0.94
+  relief: 0.255
+  scale: 0.98
+  weathering: 0.34

@@ -1,0 +1,31 @@
+name: Russet Leaf Litter
+description: A dense layer of weathered reddish brown leaves.
+group: Litter
+texture:
+  pattern: litter
+  default_seed: 778937
+  color:
+  - 0.447
+  - 0.304
+  - 0.212
+  accent:
+  - 0.453
+  - 0.221
+  - 0.146
+  highlight:
+  - 0.561
+  - 0.377
+  - 0.235
+  contrast: 0.59
+  grain: 0.43
+  coverage: 1.0
+  cracks: 0.035
+  roughness: 0.807
+  roughness_variation: 2.99
+  occlusion_strength: 2.14
+  occlusion_bias: -0.019
+  height_center: 0.5338
+  height_contrast: 2.61
+  relief: 0.51
+  scale: 1.17
+  weathering: 0.71

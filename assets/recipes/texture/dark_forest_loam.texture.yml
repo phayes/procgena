@@ -1,0 +1,29 @@
+name: Dark Forest Loam
+description: Dark forest soil with grit and scattered fragments of vegetation.
+group: Soil
+texture:
+  pattern: soil
+  default_seed: 517720
+  color:
+  - 0.196
+  - 0.134
+  - 0.066
+  accent:
+  - 0.19
+  - 0.099
+  - 0.035
+  highlight:
+  - 0.59
+  - 0.444
+  - 0.286
+  contrast: 0.82
+  grain: 0.78
+  coverage: 0.82
+  lichen: 0.4
+  roughness: 0.918
+  occlusion_strength: 0.93
+  occlusion_bias: 0.004
+  height_center: 0.5304
+  height_contrast: 2.19
+  relief: 1.122
+  weathering: 0.54

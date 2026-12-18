@@ -2,14 +2,13 @@
 
 use procgena_core::library::{BUILTIN, Layer, Library, Reference, assets_dir};
 use procgena_core::recipe::Recipe;
-use procgena_fruit::{FlowerRecipe, FruitRecipe};
+use procgena_texture::TextureRecipe;
 
-/// A library of the fruit kinds that reads the assets folder. It fails on
-/// any problem.
+/// A library of textures that reads the assets folder. It fails on any
+/// problem.
 fn library() -> Library {
     let mut library = Library::new();
-    library.register::<FruitRecipe>();
-    library.register::<FlowerRecipe>();
+    library.register::<TextureRecipe>();
     library.load_assets(&assets_dir()).unwrap();
     assert!(library.problems().is_empty(), "{:?}", library.problems());
     library
@@ -47,21 +46,21 @@ fn code_keys<P: Recipe>() -> Vec<String> {
 }
 
 #[test]
-fn every_fruit_file_is_its_recipe_in_code() {
+fn every_texture_file_is_its_recipe_in_code() {
     let library = library();
-    assert_eq!(folder_keys::<FruitRecipe>(), code_keys::<FruitRecipe>());
+    assert_eq!(folder_keys::<TextureRecipe>(), code_keys::<TextureRecipe>());
     assert_eq!(
-        file_keys::<FruitRecipe>(&library),
-        code_keys::<FruitRecipe>()
+        file_keys::<TextureRecipe>(&library),
+        code_keys::<TextureRecipe>()
     );
-    for code in FruitRecipe::all() {
+    for code in TextureRecipe::all() {
         let file = library
-            .resolve::<FruitRecipe>(&Reference::qualified(BUILTIN, &code.key))
+            .resolve::<TextureRecipe>(&Reference::qualified(BUILTIN, &code.key))
             .unwrap();
         assert_eq!(*file, *code, "{}", code.key);
         assert_eq!(
-            file.fruit.options_hash(),
-            code.fruit.options_hash(),
+            file.texture.reference(),
+            code.texture.reference(),
             "{}",
             code.key
         );
@@ -69,23 +68,14 @@ fn every_fruit_file_is_its_recipe_in_code() {
 }
 
 #[test]
-fn every_flower_file_is_its_recipe_in_code() {
+fn the_russet_leaf_pile_is_the_litter_under_another_name() {
     let library = library();
-    assert_eq!(folder_keys::<FlowerRecipe>(), code_keys::<FlowerRecipe>());
-    assert_eq!(
-        file_keys::<FlowerRecipe>(&library),
-        code_keys::<FlowerRecipe>()
-    );
-    for code in FlowerRecipe::all() {
-        let file = library
-            .resolve::<FlowerRecipe>(&Reference::qualified(BUILTIN, &code.key))
-            .unwrap();
-        assert_eq!(*file, *code, "{}", code.key);
-        assert_eq!(
-            file.flower.options_hash(),
-            code.flower.options_hash(),
-            "{}",
-            code.key
-        );
-    }
+    let pile = library
+        .resolve::<TextureRecipe>("russet_leaf_pile")
+        .unwrap();
+    let litter = library
+        .resolve::<TextureRecipe>("russet_leaf_litter")
+        .unwrap();
+    assert_eq!(pile.texture, litter.texture);
+    assert_eq!(pile.name, "Russet Leaf Pile");
 }

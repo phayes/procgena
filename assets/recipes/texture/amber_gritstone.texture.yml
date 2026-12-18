@@ -1,0 +1,32 @@
+name: Amber Gritstone
+description: Brown rock with amber grains and small pits.
+group: Rock
+texture:
+  pattern: aggregate
+  default_seed: 972586
+  color:
+  - 0.4758
+  - 0.4012
+  - 0.3232
+  accent:
+  - 0.7028
+  - 0.5322
+  - 0.3522
+  highlight:
+  - 0.7638
+  - 0.7122
+  - 0.5732
+  contrast: 0.747
+  grain: 0.87
+  coverage: 0.34
+  cracks: 0.67
+  scars: 0.08
+  roughness: 0.5179
+  roughness_variation: 0.8404
+  occlusion_strength: 1.0498
+  occlusion_bias: -0.1414
+  height_center: 0.5508
+  height_contrast: 3.379
+  relief: 1.5764
+  scale: 0.92
+  weathering: 0.97

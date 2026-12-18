@@ -1,0 +1,32 @@
+name: Coarse Brown Granite
+description: Rough granite with dense grains of warm brown and grey.
+group: Rock
+texture:
+  pattern: grained
+  default_seed: 832790
+  color:
+  - 0.547
+  - 0.47
+  - 0.38
+  accent:
+  - 0.674
+  - 0.552
+  - 0.433
+  highlight:
+  - 0.738
+  - 0.694
+  - 0.568
+  contrast: 0.94
+  grain: 1.0
+  coverage: 0.62
+  cracks: 0.0
+  scars: 0.24
+  roughness: 0.9534
+  roughness_variation: 0.52
+  occlusion_strength: 2.8435
+  occlusion_bias: -0.1702
+  height_center: 0.6269
+  height_contrast: 2.1824
+  relief: 1.7351
+  scale: 1.15
+  weathering: 0.21

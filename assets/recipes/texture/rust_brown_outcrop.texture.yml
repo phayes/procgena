@@ -1,0 +1,33 @@
+name: Rust-Brown Outcrop
+description: A rust-brown face with sparse seams.
+group: Rock
+texture:
+  pattern: outcrop
+  default_seed: 578426
+  color:
+  - 0.3837
+  - 0.279
+  - 0.2009
+  accent:
+  - 0.533
+  - 0.433
+  - 0.33
+  highlight:
+  - 0.7437
+  - 0.699
+  - 0.5719
+  contrast: 0.43
+  grain: 0.43
+  coverage: 0.32
+  cracks: 0.28
+  scars: 0.34
+  roughness: 0.8345
+  roughness_variation: 0.0877
+  occlusion_strength: 0.5862
+  occlusion_bias: 0.0409
+  height_center: 0.3098
+  height_contrast: 0.7368
+  relief: 0.9262
+  scale: 1.07
+  aspect: 1.22
+  weathering: 0.93

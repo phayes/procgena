@@ -1,0 +1,30 @@
+name: Fractured Glacial Ice
+description: Deep folds and bright fractures in smoky grey ice.
+group: Rock
+texture:
+  pattern: glacial
+  default_seed: 761034
+  color:
+  - 0.4382
+  - 0.4054
+  - 0.3855
+  accent:
+  - 0.3002
+  - 0.3584
+  - 0.3345
+  highlight:
+  - 0.9902
+  - 0.9804
+  - 0.9535
+  grain: 0.72
+  coverage: 0.8
+  cracks: 0.53
+  roughness: 0.4915
+  roughness_variation: 1.717
+  occlusion_strength: 0.4637
+  occlusion_bias: -0.0125
+  height_center: 0.5039
+  height_contrast: 1.099
+  relief: 1.87
+  scale: 2.6
+  weathering: 0.88

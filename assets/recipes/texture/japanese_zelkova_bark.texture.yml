@@ -1,0 +1,28 @@
+name: Japanese Zelkova Bark
+description: Grey bark with small patches of warmer exposed wood.
+group: Bark
+texture:
+  pattern: patchy
+  default_seed: 768855
+  color:
+  - 0.525
+  - 0.49
+  - 0.447
+  accent:
+  - 0.763
+  - 0.556
+  - 0.368
+  highlight:
+  - 0.826
+  - 0.719
+  - 0.596
+  contrast: 0.5
+  grain: 0.48
+  coverage: 0.22
+  cracks: 0.18
+  scars: 0.0
+  roughness: 0.682
+  roughness_variation: 0.2
+  relief: 0.331
+  scale: 0.29
+  weathering: 0.05

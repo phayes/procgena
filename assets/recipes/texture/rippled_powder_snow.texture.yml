@@ -1,0 +1,21 @@
+name: Rippled Powder Snow
+description: Clean snow with faint ripples and fine crystalline relief.
+group: Snow
+texture:
+  pattern: snow
+  default_seed: 803919
+  color:
+  - 0.58
+  - 0.584
+  - 0.587
+  contrast: 0.31
+  grain: 0.75
+  coverage: 0.0
+  roughness: 0.288
+  roughness_variation: 0.72
+  occlusion_strength: 0.15
+  occlusion_bias: 0.001
+  height_center: 0.5605
+  height_contrast: 2.09
+  relief: 1.242
+  weathering: 0.02

@@ -1,0 +1,27 @@
+name: Veined Black Slate
+description: Near-black strata cut by thin mineral seams.
+group: Rock
+texture:
+  pattern: jointed
+  default_seed: 100187
+  color:
+  - 0.1229
+  - 0.1054
+  - 0.0889
+  accent:
+  - 0.2289
+  - 0.1814
+  - 0.1309
+  contrast: 1.14
+  grain: 0.86
+  coverage: 0.48
+  cracks: 0.56
+  scars: 0.03
+  roughness: 0.8063
+  roughness_variation: 1.0419
+  occlusion_strength: 2.1526
+  occlusion_bias: -0.0254
+  height_center: 0.5053
+  height_contrast: 1.4753
+  relief: 1.93
+  weathering: 0.83
