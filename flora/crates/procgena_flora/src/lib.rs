@@ -71,6 +71,21 @@ pub fn slot_seed(seed: u32) -> u32 {
 }
 
 impl FloraOptions {
+    /// The names of the procedural textures painted for this plant: the
+    /// bark texture [`bark_texture`](Self::bark_texture) names, when set.
+    /// An empty `bark_texture` paints the species' own bark from the
+    /// recipe instead, which names no texture. Pass them to the texture
+    /// fingerprint of anything that keeps the plant's painted pixels, such
+    /// as an impostor.
+    #[must_use]
+    pub fn texture_names(&self) -> Vec<&str> {
+        if self.bark_texture.is_empty() {
+            Vec::new()
+        } else {
+            vec![self.bark_texture.as_str()]
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.profile != PROFILE {
             return Err(format!("Unknown flora profile {}", self.profile));

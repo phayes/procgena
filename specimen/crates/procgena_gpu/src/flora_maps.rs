@@ -184,6 +184,69 @@ pub fn surface_fingerprint() -> &'static [u8; 8] {
     })
 }
 
+/// A fingerprint of the texture painter's shaders: it changes whenever the
+/// code that paints bark, rock, end grain and the other procedural textures
+/// changes.
+///
+/// Put it in the key of anything that keeps painted pixels, such as a baked
+/// impostor, so that a painter change makes the old pixels stale. It says
+/// nothing about which textures were painted; add
+/// [`texture_fingerprint`] for those.
+#[must_use]
+pub fn painter_fingerprint() -> [u8; 8] {
+    static ID: OnceLock<[u8; 8]> = OnceLock::new();
+    *ID.get_or_init(|| {
+        let mut hash = procgena_core::ContentHasher::new();
+        hash.write_str(MATERIAL);
+        hash.write_str(FERN);
+        hash.write_str(NEEDLES);
+        hash.write_str(MIPS);
+        hash.finish().to_le_bytes()
+    })
+}
+
+/// A fingerprint of the textures `names` name, as `library` resolves them.
+///
+/// Each name is looked up with [`TextureOptions::find`], so a project
+/// texture that shares a built-in texture's name gives a different result
+/// from the built-in one. Only the full settings of each texture found are
+/// hashed, not the names: the order of `names` and repeated names don't
+/// matter, and editing a texture that isn't named changes nothing. A name
+/// that can't be found counts as one missing texture, so it differs from
+/// both an empty list and a list where it is found.
+///
+/// Pass the names a specimen's options use, such as those its asset kind
+/// lists. Use it with [`painter_fingerprint`] in the key of anything that
+/// keeps painted pixels.
+///
+/// Texture settings are numbers and a pattern today. If a texture recipe
+/// ever names an image or other file, that file's content must be hashed
+/// here too, or edits to it go unnoticed.
+#[must_use]
+pub fn texture_fingerprint<'a>(
+    library: &procgena_core::library::Library,
+    names: impl IntoIterator<Item = &'a str>,
+) -> [u8; 8] {
+    // Each texture's settings, or `None` for a name that isn't found, once each.
+    let textures: std::collections::BTreeSet<Option<String>> = names
+        .into_iter()
+        .map(|name| {
+            TextureOptions::find(library, name)
+                .ok()
+                .map(|options| serde_json::to_string(&options).expect("texture settings"))
+        })
+        .collect();
+
+    // Hash them in sorted order.
+    let mut hash = procgena_core::ContentHasher::new();
+    hash.write_usize(textures.len());
+    for texture in &textures {
+        hash.write_bool(texture.is_some());
+        hash.write_str(texture.as_deref().unwrap_or_default());
+    }
+    hash.finish().to_le_bytes()
+}
+
 /// Reuse on one device across seeds, specimens, resolution and detail changes.
 /// A scene only compiles the painters for its own vegetation.
 #[derive(Default)]
@@ -908,6 +971,79 @@ impl GpuMaps {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use procgena_core::library::Library;
+    use procgena_texture::TextureRecipe;
+
+    /// A library of textures with project textures `(key, colour)`, each
+    /// the default texture in that colour.
+    fn textures(project: &[(&str, [f32; 3])]) -> Library {
+        let mut library = Library::new();
+        library.register::<TextureRecipe>();
+        for (key, color) in project {
+            let options = TextureOptions {
+                color: *color,
+                ..TextureOptions::default()
+            };
+            let json = serde_json::to_string(&options).unwrap();
+            library
+                .add("texture", key, &format!("texture: {json}\n"), None)
+                .unwrap();
+        }
+        library
+    }
+
+    const BUILT_IN: &str = "silver_furrowed_bark";
+
+    #[test]
+    fn a_project_texture_with_a_built_in_name_changes_the_fingerprint() {
+        let builtin = texture_fingerprint(&textures(&[]), [BUILT_IN]);
+        let red = texture_fingerprint(&textures(&[(BUILT_IN, [0.5, 0.1, 0.1])]), [BUILT_IN]);
+        let green = texture_fingerprint(&textures(&[(BUILT_IN, [0.1, 0.5, 0.1])]), [BUILT_IN]);
+        assert_ne!(builtin, red);
+        assert_ne!(red, green);
+    }
+
+    #[test]
+    fn an_unused_texture_changes_nothing() {
+        let before = textures(&[("used", [0.5, 0.1, 0.1]), ("unused", [0.1, 0.5, 0.1])]);
+        let after = textures(&[("used", [0.5, 0.1, 0.1]), ("unused", [0.9, 0.9, 0.9])]);
+        assert_eq!(
+            texture_fingerprint(&before, ["used"]),
+            texture_fingerprint(&after, ["used"])
+        );
+    }
+
+    #[test]
+    fn order_and_repeats_do_not_matter() {
+        let library = textures(&[("a", [0.5, 0.1, 0.1]), ("b", [0.1, 0.5, 0.1])]);
+        assert_eq!(
+            texture_fingerprint(&library, ["a", "b"]),
+            texture_fingerprint(&library, ["b", "a", "a"])
+        );
+        assert_ne!(
+            texture_fingerprint(&library, ["a"]),
+            texture_fingerprint(&library, ["a", "b"])
+        );
+    }
+
+    #[test]
+    fn a_missing_texture_counts() {
+        let library = textures(&[("a", [0.5, 0.1, 0.1])]);
+        let missing = texture_fingerprint(&library, ["nowhere"]);
+        assert_ne!(missing, texture_fingerprint(&library, Vec::<&str>::new()));
+        assert_ne!(missing, texture_fingerprint(&library, ["a"]));
+        assert_ne!(
+            texture_fingerprint(&library, ["a", "nowhere"]),
+            texture_fingerprint(&library, ["a"])
+        );
+    }
+
+    #[test]
+    fn the_painter_fingerprint_leaves_out_the_textures() {
+        assert_eq!(painter_fingerprint(), painter_fingerprint());
+        assert_ne!(painter_fingerprint(), *surface_fingerprint());
+    }
+
     #[test]
     #[ignore = "requires compute adapter"]
     fn gpu_material_probes() {

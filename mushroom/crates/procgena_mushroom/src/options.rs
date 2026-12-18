@@ -558,6 +558,20 @@ impl fmt::Display for OptionsError {
 impl std::error::Error for OptionsError {}
 
 impl MushroomOptions {
+    /// The names of the procedural textures a renderer paints for this
+    /// mushroom: the cap and stem sets [`MaterialOptions::cap_texture`] and
+    /// [`MaterialOptions::stem_texture`] name, when set. Pass them to the
+    /// texture fingerprint of anything that keeps the mushroom's painted
+    /// pixels, such as an impostor.
+    #[must_use]
+    pub fn texture_names(&self) -> Vec<&str> {
+        [&self.material.cap_texture, &self.material.stem_texture]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
+
     /// Checks every setting, including [`cluster`](Self::cluster) and
     /// [`game_level`](Self::game_level), against the range given in its
     /// documentation.
