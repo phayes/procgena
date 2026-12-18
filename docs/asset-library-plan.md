@@ -105,7 +105,7 @@ assets/
     leaves/<name>-<map>-<format>.ktx2    # ignored by git, downloaded
   derived/                     # ignored by git
     previews/<kind>/<key>.<hash>.png
-    impostors/<impostor key>.{txt,albedo.ktx2,normal.ktx2}
+    impostors/<impostor key>.{albedo,normal,material}.ktx2   # material only when baked
     textures/<key>.<hash>.<map>.ktx2
 ```
 
