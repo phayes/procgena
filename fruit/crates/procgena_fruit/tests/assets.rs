@@ -1,22 +1,17 @@
 //! The built-in recipe files in the assets folder are the recipes in code.
 
-use procgena_core::library::{BUILTIN, Layer, Library, Problem, Reference, assets_dir};
+use procgena_core::library::{BUILTIN, Layer, Library, Reference, assets_dir};
 use procgena_core::recipe::Recipe;
 use procgena_fruit::{FlowerRecipe, FruitRecipe};
 
 /// A library of the fruit kinds that reads the assets folder. It fails on
-/// any problem other than a folder of a kind it doesn't register.
+/// any problem.
 fn library() -> Library {
     let mut library = Library::new();
     library.register::<FruitRecipe>();
     library.register::<FlowerRecipe>();
     library.load_assets(&assets_dir()).unwrap();
-    let problems: Vec<Problem> = library
-        .problems()
-        .into_iter()
-        .filter(|problem| !matches!(problem, Problem::UnknownKind { .. }))
-        .collect();
-    assert!(problems.is_empty(), "{problems:?}");
+    assert!(library.problems().is_empty(), "{:?}", library.problems());
     library
 }
 

@@ -466,12 +466,11 @@ impl Library {
         }
         let scan = scan_kind_folder(&recipes, kind);
 
-        // Replace the folder's "unknown kind" problem with what reading it found.
+        // Add what reading the folder found to the layer's problems.
         let mut problems: Vec<Problem> = self
             .builtin
             .problems
             .iter()
-            .filter(|problem| !matches!(problem, Problem::UnknownKind { path } if *path == folder))
             .cloned()
             .chain(scan.problems)
             .collect();
@@ -515,10 +514,14 @@ impl Library {
     /// folder, and nowhere else; the other kinds take theirs from their code
     /// catalogues. This holds for kinds registered later too: the library
     /// reads a kind's folder when [`register`](Self::register) adds it, so
-    /// the order of the calls doesn't matter. A file or folder that can't be read, or
-    /// doesn't fit that layout, is listed in [`problems`](Self::problems)
-    /// and skipped, as [`load_folder`](Self::load_folder) does for a
-    /// project.
+    /// the order of the calls doesn't matter.
+    ///
+    /// The folder holds the recipes of every kind, and a library may
+    /// register only some of them: the folder of a kind it doesn't register
+    /// is skipped without a problem. Any other file or folder that can't be
+    /// read, or doesn't fit that layout, is listed in
+    /// [`problems`](Self::problems) and skipped, as
+    /// [`load_folder`](Self::load_folder) does for a project.
     ///
     /// [`refresh`](Self::refresh) reads the folder again.
     ///
@@ -557,10 +560,14 @@ impl Library {
         check_assets_manifest(assets).map_err(LoadError::Manifest)?;
         let recipes = assets.join("recipes");
         let kinds: Vec<&'static str> = self.kinds().collect();
-        let scan = scan_recipes(&recipes, &kinds).map_err(|error| LoadError::Folder {
+        let mut scan = scan_recipes(&recipes, &kinds).map_err(|error| LoadError::Folder {
             path: recipes.clone(),
             error,
         })?;
+
+        // The folder holds every kind; one this library doesn't know is skipped quietly.
+        scan.problems
+            .retain(|problem| !matches!(problem, Problem::UnknownKind { .. }));
         let folders: Vec<&'static str> = kinds
             .into_iter()
             .filter(|kind| recipes.join(kind).is_dir())
@@ -819,7 +826,8 @@ impl Library {
     ///
     /// Files are read from `recipes/<kind>/<key>.<kind>.yml`. A file or
     /// folder that can't be read, or doesn't fit that layout, is listed in
-    /// [`problems`](Self::problems) and skipped. `.DS_Store`, `Thumbs.db`,
+    /// [`problems`](Self::problems) and skipped; so is the folder of a kind
+    /// this library doesn't register. `.DS_Store`, `Thumbs.db`,
     /// `__MACOSX` and other names starting with a dot are ignored. A
     /// missing folder gives an empty project. [`refresh`](Self::refresh)
     /// reads the folder again.
@@ -854,6 +862,10 @@ impl Library {
     /// [`load_assets`](Self::load_assets), then those found by the last
     /// [`load_folder`](Self::load_folder), each listed by path, then every
     /// key that a project recipe shares with a built-in one.
+    ///
+    /// A project folder of a kind this library doesn't register is a
+    /// [`Problem::UnknownKind`]. The built-in folder's are not, since it
+    /// holds every kind and a library may register only some.
     #[must_use]
     pub fn problems(&self) -> Vec<Problem> {
         let mut problems = self.builtin.problems.clone();

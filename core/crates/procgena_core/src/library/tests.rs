@@ -876,7 +876,7 @@ fn kinds_registered_after_loading_the_assets_read_their_folders() {
     // The same recipes and problems, whichever came first.
     assert_eq!(holdings(&late), holdings(&first));
     assert_eq!(keys(&late, "rock", Layer::BuiltIn), ["granite"]);
-    assert_eq!(late.problems().len(), 3);
+    assert_eq!(late.problems().len(), 2);
     std::fs::remove_dir_all(&assets).unwrap();
 }
 
@@ -1167,13 +1167,46 @@ fn problems_list_the_built_in_folder_s_then_the_project_s() {
     library.load_assets(&assets).unwrap();
     library.load_folder(&project).unwrap();
     let problems = library.problems();
-    assert_eq!(problems.len(), 5, "{problems:#?}");
+    assert_eq!(problems.len(), 4, "{problems:#?}");
     assert!(matches!(&problems[0], Problem::BadKey { key, .. } if key == "Bad"));
     assert!(matches!(&problems[1], Problem::Misplaced { path, .. } if path.ends_with("notes.txt")));
-    assert!(matches!(&problems[2], Problem::UnknownKind { path } if path.ends_with("tree")));
-    assert!(matches!(&problems[3], Problem::BadKey { key, .. } if key == "Worse"));
-    assert!(matches!(&problems[4], Problem::SharedKey { key, .. } if key == "granite"));
+    assert!(matches!(&problems[2], Problem::BadKey { key, .. } if key == "Worse"));
+    assert!(matches!(&problems[3], Problem::SharedKey { key, .. } if key == "granite"));
     std::fs::remove_dir_all(&assets).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+}
+
+#[test]
+fn the_built_in_folder_of_an_unregistered_kind_is_skipped_quietly() {
+    let assets = assets_folder(
+        "unknown_builtin",
+        &[
+            ("rock/granite.rock.yml", GRANITE),
+            ("tree/oak.tree.yml", ""),
+        ],
+    );
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    assert!(library.problems().is_empty(), "{:#?}", library.problems());
+    assert_eq!(keys(&library, "rock", Layer::BuiltIn), ["granite"]);
+
+    // A refresh doesn't list it either.
+    library.refresh().unwrap();
+    assert!(library.problems().is_empty(), "{:#?}", library.problems());
+    std::fs::remove_dir_all(&assets).unwrap();
+}
+
+#[test]
+fn a_project_folder_of_an_unregistered_kind_is_a_problem() {
+    let project = temp_folder("unknown_project");
+    write_file(&project, "rock/tall.rock.yml", "rock:\n  size: 5.0\n");
+    write_file(&project, "tree/oak.tree.yml", "");
+    let mut library = library();
+    library.load_folder(&project).unwrap();
+    assert!(matches!(
+        library.problems().as_slice(),
+        [Problem::UnknownKind { path }] if path.ends_with("tree")
+    ));
     std::fs::remove_dir_all(&project).unwrap();
 }
 
