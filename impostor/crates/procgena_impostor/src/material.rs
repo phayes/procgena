@@ -117,8 +117,9 @@ pub fn bake_standard(material: &StandardMaterial, output: BakeOutput) -> BakeSta
 /// [`Impostor::material`](crate::Impostor::material).
 ///
 /// The base material's colour tints the atlas and its roughness, metallic
-/// and other lighting settings apply to the whole impostor; its textures are
-/// not used.
+/// and other lighting settings apply to the whole impostor, unless the
+/// impostor has a material texture ([`ImpostorExtension::material`]); its
+/// textures are not used.
 pub type ImpostorMaterial = ExtendedMaterial<StandardMaterial, ImpostorExtension>;
 
 /// The atlases and bounds an [`ImpostorMaterial`] draws.
@@ -136,6 +137,14 @@ pub struct ImpostorExtension {
     /// [`Impostor::normal`](crate::Impostor::normal).
     #[texture(103)]
     pub normal: Handle<Image>,
+    /// Roughness, reflectance, metallic and occlusion of every view, at
+    /// half the atlas size, for impostors baked with a material texture
+    /// ([`BakeSettings::material`](crate::BakeSettings::material)). With
+    /// one, the impostor is lit with these instead of the base material's
+    /// roughness, reflectance and metallic, and its occlusion darkens the
+    /// diffuse light.
+    #[texture(110)]
+    pub material: Option<Handle<Image>>,
 }
 
 /// An impostor's bounds and atlas size, in the layout the shaders read.
@@ -162,11 +171,17 @@ pub struct ImpostorPipelineKey {
     /// Whether each instance names its own mesh record and dither level
     /// through a second vertex buffer.
     pub instanced: bool,
+    /// Whether the impostor has a material texture
+    /// ([`ImpostorExtension::material`]); set from the material.
+    pub material: bool,
 }
 
 impl From<&ImpostorExtension> for ImpostorPipelineKey {
-    fn from(_: &ImpostorExtension) -> Self {
-        Self::default()
+    fn from(extension: &ImpostorExtension) -> Self {
+        Self {
+            material: extension.material.is_some(),
+            ..Self::default()
+        }
     }
 }
 
@@ -207,6 +222,11 @@ impl MaterialExtension for ImpostorExtension {
         if key.bind_group_data.instanced {
             descriptor.vertex.shader_defs.push("INSTANCED".into());
             descriptor.vertex.buffers.push(instance_buffer_layout());
+        }
+        if key.bind_group_data.material
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("IMPOSTOR_MATERIAL".into());
         }
         Ok(())
     }

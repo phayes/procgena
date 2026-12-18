@@ -1484,8 +1484,11 @@ chain and its distances stay as they are.
   material texture, keep the averaged length of normals, and read the
   material back in the surface shader. It also has the light calculation
   for a texel whose surfaces face different ways, which gives Bevy's
-  lighting where they all face one way. `procgena_impostor` doesn't use
-  any of these yet. In a trial with matched materials the oak, boulder,
+  lighting where they all face one way. `procgena_impostor` bakes, saves
+  and draws the material texture for a bake whose settings ask for one
+  (`BakeSettings::with_material`), and no asset asks yet; it doesn't use
+  the averaged normals or the light calculation yet. In a trial with
+  matched materials the oak, boulder,
   agaric and limb came within 0.07 of their meshes at every size, and the
   fir stayed 5–7% dark, from side views of its needles.
   Of step 7, the view directions, card placement and the depth search have
@@ -1494,8 +1497,9 @@ chain and its distances stay as they are.
   RGBA with Zstd. BC7 is off unless asked for: saved as BC7, the lichen
   boulder's outline and the fallen limb's overlap and brightness move by
   more than the plan allows, and one 2048-texel impostor takes about 20 s
-  to compress on one background thread. Which texture causes it is being
-  measured; the plan's "Saved files" stands until that is known.
+  to compress on one background thread. Depth alone causes it: colour,
+  outline and normals pass as BC7 when depth is stored exactly. The plan's
+  "Saved files" stands until the user decides where depth goes.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each

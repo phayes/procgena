@@ -16,7 +16,7 @@ import bevy_pbr::render::{
 };
 import package::shaders::camera::impostor_camera;
 import package::shaders::common::{Instance, albedo_atlas, atlas_sampler, impostor, normal_atlas};
-import package::shaders::surface::{impostor_surface, view_depth};
+import package::shaders::surface::{impostor_material, impostor_surface, view_depth};
 import package::shaders::vertex::impostor_vertex;
 
 /// Places the quad's corner for this view, for the mesh record `index`.
@@ -86,6 +86,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Impostor
         vec4<f32>(surface.color * pbr_input.material.base_color.rgb, 1.0);
     pbr_input.N = surface.world_normal;
     pbr_input.world_normal = surface.world_normal;
+
+    // With a material texture, its values replace the base material's.
+@if(IMPOSTOR_MATERIAL) {
+    let stored = impostor_material(
+        impostor, package::shaders::common::material_atlas, atlas_sampler, surface,
+    );
+    pbr_input.material.perceptual_roughness = stored.roughness;
+    pbr_input.material.reflectance = vec3<f32>(stored.reflectance);
+    pbr_input.material.metallic = stored.metallic;
+    pbr_input.diffuse_occlusion *= stored.occlusion;
+}
     var out: ImpostorFragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);

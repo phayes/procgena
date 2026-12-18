@@ -26,9 +26,10 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, ImpostorBakeCamera,
-    ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorPlugin, ImpostorRequest,
-    ImpostorSettings, ImpostorWrites, bake_standard,
+    BakeOutput, BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, Impostor,
+    ImpostorBakeCamera, ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorMaterial,
+    ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings, ImpostorWrites, Impostors,
+    bake_standard,
 };
 
 /// The longest the test waits for anything before failing.
@@ -409,6 +410,240 @@ fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -
         assert_eq!(image.width(), BAKE.atlas_size());
     }
     took
+}
+
+/// Roughness, reflectance and metallic of the test object's two parts: a
+/// glossy cube and a rough metal sphere.
+const MATERIALS: [[f32; 3]; 2] = [[0.2, 0.5, 0.0], [0.9, 0.3, 1.0]];
+
+/// [`request`] for an impostor with a material texture, whose parts draw
+/// [`MATERIALS`] into it.
+///
+/// Each part's material copy is a base-colour bake copy whose base colour
+/// holds the part's values, which it writes unchanged into the linear
+/// material texture; it writes 1 into alpha, the occlusion.
+fn material_request(app: &mut App, slot: u32, bake: BakeSettings) -> ImpostorRequest {
+    let mut asked = request(app, slot, bake.with_material());
+    let mut bake_materials = app
+        .world_mut()
+        .resource_mut::<Assets<BakeStandardMaterial>>();
+    asked.parts = asked
+        .parts
+        .into_iter()
+        .zip(MATERIALS)
+        .map(|(part, [roughness, reflectance, metallic])| {
+            let values =
+                StandardMaterial::from(Color::linear_rgb(roughness, reflectance, metallic));
+            part.with_material(bake_materials.add(bake_standard(&values, BakeOutput::Albedo)))
+        })
+        .collect();
+    asked
+}
+
+/// The shared material drawing `key`'s impostor, and the material texture
+/// it binds.
+fn drawn_with(app: &App, key: ImpostorKey) -> (Handle<ImpostorMaterial>, Option<Handle<Image>>) {
+    let handle = app
+        .world()
+        .resource::<Impostors>()
+        .material(key)
+        .expect("the impostor is kept")
+        .clone();
+    let material = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&handle);
+    let texture = material.unwrap().extension.material.clone();
+    (handle, texture)
+}
+
+/// Draws `impostor` with `material` from a camera 3 m away, lit by one sun,
+/// and reads the picture back once two pictures in a row agree and show
+/// the impostor. Removes what it spawned.
+fn draw(app: &mut App, impostor: &Impostor, material: Handle<ImpostorMaterial>) -> Vec<u8> {
+    const SIZE: u32 = 128;
+    let world = app.world_mut();
+    let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    let target = world.resource_mut::<Assets<Image>>().add(image);
+    let quad = world.resource::<ImpostorQuad>().clone();
+    let spawned = [
+        world
+            .spawn((
+                Camera3d::default(),
+                Camera {
+                    clear_color: ClearColorConfig::Custom(Color::BLACK),
+                    ..default()
+                },
+                bevy::camera::RenderTarget::Image(target.clone().into()),
+                Msaa::Off,
+                Transform::from_xyz(0.0, 0.6, 3.0).looking_at(Vec3::Y * 0.2, Vec3::Y),
+            ))
+            .id(),
+        world
+            .spawn((
+                DirectionalLight::default(),
+                Transform::from_xyz(1.0, 2.0, 1.5).looking_at(Vec3::ZERO, Vec3::Y),
+            ))
+            .id(),
+        world.spawn(impostor.bundle(&quad, material)).id(),
+    ];
+
+    // Until the pipelines are built and the picture settles.
+    let start = Instant::now();
+    let mut previous: Option<Vec<u8>> = None;
+    let picture = loop {
+        for _ in 0..5 {
+            app.update();
+        }
+        let picture = read_level_0(app, target.clone(), SIZE);
+        let shown = picture.chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
+        if shown > 500 && previous.as_ref() == Some(&picture) {
+            break picture;
+        }
+        previous = Some(picture);
+        assert!(start.elapsed() < LIMIT, "timed out waiting for the picture");
+    };
+    for entity in spawned {
+        app.world_mut().entity_mut(entity).despawn();
+    }
+    picture
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn materials_are_baked_saved_loaded_and_drawn() {
+    // Saved as exact RGBA.
+    let cache = folder("material");
+    let mut app = headless_app(&cache, true, false);
+    let mut cameras = HashSet::new();
+    let asked = material_request(&mut app, 6, BAKE);
+    let key = asked.key;
+    let entity = app.world_mut().spawn(asked).id();
+    let took = update_until(&mut app, "the impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    update_until(&mut app, "the files", &mut cameras, saved_all);
+    assert_eq!(cameras.len(), 3, "one camera per texture");
+    println!(
+        "8 × 8 by 256 with a material, request to ready, cold: {:.0} ms",
+        took.as_secs_f64() * 1e3
+    );
+
+    // The material texture, finished at half size, holds the parts'
+    // values: most texels one part's, the rest where the parts meet, or
+    // the filling meets them, a mix of both. Occlusion is 1 throughout.
+    let impostor = baked(&app, entity).unwrap().0;
+    let (material, texture) = drawn_with(&app, key);
+    let texture = texture.expect("the impostor has a material texture");
+    let half = BAKE.atlas_size() / 2;
+    let image = app
+        .world()
+        .resource::<Assets<Image>>()
+        .get(&texture)
+        .unwrap();
+    assert_eq!(image.texture_descriptor.format, TextureFormat::Rgba8Unorm);
+    assert_eq!(image.texture_descriptor.mip_level_count, LEVELS - 1);
+    assert_eq!(image.width(), half);
+    let gpu = read_level_0(&mut app, texture, half);
+    let expected = MATERIALS.map(|values| values.map(|v| (v * 255.0).round() as u8));
+    let mut found = [0; 2];
+    let mut mixed = 0;
+    for texel in gpu.chunks(4) {
+        assert_eq!(texel[3], 255, "occlusion");
+        let part = expected
+            .iter()
+            .position(|values| (0..3).all(|i| texel[i].abs_diff(values[i]) <= 1));
+        match part {
+            Some(part) => found[part] += 1,
+            None => mixed += 1,
+        }
+    }
+    let texels = (half * half) as usize;
+    assert!(found.iter().all(|&count| count > texels / 10), "{found:?}");
+    assert!(mixed < texels / 10, "{mixed} of {texels} texels mixed");
+
+    // Saved as a third file holding what the GPU holds.
+    let saved_material = saved(&cache, key, ("material", false));
+    assert_eq!(
+        saved_material.texture_descriptor.format,
+        TextureFormat::Rgba8Unorm
+    );
+    assert_eq!(
+        saved_material.texture_descriptor.mip_level_count,
+        LEVELS - 1
+    );
+    assert_eq!(saved_material.width(), half);
+    assert!(levels(&saved_material)[0].data == gpu);
+
+    // The material changes the picture, and a later run that reads the
+    // files draws the same picture as the fresh bake.
+    let fresh = draw(&mut app, &impostor, material.clone());
+    let mut without = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&material)
+        .unwrap()
+        .clone();
+    without.extension.material = None;
+    let without = app
+        .world_mut()
+        .resource_mut::<Assets<ImpostorMaterial>>()
+        .add(without);
+    let plain = draw(&mut app, &impostor, without);
+    assert!(fresh != plain, "the material changes the picture");
+    drop(app);
+    let mut app = headless_app(&cache, true, false);
+    let mut cameras = HashSet::new();
+    let asked = material_request(&mut app, 6, BAKE);
+    let entity = app.world_mut().spawn(asked).id();
+    update_until(&mut app, "the saved impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(cameras.is_empty(), "a saved impostor is not baked again");
+    let loaded = baked(&app, entity).unwrap().0;
+    let (material, texture) = drawn_with(&app, key);
+    assert!(texture.is_some(), "the loaded impostor has its material");
+    let again = draw(&mut app, &loaded, material);
+    assert!(again == fresh, "the loaded impostor draws as the fresh one");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
+
+    // Saved as BC7, the material is BC7 too, at its own size, and is read
+    // back as BC7.
+    let cache = folder("material_bc7");
+    let mut app = headless_app(&cache, true, true);
+    let mut cameras = HashSet::new();
+    let asked = material_request(&mut app, 7, BAKE);
+    let key = asked.key;
+    let entity = app.world_mut().spawn(asked).id();
+    update_until(&mut app, "the impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    update_until(&mut app, "the BC7 files", &mut cameras, saved_all);
+    drop(app);
+    let compressed = saved(&cache, key, ("material", false));
+    assert_eq!(
+        compressed.texture_descriptor.format,
+        TextureFormat::Bc7RgbaUnorm
+    );
+    assert_eq!(compressed.texture_descriptor.mip_level_count, LEVELS - 1);
+    assert_eq!(compressed.width(), half);
+    let mut app = headless_app(&cache, true, true);
+    let mut cameras = HashSet::new();
+    let asked = material_request(&mut app, 7, BAKE);
+    let entity = app.world_mut().spawn(asked).id();
+    update_until(&mut app, "the saved BC7 impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(cameras.is_empty(), "a saved impostor is not baked again");
+    let (_, texture) = drawn_with(&app, key);
+    let images = app.world().resource::<Assets<Image>>();
+    let image = images.get(&texture.unwrap()).unwrap();
+    assert_eq!(image.texture_descriptor.format, TextureFormat::Bc7RgbaUnorm);
+    assert_eq!(image.width(), half);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
 }
 
 /// The sizes of `key`'s saved files in `dir`, in bytes.

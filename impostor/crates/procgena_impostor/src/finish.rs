@@ -2,7 +2,7 @@
 //! level of its atlases, the render world fills the texels around the
 //! object and makes the smaller levels, straight into the impostor's own
 //! textures, with [`procgena_impostor_bake`]. When baked impostors are
-//! saved, it also copies every level of both textures into a buffer and
+//! saved, it also copies every level of every texture into a buffer and
 //! reads it back.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,11 +16,11 @@ use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
     Buffer, BufferDescriptor, BufferUsages, CommandEncoder, CommandEncoderDescriptor, Extent3d,
     MapMode, Origin3d, PollType, TexelCopyBufferInfo, TexelCopyBufferLayout, TexelCopyTextureInfo,
-    Texture, TextureAspect,
+    Texture, TextureAspect, TextureDescriptor,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
-use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher};
+use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher, Normals};
 
 use crate::bake::ActiveBakes;
 use crate::cache::MipChains;
@@ -34,8 +34,8 @@ const SMALLEST_VIEW: u32 = 8;
 const CUTOFF: f32 = 0.5;
 
 /// How an impostor baked with `bake` is finished: drawn with one sample per
-/// texel, views halved down to 8 texels, and coverage kept at the shaders'
-/// cut-off.
+/// texel, views halved down to 8 texels, coverage kept at the shaders'
+/// cut-off, unit normals, and a material texture when `bake` asks for one.
 pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
     BakeConfig {
         views_per_side: bake.frames,
@@ -43,6 +43,19 @@ pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
         smallest_view: SMALLEST_VIEW,
         samples: 1,
         coverage: Coverage::Kept { cutoff: CUTOFF },
+        material: bake.material,
+        normals: Normals::Unit,
+    }
+}
+
+/// An empty image for the GPU to finish into, with `descriptor`.
+fn destination_image(descriptor: TextureDescriptor<'static>) -> Image {
+    Image {
+        data: None,
+        texture_descriptor: descriptor,
+        sampler: ImageSampler::Descriptor(ImageSamplerDescriptor::linear()),
+        asset_usage: RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+        ..Image::default()
     }
 }
 
@@ -50,13 +63,14 @@ pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
 /// depth, with every mip level, for the GPU to finish into. They hold no
 /// pixels on the CPU.
 pub(crate) fn destination_images(config: &BakeConfig) -> [Image; 2] {
-    config.destination_descriptors().map(|descriptor| Image {
-        data: None,
-        texture_descriptor: descriptor,
-        sampler: ImageSampler::Descriptor(ImageSamplerDescriptor::linear()),
-        asset_usage: RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-        ..Image::default()
-    })
+    config.destination_descriptors().map(destination_image)
+}
+
+/// The impostor's own material texture for `config`, with every mip level,
+/// if it has one, as [`destination_images`] makes the others.
+pub(crate) fn material_image(config: &BakeConfig) -> Option<Image> {
+    let [_, finished] = config.material_descriptors()?;
+    Some(destination_image(finished))
 }
 
 /// What the render world reports to the app about a bake.
@@ -67,7 +81,7 @@ pub(crate) enum FinishReport {
     Finished(ImpostorKey),
     /// The bake can't be finished on this device.
     Failed(ImpostorKey, BakeError),
-    /// Every level of both textures, read back as [`readback_layout`] lays
+    /// Every level of every texture, read back as [`readback_layout`] lays
     /// them out, or why reading failed.
     Read(ImpostorKey, Result<Vec<u8>, String>),
 }
@@ -100,6 +114,9 @@ pub(crate) struct ToFinish {
     pub(crate) first: [AssetId<Image>; 2],
     /// The impostor's own textures: colour, then normals and depth.
     pub(crate) destination: [AssetId<Image>; 2],
+    /// The material's drawn first level and own texture, when the
+    /// configuration has a material.
+    pub(crate) material: Option<[AssetId<Image>; 2]>,
     /// Whether to read every level back, to save it.
     pub(crate) read_back: bool,
 }
@@ -155,7 +172,7 @@ pub(crate) fn finish_on_gpu(
         .done
         .retain(|key| asked.iter().any(|bake| bake.key == *key));
 
-    // Record each bake whose four textures are ready.
+    // Record each bake whose textures are all ready.
     let mut encoder: Option<CommandEncoder> = None;
     let mut finished = Vec::new();
     let mut reads = Vec::new();
@@ -163,6 +180,7 @@ pub(crate) fn finish_on_gpu(
         if finishes.done.contains(&bake.key) {
             continue;
         }
+        let texture = |id: AssetId<Image>| images.get(id).map(|image| &image.texture);
         let [
             Some(first_colour),
             Some(first_detail),
@@ -174,9 +192,16 @@ pub(crate) fn finish_on_gpu(
             bake.destination[0],
             bake.destination[1],
         ]
-        .map(|id| images.get(id))
+        .map(texture)
         else {
             continue;
+        };
+        let material = match bake.material {
+            None => None,
+            Some(ids) => match ids.map(texture) {
+                [Some(first), Some(finished)] => Some([first, finished]),
+                _ => continue,
+            },
         };
         finishes.done.push(bake.key);
 
@@ -204,18 +229,32 @@ pub(crate) fn finish_on_gpu(
                 label: Some("Impostor finishing"),
             })
         });
-        let destination = [&colour.texture, &detail.texture];
-        if let Err(error) = finishes.finishers[index].1.encode(
-            device.wgpu_device(),
-            encoder,
-            [&*first_colour.texture, &*first_detail.texture],
-            destination.map(|texture| &**texture),
-        ) {
+        let finisher = &finishes.finishers[index].1;
+        let wgpu_device = device.wgpu_device();
+        let mut destination = vec![colour, detail];
+        let encoded = match material {
+            None => finisher.encode(
+                wgpu_device,
+                encoder,
+                [&**first_colour, &**first_detail],
+                [&**colour, &**detail],
+            ),
+            Some([first_material, finished]) => {
+                destination.push(finished);
+                finisher.encode_with_material(
+                    wgpu_device,
+                    encoder,
+                    [&**first_colour, &**first_detail, &**first_material],
+                    [&**colour, &**detail, &**finished],
+                )
+            }
+        };
+        if let Err(error) = encoded {
             reports.push(FinishReport::Failed(bake.key, error));
             continue;
         }
         if bake.read_back {
-            let buffer = copy_levels(&device, encoder, &bake.config, destination);
+            let buffer = copy_levels(&device, encoder, &bake.config, &destination);
             reads.push((bake.key, buffer));
         }
         finished.push(bake.key);
@@ -257,6 +296,10 @@ pub(crate) fn finish_on_gpu(
 /// Where one mip level of one texture lies in a readback buffer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LevelSpan {
+    /// Which texture: 0 colour, 1 normal and depth, 2 material.
+    pub(crate) texture: usize,
+    /// The level within that texture.
+    pub(crate) level: u32,
     /// Bytes from the start of the buffer.
     pub(crate) offset: u64,
     /// Texels along each side of the level.
@@ -267,30 +310,50 @@ pub(crate) struct LevelSpan {
 }
 
 /// Where each level of the colour texture, then of the normal and depth
-/// texture, lies in a buffer reading back an impostor finished with
-/// `config`, and the buffer's size in bytes.
+/// texture, then of the material texture if `config` has one, lies in a
+/// buffer reading back an impostor finished with `config`, and the
+/// buffer's size in bytes.
 pub(crate) fn readback_layout(config: &BakeConfig) -> (Vec<LevelSpan>, u64) {
+    // Every texture's level sides: the material's start at half size.
+    let full: Vec<u32> = (0..config.levels())
+        .map(|level| config.level_size(level))
+        .collect();
+    let mut textures = vec![full.clone(), full];
+    if config.material_descriptors().is_some() {
+        textures.push(
+            (0..config.material_levels())
+                .map(|level| config.level_size(level + 1))
+                .collect(),
+        );
+    }
+
+    // Each level in turn, its rows padded.
     let mut spans = Vec::new();
     let mut offset = 0;
-    for _texture in 0..2 {
-        for level in 0..config.levels() {
-            let side = config.level_size(level);
+    for (texture, sides) in textures.iter().enumerate() {
+        for (level, &side) in sides.iter().enumerate() {
             let row = (side * 4).next_multiple_of(256);
-            spans.push(LevelSpan { offset, side, row });
+            spans.push(LevelSpan {
+                texture,
+                level: level as u32,
+                offset,
+                side,
+                row,
+            });
             offset += u64::from(row) * u64::from(side);
         }
     }
     (spans, offset)
 }
 
-/// Records copies of every level of `destination` (colour, then normals and
-/// depth) into a new buffer laid out as [`readback_layout`] says, and
-/// returns the buffer.
+/// Records copies of every level of `destination` (colour, normals and
+/// depth, then the material if `config` has one) into a new buffer laid
+/// out as [`readback_layout`] says, and returns the buffer.
 fn copy_levels(
     device: &RenderDevice,
     encoder: &mut CommandEncoder,
     config: &BakeConfig,
-    destination: [&Texture; 2],
+    destination: &[&Texture],
 ) -> Buffer {
     let (spans, size) = readback_layout(config);
     let buffer = device.create_buffer(&BufferDescriptor {
@@ -299,12 +362,11 @@ fn copy_levels(
         usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let levels = config.levels() as usize;
-    for (index, span) in spans.iter().enumerate() {
+    for span in &spans {
         encoder.copy_texture_to_buffer(
             TexelCopyTextureInfo {
-                texture: &**destination[index / levels],
-                mip_level: (index % levels) as u32,
+                texture: &**destination[span.texture],
+                mip_level: span.level,
                 origin: Origin3d::ZERO,
                 aspect: TextureAspect::All,
             },
@@ -326,7 +388,7 @@ fn copy_levels(
     buffer
 }
 
-/// Every level of both textures, rows packed tightly, from `data` read back
+/// Every level of every texture, rows packed tightly, from `data` read back
 /// as [`readback_layout`] lays it out for `config`. `None` if `data` is
 /// shorter than the layout.
 pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
@@ -344,10 +406,17 @@ pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
             .copied()
             .collect()
     };
-    let levels = config.levels() as usize;
+    let chain = |texture: usize| -> Vec<Vec<u8>> {
+        spans
+            .iter()
+            .filter(|span| span.texture == texture)
+            .map(level)
+            .collect()
+    };
     Some(MipChains {
-        albedo: spans[..levels].iter().map(level).collect(),
-        normal: spans[levels..].iter().map(level).collect(),
+        albedo: chain(0),
+        normal: chain(1),
+        material: chain(2),
     })
 }
 
@@ -397,6 +466,7 @@ mod tests {
             }
         }
         let levels = unpack(&data, &config).unwrap();
+        assert!(levels.material.is_empty());
         for (index, span) in spans.iter().enumerate() {
             let chain = if index < 3 {
                 &levels.albedo
@@ -415,5 +485,46 @@ mod tests {
 
         // A short readback isn't unpacked.
         assert!(unpack(&data[..data.len() - 1], &config).is_none());
+    }
+
+    #[test]
+    fn readbacks_with_a_material_hold_it_last_at_half_size() {
+        let config = BakeConfig {
+            texels_per_view: 12,
+            views_per_side: 2,
+            smallest_view: 3,
+            ..bake_config(BakeSettings::new(2, 12).with_material())
+        };
+        let (spans, size) = readback_layout(&config);
+        assert_eq!(
+            spans
+                .iter()
+                .map(|s| (s.texture, s.level, s.side))
+                .collect::<Vec<_>>(),
+            [
+                (0, 0, 24),
+                (0, 1, 12),
+                (0, 2, 6),
+                (1, 0, 24),
+                (1, 1, 12),
+                (1, 2, 6),
+                (2, 0, 12),
+                (2, 1, 6),
+            ]
+        );
+
+        // Each level filled with its own index.
+        let mut data = vec![0xEE; size as usize];
+        for (index, span) in spans.iter().enumerate() {
+            for y in 0..span.side as usize {
+                let start = span.offset as usize + y * span.row as usize;
+                data[start..start + span.side as usize * 4].fill(index as u8);
+            }
+        }
+        let levels = unpack(&data, &config).unwrap();
+        assert_eq!(levels.material.len(), 2);
+        assert_eq!(levels.material[0], vec![6; 12 * 12 * 4]);
+        assert_eq!(levels.material[1], vec![7; 6 * 6 * 4]);
+        assert_eq!(levels.normal[2], vec![5; 6 * 6 * 4]);
     }
 }

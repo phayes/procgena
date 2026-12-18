@@ -5,7 +5,7 @@ use glam::Vec3;
 
 use super::reference::{linear_to_srgb, srgb_to_linear, to_byte};
 use super::support::{device, draw_pattern, finish, hash, max_difference};
-use crate::{BakeConfig, Coverage, FinishOptions, Finisher, Normals};
+use crate::{BakeConfig, Coverage, Finisher, Normals};
 
 /// The pattern's layout: 4 × 4 views of 16 texels.
 const VIEWS: u32 = 4;
@@ -101,6 +101,8 @@ fn four_samples_resolve_over_covered_samples_only() {
         smallest_view: 1,
         samples: 4,
         coverage: Coverage::Kept { cutoff: 0.5 },
+        material: false,
+        normals: Normals::Unit,
     };
 
     // Draw the pattern's two layers.
@@ -108,11 +110,7 @@ fn four_samples_resolve_over_covered_samples_only() {
 
     for normals in [Normals::Unit, Normals::Averaged] {
         let keep_length = normals == Normals::Averaged;
-        let options = FinishOptions {
-            normals,
-            ..Default::default()
-        };
-        let finisher = Finisher::with_options(&device, config, options).unwrap();
+        let finisher = Finisher::new(&device, BakeConfig { normals, ..config }).unwrap();
         let finished = finish(&device, &queue, &finisher, [&first[0], &first[1]]);
         assert_eq!(
             finished.levels.len(),

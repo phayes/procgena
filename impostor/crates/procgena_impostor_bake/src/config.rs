@@ -34,6 +34,28 @@ pub struct BakeConfig {
     pub samples: u32,
     /// How coverage is carried into the smaller levels.
     pub coverage: Coverage,
+    /// Whether bakes also finish a material texture, with
+    /// [`Finisher::encode_with_material`](crate::Finisher::encode_with_material).
+    /// Needs views that can be halved at least once (see
+    /// [`material_levels`](Self::material_levels)).
+    pub material: bool,
+    /// How normals are stored where several are averaged into one.
+    pub normals: Normals,
+}
+
+/// How an impostor stores a normal averaged from several: from the samples
+/// of one texel when the first level is drawn with several, and from the
+/// texels each texel of a smaller level replaces. With one sample per
+/// texel, the full-size level keeps its normals as drawn either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Normals {
+    /// Unit length, as a normal is usually stored.
+    #[default]
+    Unit,
+    /// As long as the average, weighted by coverage: shorter where the
+    /// normals averaged point different ways, which a shader can read as a
+    /// rougher surface.
+    Averaged,
 }
 
 /// How coverage (the colour's alpha) is carried into an impostor's smaller
@@ -118,6 +140,9 @@ impl BakeConfig {
         let Some(size) = self.views_per_side.checked_mul(self.texels_per_view) else {
             return config("the atlas is too large");
         };
+        if self.material && self.material_levels() == 0 {
+            return config("a material texture needs views that can be halved at least once");
+        }
 
         // Textures.
         within(
@@ -222,8 +247,9 @@ impl BakeConfig {
         self.levels() - 1
     }
 
-    /// Descriptors for an impostor's material, or `None` when its views
-    /// can't be halved (see [`material_levels`](Self::material_levels)).
+    /// Descriptors for an impostor's material, or `None` without
+    /// [`material`](Self::material) or when its views can't be halved (see
+    /// [`material_levels`](Self::material_levels)).
     ///
     /// The first is the first level the caller draws, like those of
     /// [`first_level_descriptors`](Self::first_level_descriptors): full
@@ -234,7 +260,7 @@ impl BakeConfig {
     /// are otherwise. Both have [`MATERIAL_FORMAT`].
     pub fn material_descriptors(&self) -> Option<[TextureDescriptor<'static>; 2]> {
         let levels = self.material_levels();
-        if levels == 0 {
+        if !self.material || levels == 0 {
             return None;
         }
         let first = self.descriptor(

@@ -22,22 +22,39 @@ pub struct BakeSettings {
     pub frame_size: u32,
     /// The viewer elevations the views cover.
     pub coverage: ViewCoverage,
+    /// Whether the impostor also has a material texture: roughness,
+    /// reflectance, metallic and occlusion at half the atlas size. Every
+    /// part of a request for it needs a material copy (see
+    /// [`BakePart::with_material`](crate::BakePart::with_material)), and
+    /// `frame_size` must be even and at least 16; otherwise the request is
+    /// logged as an error and not baked.
+    pub material: bool,
 }
 
 impl BakeSettings {
     /// Settings with `frames` views along each side, each `frame_size`
-    /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]).
+    /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]),
+    /// without a material texture.
     pub const fn new(frames: u32, frame_size: u32) -> Self {
         Self {
             frames,
             frame_size,
             coverage: ViewCoverage::SPHERE,
+            material: false,
         }
     }
 
     /// These settings with their views covering `coverage`.
     pub const fn with_coverage(self, coverage: ViewCoverage) -> Self {
         Self { coverage, ..self }
+    }
+
+    /// These settings with a material texture as well.
+    pub const fn with_material(self) -> Self {
+        Self {
+            material: true,
+            ..self
+        }
     }
 
     /// Pixels along each side of the whole atlas.
@@ -53,18 +70,20 @@ impl Default for BakeSettings {
     }
 }
 
-/// Writes the view count, the view size, then the coverage's lowest
-/// elevation as bits.
+/// Writes the view count, the view size, the coverage's lowest elevation as
+/// bits, then whether there is a material texture.
 impl ContentHash for BakeSettings {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
             frames,
             frame_size,
             coverage,
+            material,
         } = self;
         hasher.write_u32(*frames);
         hasher.write_u32(*frame_size);
         hasher.write_u32(coverage.lowest_elevation_deg().to_bits());
+        hasher.write_u32(u32::from(*material));
     }
 }
 
@@ -178,7 +197,8 @@ impl fmt::Display for ImpostorKey {
 ///   bytes may differ from the CPU's by 1.
 /// - 6: the bake settings no longer name a layout, since the octahedral
 ///   one is the only one.
-const BAKE_VERSION: u32 = 6;
+/// - 7: the bake settings say whether there is a material texture.
+const BAKE_VERSION: u32 = 7;
 
 #[cfg(test)]
 mod tests {
@@ -208,6 +228,8 @@ mod tests {
         assert_ne!(base, key(id(TREE, 1, 0), small, &[b"level 1", b"bc7"]));
         let slope = bake.with_coverage(ViewCoverage::from_lowest_elevation(-45.0));
         assert_ne!(base, key(id(TREE, 1, 0), slope, &[b"level 1", b"bc7"]));
+        let material = bake.with_material();
+        assert_ne!(base, key(id(TREE, 1, 0), material, &[b"level 1", b"bc7"]));
         assert_eq!(
             key(id(TREE, 1, 0), small, &[]).bake(),
             small,

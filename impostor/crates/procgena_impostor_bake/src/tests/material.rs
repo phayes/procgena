@@ -9,7 +9,7 @@ use super::support::{
     Binding, device, draw_pattern, fixture, hash, read_buffer, read_texture, run_test_surface,
     upload_first,
 };
-use crate::{BakeConfig, BakeError, Coverage, FinishOptions, Finisher, MATERIAL_FORMAT};
+use crate::{BakeConfig, BakeError, Coverage, Finisher, MATERIAL_FORMAT, Normals};
 
 /// Views per side, texels per view and smallest view: the shipped layouts,
 /// an odd view after one halving, and a chain down to 1 texel.
@@ -18,6 +18,7 @@ const LAYOUTS: [(u32, u32, u32); 5] = [(8, 256, 8), (6, 192, 3), (5, 64, 1), (3,
 /// Byte tolerance for values the GPU writes through a render target.
 const ROUNDING: u8 = 1;
 
+/// A configuration with a material texture.
 fn config(views: u32, texels: u32, smallest: u32, samples: u32, coverage: Coverage) -> BakeConfig {
     BakeConfig {
         views_per_side: views,
@@ -25,6 +26,8 @@ fn config(views: u32, texels: u32, smallest: u32, samples: u32, coverage: Covera
         smallest_view: smallest,
         samples,
         coverage,
+        material: true,
+        normals: Normals::Unit,
     }
 }
 
@@ -40,13 +43,9 @@ struct Finished {
 }
 
 /// Finishes `first` (colour, normal and depth, material) with a finisher
-/// for `config` that has a material, and reads everything back.
+/// for `config`, which has a material, and reads everything back.
 fn finish(device: &Device, queue: &Queue, config: BakeConfig, first: [&Texture; 3]) -> Finished {
-    let options = FinishOptions {
-        material: true,
-        ..Default::default()
-    };
-    let finisher = Finisher::with_options(device, config, options).expect("a valid configuration");
+    let finisher = Finisher::new(device, config).expect("a valid configuration");
     let [colour, detail] = config
         .destination_descriptors()
         .map(|descriptor| device.create_texture(&descriptor));
@@ -331,15 +330,11 @@ fn a_roughness_edge_stays_where_the_colour_edge_is() {
 #[ignore = "requires a GPU"]
 fn views_that_cannot_halve_have_no_material() {
     let (device, _queue) = device(wgpu::Features::empty());
-    let options = FinishOptions {
-        material: true,
-        ..Default::default()
-    };
     for (texels, smallest) in [(7, 1), (16, 16), (12, 8)] {
         let config = config(4, texels, smallest, 1, Coverage::Averaged);
         assert_eq!(config.material_levels(), 0, "{texels}, {smallest}");
         assert!(config.material_descriptors().is_none());
-        let built = Finisher::with_options(&device, config, options);
+        let built = Finisher::new(&device, config);
         assert!(matches!(built, Err(BakeError::Config(_))), "{texels}");
     }
 }
@@ -364,16 +359,26 @@ fn mismatched_material_textures_are_errors() {
     let first3 = [&first[0], &first[1], &first_material];
     let destination3 = [&destination[0], &destination[1], &material];
 
-    // A finisher built without a material.
-    let plain = Finisher::new(&device, config).unwrap();
+    // A configuration without a material can't finish one, and one with a
+    // material can't finish without it.
+    let plain = Finisher::new(
+        &device,
+        BakeConfig {
+            material: false,
+            ..config
+        },
+    )
+    .unwrap();
     let without = plain.encode_with_material(&device, &mut encoder, first3, destination3);
     assert!(matches!(without, Err(BakeError::Config(_))), "{without:?}");
-
-    let options = FinishOptions {
-        material: true,
-        ..Default::default()
-    };
-    let finisher = Finisher::with_options(&device, config, options).unwrap();
+    let finisher = Finisher::new(&device, config).unwrap();
+    let skipped = finisher.encode(
+        &device,
+        &mut encoder,
+        [&first[0], &first[1]],
+        [&destination[0], &destination[1]],
+    );
+    assert!(matches!(skipped, Err(BakeError::Config(_))), "{skipped:?}");
     // The material's two textures swapped.
     let swapped = finisher.encode_with_material(
         &device,

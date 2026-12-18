@@ -2,7 +2,7 @@
 
 use wgpu::Limits;
 
-use crate::{BakeConfig, BakeError, Coverage};
+use crate::{BakeConfig, BakeError, Coverage, Normals};
 
 const BASE: BakeConfig = BakeConfig {
     views_per_side: 8,
@@ -10,6 +10,8 @@ const BASE: BakeConfig = BakeConfig {
     smallest_view: 8,
     samples: 1,
     coverage: Coverage::Kept { cutoff: 0.5 },
+    material: false,
+    normals: Normals::Unit,
 };
 
 #[test]
@@ -43,7 +45,15 @@ fn descriptors_fit_the_configuration() {
 
 #[test]
 fn the_material_is_half_size_with_one_level_fewer() {
-    let config = BakeConfig { samples: 4, ..BASE };
+    assert!(
+        BASE.material_descriptors().is_none(),
+        "none unless asked for"
+    );
+    let config = BakeConfig {
+        samples: 4,
+        material: true,
+        ..BASE
+    };
     let [first, material] = config.material_descriptors().unwrap();
     assert_eq!(config.material_levels(), 5, "views of 128 down to 8");
     assert_eq!(
@@ -66,10 +76,14 @@ fn the_material_is_half_size_with_one_level_fewer() {
     // Views that can't be halved have none.
     let odd = BakeConfig {
         texels_per_view: 13,
-        ..BASE
+        ..config
     };
     assert_eq!(odd.material_levels(), 0);
     assert!(odd.material_descriptors().is_none());
+    assert!(matches!(
+        odd.validate(&Limits::default()),
+        Err(BakeError::Config(_))
+    ));
 }
 
 #[test]

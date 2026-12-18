@@ -4,7 +4,7 @@ use super::reference;
 use super::support::{
     Finished, SHAPES, Shape, device, finish, fixture, max_difference, upload_first,
 };
-use crate::{BakeConfig, BakeError, Coverage, FinishOptions, Finisher, Normals};
+use crate::{BakeConfig, BakeError, Coverage, Finisher, Normals};
 use glam::Vec3;
 
 /// The cut-off the CPU reference fills and keeps coverage at.
@@ -28,21 +28,18 @@ fn config(views: u32, texels: u32, smallest: u32, coverage: Coverage) -> BakeCon
         smallest_view: smallest,
         samples: 1,
         coverage,
+        material: false,
+        normals: Normals::Unit,
     }
 }
 
 /// Finishes `fixture(views, texels, faint)` with `config`, returning the
 /// input and the result.
 fn run(config: BakeConfig, faint: u8) -> (Vec<u8>, Vec<u8>, Finished) {
-    run_with(config, faint, FinishOptions::default())
-}
-
-/// [`run`] with `options`.
-fn run_with(config: BakeConfig, faint: u8, options: FinishOptions) -> (Vec<u8>, Vec<u8>, Finished) {
     let (device, queue) = device(wgpu::Features::empty());
     let (albedo, normal) = fixture(config.views_per_side, config.texels_per_view, faint);
     let first = upload_first(&device, &queue, &config, &albedo, &normal);
-    let finisher = Finisher::with_options(&device, config, options).expect("a valid configuration");
+    let finisher = Finisher::new(&device, config).expect("a valid configuration");
     let finished = finish(&device, &queue, &finisher, first.each_ref());
     (albedo, normal, finished)
 }
@@ -149,14 +146,13 @@ fn partly_covered_texels_keep_their_own_colour() {
 fn averaged_levels_halve_the_level_above_as_the_cpu_does() {
     for normals in [Normals::Unit, Normals::Averaged] {
         let keep_length = normals == Normals::Averaged;
-        let options = FinishOptions {
-            normals,
-            ..Default::default()
-        };
         let mut shortest = 1.0f32;
         for (views, texels, smallest) in LAYOUTS {
-            let config = config(views, texels, smallest, Coverage::Averaged);
-            let (_, _, finished) = run_with(config, 1, options);
+            let config = BakeConfig {
+                normals,
+                ..config(views, texels, smallest, Coverage::Averaged)
+            };
+            let (_, _, finished) = run(config, 1);
             assert_eq!(finished.levels.len() as u32, config.levels());
             // Each level against the CPU's halving of the GPU's level above,
             // so differences don't add up from level to level.

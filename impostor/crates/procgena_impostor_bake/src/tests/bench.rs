@@ -8,7 +8,7 @@ use std::time::Instant;
 use wgpu::{Device, Queue};
 
 use super::support::{destination, device, fixture, upload_first, wait};
-use crate::{BakeConfig, Coverage, FinishOptions, Finisher, Normals};
+use crate::{BakeConfig, Coverage, Finisher, Normals};
 
 /// Timed submissions per fixture and batch size, after one untimed one.
 const RUNS: usize = 15;
@@ -30,6 +30,8 @@ fn finish_benchmark() {
         smallest_view: 8,
         samples: 1,
         coverage: Coverage::Kept { cutoff: 0.5 },
+        material: false,
+        normals: Normals::Unit,
     };
     let finisher = Finisher::new(&device, config).unwrap();
     let (albedo, normal) = fixture(VIEWS, TEXELS, 1);
@@ -56,17 +58,17 @@ fn finish_benchmark() {
     // The mixed shapes again, with a material texture, and with normals
     // that keep their averaged length.
     let (albedo, normal) = fixture(VIEWS, TEXELS, 1);
-    let options = FinishOptions {
+    let material = BakeConfig {
         material: true,
-        ..Default::default()
+        ..config
     };
-    let with_material = Finisher::with_options(&device, config, options).unwrap();
+    let with_material = Finisher::new(&device, material).unwrap();
     time_material(&device, &queue, &with_material, &albedo, &normal);
-    let options = FinishOptions {
+    let averaged = BakeConfig {
         normals: Normals::Averaged,
-        ..Default::default()
+        ..config
     };
-    let averaged = Finisher::with_options(&device, config, options).unwrap();
+    let averaged = Finisher::new(&device, averaged).unwrap();
     time(
         &device,
         &queue,

@@ -2,7 +2,9 @@
 //! writable cache folder that bakes are saved to.
 //!
 //! Each impostor is a set of KTX2 files named after its key, one per
-//! texture: `<key>.albedo.ktx2` and `<key>.normal.ktx2`. Each holds every
+//! texture: `<key>.albedo.ktx2` and `<key>.normal.ktx2`, and
+//! `<key>.material.ktx2` at half the size when the key's bake settings ask
+//! for a material. Each holds every
 //! mip level, as BC7 blocks where the GPU can sample them and every level
 //! is a whole number of 4 × 4 blocks, otherwise as exact RGBA pixels, and
 //! each level is compressed with Zstd. Each file also holds the impostor's
@@ -36,18 +38,21 @@ use crate::ktx2::{self, Level, Pixels};
 use crate::material::ImpostorMaterial;
 
 /// An impostor's colour and normal atlases at every mip level, the
-/// full-size level first, each level half the side of the one before. Each
-/// level is RGBA with 8 bits per channel, rows from the top.
+/// full-size level first, each level half the side of the one before, and
+/// its material texture's levels from half size, or none. Each level is
+/// RGBA with 8 bits per channel, rows from the top.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MipChains {
     pub(crate) albedo: Vec<Vec<u8>>,
     pub(crate) normal: Vec<Vec<u8>>,
+    pub(crate) material: Vec<Vec<u8>>,
 }
 
-/// An impostor as stored: its layout, bounds and the pixels of both
-/// atlases at every mip level (RGBA, 8 bits per channel, rows from the
+/// An impostor as stored: its layout, bounds and the pixels of its
+/// textures at every mip level (RGBA, 8 bits per channel, rows from the
 /// top). Both atlases must have the same number of levels, each half the
-/// side of the one before.
+/// side of the one before. The material, if any, has one level fewer,
+/// starting at half size.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StoredImpostor {
     pub(crate) frames: u32,
@@ -84,11 +89,20 @@ const NORMAL: TextureFile = TextureFile {
     shrink: 0,
 };
 
+/// The material texture at half size: roughness, reflectance, metallic and
+/// occlusion.
+const MATERIAL: TextureFile = TextureFile {
+    suffix: "material.ktx2",
+    srgb: false,
+    shrink: 1,
+};
+
 /// Version of the stored files; impostors of another version are ignored.
 ///
 /// - 2: every mip level is stored, not only the full size.
 /// - 3: one KTX2 file per texture, holding the layout and bounds.
-const FORMAT: u32 = 3;
+/// - 4: a material texture at half size, when the key asks for one.
+const FORMAT: u32 = 4;
 
 /// The layout, bounds and bake that every file of a saved impostor holds,
 /// stored as text.
@@ -150,6 +164,7 @@ struct LoadedImpostor {
     radius: f32,
     albedo: Image,
     normal: Image,
+    material: Option<Image>,
 }
 
 /// The file holding `name`'s `suffix` in `dir`; `name` is a key as text.
@@ -181,10 +196,11 @@ fn bake_number() -> u64 {
 /// of work at 2048 texels a side.
 const BLOCK_ROWS_PER_TASK: u32 = 16;
 
-/// The bytes of `texture`'s KTX2 file from `levels`, RGBA pixels from
-/// `size` texels square down, each half the side of the one before, with
-/// `metadata` as its text. The texels are BC7 if `bc7` is set and every
-/// level is whole blocks.
+/// The bytes of `texture`'s KTX2 file from `levels`, RGBA pixels from the
+/// texture's own size down (`atlas` texels square, halved as the texture's
+/// `shrink` says), each half the side of the one before, with `metadata`
+/// as its text. The texels are BC7 if `bc7` is set and every level is
+/// whole blocks.
 ///
 /// The work is done on the [`AsyncComputeTaskPool`] as a series of short
 /// tasks, one at a time, so it takes at most one of the pool's threads,
@@ -192,11 +208,12 @@ const BLOCK_ROWS_PER_TASK: u32 = 16;
 async fn encode(
     texture: TextureFile,
     levels: Arc<Vec<Vec<u8>>>,
-    size: u32,
+    atlas: u32,
     bc7: bool,
     metadata: Arc<str>,
 ) -> Vec<u8> {
     let pool = AsyncComputeTaskPool::get();
+    let size = atlas >> texture.shrink;
     let pixels = if bc7 && ktx2::whole_blocks(size, levels.len()) {
         Pixels::Bc7
     } else {
@@ -228,13 +245,7 @@ async fn encode(
             pool.spawn(async move { Level::compress(blocks.as_deref().unwrap_or(&levels[level])) });
         stored.push(compressed.await);
     }
-    ktx2::file(
-        pixels,
-        texture.srgb,
-        size >> texture.shrink,
-        &stored,
-        &metadata,
-    )
+    ktx2::file(pixels, texture.srgb, size, &stored, &metadata)
 }
 
 /// Saves `stored` for `key` into `dir`, creating `dir` if needed: one KTX2
@@ -242,25 +253,32 @@ async fn encode(
 /// describes. Compressing runs on the [`AsyncComputeTaskPool`], which must
 /// exist, one texture after the other and on at most one thread at a time.
 ///
-/// Fails if the atlases have no levels or different numbers of them, a
-/// level isn't the size its level should be, or a file can't be written.
+/// Writes the material file only when `stored` has material levels.
+///
+/// Fails if the atlases have no levels or different numbers of them, the
+/// material's levels aren't one fewer, a level isn't the size its level
+/// should be, or a file can't be written.
 async fn save(dir: PathBuf, key: ImpostorKey, stored: StoredImpostor, bc7: bool) -> io::Result<()> {
     // Check every level before writing any.
     let levels = &stored.levels;
-    let whole = |atlas: &[Vec<u8>]| {
-        atlas.iter().enumerate().all(|(level, pixels)| {
-            let side = stored.size.checked_shr(level as u32).unwrap_or(0) as usize;
+    let whole = |texture: TextureFile, chain: &[Vec<u8>]| {
+        chain.iter().enumerate().all(|(level, pixels)| {
+            let shift = level as u32 + texture.shrink;
+            let side = stored.size.checked_shr(shift).unwrap_or(0) as usize;
             side > 0 && pixels.len() == side * side * 4
         })
     };
+    let material = !levels.material.is_empty();
     if levels.albedo.is_empty()
         || levels.albedo.len() != levels.normal.len()
-        || !whole(&levels.albedo)
-        || !whole(&levels.normal)
+        || !whole(ALBEDO, &levels.albedo)
+        || !whole(NORMAL, &levels.normal)
+        || (material && levels.material.len() + 1 != levels.albedo.len())
+        || !whole(MATERIAL, &levels.material)
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("impostor {key}: its atlases' mip levels don't match its size"),
+            format!("impostor {key}: its textures' mip levels don't match its size"),
         ));
     }
 
@@ -275,8 +293,12 @@ async fn save(dir: PathBuf, key: ImpostorKey, stored: StoredImpostor, bc7: bool)
     .text()
     .into();
     let StoredImpostor { size, levels, .. } = stored;
+    let mut textures = vec![(ALBEDO, levels.albedo), (NORMAL, levels.normal)];
+    if material {
+        textures.push((MATERIAL, levels.material));
+    }
     let mut files = Vec::new();
-    for (texture, levels) in [(ALBEDO, levels.albedo), (NORMAL, levels.normal)] {
+    for (texture, levels) in textures {
         let file = encode(texture, Arc::new(levels), size, bc7, metadata.clone()).await;
         files.push((texture, file));
     }
@@ -333,20 +355,30 @@ fn read_texture(
     (image.width() == side && image.height() == side).then_some((metadata, image))
 }
 
-/// Reads the impostor stored for `key` in `dir` and prepares its atlases
+/// Reads the impostor stored for `key` in `dir` and prepares its textures
 /// for the GPU with their stored mip levels, or `None` if a file isn't
-/// there or can't be used, or the files aren't from the same bake. `bc7`
-/// says whether the GPU can sample BC7.
+/// there or can't be used, or the files aren't from the same bake. The
+/// material file is read, and needed, only when `key`'s bake settings ask
+/// for a material. `bc7` says whether the GPU can sample BC7.
 fn load(dir: &Path, key: ImpostorKey, bc7: bool) -> Option<LoadedImpostor> {
     let name = key.to_string();
     let (metadata, albedo) = read_texture(dir, &name, ALBEDO, bc7)?;
     let (normal_metadata, normal) = read_texture(dir, &name, NORMAL, bc7)?;
+    let material = if key.bake().material {
+        let (material_metadata, material) = read_texture(dir, &name, MATERIAL, bc7)?;
+        let one_fewer = material.texture_descriptor.mip_level_count + 1
+            == albedo.texture_descriptor.mip_level_count;
+        (material_metadata == metadata && one_fewer).then_some(Some(material))?
+    } else {
+        None
+    };
     (normal_metadata == metadata).then_some(LoadedImpostor {
         frames: metadata.frames,
         center: metadata.center,
         radius: metadata.radius,
         albedo,
         normal,
+        material,
     })
 }
 
@@ -417,7 +449,8 @@ pub(crate) fn finish_reads(
             center: loaded.center,
             radius: loaded.radius,
         };
-        impostors.keep(key, impostor, &mut materials);
+        let material = loaded.material.map(|material| images.add(material));
+        impostors.keep(key, impostor, material, &mut materials);
     }
 }
 
@@ -425,7 +458,7 @@ pub(crate) fn finish_reads(
 struct ToSave {
     key: ImpostorKey,
     impostor: Impostor,
-    /// Every level of both textures, as [`finish::readback_layout`] lays
+    /// Every level of every texture, as [`finish::readback_layout`] lays
     /// them out.
     data: Vec<u8>,
     dir: PathBuf,
@@ -462,7 +495,7 @@ impl ImpostorWrites {
     }
 
     /// Saves the impostor expected under `key` from `read`, every level of
-    /// both its textures as [`finish::readback_layout`] lays them out, or
+    /// every texture as [`finish::readback_layout`] lays them out, or
     /// logs why it can't be. The files are compressed and written in the
     /// background, after any saves already waiting, into `dir` if there is
     /// one, as BC7 if `bc7` is set.
@@ -588,8 +621,34 @@ mod tests {
             levels: MipChains {
                 albedo: (0..levels).map(|l| level(l, 0)).collect(),
                 normal: (0..levels).map(|l| level(l, 101)).collect(),
+                material: Vec::new(),
             },
         }
+    }
+
+    /// [`stored`] with a material texture of `levels - 1` levels from half
+    /// size, each with its own pattern.
+    fn stored_with_material(size: u32, shade: u8, levels: usize) -> StoredImpostor {
+        let mut impostor = stored(size, shade, levels);
+        impostor.levels.material = (1..levels)
+            .map(|level| {
+                let side = size >> level;
+                (0..side * side * 4)
+                    .map(|i| (i as u8).wrapping_mul(3).wrapping_add(shade) ^ (level as u8 * 59))
+                    .collect()
+            })
+            .collect();
+        impostor
+    }
+
+    /// A key for tests whose bake settings ask for a material.
+    fn material_key(slot: u32) -> ImpostorKey {
+        let pool = procgena_core::PoolId::new(
+            procgena_core::GeneratorKind::from_key("impostor.test.material"),
+            procgena_core::OptionsHash(0),
+        );
+        let bake = crate::BakeSettings::default().with_material();
+        ImpostorKey::pool_part(pool, &slot.to_string(), bake, &[])
     }
 
     /// The names of the files in `dir`, sorted.
@@ -652,6 +711,97 @@ mod tests {
             [format!("{name}.albedo.ktx2"), format!("{name}.normal.ktx2")]
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn materials_round_trip_at_half_size_in_a_third_file() {
+        let dir = folder("material");
+        let key = material_key(1);
+        let name = key.to_string();
+        // Levels of 16, 8 and 4 pixels; the material's of 8 and 4.
+        let impostor = stored_with_material(16, 9, 3);
+        write(&dir, key, &impostor, false).unwrap();
+        assert_eq!(
+            names(&dir),
+            [
+                format!("{name}.albedo.ktx2"),
+                format!("{name}.material.ktx2"),
+                format!("{name}.normal.ktx2"),
+            ]
+        );
+        for bc7 in [false, true] {
+            let loaded = load(&dir, key, bc7).expect("the files are read");
+            assert_loaded(&loaded, &impostor, RGBA);
+            let material = loaded.material.as_ref().expect("the material is read");
+            assert_eq!(material.texture_descriptor.format, RGBA[1], "linear");
+            assert_eq!(material.width(), 8);
+            assert_eq!(material.texture_descriptor.mip_level_count, 2);
+            assert_eq!(
+                material.data.as_ref(),
+                Some(&impostor.levels.material.concat())
+            );
+        }
+
+        // A key without a material ignores the file, and the same files
+        // under a key with one need all three.
+        let plain = ImpostorKey::test(1);
+        write(&dir, plain, &stored(16, 9, 3), false).unwrap();
+        assert!(load(&dir, plain, false).unwrap().material.is_none());
+        fs::remove_file(path(&dir, &name, MATERIAL.suffix)).unwrap();
+        assert!(load(&dir, key, false).is_none(), "the material is missing");
+
+        // A material from another bake of the same impostor.
+        write(&dir, key, &impostor, false).unwrap();
+        let earlier = fs::read(path(&dir, &name, MATERIAL.suffix)).unwrap();
+        write(&dir, key, &impostor, false).unwrap();
+        fs::write(path(&dir, &name, MATERIAL.suffix), earlier).unwrap();
+        assert!(load(&dir, key, false).is_none(), "from two bakes");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn materials_are_bc7_at_their_own_size() {
+        let dir = folder("material_bc7");
+        // Levels of 64, 32 and 16 pixels, whole blocks; the material's of
+        // 32 and 16.
+        let key = material_key(2);
+        let impostor = stored_with_material(64, 4, 3);
+        write(&dir, key, &impostor, true).unwrap();
+        let loaded = load(&dir, key, true).expect("the files are read");
+        assert_loaded(&loaded, &impostor, BC7);
+        let material = loaded.material.unwrap();
+        assert_eq!(material.texture_descriptor.format, BC7[1]);
+        assert_eq!(material.width(), 32);
+        // 8 × 8 and 4 × 4 blocks of 16 bytes.
+        assert_eq!(material.data.as_ref().unwrap().len(), (64 + 16) * 16);
+
+        // Levels of 16, 8 and 4 pixels, then 2: not whole blocks, so every
+        // texture is written exactly, the material's 8, 4 and 2 included.
+        let key = material_key(3);
+        let impostor = stored_with_material(16, 4, 4);
+        write(&dir, key, &impostor, true).unwrap();
+        let loaded = load(&dir, key, true).expect("the files are read");
+        assert_loaded(&loaded, &impostor, RGBA);
+        assert_eq!(
+            loaded.material.unwrap().data.as_ref(),
+            Some(&impostor.levels.material.concat())
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn materials_that_do_not_fit_are_not_written() {
+        let dir = folder("bad_material");
+        let key = material_key(4);
+        let mut too_many = stored_with_material(16, 1, 3);
+        too_many.levels.material.push(vec![0; 4 * 4]);
+        let mut full_size = stored_with_material(16, 1, 3);
+        full_size.levels.material[0] = vec![0; 16 * 16 * 4];
+        for impostor in [too_many, full_size] {
+            assert!(write(&dir, key, &impostor, false).is_err());
+            assert!(load(&dir, key, false).is_none());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,8 +1,10 @@
 //! Impostors for generated objects: an object drawn from many directions
-//! into two atlases (colour, and normals with depth), then drawn far away as
-//! one quad that blends the three views nearest the camera, lit by the
-//! scene. Each texel is drawn at the depth of the surface it shows, so
-//! impostors meet the ground and cast shadows like the object would.
+//! into two atlases (colour, and normals with depth), and optionally a
+//! material texture (roughness, reflectance, metallic and occlusion; see
+//! [`BakeSettings::material`]), then drawn far away as one quad that blends
+//! the three views nearest the camera, lit by the scene. Each texel is drawn
+//! at the depth of the surface it shows, so impostors meet the ground and
+//! cast shadows like the object would.
 //!
 //! Add [`ImpostorPlugin`], then spawn an [`ImpostorRequest`] naming the
 //! object's meshes and bake materials. The impostor is baked in the
@@ -415,6 +417,85 @@ mod tests {
     }
 
     #[test]
+    fn a_material_is_baked_only_when_every_part_draws_one() {
+        let mut app = app();
+        let pool = procgena_core::PoolId::new(
+            procgena_core::GeneratorKind::from_key("impostor.test.material"),
+            procgena_core::OptionsHash(0),
+        );
+        let key = |part: &str| {
+            ImpostorKey::pool_part(pool, part, BakeSettings::default().with_material(), &[])
+        };
+
+        // Without a material copy, the request is refused: no bake starts.
+        let refused = cube_request(&mut app, key("without"));
+        let refused = app.world_mut().spawn(refused).id();
+        for _ in 0..5 {
+            app.update();
+            assert_eq!(cameras(&mut app), 0, "a bake started");
+        }
+        assert!(app.world().get::<BakedImpostor>(refused).is_none());
+
+        // With one, a third camera draws it, and the impostor's material
+        // binds the finished material texture at half the atlas size.
+        let mut asked = cube_request(&mut app, key("with"));
+        let copy = app
+            .world_mut()
+            .resource_mut::<Assets<BakeStandardMaterial>>()
+            .add(bake_standard(
+                &StandardMaterial::default(),
+                BakeOutput::Albedo,
+            ));
+        asked.parts = asked
+            .parts
+            .into_iter()
+            .map(|part| part.with_material(copy.clone()))
+            .collect();
+        let asked_key = asked.key;
+        let entity = app.world_mut().spawn(asked).id();
+        app.update();
+        assert_eq!(cameras(&mut app), 3, "one camera per texture");
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(app.world().get::<BakedImpostor>(entity).is_some());
+        let impostors = app.world().resource::<Impostors>();
+        let handle = impostors.material(asked_key).unwrap();
+        let drawn = app
+            .world()
+            .resource::<Assets<ImpostorMaterial>>()
+            .get(handle);
+        let texture = drawn.unwrap().extension.material.clone().unwrap();
+        assert!(ImpostorPipelineKey::from(&drawn.unwrap().extension).material);
+        let image = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(&texture)
+            .unwrap();
+        let atlas = BakeSettings::default().atlas_size();
+        assert_eq!(image.width(), atlas / 2);
+        assert_eq!(
+            image.texture_descriptor.format,
+            procgena_impostor_bake::MATERIAL_FORMAT
+        );
+
+        // Impostors without a material bind none.
+        let plain = request(&mut app, 30);
+        let plain_key = plain.key;
+        app.world_mut().spawn(plain);
+        for _ in 0..5 {
+            app.update();
+        }
+        let impostors = app.world().resource::<Impostors>();
+        let handle = impostors.material(plain_key).unwrap();
+        let drawn = app
+            .world()
+            .resource::<Assets<ImpostorMaterial>>()
+            .get(handle);
+        assert!(drawn.unwrap().extension.material.is_none());
+    }
+
+    #[test]
     fn stored_impostors_are_used_instead_of_baking_shipped_first() {
         let shipped = std::env::temp_dir().join(format!("pi_shipped_{}", std::process::id()));
         let cached = std::env::temp_dir().join(format!("pi_cached_{}", std::process::id()));
@@ -429,6 +510,7 @@ mod tests {
             levels: cache::MipChains {
                 albedo: vec![vec![255; 64]],
                 normal: vec![vec![128; 64]],
+                material: Vec::new(),
             },
         };
         // As exact RGBA: this app has no GPU, so no BC7.

@@ -9,7 +9,7 @@
 //!
 //! - [`Finisher`] resolves the drawn first level, fills the empty texels
 //!   around the object so filtering doesn't darken its edges, and makes the
-//!   smaller levels, as a [`BakeConfig`] and [`FinishOptions`] say.
+//!   smaller levels, as a [`BakeConfig`] says.
 //! - [`Measurer`] finds the sphere around a mesh in a GPU buffer, to frame
 //!   the views by, and [`read_sphere`] hands it back to the CPU.
 //! - [`view_direction`], [`view_cell`] and [`view_basis`] say which
@@ -42,9 +42,9 @@ mod shader_constants;
 #[cfg(test)]
 mod tests;
 
-pub use config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT};
+pub use config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
 pub use error::BakeError;
-pub use finish::{FinishOptions, Finisher, Normals};
+pub use finish::Finisher;
 pub use layout::{ViewCoverage, view_basis, view_cell, view_direction};
 pub use measure::{Bounds, LiveCount, Measurer, SPHERE_BYTES, Sphere, Vertices, read_sphere};
 

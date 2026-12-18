@@ -9,7 +9,7 @@ use wgpu::{
     TextureFormat, TextureView, TextureViewDescriptor, VertexState,
 };
 
-use crate::config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT};
+use crate::config::{BakeConfig, COLOUR_FORMAT, Coverage, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
 use crate::error::BakeError;
 use crate::shader_constants::LINE;
 
@@ -23,7 +23,6 @@ use crate::shader_constants::LINE;
 /// do when submitted to one queue.
 pub struct Finisher {
     config: BakeConfig,
-    options: FinishOptions,
     search: [ComputePipeline; 2],
     fill: RenderPipeline,
     coverage: ComputePipeline,
@@ -37,34 +36,6 @@ pub struct Finisher {
     /// Each byte's share of 255.
     shares: Buffer,
     scratch: Scratch,
-}
-
-/// Choices about finishing beyond the atlas's layout, for
-/// [`Finisher::with_options`]. The default is what [`Finisher::new`]
-/// finishes.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FinishOptions {
-    /// Whether bakes also finish a material texture, with
-    /// [`Finisher::encode_with_material`]. Needs views that can be halved
-    /// at least once (see [`BakeConfig::material_levels`]).
-    pub material: bool,
-    /// How normals are stored where several are averaged into one.
-    pub normals: Normals,
-}
-
-/// How an impostor stores a normal averaged from several: from the samples
-/// of one texel when the first level is drawn with several, and from the
-/// texels each texel of a smaller level replaces. With one sample per
-/// texel, the full-size level keeps its normals as drawn either way.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Normals {
-    /// Unit length, as a normal is usually stored.
-    #[default]
-    Unit,
-    /// As long as the average, weighted by coverage: shorter where the
-    /// normals averaged point different ways, which a shader can read as a
-    /// rougher surface.
-    Averaged,
 }
 
 /// Buffers the passes hand to each other.
@@ -106,37 +77,13 @@ struct LevelUniform {
 }
 
 impl Finisher {
-    /// Builds the finisher for `config` on `device`, with the default
-    /// [`FinishOptions`]: no material texture, and unit normals.
+    /// Builds the finisher for `config` on `device`.
     ///
     /// # Errors
     ///
     /// Whatever [`BakeConfig::validate`] returns for the device's limits.
     pub fn new(device: &Device, config: BakeConfig) -> Result<Self, BakeError> {
-        Self::with_options(device, config, FinishOptions::default())
-    }
-
-    /// Builds the finisher for `config` on `device`, finishing as `options`
-    /// says.
-    ///
-    /// # Errors
-    ///
-    /// Whatever [`BakeConfig::validate`] returns for the device's limits,
-    /// and [`BakeError::Config`] if `options` asks for a material texture
-    /// but the views can't be halved.
-    pub fn with_options(
-        device: &Device,
-        config: BakeConfig,
-        options: FinishOptions,
-    ) -> Result<Self, BakeError> {
         config.validate(&device.limits())?;
-        if options.material && config.material_levels() == 0 {
-            return Err(BakeError::Config(
-                "a material texture needs views that can be halved at least once: \
-                 an even number of texels per view, with half at least the smallest view"
-                    .into(),
-            ));
-        }
         let multisampled = config.samples > 1;
 
         // Pipelines.
@@ -151,7 +98,7 @@ impl Finisher {
         } else {
             module("Impostor search", linked_wgsl!("search"))
         };
-        let fill = match (multisampled, options.normals) {
+        let fill = match (multisampled, config.normals) {
             (false, _) => module("Impostor fill", linked_wgsl!("fill")),
             (true, Normals::Unit) => module("Impostor fill", linked_wgsl!("fill_multisampled")),
             (true, Normals::Averaged) => module(
@@ -160,7 +107,7 @@ impl Finisher {
             ),
         };
         let coverage = module("Impostor coverage", linked_wgsl!("coverage"));
-        let reduce = match options.normals {
+        let reduce = match config.normals {
             Normals::Unit => module("Impostor smaller levels", linked_wgsl!("reduce")),
             Normals::Averaged => module(
                 "Impostor smaller levels",
@@ -238,7 +185,7 @@ impl Finisher {
         };
 
         // The material's passes, only when asked for.
-        let material = options.material.then(|| {
+        let material = config.material.then(|| {
             let material = if multisampled {
                 module("Impostor material", linked_wgsl!("material_multisampled"))
             } else {
@@ -250,7 +197,6 @@ impl Finisher {
 
         Ok(Self {
             config,
-            options,
             search: ["rows_pass", "columns_pass"].map(|entry| compute(device, &search, entry)),
             fill: render(device, &fill, "fill", &[COLOUR_FORMAT, DETAIL_FORMAT]),
             coverage: compute(device, &coverage, "coverage"),
@@ -268,12 +214,8 @@ impl Finisher {
         &self.config
     }
 
-    /// The options this finisher bakes with.
-    pub fn options(&self) -> &FinishOptions {
-        &self.options
-    }
-
-    /// Records the finishing of one impostor into `encoder`.
+    /// Records the finishing of one impostor without a material into
+    /// `encoder`.
     ///
     /// `first` is the drawn first level, colour then normal and depth,
     /// created from [`BakeConfig::first_level_descriptors`].
@@ -286,7 +228,7 @@ impl Finisher {
     /// - Colour and normals are those drawn, with several samples per texel
     ///   averaged over the covered samples only, and alpha the share of
     ///   covered samples. Normals averaged over samples are stored as the
-    ///   options' [`Normals`] say.
+    ///   configuration's [`Normals`] say.
     /// - A texel is covered when its alpha is above 0, however little, and
     ///   empty when its alpha is 0. Covered texels keep their own values.
     ///   Each empty texel of a view with anything in it takes the colour,
@@ -295,11 +237,14 @@ impl Finisher {
     ///   Views with nothing in them are left as drawn.
     /// - Each smaller level halves the views of the one above, with colour,
     ///   normal and depth weighted by coverage, normals stored as the
-    ///   options' [`Normals`] say, and coverage carried as the
-    ///   configuration's [`Coverage`] says.
+    ///   configuration's [`Normals`] say, and coverage
+    ///   carried as its [`Coverage`] says.
     ///
     /// # Errors
     ///
+    /// [`BakeError::Config`] if the configuration has a
+    /// [`material`](BakeConfig::material), which needs
+    /// [`encode_with_material`](Self::encode_with_material) instead, and
     /// [`BakeError::Texture`] if a texture doesn't match its descriptor,
     /// lacks a usage it needs, or is used both as first level and
     /// destination. Nothing is recorded then.
@@ -310,14 +255,20 @@ impl Finisher {
         first: [&Texture; 2],
         destination: [&Texture; 2],
     ) -> Result<(), BakeError> {
+        if self.config.material {
+            return Err(BakeError::Config(
+                "this configuration has a material texture: finish it with encode_with_material"
+                    .into(),
+            ));
+        }
         self.check_textures(first, destination)?;
         self.encode_atlas(device, encoder, first, destination);
         Ok(())
     }
 
     /// Records the finishing of one impostor with its material into
-    /// `encoder`. The finisher must have been built with
-    /// [`FinishOptions::material`].
+    /// `encoder`. The configuration must have a
+    /// [`material`](BakeConfig::material).
     ///
     /// `first` and `destination` are as for [`encode`](Self::encode), each
     /// followed by the material's texture, created from
@@ -336,9 +287,9 @@ impl Finisher {
     ///
     /// # Errors
     ///
-    /// [`BakeError::Config`] if the finisher was built without a material,
-    /// and [`BakeError::Texture`] as for [`encode`](Self::encode), for any
-    /// of the six textures. Nothing is recorded then.
+    /// [`BakeError::Config`] if the configuration has no material, and
+    /// [`BakeError::Texture`] as for [`encode`](Self::encode), for any of the
+    /// six textures. Nothing is recorded then.
     pub fn encode_with_material(
         &self,
         device: &Device,
@@ -349,7 +300,7 @@ impl Finisher {
         // Check the textures before recording anything.
         let Some(pipelines) = &self.material else {
             return Err(BakeError::Config(
-                "this finisher was built without a material texture".into(),
+                "this configuration has no material texture: finish it with encode".into(),
             ));
         };
         let [first_colour, first_detail, first_material] = first;
