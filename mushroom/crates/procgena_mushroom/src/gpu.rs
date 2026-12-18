@@ -19,11 +19,18 @@ use procgena_specimen::gpu::patches;
 /// WGSL with the `plan_mushroom` entry point.
 pub const GROWTH: &str = include_str!(concat!(env!("OUT_DIR"), "/growth.wgsl"));
 
+/// WGSL with the `mesh_mushroom` entry point.
+const MESH: &str = include_str!(concat!(env!("OUT_DIR"), "/mesh.wgsl"));
+
+/// The text of every shader that grows and meshes a mushroom on the GPU,
+/// for the keys of anything kept from one, such as an impostor.
+pub const SHADERS: [&str; 2] = [GROWTH, MESH];
+
 struct MushroomProgram;
 impl patches::Program for MushroomProgram {
     const GROWTH: &'static str = GROWTH;
     const PLAN: &'static str = "plan_mushroom";
-    const MESH: &'static str = include_str!(concat!(env!("OUT_DIR"), "/mesh.wgsl"));
+    const MESH: &'static str = MESH;
     const EMIT: &'static str = "mesh_mushroom";
     const STRIDE: u64 = 64;
     fn invocations(_: u32, vertices: u32) -> u32 {

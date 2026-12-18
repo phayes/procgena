@@ -82,8 +82,8 @@ pub(crate) fn request_impostors(
 
 /// The impostor key of the rock under `key`: its specimen, baked with
 /// `bake`, its game level, the fingerprint of its painted textures
-/// (`textures`, `None` when drawn without textures), and this crate's
-/// version.
+/// (`textures`, `None` when drawn without textures), the shaders that
+/// make and draw it, and this crate's [`IMPOSTOR_REVISION`].
 fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> ImpostorKey {
     let detail = key.detail().to_le_bytes();
     ImpostorKey::specimen(
@@ -94,7 +94,8 @@ fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> I
             &textures_part(textures),
             &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
-            env!("CARGO_PKG_VERSION").as_bytes(),
+            &*GENERATOR_SHADERS,
+            &IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }
@@ -104,6 +105,22 @@ fn stone_key(key: &StoneKey, bake: BakeSettings, textures: Option<[u8; 8]>) -> I
 pub(crate) fn textures_part(textures: Option<[u8; 8]>) -> [u8; 8] {
     textures.unwrap_or(procgena_texture_bevy::UNTEXTURED_KEY_PART)
 }
+
+/// The revision of this crate's CPU code that shapes rocks and their
+/// impostors, in every rock's impostor key. Raise it whenever a change to
+/// that code changes how a rock's impostor looks, so that impostors saved
+/// before are baked again.
+pub(crate) const IMPOSTOR_REVISION: u32 = 1;
+
+/// The fingerprint of the shaders that grow and mesh rocks on the GPU, for
+/// their impostor keys.
+pub(crate) static GENERATOR_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    let sources: Vec<&str> = procgena_stone::shaders::COMPILED_WGSL
+        .iter()
+        .map(|(_, source)| *source)
+        .collect();
+    shader_fingerprint(&sources)
+});
 
 /// The fingerprint of the shaders rocks' bake copies draw with, for their
 /// impostor keys.

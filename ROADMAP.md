@@ -1585,12 +1585,15 @@ chain and its distances stay as they are.
 - **Faults found and not fixed.** Step 4 is for the brightness ones. No step
   covers the others yet:
   - **Bake keys miss shared shader modules.** Each key covers the impostor
-    crate's bake and finishing shaders and each asset's own bake shaders,
-    but not the modules those import (such as the shared dither and
-    triplanar code) or Bevy's, so a change there doesn't re-bake. The
-    finisher's list of shaders (`FINISHER_SHADERS`) is kept by hand beside
-    the code that builds them. A tree's key also misses the tree
-    generator's own shader code and any authored branch-card files.
+    crate's bake and finishing shaders, each asset's own bake shaders, the
+    linked shaders that generate the asset on the GPU (stone, mushroom,
+    dead wood, and Flora's grow and painter shaders), and a per-crate
+    `IMPOSTOR_REVISION` raised by hand when CPU code changes the result.
+    It doesn't cover the modules the bake shaders import (such as the
+    shared dither and triplanar code) or Bevy's, so a change there doesn't
+    re-bake. The finisher's list of shaders (`FINISHER_SHADERS`) is kept
+    by hand beside the code that builds them. A Flora tree's key also
+    misses what its authored branch-card files hold.
   - **One failed tree impostor fails its whole batch**, including one that
     times out, so every tree in that batch keeps its lower mesh.
   - **The light calculation leaves out a few of Bevy's lighting

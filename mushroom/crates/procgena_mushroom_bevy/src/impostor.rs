@@ -54,7 +54,8 @@ pub(crate) enum BakedAs {
 /// The impostor key of `specimen` baked as `baked_as` with `bake`, from a
 /// game level whose content hash is `game_level`, with the texture size in
 /// `settings`, the fingerprint of the textures painted on it (`painted`,
-/// see [`painted_fingerprint`]) and this crate's version.
+/// see [`painted_fingerprint`]), the shaders that grow and draw it, and
+/// [`IMPOSTOR_REVISION`].
 pub(crate) fn impostor_key(
     specimen: SpecimenId,
     baked_as: BakedAs,
@@ -80,7 +81,8 @@ pub(crate) fn impostor_key(
             &painted,
             &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
-            env!("CARGO_PKG_VERSION").as_bytes(),
+            &*GENERATOR_SHADERS,
+            &IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }
@@ -100,6 +102,17 @@ pub(crate) fn painted_fingerprint<'a>(
     let names = options.into_iter().flat_map(MushroomOptions::texture_names);
     procgena_texture_bevy::painted_fingerprint(library, names)
 }
+
+/// The revision of this crate's CPU code that shapes mushrooms and their
+/// impostors, in every mushroom's impostor key. Raise it whenever a change
+/// to that code changes how a mushroom's impostor looks, so that impostors
+/// saved before are baked again.
+const IMPOSTOR_REVISION: u32 = 1;
+
+/// The fingerprint of the shaders that grow and mesh mushrooms on the GPU,
+/// for their impostor keys.
+static GENERATOR_SHADERS: LazyLock<[u8; 8]> =
+    LazyLock::new(|| shader_fingerprint(&procgena_mushroom::gpu::SHADERS));
 
 /// The fingerprint of the shaders mushrooms' bake copies draw with, for
 /// their impostor keys.

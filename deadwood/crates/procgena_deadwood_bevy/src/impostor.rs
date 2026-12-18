@@ -120,8 +120,8 @@ pub(crate) fn request_impostors(
 /// The impostor key of the variant under `key`: its pool, seed and game
 /// level, baked with `bake`, with the texture size in use, the fingerprint
 /// of its painted textures (`painted`, `None` without textures), what its
-/// leaf card files hold (`cards`, `None` without textured leaves) and this
-/// crate's version.
+/// leaf card files hold (`cards`, `None` without textured leaves), the
+/// shaders that grow and draw it, and [`IMPOSTOR_REVISION`].
 fn variant_key(
     key: VariantKey,
     bake: BakeSettings,
@@ -154,7 +154,8 @@ fn variant_key(
             &cards,
             &procgena_texture_bevy::painter_fingerprint(),
             &*BAKE_SHADERS,
-            env!("CARGO_PKG_VERSION").as_bytes(),
+            &*GENERATOR_SHADERS,
+            &IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }
@@ -275,6 +276,17 @@ async fn read_cards(asset_server: AssetServer, files: CardFiles) -> CardFingerpr
     }
     CardFingerprint::Read(hasher.finish().to_le_bytes())
 }
+
+/// The revision of this crate's CPU code that shapes dead wood and its
+/// impostors, in every dead wood impostor key. Raise it whenever a change
+/// to that code changes how an impostor looks, so that impostors saved
+/// before are baked again.
+const IMPOSTOR_REVISION: u32 = 1;
+
+/// The fingerprint of the shaders that grow and mesh dead wood on the GPU,
+/// for its impostor keys.
+static GENERATOR_SHADERS: LazyLock<[u8; 8]> =
+    LazyLock::new(|| shader_fingerprint(&procgena_deadwood::gpu::SHADERS));
 
 /// The fingerprint of the shaders dead wood's bake copies draw with, for
 /// its impostor keys. Leaf cards' copies draw with the impostor crate's

@@ -160,8 +160,10 @@ impl ImpostorKey {
     /// The key of specimen `specimen`'s impostor, baked with `bake`.
     ///
     /// `extra` holds every other setting that changes the picture, such as
-    /// the detail level baked, texture choices, the generator's version and
-    /// the [`shader_fingerprint`] of the shaders its bake copies draw with.
+    /// the detail level baked, texture choices, a revision number raised
+    /// whenever the generator's CPU code changes the result, and the
+    /// [`shader_fingerprint`] of the shaders that generate it and that its
+    /// bake copies draw with.
     /// The impostor crate's own bake version and bake shaders are mixed in,
     /// so impostors baked by an older bake are never reused.
     pub fn specimen(specimen: SpecimenId, bake: BakeSettings, extra: &[&[u8]]) -> Self {

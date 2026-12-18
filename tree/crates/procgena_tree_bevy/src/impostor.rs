@@ -51,6 +51,12 @@ pub fn default_tree_impostor() -> BakeSettings {
         .with_material()
 }
 
+/// The revision of this crate's CPU code that shapes trees, their fruit
+/// and their impostors, in every tree and fruit impostor key. Raise it
+/// whenever a change to that code changes how an impostor looks, so that
+/// impostors saved before are baked again.
+pub(crate) const IMPOSTOR_REVISION: u32 = 1;
+
 /// The fingerprint of the shaders trees' bake copies draw with, for their
 /// impostor keys and their fruit's.
 pub(crate) static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
@@ -197,7 +203,7 @@ fn painted_fingerprint(
 /// The impostor key of tree specimen `specimen`, baked with `bake` from its
 /// game level (whose hash, with its fruit's, is `detail`), its leaf cards
 /// as `settings` loads them, its painted bark (`painted`, see
-/// [`painted_fingerprint`]), its bake shaders and this crate's version.
+/// [`painted_fingerprint`]), its bake shaders and [`IMPOSTOR_REVISION`].
 /// `clusters` names the fruit and flower specimens it grows (see
 /// [`cluster_specimens`]): the tree's own specimen id leaves out which fruit
 /// pool, seed and number of slots they come from, and the bake shows them.
@@ -234,7 +240,7 @@ fn tree_key(
             &procgena_texture_bevy::painter_fingerprint(),
             &fruit,
             &*BAKE_SHADERS,
-            env!("CARGO_PKG_VERSION").as_bytes(),
+            &IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }

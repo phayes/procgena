@@ -98,6 +98,8 @@ pub const BAKE: BakeSettings = BakeSettings::new(FRAMES, TILE)
 
 /// The key of the impostor of specimen `id`, grown from `options` (with
 /// its seed already set) and painted with the textures `library` holds.
+/// It also covers the shaders that grow, paint and draw it, and the
+/// revision of the CPU code that shapes it.
 pub fn impostor_key(id: SpecimenId, options: &FloraOptions, library: &Library) -> ImpostorKey {
     let options_text = recipe::to_yaml(&recipe::to_value(options));
     let textures = texture_fingerprint(library, options.texture_names());
@@ -109,9 +111,22 @@ pub fn impostor_key(id: SpecimenId, options: &FloraOptions, library: &Library) -
             &painter_fingerprint(),
             &textures,
             &*DRAW_SHADERS,
+            &*GROW_SHADERS,
+            &IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }
+
+/// The revision of the CPU code that shapes Flora and its impostors, in
+/// every Flora impostor key. Raise it whenever a change to that code
+/// changes how an impostor looks, so that impostors saved before are baked
+/// again.
+const IMPOSTOR_REVISION: u32 = 1;
+
+/// The fingerprint of the shaders that grow Flora and paint its textures,
+/// for its impostor keys.
+static GROW_SHADERS: LazyLock<[u8; 8]> =
+    LazyLock::new(|| shader_fingerprint(&procgena_gpu::kind_shaders("flora")));
 
 /// The fingerprint of the shaders a tree's impostor's first level is drawn
 /// with: the split pass, whose vertices it draws, and the bake pass.

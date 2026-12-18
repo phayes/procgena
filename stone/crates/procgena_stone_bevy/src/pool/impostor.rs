@@ -169,8 +169,8 @@ pub(crate) fn bake_pool_impostors(
 
 /// The impostor key of a pool variant: its specimen, baked with `bake` from
 /// `pool`'s game level, with the fingerprint of its painted textures
-/// (`textures`, `None` when drawn without textures) and this crate's
-/// version.
+/// (`textures`, `None` when drawn without textures), the shaders that
+/// make and draw it, and the crate's impostor revision.
 fn variant_key(
     pool: &StonePool,
     specimen: procgena_core::SpecimenId,
@@ -182,12 +182,13 @@ fn variant_key(
         specimen,
         bake,
         &[
-            b"pool-gpu-v1",
+            b"pool",
             &game_level,
             &crate::impostor::textures_part(textures),
             &procgena_texture_bevy::painter_fingerprint(),
             &*crate::impostor::BAKE_SHADERS,
-            env!("CARGO_PKG_VERSION").as_bytes(),
+            &*crate::impostor::GENERATOR_SHADERS,
+            &crate::impostor::IMPOSTOR_REVISION.to_le_bytes(),
         ],
     )
 }
