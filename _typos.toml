@@ -4,5 +4,10 @@
 # `metalness` is the PBR material term, `mis`/`MIS` is a maximal independent
 # set (clump's GPU simplifier), and `Shepard` is Shepard interpolation.
 extend-words = { lod = "lod", Lod = "Lod", LOD = "LOD", wesl = "wesl", WESL = "WESL", png = "png", PNG = "PNG", iy = "iy", hieght = "hieght", metalness = "metalness", Metalness = "Metalness", mis = "mis", MIS = "MIS", shepard = "shepard", Shepard = "Shepard", SHEPARD = "SHEPARD" }
-# `flate2` is a crate name.
-extend-ignore-re = ["PNGs", "flate2"]
+# `flate2` is a crate name. The rest are Latin species epithets in plant
+# names, such as Aesculus californica and Lobelia cardinalis.
+extend-ignore-re = [
+    "PNGs",
+    "flate2",
+    "\\b(americanus|californica|cardinalis|chinense|parana|pennsylvanica|terminalis|utilis)\\b",
+]
