@@ -8,10 +8,7 @@ use procgena_core::{
 use procgena_terrain::{Flags, Landform, TerrainRecipe};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::LazyLock,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The Ecotope of a Biome rule, as its file gives it.
 ///
@@ -119,27 +116,26 @@ fn full() -> f32 {
     1.
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A Biome's settings, as a `.biome.yml` file gives them under `biome:`.
+///
+/// A file must name its `terrain`: [`resolve`](Self::resolve) and the
+/// Biome kind's check refuse settings without one, and a Biome written to
+/// a file always names it. `default_seed` and `ecotopes` may be left out.
+/// [`Default`] has no Terrain and no Ecotopes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BiomeOptions {
     pub default_seed: u32,
-    pub terrain: BiomeTerrain,
+    /// The Biome's Terrain; `None` until one is given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<BiomeTerrain>,
     #[serde(with = "keyed")]
     pub ecotopes: BTreeMap<ChildKey, RuleOptions>,
 }
-impl Default for BiomeOptions {
-    fn default() -> Self {
-        Self {
-            default_seed: 0,
-            terrain: BiomeTerrain::recipe(
-                &crate::library::builtin()
-                    .resolve::<TerrainRecipe>("plains")
-                    .expect("the built-in plains Terrain"),
-            ),
-            ecotopes: BTreeMap::new(),
-        }
-    }
-}
+
+/// Why a Biome without a Terrain is refused.
+const NO_TERRAIN: &str = "a Biome file must name its terrain, such as `terrain: plains`, or give \
+                          its settings in full";
 
 fn flags(names: &[String]) -> Result<Flags, String> {
     let mut result = Flags::NONE;
@@ -189,8 +185,14 @@ impl RuleOptions {
 
 impl BiomeOptions {
     /// Resolve a checked terrain and a set of independently addressed Ecotopes.
+    ///
+    /// # Errors
+    ///
+    /// If there is no Terrain, the Terrain or a rule isn't valid, or two
+    /// rules share a salt.
     pub fn resolve(&self) -> Result<Biome, String> {
-        let mut biome = Biome::empty(self.terrain.clone());
+        let terrain = self.terrain.clone().ok_or(NO_TERRAIN)?;
+        let mut biome = Biome::empty(terrain);
         TerrainRecipe::check(&biome.terrain_options(self.default_seed))?;
         let mut salts = BTreeSet::new();
         for (key, options) in &self.ecotopes {
@@ -209,9 +211,8 @@ impl BiomeOptions {
 
 /// A `.biome.yml` document. Resolve its options to obtain the runtime [`Biome`].
 ///
-/// A Biome that names a Terrain or an Ecotope recipe, including one that
-/// leaves out its Terrain and so takes the plains recipe's, can only be
-/// read through a library: read files with
+/// A Biome that names a Terrain or an Ecotope recipe can only be read
+/// through a library: read files with
 /// [`Library::read`](procgena_core::library::Library::read) or
 /// [`Library::resolve`](procgena_core::library::Library::resolve).
 /// Reading one with [`procgena_core::recipe::read`] refuses each recipe
@@ -247,47 +248,7 @@ impl Recipe for BiomeFile {
         Self { meta, options }
     }
     fn all() -> impl Iterator<Item = &'static Self> {
-        static FILES: LazyLock<Vec<BiomeFile>> = LazyLock::new(|| {
-            // The embedded files, with the recipes they name looked up
-            // among the built-in recipes.
-            let read = |key: &str, text: &str| {
-                crate::library::builtin()
-                    .read::<BiomeFile>(key, text)
-                    .unwrap_or_else(|error| {
-                        panic!("built-in recipe {key} is not a valid Biome file: {error}")
-                    })
-            };
-            let mut files = vec![
-                read(
-                    "pine_glade",
-                    include_str!("../../../../assets/recipes/biome/pine_glade.biome.yml"),
-                ),
-                read(
-                    "rock_garden",
-                    include_str!("../../../../assets/recipes/biome/rock_garden.biome.yml"),
-                ),
-                read(
-                    "tg_coastal_glade",
-                    include_str!("../../../../assets/recipes/biome/tg_coastal_glade.biome.yml"),
-                ),
-            ];
-            files.extend(crate::recipes::bare_land().iter().map(|p| BiomeFile {
-                meta: RecipeMeta {
-                    key: p.key.to_string(),
-                    name: p.name.to_string(),
-                    description: p.description.to_string(),
-                    group: p.group.to_string(),
-                    ..RecipeMeta::default()
-                },
-                options: BiomeOptions {
-                    terrain: p.biome.terrain.clone(),
-                    default_seed: p.default_seed,
-                    ..Default::default()
-                },
-            }));
-            files
-        });
-        FILES.iter()
+        std::iter::empty()
     }
     fn check(options: &BiomeOptions) -> Result<(), String> {
         options.resolve().map(drop)

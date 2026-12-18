@@ -1,9 +1,6 @@
-//! The recipe kinds an Ecotope or Biome names, and the library this crate
-//! reads its own built-in recipes through.
+//! The recipe kinds an Ecotope or Biome names.
 
-use std::sync::LazyLock;
-
-use procgena_core::library::{ASSETS_ENV, Library, assets_dir};
+use procgena_core::library::Library;
 use procgena_core::recipe::Recipe;
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
@@ -32,41 +29,28 @@ pub fn register(library: &mut Library) -> &mut Library {
     library
 }
 
+/// A library of every kind [`register`] adds, and of Biomes, with the
+/// built-in recipes of the assets folder, for the unit tests.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+#[cfg(test)]
+pub(crate) fn test_library() -> &'static Library {
+    static LIBRARY: std::sync::LazyLock<Library> = std::sync::LazyLock::new(|| {
+        let mut library = Library::new();
+        register(&mut library).register::<crate::BiomeFile>();
+        library
+            .load_assets(&procgena_core::library::assets_dir())
+            .expect("the assets folder reads");
+        library
+    });
+    &LIBRARY
+}
+
 /// Registers `P` in `library` unless its kind is already there.
 fn add<P: Recipe>(library: &mut Library) {
     if !library.kinds().any(|kind| kind == P::KIND) {
         library.register::<P>();
     }
-}
-
-/// The library that the Ecotopes and Biomes built into this crate are read
-/// through, so the recipes their files name are found: the built-in
-/// recipes of every kind [`register`] adds, and of Biomes, and no project.
-///
-/// It reads the folder of built-in assets, [`assets_dir`], the first time
-/// it is used. It is a temporary shortcut while built-in recipes still live
-/// in code, to be removed with the code catalogues. Code outside this crate
-/// passes its own library instead.
-///
-/// # Panics
-///
-/// If the folder of built-in assets can't be read, or isn't one: the
-/// message names the folder, and says to set `PROCGENA_ASSETS` to the
-/// `assets` folder of a procgena checkout.
-pub(crate) fn builtin() -> &'static Library {
-    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
-        let mut library = Library::new();
-        register(&mut library);
-        library.register::<crate::BiomeFile>();
-        let assets = assets_dir();
-        if let Err(error) = library.load_assets(&assets) {
-            panic!(
-                "can't read the built-in assets folder {}: {error}. Set {ASSETS_ENV} to the \
-                 `assets` folder of a procgena checkout",
-                assets.display()
-            );
-        }
-        library
-    });
-    &LIBRARY
 }

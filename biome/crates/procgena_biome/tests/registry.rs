@@ -407,26 +407,20 @@ fn a_file_based_on_a_thin_treegen_file_saves_only_its_changes() {
 }
 
 #[test]
-fn built_in_biomes_are_listed_in_the_catalogue_order() {
+fn built_in_biomes_are_the_files_in_the_librarys_order() {
     use procgena_biome::BiomeRecipe;
     let keys = |biomes: &[BiomeRecipe]| -> Vec<String> {
         biomes.iter().map(|recipe| recipe.key.to_string()).collect()
     };
-    let today: Vec<String> = BiomeRecipe::all()
-        .map(|recipe| recipe.key.to_string())
-        .collect();
     let mut library = library();
     let built_in = BiomeRecipe::built_in(&library).unwrap();
-    assert_eq!(keys(&built_in), today);
-    let terrain = |recipe: &BiomeRecipe| recipe.biome.terrain_options(0);
-    for (read, code) in built_in.iter().zip(BiomeRecipe::all()) {
-        assert_eq!(read.name, code.name);
-        assert_eq!(terrain(read), terrain(code), "{}", read.key);
-        assert_eq!(
-            read.biome.ecotope_rules.len(),
-            code.biome.ecotope_rules.len()
-        );
-    }
+    let listed: Vec<String> = library
+        .entries("biome")
+        .into_iter()
+        .map(|entry| entry.key)
+        .collect();
+    assert_eq!(keys(&built_in), listed);
+    assert_eq!(built_in.len(), 13);
 
     // A project Biome with a built-in's key is not listed, and doesn't
     // replace the built-in.
@@ -482,57 +476,5 @@ fn a_built_in_biome_that_cant_be_read_is_an_error_naming_it() {
     assert_eq!(key, "marsh");
     assert!(cause.to_string().contains("nowhere"), "{cause}");
     assert!(error.to_string().contains("marsh"), "{error}");
-    std::fs::remove_dir_all(&assets).unwrap();
-}
-
-#[test]
-fn built_in_biomes_read_from_files_keep_the_catalogue_order() {
-    use procgena_biome::BiomeRecipe;
-    use procgena_core::library::recipe_path;
-    use procgena_core::recipe::Recipe;
-
-    // Every built-in Biome written to an assets folder, as its file would be.
-    let code = library();
-    let assets = std::env::temp_dir().join(format!("procgena-biome-assets-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&assets);
-    std::fs::create_dir_all(&assets).unwrap();
-    std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
-
-    // The other kinds' built-in files, which the Biomes' Ecotopes name.
-    let built_ins = procgena_core::library::assets_dir().join("recipes");
-    for kind in std::fs::read_dir(&built_ins).unwrap() {
-        let kind = kind.unwrap().path();
-        let copy = assets.join("recipes").join(kind.file_name().unwrap());
-        std::fs::create_dir_all(&copy).unwrap();
-        for file in std::fs::read_dir(&kind).unwrap() {
-            let file = file.unwrap().path();
-            std::fs::copy(&file, copy.join(file.file_name().unwrap())).unwrap();
-        }
-    }
-
-    for file in procgena_biome::BiomeFile::all() {
-        let document = Document {
-            name: Some(file.name().to_owned()),
-            description: Some(file.description().to_owned()),
-            group: Some(file.group().to_owned()),
-            settings: Some(
-                code.settings("biome", &format!("builtin:{}", file.key()))
-                    .unwrap(),
-            ),
-            ..Document::default()
-        };
-        let text = code.file_text("biome", file.key(), &document).unwrap();
-        let path = recipe_path(&assets.join("recipes"), "biome", file.key());
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-
-    let mut library = library();
-    library.load_assets(&assets).unwrap();
-    assert!(library.problems().is_empty(), "{:?}", library.problems());
-    assert_eq!(
-        BiomeRecipe::built_in(&library).unwrap(),
-        BiomeRecipe::built_in(&code).unwrap()
-    );
     std::fs::remove_dir_all(&assets).unwrap();
 }

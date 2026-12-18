@@ -40,11 +40,16 @@
 //! ```
 //!
 //! ```
-//! use procgena_biome::{BiomeRecipe, PlacementArea, PlacementInput};
+//! use procgena_biome::{BiomeFile, BiomeRecipe, PlacementArea, PlacementInput};
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_terrain::{Boundary, Region, RegionId};
 //! use glam::DVec2;
 //!
-//! let recipe = BiomeRecipe::named("pine_glade").expect("built-in recipe");
+//! // A library of the built-in recipes, Biomes included.
+//! let mut library = Library::new();
+//! procgena_biome::register(&mut library).register::<BiomeFile>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = BiomeRecipe::find(&library, "pine_glade")?;
 //!
 //! // A square region with no neighbours.
 //! let region = Region {

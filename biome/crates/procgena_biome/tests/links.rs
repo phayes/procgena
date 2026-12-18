@@ -278,7 +278,10 @@ fn rock_garden_file() -> BiomeOptions {
 fn a_biome_reads_linked_terrain_and_ecotopes_as_their_settings() {
     let plain = rock_garden_file();
     let linked: BiomeOptions = from_value(rock_garden(true), "biome").unwrap();
-    assert_eq!(linked.terrain.reference, Some(json!("dunes")));
+    assert_eq!(
+        linked.terrain.as_ref().unwrap().reference,
+        Some(json!("dunes"))
+    );
     assert_eq!(linked.terrain, plain.terrain);
     let (_, stones) = linked
         .ecotopes

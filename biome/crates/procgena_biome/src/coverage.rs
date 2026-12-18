@@ -489,7 +489,9 @@ impl<'a> Transition<'a> {
 
 #[test]
 fn negotiated_landform_field_crosses_a_straight_edge() {
-    let biome = &crate::BiomeRecipe::named("pine_glade").unwrap().biome;
+    let biome = &crate::BiomeRecipe::find(crate::library::test_library(), "pine_glade")
+        .unwrap()
+        .biome;
     let offers: Vec<_> = biome.offers(1, RegionId(1)).collect();
     let field = |key: &str| {
         Transition::new(
@@ -524,7 +526,7 @@ fn negotiated_landform_field_crosses_a_straight_edge() {
 #[test]
 fn prepared_terrain_survives_a_rule_change_without_reusing_its_weights() {
     use procgena_terrain::{Boundary, Region};
-    let recipe = crate::BiomeRecipe::named("pine_glade").unwrap();
+    let recipe = crate::BiomeRecipe::find(crate::library::test_library(), "pine_glade").unwrap();
     let mut biome = recipe.biome.clone();
     let region = Region {
         id: RegionId(12),
@@ -556,10 +558,9 @@ fn prepared_terrain_survives_a_rule_change_without_reusing_its_weights() {
 
 #[test]
 fn coverage_grid_matches_scalar_negotiation_at_edges_and_on_flagged_sites() {
-    let mut biome = crate::BiomeRecipe::named("rock_garden")
+    let mut biome = crate::BiomeRecipe::find(crate::library::test_library(), "rock_garden")
         .unwrap()
-        .biome
-        .clone();
+        .biome;
     let rule = biome
         .ecotope_rules
         .iter_mut()

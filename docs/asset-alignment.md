@@ -197,8 +197,8 @@ Each crate also has things worth spreading:
       `EcotopeRecipe::from_yaml`, refuse a recipe reference with an error
       that names it and says to open the file through a library
       (`Library::read` or `Library::resolve`); they accept links and
-      settings given in full. A Biome file with no `terrain` takes the
-      plains recipe's, so it too is read through a library. Texture names in materials are not linked, because
+      settings given in full. A Biome file must name its `terrain`, and
+      is refused without one. Texture names in materials are not linked, because
       specimen ids are computed from them: `TextureOptions::find(&library,
       name)` looks one up, the project's first.
       `resolve::<P>(reference)` returns an `Arc<P>`, `entries(kind)`

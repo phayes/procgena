@@ -160,7 +160,7 @@ levels of detail. Clicking the distant canopy also uses individual instances.
 Every rule has its own stable key and seed stream. Changing a key changes
 the placement. All participating Ecotopes share one priority order and
 footprint pass. Edit layers, assets and spacing in **Ecotopes**.
-See the [Pine glade file](../biome/crates/procgena_biome/biomes/pine_glade.biome.yml)
+See the [Pine glade file](../assets/recipes/biome/pine_glade.biome.yml)
 for a complete example.
 
 ## Edit a World

@@ -57,9 +57,13 @@ fn biome_documents_check_tags_and_weights() {
         } else {
             format!("ecotope: meadow, {bad}")
         };
-        let text = format!("biome:\n  ecotopes:\n    grass: {{{rule}}}\n");
+        let text = format!("biome:\n  terrain: plains\n  ecotopes:\n    grass: {{{rule}}}\n");
         assert!(library.read::<BiomeFile>("test", &text).is_err(), "{bad}");
     }
+    // The same Biome with a good rule reads, so each mistake above is what
+    // was refused.
+    let good = "biome:\n  terrain: plains\n  ecotopes:\n    grass: {ecotope: meadow}\n";
+    assert!(library.read::<BiomeFile>("test", good).is_ok());
     let file = library.resolve::<BiomeFile>("pine_glade").unwrap();
     let saved = recipe::write(&*file, None);
     assert_eq!(
@@ -90,13 +94,61 @@ fn a_biome_naming_recipes_without_a_library_is_refused() {
         .to_string();
     assert!(terrain.contains("biome.terrain"), "{terrain}");
     assert!(terrain.contains("terrain recipe \"plains\""), "{terrain}");
+}
 
-    // A Biome without a Terrain takes the plains recipe's, so it is
-    // refused too.
-    let default = recipe::read::<BiomeFile>("bare", "biome:\n  default_seed: 3\n")
+#[test]
+fn a_biome_file_must_name_its_terrain() {
+    let library = support::library();
+    let missing = library
+        .read::<BiomeFile>("bare", "biome:\n  default_seed: 3\n")
         .unwrap_err()
         .to_string();
-    assert!(default.contains("terrain recipe \"plains\""), "{default}");
+    assert!(missing.contains("`terrain: plains`"), "{missing}");
+    let missing = recipe::read::<BiomeFile>("bare", "biome:\n  default_seed: 3\n")
+        .unwrap_err()
+        .to_string();
+    assert!(missing.contains("must name its terrain"), "{missing}");
+}
+
+#[test]
+fn a_biome_on_a_base_reads_only_through_a_library() {
+    let text = "base: pine_glade\nbiome:\n  default_seed: 9\n";
+    let error = recipe::read::<BiomeFile>("mine", text).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            procgena_core::recipe::RecipeFileError::BaseNeedsLibrary { .. }
+        ),
+        "{error}"
+    );
+    let read = support::library().read::<BiomeFile>("mine", text).unwrap();
+    assert_eq!(read.options.default_seed, 9);
+    assert!(read.options.terrain.is_some());
+}
+
+#[test]
+fn a_biome_on_the_default_terrain_still_writes_it() {
+    use procgena_biome::{BiomeOptions, BiomeTerrain};
+    use procgena_core::recipe::RecipeMeta;
+    let file = BiomeFile {
+        meta: RecipeMeta {
+            key: "flat".into(),
+            name: "Flat".into(),
+            ..RecipeMeta::default()
+        },
+        options: BiomeOptions {
+            terrain: Some(BiomeTerrain::new(
+                procgena_terrain::TerrainOptions::default(),
+            )),
+            ..BiomeOptions::default()
+        },
+    };
+    let saved = recipe::write(&file, None);
+    assert!(saved.contains("terrain:"), "{saved}");
+    let read = support::library()
+        .read::<BiomeFile>("flat", &saved)
+        .unwrap();
+    assert_eq!(read.options, file.options);
 }
 
 #[test]
