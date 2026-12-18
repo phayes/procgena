@@ -1,0 +1,62 @@
+name: Winter Thicket
+description: "A dense, many-stemmed willow thicket in winter: bare upright stems with no leaves, fruit or flowers."
+group: Winter
+tree:
+  default_seed: 45992
+  bark:
+    type: reticulate_willow_bark
+    tint: 14209168
+    texture_scale:
+      "y": 4.0
+  branch:
+    levels: 1
+    stems: 22
+    stem_angle: 60.0
+    angle:
+      "1": 36.0
+      "2": 0.0
+      "3": 0.0
+    children:
+      "0": 9
+      "1": 0
+      "2": 0
+    force:
+      strength: 0.0002
+    gnarliness:
+      "0": -0.050000012
+      "1": -0.02000001
+      "2": 0.0
+      "3": 0.0
+    length:
+      "0": 0.53
+      "1": 0.75
+      "2": 0.0
+      "3": 0.0
+    radius:
+      "0": 0.025
+      "1": 0.57
+      "2": 0.1
+      "3": 0.1
+    sections:
+      "0": 4
+      "1": 5
+      "2": 1
+      "3": 1
+    segments:
+      "0": 3
+      "1": 3
+      "2": 3
+    start:
+      "1": 0.5
+      "2": 0.0
+      "3": 0.0
+    taper:
+      "0": 0.75
+      "1": 0.8
+      "2": 0.0
+      "3": 0.0
+  leaves:
+    type: bare_twig_1
+    count: 10
+    start: 0.07
+    size_variance: 0.75
