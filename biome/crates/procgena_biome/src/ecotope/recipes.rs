@@ -1,5 +1,5 @@
-//! Ready-made Ecotopes, each an embedded `.ecotope.yml` file in the crate's
-//! `ecotopes` folder.
+//! Ready-made Ecotopes, each an embedded `.ecotope.yml` file in the assets
+//! folder's `recipes/ecotope`.
 
 use std::borrow::Cow;
 
@@ -60,12 +60,16 @@ impl EcotopeRecipe {
     }
 }
 
-/// Reads the embedded file of a built-in recipe in `ecotopes/`.
+/// Reads the embedded file of a built-in recipe in the assets folder.
 macro_rules! ecotope_file {
     ($key:ident) => {
         embedded(
             stringify!($key),
-            include_str!(concat!("../../ecotopes/", stringify!($key), ".ecotope.yml")),
+            include_str!(concat!(
+                "../../../../../assets/recipes/ecotope/",
+                stringify!($key),
+                ".ecotope.yml"
+            )),
         )
     };
 }

@@ -45,11 +45,11 @@ fn register_keeps_the_kinds_already_there() {
 fn a_built_in_ecotope_reads_the_same_through_a_library() {
     let library = library();
     for builtin in EcotopeRecipe::all() {
-        let text = std::fs::read_to_string(format!(
-            "{}/ecotopes/{}.ecotope.yml",
-            env!("CARGO_MANIFEST_DIR"),
-            builtin.key
-        ))
+        let text = std::fs::read_to_string(
+            procgena_core::library::assets_dir()
+                .join("recipes/ecotope")
+                .join(format!("{}.ecotope.yml", builtin.key)),
+        )
         .unwrap();
         let read: EcotopeRecipe = library.read(&builtin.key, &text).unwrap();
 

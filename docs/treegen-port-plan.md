@@ -24,7 +24,7 @@ plants. Standalone `fruit` and `flower` recipes describe clusters. Use
 the `plant` family for instanced ground cover. Keep the placement algorithm
 fixed as the camera moves.
 
-The [coastal forest Ecotope](../biome/crates/procgena_biome/ecotopes/tg_coastal_forest.ecotope.yml)
+The [coastal forest Ecotope](../assets/recipes/ecotope/tg_coastal_forest.ecotope.yml)
 uses this mix for a visual test.
 
 ```yaml
@@ -58,7 +58,7 @@ ecotope:
 The upper layers leave footprints for the floor. Point density counts
 instances per square metre. Cover density counts crowns per square metre.
 TreeGen's own `density` shapes the specimen. Keep it inside the recipe.
-Copying [forest understory](../biome/crates/procgena_biome/ecotopes/forest_understory.ecotope.yml)
+Copying [forest understory](../assets/recipes/ecotope/forest_understory.ecotope.yml)
 densities directly into point entries would change both density and spacing.
 
 ## Source and data contract

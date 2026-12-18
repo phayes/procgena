@@ -88,7 +88,7 @@ cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
 cargo run --locked -p procgena_biome_bevy --example viewer -- --recipe tg_coastal_forest
 ```
 
-[Coastal Forest](../biome/crates/procgena_biome/ecotopes/tg_coastal_forest.ecotope.yml)
+[Coastal Forest](../assets/recipes/ecotope/tg_coastal_forest.ecotope.yml)
 places `tg_douglas_fir`, `tg_salal` and `tg_western_sword_fern` over
 native moss and litter. The oak woodland uses `tg_english_oak` at game
 detail. Add `procgena_flora_bevy::FloraPlugin` to a Bevy app alongside

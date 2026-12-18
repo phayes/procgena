@@ -1,6 +1,6 @@
 # Recipes
 
-The [Ecotope catalogue](../../biome/crates/procgena_biome/ecotopes)
+The [Ecotope catalogue](../../assets/recipes/ecotope)
 includes 40 single-layer fields. `CompiledCover::all(&library)` lists the
 GPU fields in a recipe library, such as the app's `AssetLibrary`, and
 `CompiledCover::named(&library, "meadow")` finds one by key.

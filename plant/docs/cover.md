@@ -8,7 +8,7 @@ the root at the origin. The seed determines offsets, directions, heights
 and accent crowns. For example, mature bracken has three crowns with
 three branched fronds each.
 
-Use a `.ecotope.yml` file to place clumps. The [Ecotope catalogue](../../biome/crates/procgena_biome/ecotopes)
+Use a `.ecotope.yml` file to place clumps. The [Ecotope catalogue](../../assets/recipes/ecotope)
 includes single-layer fields and mixed forest floors. Use the biome renderer
 for a patch that needs to respect higher layers, exclusions or neighbouring
 Ecotopes. The dedicated plant renderer can also draw an isolated cover layer
@@ -38,7 +38,7 @@ For example, 60 meadow grass crowns give five 12-crown clumps per square
 metre. Cover entries default to four seeded specimens. Set `variants: 1`
 to repeat a single layout. Keep the keys stable across edits. The layer
 can also carry `appearance` settings for wind, ground tint, variation and
-toon bands. See [meadow](../../biome/crates/procgena_biome/ecotopes/meadow.ecotope.yml)
+toon bands. See [meadow](../../assets/recipes/ecotope/meadow.ecotope.yml)
 for a complete example.
 
 ## Choose the placement source

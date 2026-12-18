@@ -1,6 +1,5 @@
 name: TreeGen Oak Woodland
-description: Medium oaks with a few large ones, small stands of ash and scattered
-  bushes.
+description: English oaks on the same sites as the medium oaks in Oak Woodland.
 group: Woodland
 ecotope:
   default_seed: 1

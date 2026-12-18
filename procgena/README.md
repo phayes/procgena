@@ -73,7 +73,7 @@ asset will leave that snapshot unchanged.
   adds up to the chosen number of degrees. **Sink** lowers the instance
   by a fixed distance in metres in addition to its recipe's burial.
 
-For hand-authored files see [After rain](../biome/crates/procgena_biome/ecotopes/after_rain.ecotope.yml).
+For hand-authored files see [After rain](../assets/recipes/ecotope/after_rain.ecotope.yml).
 Move old `scatters:` content to `layers:`, choose `points` or `cover`,
 and give each asset a key under `entries:`. Set density and spacing in
 the entry. For trees, multiply the old trees per hectare by the stand and
@@ -81,7 +81,7 @@ species density scales, then divide by 10,000. For plants, multiply the
 plant density by the field and entry scales. The resulting value is the
 entry's `density`. The new lattice and seed streams can change positions.
 
-The [Ecotope catalogue](../biome/crates/procgena_biome/ecotopes)
+The [Ecotope catalogue](../assets/recipes/ecotope)
 includes the former tree and plant mixes under their original keys,
 alongside `boulder_field`, `kindling`, `twig_litter` and `fallen_logs`.
 For example, select `pine_stand` or `meadow` in the Ecotopes library.
