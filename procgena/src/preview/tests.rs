@@ -1088,7 +1088,13 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let mut stage = Stage::new(&d);
     let mut encoder = d.create_command_encoder(&Default::default());
-    let spec = Specimen::of(procgena_biome::EcotopeRecipe::mature_bracken());
+    let spec = Specimen::resolve(
+        &registry(),
+        "ecotope",
+        "mature_bracken",
+        procgena_core::library::Layer::BuiltIn,
+    )
+    .unwrap();
     let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
     let scene = Scene::upload(
         Upload {
