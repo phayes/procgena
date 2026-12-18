@@ -2,8 +2,10 @@
 //! and scales them, and which slot specimen each shows. The clusters' own
 //! shapes are tested in `procgena_fruit`.
 
+mod common;
+
 use glam::Vec3;
-use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerRecipe, FruitOptions, FruitRecipe};
+use procgena_tree::procgena_fruit::{ClusterKind, Facing, FruitOptions};
 use procgena_tree::{
     AttachedFruit, ClusterPart, ClusterPlacement, Skeleton, SkeletonCluster, TreeOptions,
     TreeRecipe, TreeType,
@@ -41,10 +43,7 @@ fn flowers(options: &mut TreeOptions) -> &mut AttachedFruit {
             count: 0,
             ..ClusterPlacement::default()
         },
-        ..AttachedFruit::new(
-            FlowerRecipe::dogwood_bloom().flower.clone(),
-            Default::default(),
-        )
+        ..AttachedFruit::new(common::flower("dogwood_bloom"), Default::default())
     })
 }
 
@@ -112,8 +111,8 @@ fn flowers_do_not_move_fruit() {
     let mut with_flowers = options.clone();
     let added = flowers(&mut with_flowers);
     added.placement.count = 4;
-    added.fruit.cluster.kind = ClusterKind::Raceme;
-    added.fruit.cluster.items = 8;
+    added.fruit.settings_mut().cluster.kind = ClusterKind::Raceme;
+    added.fruit.settings_mut().cluster.items = 8;
 
     let a = Skeleton::generate(&options).unwrap();
     let b = Skeleton::generate(&with_flowers).unwrap();
@@ -224,7 +223,7 @@ fn hanging_clusters_face_down_and_upright_ones_up() {
     for (facing, expected) in [(Facing::Hang, Vec3::NEG_Y), (Facing::Up, Vec3::Y)] {
         let mut options = fruiting();
         let added = fruit(&mut options);
-        added.fruit.facing = facing;
+        added.fruit.settings_mut().facing = facing;
         added.placement.facing_jitter = 0.0;
         let skeleton = grow(&options);
         for cluster in &skeleton.fruit {
@@ -237,7 +236,7 @@ fn hanging_clusters_face_down_and_upright_ones_up() {
 fn a_hanging_apple_hangs_below_its_branch() {
     let mut options = fruiting();
     let added = fruit(&mut options);
-    added.fruit = FruitRecipe::apple().fruit.clone();
+    added.fruit = common::fruit("apple").into();
     added.placement.facing_jitter = 0.0;
     let skeleton = grow(&options);
     for cluster in &skeleton.fruit {
@@ -252,7 +251,7 @@ fn a_hanging_apple_hangs_below_its_branch() {
 fn facing_jitter_limits_the_tilt() {
     let mut options = fruiting();
     let added = fruit(&mut options);
-    added.fruit.facing = Facing::Up;
+    added.fruit.settings_mut().facing = Facing::Up;
     added.placement.facing_jitter = 20.0;
     let skeleton = grow(&options);
     let mut largest: f32 = 0.0;

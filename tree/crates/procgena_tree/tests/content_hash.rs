@@ -4,8 +4,10 @@
 
 use std::collections::HashSet;
 
+mod common;
+
 use procgena_core::content_hash;
-use procgena_tree::procgena_fruit::{ClusterKind, Facing, FlowerRecipe};
+use procgena_tree::procgena_fruit::{ClusterKind, Facing};
 use procgena_tree::{
     AttachedFruit, GrowthForce, TREE_KIND, Tree, TreeOptions, TreeRecipe, TreeType, TrellisForce,
 };
@@ -40,9 +42,11 @@ fn cache_key_matches_its_options() {
 
 #[test]
 fn yaml_round_trip_keeps_the_hash() {
+    let library = common::library();
     for recipe in TreeRecipe::all() {
         let options = &recipe.tree;
-        let restored = TreeRecipe::from_yaml(&recipe.key, &recipe.to_yaml(None))
+        let restored = library
+            .read::<TreeRecipe>(&recipe.key, &recipe.to_yaml(None))
             .unwrap()
             .tree;
         assert_eq!(options.cache_key(), restored.cache_key(), "{}", recipe.name);
@@ -89,16 +93,20 @@ fn every_kind_of_setting_changes_the_hash() {
         ("flowers", |o| o.flowers = None),
         ("fruit.placement.count", |o| fruit(o).placement.count += 1),
         ("fruit.placement.scale", |o| fruit(o).placement.scale = 1.5),
-        ("fruit.fruit.facing", |o| fruit(o).fruit.facing = Facing::Up),
-        ("fruit.fruit.cluster.kind", |o| {
-            fruit(o).fruit.cluster.kind = ClusterKind::Umbel
+        ("fruit.fruit.facing", |o| {
+            fruit(o).fruit.settings_mut().facing = Facing::Up
         }),
-        ("fruit.fruit.maturity", |o| fruit(o).fruit.maturity = 0.5),
+        ("fruit.fruit.cluster.kind", |o| {
+            fruit(o).fruit.settings_mut().cluster.kind = ClusterKind::Umbel
+        }),
+        ("fruit.fruit.maturity", |o| {
+            fruit(o).fruit.settings_mut().maturity = 0.5
+        }),
         ("flowers.fruit", |o| {
-            flowers(o).fruit = FlowerRecipe::dogwood_bloom().flower.clone()
+            flowers(o).fruit = common::flower("dogwood_bloom").into()
         }),
         ("flowers.fruit.variation", |o| {
-            flowers(o).fruit.variation.hue_spread = 0.75
+            flowers(o).fruit.settings_mut().variation.hue_spread = 0.75
         }),
     ];
 
@@ -214,7 +222,7 @@ fn fruit_slots_and_seed_change_the_key_but_not_the_pool() {
     let mut b = a.clone();
     b.fruit.as_mut().unwrap().default_slots += 1;
     let mut c = a.clone();
-    c.fruit.as_mut().unwrap().fruit.default_seed += 1;
+    c.fruit.as_mut().unwrap().fruit.settings_mut().default_seed += 1;
     for other in [&b, &c] {
         assert_eq!(a.options_hash(), other.options_hash());
         assert_eq!(a.pool_id(), other.pool_id());

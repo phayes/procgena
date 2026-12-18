@@ -470,7 +470,7 @@ fn show_trees(
             .into_iter()
             .flatten()
         {
-            attached.fruit.maturity = maturity;
+            attached.fruit.settings_mut().maturity = maturity;
         }
     }
     if let Some(leaves) = viewer.leaves {

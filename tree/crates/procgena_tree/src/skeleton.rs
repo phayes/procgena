@@ -212,7 +212,7 @@ impl Skeleton {
 ///
 /// Panics if the cluster settings are invalid; validate the tree first.
 fn grow_slots(attached: &AttachedFruit) -> Vec<Fruit> {
-    let fruit = &attached.fruit;
+    let fruit = attached.fruit.settings();
     (0..attached.default_slots)
         .map(|slot| {
             Fruit::new(fruit.clone(), fruit.default_seed, slot)

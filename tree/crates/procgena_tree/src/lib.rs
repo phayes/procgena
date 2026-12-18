@@ -232,7 +232,7 @@ mod trellis;
 mod units;
 mod wind;
 
-pub use attached::{AttachedFruit, ClusterPlacement, DEFAULT_FRUIT_SLOTS};
+pub use attached::{AttachedFruit, ClusterPlacement, DEFAULT_FRUIT_SLOTS, FruitSource};
 pub use cluster::{ClusterPart, SkeletonCluster};
 pub use compose::{ClusterLink, ClusterRow, FLOWER_PART, FRUIT_PART};
 pub use content_hash::{TREE_KIND, TreeCacheKey};

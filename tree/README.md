@@ -95,6 +95,15 @@ The key, here `tall_oak`, is the file's name without `.tree.yml`. Every
 built-in recipe is a file in `crates/procgena_tree/recipes/` to copy from.
 Deserializing `TreeOptions` directly with serde requires every field.
 
+A tree's fruit and flowers name their clusters by recipe: under `fruit`,
+`fruit: apple` names a `procgena_fruit` fruit recipe, and under `flowers`,
+`fruit: dogwood_bloom` names a flower recipe. Each takes only its own kind,
+so a flower recipe under `fruit` is refused. A map of cluster settings with
+a `base` recipe changes only what differs. A file that names a fruit or
+flower recipe must be read through a recipe library
+(`procgena_core::library::Library::read`), which looks the recipe up and
+writes its name back when the tree is saved.
+
 ## Create simpler meshes
 
 A tree has two meshes. `Tree::mesh` is its game level: the tree's real

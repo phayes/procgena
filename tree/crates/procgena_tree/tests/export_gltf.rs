@@ -2,6 +2,8 @@
 //! references, joint assignments, detail-level names, and saved generation settings.
 #![cfg(feature = "export-gltf")]
 
+mod common;
+
 use std::collections::BTreeSet;
 
 use gltf::Gltf;
@@ -581,13 +583,13 @@ fn flat_shaded_bark_omits_normals_and_tangents() {
 
 /// Creates a small test tree with fruit, flowers and flat-shaded bark.
 fn fruiting_tree() -> Tree {
-    use procgena_tree::procgena_fruit::{ClusterKind, FlowerRecipe, FruitRecipe};
+    use procgena_tree::procgena_fruit::ClusterKind;
     use procgena_tree::{AttachedFruit, ClusterPlacement};
 
     let mut options = TreeRecipe::ash_small().tree.clone();
     for (part, cluster) in [
-        (&mut options.fruit, &FruitRecipe::apple().fruit),
-        (&mut options.flowers, &FlowerRecipe::dogwood_bloom().flower),
+        (&mut options.fruit, &common::fruit("apple")),
+        (&mut options.flowers, &common::flower("dogwood_bloom")),
     ] {
         let mut fruit = cluster.clone();
         fruit.cluster.kind = ClusterKind::Umbel;

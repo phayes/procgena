@@ -2,6 +2,8 @@
 //! requested images. Also check part names and bark texture repetition.
 #![cfg(feature = "export-obj")]
 
+mod common;
+
 use glam::Vec3;
 use procgena_tree::export::obj::{ObjOptions, to_obj};
 use procgena_tree::export::{TextureMap, TextureRef};
@@ -227,13 +229,13 @@ fn srgb(c: f32) -> f32 {
 /// A small tree with umbels of five apples and of five dogwood blooms, two
 /// of each on every branch at level 2 or deeper.
 fn fruiting_options() -> procgena_tree::TreeOptions {
-    use procgena_tree::procgena_fruit::{ClusterKind, FlowerRecipe, FruitRecipe};
+    use procgena_tree::procgena_fruit::ClusterKind;
     use procgena_tree::{AttachedFruit, ClusterPlacement};
 
     let mut options = TreeRecipe::ash_small().tree.clone();
     for (part, cluster) in [
-        (&mut options.fruit, &FruitRecipe::apple().fruit),
-        (&mut options.flowers, &FlowerRecipe::dogwood_bloom().flower),
+        (&mut options.fruit, &common::fruit("apple")),
+        (&mut options.flowers, &common::flower("dogwood_bloom")),
     ] {
         let mut fruit = cluster.clone();
         fruit.cluster.kind = ClusterKind::Umbel;

@@ -30,13 +30,30 @@ pub struct TreeRecipe {
     pub tree: TreeOptions,
 }
 
-/// The options of an embedded recipe file, which names no `base`.
+/// The options of an embedded recipe file, which names no `base`, with the
+/// fruit and flower recipes it names read from the built-in assets folder.
 ///
 /// # Panics
 ///
-/// Panics if the file can't be read; a test checks every embedded file.
+/// Panics if the assets folder or the file can't be read; a test checks
+/// every embedded file.
 fn embedded(key: &str, text: &str) -> TreeOptions {
-    procgena_core::recipe::read::<TreeRecipe>(key, text)
+    use procgena_core::library::{Library, assets_dir};
+    use procgena_fruit::{FlowerRecipe, FruitRecipe};
+
+    static LIBRARY: std::sync::LazyLock<Library> = std::sync::LazyLock::new(|| {
+        let mut library = Library::new();
+        library
+            .register::<FruitRecipe>()
+            .register::<FlowerRecipe>()
+            .register::<TreeRecipe>();
+        library
+            .load_assets(&assets_dir())
+            .expect("the assets folder reads");
+        library
+    });
+    LIBRARY
+        .read::<TreeRecipe>(key, text)
         .unwrap_or_else(|error| panic!("built-in recipe {key} is not a valid tree file: {error}"))
         .tree
 }
@@ -54,6 +71,9 @@ macro_rules! tree_file {
 procgena_core::catalogue! {
     TreeRecipe {
         tree: TreeOptions,
+        references: procgena_core::library::References {
+            slots: crate::attached::fruit_slots,
+        },
         check: |options| options.validate().map_err(|error| error.to_string()),
     }
     "Ash" {

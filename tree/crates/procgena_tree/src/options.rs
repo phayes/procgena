@@ -48,11 +48,14 @@ pub struct TreeOptions {
     /// Guide-wire grid that can encourage branches to grow along a plane.
     pub trellis: TrellisOptions,
     /// The fruit clusters the tree grows, and where. `None`, the default,
-    /// grows no fruit.
+    /// grows no fruit. A recipe its file names here is a fruit recipe, such
+    /// as `apple`; a flower recipe is refused.
     pub fruit: Option<AttachedFruit>,
     /// The flower clusters the tree grows, and where. `None`, the default,
-    /// grows no flowers. Fruit and flowers grow from separate random
-    /// streams, so changing one never moves the other.
+    /// grows no flowers. A recipe its file names here is a flower recipe,
+    /// such as `dogwood_bloom`; a fruit recipe is refused. Fruit and flowers
+    /// grow from separate random streams, so changing one never moves the
+    /// other.
     pub flowers: Option<AttachedFruit>,
     /// The tree's real geometry: the mesh detail it is drawn at up close,
     /// and its impostor is baked from. A coarser mesh, derived from it, is
