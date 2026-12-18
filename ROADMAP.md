@@ -1669,6 +1669,33 @@ chain and its distances stay as they are.
   of the cost is the three-view blend with the depth search, and how much
   the light calculation. The user put performance off until then
   (2026-12-17).
+- **Follow-up (asked for by the user, 2026-12-18): find out why the
+  shared baker failed for trees and Studio.** The user judged Flora's
+  trees and Studio's biome previews on the shared baker to look much
+  worse and draw slower, and both went back to their own bakers. The
+  measures said the opposite: against the mesh, `impostor_compare` had
+  the oak at 0.98–1.02 of its brightness on the shared baker against
+  1.08–1.20 on Flora's, and Studio's `impostor_pictures` had the oak at
+  1.03 and 1.04 of its brightness and area against 0.89 and 1.35. So the
+  medians miss what the user saw. To do:
+  - Draw both bakers side by side at the same sizes and views, the trees
+    in a placed scene as well as alone, and have the user point at what
+    looks wrong (blur, blotches, outline, colour, flicker between views
+    or levels).
+  - Find the measures that catch it, such as detail lost inside the
+    outline, contrast, or change between frames, and add them to
+    `impostor_compare` so a change like this can't pass on medians alone.
+  - Time both bakers' drawing on a quiet machine, in Studio's biome
+    preview and in `impostor_compare --time`, and split the cost between
+    the three-view blend with the depth search and the light
+    calculation.
+  - Look first at what the shared bake changed for trees: averaged
+    coverage and normals in the smaller levels, the material texture,
+    4 samples per texel in Studio, Studio's averaged card lighting, and
+    the canopy tiles built from the new format's top view.
+  - Done when the cause is known and written here, and the user has
+    decided whether trees and Studio go back to the shared baker with a
+    fix or keep their own.
 
 #### IX2: Impostors that ignore the quality level (later)
 
