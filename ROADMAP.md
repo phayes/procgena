@@ -1469,9 +1469,10 @@ chain and its distances stay as they are.
 - **Put off until the user decides:** impostors nearer the camera. They
   were the reason for this work (the user, 2026-12-16), and the plan's
   "Put off" section says what they need first.
-- **Status (2026-12-18): steps 1–5 and 7 are done. Step 6, Studio's
-  move, is in progress on its own branch, and step 8 is partly done and
-  finishes after step 6. Still owed: a timing run on a quiet machine.**
+- **Status (2026-12-18): steps 1–7 are done, and step 8 is done but for
+  Bevy's `ktx2` and `zstd_rust` features, which `procgena_impostor_bevy`
+  turns on until the mushroom crate turns them on itself. Still owed: a
+  timing run on a quiet machine.**
   Step 1 built the `impostor_compare` example in
   `procgena_biome_bevy`, which measures how an impostor looks beside its
   mesh, and with `--time` what each costs the GPU. Stones, dead wood and
@@ -1502,8 +1503,7 @@ chain and its distances stay as they are.
   every size, and the fir stayed 5–7% dark, from side views of its
   needles.
   Step 5 has moved Flora's trees onto the shared baker. Flora draws each
-  tree's first level (`Impostors::request_drawn`, which Studio can use
-  too), and the new crate frames, fills and shrinks it, with the trees'
+  tree's first level (`Impostors::request_drawn`), and the new crate frames, fills and shrinks it, with the trees'
   material texture, averaged normals, and coverage averaged in the smaller
   levels (`LevelCoverage::Averaged`); trees use the same keys and disk
   cache as the other assets. The light calculation now averages Bevy's
@@ -1520,6 +1520,18 @@ chain and its distances stay as they are.
   timing run on a busy machine tree impostors drew about twice as slowly
   as in step 1; how much of that is step 5's and how much the light
   calculation's is still to be measured.
+  Step 6 has moved Studio onto the shared baker. Studio draws each
+  specimen's first level itself and finishes it with `Finisher`, 25
+  views of 64 texels with a material texture and averaged normals, kept
+  on the GPU; its cards, picking and shadows read the shared format, and
+  its own baking and filtering are gone. Cards are lit with Studio's own
+  shading averaged over each texel's spread: the sky and bounce exactly
+  at the unnormalised mean normal, the sun's cosine over the spread, and
+  the highlight widened by Toksvig's factor. Studio's `impostor_pictures`
+  test measures each card against its mesh: the oak at 1.03 of its
+  brightness and 1.04 of its area (0.89 and 1.35 before), the boulder at
+  1.01 and 1.01 (1.01 and 1.05 before). Light through leaves from behind
+  is left out; with it the oak overshoots by 8%.
   Step 7 is done: the view directions, card placement, the depth search
   and the saved-file format have moved into the engine-free
   `procgena_impostor`, and the Bevy layer is `procgena_impostor_bevy`.
