@@ -1,9 +1,9 @@
 //! Ecotope recipes read through a recipe library, so a project's Ecotope
 //! can use the project's flora, plants, stones, dead wood and mushrooms.
 
-use procgena_biome::{AssetOptions, Ecotope, EcotopeRecipe};
+use procgena_biome::{AssetOptions, EcotopeRecipe};
 use procgena_core::ChildKey;
-use procgena_core::library::{Layer, Library, link_parts, restore_references};
+use procgena_core::library::{Layer, Library, link_parts};
 use procgena_core::recipe::{Document, RecipeFileError, to_value};
 use procgena_flora::FloraRecipe;
 use procgena_stone::StoneRecipe;
@@ -39,50 +39,6 @@ fn register_keeps_the_kinds_already_there() {
             "stone", "flora", "terrain", "ecotope", "plant", "deadwood", "mushroom"
         ]
     );
-}
-
-#[test]
-fn a_built_in_ecotope_reads_the_same_through_a_library() {
-    let library = library();
-    for builtin in EcotopeRecipe::all() {
-        let text = std::fs::read_to_string(
-            procgena_core::library::assets_dir()
-                .join("recipes/ecotope")
-                .join(format!("{}.ecotope.yml", builtin.key)),
-        )
-        .unwrap();
-        let read: EcotopeRecipe = library.read(&builtin.key, &text).unwrap();
-
-        // The library links the entries' references: they save as the code
-        // recipe's do...
-        let restored = |ecotope| {
-            let mut value = to_value(ecotope);
-            restore_references(&mut value);
-            value
-        };
-        assert_eq!(
-            restored(&read.ecotope),
-            restored(&builtin.ecotope),
-            "{}",
-            builtin.key
-        );
-
-        // ...and build the same assets in the same places.
-        let entries = |ecotope: &Ecotope| {
-            ecotope
-                .layers
-                .values()
-                .flat_map(|layer| layer.entries.values())
-                .map(|entry| (entry.asset.options().clone(), entry.placement.clone()))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            entries(&read.ecotope),
-            entries(&builtin.ecotope),
-            "{}",
-            builtin.key
-        );
-    }
 }
 
 #[test]

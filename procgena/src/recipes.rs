@@ -348,19 +348,17 @@ mod tests {
     }
 
     /// The kinds the asset generators register are checked in
-    /// `procgena_gpu`; these are the ones the Studio adds. Terrain recipes
-    /// are files only, with no code recipes to compare.
+    /// `procgena_gpu`; these are the ones the Studio adds. Terrain and
+    /// Ecotope recipes are files only, with no code recipes to compare.
     #[test]
     fn every_studio_built_in_reads_back_through_its_settings() {
         let r = registry();
-        let results = [
-            read_back::<EcotopeRecipe>(&r),
-            read_back::<BiomeFile>(&r),
-            read_back::<WorldRecipe>(&r),
-        ];
+        let results = [read_back::<BiomeFile>(&r), read_back::<WorldRecipe>(&r)];
         let added: Vec<&str> = r
             .kinds()
-            .filter(|kind| !procgena_gpu::KINDS.contains(kind) && *kind != TERRAIN)
+            .filter(|kind| {
+                !procgena_gpu::KINDS.contains(kind) && ![TERRAIN, ECOTOPE].contains(kind)
+            })
             .collect();
         let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
         assert_eq!(added, kinds);
@@ -370,10 +368,7 @@ mod tests {
             .iter()
             .map(|r| (r.kind, r.compared, r.without_references))
             .collect();
-        assert_eq!(
-            counts,
-            [("ecotope", 58, 16), ("biome", 13, 0), ("world", 8, 8)]
-        );
+        assert_eq!(counts, [("biome", 13, 0), ("world", 8, 8)]);
     }
 
     /// Saving a built-in recipe unchanged as a new project recipe, as the
