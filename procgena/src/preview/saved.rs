@@ -11,6 +11,7 @@ use procgena_core::derived::{DerivedKey, DerivedStore, KeyBuilder};
 use procgena_core::library::{Layer, Library};
 use procgena_gpu::Specimen;
 use procgena_gpu::flora_maps::texture_fingerprint;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -87,17 +88,7 @@ impl SavedPicture {
     ///
     /// When the pixels are the wrong size or the file can't be written.
     pub fn save(&self, pixels: &[u8]) -> Result<(), String> {
-        if pixels.len() != (PICTURE * PICTURE * 4) as usize {
-            return Err(format!(
-                "A library picture has {} bytes, not {}",
-                pixels.len(),
-                PICTURE * PICTURE * 4
-            ));
-        }
-        let mut png = Vec::new();
-        image::codecs::png::PngEncoder::new(&mut png)
-            .write_image(pixels, PICTURE, PICTURE, image::ExtendedColorType::Rgba8)
-            .map_err(|e| e.to_string())?;
+        let png = png(pixels)?;
         self.store
             .write(&self.folder, &self.name, self.key, "png", &png)
             .map(drop)
@@ -110,10 +101,13 @@ fn folder(kind: &str) -> String {
     format!("previews/{kind}")
 }
 
-/// The library pictures of the built-in recipes, for `procgena assets`.
-/// It lists each one under the key it has now, but can't draw them yet:
-/// Studio draws and saves them as the library shows them.
-pub struct Previews;
+/// The library pictures of the built-in recipes, for `procgena assets`:
+/// each one under the key it has now, drawn as Studio draws it. The first
+/// picture it draws opens a GPU device, kept for the rest.
+#[derive(Default)]
+pub struct Previews {
+    drawer: RefCell<Option<Drawer>>,
+}
 
 impl Producer for Previews {
     fn label(&self) -> &str {
@@ -139,12 +133,174 @@ impl Producer for Previews {
             .collect()
     }
 
-    fn make(&self, _: &Library, wanted: &Wanted) -> Result<Vec<u8>, String> {
-        Err(format!(
-            "The picture {}/{} can't be drawn here yet: open Studio and show it in the library",
-            wanted.folder, wanted.name
-        ))
+    fn make(&self, library: &Library, wanted: &Wanted) -> Result<Vec<u8>, String> {
+        // The recipe, read as `wanted` lists it.
+        let kind = REVISIONS
+            .iter()
+            .map(|(kind, _)| *kind)
+            .find(|kind| folder(kind) == wanted.folder)
+            .ok_or_else(|| format!("No pictures are kept in {}", wanted.folder))?;
+        let spec = recipes::resolve(library, kind, &wanted.name, Layer::BuiltIn)?;
+
+        // Drawn, on the device of the first picture.
+        let mut drawer = self.drawer.borrow_mut();
+        let drawer = match &mut *drawer {
+            Some(drawer) => drawer,
+            empty => empty.insert(Drawer::new()?),
+        };
+        let pixels = drawer.draw(library, &spec)?;
+        png(&pixels)
     }
+}
+
+/// Draws library pictures on a GPU device of its own, as Studio draws them.
+struct Drawer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    generator: procgena_gpu::Generator,
+    stage: super::Stage,
+    tile: super::Target,
+    terrain: Option<super::terrain::Stage>,
+}
+
+impl Drawer {
+    /// Opens the first GPU device the system offers, with all it can do
+    /// apart from experimental features.
+    fn new() -> Result<Self, String> {
+        use bevy::tasks::block_on;
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = block_on(instance.request_adapter(&Default::default()))
+            .map_err(|e| format!("No GPU to draw library pictures with: {e}"))?;
+        let descriptor = wgpu::DeviceDescriptor {
+            label: Some("Library pictures"),
+            required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
+            required_limits: adapter.limits(),
+            ..Default::default()
+        };
+        let (device, queue) = block_on(adapter.request_device(&descriptor))
+            .map_err(|e| format!("No GPU to draw library pictures with: {e}"))?;
+        procgena_biome::set_placement_device(&device, &queue);
+        Ok(Self {
+            generator: procgena_gpu::Generator::new(&device),
+            stage: super::Stage::new(&device),
+            tile: super::Target::new(&device, [PICTURE, PICTURE]),
+            terrain: None,
+            device,
+            queue,
+        })
+    }
+
+    /// The picture of `spec`, laid out as [`SavedPicture::load`] gives it,
+    /// with the textures and cards `library` names. Waits for any card it
+    /// names to download.
+    fn draw(&mut self, library: &Library, spec: &Specimen) -> Result<Vec<u8>, String> {
+        let (d, q) = (&self.device, &self.queue);
+        self.stage.maps.set_library(library);
+        let size = wgpu::Extent3d {
+            width: PICTURE,
+            height: PICTURE,
+            depth_or_array_layers: 1,
+        };
+        let texture = d.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Library picture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: super::render::FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        loop {
+            // Draw it.
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let tools = super::PictureTools {
+                device: d,
+                queue: q,
+                generator: &self.generator,
+                stage: &mut self.stage,
+                tile: &self.tile,
+                terrain: &mut self.terrain,
+                overview: None,
+            };
+            super::draw_picture(tools, &mut encoder, spec, &view).map_err(|error| {
+                error.unwrap_or_else(|| format!("The {} can't be grown", spec.kind))
+            })?;
+            if !self.stage.maps.waiting() {
+                return read_back(d, q, encoder, &texture, size);
+            }
+
+            // A card it names is still downloading: wait for it, then draw
+            // it again.
+            q.submit([encoder.finish()]);
+            while self.stage.maps.waiting() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                if let (_, Some(error)) = self.stage.maps.poll(d, q) {
+                    return Err(error);
+                }
+            }
+        }
+    }
+}
+
+/// Submits `encoder` with a copy of `texture`, a `PICTURE`-square picture
+/// of `size`, and gives its pixels once the GPU has run it.
+fn read_back(
+    d: &wgpu::Device,
+    q: &wgpu::Queue,
+    mut encoder: wgpu::CommandEncoder,
+    texture: &wgpu::Texture,
+    size: wgpu::Extent3d,
+) -> Result<Vec<u8>, String> {
+    let row = PICTURE * 4;
+    let buffer = d.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Library picture"),
+        size: u64::from(row * PICTURE),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(PICTURE),
+            },
+        },
+        size,
+    );
+    q.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+    d.poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|e| e.to_string())?;
+    let pixels = buffer
+        .get_mapped_range(..)
+        .map_err(|e| e.to_string())?
+        .to_vec();
+    Ok(pixels)
+}
+
+/// `pixels`, laid out as [`SavedPicture::load`] gives them, as a PNG file.
+///
+/// # Errors
+///
+/// When the pixels are the wrong size.
+fn png(pixels: &[u8]) -> Result<Vec<u8>, String> {
+    if pixels.len() != (PICTURE * PICTURE * 4) as usize {
+        return Err(format!(
+            "A library picture has {} bytes, not {}",
+            pixels.len(),
+            PICTURE * PICTURE * 4
+        ));
+    }
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(pixels, PICTURE, PICTURE, image::ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    Ok(png)
 }
 
 /// Records, in `encoder`, a copy of `texture`, a `PICTURE`-square picture
@@ -329,7 +485,7 @@ mod tests {
     #[test]
     fn the_asset_command_wants_the_pictures_studio_saves() {
         let lib = Studio::open(None);
-        let wanted = Previews.wanted(lib.core());
+        let wanted = Previews::default().wanted(lib.core());
 
         // The same file Studio saves for a built-in stone, and none for a
         // World.
@@ -346,7 +502,38 @@ mod tests {
                 .all(|w| !w.folder.ends_with(crate::recipes::WORLD))
         );
         assert!(wanted.iter().any(|w| w.folder == "previews/biome"));
-        assert!(Previews.make(lib.core(), stone).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires a GPU"]
+    fn the_asset_command_draws_pictures_as_studio_does() {
+        let lib = Studio::open(None);
+        let previews = Previews::default();
+        let wanted = previews.wanted(lib.core());
+        let picture = |folder: &str, name: &str| {
+            let wanted = wanted
+                .iter()
+                .find(|w| w.folder == folder && w.name == name)
+                .unwrap();
+            let png = previews.make(lib.core(), wanted).unwrap();
+            image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                .unwrap()
+                .into_rgba8()
+        };
+
+        // A stone, a tree with its bark and an Ecotope, each a full-size
+        // picture with something drawn in the middle of it.
+        for (folder, name) in [
+            ("previews/stone", "standing_stone"),
+            ("previews/flora", "tg_english_oak_full"),
+            ("previews/ecotope", "pine_forest_floor"),
+        ] {
+            let picture = picture(folder, name);
+            assert_eq!(picture.dimensions(), (PICTURE, PICTURE), "{name}");
+            let corner = *picture.get_pixel(0, 0);
+            let middle = *picture.get_pixel(PICTURE / 2, PICTURE / 2);
+            assert_ne!(middle, corner, "{name} is blank");
+        }
     }
 
     #[test]

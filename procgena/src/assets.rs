@@ -42,7 +42,7 @@ pub trait Producer {
 
 /// Every producer of derived files.
 fn producers() -> Vec<Box<dyn Producer>> {
-    vec![Box::new(crate::preview::Previews)]
+    vec![Box::new(crate::preview::Previews::default())]
 }
 
 /// Runs the command in `args`, the program's arguments after its name, if

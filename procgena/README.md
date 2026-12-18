@@ -444,7 +444,8 @@ downloads each card into the assets folder's `textures/leaves/`, checks it
 against its checksum, and reads it from there afterwards. GLB embeds that image at the original top-level resolution.
 
 The library's pictures are drawn once and saved as 256-pixel PNGs, so
-later launches show them without drawing them again. A built-in recipe's
+later launches show them without drawing them again. `assets build`,
+below, draws every built-in recipe's picture ahead of time. A built-in recipe's
 picture is saved in the assets folder's `derived/previews/`, a project
 recipe's in the project's `.cache/derived/previews/`. A picture always
 shows a recipe's saved settings, never unsaved edits, and is drawn again

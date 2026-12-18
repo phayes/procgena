@@ -603,6 +603,107 @@ fn viewed(spec: &Specimen) -> Specimen {
     spec
 }
 
+/// What [`draw_picture`] draws with, all on one device.
+struct PictureTools<'a> {
+    device: &'a wgpu::Device,
+    queue: &'a wgpu::Queue,
+    generator: &'a Generator,
+    stage: &'a mut Stage,
+    /// The `PICTURE`-square tile pictures are drawn in.
+    tile: &'a Target,
+    /// The terrain stage, made when a Terrain or Biome needs it.
+    terrain: &'a mut Option<terrain::Stage>,
+    /// The scene of the Ecotope or Biome open in the preview, whose work a
+    /// picture of the same recipe can reuse.
+    overview: Option<&'a ecotope::Scene>,
+}
+
+/// Records, in `encoder`, the commands that draw the library picture of
+/// `spec` into `view`, a `PICTURE`-square view in the preview's format.
+///
+/// # Errors
+///
+/// When it can't be drawn: with a message to show, or `None` for an asset
+/// that can't be grown, whose errors show when it is opened.
+fn draw_picture(
+    tools: PictureTools<'_>,
+    encoder: &mut wgpu::CommandEncoder,
+    spec: &Specimen,
+    view: &wgpu::TextureView,
+) -> Result<(), Option<String>> {
+    let PictureTools {
+        device,
+        queue,
+        generator,
+        stage,
+        tile,
+        terrain,
+        overview,
+    } = tools;
+    if matches!(spec.kind, TERRAIN | BIOME) && terrain.is_none() {
+        *terrain = Some(terrain::Stage::new(device, queue)?);
+    }
+
+    // A Terrain on its own.
+    if spec.kind == TERRAIN {
+        terrain
+            .as_ref()
+            .unwrap()
+            .thumbnail(device, encoder, tile, view, spec)?;
+        return stage.maps.check_paint().map_err(Some);
+    }
+
+    // An Ecotope or Biome, placed, on its ground.
+    if matches!(spec.kind, BIOME | ECOTOPE) {
+        let data = ecotope::Prepared::new(spec, None, default(), true)?;
+        let upload = ecotope::Upload {
+            device,
+            queue,
+            encoder: &mut *encoder,
+            generator,
+            stage: &mut *stage,
+        };
+        let scene = ecotope::Scene::upload(upload, spec, overview, data)?;
+        let camera = View {
+            grid: false,
+            pitch: 0.62,
+            coverage: scene.region().is_some(),
+            ..default()
+        };
+        let ground = match scene.region() {
+            Some(region) => Some(
+                terrain
+                    .as_ref()
+                    .unwrap()
+                    .biome_thumbnail(device, encoder, region)?,
+            ),
+            None => None,
+        };
+        let batches = scene.batches(device, camera, tile.size);
+        let frame = scene.frame(device, queue, camera, ground.as_ref());
+        stage.draw_batches(
+            queue, device, encoder, &batches, tile, view, camera, None, frame,
+        );
+        return stage.maps.check_paint().map_err(Some);
+    }
+
+    // An asset on its own.
+    let mesh = grow(
+        generator,
+        device,
+        encoder,
+        &viewed(spec),
+        stage.maps.library(),
+    )
+    .map_err(|_| None)?;
+    let camera = View {
+        grid: false,
+        ..default()
+    };
+    stage.draw(queue, device, encoder, &mesh, tile, view, camera, None);
+    stage.maps.check_paint().map_err(Some)
+}
+
 /// Records the commands that grow `spec`, as [`Generator::encode`] does,
 /// except that a tree's bark texture is looked up in `library`, so a
 /// project texture shapes its trunk as well as its paint.
@@ -1102,102 +1203,22 @@ impl Renderer {
                 continue;
             };
             let mut encoder = device.create_command_encoder(&default());
-            if matches!(pic.specimen.kind, TERRAIN | BIOME) && self.terrain.is_none() {
-                self.terrain = Some(terrain::Stage::new(device, queue)?);
-            }
-            if pic.specimen.kind == TERRAIN {
-                if let Err(error) = self.terrain.as_ref().unwrap().thumbnail(
-                    device,
-                    &mut encoder,
-                    &self.tile,
-                    &image.texture_view,
-                    &pic.specimen,
-                ) {
-                    self.thumbnails.insert(id, pic.specimen.clone());
-                    preview.feedback.lock().unwrap().note = Some(error);
-                    continue;
-                }
-            } else if matches!(pic.specimen.kind, BIOME | ECOTOPE) {
-                let scene = match ecotope::Prepared::new(&pic.specimen, None, default(), true)
-                    .and_then(|data| {
-                        ecotope::Scene::upload(
-                            ecotope::Upload {
-                                device,
-                                queue,
-                                encoder: &mut encoder,
-                                generator: &self.generator,
-                                stage: &mut self.stage,
-                            },
-                            &pic.specimen,
-                            self.overview.as_ref(),
-                            data,
-                        )
-                    }) {
-                    Ok(scene) => scene,
-                    Err(error) => {
-                        self.thumbnails.insert(id, pic.specimen.clone());
-                        preview.feedback.lock().unwrap().note = Some(error);
-                        continue;
-                    }
-                };
-                let view = View {
-                    grid: false,
-                    pitch: 0.62,
-                    coverage: scene.region().is_some(),
-                    ..default()
-                };
-                let terrain = if let Some(region) = scene.region() {
-                    let stage = self.terrain.as_ref().unwrap();
-                    match stage.biome_thumbnail(device, &mut encoder, region) {
-                        Ok(scene) => Some(scene),
-                        Err(error) => {
-                            self.thumbnails.insert(id, pic.specimen.clone());
-                            preview.feedback.lock().unwrap().note = Some(error);
-                            continue;
-                        }
-                    }
-                } else {
-                    None
-                };
-                let batches = scene.batches(device, view, self.tile.size);
-                self.stage.draw_batches(
-                    queue,
-                    device,
-                    &mut encoder,
-                    &batches,
-                    &self.tile,
-                    &image.texture_view,
-                    view,
-                    None,
-                    scene.frame(device, queue, view, terrain.as_ref()),
-                );
-            } else if let Ok(mesh) = grow(
-                &self.generator,
+            let tools = PictureTools {
                 device,
-                &mut encoder,
-                &viewed(&pic.specimen),
-                self.stage.maps.library(),
-            ) {
-                self.stage.draw(
-                    queue,
-                    device,
-                    &mut encoder,
-                    &mesh,
-                    &self.tile,
-                    &image.texture_view,
-                    View {
-                        grid: false,
-                        ..default()
-                    },
-                    None,
-                );
-            } else {
+                queue,
+                generator: &self.generator,
+                stage: &mut self.stage,
+                tile: &self.tile,
+                terrain: &mut self.terrain,
+                overview: self.overview.as_ref(),
+            };
+            if let Err(error) =
+                draw_picture(tools, &mut encoder, &pic.specimen, &image.texture_view)
+            {
                 self.thumbnails.insert(id, pic.specimen.clone());
-                continue;
-            }
-            if let Err(error) = self.stage.maps.check_paint() {
-                self.thumbnails.insert(id, pic.specimen.clone());
-                preview.feedback.lock().unwrap().note = Some(error);
+                if let Some(error) = error {
+                    preview.feedback.lock().unwrap().note = Some(error);
+                }
                 continue;
             }
             // A picture drawn with a card still to come is drawn again when
