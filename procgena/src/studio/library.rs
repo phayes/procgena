@@ -3,8 +3,10 @@
 //! Studio lists the library's recipes as they are, and reads a recipe in
 //! full, as a [`Draft`], only when it is opened.
 use super::project::Project;
+use crate::preview::SavedPicture;
 use crate::recipes::{Biomes, RecipeId, builtin_library, resolve, validate};
 use procgena_biome::BiomeRecipe;
+use procgena_core::derived::DerivedStore;
 use procgena_core::library::{
     Entry, Layer, Library as CoreLibrary, Query, SearchIndex, Searchable, link_parts,
     restore_references,
@@ -501,6 +503,22 @@ impl Library {
             self.drafts.insert(id.clone(), Draft::new(entry, specimen));
         }
         Ok(self.drafts.get_mut(id).unwrap())
+    }
+
+    /// Where the picture of the recipe `id`'s saved settings `spec` is kept:
+    /// the built-in assets' derived files for a built-in recipe, the
+    /// project's cache for a project recipe. `None` for a draft that isn't
+    /// a recipe of the library, a kind whose pictures aren't saved, or
+    /// settings that can't be read.
+    pub fn saved_picture(&self, id: &RecipeId, spec: &Specimen) -> Option<SavedPicture> {
+        let RecipeId::Recipe { layer, key, .. } = id else {
+            return None;
+        };
+        let store = match layer {
+            Layer::BuiltIn => self.core().derived()?,
+            Layer::Project => DerivedStore::project(self.project.as_ref()?.root()),
+        };
+        SavedPicture::new(store, self.core(), key, spec).ok()
     }
 
     /// The saved settings of the recipe `id`, as its thumbnail draws it:

@@ -18,6 +18,12 @@ pub(super) const SHADOW_PIXELS: f32 = 10.;
 const LIGHT_HALF: f32 = 0.91;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+/// The stage's shader for meshes.
+pub(super) const STAGE_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/stage.wgsl"));
+/// The stage's shader for impostors.
+pub(super) const IMPOSTORS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/impostors.wgsl"));
+/// The stage's shader for a Biome's ground.
+pub(super) const BIOME_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl"));
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
@@ -326,18 +332,9 @@ impl Stage {
                 source: ShaderSource::Wgsl(wgsl.into()),
             })
         };
-        let meshes = module(
-            "Studio meshes",
-            include_str!(concat!(env!("OUT_DIR"), "/stage.wgsl")),
-        );
-        let impostors = module(
-            "Studio impostors",
-            include_str!(concat!(env!("OUT_DIR"), "/impostors.wgsl")),
-        );
-        let ground_module = module(
-            "Studio Biome ground",
-            include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl")),
-        );
+        let meshes = module("Studio meshes", STAGE_WGSL);
+        let impostors = module("Studio impostors", IMPOSTORS_WGSL);
+        let ground_module = module("Studio Biome ground", BIOME_WGSL);
         let buffers = [
             Some(VertexBufferLayout {
                 array_stride: size_of::<Vertex>() as u64,

@@ -9,6 +9,8 @@ use bevy::{prelude::*, window::WindowCloseRequested};
 use bevy_egui::{EguiContext, EguiPrimaryContextPass, EguiUserTextures, PrimaryEguiContext};
 use library::Library;
 #[cfg(test)]
+pub(crate) use library::Library as StudioLibrary;
+#[cfg(test)]
 pub(crate) use library::STUDIO_GROUP;
 use procgena_gpu::Specimen;
 
@@ -377,6 +379,7 @@ fn editor(
     }
     let size = editor.show(ctx, &preview);
     thumbnails(&mut editor, &mut preview, &mut images, &mut textures);
+    preview.load_thumbnails(&mut images);
 
     preview.library = editor.library.core().clone();
     preview.terrain = editor.terrain;
@@ -418,7 +421,8 @@ fn thumbnails(
         let shown = preview.thumbnail(&id).map(|pic| &pic.specimen);
         if let Some(draft) = editor.library.draft(&id) {
             if shown != Some(&draft.saved) {
-                preview.set_thumbnail(images, textures, id, draft.saved.clone());
+                let saved = editor.library.saved_picture(&id, &draft.saved);
+                preview.set_thumbnail(images, textures, id, draft.saved.clone(), saved);
             }
             continue;
         }
@@ -427,7 +431,10 @@ fn thumbnails(
             continue;
         }
         match editor.library.saved(&id) {
-            Some(specimen) => preview.set_thumbnail(images, textures, id, specimen),
+            Some(specimen) => {
+                let saved = editor.library.saved_picture(&id, &specimen);
+                preview.set_thumbnail(images, textures, id, specimen, saved);
+            }
             None => {
                 editor.unreadable.insert(id);
             }

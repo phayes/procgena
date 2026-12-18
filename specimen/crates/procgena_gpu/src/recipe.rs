@@ -211,6 +211,28 @@ impl Specimen {
             _ => Err(format!("Unknown kind {}", self.kind)),
         }
     }
+
+    /// The names of the textures this specimen is painted with, as its
+    /// settings write them. Empty for a kind that names none, such as a
+    /// plant or a texture itself.
+    ///
+    /// Add them to the key of anything kept from the specimen with
+    /// [`texture_fingerprint`](crate::flora_maps::texture_fingerprint), since
+    /// a texture's own settings aren't part of the specimen's.
+    ///
+    /// # Errors
+    ///
+    /// When the settings can't be read as the specimen's kind.
+    pub fn texture_names(&self) -> Result<Vec<String>, String> {
+        let owned = |names: Vec<&str>| names.into_iter().map(str::to_owned).collect();
+        Ok(match self.kind {
+            "flora" => owned(self.options::<FloraRecipe>()?.texture_names()),
+            "stone" => owned(self.options::<StoneRecipe>()?.texture_names()),
+            "mushroom" => owned(self.options::<MushroomRecipe>()?.texture_names()),
+            "deadwood" => owned(self.options::<DeadwoodRecipe>()?.texture_names()),
+            _ => Vec::new(),
+        })
+    }
 }
 
 /// Map a botanical or material class to its inspector section.

@@ -194,6 +194,43 @@ pub fn biome(spec: &Specimen) -> Result<Biome, String> {
     options.resolve()
 }
 
+/// The names of every texture a picture of `spec` is painted with: those
+/// its settings name, and for an Ecotope or Biome those of every asset it
+/// places. Each name appears once, in sorted order.
+///
+/// # Errors
+///
+/// When the settings, or those of an asset placed, can't be read.
+pub fn texture_names(spec: &Specimen) -> Result<Vec<String>, String> {
+    use procgena_biome::AssetOptions;
+    // The textures of each Ecotope's assets.
+    let placed = |ecotopes: &mut dyn Iterator<Item = &Ecotope>| -> Vec<String> {
+        ecotopes
+            .flat_map(|eco| eco.layers.values())
+            .flat_map(|layer| layer.entries.values())
+            .flat_map(|entry| match entry.asset.options() {
+                AssetOptions::Flora(o) => o.texture_names(),
+                AssetOptions::Stone(o) => o.texture_names(),
+                AssetOptions::Mushroom(o) => o.texture_names(),
+                AssetOptions::Deadwood(o) => o.texture_names(),
+                AssetOptions::Plant(_) => Vec::new(),
+            })
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut names = if spec.kind == ECOTOPE {
+        placed(&mut std::iter::once(&ecotope(spec)?))
+    } else if spec.kind == BIOME {
+        let biome = biome(spec)?;
+        placed(&mut biome.ecotope_rules.iter().map(|rule| &rule.ecotope))
+    } else {
+        spec.texture_names()?
+    };
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 /// The built-in Biomes a World chooses among, or why they couldn't be read.
 pub type Biomes = Result<Vec<BiomeRecipe>, BuiltInBiomesError>;
 

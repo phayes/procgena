@@ -443,6 +443,14 @@ Native leaf and branch selectors address authored cards separately. Studio
 downloads each card into the assets folder's `textures/leaves/`, checks it
 against its checksum, and reads it from there afterwards. GLB embeds that image at the original top-level resolution.
 
+The library's pictures are drawn once and saved as 256-pixel PNGs, so
+later launches show them without drawing them again. A built-in recipe's
+picture is saved in the assets folder's `derived/previews/`, a project
+recipe's in the project's `.cache/derived/previews/`. A picture always
+shows a recipe's saved settings, never unsaved edits, and is drawn again
+when those settings, the textures they name, or the shaders that draw
+them change.
+
 Files made from the built-in recipes are kept in the assets folder's
 `derived/` (see [assets/README.md](../assets/README.md)). Make the missing
 ones, list what is missing or unused, or delete what is unused, without

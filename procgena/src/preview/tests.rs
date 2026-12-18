@@ -2101,7 +2101,7 @@ fn thumbnails_beyond_the_cap_drop_the_least_recently_shown() {
     // frame.
     for n in 0..300 {
         preview.visible = vec![id(0), id(n)];
-        preview.set_thumbnail(&mut images, &mut textures, id(n), specimen.clone());
+        preview.set_thumbnail(&mut images, &mut textures, id(n), specimen.clone(), None);
         preview.keep_thumbnails(&mut textures);
     }
     assert!(preview.thumbnail(&id(0)).is_some());
@@ -2120,4 +2120,117 @@ fn thumbnails_beyond_the_cap_drop_the_least_recently_shown() {
 
     preview.forget_thumbnails(&mut textures);
     assert!((0..300).all(|n| preview.thumbnail(&id(n)).is_none()));
+}
+
+/// A library picture of `name`, kept in a scratch store for test `test`,
+/// and pixels to save in it.
+fn scratch_picture(test: &str, name: &str) -> (std::path::PathBuf, super::SavedPicture, Vec<u8>) {
+    let folder = std::env::temp_dir().join(format!("procgena-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let store = procgena_core::derived::DerivedStore::new(&folder);
+    let saved =
+        super::SavedPicture::new(store, &asset_library(), name, &flora("tg_english_oak_full"))
+            .unwrap();
+    let size = super::PICTURE * super::PICTURE * 4;
+    let pixels = (0..size).map(|n| (n % 253) as u8).collect();
+    (folder, saved, pixels)
+}
+
+#[test]
+fn a_saved_picture_is_shown_from_its_file_and_a_missing_one_is_drawn() {
+    use super::Source;
+    use crate::recipes::RecipeId;
+    let (_, missing, _) = scratch_picture("picture-shown", "missing");
+    let (folder, saved, pixels) = scratch_picture("picture-shown", "oak");
+    saved.save(&pixels).unwrap();
+    let mut images = Default::default();
+    let mut textures = Default::default();
+    let mut preview = super::Preview::new(&mut images, &mut textures);
+    let id = |key: &str| RecipeId::recipe("flora", key, true);
+    let oak = flora("tg_english_oak_full");
+    preview.set_thumbnail(
+        &mut images,
+        &mut textures,
+        id("oak"),
+        oak.clone(),
+        Some(saved),
+    );
+    preview.set_thumbnail(
+        &mut images,
+        &mut textures,
+        id("missing"),
+        oak,
+        Some(missing),
+    );
+    let waiting = |preview: &super::Preview| {
+        ["oak", "missing"]
+            .iter()
+            .any(|key| preview.thumbnail(&id(key)).unwrap().source == Source::Loading)
+    };
+    assert!(waiting(&preview));
+
+    // Once read, the saved picture is shown as read and is never drawn;
+    // the missing one is drawn.
+    let start = std::time::Instant::now();
+    while waiting(&preview) {
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        preview.load_thumbnails(&mut images);
+    }
+    let shown = preview.thumbnail(&id("oak")).unwrap();
+    assert!(shown.source == Source::File && preview.ready(shown));
+    assert_eq!(
+        images.get(&shown.handle).unwrap().data.as_ref(),
+        Some(&pixels)
+    );
+    let drawn = preview.thumbnail(&id("missing")).unwrap();
+    assert!(drawn.source == Source::Draw && !preview.ready(drawn));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_drawn_picture_is_saved_once_the_gpu_has_copied_it() {
+    let (folder, saved, pixels) = scratch_picture("picture-drawn", "oak");
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let size = Extent3d {
+        width: super::PICTURE,
+        height: super::PICTURE,
+        depth_or_array_layers: 1,
+    };
+    let texture = d.create_texture(&TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: FORMAT,
+        usage: TextureUsages::COPY_SRC | TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    q.write_texture(
+        texture.as_image_copy(),
+        &pixels,
+        TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(super::PICTURE * 4),
+            rows_per_image: None,
+        },
+        size,
+    );
+    let mut e = d.create_command_encoder(&Default::default());
+    super::save_when_drawn(&d, &mut e, &texture, std::sync::Arc::new(saved.clone()));
+    q.submit([e.finish()]);
+    d.poll(PollType::wait_indefinitely()).unwrap();
+
+    // The file is written on another thread.
+    let start = std::time::Instant::now();
+    while saved.load().is_none() {
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(saved.load().unwrap(), pixels);
+    std::fs::remove_dir_all(folder).unwrap();
 }

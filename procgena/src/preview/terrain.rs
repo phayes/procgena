@@ -27,6 +27,9 @@ use refinement::Job;
 use std::{sync::Arc, time::Instant};
 use wgpu::{util::DeviceExt, *};
 
+/// The shader that draws terrain in the preview.
+pub(super) const TERRAIN_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/terrain.wgsl"));
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct TerrainView {
     pub provisional: bool,
@@ -367,9 +370,7 @@ impl Stage {
         let generator = Generator::new(d)?;
         let module = d.create_shader_module(ShaderModuleDescriptor {
             label: Some("Terrain"),
-            source: ShaderSource::Wgsl(
-                include_str!(concat!(env!("OUT_DIR"), "/terrain.wgsl")).into(),
-            ),
+            source: ShaderSource::Wgsl(TERRAIN_WGSL.into()),
         });
         let compute = |entry| {
             d.create_compute_pipeline(&ComputePipelineDescriptor {

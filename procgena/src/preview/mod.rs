@@ -8,6 +8,9 @@ mod export;
 mod impostor;
 mod maps;
 mod render;
+mod saved;
+use saved::save_when_drawn;
+pub use saved::{PICTURE, SavedPicture};
 mod terrain;
 mod tiles;
 pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
@@ -49,6 +52,21 @@ pub struct Picture {
     handle: Handle<Image>,
     pub texture: TextureId,
     pub specimen: Specimen,
+    /// Where the picture is kept on disk, for a library picture of saved
+    /// settings.
+    saved: Option<Arc<SavedPicture>>,
+    source: Source,
+}
+
+/// Where a picture's pixels come from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// Drawn on the GPU, then saved if the picture has a file.
+    Draw,
+    /// Being read from its file; drawn instead if that fails.
+    Loading,
+    /// Read from its file.
+    File,
 }
 
 impl Picture {
@@ -63,12 +81,16 @@ impl Picture {
         // extraction so resizes don't require another pixel upload.
         image.data = None;
         image.copy_on_resize = false;
+        // Library pictures are copied out to be saved.
+        image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
         let handle = images.add(image);
         let texture = textures.add_image(EguiTextureHandle::Weak(handle.id()));
         Self {
             handle,
             texture,
             specimen,
+            saved: None,
+            source: Source::Draw,
         }
     }
 }
@@ -100,6 +122,9 @@ struct Feedback {
     terrain_pick: Option<terrain::PivotPick>,
     generation: u64,
     ready: HashMap<AssetId<Image>, Specimen>,
+    /// Library pictures read from their files, each with its pixels, or
+    /// `None` if it had none.
+    loaded: Vec<(Arc<SavedPicture>, Option<Vec<u8>>)>,
     export: Option<(Export, PathBuf)>,
     note: Option<String>,
     failure: Option<(Specimen, String)>,
@@ -264,7 +289,7 @@ impl Preview {
                 pic.specimen = specimen;
             } else {
                 self.seeds
-                    .push(Picture::new(images, textures, 128, specimen));
+                    .push(Picture::new(images, textures, PICTURE, specimen));
             }
         }
         for pic in self
@@ -281,25 +306,70 @@ impl Preview {
         self.thumbnails.get(id).map(|(pic, _)| pic)
     }
 
-    /// Draws the recipe `id`'s thumbnail of `specimen` from now on, and
+    /// Shows `specimen` as the recipe `id`'s thumbnail from now on, and
     /// counts it as shown in this frame.
+    ///
+    /// With `saved`, the picture is read from that file in the background,
+    /// and drawn and saved there only if the file is missing. Pass it only
+    /// for a recipe's saved settings, never for unsaved edits.
     pub fn set_thumbnail(
         &mut self,
         images: &mut Assets<Image>,
         textures: &mut EguiUserTextures,
         id: RecipeId,
         specimen: Specimen,
+        saved: Option<SavedPicture>,
     ) {
         let frame = self.frame;
-        match self.thumbnails.get_mut(&id) {
+        let pic = match self.thumbnails.get_mut(&id) {
             Some((pic, shown)) => {
                 pic.specimen = specimen;
                 *shown = frame;
+                pic
             }
             None => {
-                let pic = Picture::new(images, textures, 128, specimen);
-                self.thumbnails.insert(id, (pic, frame));
+                let pic = Picture::new(images, textures, PICTURE, specimen);
+                &mut self.thumbnails.entry(id).or_insert((pic, frame)).0
             }
+        };
+
+        // Read the saved file, if there is one, in the background.
+        pic.saved = saved.map(Arc::new);
+        pic.source = Source::Draw;
+        if let Some(saved) = pic.saved.clone() {
+            pic.source = Source::Loading;
+            let feedback = self.feedback.clone();
+            bevy::tasks::IoTaskPool::get_or_init(bevy::tasks::TaskPool::new)
+                .spawn(async move {
+                    let pixels = saved.load();
+                    feedback.lock().unwrap().loaded.push((saved, pixels));
+                })
+                .detach();
+        }
+    }
+
+    /// Shows the library pictures read from their files since the last
+    /// call. Those that had no file are drawn instead.
+    pub fn load_thumbnails(&mut self, images: &mut Assets<Image>) {
+        let loaded = std::mem::take(&mut self.feedback.lock().unwrap().loaded);
+        for (saved, pixels) in loaded {
+            // The picture still waiting for this file, if any.
+            let Some((pic, _)) = self.thumbnails.values_mut().find(|(pic, _)| {
+                pic.source == Source::Loading
+                    && pic.saved.as_ref().is_some_and(|s| Arc::ptr_eq(s, &saved))
+            }) else {
+                continue;
+            };
+            let Some(pixels) = pixels else {
+                pic.source = Source::Draw;
+                continue;
+            };
+            if let Some(mut image) = images.get_mut(&pic.handle) {
+                image.data = Some(pixels);
+            }
+            pic.source = Source::File;
+            let mut feedback = self.feedback.lock().unwrap();
+            feedback.ready.insert(pic.handle.id(), pic.specimen.clone());
         }
     }
 
@@ -490,7 +560,7 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueu
         generator: Generator::new(device),
         stage: Stage::new(device),
         target: None,
-        tile: Target::new(device, [128, 128]),
+        tile: Target::new(device, [PICTURE, PICTURE]),
         mesh: None,
         drawn: None,
         thumbnails: default(),
@@ -1021,7 +1091,7 @@ impl Renderer {
             .iter()
             .filter_map(|id| preview.thumbnail(id));
         for pic in shown.chain(seeds) {
-            if pic.specimen.kind == crate::recipes::WORLD {
+            if pic.specimen.kind == crate::recipes::WORLD || pic.source != Source::Draw {
                 continue;
             }
             let id = pic.handle.id();
@@ -1129,6 +1199,9 @@ impl Renderer {
                 self.thumbnails.insert(id, pic.specimen.clone());
                 preview.feedback.lock().unwrap().note = Some(error);
                 continue;
+            }
+            if let Some(saved) = &pic.saved {
+                save_when_drawn(device, &mut encoder, &image.texture, saved.clone());
             }
             queue.submit([encoder.finish()]);
             self.thumbnails.insert(id, pic.specimen.clone());

@@ -119,12 +119,13 @@ impl Atlas {
     }
 }
 
+/// The shader that reduces a canopy atlas.
+pub const DOWNSAMPLE_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/downsample.wgsl"));
+
 pub fn downsample(device: &Device) -> RenderPipeline {
     let module = device.create_shader_module(ShaderModuleDescriptor {
         label: Some("Canopy reduction"),
-        source: ShaderSource::Wgsl(
-            include_str!(concat!(env!("OUT_DIR"), "/downsample.wgsl")).into(),
-        ),
+        source: ShaderSource::Wgsl(DOWNSAMPLE_WGSL.into()),
     });
     device.create_render_pipeline(&RenderPipelineDescriptor {
         label: Some("Canopy reduction"),
