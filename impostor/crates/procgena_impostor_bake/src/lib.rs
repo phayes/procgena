@@ -48,6 +48,22 @@ pub use finish::Finisher;
 pub use layout::{ViewCoverage, view_basis, view_cell, view_direction};
 pub use measure::{Bounds, LiveCount, Measurer, SPHERE_BYTES, Sphere, Vertices, read_sphere};
 
+/// The WGSL of every shader a [`Finisher`] runs. A cache of finished
+/// atlases can hash these into its keys, so that atlases finished by an
+/// older version of the shaders are made again rather than reused.
+pub const FINISHER_SHADERS: [&str; 10] = [
+    linked_wgsl!("search"),
+    linked_wgsl!("search_multisampled"),
+    linked_wgsl!("fill"),
+    linked_wgsl!("fill_multisampled"),
+    linked_wgsl!("fill_multisampled_keep_length"),
+    linked_wgsl!("coverage"),
+    linked_wgsl!("reduce"),
+    linked_wgsl!("reduce_keep_length"),
+    linked_wgsl!("material"),
+    linked_wgsl!("material_multisampled"),
+];
+
 /// WESL modules for other shaders to import.
 ///
 /// Each constant is a module's text. An engine that loads shaders at run

@@ -33,62 +33,48 @@ use crate::material::{
 };
 use procgena_impostor_bake::{ViewCoverage, view_basis, view_direction};
 
-/// One mesh of an object to bake, with the materials its bake copies draw
-/// with: one drawing base colour, one drawing normals (see
-/// [`BakeOutput`]), and, for impostors with a material texture, one drawing
-/// the material (see [`BakePart::with_material`]).
+/// One mesh of an object to bake, with the bake copies of its material that
+/// draw it into each texture: one per [`BakeOutput`] other than `None`.
 #[derive(Clone)]
 pub struct BakePart {
     mesh: Handle<Mesh>,
-    insert_material: InsertMaterial,
-    /// Inserts the copy drawing the material, if the part has one.
-    insert_material_copy: Option<InsertCopy>,
+    /// The bake copies, in the order of [`BAKED`].
+    copies: Arc<[UntypedHandle; 3]>,
+    /// Inserts one of `copies` on a copy of the part.
+    insert: fn(&mut EntityCommands, &UntypedHandle),
 }
 
-/// Inserts a part's bake material for an output on one of its copies.
-type InsertMaterial = Arc<dyn Fn(&mut EntityCommands, BakeOutput) + Send + Sync>;
-
-/// Inserts one bake material on a copy.
-type InsertCopy = Arc<dyn Fn(&mut EntityCommands) + Send + Sync>;
+/// The outputs a part has bake copies for, in the order [`BakePart`] keeps
+/// them.
+const BAKED: [BakeOutput; 3] = [BakeOutput::Albedo, BakeOutput::Normal, BakeOutput::Material];
 
 impl BakePart {
-    /// A part drawing `mesh`, in the object's own coordinates, with
-    /// `albedo` in the colour atlas and `normal` in the normal atlas. Both
-    /// materials must be bake copies, such as
-    /// [`bake_standard`](crate::bake_standard) makes.
-    pub fn new<M: Material>(mesh: Handle<Mesh>, albedo: Handle<M>, normal: Handle<M>) -> Self {
+    /// A part drawing `mesh`, in the object's own coordinates, with the bake
+    /// copies `copy` makes: it is called once for each of
+    /// [`BakeOutput::Albedo`], [`BakeOutput::Normal`] and
+    /// [`BakeOutput::Material`], and returns a copy of the part's material
+    /// that draws that output, such as [`bake_standard`](crate::bake_standard)
+    /// makes. The material copy is drawn only for impostors whose bake
+    /// settings ask for a material texture.
+    pub fn new<M: Material>(
+        mesh: Handle<Mesh>,
+        mut copy: impl FnMut(BakeOutput) -> Handle<M>,
+    ) -> Self {
         Self {
             mesh,
-            insert_material: Arc::new(move |entity, output| {
-                match output {
-                    BakeOutput::Albedo => entity.insert(MeshMaterial3d(albedo.clone())),
-                    BakeOutput::Normal => entity.insert(MeshMaterial3d(normal.clone())),
-                    BakeOutput::None => entity,
-                };
-            }),
-            insert_material_copy: None,
+            copies: Arc::new(BAKED.map(|output| copy(output).untyped())),
+            insert: |entity, copy| {
+                entity.insert(MeshMaterial3d::<M>(copy.clone().typed()));
+            },
         }
     }
 
-    /// This part, also drawing `material` into the material texture of
-    /// impostors whose bake settings ask for one
-    /// ([`BakeSettings::material`](crate::BakeSettings::material)).
-    ///
-    /// `material` must write roughness, reflectance, metallic and occlusion
-    /// into red, green, blue and alpha, each 0 to 1, unlit, in its forward
-    /// pass. Every part of a request for such an impostor needs one.
-    pub fn with_material<M: Material>(self, material: Handle<M>) -> Self {
-        Self {
-            insert_material_copy: Some(Arc::new(move |entity| {
-                entity.insert(MeshMaterial3d(material.clone()));
-            })),
-            ..self
+    /// Inserts the part's bake copy for `output` on `entity`. Does nothing
+    /// for [`BakeOutput::None`].
+    fn insert_copy(&self, entity: &mut EntityCommands, output: BakeOutput) {
+        if let Some(index) = BAKED.iter().position(|baked| *baked == output) {
+            (self.insert)(entity, &self.copies[index]);
         }
-    }
-
-    /// Whether the part draws a material copy.
-    pub(crate) fn has_material(&self) -> bool {
-        self.insert_material_copy.is_some()
     }
 }
 
@@ -119,9 +105,7 @@ pub struct ImpostorRequest {
     pub wait_for: Vec<UntypedAssetId>,
 }
 
-/// A baked impostor: its two atlases and the bounds they were drawn over.
-/// Its material texture, if it has one, is bound by its shared material in
-/// [`Impostors`].
+/// A baked impostor: its atlases and the bounds they were drawn over.
 ///
 /// Both atlases have every mip level, and a freshly baked impostor's
 /// pixels exist only on the GPU. Don't change their [`Image`] assets, not
@@ -140,6 +124,14 @@ pub struct Impostor {
     /// nearest covered texel's values, so filtering never pulls in
     /// background.
     pub normal: Handle<Image>,
+    /// Roughness, reflectance, metallic and occlusion of every view, at
+    /// half the atlas size with one mip level fewer, when the bake settings
+    /// asked for a material texture
+    /// ([`BakeSettings::material`](crate::BakeSettings::material)).
+    pub material: Option<Handle<Image>>,
+    /// How `normal` stores normals averaged from several, as the bake
+    /// settings said ([`BakeSettings::normals`](crate::BakeSettings::normals)).
+    pub normals: Normals,
     /// Views along each side of the atlases.
     pub frames: u32,
     /// The viewer elevations the views cover.
@@ -152,15 +144,8 @@ pub struct Impostor {
 
 impl Impostor {
     /// A material drawing this impostor, with `base`'s lighting settings and
-    /// colour tint. Start from [`ImpostorMaterial`]'s usual base with
-    /// [`Impostor::material`].
-    ///
-    /// The material has no material texture, and lights the impostor as
-    /// baked with [`Normals::Unit`]. For one baked under a key with a
-    /// material texture or [`Normals::Averaged`], set the extension's
-    /// [`material`](ImpostorExtension::material) and
-    /// [`normals`](ImpostorExtension::normals) to match, or take the
-    /// material from [`Impostors::material`], which does.
+    /// colour tint, and the impostor's material texture and normals. Start
+    /// from [`ImpostorMaterial`]'s usual base with [`Impostor::material`].
     pub fn material_with(&self, base: StandardMaterial) -> ImpostorMaterial {
         ImpostorMaterial {
             base,
@@ -173,14 +158,14 @@ impl Impostor {
                 },
                 albedo: self.albedo.clone(),
                 normal: self.normal.clone(),
-                material: None,
-                normals: Normals::Unit,
+                material: self.material.clone(),
+                normals: self.normals,
             },
         }
     }
 
-    /// A material drawing this impostor: untinted, alpha-tested, rough, and
-    /// lit as baked with [`Normals::Unit`] (see [`Impostor::material_with`]).
+    /// A material drawing this impostor: untinted, alpha-tested, and rough
+    /// where it has no material texture (see [`Impostor::material_with`]).
     pub fn material(&self) -> ImpostorMaterial {
         self.material_with(impostor_base())
     }
@@ -284,20 +269,15 @@ impl Impostors {
         self.get(key)
     }
 
-    /// Keeps `impostor` under `key`, with a new shared material that draws
-    /// it with `material_texture` if it has one, and lights it as `key`
-    /// stores its normals.
+    /// Keeps `impostor` under `key`, with a new shared material
+    /// ([`Impostor::material`]).
     pub(crate) fn keep(
         &mut self,
         key: ImpostorKey,
         impostor: Impostor,
-        material_texture: Option<Handle<Image>>,
         materials: &mut Assets<ImpostorMaterial>,
     ) {
-        let mut drawn = impostor.material();
-        drawn.extension.material = material_texture;
-        drawn.extension.normals = key.bake().normals;
-        let material = materials.add(drawn);
+        let material = materials.add(impostor.material());
         self.kept.insert(key, KeptImpostor { impostor, material });
     }
 }
@@ -498,15 +478,6 @@ pub(crate) fn start_bakes(
         {
             continue;
         }
-        if request.key.bake().material && !request.parts.iter().all(BakePart::has_material) {
-            error!(
-                "procgena_impostor: cannot bake impostor {}: its key asks for a material \
-                 texture, but a part has no material copy (see BakePart::with_material)",
-                request.key
-            );
-            active.failed.insert(request.key);
-            continue;
-        }
         if let Some(device) = &device
             && let Err(error) = finish::bake_config(request.key.bake()).validate(&device.limits())
         {
@@ -589,8 +560,7 @@ pub(crate) fn finish_bakes(
             for entity in bake.entities {
                 commands.entity(entity).despawn();
             }
-            let material = bake.material.map(|[_, finished]| finished);
-            impostors.keep(bake.key, bake.impostor, material, &mut materials);
+            impostors.keep(bake.key, bake.impostor, &mut materials);
         }
         return;
     };
@@ -616,8 +586,7 @@ pub(crate) fn finish_bakes(
                 if bake.read_back == Some(true) {
                     writes.expect(key, &bake.impostor);
                 }
-                let material = bake.material.map(|[_, finished]| finished);
-                impostors.keep(key, bake.impostor, material, &mut materials);
+                impostors.keep(key, bake.impostor, &mut materials);
             }
             FinishReport::Failed(key, error) => {
                 error!("procgena_impostor: cannot finish impostor {key}: {error}");
@@ -674,35 +643,13 @@ const DEPTH_MARGIN: f32 = 1.0 / 256.0;
 /// `BAKE_LAYERS + 3n + 2` (material).
 const BAKE_LAYERS: usize = 24;
 
-/// A texture a bake draws the first level of, each with its own camera.
-#[derive(Clone, Copy, PartialEq)]
-enum Drawn {
-    Albedo,
-    Normal,
-    Material,
-}
-
-impl Drawn {
-    /// The texture's format: colour is stored as sRGB, the others linearly.
-    fn format(self) -> TextureFormat {
-        match self {
-            Self::Albedo => COLOUR_FORMAT,
-            Self::Normal => DETAIL_FORMAT,
-            Self::Material => MATERIAL_FORMAT,
-        }
-    }
-
-    /// Inserts `part`'s bake material for this texture on `copy`.
-    fn insert(self, part: &BakePart, copy: &mut EntityCommands) {
-        match self {
-            Self::Albedo => (part.insert_material)(copy, BakeOutput::Albedo),
-            Self::Normal => (part.insert_material)(copy, BakeOutput::Normal),
-            Self::Material => {
-                if let Some(insert) = &part.insert_material_copy {
-                    insert(copy);
-                }
-            }
-        }
+/// The format of the texture a bake draws `output` into: colour is stored
+/// as sRGB, the others linearly.
+fn drawn_format(output: BakeOutput) -> TextureFormat {
+    match output {
+        BakeOutput::Normal => DETAIL_FORMAT,
+        BakeOutput::Material => MATERIAL_FORMAT,
+        BakeOutput::Albedo | BakeOutput::None => COLOUR_FORMAT,
     }
 }
 
@@ -742,14 +689,15 @@ fn spawn_bake(
         .collect();
 
     let atlas_size = bake.atlas_size();
-    let mut drawn = vec![Drawn::Albedo, Drawn::Normal];
-    if bake.material {
-        drawn.push(Drawn::Material);
-    }
+    let drawn = if bake.material {
+        &BAKED[..]
+    } else {
+        &BAKED[..2]
+    };
     let mut entities = Vec::new();
     let mut cameras = Vec::new();
     let mut atlases = Vec::new();
-    for (index, output) in drawn.into_iter().enumerate() {
+    for (index, &output) in drawn.iter().enumerate() {
         let layer = RenderLayers::layer(BAKE_LAYERS + 3 * slot + index);
 
         // Every view's copy of every part.
@@ -763,7 +711,7 @@ fn spawn_bake(
                     NotShadowCaster,
                     NotShadowReceiver,
                 ));
-                output.insert(part, &mut copy);
+                part.insert_copy(&mut copy, output);
                 copies.push(copy.id());
             }
         }
@@ -773,7 +721,7 @@ fn spawn_bake(
         let image = images.add(Image::new_target_texture(
             atlas_size,
             atlas_size,
-            output.format(),
+            drawn_format(output),
             None,
         ));
         let camera = commands.spawn((
@@ -812,18 +760,20 @@ fn spawn_bake(
     // The impostor's own textures, with every level.
     let config = finish::bake_config(bake);
     let [albedo, normal] = finish::destination_images(&config);
+    let material = atlases
+        .get(2)
+        .cloned()
+        .zip(finish::material_image(&config).map(|finished| images.add(finished)));
     let impostor = Impostor {
         albedo: images.add(albedo),
         normal: images.add(normal),
+        material: material.as_ref().map(|(_, finished)| finished.clone()),
+        normals: bake.normals,
         frames,
         coverage: bake.coverage,
         center,
         radius,
     };
-    let material = atlases
-        .get(2)
-        .cloned()
-        .zip(finish::material_image(&config).map(|finished| images.add(finished)));
     ActiveBake {
         request: entity,
         key: request.key,

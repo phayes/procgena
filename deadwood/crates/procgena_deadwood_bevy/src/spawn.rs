@@ -38,7 +38,7 @@ use procgena_deadwood::{
 use procgena_impostor::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
 
-use crate::impostor::DeadwoodImpostorAssets;
+use crate::impostor::{CardFiles, DeadwoodImpostorAssets};
 use crate::material::{
     BarkTextures, DeadwoodMaterial, EndTextures, LeafTextures, deadwood_material, leaf_material,
 };
@@ -453,6 +453,9 @@ pub(crate) struct VariantAssets {
     pub(crate) size: f32,
     /// One entry per mesh step, game level first.
     pub(crate) levels: Vec<LevelAssets>,
+    /// The leaf card files its leaves are drawn with, if it has leaves
+    /// drawn with textures.
+    pub(crate) cards: Option<CardFiles>,
 }
 
 /// One mesh step's mesh and material handles.
@@ -1300,9 +1303,23 @@ fn upload(
                 .and_then(|m| leaf().map(|handle| (meshes.add(m), handle))),
         })
         .collect();
+    // The card files the game level's leaves, which impostors are baked
+    // from, are drawn with.
+    let cards = textures
+        .filter(|_| {
+            levels
+                .get(Step::Game.index())
+                .is_some_and(|level| level.leaves.is_some())
+        })
+        .map(|t| CardFiles {
+            root: t.root.clone(),
+            set: leaf_set.clone(),
+            compression: t.compression,
+        });
     let assets = Arc::new(VariantAssets {
         size: variant.size,
         levels,
+        cards,
     });
     cache.variants.insert(variant.key, assets.clone());
     assets
@@ -1937,6 +1954,8 @@ mod tests {
             impostor: procgena_impostor::Impostor {
                 albedo: Handle::default(),
                 normal: Handle::default(),
+                material: None,
+                normals: procgena_impostor::Normals::Unit,
                 frames: 8,
                 coverage: procgena_impostor::ViewCoverage::default(),
                 center: Vec3::ZERO,

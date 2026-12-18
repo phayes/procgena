@@ -254,6 +254,8 @@ impl Request {
             let impostor = Impostor {
                 albedo,
                 normal,
+                material: None,
+                normals: Normals::Unit,
                 frames: FRAMES,
                 coverage: COVERAGE,
                 center: sphere.center,

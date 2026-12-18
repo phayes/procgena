@@ -13,7 +13,11 @@
 //! sideways, and draws its impostor that way through a material of the
 //! example's own, which composes its transform and offset in its vertex
 //! shader as the crate's "Drawing impostors with your own transform"
-//! describes. `--headless` renders without a window and needs
+//! describes. `--materials` draws two objects instead, a glossy one on the
+//! left and a rough one on the right, each with its impostor on its right,
+//! baked with a material texture so each impostor is lit with its own
+//! roughness (not with `--hang`, whose material binds no material texture).
+//! `--headless` renders without a window and needs
 //! `--screenshot`, which saves one picture once the impostor is ready and
 //! exits.
 
@@ -33,10 +37,9 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, BakedImpostor, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER,
-    Impostor, ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorReady,
-    ImpostorRequest, ImpostorSettings, ImpostorUniform, ImpostorWrites, Normals, ViewCoverage,
-    bake_standard,
+    BakePart, BakeSettings, BakedImpostor, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor,
+    ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorReady, ImpostorRequest,
+    ImpostorSettings, ImpostorUniform, ImpostorWrites, Normals, ViewCoverage, bake_standard,
 };
 
 /// The `--hang` material's vertex shader.
@@ -111,13 +114,18 @@ struct Options {
     cache: Option<std::path::PathBuf>,
     coverage: ViewCoverage,
     hang: bool,
+    materials: bool,
 }
 
 /// The image the camera draws into when headless.
 #[derive(Resource)]
 struct Offscreen(Handle<Image>);
 
-/// Frames since the impostor was shown.
+/// Where each asked-for impostor is drawn once it is ready.
+#[derive(Resource, Default)]
+struct ImpostorPlacements(std::collections::HashMap<ImpostorKey, Transform>);
+
+/// Frames since the last impostor was shown, once every one is.
 #[derive(Resource, Default)]
 struct Shown(Option<u32>);
 
@@ -130,6 +138,7 @@ fn main() -> AppExit {
         cache: None,
         coverage: ViewCoverage::SPHERE,
         hang: false,
+        materials: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -145,6 +154,7 @@ fn main() -> AppExit {
                 options.coverage = ViewCoverage::from_lowest_elevation(degrees);
             }
             "--hang" => options.hang = true,
+            "--materials" => options.materials = true,
             other => panic!("unknown argument {other}"),
         }
     }
@@ -199,89 +209,108 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     // A simple object: a trunk and two crowns, standing on the origin.
+    let shapes = [
+        Cylinder::new(0.15, 2.0)
+            .mesh()
+            .build()
+            .translated_by(Vec3::Y),
+        Sphere::new(0.9).mesh().build().translated_by(Vec3::Y * 2.4),
+        Sphere::new(0.6)
+            .mesh()
+            .build()
+            .translated_by(Vec3::new(0.5, 3.1, 0.2)),
+    ]
+    .map(|mesh| meshes.add(mesh));
     let bark = StandardMaterial::from(Color::srgb(0.45, 0.3, 0.18));
     let leaves = StandardMaterial::from(Color::srgb(0.2, 0.55, 0.2));
-    let parts = [
-        (
-            meshes.add(
-                Cylinder::new(0.15, 2.0)
-                    .mesh()
-                    .build()
-                    .translated_by(Vec3::Y),
-            ),
-            bark,
-        ),
-        (
-            meshes.add(Sphere::new(0.9).mesh().build().translated_by(Vec3::Y * 2.4)),
-            leaves.clone(),
-        ),
-        (
-            meshes.add(
-                Sphere::new(0.6)
-                    .mesh()
-                    .build()
-                    .translated_by(Vec3::new(0.5, 3.1, 0.2)),
-            ),
-            leaves,
-        ),
-    ];
 
-    // The object itself, on the left; with `--hang`, hung as its impostor
-    // will be.
-    let mut placement = Transform::from_xyz(-1.5, 0.0, 0.0);
-    if options.hang {
-        placement = placement * hung_transform();
-        placement.translation += HANG_OFFSET;
-    }
-    let object = commands.spawn((placement, Visibility::default())).id();
-    for (mesh, material) in &parts {
-        commands.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(materials.add(material.clone())),
-            ChildOf(object),
-        ));
-    }
-
-    // Ask for its impostor.
-    let bake_parts = parts
-        .iter()
-        .map(|(mesh, material)| {
-            BakePart::new(
-                mesh.clone(),
-                bake_materials.add(bake_standard(material, BakeOutput::Albedo)),
-                bake_materials.add(bake_standard(material, BakeOutput::Normal)),
-            )
-        })
-        .collect();
-    // The primitives aren't generated, so they stand in as slot 0 of a pool
-    // of their own.
-    let pool = PoolId::new(
-        GeneratorKind::from_key("impostor.example.kind"),
-        OptionsHash(0),
-    );
-    let specimen = SpecimenId::new(0, pool, 0);
-    // The hung material draws every texel as one smooth surface, so it is
-    // baked with unit normals.
-    let normals = if options.hang {
-        Normals::Unit
+    // One subject, with its impostor on its right; with `--materials`, a
+    // glossy one on the left and a rough one on the right, baked with
+    // material textures.
+    let subjects: Vec<(f32, Option<f32>)> = if options.materials {
+        vec![(-3.0, Some(0.12)), (3.0, Some(1.0))]
     } else {
-        Normals::Averaged
+        vec![(0.0, None)]
     };
-    commands.spawn(ImpostorRequest {
-        key: ImpostorKey::specimen(
-            specimen,
-            BakeSettings::default()
-                .with_coverage(options.coverage)
-                .with_normals(normals),
-            &[],
-        ),
-        parts: bake_parts,
-        wait_for: Vec::new(),
-    });
+    let mut placements = ImpostorPlacements::default();
+    for (slot, (x, roughness)) in subjects.into_iter().enumerate() {
+        let finish = |mut material: StandardMaterial| {
+            if let Some(roughness) = roughness {
+                material.perceptual_roughness = roughness;
+            }
+            material
+        };
+        let parts = [
+            (shapes[0].clone(), finish(bark.clone())),
+            (shapes[1].clone(), finish(leaves.clone())),
+            (shapes[2].clone(), finish(leaves.clone())),
+        ];
+
+        // The object itself, on the left; with `--hang`, hung as its
+        // impostor will be.
+        let mut placement = Transform::from_xyz(x - 1.5, 0.0, 0.0);
+        if options.hang {
+            placement = placement * hung_transform();
+            placement.translation += HANG_OFFSET;
+        }
+        let object = commands.spawn((placement, Visibility::default())).id();
+        for (mesh, material) in &parts {
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(materials.add(material.clone())),
+                ChildOf(object),
+            ));
+        }
+
+        // Ask for its impostor. The primitives aren't generated, so they
+        // stand in as slots of a pool of their own.
+        let bake_parts = parts
+            .iter()
+            .map(|(mesh, material)| {
+                BakePart::new(mesh.clone(), |output| {
+                    bake_materials.add(bake_standard(material, output))
+                })
+            })
+            .collect();
+        let pool = PoolId::new(
+            GeneratorKind::from_key("impostor.example.kind"),
+            OptionsHash(0),
+        );
+        let specimen = SpecimenId::new(0, pool, slot as u32);
+        // The hung material draws every texel as one smooth surface, so it
+        // is baked with unit normals.
+        let normals = if options.hang {
+            Normals::Unit
+        } else {
+            Normals::Averaged
+        };
+        let mut bake = BakeSettings::default()
+            .with_coverage(options.coverage)
+            .with_normals(normals);
+        if options.materials {
+            bake = bake.with_material();
+        }
+        let key = ImpostorKey::specimen(specimen, bake, &[]);
+        placements
+            .0
+            .insert(key, Transform::from_xyz(x + 1.5, 0.0, 0.0));
+        commands.spawn(ImpostorRequest {
+            key,
+            parts: bake_parts,
+            wait_for: Vec::new(),
+        });
+    }
+    commands.insert_resource(placements);
 
     // Ground, light and camera.
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(12.0, 12.0))),
+        Mesh3d(
+            meshes.add(
+                Plane3d::default()
+                    .mesh()
+                    .size(if options.materials { 20.0 } else { 12.0 }, 12.0),
+            ),
+        ),
         MeshMaterial3d(materials.add(Color::srgb(0.5, 0.5, 0.45))),
     ));
     commands.spawn((
@@ -293,7 +322,8 @@ fn setup(
         Transform::from_xyz(4.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     let orbit = options.orbit.to_radians();
-    let eye = Vec3::new(8.0 * orbit.sin(), options.height, 8.0 * orbit.cos());
+    let distance = if options.materials { 13.0 } else { 8.0 };
+    let eye = distance * Vec3::new(orbit.sin(), 0.0, orbit.cos()) + Vec3::Y * options.height;
     let mut camera = commands.spawn((
         Camera3d::default(),
         Transform::from_translation(eye).looking_at(Vec3::new(0.0, 1.6, 0.0), Vec3::Y),
@@ -310,13 +340,14 @@ fn setup(
     }
 }
 
-/// Draws the impostor on the right once it is baked: with the crate's own
-/// material, or hung with the example's.
+/// Draws each impostor right of its object once it is baked: with the
+/// crate's own material, or hung with the example's.
 #[expect(clippy::too_many_arguments, reason = "one Bevy observer")]
 fn show_impostor(
     event: On<ImpostorReady>,
     mut commands: Commands,
     options: Res<Options>,
+    mut placements: ResMut<ImpostorPlacements>,
     baked: Query<&BakedImpostor>,
     quad: Res<ImpostorQuad>,
     mut materials: ResMut<Assets<ImpostorMaterial>>,
@@ -326,8 +357,10 @@ fn show_impostor(
     let Ok(BakedImpostor(impostor)) = baked.get(event.entity) else {
         return;
     };
+    let Some(placement) = placements.0.remove(&event.key) else {
+        return;
+    };
     info!("impostor {} ready", event.key);
-    let placement = Transform::from_xyz(1.5, 0.0, 0.0);
     if options.hang {
         let material = hung_materials.add(hung_material(impostor));
         // The quad is placed by the shader, so bounds that reach the hung
@@ -342,12 +375,12 @@ fn show_impostor(
             placement,
         ));
     } else {
-        let mut material = impostor.material();
-        material.extension.normals = event.key.bake().normals;
-        let material = materials.add(material);
+        let material = materials.add(impostor.material());
         commands.spawn((impostor.bundle(&quad, material), placement));
     }
-    shown.0 = Some(0);
+    if placements.0.is_empty() {
+        shown.0 = Some(0);
+    }
 }
 
 /// A material drawing `impostor` hung as [`hung_transform`] and

@@ -2,10 +2,11 @@
 //! impostors can be found again, and the settings each one is baked with.
 
 use std::fmt;
+use std::sync::LazyLock;
 
 use procgena_core::{ContentHash, ContentHasher, PoolId, SpecimenId};
 
-use procgena_impostor_bake::{Normals, ViewCoverage};
+use procgena_impostor_bake::{FINISHER_SHADERS, Normals, ViewCoverage};
 
 /// How one impostor is baked: how many views its atlas holds, how many
 /// pixels each view has, which viewer elevations the views cover, and how
@@ -24,11 +25,10 @@ pub struct BakeSettings {
     /// The viewer elevations the views cover.
     pub coverage: ViewCoverage,
     /// Whether the impostor also has a material texture: roughness,
-    /// reflectance, metallic and occlusion at half the atlas size. Every
-    /// part of a request for it needs a material copy (see
-    /// [`BakePart::with_material`](crate::BakePart::with_material)), and
-    /// `frame_size` must be even and at least 16; otherwise the request is
-    /// logged as an error and not baked.
+    /// reflectance, metallic and occlusion at half the atlas size, drawn by
+    /// each part's [`BakeOutput::Material`](crate::BakeOutput::Material)
+    /// copy. `frame_size` must then be even and at least 16; otherwise the
+    /// request is logged as an error and not baked.
     pub material: bool,
     /// How the atlas stores normals averaged from several. With
     /// [`Normals::Averaged`], the impostor shader lights each texel as the
@@ -126,9 +126,10 @@ impl ImpostorKey {
     /// The key of specimen `specimen`'s impostor, baked with `bake`.
     ///
     /// `extra` holds every other setting that changes the picture, such as
-    /// the detail level baked, texture choices and the generator's version.
-    /// The impostor crate's own bake version is mixed in, so impostors baked
-    /// by an older bake are never reused.
+    /// the detail level baked, texture choices, the generator's version and
+    /// the [`shader_fingerprint`] of the shaders its bake copies draw with.
+    /// The impostor crate's own bake version and bake shaders are mixed in,
+    /// so impostors baked by an older bake are never reused.
     pub fn specimen(specimen: SpecimenId, bake: BakeSettings, extra: &[&[u8]]) -> Self {
         Self::build(0, |hasher| hasher.write(&specimen), bake, extra)
     }
@@ -148,8 +149,8 @@ impl ImpostorKey {
         )
     }
 
-    /// Hashes the bake version, what is baked (after its `subject` tag), the
-    /// bake settings and every `extra` part.
+    /// Hashes the bake version and shaders, what is baked (after its
+    /// `subject` tag), the bake settings and every `extra` part.
     fn build(
         subject: u32,
         write_subject: impl FnOnce(&mut ContentHasher),
@@ -158,6 +159,7 @@ impl ImpostorKey {
     ) -> Self {
         let mut hasher = ContentHasher::new();
         hasher.write_u32(BAKE_VERSION);
+        hasher.write_bytes(&*BAKE_SHADERS);
         hasher.write_u32(subject);
         write_subject(&mut hasher);
         hasher.write(&bake);
@@ -205,8 +207,33 @@ impl fmt::Display for ImpostorKey {
     }
 }
 
-/// Raised whenever baking or the atlas layout changes, so keys made before
-/// no longer match.
+/// A fingerprint of shader sources `sources`, for the `extra` of an
+/// [`ImpostorKey`]: pass the text of every shader a generator's bake copies
+/// draw with, so its impostors are baked again whenever one changes. The
+/// same sources in the same order give the same fingerprint on every run
+/// and platform.
+pub fn shader_fingerprint(sources: &[&str]) -> [u8; 8] {
+    let mut hasher = ContentHasher::new();
+    hasher.write_usize(sources.len());
+    for source in sources {
+        hasher.write_str(source);
+    }
+    hasher.finish().to_le_bytes()
+}
+
+/// The fingerprint of the crate's bake shader, the bake output functions
+/// that generators' own bake shaders call, and the finisher's shaders.
+static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    let mut sources = vec![
+        include_str!("shaders/bake.wesl"),
+        include_str!("shaders/bake_output.wesl"),
+    ];
+    sources.extend(FINISHER_SHADERS);
+    shader_fingerprint(&sources)
+});
+
+/// Raised whenever baking or the atlas layout changes in a way the bake
+/// shaders' text doesn't show, so keys made before no longer match.
 ///
 /// - 2: bake cameras no longer see grove trees (version 1 bakes made next
 ///   to a grove could show its trees in some views).
@@ -285,11 +312,24 @@ mod tests {
         assert_eq!(key.value(), {
             let mut h = ContentHasher::new();
             h.write_u32(BAKE_VERSION);
+            h.write_bytes(&*BAKE_SHADERS);
             h.write_u32(0);
             h.write(&id(TREE, 1, 0));
             h.write(&BakeSettings::default());
             h.write_usize(0);
             h.finish()
         });
+    }
+
+    #[test]
+    fn shader_fingerprints_change_with_any_source() {
+        let base = shader_fingerprint(&["fn a() {}", "fn b() {}"]);
+        assert_eq!(base, shader_fingerprint(&["fn a() {}", "fn b() {}"]));
+        assert_ne!(base, shader_fingerprint(&["fn a() {}", "fn b() { }"]));
+        assert_ne!(base, shader_fingerprint(&["fn b() {}", "fn a() {}"]));
+        assert_ne!(base, shader_fingerprint(&["fn a() {}fn b() {}"]));
+
+        // The crate's own bake shaders are in every key.
+        assert_ne!(*BAKE_SHADERS, shader_fingerprint(&[]));
     }
 }

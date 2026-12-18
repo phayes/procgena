@@ -444,13 +444,14 @@ pub(crate) fn finish_reads(
         let impostor = Impostor {
             albedo: images.add(loaded.albedo),
             normal: images.add(loaded.normal),
+            material: loaded.material.map(|material| images.add(material)),
+            normals: key.bake().normals,
             frames: loaded.frames,
             coverage: key.bake().coverage,
             center: loaded.center,
             radius: loaded.radius,
         };
-        let material = loaded.material.map(|material| images.add(material));
-        impostors.keep(key, impostor, material, &mut materials);
+        impostors.keep(key, impostor, &mut materials);
     }
 }
 
@@ -902,6 +903,8 @@ mod tests {
             let impostor = Impostor {
                 albedo: Handle::default(),
                 normal: Handle::default(),
+                material: None,
+                normals: key.bake().normals,
                 frames: key.bake().frames,
                 coverage: key.bake().coverage,
                 center: Vec3::ZERO,

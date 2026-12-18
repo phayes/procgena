@@ -44,10 +44,9 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor,
-    IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor, ImpostorKey, ImpostorMaterial,
-    ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorUniform, Impostors, Normals,
-    bake_standard,
+    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, IMPOSTOR_PREPASS_SHADER,
+    IMPOSTOR_SHADER, Impostor, ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad,
+    ImpostorRequest, ImpostorUniform, Impostors, Normals, bake_standard,
 };
 
 /// The longest the test waits for anything before failing.
@@ -184,8 +183,9 @@ fn headless_app() -> App {
 /// `bake`, and waits for it. Returns the impostor and the shared material
 /// that draws it.
 ///
-/// With `written`, every part writes those roughness, reflectance and
-/// metallic values, and an occlusion of 1, into a material texture.
+/// With `written`, every part's material has those roughness, reflectance
+/// and metallic values, which it writes, with an occlusion of 1, into a
+/// material texture.
 fn bake(
     app: &mut App,
     bake: BakeSettings,
@@ -215,20 +215,16 @@ fn bake(
     let mut parts = Vec::new();
     for (mesh, colour) in shapes {
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
-        let material = StandardMaterial::from(colour);
-        let mut bake_materials = world.resource_mut::<Assets<BakeStandardMaterial>>();
-        let albedo = bake_materials.add(bake_standard(&material, BakeOutput::Albedo));
-        let normal = bake_materials.add(bake_standard(&material, BakeOutput::Normal));
-        let mut part = BakePart::new(mesh, albedo, normal);
-        // A base-colour copy whose linear colour holds the values writes
-        // them unchanged into the material texture, with 1 in alpha.
+        let mut material = StandardMaterial::from(colour);
         if let Some([roughness, reflectance, metallic]) = written {
-            let values =
-                StandardMaterial::from(Color::linear_rgb(roughness, reflectance, metallic));
-            part =
-                part.with_material(bake_materials.add(bake_standard(&values, BakeOutput::Albedo)));
+            material.perceptual_roughness = roughness;
+            material.reflectance = reflectance;
+            material.metallic = metallic;
         }
-        parts.push(part);
+        let mut bake_materials = world.resource_mut::<Assets<BakeStandardMaterial>>();
+        parts.push(BakePart::new(mesh, |output| {
+            bake_materials.add(bake_standard(&material, output))
+        }));
     }
     let pool = PoolId::new(GeneratorKind::from_key("impostor.lit_test"), OptionsHash(0));
     let key = ImpostorKey::specimen(SpecimenId::new(0, pool, 0), bake, &[]);

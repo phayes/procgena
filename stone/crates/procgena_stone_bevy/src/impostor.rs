@@ -2,13 +2,15 @@
 //! [`procgena_impostor`]) from its game-level mesh, and drawn as one quad
 //! when it is small on screen, the last step of the shared drawing chain.
 
+use std::sync::LazyLock;
+
 use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad,
-    ImpostorRequest, Impostors, ViewCoverage, frame_size_for,
+    BakePart, BakeSettings, Impostor, ImpostorKey, ImpostorMaterial, ImpostorQuad, ImpostorRequest,
+    Impostors, ViewCoverage, frame_size_for, shader_fingerprint,
 };
 
 use crate::material::{StoneMaterial, bake_copy};
@@ -20,7 +22,9 @@ use crate::spawn::{
 /// viewers from straight above down to 45° below level, as for a boulder
 /// seen up a hillside, each large enough for the biggest size on screen the
 /// shared [`DistanceChain`] shows an impostor at (256 pixels with the
-/// default chain). Set it on [`StonePlugin::impostor`](crate::StonePlugin::impostor).
+/// default chain), with a material texture so each rock is lit with its own
+/// roughness, reflectance, metallic and occlusion. Set it on
+/// [`StonePlugin::impostor`](crate::StonePlugin::impostor).
 ///
 /// Each distinct rock is baked once, from its game-level mesh, in the
 /// background the first time it is generated; until then its lower mesh is
@@ -30,7 +34,9 @@ use crate::spawn::{
 /// cache folder before [`StonePlugin`](crate::StonePlugin).
 pub fn default_stone_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
-    BakeSettings::new(8, frame).with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+    BakeSettings::new(8, frame)
+        .with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+        .with_material()
 }
 
 /// A rock's impostor, once baked, with the material that draws it.
@@ -86,10 +92,21 @@ fn stone_key(key: &StoneKey, bake: BakeSettings, settings: &SpawnSettings) -> Im
             &detail,
             textures.as_bytes(),
             procgena_texture_bevy::surface_fingerprint(),
+            &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
 }
+
+/// The fingerprint of the shaders rocks' bake copies draw with, for their
+/// impostor keys.
+pub(crate) static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    shader_fingerprint(&[
+        include_str!("shaders/stone.wesl"),
+        include_str!("shaders/stone_material.wesl"),
+        include_str!("shaders/stone_triplanar.wesl"),
+    ])
+});
 
 /// The impostor request for the rock `generated` under impostor key `key`:
 /// its game-level mesh with bake copies of its material, waiting for that
@@ -110,9 +127,9 @@ fn stone_request(
                 .flatten()
                 .map(|t| t.id().untyped()),
         );
-        let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-        let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
-        parts.push(BakePart::new(mesh.clone(), albedo, normal));
+        parts.push(BakePart::new(mesh.clone(), |output| {
+            materials.add(bake_copy(&source, output))
+        }));
     }
     ImpostorRequest {
         key,

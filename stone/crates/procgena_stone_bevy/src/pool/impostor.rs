@@ -15,7 +15,7 @@ use procgena_core::chain::Step;
 use procgena_core::content_hash;
 use procgena_core_bevy::instanced::{InstancedPart, PartMesh};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
+    BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
 };
 use procgena_specimen::gpu::Compute;
 
@@ -178,6 +178,7 @@ fn variant_key(
             &game_level,
             textures.as_bytes(),
             procgena_texture_bevy::surface_fingerprint(),
+            &*crate::impostor::BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
@@ -201,9 +202,9 @@ fn bake_request(
                 .flatten()
                 .map(|t| t.id().untyped()),
         );
-        let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-        let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
-        parts.push(BakePart::new(mesh, albedo, normal));
+        parts.push(BakePart::new(mesh, |output| {
+            materials.add(bake_copy(&source, output))
+        }));
     }
     ImpostorRequest {
         key,

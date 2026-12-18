@@ -19,13 +19,15 @@
 //! [`Impostors::request`], which bakes each key once and keeps it with a
 //! shared material.
 //!
-//! Bake materials draw base colour or normals instead of lit colour.
-//! [`bake_standard`] makes them from a [`StandardMaterial`]; a generator
-//! with its own material extension calls [`use_bake_shader`] from its
-//! `specialize` instead, keeping its vertex shader. A generator whose own
-//! fragment shader draws its bake copies writes the normal atlas with
-//! `baked_normal` from `procgena_impostor::shaders::bake_output`, so every
-//! atlas stores normals and depth the same way.
+//! Bake materials draw base colour, normals or the material (see
+//! [`BakeOutput`]) instead of lit colour. [`bake_standard`] makes them from
+//! a [`StandardMaterial`]; a generator with its own material extension
+//! calls [`use_bake_shader`] from its `specialize` instead, keeping its
+//! vertex shader. A generator whose own fragment shader draws its bake
+//! copies writes the normal atlas with `baked_normal`, and the material
+//! texture with `baked_material`, both from
+//! `procgena_impostor::shaders::bake_output`, so every impostor stores them
+//! the same way.
 //!
 //! Impostors are lit by every light Bevy lights a [`StandardMaterial`]
 //! with, through the crate's own shader. A texel stands for every surface
@@ -104,7 +106,7 @@ pub use bake::{
 };
 pub use batch::{ImpostorBatch, ImpostorBatchFinished, ImpostorBatchProgress};
 pub use frame::{MAX_FRAME_SIZE, MIN_FRAME_SIZE, REFERENCE_SCREEN_HEIGHT, frame_size_for};
-pub use key::{BakeSettings, ImpostorKey};
+pub use key::{BakeSettings, ImpostorKey, shader_fingerprint};
 pub use material::{
     BAKE_SHADER, BakeExtension, BakeKey, BakeOutput, BakeStandardMaterial, IMPOSTOR_PREPASS_SHADER,
     IMPOSTOR_SHADER, INSTANCE_LOCATION, INSTANCE_SIZE, ImpostorExtension, ImpostorMaterial,
@@ -318,11 +320,7 @@ mod tests {
         let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::default());
         let mut materials = world.resource_mut::<Assets<BakeStandardMaterial>>();
         let base = StandardMaterial::default();
-        let part = BakePart::new(
-            mesh,
-            materials.add(bake_standard(&base, BakeOutput::Albedo)),
-            materials.add(bake_standard(&base, BakeOutput::Normal)),
-        );
+        let part = BakePart::new(mesh, |output| materials.add(bake_standard(&base, output)));
         ImpostorRequest {
             key,
             parts: vec![part],
@@ -434,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn a_material_is_baked_only_when_every_part_draws_one() {
+    fn a_material_is_baked_only_when_the_key_asks_for_one() {
         let mut app = app();
         let pool = procgena_core::PoolId::new(
             procgena_core::GeneratorKind::from_key("impostor.test.material"),
@@ -444,30 +442,10 @@ mod tests {
             ImpostorKey::pool_part(pool, part, BakeSettings::default().with_material(), &[])
         };
 
-        // Without a material copy, the request is refused: no bake starts.
-        let refused = cube_request(&mut app, key("without"));
-        let refused = app.world_mut().spawn(refused).id();
-        for _ in 0..5 {
-            app.update();
-            assert_eq!(cameras(&mut app), 0, "a bake started");
-        }
-        assert!(app.world().get::<BakedImpostor>(refused).is_none());
-
-        // With one, a third camera draws it, and the impostor's material
-        // binds the finished material texture at half the atlas size.
-        let mut asked = cube_request(&mut app, key("with"));
-        let copy = app
-            .world_mut()
-            .resource_mut::<Assets<BakeStandardMaterial>>()
-            .add(bake_standard(
-                &StandardMaterial::default(),
-                BakeOutput::Albedo,
-            ));
-        asked.parts = asked
-            .parts
-            .into_iter()
-            .map(|part| part.with_material(copy.clone()))
-            .collect();
+        // A third camera draws the material, and the impostor and its
+        // material bind the finished material texture at half the atlas
+        // size.
+        let asked = cube_request(&mut app, key("with"));
         let asked_key = asked.key;
         let entity = app.world_mut().spawn(asked).id();
         app.update();

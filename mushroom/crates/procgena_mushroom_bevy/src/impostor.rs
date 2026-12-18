@@ -3,6 +3,8 @@
 //! mesh, and drawn as one quad when it is small on screen, the last step of
 //! the shared drawing chain.
 
+use std::sync::LazyLock;
+
 use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -10,8 +12,8 @@ use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{LodRange, SpecimenId};
 use procgena_core_bevy::instanced::{InstanceBatch, InstancedPart, InstancedSlot, PartMesh};
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors,
-    ViewCoverage, frame_size_for,
+    BakePart, BakeSettings, ImpostorKey, ImpostorQuad, ImpostorRequest, Impostors, ViewCoverage,
+    frame_size_for, shader_fingerprint,
 };
 
 use crate::material::{MushroomMaterial, bake_copy};
@@ -21,7 +23,8 @@ use crate::spawn::{MushroomPart, SpawnSettings, bevy_range};
 /// covering viewers from straight above down to 45° below level, as for a
 /// mushroom seen up a slope, each large enough for the biggest size on
 /// screen the shared [`DistanceChain`] shows an impostor at (256 pixels with
-/// the default chain). Set it on
+/// the default chain), with a material texture so each is lit with its own
+/// roughness, reflectance, metallic and occlusion. Set it on
 /// [`MushroomPlugin::impostor`](crate::MushroomPlugin::impostor).
 ///
 /// Each distinct mushroom or cluster, and each distinct body in an attachment,
@@ -32,7 +35,9 @@ use crate::spawn::{MushroomPart, SpawnSettings, bevy_range};
 /// cache folder before [`MushroomPlugin`](crate::MushroomPlugin).
 pub fn default_mushroom_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
-    BakeSettings::new(8, frame).with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+    BakeSettings::new(8, frame)
+        .with_coverage(ViewCoverage::from_lowest_elevation(-45.0))
+        .with_material()
 }
 
 /// What a mushroom or attachment is baked as, which keeps the impostors of a
@@ -68,10 +73,21 @@ pub(crate) fn impostor_key(
             &game_level.to_le_bytes(),
             textures.as_bytes(),
             procgena_texture_bevy::surface_fingerprint(),
+            &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
 }
+
+/// The fingerprint of the shaders mushrooms' bake copies draw with, for
+/// their impostor keys.
+static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
+    shader_fingerprint(&[
+        include_str!("shaders/mushroom_vertex.wesl"),
+        include_str!("shaders/mushroom_fragment.wesl"),
+        include_str!("shaders/mushroom_triplanar.wesl"),
+    ])
+});
 
 /// On a single mushroom or cluster until its impostor is drawn: what to
 /// bake it from, and where each step is drawn once the impostor is there.
@@ -269,9 +285,9 @@ fn bake_request(
             .flatten()
             .map(|texture| texture.id().untyped()),
         );
-        let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-        let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
-        bake_parts.push(BakePart::new(mesh, albedo, normal));
+        bake_parts.push(BakePart::new(mesh, |output| {
+            materials.add(bake_copy(&source, output))
+        }));
     }
     ImpostorRequest {
         key,

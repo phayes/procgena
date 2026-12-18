@@ -28,13 +28,13 @@ pub const IMPOSTOR_PREPASS_SHADER: &str =
     "embedded://procgena_impostor/shaders/impostor_prepass.wesl";
 
 /// The fragment shader of bake copies: base colour, or the normal with
-/// `BAKE_NORMAL`, instead of lit colour.
+/// `BAKE_NORMAL`, or the material with `BAKE_MATERIAL`, instead of lit
+/// colour.
 ///
 /// A generator whose material builds on [`StandardMaterial`] with a
-/// [`MaterialExtension`] makes its bake copies by setting this as the
-/// forward fragment shader in its `specialize` (and pushing `BAKE_NORMAL` to
-/// its fragment shader definitions for the normal atlas), keeping its own
-/// vertex shader. Materials without a vertex shader of their own can use
+/// [`MaterialExtension`] makes its bake copies by calling
+/// [`use_bake_shader`] in its `specialize`, keeping its own vertex shader.
+/// Materials without a vertex shader of their own can use
 /// [`BakeStandardMaterial`] instead.
 pub const BAKE_SHADER: Handle<Shader> = uuid_handle!("3b0e9f1c-5d6a-4c2e-8f7b-1a9d4e6c2b57");
 
@@ -50,6 +50,11 @@ pub enum BakeOutput {
     /// object's own coordinates, encoded as `n * 0.5 + 0.5`, and depth in
     /// alpha (see [`Impostor::normal`](crate::Impostor::normal)).
     Normal,
+    /// The material for the material texture, unlit: perceptual roughness,
+    /// reflectance (the mean of its three channels, as Bevy's specular tint
+    /// colours it), metallic and diffuse occlusion, each 0 to 1, in red,
+    /// green, blue and alpha (see [`Impostor::material`](crate::Impostor::material)).
+    Material,
 }
 
 /// A [`StandardMaterial`] drawn for an impostor bake. Make one with
@@ -100,8 +105,10 @@ pub fn use_bake_shader(descriptor: &mut RenderPipelineDescriptor, output: BakeOu
     }
     if let Some(fragment) = &mut descriptor.fragment {
         fragment.shader = BAKE_SHADER;
-        if output == BakeOutput::Normal {
-            fragment.shader_defs.push("BAKE_NORMAL".into());
+        match output {
+            BakeOutput::Normal => fragment.shader_defs.push("BAKE_NORMAL".into()),
+            BakeOutput::Material => fragment.shader_defs.push("BAKE_MATERIAL".into()),
+            BakeOutput::Albedo | BakeOutput::None => {}
         }
     }
 }
