@@ -1,94 +1,101 @@
-//! Bakes the impostors of the built-in Ecotopes into the assets folder,
-//! so the viewers and games built from this workspace find them ready.
+//! Bakes the impostors of the built-in recipes into the assets folder, so
+//! the viewers and games built from this workspace find them ready.
 //!
 //! ```bash
 //! cargo run -p procgena_biome_bevy --example bake_impostors
-//! cargo run -p procgena_biome_bevy --example bake_impostors -- --ecotope pine_forest_floor --prune
+//! cargo run -p procgena_biome_bevy --example bake_impostors -- --recipe stone/boulder --prune
 //! ```
 //!
 //! An impostor is a picture of an asset baked from many directions, drawn
 //! in its place when it is small on screen. Baking one takes a moment, so
-//! baked impostors are saved in `assets/derived/impostors/`. Which
-//! impostors an Ecotope needs depends on how it is placed, so this example
-//! places each built-in Ecotope in turn, the way the biome viewer does (its
-//! own seed, a 40 metre square of rolling ground), waits until every
-//! impostor it asks for is baked or read back and saved, and then moves to
-//! the next. It opens no window, but needs a GPU.
+//! baked impostors are saved in `assets/derived/impostors/`. An impostor
+//! belongs to a recipe and the seed it is built from, so this example
+//! builds every built-in stone, dead wood and mushroom recipe once at its
+//! own `default_seed`, waits until each impostor is baked (or read back)
+//! and saved, and exits. A copy placed in a World grows from another seed,
+//! so it has an impostor of its own, baked when it is first drawn. The
+//! example opens no window, but needs a GPU.
 //!
 //! Options:
 //!
-//! - `--ecotope <key>`: bake only this built-in Ecotope; repeat it for
-//!   several. All of them by default.
-//! - `--size <metres>`: the side of the square each Ecotope is placed on,
-//!   40 by default, as in the biome viewer.
+//! - `--recipe <kind>/<key>`, such as `--recipe deadwood/fallen_log`: bake
+//!   only this recipe; repeat it for several. Every built-in recipe of
+//!   every kind by default.
 //! - `--prune`: afterwards, delete every impostor in
 //!   `assets/derived/impostors/` that this run didn't ask for. That
-//!   includes impostors the other viewers baked for their own scenes; they
-//!   bake them again the next time they run, since everything in the
+//!   includes impostors the viewers baked for their own scenes and seeds;
+//!   they bake them again the next time they run, since everything in the
 //!   folder can be made again.
 //!
-//! Stones are drawn from GPU pools with the `gpu` feature and one by one
-//! without it, and the two give different impostors: build with the
-//! features the game uses.
+//! Saving compresses each impostor to BC7, which takes several seconds;
+//! this example compresses as many at once as the machine has cores.
 //!
-//! At the end it prints how long it took, how many impostors the Ecotopes
-//! asked for, and how many files it wrote. It exits with an error if an
-//! Ecotope can't be placed or doesn't finish within ten minutes.
+//! At the end it prints how long it took, how many impostors were asked
+//! for, and how many files were written. It exits with an error if a
+//! recipe can't be read or built, or a batch doesn't finish within ten
+//! minutes.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::camera::RenderTarget;
-use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::{Ecotope, EcotopeRecipe, PlacementArea};
-use procgena_biome_bevy::{
-    EcotopeFinished, EcotopeParams, EcotopePlacing, EcotopePlugin, GroundPatch, rolling_hills,
-};
+use procgena_biome::{Asset, AssetOptions};
 use procgena_core::derived::DerivedStore;
-use procgena_core::library::{Library, assets_dir};
-use procgena_core::recipe::Recipe;
-use procgena_core::{Ground, HeightGrid};
-use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPlugin};
+use procgena_core::library::{Library, assets_dir, link};
+use procgena_deadwood_bevy::{
+    DeadwoodFinished, DeadwoodGenerating, DeadwoodParams, DeadwoodPlugin,
+};
 use procgena_impostor_bevy::{
     BakedImpostor, IMPOSTORS_FOLDER, ImpostorPlugin, ImpostorRequest, ImpostorSettings,
     ImpostorWrites, Impostors,
 };
-use procgena_mushroom_bevy::{MushroomGenerating, MushroomPlugin};
-use procgena_plant_bevy::PlantPlugins;
-use procgena_stone_bevy::{StoneGenerating, StonePlugin};
+use procgena_mushroom_bevy::{
+    MushroomFinished, MushroomGenerating, MushroomParams, MushroomPlugin,
+};
+use procgena_stone_bevy::{StoneFinished, StoneGenerating, StoneParams, StonePlugin};
 
-/// Frames in a row with nothing left to build or bake before an Ecotope
+/// The recipe kinds baked: every kind with an impostor whose Bevy crate
+/// builds a recipe at its own seed.
+const KINDS: [&str; 3] = ["stone", "deadwood", "mushroom"];
+
+/// Frames in a row with nothing left to build or bake before a batch
 /// counts as finished; requests can appear a few frames after building.
 const QUIET_FRAMES: u32 = 30;
 
-/// Longest an Ecotope may take before the run gives up.
-const ECOTOPE_TIMEOUT: Duration = Duration::from_secs(600);
+/// Longest a batch may take before the run gives up.
+const BATCH_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Spacing of the ground's height samples, in metres.
-const GROUND_CELL: f64 = 0.5;
+/// Most recipes built at once.
+const BATCH_SIZE: usize = 16;
 
-/// Extra ground beyond the patch on each side, in metres.
-const GROUND_MARGIN: f64 = 4.0;
+/// Space between the recipes of a batch, in metres.
+const SPACING: f32 = 20.0;
 
-/// The Ecotopes to bake, and how far the run has got.
+/// One built-in recipe to bake: its kind, its key and its settings.
+struct Subject {
+    kind: &'static str,
+    key: String,
+    options: AssetOptions,
+}
+
+/// The recipes to bake, and how far the run has got.
 #[derive(Resource)]
 struct Run {
-    /// Each Ecotope's key, settings and seed, in order.
-    ecotopes: Vec<(String, Ecotope, u32)>,
-    /// The side of the square each is placed on.
-    size: f32,
+    /// Every recipe, in order.
+    subjects: Vec<Subject>,
     /// Whether to delete the impostors this run didn't ask for.
     prune: bool,
-    /// The next Ecotope to place.
+    /// The first recipe of the next batch.
     next: usize,
-    /// The Ecotope being baked, when it started, and its quiet frames.
-    current: Option<(Entity, Instant, u32)>,
+    /// The batch being baked, when it started, and its quiet frames.
+    current: Option<(Vec<Entity>, Instant, u32)>,
+    /// Whether a recipe failed to build.
+    failed: bool,
     /// When the run started.
     started: Instant,
     /// When the run started, by the file system's clock.
@@ -105,37 +112,53 @@ fn main() -> AppExit {
             .collect()
     };
 
-    // The built-in Ecotopes, or those asked for.
+    // The built-in recipes of every kind baked, or those asked for.
     let mut library = Library::new();
     procgena_biome::register(&mut library);
     library
         .load_assets(&assets_dir())
         .expect("readable assets folder");
-    let mut keys = values("--ecotope");
-    if keys.is_empty() {
-        keys = library
-            .entries(EcotopeRecipe::KIND)
+    let picked = values("--recipe");
+    let names: Vec<(&'static str, String)> = if picked.is_empty() {
+        KINDS
             .into_iter()
-            .map(|entry| entry.key)
-            .collect();
-        keys.sort();
-    }
-    let ecotopes = keys
+            .flat_map(|kind| {
+                let mut keys: Vec<String> = library
+                    .entries(kind)
+                    .into_iter()
+                    .map(|entry| entry.key)
+                    .collect();
+                keys.sort();
+                keys.into_iter().map(move |key| (kind, key))
+            })
+            .collect()
+    } else {
+        picked
+            .iter()
+            .map(|name| {
+                let (kind, key) = name
+                    .split_once('/')
+                    .unwrap_or_else(|| panic!("--recipe needs <kind>/<key>, not {name:?}"));
+                let kind = KINDS
+                    .into_iter()
+                    .find(|k| *k == kind)
+                    .unwrap_or_else(|| panic!("no recipe kind {kind:?}; use one of {KINDS:?}"));
+                (kind, key.to_owned())
+            })
+            .collect()
+    };
+    let subjects = names
         .into_iter()
-        .map(|key| {
-            let recipe = library
-                .resolve::<EcotopeRecipe>(&key)
-                .unwrap_or_else(|e| panic!("no Ecotope recipe called {key:?}: {e}"));
-            let seed = recipe.ecotope.default_seed;
-            (key, recipe.ecotope.clone(), seed)
+        .map(|(kind, key)| {
+            let options = read(&library, kind, &key)
+                .unwrap_or_else(|error| panic!("{kind}/{key} can't be read: {error}"));
+            Subject { kind, key, options }
         })
         .collect();
-    let size = values("--size")
-        .first()
-        .map_or(40.0, |s| s.parse().expect("--size needs a number"));
 
-    // A windowless app with every asset plugin the biome viewer has, saving
-    // impostors in the assets folder.
+    // A windowless app with every asset plugin, saving impostors in the
+    // assets folder and compressing them on every core.
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -152,7 +175,10 @@ fn main() -> AppExit {
         ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(1.0 / 60.0)),
     ));
     app.add_plugins(ImpostorPlugin {
-        settings: ImpostorSettings::default().cached_in_assets(&assets_dir()),
+        settings: ImpostorSettings {
+            saves_at_once: cores,
+            ..ImpostorSettings::default().cached_in_assets(&assets_dir())
+        },
     });
     app.add_plugins((
         StonePlugin::default(),
@@ -161,33 +187,53 @@ fn main() -> AppExit {
             ..default()
         },
         MushroomPlugin::default(),
-        procgena_flora_bevy::FloraPlugin,
-        PlantPlugins,
-        EcotopePlugin,
     ))
-    .insert_resource(procgena_flora_bevy::FloraCardRoot("assets/textures".into()))
     .insert_resource(Run {
-        ecotopes,
-        size,
+        subjects,
         prune: args.iter().any(|a| a == "--prune"),
         next: 0,
         current: None,
+        failed: false,
         started: Instant::now(),
         started_at: SystemTime::now(),
     })
     .add_systems(Startup, setup)
     .add_systems(Update, drive)
+    .add_observer(|finished: On<StoneFinished>, mut run: ResMut<Run>| {
+        if let Err(error) = &finished.result {
+            error!("a rock could not be built: {error}");
+            run.failed = true;
+        }
+    })
+    .add_observer(|finished: On<DeadwoodFinished>, mut run: ResMut<Run>| {
+        if let Err(error) = &finished.result {
+            error!("a dead wood piece could not be built: {error}");
+            run.failed = true;
+        }
+    })
+    .add_observer(|finished: On<MushroomFinished>, mut run: ResMut<Run>| {
+        if let Err(error) = &finished.result {
+            error!("a mushroom could not be built: {error}");
+            run.failed = true;
+        }
+    })
     .run()
 }
 
+/// The settings of the recipe of kind `kind` called `key` in `library`.
+fn read(library: &Library, kind: &str, key: &str) -> Result<AssetOptions, String> {
+    let settings = library.settings(kind, key).map_err(|e| e.to_string())?;
+    let asset = Asset::new(kind, link(key.into(), settings))?;
+    Ok(asset.options().clone())
+}
+
 /// Spawns a camera drawing into an image, and a light.
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, run: Res<Run>) {
+fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let image = Image::new_target_texture(640, 360, TextureFormat::Rgba8UnormSrgb, None);
     commands.spawn((
         Camera3d::default(),
         RenderTarget::Image(images.add(image).into()),
-        Transform::from_xyz(0.0, run.size * 0.32, run.size * 0.62)
-            .looking_at(Vec3::new(0.0, 1.0, 0.0), Vec3::Y),
+        Transform::from_xyz(0.0, 20.0, 60.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
         DirectionalLight::default(),
@@ -195,100 +241,91 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, run: Res<Run
     ));
 }
 
-/// Entities whose asset is still being built, or Ecotopes being placed.
+/// Entities whose asset is still being built.
 type Building = Or<(
-    With<EcotopePlacing>,
-    With<procgena_flora_bevy::FloraGenerating>,
     With<StoneGenerating>,
     With<DeadwoodGenerating>,
     With<MushroomGenerating>,
 )>;
 
-/// Places each Ecotope in turn once the one before has finished, then
-/// waits for the last impostors to be saved, prunes and exits.
-#[expect(clippy::too_many_arguments, reason = "one Bevy system")]
+/// Builds the recipes a batch at a time, each batch once the one before
+/// has finished, then waits for the last impostors to be saved, prunes and
+/// exits.
 fn drive(
     mut commands: Commands,
     mut run: ResMut<Run>,
     building: Query<(), Building>,
     baking: Query<(), (With<ImpostorRequest>, Without<BakedImpostor>)>,
-    failed: Query<&procgena_flora_bevy::FloraFailed>,
     impostors: Res<Impostors>,
     writes: Res<ImpostorWrites>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    for failure in &failed {
-        warn!("a Flora specimen failed to build: {}", failure.0);
+    if run.failed {
+        exit.write(AppExit::error());
+        return;
     }
     let busy = !building.is_empty() || !baking.is_empty() || impostors.waiting() > 0;
 
-    // The Ecotope being baked: wait until nothing is left, then remove it.
-    if let Some((entity, started, quiet)) = run.current {
+    // The batch being baked: wait until nothing is left, then remove it.
+    if let Some((entities, started, quiet)) = run.current.take() {
         if busy {
-            run.current = Some((entity, started, 0));
-            if started.elapsed() > ECOTOPE_TIMEOUT {
-                let key = &run.ecotopes[run.next - 1].0;
-                error!("{key} didn't finish within {ECOTOPE_TIMEOUT:?}");
+            if started.elapsed() > BATCH_TIMEOUT {
+                error!("a batch didn't finish within {BATCH_TIMEOUT:?}");
                 exit.write(AppExit::error());
             }
+            run.current = Some((entities, started, 0));
             return;
         }
         if quiet + 1 < QUIET_FRAMES {
-            run.current = Some((entity, started, quiet + 1));
+            run.current = Some((entities, started, quiet + 1));
             return;
         }
-        let key = &run.ecotopes[run.next - 1].0;
         info!(
-            "{key}: done in {:.1} s, {} impostors so far",
-            started.elapsed().as_secs_f32(),
-            impostors.keys().count()
+            "{} of {} recipes done, {} impostors so far, {:.1} s",
+            run.next,
+            run.subjects.len(),
+            impostors.keys().count(),
+            run.started.elapsed().as_secs_f32()
         );
-        commands.entity(entity).despawn();
-        run.current = None;
+        for entity in entities {
+            commands.entity(entity).despawn();
+        }
         return;
     }
 
-    // The next Ecotope, over its own patch of ground.
-    if let Some((key, ecotope, seed)) = run.ecotopes.get(run.next).cloned() {
-        info!("{key}: placing");
-        let half = f64::from(run.size) * 0.5 + GROUND_MARGIN;
-        let ground: Arc<dyn Ground> = Arc::new(HeightGrid::from_fn(
-            DVec2::splat(-half),
-            DVec2::splat(half),
-            GROUND_CELL,
-            rolling_hills,
-        ));
-        let entity = commands
-            .spawn(EcotopeParams {
-                ecotope: Arc::new(ecotope),
-                seed,
-                ground,
-                area: PlacementArea::new(DVec2::ZERO, Vec2::splat(run.size)),
-                coverage: None,
-                patch: Some(GroundPatch {
-                    margin: GROUND_MARGIN,
-                    cell: GROUND_CELL,
-                }),
+    // The next batch, in a row.
+    if run.next < run.subjects.len() {
+        let end = (run.next + BATCH_SIZE).min(run.subjects.len());
+        let entities = (run.next..end)
+            .map(|i| {
+                let at = Transform::from_xyz((i - run.next) as f32 * SPACING, 0.0, 0.0);
+                spawn(&mut commands, &run.subjects[i], at)
             })
-            .observe(placement_failed)
-            .id();
-        run.next += 1;
-        run.current = Some((entity, Instant::now(), 0));
+            .collect();
+        run.next = end;
+        run.current = Some((entities, Instant::now(), 0));
         return;
     }
 
-    // Every Ecotope is done: wait for the last impostors to be saved.
+    // Every recipe is done: wait for the last impostors to be saved.
     if writes.pending() > 0 {
         return;
     }
     exit.write(finish(&run, &impostors));
 }
 
-/// Exits with an error if an Ecotope could not be placed.
-fn placement_failed(finished: On<EcotopeFinished>, mut exit: MessageWriter<AppExit>) {
-    if let Err(error) = &finished.result {
-        error!("an Ecotope could not be placed: {error}");
-        exit.write(AppExit::error());
+/// Spawns `subject` at `at`, built at its recipe's own seed.
+///
+/// # Panics
+///
+/// If `subject` is of a kind not in [`KINDS`].
+fn spawn(commands: &mut Commands, subject: &Subject, at: Transform) -> Entity {
+    info!("{}/{}", subject.kind, subject.key);
+    match &subject.options {
+        AssetOptions::Stone(o) => commands.spawn((StoneParams::new(o.clone()), at)).id(),
+        AssetOptions::Deadwood(o) => commands.spawn((DeadwoodParams::new(o.clone()), at)).id(),
+        AssetOptions::Mushroom(o) => commands.spawn((MushroomParams::new(o.clone()), at)).id(),
+        _ => panic!("{} is not a kind this example bakes", subject.kind),
     }
 }
 
@@ -310,12 +347,13 @@ fn finish(run: &Run, impostors: &Impostors) -> AppExit {
                 .is_ok_and(|time| time >= run.started_at)
         })
         .count();
+    let mut ok = true;
     for (key, why) in impostors.failures() {
-        warn!("impostor {key} failed: {why}");
+        error!("impostor {key} failed: {why}");
+        ok = false;
     }
 
     // The files of impostors nobody asked for.
-    let mut ok = true;
     if run.prune {
         match store.prune(|file| !in_folder(&file.folder) || asked.contains(&file.name)) {
             Ok(pruned) => println!(
@@ -331,8 +369,8 @@ fn finish(run: &Run, impostors: &Impostors) -> AppExit {
         }
     }
     println!(
-        "{} Ecotopes in {:.1} s: {} impostors, {} files written to {}",
-        run.ecotopes.len(),
+        "{} recipes in {:.1} s: {} impostors, {} files written to {}",
+        run.subjects.len(),
         run.started.elapsed().as_secs_f32(),
         asked.len(),
         written,

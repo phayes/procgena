@@ -58,10 +58,12 @@ These leave `derived/impostors/` alone. Impostors are made by the Bevy
 asset crates instead: the viewers save what they bake there, and
 
 ```bash
-cargo run -p procgena_biome_bevy --example bake_impostors -- [--ecotope <key>]... [--prune]
+cargo run -p procgena_biome_bevy --example bake_impostors -- [--recipe <kind>/<key>]... [--prune]
 ```
 
-bakes the impostors every built-in Ecotope draws (or only those named).
-With `--prune` it then deletes the other impostors in the folder, including
-ones the viewers baked for their own scenes; they bake them again when next
-run.
+bakes the impostor of every built-in stone, dead wood and mushroom recipe
+(or only those named) at the recipe's own seed. An impostor belongs to a
+recipe and a seed, so copies placed in a World, which grow from other
+seeds, bake their own when first drawn. With `--prune` it then deletes the
+other impostors in the folder, including ones the viewers baked for their
+own scenes; they bake them again when next run.
