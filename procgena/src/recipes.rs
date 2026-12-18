@@ -185,7 +185,8 @@ pub fn validate(spec: &Specimen, biomes: &Biomes) -> Result<(), String> {
 
 #[test]
 fn terrain_inspector_covers_every_relief_and_border_control() {
-    let spec = Specimen::of(TerrainRecipe::mountains());
+    let mountains = registry().resolve::<TerrainRecipe>("mountains").unwrap();
+    let spec = Specimen::of(&*mountains);
     let (meta, _) = metadata(TERRAIN);
     let rows = meta
         .layout(&spec.value)

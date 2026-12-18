@@ -10,7 +10,6 @@ use procgena_core::FlatGround;
 use procgena_core::library::link;
 use procgena_core::recipe::{self, RecipeMeta};
 use procgena_core::recipe::{from_value, to_value};
-use procgena_terrain::TerrainRecipe;
 use serde_json::{Value, json};
 
 /// One built-in recipe of each asset kind.
@@ -245,7 +244,7 @@ fn with_linked_entries(ecotope: &Ecotope) -> Value {
 /// The Biome settings of a rock garden, with references as a file names
 /// them or with links: its Terrain, its rules' Ecotopes and their entries.
 fn rock_garden(links: bool) -> Value {
-    let terrain = TerrainRecipe::named("dunes").unwrap().terrain.clone();
+    let terrain = support::terrain("dunes").terrain.clone();
     let ecotope = |key: &str| {
         if links {
             let ecotope = &EcotopeRecipe::named(key).unwrap().ecotope;

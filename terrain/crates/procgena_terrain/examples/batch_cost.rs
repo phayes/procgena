@@ -4,13 +4,15 @@
 //! Region construction is warmed up before timing. Times include ownership
 //! and sampling, but exclude mesh construction.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::time::Instant;
 
 use glam::DVec2;
 use procgena_terrain::{
-    ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainRecipe, WorldTerrain,
-    WorldTerrainOptions,
+    ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, WorldTerrain, WorldTerrainOptions,
 };
 
 struct Pointwise<'a>(&'a WorldTerrain);
@@ -31,7 +33,7 @@ fn main() {
     let world = WorldTerrain::new(
         WorldTerrainOptions::default(),
         Arc::new(|_: RegionId, _: DVec2, _: &Elevation| {
-            TerrainRecipe::rolling_hills().terrain.clone()
+            builtin::recipe("rolling_hills").terrain.clone()
         }),
     )
     .unwrap();

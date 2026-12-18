@@ -71,7 +71,7 @@ fn biome_documents_check_tags_and_weights() {
 #[test]
 fn a_biome_naming_recipes_without_a_library_is_refused() {
     // The Terrain is given in full, so only the Ecotope names a recipe.
-    let terrain = recipe::to_value(&procgena_terrain::TerrainRecipe::plains().terrain);
+    let terrain = recipe::to_value(&support::terrain("plains").terrain);
     let text = recipe::to_yaml(&serde_json::json!({ "biome": {
         "terrain": terrain,
         "ecotopes": { "grass": { "ecotope": "meadow" } },

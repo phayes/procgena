@@ -2,8 +2,8 @@
 //! defaults before the shipped recipes became Valheim-sized.
 //!
 //! Tests and examples use them so that their recorded figures keep the
-//! meaning they were measured with. They are not recipes: they are not in
-//! [`TerrainRecipe::all`] and the studio doesn't list them. They may be
+//! meaning they were measured with. They are not recipes: no recipe file in
+//! the assets folder holds them, and the studio doesn't list them. They may be
 //! removed once no test needs them.
 
 use std::borrow::Cow;
@@ -245,7 +245,12 @@ mod tests {
     fn fixtures_are_valid_and_unlisted() {
         for fixture in all() {
             assert_eq!(fixture.terrain.validate(), Ok(()), "{}", fixture.key);
-            assert!(TerrainRecipe::named(&fixture.key).is_none());
+            let built_in = crate::test_library::library().resolve::<TerrainRecipe>(&fixture.key);
+            assert!(
+                built_in.is_err(),
+                "{} is also a built-in recipe",
+                fixture.key
+            );
         }
         assert_eq!(regions_medium().validate(), Ok(()));
         assert_eq!(elevation_medium().validate(), Ok(()));

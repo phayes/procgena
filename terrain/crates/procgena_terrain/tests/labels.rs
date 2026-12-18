@@ -3,6 +3,8 @@
 
 mod common;
 
+mod builtin;
+
 use common::{DEFAULT, RIVER_SEEDS, WARPED, hills_into_plains, triple_junction};
 use glam::{DVec2, I64Vec2, UVec2};
 use procgena_terrain::{
@@ -506,10 +508,8 @@ fn labels_agree_across_borders() {
 
 #[test]
 fn a_world_gives_its_scale_to_every_terrain() {
-    use procgena_terrain::{
-        Elevation, RegionId, TerrainRecipe, WorldError, WorldTerrain, WorldTerrainOptions,
-    };
-    let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainRecipe::plains().terrain.clone();
+    use procgena_terrain::{Elevation, RegionId, WorldError, WorldTerrain, WorldTerrainOptions};
+    let source = |_: RegionId, _: DVec2, _: &Elevation| builtin::recipe("plains").terrain.clone();
     let source = std::sync::Arc::new(source);
 
     // Unspecified, it is scale 1; given, every terrain has it.

@@ -10,7 +10,7 @@ use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
 use procgena_terrain::{
     ElevationOptions, FeatureTier, HeightField, NoiseLayer, RegionId, RegionKey, RegionProgress,
-    TerrainRecipe, fixtures,
+    fixtures,
 };
 use procgena_world::{
     BiomePin, BiomeRule, BiomeRules, FieldRange, World, WorldError, WorldOptions,
@@ -214,7 +214,7 @@ fn pinned_regions_keep_their_biome() {
         .terrain()
         .terrain_tier(pinned, FeatureTier::Rough)
         .expect("pinned region builds");
-    let mut expected = TerrainRecipe::mountains().terrain.clone();
+    let mut expected = common::terrain("mountains").terrain.clone();
     expected.default_seed = 3;
     assert_eq!(terrain.generator().options(), &expected);
 }

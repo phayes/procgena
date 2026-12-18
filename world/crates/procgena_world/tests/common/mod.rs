@@ -1,23 +1,48 @@
 //! Setup the World tests share: the built-in Biomes, read through a library.
 
-use std::sync::LazyLock;
+#![allow(dead_code)]
+
+use std::sync::{Arc, LazyLock};
 
 use procgena_biome::{BiomeFile, BiomeRecipe};
 use procgena_core::library::{Library, assets_dir};
+use procgena_terrain::TerrainRecipe;
 use procgena_world::{World, WorldError, WorldOptions};
 
-/// The built-in Biomes of a library of every built-in recipe, read from the
-/// assets folder, in the order [`BiomeRecipe::built_in`] gives them.
-pub fn built_in_biomes() -> Vec<BiomeRecipe> {
-    static BIOMES: LazyLock<Vec<BiomeRecipe>> = LazyLock::new(|| {
+/// A library of every built-in recipe, read from the assets folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+pub fn library() -> Library {
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
         procgena_biome::register(&mut library).register::<BiomeFile>();
         library
             .load_assets(&assets_dir())
             .expect("the assets folder reads");
-        BiomeRecipe::built_in(&library).expect("readable built-in Biomes")
+        library
     });
+    LIBRARY.clone()
+}
+
+/// The built-in Biomes of [`library`], in the order
+/// [`BiomeRecipe::built_in`] gives them.
+pub fn built_in_biomes() -> Vec<BiomeRecipe> {
+    static BIOMES: LazyLock<Vec<BiomeRecipe>> =
+        LazyLock::new(|| BiomeRecipe::built_in(&library()).expect("readable built-in Biomes"));
     BIOMES.clone()
+}
+
+/// The built-in Terrain recipe with key `key`.
+///
+/// # Panics
+///
+/// Panics if there is none.
+pub fn terrain(key: &str) -> Arc<TerrainRecipe> {
+    library()
+        .resolve(key)
+        .unwrap_or_else(|error| panic!("no built-in Terrain recipe {key}: {error}"))
 }
 
 /// The built-in Biome with key `key`.

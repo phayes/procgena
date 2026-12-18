@@ -495,7 +495,6 @@ impl Targets for EdgeTargets<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recipes::TerrainRecipe;
 
     /// Checks `relief`'s slope against central differences of its heights
     /// `half` metres either side of a grid of points, in x and in z: each
@@ -556,7 +555,7 @@ mod tests {
 
     #[test]
     fn slopes_match_the_heights() {
-        for recipe in TerrainRecipe::all() {
+        for recipe in crate::test_library::recipes() {
             assert_slope_matches(&Relief::new(&recipe.terrain), 1.0, &recipe.name);
         }
         for recipe in crate::fixtures::all() {
@@ -566,7 +565,7 @@ mod tests {
 
     #[test]
     fn relief_repeats_and_follows_seed() {
-        let mut options = TerrainRecipe::rolling_hills().terrain.clone();
+        let mut options = crate::test_library::recipe("rolling_hills").terrain.clone();
         let a = Relief::new(&options);
         options.default_seed = 1;
         let b = Relief::new(&options);
@@ -577,7 +576,7 @@ mod tests {
 
     #[test]
     fn signed_relief_inverts_gradients_but_preserves_border_spread() {
-        let mut options = TerrainRecipe::mountains().terrain.clone();
+        let mut options = crate::test_library::recipe("mountains").terrain.clone();
         options.base.elevation = 60.;
         options.base.erosion = 0.;
         options.base.mountains.coverage = 1.;
@@ -628,7 +627,7 @@ mod tests {
 
     #[test]
     fn mountain_coverage_means_area() {
-        let mut options = TerrainRecipe::mountains().terrain.clone();
+        let mut options = crate::test_library::recipe("mountains").terrain.clone();
         options.base.mountains.coverage = 0.3;
         let relief = Relief::new(&options);
         let wavelength = f64::from(options.base.mountains.wavelength) * RANGE_SCALE;

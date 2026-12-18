@@ -19,6 +19,9 @@
 //! the ground at 256 × 256 points a quarter of a lattice step off the
 //! samples. Runs on one thread.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -26,8 +29,8 @@ use std::time::Instant;
 use glam::DVec2;
 use procgena_terrain::tin::{ContractCache, TinIndex, TinTolerance, build_chunk_with};
 use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, TerrainRecipe,
-    WorldTerrain, WorldTerrainOptions,
+    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, WorldTerrain,
+    WorldTerrainOptions,
 };
 
 /// A world, counting the heights read from it.
@@ -83,7 +86,7 @@ fn main() {
         "{:>5} {:<14} {:>6} {:>7} {:>9} {:>22}",
         "level", "recipe", "tris", "reads", "build ms", "error p50/p95/max m"
     );
-    for recipe in TerrainRecipe::all() {
+    for recipe in builtin::recipes() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }

@@ -159,20 +159,24 @@ fn main() {
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
     // The world: one recipe everywhere, or a mix by elevation.
-    let recipe = value("--recipe").map(|key| {
-        TerrainRecipe::named(&key)
-            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
+    let library = library();
+    let builtin = |key: &str| {
+        library
+            .resolve::<TerrainRecipe>(key)
+            .unwrap_or_else(|error| panic!("no terrain recipe called {key:?}: {error}"))
             .terrain
             .clone()
-    });
+    };
+    let recipe = value("--recipe").map(|key| builtin(&key));
+    let [plains, hills, mountains] = ["plains", "rolling_hills", "mountains"].map(builtin);
     let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
         if let Some(options) = &recipe {
             return options.clone();
         }
         match elevation.height(site) {
-            h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
-            h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
-            _ => TerrainRecipe::mountains().terrain.clone(),
+            h if h < 0.0 => plains.clone(),
+            h if h < 150.0 => hills.clone(),
+            _ => mountains.clone(),
         }
     };
     let options = WorldTerrainOptions {
@@ -681,4 +685,19 @@ fn screenshot(
                 exit.write(AppExit::Success);
             },
         );
+}
+
+/// A library of terrain with the built-in recipes of procgena's assets
+/// folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+fn library() -> procgena_core::library::Library {
+    let mut library = procgena_core::library::Library::new();
+    library.register::<TerrainRecipe>();
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .expect("readable assets folder");
+    library
 }
