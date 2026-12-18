@@ -29,6 +29,9 @@
 //! with equal settings, and the largest height change the border makes on
 //! points next to those edges.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -47,8 +50,9 @@ fn main() {
             .and_then(|i| args.get(i + 1).cloned())
     };
     let recipe = value("--recipe").map(|key| {
-        TerrainRecipe::named(&key)
-            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
+        builtin::library()
+            .resolve::<TerrainRecipe>(&key)
+            .unwrap_or_else(|error| panic!("no terrain recipe called {key:?}: {error}"))
             .terrain
             .clone()
     });
@@ -62,9 +66,9 @@ fn main() {
             recipe
                 .clone()
                 .unwrap_or_else(|| match elevation.height(site) {
-                    h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
-                    h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
-                    _ => TerrainRecipe::mountains().terrain.clone(),
+                    h if h < 0.0 => builtin::recipe("plains").terrain.clone(),
+                    h if h < 150.0 => builtin::recipe("rolling_hills").terrain.clone(),
+                    _ => builtin::recipe("mountains").terrain.clone(),
                 });
         if !features {
             options.features.roads.enabled = false;

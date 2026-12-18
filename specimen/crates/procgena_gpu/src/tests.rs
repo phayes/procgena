@@ -98,10 +98,14 @@ fn compare(name: &str, vertices: &[Vertex], positions: &[[f32; 3]], indices: &[u
 fn native_models() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for s in procgena_fruit::FruitRecipe::all()
-        .map(Specimen::of)
-        .chain(procgena_fruit::FlowerRecipe::all().map(Specimen::of))
-    {
+    let r = registry();
+    let built_in = |kind| {
+        r.entries(kind)
+            .into_iter()
+            .map(|e| Specimen::resolve(&r, kind, &e.key, e.layer).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for s in built_in("fruit").into_iter().chain(built_in("flower")) {
         let o: procgena_fruit::FruitOptions = serde_json::from_value((*s.value).clone()).unwrap();
         let model = procgena_fruit::Fruit::new(o.clone(), o.default_seed, 0)
             .unwrap()
@@ -119,14 +123,18 @@ fn native_models() {
 fn native_mushrooms() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_mushroom::MushroomRecipe::all() {
-        let model = procgena_mushroom::Mushroom::from_recipe(p)
+    let r = registry();
+    for e in r.entries("mushroom") {
+        let p = r
+            .resolve::<procgena_mushroom::MushroomRecipe>(&e.key)
+            .unwrap();
+        let model = procgena_mushroom::Mushroom::from_recipe(&p)
             .unwrap()
             .mesh()
             .surfaces;
         compare(
             &p.key,
-            &grow(&g, &d, &q, &Specimen::of(p)),
+            &grow(&g, &d, &q, &Specimen::of(&*p)),
             &model.positions,
             &model.indices,
         );
@@ -137,9 +145,13 @@ fn native_mushrooms() {
 fn native_deadwood() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_deadwood::DeadwoodRecipe::all() {
-        let model = procgena_deadwood::Piece::from_recipe(p).unwrap().mesh();
-        let vertices = grow(&g, &d, &q, &Specimen::of(p));
+    let r = registry();
+    for e in r.entries("deadwood") {
+        let p = r
+            .resolve::<procgena_deadwood::DeadwoodRecipe>(&e.key)
+            .unwrap();
+        let model = procgena_deadwood::Piece::from_recipe(&p).unwrap().mesh();
+        let vertices = grow(&g, &d, &q, &Specimen::of(&*p));
         let mut left = vertices.as_slice();
         for b in std::iter::once(&model.surfaces)
             .chain(model.leaves.as_ref())
@@ -156,7 +168,10 @@ fn native_deadwood() {
 #[ignore = "requires a GPU"]
 fn stone_vertices_are_in_metres_before_burial() {
     let (d, q) = device();
-    let mut recipe = procgena_stone::StoneRecipe::boulder().clone();
+    let mut recipe = (*registry()
+        .resolve::<procgena_stone::StoneRecipe>("boulder")
+        .unwrap())
+    .clone();
     let o = &mut recipe.stone;
     o.scale = 2.;
     o.carve.steps = 0;
@@ -182,8 +197,10 @@ fn stone_vertices_are_in_metres_before_burial() {
 fn stones() {
     let (d, q) = device();
     let g = Generator::new(&d);
-    for p in procgena_stone::StoneRecipe::all() {
-        let vertices = grow(&g, &d, &q, &Specimen::of(p));
+    let r = registry();
+    for e in r.entries("stone") {
+        let p = r.resolve::<procgena_stone::StoneRecipe>(&e.key).unwrap();
+        let vertices = grow(&g, &d, &q, &Specimen::of(&*p));
         assert!(
             vertices.len() > 100
                 && vertices
@@ -449,12 +466,13 @@ fn maple_stems_and_authored_branch_cards() {
 #[test]
 fn native_card_selectors_are_separate_from_procedural_surfaces() {
     use procgena_texture::TextureOptions;
+    let r = registry();
     for id in procgena_flora::LEAF_KINDS
         .into_iter()
         .chain(procgena_deadwood::LEAF_TEXTURE_SETS)
     {
         assert!(
-            TextureOptions::from_reference(id).is_err(),
+            TextureOptions::find(&r, id).is_err(),
             "card {id} aliases a surface"
         );
     }
@@ -466,14 +484,21 @@ fn native_card_selectors_are_separate_from_procedural_surfaces() {
         procgena_stone::TEXTURE_SETS.as_slice(),
     ] {
         for &id in ids {
-            TextureOptions::from_reference(id).unwrap();
+            TextureOptions::find(&r, id).unwrap();
         }
     }
 }
 
 #[test]
 fn deadwood_uses_the_published_tree_card_catalogue() {
-    let mut spec = Specimen::of(procgena_deadwood::DeadwoodRecipe::seedling_log());
+    let r = registry();
+    let mut spec = Specimen::resolve(
+        &r,
+        "deadwood",
+        "seedling_log",
+        procgena_core::library::Layer::BuiltIn,
+    )
+    .unwrap();
     for kind in procgena_deadwood::LEAF_TEXTURE_SETS {
         std::sync::Arc::make_mut(&mut spec.value)["leaves"]["texture"] = kind.into();
         let mut plan = plan::Plan::default();
@@ -597,44 +622,27 @@ fn read_back<P: procgena_core::recipe::Recipe + PartialEq + std::fmt::Debug>(
 
 #[test]
 fn every_built_in_reads_back_through_its_settings() {
-    use procgena_deadwood::DeadwoodRecipe;
     use procgena_flora::FloraRecipe;
-    use procgena_fruit::{FlowerRecipe, FruitRecipe};
-    use procgena_mushroom::MushroomRecipe;
     use procgena_plant::PlantRecipe;
-    use procgena_stone::StoneRecipe;
-    use procgena_texture::TextureRecipe;
 
-    let r = registry();
-    let results = [
-        read_back::<FloraRecipe>(&r),
-        read_back::<MushroomRecipe>(&r),
-        read_back::<PlantRecipe>(&r),
-        read_back::<FlowerRecipe>(&r),
-        read_back::<FruitRecipe>(&r),
-        read_back::<DeadwoodRecipe>(&r),
-        read_back::<TextureRecipe>(&r),
-        read_back::<StoneRecipe>(&r),
+    // Fruit, flower, stone, mushroom, dead wood and texture recipes are files
+    // only, with no code recipes to compare.
+    let files_only = [
+        "flower", "fruit", "stone", "mushroom", "deadwood", "texture",
     ];
+    let r = registry();
+    let results = [read_back::<FloraRecipe>(&r), read_back::<PlantRecipe>(&r)];
     let kinds: Vec<&str> = results.iter().map(|result| result.kind).collect();
-    assert_eq!(r.kinds().collect::<Vec<_>>(), kinds);
+    let in_code: Vec<&str> = r
+        .kinds()
+        .filter(|kind| !files_only.contains(kind))
+        .collect();
+    assert_eq!(in_code, kinds);
     let problems: Vec<&String> = results.iter().flat_map(|r| &r.problems).collect();
     assert!(problems.is_empty(), "{problems:#?}");
     let counts: Vec<(&str, usize, usize)> = results
         .iter()
         .map(|r| (r.kind, r.compared, r.without_references))
         .collect();
-    assert_eq!(
-        counts,
-        [
-            ("flora", 1463, 1463),
-            ("mushroom", 11, 11),
-            ("plant", 27, 27),
-            ("flower", 1, 1),
-            ("fruit", 2, 2),
-            ("deadwood", 16, 16),
-            ("texture", 73, 73),
-            ("stone", 11, 11),
-        ]
-    );
+    assert_eq!(counts, [("flora", 1463, 1463), ("plant", 27, 27),]);
 }

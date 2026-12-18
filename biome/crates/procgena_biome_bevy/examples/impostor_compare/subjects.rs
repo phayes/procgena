@@ -1,14 +1,14 @@
 //! The built-in recipes this tool compares, and how one copy of each is
 //! placed.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use bevy::math::{Affine3A, DVec2};
 use bevy::prelude::*;
 use procgena_biome::{
     Asset, AssetOptions, Ecotope, EcotopePlacement, EcotopeRecipe, PlacementArea, PlacementInput,
 };
-use procgena_core::library::{Library, link};
+use procgena_core::library::{Library, assets_dir, link};
 use procgena_core::{CopyAddress, FlatGround};
 use procgena_deadwood_bevy::{DeadwoodPlacedParams, default_deadwood_impostor};
 use procgena_flora_bevy::FloraBatch;
@@ -41,11 +41,22 @@ pub fn subjects() -> Vec<Subject> {
     .collect()
 }
 
-/// A library of the built-in recipes of every kind an Ecotope names.
+/// A library of the built-in recipes of every kind an Ecotope names, read
+/// from the assets folder once.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
 fn library() -> Library {
-    let mut library = Library::new();
-    procgena_biome::register(&mut library);
-    library
+    static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+        let mut library = Library::new();
+        procgena_biome::register(&mut library);
+        library
+            .load_assets(&assets_dir())
+            .expect("readable assets folder");
+        library
+    });
+    LIBRARY.clone()
 }
 
 impl Subject {

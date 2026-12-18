@@ -1,0 +1,27 @@
+name: Enoki
+description: A tight tuft of tiny white caps on long, thin stems that sweep outward.
+group: Mushrooms
+mushroom:
+  size: 0.012
+  cap:
+    asymmetry: 0.05
+  stem:
+    height: 7.0
+    radius: 0.14
+    base: 1.0
+    lean: 0.1
+    curve: 2.0
+    upturn: 0.7
+  bulb:
+    size: 0.0
+  material:
+    cap_centre: "#e6dcc0"
+    cap_rim: "#f3eedc"
+    underside: "#efe8d6"
+    stem_top: "#f6f1e4"
+    stem_base: "#d6c7a2"
+    gill_lines: 24
+  cluster:
+    stems: 14
+    lean: 5.0
+    sweep: 0.35

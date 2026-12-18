@@ -22,7 +22,7 @@ fn main() {
     // `multisampled` feature). Where normals are averaged, in the smaller
     // levels and in resolving several samples, there is also a variant
     // that keeps the averaged length (the `keep_length` feature).
-    let entries: [(&str, &str, &[&str]); 15] = [
+    let entries: [(&str, &str, &[&str]); 16] = [
         ("search", "search", &[]),
         ("search_multisampled", "search", &["multisampled"]),
         ("fill", "fill", &[]),
@@ -43,6 +43,7 @@ fn main() {
         ("test_layout", "test_layout", &[]),
         ("test_surface", "test_surface", &[]),
         ("test_lighting", "test_lighting", &[]),
+        ("test_drawing", "test_drawing", &[]),
     ];
     for (name, module, set) in entries {
         let compiler = compiler(set);

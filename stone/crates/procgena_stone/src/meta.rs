@@ -9,7 +9,7 @@ use crate::{StoneDetail, TEXTURE_SETS};
 /// setting's label, description, range and conditions. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse), and give
 /// [`meta_choices`] to anything that shows its choices.
-pub const STONE_META: &str = include_str!("../recipes/stone.meta.yml");
+pub const STONE_META: &str = include_str!("stone.meta.yml");
 
 /// The choice lists `stone.meta.yml` names: `texture_sets` (the shipped
 /// texture sets) and `details` (the [`StoneDetail`] recipes).

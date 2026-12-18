@@ -57,17 +57,26 @@
 //! building each region's terrain when it is first asked for.
 //! [`StitchedWorld`] does them for regions given as polygons:
 //!
+//! The built-in terrain recipes are files in procgena's assets folder; read
+//! them through a recipe library:
+//!
 //! ```
 //! use glam::DVec2;
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_terrain::{
 //!     Convergence, Elevation, HeightField, RegionId, RegionSpec, StitchedWorld, TerrainRecipe,
 //! };
 //!
+//! let mut library = Library::new();
+//! library.register::<TerrainRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let options = |key: &str| library.resolve::<TerrainRecipe>(key).map(|r| r.terrain.clone());
+//!
 //! let west = vec![DVec2::new(-500.0, -500.0), DVec2::new(0.0, -500.0), DVec2::new(0.0, 500.0), DVec2::new(-500.0, 500.0)];
 //! let east = vec![DVec2::new(0.0, -500.0), DVec2::new(500.0, -500.0), DVec2::new(500.0, 500.0), DVec2::new(0.0, 500.0)];
 //! let world = StitchedWorld::build(vec![
-//!     RegionSpec { id: RegionId(1), polygon: west, options: TerrainRecipe::plains().terrain.clone() },
-//!     RegionSpec { id: RegionId(2), polygon: east, options: TerrainRecipe::mountains().terrain.clone() },
+//!     RegionSpec { id: RegionId(1), polygon: west, options: options("plains")? },
+//!     RegionSpec { id: RegionId(2), polygon: east, options: options("mountains")? },
 //! ], &Convergence::default(), &Elevation::flat())?;
 //!
 //! // Both sides meet at the same height on their shared border.
@@ -75,7 +84,7 @@
 //! let [plains, mountains] = [&world.terrains()[0], &world.terrains()[1]];
 //! assert!((plains.height(on_border) - mountains.height(on_border)).abs() < 1e-3);
 //! assert!(world.height(DVec2::new(250.0, 0.0)).is_finite());
-//! # Ok::<(), procgena_terrain::StitchError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! ## Units and coordinates
@@ -119,6 +128,8 @@ mod scale;
 mod seam;
 mod stitch;
 mod terrain;
+#[cfg(test)]
+mod test_library;
 pub mod tin;
 mod warp;
 mod world;
@@ -168,7 +179,7 @@ pub use road::{
 /// The text of `terrain.meta.yml`: each Terrain setting's label,
 /// description and range, for tools that edit Terrain recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const TERRAIN_META: &str = include_str!("../recipes/terrain.meta.yml");
+pub const TERRAIN_META: &str = include_str!("terrain.meta.yml");
 pub use border::BorderProfile;
 pub use procgena_core::recipe::RecipeFileError;
 pub use region::{

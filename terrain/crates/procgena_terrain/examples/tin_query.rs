@@ -18,14 +18,16 @@
 //! chunks are already
 //! built; building them is `tin_cost`'s measure.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::time::Instant;
 
 use glam::DVec2;
 use procgena_terrain::tin::{GroundSurface, ResidentTins, TinIndex, TinTolerance, build_chunk};
 use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, TerrainRecipe, WorldTerrain,
-    WorldTerrainOptions,
+    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, WorldTerrain, WorldTerrainOptions,
 };
 
 fn main() {
@@ -54,7 +56,7 @@ fn main() {
         "H* line batch"
     );
 
-    for recipe in TerrainRecipe::all() {
+    for recipe in builtin::recipes() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }

@@ -29,6 +29,7 @@
 //!
 //! The GPU paints the textures by default.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;
@@ -40,6 +41,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_biome::EcotopeRecipe;
+use procgena_core::library::{Library, assets_dir};
 use procgena_core_bevy::instanced::InstanceBatch;
 use procgena_deadwood::{DeadwoodRecipe, PieceKind};
 use procgena_deadwood_bevy::{
@@ -53,6 +55,40 @@ const SETTLE_FRAMES: u32 = 90;
 
 /// Gap between pieces in the recipe layout, in metres.
 const SPACING: f32 = 1.2;
+
+/// The built-in recipes in the layout, in the order each row lays them out.
+const RECIPES: [&str; 16] = [
+    "fresh_cut_log",
+    "windthrow_log",
+    "mossy_log",
+    "hollow_log",
+    "rotten_log",
+    "birch_log",
+    "fallen_limb",
+    "dead_branch",
+    "stick",
+    "twig",
+    "felled_stump",
+    "notched_stump",
+    "snapped_stump",
+    "rotten_stump",
+    "sprouting_stump",
+    "seedling_log",
+];
+
+/// A library of dead wood with the built-in recipes of the assets folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+fn library() -> Library {
+    let mut library = Library::new();
+    library.register::<DeadwoodRecipe>();
+    library
+        .load_assets(&assets_dir())
+        .expect("readable assets folder");
+    library
+}
 
 /// Seconds to wait for every piece before a screenshot gives up.
 const SCREENSHOT_TIMEOUT: f32 = 180.0;
@@ -69,7 +105,7 @@ struct Offscreen(Handle<Image>);
 #[derive(Resource)]
 struct Scene {
     /// The one recipe to show, from `--recipe`, or `None` for all.
-    recipe: Option<&'static DeadwoodRecipe>,
+    recipe: Option<Arc<DeadwoodRecipe>>,
     /// Angle around the target in degrees, from `--orbit`.
     orbit: f32,
     /// The one ecotope to show, from `--ecotope`, and the width of its
@@ -93,7 +129,9 @@ fn main() {
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let recipe = value("--recipe").map(|name| {
-        DeadwoodRecipe::named(&name).unwrap_or_else(|| panic!("no recipe called {name:?}"))
+        library()
+            .resolve::<DeadwoodRecipe>(&name)
+            .unwrap_or_else(|error| panic!("no recipe called {name:?}: {error}"))
     });
 
     let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tree/assets");
@@ -217,7 +255,7 @@ fn setup(
         });
         let distance = if scene.closeup { 1.0 } else { *size };
         (Vec3::ZERO, Vec3::new(0.0, 0.45, 1.0), distance)
-    } else if let Some(recipe) = scene.recipe {
+    } else if let Some(recipe) = &scene.recipe {
         commands.spawn(DeadwoodParams::recipe(recipe));
         let o = &recipe.deadwood;
         let (d, l) = (o.diameter, o.length);
@@ -252,10 +290,14 @@ fn setup(
                 Vec3::X * SPACING,
             ),
         ] {
-            let recipes = DeadwoodRecipe::all().filter(|p| p.deadwood.kind == kind);
+            let library = library();
+            let recipes = RECIPES
+                .into_iter()
+                .map(|key| library.resolve::<DeadwoodRecipe>(key).unwrap())
+                .filter(|p| p.deadwood.kind == kind);
             for (i, recipe) in recipes.enumerate() {
                 commands.spawn((
-                    DeadwoodParams::recipe(recipe),
+                    DeadwoodParams::recipe(&recipe),
                     Transform::from_translation(start + step * i as f32),
                 ));
             }

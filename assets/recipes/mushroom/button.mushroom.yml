@@ -1,0 +1,24 @@
+name: Button
+description: A small white button mushroom.
+group: Mushrooms
+mushroom:
+  size: 0.045
+  cap:
+    height: 1.2
+    asymmetry: 0.05
+  underside:
+    rim_thickness: 0.15
+    sag: 0.1
+  stem:
+    height: 0.5
+    radius: 0.17
+    lean: 0.0
+  bulb:
+    size: 0.0
+  material:
+    cap_centre: "#e9e2d6"
+    cap_rim: "#f3eee6"
+    underside: "#b8907a"
+    stem_top: "#f1ece3"
+    stem_base: "#ddd4c4"
+    roughness: 0.6

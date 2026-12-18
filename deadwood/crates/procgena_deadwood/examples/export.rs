@@ -11,6 +11,7 @@ use std::path::Path;
 
 use glam::{DVec2, Vec2};
 use procgena_biome::{AssetOptions, EcotopeRecipe, PlacementArea, PlacementInput};
+use procgena_core::library::{Library, assets_dir};
 use procgena_deadwood::export::{gltf, obj};
 use procgena_deadwood::{DeadwoodRecipe, Piece};
 
@@ -19,9 +20,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/procgena_deadwood_export");
     fs::create_dir_all(&dir)?;
 
+    // The built-in recipes, from the assets folder.
+    let mut library = Library::new();
+    library.register::<DeadwoodRecipe>();
+    library.load_assets(&assets_dir())?;
+
     // Every recipe, one object per level of detail.
-    for recipe in DeadwoodRecipe::all() {
-        let piece = Piece::from_recipe(recipe)?;
+    for entry in library.entries("deadwood") {
+        let recipe = library.resolve::<DeadwoodRecipe>(&entry.key)?;
+        let piece = Piece::from_recipe(&recipe)?;
         let meshes: Vec<_> = piece.lod_meshes().into_iter().map(|(_, m)| m).collect();
         let name = &recipe.key;
 

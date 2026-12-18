@@ -1,9 +1,13 @@
 //! Options hashes and specimen ids.
 
+mod common;
+
+use common::{recipe, recipes};
+
 use procgena_core::{OptionsHash, SpecimenId};
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentOptions, BodyId, CapFamily, ClusterLayout, GENERATOR_KIND,
-    Mushroom, MushroomDetail, MushroomOptions, MushroomRecipe, Pattern,
+    Mushroom, MushroomDetail, MushroomOptions, Pattern,
 };
 use procgena_specimen::{Part, Specimen, SurfaceMesh, tags};
 
@@ -19,23 +23,23 @@ fn hashes_are_pinned() {
     // FNV-1a of "mushroom.generator.kind", checked by hand.
     assert_eq!(GENERATOR_KIND.salt(), 0x93d1_50bc);
     assert_eq!(hash(&MushroomOptions::default()), 0x51e3_65fa_2708_f856);
-    // In the order of `MushroomRecipe::all()`.
-    let pinned: [u64; 11] = [
-        0x1d5c_8771_b967_fedb, // Fly agaric
-        0xce23_c528_4586_9a83, // Porcini
-        0x23a6_32c7_92e1_f89c, // Chanterelle
-        0x72d0_f6d4_0cad_b3a2, // Parasol
-        0xf296_b0e4_6873_f8b2, // Liberty cap
-        0x8da3_4b63_3b1b_8c81, // Shaggy ink cap
-        0x0d1e_f283_db1b_0b4d, // Button
-        0x6707_f412_965b_ab89, // Enoki
-        0x03da_5782_a5ac_3951, // Puffball
-        0x5d5d_dfd0_6eb9_efc6, // Storybook
-        0x31de_f8e5_14c8_df28, // Fairy ring
+    // Every built-in recipe, by key.
+    let pinned: [(&str, u64); 11] = [
+        ("fly_agaric", 0x1d5c_8771_b967_fedb),
+        ("porcini", 0xce23_c528_4586_9a83),
+        ("chanterelle", 0x23a6_32c7_92e1_f89c),
+        ("parasol", 0x72d0_f6d4_0cad_b3a2),
+        ("liberty_cap", 0xf296_b0e4_6873_f8b2),
+        ("shaggy_ink_cap", 0x8da3_4b63_3b1b_8c81),
+        ("button", 0x0d1e_f283_db1b_0b4d),
+        ("enoki", 0x6707_f412_965b_ab89),
+        ("puffball", 0x03da_5782_a5ac_3951),
+        ("storybook", 0x5d5d_dfd0_6eb9_efc6),
+        ("fairy_ring", 0x31de_f8e5_14c8_df28),
     ];
-    assert_eq!(MushroomRecipe::all().count(), pinned.len());
-    for (recipe, value) in MushroomRecipe::all().zip(pinned) {
-        assert_eq!(hash(&recipe.mushroom), value, "{}", recipe.name);
+    assert_eq!(recipes().len(), pinned.len());
+    for (key, value) in pinned {
+        assert_eq!(hash(&recipe(key).mushroom), value, "{key}");
     }
     // The seed of slot 0 of the default pool in a World (or attachment) seeded
     // with 1.
@@ -45,7 +49,7 @@ fn hashes_are_pinned() {
 
 #[test]
 fn every_recipe_has_its_own_pool() {
-    let all: Vec<_> = MushroomRecipe::all().collect();
+    let all = recipes();
     for (i, a) in all.iter().enumerate() {
         for b in &all[i + 1..] {
             assert_ne!(a.mushroom.pool(), b.mushroom.pool(), "{} {}", a.key, b.key);
@@ -190,7 +194,7 @@ fn every_field_changes_the_hash() {
 fn equal_body_ids_mean_equal_bodies() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
     let attachment_options = AttachmentOptions::default();
-    for recipe in [MushroomRecipe::enoki(), MushroomRecipe::porcini()] {
+    for recipe in [recipe("enoki"), recipe("porcini")] {
         let mut options = recipe.mushroom.clone();
         let attachment = AttachedMushrooms::on(&host, &options, &attachment_options).unwrap();
         // The attachment's slot-0 specimen, grown on its own from its seed.
@@ -210,7 +214,7 @@ fn equal_body_ids_mean_equal_bodies() {
 
 #[test]
 fn a_mushroom_is_shaped_from_its_own_seed() {
-    let options = MushroomRecipe::enoki().mushroom.clone();
+    let options = recipe("enoki").mushroom.clone();
     assert!(options.cluster.stems > 1);
     let mushroom = Mushroom::new(options.clone()).unwrap();
     for (i, body) in mushroom.bodies().iter().enumerate() {
@@ -229,7 +233,7 @@ fn a_mushroom_is_shaped_from_its_own_seed() {
 #[test]
 fn a_attachment_seeds_its_variants_from_specimen_ids() {
     let host = Specimen::single(vec![Part::new([tags::GROUND], SurfaceMesh::ground(2.0, 8))]);
-    let options = MushroomRecipe::porcini().mushroom.clone();
+    let options = recipe("porcini").mushroom.clone();
     let attachment_options = AttachmentOptions {
         default_seed: 7,
         ..AttachmentOptions::default()

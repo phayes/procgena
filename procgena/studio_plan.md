@@ -404,9 +404,9 @@ engine-free parts (metadata, recipe library, references) live in
 
 ### The file
 
-Each generator crate ships one file per recipe kind next to its recipes,
-for example `tree/crates/procgena_tree/recipes/tree.meta.yml`,
-embedded with `include_str!` like the recipes. Proposed shape:
+Each generator crate ships one file per recipe kind in the crate, for
+example `tree/crates/procgena_tree/src/tree.meta.yml`, embedded with
+`include_str!`. Proposed shape:
 
 ```yaml
 # tree.meta.yml
@@ -1020,7 +1020,7 @@ own folders.
   numbers that may be unset; groups that name a `custom` control; choice
   lists a crate supplies (`ChoiceLists`); the Inspector `layout`; and
   `assert_in_step` and `variants` for tests.
-- **Per crate:** `recipes/<kind>.meta.yml`, a `<KIND>_META` constant, a
+- **Per crate:** a `<kind>.meta.yml`, a `<KIND>_META` constant, a
   `meta_choices()` where the file names lists, and `tests/meta.rs`, for
   tree, tree Scatter, stone, clump, mushroom, dead wood, fruit, flower,
   terrain and World. Settings today's studio didn't show are `hidden`

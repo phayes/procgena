@@ -26,6 +26,9 @@
 //! (`height_before_roads`), the full height (`height`), and the full
 //! height with its gradient (`sample`).
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,7 +36,7 @@ use std::time::{Duration, Instant};
 use glam::DVec2;
 use procgena_terrain::{
     Boundary, ChunkSource, Elevation, FeatureKind, FeatureLevel, RegionId, RegionProgress,
-    RegionStage, Terrain, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
+    RegionStage, Terrain, WorldTerrain, WorldTerrainOptions,
 };
 
 fn main() {
@@ -54,7 +57,7 @@ fn main() {
     let chunks: i64 = option("--chunks").map_or(0, |s| s.parse().expect("--chunks <n>"));
     let features_on = args.iter().any(|a| a == "--features-on");
 
-    for recipe in TerrainRecipe::all() {
+    for recipe in builtin::recipes() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }

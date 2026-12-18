@@ -31,7 +31,7 @@ use crate::key::ImpostorKey;
 use crate::material::{
     BakeOutput, ImpostorExtension, ImpostorMaterial, ImpostorUniform, impostor_base,
 };
-use procgena_impostor_bake::{ViewCoverage, view_basis, view_direction};
+use procgena_impostor_bake::{Sphere, ViewCoverage, view_basis, view_direction};
 
 /// One mesh of an object to bake, with the bake copies of its material that
 /// draw it into each texture: one per [`BakeOutput`] other than `None`.
@@ -116,14 +116,20 @@ pub struct Impostor {
     /// Base colour and coverage of every view. Texels the object doesn't
     /// cover have alpha 0 and the nearest covered texel's colour.
     pub albedo: Handle<Image>,
-    /// Normals and depth of every view. Normals are in the object's own
-    /// coordinates, encoded as `n * 0.5 + 0.5`, so every view stores them
-    /// alike. Alpha is the surface's depth across the bounding sphere,
-    /// towards that view's viewer: 0 at the sphere's far side, 0.5 at its
-    /// centre, 1 at its near side. Texels the object doesn't cover hold the
-    /// nearest covered texel's values, so filtering never pulls in
-    /// background.
+    /// Normals of every view, and their depth unless [`depth`](Self::depth)
+    /// holds it. Normals are in the object's own coordinates, encoded as
+    /// `n * 0.5 + 0.5`, so every view stores them alike. Alpha is the
+    /// surface's depth across the bounding sphere, towards that view's
+    /// viewer: 0 at the sphere's far side, 0.5 at its centre, 1 at its near
+    /// side. Texels the object doesn't cover hold the nearest covered
+    /// texel's values, so filtering never pulls in background.
     pub normal: Handle<Image>,
+    /// The depth of every view, as `normal`'s alpha would hold it, in a
+    /// single-channel texture of the atlas's size with every mip level.
+    /// Impostors loaded from disk have one, and `normal`'s alpha is then
+    /// unused; freshly baked ones keep depth in `normal`'s alpha and have
+    /// none. A material drawing the impostor must bind it when it is set.
+    pub depth: Option<Handle<Image>>,
     /// Roughness, reflectance, metallic and occlusion of every view, at
     /// half the atlas size with one mip level fewer, when the bake settings
     /// asked for a material texture
@@ -159,6 +165,7 @@ impl Impostor {
                 albedo: self.albedo.clone(),
                 normal: self.normal.clone(),
                 material: self.material.clone(),
+                depth: self.depth.clone(),
                 normals: self.normals,
             },
         }
@@ -220,6 +227,11 @@ pub struct Impostors {
     kept: HashMap<ImpostorKey, KeptImpostor>,
     /// Keys asked for through [`Impostors::request`].
     requested: HashSet<ImpostorKey>,
+    /// Keys asked for through [`Impostors::request_drawn`], with their frame
+    /// margins, until they are kept or fail.
+    drawn: HashMap<ImpostorKey, f32>,
+    /// Why each key that failed can't be baked.
+    failures: HashMap<ImpostorKey, String>,
 }
 
 /// An impostor in [`Impostors`], with its shared material.
@@ -269,6 +281,41 @@ impl Impostors {
         self.get(key)
     }
 
+    /// The impostor for `key` once it is ready, for an object the caller
+    /// draws itself, such as one that exists only in GPU buffers.
+    ///
+    /// The first call for `key` looks for it on disk, as [`request`](Self::request)
+    /// does. If it isn't there, the plugin makes textures for its first
+    /// level and lists them in the render world's
+    /// [`FirstLevelsToDraw`](crate::FirstLevelsToDraw),
+    /// where the caller draws them and hands them over with the sphere the
+    /// views are framed around. The plugin then finishes, keeps and saves
+    /// the impostor as it does its own bakes. Call this every frame until
+    /// the impostor arrives, or [`failure`](Self::failure) says why it
+    /// won't.
+    ///
+    /// `frame_margin` is how far each view's frame reaches past the sphere,
+    /// as a multiple of its radius: 1 frames the sphere exactly. It must be
+    /// finite and at least 1, and the same for every call with `key`; the
+    /// first call's value is used.
+    ///
+    /// Without a render world nothing can draw the first level, so the
+    /// request fails unless the impostor is on disk.
+    pub fn request_drawn(&mut self, key: ImpostorKey, frame_margin: f32) -> Option<&Impostor> {
+        if !self.kept.contains_key(&key) && !self.failures.contains_key(&key) {
+            self.drawn.entry(key).or_insert(frame_margin);
+        }
+        self.get(key)
+    }
+
+    /// Why the impostor of `key` can't be baked, if it failed: its bake
+    /// needs more than the device allows, its finishing failed, or its
+    /// caller couldn't draw or frame it. A key that fails isn't tried again
+    /// while the app runs.
+    pub fn failure(&self, key: ImpostorKey) -> Option<&str> {
+        self.failures.get(&key).map(String::as_str)
+    }
+
     /// Keeps `impostor` under `key`, with a new shared material
     /// ([`Impostor::material`]).
     pub(crate) fn keep(
@@ -278,7 +325,15 @@ impl Impostors {
         materials: &mut Assets<ImpostorMaterial>,
     ) {
         let material = materials.add(impostor.material());
+        self.drawn.remove(&key);
         self.kept.insert(key, KeptImpostor { impostor, material });
+    }
+
+    /// Records that `key` can't be baked, for `reason`, and logs it.
+    pub(crate) fn fail(&mut self, key: ImpostorKey, reason: String) {
+        error!("procgena_impostor: cannot bake impostor {key}: {reason}");
+        self.drawn.remove(&key);
+        self.failures.insert(key, reason);
     }
 }
 
@@ -387,19 +442,46 @@ pub(crate) fn check_bake_pipelines(
     *shared.lock().unwrap_or_else(PoisonError::into_inner) = ready;
 }
 
+/// A bake whose first level its caller draws, asked for with
+/// [`Impostors::request_drawn`].
+struct CallerBake {
+    key: ImpostorKey,
+    /// How far each view's frame reaches past the measured sphere, as a
+    /// multiple of its radius.
+    frame_margin: f32,
+    /// The first level the caller draws: colour, then normals and depth.
+    first: [Handle<Image>; 2],
+    /// The material's first level and own texture, if it has one.
+    material: Option<[Handle<Image>; 2]>,
+    /// Whether its textures are read back to be saved once finished.
+    read_back: bool,
+    /// Frames since the bake started, while it isn't kept.
+    frames: u32,
+    /// Whether the render world has submitted its finishing.
+    finished: bool,
+    /// The sphere its caller measured, once read back.
+    sphere: Option<Sphere>,
+    /// Its textures read back to be saved, if they arrive before it is
+    /// kept.
+    read: Option<Result<Vec<u8>, String>>,
+    /// The impostor, whose textures the GPU finishes into. Its centre and
+    /// radius are set once the sphere is read back.
+    impostor: Impostor,
+}
+
 /// The bakes in progress, and which layer slots they hold.
 #[derive(Resource, Default)]
 pub(crate) struct ActiveBakes {
     bakes: Vec<ActiveBake>,
-    /// Keys that can't be baked on this device, which aren't tried again.
-    failed: HashSet<ImpostorKey>,
+    /// Bakes whose first level their callers draw.
+    caller: Vec<CallerBake>,
 }
 
 impl ActiveBakes {
-    /// The bakes that have drawn for long enough, for the render world to
-    /// finish.
+    /// The bakes that have drawn for long enough, and the caller-drawn
+    /// bakes, for the render world to finish.
     pub(crate) fn to_finish(&self) -> impl Iterator<Item = ToFinish> + '_ {
-        self.bakes.iter().filter_map(|bake| {
+        let cameras = self.bakes.iter().filter_map(|bake| {
             Some(ToFinish {
                 key: bake.key,
                 config: finish::bake_config(bake.key.bake()),
@@ -410,15 +492,42 @@ impl ActiveBakes {
                     .as_ref()
                     .map(|textures| textures.each_ref().map(Handle::id)),
                 read_back: bake.read_back?,
+                drawn_by_caller: false,
             })
-        })
+        });
+        let callers = self
+            .caller
+            .iter()
+            .filter(|bake| !bake.finished)
+            .map(|bake| ToFinish {
+                key: bake.key,
+                config: finish::bake_config(bake.key.bake()),
+                first: bake.first.each_ref().map(Handle::id),
+                destination: [bake.impostor.albedo.id(), bake.impostor.normal.id()],
+                material: bake
+                    .material
+                    .as_ref()
+                    .map(|textures| textures.each_ref().map(Handle::id)),
+                read_back: bake.read_back,
+                drawn_by_caller: true,
+            });
+        cameras.chain(callers)
     }
 
     /// The finishing configuration of every bake in progress.
     pub(crate) fn configs(&self) -> impl Iterator<Item = BakeConfig> + '_ {
-        self.bakes
-            .iter()
-            .map(|bake| finish::bake_config(bake.key.bake()))
+        let cameras = self.bakes.iter().map(|bake| bake.key);
+        let callers = self.caller.iter().map(|bake| bake.key);
+        cameras
+            .chain(callers)
+            .map(|key| finish::bake_config(key.bake()))
+    }
+
+    /// Whether a bake of `key` is in progress, drawn by cameras or a
+    /// caller.
+    fn contains(&self, key: ImpostorKey) -> bool {
+        self.bakes.iter().any(|bake| bake.key == key)
+            || self.caller.iter().any(|bake| bake.key == key)
     }
 
     /// Takes the bake of `key` out, if it is in progress.
@@ -430,13 +539,14 @@ impl ActiveBakes {
 
 /// Starts baking requests that are ready, up to the settings' limit at a
 /// time, and answers requests whose impostor is already baked. A request
-/// whose bake the GPU can't do is logged once and left unanswered.
+/// whose bake the GPU can't do is logged once and left unanswered. Starts
+/// caller-drawn requests that aren't on disk, however many there are.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 pub(crate) fn start_bakes(
     mut commands: Commands,
     settings: Res<ImpostorSettings>,
     requests: Query<(Entity, &ImpostorRequest, Has<SharedRequest>), Without<BakedImpostor>>,
-    impostors: Res<Impostors>,
+    mut impostors: ResMut<Impostors>,
     mut active: ResMut<ActiveBakes>,
     mut reads: ResMut<DiskReads>,
     meshes: Res<Assets<Mesh>>,
@@ -469,23 +579,17 @@ pub(crate) fn start_bakes(
         }
 
         // Baking or being finished, for this request or another with the
-        // same key, or known not to bake on this device.
-        if active.failed.contains(&request.key)
-            || active
-                .bakes
-                .iter()
-                .any(|b| b.request == entity || b.key == request.key)
+        // same key, or known not to bake.
+        if impostors.failure(request.key).is_some()
+            || active.contains(request.key)
+            || active.bakes.iter().any(|b| b.request == entity)
         {
             continue;
         }
         if let Some(device) = &device
             && let Err(error) = finish::bake_config(request.key.bake()).validate(&device.limits())
         {
-            error!(
-                "procgena_impostor: cannot bake impostor {}: {error}",
-                request.key
-            );
-            active.failed.insert(request.key);
+            impostors.fail(request.key, error.to_string());
             continue;
         }
         let Some(slot) = (0..settings.concurrent_bakes)
@@ -520,6 +624,79 @@ pub(crate) fn start_bakes(
         );
         active.bakes.push(bake);
     }
+
+    // Caller-drawn requests: read from disk if there, otherwise started
+    // with empty first-level textures for their callers to draw.
+    let drawn: Vec<(ImpostorKey, f32)> = impostors.drawn.iter().map(|(k, m)| (*k, *m)).collect();
+    for (key, frame_margin) in drawn {
+        if active.contains(key) || reads.wait_for(key, &settings, bc7) {
+            continue;
+        }
+        if !(frame_margin.is_finite() && frame_margin >= 1.0) {
+            let reason = format!("the frame margin {frame_margin} isn't finite and at least 1");
+            impostors.fail(key, reason);
+            continue;
+        }
+        let config = finish::bake_config(key.bake());
+        let Some(device) = &device else {
+            let reason = "nothing can draw its first level without a render world";
+            impostors.fail(key, reason.into());
+            continue;
+        };
+        if let Err(error) = config.validate(&device.limits()) {
+            impostors.fail(key, error.to_string());
+            continue;
+        }
+        active.caller.push(start_caller_bake(
+            key,
+            frame_margin,
+            &config,
+            settings.cache_dir.is_some(),
+            &mut images,
+        ));
+    }
+}
+
+/// Starts the bake of `key`, whose first level its caller draws, laid out
+/// and finished as `config` says, with each view's frame reaching
+/// `frame_margin` times the measured sphere's radius. Its textures are
+/// read back to be saved if `read_back` is set.
+fn start_caller_bake(
+    key: ImpostorKey,
+    frame_margin: f32,
+    config: &BakeConfig,
+    read_back: bool,
+    images: &mut Assets<Image>,
+) -> CallerBake {
+    let ([colour, detail], first_material) = finish::first_level_images(config);
+    let [albedo, normal] = finish::destination_images(config);
+    let material = first_material
+        .zip(finish::material_image(config))
+        .map(|(first, finished)| [images.add(first), images.add(finished)]);
+    let bake = key.bake();
+    CallerBake {
+        key,
+        frame_margin,
+        first: [images.add(colour), images.add(detail)],
+        read_back,
+        frames: 0,
+        finished: false,
+        sphere: None,
+        read: None,
+        impostor: Impostor {
+            albedo: images.add(albedo),
+            normal: images.add(normal),
+            material: material.as_ref().map(|[_, finished]| finished.clone()),
+            depth: None,
+            normals: bake.normals,
+            frames: bake.frames,
+            coverage: bake.coverage,
+            // Set once the caller's sphere is read back.
+            center: Vec3::ZERO,
+            radius: 0.0,
+        },
+        material,
+    }
 }
 
 /// Ends bakes that have drawn for long enough.
@@ -530,6 +707,10 @@ pub(crate) fn start_bakes(
 /// [`cache_dir`](ImpostorSettings::cache_dir), its textures are then read
 /// back and saved. Without a render world, nothing draws, so the impostor
 /// is kept at once.
+///
+/// Caller-drawn bakes are kept once both their finishing is submitted and
+/// their sphere is read back, and fail if that takes longer than the
+/// settings allow. Without a render world they fail at once.
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 pub(crate) fn finish_bakes(
     mut commands: Commands,
@@ -562,6 +743,10 @@ pub(crate) fn finish_bakes(
             }
             impostors.keep(bake.key, bake.impostor, &mut materials);
         }
+        for bake in active.caller.drain(..) {
+            let reason = "nothing can draw its first level without a render world";
+            impostors.fail(bake.key, reason.into());
+        }
         return;
     };
 
@@ -577,6 +762,10 @@ pub(crate) fn finish_bakes(
     for report in reports.take() {
         match report {
             FinishReport::Finished(key) => {
+                if let Some(bake) = active.caller.iter_mut().find(|bake| bake.key == key) {
+                    bake.finished = true;
+                    continue;
+                }
                 let Some(bake) = active.remove(key) else {
                     continue;
                 };
@@ -589,19 +778,65 @@ pub(crate) fn finish_bakes(
                 impostors.keep(key, bake.impostor, &mut materials);
             }
             FinishReport::Failed(key, error) => {
-                error!("procgena_impostor: cannot finish impostor {key}: {error}");
                 if let Some(bake) = active.remove(key) {
                     for entity in bake.entities {
                         commands.entity(entity).despawn();
                     }
                 }
-                active.failed.insert(key);
+                active.caller.retain(|bake| bake.key != key);
+                impostors.fail(key, error);
+            }
+            FinishReport::Measured(key, measured) => {
+                let Some(bake) = active.caller.iter_mut().find(|bake| bake.key == key) else {
+                    continue;
+                };
+                match measured {
+                    Ok(sphere) => bake.sphere = Some(sphere),
+                    Err(error) => {
+                        active.caller.retain(|bake| bake.key != key);
+                        impostors.fail(key, error.to_string());
+                    }
+                }
             }
             FinishReport::Read(key, read) => {
+                // A caller-drawn bake can't be saved until its sphere is
+                // known, so its textures wait with it.
+                if let Some(bake) = active.caller.iter_mut().find(|bake| bake.key == key) {
+                    bake.read = Some(read);
+                    continue;
+                }
                 let bc7 = settings.save_as_bc7 && cache::supports_bc7(formats.as_deref());
                 writes.save(settings.cache_dir.as_deref(), key, read, bc7);
             }
         }
+    }
+
+    // Keep caller-drawn bakes that are finished and framed, and fail those
+    // that took too long.
+    let bc7 = settings.save_as_bc7 && cache::supports_bc7(formats.as_deref());
+    for mut bake in std::mem::take(&mut active.caller) {
+        if let (true, Some(sphere)) = (bake.finished, bake.sphere) {
+            bake.impostor.center = sphere.centre;
+            bake.impostor.radius = sphere.radius * bake.frame_margin;
+            if bake.read_back {
+                writes.expect(bake.key, &bake.impostor);
+                if let Some(read) = bake.read {
+                    writes.save(settings.cache_dir.as_deref(), bake.key, read, bc7);
+                }
+            }
+            impostors.keep(bake.key, bake.impostor, &mut materials);
+            continue;
+        }
+        bake.frames += 1;
+        if bake.frames > settings.caller_draw_frames {
+            let reason = format!(
+                "its first level wasn't drawn and framed within {} frames",
+                settings.caller_draw_frames
+            );
+            impostors.fail(bake.key, reason);
+            continue;
+        }
+        active.caller.push(bake);
     }
 }
 
@@ -768,6 +1003,7 @@ fn spawn_bake(
         albedo: images.add(albedo),
         normal: images.add(normal),
         material: material.as_ref().map(|(_, finished)| finished.clone()),
+        depth: None,
         normals: bake.normals,
         frames,
         coverage: bake.coverage,

@@ -1,0 +1,18 @@
+name: Flat Slab
+description: A broad, shallow slab with sharp edges.
+group: Large
+stone:
+  default_seed: 95
+  scale: 2.0
+  stretch:
+  - 1.0
+  - 0.3
+  - 0.8
+  carve:
+    steps: 24
+    smoothness: 0.03
+  surface:
+    displacement_scale: 0.12
+  material:
+    texture: jointed_ochre_cliff
+    texture_size: 0.8

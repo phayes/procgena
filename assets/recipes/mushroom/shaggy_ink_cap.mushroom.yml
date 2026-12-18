@@ -1,0 +1,24 @@
+name: Shaggy ink cap
+description: Tall egg-shaped white cap with shaggy scales.
+group: Mushrooms
+mushroom:
+  size: 0.06
+  cap:
+    family: ovate
+    height: 1.6
+  stem:
+    height: 1.6
+    radius: 0.12
+  warts:
+    count: 90
+    size: 0.09
+    size_jitter: 0.4
+    height: 0.2
+    coverage: 0.95
+  material:
+    cap_centre: "#c8b49a"
+    cap_rim: "#efe9df"
+    underside: "#3a3030"
+    stem_top: "#f2efe8"
+    stem_base: "#e4dfd4"
+    wart: "#d9cbb6"

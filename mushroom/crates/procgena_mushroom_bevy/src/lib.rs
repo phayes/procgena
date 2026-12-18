@@ -16,15 +16,20 @@
 //! Mushrooms are built on background threads, so they appear a moment
 //! after spawning.
 //!
+//! The built-in recipes are in the app's
+//! [`AssetLibrary`](procgena_core_bevy::AssetLibrary):
+//!
 //! ```no_run
 //! use bevy::prelude::*;
+//! use procgena_core_bevy::AssetLibrary;
 //! use procgena_mushroom::MushroomRecipe;
 //! use procgena_mushroom_bevy::{MushroomParams, MushroomPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, MushroomPlugin::default()))
-//!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(MushroomParams::recipe(MushroomRecipe::fly_agaric()));
+//!     .add_systems(Startup, |mut commands: Commands, library: Res<AssetLibrary>| {
+//!         let recipe = library.resolve::<MushroomRecipe>("fly_agaric").unwrap();
+//!         commands.spawn(MushroomParams::recipe(&recipe));
 //!     })
 //!     .run();
 //! ```
@@ -32,8 +37,9 @@
 //! ## Load a recipe file
 //!
 //! Save a mushroom recipe to `assets/mushrooms/pale_porcini.mushroom.yml`.
-//! It names a built-in recipe as its `base` and gives only the settings
-//! that differ; without a `base`, missing settings use their defaults.
+//! It names another recipe in the app's library as its `base` and gives
+//! only the settings that differ; without a `base`, missing settings use
+//! their defaults.
 //! Colours start with `#`, so quote them:
 //!
 //! ```yaml
@@ -157,7 +163,6 @@ impl Default for MushroomPlugin {
 
 impl Plugin for MushroomPlugin {
     fn build(&self, app: &mut App) {
-        procgena_core_bevy::AssetLibrary::register::<procgena_mushroom::MushroomRecipe>(app);
         procgena_texture_bevy::install(app);
         load_shader_library!(app, "shaders/mushroom_triplanar.wesl");
         embedded_asset!(app, "shaders/mushroom_vertex.wesl");
@@ -198,8 +203,10 @@ impl Plugin for MushroomPlugin {
 /// drawing. The plugin and the tests (which run without a renderer) both
 /// use it. Impostors wait until the impostor plugin's resources exist.
 pub(crate) fn add_systems(app: &mut App, impostor: Option<BakeSettings>) {
+    procgena_core_bevy::AssetLibrary::register::<procgena_mushroom::MushroomRecipe>(app);
+    let library = procgena_core_bevy::AssetLibrary::loader_library(app);
     app.init_asset::<MushroomRecipeAsset>()
-        .register_asset_loader(MushroomRecipeLoader)
+        .register_asset_loader(MushroomRecipeLoader { library })
         .init_resource::<MushroomCache>()
         .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()

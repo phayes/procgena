@@ -1,0 +1,26 @@
+name: Silver Furrowed Bark
+description: Cool grey ridges divided by deep-looking vertical cracks.
+group: Bark
+texture:
+  default_seed: 957749
+  color:
+  - 0.612
+  - 0.606
+  - 0.578
+  accent:
+  - 0.235
+  - 0.233
+  - 0.202
+  highlight:
+  - 0.752
+  - 0.742
+  - 0.751
+  contrast: 1.18
+  grain: 0.55
+  cracks: 0.53
+  scars: 0.0
+  roughness: 0.687
+  roughness_variation: 2.1
+  relief: 0.214
+  scale: 0.65
+  weathering: 0.05

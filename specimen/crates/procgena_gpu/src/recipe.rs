@@ -1,6 +1,6 @@
 //! The editor and the GPU path share the generators' own file formats.
 use procgena_core::{
-    library::{Layer, Library},
+    library::{ASSETS_ENV, Layer, Library, assets_dir},
     meta::{ChoiceLists, KindMeta},
     recipe::{Recipe, from_value, to_value},
 };
@@ -31,6 +31,16 @@ pub fn family(kind: &str) -> &'static str {
     }
 }
 
+/// A library of every kind in [`KINDS`], holding the built-in recipes from
+/// the folder of built-in assets, [`assets_dir`], and no project. Kinds
+/// registered in it later take their built-ins from that folder too.
+///
+/// # Panics
+///
+/// If the folder of built-in assets can't be read, or isn't one: the
+/// message names the folder, and says to set `PROCGENA_ASSETS` to the
+/// `assets` folder of a procgena checkout.
+#[must_use]
 pub fn registry() -> Library {
     let mut r = Library::new();
     r.register::<FloraRecipe>()
@@ -41,7 +51,24 @@ pub fn registry() -> Library {
         .register::<DeadwoodRecipe>()
         .register::<TextureRecipe>()
         .register::<StoneRecipe>();
+    load_builtin_assets(&mut r);
     r
+}
+
+/// Loads the folder of built-in assets, [`assets_dir`], into `library`.
+///
+/// # Panics
+///
+/// If the folder can't be read, as for [`registry`].
+fn load_builtin_assets(library: &mut Library) {
+    let assets = assets_dir();
+    if let Err(error) = library.load_assets(&assets) {
+        panic!(
+            "can't read the built-in assets folder {}: {error}. Set {ASSETS_ENV} to the \
+             `assets` folder of a procgena checkout",
+            assets.display()
+        );
+    }
 }
 
 /// The choice lists that pick a texture by its key.

@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::Path;
 
+use procgena_core::library::{Library, assets_dir};
 use procgena_mushroom::export::{gltf, obj};
 use procgena_mushroom::{Mushroom, MushroomRecipe};
 
@@ -16,8 +17,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/procgena_mushroom_export");
     fs::create_dir_all(&dir)?;
 
-    for recipe in MushroomRecipe::all() {
-        let mushroom = Mushroom::from_recipe(recipe)?;
+    // The built-in recipes, from the assets folder.
+    let mut library = Library::new();
+    library.register::<MushroomRecipe>();
+    library.load_assets(&assets_dir())?;
+
+    for entry in library.entries("mushroom") {
+        let recipe = library.resolve::<MushroomRecipe>(&entry.key)?;
+        let mushroom = Mushroom::from_recipe(&recipe)?;
         let meshes = mushroom.lod_meshes().map(|(_, mesh)| mesh);
         let name = &recipe.key;
 

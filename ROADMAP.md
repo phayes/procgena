@@ -1135,8 +1135,9 @@ plugins. Terrain arrays and standalone export clients still need integration.
 #### R4: Promotion and Bevy queries everywhere
 
 - **Covers:** TODO "Bevy queries and promotion" (rule 7), generalising
-  `GroveTrees` and `PromotedTree`. Picking returns a `DrawHandle`, turned
-  into an address through each loaded chunk's map (D3).
+  Flora's promotion (`procgena_flora_bevy`'s `promote.rs`). Picking
+  returns a `DrawHandle`, turned into an address through each loaded
+  chunk's map (D3).
 - **Needs:** R2, C2 (copy ids). Plant needs stable GPU identifiers from R3.
 
 #### I1: Impostors per specimen
@@ -1222,10 +1223,9 @@ confused with the B1 milestone or the D1 and D2 gates.
 
 #### I2: Impostors prepared per Ecotope
 
-- **Covers:** baking ahead moves from the grove to the Ecotope.
-  Preparing an Ecotope bakes every specimen slot its layers can draw,
-  across all their asset kinds, generalising today's `grove_variants` and
-  `PrepareGrove`. Streaming (S1) then prepares the Ecotopes of regions it
+- **Covers:** baking ahead for the Ecotope. Preparing an Ecotope bakes
+  every specimen slot its layers can draw, across all their asset kinds.
+  Streaming (S1) then prepares the Ecotopes of regions it
   plans ahead, and a World prepares the union of its Ecotopes' slots
   without baking a shared slot twice.
 - **Needs:** I1, C3 (Ecotopes, and each layer offering its slots' `Specimen`s
@@ -1492,23 +1492,50 @@ chain and its distances stay as they are.
   copy; stones, dead wood and mushrooms ask for one. It stores
   averaged normals unless a bake asks for unit ones, and lights every
   impostor with the light calculation through Bevy's lights, shadows and
-  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now;
-  trees wait for step 5. With each lit by its own material, the median
+  fog (`shaders/lit.wesl`). Stones, dead wood and mushrooms use both now,
+  and so does the deprecated tree crate, with default settings and no
+  tuning; Flora's trees use them since step 5. With each lit by its own material, the median
   brightness against the mesh at sizes 0.04, 0.18 and 0.5 is 1.00, 1.00
   and 1.00 for the boulder, 1.06, 1.00 and 0.98 for the limb, and 1.03,
   1.01 and 1.00 for the agaric; no outline or area figure moved. In a
   trial with matched materials the oak came within 0.03 of its mesh at
   every size, and the fir stayed 5–7% dark, from side views of its
   needles.
-  Of step 7, the view directions, card placement and the depth search have
-  moved into the new crate. Each is one WESL source that Bevy loads and
-  Studio can link. Saved impostors are now KTX2 only, as exact
-  RGBA with Zstd. BC7 is off unless asked for: saved as BC7, the lichen
-  boulder's outline and the fallen limb's overlap and brightness move by
-  more than the plan allows, and one 2048-texel impostor takes about 20 s
-  to compress on one background thread. Depth alone causes it: colour,
-  outline and normals pass as BC7 when depth is stored exactly. The plan's
-  "Saved files" stands until the user decides where depth goes.
+  Step 5 has moved Flora's trees onto the shared baker. Flora draws each
+  tree's first level (`Impostors::request_drawn`, which Studio can use
+  too), and the new crate frames, fills and shrinks it, with the trees'
+  material texture, averaged normals, and coverage averaged in the smaller
+  levels (`LevelCoverage::Averaged`); trees use the same keys and disk
+  cache as the other assets. The light calculation now averages Bevy's
+  ambient reflection over the surfaces' angles to the viewer, which the
+  fir's small levels needed. The median brightness against the mesh at
+  0.04, 0.18 and 0.5 is now 0.98, 1.01 and 1.02 for the oak, 0.75, 0.89
+  and 0.88 for the fir, 1.00, 1.00 and 1.00 for the boulder, 1.06, 1.00
+  and 0.99 for the limb, and 1.04, 1.01 and 1.01 for the agaric. Against
+  step 1 the trees miss the plan's limits six times, all at 0.04 or in
+  the fir's outline: the oak's area at 0.04 (0.93 against 0.96), the
+  fir's area (0.80 against 0.82) and brightness (0.75 against 0.80) at
+  0.04, and the fir's `edge_95` at 0.04, 0.18 and 0.5 (3.8, 6.2 and 12.6
+  against 3.2, 5.5 and 11.0). A tree's impostor textures take 15.2 MiB. In one
+  timing run on a busy machine tree impostors drew about twice as slowly
+  as in step 1; how much of that is step 5's and how much the light
+  calculation's is still to be measured.
+  Of step 7, the view directions, card placement, the depth search and the
+  saved-file format have moved into the new crate. The shaders are each
+  one WESL source that Bevy loads and Studio can link; the format
+  (`procgena_impostor_bake::saved`) writes and reads a whole impostor's
+  files without Bevy, and the Bevy crate keeps only the folders, the
+  background tasks and the `Image`s. What is left of step 7 is the
+  renaming. Saved impostors are now KTX2 only, with Zstd, and by
+  default BC7, with depth as BC4 in a file of its own and none in the
+  normal file. Loaded again, all five subjects stay within the plan's
+  limits of their fresh bakes at 0.04, 0.18 and 0.5; the closest are the
+  fallen limb's `edge_95` at 0.04 (4.74 to 5.00, limit 5.24) and the
+  Douglas fir's at 0.18 (6.24 to 6.52, limit 6.87). A 2048-texel
+  impostor loaded from disk takes 14.0 MB without its material texture,
+  against 44.7 MB for a fresh bake. Compressing one takes several seconds
+  on one background thread. A fresh bake still keeps depth in the normal
+  atlas's alpha, so its GPU memory is unchanged.
 - **What step 1 found:** today's impostors save GPU time only for trees
   that are small on screen. At larger sizes, and for the stone, dead wood
   and mushroom tested at every size timed, the lower mesh is faster. Each
@@ -1546,21 +1573,15 @@ chain and its distances stay as they are.
   [docs/decisions/impostor](docs/decisions/impostor/README.md).
 - **Faults found and not fixed.** Step 4 is for the brightness ones. No step
   covers the others yet:
-  - **Every tree impostor is as rough and as reflective as every other.**
-    Flora's impostors have no material texture, so the shader uses
-    roughness 0.9 and reflectance 0.5 for all of them. The fir's needles
-    are about 0.48 rough, which is the fir's biggest fault, making it
-    12–15% too dark. Trees get their own material with step 5.
   - **Bake keys miss shared shader modules.** Each key covers the impostor
     crate's bake and finishing shaders and each asset's own bake shaders,
     but not the modules those import (such as the shared dither and
     triplanar code) or Bevy's, so a change there doesn't re-bake. The
     finisher's list of shaders (`FINISHER_SHADERS`) is kept by hand beside
-    the code that builds them.
-  - **The oak is too bright**, most of all when small. Flora's impostors
-    make the averaged normal full length again, which throws away how much
-    the normals under a pixel disagree. The light calculation fixes this
-    for impostors from the shared baker; the oak gets it with step 5.
+    the code that builds them. A tree's key also misses the tree
+    generator's own shader code and any authored branch-card files.
+  - **One failed tree impostor fails its whole batch**, including one that
+    times out, so every tree in that batch keeps its lower mesh.
   - **The light calculation leaves out a few of Bevy's lighting
     features**: textures projected by lights, a point or spot light's
     radius (each lights impostors as a point), the atmosphere's dimming of
@@ -1569,16 +1590,39 @@ chain and its distances stay as they are.
     about 80 for Bevy's.
   - **The fir with the sun behind it** is 10–40% darker than its mesh, more
     when small. Cause not found.
-  - **The fir's mesh gets about 25% brighter when small**, through its leaf
+  - **The fir's impostor gets darker in sunlight when small.** Lit by the
+    sun alone, its median brightness falls from 0.128 at 0.18 to 0.118 at
+    0.04 while its colour and material stay the same at every level. The
+    light calculation treats the normals under a texel as spread evenly
+    around their average. Under a small fir texel they form two groups:
+    most lie near the average, and 5–18% point nearly the opposite way.
+    The opposite group catches a bright rim of sunlight on the mesh that
+    the calculation mostly loses. The error depends on the sun: 16–33%
+    too dark with the sun 45–75° high, and up to 17% too bright at 15°,
+    so no fixed correction helps. Two fixes wait for the user's decision.
+    One stores the average of the facing needles and of the grazing ones
+    separately: a texture more per impostor and twice the work per
+    light, recovering about half the loss with a high sun. The other
+    changes Flora's needle shading so needles facing away from the
+    viewer don't shine, which changes the mesh's look as well. The
+    figures are in the lighting worker's notes, `impostor_brightness/fir_sun/NOTES.md`.
+  - **Ambient light on smooth, dark surfaces strays when spread.** The
+    light calculation averages Bevy's ambient reflection over the cosines
+    to the viewer as an even interval, which strays up to 15% from the
+    average over the cone for a dark surface 0.5 rough. It stays within 4%
+    at the fir's roughness.
+  - **The fir's mesh gets about 15% brighter when small**, through its leaf
     texture's smaller mip levels. The impostor doesn't follow it. Flora's
-    bake also reads that texture without the mesh's anisotropic filtering.
+    bake reads that texture without the mesh's anisotropic filtering. Read
+    with the mesh's own sampler, the fir's impostor covered 11–12% less
+    area at every size and the oak's 4% less at 0.04, which misses the
+    plan's limits by more, so the bake keeps its own sampler.
   - **The fir loses area when small.** Flora's small mip levels aren't the
     cause: the ones used at these sizes hold 2–8% more leaf than full size.
   - **The limb loses area when small**, because twigs thinner than a texel
     average below the 0.5 cut-off in the smaller mip levels. Parallax adds
     5–8%.
   - **Studio's canopy tiles** are lit as if in full sun.
-  - **A tree's bark back faces** reach its impostor textures.
   - **Naga's Metal output can't multiply some vectors by a matrix.** In a
     WESL struct, a three-component vector followed by a scalar is written
     as a packed vector, which Metal won't multiply by a matrix. The surface
@@ -3320,8 +3364,8 @@ decisions and each step's "done when" are in
 | Milestone | Covers | Needs |
 |---|---|---|
 | **AL1** Core library | `assets/`, `tags` and `aliases` in recipe files, `procgena_core::library` in place of `recipe::Registry`, linked references, search. **Status: built (2026-12-16).** All 1,693 built-in recipes written out as files load in 187 ms in a release build. Churn window | None |
-| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** Still open: `procgena_tree_bevy`, which is not in the workspace and does not build, reads grove files without a library | AL1; step 1 of the impostor overhaul |
-| **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted | AL2 |
+| **AL2** No global lookups | Biomes, Ecotopes, Worlds, textures and the Bevy plugins take recipes from a library that is passed in. **Status: built (2026-12-17).** | AL1; step 1 of the impostor overhaul |
+| **AL3** Move the recipes | Each kind's built-ins become files, compared with the code versions before those are deleted. **Status: in progress.** Every library reads the assets folder. Texture, stone, clump, mushroom, dead wood, fruit, flower, terrain and the deprecated tree are files only. Still in code: plant, flora, Ecotopes, Biomes and Worlds | AL2 |
 | **AL4** Delete the old path | `catalogue!`, the code catalogues and the Studio collection. Churn window | AL3 |
 | **AL5** Studio search | Studio lists and searches the library, and opens a draft only when needed | AL4 |
 | **AL6** Cards | Leaf and twig card images in `assets/textures/` | AL1 |
@@ -3339,7 +3383,7 @@ each other, keep superseded decisions, or report stale status. Every
 document is treated by its class:
 
 - **Evergreen** (ARCHITECTURE.md, ROADMAP.md, CLAUDE.md, READMEs, and
-  reference docs such as `tree/docs/groves.md` and `plant/docs/`):
+  reference docs such as `plant/docs/`):
   corrected in place, so they describe only the current design and
   current status, with no history.
 - **Obsolete plans** for finished work (for example

@@ -1,0 +1,29 @@
+name: Plains
+description: Nearly flat land with slow swells and small bumps.
+group: Land
+terrain:
+  base:
+    elevation: 10.0
+    swells:
+      height: 3.0
+      wavelength: 1000.0
+      roughness: 0.4
+    hills:
+      height: 0.75
+      wavelength: 125.0
+      octaves: 5
+    mountains:
+      coverage: 0.0
+    erosion: 0.3
+  edges:
+    stiffness: 0.5
+    margin: 125.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

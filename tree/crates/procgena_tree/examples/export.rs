@@ -28,9 +28,11 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use procgena_core::library::{Library, assets_dir};
 use procgena_tree::export::TextureRef;
 use procgena_tree::export::gltf::{EmbeddedImage, GltfOptions, GltfTextures, ImageFormat, to_glb};
 use procgena_tree::export::obj::{ObjOptions, to_obj};
+use procgena_tree::procgena_fruit::{FlowerRecipe, FruitRecipe};
 use procgena_tree::{RigOptions, TextureSize, Tree, TreeRecipe};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -85,8 +87,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
     };
 
-    for recipe in TreeRecipe::all() {
-        let tree = Tree::from_recipe(recipe)?;
+    // The built-in trees, with the fruit and flowers they name.
+    let mut library = Library::new();
+    library
+        .register::<TreeRecipe>()
+        .register::<FruitRecipe>()
+        .register::<FlowerRecipe>();
+    library.load_assets(&assets_dir())?;
+
+    for entry in library.entries("tree") {
+        let recipe = library.resolve::<TreeRecipe>(&entry.key)?;
+        let tree = Tree::from_recipe(&recipe)?;
         let stem = &recipe.key;
 
         // Save full-detail geometry with relative paths to the copied images.

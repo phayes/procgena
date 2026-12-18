@@ -1,0 +1,33 @@
+name: Spalled Sandstone
+description: Warm ochre stone with fine sediment and shallow pits.
+group: Rock
+texture:
+  pattern: spalled
+  default_seed: 11665
+  color:
+  - 0.661
+  - 0.557
+  - 0.409
+  accent:
+  - 0.504
+  - 0.47
+  - 0.373
+  highlight:
+  - 0.69
+  - 0.563
+  - 0.173
+  contrast: 1.12
+  grain: 0.42
+  coverage: 0.14
+  cracks: 0.19
+  lichen: 0.65
+  scars: 0.86
+  roughness: 0.8398
+  roughness_variation: 0.8191
+  occlusion_strength: 1.0539
+  occlusion_bias: 0.0088
+  height_center: 0.4115
+  height_contrast: 1.9683
+  relief: 1.99
+  scale: 0.92
+  weathering: 0.81

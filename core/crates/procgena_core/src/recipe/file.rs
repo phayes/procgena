@@ -130,17 +130,31 @@ impl RecipeMeta {
 ///
 /// Returns a [`RecipeFileError`] for text that isn't YAML, keys or settings
 /// the file can't have, a `base` that names no built-in recipe, and
-/// settings that fail [`Recipe::check`].
+/// settings that fail [`Recipe::check`]. A file of a kind with no built-in
+/// recipes in code (an empty [`Recipe::all`]) that names any `base` is a
+/// [`RecipeFileError::BaseNeedsLibrary`]: read it with
+/// [`Library::read`](crate::library::Library::read).
 pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
     let document = Document::parse(P::KIND, text)?;
     let meta = RecipeMeta::from_document(key, &document);
 
     // Start from the base recipe's options, or the defaults.
     let base = match &document.base {
-        Some(base) => Some(P::named(base).ok_or_else(|| RecipeFileError::UnknownBase {
-            key: base.clone(),
-            known: P::all().map(|recipe| recipe.key().to_owned()).collect(),
-        })?),
+        Some(base) => Some(match P::named(base) {
+            Some(found) => found,
+            None if P::all().next().is_none() => {
+                return Err(RecipeFileError::BaseNeedsLibrary {
+                    kind: P::KIND.to_owned(),
+                    key: base.clone(),
+                });
+            }
+            None => {
+                return Err(RecipeFileError::UnknownBase {
+                    key: base.clone(),
+                    known: P::all().map(|recipe| recipe.key().to_owned()).collect(),
+                });
+            }
+        }),
         None => None,
     };
     let mut value = match base {

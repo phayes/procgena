@@ -2,8 +2,8 @@
 //! defaults before the shipped recipes became Valheim-sized.
 //!
 //! Tests and examples use them so that their recorded figures keep the
-//! meaning they were measured with. They are not recipes: they are not in
-//! [`TerrainRecipe::all`] and the studio doesn't list them. They may be
+//! meaning they were measured with. They are not recipes: no recipe file in
+//! the assets folder holds them, and the studio doesn't list them. They may be
 //! removed once no test needs them.
 
 use std::borrow::Cow;
@@ -13,8 +13,11 @@ use glam::DVec2;
 
 use crate::elevation::ElevationOptions;
 use crate::graph::{MIN_EDGE, RegionGraphOptions};
-use crate::options::{BaseOptions, EdgeOptions, MountainLayer, NoiseLayer, TerrainOptions};
-use crate::recipes::{TerrainRecipe, features, no_mountains};
+use crate::options::{
+    BaseOptions, EdgeOptions, FeatureOptions, MountainLayer, NoiseLayer, RiverOptions, RoadOptions,
+    TerrainOptions,
+};
+use crate::recipes::TerrainRecipe;
 use crate::scale::WorldScale;
 use crate::warp::BorderWarp;
 use crate::world::WorldTerrainOptions;
@@ -217,6 +220,38 @@ fn mountains() -> TerrainOptions {
     }
 }
 
+/// A mountain layer that adds nothing, with ridges `wavelength` metres
+/// apart should its height be raised.
+fn no_mountains(wavelength: f32) -> MountainLayer {
+    MountainLayer {
+        height: 0.0,
+        wavelength,
+        coverage: 0.0,
+        octaves: 6,
+    }
+}
+
+/// River and road settings: sources per km², river width (m), least
+/// distance between sources (m), shortest river kept (m), and the steepest
+/// comfortable road grade. Roads may climb up to twice that grade, but
+/// never more than 0.25.
+fn features(density: f32, width: f32, spacing: f32, min_length: f32, grade: f32) -> FeatureOptions {
+    FeatureOptions {
+        rivers: RiverOptions {
+            density,
+            width,
+            spacing,
+            min_length,
+            ..RiverOptions::default()
+        },
+        roads: RoadOptions {
+            grade,
+            max_grade: (2.0 * grade).min(0.25).max(grade),
+            ..RoadOptions::default()
+        },
+    }
+}
+
 /// Enable the feature test workloads for a shipped terrain. Drylands
 /// have sparse sources and the sea floor has no local rivers or roads.
 pub fn with_features(recipe: &TerrainRecipe) -> TerrainOptions {
@@ -245,7 +280,12 @@ mod tests {
     fn fixtures_are_valid_and_unlisted() {
         for fixture in all() {
             assert_eq!(fixture.terrain.validate(), Ok(()), "{}", fixture.key);
-            assert!(TerrainRecipe::named(&fixture.key).is_none());
+            let built_in = crate::test_library::library().resolve::<TerrainRecipe>(&fixture.key);
+            assert!(
+                built_in.is_err(),
+                "{} is also a built-in recipe",
+                fixture.key
+            );
         }
         assert_eq!(regions_medium().validate(), Ok(()));
         assert_eq!(elevation_medium().validate(), Ok(()));

@@ -87,24 +87,31 @@ Every saved impostor is a set of KTX2 files, one per texture, whether it is
 in a cache folder or shipped with a game. There are no PNG files, no text
 file, and no separate step to compress a cache for shipping.
 
-- **Pixels are BC7**, which the GPU reads directly, so an impostor loaded
-  from disk takes a quarter of the memory. Compressing runs in the
+- **Colour, normals and the material texture are BC7, and depth is BC4 in
+  a file of its own**, all of which the GPU reads directly. The normal
+  file holds no depth. A 2048-texel impostor loaded from disk takes
+  14.0 MB without its material texture, against 44.7 MB for a fresh bake
+  and 50.3 MB loaded as exact pixels. Compressing runs in the
   background after a bake, and nothing waits for it.
 - **Each size is also compressed with Zstd**, through KTX2's own setting for
   it, written with the `ruzstd` crate that Bevy already uses to read it. For
   the stone impostor measured, that is about 4.4 MB in all, against 14.9 MB
   as PNG.
-- **Where the GPU has no BC7**, the same files hold exact RGBA pixels with
-  Zstd.
+- **Where the GPU has no BC7 or BC4**, the same files hold exact pixels
+  with Zstd: RGBA, and one byte per texel for depth.
+- **A fresh bake keeps depth in the normal atlas's alpha** on the GPU, as
+  the bake writes it; depth moves to its own texture only when the
+  impostor is saved.
 - **The bounds and the view layout** are stored in the file's key and value
   data. A set counts only when every file is there and they belong to the
   same bake, so a half-written one is never used.
 - Every size must be a whole number of 4 × 4 blocks, so Flora's smallest
   view, 3 texels, is dropped.
 
-BC7 loses some detail, and normals suffer most. It must meet the limits a
-move is judged by. If it doesn't, normals and depth get formats made for
-them (BC5 and BC4), at half as much again for that texture.
+Saved impostors must meet the limits a move is judged by, against fresh
+bakes. Depth in the normal atlas's alpha as BC7 does not: it moves the
+outline and the overlap. Depth as BC4 in its own file, with BC7 normals,
+does, for every subject tested.
 
 ## Lighting
 

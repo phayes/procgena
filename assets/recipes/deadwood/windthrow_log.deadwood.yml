@@ -1,0 +1,18 @@
+name: Windthrow log
+description: "Windthrow: a trunk brought down by wind. It has a sawn base, a jagged broken tip and branch stubs."
+group: Logs
+deadwood:
+  default_seed: 12
+  decay: 1.5
+  length: 4.0
+  diameter: 0.45
+  taper: 0.7
+  ends:
+    base:
+      tilt: 8.0
+    tip:
+      jaggedness: 0.45
+      splinters: 8
+      one_sided: 0.6
+  stubs:
+    per_metre: 2.0

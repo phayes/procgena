@@ -12,6 +12,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
@@ -20,16 +22,25 @@ use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats, ImageSam
 use bevy::prelude::*;
 use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_asset::RenderAssets;
+use bevy::render::render_resource::{
+    BufferInitDescriptor, BufferUsages, LoadOp, Operations, RenderPassColorAttachment,
+    RenderPassDescriptor, StoreOp, TextureFormat,
+};
+use bevy::render::renderer::{RenderDevice, RenderQueue};
+use bevy::render::texture::GpuImage;
+use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use procgena_impostor::{
-    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, Impostor, ImpostorBakeCamera,
-    ImpostorBatch, ImpostorBatchProgress, ImpostorKey, ImpostorMaterial, ImpostorPlugin,
-    ImpostorQuad, ImpostorRequest, ImpostorSettings, ImpostorWrites, Impostors, bake_standard,
+    BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, FirstLevelToDraw,
+    FirstLevelsToDraw, Impostor, ImpostorBakeCamera, ImpostorBatch, ImpostorBatchProgress,
+    ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings,
+    ImpostorWrites, Impostors, bake_standard,
 };
+use procgena_impostor_bake::saved;
 
 /// The longest the test waits for anything before failing.
 const LIMIT: Duration = Duration::from_secs(120);
@@ -40,9 +51,26 @@ const BAKE: BakeSettings = BakeSettings::new(8, 256);
 /// Mip levels of `BAKE`'s atlases: views of 256 down to 8 texels.
 const LEVELS: u32 = 6;
 
-/// The two saved textures: their name in the files, and whether they hold
+/// The two saved atlases: their name in the files, and whether they hold
 /// sRGB colour.
 const TEXTURES: [(&str, bool); 2] = [("albedo", true), ("normal", false)];
+
+/// The saved depth: its name in the files, and that it is linear.
+const DEPTH: (&str, bool) = ("depth", false);
+
+/// The formats of colour, normals and depth saved exactly.
+const EXACT: [TextureFormat; 3] = [
+    TextureFormat::Rgba8UnormSrgb,
+    TextureFormat::Rgba8Unorm,
+    TextureFormat::R8Unorm,
+];
+
+/// The formats of colour, normals and depth saved in blocks.
+const BLOCKS: [TextureFormat; 3] = [
+    TextureFormat::Bc7RgbaUnormSrgb,
+    TextureFormat::Bc7RgbaUnorm,
+    TextureFormat::Bc4RUnorm,
+];
 
 /// An app that renders without a window, with impostors saved to `cache`,
 /// as BC7 where it can be if `save_as_bc7` is set. Unless `bc7` is set,
@@ -263,19 +291,52 @@ fn decode_bc7(image: &Image) -> Vec<Level> {
     let mut at = 0;
     for level in 0..image.texture_descriptor.mip_level_count {
         let side = image.width() >> level;
-        let blocks = side / 4;
-        let mut pixels = vec![0; (side * side * 4) as usize];
-        for by in 0..blocks {
-            for bx in 0..blocks {
-                let start = ((by * 4 * side + bx * 4) * 4) as usize;
-                bcdec_rs::bc7(&data[at..at + 16], &mut pixels[start..], side as usize * 4);
-                at += 16;
-            }
-        }
+        let length = (side as usize / 4).pow(2) * 16;
+        let pixels = saved::decode_bc7(&data[at..at + length], side).unwrap();
+        at += length;
         levels.push(Level { side, data: pixels });
     }
     assert_eq!(at, data.len(), "every block belongs to a level");
     levels
+}
+
+/// Every level of `image`, a one-channel texture of single bytes or of BC4
+/// blocks, as bytes, from the full size down.
+fn depth_levels(image: &Image) -> Vec<Vec<u8>> {
+    let data = image.data.as_ref().unwrap();
+    let bc4 = image.texture_descriptor.format == TextureFormat::Bc4RUnorm;
+    let mut levels = Vec::new();
+    let mut at = 0;
+    for level in 0..image.texture_descriptor.mip_level_count {
+        let side = image.width() >> level;
+        if !bc4 {
+            let length = (side * side) as usize;
+            levels.push(data[at..at + length].to_vec());
+            at += length;
+            continue;
+        }
+        let length = (side as usize / 4).pow(2) * 8;
+        levels.push(saved::decode_bc4(&data[at..at + length], side).unwrap());
+        at += length;
+    }
+    assert_eq!(at, data.len(), "every byte belongs to a level");
+    levels
+}
+
+/// `normals`, the levels of a saved normal atlas, with the levels of
+/// `depth` put back in their alpha, as the GPU holds a fresh impostor's
+/// normal atlas. Checks that the saved normals' alpha was at least
+/// `alpha`: 255 when saved exactly, 254 as BC7.
+fn with_depth(mut normals: Vec<Level>, depth: &[Vec<u8>], alpha: u8) -> Vec<Level> {
+    assert_eq!(normals.len(), depth.len(), "as many depth levels");
+    for (level, depth) in normals.iter_mut().zip(depth) {
+        assert_eq!(level.data.len(), depth.len() * 4);
+        for (texel, &d) in level.data.chunks_mut(4).zip(depth) {
+            assert!(texel[3] >= alpha, "the saved normals hold no depth");
+            texel[3] = d;
+        }
+    }
+    normals
 }
 
 /// The median, 95th percentile and largest of `values`.
@@ -398,9 +459,10 @@ fn assert_made_from_full(full: [&Level; 2], small: [&Level; 2], level: u32) {
 }
 
 /// Asks a fresh app on `cache` for the impostor saved under `slot`, and
-/// checks that it is read from disk, not baked, with its textures in
-/// `formats` and every level. Returns how long it took to arrive.
-fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -> Duration {
+/// checks that it is read from disk, not baked, with its colour, normals
+/// and depth in `formats` and every level. Returns how long it took to
+/// arrive.
+fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 3]) -> Duration {
     let mut app = headless_app(cache, bc7, true);
     let mut cameras = HashSet::new();
     let asked = request(&mut app, slot, BAKE);
@@ -411,9 +473,14 @@ fn load_again(cache: &Path, bc7: bool, slot: u32, formats: [TextureFormat; 2]) -
     assert!(cameras.is_empty(), "a saved impostor is not baked again");
     let impostor = baked(&app, entity).unwrap().0;
     let images = app.world().resource::<Assets<Image>>();
+    let depth = impostor
+        .depth
+        .as_ref()
+        .expect("a loaded impostor has depth");
     for (handle, format) in [
         (&impostor.albedo, formats[0]),
         (&impostor.normal, formats[1]),
+        (depth, formats[2]),
     ] {
         let image = images.get(handle).unwrap();
         assert_eq!(image.texture_descriptor.format, format);
@@ -510,21 +577,97 @@ fn draw_lit(
         );
     }
 
-    // Until the pipelines are built and the picture settles.
+    let picture = settled(app, &target, SIZE);
+    for entity in spawned {
+        app.world_mut().entity_mut(entity).despawn();
+    }
+    picture
+}
+
+/// Updates `app` until the pipelines are built and two pictures in a row
+/// of `target`, `size` texels square, agree and show more than 500 pixels
+/// that aren't black, and returns that picture.
+fn settled(app: &mut App, target: &Handle<Image>, size: u32) -> Vec<u8> {
     let start = Instant::now();
     let mut previous: Option<Vec<u8>> = None;
-    let picture = loop {
+    loop {
         for _ in 0..5 {
             app.update();
         }
-        let picture = read_level_0(app, target.clone(), SIZE);
+        let picture = read_level_0(app, target.clone(), size);
         let shown = picture.chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
         if shown > 500 && previous.as_ref() == Some(&picture) {
-            break picture;
+            return picture;
         }
         previous = Some(picture);
         assert!(start.elapsed() < LIMIT, "timed out waiting for the picture");
-    };
+    }
+}
+
+/// Draws `impostor` with `material`, if given, from a camera above and in
+/// front of it that has a depth prepass, lit by a sun from the left with
+/// shadow maps on, and reads the picture back once it settles. With
+/// `ground`, the impostor stands on a grey ground, where its shadow falls
+/// to its right; without, the background is black. Removes what it
+/// spawned.
+fn draw_shadowed(
+    app: &mut App,
+    impostor: Option<(&Impostor, Handle<ImpostorMaterial>)>,
+    ground: bool,
+) -> Vec<u8> {
+    const SIZE: u32 = 128;
+    let world = app.world_mut();
+    let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    let target = world.resource_mut::<Assets<Image>>().add(image);
+    let mut spawned = vec![
+        world
+            .spawn((
+                Camera3d::default(),
+                Camera {
+                    clear_color: ClearColorConfig::Custom(Color::BLACK),
+                    ..default()
+                },
+                bevy::camera::RenderTarget::Image(target.clone().into()),
+                Msaa::Off,
+                bevy::core_pipeline::prepass::DepthPrepass,
+                Transform::from_xyz(0.6, 2.5, 4.0).looking_at(Vec3::new(0.6, -0.3, 0.0), Vec3::Y),
+            ))
+            .id(),
+        world
+            .spawn((
+                DirectionalLight {
+                    shadow_maps_enabled: true,
+                    ..default()
+                },
+                Transform::from_xyz(-3.0, 2.5, 0.5).looking_at(Vec3::ZERO, Vec3::Y),
+            ))
+            .id(),
+    ];
+    if let Some((impostor, material)) = impostor {
+        let quad = world.resource::<ImpostorQuad>().clone();
+        spawned.push(world.spawn(impostor.bundle(&quad, material)).id());
+    }
+    if ground {
+        // The cube's base is at y = -0.5.
+        let mesh = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Plane3d::default().mesh().size(8.0, 8.0));
+        let grey = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(Color::srgb(0.5, 0.5, 0.45));
+        spawned.push(
+            world
+                .spawn((
+                    Mesh3d(mesh),
+                    MeshMaterial3d(grey),
+                    Transform::from_xyz(0.0, -0.5, 0.0),
+                ))
+                .id(),
+        );
+    }
+
+    let picture = settled(app, &target, SIZE);
     for entity in spawned {
         app.world_mut().entity_mut(entity).despawn();
     }
@@ -760,8 +903,9 @@ fn a_material_textures_occlusion_darkens_the_drawn_impostor() {
 }
 
 /// The sizes of `key`'s saved files in `dir`, in bytes.
-fn file_sizes(dir: &Path, key: ImpostorKey) -> [u64; 2] {
-    TEXTURES.map(|(texture, _)| std::fs::metadata(file(dir, key, texture)).unwrap().len())
+fn file_sizes(dir: &Path, key: ImpostorKey) -> [u64; 3] {
+    [TEXTURES[0], TEXTURES[1], DEPTH]
+        .map(|(texture, _)| std::fs::metadata(file(dir, key, texture)).unwrap().len())
 }
 
 #[test]
@@ -790,12 +934,17 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
     let impostor = baked(&app, a).unwrap().0;
     assert_eq!(baked(&app, b).unwrap().0, impostor, "one impostor per key");
 
-    // Ready with every level, on the GPU's own textures.
+    // Ready with every level, on the GPU's own textures, depth in the
+    // normal atlas.
     for handle in [&impostor.albedo, &impostor.normal] {
         let image = app.world().resource::<Assets<Image>>().get(handle).unwrap();
         assert_eq!(image.texture_descriptor.mip_level_count, LEVELS);
         assert_eq!(image.width(), BAKE.atlas_size());
     }
+    assert!(
+        impostor.depth.is_none(),
+        "a fresh impostor has no depth texture"
+    );
 
     // The batch finishes, and every file is written.
     update_until(&mut app, "the batch and the files", &mut cameras, |app| {
@@ -819,10 +968,11 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
         save.as_secs_f64() * 1e3
     );
 
-    // The saved textures are exact RGBA with every level, each the size
-    // its level should be, and each smaller level made from the full size.
+    // The saved textures are exact RGBA, and depth exact single bytes, with
+    // every level, each the size its level should be, and each smaller
+    // level made from the full size.
     let size = BAKE.atlas_size();
-    let [colour, detail] = TEXTURES.map(|texture| {
+    let [colour, normals] = TEXTURES.map(|texture| {
         let image = saved(&cache, key, texture);
         let format = if texture.1 {
             TextureFormat::Rgba8UnormSrgb
@@ -834,6 +984,11 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
         assert_eq!(image.width(), size);
         levels(&image)
     });
+    let depth = saved(&cache, key, DEPTH);
+    assert_eq!(depth.texture_descriptor.format, TextureFormat::R8Unorm);
+    assert_eq!(depth.texture_descriptor.mip_level_count, LEVELS);
+    assert_eq!(depth.width(), size);
+    let detail = with_depth(normals, &depth_levels(&depth), 255);
     for level in 1..LEVELS as usize {
         assert_made_from_full(
             [&colour[0], &detail[0]],
@@ -860,8 +1015,7 @@ fn bakes_finish_on_the_gpu_once_per_key_and_save_what_it_holds() {
 
     // A later run reads it instead of baking it, on a GPU with BC7 too.
     drop(app);
-    let rgba = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
-    let load = load_again(&cache, true, 1, rgba);
+    let load = load_again(&cache, true, 1, EXACT);
     println!(
         "RGBA files: {:?} bytes; request to ready from them: {:.0} ms",
         file_sizes(&cache, key),
@@ -887,8 +1041,8 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
     let save = update_until(&mut app, "the files", &mut cameras, saved_all);
     drop(app);
 
-    // Both files are BC7 with every level.
-    let compressed = TEXTURES.map(|texture| {
+    // Both atlases are BC7 with every level, and depth BC4.
+    let [colour, normals] = TEXTURES.map(|texture| {
         let image = saved(&cache, key, texture);
         let format = if texture.1 {
             TextureFormat::Bc7RgbaUnormSrgb
@@ -900,11 +1054,15 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
         assert_eq!(image.width(), BAKE.atlas_size());
         decode_bc7(&image)
     });
+    let depth = saved(&cache, key, DEPTH);
+    assert_eq!(depth.texture_descriptor.format, TextureFormat::Bc4RUnorm);
+    assert_eq!(depth.texture_descriptor.mip_level_count, LEVELS);
+    assert_eq!(depth.width(), BAKE.atlas_size());
+    let compressed = [colour, with_depth(normals, &depth_levels(&depth), 254)];
     let bc7_sizes = file_sizes(&cache, key);
 
-    // A later run reads them as BC7 instead of baking.
-    let bc7 = [TextureFormat::Bc7RgbaUnormSrgb, TextureFormat::Bc7RgbaUnorm];
-    let load = load_again(&cache, true, 5, bc7);
+    // A later run reads them as BC7 and BC4 instead of baking.
+    let load = load_again(&cache, true, 5, BLOCKS);
     println!(
         "BC7 files: {bc7_sizes:?} bytes; ready to saved: {:.0} ms; \
          request to ready from them: {:.0} ms",
@@ -924,12 +1082,198 @@ fn impostors_are_saved_and_loaded_as_bc7_where_the_gpu_has_it() {
     assert!(!cameras.is_empty(), "baked again without BC7");
     update_until(&mut app, "the exact files", &mut cameras, saved_all);
     drop(app);
-    let rgba = [TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm];
-    load_again(&cache, false, 5, rgba);
+    load_again(&cache, false, 5, EXACT);
 
-    // What BC7 lost, against that bake of the same object.
-    let exact = TEXTURES.map(|texture| levels(&saved(&cache, key, texture)));
+    // What BC7 and BC4 lost, against that bake of the same object.
+    let [colour, normals] = TEXTURES.map(|texture| levels(&saved(&cache, key, texture)));
+    let exact = [
+        colour,
+        with_depth(normals, &depth_levels(&saved(&cache, key, DEPTH)), 255),
+    ];
     print_bc7_error([&exact[0], &exact[1]], [&compressed[0], &compressed[1]]);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// How far picture `b` is from picture `a`, both RGBA with black where
+/// nothing is drawn: the share of pixels drawn in one but not the other,
+/// and the median, 99th percentile and largest difference of the pixels
+/// drawn in both, in sRGB steps of the channel that differs most.
+fn picture_difference(a: &[u8], b: &[u8]) -> (f32, [f32; 3]) {
+    let drawn = |p: &[u8]| p[..3] != [0, 0, 0];
+    let mut only_one = 0;
+    let mut both = Vec::new();
+    for (p, q) in a.chunks(4).zip(b.chunks(4)) {
+        match (drawn(p), drawn(q)) {
+            (true, true) => {
+                let steps = (0..3).map(|c| p[c].abs_diff(q[c])).max().unwrap();
+                both.push(f32::from(steps));
+            }
+            (false, false) => {}
+            _ => only_one += 1,
+        }
+    }
+    let shown = both.len() + only_one;
+    let mut values = both;
+    values.sort_by(f32::total_cmp);
+    let at = |share: f32| values[((values.len() - 1) as f32 * share).round() as usize];
+    (only_one as f32 / shown as f32, [at(0.5), at(0.99), at(1.0)])
+}
+
+#[test]
+#[ignore = "requires a GPU with BC7"]
+fn an_impostor_saved_as_bc7_and_bc4_draws_as_the_fresh_one() {
+    // A fresh bake, drawn, then saved as BC7 colour and normals and BC4
+    // depth.
+    let cache = folder("bc7_drawn");
+    let mut app = headless_app(&cache, true, true);
+    let mut cameras = HashSet::new();
+    let baking = request(&mut app, 8, BAKE);
+    let key = baking.key;
+    let entity = app.world_mut().spawn(baking).id();
+    update_until(&mut app, "the impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    let fresh_impostor = baked(&app, entity).unwrap().0;
+    let (material, _) = drawn_with(&app, key);
+    let fresh = draw(&mut app, &fresh_impostor, material);
+    update_until(&mut app, "the files", &mut cameras, saved_all);
+    drop(app);
+    assert_eq!(
+        saved(&cache, key, DEPTH).texture_descriptor.format,
+        TextureFormat::Bc4RUnorm
+    );
+
+    // A later run reads the files and draws them.
+    let mut app = headless_app(&cache, true, true);
+    let mut cameras = HashSet::new();
+    let asked = request(&mut app, 8, BAKE);
+    let entity = app.world_mut().spawn(asked).id();
+    update_until(&mut app, "the saved impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(cameras.is_empty(), "a saved impostor is not baked again");
+    let loaded = baked(&app, entity).unwrap().0;
+    assert!(loaded.depth.is_some(), "the loaded impostor has its depth");
+    let (material, _) = drawn_with(&app, key);
+    let again = draw(&mut app, &loaded, material.clone());
+
+    // The same picture, within what BC7 and BC4 lose.
+    let (outline, [median, p99, largest]) = picture_difference(&fresh, &again);
+    println!(
+        "BC7 + BC4 against fresh: outline {:.2}% of drawn pixels; \
+         steps median {median}, p99 {p99}, largest {largest}",
+        outline * 100.0
+    );
+    assert!(outline <= 0.01, "outline differs at {outline}");
+    assert!(median <= 1.0 && p99 <= 8.0, "colour: {median}, {p99}");
+
+    // Without its depth texture the same files draw a different picture,
+    // so the comparison above sees depth.
+    let mut flat = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&material)
+        .unwrap()
+        .clone();
+    flat.extension.depth = None;
+    let flat = app
+        .world_mut()
+        .resource_mut::<Assets<ImpostorMaterial>>()
+        .add(flat);
+    let without = draw(&mut app, &loaded, flat);
+    let (flat_outline, [_, flat_p99, _]) = picture_difference(&fresh, &without);
+    println!(
+        "without depth: outline {:.2}%, p99 {flat_p99}",
+        flat_outline * 100.0
+    );
+    assert!(
+        flat_outline > 2.0 * outline.max(0.005) || flat_p99 > 2.0 * p99.max(4.0),
+        "the picture doesn't depend on depth"
+    );
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn a_loaded_impostor_casts_the_same_shadow_as_the_fresh_one() {
+    // A fresh bake, saved exactly, drawn on the ground in the sun; and on
+    // its own, to tell its pixels from the ground's.
+    let cache = folder("shadow");
+    let mut app = headless_app(&cache, true, false);
+    let mut cameras = HashSet::new();
+    let baking = request(&mut app, 9, BAKE);
+    let key = baking.key;
+    let entity = app.world_mut().spawn(baking).id();
+    update_until(&mut app, "the impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    let fresh_impostor = baked(&app, entity).unwrap().0;
+    let (material, _) = drawn_with(&app, key);
+    let alone = draw_shadowed(&mut app, Some((&fresh_impostor, material.clone())), false);
+    let empty = draw_shadowed(&mut app, None, true);
+    let fresh = draw_shadowed(&mut app, Some((&fresh_impostor, material)), true);
+    update_until(&mut app, "the files", &mut cameras, saved_all);
+    drop(app);
+
+    // The ground pixels the impostor's shadow darkens, at least 3 pixels
+    // from the impostor itself, so a change in its outline isn't counted.
+    let side = (alone.len() / 4).isqrt() as i32;
+    let bare = |x: i32, y: i32| {
+        !(0..side).contains(&x)
+            || !(0..side).contains(&y)
+            || alone[(y * side + x) as usize * 4..][..3] == [0, 0, 0]
+    };
+    let ground: Vec<usize> = (0..side * side)
+        .filter(|&i| {
+            let (x, y) = (i % side, i / side);
+            (-3..=3).all(|dy| (-3..=3).all(|dx| bare(x + dx, y + dy)))
+        })
+        .map(|i| i as usize)
+        .collect();
+    let differs = |a: &[u8], b: &[u8], i: usize| a[i * 4..i * 4 + 3] != b[i * 4..i * 4 + 3];
+    let shadow = ground
+        .iter()
+        .filter(|&&i| differs(&fresh, &empty, i))
+        .count();
+    assert!(shadow > 100, "only {shadow} ground pixels in the shadow");
+
+    // A later run reads the files and draws the same picture, shadow and
+    // all, through the depth texture.
+    let mut app = headless_app(&cache, true, false);
+    let mut cameras = HashSet::new();
+    let asked = request(&mut app, 9, BAKE);
+    let entity = app.world_mut().spawn(asked).id();
+    update_until(&mut app, "the saved impostor", &mut cameras, |app| {
+        baked(app, entity).is_some()
+    });
+    assert!(cameras.is_empty(), "a saved impostor is not baked again");
+    let loaded = baked(&app, entity).unwrap().0;
+    assert!(loaded.depth.is_some(), "the loaded impostor has its depth");
+    let (material, _) = drawn_with(&app, key);
+    let again = draw_shadowed(&mut app, Some((&loaded, material.clone())), true);
+    assert!(again == fresh, "the loaded impostor draws as the fresh one");
+
+    // Without its depth texture, the same files cast another shadow.
+    let mut flat = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&material)
+        .unwrap()
+        .clone();
+    flat.extension.depth = None;
+    let flat = app
+        .world_mut()
+        .resource_mut::<Assets<ImpostorMaterial>>()
+        .add(flat);
+    let without = draw_shadowed(&mut app, Some((&loaded, flat)), true);
+    let moved = ground
+        .iter()
+        .filter(|&&i| differs(&fresh, &without, i))
+        .count();
+    println!("shadow: {shadow} ground pixels; without depth, {moved} ground pixels change");
+    assert!(moved > shadow / 10, "the shadow doesn't depend on depth");
+    drop(app);
     let _ = std::fs::remove_dir_all(&cache);
 }
 
@@ -950,6 +1294,312 @@ fn a_bake_the_device_cannot_do_is_refused_once() {
     });
     assert!(cameras.is_empty(), "no bake starts");
     assert!(baked(&app, entity).is_none());
+    let key = app.world().get::<ImpostorRequest>(entity).unwrap().key;
+    let failure = app.world().resource::<Impostors>().failure(key);
+    assert!(
+        failure.is_some_and(|reason| reason.contains("limit")),
+        "{failure:?}"
+    );
+    assert_eq!(app.world().resource::<ImpostorWrites>().pending(), 0);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// What the test's caller does with each caller-drawn key's first level.
+#[derive(Clone, Debug)]
+enum Plan {
+    /// Clears every texture to [`DRAWN`] and hands it over with this
+    /// sphere: the centre's x, y and z, then the radius.
+    Draw([f32; 4]),
+    /// Fails it for this reason.
+    Fail(&'static str),
+    /// Never draws it.
+    Never,
+}
+
+/// Linear values the test's caller clears each first-level texture to:
+/// colour, normal and depth, then material.
+const DRAWN: [[f32; 4]; 3] = [
+    [0.25, 0.5, 1.0, 1.0],
+    [0.5, 1.0, 0.5, 0.75],
+    [0.3, 0.5, 0.0, 0.8],
+];
+
+/// The test's caller, in the render world: a plan per key, and how many
+/// first levels it has drawn.
+#[derive(Resource, Clone, Default)]
+struct Caller {
+    plans: Vec<(ImpostorKey, Plan)>,
+    draws: Arc<AtomicUsize>,
+}
+
+/// Adds the test's caller to `app`'s render world, following `plans`.
+/// Returns the count of first levels it draws.
+fn add_caller(app: &mut App, plans: Vec<(ImpostorKey, Plan)>) -> Arc<AtomicUsize> {
+    let caller = Caller {
+        plans,
+        draws: Arc::default(),
+    };
+    let draws = caller.draws.clone();
+    app.sub_app_mut(RenderApp)
+        .insert_resource(caller)
+        .add_systems(Render, draw_first_levels.in_set(RenderSystems::Queue));
+    draws
+}
+
+/// Draws, fails or ignores every first level waiting, as the test's
+/// caller's plans say.
+fn draw_first_levels(
+    mut to_draw: ResMut<FirstLevelsToDraw>,
+    caller: Res<Caller>,
+    device: Res<RenderDevice>,
+    queue: Res<RenderQueue>,
+    images: Res<RenderAssets<GpuImage>>,
+) {
+    let waiting: Vec<FirstLevelToDraw> = to_draw.iter().cloned().collect();
+    for first in waiting {
+        let Some((_, plan)) = caller.plans.iter().find(|(key, _)| *key == first.key) else {
+            continue;
+        };
+        let sphere = match plan {
+            Plan::Draw(sphere) => sphere,
+            Plan::Fail(reason) => {
+                to_draw.fail(first.key, *reason);
+                continue;
+            }
+            Plan::Never => continue,
+        };
+
+        // Clear every texture, once they are all on the GPU.
+        let ids = [Some(first.colour), Some(first.detail), first.material];
+        let views: Vec<_> = ids
+            .into_iter()
+            .flatten()
+            .map(|id| images.get(id).map(|image| image.texture_view.clone()))
+            .collect();
+        let Some(views) = views.into_iter().collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let attachments: Vec<_> = views
+            .iter()
+            .zip(DRAWN)
+            .map(|(view, [r, g, b, a])| {
+                Some(RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: Operations {
+                        load: LoadOp::Clear(LinearRgba::new(r, g, b, a).into()),
+                        store: StoreOp::Store,
+                    },
+                })
+            })
+            .collect();
+        drop(encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("Test first level"),
+            color_attachments: &attachments,
+            ..Default::default()
+        }));
+        let buffer = device.create_buffer_with_data(&BufferInitDescriptor {
+            label: Some("Test sphere"),
+            contents: &sphere.map(f32::to_ne_bytes).concat(),
+            usage: BufferUsages::COPY_SRC,
+        });
+        queue.submit([encoder.finish()]);
+        to_draw.drawn(first.key, buffer);
+        caller.draws.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The key of a caller-drawn test impostor in specimen slot `slot`.
+fn drawn_key(slot: u32, bake: BakeSettings) -> ImpostorKey {
+    let pool = PoolId::new(
+        GeneratorKind::from_key("impostor.gpu_drawn"),
+        OptionsHash(0),
+    );
+    ImpostorKey::specimen(SpecimenId::new(0, pool, slot), bake, &[])
+}
+
+/// Asks `app` for every key in `keys` with `margin` each frame, until
+/// `done` holds. Panics after [`LIMIT`].
+fn request_drawn_until(
+    app: &mut App,
+    what: &str,
+    keys: &[ImpostorKey],
+    margin: f32,
+    mut done: impl FnMut(&Impostors) -> bool,
+) {
+    let mut cameras = HashSet::new();
+    update_until(app, what, &mut cameras, |app| {
+        let mut impostors = app.world_mut().resource_mut::<Impostors>();
+        for &key in keys {
+            impostors.request_drawn(key, margin);
+        }
+        done(&impostors)
+    });
+    assert!(cameras.is_empty(), "the plugin's cameras draw nothing");
+}
+
+/// The 4 × 4 views of 32 texels caller-drawn test impostors are baked
+/// with, and their material texture.
+const DRAWN_BAKE: BakeSettings = BakeSettings::new(4, 32).with_material();
+
+#[test]
+#[ignore = "requires a GPU"]
+fn caller_drawn_impostors_are_finished_kept_saved_and_loaded_again() {
+    let cache = folder("caller_drawn");
+    let key = drawn_key(1, DRAWN_BAKE);
+    let sphere = [0.5, 2.0, -1.0, 3.0];
+    let margin = 1.25;
+
+    // Drawn by the caller once, finished, kept and saved.
+    let mut app = headless_app(&cache, false, false);
+    let draws = add_caller(&mut app, vec![(key, Plan::Draw(sphere))]);
+    request_drawn_until(
+        &mut app,
+        "the drawn impostor",
+        &[key],
+        margin,
+        |impostors| impostors.get(key).is_some(),
+    );
+    request_drawn_until(&mut app, "more frames", &[key], margin, |_| true);
+    update_until(&mut app, "the files", &mut HashSet::new(), saved_all);
+    assert_eq!(draws.load(Ordering::Relaxed), 1, "drawn once");
+    let fresh = app
+        .world()
+        .resource::<Impostors>()
+        .get(key)
+        .unwrap()
+        .clone();
+    assert_eq!(fresh.center, Vec3::new(0.5, 2.0, -1.0));
+    assert_eq!(fresh.radius, 3.0 * margin);
+    assert_eq!(fresh.frames, DRAWN_BAKE.frames);
+    assert_eq!(fresh.coverage, DRAWN_BAKE.coverage);
+    assert_eq!(fresh.normals, DRAWN_BAKE.normals);
+    assert!(fresh.material.is_some());
+
+    // The finished textures hold what was drawn.
+    let size = DRAWN_BAKE.atlas_size();
+    let colour = read_level_0(&mut app, fresh.albedo.clone(), size);
+    let detail = read_level_0(&mut app, fresh.normal.clone(), size);
+    let material = read_level_0(&mut app, fresh.material.clone().unwrap(), size / 2);
+    let expected_colour = Color::from(LinearRgba::from_f32_array(DRAWN[0]))
+        .to_srgba()
+        .to_u8_array();
+    let byte = |value: f32| (value * 255.0).round() as u8;
+    for (texels, expected) in [
+        (&colour, expected_colour),
+        (&detail, DRAWN[1].map(byte)),
+        (&material, DRAWN[2].map(byte)),
+    ] {
+        for texel in texels.chunks(4) {
+            for (got, want) in texel.iter().zip(expected) {
+                assert!(got.abs_diff(want) <= 1, "{texel:?} for {expected:?}");
+            }
+        }
+    }
+    let fresh_material = drawn_with(&app, key);
+    let fresh_binding = app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&fresh_material.0)
+        .unwrap()
+        .extension
+        .clone();
+    drop(app);
+    for texture in ["albedo", "normal", "material"] {
+        assert!(file(&cache, key, texture).exists(), "{texture} saved");
+    }
+
+    // A later run reads it from disk under the same key, without drawing,
+    // and binds it as the fresh one was bound.
+    let mut app = headless_app(&cache, false, false);
+    let draws = add_caller(&mut app, vec![(key, Plan::Draw(sphere))]);
+    request_drawn_until(
+        &mut app,
+        "the saved impostor",
+        &[key],
+        margin,
+        |impostors| impostors.get(key).is_some(),
+    );
+    assert_eq!(
+        draws.load(Ordering::Relaxed),
+        0,
+        "read from disk, not drawn"
+    );
+    let loaded = app
+        .world()
+        .resource::<Impostors>()
+        .get(key)
+        .unwrap()
+        .clone();
+    assert_eq!(loaded.center, fresh.center);
+    assert_eq!(loaded.radius, fresh.radius);
+    assert_eq!(loaded.frames, fresh.frames);
+    assert_eq!(loaded.coverage, fresh.coverage);
+    assert_eq!(loaded.normals, fresh.normals);
+    assert!(loaded.material.is_some());
+    let (handle, _) = drawn_with(&app, key);
+    let binding = &app
+        .world()
+        .resource::<Assets<ImpostorMaterial>>()
+        .get(&handle)
+        .unwrap()
+        .extension;
+    assert_eq!(binding.params, fresh_binding.params);
+    assert_eq!(binding.normals, fresh_binding.normals);
+    assert!(binding.material.is_some());
+    let loaded_material = read_level_0(&mut app, loaded.material.clone().unwrap(), size / 2);
+    assert!(
+        loaded_material == material,
+        "the saved material is what was drawn"
+    );
+    drop(app);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn caller_drawn_impostors_that_fail_or_are_never_drawn_fail_without_hanging() {
+    let cache = folder("caller_failed");
+    let mut app = headless_app(&cache, false, false);
+    app.world_mut()
+        .resource_mut::<ImpostorSettings>()
+        .caller_draw_frames = 30;
+    let failed = drawn_key(1, DRAWN_BAKE);
+    let empty = drawn_key(2, DRAWN_BAKE);
+    let never = drawn_key(3, DRAWN_BAKE);
+    // An atlas of 64 × 512 = 32768 texels a side, over every GPU's limit.
+    let refused = drawn_key(4, BakeSettings::new(64, 512));
+    let draws = add_caller(
+        &mut app,
+        vec![
+            (failed, Plan::Fail("the specimen has no mesh")),
+            (empty, Plan::Draw([0.0; 4])),
+            (never, Plan::Never),
+            (refused, Plan::Draw([0.0, 0.0, 0.0, 1.0])),
+        ],
+    );
+    let keys = [failed, empty, never, refused];
+    request_drawn_until(&mut app, "every failure", &keys, 1.0, |impostors| {
+        keys.iter().all(|key| impostors.failure(*key).is_some())
+    });
+    let impostors = app.world().resource::<Impostors>();
+    let failure = |key| impostors.failure(key).unwrap().to_string();
+    assert!(failure(failed).contains("no mesh"), "{}", failure(failed));
+    assert!(failure(empty).contains("empty"), "{}", failure(empty));
+    assert!(failure(never).contains("30 frames"), "{}", failure(never));
+    assert!(failure(refused).contains("limit"), "{}", failure(refused));
+    assert!(keys.iter().all(|key| impostors.get(*key).is_none()));
+    assert_eq!(
+        draws.load(Ordering::Relaxed),
+        1,
+        "only the empty one is drawn"
+    );
+
+    // A failed key isn't tried again.
+    request_drawn_until(&mut app, "more frames", &keys, 1.0, |_| true);
+    assert_eq!(draws.load(Ordering::Relaxed), 1);
     assert_eq!(app.world().resource::<ImpostorWrites>().pending(), 0);
     let _ = std::fs::remove_dir_all(&cache);
 }

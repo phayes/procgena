@@ -1,10 +1,12 @@
 //! Mesh checks across recipes and detail levels.
 
+mod common;
+
+use common::{recipe, recipes};
+
 use glam::Vec3;
 use procgena_core::chain::Step;
-use procgena_mushroom::{
-    MeshBuffers, Mushroom, MushroomDetail, MushroomOptions, MushroomRecipe, PartKind,
-};
+use procgena_mushroom::{MeshBuffers, Mushroom, MushroomDetail, MushroomOptions, PartKind};
 
 /// Every named detail.
 fn details() -> impl Iterator<Item = MushroomDetail> {
@@ -44,8 +46,8 @@ fn check_buffers(b: &MeshBuffers, name: &str) {
 
 #[test]
 fn every_recipe_meshes_cleanly_at_every_detail() {
-    for recipe in MushroomRecipe::all() {
-        let mushroom = Mushroom::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let mushroom = Mushroom::from_recipe(&recipe).unwrap();
         for detail in details() {
             let mesh = mushroom.mesh_with_detail(&detail).unwrap();
             let name = format!("{} {:?}", recipe.name, detail.shape);
@@ -58,8 +60,11 @@ fn every_recipe_meshes_cleanly_at_every_detail() {
 #[test]
 fn solid_parts_are_closed_and_face_outward() {
     let solid = [MushroomDetail::FULL, MushroomDetail::HIGH];
-    for (recipe, detail) in MushroomRecipe::all().flat_map(|p| solid.map(|d| (p, d))) {
-        let mushroom = Mushroom::from_recipe(recipe).unwrap();
+    for (recipe, detail) in recipes()
+        .into_iter()
+        .flat_map(|p| solid.map(|d| (p.clone(), d)))
+    {
+        let mushroom = Mushroom::from_recipe(&recipe).unwrap();
         let mesh = mushroom.mesh_with_detail(&detail).unwrap();
         assert!(!mesh.double_sided);
         for (range, part) in mesh.parts.iter().zip(mesh.specimen_parts()) {
@@ -101,7 +106,7 @@ fn solid_parts_are_closed_and_face_outward() {
 
 #[test]
 fn shell_details_are_open_and_double_sided() {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap();
     for detail in [MushroomDetail::MEDIUM, MushroomDetail::LOW] {
         let mesh = mushroom.mesh_with_detail(&detail).unwrap();
         assert!(mesh.double_sided);
@@ -114,8 +119,8 @@ fn shell_details_are_open_and_double_sided() {
 
 #[test]
 fn triangle_counts_fall_along_the_named_details() {
-    for recipe in MushroomRecipe::all() {
-        let mushroom = Mushroom::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let mushroom = Mushroom::from_recipe(&recipe).unwrap();
         let counts: Vec<usize> = details()
             .map(|d| mushroom.mesh_with_detail(&d).unwrap().triangle_count())
             .collect();
@@ -129,8 +134,8 @@ fn triangle_counts_fall_along_the_named_details() {
 
 #[test]
 fn the_lower_mesh_is_open_and_cheaper_than_the_game_level() {
-    for recipe in MushroomRecipe::all() {
-        let mushroom = Mushroom::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let mushroom = Mushroom::from_recipe(&recipe).unwrap();
         let [(game_step, game), (lower_step, lower)] = mushroom.lod_meshes();
         assert_eq!((game_step, lower_step), (Step::Game, Step::Lower));
         assert_eq!(game, mushroom.mesh(), "{}", recipe.name);
@@ -148,15 +153,11 @@ fn the_lower_mesh_is_open_and_cheaper_than_the_game_level() {
 
 #[test]
 fn meshing_is_repeatable_and_depends_on_the_seed() {
-    let a = Mushroom::from_recipe(MushroomRecipe::fly_agaric())
-        .unwrap()
-        .mesh();
-    let b = Mushroom::from_recipe(MushroomRecipe::fly_agaric())
-        .unwrap()
-        .mesh();
+    let a = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap().mesh();
+    let b = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap().mesh();
     assert_eq!(a, b);
 
-    let mut options = MushroomRecipe::fly_agaric().mushroom.clone();
+    let mut options = recipe("fly_agaric").mushroom.clone();
     options.default_seed += 1;
     let c = Mushroom::new(options).unwrap().mesh();
     assert_ne!(a.surfaces.positions, c.surfaces.positions);
@@ -166,7 +167,7 @@ fn meshing_is_repeatable_and_depends_on_the_seed() {
 fn details_share_the_silhouette() {
     // Every detail's bounding box stays close to the full mesh's, so the
     // overall shape doesn't jump when a renderer switches meshes.
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::parasol()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("parasol")).unwrap();
     let bounds = |detail: &MushroomDetail| {
         let mesh = mushroom.mesh_with_detail(detail).unwrap();
         let points: Vec<Vec3> = mesh.surfaces.positions.iter().map(|&p| p.into()).collect();
@@ -277,7 +278,7 @@ fn an_open_stem_ends_at_the_ground_with_fewer_triangles() {
 
 #[test]
 fn painted_warts_tint_the_cap_only_when_asked() {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap();
     let painted = mushroom.mesh_with_detail(&MushroomDetail::FULL).unwrap();
     let plain = mushroom
         .mesh_with_detail(&MushroomDetail {
@@ -291,7 +292,7 @@ fn painted_warts_tint_the_cap_only_when_asked() {
 
 #[test]
 fn invalid_detail_is_rejected() {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::button()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("button")).unwrap();
     let detail = MushroomDetail {
         cap_sides: 2,
         ..MushroomDetail::FULL

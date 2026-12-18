@@ -506,7 +506,13 @@ fn flora_is_viewed_at_full_resolution_without_changing_the_recipe() {
         assert_eq!(shown.value["recipe"], flora.value["recipe"]);
         assert_eq!(flora.value["game_level"], level);
     }
-    let bark = Specimen::of(procgena_texture::TextureRecipe::silver_furrowed_bark());
+    let bark = Specimen::resolve(
+        &crate::recipes::registry(),
+        "texture",
+        "silver_furrowed_bark",
+        procgena_core::library::Layer::BuiltIn,
+    )
+    .unwrap();
     assert_eq!(viewed(&bark), bark);
 }
 

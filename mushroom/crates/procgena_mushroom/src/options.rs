@@ -1,7 +1,7 @@
 //! Settings for a mushroom's shape, colours, grouping and mesh detail.
 //!
 //! Start with [`MushroomOptions::default()`], a [`crate::MushroomRecipe`], or
-//! a `.mushroom.yml` file read with [`crate::MushroomRecipe::from_yaml`].
+//! a `.mushroom.yml` file read through a recipe library.
 //! Creating a [`crate::Mushroom`] validates the settings; call
 //! [`MushroomOptions::validate`] to check edits before that.
 

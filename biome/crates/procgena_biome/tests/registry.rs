@@ -9,12 +9,9 @@ use procgena_flora::FloraRecipe;
 use procgena_stone::StoneRecipe;
 use serde_json::Value;
 
-/// A library of every kind an Ecotope or Biome names, and Biomes.
-fn library() -> Library {
-    let mut library = Library::new();
-    procgena_biome::register(&mut library).register::<procgena_biome::BiomeFile>();
-    library
-}
+mod support;
+
+use support::library;
 
 #[test]
 fn register_adds_every_kind_an_ecotope_or_biome_names() {
@@ -181,7 +178,13 @@ ecotope:
     let rock = &boulders.entries[&ChildKey::from_static("boulders")];
     assert_eq!(
         rock.asset.options(),
-        &AssetOptions::Stone(StoneRecipe::lichen_boulder().stone.clone())
+        &AssetOptions::Stone(
+            library
+                .resolve::<StoneRecipe>("builtin:lichen_boulder")
+                .unwrap()
+                .stone
+                .clone()
+        )
     );
     assert_eq!(rock.placement.spacing, 5.);
     // Everything else comes from the base.
@@ -507,6 +510,12 @@ fn a_built_in_biome_that_cant_be_read_is_an_error_naming_it() {
         "biome:\n  terrain: plains\n  ecotopes:\n    reeds: { ecotope: nowhere }\n",
     )
     .unwrap();
+
+    // The terrain it names is there, so the missing Ecotope is the problem.
+    let recipes = procgena_core::library::assets_dir().join("recipes");
+    let plains = recipe_path(&assets.join("recipes"), "terrain", "plains");
+    std::fs::create_dir_all(plains.parent().unwrap()).unwrap();
+    std::fs::copy(recipe_path(&recipes, "terrain", "plains"), plains).unwrap();
     let mut library = library();
     library.load_assets(&assets).unwrap();
 
@@ -532,6 +541,19 @@ fn built_in_biomes_read_from_files_keep_the_catalogue_order() {
     let _ = std::fs::remove_dir_all(&assets);
     std::fs::create_dir_all(&assets).unwrap();
     std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+
+    // The other kinds' built-in files, which the Biomes' Ecotopes name.
+    let built_ins = procgena_core::library::assets_dir().join("recipes");
+    for kind in std::fs::read_dir(&built_ins).unwrap() {
+        let kind = kind.unwrap().path();
+        let copy = assets.join("recipes").join(kind.file_name().unwrap());
+        std::fs::create_dir_all(&copy).unwrap();
+        for file in std::fs::read_dir(&kind).unwrap() {
+            let file = file.unwrap().path();
+            std::fs::copy(&file, copy.join(file.file_name().unwrap())).unwrap();
+        }
+    }
+
     for file in procgena_biome::BiomeFile::all() {
         let document = Document {
             name: Some(file.name().to_owned()),

@@ -11,13 +11,15 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
+//! use procgena_core_bevy::AssetLibrary;
 //! use procgena_fruit::FruitRecipe;
 //! use procgena_fruit_bevy::{FruitParams, FruitPlugin};
 //!
 //! App::new()
 //!     .add_plugins((DefaultPlugins, FruitPlugin))
-//!     .add_systems(Startup, |mut commands: Commands| {
-//!         commands.spawn(FruitParams::recipe(FruitRecipe::apple()));
+//!     .add_systems(Startup, |mut commands: Commands, library: Res<AssetLibrary>| {
+//!         let apple = library.resolve::<FruitRecipe>("apple").unwrap();
+//!         commands.spawn(FruitParams::recipe(&apple));
 //!     })
 //!     .run();
 //! ```

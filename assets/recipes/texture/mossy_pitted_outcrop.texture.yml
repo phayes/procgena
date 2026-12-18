@@ -1,0 +1,33 @@
+name: Mossy Pitted Outcrop
+description: Pitted tan stone with grey inclusions and traces of moss.
+group: Rock
+texture:
+  pattern: outcrop
+  default_seed: 235620
+  color:
+  - 0.8246
+  - 0.644
+  - 0.4852
+  accent:
+  - 0.5426
+  - 0.512
+  - 0.4622
+  highlight:
+  - 0.8836
+  - 0.831
+  - 0.5172
+  contrast: 0.85
+  grain: 0.59
+  coverage: 0.64
+  cracks: 0.83
+  lichen: 0.19
+  scars: 0.41
+  roughness: 0.6639
+  roughness_variation: 0.9682
+  occlusion_strength: 0.5662
+  occlusion_bias: -0.0421
+  height_center: 0.619
+  height_contrast: 0.789
+  relief: 1.8587
+  scale: 1.17
+  weathering: 0.91

@@ -31,6 +31,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use procgena_core::library::{Library, assets_dir};
 use procgena_core::placement::PlacementArea;
 use procgena_core::{Ground, HeightGrid};
 use procgena_core_bevy::instanced::InstanceBatch;
@@ -66,19 +67,49 @@ struct CameraStart {
     /// True to look at the enoki cluster rather than the recipe row, from
     /// `--closeup`.
     closeup: bool,
-    /// Index in [`MushroomRecipe::all`] of one recipe to look at closely,
-    /// from `--recipe <key>`.
+    /// Index in [`RECIPES`] of one recipe to look at closely, from
+    /// `--recipe <key>`.
     recipe: Option<usize>,
     /// True to draw into an image instead of a window, from `--headless`.
     headless: bool,
 }
+
+/// The built-in recipes in the row, in order from left to right.
+const RECIPES: [&str; 11] = [
+    "fly_agaric",
+    "porcini",
+    "chanterelle",
+    "parasol",
+    "liberty_cap",
+    "shaggy_ink_cap",
+    "button",
+    "enoki",
+    "puffball",
+    "storybook",
+    "fairy_ring",
+];
 
 /// Spacing between the recipes in the row, in metres.
 const ROW_SPACING: f32 = 0.2;
 
 /// Returns the row position of recipe number `i`.
 fn row_x(i: usize) -> f32 {
-    (i as f32 - (MushroomRecipe::all().count() as f32 - 1.0) * 0.5) * ROW_SPACING
+    (i as f32 - (RECIPES.len() as f32 - 1.0) * 0.5) * ROW_SPACING
+}
+
+/// A library of every kind an Ecotope names, with the built-in recipes of
+/// the assets folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+fn library() -> Library {
+    let mut library = Library::new();
+    procgena_biome::register(&mut library);
+    library
+        .load_assets(&assets_dir())
+        .expect("readable assets folder");
+    library
 }
 
 fn main() {
@@ -91,8 +122,9 @@ fn main() {
     let orbit = value("--orbit").and_then(|v| v.parse().ok()).unwrap_or(0.0);
     // `--recipe fly_agaric` picks the recipe with that key.
     let recipe = value("--recipe").map(|key| {
-        MushroomRecipe::all()
-            .position(|p| p.key == key)
+        RECIPES
+            .iter()
+            .position(|p| *p == key)
             .unwrap_or_else(|| panic!("no recipe with key {key:?}"))
     });
 
@@ -227,8 +259,14 @@ fn setup(
     ));
 
     // Every recipe in a row, each as a single mushroom.
-    for (i, recipe) in MushroomRecipe::all().enumerate() {
-        let mut options = recipe.mushroom.clone();
+    let library = library();
+    let builtin = |key: &str| {
+        library
+            .resolve::<MushroomRecipe>(key)
+            .unwrap_or_else(|error| panic!("{key}: {error}"))
+    };
+    for (i, key) in RECIPES.into_iter().enumerate() {
+        let mut options = builtin(key).mushroom.clone();
         options.cluster.stems = 1;
         commands.spawn((
             MushroomParams::new(options),
@@ -239,10 +277,10 @@ fn setup(
     // The enoki recipe's cluster, whose long stalks sweep outward from a
     // tight base, and a tuft of buttons.
     commands.spawn((
-        MushroomParams::recipe(MushroomRecipe::enoki()),
+        MushroomParams::recipe(&builtin("enoki")),
         Transform::from_translation(ENOKI_CLUSTER),
     ));
-    let mut buttons = MushroomRecipe::button().mushroom.clone();
+    let mut buttons = builtin("button").mushroom.clone();
     buttons.cluster.stems = 5;
     commands.spawn((
         MushroomParams::new(buttons),
@@ -271,8 +309,6 @@ fn setup(
     ));
     // One request lets the ring clear the ground before porcini grow.
     // The mushrooms it names are looked up among the built-in recipes.
-    let mut library = procgena_core::library::Library::new();
-    procgena_biome::register(&mut library);
     let glade = library.read::<procgena_biome::EcotopeRecipe>("glade", r"
 ecotope:
   layers:

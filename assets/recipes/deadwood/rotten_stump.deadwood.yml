@@ -1,0 +1,29 @@
+name: Rotten stump
+description: An old, hollow stump with no bark left.
+group: Stumps
+deadwood:
+  default_seed: 34
+  piece: stump
+  decay: 4.2
+  length: 0.6
+  diameter: 0.5
+  taper: 0.9
+  ends:
+    base:
+      tilt: 0.0
+    tip:
+      jaggedness: 0.15
+      splinters: 4
+      one_sided: 0.5
+  stubs:
+    per_metre: 0.0
+  hollow:
+    enabled: true
+    open_base: false
+    open_tip: true
+    depth: 0.8
+    roughness: 0.3
+  roots:
+    count: 3
+  material:
+    end_texture: split_heartwood

@@ -1,11 +1,10 @@
 //! Check defaults, recipes, `.tree.yml` files and option validation.
 
-use std::path::Path;
+mod common;
 
 use glam::Vec3;
-use procgena_tree::procgena_fruit::{
-    ClusterKind, Facing, FlowerRecipe, FruitOptions, FruitRecipe, ItemShape,
-};
+use procgena_core::library::restore_references;
+use procgena_tree::procgena_fruit::{ClusterKind, Facing, FruitOptions, ItemShape};
 use procgena_tree::{
     AttachedFruit, BarkUvMode, OptionsError, RecipeFileError, Tree, TreeOptions, TreeRecipe,
 };
@@ -30,52 +29,26 @@ fn flowers(options: &mut TreeOptions) -> &mut AttachedFruit {
 }
 use serde_json::Value;
 
-/// Reads a file in the crate's folder.
-fn crate_file(path: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
-        .unwrap_or_else(|error| panic!("{path}: {error}"))
-}
-
-/// The names of the files in a folder of the crate that end with `suffix`.
-fn files_ending(folder: &str, suffix: &str) -> Vec<String> {
-    let mut names: Vec<String> =
-        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(suffix))
-            .collect();
-    names.sort();
-    names
-}
-
-/// Reads tree recipe file text with the default key used by these tests.
+/// Reads tree recipe file text through a library of the built-ins, with
+/// the default key used by these tests.
 fn tree_yaml(text: &str) -> Result<TreeOptions, RecipeFileError> {
-    TreeRecipe::from_yaml("test", text).map(|recipe| recipe.tree)
+    common::library()
+        .read::<TreeRecipe>("test", text)
+        .map(|recipe| recipe.tree)
 }
 
-/// Each recipe is its file in `recipes/`, and writes and reads back equal.
+/// Each built-in recipe writes and reads back equal, on its own and over
+/// another recipe.
 #[test]
-fn recipe_files_match_the_catalogue() {
-    let mut expected: Vec<String> = TreeRecipe::all()
-        .map(|recipe| format!("{}.tree.yml", recipe.key))
-        .collect();
-    expected.sort();
-    assert_eq!(files_ending("recipes", ".tree.yml"), expected);
-
-    let other = TreeRecipe::oak_medium();
-    for recipe in TreeRecipe::all() {
+fn every_recipe_reads_back_from_its_file() {
+    let library = common::library();
+    let other = common::tree_recipe("oak_medium");
+    for recipe in common::tree_recipes() {
         let key = &recipe.key;
-        let file = TreeRecipe::from_yaml(key, &crate_file(&format!("recipes/{key}.tree.yml")))
-            .unwrap_or_else(|error| panic!("{key}: {error}"));
-        assert_eq!(file.key, recipe.key);
-        assert_eq!(file.tree, recipe.tree, "{key}");
-        assert_eq!(file.name, recipe.name, "{key}");
-        assert_eq!(file.description, recipe.description, "{key}");
-        assert_eq!(file.group, recipe.group, "{key}");
-
-        for base in [None, Some(other)] {
+        for base in [None, Some(&*other)] {
             let text = recipe.to_yaml(base);
-            let read = TreeRecipe::from_yaml(key, &text)
+            let read = library
+                .read::<TreeRecipe>(key, &text)
                 .unwrap_or_else(|error| panic!("{key}: {error}\n{text}"));
             assert_eq!(read.tree, recipe.tree, "{key}\n{text}");
             assert_eq!(read.name, recipe.name, "{key}");
@@ -87,11 +60,17 @@ fn recipe_files_match_the_catalogue() {
 
 #[test]
 fn recipes_are_valid_and_found_by_key() {
-    for recipe in TreeRecipe::all() {
+    let library = common::library();
+    let recipes = common::tree_recipes();
+    assert_eq!(recipes.len(), 23);
+    for recipe in &recipes {
         assert_eq!(recipe.tree.validate(), Ok(()), "{}", recipe.name);
-        assert_eq!(TreeRecipe::named(&recipe.key), Some(recipe));
+        assert_eq!(library.resolve::<TreeRecipe>(&recipe.key).unwrap(), *recipe);
     }
-    assert_eq!(TreeRecipe::named("maple"), None);
+    assert!(library.resolve::<TreeRecipe>("maple").is_err());
+    for key in procgena_tree::EZ_TREE_KEYS {
+        assert!(library.resolve::<TreeRecipe>(key).is_ok(), "{key}");
+    }
 }
 
 #[test]
@@ -115,7 +94,7 @@ fn partial_yaml_keeps_nested_defaults() {
 #[test]
 fn bark_uv_mode_defaults_to_continuous_and_reads_from_yaml() {
     assert_eq!(TreeOptions::default().bark.uv_mode, BarkUvMode::Continuous);
-    for recipe in TreeRecipe::all() {
+    for recipe in common::tree_recipes() {
         assert_eq!(recipe.tree.bark.uv_mode, BarkUvMode::Continuous);
     }
     let options = tree_yaml("tree:\n  bark: { uv_mode: mirrored }\n").unwrap();
@@ -138,29 +117,63 @@ fn cluster_density_reads_from_yaml() {
     assert_eq!(fruit.fruit, FruitOptions::default());
 
     // The pussy willow recipe is leafless and places catkins by density.
-    let willow = &TreeRecipe::spring_pussy_willow().tree;
+    let willow = &common::tree_recipe("spring_pussy_willow").tree;
     assert_eq!(willow.leaves.count, 0);
     assert!(willow.fruit.as_ref().unwrap().placement.density > 0.0);
 }
 
-/// A tree file names its fruit by a fruit recipe key, or gives settings over
-/// a `base` fruit recipe; an unknown key is an error.
+/// Read through a library, a tree file names its fruit by a fruit recipe
+/// key and its flowers by a flower recipe key, or gives settings over a
+/// `base` recipe; an unknown key is an error.
 #[test]
 fn fruit_reads_as_a_recipe_key_or_settings_over_a_base() {
     let options = tree_yaml("tree:\n  fruit: { fruit: apple }\n").unwrap();
-    assert_eq!(options.fruit.unwrap().fruit, FruitRecipe::apple().fruit);
+    assert_eq!(options.fruit.unwrap().fruit, common::fruit("apple"));
 
     let options =
         tree_yaml("tree:\n  flowers: { fruit: { base: dogwood_bloom, maturity: 0.2 } }\n").unwrap();
     let flowers = options.flowers.unwrap().fruit;
     assert_eq!(flowers.maturity, 0.2);
-    assert_eq!(flowers.item, FlowerRecipe::dogwood_bloom().flower.item);
+    assert_eq!(flowers.item, common::flower("dogwood_bloom").item);
 
     assert!(tree_yaml("tree:\n  fruit: { fruit: quince }\n").is_err());
+}
 
-    // A tree whose fruit is a built-in recipe writes the recipe's key.
-    let value = serde_json::to_value(&TreeRecipe::apple().tree).unwrap();
+/// A tree's `fruit` names a fruit recipe and its `flowers` a flower recipe:
+/// a recipe of the other kind is refused in each.
+#[test]
+fn fruit_and_flowers_each_name_their_own_kind() {
+    let error = tree_yaml("tree:\n  fruit: { fruit: dogwood_bloom }\n").unwrap_err();
+    assert!(error.to_string().contains("dogwood_bloom"), "{error}");
+    let error = tree_yaml("tree:\n  flowers: { fruit: { base: apple } }\n").unwrap_err();
+    assert!(error.to_string().contains("apple"), "{error}");
+}
+
+/// A fruit recipe key can only be looked up by a library: read without one,
+/// it is refused.
+#[test]
+fn a_fruit_recipe_key_needs_a_library() {
+    let error = TreeRecipe::from_yaml("test", "tree:\n  fruit: { fruit: apple }\n").unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("\"apple\" can't be looked up without a library"),
+        "{error}"
+    );
+}
+
+/// A tree writes back the fruit recipe it was read with, and its settings
+/// in full once they are changed.
+#[test]
+fn fruit_writes_back_its_recipe_until_changed() {
+    let mut options = tree_yaml("tree:\n  fruit: { fruit: apple }\n").unwrap();
+    let mut value = serde_json::to_value(&options).unwrap();
+    restore_references(&mut value);
     assert_eq!(value["fruit"]["fruit"], "apple");
+
+    fruit(&mut options).fruit.settings_mut().maturity = 0.5;
+    let value = serde_json::to_value(&options).unwrap();
+    assert_eq!(value["fruit"]["fruit"]["maturity"], 0.5);
 }
 
 #[test]
@@ -190,7 +203,7 @@ fn unknown_settings_are_rejected() {
 
 #[test]
 fn serde_deserialize_requires_complete_options() {
-    let options = &TreeRecipe::oak_medium().tree;
+    let options = &common::tree_recipe("oak_medium").tree;
     let complete: TreeOptions =
         serde_json::from_str(&serde_json::to_string(options).unwrap()).unwrap();
     assert_eq!(&complete, options);
@@ -302,12 +315,12 @@ fn partial_fruit_and_flower_yaml_keeps_nested_defaults() {
     .unwrap();
 
     let mut expected = with_clusters();
-    fruit(&mut expected).fruit.cluster.kind = ClusterKind::Panicle;
-    fruit(&mut expected).fruit.cluster.items = 40;
-    fruit(&mut expected).fruit.maturity = 0.25;
+    fruit(&mut expected).fruit.settings_mut().cluster.kind = ClusterKind::Panicle;
+    fruit(&mut expected).fruit.settings_mut().cluster.items = 40;
+    fruit(&mut expected).fruit.settings_mut().maturity = 0.25;
     flowers(&mut expected).placement.count = 3;
-    flowers(&mut expected).fruit.facing = Facing::Up;
-    flowers(&mut expected).fruit.item =
+    flowers(&mut expected).fruit.settings_mut().facing = Facing::Up;
+    flowers(&mut expected).fruit.settings_mut().item =
         ItemShape::Flower(procgena_tree::procgena_fruit::FlowerShape {
             petal_count: 6,
             ..Default::default()
@@ -317,26 +330,26 @@ fn partial_fruit_and_flower_yaml_keeps_nested_defaults() {
 
 #[test]
 fn fruit_and_flower_settings_round_trip() {
-    let mut recipe = TreeRecipe::oak_medium().clone();
+    let mut recipe = (*common::tree_recipe("oak_medium")).clone();
     recipe.tree.fruit = Some(AttachedFruit::default());
     recipe.tree.flowers = Some(AttachedFruit::new(
-        FlowerRecipe::dogwood_bloom().flower.clone(),
+        common::flower("dogwood_bloom"),
         Default::default(),
     ));
     let options = &mut recipe.tree;
     fruit(options).placement.count = 4;
-    fruit(options).fruit.facing = Facing::Outward;
-    fruit(options).fruit.cluster.kind = ClusterKind::Umbel;
+    fruit(options).fruit.settings_mut().facing = Facing::Outward;
+    fruit(options).fruit.settings_mut().cluster.kind = ClusterKind::Umbel;
     fruit(options).default_slots = 3;
     flowers(options).placement.tips = 0.5;
-    flowers(options).fruit.cluster.kind = ClusterKind::Catkin;
-    flowers(options).fruit.maturity = 0.9;
+    flowers(options).fruit.settings_mut().cluster.kind = ClusterKind::Catkin;
+    flowers(options).fruit.settings_mut().maturity = 0.9;
 
-    for base in [
-        None,
-        Some(TreeRecipe::oak_medium()),
-        Some(TreeRecipe::apple()),
-    ] {
+    let (oak, apple) = (
+        common::tree_recipe("oak_medium"),
+        common::tree_recipe("apple"),
+    );
+    for base in [None, Some(&*oak), Some(&*apple)] {
         let text = recipe.to_yaml(base);
         assert_eq!(tree_yaml(&text).unwrap(), recipe.tree, "{text}");
     }
@@ -393,7 +406,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     };
     let check = |change: fn(&mut TreeOptions), error: OptionsError| {
         let mut options = with_clusters();
-        flowers(&mut options).fruit = FlowerRecipe::dogwood_bloom().flower.clone();
+        flowers(&mut options).fruit = common::flower("dogwood_bloom").into();
         change(&mut options);
         assert_eq!(options.validate(), Err(error));
     };
@@ -417,39 +430,39 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
 
     // Cluster settings, named under their part's `fruit` key.
     check(
-        |o| fruit(o).fruit.maturity = 1.5,
+        |o| fruit(o).fruit.settings_mut().maturity = 1.5,
         invalid("fruit.fruit.maturity", "between 0 and 1"),
     );
     check(
-        |o| flowers(o).fruit.maturity = -0.1,
+        |o| flowers(o).fruit.settings_mut().maturity = -0.1,
         invalid("flowers.fruit.maturity", "between 0 and 1"),
     );
     check(
-        |o| fruit(o).fruit.maturity = f32::NAN,
+        |o| fruit(o).fruit.settings_mut().maturity = f32::NAN,
         invalid("fruit.fruit.maturity", "between 0 and 1"),
     );
     check(
-        |o| fruit(o).fruit.size = -1.0,
+        |o| fruit(o).fruit.settings_mut().size = -1.0,
         invalid("fruit.fruit.size", "a finite value of 0 or more"),
     );
     check(
-        |o| flowers(o).fruit.cluster.stalk_length = f32::INFINITY,
+        |o| flowers(o).fruit.settings_mut().cluster.stalk_length = f32::INFINITY,
         invalid(
             "flowers.fruit.cluster.stalk_length",
             "a finite value of 0 or more",
         ),
     );
     check(
-        |o| flowers(o).fruit.size_variance = 1.5,
+        |o| flowers(o).fruit.settings_mut().size_variance = 1.5,
         invalid("flowers.fruit.size_variance", "between 0 and 1"),
     );
     check(
-        |o| fruit(o).fruit.cluster.side_stalks = 0,
+        |o| fruit(o).fruit.settings_mut().cluster.side_stalks = 0,
         invalid("fruit.fruit.cluster.side_stalks", "at least 1"),
     );
     check(
         |o| {
-            if let ItemShape::Fruit(shape) = &mut fruit(o).fruit.item {
+            if let ItemShape::Fruit(shape) = &mut fruit(o).fruit.settings_mut().item {
                 shape.segments = 2;
             }
         },
@@ -457,7 +470,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     );
     check(
         |o| {
-            if let ItemShape::Fruit(shape) = &mut fruit(o).fruit.item {
+            if let ItemShape::Fruit(shape) = &mut fruit(o).fruit.settings_mut().item {
                 shape.lobe_depth = 1.0;
             }
         },
@@ -465,7 +478,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     );
     check(
         |o| {
-            if let ItemShape::Flower(shape) = &mut flowers(o).fruit.item {
+            if let ItemShape::Flower(shape) = &mut flowers(o).fruit.settings_mut().item {
                 shape.petal_count = 0;
             }
         },
@@ -473,7 +486,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     );
     check(
         |o| {
-            if let ItemShape::Flower(shape) = &mut flowers(o).fruit.item {
+            if let ItemShape::Flower(shape) = &mut flowers(o).fruit.settings_mut().item {
                 shape.cup = 2.0;
             }
         },
@@ -484,7 +497,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
     check(
         |o| {
             o.branch.levels = 4;
-            fruit(o).fruit.maturity = 2.0;
+            fruit(o).fruit.settings_mut().maturity = 2.0;
         },
         OptionsError::TooManyLevels { levels: 4 },
     );
@@ -493,7 +506,7 @@ fn out_of_range_fruit_and_flower_settings_are_rejected() {
 #[test]
 fn invalid_setting_message_names_the_field() {
     let mut options = with_clusters();
-    fruit(&mut options).fruit.cluster.droop = 3.0;
+    fruit(&mut options).fruit.settings_mut().cluster.droop = 3.0;
     let message = options.validate().unwrap_err().to_string();
     assert_eq!(message, "fruit.fruit.cluster.droop must be between 0 and 1");
 }

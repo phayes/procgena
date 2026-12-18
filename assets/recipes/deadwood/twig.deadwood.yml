@@ -1,0 +1,24 @@
+name: Twig
+description: A small twig.
+group: Branches
+deadwood:
+  default_seed: 24
+  piece: branch
+  length: 0.3
+  diameter: 0.008
+  taper: 0.4
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.3
+      splinters: 1
+      one_sided: 0.4
+    tip:
+      kind: taper
+  stubs:
+    per_metre: 0.0
+  branching:
+    levels: 0
+    twigs: 3
+    twig_length: 0.3
+    twig_keep: 1.0

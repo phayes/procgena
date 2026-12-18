@@ -404,7 +404,7 @@ mod tests {
         let settings = settings();
         let bake = default_tree_impostor();
         let plain = *b"plain   ";
-        let apple = procgena_tree::TreeRecipe::apple().tree.clone();
+        let apple = crate::test_library::tree_recipe("apple").tree.clone();
         let ids = |options: &procgena_tree::TreeOptions| -> Vec<Vec<SpecimenId>> {
             let tree = procgena_tree::Tree::new(options.clone()).unwrap();
             let skeleton = tree.skeleton();
@@ -419,7 +419,13 @@ mod tests {
         let mut more_slots = apple.clone();
         more_slots.fruit.as_mut().unwrap().default_slots += 1;
         let mut other_seed = apple.clone();
-        other_seed.fruit.as_mut().unwrap().fruit.default_seed += 1;
+        other_seed
+            .fruit
+            .as_mut()
+            .unwrap()
+            .fruit
+            .settings_mut()
+            .default_seed += 1;
         for other in [&more_slots, &other_seed] {
             assert_eq!(apple.pool_id(), other.pool_id());
             assert_ne!(key(&apple), key(other));

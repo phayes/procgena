@@ -1,10 +1,11 @@
 //! Check a cluster's stalks and items in its own frame: arrangements, sizes,
 //! counts, and how the specimens of one pool differ.
 
+mod common;
+
 use glam::Vec3;
 use procgena_fruit::{
-    ClusterDetail, ClusterKind, Facing, Fruit, FruitOptions, FruitRecipe, FruitSkeleton, ItemShape,
-    cluster_recipes,
+    ClusterDetail, ClusterKind, Facing, Fruit, FruitOptions, FruitSkeleton, ItemShape,
 };
 
 /// Default fruit settings arranged as `kind`.
@@ -245,7 +246,7 @@ fn clusters_are_repeatable_and_follow_the_slot() {
 #[test]
 fn variation_never_moves_items() {
     // Grow both from one seed: the settings alone name different pools.
-    let plain = FruitRecipe::apple().fruit.clone();
+    let plain = common::fruit("apple").fruit.clone();
     let mut still = plain.clone();
     still.variation = Default::default();
     let (a, b) = (
@@ -293,7 +294,7 @@ fn same_shape(a: &[Vec3], b: &[Vec3]) -> bool {
 /// shape, merely scaled and turned.
 #[test]
 fn every_recipes_slots_differ() {
-    for (key, options) in cluster_recipes() {
+    for (key, options) in &common::clusters() {
         let skeletons: Vec<_> = (0..6).map(|slot| grow_slot(options, slot)).collect();
         for (i, a) in skeletons.iter().enumerate() {
             for b in &skeletons[i + 1..] {

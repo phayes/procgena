@@ -18,6 +18,9 @@
 //! Options: `--fixtures` (the medium-scale fixtures on their world,
 //! rivers on), `--seeds <n>` (default 3), `--chunks <n>` (default 4).
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 
 use glam::DVec2;
@@ -57,7 +60,7 @@ fn main() {
     let recipes: Vec<&TerrainRecipe> = if use_fixtures {
         fixtures::all().collect()
     } else {
-        TerrainRecipe::all().collect()
+        builtin::recipes().iter().collect()
     };
     for recipe in recipes {
         // Per cell size, per bucket: how many cells, and the worst hidden.

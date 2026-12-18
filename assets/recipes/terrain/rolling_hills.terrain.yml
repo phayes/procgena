@@ -1,0 +1,22 @@
+name: Rolling hills
+description: Hills ten to twenty metres high, with worn slopes.
+group: Land
+terrain:
+  base:
+    elevation: 25.0
+    swells:
+      height: 7.5
+    hills:
+      height: 12.5
+      wavelength: 225.0
+    mountains:
+      coverage: 0.0
+    erosion: 1.0
+  edges:
+    margin: 125.0
+  features:
+    rivers:
+      density: 0.0
+      width: 5.0
+    roads:
+      enabled: false

@@ -17,10 +17,10 @@ import bevy_pbr::render::{
     pbr_functions::main_pass_post_lighting_processing,
 };
 import package::shaders::camera::impostor_camera;
-import package::shaders::common::{Instance, albedo_atlas, atlas_sampler, impostor, normal_atlas};
+import package::shaders::common::{Instance, atlas_sampler, bound_surface, impostor};
 import package::shaders::lighting::stored_length;
 import package::shaders::lit::lit_impostor;
-import package::shaders::surface::{ImpostorMaterial, impostor_material, impostor_surface, view_depth};
+import package::shaders::surface::{ImpostorMaterial, impostor_material, view_depth};
 import package::shaders::vertex::impostor_vertex;
 
 /// Places the quad's corner for this view, for the mesh record `index`.
@@ -70,9 +70,7 @@ struct ImpostorFragmentOutput {
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> ImpostorFragmentOutput {
     // Find the surface before discarding, while control flow is uniform.
     let camera = impostor_camera();
-    let surface = impostor_surface(
-        camera, impostor, albedo_atlas, normal_atlas, atlas_sampler, in.world_position.xyz, in.uv,
-    );
+    let surface = bound_surface(camera, in.world_position.xyz, in.uv);
 @if(VISIBILITY_RANGE_DITHER)
     pbr_functions::visibility_range_dither(in.position, in.visibility_range_dither);
     if surface.coverage < 0.5 {

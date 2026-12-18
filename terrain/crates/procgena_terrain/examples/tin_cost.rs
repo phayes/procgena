@@ -34,6 +34,9 @@
 //! included. Reads are the ground heights each build asks for, and those
 //! of the four edge contracts alone.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::time::Instant;
@@ -174,7 +177,7 @@ fn main() {
     let recipes: Vec<&TerrainRecipe> = if use_fixtures {
         fixtures::all().collect()
     } else {
-        TerrainRecipe::all().collect()
+        builtin::recipes().iter().collect()
     };
     for recipe in recipes {
         if only.as_deref().is_some_and(|key| key != recipe.key) {

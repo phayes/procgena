@@ -1,0 +1,24 @@
+name: Seedling log
+description: A log a few years down, with maple seedlings growing from its upper side.
+group: Leafy
+deadwood:
+  default_seed: 36
+  decay: 2.5
+  length: 2.5
+  ends:
+    base:
+      tilt: 4.0
+    tip:
+      kind: saw
+      tilt: 8.0
+  stubs:
+    per_metre: 0.8
+  leaves:
+    per_metre: 2.5
+    cards: 3
+    size: 0.22
+    spread: 25.0
+    lean: 10.0
+    up: 0.9
+    top: 1.0
+    ends: 0.0

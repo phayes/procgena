@@ -14,12 +14,18 @@
 //! unit-width cube, before the world scale is applied.
 //!
 //! Start from a [`StoneRecipe`], or from a `.stone.yml` file that names a
-//! recipe as its `base` and gives only the settings it changes:
+//! recipe as its `base` and gives only the settings it changes. The
+//! built-in recipes are files in procgena's assets folder; read through a
+//! recipe library, which finds the base:
 //!
 //! ```
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_stone::{Stone, StoneRecipe};
 //!
-//! let recipe = StoneRecipe::from_yaml(
+//! let mut library = Library::new();
+//! library.register::<StoneRecipe>();
+//! library.load_assets(&assets_dir())?;
+//! let recipe = library.read::<StoneRecipe>(
 //!     "small_boulder",
 //!     "base: boulder\n\
 //!      stone:\n  \
@@ -98,6 +104,8 @@ mod placement;
 mod recipes;
 pub mod shaders;
 mod stone;
+#[cfg(test)]
+mod test_library;
 
 pub use content::STONE_KIND;
 pub use detail::StoneDetail;

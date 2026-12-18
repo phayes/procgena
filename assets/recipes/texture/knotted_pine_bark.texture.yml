@@ -1,0 +1,28 @@
+name: Knotted Pine Bark
+description: Dark pine bark with scattered knots and faint furrows.
+group: Bark
+texture:
+  default_seed: 826658
+  color:
+  - 0.328
+  - 0.289
+  - 0.21
+  accent:
+  - 0.168
+  - 0.125
+  - 0.087
+  highlight:
+  - 0.475
+  - 0.439
+  - 0.359
+  contrast: 0.85
+  grain: 0.48
+  coverage: 0.45
+  cracks: 0.08
+  lichen: 0.09
+  scars: 0.74
+  roughness: 0.8
+  roughness_variation: 0.37
+  relief: 0.93
+  scale: 0.86
+  weathering: 0.08

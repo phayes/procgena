@@ -1,0 +1,19 @@
+name: Pebble
+description: A small, smooth pebble with a 15 cm size setting.
+group: Small
+stone:
+  default_seed: 7
+  scale: 0.15
+  stretch:
+  - 1.0
+  - 0.6
+  - 0.8
+  carve:
+    steps: 6
+    smoothness: 0.25
+  surface:
+    displacement_scale: 0.03
+    displacement_spread: 6.0
+  material:
+    texture: vuggy_limestone
+    texture_size: 0.1

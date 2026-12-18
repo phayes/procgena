@@ -1,0 +1,27 @@
+name: Russet Stringybark
+description: Long fibres with reddish flecks and shallow seams.
+group: Bark
+texture:
+  pattern: fibrous
+  default_seed: 936712
+  color:
+  - 0.486
+  - 0.423
+  - 0.331
+  accent:
+  - 0.34
+  - 0.311
+  - 0.248
+  highlight:
+  - 0.506
+  - 0.349
+  - 0.278
+  contrast: 0.86
+  cracks: 0.37
+  lichen: 0.29
+  scars: 0.0
+  roughness: 0.608
+  roughness_variation: 1.34
+  relief: 0.205
+  scale: 0.78
+  weathering: 0.05

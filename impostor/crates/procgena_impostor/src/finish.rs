@@ -1,5 +1,5 @@
-//! Finishing bakes on the GPU. Once a bake's cameras have drawn the first
-//! level of its atlases, the render world fills the texels around the
+//! Finishing bakes on the GPU. Once the first level of a bake's atlases is
+//! drawn, by its cameras or by its caller, the render world fills the texels around the
 //! object and makes the smaller levels, straight into the impostor's own
 //! textures, with [`procgena_impostor_bake`]. When baked impostors are
 //! saved, it also copies every level of every texture into a buffer and
@@ -20,36 +20,41 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
-use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher};
+use procgena_impostor_bake::saved::MipChains;
+use procgena_impostor_bake::{BakeConfig, BakeError, Coverage, Finisher, Sphere, read_sphere};
 
 use crate::bake::ActiveBakes;
-use crate::cache::MipChains;
-use crate::key::{BakeSettings, ImpostorKey};
+use crate::drawn::{FirstLevelToDraw, FirstLevelsToDraw};
+use crate::key::{BakeSettings, ImpostorKey, LevelCoverage};
 
 /// The smallest view a smaller level may have, in texels along a side.
 const SMALLEST_VIEW: u32 = 8;
 
 /// The coverage below which the impostor shaders discard a texel. Smaller
-/// levels keep each view's share of texels at or above it.
+/// levels that keep coverage keep each view's share of texels at or above
+/// it.
 const CUTOFF: f32 = 0.5;
 
 /// How an impostor baked with `bake` is finished: drawn with one sample per
 /// texel, views halved down to 8 texels, coverage kept at the shaders'
-/// cut-off, normals stored as `bake` says, and a material texture when
-/// `bake` asks for one.
+/// cut-off or averaged as `bake` says, normals stored as `bake` says, and a
+/// material texture when `bake` asks for one.
 pub(crate) fn bake_config(bake: BakeSettings) -> BakeConfig {
     BakeConfig {
         views_per_side: bake.frames,
         texels_per_view: bake.frame_size,
         smallest_view: SMALLEST_VIEW,
         samples: 1,
-        coverage: Coverage::Kept { cutoff: CUTOFF },
+        coverage: match bake.level_coverage {
+            LevelCoverage::Kept => Coverage::Kept { cutoff: CUTOFF },
+            LevelCoverage::Averaged => Coverage::Averaged,
+        },
         material: bake.material,
         normals: bake.normals,
     }
 }
 
-/// An empty image for the GPU to finish into, with `descriptor`.
+/// An empty image with `descriptor`, whose pixels only the GPU writes.
 fn destination_image(descriptor: TextureDescriptor<'static>) -> Image {
     Image {
         data: None,
@@ -67,6 +72,16 @@ pub(crate) fn destination_images(config: &BakeConfig) -> [Image; 2] {
     config.destination_descriptors().map(destination_image)
 }
 
+/// Empty textures for a caller to draw `config`'s first level into: colour,
+/// normals and depth, then the material's if `config` has one.
+pub(crate) fn first_level_images(config: &BakeConfig) -> ([Image; 2], Option<Image>) {
+    let drawn = config.first_level_descriptors().map(destination_image);
+    let material = config
+        .material_descriptors()
+        .map(|[first, _]| destination_image(first));
+    (drawn, material)
+}
+
 /// The impostor's own material texture for `config`, with every mip level,
 /// if it has one, as [`destination_images`] makes the others.
 pub(crate) fn material_image(config: &BakeConfig) -> Option<Image> {
@@ -80,8 +95,11 @@ pub(crate) enum FinishReport {
     /// anything the GPU does after it, and its drawn first level is no
     /// longer needed.
     Finished(ImpostorKey),
-    /// The bake can't be finished on this device.
-    Failed(ImpostorKey, BakeError),
+    /// The bake can't be finished, for the reason given.
+    Failed(ImpostorKey, String),
+    /// The sphere a caller-drawn bake is framed around, read back from the
+    /// buffer its caller handed over, or why it couldn't be.
+    Measured(ImpostorKey, Result<Sphere, BakeError>),
     /// Every level of every texture, read back as [`readback_layout`] lays
     /// them out, or why reading failed.
     Read(ImpostorKey, Result<Vec<u8>, String>),
@@ -120,6 +138,22 @@ pub(crate) struct ToFinish {
     pub(crate) material: Option<[AssetId<Image>; 2]>,
     /// Whether to read every level back, to save it.
     pub(crate) read_back: bool,
+    /// Whether the caller draws the first level, and hands it over through
+    /// [`FirstLevelsToDraw`]. Otherwise the bake's cameras have drawn it.
+    pub(crate) drawn_by_caller: bool,
+}
+
+impl ToFinish {
+    /// The first level its caller is to draw, for a caller-drawn bake.
+    fn to_draw(&self) -> FirstLevelToDraw {
+        FirstLevelToDraw {
+            key: self.key,
+            config: self.config,
+            colour: self.first[0],
+            detail: self.first[1],
+            material: self.material.map(|[first, _]| first),
+        }
+    }
 }
 
 /// The render world's finishing: the bakes asked for, the finishers built,
@@ -139,23 +173,39 @@ pub(crate) struct GpuFinishes {
 }
 
 /// Copies the bakes to finish, and the configurations in use, into the
-/// render world.
+/// render world, with the first levels their callers are still to draw.
 pub(crate) fn extract_finishes(
     mut finishes: ResMut<GpuFinishes>,
+    mut to_draw: ResMut<FirstLevelsToDraw>,
     active: Extract<Res<ActiveBakes>>,
 ) {
     finishes.asked.clear();
     finishes.asked.extend(active.to_finish());
     finishes.in_use.clear();
     finishes.in_use.extend(active.configs());
+
+    // What callers handed over is kept while the app still asks for it.
+    let asked = &finishes.asked;
+    to_draw
+        .handed
+        .retain(|(key, _)| asked.iter().any(|bake| bake.key == *key));
+    let waiting = asked
+        .iter()
+        .filter(|bake| bake.drawn_by_caller)
+        .filter(|bake| !to_draw.handed.iter().any(|(key, _)| *key == bake.key))
+        .map(ToFinish::to_draw)
+        .collect();
+    to_draw.waiting = waiting;
 }
 
-/// Finishes every bake asked for whose textures are on the GPU, after this
-/// frame's drawing, in one submission, then reports each and starts reading
-/// back those to be saved. A finisher is freed as soon as no bake in
-/// progress has its configuration.
+/// Finishes every bake asked for whose textures are on the GPU, and whose
+/// caller has handed it over if it draws the first level itself, after
+/// this frame's drawing, in one submission. Then reports each, and starts
+/// reading back caller-drawn spheres and the textures to be saved. A
+/// finisher is freed as soon as no bake in progress has its configuration.
 pub(crate) fn finish_on_gpu(
     mut finishes: ResMut<GpuFinishes>,
+    to_draw: Res<FirstLevelsToDraw>,
     reports: Res<FinishReports>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
@@ -181,6 +231,22 @@ pub(crate) fn finish_on_gpu(
         if finishes.done.contains(&bake.key) {
             continue;
         }
+
+        // A caller-drawn bake waits for its caller to hand it over.
+        let sphere = if bake.drawn_by_caller {
+            match to_draw.handed.iter().find(|(key, _)| *key == bake.key) {
+                None => continue,
+                Some((_, Err(reason))) => {
+                    finishes.done.push(bake.key);
+                    reports.push(FinishReport::Failed(bake.key, reason.clone()));
+                    continue;
+                }
+                Some((_, Ok(sphere))) => Some(sphere.clone()),
+            }
+        } else {
+            None
+        };
+
         let texture = |id: AssetId<Image>| images.get(id).map(|image| &image.texture);
         let [
             Some(first_colour),
@@ -219,7 +285,7 @@ pub(crate) fn finish_on_gpu(
                     finishes.finishers.len() - 1
                 }
                 Err(error) => {
-                    reports.push(FinishReport::Failed(bake.key, error));
+                    reports.push(FinishReport::Failed(bake.key, error.to_string()));
                     continue;
                 }
             },
@@ -251,8 +317,20 @@ pub(crate) fn finish_on_gpu(
             }
         };
         if let Err(error) = encoded {
-            reports.push(FinishReport::Failed(bake.key, error));
+            reports.push(FinishReport::Failed(bake.key, error.to_string()));
             continue;
+        }
+
+        // A caller-drawn bake's sphere is read back with it.
+        if let Some(sphere) = sphere {
+            finishes.mapping.fetch_add(1, Ordering::Relaxed);
+            let mapping = finishes.mapping.clone();
+            let reports = reports.clone();
+            let key = bake.key;
+            read_sphere(wgpu_device, encoder, &sphere, move |measured| {
+                reports.push(FinishReport::Measured(key, measured));
+                mapping.fetch_sub(1, Ordering::Relaxed);
+            });
         }
         if bake.read_back {
             let buffer = copy_levels(&device, encoder, &bake.config, &destination);
@@ -390,8 +468,9 @@ fn copy_levels(
 }
 
 /// Every level of every texture, rows packed tightly, from `data` read back
-/// as [`readback_layout`] lays it out for `config`. `None` if `data` is
-/// shorter than the layout.
+/// as [`readback_layout`] lays it out for `config`, with depth still in the
+/// normal atlas's alpha (see [`MipChains::split_depth`]). `None` if `data`
+/// is shorter than the layout.
 pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
     let (spans, size) = readback_layout(config);
     if (data.len() as u64) < size {
@@ -417,6 +496,7 @@ pub(crate) fn unpack(data: &[u8], config: &BakeConfig) -> Option<MipChains> {
     Some(MipChains {
         albedo: chain(0),
         normal: chain(1),
+        depth: Vec::new(),
         material: chain(2),
     })
 }

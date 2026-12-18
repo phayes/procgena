@@ -5,7 +5,7 @@ use glam::DVec2;
 use procgena_biome::{Biome, BiomeRecipe, BiomeTerrain};
 use procgena_terrain::{
     Boundary, Convergence, Elevation, Region, RegionId, RegionSpec, StitchedWorld, Terrain,
-    TerrainGenerator, TerrainOptions, TerrainRecipe,
+    TerrainGenerator, TerrainOptions,
 };
 
 mod support;
@@ -106,10 +106,10 @@ fn assert_same_land(a: &Terrain, b: &Terrain, origin: DVec2, label: &str) -> Cov
 
 #[test]
 fn every_terrain_recipe_has_an_empty_biome() {
-    for terrain in TerrainRecipe::all() {
+    for terrain in support::terrains() {
         let recipe = BiomeRecipe::bare(&terrain.key)
             .unwrap_or_else(|| panic!("{} has no empty Biome", terrain.name));
-        assert_eq!(recipe.biome.terrain, BiomeTerrain::recipe(terrain));
+        assert_eq!(recipe.biome.terrain, BiomeTerrain::recipe(&terrain));
         assert!(recipe.biome.is_empty(), "{}", recipe.key);
         assert_eq!(recipe.default_seed, 0, "{}", recipe.key);
     }
@@ -119,7 +119,7 @@ fn every_terrain_recipe_has_an_empty_biome() {
 fn empty_biome_builds_the_same_land_as_its_terrain() {
     let mut features = 0;
     let mut wet_points = 0;
-    for terrain in TerrainRecipe::all() {
+    for terrain in support::terrains() {
         let recipe = BiomeRecipe::bare(&terrain.key).expect("every recipe has an empty Biome");
         for seed in SEEDS {
             let label = format!("{} seed {seed}", recipe.key);
@@ -131,7 +131,7 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
             assert_same_land(&built, &alone, DVec2::ZERO, &label);
 
             // The same with the recipe's rivers and roads switched on.
-            let options = procgena_terrain::fixtures::with_features(terrain);
+            let options = procgena_terrain::fixtures::with_features(&terrain);
             let built = Biome::empty(BiomeTerrain::new(options.clone()))
                 .build(seed, region(), &[])
                 .expect("Biome builds");
@@ -150,7 +150,7 @@ fn empty_biome_builds_the_same_land_as_its_terrain() {
 
 #[test]
 fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
-    for terrain in TerrainRecipe::all() {
+    for terrain in support::terrains() {
         // An inline seed is replaced by the World's.
         let inline = Biome::empty(BiomeTerrain::new(TerrainOptions {
             default_seed: 12345,
@@ -169,7 +169,7 @@ fn inline_terrain_builds_the_same_land_and_takes_the_world_seed() {
 
 #[test]
 fn invalid_inline_terrain_is_an_error() {
-    let mut options = TerrainRecipe::plains().terrain.clone();
+    let mut options = support::terrain("plains").terrain.clone();
     options.base.erosion = f32::NAN;
     let biome = Biome::empty(BiomeTerrain::new(options));
     assert!(matches!(
@@ -196,11 +196,11 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
     // Plains to the west of mountains, as a World of bare land will build them.
     let west = DVec2::new(-SIDE, 0.0);
     let pairs = [
-        (RegionId(1), west, TerrainRecipe::plains()),
-        (RegionId(2), DVec2::ZERO, TerrainRecipe::mountains()),
+        (RegionId(1), west, support::terrain("plains")),
+        (RegionId(2), DVec2::ZERO, support::terrain("mountains")),
     ];
     for seed in SEEDS {
-        let from_biomes = pairs.map(|(id, origin, terrain)| RegionSpec {
+        let from_biomes = pairs.clone().map(|(id, origin, terrain)| RegionSpec {
             id,
             polygon: square(origin),
             options: BiomeRecipe::bare(&terrain.key)
@@ -208,7 +208,7 @@ fn stitched_biomes_build_the_same_world_as_stitched_terrains() {
                 .biome
                 .terrain_options(seed),
         });
-        let from_terrains = pairs.map(|(id, origin, terrain)| RegionSpec {
+        let from_terrains = pairs.clone().map(|(id, origin, terrain)| RegionSpec {
             id,
             polygon: square(origin),
             options: TerrainOptions {
@@ -241,7 +241,7 @@ fn catalogue_keys_are_unique_and_named_finds_them() {
     let recipes: Vec<_> = BiomeRecipe::all().collect();
     assert_eq!(
         recipes.iter().filter(|p| p.biome.is_empty()).count(),
-        TerrainRecipe::all().count()
+        support::terrains().len()
     );
     assert!(recipes.iter().any(|p| p.biome.ecotope_rules.len() >= 2));
     for (i, recipe) in recipes.iter().enumerate() {

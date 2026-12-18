@@ -49,7 +49,7 @@ pub struct ClumpOptions {
 }
 
 impl Default for ClumpOptions {
-    /// The [`ClumpRecipe::fresh_snow_cap`](crate::ClumpRecipe::fresh_snow_cap) settings.
+    /// The settings of the built-in `fresh_snow_cap` recipe.
     fn default() -> Self {
         Self {
             default_seed: 0,
@@ -586,7 +586,7 @@ mod tests {
         options.material.texture = Some("speckled_moss".to_owned());
         let recipe = crate::ClumpRecipe {
             clump: options.clone(),
-            ..crate::ClumpRecipe::fresh_snow_cap().clone()
+            ..(*crate::test_library::recipe("fresh_snow_cap")).clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mode: scatter"), "{text}");

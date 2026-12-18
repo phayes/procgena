@@ -14,30 +14,46 @@ All lengths are in metres, Y is up, and a mushroom's stem base sits at the origi
 
 ## Make a mushroom
 
+The built-in recipes are files in procgena's assets folder
+(`assets/recipes/mushroom/`). Read them through a recipe library:
+
 ```rust
+use procgena_core::library::{Library, assets_dir};
 use procgena_mushroom::{Mushroom, MushroomDetail, MushroomRecipe};
 
-let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
-let close = mushroom.mesh(); // the game level in the options: HIGH by default
-let far = mushroom.mesh_with_detail(&MushroomDetail::LOW).unwrap();
-println!("{} vs {} triangles", close.triangle_count(), far.triangle_count());
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut library = Library::new();
+    library.register::<MushroomRecipe>();
+    library.load_assets(&assets_dir())?;
+
+    let recipe = library.resolve::<MushroomRecipe>("fly_agaric")?;
+    let mushroom = Mushroom::from_recipe(&recipe)?;
+    let close = mushroom.mesh(); // the game level in the options: HIGH by default
+    let far = mushroom.mesh_with_detail(&MushroomDetail::LOW)?;
+    println!("{} vs {} triangles", close.triangle_count(), far.triangle_count());
+    Ok(())
+}
 ```
 
 A mesh holds positions, normals, texture coordinates, tangents and per-vertex
 colours. Recipes include fly agaric, porcini, chanterelle, parasol, liberty cap,
-shaggy ink cap, button, enoki, puffball, a storybook toadstool and a fairy ring
-(`MushroomRecipe::all()`). Each has a function named by its key, such as
-`MushroomRecipe::shaggy_ink_cap()`, and `MushroomRecipe::named("shaggy_ink_cap")`
-looks one up by key.
+shaggy ink cap, button, enoki, puffball, a storybook toadstool and a fairy ring.
+`library.entries("mushroom")` lists them, and `library.resolve` finds one by its
+key, such as `"shaggy_ink_cap"`.
 
 To change one, edit a copy of its options. The same options and
 `default_seed` always give the same mushroom.
 
 ```rust
+use procgena_core::library::{Library, assets_dir};
 use procgena_mushroom::{CapFamily, Mushroom, MushroomRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = MushroomRecipe::button().mushroom.clone();
+    let mut library = Library::new();
+    library.register::<MushroomRecipe>();
+    library.load_assets(&assets_dir())?;
+
+    let mut options = library.resolve::<MushroomRecipe>("button")?.mushroom.clone();
     options.default_seed = 7;
     options.size = 0.06; // cap diameter in metres
     options.cap.family = CapFamily::Umbonate;
@@ -48,8 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Recipes also load from `.mushroom.yml` files, which name a built-in recipe as
-their `base` and give only the settings that differ (without a `base`, missing
+Your own recipes are `.mushroom.yml` files too. A file can name another recipe
+as its `base` and give only the settings that differ (without a `base`, missing
 settings use their defaults). Colours start with `#`, so quote them:
 
 ```yaml
@@ -62,8 +78,9 @@ mushroom:
     cap_centre: "#c09060"
 ```
 
-Read one with `MushroomRecipe::from_yaml(key, text)`, and write one with
-`recipe.to_yaml(Some(base))`.
+Read one with `library.read::<MushroomRecipe>(key, text)`, which finds its
+`base` in the library, and write one with `recipe.to_yaml(Some(base))`.
+`MushroomRecipe::from_yaml(key, text)` reads a file that names no `base`.
 
 ### What you can shape
 
@@ -102,10 +119,15 @@ and its lower detail, and `Mushroom::mesh_with_detail` builds any other.
 A cluster is part of the mushroom's own options:
 
 ```rust
+use procgena_core::library::{Library, assets_dir};
 use procgena_mushroom::{ClusterLayout, Mushroom, MushroomRecipe};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = MushroomRecipe::button().mushroom.clone();
+    let mut library = Library::new();
+    library.register::<MushroomRecipe>();
+    library.load_assets(&assets_dir())?;
+
+    let mut options = library.resolve::<MushroomRecipe>("button")?.mushroom.clone();
     options.cluster.stems = 30;
     options.cluster.layout = ClusterLayout::FairyRing;
     let ring = Mushroom::new(options)?;
@@ -145,13 +167,15 @@ cargo run -p procgena_mushroom --example export --features export-obj,export-glt
 
 ```rust,ignore
 use bevy::prelude::*;
+use procgena_core_bevy::AssetLibrary;
 use procgena_mushroom::MushroomRecipe;
 use procgena_mushroom_bevy::{MushroomParams, MushroomPlugin};
 
 App::new()
     .add_plugins((DefaultPlugins, MushroomPlugin::default()))
-    .add_systems(Startup, |mut commands: Commands| {
-        commands.spawn(MushroomParams::recipe(MushroomRecipe::fly_agaric()));
+    .add_systems(Startup, |mut commands: Commands, library: Res<AssetLibrary>| {
+        let recipe = library.resolve::<MushroomRecipe>("fly_agaric").unwrap();
+        commands.spawn(MushroomParams::recipe(&recipe));
     })
     .run();
 ```

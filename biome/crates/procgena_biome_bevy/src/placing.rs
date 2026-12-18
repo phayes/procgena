@@ -408,9 +408,24 @@ mod tests {
     use bevy::math::DVec2;
     use procgena_biome::EcotopeRecipe;
     use procgena_core::HeightGrid;
+    use procgena_core::library::Library;
 
     use super::*;
     use crate::EcotopeLayer;
+
+    /// A library of every kind an Ecotope names, with the built-in recipes
+    /// of the assets folder only.
+    fn library() -> Library {
+        static LIBRARY: std::sync::LazyLock<Library> = std::sync::LazyLock::new(|| {
+            let mut library = Library::new();
+            procgena_biome::register(&mut library);
+            library
+                .load_assets(&procgena_core::library::assets_dir())
+                .expect("the assets folder reads");
+            library
+        });
+        LIBRARY.clone()
+    }
 
     /// The placements finished so far.
     #[derive(Resource, Default)]
@@ -801,9 +816,7 @@ mod tests {
         use procgena_flora_bevy::FloraBatch;
         use std::collections::BTreeMap;
         let (mut app, entity) = app();
-        let mut library = procgena_core::library::Library::new();
-        procgena_biome::register(&mut library);
-        let recipe: EcotopeRecipe = library
+        let recipe: EcotopeRecipe = library()
             .read(
                 "test",
                 r#"

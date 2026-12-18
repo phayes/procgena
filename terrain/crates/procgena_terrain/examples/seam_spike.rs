@@ -15,6 +15,9 @@
 //! the shipped recipes mixed region by region, for seeds 1 and 2. Images
 //! cover 4 km square either way.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 #[path = "../tests/common/mod.rs"]
 mod common;
 
@@ -111,17 +114,17 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// The shipped recipe for `region`, by a hash of its id: its index in
-/// [`TerrainRecipe::all`].
+/// The shipped recipe for `region`, by a hash of its id: its index in the
+/// built-in recipes, in their fixed order.
 fn recipe_index(region: RegionId) -> usize {
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    hash as usize % TerrainRecipe::all().count()
+    hash as usize % builtin::recipes().len()
 }
 
 /// Writes the default world layout seeded with `seed`, each region with a
 /// shipped recipe and tinted by it.
 fn write_shipped(path: &Path, seed: u32) -> std::io::Result<()> {
-    let recipes: Vec<&TerrainRecipe> = TerrainRecipe::all().collect();
+    let recipes: Vec<&TerrainRecipe> = builtin::recipes().iter().collect();
     let source = move |region: RegionId, _: DVec2, _: &Elevation| {
         recipes[recipe_index(region)].terrain.clone()
     };

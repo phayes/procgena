@@ -1,0 +1,23 @@
+name: Fallen limb
+description: A large fallen branch with side branches and twigs.
+group: Branches
+deadwood:
+  default_seed: 21
+  piece: branch
+  length: 2.5
+  diameter: 0.12
+  taper: 0.3
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.4
+      splinters: 4
+      one_sided: 0.5
+    tip:
+      kind: taper
+  stubs:
+    per_metre: 0.0
+  branching:
+    levels: 2
+    children: 5
+    twigs: 5

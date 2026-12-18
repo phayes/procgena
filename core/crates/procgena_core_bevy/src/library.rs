@@ -9,16 +9,33 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Res, ResMut};
 use procgena_core::library::Library;
 use procgena_core::recipe::Recipe;
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    bevy::log::warn,
+    procgena_core::library::{ASSETS_ENV, assets_dir},
+    std::path::Path,
+};
 
 /// The recipe library that an app's asset plugins look recipes and
 /// textures up in, such as a bark texture named by a plant.
 ///
 /// Each asset plugin registers its own kinds with [`register`](Self::register)
-/// when it is added, in any order. An app may insert its own library, for
-/// example one holding a project's recipes, before or after the plugins:
-/// the plugins' kinds are added to it before the app's first frame. Replace
-/// it later with [`set`](Self::set), which keeps those kinds at once; a
-/// library inserted while the app runs gets them from the next frame on.
+/// when it is added, in any order.
+///
+/// When the app has no library, the first plugin inserts one. On native
+/// builds it holds the built-in recipes of the folder of built-in assets,
+/// [`assets_dir`](procgena_core::library::assets_dir). If that folder
+/// can't be read, it logs a warning naming the folder and why, and each
+/// kind takes its built-in recipes from its code catalogue instead. On the
+/// web nothing is read, and every kind uses its code catalogue.
+///
+/// An app may insert its own library with [`new`](Self::new), for example
+/// one holding a project's recipes, before or after the plugins. It gets
+/// exactly the library it gave, with the plugins' kinds added before the
+/// app's first frame: load the built-in assets into it first if you want
+/// them. Replace it later with [`set`](Self::set), which keeps those kinds
+/// at once; a library inserted while the app runs gets them from the next
+/// frame on.
 ///
 /// Read the [`Library`] through `Deref`. Work that runs on another thread
 /// or in the render world takes a copy with `library.clone()`, which is
@@ -29,7 +46,7 @@ use procgena_core::recipe::Recipe;
 /// is already drawn keeps its look and new requests see the new library,
 /// but a texture or specimen that was already made under the same name may
 /// still come from a cache, even if its recipe was edited.
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct AssetLibrary {
     library: Library,
     /// The kinds the plugins registered, added again by `set`.
@@ -118,9 +135,10 @@ impl AssetLibrary {
     }
 
     /// Makes the app's library know the recipe kind `P`, now and after
-    /// every [`set`](Self::set) or replacement. Inserts an empty
-    /// [`AssetLibrary`] if the app has none. Asset plugins call it from
-    /// their `build`; calling it again for the same kind does nothing.
+    /// every [`set`](Self::set) or replacement. Inserts the library of
+    /// built-in recipes described on [`AssetLibrary`] if the app has none.
+    /// Asset plugins call it from their `build`; calling it again for the
+    /// same kind does nothing.
     pub fn register<P: Recipe>(app: &mut App) {
         Self::register_kinds(app, P::KIND, add_kind::<P>);
     }
@@ -144,8 +162,9 @@ impl AssetLibrary {
     }
 
     /// The copy of the app's library for an asset loader to read; see
-    /// [`LoaderLibrary`]. Inserts an empty [`AssetLibrary`] if the app has
-    /// none. Plugins call it from their `build`.
+    /// [`LoaderLibrary`]. Inserts the library of built-in recipes described
+    /// on [`AssetLibrary`] if the app has none. Plugins call it from their
+    /// `build`.
     pub fn loader_library(app: &mut App) -> LoaderLibrary {
         Self::install(app);
         let world = app.world();
@@ -161,7 +180,9 @@ impl AssetLibrary {
                 .add_systems(PreStartup, keep_library)
                 .add_systems(First, keep_library);
         }
-        app.init_resource::<AssetLibrary>();
+        if !app.world().contains_resource::<AssetLibrary>() {
+            app.insert_resource(Self::new(builtin_library()));
+        }
     }
 
     /// Remembers `registration` and adds its kinds to the library.
@@ -183,6 +204,37 @@ impl Deref for AssetLibrary {
     fn deref(&self) -> &Library {
         &self.library
     }
+}
+
+/// The library for an app that inserted none: on native builds, the built-in
+/// recipes of [`assets_dir`], as described on [`AssetLibrary`].
+#[cfg(not(target_arch = "wasm32"))]
+fn builtin_library() -> Library {
+    read_builtin_assets(&assets_dir())
+}
+
+/// The library for an app that inserted none: on the web, one that reads
+/// nothing, so every kind uses its code catalogue.
+#[cfg(target_arch = "wasm32")]
+fn builtin_library() -> Library {
+    Library::new()
+}
+
+/// A library holding the built-in recipes of the folder of built-in assets
+/// `assets`. If the folder can't be read, it logs a warning naming the
+/// folder and why, and returns a library that reads nothing, so every kind
+/// uses its code catalogue.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_builtin_assets(assets: &Path) -> Library {
+    let mut library = Library::new();
+    if let Err(error) = library.load_assets(assets) {
+        warn!(
+            "can't read the built-in assets folder {}: {error}. Built-in recipes come from \
+             code instead; set {ASSETS_ENV} to the `assets` folder of a procgena checkout",
+            assets.display()
+        );
+    }
+    library
 }
 
 /// Adds the registered kinds to an [`AssetLibrary`] that was inserted or
@@ -370,6 +422,45 @@ mod tests {
         app.update();
         assert_eq!(namespace(&loaders.get()).as_deref(), Some("second"));
         assert_eq!(loaders.get().kinds().collect::<Vec<_>>(), ["rock"]);
+    }
+
+    /// The keys of the built-in rocks in `library`, sorted.
+    fn builtin_rocks(library: &Library) -> Vec<String> {
+        let mut keys: Vec<String> = library
+            .entries("rock")
+            .into_iter()
+            .filter(|entry| entry.layer == Layer::BuiltIn)
+            .map(|entry| entry.key)
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn the_library_the_plugins_insert_reads_the_built_in_assets() {
+        let assets =
+            std::env::temp_dir().join(format!("procgena_core_bevy_builtin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&assets);
+        std::fs::create_dir_all(assets.join("recipes/rock")).unwrap();
+        std::fs::write(assets.join("procgena.yml"), "format: 1\nid: builtin\n").unwrap();
+        std::fs::write(
+            assets.join("recipes/rock/granite.rock.yml"),
+            "name: Granite\n",
+        )
+        .unwrap();
+
+        // Kinds registered after reading take their built-ins from the folder.
+        let mut library = read_builtin_assets(&assets);
+        library.register::<Rock>();
+        assert_eq!(builtin_rocks(&library), ["granite"]);
+
+        // A folder that isn't one reads nothing, and the kinds use code.
+        std::fs::remove_file(assets.join("procgena.yml")).unwrap();
+        let mut library = read_builtin_assets(&assets);
+        library.register::<Rock>();
+        assert!(builtin_rocks(&library).is_empty());
+        assert!(library.problems().is_empty());
+        std::fs::remove_dir_all(&assets).unwrap();
     }
 
     #[test]

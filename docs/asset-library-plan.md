@@ -18,8 +18,9 @@ the only way to find, search or load an asset.
   layers of the same index.
 - **Removed:** `StoneRecipe::boulder()` and every accessor like it,
   `Recipe::all` and `Recipe::named`, the `PlantParams` and `BiomeRecipe`
-  constants, the `catalogue!` macro, `RecipeRef`, and Studio's
-  `collection.rs`.
+  constants, the built-in recipes declared with the `catalogue!` macro
+  (the macro keeps only the part that implements a recipe type),
+  `RecipeRef`, and Studio's `collection.rs`.
 - **One new rule: reading settings never looks anything up.** The library
   fills in every reference before typed settings are read. Today an Ecotope
   looks up its stones in a global catalogue while it is being parsed, and
@@ -105,7 +106,7 @@ assets/
     leaves/<name>-<map>-<format>.ktx2    # ignored by git, downloaded
   derived/                     # ignored by git
     previews/<kind>/<key>.<hash>.png
-    impostors/<impostor key>.{albedo,normal,material}.ktx2   # material only when baked
+    impostors/<impostor key>.{albedo,normal,depth,material}.ktx2   # material only when baked
     textures/<key>.<hash>.<map>.ktx2
 ```
 
@@ -304,8 +305,7 @@ code catalogues. `procgena_biome::register(&mut Library)` registers every kind
 an Ecotope or Biome can name, and it stays.
 
 **Left as it is:** `surface_fingerprint()` still hashes the built-in texture
-catalogue. The impostor overhaul replaces it when it rewrites the impostor keys.
-If AL4 comes first, AL4 does it.
+catalogue. AL3 replaces it (see "Deleting waits" there).
 
 **Tasks**
 
@@ -357,6 +357,26 @@ task 0 is unchanged.
 
 ### AL3: Move the recipes, one kind at a time
 
+**First, every library reads the folder.** Today no library outside two tests
+calls `load_assets`, so every one of them falls back to the code catalogues,
+and deleting a kind's catalogue would quietly leave them without it. Before
+any kind moves:
+
+- A kind registered after `load_assets` also takes its built-ins from its
+  folder there, so registration order doesn't matter. Bevy plugins register
+  their kinds one at a time.
+- `procgena_gpu::registry()` (and so Studio), `procgena_biome`'s private
+  library and every test or example helper that builds a library of the
+  built-ins call `load_assets(&assets_dir())`. Test helpers keep one library
+  in a `LazyLock`, since reading the folder costs time.
+- An `AssetLibrary` that the plugins insert reads `assets_dir()` on native
+  builds. If it can't, it logs a warning and keeps the code catalogues until
+  AL4. An app that inserts its own library loads what it wants. On wasm,
+  nothing is read: plant's browser examples get their files when plant moves
+  (wave 2).
+
+No kind has a folder yet, so this changes no result.
+
 The same four steps for each kind:
 
 1. **Export** the built-ins to `assets/recipes/<kind>/` with a throwaway
@@ -391,6 +411,23 @@ Waves, where the kinds in one wave can be split between workers:
 | 3 | ecotope | The files exist already; they move and gain headers. |
 | 4 | biome, then world | The 10 bare Biomes become files. |
 
+**Deleting waits where the impostor overhaul is working.** Until it hands
+them back, the impostor overhaul owns `src/` in the stone, dead wood,
+mushroom and flora Bevy crates, and `procgena/src/preview`. Mushroom and dead
+wood are used by name there, so their catalogues are deleted only once those
+folders are handed back (mushroom first). Texture's catalogue also waits for
+`surface_fingerprint()` to go, which lists every built-in texture through it:
+deleting it earlier would still compile, but impostors would no longer notice
+texture edits. AL3 adds its replacement in `procgena_gpu`: a fingerprint of
+the painter's shaders, and one of the full settings of the textures a
+specimen names, looked up in the library it was grown with, so a project
+texture that shares a built-in's name gives another key and an unused
+texture changes nothing. Each asset kind lists the texture names its options
+use. The impostor overhaul moves its impostor keys onto them when it next
+changes those keys; then `surface_fingerprint()` is deleted. Fruit, flower, clump and
+stone are used by name nowhere there, so their four steps run straight
+through. Every kind still gets steps 1 to 3 now.
+
 **One key must change.** `tg_rocky_mountain_bristlecone_pine` is 34 characters
 and a recipe file's key may have at most 32, so it needs a shorter one. Nothing
 in the repository refers to it. Every other built-in came back from files
@@ -418,8 +455,12 @@ for the meta files, asset-alignment rule 10.
 
 1. Rename the functions still called `registry()` in `procgena_gpu` and
    Studio, and `Project::registry()`, after the library they return.
-2. Delete the temporary fallback, `catalogue!`, and `all`, `named` and the
-   `base` argument on the `Recipe` trait.
+2. Delete the temporary fallback, the built-in half of `catalogue!` (its
+   groups, accessors, `all`, `named` and `groups`), and `all`, `named` and
+   the `base` argument on the `Recipe` trait. What stays is the macro form
+   with no groups, which AL3 adds and each kind uses once its built-ins are
+   files: it implements the recipe type, `from_yaml` and `to_yaml`. Rename it
+   then, since it no longer declares a catalogue.
 3. Move the 18 Studio variations into `assets/recipes/` and delete
    `collection.rs`.
 4. Add a test in `procgena` that opens the whole folder, loads every recipe

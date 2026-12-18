@@ -166,24 +166,6 @@ fn paint_buffer(
     })
 }
 
-/// Impostors contain baked pixels. A recipe or shader edit must invalidate
-/// them even when shape, draw settings and the crate version stay constant.
-pub fn surface_fingerprint() -> &'static [u8; 8] {
-    static ID: OnceLock<[u8; 8]> = OnceLock::new();
-    ID.get_or_init(|| {
-        let mut hash = procgena_core::ContentHasher::new();
-        hash.write_str(MATERIAL);
-        hash.write_str(FERN);
-        hash.write_str(NEEDLES);
-        hash.write_str(MIPS);
-        for recipe in procgena_texture::TextureRecipe::all() {
-            hash.write_str(&recipe.key);
-            hash.write_str(&recipe.texture.reference());
-        }
-        hash.finish().to_le_bytes()
-    })
-}
-
 /// A fingerprint of the texture painter's shaders: it changes whenever the
 /// code that paints bark, rock, end grain and the other procedural textures
 /// changes.
@@ -971,14 +953,32 @@ impl GpuMaps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use procgena_core::library::Library;
+    use procgena_core::library::{Library, assets_dir};
     use procgena_texture::TextureRecipe;
+    use std::sync::LazyLock;
 
-    /// A library of textures with project textures `(key, colour)`, each
-    /// the default texture in that colour.
+    /// A library of textures with the built-in recipes of the assets folder.
+    fn builtin_textures() -> Library {
+        static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+            let mut library = Library::new();
+            library.register::<TextureRecipe>();
+            library
+                .load_assets(&assets_dir())
+                .expect("the assets folder reads");
+            library
+        });
+        LIBRARY.clone()
+    }
+
+    /// The built-in texture `key`.
+    fn builtin(key: &str) -> TextureOptions {
+        TextureOptions::find(&builtin_textures(), key).unwrap()
+    }
+
+    /// A library of the built-in textures with project textures `(key,
+    /// colour)`, each the default texture in that colour.
     fn textures(project: &[(&str, [f32; 3])]) -> Library {
-        let mut library = Library::new();
-        library.register::<TextureRecipe>();
+        let mut library = builtin_textures();
         for (key, color) in project {
             let options = TextureOptions {
                 color: *color,
@@ -1036,12 +1036,6 @@ mod tests {
             texture_fingerprint(&library, ["a", "nowhere"]),
             texture_fingerprint(&library, ["a"])
         );
-    }
-
-    #[test]
-    fn the_painter_fingerprint_leaves_out_the_textures() {
-        assert_eq!(painter_fingerprint(), painter_fingerprint());
-        assert_ne!(painter_fingerprint(), *surface_fingerprint());
     }
 
     #[test]
@@ -1121,7 +1115,7 @@ mod tests {
         let (d, q) = block_on(a.request_device(&Default::default())).unwrap();
         let painter = Painter::default();
         let read = |key| {
-            let mut o = TextureOptions::from_reference(key).unwrap();
+            let mut o = builtin(key);
             o.resolution = 128;
             painter.readback_texture(&d, &q, &o).unwrap()
         };
@@ -1150,7 +1144,7 @@ mod tests {
         );
         // The triplanar stone shader reads height from blue. The GLB
         // metallic channel above must remain zero for the same recipe.
-        let mut o = TextureOptions::from_reference("striated_grey_granite").unwrap();
+        let mut o = builtin("striated_grey_granite");
         o.resolution = 128;
         let mut encoder = d.create_command_encoder(&Default::default());
         let orh = painter
@@ -1201,7 +1195,7 @@ mod tests {
             ("coarse_brown_granite", [142, 120, 97], 244, 25.0),
             ("rippled_powder_snow", [148, 149, 150], 73, 13.0),
         ] {
-            let options = TextureOptions::from_reference(key).unwrap();
+            let options = builtin(key);
             let maps = painter.readback_texture(&d, &q, &options).unwrap();
             let count = maps.size.pow(2);
             let mean = |bytes: &[u8], channel: usize| {
@@ -1275,7 +1269,7 @@ mod tests {
             ("coastal_pumice", [12., 47., 52.]),
             ("spalled_sandstone", [2., 14., 35.]),
         ] {
-            let options = TextureOptions::from_reference(key).unwrap();
+            let options = builtin(key);
             let maps = painter.readback_texture(&d, &q, &options).unwrap();
             let size = maps.size as usize;
             assert_eq!(size, 512);

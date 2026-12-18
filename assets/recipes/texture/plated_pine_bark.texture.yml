@@ -1,0 +1,29 @@
+name: Plated Pine Bark
+description: Brown plates with reddish flecks and dark irregular edges.
+group: Bark
+texture:
+  pattern: block
+  default_seed: 371873
+  color:
+  - 0.443
+  - 0.376
+  - 0.298
+  accent:
+  - 0.287
+  - 0.26
+  - 0.221
+  highlight:
+  - 0.433
+  - 0.31
+  - 0.215
+  contrast: 0.59
+  grain: 0.39
+  coverage: 0.55
+  cracks: 0.29
+  lichen: 0.35
+  scars: 0.0
+  roughness: 0.713
+  roughness_variation: 0.33
+  relief: 0.432
+  scale: 0.52
+  weathering: 0.08

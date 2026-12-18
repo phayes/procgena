@@ -1,0 +1,23 @@
+name: Liberty cap
+description: A small pointed cap on a thin, bent stem.
+group: Mushrooms
+mushroom:
+  size: 0.02
+  cap:
+    family: conical
+    tilt: 10.0
+  stem:
+    height: 3.5
+    radius: 0.06
+    base: 1.1
+    lean: 0.15
+    curve: 2.5
+  bulb:
+    size: 0.0
+  material:
+    cap_centre: "#6e4a20"
+    cap_rim: "#b08a50"
+    underside: "#6a5a48"
+    stem_top: "#d8c8a8"
+    stem_base: "#bfa882"
+    roughness: 0.4

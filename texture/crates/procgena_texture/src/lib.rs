@@ -157,19 +157,19 @@ impl TextureOptions {
             serde_json::to_string(self).expect("texture settings")
         )
     }
-    pub fn from_reference(key: &str) -> Result<Self, String> {
-        let options: Self = if let Some(json) = key.strip_prefix("texture:") {
-            serde_json::from_str(json).map_err(|e| e.to_string())?
-        } else {
-            TextureRecipe::named(
-                &key.strip_prefix("builtin:")
-                    .unwrap_or(key)
-                    .to_ascii_lowercase(),
-            )
-            .ok_or_else(|| format!("Unknown texture {key}"))?
-            .texture
-            .clone()
-        };
+    /// Reads settings frozen by [`reference`](Self::reference): a
+    /// `texture:` prefix followed by the settings as JSON. To find a texture
+    /// by its name, use [`find`](Self::find).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `reference` doesn't start with `texture:`, when its JSON
+    /// doesn't read, and when the settings are invalid.
+    pub fn from_reference(reference: &str) -> Result<Self, String> {
+        let json = reference
+            .strip_prefix("texture:")
+            .ok_or_else(|| format!("{reference} is not frozen texture settings"))?;
+        let options: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
         options.validate()?;
         Ok(options)
     }
@@ -228,10 +228,32 @@ impl TextureOptions {
 }
 
 #[cfg(test)]
+mod test_library;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_library::library;
+    use procgena_core::library::{BUILTIN, Reference};
+    use std::sync::Arc;
+
+    /// Every built-in texture in `library`, in the library's order.
+    fn builtins(library: &Library) -> Vec<Arc<TextureRecipe>> {
+        library
+            .entries("texture")
+            .into_iter()
+            .filter(|entry| entry.layer == Layer::BuiltIn)
+            .map(|entry| {
+                library
+                    .resolve(&Reference::qualified(BUILTIN, &entry.key))
+                    .unwrap()
+            })
+            .collect()
+    }
+
     #[test]
     fn original_surface_sets_have_recipes() {
+        let library = library();
         for manifest in [
             include_str!("../../../../tree/textures.yml"),
             include_str!("../../../../deadwood/textures.yml"),
@@ -242,65 +264,51 @@ mod tests {
         ] {
             let list = procgena_core::texture::TextureList::from_yaml(manifest).unwrap();
             for set in list.sets() {
-                let recipe = TextureRecipe::for_source(&set.id)
+                let recipe = TextureRecipe::for_source(&library, &set.id)
                     .unwrap_or_else(|| panic!("Missing recipe for {}", set.id));
-                TextureOptions::from_reference(&recipe.key).unwrap();
+                TextureOptions::find(&library, &recipe.key).unwrap();
             }
         }
     }
 
     #[test]
-    fn surface_names_and_files_match_the_catalogue() {
+    fn built_in_names_are_distinct_and_give_their_keys() {
         let mut names = std::collections::HashSet::new();
-        for recipe in TextureRecipe::all() {
+        for recipe in builtins(&library()) {
             assert!(
-                names.insert(&recipe.name),
+                names.insert(recipe.name.clone()),
                 "Duplicate title {}",
                 recipe.name
             );
             let key = recipe.name.to_ascii_lowercase().replace([' ', '-'], "_");
             assert_eq!(recipe.key, key);
         }
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("recipes");
-        for file in std::fs::read_dir(dir).unwrap() {
-            let path = file.unwrap().path();
-            let Some(key) = path
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .strip_suffix(".texture.yml")
-            else {
-                continue;
-            };
-            let entry = TextureRecipe::named(key).unwrap_or_else(|| panic!("Unregistered {key}"));
-            let text = std::fs::read_to_string(&path).unwrap();
-            let file = TextureRecipe::from_yaml(key, &text).unwrap();
-            assert_eq!(file.name, entry.name, "{key}");
-            assert_eq!(file.texture, entry.texture, "{key}");
-        }
     }
 
     #[test]
     fn source_ids_are_distinct_from_recipe_keys() {
+        let library = library();
         for (source, key, title) in [
             ("Bark001", "silver_furrowed_bark", "Silver Furrowed Bark"),
             ("rock_face_03", "jointed_ochre_cliff", "Jointed Ochre Cliff"),
             ("marble_rock_01", "weathered_marble", "Weathered Marble"),
         ] {
-            let recipe = TextureRecipe::for_source(source).unwrap();
+            let recipe = TextureRecipe::for_source(&library, source).unwrap();
             assert_eq!(recipe.key, key);
             assert_eq!(recipe.name, title);
-            assert!(TextureOptions::from_reference(source).is_err());
+            assert!(TextureOptions::find(&library, source).is_err());
         }
     }
 
     #[test]
     fn find_looks_in_the_project_first() {
-        let mut library = Library::new();
-        assert!(TextureOptions::find(&library, "silver_furrowed_bark").is_err());
-        library.register::<TextureRecipe>();
-        let builtin = TextureRecipe::silver_furrowed_bark().texture.clone();
+        assert!(TextureOptions::find(&Library::new(), "silver_furrowed_bark").is_err());
+        let mut library = library();
+        let builtin = library
+            .resolve::<TextureRecipe>("silver_furrowed_bark")
+            .unwrap()
+            .texture
+            .clone();
         assert_eq!(
             TextureOptions::find(&library, "silver_furrowed_bark").unwrap(),
             builtin
@@ -344,7 +352,10 @@ mod tests {
         for choice in choices {
             serde_json::from_value::<Pattern>(choice.value.clone()).unwrap();
         }
-        for recipe in TextureRecipe::all() {
+        let library = library();
+        let find = |key: &str| TextureOptions::find(&library, key);
+        let recipes = builtins(&library);
+        for recipe in &recipes {
             let value = serde_json::to_value(recipe.texture.pattern).unwrap();
             assert!(
                 choices.iter().any(|c| c.value == value),
@@ -358,33 +369,20 @@ mod tests {
             ("polished_marble", Pattern::Marble),
             ("clouded_ice", Pattern::Facets),
         ] {
-            assert_eq!(
-                TextureOptions::from_reference(key).unwrap().pattern,
-                expected
-            );
+            assert_eq!(find(key).unwrap().pattern, expected);
         }
-        assert_eq!(TextureRecipe::all().count(), 73);
-        assert_eq!(
-            TextureOptions::from_reference("silver_furrowed_bark")
-                .unwrap()
-                .pattern,
-            Pattern::Bark
-        );
-        assert_eq!(
-            TextureOptions::from_reference("split_heartwood")
-                .unwrap()
-                .pattern,
-            Pattern::End
-        );
+        assert_eq!(recipes.len(), 73);
+        assert_eq!(find("silver_furrowed_bark").unwrap().pattern, Pattern::Bark);
+        assert_eq!(find("split_heartwood").unwrap().pattern, Pattern::End);
         for key in ["russet_leaf_pile", "russet_leaf_litter"] {
-            let duff = TextureOptions::from_reference(key).unwrap();
+            let duff = find(key).unwrap();
             assert_eq!(duff.pattern, Pattern::Litter);
             assert_eq!(duff.default_seed, 778937);
         }
         for key in ["pine", "ash", "maple", "bare_twig_1"] {
-            assert!(TextureOptions::from_reference(key).is_err());
+            assert!(find(key).is_err());
         }
-        let mut o = TextureOptions::from_reference("builtin:striated_grey_granite").unwrap();
+        let mut o = find("builtin:striated_grey_granite").unwrap();
         o.resolution = 256;
         o.color = [0.9, 0.25, 0.05];
         let saved = TextureOptions::from_reference(&o.reference()).unwrap();
@@ -407,6 +405,6 @@ mod tests {
             );
         }
         assert!(TextureOptions::from_reference("texture:{\"resolution\":1000}").is_err());
-        assert!(TextureOptions::from_reference("missing").is_err());
+        assert!(find("missing").is_err());
     }
 }

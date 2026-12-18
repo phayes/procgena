@@ -1,0 +1,36 @@
+name: Ore
+description: >-
+  A slim, glossy lump of blue mineral ore with a 1.65 m size setting, resting on
+  the ground.
+group: Medium
+stone:
+  default_seed: 1312
+  scale: 1.65
+  stretch:
+  - 0.33
+  - 0.55
+  - 0.29
+  placement:
+    max_embed_fraction: 0.05
+    min_embed_fraction: 0.0
+  carve:
+    steps: 21
+    smoothness: 0.32
+    base_radius: 0.94
+    radius_min: 4.4
+    radius_jitter: 0.0
+    depth: 0.9
+  surface:
+    displacement_scale: 0.21
+    displacement_spread: 27.0
+    octaves: 8
+  mesh:
+    mesher: dual_contouring
+  material:
+    texture: blue_ore_stockwork
+    color:
+    - 0.98
+    - 0.89
+    - 0.94
+    roughness: 0.13
+    texture_size: 1.1

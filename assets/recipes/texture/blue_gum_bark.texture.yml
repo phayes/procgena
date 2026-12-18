@@ -1,0 +1,29 @@
+name: Blue Gum Bark
+description: Broad grey-brown plates with scattered scars.
+group: Bark
+texture:
+  pattern: patchy
+  default_seed: 348857
+  color:
+  - 0.328
+  - 0.277
+  - 0.23
+  accent:
+  - 0.397
+  - 0.355
+  - 0.313
+  highlight:
+  - 0.507
+  - 0.442
+  - 0.376
+  contrast: 0.58
+  grain: 0.52
+  coverage: 0.34
+  cracks: 0.85
+  lichen: 0.025
+  scars: 0.19
+  roughness: 0.888
+  roughness_variation: 0.2
+  relief: 0.754
+  scale: 0.82
+  weathering: 0.07

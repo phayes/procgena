@@ -21,11 +21,17 @@ use crate::{
 /// Generate an ash tree and check that its lower mesh uses fewer triangles:
 ///
 /// ```
+/// use procgena_core::library::{Library, assets_dir};
 /// use procgena_tree::{Tree, TreeRecipe};
 ///
-/// let tree = Tree::from_recipe(TreeRecipe::ash_small())?;
+/// let mut library = Library::new();
+/// library.register::<TreeRecipe>();
+/// library.load_assets(&assets_dir())?;
+///
+/// let recipe = library.resolve::<TreeRecipe>("ash_small")?;
+/// let tree = Tree::from_recipe(&recipe)?;
 /// assert!(tree.lower_mesh().triangle_count() < tree.triangle_count());
-/// # Ok::<(), procgena_tree::OptionsError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tree {

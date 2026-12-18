@@ -530,7 +530,9 @@ mod tests {
             ["striated_grey_granite"]
         );
         assert_eq!(
-            StoneRecipe::cliff_chunk().stone.texture_names(),
+            crate::test_library::recipe("cliff_chunk")
+                .stone
+                .texture_names(),
             ["rust_brown_outcrop"]
         );
     }
@@ -592,7 +594,7 @@ mod tests {
         options.material.texture = "yellow_lichen_outcrop".to_owned();
         let recipe = StoneRecipe {
             stone: options.clone(),
-            ..StoneRecipe::boulder().clone()
+            ..(*crate::test_library::recipe("boulder")).clone()
         };
         let text = recipe.to_yaml(None);
         assert!(text.contains("mesher: dual_contouring"), "{text}");

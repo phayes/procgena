@@ -1,0 +1,31 @@
+name: Brown Reticulate Stipe
+description: Warm brown mushroom tissue with narrow, branching cords.
+group: Stem
+texture:
+  pattern: stem
+  default_seed: 396034
+  color:
+  - 0.647
+  - 0.448
+  - 0.296
+  accent:
+  - 0.277
+  - 0.141
+  - 0.099
+  highlight:
+  - 0.927
+  - 0.824
+  - 0.745
+  contrast: 0.94
+  grain: 0.795
+  coverage: 0.15
+  cracks: 0.53
+  roughness: 0.812
+  roughness_variation: 1.57
+  occlusion_strength: 1.72
+  occlusion_bias: 0.086
+  height_center: 0.5335
+  height_contrast: 5.18
+  relief: 1.72
+  scale: 0.97
+  weathering: 0.38

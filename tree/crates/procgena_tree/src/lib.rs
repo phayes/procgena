@@ -13,25 +13,37 @@
 //!
 //! ## Generate a tree
 //!
-//! Start with a built-in recipe:
+//! Start with a built-in recipe. The built-in recipes are files in
+//! procgena's assets folder; a recipe library reads them, along with the
+//! fruit and flower recipes some trees name:
 //!
 //! ```rust
+//! use procgena_core::library::{Library, assets_dir};
+//! use procgena_tree::procgena_fruit::{FlowerRecipe, FruitRecipe};
 //! use procgena_tree::{Tree, TreeRecipe};
 //!
-//! let tree = Tree::from_recipe(TreeRecipe::oak_small())?;
+//! let mut library = Library::new();
+//! library
+//!     .register::<TreeRecipe>()
+//!     .register::<FruitRecipe>()
+//!     .register::<FlowerRecipe>();
+//! library.load_assets(&assets_dir())?;
+//!
+//! let recipe = library.resolve::<TreeRecipe>("oak_small")?;
+//! let tree = Tree::from_recipe(&recipe)?;
 //! let mesh = tree.mesh();
 //!
 //! println!("{} triangles", tree.triangle_count());
 //! println!("{} bark vertices", mesh.branches.positions.len());
 //! println!("{} leaf vertices", mesh.leaves.positions.len());
-//! # Ok::<(), procgena_tree::OptionsError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! `mesh.branches` and `mesh.leaves` contain positions, normals, texture coordinates,
 //! and triangle indices. Upload these buffers to your renderer and give each mesh
 //! its own material. Recipes include ash, aspen, oak, pine, bushes, a tree trained
 //! along a trellis, and flowering and fruiting trees such as apple and flowering
-//! dogwood. `TreeRecipe::all()` lists them all.
+//! dogwood. `library.entries("tree")` lists them all.
 //!
 //! ## Customize the shape
 //!
@@ -39,10 +51,15 @@
 //! produce the same shape; change the seed for another variation.
 //!
 //! ```rust
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_tree::{Tree, TreeRecipe};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let mut options = TreeRecipe::oak_small().tree.clone();
+//!     let mut library = Library::new();
+//!     library.register::<TreeRecipe>();
+//!     library.load_assets(&assets_dir())?;
+//!
+//!     let mut options = library.resolve::<TreeRecipe>("oak_small")?.tree.clone();
 //!     options.default_seed = 42;
 //!     options.branch.length[0] = 1.2; // Trunk length, in metres.
 //!     options.leaves.size = 0.15;
@@ -63,13 +80,24 @@
 //! A `.tree.yml` file names a built-in recipe as its `base` and gives only the
 //! settings that differ, using ez-tree's settings in snake case. Lengths are in
 //! metres. Settings under the `tree` key merge into the base's, so nested
-//! settings may be partial; lists replace the base's list whole.
+//! settings may be partial; lists replace the base's list whole. Read the
+//! file through a recipe library, which finds its base and the fruit and
+//! flower recipes it names:
 //!
 //! ```rust
+//! use procgena_core::library::{Library, assets_dir};
+//! use procgena_tree::procgena_fruit::{FlowerRecipe, FruitRecipe};
 //! use procgena_tree::{Tree, TreeRecipe};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let recipe = TreeRecipe::from_yaml(
+//!     let mut library = Library::new();
+//!     library
+//!         .register::<TreeRecipe>()
+//!         .register::<FruitRecipe>()
+//!         .register::<FlowerRecipe>();
+//!     library.load_assets(&assets_dir())?;
+//!
+//!     let recipe = library.read::<TreeRecipe>(
 //!         "tall_oak",
 //!         "base: oak_small\n\
 //!          name: Tall oak\n\
@@ -81,15 +109,20 @@
 //!     let tree = Tree::from_recipe(&recipe)?;
 //!
 //!     // Write it back, as only what differs from the base.
-//!     let text = recipe.to_yaml(Some(TreeRecipe::oak_small()));
-//!     assert_eq!(TreeRecipe::from_yaml("tall_oak", &text)?, recipe);
+//!     let oak = library.resolve::<TreeRecipe>("oak_small")?;
+//!     let text = recipe.to_yaml(Some(&oak));
+//!     assert_eq!(library.read::<TreeRecipe>("tall_oak", &text)?, recipe);
 //!     assert_eq!(tree.options(), &recipe.tree);
 //!     Ok(())
 //! }
 //! ```
 //!
-//! The crate's `recipes` folder holds every built-in recipe as a file to copy
-//! from. Deserializing `TreeOptions` directly with serde requires every field.
+//! A tree's fruit and flowers name their clusters by recipe: under `fruit`,
+//! `fruit: apple` names a fruit recipe, and under `flowers`,
+//! `fruit: dogwood_bloom` names a flower recipe; a recipe of the other kind
+//! is refused. The assets folder's `recipes/tree` folder holds every
+//! built-in recipe as a file to copy from. Deserializing `TreeOptions`
+//! directly with serde requires every field.
 //!
 //! ## Create simpler meshes
 //!
@@ -100,12 +133,18 @@
 //! between them by the tree's size on screen.
 //!
 //! ```rust
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_tree::{Tree, TreeRecipe};
 //!
-//! let tree = Tree::from_recipe(TreeRecipe::ash_small())?;
+//! let mut library = Library::new();
+//! library.register::<TreeRecipe>();
+//! library.load_assets(&assets_dir())?;
+//!
+//! let recipe = library.resolve::<TreeRecipe>("ash_small")?;
+//! let tree = Tree::from_recipe(&recipe)?;
 //! println!("Game level: {} triangles", tree.triangle_count());
 //! println!("Lower mesh: {} triangles", tree.lower_mesh().triangle_count());
-//! # Ok::<(), procgena_tree::OptionsError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! To choose your own mesh detail, pass a `LodDetail` to
@@ -131,11 +170,17 @@
 //! ```no_run
 //! # #[cfg(feature = "export-gltf")]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_tree::{Tree, TreeRecipe};
 //! use procgena_tree::export::gltf::{GltfOptions, to_glb};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let tree = Tree::from_recipe(TreeRecipe::pine_small())?;
+//!     let mut library = Library::new();
+//!     library.register::<TreeRecipe>();
+//!     library.load_assets(&assets_dir())?;
+//!
+//!     let recipe = library.resolve::<TreeRecipe>("pine_small")?;
+//!     let tree = Tree::from_recipe(&recipe)?;
 //!     let bytes = to_glb(
 //!         std::slice::from_ref(tree.mesh()),
 //!         tree.options(),
@@ -227,12 +272,14 @@ mod recipes;
 mod rig;
 mod skeleton;
 mod specimen;
+#[cfg(test)]
+mod test_library;
 mod tree;
 mod trellis;
 mod units;
 mod wind;
 
-pub use attached::{AttachedFruit, ClusterPlacement, DEFAULT_FRUIT_SLOTS};
+pub use attached::{AttachedFruit, ClusterPlacement, DEFAULT_FRUIT_SLOTS, FruitSource};
 pub use cluster::{ClusterPart, SkeletonCluster};
 pub use compose::{ClusterLink, ClusterRow, FLOWER_PART, FRUIT_PART};
 pub use content_hash::{TREE_KIND, TreeCacheKey};
@@ -252,7 +299,7 @@ pub use procgena_core::placement::{Footprints, Mask, Placement, Rest};
 pub use procgena_core::recipe::RecipeFileError;
 pub use procgena_core::{AddressPrefix, ChildKey, CopyAddress, FlatGround, Ground, HeightGrid};
 pub use procgena_fruit;
-pub use recipes::TreeRecipe;
+pub use recipes::{EZ_TREE_KEYS, TreeRecipe};
 pub use rig::{Joint, MAX_RIG_JOINTS, MeshSkin, Rig, RigError, RigOptions, SkinWeights};
 pub use skeleton::{Attachment, Section, Skeleton, SkeletonBranch, SkeletonLeaf};
 pub use tree::Tree;

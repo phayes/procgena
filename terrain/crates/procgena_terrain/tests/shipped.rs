@@ -4,6 +4,8 @@
 //! switched back on they carry on across borders, and relief stays within
 //! about 500 m.
 
+mod builtin;
+
 use std::sync::Arc;
 
 use glam::DVec2;
@@ -17,9 +19,9 @@ const SEEDS: [u32; 3] = [1, 2, 3];
 
 /// The shipped recipe for `region`, picked by a hash of its id.
 fn mixed_recipe(region: RegionId) -> &'static TerrainRecipe {
-    let recipes: Vec<&TerrainRecipe> = TerrainRecipe::all().collect();
+    let recipes = builtin::recipes();
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    recipes[hash as usize % recipes.len()]
+    &recipes[hash as usize % recipes.len()]
 }
 
 /// The settings of [`mixed_recipe`].
@@ -259,7 +261,7 @@ fn relief_stays_within_about_500_m() {
     // Mountains everywhere, and the mixed world: no region's ground spans
     // more than 550 m above E. Mountains still make real mountains, more
     // than 150 m of relief in some region.
-    let mountains = TerrainRecipe::mountains();
+    let mountains = builtin::recipe("mountains");
     let (mut tallest, mut highest_mixed) = (0.0f32, 0.0f32);
     for seed in SEEDS {
         for (label, world) in [

@@ -1,0 +1,22 @@
+name: Felled stump
+description: A low stump from a sawn tree.
+group: Stumps
+deadwood:
+  default_seed: 31
+  piece: stump
+  decay: 0.5
+  length: 0.5
+  diameter: 0.5
+  taper: 0.95
+  ends:
+    base:
+      tilt: 0.0
+    tip:
+      kind: saw
+      tilt: 2.0
+  stubs:
+    per_metre: 0.0
+  roots:
+    flare: 0.45
+  material:
+    end_texture: split_heartwood

@@ -1,0 +1,27 @@
+name: Trident Maple Bark
+description: Dark brown skin with a fine, low-contrast grain.
+group: Bark
+texture:
+  pattern: fine_grain
+  default_seed: 699560
+  color:
+  - 0.323
+  - 0.251
+  - 0.177
+  accent:
+  - 0.259
+  - 0.2
+  - 0.135
+  highlight:
+  - 0.379
+  - 0.297
+  - 0.221
+  contrast: 0.72
+  grain: 0.42
+  cracks: 0.12
+  scars: 0.04
+  roughness: 0.93
+  roughness_variation: 0.1
+  relief: 0.971
+  scale: 0.78
+  weathering: 0.08

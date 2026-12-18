@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use procgena_core::library::Library;
+use procgena_core::library::{ASSETS_ENV, Library, assets_dir};
 use procgena_core::recipe::Recipe;
 use procgena_deadwood::DeadwoodRecipe;
 use procgena_flora::FloraRecipe;
@@ -43,14 +43,29 @@ fn add<P: Recipe>(library: &mut Library) {
 /// through, so the recipes their files name are found: the built-in
 /// recipes of every kind [`register`] adds, and of Biomes, and no project.
 ///
-/// It is a temporary shortcut while built-in recipes still live in code,
-/// to be removed with the code catalogues. Code outside this crate passes
-/// its own library instead.
+/// It reads the folder of built-in assets, [`assets_dir`], the first time
+/// it is used. It is a temporary shortcut while built-in recipes still live
+/// in code, to be removed with the code catalogues. Code outside this crate
+/// passes its own library instead.
+///
+/// # Panics
+///
+/// If the folder of built-in assets can't be read, or isn't one: the
+/// message names the folder, and says to set `PROCGENA_ASSETS` to the
+/// `assets` folder of a procgena checkout.
 pub(crate) fn builtin() -> &'static Library {
     static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         let mut library = Library::new();
         register(&mut library);
         library.register::<crate::BiomeFile>();
+        let assets = assets_dir();
+        if let Err(error) = library.load_assets(&assets) {
+            panic!(
+                "can't read the built-in assets folder {}: {error}. Set {ASSETS_ENV} to the \
+                 `assets` folder of a procgena checkout",
+                assets.display()
+            );
+        }
         library
     });
     &LIBRARY

@@ -29,13 +29,16 @@
 //! they move the ground. It prints both times, the number of road lines
 //! and their total length.
 
+#[path = "../tests/builtin/mod.rs"]
+mod builtin;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glam::DVec2;
 use procgena_terrain::{
     BorderWarp, Elevation, FeatureTier, RegionGraphOptions, RegionId, RoadQuality, RouteStats,
-    Terrain, TerrainRecipe, WorldScale, WorldTerrain, WorldTerrainOptions, road_quality,
+    Terrain, WorldScale, WorldTerrain, WorldTerrainOptions, road_quality,
 };
 
 /// One World scale class, as `procgena_world`'s recipes set it.
@@ -134,7 +137,7 @@ fn main() {
     // Each recipe over every seed.
     let mut all_roads = Vec::new();
     let mut summary = Summary::default();
-    for recipe in TerrainRecipe::all() {
+    for recipe in builtin::recipes() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }

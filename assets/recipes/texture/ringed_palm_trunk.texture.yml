@@ -1,0 +1,28 @@
+name: Ringed Palm Trunk
+description: Pale bark marked by horizontal scars.
+group: Bark
+texture:
+  pattern: banded
+  default_seed: 97839
+  color:
+  - 0.613
+  - 0.562
+  - 0.504
+  accent:
+  - 0.336
+  - 0.276
+  - 0.207
+  highlight:
+  - 0.835
+  - 0.808
+  - 0.769
+  contrast: 0.7
+  grain: 0.58
+  coverage: 0.45
+  cracks: 0.094
+  scars: 0.0
+  roughness: 0.686
+  roughness_variation: 0.67
+  relief: 0.119
+  scale: 3.3
+  weathering: 0.05

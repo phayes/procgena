@@ -1,0 +1,26 @@
+name: Speckled Moss
+description: Bright specks of moss against deep green shade.
+group: Moss
+texture:
+  pattern: moss
+  default_seed: 594628
+  color:
+  - 0.205
+  - 0.32
+  - 0.087
+  accent:
+  - 0.118
+  - 0.22
+  - 0.043
+  highlight:
+  - 0.369
+  - 0.502
+  - 0.196
+  contrast: 1.1
+  grain: 0.74
+  coverage: 0.81
+  roughness: 0.612
+  height_center: 0.559
+  height_contrast: 1.74
+  relief: 0.92
+  weathering: 0.67

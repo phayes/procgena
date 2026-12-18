@@ -1,9 +1,13 @@
 //! Mesh checks across recipes, end shapes and levels of detail.
 
+mod common;
+
+use common::{recipe, recipes};
+
 use glam::Vec3;
 use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, EndKind, EndsOptions,
-    HollowOptions, MeshBuffers, Piece, PieceKind,
+    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, EndKind, EndsOptions, HollowOptions,
+    MeshBuffers, Piece, PieceKind,
 };
 use procgena_specimen::Surface;
 
@@ -71,8 +75,8 @@ fn assert_well_formed(b: &MeshBuffers, name: &str) {
 
 #[test]
 fn every_recipe_meshes_cleanly_at_every_detail() {
-    for recipe in DeadwoodRecipe::all() {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         for detail in details() {
             let mesh = piece.mesh_with_detail(&detail);
             let name = format!("{} {}", recipe.name, detail.sides);
@@ -205,14 +209,10 @@ fn blind_hollow_never_breaks_through_the_far_end() {
 
 #[test]
 fn same_options_give_the_same_mesh() {
-    let a = Piece::from_recipe(DeadwoodRecipe::fallen_limb())
-        .unwrap()
-        .mesh();
-    let b = Piece::from_recipe(DeadwoodRecipe::fallen_limb())
-        .unwrap()
-        .mesh();
+    let a = Piece::from_recipe(&recipe("fallen_limb")).unwrap().mesh();
+    let b = Piece::from_recipe(&recipe("fallen_limb")).unwrap().mesh();
     assert_eq!(a, b);
-    let mut o = DeadwoodRecipe::fallen_limb().deadwood.clone();
+    let mut o = recipe("fallen_limb").deadwood.clone();
     o.default_seed += 1;
     let c = Piece::new(o).unwrap().mesh();
     assert_ne!(a, c);
@@ -220,8 +220,8 @@ fn same_options_give_the_same_mesh() {
 
 #[test]
 fn coarser_levels_have_fewer_triangles() {
-    for recipe in DeadwoodRecipe::all() {
-        let piece = Piece::from_recipe(recipe).unwrap();
+    for recipe in recipes() {
+        let piece = Piece::from_recipe(&recipe).unwrap();
         let counts: Vec<usize> = piece
             .lod_meshes()
             .iter()
@@ -237,7 +237,7 @@ fn coarser_levels_have_fewer_triangles() {
 
 #[test]
 fn coarse_levels_drop_and_flatten_thin_stems() {
-    let piece = Piece::from_recipe(DeadwoodRecipe::fallen_limb()).unwrap();
+    let piece = Piece::from_recipe(&recipe("fallen_limb")).unwrap();
     let full = piece.mesh_with_detail(&DeadwoodDetail::FULL);
     let low = piece.mesh_with_detail(&DeadwoodDetail::LOW);
     assert!(full.ribbons.is_none());
@@ -247,7 +247,7 @@ fn coarse_levels_drop_and_flatten_thin_stems() {
 
 #[test]
 fn branches_have_side_branches_and_logs_do_not() {
-    let limb = Piece::from_recipe(DeadwoodRecipe::fallen_limb()).unwrap();
+    let limb = Piece::from_recipe(&recipe("fallen_limb")).unwrap();
     assert_eq!(limb.options().kind, PieceKind::Branch);
     assert!(limb.stem_count() > 5);
     let log = Piece::new(DeadwoodOptions {

@@ -1,0 +1,33 @@
+name: Deep ocean
+description: A deep basin with long trenches and gentle abyssal hills.
+group: Coasts and oceans
+terrain:
+  base:
+    elevation: -230.0
+    swells:
+      height: 29.0
+      wavelength: 1900.0
+      octaves: 2
+      roughness: 0.4
+    hills:
+      height: 6.0
+      wavelength: 380.0
+      octaves: 3
+      roughness: 0.4
+    mountains:
+      height: -72.0
+      wavelength: 930.0
+      coverage: 0.42
+      octaves: 4
+    erosion: 0.55
+  edges:
+    margin: 380.0
+  features:
+    rivers:
+      density: 0.0
+      width: 8.0
+      min_length: 300.0
+    roads:
+      enabled: false
+      grade: 0.06
+      max_grade: 0.12

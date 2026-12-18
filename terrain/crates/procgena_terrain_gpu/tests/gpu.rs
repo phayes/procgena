@@ -1,8 +1,10 @@
+mod builtin;
+
 use futures_lite::future::block_on;
 use glam::DVec2;
 use procgena_terrain::{
     ChunkKey, Convergence, Elevation, RegionGraph, RegionId, RegionSpec, StitchedWorld,
-    TerrainGenerator, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
+    TerrainGenerator, WorldTerrain, WorldTerrainOptions,
 };
 use procgena_terrain_gpu::{
     Border, Chunk, Generator, Grid, Hit, Info, Neighbourhood, Source, Vertex,
@@ -74,7 +76,7 @@ fn signed_hash_vectors() {
 fn source_fidelity() {
     let (d, q, g) = setup();
     let mut cases = Vec::new();
-    for recipe in TerrainRecipe::all() {
+    for recipe in builtin::KEYS.map(builtin::recipe) {
         for seed in [1, 2718] {
             let src = Source::new(recipe.terrain.clone(), seed);
             for level in [0, 3, 6] {
@@ -92,7 +94,7 @@ fn source_fidelity() {
             }
         }
     }
-    let mut custom = Source::new(TerrainRecipe::mountains().terrain.clone(), 71);
+    let mut custom = Source::new(builtin::options("mountains"), 71);
     custom.world_seed = 901;
     custom.terrain.base.mountains.coverage = 0.3125;
     custom.terrain.base.hills.wavelength *= 1.75;
@@ -145,7 +147,7 @@ fn mountain_mesh_and_atomic_rebuild() {
     let (d, q, g) = setup();
     let mut encoder = d.create_command_encoder(&Default::default());
     let key = ChunkKey::new(0, 0, 0);
-    let source = Source::new(TerrainRecipe::mountains().terrain.clone(), 1);
+    let source = Source::new(builtin::options("mountains"), 1);
     let field = g.sample(&mut encoder, Grid::single(key), &source).unwrap();
     let chunk = Chunk::new(&d, key);
     g.build(&mut encoder, &field, &chunk, 1).unwrap();
@@ -240,7 +242,7 @@ fn sliced_mountain_build_matches_the_full_mesh_and_can_be_cancelled() {
     use procgena_terrain_gpu::BuildProgress;
     let (d, q, g) = setup();
     let key = ChunkKey::new(0, 0, 4);
-    let source = Source::new(TerrainRecipe::mountains().terrain.clone(), 1);
+    let source = Source::new(builtin::options("mountains"), 1);
     let mut enc = d.create_command_encoder(&Default::default());
     let grid = Grid {
         first: ChunkKey::new(-2, -2, 4),
@@ -513,8 +515,8 @@ fn audit(mesh: &Mesh, field: &[[f32; 2]], stride: usize, offset: usize, step: f3
 }
 
 fn mixed(seed: u32) -> Source {
-    let mut source = Source::new(TerrainRecipe::plains().terrain.clone(), seed);
-    let mut east = TerrainRecipe::mountains().terrain.clone();
+    let mut source = Source::new(builtin::options("plains"), seed);
+    let mut east = builtin::options("mountains");
     east.default_seed = seed;
     source.border = Some(Border {
         east,
@@ -542,7 +544,7 @@ fn signed_layers_reflect_around_world_elevation_plus_offset() {
         let grid = Grid::single(ChunkKey::new(-1, 0, level));
         for layer in 0..3 {
             let sample = |height| {
-                let mut src = Source::new(TerrainRecipe::mountains().terrain.clone(), 1);
+                let mut src = Source::new(builtin::options("mountains"), 1);
                 src.elevation.tilt = DVec2::new(0.001, -0.001);
                 let b = &mut src.terrain.base;
                 b.elevation = -9.;
@@ -577,7 +579,7 @@ fn preview_extents_and_recipes() {
         let source = if name == "mixed" {
             mixed(2718)
         } else {
-            Source::new(TerrainRecipe::named(name).unwrap().terrain.clone(), 1)
+            Source::new(builtin::options(name), 1)
         };
         for level in 0..=3 {
             let mut enc = d.create_command_encoder(&Default::default());
@@ -637,7 +639,7 @@ fn whole_region() {
     ] {
         let graph = RegionGraph::new(Default::default(), seed).unwrap();
         let key = graph.region_at(DVec2::ZERO);
-        let mut src = Source::new(TerrainRecipe::named(inside).unwrap().terrain.clone(), seed);
+        let mut src = Source::new(builtin::options(inside), seed);
         if seed == 2718 {
             src.terrain.edges.stiffness = 3.;
         }
@@ -647,11 +649,7 @@ fn whole_region() {
             b.hills.height = -8.;
             b.mountains.height = -250.;
         }
-        let ring = Neighbourhood::new(
-            &graph,
-            key,
-            TerrainRecipe::named(outside).unwrap().terrain.clone(),
-        );
+        let ring = Neighbourhood::new(&graph, key, builtin::options(outside));
         let grid = Grid {
             first: ChunkKey::new(-2, -2, level),
             width: 4,
@@ -753,7 +751,7 @@ fn whole_region() {
                 depth: 2,
             };
             let mut enc = d.create_command_encoder(&Default::default());
-            let centre = Source::new(TerrainRecipe::mountains().terrain.clone(), seed);
+            let centre = Source::new(builtin::options("mountains"), seed);
             let field = g.sample_region(&mut enc, close, &centre, &ring).unwrap();
             q.submit([enc.finish()]);
             let near = read::<[f32; 2]>(&d, &q, field.heights());
@@ -789,7 +787,7 @@ fn neighbourhood_rejects_conflicting_or_invalid_settings() {
     let mut ring = Neighbourhood::new(
         &graph,
         graph.region_at(DVec2::ZERO),
-        TerrainRecipe::rolling_hills().terrain.clone(),
+        builtin::options("rolling_hills"),
     );
     let mut enc = d.create_command_encoder(&Default::default());
     let mut source = mixed(1);
@@ -866,7 +864,7 @@ fn near_border_agrees_with_reference() {
 #[ignore = "requires a compute adapter"]
 fn fine_seed_and_mixed_borders() {
     let (d, q, g) = setup();
-    let plains = Source::new(TerrainRecipe::plains().terrain.clone(), 1);
+    let plains = Source::new(builtin::options("plains"), 1);
     for level in [0, 1] {
         let mut enc = d.create_command_encoder(&Default::default());
         let key = ChunkKey::new(0, 0, level);
@@ -984,7 +982,7 @@ fn classification_matches_projection_and_tracks_publication() {
     let (d, q, g) = setup();
     let mut e = d.create_command_encoder(&Default::default());
     let key = ChunkKey::new(-1, 0, 0);
-    let source = Source::new(TerrainRecipe::mountains().terrain.clone(), 2718);
+    let source = Source::new(builtin::options("mountains"), 2718);
     let field = g.sample(&mut e, Grid::single(key), &source).unwrap();
     let chunk = Chunk::new(&d, key);
     g.build(&mut e, &field, &chunk, 2).unwrap();
@@ -1061,7 +1059,7 @@ fn classification_transfers_across_independent_triangulations() {
     let child = Chunk::new(&d, key);
     let parent = Chunk::new(&d, key.parent().unwrap());
     let mut e = d.create_command_encoder(&Default::default());
-    let mountains = Source::new(TerrainRecipe::mountains().terrain.clone(), 1);
+    let mountains = Source::new(builtin::options("mountains"), 1);
     let field = g
         .sample(&mut e, Grid::single(parent.key()), &mountains)
         .unwrap();
@@ -1072,7 +1070,7 @@ fn classification_transfers_across_independent_triangulations() {
     assert_eq!(source.revisions[4], 1);
     let mut topologies = Vec::new();
     let mut inherited_sites = Vec::new();
-    let plains = Source::new(TerrainRecipe::plains().terrain.clone(), 2);
+    let plains = Source::new(builtin::options("plains"), 2);
     for (revision, terrain) in [(1, &plains), (2, &mountains)] {
         let mut e = d.create_command_encoder(&Default::default());
         let field = g.sample(&mut e, Grid::single(key), terrain).unwrap();

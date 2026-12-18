@@ -1,0 +1,29 @@
+name: Fine Tan Bark
+description: Fine tan grain with subtle colour changes and strong relief.
+group: Bark
+texture:
+  pattern: fine_grain
+  default_seed: 226172
+  color:
+  - 0.563
+  - 0.485
+  - 0.366
+  accent:
+  - 0.43
+  - 0.33
+  - 0.2
+  highlight:
+  - 0.645
+  - 0.602
+  - 0.555
+  contrast: 0.37
+  grain: 0.51
+  coverage: 0.45
+  cracks: 0.47
+  lichen: 0.11
+  scars: 0.0
+  roughness: 0.515
+  roughness_variation: 0.88
+  relief: 1.752
+  scale: 0.62
+  weathering: 0.05

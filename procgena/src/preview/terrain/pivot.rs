@@ -262,7 +262,11 @@ mod tests {
     #[test]
     fn late_clicks_cannot_move_a_reset_camera_or_replace_a_newer_pick() {
         let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
-        preview.main.specimen = Specimen::of(procgena_terrain::TerrainRecipe::plains());
+        preview.main.specimen = Specimen::of(
+            &*crate::recipes::registry()
+                .resolve::<procgena_terrain::TerrainRecipe>("plains")
+                .unwrap(),
+        );
         let mut view = TerrainView::default();
         let pending = || {
             preview
@@ -295,7 +299,11 @@ mod tests {
 
         view.pick_pivot(&preview, [0.2, 0.2]);
         pending().set(Some(first)).unwrap();
-        preview.main.specimen = Specimen::of(procgena_terrain::TerrainRecipe::mountains());
+        preview.main.specimen = Specimen::of(
+            &*crate::recipes::registry()
+                .resolve::<procgena_terrain::TerrainRecipe>("mountains")
+                .unwrap(),
+        );
         view.accept_pivot(&preview);
         assert_eq!(view.pivot, None);
     }

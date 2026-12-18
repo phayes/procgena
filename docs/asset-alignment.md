@@ -133,8 +133,9 @@ Each crate also has things worth spreading:
    that sways. Clumps on a tree sway with it.
    - Change: plant and tree merge their wind; clump follows its host.
 10. **One recipe and file pattern.** Recipes are structs in plant's style:
-    a key, name, description, group and the options, gathered in a
-    catalogue with groups, a list of all recipes and lookup by key. Every
+    a key, name, description, group and the options. The built-in ones
+    are files in the workspace's `assets/` folder, which a library lists
+    by group and looks up by key. Every
     level uses the same shape, so an Ecotope or Biome recipe reads like an
     asset recipe. Placement has no recipe kind of its own: layers and
     entries live inside their Ecotope's recipe (EL). Every file is YAML,
@@ -145,8 +146,10 @@ Each crate also has things worth spreading:
     recipe. Author placement in `.ecotope.yml` files. Tree mixes
     and plant fields belong in the Ecotope catalogue.
     - The shared code is `procgena_core::recipe`: the `Recipe` trait, the
-      `catalogue!` macro that declares a crate's recipes, and reading and
-      writing files. A file is the recipe written out: optional `base`,
+      `catalogue!` macro that implements it for a crate's recipe type, and
+      reading and writing files. A recipe type reads a file that gives its
+      settings in full with `from_yaml`; a file that names a `base` is
+      read through a library. A file is the recipe written out: optional `base`,
       `name`, `description`, `group`, `tags` and `aliases`, then the
       options under the kind's key (`flora:`, `ecotope:`). Tags and
       aliases are words to find the recipe by: they belong to their own
@@ -157,8 +160,8 @@ Each crate also has things worth spreading:
       whose `kind` changes replaced whole (`kind` is kept for that; a plain
       setting named `kind` is written under another name). Unknown and
       wrongly typed settings are errors that name their path.
-    - **Metadata beside the recipes.** Each kind ships a
-      `recipes/<kind>.meta.yml` (read by `procgena_core::meta`) giving its
+    - **Metadata in the crate.** Each kind ships a `<kind>.meta.yml` in
+      its crate's `src/` (read by `procgena_core::meta`), giving its
       name, parts, and each setting's label, description, unit, range,
       conditions and revive value, and the crate exports it as a
       `<KIND>_META` constant with any choice lists it names

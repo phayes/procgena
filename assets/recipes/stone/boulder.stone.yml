@@ -1,0 +1,6 @@
+name: Boulder
+description: A rough, blocky rock with the default 2.5 m size setting.
+group: Large
+stone:
+  material:
+    texture: pale_granitic_boulder

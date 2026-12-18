@@ -168,25 +168,32 @@ impl std::error::Error for WorldError {}
 /// ```
 /// use std::sync::Arc;
 /// use glam::DVec2;
+/// use procgena_core::library::{Library, assets_dir};
 /// use procgena_terrain::{
 ///     Elevation, HeightField, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions,
 /// };
 ///
+/// // The built-in recipes, from procgena's assets folder.
+/// let mut library = Library::new();
+/// library.register::<TerrainRecipe>();
+/// library.load_assets(&assets_dir())?;
+/// let plains = library.resolve::<TerrainRecipe>("plains")?.terrain.clone();
+/// let hills = library.resolve::<TerrainRecipe>("rolling_hills")?.terrain.clone();
+///
 /// // Plains wherever the land stands low, rolling hills elsewhere.
-/// let source = |_: RegionId, site: DVec2, elevation: &Elevation| {
-///     let recipe = if elevation.height(site) < 0.0 {
-///         TerrainRecipe::plains()
+/// let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
+///     if elevation.height(site) < 0.0 {
+///         plains.clone()
 ///     } else {
-///         TerrainRecipe::rolling_hills()
-///     };
-///     recipe.terrain.clone()
+///         hills.clone()
+///     }
 /// };
 /// let world = WorldTerrain::new(WorldTerrainOptions::default(), Arc::new(source))?;
 /// let p = DVec2::new(1200.0, -300.0);
 /// let region = world.region_at(p);
 /// assert!(world.height(p).is_finite());
 /// assert_eq!(world.terrain(region)?.region().id, region);
-/// # Ok::<(), procgena_terrain::WorldError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub struct WorldTerrain {
     options: WorldTerrainOptions,

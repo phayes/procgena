@@ -25,8 +25,8 @@ pub const MAX_RIVER_DENSITY: f32 = 20.0;
 
 /// Settings for one terrain generator. All lengths and heights are in metres.
 ///
-/// Start with [`Self::default()`] or a [`crate::TerrainRecipe`], or read a
-/// `.terrain.yml` file with [`crate::TerrainRecipe::from_yaml`]. Call
+/// Start with [`Self::default()`] or a [`crate::TerrainRecipe`], such as one
+/// read from a `.terrain.yml` file through a recipe library. Call
 /// [`validate`](Self::validate) before use; the generator does this for you.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -610,7 +610,7 @@ mod tests {
         options.base.mountains.height = 600.0;
         let recipe = TerrainRecipe {
             terrain: options.clone(),
-            ..TerrainRecipe::plains().clone()
+            ..(*crate::test_library::recipe("plains")).clone()
         };
         assert_eq!(read(&recipe.to_yaml(None)).unwrap(), options);
     }

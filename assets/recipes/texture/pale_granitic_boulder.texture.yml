@@ -1,0 +1,32 @@
+name: Pale Granitic Boulder
+description: Light granite with pale mineral inclusions.
+group: Rock
+texture:
+  pattern: grained
+  default_seed: 975435
+  color:
+  - 0.639
+  - 0.5899
+  - 0.5305
+  accent:
+  - 0.788
+  - 0.7619
+  - 0.7185
+  highlight:
+  - 0.784
+  - 0.5839
+  - 0.3545
+  contrast: 1.08
+  grain: 0.56
+  coverage: 0.48
+  cracks: 0.52
+  lichen: 0.75
+  scars: 0.46
+  roughness: 0.6181
+  roughness_variation: 1.0492
+  occlusion_strength: 1.0496
+  occlusion_bias: -0.0254
+  height_center: 0.5604
+  height_contrast: 1.9627
+  relief: 1.3451
+  weathering: 0.87

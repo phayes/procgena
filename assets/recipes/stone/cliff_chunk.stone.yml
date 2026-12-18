@@ -1,0 +1,21 @@
+name: Cliff Chunk
+description: A large cliff fragment with many flat faces and a 4 m size setting.
+group: Large
+stone:
+  default_seed: 1203
+  scale: 4.0
+  stretch:
+  - 1.0
+  - 0.9
+  - 0.8
+  carve:
+    steps: 30
+    smoothness: 0.02
+    radius_min: 6.0
+    radius_jitter: 1.5
+    depth: 0.9
+  surface:
+    displacement_scale: 0.2
+  material:
+    texture: rust_brown_outcrop
+    texture_size: 1.6

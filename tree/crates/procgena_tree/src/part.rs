@@ -202,10 +202,10 @@ impl PartMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{LodDetail, Skeleton, TreeOptions, TreeRecipe};
+    use crate::{LodDetail, Skeleton, TreeOptions};
 
     fn mesh() -> TreeMesh {
-        let options = TreeRecipe::oak_medium().tree.clone();
+        let options = crate::test_library::tree_recipe("oak_medium").tree.clone();
         Skeleton::generate(&options)
             .unwrap()
             .mesh(&options, &LodDetail::default())

@@ -5,12 +5,35 @@
 mod shapes;
 
 use std::fmt::Write as _;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use procgena_clump::diagnostics::{edge_defects, signed_distances};
 use procgena_clump::{Clump, ClumpMesh, ClumpOptions, ClumpRecipe, Direction};
+use procgena_core::library::{Library, assets_dir};
 use procgena_specimen::SurfaceMesh;
 use procgena_stone::StoneRecipe;
+
+/// A library of clumps and stones with the built-in recipes of the assets
+/// folder.
+static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+    let mut library = Library::new();
+    library.register::<ClumpRecipe>().register::<StoneRecipe>();
+    library
+        .load_assets(&assets_dir())
+        .expect("the assets folder reads");
+    library
+});
+
+/// The built-in clump recipe `key`.
+fn clump(key: &str) -> Arc<ClumpRecipe> {
+    LIBRARY.resolve(key).expect("a built-in clump recipe")
+}
+
+/// The built-in stone recipe `key`.
+fn stone(key: &str) -> Arc<StoneRecipe> {
+    LIBRARY.resolve(key).expect("a built-in stone recipe")
+}
 
 /// One test: an input and how to adjust the default snow cap.
 struct Case {
@@ -89,32 +112,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     ];
     let stones = [
-        ("stone_boulder", StoneRecipe::boulder()),
-        ("stone_lichen_boulder", StoneRecipe::lichen_boulder()),
-        ("stone_river_stone", StoneRecipe::river_stone()),
-        ("stone_flat_slab", StoneRecipe::flat_slab()),
-        ("stone_cliff_chunk", StoneRecipe::cliff_chunk()),
-        ("stone_standing_stone", StoneRecipe::standing_stone()),
-        ("stone_shard", StoneRecipe::shard()),
-        ("stone_pebble", StoneRecipe::pebble()),
+        ("stone_boulder", "boulder"),
+        ("stone_lichen_boulder", "lichen_boulder"),
+        ("stone_river_stone", "river_stone"),
+        ("stone_flat_slab", "flat_slab"),
+        ("stone_cliff_chunk", "cliff_chunk"),
+        ("stone_standing_stone", "standing_stone"),
+        ("stone_shard", "shard"),
+        ("stone_pebble", "pebble"),
     ];
     let strict_stones = [
-        ("strict_boulder", StoneRecipe::boulder()),
-        ("strict_lichen_boulder", StoneRecipe::lichen_boulder()),
-        ("strict_flat_slab", StoneRecipe::flat_slab()),
-        ("strict_cliff_chunk", StoneRecipe::cliff_chunk()),
-        ("strict_pebble", StoneRecipe::pebble()),
+        ("strict_boulder", "boulder"),
+        ("strict_lichen_boulder", "lichen_boulder"),
+        ("strict_flat_slab", "flat_slab"),
+        ("strict_cliff_chunk", "cliff_chunk"),
+        ("strict_pebble", "pebble"),
     ];
     let cases: Vec<Case> = cases
         .into_iter()
-        .chain(stones.map(|(name, recipe)| Case {
+        .chain(stones.map(|(name, key)| Case {
             name,
-            input: shapes::stone(recipe).0,
+            input: shapes::stone(&stone(key)).0,
             adjust: |_| {},
         }))
-        .chain(strict_stones.map(|(name, recipe)| Case {
+        .chain(strict_stones.map(|(name, key)| Case {
             name,
-            input: shapes::stone(recipe).0,
+            input: shapes::stone(&stone(key)).0,
             adjust: |o| o.mesh.strict = true,
         }))
         .collect();
@@ -307,26 +330,21 @@ fn shifted_clump(clump: &ClumpMesh, dx: f32) -> ClumpMesh {
 /// with a snow cap or a moss layer. Each rock's OBJ object is named
 /// `input:<procgena_stone texture set>`, so the viewer can texture it.
 fn write_gallery(out_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let recipes = [
-        StoneRecipe::boulder(),
-        StoneRecipe::lichen_boulder(),
-        StoneRecipe::cliff_chunk(),
-        StoneRecipe::river_stone(),
-    ];
-    let rocks: Vec<(SurfaceMesh, String)> = recipes.map(shapes::stone).into_iter().collect();
+    let rocks: Vec<(SurfaceMesh, String)> =
+        ["boulder", "lichen_boulder", "cliff_chunk", "river_stone"]
+            .map(|key| shapes::stone(&stone(key)))
+            .into_iter()
+            .collect();
     let spacing = 3.2;
     // Snow falling from above plus wind-blown snow arriving from -X.
-    let mut wind = ClumpRecipe::dirty_snow_cap().clump.clone();
+    let mut wind = clump("dirty_snow_cap").clump.clone();
     wind.directions.push(Direction {
         vector: [1.0, -0.3, 0.2],
         strength: 0.8,
     });
     for (file, options) in [
-        (
-            "stones_snow.obj",
-            ClumpRecipe::dirty_snow_cap().clump.clone(),
-        ),
-        ("stones_moss.obj", ClumpRecipe::moss_patches().clump.clone()),
+        ("stones_snow.obj", clump("dirty_snow_cap").clump.clone()),
+        ("stones_moss.obj", clump("moss_patches").clump.clone()),
         ("stones_wind.obj", wind),
     ] {
         let mut placed = Vec::new();

@@ -1,0 +1,31 @@
+name: Clouded Ice
+description: Large cloudy facets with pale interior fractures.
+group: Rock
+texture:
+  pattern: facets
+  default_seed: 761034
+  color:
+  - 0.396
+  - 0.382
+  - 0.363
+  accent:
+  - 0.211
+  - 0.257
+  - 0.23
+  highlight:
+  - 1.0
+  - 0.995
+  - 0.969
+  contrast: 0.89
+  grain: 0.2
+  coverage: 0.3
+  cracks: 0.28
+  roughness: 0.493
+  roughness_variation: 2.24
+  occlusion_strength: 0.09
+  occlusion_bias: -0.01
+  height_center: 0.4435
+  height_contrast: 0.8
+  relief: 1.38
+  scale: 2.6
+  weathering: 0.88

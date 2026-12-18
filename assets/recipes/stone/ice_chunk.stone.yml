@@ -1,0 +1,31 @@
+name: Ice Chunk
+description: >-
+  A broad, flat, polished slab of faintly blue ice with a 2 m size setting,
+  resting on the ground. Change the material's color for a stronger or weaker tint.
+group: Large
+stone:
+  default_seed: 15523
+  scale: 2.0
+  stretch:
+  - 1.0
+  - 0.3
+  - 0.8
+  placement:
+    max_embed_fraction: 0.05
+    min_embed_fraction: 0.0
+  carve:
+    steps: 24
+    smoothness: 0.03
+    base_radius: 1.0
+    depth: 0.81
+    blockiness: 0.45
+  surface:
+    displacement_scale: 0.12
+  material:
+    texture: fractured_glacial_ice
+    color:
+    - 0.9
+    - 0.95
+    - 1.0
+    roughness: 0.0
+    texture_size: 0.8

@@ -200,12 +200,16 @@ fn main() {
     std::fs::create_dir_all(&dir).expect("an output folder");
 
     // Choose one recipe, or vary terrain with elevation as in the viewer example.
-    let recipe = value("--recipe").map(|key| {
-        TerrainRecipe::named(&key)
-            .unwrap_or_else(|| panic!("no terrain recipe called {key:?}"))
+    let library = library();
+    let builtin = |key: &str| {
+        library
+            .resolve::<TerrainRecipe>(key)
+            .unwrap_or_else(|error| panic!("no terrain recipe called {key:?}: {error}"))
             .terrain
             .clone()
-    });
+    };
+    let recipe = value("--recipe").map(|key| builtin(&key));
+    let [plains, hills, mountains] = ["plains", "rolling_hills", "mountains"].map(builtin);
     let roads = has("--roads");
     let rivers: Option<f32> =
         value("--rivers").map(|d| d.parse().expect("--rivers needs sources per km²"));
@@ -213,9 +217,9 @@ fn main() {
         let mut options = recipe
             .clone()
             .unwrap_or_else(|| match elevation.height(site) {
-                h if h < 0.0 => TerrainRecipe::plains().terrain.clone(),
-                h if h < 150.0 => TerrainRecipe::rolling_hills().terrain.clone(),
-                _ => TerrainRecipe::mountains().terrain.clone(),
+                h if h < 0.0 => plains.clone(),
+                h if h < 150.0 => hills.clone(),
+                _ => mountains.clone(),
             });
         if roads {
             options.features.roads.enabled = true;
@@ -529,4 +533,19 @@ fn write_files(timeline: &Timeline) {
         timeline.long_total,
         timeline.longest_frame * 1000.0
     );
+}
+
+/// A library of terrain with the built-in recipes of procgena's assets
+/// folder.
+///
+/// # Panics
+///
+/// If the assets folder can't be read.
+fn library() -> procgena_core::library::Library {
+    let mut library = procgena_core::library::Library::new();
+    library.register::<TerrainRecipe>();
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .expect("readable assets folder");
+    library
 }

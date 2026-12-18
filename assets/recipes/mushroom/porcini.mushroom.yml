@@ -1,0 +1,33 @@
+name: Porcini
+description: "A bolete: a brown cushion cap with a cracked pattern on a fat, pale stem."
+group: Mushrooms
+mushroom:
+  size: 0.14
+  cap:
+    height: 1.1
+    asymmetry: 0.2
+  underside:
+    rim_thickness: 0.12
+    sag: 0.12
+  stem:
+    height: 0.75
+    radius: 0.16
+    base: 1.5
+    collar: 0.0
+    lean: 0.03
+  bulb:
+    size: 0.4
+    height: 0.5
+    depth: 0.4
+  material:
+    cap_centre: "#5a3418"
+    cap_rim: "#8a5a30"
+    underside: "#d9c98a"
+    stem_top: "#e8dcc0"
+    stem_base: "#c9b48e"
+    gills: false
+    pattern: cracks
+    pattern_colour: "#e2d2b0"
+    pattern_scale: 6.0
+    pattern_strength: 0.12
+    stem_texture: brown_reticulate_stipe

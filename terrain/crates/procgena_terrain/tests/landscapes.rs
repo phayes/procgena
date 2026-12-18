@@ -1,4 +1,6 @@
 //! Local base elevation, dryland ridges and the shore at zero metres.
+mod builtin;
+
 use glam::DVec2;
 use procgena_terrain::{Elevation, ElevationOptions, TerrainGenerator, TerrainRecipe};
 
@@ -9,7 +11,7 @@ fn local_base_elevation_adds_to_the_world_field() {
     e.uplift.height = 0.;
     e.tilt = DVec2::new(0.01, 0.);
     let elevation = Elevation::new(e, 9).unwrap();
-    let mut options = TerrainRecipe::plains().terrain.clone();
+    let mut options = builtin::recipe("plains").terrain.clone();
     options.base.swells.height = 0.;
     options.base.hills.height = 0.;
     for (base, expected) in [(-32., -25.), (0., 7.), (28., 35.)] {
@@ -25,10 +27,10 @@ fn local_base_elevation_adds_to_the_world_field() {
 #[test]
 fn island_shore_and_ocean_depths_are_distinct() {
     let make = |p: &TerrainRecipe| TerrainGenerator::new(p.terrain.clone()).unwrap();
-    let islands = make(TerrainRecipe::islands());
-    let shallow = make(TerrainRecipe::shallow_ocean());
-    let deep = make(TerrainRecipe::deep_ocean());
-    let desert = make(TerrainRecipe::desert());
+    let islands = make(builtin::recipe("islands"));
+    let shallow = make(builtin::recipe("shallow_ocean"));
+    let deep = make(builtin::recipe("deep_ocean"));
+    let desert = make(builtin::recipe("desert"));
     let mut wet = 0;
     let mut high = f32::NEG_INFINITY;
     let mut low = f32::INFINITY;

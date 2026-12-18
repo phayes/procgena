@@ -12,7 +12,7 @@ use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, PoolId, Quality, SpecimenId, content_hash};
-use procgena_core_bevy::{LodQuality, visibility_range};
+use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
 use procgena_impostor::BakeSettings;
 use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
@@ -63,10 +63,12 @@ impl StoneParams {
 
 /// A rock recipe loaded from a `.stone.yml` file for [`StoneParams::Asset`].
 ///
-/// The file names a built-in recipe as its `base` and gives only what
-/// differs; see [`StoneRecipe::from_yaml`](procgena_stone::StoneRecipe::from_yaml).
-/// Its key is the file name without `.stone.yml`. The loader checks the
-/// settings before making the asset available.
+/// The file can name another recipe as its `base` and give only what
+/// differs. It is read through the app's
+/// [`AssetLibrary`](procgena_core_bevy::AssetLibrary), so the base may be a
+/// built-in recipe or one of the library's project recipes. Its key is the
+/// file name without `.stone.yml`. Files with unknown or out-of-range
+/// settings, or a base the library doesn't have, fail to load.
 #[derive(Asset, TypePath, Debug, Clone, PartialEq)]
 pub struct StoneRecipeAsset(pub StoneRecipe);
 
@@ -90,9 +92,14 @@ pub struct StonePart {
     pub step: Step,
 }
 
-/// Reads and checks rock recipe files with the `.stone.yml` extension.
-#[derive(Debug, Default, TypePath)]
-pub(crate) struct StoneRecipeLoader;
+/// Loads `.stone.yml` recipe files through the app's recipe library, which
+/// finds the recipe a file names as its `base`, rejecting text that isn't a
+/// recipe file and unknown or out-of-range settings.
+#[derive(Debug, TypePath)]
+pub(crate) struct StoneRecipeLoader {
+    /// The app's library, as it is when a load starts.
+    pub(crate) library: LoaderLibrary,
+}
 
 impl AssetLoader for StoneRecipeLoader {
     type Asset = StoneRecipeAsset;
@@ -114,7 +121,10 @@ impl AssetLoader for StoneRecipeLoader {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let key = file_name.strip_suffix(".stone.yml").unwrap_or(file_name);
-        let recipe = StoneRecipe::from_yaml(key, std::str::from_utf8(&bytes)?)?;
+        let recipe = self
+            .library
+            .get()
+            .read::<StoneRecipe>(key, std::str::from_utf8(&bytes)?)?;
         Ok(StoneRecipeAsset(recipe))
     }
 
@@ -666,12 +676,14 @@ mod tests {
     /// Like [`spawn_app`], reading asset files as configured by `assets`.
     fn spawn_app_with(assets: AssetPlugin) -> App {
         let mut app = App::new();
+        procgena_core_bevy::AssetLibrary::register::<StoneRecipe>(&mut app);
+        let library = procgena_core_bevy::AssetLibrary::loader_library(&mut app);
         app.add_plugins((MinimalPlugins, assets))
             .init_asset::<Mesh>()
             .init_asset::<Image>()
             .init_asset::<StoneMaterial>()
             .init_asset::<StoneRecipeAsset>()
-            .register_asset_loader(StoneRecipeLoader)
+            .register_asset_loader(StoneRecipeLoader { library })
             .init_resource::<StoneCache>()
             .init_resource::<LodQuality>()
             .init_resource::<Finished>()
@@ -950,6 +962,53 @@ mod tests {
         let recipe = &assets.get(&handle).unwrap().0;
         assert_eq!(recipe.stone, expected);
         assert_eq!(recipe.key, "rock");
+        assert_eq!(part_lods(&mut app, stone), MESHES);
+        assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
+    }
+
+    #[test]
+    fn recipe_files_load_on_their_base() {
+        // Write a file over a built-in recipe into a fresh asset folder.
+        let dir = std::env::temp_dir().join(format!(
+            "procgena_stone_bevy_base_assets_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("small.stone.yml"),
+            "base: river_stone\nstone:\n  default_seed: 9\n  mesh:\n    game_level: { resolution: 24, texture_size: \"512\" }\n",
+        )
+        .unwrap();
+
+        let mut app = spawn_app_with(AssetPlugin {
+            file_path: dir.to_string_lossy().into_owned(),
+            ..default()
+        });
+        let handle = app
+            .world()
+            .resource::<AssetServer>()
+            .load::<StoneRecipeAsset>("small.stone.yml");
+        let stone = app
+            .world_mut()
+            .spawn(StoneParams::Asset(handle.clone()))
+            .id();
+        update_until_finished(&mut app, stone);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // Settings the file leaves out keep the base recipe's values.
+        let base = app
+            .world()
+            .resource::<procgena_core_bevy::AssetLibrary>()
+            .resolve::<StoneRecipe>("river_stone")
+            .unwrap();
+        let mut expected = base.stone.clone();
+        expected.default_seed = 9;
+        expected.mesh.game_level = StoneDetail::new(24, TextureSize::Size512);
+        assert_ne!(expected, StoneOptions::default());
+        let assets = app.world().resource::<Assets<StoneRecipeAsset>>();
+        let recipe = &assets.get(&handle).unwrap().0;
+        assert_eq!(recipe.stone, expected);
+        assert_eq!(recipe.key, "small");
         assert_eq!(part_lods(&mut app, stone), MESHES);
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
     }

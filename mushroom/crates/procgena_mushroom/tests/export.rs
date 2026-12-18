@@ -1,11 +1,15 @@
 //! OBJ and glTF exports.
 #![cfg(all(feature = "export-obj", feature = "export-gltf"))]
 
+mod common;
+
+use common::recipe;
+
 use procgena_mushroom::export::{gltf, obj};
-use procgena_mushroom::{Mushroom, MushroomMesh, MushroomRecipe};
+use procgena_mushroom::{Mushroom, MushroomMesh};
 
 fn meshes() -> (Mushroom, Vec<MushroomMesh>) {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap();
     let meshes = mushroom.lod_meshes().map(|(_, m)| m).to_vec();
     (mushroom, meshes)
 }
@@ -50,7 +54,7 @@ fn glb_loads_with_every_level_and_the_options() {
 
 #[test]
 fn gltf_needs_meshes() {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::button()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("button")).unwrap();
     assert!(matches!(
         gltf::to_gltf(&[], mushroom.options(), "m.bin"),
         Err(gltf::GltfError::NoMeshes)

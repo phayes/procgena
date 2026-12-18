@@ -32,12 +32,18 @@ use crate::shape::Shape;
 /// in metres. A closed stem bottom reaches below the ground.
 ///
 /// ```
+/// use procgena_core::library::{Library, assets_dir};
 /// use procgena_mushroom::{Mushroom, MushroomDetail, MushroomRecipe};
 ///
-/// let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
+/// let mut library = Library::new();
+/// library.register::<MushroomRecipe>();
+/// library.load_assets(&assets_dir())?;
+/// let recipe = library.resolve::<MushroomRecipe>("fly_agaric")?;
+/// let mushroom = Mushroom::from_recipe(&recipe)?;
 /// let close = mushroom.mesh();
-/// let far = mushroom.mesh_with_detail(&MushroomDetail::LOW).unwrap();
+/// let far = mushroom.mesh_with_detail(&MushroomDetail::LOW)?;
 /// assert!(far.triangle_count() < close.triangle_count());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone)]
 pub struct Mushroom {

@@ -95,7 +95,13 @@ fn spawn_scene(app: &mut App) {
     // A dead branch has bark, a sawn and a snapped end, and side twigs that
     // become strips; one copy per step of the drawing chain, midway between
     // its fades.
-    let options = DeadwoodRecipe::dead_branch().deadwood.clone();
+    let mut library = procgena_core::library::Library::new();
+    library.register::<DeadwoodRecipe>();
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .unwrap();
+    let builtin = |key: &str| library.resolve::<DeadwoodRecipe>(key).unwrap();
+    let options = builtin("dead_branch").deadwood.clone();
     let (_, radius) = Piece::new(options.clone())
         .expect("the recipe is valid")
         .mesh()
@@ -111,7 +117,7 @@ fn spawn_scene(app: &mut App) {
 
     // A hollow log near the camera, and kindling around it.
     app.world_mut().spawn((
-        DeadwoodParams::recipe(DeadwoodRecipe::hollow_log()),
+        DeadwoodParams::recipe(&builtin("hollow_log")),
         Transform::from_xyz(1.0, 0.0, -1.0),
     ));
     app.world_mut().spawn(DeadwoodLayerParams {

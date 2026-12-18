@@ -1,5 +1,9 @@
 //! Specimens, clusters and attachment.
 
+mod common;
+
+use common::recipe;
+
 use glam::Vec3;
 use procgena_core::placement::Placement;
 use procgena_mushroom::{
@@ -10,7 +14,7 @@ use procgena_specimen::{Part, Specimen, SurfaceMesh, TagFilter, tags};
 
 #[test]
 fn specimen_has_the_game_level_and_the_lower_mesh_with_tags() {
-    let mushroom = Mushroom::from_recipe(MushroomRecipe::fly_agaric()).unwrap();
+    let mushroom = Mushroom::from_recipe(&recipe("fly_agaric")).unwrap();
     let specimen = mushroom.specimen();
     specimen.validate().unwrap();
     assert_eq!(specimen.levels.len(), 2);
@@ -56,7 +60,7 @@ fn min_base_gap(members: &[MushroomInstance]) -> f32 {
 
 #[test]
 fn one_stem_is_exactly_the_mushroom_its_options_describe() {
-    let mut options = MushroomRecipe::porcini().mushroom.clone();
+    let mut options = recipe("porcini").mushroom.clone();
     options.cluster.layout = ClusterLayout::FairyRing;
     let mushroom = Mushroom::new(options.clone()).unwrap();
     assert_eq!(mushroom.bodies().len(), 1);
@@ -86,7 +90,7 @@ fn clusters_spread_their_members() {
         ClusterLayout::Line,
         ClusterLayout::FairyRing,
     ] {
-        let mushroom = cluster(MushroomRecipe::button(), 5, layout);
+        let mushroom = cluster(&recipe("button"), 5, layout);
         let members = mushroom.members();
         assert!(members.len() >= 3, "{layout:?}: {}", members.len());
         assert!(
@@ -121,7 +125,7 @@ fn clusters_spread_their_members() {
 
 #[test]
 fn bodies_are_never_more_than_stems() {
-    let mushroom = cluster(MushroomRecipe::button(), 2, ClusterLayout::Tuft);
+    let mushroom = cluster(&recipe("button"), 2, ClusterLayout::Tuft);
     assert!(mushroom.bodies().len() <= 2);
     for body in mushroom.bodies() {
         assert_eq!(body.options().cluster.stems, 1);
@@ -130,7 +134,7 @@ fn bodies_are_never_more_than_stems() {
 
 #[test]
 fn fairy_rings_stand_on_a_wide_circle() {
-    let mut options = MushroomRecipe::button().mushroom.clone();
+    let mut options = recipe("button").mushroom.clone();
     options.cluster.stems = 24;
     options.cluster.layout = ClusterLayout::FairyRing;
     options.cluster.fairy_ring.radius = 20.0;
@@ -153,7 +157,7 @@ fn fairy_rings_stand_on_a_wide_circle() {
 
 #[test]
 fn swept_clusters_fan_outward() {
-    let mut options = MushroomRecipe::enoki().mushroom.clone();
+    let mut options = recipe("enoki").mushroom.clone();
     options.cluster = ClusterOptions {
         stems: 8,
         lean: 0.0,
@@ -188,12 +192,12 @@ fn swept_clusters_fan_outward() {
 #[test]
 fn cluster_caps_do_not_overlap() {
     for (recipe, layout) in [
-        (MushroomRecipe::button(), ClusterLayout::Tuft),
-        (MushroomRecipe::porcini(), ClusterLayout::Line),
-        (MushroomRecipe::enoki(), ClusterLayout::Tuft),
-        (MushroomRecipe::fairy_ring(), ClusterLayout::FairyRing),
+        (recipe("button"), ClusterLayout::Tuft),
+        (recipe("porcini"), ClusterLayout::Line),
+        (recipe("enoki"), ClusterLayout::Tuft),
+        (recipe("fairy_ring"), ClusterLayout::FairyRing),
     ] {
-        let mushroom = cluster(recipe, 8, layout);
+        let mushroom = cluster(&recipe, 8, layout);
 
         // Treat each cap as a ball around its middle with the cap's radius.
         let caps: Vec<(Vec3, f32)> = mushroom
@@ -219,8 +223,8 @@ fn cluster_caps_do_not_overlap() {
 
 #[test]
 fn clusters_are_repeatable() {
-    let a = Mushroom::from_recipe(MushroomRecipe::enoki()).unwrap();
-    let b = Mushroom::from_recipe(MushroomRecipe::enoki()).unwrap();
+    let a = Mushroom::from_recipe(&recipe("enoki")).unwrap();
+    let b = Mushroom::from_recipe(&recipe("enoki")).unwrap();
     assert_eq!(a.members(), b.members());
 }
 
@@ -236,7 +240,7 @@ fn attachment_places_mushrooms_on_the_ground() {
         ..AttachmentOptions::default()
     };
     let attachment =
-        AttachedMushrooms::on(&ground(), &MushroomRecipe::porcini().mushroom, &options).unwrap();
+        AttachedMushrooms::on(&ground(), &recipe("porcini").mushroom, &options).unwrap();
     assert!(attachment.instances().len() > 10);
     for m in attachment.instances() {
         // Near the patch, just below its surface, growing mostly up.
@@ -266,7 +270,7 @@ fn attached_clusters_drop_their_members_onto_the_surface() {
         p[1] = p[2] * 0.2;
     }
     let host = Specimen::single(vec![Part::new([tags::GROUND], tilted)]);
-    let mut mushroom = MushroomRecipe::fairy_ring().mushroom.clone();
+    let mut mushroom = recipe("fairy_ring").mushroom.clone();
     mushroom.cluster.fairy_ring.radius = 10.0;
     let options = AttachmentOptions {
         density: 0.3,
@@ -291,7 +295,7 @@ fn attached_clusters_drop_their_members_onto_the_surface() {
 
 #[test]
 fn attachment_respects_the_tag_filter_and_slope() {
-    let mushroom = MushroomRecipe::button().mushroom.clone();
+    let mushroom = recipe("button").mushroom.clone();
     let rock_only = AttachmentOptions {
         grows_on: TagFilter::any_of([tags::ROCK]),
         ..AttachmentOptions::default()

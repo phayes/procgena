@@ -15,6 +15,7 @@ This complete example includes a camera and light and runs without texture files
 
 ```no_run
 use bevy::prelude::*;
+use procgena_core_bevy::AssetLibrary;
 use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::{TreeParams, TreePlugin};
 
@@ -31,8 +32,9 @@ fn main() {
         .run();
 }
 
-fn setup(mut commands: Commands) {
-    commands.spawn(TreeParams::recipe(TreeRecipe::oak_small()));
+fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+    let oak = library.resolve::<TreeRecipe>("oak_small").unwrap();
+    commands.spawn(TreeParams::recipe(&oak));
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(3.5, 2.5, 5.5)
@@ -79,12 +81,14 @@ position each tree. Register this function as a startup system in your app:
 
 ```no_run
 use bevy::prelude::*;
+use procgena_core_bevy::AssetLibrary;
 use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::TreeParams;
 
-fn plant_trees(mut commands: Commands) {
+fn plant_trees(mut commands: Commands, library: Res<AssetLibrary>) {
+    let oak = library.resolve::<TreeRecipe>("oak_small").unwrap();
     for i in 0..5 {
-        let mut options = TreeRecipe::oak_small().tree.clone();
+        let mut options = oak.tree.clone();
         options.default_seed = i;
         options.branch.length[0] = 12.0; // Trunk length.
 
@@ -173,10 +177,15 @@ For a lighter tree that keeps every second leaf card, and every second
 bark section, even when it is close:
 
 ```rust
+use procgena_core::library::{Library, assets_dir};
 use procgena_tree::TreeRecipe;
 use procgena_tree_bevy::TreeParams;
 
-let mut options = TreeRecipe::oak_small().tree.clone();
+let mut library = Library::new();
+library.register::<TreeRecipe>();
+library.load_assets(&assets_dir())?;
+
+let mut options = library.resolve::<TreeRecipe>("oak_small")?.tree.clone();
 options.game_level.leaf_stride = 2;
 options.game_level.section_stride = 2;
 let tree = TreeParams::new(options);

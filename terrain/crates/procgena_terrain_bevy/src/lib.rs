@@ -36,13 +36,17 @@
 //! ```no_run
 //! use std::sync::Arc;
 //! use bevy::prelude::*;
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_terrain::{Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions};
 //! use procgena_terrain_bevy::{TerrainPlugin, TerrainStream, TerrainViewer};
 //!
 //! fn setup(mut commands: Commands) {
-//!     let source = |_: RegionId, _: glam::DVec2, _: &Elevation| {
-//!         TerrainRecipe::rolling_hills().terrain.clone()
-//!     };
+//!     // The built-in rolling hills, from procgena's assets folder.
+//!     let mut library = Library::new();
+//!     library.register::<TerrainRecipe>();
+//!     library.load_assets(&assets_dir()).unwrap();
+//!     let hills = library.resolve::<TerrainRecipe>("rolling_hills").unwrap().terrain.clone();
+//!     let source = move |_: RegionId, _: glam::DVec2, _: &Elevation| hills.clone();
 //!     let world = WorldTerrain::new(WorldTerrainOptions::default(), Arc::new(source)).unwrap();
 //!     commands.spawn(TerrainStream::world(world));
 //!     commands.spawn((
@@ -847,6 +851,25 @@ mod tests {
 
     use super::*;
 
+    /// The settings of the built-in terrain recipe `key`, from the assets
+    /// folder.
+    fn builtin(key: &str) -> procgena_terrain::TerrainOptions {
+        static LIBRARY: std::sync::LazyLock<procgena_core::library::Library> =
+            std::sync::LazyLock::new(|| {
+                let mut library = procgena_core::library::Library::new();
+                library.register::<TerrainRecipe>();
+                library
+                    .load_assets(&procgena_core::library::assets_dir())
+                    .expect("the assets folder reads");
+                library
+            });
+        LIBRARY
+            .resolve::<TerrainRecipe>(key)
+            .unwrap()
+            .terrain
+            .clone()
+    }
+
     /// Streaming tests share the terrain thread, so they run one at a time
     /// to keep within their frame budgets.
     static STREAMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -867,7 +890,7 @@ mod tests {
             edges: vec![],
             corners: vec![],
         };
-        let terrain = TerrainGenerator::new(TerrainRecipe::rolling_hills().terrain.clone())
+        let terrain = TerrainGenerator::new(builtin("rolling_hills"))
             .unwrap()
             .build(region, &[])
             .unwrap();
@@ -1082,7 +1105,8 @@ mod tests {
             },
             ..WorldTerrainOptions::default()
         };
-        let source = |_: RegionId, _: DVec2, _: &Elevation| TerrainRecipe::plains().terrain.clone();
+        let plains = builtin("plains");
+        let source = move |_: RegionId, _: DVec2, _: &Elevation| plains.clone();
         let world = WorldTerrain::new(options, Arc::new(source)).unwrap();
         app.world_mut().spawn(TerrainStream::world(world));
         app.world_mut()

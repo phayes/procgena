@@ -1,0 +1,21 @@
+name: Standing Stone
+description: A tall, narrow upright stone with a 3 m size setting.
+group: Large
+stone:
+  default_seed: 266
+  scale: 3.0
+  stretch:
+  - 0.45
+  - 1.0
+  - 0.35
+  placement:
+    settle: false
+    max_embed_fraction: 0.3
+  carve:
+    steps: 18
+    smoothness: 0.06
+  surface:
+    displacement_scale: 0.12
+  material:
+    texture: crustose_lichen_outcrop
+    texture_size: 1.2

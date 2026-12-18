@@ -1,0 +1,26 @@
+name: Sprouting stump
+description: A sawn stump putting up clumps of leafy shoots around its top and base.
+group: Leafy
+deadwood:
+  default_seed: 35
+  piece: stump
+  length: 0.6
+  diameter: 0.55
+  taper: 0.95
+  ends:
+    base:
+      tilt: 0.0
+    tip:
+      kind: saw
+      tilt: 3.0
+  stubs:
+    per_metre: 0.0
+  leaves:
+    per_metre: 12.0
+    size: 0.3
+    spread: 40.0
+    up: 0.75
+    top: 0.0
+    ends: 0.8
+  material:
+    end_texture: split_heartwood

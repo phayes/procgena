@@ -3,6 +3,7 @@
 
 mod bench;
 mod config;
+mod drawing;
 mod finish;
 mod layout;
 mod lighting;

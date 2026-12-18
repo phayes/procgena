@@ -36,13 +36,31 @@ pub struct BakeSettings {
     /// shapes keep their brightness; with [`Normals::Unit`], as one smooth
     /// surface.
     pub normals: Normals,
+    /// How coverage is carried into the atlas's smaller levels, which are
+    /// drawn when the impostor is small on screen.
+    pub level_coverage: LevelCoverage,
+}
+
+/// How an impostor's smaller levels keep coverage, the share of each texel
+/// the object covers. The impostor shader cuts out texels below half
+/// coverage.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LevelCoverage {
+    /// Each smaller view keeps as many texels above the cut-out as the
+    /// full-size view, so thin parts don't vanish with distance.
+    #[default]
+    Kept,
+    /// Each smaller texel takes the mean coverage of the texels it
+    /// replaces, so thin parts fade with distance.
+    Averaged,
 }
 
 impl BakeSettings {
     /// Settings with `frames` views along each side, each `frame_size`
     /// pixels square, covering every direction ([`ViewCoverage::SPHERE`]),
     /// without a material texture, with averaged normals
-    /// ([`Normals::Averaged`]).
+    /// ([`Normals::Averaged`]), and with coverage kept in the smaller levels
+    /// ([`LevelCoverage::Kept`]).
     pub const fn new(frames: u32, frame_size: u32) -> Self {
         Self {
             frames,
@@ -50,6 +68,16 @@ impl BakeSettings {
             coverage: ViewCoverage::SPHERE,
             material: false,
             normals: Normals::Averaged,
+            level_coverage: LevelCoverage::Kept,
+        }
+    }
+
+    /// These settings with coverage carried into the smaller levels as
+    /// `level_coverage` says.
+    pub const fn with_level_coverage(self, level_coverage: LevelCoverage) -> Self {
+        Self {
+            level_coverage,
+            ..self
         }
     }
 
@@ -86,8 +114,9 @@ impl Default for BakeSettings {
 }
 
 /// Writes the view count, the view size, the coverage's lowest elevation as
-/// bits, whether there is a material texture, then 0 for unit normals or 1
-/// for averaged ones.
+/// bits, whether there is a material texture, 0 for unit normals or 1 for
+/// averaged ones, then 0 for coverage kept in the smaller levels or 1 for
+/// averaged.
 impl ContentHash for BakeSettings {
     fn content_hash(&self, hasher: &mut ContentHasher) {
         let Self {
@@ -96,6 +125,7 @@ impl ContentHash for BakeSettings {
             coverage,
             material,
             normals,
+            level_coverage,
         } = self;
         hasher.write_u32(*frames);
         hasher.write_u32(*frame_size);
@@ -104,6 +134,10 @@ impl ContentHash for BakeSettings {
         hasher.write_u32(match normals {
             Normals::Unit => 0,
             Normals::Averaged => 1,
+        });
+        hasher.write_u32(match level_coverage {
+            LevelCoverage::Kept => 0,
+            LevelCoverage::Averaged => 1,
         });
     }
 }
@@ -222,11 +256,13 @@ pub fn shader_fingerprint(sources: &[&str]) -> [u8; 8] {
 }
 
 /// The fingerprint of the crate's bake shader, the bake output functions
-/// that generators' own bake shaders call, and the finisher's shaders.
+/// that generators' own bake shaders call, the drawing functions those
+/// call, and the finisher's shaders.
 static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
     let mut sources = vec![
         include_str!("shaders/bake.wesl"),
         include_str!("shaders/bake_output.wesl"),
+        procgena_impostor_bake::shaders::DRAWING,
     ];
     sources.extend(FINISHER_SHADERS);
     shader_fingerprint(&sources)
@@ -248,7 +284,10 @@ static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
 /// - 7: the bake settings say whether there is a material texture.
 /// - 8: the bake settings say how normals are stored, averaged by
 ///   default.
-const BAKE_VERSION: u32 = 8;
+/// - 9: the bake settings say how the smaller levels carry coverage, kept
+///   by default.
+/// - 10: saved impostors keep depth in a file of their own.
+const BAKE_VERSION: u32 = 10;
 
 #[cfg(test)]
 mod tests {

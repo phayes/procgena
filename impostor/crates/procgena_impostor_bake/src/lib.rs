@@ -19,6 +19,8 @@
 //! - [`shaders`] also places an impostor's quad for a camera and finds the
 //!   surface it shows at each fragment, for an engine's own impostor
 //!   material to call.
+//! - [`saved`] turns a finished impostor into files to save, as BC7 and
+//!   BC4 or exact pixels, and reads them back.
 //!
 //! The crate works with `wgpu` devices, encoders, buffers and textures, and
 //! knows nothing of engines or kinds of asset. The caller allocates every
@@ -37,6 +39,7 @@ mod error;
 mod finish;
 mod layout;
 mod measure;
+pub mod saved;
 mod shader_constants;
 
 #[cfg(test)]
@@ -103,4 +106,12 @@ pub mod shaders {
     /// metallic and occlusion there. Register it beside [`LAYOUT`] and
     /// [`PLACE`]: it imports `super::layout` and `super::place`.
     pub const SURFACE: &str = include_str!("shaders/surface.wesl");
+
+    /// What a caller's shader writes when it draws an impostor's first
+    /// level, module `drawing`: `view_clip` places a vertex in its view,
+    /// `view_height` gives a fragment's height towards the viewer from its
+    /// depth, and `detail_texel` and `material_texel` give the texels to
+    /// write into the normal and depth texture and the material texture.
+    /// The module imports nothing.
+    pub const DRAWING: &str = include_str!("shaders/drawing.wesl");
 }

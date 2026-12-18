@@ -1,0 +1,24 @@
+name: Dead branch
+description: A bare, broken dead branch.
+group: Branches
+deadwood:
+  default_seed: 22
+  piece: branch
+  decay: 2.5
+  length: 1.8
+  diameter: 0.08
+  taper: 0.4
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.4
+      splinters: 3
+      one_sided: 0.5
+    tip:
+      jaggedness: 0.3
+      splinters: 2
+      one_sided: 0.5
+  stubs:
+    per_metre: 0.0
+  branching:
+    twigs: 3

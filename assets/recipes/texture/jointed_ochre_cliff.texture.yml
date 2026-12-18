@@ -1,0 +1,31 @@
+name: Jointed Ochre Cliff
+description: Warm brown stone with worn edges and branching fractures.
+group: Rock
+texture:
+  pattern: cliff
+  default_seed: 637099
+  color:
+  - 0.534
+  - 0.422
+  - 0.321
+  accent:
+  - 0.592
+  - 0.533
+  - 0.458
+  highlight:
+  - 0.635
+  - 0.626
+  - 0.495
+  contrast: 1.235
+  grain: 0.48
+  coverage: 0.27
+  cracks: 0.54
+  lichen: 0.19
+  scars: 0.266
+  roughness: 0.811
+  occlusion_strength: 0.827
+  height_center: 0.4845
+  height_contrast: 1.692
+  relief: 1.91
+  aspect: 1.15
+  weathering: 0.88

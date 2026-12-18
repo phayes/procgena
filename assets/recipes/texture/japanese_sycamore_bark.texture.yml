@@ -1,0 +1,28 @@
+name: Japanese Sycamore Bark
+description: Small flakes of grey bark revealing lighter skin.
+group: Bark
+texture:
+  pattern: patchy
+  default_seed: 166644
+  color:
+  - 0.551
+  - 0.523
+  - 0.454
+  accent:
+  - 0.635
+  - 0.602
+  - 0.553
+  highlight:
+  - 0.753
+  - 0.731
+  - 0.692
+  contrast: 0.37
+  grain: 0.54
+  coverage: 0.56
+  cracks: 0.44
+  scars: 0.17
+  roughness: 0.673
+  roughness_variation: 0.23
+  relief: 0.447
+  scale: 0.26
+  weathering: 0.06

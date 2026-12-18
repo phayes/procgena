@@ -1,0 +1,33 @@
+name: Fractured Ochre Boulder
+description: Light ochre rock divided by fine, connected fractures.
+group: Rock
+texture:
+  pattern: rock
+  default_seed: 996250
+  color:
+  - 0.786
+  - 0.631
+  - 0.482
+  accent:
+  - 0.872
+  - 0.692
+  - 0.52
+  highlight:
+  - 0.794
+  - 0.793
+  - 0.732
+  contrast: 0.87
+  grain: 0.55
+  coverage: 0.48
+  cracks: 0.87
+  lichen: 0.09
+  scars: 0.19
+  roughness: 0.796
+  roughness_variation: 0.21
+  occlusion_strength: 0.5
+  occlusion_bias: -0.05
+  height_center: 0.548
+  height_contrast: 8.01
+  relief: 1.864
+  scale: 0.77
+  weathering: 0.89

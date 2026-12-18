@@ -1,39 +1,46 @@
 //! The options hash: the same in every run, changed by every setting that
 //! shapes the piece, and unchanged by the seed and the mesh detail.
 
-use procgena_core::{OptionsHash, content_hash};
-use procgena_deadwood::{
-    DEADWOOD_KIND, DeadwoodDetail, DeadwoodOptions, DeadwoodRecipe, EndKind, PieceKind,
-};
+mod common;
 
-/// Hashes of the default options and of every recipe, in
-/// [`DeadwoodRecipe::all`] order. They must never change by accident:
-/// a changed hash regrows every specimen built from those options.
+use common::{recipe, recipes};
+
+use procgena_core::{OptionsHash, content_hash};
+use procgena_deadwood::{DEADWOOD_KIND, DeadwoodDetail, DeadwoodOptions, EndKind, PieceKind};
+
+/// Hashes of the default options and of every built-in recipe, by key.
+/// They must never change by accident: a changed hash regrows every
+/// specimen built from those options.
 const GOLDEN: &[(&str, u64)] = &[
     ("default", 0x95598bc00475c557),
-    ("Fresh cut log", 0x44be1db389bf6b69),
-    ("Windthrow log", 0xdaa8d01e5593ba15),
-    ("Mossy log", 0x4bb8adcd88e8a071),
-    ("Hollow log", 0x58a34025cc749718),
-    ("Rotten log", 0x5610a5452f6e4dca),
-    ("Birch log", 0x1a01595627f97c6b),
-    ("Fallen limb", 0xb4066ea4e668bf72),
-    ("Dead branch", 0x9e2c4a17cd4b9a10),
-    ("Stick", 0x67a48b3503eaafe6),
-    ("Twig", 0x3fa83863f6a1e359),
-    ("Felled stump", 0xfaa9265e38fd86e3),
-    ("Notched stump", 0xbb094a73d75b6d42),
-    ("Snapped stump", 0x5634ac90cf328533),
-    ("Rotten stump", 0x84756754578576e8),
-    ("Sprouting stump", 0x8126a9558b8702e6),
-    ("Seedling log", 0x79b3715563ea8500),
+    ("fresh_cut_log", 0x44be1db389bf6b69),
+    ("windthrow_log", 0xdaa8d01e5593ba15),
+    ("mossy_log", 0x4bb8adcd88e8a071),
+    ("hollow_log", 0x58a34025cc749718),
+    ("rotten_log", 0x5610a5452f6e4dca),
+    ("birch_log", 0x1a01595627f97c6b),
+    ("fallen_limb", 0xb4066ea4e668bf72),
+    ("dead_branch", 0x9e2c4a17cd4b9a10),
+    ("stick", 0x67a48b3503eaafe6),
+    ("twig", 0x3fa83863f6a1e359),
+    ("felled_stump", 0xfaa9265e38fd86e3),
+    ("notched_stump", 0xbb094a73d75b6d42),
+    ("snapped_stump", 0x5634ac90cf328533),
+    ("rotten_stump", 0x84756754578576e8),
+    ("sprouting_stump", 0x8126a9558b8702e6),
+    ("seedling_log", 0x79b3715563ea8500),
 ];
 
 #[test]
 fn hashes_match_reference_values() {
     let mut actual = vec![("default", content_hash(&DeadwoodOptions::default()))];
-    actual.extend(DeadwoodRecipe::all().map(|p| (p.name.as_ref(), content_hash(&p.deadwood))));
+    actual.extend(
+        GOLDEN[1..]
+            .iter()
+            .map(|&(key, _)| (key, content_hash(&recipe(key).deadwood))),
+    );
     assert_eq!(actual, GOLDEN);
+    assert_eq!(recipes().len(), GOLDEN.len() - 1);
 }
 
 #[test]

@@ -2,10 +2,12 @@
 //! strongest overrides: shells stay closed and outward, and normals agree
 //! with the triangles' winding.
 
+mod common;
+
+use common::recipes;
+
 use glam::Vec3;
-use procgena_deadwood::{
-    DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, MeshBuffers, Piece,
-};
+use procgena_deadwood::{DeadwoodDetail, DeadwoodMesh, DeadwoodOptions, MeshBuffers, Piece};
 use procgena_specimen::Surface;
 
 /// Signed volume enclosed by triangles `indices` of `b`; positive when the
@@ -62,7 +64,7 @@ fn check(mesh: &DeadwoodMesh, name: &str) {
 
 #[test]
 fn recipes_stay_closed_across_decay_seeds_and_overrides() {
-    for recipe in DeadwoodRecipe::all() {
+    for recipe in recipes() {
         for decay in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] {
             for seed in [1, 2, 3] {
                 for strong in [false, true] {

@@ -1230,7 +1230,7 @@ mod flora_views;
 
 #[test]
 fn texture_references_follow_project_changes_and_respect_builtin_scope() {
-    use procgena_texture::{TextureOptions, TextureRecipe};
+    use procgena_texture::TextureOptions;
     let mut maps = super::maps::Maps::default();
     let mut library = registry();
     let custom = "base: builtin:silver_furrowed_bark\ntexture:\n  default_seed: 7654\n";
@@ -1250,7 +1250,7 @@ fn texture_references_follow_project_changes_and_respect_builtin_scope() {
     assert_eq!(read(m.secondary.as_deref().unwrap()).default_seed, 7654);
     assert_eq!(
         read(m.surface.as_deref().unwrap()),
-        TextureRecipe::silver_furrowed_bark().texture
+        TextureOptions::find(&library, "builtin:silver_furrowed_bark").unwrap()
     );
     assert_eq!(m.leaf.as_deref(), Some("tree/leaves/maple-color-bc7.ktx2"));
     assert!(maps.set_library(&registry()));
@@ -1261,17 +1261,18 @@ fn texture_references_follow_project_changes_and_respect_builtin_scope() {
 #[test]
 #[ignore = "requires a GPU"]
 fn texture_preview_and_project_export() {
-    use procgena_texture::TextureRecipe;
+    use procgena_core::library::Layer;
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let generator = Generator::new(&d);
     let mut e = d.create_command_encoder(&Default::default());
     let mut stage = Stage::new(&d);
-    let mut texture = Specimen::of(TextureRecipe::silver_furrowed_bark());
+    let mut library = registry();
+    let mut texture =
+        Specimen::resolve(&library, "texture", "silver_furrowed_bark", Layer::BuiltIn).unwrap();
     std::sync::Arc::make_mut(&mut texture.value)["resolution"] = 128.into();
     let tile = generator.encode(&d, &mut e, &texture).unwrap();
-    let mut library = registry();
     let project_bark = "base: builtin:silver_furrowed_bark\ntexture:\n  resolution: 128\n";
     library
         .add("texture", "project_bark", project_bark, None)
@@ -1711,22 +1712,6 @@ fn lone_impostor_does_not_shadow_itself() {
 }
 
 #[test]
-fn built_in_textures_are_found_in_studios_library_as_by_name() {
-    use procgena_texture::TextureOptions;
-    let library = crate::recipes::registry();
-    let entries = library.entries("texture");
-    assert!(!entries.is_empty());
-    for entry in entries {
-        assert_eq!(
-            TextureOptions::find(&library, &entry.key),
-            TextureOptions::from_reference(&entry.key),
-            "{}",
-            entry.key
-        );
-    }
-}
-
-#[test]
 #[ignore = "requires a GPU"]
 fn a_project_bark_texture_shapes_the_trees_trunk() {
     use procgena_core::library::Layer;
@@ -1734,7 +1719,8 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
     let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
     let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
     let generator = Generator::new(&d);
-    let mut library = crate::recipes::registry();
+    let builtins = crate::recipes::registry();
+    let mut library = builtins.clone();
     let project_bark = "base: builtin:silver_furrowed_bark\n\
         texture:\n  resolution: 256\n  relief: 2.0\n  cracks: 1.0\n  scale: 0.5\n";
     library
@@ -1751,8 +1737,8 @@ fn a_project_bark_texture_shapes_the_trees_trunk() {
         let mesh = if studio {
             super::grow(&generator, &d, &mut e, &tree, &library).unwrap()
         } else {
-            // Only a built-in texture is found by its name alone.
-            let found = procgena_texture::TextureOptions::from_reference(bark).ok();
+            // Only a built-in texture is found among the built-ins.
+            let found = procgena_texture::TextureOptions::find(&builtins, bark).ok();
             generator
                 .encode_flora(&d, &mut e, &tree, found.as_ref(), false)
                 .unwrap()

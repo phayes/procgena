@@ -1,0 +1,28 @@
+name: Mottled Plane Bark
+description: Small, cool brown patches with worn edges.
+group: Bark
+texture:
+  pattern: patchy
+  default_seed: 870480
+  color:
+  - 0.323
+  - 0.266
+  - 0.223
+  accent:
+  - 0.403
+  - 0.345
+  - 0.299
+  highlight:
+  - 0.465
+  - 0.404
+  - 0.349
+  contrast: 0.72
+  grain: 0.68
+  coverage: 0.34
+  cracks: 0.44
+  scars: 0.0
+  roughness: 0.876
+  roughness_variation: 0.14
+  relief: 0.734
+  scale: 0.25
+  weathering: 0.08

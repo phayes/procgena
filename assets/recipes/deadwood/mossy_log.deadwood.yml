@@ -1,0 +1,17 @@
+name: Mossy log
+description: "A log that has lain for a few years (decay class 3): bark peeling, sagging onto the ground. Pairs well with moss from procgena_clump."
+group: Logs
+deadwood:
+  default_seed: 13
+  decay: 3.0
+  length: 3.5
+  diameter: 0.4
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.3
+      splinters: 5
+      one_sided: 0.3
+    tip:
+      kind: saw
+      tilt: 10.0

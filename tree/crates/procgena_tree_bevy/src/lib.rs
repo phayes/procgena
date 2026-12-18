@@ -15,6 +15,7 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
+//! use procgena_core_bevy::AssetLibrary;
 //! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::{TreeParams, TreePlugin};
 //!
@@ -31,8 +32,9 @@
 //!         .run();
 //! }
 //!
-//! fn setup(mut commands: Commands) {
-//!     commands.spawn(TreeParams::recipe(TreeRecipe::oak_small()));
+//! fn setup(mut commands: Commands, library: Res<AssetLibrary>) {
+//!     let oak = library.resolve::<TreeRecipe>("oak_small").unwrap();
+//!     commands.spawn(TreeParams::recipe(&oak));
 //!     commands.spawn((
 //!         Camera3d::default(),
 //!         Transform::from_xyz(3.5, 2.5, 5.5)
@@ -75,12 +77,14 @@
 //!
 //! ```no_run
 //! use bevy::prelude::*;
+//! use procgena_core_bevy::AssetLibrary;
 //! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::TreeParams;
 //!
-//! fn plant_trees(mut commands: Commands) {
+//! fn plant_trees(mut commands: Commands, library: Res<AssetLibrary>) {
+//!     let oak = library.resolve::<TreeRecipe>("oak_small").unwrap();
 //!     for i in 0..5 {
-//!         let mut options = TreeRecipe::oak_small().tree.clone();
+//!         let mut options = oak.tree.clone();
 //!         options.default_seed = i;
 //!         options.branch.length[0] = 12.0; // Trunk length.
 //!
@@ -169,13 +173,19 @@
 //! bark section, even when it is close:
 //!
 //! ```rust
+//! use procgena_core::library::{Library, assets_dir};
 //! use procgena_tree::TreeRecipe;
 //! use procgena_tree_bevy::TreeParams;
 //!
-//! let mut options = TreeRecipe::oak_small().tree.clone();
+//! let mut library = Library::new();
+//! library.register::<TreeRecipe>();
+//! library.load_assets(&assets_dir())?;
+//!
+//! let mut options = library.resolve::<TreeRecipe>("oak_small")?.tree.clone();
 //! options.game_level.leaf_stride = 2;
 //! options.game_level.section_stride = 2;
 //! let tree = TreeParams::new(options);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! With textures enabled, the game-level mesh uses 1k bark
@@ -210,6 +220,8 @@ mod material;
 mod material_key;
 mod mesh;
 mod spawn;
+#[cfg(test)]
+mod test_library;
 mod wind;
 
 use bevy::asset::embedded_asset;
@@ -294,6 +306,15 @@ struct WindShader(#[allow(dead_code)] Handle<Shader>);
 #[allow(deprecated)]
 impl Plugin for TreePlugin {
     fn build(&self, app: &mut App) {
+        // Trees, and the fruit and flowers they name, in the app's library.
+        procgena_core_bevy::AssetLibrary::register::<procgena_tree::TreeRecipe>(app);
+        procgena_core_bevy::AssetLibrary::register::<procgena_tree::procgena_fruit::FruitRecipe>(
+            app,
+        );
+        procgena_core_bevy::AssetLibrary::register::<procgena_tree::procgena_fruit::FlowerRecipe>(
+            app,
+        );
+        let library = procgena_core_bevy::AssetLibrary::loader_library(app);
         procgena_texture_bevy::install(app);
         // Register the shared wind module under the path imported by the tree shaders.
         let wind_shader = app
@@ -343,7 +364,7 @@ impl Plugin for TreePlugin {
         ))
         .init_resource::<impostor::FruitImpostorMaterials>()
         .init_asset::<TreeRecipeAsset>()
-        .register_asset_loader(TreeRecipeLoader)
+        .register_asset_loader(TreeRecipeLoader { library })
         .init_resource::<Wind>()
         .init_resource::<TreeCache>()
         .insert_resource(settings)

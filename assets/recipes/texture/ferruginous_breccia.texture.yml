@@ -1,0 +1,31 @@
+name: Ferruginous Breccia
+description: Brown aggregate with small dark pits and pale clasts.
+group: Rock
+texture:
+  pattern: breccia
+  default_seed: 519117
+  color:
+  - 0.443
+  - 0.3844
+  - 0.3226
+  accent:
+  - 0.785
+  - 0.6714
+  - 0.5156
+  highlight:
+  - 0.839
+  - 0.5194
+  - 0.2546
+  grain: 0.92
+  coverage: 0.52
+  cracks: 0.32
+  lichen: 0.27
+  scars: 0.83
+  roughness: 0.5013
+  roughness_variation: 0.998
+  occlusion_strength: 1.3931
+  occlusion_bias: -0.023
+  height_center: 0.5713
+  height_contrast: 4.9444
+  relief: 1.1543
+  weathering: 0.91
