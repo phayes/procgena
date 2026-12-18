@@ -3457,18 +3457,37 @@ document is treated by its class:
 
 ### Later
 
-- TODO "Two-level specimen seeds" (asked for by the user 2026-12-18): a
-  specimen's seed comes from two levels only, the World seed and a
-  specimen seed. A small deterministic PRNG seeded from the World seed
-  gives the specimen seeds in order, and a recipe with N variants uses the
-  first N of them; outside a World, the recipe's `default_seed` stands in
-  for the World seed. A variant is then recipe plus specimen seed, so an
-  edit to a recipe no longer reseeds its variants, and impostors and
-  previews baked for one World seed serve every recipe. Replaces
-  `SpecimenId::seed` (World seed, pool and slot hashed together) and
-  ARCHITECTURE §8.2's "The specimen seed follows from this identity";
-  slot choice by rendezvous hashing stays. Placement seeds (region,
-  Ecotope, layer, entry, copy) are not part of it. Not designed yet.
+- TODO "Base seed" (decided by the user 2026-12-18; not built): every
+  seed comes from one base seed, the number a user sets.
+  - **World seed:** value `i` of the base seed's World stream,
+    `pcg2(seed_for(B, "core.world.seed"), i)`, with `i` = 0 unless a base
+    seed makes several Worlds.
+  - **Specimen seeds:** slot `k` of every recipe is seeded with
+    `pcg2(seed_for(B, "core.specimen.seed"), k)`, the same sequence for
+    every recipe and every World of that base seed. A specimen is its
+    recipe's content plus that seed, so an edit to a recipe keeps its
+    variants' seeds, and impostors and previews baked once serve every
+    World of the base seed. Outside a World, the recipe's `default_seed`
+    stands in for the base seed. Copies choose a slot by rendezvous
+    hashing (`procgena_core::slot`) from their copy address; placement's
+    shader still uses a modulo, which goes. One budget per pool.
+  - **Location draws** (terrain noise, Biome selection, placement
+    jitter, rank, entry, scale and yaw): a hash of the World seed, a role
+    key and the World cell or region id, with no seed chain. Placement
+    keys hold the offering region, the Ecotope key and the layer key (the
+    entry key after an entry is chosen), so neighbouring regions with an
+    Ecotope of the same name don't place on the same spots.
+  - Replaces ARCHITECTURE §8.1's seed chain (region Biome seed, Ecotope,
+    layer and entry child seeds) and §8.2's specimen seed from World seed,
+    pool and slot; rewrite both when it is built. Today placed specimens
+    are seeded from their Ecotope entry's seed (`variant_seed` in
+    `procgena_biome/src/ecotope/placement.rs`), so each Ecotope, entry and
+    region grows its own variants and bakes its own impostors.
+  - Open: fruit chosen per host copy can't be baked exactly into one tree
+    impostor (draw fruit apart from the tree, or bake representative
+    fruit for distance); Flora cuts seeds to six digits, so two seeds can
+    give one shape. Comes after the impostor keys become recipe content
+    plus seed.
 - TODO "Modifiers pushed down" (a Biome's snow line, an Ecotope's
   wetness), after B1.
 - TODO "`MushroomGrowth` and `PlantGrowth`", after C1 moves mushrooms off
