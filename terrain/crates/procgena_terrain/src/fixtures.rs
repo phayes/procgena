@@ -13,8 +13,11 @@ use glam::DVec2;
 
 use crate::elevation::ElevationOptions;
 use crate::graph::{MIN_EDGE, RegionGraphOptions};
-use crate::options::{BaseOptions, EdgeOptions, MountainLayer, NoiseLayer, TerrainOptions};
-use crate::recipes::{TerrainRecipe, features, no_mountains};
+use crate::options::{
+    BaseOptions, EdgeOptions, FeatureOptions, MountainLayer, NoiseLayer, RiverOptions, RoadOptions,
+    TerrainOptions,
+};
+use crate::recipes::TerrainRecipe;
 use crate::scale::WorldScale;
 use crate::warp::BorderWarp;
 use crate::world::WorldTerrainOptions;
@@ -214,6 +217,38 @@ fn mountains() -> TerrainOptions {
             margin: 500.0,
         },
         features: features(0.6, 4.0, 500.0, 300.0, 0.14),
+    }
+}
+
+/// A mountain layer that adds nothing, with ridges `wavelength` metres
+/// apart should its height be raised.
+fn no_mountains(wavelength: f32) -> MountainLayer {
+    MountainLayer {
+        height: 0.0,
+        wavelength,
+        coverage: 0.0,
+        octaves: 6,
+    }
+}
+
+/// River and road settings: sources per km², river width (m), least
+/// distance between sources (m), shortest river kept (m), and the steepest
+/// comfortable road grade. Roads may climb up to twice that grade, but
+/// never more than 0.25.
+fn features(density: f32, width: f32, spacing: f32, min_length: f32, grade: f32) -> FeatureOptions {
+    FeatureOptions {
+        rivers: RiverOptions {
+            density,
+            width,
+            spacing,
+            min_length,
+            ..RiverOptions::default()
+        },
+        roads: RoadOptions {
+            grade,
+            max_grade: (2.0 * grade).min(0.25).max(grade),
+            ..RoadOptions::default()
+        },
     }
 }
 

@@ -179,7 +179,7 @@ pub use road::{
 /// The text of `terrain.meta.yml`: each Terrain setting's label,
 /// description and range, for tools that edit Terrain recipes. Read it with
 /// [`KindMeta::parse`](procgena_core::meta::KindMeta::parse).
-pub const TERRAIN_META: &str = include_str!("../recipes/terrain.meta.yml");
+pub const TERRAIN_META: &str = include_str!("terrain.meta.yml");
 pub use border::BorderProfile;
 pub use procgena_core::recipe::RecipeFileError;
 pub use region::{
