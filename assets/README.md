@@ -11,6 +11,7 @@ assets/
   LICENSES/                             # notices for what is here
   recipes/<kind>/<key>.<kind>.yml       # one file per built-in recipe
   textures/
+    cards.json                          # every card, its URL and checksum
     leaves/<kind>-<map>-<format>.ktx2   # downloaded, not committed
   derived/                              # generated, not committed
 ```
@@ -26,6 +27,15 @@ digits and underscores, starting with a letter. The file's folder and its
 name must agree on the kind. Other files in `recipes/` are reported as
 problems and skipped. If the recipe comes from someone else's work, add its
 notice to `LICENSES/`.
+
+## Cards
+
+`textures/cards.json` lists the leaf cards: transparent images of leaves and
+branch tips that trees and dead wood draw. The images are downloaded into
+`textures/leaves/` rather than committed. Studio downloads each card it
+draws and checks it against its checksum; for the Bevy viewers, run
+`uv run --project tools textures download tree --only cards`. The
+`textures` tool writes `cards.json` (see `tools/README.md`).
 
 ## `derived/`
 

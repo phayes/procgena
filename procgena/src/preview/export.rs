@@ -177,7 +177,7 @@ fn glb(
                     Ok(texture)
                 };
                 let texture = if super::maps::is_card(path) {
-                    embed(super::maps::decode(path).map_err(io::Error::other)?)?
+                    embed(super::maps::decode(library, path).map_err(io::Error::other)?)?
                 } else {
                     let (d, q) = gpu
                         .ok_or_else(|| io::Error::other("Texture export needs a compute device"))?;

@@ -1,9 +1,9 @@
 //! The surface painter and authored card atlas share a per-device cache.
 use image::RgbaImage;
-use procgena_core::library::{Library, LibraryRecipe};
+use procgena_core::library::{Card, Library, LibraryRecipe};
 use procgena_core::recipe::Recipe;
 use procgena_texture::{TextureOptions, TextureRecipe};
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
 use wgpu::{util::DeviceExt, *};
 
 pub struct Maps {
@@ -30,60 +30,52 @@ impl Default for Maps {
         }
     }
 }
-/// Native trees and deadwood share one published set of authored cards.
-fn card_source(path: &str) -> Result<(String, String), String> {
-    let manifest = include_str!("../../../tree/assets/textures/assets_manifest.json");
-    let list: serde_json::Value = serde_json::from_str(manifest).map_err(|e| e.to_string())?;
-    let base = list["baseUrl"].as_str().ok_or("Missing texture URL")?;
-    let hash = list["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v["files"].as_array())
-        .flatten()
-        .find(|f| f["path"] == path)
-        .and_then(|f| f["sha256"].as_str())
-        .ok_or_else(|| format!("Unpublished texture {path}"))?;
-    Ok((base.to_owned(), hash.to_owned()))
-}
-
-fn published(path: &str) -> Result<Vec<u8>, String> {
-    use crate::download::{cached_or_fetch, http_fetch};
-    let (base, hash) = card_source(path)?;
-    let cache = dirs::cache_dir().map(|dir| dir.join("procgena/textures/tree").join(path));
-    cached_or_fetch(cache.as_deref(), path, &hash, http_fetch(base))
-}
-
-/// Only native card IDs can resolve to files. A texture recipe with the
-/// same name must never replace a card or change its alpha mask.
+/// Whether `key` names an authored card, such as
+/// `tree/leaves/maple-color-bc7.ktx2`: `tree/` and the card's path in the
+/// library. A texture recipe with the same name never replaces a card or
+/// changes its alpha mask.
 pub fn is_card(key: &str) -> bool {
     key.starts_with("tree/leaves/")
 }
 
-fn card_path(key: &str) -> Result<(&str, std::path::PathBuf), String> {
+/// The card that the card key `key` names in `library`'s list of cards.
+fn card<'a>(library: &'a Library, key: &str) -> Result<&'a Card, String> {
     let path = key.strip_prefix("tree/").ok_or("Invalid card family")?;
-    let kind = path
-        .strip_prefix("leaves/")
-        .and_then(|s| s.strip_suffix("-color-bc7.ktx2"))
-        .ok_or("Invalid card path")?;
-    if !procgena_flora::LEAF_KINDS.contains(&kind) {
-        return Err(format!("Invalid foliage card {key}"));
-    }
-    let root = Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../tree/assets/textures"
-    ));
-    Ok((path, root.join(path)))
+    library
+        .card(path)
+        .ok_or_else(|| format!("{path} is not in the assets folder's textures/cards.json"))
 }
 
-pub fn decode(key: &str) -> Result<RgbaImage, String> {
-    let (path, file) = card_path(key)?;
-    let bytes = match std::fs::read(&file) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => published(path)?,
-        Err(e) => return Err(format!("{} {e}", file.display())),
-    };
+/// Whether the card `key` names is already saved in `library`'s folder of
+/// built-in assets, so reading it needs no download. Doesn't check the
+/// file's checksum.
+fn saved(library: &Library, key: &str) -> bool {
+    card(library, key)
+        .ok()
+        .and_then(|card| library.card_file(card))
+        .is_some_and(|file| file.is_file())
+}
+
+/// The image of the card that `key` names in `library`. Reads the copy
+/// saved in the folder of built-in assets if its checksum matches;
+/// otherwise downloads the card, blocking until it arrives, and saves it
+/// there for next time.
+pub fn decode(library: &Library, key: &str) -> Result<RgbaImage, String> {
+    let bytes = card_bytes(library, key, crate::download::http_fetch())?;
     crate::bc7::decode(&bytes, key)
+}
+
+/// The file of the card that `key` names in `library`: the saved copy if
+/// its checksum matches, or else what `fetch` downloads from the card's
+/// URL, which is then saved.
+fn card_bytes(
+    library: &Library,
+    key: &str,
+    fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    let card = card(library, key)?;
+    let file = library.card_file(card);
+    crate::download::cached_or_fetch(file.as_deref(), &card.url, &card.sha256, fetch)
 }
 
 impl Maps {
@@ -157,16 +149,20 @@ impl Maps {
             return map.0.clone();
         }
         if is_card(name) {
-            if card_path(name).is_ok_and(|(_, path)| !path.is_file()) {
+            // A card still to download arrives in the background.
+            if card(&self.library, name).is_ok() && !saved(&self.library, name) {
                 if !self.pending.iter().any(|(k, _)| k == name) {
                     let key = name.to_owned();
-                    self.pending
-                        .push((key.clone(), std::thread::spawn(move || decode(&key))));
+                    let library = self.library.clone();
+                    self.pending.push((
+                        key.clone(),
+                        std::thread::spawn(move || decode(&library, &key)),
+                    ));
                 }
                 // Hide the card until the actual cutout arrives, then rebake.
                 return self.upload(d, q, name, RgbaImage::new(1, 1));
             }
-            match decode(name) {
+            match decode(&self.library, name) {
                 Ok(image) => return self.upload(d, q, name, image),
                 Err(error) => {
                     self.paint_error = Some(format!("Card unavailable · {name} · {error}"));
@@ -317,15 +313,62 @@ mod tests {
     }
 
     #[test]
-    fn authored_cards_have_a_published_source_without_local_assets() {
+    fn every_authored_card_is_listed_for_download() {
+        let library = crate::recipes::builtin_library();
         for kind in procgena_flora::LEAF_KINDS {
             let key = format!("tree/leaves/{kind}-color-bc7.ktx2");
-            let (relative, _) = card_path(&key).unwrap();
-            let (base, hash) = card_source(relative).unwrap();
-            assert!(base.starts_with("https://") && base.ends_with('/'), "{key}");
-            assert_eq!(hash.len(), 64, "{key}");
+            let card = card(&library, &key).unwrap();
+            assert!(card.url.starts_with("https://"), "{key}");
+            assert_eq!(
+                card.url.rsplit_once('/').unwrap().1,
+                format!("{kind}-color-bc7.ktx2")
+            );
         }
-        assert!(card_path("tree/leaves/../maple-color-bc7.ktx2").is_err());
+        assert!(card(&library, "tree/leaves/../maple-color-bc7.ktx2").is_err());
+        assert!(card(&library, "tree/leaves/unknown-color-bc7.ktx2").is_err());
         assert!(!is_card("texture/maple"));
+    }
+
+    #[test]
+    fn a_card_is_downloaded_into_the_assets_folder_and_then_read_from_it() {
+        // An assets folder that lists one card and holds no card files.
+        let assets = std::env::temp_dir().join(format!("procgena-cards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&assets);
+        std::fs::create_dir_all(assets.join("textures")).unwrap();
+        std::fs::write(
+            assets.join("procgena.yml"),
+            "format: 1\nid: builtin\nname: cards\ndescription: A test folder.\n",
+        )
+        .unwrap();
+        let bytes = b"card".to_vec();
+        let sha256 = crate::download::hex_sha256(&bytes);
+        let list = format!(
+            r#"{{"baseUrl": "https://example.com/tree/", "cards": [{{"files": [
+                {{"path": "leaves/maple-color-bc7.ktx2", "bytes": 4, "sha256": "{sha256}"}}]}}]}}"#
+        );
+        std::fs::write(assets.join("textures/cards.json"), list).unwrap();
+        let mut library = Library::new();
+        library.load_assets(&assets).unwrap();
+        let key = "tree/leaves/maple-color-bc7.ktx2";
+        assert!(!saved(&library, key));
+
+        // The first read downloads the card from its URL and saves it.
+        let fetch = |url: &str| {
+            assert_eq!(url, "https://example.com/tree/leaves/maple-color-bc7.ktx2");
+            Ok(bytes.clone())
+        };
+        assert_eq!(card_bytes(&library, key, fetch).unwrap(), bytes);
+        assert!(saved(&library, key));
+        let file = assets.join("textures/leaves/maple-color-bc7.ktx2");
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+
+        // Offline, the saved copy is read.
+        let offline = |_: &str| Err("offline".to_owned());
+        assert_eq!(card_bytes(&library, key, offline).unwrap(), bytes);
+
+        // A saved copy that doesn't match is downloaded again.
+        std::fs::write(&file, b"stale").unwrap();
+        assert!(card_bytes(&library, key, offline).is_err());
+        std::fs::remove_dir_all(&assets).unwrap();
     }
 }

@@ -65,8 +65,9 @@ GPU for surfaces. To edit one, open **Textures** in Studio or run
 `cargo run --locked -p procgena -- --kind texture --recipe silver_furrowed_bark`.
 
 Flora and deadwood can use authored branch, twig and leaf cards.
-Studio loads them from disk or the verified download cache. Run
-`uv run --project tools textures download tree` for the Bevy biome viewer.
+Studio downloads each card it draws into `assets/textures/leaves/`, checks
+it, and reads it from there afterwards. Run
+`uv run --project tools textures download tree --only cards` for the Bevy viewers.
 See [the card paths and comparison tool](texture/README.md#authored-cards).
 
 ```bash

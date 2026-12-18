@@ -16,19 +16,18 @@ const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// The time limit for each download request.
 const TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Returns a function that downloads `<base_url><path>` over HTTPS, blocking
-/// until the whole file arrives. `base_url` must end in `/`. Files larger
-/// than 64 MB, and requests taking over a minute, fail.
-pub fn http_fetch(base_url: impl Into<String>) -> impl Fn(&str) -> Result<Vec<u8>, String> {
-    let base_url = base_url.into();
+/// Returns a function that downloads the file at a URL, blocking until the
+/// whole file arrives. Files larger than 64 MB, and requests taking over a
+/// minute, fail.
+pub fn http_fetch() -> impl Fn(&str) -> Result<Vec<u8>, String> {
     let agent = ureq::Agent::config_builder()
         .user_agent(USER_AGENT)
         .timeout_global(Some(TIMEOUT))
         .build()
         .new_agent();
-    move |path: &str| -> Result<Vec<u8>, String> {
+    move |url: &str| -> Result<Vec<u8>, String> {
         agent
-            .get(format!("{base_url}{path}"))
+            .get(url)
             .call()
             .and_then(|mut response| {
                 response
@@ -41,16 +40,17 @@ pub fn http_fetch(base_url: impl Into<String>) -> impl Fn(&str) -> Result<Vec<u8
     }
 }
 
-/// Returns the file at `path` whose checksum is `sha256`: the copy at
-/// `cached` if it matches, or else a fresh download from `fetch`, which is
-/// then saved to `cached`. With `cached` of `None`, always downloads.
+/// Returns the file published at `url` whose checksum is `sha256`: the copy
+/// saved at `cached` if it matches, or else a fresh download from `fetch`,
+/// which is then saved to `cached`. With `cached` of `None`, always
+/// downloads.
 ///
 /// Fails if the download fails or doesn't match the checksum; nothing is
 /// saved then. A failure to save a good download is ignored. Blocks while
 /// downloading.
 pub fn cached_or_fetch(
     cached: Option<&Path>,
-    path: &str,
+    url: &str,
     sha256: &str,
     fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
@@ -61,7 +61,7 @@ pub fn cached_or_fetch(
         return Ok(bytes);
     }
 
-    let bytes = fetch(path)?;
+    let bytes = fetch(url)?;
     if hex_sha256(&bytes) != sha256 {
         return Err("the download was damaged (its checksum does not match)".to_owned());
     }
