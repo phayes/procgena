@@ -40,7 +40,7 @@ struct RockRecipe {
     rock: RockOptions,
 }
 
-crate::catalogue! {
+crate::recipe_type! {
     RockRecipe {
         rock: RockOptions,
         check: |options| {
@@ -170,7 +170,7 @@ fn pile_slots(settings: &Value) -> Vec<ReferenceSlot> {
         .collect()
 }
 
-crate::catalogue! {
+crate::recipe_type! {
     PileRecipe {
         pile: PileOptions,
         references: References { slots: pile_slots },
@@ -1767,7 +1767,7 @@ fn ring_slots(settings: &Value) -> Vec<ReferenceSlot> {
         .collect()
 }
 
-crate::catalogue! {
+crate::recipe_type! {
     RingRecipe {
         ring: RingOptions,
         references: References { slots: ring_slots },

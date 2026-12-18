@@ -42,9 +42,7 @@ pub trait Recipe: Sized + Send + Sync + 'static {
     fn into_options(self) -> Self::Options;
 
     /// Builds a recipe from its name parts and options, as read from a file.
-    ///
-    /// `base` is always `None`.
-    fn from_parts(meta: RecipeMeta, options: Self::Options, base: Option<&'static Self>) -> Self;
+    fn from_parts(meta: RecipeMeta, options: Self::Options) -> Self;
 
     /// Checks options read from a file, such as values that must be in
     /// range. The default accepts everything.
@@ -141,7 +139,7 @@ pub fn read<P: Recipe>(key: &str, text: &str) -> Result<P, RecipeFileError> {
     }
     let options: P::Options = from_value(value, P::KIND)?;
     P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
-    Ok(P::from_parts(meta, options, None))
+    Ok(P::from_parts(meta, options))
 }
 
 /// Writes a recipe as the text of a `.<kind>.yml` file that [`read`] reads

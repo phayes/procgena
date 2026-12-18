@@ -285,7 +285,7 @@ mod tests {
                     &()
                 }
                 fn into_options(self) {}
-                fn from_parts(_: RecipeMeta, (): (), _: Option<&'static Self>) -> Self {
+                fn from_parts(_: RecipeMeta, (): ()) -> Self {
                     Self
                 }
             }

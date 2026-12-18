@@ -30,7 +30,7 @@ pub struct TreeRecipe {
     pub tree: TreeOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     TreeRecipe {
         tree: TreeOptions,
         references: procgena_core::library::References {

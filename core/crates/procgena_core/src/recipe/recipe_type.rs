@@ -1,10 +1,10 @@
-//! The [`catalogue!`](crate::catalogue) macro.
+//! The [`recipe_type!`](crate::recipe_type) macro.
 
 /// Implements [`Recipe`](crate::recipe::Recipe) for a crate's recipe type.
 ///
 /// The recipe type must be a struct with public fields `key`, `name`,
 /// `description` and `group`, all `Cow<'static, str>`, plus one field
-/// holding the options, named after the file kind.
+/// holding the options, named after the file kind. It has no other fields.
 ///
 /// The macro adds to it:
 ///
@@ -43,7 +43,7 @@
 ///     pub moss: MossOptions,
 /// }
 ///
-/// procgena_core::catalogue! {
+/// procgena_core::recipe_type! {
 ///     MossRecipe { moss: MossOptions, check: |_options| Ok(()) }
 /// }
 ///
@@ -53,11 +53,10 @@
 /// assert!(based.to_string().contains("Library::read"));
 /// ```
 #[macro_export]
-macro_rules! catalogue {
+macro_rules! recipe_type {
     (
         $recipe:ident {
             $field:ident : $options:ty,
-            $(inherit: [$($inherit:ident),* $(,)?],)?
             $(references: $references:expr,)?
             check: $check:expr $(,)?
         }
@@ -112,21 +111,13 @@ macro_rules! catalogue {
             fn into_options(self) -> $options {
                 self.$field
             }
-            fn from_parts(
-                meta: $crate::recipe::RecipeMeta,
-                options: $options,
-                base: ::std::option::Option<&'static Self>,
-            ) -> Self {
-                let _ = base;
+            fn from_parts(meta: $crate::recipe::RecipeMeta, options: $options) -> Self {
                 Self {
                     key: ::std::borrow::Cow::Owned(meta.key),
                     name: ::std::borrow::Cow::Owned(meta.name),
                     description: ::std::borrow::Cow::Owned(meta.description),
                     group: ::std::borrow::Cow::Owned(meta.group),
                     $field: options,
-                    $($(
-                        $inherit: ::std::default::Default::default(),
-                    )*)?
                 }
             }
             fn check(options: &$options) -> ::std::result::Result<(), ::std::string::String> {

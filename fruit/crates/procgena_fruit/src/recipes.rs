@@ -62,14 +62,14 @@ fn check_items(options: &FruitOptions, fruit: bool) -> Result<(), String> {
     }
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     FruitRecipe {
         fruit: FruitOptions,
         check: |options| check_items(options, true),
     }
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     FlowerRecipe {
         flower: FruitOptions,
         check: |options| check_items(options, false),

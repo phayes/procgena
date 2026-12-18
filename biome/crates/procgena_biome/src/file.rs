@@ -244,7 +244,7 @@ impl Recipe for BiomeFile {
     fn into_options(self) -> Self::Options {
         self.options
     }
-    fn from_parts(meta: RecipeMeta, options: Self::Options, _: Option<&'static Self>) -> Self {
+    fn from_parts(meta: RecipeMeta, options: Self::Options) -> Self {
         Self { meta, options }
     }
     fn check(options: &BiomeOptions) -> Result<(), String> {

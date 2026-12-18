@@ -1609,7 +1609,7 @@ impl Library {
         // Read and check the options.
         let options: P::Options = from_value(value, P::KIND)?;
         P::check(&options).map_err(|message| RecipeFileError::Invalid { message })?;
-        Ok(P::from_parts(meta, options, None))
+        Ok(P::from_parts(meta, options))
     }
 
     /// Every recipe that uses the recipe `key` of kind `kind` in `layer`

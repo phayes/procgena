@@ -32,7 +32,7 @@ pub struct ClumpRecipe {
     pub clump: ClumpOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     ClumpRecipe {
         clump: ClumpOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

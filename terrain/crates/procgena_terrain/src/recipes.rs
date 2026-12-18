@@ -34,7 +34,7 @@ pub struct TerrainRecipe {
     pub terrain: TerrainOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     TerrainRecipe {
         terrain: TerrainOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

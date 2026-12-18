@@ -47,7 +47,7 @@ impl EcotopeRecipe {
     }
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     EcotopeRecipe {
         ecotope: Ecotope,
         references: super::file::REFERENCES,

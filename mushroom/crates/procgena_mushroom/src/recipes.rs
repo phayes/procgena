@@ -31,7 +31,7 @@ pub struct MushroomRecipe {
     pub mushroom: MushroomOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     MushroomRecipe {
         mushroom: MushroomOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

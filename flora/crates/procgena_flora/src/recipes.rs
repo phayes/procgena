@@ -16,7 +16,7 @@ pub struct FloraRecipe {
     pub flora: FloraOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     FloraRecipe {
         flora: FloraOptions,
         check: |options| options.validate(),

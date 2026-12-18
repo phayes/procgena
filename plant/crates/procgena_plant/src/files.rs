@@ -863,7 +863,7 @@ impl Recipe for PlantRecipe {
     fn into_options(self) -> PlantParams {
         self.plant
     }
-    fn from_parts(meta: RecipeMeta, plant: PlantParams, _base: Option<&'static Self>) -> Self {
+    fn from_parts(meta: RecipeMeta, plant: PlantParams) -> Self {
         Self {
             key: Cow::Owned(meta.key),
             name: Cow::Owned(meta.name),

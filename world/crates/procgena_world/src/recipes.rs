@@ -29,7 +29,7 @@ pub struct WorldRecipe {
     pub world: WorldOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     WorldRecipe {
         world: WorldOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

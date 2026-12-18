@@ -50,7 +50,7 @@
 //!
 //! # Reading and writing
 //!
-//! [`catalogue!`](crate::catalogue) implements [`Recipe`] for a crate's
+//! [`recipe_type!`](crate::recipe_type) implements [`Recipe`] for a crate's
 //! recipe type. [`read`] turns a file's text into a recipe, and
 //! [`write`](fn@write) turns a recipe into a file's text, writing only what differs
 //! from a base. Writing always produces a fresh file: comments and layout
@@ -66,11 +66,11 @@
 //! recipes whose `base` or settings name other recipes by key. See
 //! [`library`](crate::library).
 
-mod catalogue;
 mod document;
 mod error;
 mod file;
 mod merge;
+mod recipe_type;
 
 pub use document::{Document, FILE_GROUP};
 pub use error::RecipeFileError;

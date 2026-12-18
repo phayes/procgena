@@ -31,7 +31,7 @@ pub struct DeadwoodRecipe {
     pub deadwood: DeadwoodOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     DeadwoodRecipe {
         deadwood: DeadwoodOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

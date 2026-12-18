@@ -30,7 +30,7 @@ pub struct StoneRecipe {
     pub stone: StoneOptions,
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     StoneRecipe {
         stone: StoneOptions,
         check: |options| options.validate().map_err(|error| error.to_string()),

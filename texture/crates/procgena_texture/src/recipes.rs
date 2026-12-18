@@ -33,7 +33,7 @@ impl TextureRecipe {
     }
 }
 
-procgena_core::catalogue! {
+procgena_core::recipe_type! {
     TextureRecipe {
         texture: TextureOptions,
         check: |options| options.validate(),
