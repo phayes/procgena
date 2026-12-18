@@ -1,0 +1,22 @@
+name: Hollow log
+description: A rotted-out log, hollow from end to end.
+group: Logs
+deadwood:
+  default_seed: 14
+  decay: 3.5
+  diameter: 0.5
+  taper: 0.85
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.25
+      splinters: 4
+      one_sided: 0.3
+    tip:
+      jaggedness: 0.25
+      splinters: 4
+      one_sided: 0.5
+  hollow:
+    enabled: true
+    radius: 0.65
+    open_tip: true

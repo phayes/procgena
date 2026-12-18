@@ -1,0 +1,16 @@
+name: Rotten log
+description: A soft, flattened, barkless log sinking into the forest floor (decay class 4.5).
+group: Logs
+deadwood:
+  default_seed: 15
+  decay: 4.5
+  diameter: 0.45
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.3
+      splinters: 3
+      one_sided: 0.2
+    tip:
+      jaggedness: 0.3
+      splinters: 3

@@ -1,0 +1,25 @@
+name: Notched stump
+description: "A stump with a chainsaw felling cut and buttresses: ridges where the roots join the trunk."
+group: Stumps
+deadwood:
+  default_seed: 32
+  piece: stump
+  length: 0.7
+  diameter: 0.55
+  taper: 0.95
+  ends:
+    base:
+      tilt: 0.0
+    tip:
+      kind: chainsaw
+      tilt: 5.0
+      step: 0.12
+  stubs:
+    per_metre: 0.0
+  roots:
+    flare: 0.6
+    lobes: 6
+    lobe_depth: 0.7
+    count: 5
+  material:
+    end_texture: split_heartwood

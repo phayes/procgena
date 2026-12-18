@@ -1,0 +1,17 @@
+name: Fresh cut log
+description: A recently felled log, sawn at both ends, bark intact.
+group: Logs
+deadwood:
+  default_seed: 11
+  decay: 0.5
+  length: 2.5
+  diameter: 0.4
+  taper: 0.9
+  ends:
+    base:
+      tilt: 3.0
+    tip:
+      kind: saw
+      tilt: 5.0
+  stubs:
+    per_metre: 1.2

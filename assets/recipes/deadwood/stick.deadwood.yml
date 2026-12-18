@@ -1,0 +1,24 @@
+name: Stick
+description: A single stick with a few twigs.
+group: Branches
+deadwood:
+  default_seed: 23
+  piece: branch
+  decay: 1.5
+  length: 0.7
+  diameter: 0.025
+  taper: 0.5
+  ends:
+    base:
+      kind: snapped
+      jaggedness: 0.35
+      splinters: 2
+      one_sided: 0.4
+    tip:
+      kind: taper
+  stubs:
+    per_metre: 0.0
+  branching:
+    levels: 0
+    twigs: 2
+    twig_keep: 1.0

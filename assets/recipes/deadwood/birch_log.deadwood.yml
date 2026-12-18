@@ -1,0 +1,21 @@
+name: Birch log
+description: A thin log with pale bark.
+group: Logs
+deadwood:
+  default_seed: 16
+  decay: 2.0
+  length: 2.0
+  diameter: 0.22
+  taper: 0.85
+  ends:
+    base:
+      tilt: 4.0
+    tip:
+      kind: saw
+      tilt: 12.0
+  material:
+    bark: "#d9d4c7"
+    bark_weathered: "#a9a398"
+    sapwood: "#e3d6bd"
+    heartwood: "#c9a982"
+    bark_texture: null

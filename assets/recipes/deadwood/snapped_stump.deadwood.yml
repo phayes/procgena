@@ -1,0 +1,21 @@
+name: Snapped stump
+description: A tall stump where the trunk snapped, with a splintered top.
+group: Stumps
+deadwood:
+  default_seed: 33
+  piece: stump
+  decay: 2.0
+  length: 1.4
+  diameter: 0.45
+  taper: 0.9
+  ends:
+    base:
+      tilt: 0.0
+    tip:
+      jaggedness: 0.5
+      splinters: 10
+      one_sided: 0.7
+  stubs:
+    per_metre: 1.0
+  material:
+    end_texture: split_heartwood
