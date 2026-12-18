@@ -18,8 +18,9 @@ the only way to find, search or load an asset.
   layers of the same index.
 - **Removed:** `StoneRecipe::boulder()` and every accessor like it,
   `Recipe::all` and `Recipe::named`, the `PlantParams` and `BiomeRecipe`
-  constants, the `catalogue!` macro, `RecipeRef`, and Studio's
-  `collection.rs`.
+  constants, the built-in recipes declared with the `catalogue!` macro
+  (the macro keeps only the part that implements a recipe type),
+  `RecipeRef`, and Studio's `collection.rs`.
 - **One new rule: reading settings never looks anything up.** The library
   fills in every reference before typed settings are read. Today an Ecotope
   looks up its stones in a global catalogue while it is being parsed, and
