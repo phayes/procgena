@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
 
+use super::cards::{Card, read_cards};
 use super::folder::{
     ManifestError, RecipeFile, check_assets_manifest, scan_kind_folder, scan_recipes,
 };
@@ -148,6 +149,8 @@ struct RecipeSet {
     problems: Vec<Problem>,
     /// The folder the files were last read from, if any.
     folder: Option<PathBuf>,
+    /// The cards the folder lists, for the built-in layer.
+    cards: Vec<Card>,
 }
 
 /// What a library has worked out and remembers until it changes: the
@@ -556,6 +559,11 @@ impl Library {
             .retain(|problem| !matches!(problem, Problem::UnknownKind { .. }));
         let mut builtin = self.read_files(scan.files, scan.problems);
         builtin.folder = Some(assets.to_owned());
+
+        // The cards it lists for download.
+        let (cards, problem) = read_cards(assets);
+        builtin.cards = cards;
+        builtin.problems.extend(problem);
         Ok(builtin)
     }
 
@@ -813,6 +821,33 @@ impl Library {
     #[must_use]
     pub fn project_recipe(&self, kind: &str, key: &str) -> Option<&LibraryRecipe> {
         self.project.get(kind, key)
+    }
+
+    /// Every card that the folder of built-in assets lists in
+    /// `textures/cards.json`, whether or not its file has been downloaded.
+    /// Empty when no folder was loaded with [`load_assets`](Self::load_assets),
+    /// or it lists no cards. [`refresh`](Self::refresh) reads the list again.
+    #[must_use]
+    pub fn cards(&self) -> &[Card] {
+        &self.builtin.cards
+    }
+
+    /// The card whose path is `path`, such as `leaves/maple-color-bc7.ktx2`,
+    /// if the folder of built-in assets lists it.
+    #[must_use]
+    pub fn card(&self, path: &str) -> Option<&Card> {
+        self.builtin.cards.iter().find(|card| card.path == path)
+    }
+
+    /// Where `card`'s file goes in the folder of built-in assets: the
+    /// folder's `textures/` and the card's path. The file is there only once
+    /// it has been downloaded; check it against [`Card::sha256`] before
+    /// using it. `None` when no folder was loaded with
+    /// [`load_assets`](Self::load_assets).
+    #[must_use]
+    pub fn card_file(&self, card: &Card) -> Option<PathBuf> {
+        let folder = self.builtin.folder.as_ref()?;
+        Some(folder.join("textures").join(&card.path))
     }
 
     /// What is wrong with the recipes: the problems found by the last

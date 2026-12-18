@@ -1960,3 +1960,45 @@ fn recipes_that_refer_to_each_other_in_a_loop_are_an_error() {
         .unwrap();
     assert!(library.resolve::<RingRecipe>("c").is_ok());
 }
+
+#[test]
+fn the_assets_folder_lists_its_cards_and_where_they_go() {
+    let sha = "bc686eb3b783e83ebe65786c1742f6a1ee803d64e1bac5c56468908b758e7d44";
+    let assets = assets_folder("cards", &[("rock/granite.rock.yml", GRANITE)]);
+    std::fs::create_dir_all(assets.join("textures")).unwrap();
+    let list = format!(
+        r#"{{"baseUrl": "https://example.com/tree/", "cards": [{{"files": [
+            {{"path": "leaves/ash-color-bc7.ktx2", "bytes": 5, "sha256": "{sha}"}}]}}]}}"#
+    );
+    std::fs::write(assets.join("textures/cards.json"), list).unwrap();
+    let mut library = library();
+    library.load_assets(&assets).unwrap();
+    assert!(library.problems().is_empty());
+
+    // The card, its URL, and the file it goes in.
+    let card = library.card("leaves/ash-color-bc7.ktx2").unwrap();
+    assert_eq!(
+        card.url,
+        "https://example.com/tree/leaves/ash-color-bc7.ktx2"
+    );
+    assert_eq!(card.sha256, sha);
+    assert_eq!(
+        library.card_file(card),
+        Some(assets.join("textures/leaves/ash-color-bc7.ktx2"))
+    );
+    assert_eq!(library.cards().len(), 1);
+
+    // A list that can't be read is a problem, and lists no cards.
+    std::fs::write(assets.join("textures/cards.json"), "[]").unwrap();
+    library.refresh().unwrap();
+    assert!(library.cards().is_empty());
+    assert!(matches!(
+        library.problems().as_slice(),
+        [Problem::Io { path, .. }] if path.ends_with("textures/cards.json")
+    ));
+
+    // Built-in files given without a folder have no cards.
+    library.load_builtin_files(builtin_files());
+    assert!(library.cards().is_empty());
+    std::fs::remove_dir_all(&assets).unwrap();
+}

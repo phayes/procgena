@@ -19,6 +19,8 @@
 //!   [`check_assets_manifest`] checks that a folder holds them.
 //! - [`scan_recipes`] reads the recipe files under a `recipes` folder.
 //! - [`SearchIndex`] searches and filters a list of assets in memory.
+//! - [`Card`] is a leaf or twig card image that the folder of built-in
+//!   assets lists for download ([`Library::cards`]).
 //!
 //! A recipe file's `base` may name another recipe, and its settings may
 //! refer to other recipes by key, such as a layer's trees. A project file
@@ -42,6 +44,7 @@
 //! also refuses a map that looks like a link but isn't one. Links are for memory
 //! only: restore the references before writing settings to a file.
 
+mod cards;
 mod folder;
 mod link;
 mod problem;
@@ -49,6 +52,7 @@ mod reference;
 mod search;
 mod store;
 
+pub use cards::Card;
 pub use folder::{
     ASSETS_ENV, FolderScan, ManifestError, RecipeFile, assets_dir, check_assets_manifest,
     scan_recipes,
