@@ -1,0 +1,89 @@
+name: Rain shadow
+description: Dry dunes give way to desert ridges, incised badlands and high mountains.
+group: Landscapes
+world:
+  seed: 42
+  elevation:
+    continents:
+      height: 12.0
+    uplift:
+      height: 10.0
+  fields:
+    moisture:
+      wavelength: 14500.0
+  biome_selection:
+    version: 1
+    iterations: 3
+    temperature: 0.62
+    neighbour_strength: 1.85
+    suitability:
+      badlands:
+        prevalence: 1.0
+        ruggedness:
+          centre: 0.56
+          spread: 0.54
+        moisture:
+          centre: 0.05
+          spread: 0.48
+      desert:
+        prevalence: 1.0
+        ruggedness:
+          centre: 0.0
+          spread: 0.54
+        moisture:
+          centre: -0.22
+          spread: 0.48
+      dunes:
+        prevalence: 1.0
+        ruggedness:
+          centre: -0.62
+          spread: 0.54
+        moisture:
+          centre: -0.55
+          spread: 0.48
+      mountains:
+        prevalence: 1.0
+        ruggedness:
+          centre: 1.05
+          spread: 0.54
+        moisture:
+          centre: 0.48
+          spread: 0.48
+      plains:
+        prevalence: 1.0
+        ruggedness:
+          centre: -0.22
+          spread: 0.54
+        moisture:
+          centre: 0.78
+          spread: 0.48
+    compatibility:
+      default: 0.16
+      pairs:
+      - a: desert
+        b: desert
+        weight: 1.6
+      - a: dunes
+        b: dunes
+        weight: 1.6
+      - a: badlands
+        b: badlands
+        weight: 1.6
+      - a: mountains
+        b: mountains
+        weight: 1.6
+      - a: plains
+        b: plains
+        weight: 1.6
+      - a: dunes
+        b: desert
+        weight: 1.0
+      - a: desert
+        b: badlands
+        weight: 1.0
+      - a: mountains
+        b: badlands
+        weight: 1.0
+      - a: plains
+        b: desert
+        weight: 1.0

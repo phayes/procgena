@@ -1,0 +1,12 @@
+name: Real life
+description: "Earth-like: twenty times as wide and eight times as high as reference scale, with 16 km regions. A stretch goal: rivers don't grow across regions yet."
+group: Scale classes
+world:
+  scale:
+    horizontal: 20.0
+    vertical: 8.0
+  regions:
+    size: 16000.0
+    warp:
+      amplitude: 100.0
+      wavelength: 800.0

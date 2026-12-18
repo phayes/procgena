@@ -1,0 +1,7 @@
+name: Small
+description: "Minecraft-like: land at half of reference scale, with the smallest regions today's terrain allows (2 km)."
+group: Scale classes
+world:
+  scale:
+    horizontal: 0.5
+    vertical: 0.5

@@ -1,0 +1,12 @@
+name: Large
+description: "The largest open worlds: six times as wide and four times as high as reference scale, with 8 km regions."
+group: Scale classes
+world:
+  scale:
+    horizontal: 6.0
+    vertical: 4.0
+  regions:
+    size: 8000.0
+    warp:
+      amplitude: 100.0
+      wavelength: 800.0

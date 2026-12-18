@@ -1,0 +1,12 @@
+name: Medium
+description: "Skyrim-like: twice reference scale, with 4 km regions."
+group: Scale classes
+world:
+  scale:
+    horizontal: 2.0
+    vertical: 2.0
+  regions:
+    size: 4000.0
+    warp:
+      amplitude: 100.0
+      wavelength: 800.0

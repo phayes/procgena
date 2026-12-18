@@ -1,0 +1,75 @@
+name: Archipelago
+description: >-
+  Broken chains of islands surrounded by tidal flats, shallow shelves and deep
+  channels.
+group: Landscapes
+world:
+  seed: 27
+  elevation:
+    continents:
+      height: 10.0
+      wavelength: 32000.0
+    uplift:
+      height: 14.0
+      wavelength: 8000.0
+  biome_selection:
+    version: 1
+    iterations: 3
+    temperature: 0.62
+    neighbour_strength: 1.85
+    suitability:
+      deep_ocean:
+        prevalence: 1.0
+        elevation:
+          centre: -17.0
+          spread: 9.0
+      islands:
+        prevalence: 1.0
+        elevation:
+          centre: 5.0
+          spread: 6.0
+      rolling_hills:
+        prevalence: 1.0
+        elevation:
+          centre: 19.0
+          spread: 7.0
+      shallow_ocean:
+        prevalence: 1.0
+        elevation:
+          centre: -4.0
+          spread: 6.0
+      tidal_flats:
+        prevalence: 1.0
+        elevation:
+          centre: 11.0
+          spread: 4.0
+    compatibility:
+      default: 0.16
+      pairs:
+      - a: deep_ocean
+        b: deep_ocean
+        weight: 1.6
+      - a: shallow_ocean
+        b: shallow_ocean
+        weight: 1.6
+      - a: islands
+        b: islands
+        weight: 1.6
+      - a: tidal_flats
+        b: tidal_flats
+        weight: 1.6
+      - a: rolling_hills
+        b: rolling_hills
+        weight: 1.6
+      - a: deep_ocean
+        b: shallow_ocean
+        weight: 1.0
+      - a: shallow_ocean
+        b: islands
+        weight: 1.0
+      - a: islands
+        b: tidal_flats
+        weight: 1.0
+      - a: tidal_flats
+        b: rolling_hills
+        weight: 1.0
