@@ -3,6 +3,15 @@ use procgena_core::library::Layer;
 use procgena_gpu::Specimen;
 
 /// A new, missing folder for one test.
+/// The built-in full English oak, as a specimen.
+fn oak() -> Specimen {
+    let library = crate::recipes::registry();
+    let oak = library
+        .resolve::<procgena_flora::FloraRecipe>("tg_english_oak_full")
+        .unwrap();
+    Specimen::of(&*oak)
+}
+
 fn folder(name: &str) -> PathBuf {
     let folder =
         std::env::temp_dir().join(format!("procgena_project_{}_{name}", std::process::id()));
@@ -81,7 +90,7 @@ fn updating_a_recipe_keeps_its_tags_and_aliases() {
         base: Some("tg_english_oak_full".into()),
         tags: vec!["broadleaf".into(), "old".into()],
         aliases: vec!["big_oak".into()],
-        settings: Some((*Specimen::default().seeded(5).value).clone()),
+        settings: Some((*oak().seeded(5).value).clone()),
         ..Default::default()
     };
     let path = project.save_new("flora", "oak", &doc).unwrap();
@@ -94,7 +103,7 @@ fn updating_a_recipe_keeps_its_tags_and_aliases() {
         .unwrap()
         .document
         .clone();
-    edited.settings = Some((*Specimen::default().seeded(6).value).clone());
+    edited.settings = Some((*oak().seeded(6).value).clone());
     project.update("flora", "oak", &edited).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
@@ -116,7 +125,7 @@ fn updating_a_recipe_keeps_its_tags_and_aliases() {
 fn gpu_variants_survive_reopening_and_external_edits_are_protected() {
     let root = folder("variants");
     let mut project = Project::create(&root, "forest", "Forest").unwrap();
-    let spec = Specimen::default().seeded(989);
+    let spec = oak().seeded(989);
     let doc = Document {
         base: Some("tg_english_oak_full".into()),
         settings: Some((*spec.value).clone()),
