@@ -60,6 +60,25 @@ pub fn terrain(key: &str) -> std::sync::Arc<procgena_terrain::TerrainRecipe> {
     library().resolve(key).unwrap()
 }
 
+/// The built-in Ecotope recipe `key`.
+///
+/// # Panics
+///
+/// If there is none.
+pub fn builtin_ecotope(key: &str) -> std::sync::Arc<EcotopeRecipe> {
+    library().resolve(key).unwrap()
+}
+
+/// Every built-in Ecotope recipe, in the library's order.
+pub fn builtin_ecotopes() -> Vec<std::sync::Arc<EcotopeRecipe>> {
+    let library = library();
+    library
+        .entries("ecotope")
+        .into_iter()
+        .map(|entry| library.resolve(&entry.key).unwrap())
+        .collect()
+}
+
 /// Every built-in Terrain recipe, in the library's order.
 pub fn terrains() -> Vec<std::sync::Arc<procgena_terrain::TerrainRecipe>> {
     let library = library();

@@ -81,46 +81,46 @@ its own range and the top its highest point.
 <!-- recipe numbers: checked against the constants by a test, do not edit by hand -->
 | Cover recipe | Name | Plants | Tallest plant (m) | Plants per m² | Spacing (cm) |
 | --- | --- | --- | --- | --- | --- |
-| `meadow` | Meadow | 1 | 0.60 | 60 | 12.9 |
-| `tall_prairie` | Tall prairie | 1 | 1.40 | 40 | 15.8 |
-| `wheat` | Wheat | 1 | 1.20 | 90 | 10.5 |
-| `dry_savanna` | Dry savanna | 1 | 1.00 | 25 | 20.0 |
-| `lawn` | Lawn | 1 | 0.12 | 250 | 6.3 |
-| `stylized` | Stylised | 1 | 0.80 | 30 | 18.3 |
-| `summer_tall` | Summer tall | 1 | 1.30 | 40 | 15.8 |
-| `autumn_tall` | Autumn tall | 1 | 1.30 | 40 | 15.8 |
-| `summer_wild` | Summer wild | 5 | 1.40 | 40 | 15.8 |
-| `autumn_wild` | Autumn wild | 3 | 1.40 | 40 | 15.8 |
-| `wildflower_meadow` | Wildflower meadow | 4 | 0.70 | 60 | 12.9 |
-| `forest_moss` | Forest moss | 1 | 0.07 | 220 | 6.7 |
-| `forest_ferns` | Forest ferns | 3 | 0.83 | 28 | 18.9 |
-| `forest_floor` | Forest floor | 5 | 0.83 | 140 | 8.5 |
-| `forest_bracken` | Forest bracken | 3 | 1.02 | 24 | 20.4 |
-| `salal` | Salal | 2 | 0.83 | 122 | 9.1 |
-| `sapling` | Saplings | 2 | 1.17 | 121 | 9.1 |
-| `huckleberry` | Huckleberry | 2 | 1.17 | 121 | 9.1 |
-| `oregon_grape` | Oregon grape | 2 | 0.45 | 123 | 9.0 |
-| `nettle` | Nettles | 2 | 1.01 | 125 | 8.9 |
-| `mature_bracken` | Mature bracken | 2 | 2.41 | 121 | 9.1 |
-| `bramble` | Bramble | 2 | 0.77 | 120 | 9.1 |
-| `forest_understory` | Forest understory | 9 | 2.41 | 123 | 9.0 |
-| `broom` | Broom | 2 | 1.53 | 61 | 12.8 |
+| `burnt_regrowth` | Burnt regrowth | 3 | 0.90 | 90 | 10.5 |
 | `cotton_bog` | Cotton bog | 3 | 0.55 | 200 | 7.1 |
-| `reed_marsh` | Reed marsh | 2 | 2.40 | 45 | 14.9 |
 | `dune_marram` | Dune marram | 1 | 0.95 | 45 | 14.9 |
-| `rye_and_cornflowers` | Rye and cornflowers | 3 | 1.60 | 80 | 11.2 |
-| `pampas` | Pampas | 1 | 2.60 | 70 | 12.0 |
-| `spinifex` | Spinifex | 1 | 0.70 | 130 | 8.8 |
 | `elephant_grass` | Elephant grass | 2 | 3.60 | 40 | 15.8 |
 | `frosted_meadow` | Frosted meadow | 1 | 0.32 | 130 | 8.8 |
-| `burnt_regrowth` | Burnt regrowth | 3 | 0.90 | 90 | 10.5 |
 | `lavender` | Lavender | 1 | 0.60 | 160 | 7.9 |
-| `crystal_spires` | Crystal spires | 1 | 1.00 | 30 | 18.3 |
-| `corkscrew_alien` | Corkscrew alien | 2 | 1.30 | 14 | 26.7 |
-| `kelp_bed` | Kelp bed | 2 | 3.00 | 14 | 26.7 |
+| `pampas` | Pampas | 1 | 2.60 | 70 | 12.0 |
+| `reed_marsh` | Reed marsh | 2 | 2.40 | 45 | 14.9 |
+| `rye_and_cornflowers` | Rye and cornflowers | 3 | 1.60 | 80 | 11.2 |
+| `spinifex` | Spinifex | 1 | 0.70 | 130 | 8.8 |
 | `blighted` | Blighted | 1 | 1.00 | 45 | 14.9 |
+| `corkscrew_alien` | Corkscrew alien | 2 | 1.30 | 14 | 26.7 |
+| `crystal_spires` | Crystal spires | 1 | 1.00 | 30 | 18.3 |
+| `kelp_bed` | Kelp bed | 2 | 3.00 | 14 | 26.7 |
+| `forest_bracken` | Forest bracken | 3 | 1.02 | 24 | 20.4 |
+| `forest_ferns` | Forest ferns | 3 | 0.83 | 28 | 18.9 |
+| `forest_floor` | Forest floor | 5 | 0.83 | 140 | 8.5 |
+| `forest_moss` | Forest moss | 1 | 0.07 | 220 | 6.7 |
+| `dry_savanna` | Dry savanna | 1 | 1.00 | 25 | 20.0 |
+| `lawn` | Lawn | 1 | 0.12 | 250 | 6.3 |
+| `meadow` | Meadow | 1 | 0.60 | 60 | 12.9 |
+| `stylized` | Stylised | 1 | 0.80 | 30 | 18.3 |
+| `tall_prairie` | Tall prairie | 1 | 1.40 | 40 | 15.8 |
+| `wheat` | Wheat | 1 | 1.20 | 90 | 10.5 |
+| `autumn_tall` | Autumn tall | 1 | 1.30 | 40 | 15.8 |
+| `summer_tall` | Summer tall | 1 | 1.30 | 40 | 15.8 |
+| `broom` | Broom | 2 | 1.53 | 61 | 12.8 |
 | `cel_field` | Cel field | 3 | 0.90 | 22 | 21.3 |
 | `cozy_pastel` | Cosy pastel | 4 | 0.45 | 60 | 12.9 |
+| `bramble` | Bramble | 2 | 0.77 | 120 | 9.1 |
+| `forest_understory` | Forest understory | 9 | 2.41 | 123 | 9.0 |
+| `huckleberry` | Huckleberry | 2 | 1.17 | 121 | 9.1 |
+| `mature_bracken` | Mature bracken | 2 | 2.41 | 121 | 9.1 |
+| `nettle` | Nettles | 2 | 1.01 | 125 | 8.9 |
+| `oregon_grape` | Oregon grape | 2 | 0.45 | 123 | 9.0 |
+| `salal` | Salal | 2 | 0.83 | 122 | 9.1 |
+| `sapling` | Saplings | 2 | 1.17 | 121 | 9.1 |
+| `autumn_wild` | Autumn wild | 3 | 1.40 | 40 | 15.8 |
+| `summer_wild` | Summer wild | 5 | 1.40 | 40 | 15.8 |
+| `wildflower_meadow` | Wildflower meadow | 4 | 0.70 | 60 | 12.9 |
 
 | Plant recipe | Name | Plants per m² | Height (m) | Top (m) |
 | --- | --- | --- | --- | --- |

@@ -188,7 +188,7 @@ ecotope:
     );
     assert_eq!(rock.placement.spacing, 5.);
     // Everything else comes from the base.
-    let base = EcotopeRecipe::pine_forest_floor();
+    let base = support::builtin_ecotope("pine_forest_floor");
     assert_eq!(forest.ecotope.layers.len(), base.ecotope.layers.len());
 
     // "Used by" finds the Ecotope from each asset.

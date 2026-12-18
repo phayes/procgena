@@ -164,7 +164,7 @@ fn links_change_no_specimen_or_placement() {
 #[test]
 fn a_saved_file_holds_the_reference_not_the_link() {
     let source = json!({ "base": "river_stone", "scale": 0.7 });
-    let mut recipe = EcotopeRecipe::named("boulder_field").unwrap().clone();
+    let mut recipe = (*support::builtin_ecotope("boulder_field")).clone();
     recipe.ecotope = ecotope(json!({
         "boulders": { "stone": linked("stone", json!("boulder")), "density": 0.01 },
         "tuned": { "stone": linked("stone", source), "density": 0.05 },
@@ -247,7 +247,7 @@ fn rock_garden(links: bool) -> Value {
     let terrain = support::terrain("dunes").terrain.clone();
     let ecotope = |key: &str| {
         if links {
-            let ecotope = &EcotopeRecipe::named(key).unwrap().ecotope;
+            let ecotope = &support::builtin_ecotope(key).ecotope;
             link(json!(key), with_linked_entries(ecotope))
         } else {
             json!(key)

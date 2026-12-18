@@ -20,9 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/procgena_deadwood_export");
     fs::create_dir_all(&dir)?;
 
-    // The built-in recipes, from the assets folder.
+    // The built-in recipes, from the assets folder: dead wood, and the
+    // Ecotopes that place it.
     let mut library = Library::new();
-    library.register::<DeadwoodRecipe>();
+    procgena_biome::register(&mut library);
     library.load_assets(&assets_dir())?;
 
     // Every recipe, one object per level of detail.
@@ -54,7 +55,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (x, z) = (p.x as f32, p.y as f32);
         0.15 * (x * 0.8).sin() + 0.1 * (z * 1.1).cos()
     };
-    let kindling = &EcotopeRecipe::kindling().ecotope;
+    let kindling = library.resolve::<EcotopeRecipe>("kindling")?;
+    let kindling = &kindling.ecotope;
     let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(6.0));
     let input = PlacementInput::new(&ground, area, kindling.default_seed);
     let placed = kindling.place(&input)?;

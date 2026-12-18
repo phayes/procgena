@@ -18,8 +18,6 @@ use bevy::prelude::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
-#[cfg(test)]
-use procgena_biome::EcotopeRecipe;
 use procgena_biome::{AssetOptions, Ecotope, EcotopePlacement, PlacementArea, PlacementInput};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{
@@ -1740,7 +1738,7 @@ mod tests {
     #[test]
     fn a_flat_ecotope_draws_every_stick() {
         let mut app = app();
-        let ecotope = EcotopeRecipe::kindling().ecotope.clone();
+        let ecotope = crate::test_library::ecotope("kindling");
         let entity = app
             .world_mut()
             .spawn(DeadwoodLayerParams {
@@ -1783,7 +1781,7 @@ mod tests {
     fn placed_sticks_mesh_each_variant_once_and_draw_every_copy() {
         // Logs placed elsewhere, as an Ecotope places them.
         let mut app = app();
-        let ecotope = EcotopeRecipe::fallen_logs().ecotope.clone();
+        let ecotope = crate::test_library::ecotope("fallen_logs");
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
         let sticks = Arc::new(
             ecotope
@@ -1847,7 +1845,7 @@ mod tests {
     /// Kindling over a 2 m square, laid on its parent's ground.
     fn host_ecotope(filter: TagFilter) -> DeadwoodLayerParams {
         DeadwoodLayerParams {
-            ecotope: EcotopeRecipe::kindling().ecotope.clone(),
+            ecotope: crate::test_library::ecotope("kindling"),
             size: Vec2::splat(2.0),
             ground: LayerGround::Host { filter, cell: 0.1 },
         }
@@ -2064,7 +2062,7 @@ mod tests {
         let entity = app
             .world_mut()
             .spawn(DeadwoodLayerParams {
-                ecotope: EcotopeRecipe::kindling().ecotope.clone(),
+                ecotope: crate::test_library::ecotope("kindling"),
                 size: Vec2::splat(4.0),
                 ground: LayerGround::Flat,
             })

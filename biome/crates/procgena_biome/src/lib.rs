@@ -21,8 +21,14 @@
 //! use procgena_biome::EcotopeRecipe;
 //! use procgena_core::FlatGround;
 //! use procgena_biome::{PlacementArea, PlacementInput};
+//! use procgena_core::library::{Library, assets_dir};
 //!
-//! let recipe = EcotopeRecipe::pine_forest_floor();
+//! // A library of the built-in recipes, and every kind an Ecotope names.
+//! let mut library = Library::new();
+//! procgena_biome::register(&mut library);
+//! library.load_assets(&assets_dir())?;
+//!
+//! let recipe = library.resolve::<EcotopeRecipe>("pine_forest_floor")?;
 //! let ground = FlatGround;
 //! let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(20.0));
 //! let input = PlacementInput::new(&ground, area, recipe.ecotope.default_seed);
@@ -30,7 +36,7 @@
 //! for layer in placed.layers() {
 //!     println!("{}: {} copies", layer.key(), layer.copies().len());
 //! }
-//! # Ok::<(), procgena_biome::EcotopeError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! ```

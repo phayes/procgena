@@ -23,7 +23,7 @@ fn key(k: &str) -> ChildKey {
 #[test]
 fn catalogue_round_trips_and_places_all_families() {
     let mut kinds = std::collections::BTreeSet::new();
-    for p in EcotopeRecipe::all() {
+    for p in support::builtin_ecotopes() {
         let text = p.to_file(None);
         assert!(!text.contains("scatters:"));
         assert_eq!(load(&text), p.ecotope);
@@ -50,11 +50,11 @@ fn catalogue_round_trips_and_places_all_families() {
 
 #[test]
 fn replacing_oak_changes_only_the_specimen() {
-    let original = EcotopeRecipe::oak_woodland()
+    let original = support::builtin_ecotope("oak_woodland")
         .ecotope
         .place(&patch())
         .unwrap();
-    let mut edited = EcotopeRecipe::oak_woodland().ecotope.clone();
+    let mut edited = support::builtin_ecotope("oak_woodland").ecotope.clone();
     let canopy = edited.layers.get_mut(&key("canopy")).unwrap();
     canopy.entries.get_mut(&key("oaks")).unwrap().asset = asset("flora", "tg_bigleaf_maple".into());
     let changed = edited.place(&patch()).unwrap();
@@ -73,8 +73,8 @@ fn replacing_oak_changes_only_the_specimen() {
 
 #[test]
 fn edits_and_removals_survive_inheritance() {
-    let base = EcotopeRecipe::pine_forest_floor();
-    let mut edited = base.clone();
+    let base = support::builtin_ecotope("pine_forest_floor");
+    let mut edited = (*base).clone();
     edited.ecotope.layers.remove(&key("logs"));
     let trees = &mut edited
         .ecotope
@@ -84,7 +84,7 @@ fn edits_and_removals_survive_inheritance() {
         .entries;
     trees.remove(&key("pine_large"));
     trees.get_mut(&key("pine_small")).unwrap().placement.density = 0.5;
-    let restored = load(&edited.to_file(Some(base)));
+    let restored = load(&edited.to_file(Some(&base)));
     assert_eq!(restored.layers.len(), 5);
     assert!(
         !restored.layers[&key("pines")]
@@ -164,7 +164,7 @@ fn priority_and_footprints_cross_region_boundaries() {
 
 #[test]
 fn splitting_a_forest_into_tiles_preserves_addresses_positions_and_entries() {
-    let eco = &EcotopeRecipe::pine_forest_floor().ecotope;
+    let eco = &support::builtin_ecotope("pine_forest_floor").ecotope;
     let placed = |x, width| {
         let mut input = patch();
         input.area = PlacementArea::new(DVec2::new(x, 0.), Vec2::new(width, 24.));
@@ -333,7 +333,7 @@ fn biome_rules_share_a_gradual_border_and_respect_terrain_tags() {
 
 #[test]
 fn canopy_slots_survive_density_edits_and_share_tree_identity() {
-    let mut ecotope = EcotopeRecipe::pine_stand().ecotope.clone();
+    let mut ecotope = support::builtin_ecotope("pine_stand").ecotope.clone();
     let placed = ecotope.place(&patch()).unwrap();
     let layer = &placed.layers()[0];
     let pines = key("young_pines");
@@ -383,12 +383,18 @@ fn point_entries_set_tilt_and_sink_on_a_ramp() {
     let ramp = |p: DVec2| (0.25 * p.x) as f32;
     let mut input = patch();
     input.ground = &ramp;
-    let logs = EcotopeRecipe::fallen_logs().ecotope.place(&input).unwrap();
+    let logs = support::builtin_ecotope("fallen_logs")
+        .ecotope
+        .place(&input)
+        .unwrap();
     let log = &logs.layers()[0].copies()[0];
     let up = log.transform.transform_vector3(Vec3::Y).normalize();
     assert!(up.distance(Vec3::new(-0.25, 1., 0.).normalize()) < 0.001);
 
-    let orchard = EcotopeRecipe::orchard().ecotope.place(&input).unwrap();
+    let orchard = support::builtin_ecotope("orchard")
+        .ecotope
+        .place(&input)
+        .unwrap();
     let mut tilted = false;
     for apple in orchard.layers()[0].copies() {
         let at = apple.transform.translation;
@@ -442,10 +448,10 @@ fn cover_mixes_whole_clumps_at_the_authored_crown_densities() {
 
 #[test]
 fn pampas_places_one_named_tussock_per_tuft_cell() {
-    let eco = &EcotopeRecipe::pampas().ecotope;
+    let eco = &support::builtin_ecotope("pampas").ecotope;
     let layer = &eco.layers[&key("foliage")];
     let entry = &layer.entries[&key("p01_plant_1")];
-    assert_eq!(entry.asset.source(), "pampas");
+    assert_eq!(entry.asset.source(), "builtin:pampas");
     assert!((entry.instance_density() - 1. / 1.8_f32.powi(2)).abs() < 0.001);
     // 20 by 20 tuft cells. The rounded crown count leaves a small
     // probability of an empty cell.

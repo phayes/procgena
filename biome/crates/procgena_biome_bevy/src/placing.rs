@@ -453,7 +453,11 @@ mod tests {
             0.5,
             crate::rolling_hills,
         ));
-        let ecotope = EcotopeRecipe::pine_forest_floor().ecotope.clone();
+        let ecotope = library()
+            .resolve::<EcotopeRecipe>("pine_forest_floor")
+            .unwrap()
+            .ecotope
+            .clone();
         let entity = app
             .world_mut()
             .spawn(EcotopeParams {

@@ -40,7 +40,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use procgena_biome::EcotopeRecipe;
+use procgena_biome::{Ecotope, EcotopeRecipe};
 use procgena_core::library::{Library, assets_dir};
 use procgena_core_bevy::instanced::InstanceBatch;
 use procgena_deadwood::{DeadwoodRecipe, PieceKind};
@@ -76,18 +76,32 @@ const RECIPES: [&str; 16] = [
     "seedling_log",
 ];
 
-/// A library of dead wood with the built-in recipes of the assets folder.
+/// A library of dead wood and the Ecotopes that place it, with the
+/// built-in recipes of the assets folder.
 ///
 /// # Panics
 ///
 /// If the assets folder can't be read.
 fn library() -> Library {
     let mut library = Library::new();
-    library.register::<DeadwoodRecipe>();
+    procgena_biome::register(&mut library);
     library
         .load_assets(&assets_dir())
         .expect("readable assets folder");
     library
+}
+
+/// The Ecotope of `library`'s recipe `key`.
+///
+/// # Panics
+///
+/// If `library` has no Ecotope `key`.
+fn ecotope(library: &Library, key: &str) -> Ecotope {
+    library
+        .resolve::<EcotopeRecipe>(key)
+        .unwrap_or_else(|error| panic!("no Ecotope called {key:?}: {error}"))
+        .ecotope
+        .clone()
 }
 
 /// Seconds to wait for every piece before a screenshot gives up.
@@ -128,8 +142,9 @@ fn main() {
             .and_then(|i| args.get(i + 1).cloned())
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
+    let library = library();
     let recipe = value("--recipe").map(|name| {
-        library()
+        library
             .resolve::<DeadwoodRecipe>(&name)
             .unwrap_or_else(|error| panic!("no recipe called {name:?}: {error}"))
     });
@@ -174,9 +189,9 @@ fn main() {
             recipe,
             orbit: value("--orbit").and_then(|v| v.parse().ok()).unwrap_or(0.0),
             ecotope: value("--ecotope").map(|name| match name.as_str() {
-                "kindling" => (EcotopeRecipe::kindling().ecotope.clone(), 6.0),
-                "twig_litter" => (EcotopeRecipe::twig_litter().ecotope.clone(), 4.0),
-                "fallen_logs" => (EcotopeRecipe::fallen_logs().ecotope.clone(), 20.0),
+                "kindling" => (ecotope(&library, "kindling"), 6.0),
+                "twig_litter" => (ecotope(&library, "twig_litter"), 4.0),
+                "fallen_logs" => (ecotope(&library, "fallen_logs"), 20.0),
                 _ => panic!("no ecotope called {name:?}"),
             }),
             closeup: has("--closeup"),
@@ -275,6 +290,7 @@ fn setup(
             (false, false) => (Vec3::Y * d * 0.5, Vec3::new(0.0, 0.45, 1.0), l * 1.2),
         }
     } else {
+        let library = library();
         // Logs and branches lie roughly along X, so they go in columns, one
         // behind the other; stumps go in a row in front.
         for (kind, start, step) in [
@@ -290,7 +306,6 @@ fn setup(
                 Vec3::X * SPACING,
             ),
         ] {
-            let library = library();
             let recipes = RECIPES
                 .into_iter()
                 .map(|key| library.resolve::<DeadwoodRecipe>(key).unwrap())
@@ -306,7 +321,7 @@ fn setup(
         // Kindling and twig litter behind the pieces.
         commands.spawn((
             DeadwoodLayerParams {
-                ecotope: EcotopeRecipe::kindling().ecotope.clone(),
+                ecotope: ecotope(&library, "kindling"),
                 size: Vec2::splat(6.0),
                 ground: LayerGround::Flat,
             },
@@ -314,7 +329,7 @@ fn setup(
         ));
         commands.spawn((
             DeadwoodLayerParams {
-                ecotope: EcotopeRecipe::twig_litter().ecotope.clone(),
+                ecotope: ecotope(&library, "twig_litter"),
                 size: Vec2::splat(4.0),
                 ground: LayerGround::Flat,
             },

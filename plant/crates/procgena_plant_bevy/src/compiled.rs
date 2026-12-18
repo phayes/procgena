@@ -283,8 +283,18 @@ ecotope:
 
     #[test]
     fn loader_requires_an_unambiguous_plant_layer() {
-        assert!(CompiledCover::single(EcotopeRecipe::named("pine_forest_floor").unwrap()).is_err());
-        assert!(CompiledCover::single(EcotopeRecipe::named("pine_stand").unwrap()).is_err());
+        assert!(
+            CompiledCover::single(
+                &library()
+                    .resolve::<EcotopeRecipe>("pine_forest_floor")
+                    .unwrap()
+            )
+            .is_err()
+        );
+        assert!(
+            CompiledCover::single(&library().resolve::<EcotopeRecipe>("pine_stand").unwrap())
+                .is_err()
+        );
     }
 
     /// A one-layer cover file whose only plant is `plant`, at `slope`.

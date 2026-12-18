@@ -102,7 +102,13 @@ fn main() {
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
-    // The Ecotope: a file, or a built-in recipe.
+    // The Ecotope: a file, or a built-in recipe. The recipes a file names
+    // are looked up among the built-in ones.
+    let mut library = procgena_core::library::Library::new();
+    procgena_biome::register(&mut library);
+    library
+        .load_assets(&procgena_core::library::assets_dir())
+        .expect("readable assets folder");
     let recipe = match value("--file") {
         Some(path) => {
             let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -112,21 +118,16 @@ fn main() {
                 .and_then(|n| n.strip_suffix(".ecotope.yml"))
                 .unwrap_or("file")
                 .to_owned();
-            // The recipes it names are looked up among the built-in ones.
-            let mut library = procgena_core::library::Library::new();
-            procgena_biome::register(&mut library);
-            library
-                .load_assets(&procgena_core::library::assets_dir())
-                .expect("readable assets folder");
             library
                 .read::<EcotopeRecipe>(&name, &text)
                 .unwrap_or_else(|e| panic!("{path}: {e}"))
         }
         None => {
             let name = value("--recipe").unwrap_or_else(|| "pine_forest_floor".to_owned());
-            EcotopeRecipe::named(&name)
-                .unwrap_or_else(|| panic!("no Ecotope recipe called {name:?}"))
-                .clone()
+            (*library
+                .resolve::<EcotopeRecipe>(&name)
+                .unwrap_or_else(|e| panic!("no Ecotope recipe called {name:?}: {e}")))
+            .clone()
         }
     };
     let seed = value("--seed")

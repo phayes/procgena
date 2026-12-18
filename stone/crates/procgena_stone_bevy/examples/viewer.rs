@@ -263,6 +263,8 @@ fn main() -> AppExit {
             FreeCameraPlugin,
         ));
     }
+    // The Ecotope view places the built-in boulder field, which names stones.
+    procgena_core_bevy::AssetLibrary::register::<EcotopeRecipe>(&mut app);
     app.add_plugins(StonePlugin {
         textures: viewer.textured,
         ..default()
@@ -403,6 +405,7 @@ fn sink_rocks(
 fn show_rocks(
     mut commands: Commands,
     viewer: Res<Viewer>,
+    library: Res<procgena_core_bevy::AssetLibrary>,
     shown: Query<Entity, With<Shown>>,
     mut pools: ResMut<Assets<StonePool>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -419,6 +422,7 @@ fn show_rocks(
         show_ecotope(
             &mut commands,
             &viewer,
+            &library,
             &mut pools,
             &mut meshes,
             &mut materials,
@@ -512,6 +516,7 @@ fn show_rocks(
 fn show_ecotope(
     commands: &mut Commands,
     viewer: &Viewer,
+    library: &procgena_core::library::Library,
     pools: &mut Assets<StonePool>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -530,7 +535,14 @@ fn show_ecotope(
     );
 
     // Place the stones over the whole grid.
-    let options = &EcotopeRecipe::boulder_field().ecotope;
+    let recipe = match library.resolve::<EcotopeRecipe>("boulder_field") {
+        Ok(recipe) => recipe,
+        Err(error) => {
+            error!("no boulder field Ecotope: {error}");
+            return;
+        }
+    };
+    let options = &recipe.ecotope;
     let area = PlacementArea::new(bevy::math::DVec2::ZERO, Vec2::splat(PATCH_SIZE));
     let input = PlacementInput::new(&ground, area, viewer.seed);
     let ecotope = match options.place(&input) {

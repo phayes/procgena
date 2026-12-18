@@ -96,7 +96,7 @@ fn spawn_scene(app: &mut App) {
     // become strips; one copy per step of the drawing chain, midway between
     // its fades.
     let mut library = procgena_core::library::Library::new();
-    library.register::<DeadwoodRecipe>();
+    procgena_biome::register(&mut library);
     library
         .load_assets(&procgena_core::library::assets_dir())
         .unwrap();
@@ -121,7 +121,11 @@ fn spawn_scene(app: &mut App) {
         Transform::from_xyz(1.0, 0.0, -1.0),
     ));
     app.world_mut().spawn(DeadwoodLayerParams {
-        ecotope: EcotopeRecipe::kindling().ecotope.clone(),
+        ecotope: library
+            .resolve::<EcotopeRecipe>("kindling")
+            .unwrap()
+            .ecotope
+            .clone(),
         size: Vec2::splat(3.0),
         ground: LayerGround::Flat,
     });

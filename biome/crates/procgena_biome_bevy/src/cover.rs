@@ -72,7 +72,13 @@ mod tests {
     #[test]
     fn placed_clumps_are_batched_by_species_and_keep_the_layer_look() {
         let area = PlacementArea::new(DVec2::new(8., -6.), Vec2::splat(8.));
-        let eco = &EcotopeRecipe::mature_bracken().ecotope;
+        let mut library = procgena_core::library::Library::new();
+        procgena_biome::register(&mut library);
+        library
+            .load_assets(&procgena_core::library::assets_dir())
+            .expect("the assets folder reads");
+        let recipe = library.resolve::<EcotopeRecipe>("mature_bracken").unwrap();
+        let eco = &recipe.ecotope;
         let ramp = |point: DVec2| (0.25 * point.x - 0.1 * point.y) as f32;
         let patch = eco.place(&PlacementInput::new(&ramp, area, 432)).unwrap();
         let layer = patch.get("foliage").unwrap();
