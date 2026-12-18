@@ -17,24 +17,29 @@ use procgena_core::SpecimenId;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core_bevy::instanced::attached_vertex;
 use procgena_impostor::{
-    BakeOutput, BakePart, BakeSettings, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor,
-    ImpostorKey, ImpostorRequest, ImpostorUniform, frame_size_for,
+    BakePart, BakeSettings, IMPOSTOR_PREPASS_SHADER, IMPOSTOR_SHADER, Impostor, ImpostorKey,
+    ImpostorRequest, ImpostorUniform, Normals, frame_size_for,
 };
 use procgena_tree::ClusterPart;
 
 use crate::clusters::TreeClusters;
+use crate::impostor::BAKE_SHADERS;
 use crate::material::{TreeMaterial, WindUniform, bake_copy};
 
 /// How tree fruit and flower clusters' impostors are baked unless told
-/// otherwise: from each cluster's game-level mesh, as 6 × 6 views seen from
+/// otherwise: from each cluster's game-level mesh, as 8 × 8 views seen from
 /// every direction, each large enough for the biggest size on screen the
 /// shared [`DistanceChain`] shows an impostor at (256 pixels with the
 /// default chain). A cluster is drawn as its impostor when it is small on
 /// screen, until its tree's impostor takes over. It casts no shadows. Set it
 /// on [`TreePlugin::fruit_impostor`](crate::TreePlugin::fruit_impostor).
+///
+/// Cluster impostors have no material texture: they are drawn swaying with
+/// their branch through their own vertex shader, and that way of drawing
+/// impostors binds no material texture, so they are lit with one roughness.
 pub fn default_fruit_impostor() -> BakeSettings {
     let frame = frame_size_for(DistanceChain::DEFAULT.largest_impostor_size());
-    BakeSettings::new(6, frame)
+    BakeSettings::new(8, frame)
 }
 
 /// Vertex shader of attached cluster impostors in the forward pass.
@@ -65,6 +70,9 @@ pub(crate) struct FruitImpostorExtension {
     /// The trees' wind, kept in step with [`Wind`](crate::Wind).
     #[uniform(104)]
     pub(crate) wind: WindUniform,
+    /// How `normal` stores normals, as the impostor was baked.
+    #[reflect(ignore)]
+    pub(crate) normals: Normals,
 }
 
 /// The pipeline variant a [`FruitImpostorMaterial`] is drawn with: only the
@@ -73,11 +81,17 @@ pub(crate) struct FruitImpostorExtension {
 pub(crate) struct FruitImpostorKey {
     /// Whether the pipeline draws clusters attached to trees.
     pub(crate) attached: bool,
+    /// Whether the normal atlas keeps averaged normals' length; set from
+    /// the material.
+    pub(crate) averaged_normals: bool,
 }
 
 impl From<&FruitImpostorExtension> for FruitImpostorKey {
-    fn from(_: &FruitImpostorExtension) -> Self {
-        Self::default()
+    fn from(extension: &FruitImpostorExtension) -> Self {
+        Self {
+            averaged_normals: extension.normals == Normals::Averaged,
+            ..Self::default()
+        }
     }
 }
 
@@ -106,6 +120,11 @@ impl MaterialExtension for FruitImpostorExtension {
     ) -> Result<(), SpecializedMeshPipelineError> {
         if key.bind_group_data.attached {
             attached_vertex(descriptor);
+        }
+        if key.bind_group_data.averaged_normals
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("AVERAGED_NORMALS".into());
         }
         Ok(())
     }
@@ -143,14 +162,16 @@ pub(crate) fn fruit_impostor_material(
             albedo: impostor.albedo.clone(),
             normal: impostor.normal.clone(),
             wind,
+            normals: impostor.normals,
         },
     }
 }
 
 /// The impostor key of cluster specimen `specimen`, one of a tree's
 /// `part` clusters, baked with `bake` from its game level, whose hash is
-/// `detail`, and this crate's version. The cluster's look on trees comes
-/// from the part's material, so the part is in the key.
+/// `detail`, with the trees' bake shaders and this crate's version. The
+/// cluster's look on trees comes from the part's material, so the part is
+/// in the key.
 pub(crate) fn fruit_key(
     specimen: SpecimenId,
     part: ClusterPart,
@@ -167,6 +188,7 @@ pub(crate) fn fruit_key(
         &[
             part.as_bytes(),
             &detail.to_le_bytes(),
+            &*BAKE_SHADERS,
             env!("CARGO_PKG_VERSION").as_bytes(),
         ],
     )
@@ -189,11 +211,10 @@ pub(crate) fn fruit_request(
         .iter()
         .map(|t| t.id().untyped())
         .collect();
-    let albedo = materials.add(bake_copy(&source, BakeOutput::Albedo));
-    let normal = materials.add(bake_copy(&source, BakeOutput::Normal));
+    let part = BakePart::new(mesh, |output| materials.add(bake_copy(&source, output)));
     Some(ImpostorRequest {
         key,
-        parts: vec![BakePart::new(mesh, albedo, normal)],
+        parts: vec![part],
         wait_for,
     })
 }

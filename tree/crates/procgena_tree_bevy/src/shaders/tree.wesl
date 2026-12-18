@@ -14,11 +14,10 @@ import procgena_core_bevy::shaders::instanced::{attached_position, attached_dire
 /// Wind controls added to Bevy’s vertex inputs.
 struct TreeVertex {
     @location(8) wind: vec4<f32>,
-    /// For a grove tree: its index in the grove's mesh records, and its
-    /// detail-level dither, as the bits of an `i32`. For fruit or flowers
-    /// attached to a tree: the tree's record, and their own dither.
-    @if(GROVE || ATTACHED)
-    @location(12) grove: vec2<u32>,
+    /// For fruit or flowers attached to a tree: the tree's mesh record, and
+    /// their own detail-level dither, as the bits of an `i32`.
+    @if(ATTACHED)
+    @location(12) instance: vec2<u32>,
     /// For attached fruit or flowers: their place, turn and branch sway on
     /// the tree (see `procgena_core_bevy::shaders::instanced`).
     @if(ATTACHED)
@@ -34,10 +33,10 @@ fn vertex(in: Vertex, tree: TreeVertex) -> VertexOutput {
     var out: VertexOutput;
     let vertex = decompress_vertex(in, in.instance_index);
 
-    // A grove draws many trees from one mesh; each names its own mesh record.
+    // Attached fruit and flowers name their tree's mesh record.
     var index = in.instance_index;
-@if(GROVE || ATTACHED) {
-    index = tree.grove.x;
+@if(ATTACHED) {
+    index = tree.instance.x;
 }
     let world_from_local = mesh_functions::get_world_from_local(index);
 
@@ -55,8 +54,8 @@ fn vertex(in: Vertex, tree: TreeVertex) -> VertexOutput {
 }
 
     // Apply wind locally, then use the entity transform to place the vertex in
-    // the world. The tree's wind phase is in its mesh record's tag, for grove
-    // copies, single trees and attached fruit alike.
+    // the world. The tree's wind phase is in its mesh record's tag, for single
+    // trees and attached fruit alike.
     let wind_phase = copy_wind_phase(index);
     position += tree_wind_offset(position, wind, world_from_local, wind_phase, globals.time);
     out.world_position = mesh_functions::mesh_position_local_to_world(
@@ -85,12 +84,12 @@ fn vertex(in: Vertex, tree: TreeVertex) -> VertexOutput {
     out.color = vertex.color;
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = index;
-@if(VISIBILITY_RANGE_DITHER && !GROVE && !ATTACHED)
+@if(VISIBILITY_RANGE_DITHER && !ATTACHED)
     out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
         index,
         world_from_local[3],
     );
-@if(VISIBILITY_RANGE_DITHER && (GROVE || ATTACHED))
-    out.visibility_range_dither = bitcast<i32>(tree.grove.y);
+@if(VISIBILITY_RANGE_DITHER && ATTACHED)
+    out.visibility_range_dither = bitcast<i32>(tree.instance.y);
     return out;
 }

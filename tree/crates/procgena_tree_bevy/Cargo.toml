@@ -1,14 +1,13 @@
 [package]
 name = "procgena_tree_bevy"
 version = "0.1.0"
-description = "Bevy plugin for procgena_tree procedural trees: meshes, materials, wind and LOD"
+description = "Deprecated, use procgena_flora_bevy. Bevy plugin for procgena_tree procedural trees: meshes, materials, wind and LOD"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
 procgena_texture_bevy = { path = "../../../texture/crates/procgena_texture_bevy" }
-procgena_biome = { path = "../../../biome/crates/procgena_biome" }
 procgena_tree = { path = "../procgena_tree" }
 procgena_core = { path = "../../../core/crates/procgena_core" }
 procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
