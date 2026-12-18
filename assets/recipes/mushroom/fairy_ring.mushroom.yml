@@ -1,0 +1,36 @@
+name: Fairy ring
+description: >-
+  Small tan caps growing in a wide circle on open ground, planted without a
+  closed base.
+group: Mushrooms
+mushroom:
+  size: 0.035
+  cap:
+    family: umbonate
+    height: 0.9
+    asymmetry: 0.2
+  stem:
+    height: 1.5
+    radius: 0.07
+    base: 1.1
+    lean: 0.06
+  bulb:
+    closed: false
+    size: 0.0
+  material:
+    cap_centre: "#a07040"
+    cap_rim: "#d2b48a"
+    underside: "#e6d6b6"
+    stem_top: "#dcc8a4"
+    stem_base: "#b89a70"
+    gill_lines: 36
+  cluster:
+    stems: 40
+    layout: fairy_ring
+    size_variation: 0.5
+    lean: 10.0
+    variants: 4
+    fairy_ring:
+      radius: 16.0
+      width: 0.06
+      arc: 0.85

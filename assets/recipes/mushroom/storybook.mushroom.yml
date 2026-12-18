@@ -1,0 +1,27 @@
+name: Storybook
+description: A stylised red bell with round spots.
+group: Mushrooms
+mushroom:
+  size: 0.1
+  cap:
+    family: campanulate
+    height: 0.9
+    asymmetry: 0.05
+    roughness: 0.0
+  stem:
+    radius: 0.12
+    base: 1.25
+    roughness: 0.0
+  bulb:
+    size: 0.15
+  material:
+    cap_centre: "#c8201a"
+    cap_rim: "#d83a24"
+    underside: "#f2e6cc"
+    stem_top: "#f6eedc"
+    stem_base: "#eadcbc"
+    pattern: spots
+    pattern_colour: "#fbf6ea"
+    pattern_scale: 4.0
+    pattern_strength: 1.0
+    roughness: 0.5

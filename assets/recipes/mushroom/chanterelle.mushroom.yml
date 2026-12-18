@@ -1,0 +1,28 @@
+name: Chanterelle
+description: Egg-yolk funnel with wavy rim and ridges running down the stem.
+group: Mushrooms
+mushroom:
+  size: 0.07
+  cap:
+    family: infundibuliform
+    lobes: 5
+    lobe_depth: 0.12
+    asymmetry: 0.25
+  underside:
+    rim_thickness: 0.04
+    sag: -0.05
+    decurrent: 0.45
+  stem:
+    height: 0.7
+    radius: 0.11
+    base: 0.7
+    collar: 0.4
+  bulb:
+    size: 0.0
+  material:
+    cap_centre: "#e09a1c"
+    cap_rim: "#f0b432"
+    underside: "#eaa62a"
+    stem_top: "#eaa62a"
+    stem_base: "#d89a3a"
+    gill_lines: 40
