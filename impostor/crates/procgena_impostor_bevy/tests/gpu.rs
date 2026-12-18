@@ -7,7 +7,7 @@
 //! Needs a GPU, so it is ignored by default. Run it with:
 //!
 //! ```bash
-//! cargo test -p procgena_impostor --test gpu -- --include-ignored --nocapture
+//! cargo test -p procgena_impostor_bevy --test gpu -- --include-ignored --nocapture
 //! ```
 
 use std::collections::HashSet;
@@ -34,13 +34,13 @@ use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
-use procgena_impostor::{
+use procgena_impostor::saved;
+use procgena_impostor_bevy::{
     BakePart, BakeSettings, BakeStandardMaterial, BakedImpostor, FirstLevelToDraw,
     FirstLevelsToDraw, Impostor, ImpostorBakeCamera, ImpostorBatch, ImpostorBatchProgress,
     ImpostorKey, ImpostorMaterial, ImpostorPlugin, ImpostorQuad, ImpostorRequest, ImpostorSettings,
     ImpostorWrites, Impostors, bake_standard,
 };
-use procgena_impostor_bake::saved;
 
 /// The longest the test waits for anything before failing.
 const LIMIT: Duration = Duration::from_secs(120);
@@ -118,7 +118,7 @@ fn headless_app(cache: &Path, bc7: bool, save_as_bc7: bool) -> App {
 /// A fresh, empty folder for one test.
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "procgena_impostor_gpu_{name}_{}",
+        "procgena_impostor_bevy_gpu_{name}_{}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);

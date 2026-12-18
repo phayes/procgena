@@ -23,7 +23,7 @@ use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, PartMesh, SpecimenCache,
 };
 use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
-use procgena_impostor::BakeSettings;
+use procgena_impostor_bevy::BakeSettings;
 use procgena_mushroom::gpu::Compute;
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentError, AttachmentOptions, BodyId, Mushroom, MushroomBody,

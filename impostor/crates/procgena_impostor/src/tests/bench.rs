@@ -1,7 +1,7 @@
 //! How long finishing an 8 × 8 atlas of 256-texel views takes, for a
 //! typical mix of shapes and for sparse views, where filled texels are
 //! furthest from their sources. Run with
-//! `cargo test -p procgena_impostor_bake finish_benchmark -- --ignored --nocapture`.
+//! `cargo test -p procgena_impostor finish_benchmark -- --ignored --nocapture`.
 
 use std::time::Instant;
 

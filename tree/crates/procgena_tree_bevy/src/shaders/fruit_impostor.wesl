@@ -8,8 +8,8 @@ import bevy_pbr::render::{
     mesh_view_bindings::globals,
 };
 import procgena_core_bevy::shaders::instanced::{copy_record, copy_dither};
-import procgena_impostor::shaders::common::impostor;
-import procgena_impostor::shaders::vertex::impostor_vertex;
+import procgena_impostor_bevy::shaders::common::impostor;
+import procgena_impostor_bevy::shaders::vertex::impostor_vertex;
 import package::shaders::fruit_impostor_place::{Attached, ClusterPlace, place_cluster};
 
 @vertex

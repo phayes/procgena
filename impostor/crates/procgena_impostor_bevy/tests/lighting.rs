@@ -1,4 +1,4 @@
-//! Checks that `procgena_impostor_bake`'s spread lighting, for a single
+//! Checks that `procgena_impostor`'s spread lighting, for a single
 //! surface (an average normal of length 1), gives what Bevy's own standard
 //! lighting gives: a grid of spheres of different materials is drawn once
 //! with `StandardMaterial` and once with a material that lights them with
@@ -9,7 +9,7 @@
 //! Needs a GPU, so it is ignored by default. Run it with:
 //!
 //! ```bash
-//! cargo test -p procgena_impostor --test lighting -- --include-ignored --nocapture
+//! cargo test -p procgena_impostor_bevy --test lighting -- --include-ignored --nocapture
 //! ```
 
 use std::time::{Duration, Instant};
@@ -50,7 +50,7 @@ import bevy_pbr::render::{
     mesh_view_bindings::{lights, view},
     pbr_fragment::pbr_input_from_standard_material,
 };
-import procgena_impostor::shaders::lighting::{SpreadMaterial, spread_ambient, spread_light, spread_surface};
+import procgena_impostor_bevy::shaders::lighting::{SpreadMaterial, spread_ambient, spread_light, spread_surface};
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -127,8 +127,8 @@ fn headless_app() -> App {
         .insert(
             LIGHTING_SHADER.id(),
             Shader::from_wesl(
-                procgena_impostor_bake::shaders::LIGHTING,
-                "embedded://procgena_impostor/shaders/lighting.wesl",
+                procgena_impostor::shaders::LIGHTING,
+                "embedded://procgena_impostor_bevy/shaders/lighting.wesl",
             ),
         )
         .unwrap();
@@ -137,7 +137,7 @@ fn headless_app() -> App {
             TEST_SHADER.id(),
             Shader::from_wesl(
                 TEST_SOURCE,
-                "embedded://procgena_impostor/tests/spread_lit.wesl",
+                "embedded://procgena_impostor_bevy/tests/spread_lit.wesl",
             ),
         )
         .unwrap();

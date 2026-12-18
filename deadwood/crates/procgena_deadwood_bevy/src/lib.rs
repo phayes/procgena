@@ -94,7 +94,7 @@ use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
 use procgena_core_bevy::{LodPlugin, LodQuality};
 use procgena_deadwood::TextureSize;
-use procgena_impostor::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
+use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 
 /// The pipeline key of [`ImpostorMaterial`].
 type ImpostorMaterialKey = CombinedBindGroupData<StandardMaterialKey, ImpostorPipelineKey>;

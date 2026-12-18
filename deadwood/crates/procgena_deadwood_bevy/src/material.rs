@@ -21,7 +21,7 @@ use procgena_core_bevy::instanced::{
 };
 use procgena_deadwood::DeadwoodOptions;
 use procgena_deadwood::{LeafMap, TextureCompression, leaf_texture_path};
-use procgena_impostor::BakeOutput;
+use procgena_impostor_bevy::BakeOutput;
 
 use crate::mesh::{ATTRIBUTE_BILLBOARD_AXIS, ATTRIBUTE_BILLBOARD_PIVOT};
 
@@ -399,7 +399,7 @@ pub fn deadwood_material(
 
 /// A copy of `material` for an impostor bake, drawing `output` (the
 /// unlit base colour, or the surface normal) instead of lit colour. See
-/// [`procgena_impostor`] for how bakes use it.
+/// [`procgena_impostor_bevy`] for how bakes use it.
 pub fn bake_copy(material: &DeadwoodMaterial, output: BakeOutput) -> DeadwoodMaterial {
     let mut copy = material.clone();
     copy.extension.bake = output;

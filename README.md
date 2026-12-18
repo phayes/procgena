@@ -44,7 +44,7 @@ comes next is in [ROADMAP.md](ROADMAP.md).
 | `terrain/` | `procgena_terrain`, [`procgena_terrain_gpu`](terrain/crates/procgena_terrain_gpu/README.md), `procgena_terrain_bevy` | Terrain regions, GPU fields, adaptive triangle meshes and streaming |
 | `biome/` | `procgena_biome`, `procgena_biome_bevy`  | Biomes, and Ecotopes: keyed layers of placed assets over the same ground |
 | `world/` | `procgena_world`                         | A World of regions, each with its own Biome |
-| `impostor/` | `procgena_impostor`                   | Octahedral impostors baked from any specimen |
+| `impostor/` | `procgena_impostor`, `procgena_impostor_bevy` | Octahedral impostors baked from any specimen |
 | `specimen/` | `procgena_gpu` | GPU specimen recipes, WESL mesh generation and wgpu buffers |
 | `specimen/` | `procgena_specimen`                   | The tagged specimens generators hand to each other, so one can build on another's result |
 | `core/`  | `procgena_core`, `procgena_core_bevy`    | Rules every level shares: hashing, seeds, ids, ground, placement, the LOD chain, recipes; and the shared Bevy renderer, dither and textures |

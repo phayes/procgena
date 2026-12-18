@@ -5,7 +5,7 @@
 
 use bevy::math::{UVec2, Vec3};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
-use procgena_impostor::{BakeSettings, view_direction};
+use procgena_impostor_bevy::{BakeSettings, view_direction};
 
 /// The height in pixels of the screen the sizes refer to.
 pub const SCREEN_HEIGHT: f32 = 1440.0;

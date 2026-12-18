@@ -27,7 +27,7 @@ pub const MAX_FRAME_SIZE: u32 = 512;
 ///
 /// ```
 /// use procgena_core::chain::DistanceChain;
-/// use procgena_impostor::frame_size_for;
+/// use procgena_impostor_bevy::frame_size_for;
 ///
 /// // At Low quality the default chain shows an impostor up to 160 pixels
 /// // tall.

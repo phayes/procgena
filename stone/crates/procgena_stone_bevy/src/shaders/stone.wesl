@@ -26,9 +26,9 @@ import bevy_pbr::render::{
 import bevy_pbr::render::pbr_functions::visibility_range_dither;
 
 @if(BAKE_NORMAL)
-import procgena_impostor::shaders::bake_output::baked_normal;
+import procgena_impostor_bevy::shaders::bake_output::baked_normal;
 @if(BAKE_MATERIAL)
-import procgena_impostor::shaders::bake_output::baked_material;
+import procgena_impostor_bevy::shaders::bake_output::baked_material;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {

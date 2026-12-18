@@ -57,7 +57,7 @@ Names below are the ones after F1: `procgena_specimen`, `Specimen`,
   tree per view, gives the range of fruit levels the tree's clusters can
   be in. A fine check on the GPU, once per cluster, runs only for trees
   whose range spans more than one level.
-- **Impostor requirements.** `procgena_impostor` gains three things:
+- **Impostor requirements.** `procgena_impostor_bevy` gains three things:
   - per-bake view count and frame size;
   - view coverage declared by each recipe, as the lowest viewer
     elevation baked: the full sphere (−90°) by default, and −45° for
@@ -387,7 +387,7 @@ How the two chains relate:
 
 ## Impostor cost: requirements
 
-The user chose full impostors per cluster. Today's `procgena_impostor`
+The user chose full impostors per cluster. Today's `procgena_impostor_bevy`
 falls short of that in four ways.
 
 ### 1. View count and size per bake
@@ -919,7 +919,7 @@ What the numbers say:
     `impostor_vertex`. Fragments are the impostor crate's own.
   - It lives in the tree's Bevy crate, not `procgena_fruit_bevy`: the
     wind is still the tree's, and fruit_bevy doesn't depend on
-    `procgena_impostor`. It moves when the wind moves to core (rule 9).
+    `procgena_impostor_bevy`. It moves when the wind moves to core (rule 9).
 - **Readiness.** A tree's cluster impostors are requested with its own
   impostor, and the tree counts as having its impostor only when all of
   them are baked. Single trees and groves then rebuild their cluster

@@ -23,7 +23,7 @@ use procgena_core_bevy::instanced::{
     ExternalMeshId, InstanceBatch, InstancedCopy, InstancedMaterialPlugin, InstancedPart,
     InstancedSlot, PartMesh, SpecimenCache,
 };
-use procgena_impostor::{ImpostorMaterial, ImpostorPipelineKey};
+use procgena_impostor_bevy::{ImpostorMaterial, ImpostorPipelineKey};
 use procgena_specimen::gpu::Compute;
 use procgena_stone::gpu::MAX_GPU_RESOLUTION;
 use procgena_stone::gpu::{GpuMeshRange, GpuStoneStatus};

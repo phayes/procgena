@@ -11,7 +11,7 @@ import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::alpha_discard,
 };
-import procgena_impostor::shaders::bake_output::{baked_material, baked_normal};
+import procgena_impostor_bevy::shaders::bake_output::{baked_material, baked_normal};
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {

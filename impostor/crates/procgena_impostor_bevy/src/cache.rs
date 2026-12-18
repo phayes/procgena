@@ -3,10 +3,10 @@
 //!
 //! Each impostor is a set of KTX2 files named after its key, one per
 //! texture, `<key>.<suffix>` with the suffixes of
-//! [`Texture`](procgena_impostor_bake::saved::Texture): `albedo.ktx2`,
+//! [`Texture`](procgena_impostor::saved::Texture): `albedo.ktx2`,
 //! `normal.ktx2`, `depth.ktx2`, and `material.ktx2` when the key's bake
 //! settings ask for a material. What the files hold, and when a set can be
-//! used, is `procgena_impostor_bake`'s [`saved`] format. Files are written
+//! used, is `procgena_impostor`'s [`saved`] format. Files are written
 //! under temporary names and renamed into place, so another process never
 //! reads half a file.
 
@@ -24,7 +24,7 @@ use bevy::math::Vec3;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDataOrder, TextureDimension, TextureFormat};
 use bevy::tasks::{AsyncComputeTaskPool, IoTaskPool, Task, block_on, poll_once};
-use procgena_impostor_bake::saved::{
+use procgena_impostor::saved::{
     self, CompressedLevel, Encoding, Pixels, ReadTexture, StoredImpostor, Texture,
 };
 
@@ -311,7 +311,7 @@ impl ImpostorWrites {
         let data = match read {
             Ok(data) => data,
             Err(error) => {
-                error!("procgena_impostor: cannot read impostor {key} back: {error}");
+                error!("procgena_impostor_bevy: cannot read impostor {key} back: {error}");
                 return;
             }
         };
@@ -371,7 +371,7 @@ impl ImpostorWrites {
             && let Some(written) = block_on(poll_once(task))
         {
             if let Err(error) = written {
-                error!("procgena_impostor: cannot save impostor {key}: {error}");
+                error!("procgena_impostor_bevy: cannot save impostor {key}: {error}");
             }
             self.writing = None;
         }
@@ -387,7 +387,7 @@ pub(crate) fn finish_writes(mut writes: ResMut<ImpostorWrites>) {
 #[cfg(test)]
 mod tests {
     use bevy::image::ImageType;
-    use procgena_impostor_bake::saved::MipChains;
+    use procgena_impostor::saved::MipChains;
 
     use super::*;
 
@@ -407,8 +407,10 @@ mod tests {
 
     /// A fresh, empty folder for one test.
     fn folder(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("procgena_impostor_{name}_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "procgena_impostor_bevy_{name}_{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

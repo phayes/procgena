@@ -12,7 +12,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use procgena_core_bevy::instanced::attached_vertex;
-use procgena_impostor::{BakeOutput, use_bake_shader};
+use procgena_impostor_bevy::{BakeOutput, use_bake_shader};
 use procgena_tree::procgena_fruit::FruitMaterial;
 use procgena_tree::{
     BarkMaterial, BarkOptions, BarkUvMode, LeafMaterial, LeafOptions, TrellisMaterial,
@@ -55,7 +55,7 @@ pub struct WindExtension {
 }
 
 /// A copy of `material` for an impostor bake: still, and drawing `output`
-/// instead of lit colour. See [`procgena_impostor`] for how bakes use it.
+/// instead of lit colour. See [`procgena_impostor_bevy`] for how bakes use it.
 pub fn bake_copy(material: &TreeMaterial, output: BakeOutput) -> TreeMaterial {
     let mut copy = material.clone();
     copy.extension.wind = WindUniform::from(WindParams {

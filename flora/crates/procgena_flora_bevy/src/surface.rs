@@ -15,7 +15,7 @@ use procgena_core::{
 use procgena_core_bevy::instanced::*;
 use procgena_flora::FloraOptions;
 use procgena_gpu::flora_maps::{painter_fingerprint, texture_fingerprint};
-use procgena_impostor::*;
+use procgena_impostor_bevy::*;
 use std::sync::{LazyLock, OnceLock};
 
 /// Views along each side of a tree's impostor atlas.

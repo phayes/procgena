@@ -39,7 +39,7 @@ impostor paragraph in "Where shared code lives", now all in
 B1, GM0–GM5, X1), [ground-materials](../docs/decisions/ground-materials.md),
 [D3](../docs/decisions/D3.md) section 7b, [D5](../docs/decisions/D5.md),
 [fruit/plan.md](../fruit/plan.md), `procgena_core::recipe`,
-`procgena_impostor`, `procgena_specimen::tag`, the retired plant web tuning panel, and the studio code (`procgena/src/`: `studio/`,
+`procgena_impostor_bevy`, `procgena_specimen::tag`, the retired plant web tuning panel, and the studio code (`procgena/src/`: `studio/`,
 `scene/`, `params/`, every tab's `params.rs` and `editor.rs`,
 `environment.rs`, `export/`, `headless.rs`).
 
@@ -641,7 +641,7 @@ pub struct Selection {
 
 ## The capture service
 
-Today `procgena_impostor` owns an offscreen bake camera
+Today `procgena_impostor_bevy` owns an offscreen bake camera
 (`ImpostorBakeCamera`), a request queue (`Impostors::request`,
 `ImpostorBatch`), readback and a disk cache (`cache.rs`), all specialised
 to octahedral atlases. Thumbnails, turntables and screenshots need the
@@ -676,9 +676,9 @@ runtime), which the impostor bake then uses.
   the studio is idle, never during a slider drag, and only for recipes
   scrolled into view.
 
-The move touches `procgena_impostor` (bake on top of capture), which the
+The move touches `procgena_impostor_bevy` (bake on top of capture), which the
 fruit D2 and IX lanes also touch, so ST4's crate half is scheduled with
-them (see "Stages"). `procgena_impostor` depends only on `procgena_core`
+them (see "Stages"). `procgena_impostor_bevy` depends only on `procgena_core`
 today and `procgena_core_bevy` does not depend on it (checked
 2026-11-24), so the impostor crate gaining a dependency on
 `procgena_core_bevy` makes no cycle.
@@ -1121,7 +1121,7 @@ own folders.
 - **Covers:** `procgena_core_bevy::capture`; the impostor bake moved
   onto it; thumbnail recipes per kind; the thumbnail cache; the headless
   `--render-thumbnails`; thumbnails in the Library and Outline.
-- **Needs:** ST0. The crate half needs `procgena_impostor` free of the
+- **Needs:** ST0. The crate half needs `procgena_impostor_bevy` free of the
   fruit D2 and IX lanes, or done in agreement with them; the studio half
   needs ST3.
 - **Done when:** impostor bakes match their pictures from before the
@@ -1197,7 +1197,7 @@ editor, once Bevy offers editor extensions (see "Bevy editor").
 |---|---|---|
 | a | ST0; `procgena_core::meta` → per-crate `meta.yml` workers; ST2's additive registry in `procgena_core`, then the tree Scatter, Ecotope and Biome resolvers | ST0 alone in `procgena/src/`. Meta workers each stay in their crate, and wait for or agree with the lanes named in ST1 (fruit AC1 in `tree/`, R3 in `plant/`, GM0 and B1 in `procgena_biome`). The registry worker touches `core/recipe` and the file readers, so it is not beside other writers of `scatter/file.rs` or `ecotope/file.rs`. |
 | a′ | ST2's workspace-wide `Recipe` change, if needed | Alone: it rebuilds the workspace. |
-| b | ST1 studio switch-over; ST2 studio half; ST4 crate half | ST1 owns `studio/inspector/`, ST2 `studio/documents/` and `studio/project/`. ST4 is in `procgena_core_bevy` and `procgena_impostor` (with the fruit D2 and IX lanes' agreement). |
+| b | ST1 studio switch-over; ST2 studio half; ST4 crate half | ST1 owns `studio/inspector/`, ST2 `studio/documents/` and `studio/project/`. ST4 is in `procgena_core_bevy` and `procgena_impostor_bevy` (with the fruit D2 and IX lanes' agreement). |
 | c | ST3; ST7a; ST8 (without turntable) | `studio/library/` and `studio/outline/`; `studio/problems/` and `view_frame/`; `studio/commands/`. All three register through ST0's registry and read `Selection`. |
 | d | ST4 studio half; ST5a; ST6 | ST6's crate changes run as one worker. |
 | later | ST5b (after X1 and fruit AC1); ST7b (after IX's override); ST8 turntable; ST9 | |
@@ -1282,7 +1282,7 @@ or host interface is planned for it, and ST0–ST9 are unchanged.
    not shipped. Built-in recipes' thumbnails are rendered on first use
    into `.cache/`, like impostor bakes.
 5. **Where the capture module lives.** `procgena_core_bevy` (proposed) or
-   a new `procgena_capture` crate, or inside `procgena_impostor` with the
+   a new `procgena_capture` crate, or inside `procgena_impostor_bevy` with the
    bake on top.
 6. **Biome climate on the view frame.** When a Biome owns its sun and
    wind, should previewing inside a Biome lock the environment to it, or

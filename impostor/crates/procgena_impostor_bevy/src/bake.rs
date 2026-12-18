@@ -22,7 +22,7 @@ use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::MainEntity;
 use bevy::render::view::RetainedViewEntity;
 use bevy::render::{Extract, RenderApp};
-use procgena_impostor_bake::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
+use procgena_impostor::{BakeConfig, COLOUR_FORMAT, DETAIL_FORMAT, MATERIAL_FORMAT, Normals};
 
 use crate::ImpostorSettings;
 use crate::cache::{self, DiskReads, ImpostorWrites};
@@ -31,7 +31,7 @@ use crate::key::ImpostorKey;
 use crate::material::{
     BakeOutput, ImpostorExtension, ImpostorMaterial, ImpostorUniform, impostor_base,
 };
-use procgena_impostor_bake::{Sphere, ViewCoverage, view_basis, view_direction};
+use procgena_impostor::{Sphere, ViewCoverage, view_basis, view_direction};
 
 /// One mesh of an object to bake, with the bake copies of its material that
 /// draw it into each texture: one per [`BakeOutput`] other than `None`.
@@ -331,7 +331,7 @@ impl Impostors {
 
     /// Records that `key` can't be baked, for `reason`, and logs it.
     pub(crate) fn fail(&mut self, key: ImpostorKey, reason: String) {
-        error!("procgena_impostor: cannot bake impostor {key}: {reason}");
+        error!("procgena_impostor_bevy: cannot bake impostor {key}: {reason}");
         self.drawn.remove(&key);
         self.failures.insert(key, reason);
     }
