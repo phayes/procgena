@@ -109,6 +109,7 @@ flowchart TD
     R3["R3 GPU generation and plant alignment"]
     FL1["FL1 TreeGen vegetation on the GPU"]
     FL2["FL2 Plant classification and skeletal rigging"]
+    FL3["FL3 Species and plant forms as data"]
     R4["R4 Promotion and Bevy queries"]
     I1["I1 Impostors per specimen"]
     I1b["I1b Fruit as an attached asset"]
@@ -215,6 +216,7 @@ flowchart TD
     F3 --> R3
     R2 --> FL1
     FL1 --> FL2
+    FL1 --> FL3
     C2 --> FL2
     R2 --> R4
     C2 --> R4
@@ -1109,6 +1111,25 @@ shared rest mesh. The reduced fern cards bind to the origin.
   culling bounds and animation for promoted instances.
 - Check reloaded GLBs and picking across levels of detail. Extend the
   classification to new organs when their generators arrive.
+
+#### FL3: Species and plant forms as data (later)
+
+**Not started.** A reminder to revisit how Flora tells species apart. Most
+of a plant comes from its profile, but some of it is still written in code.
+
+- The [woody setup](specimen/crates/procgena_gpu/src/flora/woody.rs) matches
+  a few dozen species by display name to override stem height, leader
+  count, root count and fork counts. Move these overrides into profile
+  fields.
+- The botanical family kernels (`flora_plants_*.wesl`) choose each form,
+  such as carrot, beet or maize, with a `switch` and write its counts and
+  dimensions into the shader. Give the shared builders, such as rosette,
+  grain and vine, per-form parameters from data, so that a new crop or
+  flower needs a profile rather than shader code.
+- Decide which special crown grammars, such as pollards and pines, should
+  stay as code and which can become parameters of the general crown.
+- Profile GPU cost before and after. Constants written into the shader
+  compile well, and reading them from a buffer may cost more.
 
 #### TX1: Procedural texture recipes
 
