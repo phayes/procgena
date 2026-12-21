@@ -195,6 +195,11 @@ fn prepared_ray(v: Placed, ndc: vec2f) -> Ray {
     return Ray(v.base.xyz + v.u.xyz * uv.x + v.v.xyz * uv.y, v.dir.xyz);
 }
 
+// Negative alpha in layer zero tells the resolve to ignore all four
+// layers. This avoids reading stale colours after a pan. A miss in
+// lane zero alone still uses ordinary zero alpha.
+const NO_SAMPLES = vec4f(0., 0., 0., -1.);
+
 @compute @workgroup_size(8,8)
 fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
     let xy = vec2i(id.xy);
@@ -202,6 +207,10 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
     if bins[0] != 0u || any(pixel >= camera.settings.xy) {return;}
     let k = bucket(id.xy / TILE, vec2u(camera.settings.xy));
     let count = bins[k];
+    if count == 0u {
+        textureStore(results, xy, 0, NO_SAMPLES);
+        return;
+    }
     let ndc = (pixel / view.viewport.zw - 0.5) * vec2f(2., -2.);
     var owners = vec4u(EMPTY);
     var offsets = vec4u(EMPTY);
@@ -231,6 +240,10 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
         owners = select(owners, vec4u(index), wins);
         offsets = select(offsets, events.offsets, wins);
     }
+    if all(owners == vec4u(EMPTY)) {
+        textureStore(results, xy, 0, NO_SAMPLES);
+        return;
+    }
     for (var lane = 0u; lane < 4u; lane++) {
         var colour = vec4f(0.);
         if owners[lane] != EMPTY {
@@ -257,6 +270,8 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
     return vec4f(vec2f(f32(i & 1u), f32(i >> 1u)) * 4. - 1., 0., 1.);
 }
 @fragment fn show_samples(@builtin(position) p: vec4f, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let first = textureLoad(colours, vec2i(p.xy), 0, 0);
+    if first.a < 0. { discard; }
     let result = textureLoad(colours, vec2i(p.xy), i32(sample), 0);
     if result.a == 0. { discard; }
     return result;

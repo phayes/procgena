@@ -690,9 +690,11 @@ In a Biome, binning projects each voxel instance into 8×8 pixel tiles
 and prepares the orthographic ray basis once per instance. Rays start
 one local unit in front of the projected cube centre or at the near
 plane if it is closer to the cube. This keeps the coordinate arithmetic
-local even when the camera is far away. Each tile orders its 32 inline
+local even when the camera is far away. Each tile orders its 64 inline
 indices front to back and visits all additional nodes from the shared
-pool. Only sampled hits occlude other instances.
+pool. Only sampled hits occlude other instances. The shared walk
+skips empty 4³ bricks and empty 2³ regions within occupied bricks
+using their existing occupancy masks.
 
 Studio passes `render::packet_ray` the occupied cell bounds and the
 farthest surviving sample depth converted to distance along the local
@@ -702,7 +704,11 @@ along the same cell intervals. Each sample starts at the terrain,
 cover or mesh depth already in its MSAA lane. A nearer sampled hit
 shortens subsequent walks. Only the winners sample a visible SGGX
 normal and receive lighting. The stage composites these four colours
-into the existing MSAA attachment. A depleted pool selects individual
+into the existing MSAA attachment. For empty tiles and pixels with
+no winning sample, compute marks layer zero with negative alpha.
+The resolve then discards all lanes without reading the other three
+layers. Partially covered pixels still write all four layers.
+A depleted pool selects individual
 draws for that whole frame on the GPU. Oversize bindings and the flat
 Ecotope preview use individual draws directly.
 
