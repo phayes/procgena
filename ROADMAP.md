@@ -2550,7 +2550,14 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   - a terrain recipe's blend width, `edges.blend`;
   - the blended natural ground on the GPU
     (`Generator::sample_blended`, `sample_blended_area`), one
-    evaluation per distinct terrain with weight at a sample.
+    evaluation per distinct terrain with weight at a sample;
+  - `WorldTerrain` as a source for it, and the `blended_world` example,
+    which writes shaded images of the default world's blended ground.
+- **What the first images show:** the flat shoulder at 50/50 reads as a
+  terraced ribbon along every border between regions at very different
+  heights, so the blend curve is settled against it (see the design's
+  "Still open"); and borders barely wander at the default warp, 50 m at
+  most over wiggles 400 m long.
 - **Limits of what is built:** a block of samples may list at most 96
   regions, so samples more than 256 m apart (chunk levels above 8, for
   regions 2 km wide) are refused; a blend is at least 1 m wide; the

@@ -827,6 +827,64 @@ mod tests {
     }
 
     #[test]
+    fn a_world_gives_the_blend_its_regions_and_their_terrains() {
+        use crate::{Elevation, RegionId, WorldTerrain, WorldTerrainOptions};
+
+        // Regions in even rows get a terrain whose blend is 100 m plus
+        // their column, and regions in odd rows one whose blend is too
+        // narrow to be valid.
+        let source = |region: RegionId, _: DVec2, _: &Elevation| {
+            let mut options = TerrainOptions {
+                default_seed: 99,
+                ..TerrainOptions::default()
+            };
+            let key = RegionKey::from_id(region).0;
+            options.edges.blend = if key.y.rem_euclid(2) == 0 {
+                100.0 + key.x as f32
+            } else {
+                0.5
+            };
+            options
+        };
+        let mut options = WorldTerrainOptions {
+            seed: 7,
+            ..WorldTerrainOptions::default()
+        };
+        options.elevation.tilt = DVec2::new(0.001, -0.002);
+        let world = WorldTerrain::new(options.clone(), std::sync::Arc::new(source)).unwrap();
+        let blend: &dyn BlendSource = &world;
+
+        // The world's own seed, elevation and regions.
+        assert_eq!(blend.seed(), 7);
+        assert_eq!(blend.elevation(), &options.elevation);
+        assert_ne!(blend.elevation(), &ElevationOptions::default());
+        let key = RegionKey(IVec2::new(3, -2));
+        let jittered = RegionGraph::new(options.regions, 7).unwrap();
+        assert_eq!(blend.graph().site(key), jittered.site(key));
+
+        // A world put on the lattice gives the blend the lattice's sites,
+        // which are not the jittered ones.
+        let policy: std::sync::Arc<dyn crate::EdgePolicy> =
+            std::sync::Arc::new(|_: RegionId, _: RegionId| true);
+        let on_lattice = WorldTerrain::new(options.clone(), std::sync::Arc::new(source))
+            .unwrap()
+            .with_lattice_regions(policy);
+        let lattice = RegionGraph::lattice(options.regions, 7).unwrap();
+        assert_eq!(BlendSource::graph(&on_lattice).site(key), lattice.site(key));
+        assert_ne!(lattice.site(key), jittered.site(key));
+
+        // Each region's settings as its source gave them, with the world's
+        // seed in place of their own.
+        let terrain = blend.terrain(key).unwrap();
+        assert_eq!(terrain.edges.blend, 103.0);
+        assert_eq!(terrain.default_seed, 7);
+        let beside = blend.terrain(RegionKey(IVec2::new(-4, -2))).unwrap();
+        assert_eq!(beside.edges.blend, 96.0);
+        let invalid = blend.terrain(RegionKey(IVec2::new(3, -1))).unwrap_err();
+        assert!(invalid.contains("edges.blend"), "{invalid}");
+    }
+
+    #[test]
     fn the_warp_is_repeatable_smooth_and_off_at_zero() {
         let settings = BorderWarp {
             amplitude: 50.0,

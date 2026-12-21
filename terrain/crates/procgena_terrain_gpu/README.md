@@ -105,7 +105,7 @@ any spacing, as a buffer of height and elevation pairs.
 - Supply a `procgena_terrain::lookup::BlendSource`: the World's region
   graph, seed and elevation, and the validated, world-scaled settings of
   the terrain in each region. Every terrain's noise comes from the
-  World's seed.
+  World's seed. A `WorldTerrain` is one.
 - Each terrain's `edges.blend` is how far, in metres, it reaches past its
   borders into its neighbours: at least 1 m, and a World cuts it to half
   the spacing of its regions. Borders wander by the graph's `warp`
@@ -128,6 +128,17 @@ any spacing, as a buffer of height and elevation pairs.
   million region spacings from the origin.
 - The result is natural ground only: no rivers, roads or labels yet. The
   field it returns builds chunks exactly as one from `sample` does.
+
+To see it, write shaded relief images of the default world with the
+built-in recipes, 4 km square, for seeds 1 and 2:
+
+```sh
+cargo run --release -p procgena_terrain_gpu --example blended_world -- target/blended_world
+```
+
+`cargo run --release -p procgena_terrain --example seam_spike -- target/terrain_spike shipped`
+draws the same worlds joined along stored borders, with their rivers and
+roads, for comparison.
 
 ## Preview profile 1
 

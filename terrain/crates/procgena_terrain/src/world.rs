@@ -892,6 +892,32 @@ impl LabelField for WorldTerrain {
     }
 }
 
+impl crate::lookup::BlendSource for WorldTerrain {
+    /// The world's region graph. The blend reads its sites and warp
+    /// settings alone, so the blended ground's borders are not this
+    /// world's own: an edge policy, drifting corners and merged short
+    /// edges change nothing there.
+    fn graph(&self) -> &RegionGraph {
+        &self.graph
+    }
+
+    fn seed(&self) -> u32 {
+        self.options.seed
+    }
+
+    fn elevation(&self) -> &ElevationOptions {
+        &self.options.elevation
+    }
+
+    /// The settings the world's source gives region `key`, with the world's
+    /// seed. No terrain is built: this asks the source, and keeps the
+    /// answer in the world's own cache of region settings.
+    fn terrain(&self, key: RegionKey) -> Result<TerrainOptions, String> {
+        let settings = self.settings(key).map_err(|e| e.to_string())?;
+        Ok(settings.generator.options().clone())
+    }
+}
+
 impl Ground for WorldTerrain {
     /// See [`WorldTerrain::height`].
     fn height(&self, p: DVec2) -> f32 {

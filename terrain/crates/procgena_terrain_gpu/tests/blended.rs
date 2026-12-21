@@ -232,9 +232,9 @@ fn rolling(key: RegionKey) -> Result<TerrainOptions, String> {
 
 /// Samples a `width` × `depth` grid from `first` at `step` metre intervals and
 /// checks that every ground height is finite.
-fn area<F: Fn(RegionKey) -> Result<TerrainOptions, String>>(
+fn area(
     (d, q, g): &Gpu,
-    world: &World<F>,
+    world: &dyn BlendSource,
     first: DVec2,
     step: f64,
     width: u32,
@@ -461,9 +461,9 @@ fn wandering_borders_move_the_blend() {
 
 /// Samples a square of side `side` metres from `first` every `step` metres.
 /// Returns the largest changes in height and slope along rows or columns.
-fn largest_steps<F: Fn(RegionKey) -> Result<TerrainOptions, String>>(
+fn largest_steps(
     gpu: &Gpu,
-    world: &World<F>,
+    world: &dyn BlendSource,
     first: DVec2,
     side: f64,
     step: f64,
@@ -662,6 +662,43 @@ fn a_point_is_the_same_whichever_request_samples_it() {
         }
         assert_eq!(differing, 0, "of {} samples, from the {name}", 128 * 128);
     }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn a_world_terrain_blends_as_its_parts_do() {
+    use procgena_terrain::{Elevation, RegionId, WorldTerrain, WorldTerrainOptions};
+
+    let gpu = setup();
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+
+    // The same regions, seed, elevation and terrains, given once as a
+    // `WorldTerrain` and once piece by piece.
+    let parts = World::new(50.0, ElevationOptions::default(), {
+        let recipes = recipes.clone();
+        move |key| Ok(recipes[kind(key)].clone())
+    });
+    let options = WorldTerrainOptions {
+        seed: SEED,
+        regions: *parts.graph.options(),
+        ..WorldTerrainOptions::default()
+    };
+    let source = move |region: RegionId, _: DVec2, _: &Elevation| {
+        recipes[kind(RegionKey::from_id(region))].clone()
+    };
+    let whole = WorldTerrain::new(options, std::sync::Arc::new(source)).unwrap();
+
+    let first = parts.junction_point() - DVec2::splat(256.0);
+    let (whole, parts) = (
+        area(&gpu, &whole, first, 2.0, 256, 256),
+        area(&gpu, &parts, first, 2.0, 256, 256),
+    );
+    let differing = whole
+        .iter()
+        .zip(&parts)
+        .filter(|(a, b)| a.to_bits() != b.to_bits())
+        .count();
+    assert_eq!(differing, 0, "of {} samples", whole.len());
 }
 
 #[test]
