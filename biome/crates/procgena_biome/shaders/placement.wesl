@@ -31,6 +31,10 @@ struct Plan {
     grid_origin: vec2f,
     grid_step: f32,
     points: u32,
+    // Native terrain's density nodes: first corner and spacing, in 1/256 m.
+    nodes: vec2i,
+    node_step: i32,
+    pad: u32,
 }
 
 struct Species {
@@ -45,9 +49,11 @@ struct Species {
     conform: f32,
     sink: f32,
     clustering: f32,
+    // Clustering patch holding the local origin, the origin's offset in it
+    // and the patch width, both in 1/256 m.
     patch_cell: vec2i,
-    patch_fraction: vec2f,
-    patch_size: f32,
+    patch_rest: vec2i,
+    patch_size: i32,
     pad: u32,
 }
 
@@ -114,10 +120,17 @@ fn jitter(x: u32) -> i32 {
 }
 fn in_rect(a: vec2i, rect: vec4i) -> bool { return all(a >= rect.xy) && all(a < rect.zw); }
 
+// Integer division rounded down, for a positive divisor.
+fn floor_div(a: vec2i, b: i32) -> vec2i {
+    return (a - select(vec2i(0), vec2i(b - 1), a < vec2i(0))) / b;
+}
+
 fn noise_patch(entry: Species, at: vec2i) -> f32 {
-    let uv = entry.patch_fraction + vec2f(at) / (256. * entry.patch_size);
-    let c = entry.patch_cell + vec2i(floor(uv));
-    let t = smoothstep(vec2f(0.), vec2f(1.), fract(uv));
+    let spot = entry.patch_rest + at;
+    let step = floor_div(spot, entry.patch_size);
+    let c = entry.patch_cell + step;
+    let rest = vec2f(spot - step * entry.patch_size) / f32(entry.patch_size);
+    let t = smoothstep(vec2f(0.), vec2f(1.), rest);
     let a = mix(unit(key(c), entry.stream), unit(key(c + vec2i(1,0)), entry.stream), t.x);
     let b = mix(unit(key(c + vec2i(0,1)), entry.stream), unit(key(c + 1), entry.stream), t.x);
     return mix(a, b, t.y);
@@ -149,15 +162,35 @@ fn blocked(at: vec2i, radius: i32) -> bool {
     return false;
 }
 
-fn inside_region(at: vec2f) -> bool {
+// Exact signed product: high word, then low word.
+fn wide(a: i32, b: i32) -> vec2u {
+    let x = u32(abs(a));
+    let y = u32(abs(b));
+    let low = (x & 0xffffu) * (y & 0xffffu);
+    let mid = (x >> 16u) * (y & 0xffffu) + (low >> 16u);
+    let other = (x & 0xffffu) * (y >> 16u) + (mid & 0xffffu);
+    let high = (x >> 16u) * (y >> 16u) + (mid >> 16u) + (other >> 16u);
+    let product = vec2u(high, (other << 16u) | (low & 0xffffu));
+    if (a < 0) == (b < 0) { return product; }
+    return vec2u(~product.x + select(0u, 1u, product.y == 0u), ~product.y + 1u);
+}
+
+// Even-odd test in 1/256 m. Exact, so a spot on a shared edge belongs to the
+// same region in every request.
+fn inside_region(at: vec2i) -> bool {
     if p.edges == 0u { return true; }
     var inside = false;
     for (var i = 0u; i < p.edges; i++) {
-        let edge = bitcast<vec4f>(barriers[i]);
-        if (edge.y > at.y) != (edge.w > at.y) {
-            let x = edge.x + (at.y - edge.y) / (edge.w - edge.y) * (edge.z - edge.x);
-            if at.x < x { inside = !inside; }
-        }
+        let edge = barriers[i];
+        if (edge.y > at.y) == (edge.w > at.y) { continue; }
+        // Read every edge upwards, whichever way its region lists it.
+        let up = edge.w > edge.y;
+        let a = select(edge.zw, edge.xy, up);
+        let b = select(edge.xy, edge.zw, up);
+        let left = wide(at.x - a.x, b.y - a.y);
+        let right = wide(at.y - a.y, b.x - a.x);
+        let below = bitcast<i32>(left.x) < bitcast<i32>(right.x);
+        if below || (left.x == right.x && left.y < right.y) { inside = !inside; }
     }
     return inside;
 }
@@ -182,7 +215,7 @@ fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     if rank >= p.chance { return; }
     let at = corner + vec2i(jitter(h ^ 0x68e31da4u), jitter(h ^ 0xb5297a4du));
     let pos = vec2f(at) / 256.;
-    if !inside_region(pos) { return; }
+    if !inside_region(at) { return; }
     var draw = unit(h, 0x74387u) * p.total;
     var k = 0u;
     while k + 1u < arrayLength(&species) {
@@ -222,7 +255,7 @@ fn survey(pos: vec2f) -> vec4f {
     for (var j = 0u; j < 3u; j++) {
         let s = terrain[tri[j]];
         let vertex = vec2f(f32(tri[j] % p.pitch), f32(tri[j] / p.pitch));
-        let inside = inside_region(p.grid_origin + vertex * p.grid_step);
+        let inside = inside_region(vec2i(round((p.grid_origin + vertex * p.grid_step) * 256.)));
         sample += vec4f(s.height, s.gradient, select(0., weights[tri[j]], inside)) * bary[j];
     }
     return sample;
@@ -239,9 +272,11 @@ fn sample_point(i: u32) -> vec4f {
     }
     var density = select(0., p.weight, (p.accepted & (1u << s.landform)) != 0u);
     if p.pitch > 0u {
-        let uv = (pos - p.grid_origin) / p.grid_step;
-        let t = fract(uv);
-        let a = u32(uv.y) * p.pitch + u32(uv.x);
+        // Probe positions are whole 1/256 m, so this conversion is exact.
+        let offset = vec2i(pos * 256.) - p.nodes;
+        let node = offset / p.node_step;
+        let t = vec2f(offset - node * p.node_step) / f32(p.node_step);
+        let a = u32(node.y) * p.pitch + u32(node.x);
         let b = a + p.pitch;
         let top = mix(weights[a], weights[a + 1u], t.x);
         let bottom = mix(weights[b], weights[b + 1u], t.x);

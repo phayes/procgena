@@ -1,6 +1,6 @@
 mod blended;
 mod planned;
-pub use planned::{Area, AreaSample};
+pub use planned::{Area, AreaSample, PointBlocks};
 mod regions;
 use crate::{
     Generator,
@@ -266,6 +266,11 @@ impl Descriptors {
         Ok(())
     }
 }
+
+/// Samples along each side of the blocks a lattice is worked out in. Every
+/// block has its own origin, so a sample's last bits depend on its place in
+/// its block.
+pub const SAMPLE_BLOCK: u32 = 8;
 
 /// First interior sample and the allocation size, including a one-cell halo.
 #[derive(Clone, Copy)]

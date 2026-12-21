@@ -39,6 +39,23 @@ impl AreaSample {
     }
 }
 
+/// The square World blocks that arbitrary points are sampled in.
+///
+/// A point gets the same bits from every request with the same `width`,
+/// provided it lies within 32 km of `origin` at an offset that is a multiple
+/// of 1/256 m.
+#[derive(Clone, Copy, Debug)]
+pub struct PointBlocks {
+    /// World position the points are relative to. It must be a multiple of
+    /// `width` on each axis.
+    pub origin: DVec2,
+    /// How far the points lie from `origin` along either axis, in metres:
+    /// less than 1024 blocks.
+    pub reach: f64,
+    /// Width of a block in metres: a power of two up to 4096.
+    pub width: f64,
+}
+
 /// A GPU survey, one [AreaSample] for each requested position.
 pub struct Area {
     samples: Buffer,
@@ -416,6 +433,11 @@ impl Generator {
 
     /// Sample a rectangular survey lattice at arbitrary world spacing. The
     /// first position is the first sample, with X advancing fastest.
+    ///
+    /// Two requests give a shared position the same bits when `first` and
+    /// `step` are multiples of 1/256 m, and their first samples are a
+    /// multiple of [`SAMPLE_BLOCK`] samples apart on each axis. Otherwise
+    /// the results can differ in their last bits.
     pub fn sample_area(
         &self,
         encoder: &mut CommandEncoder,
@@ -439,18 +461,31 @@ impl Generator {
         )
     }
 
-    /// Classify caller-owned points in the square of width `span` centred on
-    /// `centre`. Each input is a storage vec4f with relative XZ in its first
-    /// two floats. The output retains the input order.
+    /// Classify caller-owned points. Each input is a storage vec4f with XZ
+    /// relative to the blocks' origin in its first two floats. The output
+    /// retains the input order.
     pub fn sample_points(
         &self,
         encoder: &mut CommandEncoder,
         source: &dyn ChunkSource,
-        centre: DVec2,
-        span: f64,
+        blocks: PointBlocks,
         positions: &Buffer,
         count: u32,
     ) -> Result<Area, String> {
+        let PointBlocks {
+            origin,
+            reach,
+            width: block,
+        } = blocks;
+        // A point at exactly `reach` belongs to the block starting there.
+        let blocks = (reach / block).floor() + 1.;
+        if !(1. / 256.0..=4096.).contains(&block)
+            || block.log2().fract() != 0.
+            || (origin / block).fract() != DVec2::ZERO
+            || !(1.0..=1024.).contains(&blocks)
+        {
+            return Err("Terrain points need a power-of-two block and an origin on one".into());
+        }
         if positions.size() < u64::from(count) * 16
             || !positions.usage().contains(U::STORAGE)
             || positions.size() > self.device.limits().max_storage_buffer_binding_size
@@ -461,10 +496,10 @@ impl Generator {
             encoder,
             source,
             Lattice {
-                first: centre - span * 0.5,
-                step: span / 128.,
-                stride: 128,
-                rows: 128,
+                first: origin - blocks * block,
+                step: block / f64::from(SAMPLE_BLOCK),
+                stride: 2 * blocks as u32 * SAMPLE_BLOCK,
+                rows: 2 * blocks as u32 * SAMPLE_BLOCK,
                 survey: true,
                 sites: Some((positions, count)),
             },

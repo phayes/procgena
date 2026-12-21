@@ -1872,6 +1872,28 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
   - Positions, slots and exclusion decisions match independent fixtures
     across chunk build orders. Measure readback traffic per layer.
   - It stays within D2's budget of 2 ms per chunk on an integrated GPU.
+- **Decided by the user 2026-12-21:**
+  - The GPU's placement is the authority. Queries, physics and export read
+    asynchronous snapshots of placed chunks; nothing places on the CPU.
+  - Until generated Worlds use the blended ground
+    ([IB](#ib-implicit-region-blending)), Studio may place cover on it as a
+    preview, without water or road rules. Placement in a World reads the
+    committed TIN.
+  - Copies of two Biomes may stand closer than either's spacing where
+    their patches meet. Hard footprints still never overlap. Add shared
+    spacing if it looks wrong.
+- **Order of work**, each stage committed on its own:
+  1. The same copies for any request. **Built 2026-12-21** for a Biome on
+     its own terrain: ground, patches, transitions and outlines are worked
+     out from World-fixed origins, and a test compares a whole area with
+     uneven pieces of it bit for bit. Masks and grounds given as closures
+     are as repeatable as the closure. Zoomed-out previews are not covered.
+  2. Biome patches on the blended ground, shown in Studio.
+  3. Every layer of a request in one GPU submission, with one read at the
+     end.
+  4. Cover from several Biomes placed together.
+  5. Copies drawn from GPU buffers without a CPU round trip, in Studio and
+     then in Bevy.
 - **Gates:** S1.
 
 ### Where the tracks meet
@@ -1925,9 +1947,7 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
   on the GPU, chunk by chunk).
 - **Can start earlier:** streaming one Biome over one Terrain needs only
   B1, G6, R2 and I2. World-wide region planning lands once W1 does.
-  Whether single-Biome streaming may start on CPU placement before GP is
-  open (question 4 in [docs/decisions/ecotope-gpu.md](docs/decisions/ecotope-gpu.md);
-  the recommendation is yes).
+  Placement runs on the GPU only, so there is no CPU placement to start on.
 - **Done when:** these twelve user stories pass, as tests where they can
   be:
   1. **Far mountain.** "I see impostor trees on a ridge 2 km away, and

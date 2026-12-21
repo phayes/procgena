@@ -1,5 +1,10 @@
 # Ecotope draw time, and the order of the GPU work
 
+> **Superseded in part** by the user 2026-12-21: there is no CPU twin of
+> placement. Queries read asynchronous snapshots of chunks placed on the
+> GPU. This also settles question 4: streaming cannot start on CPU
+> placement.
+
 > **Partially superseded.** [Asset alignment](../asset-alignment.md)
 > sets GPU generation as the target. CPU reference code can remain in
 > tests. Export and queries consume generated results.

@@ -8,10 +8,11 @@ use procgena_core::{
     AddressPrefix, CellId, Ground, child_seed,
     placement::{
         DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice,
-        lattice::{chance, to_fixed},
+        lattice::{chance, to_fixed, to_metres},
     },
 };
 use procgena_terrain::{Boundary, Terrain};
+use procgena_terrain_gpu::{PointBlocks, SAMPLE_BLOCK};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
@@ -68,6 +69,9 @@ struct Plan {
     grid_origin: [f32; 2],
     grid_step: f32,
     points: u32,
+    nodes: [i32; 2],
+    node_step: i32,
+    pad: u32,
 }
 
 #[repr(C)]
@@ -85,8 +89,8 @@ struct Species {
     sink: f32,
     clustering: f32,
     patch_cell: [i32; 2],
-    patch_fraction: [f32; 2],
-    patch_size: f32,
+    patch_rest: [i32; 2],
+    patch_size: i32,
     pad: u32,
 }
 
@@ -114,11 +118,34 @@ fn rect(r: FixedRect, origin: Fixed2) -> [i32; 4] {
     [x, z, u, v]
 }
 
+/// Width in fixed units of the World blocks a layer's ground and positions
+/// are worked out in, at most 64 m so that the finest legal relief can be
+/// sampled. It depends on the cell alone, so every request for the layer
+/// rounds alike.
+fn block_fixed(cell: i64) -> i64 {
+    (32 * cell as u64).next_power_of_two().min(1 << 14) as i64
+}
+
+/// Spacing in fixed units of the World lattice on which a landform
+/// transition `width` metres wide is worked out: four nodes per width, at
+/// least 1/8 m apart.
+fn node_fixed(width: f64) -> i64 {
+    ((width * 64.).ceil() as i64).max(32)
+}
+
 impl Plan {
+    // The displayed survey, at whatever spacing the view needs.
     fn grid(&mut self, g: Grid, centre: DVec2) {
         self.grid_origin = (g.first - centre).as_vec2().to_array();
         self.grid_step = g.step as f32;
         self.pitch = g.size[0];
+    }
+
+    // Density nodes on the World's fixed-point grid.
+    fn nodes(&mut self, first: Fixed2, step: i64, pitch: u32, origin: Fixed2) {
+        self.nodes = relative(first, origin);
+        self.node_step = step as i32;
+        self.pitch = pitch;
     }
 
     // Pack a spatial index over already committed footprints. The shader
@@ -136,10 +163,20 @@ impl Plan {
             _ => None,
         };
         if let Some(Boundary::Polygon(points)) = boundary {
-            let local = |q: DVec2| (q - origin.to_world()).as_vec2();
+            // Fixed-point corners, so that a spot on the outline belongs to
+            // the same side in every request.
             for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
-                let (a, b) = (local(*a), local(*b));
-                data.push([a.x, a.y, b.x, b.y].map(|n| n.to_bits() as i32));
+                let [a, b] = [a, b].map(|q| Fixed2::from_world(*q));
+                let reach = [
+                    a.x - origin.x,
+                    a.z - origin.z,
+                    b.x - origin.x,
+                    b.z - origin.z,
+                ];
+                if reach.iter().any(|n| n.abs() > 1 << 29) {
+                    return Err("Region outline exceeds placement coordinate limits".into());
+                }
+                data.push(reach.map(|n| n as i32));
             }
         }
         self.edges = data.len() as u32;
@@ -218,13 +255,14 @@ impl Engine {
         // its spacing halo, fits a 16 MiB storage binding.
         let mut limit = 352_i64;
         if let Surface::Terrain(_, fields) = src.provider {
+            // At most 64 sample blocks across, each with its own origins.
+            limit = limit.min(64 * block_fixed(cell) / block);
             let field = &fields[src.index];
             if field.rule.weight == 0. {
                 return Ok(Default::default());
             }
-            let step = (field.width / 4.).max(0.125);
             if field.width > 0. && !field.rule.landforms.is_empty() {
-                limit = limit.min((340. * step * 256. / block as f64) as i64);
+                limit = limit.min(340 * node_fixed(field.width) / block);
             }
         }
         let tile = I64Vec2::new(
@@ -251,10 +289,11 @@ impl Engine {
                 let hi = (b + halo).min(total);
                 let min = (start + lo) * block;
                 let max = (start + hi) * block;
-                let origin = (min + max) / 2;
-                let origin = Fixed2::new(origin.x, origin.y);
+                // The middle, moved to a corner of the layer's World blocks.
+                let anchor = block_fixed(cell);
+                let origin = ((min + max) / 2 + anchor / 2).div_euclid(I64Vec2::splat(anchor));
+                let origin = Fixed2::new(origin.x * anchor, origin.y * anchor);
                 let bounds = FixedRect::new(Fixed2::new(min.x, min.y), Fixed2::new(max.x, max.y));
-                let centre = origin.to_world();
                 let mut plan = Plan {
                     size: (hi - lo).as_uvec2().to_array(),
                     seed: src.seed,
@@ -285,7 +324,9 @@ impl Engine {
                     .iter()
                     .map(|(key, e)| {
                         let d = &e.placement;
-                        let uv = centre / f64::from(d.patch_size);
+                        let patch = to_fixed(f64::from(d.patch_size)).max(1);
+                        let at = I64Vec2::new(origin.x, origin.z);
+                        let patches = I64Vec2::splat(patch);
                         Species {
                             stream: child_seed(src.seed, "ecotope.entry", key),
                             variants: d.variants,
@@ -298,16 +339,16 @@ impl Engine {
                             conform: d.conform,
                             sink: d.sink,
                             clustering: d.clustering,
-                            patch_cell: uv.floor().as_ivec2().to_array(),
-                            patch_fraction: (uv - uv.floor()).as_vec2().to_array(),
-                            patch_size: d.patch_size,
+                            patch_cell: at.div_euclid(patches).as_ivec2().to_array(),
+                            patch_rest: at.rem_euclid(patches).as_ivec2().to_array(),
+                            patch_size: patch as i32,
                             pad: 0,
                         }
                     })
                     .collect::<Vec<_>>();
                 let barriers = plan.barriers(&src, origin, bounds)?;
                 let bytes = self.dispatch(&src, plan, origin, bounds, &species, &barriers)?;
-                for raw in bytes.chunks_exact(size_of::<Record>()) {
+                for raw in bytes.as_chunks::<{ size_of::<Record>() }>().0 {
                     let r: Record = bytemuck::pod_read_unaligned(raw);
                     if r.species == 0 {
                         continue;
@@ -396,13 +437,19 @@ impl Engine {
                 plan.excluded = flag_bits(rule.excluded);
                 let gpu = self.terrain()?;
                 if field.width > 0. && !rule.landforms.is_empty() {
-                    let step = (field.width / 4.).max(0.125);
-                    let start = (bounds.min.to_world() / step).floor() - 4.;
-                    let end = (bounds.max.to_world() / step).ceil() + 5.;
-                    let size = (end - start + 1.).as_uvec2().to_array();
+                    // Nodes sit on multiples of the spacing, and the grid
+                    // starts on a sample block of that World lattice.
+                    let node = node_fixed(field.width);
+                    let index = |p: Fixed2| I64Vec2::new(p.x, p.z).div_euclid(I64Vec2::splat(node));
+                    let sampled = I64Vec2::splat(SAMPLE_BLOCK.into());
+                    let start = (index(bounds.min) - 4).div_euclid(sampled) * sampled;
+                    let end = index(bounds.max) + 6;
+                    let size = (end - start + 1).as_uvec2().to_array();
+                    let first = Fixed2::new(start.x * node, start.y * node);
+                    let step = to_metres(node);
                     let grid = Grid {
                         size,
-                        first: start * step,
+                        first: first.to_world(),
                         step,
                     };
                     let area = gpu.as_ref().as_ref().unwrap().sample_area(
@@ -414,7 +461,7 @@ impl Engine {
                         size[1],
                     )?;
                     weights = self.density(&mut encoder, field, area.samples(), grid, false)?;
-                    plan.grid(grid, centre);
+                    plan.nodes(first, node, size[0], origin);
                 }
                 terrain = Some((t, gpu));
             }
@@ -479,12 +526,19 @@ impl Engine {
             encoder = self.encoder();
         }
         if let Some((t, gpu)) = terrain {
-            let span = (bounds.max.to_world() - bounds.min.to_world()).max_element() + 1. / 128.;
+            let reach = [bounds.min, bounds.max]
+                .map(|p| (p.to_world() - centre).abs().max_element())
+                .into_iter()
+                .fold(0., f64::max);
+            let cell = Lattice::new(src.layer.cell).cell_fixed();
             let area = gpu.as_ref().as_ref().unwrap().sample_points(
                 &mut encoder,
                 t,
-                centre,
-                span,
+                PointBlocks {
+                    origin: centre,
+                    reach,
+                    width: to_metres(block_fixed(cell)),
+                },
                 &probes,
                 requested,
             )?;

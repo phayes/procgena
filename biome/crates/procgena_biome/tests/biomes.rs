@@ -42,6 +42,72 @@ fn covered_recipes_place_each_rule_and_respect_outer_masks() {
 }
 
 #[test]
+fn a_biome_places_the_same_copies_whatever_the_request() {
+    use std::collections::BTreeMap;
+    // A slanted outline crosses the area, so region membership is tested too.
+    let mut region = square();
+    region.boundary = Boundary::Polygon(vec![
+        DVec2::new(-128.3, -131.7),
+        DVec2::new(37.1, -119.9),
+        DVec2::new(12.7, 128.6),
+        DVec2::new(-131.2, 117.4),
+    ]);
+    for name in ["pine_glade", "rock_garden"] {
+        let p = BiomeRecipe::find(&support::library(), name).unwrap();
+        let terrain = p.biome.build(p.default_seed, region.clone(), &[]).unwrap();
+        // Rivers and roads are read from one place in the region.
+        let anchor = |min: DVec2| terrain.field_plan(min, min + 8.).anchor;
+        assert_eq!(anchor(DVec2::new(-20., 4.)), anchor(DVec2::new(31.5, -9.)));
+        // Heights and slopes are compared as bits: a difference too small to
+        // see can still tip a copy over a limit.
+        let place = |min: DVec2, max: DVec2| {
+            let area = PlacementArea::new((min + max) * 0.5, (max - min).as_vec2());
+            let input = PlacementInput::new(&terrain, area, p.default_seed);
+            let mut map = BTreeMap::new();
+            for layer in p.biome.place(&terrain, input).unwrap().layers() {
+                for c in layer.copies() {
+                    let ground = [
+                        c.transform.translation.y,
+                        c.ground_gradient.x,
+                        c.ground_gradient.y,
+                    ];
+                    let found = (
+                        c.entry.clone(),
+                        c.variant,
+                        c.footprint,
+                        ground.map(f32::to_bits),
+                    );
+                    assert!(map.insert(c.address, found).is_none());
+                }
+            }
+            map
+        };
+        let whole = place(DVec2::new(-20., -24.), DVec2::new(44., 40.));
+        assert!(whole.len() > 500, "{name}: {} copies", whole.len());
+        // Uneven cuts give every piece its own size, centre and halo.
+        let (xs, zs) = ([-20., -1.5, 17.25, 44.], [-24., 3.75, 40.]);
+        let mut pieces = BTreeMap::new();
+        for x in xs.windows(2) {
+            for z in zs.windows(2) {
+                pieces.extend(place(DVec2::new(x[0], z[0]), DVec2::new(x[1], z[1])));
+            }
+        }
+        let missing = whole.keys().filter(|k| !pieces.contains_key(k)).count();
+        let extra = pieces.keys().filter(|k| !whole.contains_key(k)).count();
+        let changed = whole
+            .iter()
+            .filter(|(k, v)| pieces.get(k).is_some_and(|other| other != *v))
+            .count();
+        assert_eq!(
+            (missing, extra, changed),
+            (0, 0, 0),
+            "{name}: missing, extra and changed copies of {}",
+            whole.len()
+        );
+    }
+}
+
+#[test]
 fn biome_documents_check_tags_and_weights() {
     let library = support::library();
     for bad in [
@@ -49,6 +115,7 @@ fn biome_documents_check_tags_and_weights() {
         "landforms: [forest]",
         "weight: 1.1",
         "blend_metres: -2",
+        "blend_metres: 1025",
         "excluded: [wet], required: [wet]",
         "ecotope: nonsense",
     ] {

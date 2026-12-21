@@ -104,10 +104,10 @@ Each crate also has things worth spreading:
    ARCHITECTURE "Placement contracts"): canonical ground at the layer's
    placement level (with slope), the coverage mask, an area and a seed in;
    copies and the mask left for lower layers out. An entry has a slope
-   limit. Placement is shared, gives the same copies on the CPU and the
-   GPU, changes smoothly as density changes, and keeps copy ids stable
-   through edits. It uses integer maths, so the CPU and the GPU agree bit
-   for bit. A layer states what loading needs: a draw range, its reach
+   limit. Placement is shared, runs on the GPU, gives the same copies
+   whatever area is asked for, changes smoothly as density changes, and
+   keeps copy ids stable through edits. It decides in integers, from
+   inputs worked out at origins fixed to the World. A layer states what loading needs: a draw range, its reach
    distances `S`, `J` and `F`, and where its mask comes from; it places by
    chunk on a lattice fixed to the World. An asset never sees the
    `Ground`: it declares a `Placement` (`conform`, `rest`, `embed`,

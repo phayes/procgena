@@ -861,11 +861,16 @@ impl Terrain {
             }),
             world_seed: elevation.source_seed(),
             scale: self.scale,
-            anchor: self
-                .region
-                .edges
-                .first()
-                .map_or_else(|| min.round(), |edge| edge.polyline[0].round()),
+            // Every request for a region reads its features from one place, so
+            // they round alike. Unbounded ground has no place of its own: its
+            // requests agree within 8 km squares.
+            anchor: match (self.region.edges.first(), &self.region.boundary) {
+                (Some(edge), _) => edge.polyline[0].round(),
+                (None, crate::Boundary::Polygon(outline)) if !outline.is_empty() => {
+                    outline[0].round()
+                }
+                _ => (min / 8192.).floor() * 8192.,
+            },
             boundary: Vec::new(),
             borders: Vec::new(),
             fade: 0.,

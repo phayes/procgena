@@ -19,7 +19,8 @@ pub struct EcotopeRule {
     pub excluded: Flags,
     /// Fraction of the Ecotope's normal density on matching terrain.
     pub weight: f32,
-    /// Preferred reach of a transition on each side of a boundary, in metres.
+    /// Preferred reach of a transition on each side of a boundary, in metres,
+    /// from 0 to 1024.
     pub blend_metres: f32,
 }
 
@@ -31,10 +32,7 @@ impl EcotopeRule {
                 self.key
             ));
         }
-        if !(0.0..=1.).contains(&self.weight)
-            || !self.blend_metres.is_finite()
-            || self.blend_metres < 0.
-        {
+        if !(0.0..=1.).contains(&self.weight) || !(0.0..=1024.).contains(&self.blend_metres) {
             return Err(format!("Invalid weight or blend width for {}", self.key));
         }
         Ok(())

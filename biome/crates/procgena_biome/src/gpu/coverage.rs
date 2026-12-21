@@ -8,7 +8,7 @@ use crate::{
 use glam::{DVec2, Vec2};
 use procgena_core::{FlatGround, RegionId};
 use procgena_terrain::{Boundary, Flags, Labels, Landform, Terrain};
-use procgena_terrain_gpu::AreaSample;
+use procgena_terrain_gpu::{AreaSample, SAMPLE_BLOCK};
 
 pub(super) fn flag_bits(flags: Flags) -> u32 {
     Flags::NAMED
@@ -216,8 +216,12 @@ impl SurveyGrid {
         })
     }
 
-    /// Pan a survey on its integer lattice. Retain overlapping GPU rows
-    /// and dispatch only the newly exposed strips of the same terrain.
+    /// Pan a survey by `delta` whole samples to `centre`. Only a move by a
+    /// multiple of [`SAMPLE_BLOCK`] on each axis reuses the overlapping
+    /// samples; any other samples the whole area again. The result equals a
+    /// new survey there, bit for bit, when the corner and spacing of the
+    /// survey are multiples of 1/256 m. At other spacings its last bits can
+    /// differ.
     pub fn pan(
         &self,
         terrain: &Terrain,
@@ -233,6 +237,7 @@ impl SurveyGrid {
                 > 1e-6
             || self.region != terrain.region().id
             || delta.as_i64vec2().abs().max_element() >= i64::from(side)
+            || delta % SAMPLE_BLOCK as i32 != glam::IVec2::ZERO
         {
             return Self::sample(terrain, centre, self.span, side);
         }
@@ -284,16 +289,21 @@ impl SurveyGrid {
             if w == 0 || h == 0 {
                 continue;
             }
-            let start = first + DVec2::new(f64::from(a), f64::from(b)) * step;
+            // Start each strip on one of the whole survey's sample blocks, so
+            // it rounds as a fresh survey would, and leave out the surplus.
+            let (skip_x, skip_z) = (a % SAMPLE_BLOCK, b % SAMPLE_BLOCK);
+            let corner = DVec2::new(f64::from(a - skip_x), f64::from(b - skip_z));
+            let pitch = w + skip_x;
             let strip = generator.as_ref().as_ref().unwrap().sample_area(
                 &mut encoder,
                 terrain,
-                start,
+                first + corner * step,
                 step,
-                w,
-                h,
+                pitch,
+                h + skip_z,
             )?;
-            copy(strip.samples(), 0, w, a, b, w, h, &mut encoder);
+            let start = skip_z * pitch + skip_x;
+            copy(strip.samples(), start, pitch, a, b, w, h, &mut encoder);
         }
         gpu.compute.queue().submit([encoder.finish()]);
         Ok(Self {
