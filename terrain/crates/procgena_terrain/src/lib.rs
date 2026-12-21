@@ -87,6 +87,16 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! ## Blended borders
+//!
+//! In a World with blended borders, each region's terrain fades into its
+//! neighbours. Set [`EdgeOptions::blend`] to control how far the terrain
+//! extends across a border. Where just two regions meet, they contribute
+//! equally at the border.
+//!
+//! Use [`lookup`] to find each region's share at a point. To sample the
+//! resulting ground heights on the GPU, use `procgena_terrain_gpu`.
+//!
 //! ## Units and coordinates
 //!
 //! Lengths and heights are in metres. The ground lies in the x–z plane with
@@ -114,6 +124,7 @@ mod grid;
 mod gully;
 mod hash;
 mod label;
+pub mod lookup;
 mod measure;
 mod noise;
 mod options;
@@ -161,10 +172,10 @@ pub use label::{
 pub use measure::{CURVATURE_STEP, MEASURE_REACH, Measures, SampleDetail, WATER_HEIGHT_REACH};
 pub use noise::MAX_OCTAVES;
 pub use options::{
-    BaseOptions, EdgeOptions, FeatureOptions, MAX_EROSION, MAX_HEIGHT, MAX_MARGIN,
+    BaseOptions, EdgeOptions, FeatureOptions, MAX_BLEND, MAX_EROSION, MAX_HEIGHT, MAX_MARGIN,
     MAX_RIVER_DENSITY, MAX_ROAD_CROSSFALL, MAX_ROAD_RADIUS, MAX_ROAD_SHOULDER, MAX_ROAD_SIDE_SLOPE,
-    MAX_WAVELENGTH, MountainLayer, NoiseLayer, OptionsError, RiverOptions, RoadGrades, RoadOptions,
-    TerrainOptions,
+    MAX_WAVELENGTH, MIN_BLEND, MountainLayer, NoiseLayer, OptionsError, RiverOptions, RoadGrades,
+    RoadOptions, TerrainOptions,
 };
 pub use ports::{
     FEATURE_CLEARANCE, INNER_DEPTHS, MAX_PORT_WIDTH, Port, PortKind, PortWish, Side, inner_depth,

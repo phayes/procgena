@@ -94,6 +94,41 @@ meshes and account for triangles. The base extent stays available for
 export. Finer groups can be resident before the camera needs them.
 See [Studio's terrain controls](../../../procgena/README.md#edit-terrain).
 
+## Blended worlds
+
+`sample_blended` gives the ground of a whole World over a `Grid`: every
+region's terrain, mixed per sample where regions meet, with no border
+geometry (see the [design](../../../docs/implicit-region-blending.md)).
+`sample_blended_area` gives the same ground at a rectangle of points of
+any spacing, as a buffer of height and elevation pairs.
+
+- Supply a `procgena_terrain::lookup::BlendSource`: the World's region
+  graph, seed and elevation, and the validated, world-scaled settings of
+  the terrain in each region. Every terrain's noise comes from the
+  World's seed.
+- Each terrain's `edges.blend` is how far, in metres, it reaches past its
+  borders into its neighbours: at least 1 m, and a World cuts it to half
+  the spacing of its regions. Borders wander by the graph's `warp`
+  settings.
+- Regions whose ground is the same share one terrain, however their
+  settings are written. A sample inside one terrain takes that terrain's
+  ground exactly, to the last bit. A sample in a blend evaluates each
+  terrain with weight there once.
+- The host works out, for each world-anchored 8 × 8 block of samples,
+  the regions that can matter in it, in an order that depends on those
+  regions alone. A point sampled at the same level by two requests
+  therefore gets the same bits, whatever else each request covers.
+- A block may list at most 96 regions. Samples so far apart that a block
+  of them could list more anywhere in the world are refused, by a rule
+  that depends on the graph's settings, the warp, the widest blend and
+  the spacing alone: with the default regions 2 km wide, samples up to
+  256 m apart (chunk level 8) are served and coarser ones are not. A
+  request that asks about more than 65,536 regions is refused too, and
+  so is one past the regions the graph can name, some two thousand
+  million region spacings from the origin.
+- The result is natural ground only: no rivers, roads or labels yet. The
+  field it returns builds chunks exactly as one from `sample` does.
+
 ## Preview profile 1
 
 The profile evaluates natural ground. Matching base settings and seeds
@@ -158,10 +193,11 @@ build-time pin does not change the renderer's Metal math mode.
 ```sh
 cargo test --locked -p procgena_terrain_gpu --lib
 cargo test --locked -p procgena_terrain_gpu --lib --test gpu -- --include-ignored --test-threads=1
+cargo test --locked -p procgena_terrain_gpu --test blended -- --include-ignored --test-threads=1
 ```
 
-The second command needs a compute adapter and reads test buffers back
-for independent comparison. The refinement shader adapts Pecania's
+The second and third commands need a compute adapter and read test
+buffers back for independent comparison. The refinement shader adapts Pecania's
 heightfield example. Include [its license](PECANIA-LICENSE) with
 redistributions.
 

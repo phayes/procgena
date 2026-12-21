@@ -32,6 +32,8 @@ struct Edge {
 struct Field {
     elevation: array<Band, 2>,
     relief: array<Relief, 2>,
+    // Noise bands for the region lookup offsets in metres, x then z.
+    warp: array<Band, 2>,
     tilt: vec2f,
     step: f32,
     stride: u32,
@@ -60,6 +62,11 @@ struct Block { origin: vec2f, tilt: f32, pad: f32 }
 @group(0) @binding(5) var<storage, read> segments: array<Segment>;
 @group(0) @binding(6) var<storage, read_write> profile: array<f32>;
 @group(0) @binding(7) var<storage, read> scales: array<array<vec4f,2>>;
+// Blended ground uses a table of distinct terrains, each block's list of
+// region candidates, and their blend widths and bisectors.
+@group(0) @binding(8) var<storage, read> reliefs: array<Relief>;
+@group(0) @binding(9) var<storage, read> lists: array<u32>;
+@group(0) @binding(10) var<storage, read> pairs: array<vec4f>;
 
 fn band(b: Band, block: u32, p: vec2f, erosion: f32, ridge: bool) -> f32 {
     if b.count == 0u { return 0.; }
@@ -337,13 +344,15 @@ fn joined(block: u32, local: vec2f) -> f32 {
     return mix(weighted/total, r.offset+dot(h,scale), smoother(distance/field.zones[zone].strip));
 }
 
-// Block boundaries are anchored in the world, including the negative halo.
-// Every chunk sharing a point uses the same base cell and displacement.
-@compute @workgroup_size(WORKGROUP_SIZE)
-fn sample_field(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= arrayLength(&heights) { return; }
+// A sample's block index and (x, z) offset in metres from the block origin.
+struct Spot { block: u32, p: vec2f }
+
+// Locate the sample for an output index and apply any probe offset. On a chunk
+// grid the outer row and column start in the preceding blocks, so adjacent
+// chunks agree on the local coordinates of shared samples.
+fn spot(index: u32) -> Spot {
     let size = arrayLength(&heights) / select(1u, PROBES, field.stencil>0.);
-    let site = id.x%size;
+    let site = index%size;
     let xy = vec2u(site % field.stride, site / field.stride) + 7u;
     var block = (xy.y / 8u) * field.blocks + xy.x / 8u;
     var p = vec2f(xy % 8u) * field.step;
@@ -353,7 +362,16 @@ fn sample_field(@builtin(global_invocation_id) id: vec3u) {
         block=(cell.y+1u)*field.blocks+cell.x+1u;
         p=position-vec2f(cell)*(8.*field.step);
     }
-    p+=offset_at(id.x/size,field.stencil);
+    p+=offset_at(index/size,field.stencil);
+    return Spot(block, p);
+}
+
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn sample_field(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&heights) { return; }
+    let at = spot(id.x);
+    let block = at.block;
+    let p = at.p;
     let e = elevation(block, p);
     if field.zone_count != 0u {
         heights[id.x] = vec2f(e+joined(block,p),e);
@@ -362,4 +380,95 @@ fn sample_field(@builtin(global_invocation_id) id: vec3u) {
     let r = field.relief[0];
     let h = layers(r, block, p);
     heights[id.x] = vec2f(e + (r.offset + h.x + h.y + h.z), e);
+}
+
+// Each block has a four-word header in `lists` (`first`, `count`, `rows`,
+// unused). The `count` entries at `lists[first]` and onwards group regions by
+// terrain index. The `LIVE` bit marks regions that may contribute.
+//
+// A single terrain needs only one entry. For longer lists, `pairs[rows]` marks
+// the start of the blend widths, one per region, followed by a bisector for
+// each pair of sites.
+struct Listed { first: u32, count: u32, rows: u32 }
+const LIVE = 0x80000000u;
+
+fn listed(block: u32) -> Listed {
+    let k = 4u * block;
+    return Listed(lists[k], lists[k+1u], lists[k+2u]);
+}
+
+// Ground height at `p` for terrain `index`, in metres relative to the World
+// elevation.
+fn ground(index: u32, block: u32, p: vec2f) -> f32 {
+    let r = reliefs[index];
+    let h = layers(r, block, p);
+    return r.offset + h.x + h.y + h.z;
+}
+
+// Signed distance in metres from q to the bisector of sites a and b. Positive
+// means a is closer. Each pair is stored once, lower index first.
+fn past(list: Listed, a: u32, b: u32, q: vec2f) -> f32 {
+    let lo = min(a, b);
+    let hi = max(a, b);
+    let row = list.rows + list.count + lo*(2u*list.count - lo - 1u)/2u + (hi - lo - 1u);
+    let line = pairs[row];
+    let t = dot(line.xy, q) + line.z;
+    return select(-t, t, a < b);
+}
+
+// Weight of region i at q before normalisation. Each closer site reduces the
+// weight, which falls to zero one blend width past the bisector.
+fn kept(list: Listed, i: u32, q: vec2f) -> f32 {
+    var w = 1.;
+    for (var j = 0u; j < list.count; j++) {
+        if j == i { continue; }
+        let t = past(list, i, j, q);
+        if t < 0. {
+            w *= smoother(1. + t/pairs[list.rows + i].x);
+            if w == 0. { break; }
+        }
+    }
+    return w;
+}
+
+// Blended height relative to the World elevation. Use the warped point q for
+// region weights and the original point p for terrain heights.
+fn blended(block: u32, p: vec2f) -> f32 {
+    let list = listed(block);
+    var q = p;
+    if list.count > 1u {
+        q += vec2f(
+            band(field.warp[0], block, p, 0., false),
+            band(field.warp[1], block, p, 0., false));
+    }
+    var total = 0.;
+    var sum = 0.;
+    var terrains = 0u;
+    var only = 0.;
+    var share = 0.;
+    for (var i = 0u; i < list.count; i++) {
+        let word = lists[list.first + i];
+        let terrain = word & ~LIVE;
+        if (word & LIVE) != 0u { share += kept(list, i, q); }
+        // Sum the group's weights before sampling its terrain once.
+        if i + 1u == list.count || (lists[list.first + i + 1u] & ~LIVE) != terrain {
+            if share > 0. {
+                only = ground(terrain, block, p);
+                total += share;
+                sum += share * only;
+                terrains++;
+            }
+            share = 0.;
+        }
+    }
+    // Avoid rounding the height when only one terrain contributes.
+    return select(sum/total, only, terrains == 1u);
+}
+
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&heights) { return; }
+    let at = spot(id.x);
+    let e = elevation(at.block, at.p);
+    heights[id.x] = vec2f(e + blended(at.block, at.p), e);
 }

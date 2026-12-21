@@ -74,7 +74,9 @@ impl Default for BorderWarp {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum BorderWarpError {
-    /// The amplitude must be finite and not negative.
+    /// The requested amplitude in metres is negative or non-finite, or it
+    /// exceeds the range of `f32`, which
+    /// [`lookup::Warp`](crate::lookup::Warp) needs it within.
     Amplitude(f64),
     /// The wavelength must be finite and at least [`MIN_WARP_WAVELENGTH`].
     Wavelength(f64),
@@ -94,7 +96,8 @@ impl fmt::Display for BorderWarpError {
         match self {
             Self::Amplitude(a) => write!(
                 f,
-                "the border warp amplitude must be finite and not negative, not {a}"
+                "the border warp amplitude must be finite, not negative and within single \
+                 precision, not {a}"
             ),
             Self::Wavelength(w) => write!(
                 f,

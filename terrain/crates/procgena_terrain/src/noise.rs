@@ -248,7 +248,7 @@ fn gradient_noise_precise(p: DVec2, seed: u32) -> (f64, DVec2) {
 
 /// [`gradient_noise_precise`]'s value alone: the same value, bit for bit,
 /// for less work.
-fn gradient_noise_precise_value(p: DVec2, seed: u32) -> f64 {
+pub(crate) fn gradient_noise_precise_value(p: DVec2, seed: u32) -> f64 {
     let cell = PreciseCell::at(p, seed);
     precise_value(cell.ramps, cell.u)
 }

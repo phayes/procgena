@@ -33,7 +33,7 @@ sections:
     settings: [features.roads.enabled, features.roads.width, features.roads.min_width, features.roads.grade, features.roads.max_grade, features.roads.min_radius, features.roads.shoulder, features.roads.crossfall, features.roads.cut_slope, features.roads.fill_slope]
   - title: Borders
     part: land
-    settings: [edges.stiffness, edges.margin]
+    settings: [edges.stiffness, edges.margin, edges.blend]
 settings:
   default_seed:
     label: Seed
@@ -216,6 +216,13 @@ settings:
     label: Margin
     unit: m
     description: "The narrowest strip inside its region over which this terrain gives way from the shared border height to its own ground. Wider margins give gentler transitions."
+    range: [10, 2000]
+    step: 5
+    scale: exponential
+  edges.blend:
+    label: Blend
+    unit: m
+    description: "How far this terrain reaches past its borders into its neighbours, in a World that blends its regions. A wide blend fades out gently over the land next door; a narrow one keeps this terrain crisp. Two terrains always share the border between them equally."
     range: [10, 2000]
     step: 5
     scale: exponential

@@ -57,7 +57,7 @@ const PER_METRE: f64 = 1000.0;
 
 /// The distance between lattice rows, as a share of the spacing along a
 /// row: the rows of a hexagonal lattice.
-const ROW: f64 = 0.866_025_403_784_438_6;
+pub(crate) const ROW: f64 = 0.866_025_403_784_438_6;
 
 /// A region of a [`RegionGraph`]: the lattice cell its site belongs to.
 /// Convert it to and from the region's [`RegionId`] with
@@ -373,7 +373,7 @@ impl RegionGraph {
 
     /// How far sites move from the lattice, as a share of half the
     /// spacing: the jitter, or 0 for a lattice graph.
-    fn site_jitter(&self) -> f64 {
+    pub(crate) fn site_jitter(&self) -> f64 {
         match self.layout {
             Layout::Jittered => self.options.jitter,
             Layout::Lattice => 0.0,

@@ -103,6 +103,7 @@ kernels!(
     corner_pins,
     edge_profile,
     sample_field,
+    sample_blended,
     carve,
     survey_labels,
     capture_stream,

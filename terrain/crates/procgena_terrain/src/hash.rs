@@ -90,6 +90,10 @@ pub(crate) const GRAPH_SITE_X: &str = "terrain.graph.site_x";
 pub(crate) const GRAPH_SITE_Z: &str = "terrain.graph.site_z";
 /// The irregularities of region borders made by the border warp.
 pub(crate) const GRAPH_BORDER_WARP: &str = "terrain.graph.border_warp";
+/// Seed key for the x offset of a warped region lookup.
+pub(crate) const GRAPH_LOOKUP_WARP_X: &str = "terrain.graph.lookup_warp_x";
+/// Seed key for the z offset of a warped region lookup.
+pub(crate) const GRAPH_LOOKUP_WARP_Z: &str = "terrain.graph.lookup_warp_z";
 /// How far each corner of a lattice graph drifts from the lattice.
 pub(crate) const GRAPH_CORNER_DRIFT: &str = "terrain.graph.corner_drift";
 /// The gully cells' jitter. A fixed seed, the same in every world, so
@@ -122,6 +126,8 @@ pub(crate) const KEYS: &[&str] = &[
     GRAPH_SITE_X,
     GRAPH_SITE_Z,
     GRAPH_BORDER_WARP,
+    GRAPH_LOOKUP_WARP_X,
+    GRAPH_LOOKUP_WARP_Z,
     GRAPH_CORNER_DRIFT,
     GULLY_CELLS,
     REGION_LOCAL,

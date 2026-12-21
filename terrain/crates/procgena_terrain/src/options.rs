@@ -17,6 +17,12 @@ pub const MAX_HEIGHT: f32 = 1.0e4;
 /// The widest edge margin accepted, in metres.
 pub const MAX_MARGIN: f32 = 1.0e4;
 
+/// Minimum allowed [`EdgeOptions::blend`] in metres.
+pub const MIN_BLEND: f32 = 1.0;
+
+/// Maximum allowed [`EdgeOptions::blend`] in metres.
+pub const MAX_BLEND: f32 = 2.5e4;
+
 /// The strongest erosion damping accepted.
 pub const MAX_EROSION: f32 = 10.0;
 
@@ -280,6 +286,14 @@ pub struct EdgeOptions {
     /// where the two sides' typical heights lie far apart. Must be positive
     /// and at most [`MAX_MARGIN`]. Wider margins give gentler transitions.
     pub margin: f32,
+    /// How far this terrain fades into neighbouring regions, in metres. A
+    /// wider blend gives a gentler transition. Each side sets its own width.
+    /// Where only two regions meet, each contributes half the ground height at
+    /// the border, even if their widths differ.
+    ///
+    /// Choose a value from [`MIN_BLEND`] to [`MAX_BLEND`] inclusive. A World
+    /// limits the effective width to half its region spacing.
+    pub blend: f32,
 }
 
 impl Default for BaseOptions {
@@ -314,6 +328,7 @@ impl Default for EdgeOptions {
         Self {
             stiffness: 1.0,
             margin: 100.0,
+            blend: 150.0,
         }
     }
 }
@@ -493,6 +508,12 @@ impl TerrainOptions {
             |v| v > 0.0 && v <= MAX_MARGIN,
             "positive and at most MAX_MARGIN",
         )?;
+        check(
+            "edges.blend",
+            e.blend,
+            |v| (MIN_BLEND..=MAX_BLEND).contains(&v),
+            "from MIN_BLEND to MAX_BLEND",
+        )?;
 
         // Features.
         let width = |v: f32| v > 0.0 && v <= MAX_PORT_WIDTH;
@@ -649,7 +670,7 @@ mod tests {
     #[test]
     fn bad_values_are_rejected() {
         type Case = (&'static str, fn(&mut TerrainOptions));
-        let cases: [Case; 22] = [
+        let cases: [Case; 23] = [
             ("base.elevation", |o| o.base.elevation = f32::NAN),
             ("base.erosion", |o| o.base.erosion = -1.0),
             ("base.swells.height", |o| {
@@ -669,6 +690,7 @@ mod tests {
             ("base.mountains.octaves", |o| o.base.mountains.octaves = 0),
             ("edges.stiffness", |o| o.edges.stiffness = 0.0),
             ("edges.margin", |o| o.edges.margin = f32::INFINITY),
+            ("edges.blend", |o| o.edges.blend = 0.5),
             ("features.rivers.width", |o| o.features.rivers.width = 100.0),
             ("features.roads.min_width", |o| {
                 o.features.roads.min_width = 0.0

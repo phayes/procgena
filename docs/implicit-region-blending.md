@@ -146,8 +146,10 @@ block's list of candidate sites the same way:
    even where its own weight is zero. A site kept only for this is not
    possibly live: the shader uses it in other sites' weights and never
    works out its own.
-5. Put the list in a fixed order, so a block's list is the same whoever
-   builds it, and upload it with the bisector of each pair (section 5).
+5. Put the list in an order that depends on the block's regions alone,
+   and upload it with the bisector of each pair (section 5). The shader
+   adds and multiplies in list order, so an order that depended on what
+   else a request sampled would change the last bits of a shared point.
 
 Both tests are made in `f64` and leave a small margin, so that rounding
 in the shader's `f32` can never make a rejected site matter.
@@ -183,8 +185,13 @@ it covers several regions and its list grows with it. The work per
 sample is then the list length times the number of possibly live sites.
 Today a coarse chunk evaluates its whole lattice once per region it
 touches, so this should still be less, but it has not been measured.
-Finer list cells at coarse levels are the next step if timings ask for
-them.
+The pairs of a list grow with the square of its length, so the first
+build refuses samples so far apart that a block of them could list more
+than 96 sites anywhere in the World. The rule reads the graph's
+settings, the warp, the widest blend and the spacing, never the place,
+so a spacing is served everywhere or nowhere: with regions 2 km wide,
+up to 256 m (chunk level 8). Lists for cells finer than a block are
+what coarse levels need next.
 
 **The two graph layouts.** `RegionGraph::new` jitters each site inside
 its lattice cell. `RegionGraph::lattice`, which a World with weighted
@@ -386,10 +393,13 @@ collapse into these widths.
   screenshots.
 - **Cap (decided):** each width is clamped to half the lattice spacing
   `S`. That bounds the host's search for candidates (section 1). A
-  request above the cap is clamped silently at validation, and
-  documented on the setting. The jittered, warped borders hide the cap.
-- **Floor:** a width must be positive. Zero would be a cliff, so
-  validation refuses it.
+  wider request is cut silently when the World looks its regions up
+  (the recipe does not know the World's spacing), and the setting says
+  so. The jittered, warped borders hide the cap.
+- **Floor:** a width is at least 1 m, and validation refuses less. A
+  narrower blend is a cliff, and thinner than the shader's `f32` can
+  place a bisector from a site kilometres away: rounding could then
+  leave every site at a junction with no weight at all.
 
 ### 4. What gets blended
 
@@ -410,8 +420,9 @@ group's weights summed, so neighbours that share a recipe count as one:
   to the same `Relief` (the same recipe, or equal resolved settings),
   evaluate it once and skip the blend. This replaces the equivalence
   test (`same_relief`) and the "plain region" path from TB, per sample
-  and with no bookkeeping. It is exact: a World of one recipe gives the
-  unblended relief bit for bit.
+  and with no bookkeeping. It is exact: no weight touches the result, so
+  a sample inside one terrain gets the same bits whether or not its
+  block lists other terrains.
 - **Several groups:** evaluate each group's relief once and blend the
   results by the group weights. This is continuous for any recipes, and
   it is what gets built first.
@@ -491,6 +502,17 @@ Replace the `Zone`, `Edge`, `Segment`, profile and `scales` buffers with:
 
 The octave table stays per block, for precision. It gains the warp's
 octaves, and holds each distinct `Relief`'s bands.
+
+A block whose possibly live sites all hold one `Relief` lists that
+`Relief` alone. Every sample still goes through the same code, whether
+its block lists one terrain or several, so that a terrain's ground is
+worked out by one piece of compiled code and comes out the same in both.
+
+Sites that hold one `Relief` sit together in a list, so the shader reads
+each terrain once. The groups are ordered by the smallest region id in
+each, and sites within a group by region id. Two regions hold one
+`Relief` when their ground is the same, however their settings are
+written: a setting of a layer that is switched off does not count.
 
 ### 6. Gradients
 
@@ -633,8 +655,11 @@ each moved test and keep its intent.
   of slope between neighbouring samples shrinks with the spacing too.
 - **Borders are 50/50:** on the border between two regions their weights
   are equal, whatever their widths and whatever else is near.
-- **Fast path is exact:** a world of one recipe gives the unblended relief
-  at every point, bit for bit.
+- **Fast path is exact:** wherever one region alone has weight, the
+  blended ground is the ground of a World holding that region's terrain
+  everywhere, bit for bit. Against the old single-terrain kernel a World
+  of one recipe agrees only to the last binary place or two: two
+  separately compiled programs may round the same sum differently.
 - **No sag:** two mountain regions with equal settings meet with no drop
   in ridge contrast. Once the refinements of section 4 are in: two
   mountain recipes that share a wavelength keep full ridge contrast

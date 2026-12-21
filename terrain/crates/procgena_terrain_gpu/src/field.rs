@@ -1,3 +1,4 @@
+mod blended;
 mod planned;
 pub use planned::{Area, AreaSample};
 mod regions;
@@ -156,6 +157,7 @@ struct Relief {
 struct Params {
     elevation: [BandDesc; 2],
     relief: [Relief; 2],
+    warp: [BandDesc; 2],
     tilt: [f32; 2],
     step: f32,
     stride: u32,
@@ -443,6 +445,7 @@ impl Generator {
         let params = Params {
             elevation,
             relief,
+            warp: Zeroable::zeroed(),
             tilt: e.tilt.as_vec2().to_array(),
             step: step as f32,
             stride,

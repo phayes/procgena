@@ -2543,8 +2543,25 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   lattice graph layout becomes; inclusions; and the cover questions
   listed under "Still open" in the design.
 - **Status (2026-12-21):** design revised (weights as a product over
-  pairs of sites, candidate sites built per block on the host); nothing
-  built yet.
+  pairs of sites, candidate sites built per block on the host). Built
+  and tested, beside the old path and not yet used by any World:
+  - the engine-free lookup (`procgena_terrain::lookup`): the regions
+    that can matter in an area, their weights at a point, and the warp;
+  - a terrain recipe's blend width, `edges.blend`;
+  - the blended natural ground on the GPU
+    (`Generator::sample_blended`, `sample_blended_area`), one
+    evaluation per distinct terrain with weight at a sample.
+- **Limits of what is built:** a block of samples may list at most 96
+  regions, so samples more than 256 m apart (chunk levels above 8, for
+  regions 2 km wide) are refused; a blend is at least 1 m wide; the
+  warp's steepness is not checked, so a large amplitude for its
+  wavelength can fold regions into patches.
+- **Next:** read owners back from the GPU; lists for cells finer than a
+  block, so coarse levels can be sampled; merge terrains that share a
+  wavelength and keep contrast between those that don't (section 4 of
+  the design); then switch `WorldTerrain`'s chunks and Studio to the
+  blended ground, with timings and screenshots, and settle the warp's
+  strength from them.
 
 #### TR: Retire the CPU terrain height
 

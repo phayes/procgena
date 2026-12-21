@@ -294,6 +294,7 @@ fn terrain_inspector_covers_every_relief_and_border_control() {
             "base.mountains.octaves",
             "edges.stiffness",
             "edges.margin",
+            "edges.blend",
         ]
     );
     let mut invalid = spec;

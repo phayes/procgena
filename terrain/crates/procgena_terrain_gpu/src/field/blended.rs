@@ -1,0 +1,420 @@
+//! Sample a World's ground on the GPU. Near borders, each sample combines the
+//! heights of neighbouring terrains.
+use super::*;
+use procgena_terrain::{
+    RegionKey,
+    lookup::{self, Bisector, BlendSource, Candidate, LookupError, Warp},
+};
+use std::collections::HashMap;
+
+/// High bit of a terrain index. Set when the region might contribute to the
+/// block. Must match `LIVE` in `field.wesl`.
+const LIVE: u32 = 1 << 31;
+
+/// Distance from the centre of an 8 × 8 block to its first sample, measured in
+/// sample steps.
+const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
+
+/// Maximum candidate count per block. Check the worst case for the sample
+/// spacing so the same spacing limit applies throughout the World.
+const MAX_LISTED: usize = 96;
+
+/// Maximum number of distinct regions queried across all blocks in a request.
+const MAX_REGIONS: usize = 1 << 16;
+
+/// Caches region settings and shared terrain data for one sampling request.
+struct Terrains<'a> {
+    world: &'a dyn BlendSource,
+    /// Validated settings by region, with the World seed applied.
+    options: HashMap<RegionKey, TerrainOptions>,
+    /// Index into `reliefs` for each region added to a block.
+    indices: HashMap<RegionKey, u32>,
+    /// Maps each distinct combination of ground settings to a relief index.
+    grounds: HashMap<Vec<u64>, u32>,
+    reliefs: Vec<Relief>,
+}
+
+impl<'a> Terrains<'a> {
+    fn new(world: &'a dyn BlendSource) -> Self {
+        Self {
+            world,
+            options: HashMap::new(),
+            indices: HashMap::new(),
+            grounds: HashMap::new(),
+            reliefs: Vec::new(),
+        }
+    }
+
+    /// Returns cached settings for `key`, loading them on first use. Fails if
+    /// the region limit is reached or the settings are missing or invalid.
+    fn options(&mut self, key: RegionKey) -> Result<&TerrainOptions, String> {
+        if !self.options.contains_key(&key) {
+            if self.options.len() >= MAX_REGIONS {
+                return Err("The request covers too many regions for the blended ground".into());
+            }
+            let mut options = self.world.terrain(key)?;
+            options.validate().map_err(|e| e.to_string())?;
+            options.default_seed = self.world.seed();
+            self.options.insert(key, options);
+        }
+        Ok(&self.options[&key])
+    }
+
+    /// Returns the region's configured blend width in metres before any cap.
+    fn width(&mut self, key: RegionKey) -> Result<f64, String> {
+        Ok(f64::from(self.options(key)?.edges.blend))
+    }
+
+    /// Returns the region's index in `reliefs`, registering new noise bands in
+    /// `desc` as needed. Regions with identical ground share an index.
+    fn terrain(&mut self, desc: &mut Descriptors, key: RegionKey) -> Result<u32, String> {
+        if let Some(&known) = self.indices.get(&key) {
+            return Ok(known);
+        }
+        let base = self.options(key)?.base.clone();
+        let (mut bands, threshold) = field::relief_bands(&self.options[&key]);
+        // Ignore trailing octaves with zero weight when comparing terrains.
+        for band in &mut bands {
+            while band.octaves.last().is_some_and(|o| o.weight == 0.) {
+                band.octaves.pop();
+            }
+        }
+        let next = self.reliefs.len() as u32;
+        let index = *self
+            .grounds
+            .entry(ground_key(&bands, threshold, &base))
+            .or_insert(next);
+        if index == next {
+            self.reliefs.push(Relief {
+                bands: bands.map(|b| desc.band(b)),
+                offset: base.elevation,
+                erosion: base.erosion,
+                threshold,
+                stiffness: 0.,
+            });
+        }
+        self.indices.insert(key, index);
+        Ok(index)
+    }
+}
+
+/// Identifies terrains that give the same height at every point. Ignore
+/// settings for inactive layers.
+fn ground_key(bands: &[Band; 4], threshold: f32, base: &procgena_terrain::BaseOptions) -> Vec<u64> {
+    // Treat elevations of −0 and +0 as equal.
+    let mut key = vec![u64::from((base.elevation + 0.).to_bits())];
+    for band in bands {
+        key.push(band.octaves.len() as u64);
+        if band.octaves.is_empty() {
+            continue;
+        }
+        key.push(u64::from(band.amount.to_bits()));
+        key.push(u64::from(band.normalization.to_bits()));
+        for octave in &band.octaves {
+            key.extend([
+                u64::from(octave.seed),
+                u64::from(octave.weight.to_bits()),
+                octave.transform.x.to_bits(),
+                octave.transform.y.to_bits(),
+            ]);
+        }
+    }
+    // Only hills use erosion and only mountain ridges use the threshold.
+    let [_, hills, _, ridges] = bands;
+    key.push(u64::from(!hills.octaves.is_empty()) * u64::from((base.erosion + 0.).to_bits()));
+    key.push(u64::from(!ridges.octaves.is_empty()) * u64::from(threshold.to_bits()));
+    key
+}
+
+/// Candidate data for all sample blocks, packed for `lists` and `pairs` in
+/// `field.wesl`.
+struct Lists {
+    words: Vec<u32>,
+    rows: Vec<[f32; 4]>,
+    /// Size limit in bytes for each buffer.
+    limit: u64,
+}
+
+impl Lists {
+    fn new(blocks: u32, limit: u64) -> Self {
+        Self {
+            words: vec![0; 4 * blocks as usize],
+            rows: Vec::new(),
+            limit,
+        }
+    }
+
+    /// Stores the candidates and terrain indices for `block`. Pass the world
+    /// position of the block's first sample as `origin`. Fails if no region
+    /// can contribute or a list or buffer exceeds its limit.
+    fn block(
+        &mut self,
+        block: usize,
+        origin: DVec2,
+        mut listed: Vec<(Candidate, u32)>,
+    ) -> Result<(), String> {
+        // If all contributing regions share a terrain, record just its index
+        // and skip the pair data.
+        let mut live = listed
+            .iter()
+            .filter(|(c, _)| c.possibly_live)
+            .map(|&(_, terrain)| terrain);
+        let whole = live.next().ok_or("A block of samples has no region")?;
+        if live.all(|terrain| terrain == whole) {
+            listed = vec![];
+        }
+        let pairs = listed.len() * listed.len().saturating_sub(1) / 2;
+        if listed.len() > MAX_LISTED
+            || (self.words.len() + listed.len().max(1)) as u64 * 4 > self.limit
+            || (self.rows.len() + listed.len() + pairs) as u64 * 16 > self.limit
+        {
+            return Err(
+                "The samples are too far apart for the blended ground: a block of them spans \
+                 too many regions"
+                    .into(),
+            );
+        }
+        if listed.is_empty() {
+            let header = [self.words.len() as u32, 1, 0];
+            self.words[4 * block..4 * block + 3].copy_from_slice(&header);
+            self.words.push(whole | LIVE);
+            return Ok(());
+        }
+
+        // Group regions by terrain so the shader samples each terrain once.
+        // Sort groups by their lowest region key to keep the addition order
+        // stable when another request assigns different indices.
+        let mut firsts = HashMap::new();
+        for &(c, terrain) in &listed {
+            let first = firsts.entry(terrain).or_insert(c.key);
+            *first = (*first).min(c.key);
+        }
+        listed.sort_by_key(|&(c, terrain)| (firsts[&terrain], c.key));
+        let header = [
+            self.words.len() as u32,
+            listed.len() as u32,
+            self.rows.len() as u32,
+        ];
+        self.words[4 * block..4 * block + 3].copy_from_slice(&header);
+        self.words.extend(
+            listed
+                .iter()
+                .map(|&(c, terrain)| terrain | if c.possibly_live { LIVE } else { 0 }),
+        );
+
+        // Store widths first, then one bisector per pair in block coordinates.
+        self.rows
+            .extend(listed.iter().map(|(c, _)| [c.width as f32, 0., 0., 0.]));
+        for (i, (a, _)) in listed.iter().enumerate() {
+            for (b, _) in &listed[i + 1..] {
+                let line = Bisector::new(a.site, b.site, origin);
+                let normal = line.normal.as_vec2();
+                self.rows.push([normal.x, normal.y, line.offset as f32, 0.]);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Generator {
+    /// Records GPU commands in `encoder` to sample the blended ground of
+    /// `world` over `grid`. The ground height includes the World's underlying
+    /// elevation. Use 1 to 8 chunks per axis at a supported level.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid grid, an out-of-range search, invalid
+    /// World settings or a missing or invalid terrain. Sampling also fails if
+    /// the spacing could span too many regions, the request covers too many
+    /// regions or the data exceeds device limits.
+    pub fn sample_blended(
+        &self,
+        encoder: &mut CommandEncoder,
+        grid: Grid,
+        world: &dyn BlendSource,
+    ) -> Result<Field, String> {
+        grid.check()?;
+        let heights = self.blend_lattice(encoder, grid.into(), world)?;
+        Ok(self.finish_grid(
+            encoder,
+            grid,
+            heights,
+            None,
+            procgena_terrain::tin::TinTolerance::GENERAL,
+        ))
+    }
+
+    /// Records GPU commands in `encoder` to sample `world` on a rectangular
+    /// grid starting at `first` in world metres. Supply non-zero `width` and
+    /// `depth` and a positive spacing `step` in metres along both axes.
+    ///
+    /// The buffer contains `width × depth` pairs of `f32` values, with x
+    /// varying fastest. Each pair gives the ground height followed by the
+    /// underlying World elevation, both in metres.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `first` is non-finite, either dimension is zero or
+    /// `step` fails to convert to a positive normal `f32`. The same search,
+    /// terrain and device limits apply as for
+    /// [`sample_blended`](Self::sample_blended). The spacing limit applies
+    /// even to a single sample.
+    pub fn sample_blended_area(
+        &self,
+        encoder: &mut CommandEncoder,
+        world: &dyn BlendSource,
+        first: DVec2,
+        step: f64,
+        width: u32,
+        depth: u32,
+    ) -> Result<Buffer, String> {
+        let lattice = Lattice {
+            first: first + step,
+            step,
+            stride: width,
+            rows: depth,
+            survey: false,
+            sites: None,
+        };
+        self.blend_lattice(encoder, lattice, world)
+    }
+
+    fn blend_lattice(
+        &self,
+        encoder: &mut CommandEncoder,
+        lattice: Lattice<'_>,
+        world: &dyn BlendSource,
+    ) -> Result<Buffer, String> {
+        let Lattice {
+            first,
+            step,
+            stride,
+            rows,
+            ..
+        } = lattice;
+        let d = &self.device;
+        let limits = d.limits();
+        let limit = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
+        let len = u64::from(stride) * u64::from(rows);
+        if !first.is_finite()
+            || !(step as f32).is_normal()
+            || step <= 0.
+            || len == 0
+            || len > limit / 8
+            || len.div_ceil(64) > u64::from(limits.max_compute_workgroups_per_dimension)
+        {
+            return Err("Invalid or oversized terrain lattice".into());
+        }
+
+        // All regions share the underlying elevation and border warp.
+        let e = world.elevation();
+        e.validate().map_err(|e| e.to_string())?;
+        let graph = world.graph();
+        let warp = Warp::new(world.seed(), &graph.options().warp).map_err(|e| e.to_string())?;
+        let mut desc = Descriptors::default();
+        let elevation = field::elevation_bands(world.seed(), e).map(|b| desc.band(b));
+        let warp_bands = warp.bands().clone().map(|b| desc.band(b));
+
+        // Include the maximum warp in the search radius. Check the largest
+        // possible list before looking up any regions.
+        let reach = BLOCK_REACH * step + warp.amplitude();
+        let widest = world.max_blend().min(0.5 * graph.options().size);
+        if widest < f64::from(procgena_terrain::MIN_BLEND) {
+            return Err("The widest blend of a world is narrower than any blend may be".into());
+        }
+        let most = lookup::most_candidates(graph, reach, widest);
+        if most.is_nan() || most > MAX_LISTED as f64 {
+            return Err(
+                "The samples are too far apart for the blended ground: a block of them spans \
+                 too many regions"
+                    .into(),
+            );
+        }
+
+        // Build a candidate list for each block, including the outer samples.
+        let nx = (stride + 7).div_ceil(8);
+        let nz = (rows + 7).div_ceil(8);
+        let mut terrains = Terrains::new(world);
+        let mut lists = Lists::new(nx * nz, limit);
+        let mut origins = Vec::with_capacity((nx * nz) as usize);
+        for z in 0..nz {
+            for x in 0..nx {
+                let origin = first + (DVec2::new(x.into(), z.into()) - 1.) * (8. * step);
+                let centre = origin + DVec2::splat(4. * step);
+                let candidates =
+                    lookup::candidates(graph, centre, reach, widest, |key| terrains.width(key))
+                        .map_err(|error| match error {
+                            LookupError::OutOfRange => error.to_string(),
+                            LookupError::Width(reason) => reason,
+                        })?;
+                let mut listed = Vec::with_capacity(candidates.len());
+                for candidate in candidates {
+                    listed.push((candidate, terrains.terrain(&mut desc, candidate.key)?));
+                }
+                lists.block(origins.len(), origin, listed)?;
+                origins.push(origin);
+            }
+        }
+
+        // With all terrain bands registered, check storage before computing
+        // each octave's coordinates for every block.
+        let blocks = origins.len() as u64;
+        if e.bumps.len() as u64 + 1 > limit / (blocks * 16)
+            || desc.octaves.len() as u64 * 32 * blocks > limit
+            || terrains.reliefs.len() as u64 * size_of::<Relief>() as u64 > limit
+            || lists.rows.iter().flatten().any(|v| !v.is_finite())
+        {
+            return Err("Blended terrain descriptors exceed storage or coordinate limits".into());
+        }
+        for &origin in &origins {
+            desc.block(e, origin, 7. * step)?;
+        }
+
+        let params = Params {
+            elevation,
+            relief: Zeroable::zeroed(),
+            warp: warp_bands,
+            tilt: e.tilt.as_vec2().to_array(),
+            step: step as f32,
+            stride,
+            blocks: nx,
+            octaves: desc.octaves.len() as u32,
+            bumps: e.bumps.len() as u32,
+            zone_count: 0,
+            edge_count: 0,
+            shared: 0,
+            open: 0,
+            stencil: 0.,
+            bump_base: desc.blocks.len() as u32,
+            extent: 0.,
+            padding: [0; 2],
+            zones: Zeroable::zeroed(),
+            edges: Zeroable::zeroed(),
+        };
+        desc.blocks.extend_from_slice(&desc.bumps);
+
+        // Upload the block data and sample the entire grid in one pass.
+        let origin = upload(d, "field origins and bumps", &desc.blocks);
+        let heights = storage(d, "blended terrain field", len * 8, U::COPY_SRC);
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        self.k
+            .sample_blended
+            .bind(
+                d,
+                &[
+                    (0, &upload(d, "field settings", &[params])),
+                    (1, &upload(d, "octaves", &desc.transforms)),
+                    (2, &origin),
+                    (3, &origin),
+                    (4, &heights),
+                    (8, &upload(d, "terrains", &terrains.reliefs)),
+                    (9, &upload(d, "candidate regions", &lists.words)),
+                    (10, &upload(d, "candidate widths and pairs", &lists.rows)),
+                ],
+            )
+            .run(&mut pass, (len as u32).div_ceil(64));
+        Ok(heights)
+    }
+}
