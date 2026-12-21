@@ -1,21 +1,25 @@
-//! Writes shaded relief images of a World's blended ground, to judge by
-//! eye how its regions meet.
+//! Render two shaded maps to see how a World's ground blends across region
+//! borders. You need a GPU that supports compute shaders.
 //!
 //! ```bash
-//! cargo run --release -p procgena_terrain_gpu --example blended_world -- target/blended_world
+//! cargo run --release -p procgena_terrain_gpu --example blended_world \
+//!     -- target/blended_world
 //! ```
 //!
-//! Each image is a binary PPM of the default world layout (regions 2 km
-//! wide, the default warp and world elevation) with the built-in recipes
-//! mixed region by region, for seeds 1 and 2. It covers 4 km square at 4 m
-//! a pixel, tinted by recipe, with the tints mixed where recipes blend.
+//! The optional last argument is the output directory. It defaults to
+//! `target/blended_world`. Open `blended_seed1.ppm` and `blended_seed2.ppm`
+//! in a viewer that supports binary PPM images. Each map covers 4 km × 4 km
+//! around the World origin at 4 m per pixel.
 //!
-//! `procgena_terrain`'s `seam_spike` example, run with `shipped`, draws the
-//! same worlds with the same recipes, framing and tints, joined along
-//! stored borders. The borders themselves fall in different places, and
-//! only that example draws rivers, ponds and roads.
+//! The maps use the default World layout and built-in terrain recipes.
+//! Colours mix in the same proportions as the regions' heights. Several
+//! recipes share each colour, so a blend can be visible only in the shading.
+//! The reported percentage counts pixels where more than one region
+//! contributes, even if the recipes match.
 //!
-//! Needs a GPU that runs compute shaders.
+//! For comparison, run the `seam_spike` example in `procgena_terrain` with
+//! `shipped` as its second argument. It uses the same seeds and framing, but
+//! follows stored borders and includes rivers, ponds and roads.
 
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
@@ -35,30 +39,30 @@ use procgena_terrain::{
 use procgena_terrain_gpu::Generator;
 use wgpu::{BufferUsages, Device, Queue};
 
-/// Image size in pixels, and metres per pixel.
+/// Number of pixels along each side of the square map.
 const PIXELS: u32 = 1000;
+/// Distance in metres between adjacent samples along either axis.
 const STEP: f64 = 4.0;
 
-/// The image is sampled in this many tiles a side, to keep each request
-/// within a modest GPU's storage limits.
+/// Tiles per side. Sampling one tile at a time limits GPU memory use.
 const TILES: u32 = 2;
 
-/// Region tints, by recipe.
+/// Recipe colours, repeated in order across the built-in recipes.
 const TINTS: [Vec3; 3] = [
     Vec3::new(0.75, 0.9, 0.6),
     Vec3::new(0.85, 0.8, 0.95),
     Vec3::new(0.95, 0.85, 0.6),
 ];
 
-/// The built-in recipe for `region`, by a hash of its id: its index in
-/// [`builtin::KEYS`].
+/// Returns the index in `builtin::KEYS` for this region. The same region ID
+/// always selects the same recipe.
 fn recipe_index(region: RegionId) -> usize {
     let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
     hash as usize % builtin::KEYS.len()
 }
 
-/// The default world layout seeded with `seed`, each region holding a
-/// built-in recipe.
+/// Creates a World with the given seed, the default region layout and a
+/// built-in terrain recipe for each region.
 fn world(seed: u32) -> WorldTerrain {
     let recipes: Vec<TerrainOptions> = builtin::KEYS.map(builtin::options).to_vec();
     let source =
@@ -70,13 +74,14 @@ fn world(seed: u32) -> WorldTerrain {
     WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
 }
 
-/// The world position of pixel (`i`, `j`), in metres. The image is centred
-/// on the origin.
+/// Returns the world coordinates in metres of column `i`, row `j`. Pixel
+/// (500, 500) lies at the origin.
 fn position(i: u32, j: u32) -> DVec2 {
     (DVec2::new(f64::from(i), f64::from(j)) - f64::from(PIXELS / 2)) * STEP
 }
 
-/// The blended ground height of every pixel, row by row.
+/// Returns one blended ground height in metres per pixel, in row order. Fails
+/// if GPU sampling or readback fails or any height is non-finite.
 fn heights(
     device: &Device,
     queue: &Queue,
@@ -88,7 +93,7 @@ fn heights(
     for tile in 0..TILES * TILES {
         let (column, row) = (tile % TILES * side, tile / TILES * side);
 
-        // Sample the tile, and copy it somewhere it can be read from.
+        // Copy the GPU samples into a buffer the CPU can read.
         let mut encoder = device.create_command_encoder(&Default::default());
         let first = position(column, row);
         let sampled =
@@ -110,7 +115,8 @@ fn heights(
         device.poll(wgpu::PollType::wait_indefinitely())?;
         receiver.recv()??;
 
-        // Each sample is its ground height, then the world elevation.
+        // Use the first value of each pair. The ground height already
+        // includes the World elevation stored in the second value.
         let mapped = staging.get_mapped_range(..)?;
         let samples: &[[f32; 2]] = bytemuck::cast_slice(&mapped);
         for (k, sample) in samples.iter().enumerate() {
@@ -124,7 +130,7 @@ fn heights(
     Ok(heights)
 }
 
-/// Each region's blend width in metres and its tint, looked up once.
+/// Caches each region's blend width in metres and its recipe colour.
 struct Regions<'a> {
     world: &'a WorldTerrain,
     known: HashMap<RegionKey, (f64, Vec3)>,
@@ -140,8 +146,8 @@ impl Regions<'_> {
         })
     }
 
-    /// The tint at `p`: each region's own, mixed as the ground is. Also
-    /// whether more than one region has a share there.
+    /// Returns the mixed colour at world point `p` in metres and whether more
+    /// than one region contributes, even if their colours match.
     fn tint(&mut self, graph: &RegionGraph, warp: &Warp, p: DVec2) -> (Vec3, bool) {
         let at = p + warp.displacement(p);
         let listed = lookup::candidates(graph, at, 0.0, f64::INFINITY, |key| {
@@ -161,7 +167,8 @@ impl Regions<'_> {
     }
 }
 
-/// Writes `heights` as a shaded relief image of `world`.
+/// Writes a shaded binary PPM to `path`, replacing any existing file. Pass
+/// one height in metres per pixel in row order.
 fn write(path: &Path, world: &WorldTerrain, heights: &[f32]) -> Result<(), Box<dyn Error>> {
     let light = Vec3::new(-0.5, 0.8, -0.4).normalize();
     let warp = Warp::new(BlendSource::seed(world), &world.graph().options().warp)?;
@@ -173,7 +180,8 @@ fn write(path: &Path, world: &WorldTerrain, heights: &[f32]) -> Result<(), Box<d
     let mut bytes = format!("P6\n{PIXELS} {PIXELS}\n255\n").into_bytes();
     for j in 0..PIXELS {
         for i in 0..PIXELS {
-            // Normal from neighbouring samples.
+            // Estimate the surface slope from neighbouring heights to work
+            // out how much light reaches this pixel.
             let h = |di: i32, dj: i32| {
                 let x = (i as i32 + di).clamp(0, PIXELS as i32 - 1) as u32;
                 let z = (j as i32 + dj).clamp(0, PIXELS as i32 - 1) as u32;

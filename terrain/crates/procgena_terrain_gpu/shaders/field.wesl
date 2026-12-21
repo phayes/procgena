@@ -382,15 +382,23 @@ fn sample_field(@builtin(global_invocation_id) id: vec3u) {
     heights[id.x] = vec2f(e + (r.offset + h.x + h.y + h.z), e);
 }
 
-// Each block has a four-word header in `lists` (`first`, `count`, `rows`,
-// unused). The `count` entries at `lists[first]` and onwards group regions by
-// terrain index. The `LIVE` bit marks regions that may contribute.
+// Each block uses four words in `lists`. The first three give `first`,
+// `count` and `rows`. The fourth is unused. Read `count` terrain indices
+// starting at `lists[first]`. Regions with the same terrain are consecutive.
 //
-// A single terrain needs only one entry. For longer lists, `pairs[rows]` marks
-// the start of the blend widths, one per region, followed by a bisector for
-// each pair of sites.
+// One index covers a whole block of identical ground. Otherwise, read one row
+// per region starting at `pairs[rows]`. Each row gives the blend width and
+// the site's (x, z) offset from the block origin in metres. The lines halfway
+// between each pair of sites follow these rows.
 struct Listed { first: u32, count: u32, rows: u32 }
-const LIVE = 0x80000000u;
+
+// Maximum candidates per block. Must match `MAX_LISTED` in blended.rs.
+const MOST = 96u;
+
+// Cap squared distances at FARTHEST so DONE sorts after every unvisited site.
+// DONE marks a site we have already processed.
+const FARTHEST = 1.0e38;
+const DONE = 3.0e38;
 
 fn listed(block: u32) -> Listed {
     let k = 4u * block;
@@ -416,42 +424,94 @@ fn past(list: Listed, a: u32, b: u32, q: vec2f) -> f32 {
     return select(-t, t, a < b);
 }
 
-// Weight of region i at q before normalisation. Each closer site reduces the
-// weight, which falls to zero one blend width past the bisector.
-fn kept(list: Listed, i: u32, q: vec2f) -> f32 {
-    var w = 1.;
-    for (var j = 0u; j < list.count; j++) {
-        if j == i { continue; }
-        let t = past(list, i, j, q);
-        if t < 0. {
-            w *= smoother(1. + t/pairs[list.rows + i].x);
-            if w == 0. { break; }
-        }
-    }
-    return w;
+// Beyond the border, measure distance u in units of the region's blend width.
+// The share falls from ½ at an initial rate of `slope` per width and levels
+// off at zero when u reaches 1.
+fn falling(u: f32, slope: f32) -> f32 {
+    let v = clamp(u, 0., 1.);
+    let k = 1. - v;
+    return k*k*k * (.5 + (1.5 - slope)*v + (3. - 3.*slope)*v*v);
 }
 
-// Blended height relative to the World elevation. Use the warped point q for
-// region weights and the original point p for terrain heights.
+// This region's share in a two-region blend. The signed distance t in metres
+// is positive on this region's side. The share rises from 0 at -own through ½
+// on the border to 1 at other.
+fn standing(t: f32, own: f32, other: f32) -> f32 {
+    let widest = max(own, other);
+    if t < 0. { return falling(-t/own, .9375*own/widest); }
+    return 1. - falling(t/other, .9375*other/widest);
+}
+
+// Return ground height in metres relative to the World elevation. Shift the
+// lookup point to bend borders, but sample terrain at p so hills stay put.
 fn blended(block: u32, p: vec2f) -> f32 {
     let list = listed(block);
+
+    // A single listed terrain supplies the full height. Otherwise, find how
+    // much each region can influence its neighbours at the shifted point q.
     var q = p;
+    var present: array<f32, MOST>;
+    present[0] = 1.;
     if list.count > 1u {
         q += vec2f(
             band(field.warp[0], block, p, 0., false),
             band(field.warp[1], block, p, 0., false));
+        // Visit sites from nearest to furthest using squared distance to q.
+        // Unvisited sites have no influence until we reach them.
+        var far: array<f32, MOST>;
+        for (var i = 0u; i < list.count; i++) {
+            let from_site = q - pairs[list.rows + i].yz;
+            far[i] = min(dot(from_site, from_site), FARTHEST);
+            present[i] = 0.;
+        }
+        for (var n = 0u; n < list.count; n++) {
+            var next = 0u;
+            var least = DONE;
+            for (var i = 0u; i < list.count; i++) {
+                if far[i] < least {
+                    least = far[i];
+                    next = i;
+                }
+            }
+            // The nearest site has full influence. Nearer regions reduce this
+            // site's influence beyond their shared borders. Clamp each step
+            // and the final influence to [0, 1] to allow for rounding.
+            var gate = 1.;
+            for (var j = 0u; j < list.count; j++) {
+                if present[j] <= 0. { continue; }
+                let t = past(list, next, j, q);
+                if t < 0. {
+                    let step = clamp(smoother(1. + t/pairs[list.rows + next].x), 0., 1.);
+                    gate *= (1. - present[j]) + present[j]*step;
+                }
+            }
+            present[next] = clamp(gate, 0., 1.);
+            far[next] = DONE;
+        }
     }
+
     var total = 0.;
     var sum = 0.;
     var terrains = 0u;
     var only = 0.;
     var share = 0.;
     for (var i = 0u; i < list.count; i++) {
-        let word = lists[list.first + i];
-        let terrain = word & ~LIVE;
-        if (word & LIVE) != 0u { share += kept(list, i, q); }
-        // Sum the group's weights before sampling its terrain once.
-        if i + 1u == list.count || (lists[list.first + i + 1u] & ~LIVE) != terrain {
+        // Reduce this region's weight according to each neighbour's influence
+        // and the distance from their border.
+        if present[i] > 0. {
+            var w = 1.;
+            for (var j = 0u; j < list.count; j++) {
+                if j == i || present[j] <= 0. { continue; }
+                let against = clamp(standing(
+                    past(list, i, j, q), pairs[list.rows + i].x, pairs[list.rows + j].x), 0., 1.);
+                w *= (1. - present[j]) + present[j]*against;
+            }
+            share += w;
+        }
+        // Combine the weights of consecutive regions with the same terrain.
+        // Sample it once at the end of the group.
+        let terrain = lists[list.first + i];
+        if i + 1u == list.count || lists[list.first + i + 1u] != terrain {
             if share > 0. {
                 only = ground(terrain, block, p);
                 total += share;
@@ -461,7 +521,7 @@ fn blended(block: u32, p: vec2f) -> f32 {
             share = 0.;
         }
     }
-    // Avoid rounding the height when only one terrain contributes.
+    // Keep the exact terrain height when only one terrain has weight.
     return select(sum/total, only, terrains == 1u);
 }
 

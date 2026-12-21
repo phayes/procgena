@@ -34,6 +34,10 @@ const SLACK: f64 = 1.0e-3;
 /// Upper bound on the absolute value of one layer of gradient noise.
 const NOISE_BOUND: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
+/// Rate of change of the two-region blend at the border. Divide by the larger
+/// blend width in metres to get the rate per metre.
+const BORDER_SLOPE: f64 = 0.9375;
+
 /// Number of noise layers (octaves) in each direction of the warp.
 const WARP_OCTAVES: u32 = 2;
 
@@ -103,10 +107,6 @@ pub struct Candidate {
     pub site: DVec2,
     /// Effective blend width in metres, after applying the width limits.
     pub width: f64,
-    /// Whether the region might contribute directly anywhere in the area. If
-    /// false, its weight is always zero, but its site can still reduce another
-    /// region's weight. Keep it in the list passed to [`weights`].
-    pub possibly_live: bool,
 }
 
 /// The line of points equally distant from two sites. Distances are positive
@@ -187,7 +187,6 @@ pub fn candidates<E>(
             key,
             site,
             width: width.min(max_width),
-            possibly_live: false,
         });
     }
     gathered.sort_by(|a, b| {
@@ -195,27 +194,29 @@ pub fn candidates<E>(
         near(a).total_cmp(&near(b))
     });
 
-    // Rule out a region if the entire disc lies beyond its blend width on the
-    // far side of any bisector.
+    // A region owns a point if its site is nearest. Rule it out as a possible
+    // owner only if another site is closer everywhere in the disc.
     let past = |a: &Candidate, b: &Candidate| Bisector::new(a.site, b.site, centre).offset;
-    for i in 0..gathered.len() {
-        let a = gathered[i];
-        gathered[i].possibly_live = gathered
-            .iter()
-            .all(|b| b.key == a.key || past(&a, b) + radius > -a.width);
-    }
-
-    // Keep a zero-weight site if it can be closer to a sample than a site that
-    // might contribute.
-    let mut kept: Vec<Candidate> = gathered
+    let owners: Vec<Candidate> = gathered
         .iter()
-        .filter(|k| {
-            k.possibly_live
-                || gathered
-                    .iter()
-                    .any(|i| i.possibly_live && past(i, k) - radius < 0.0)
+        .filter(|o| {
+            gathered
+                .iter()
+                .all(|k| k.key == o.key || past(o, k) + radius >= 0.0)
         })
         .copied()
+        .collect();
+
+    // Keep all possible owners and any region whose blend reaches into the
+    // disc across its border with a possible owner. Some may end up with zero
+    // weight throughout the disc.
+    let mut kept: Vec<Candidate> = gathered
+        .into_iter()
+        .filter(|i| {
+            owners
+                .iter()
+                .any(|o| o.key == i.key || past(i, o) + radius > -i.width)
+        })
         .collect();
     kept.sort_by_key(|c| c.key);
     Ok(kept)
@@ -227,26 +228,68 @@ pub fn candidates<E>(
 /// Pass the full list from [`candidates`] and a point `q` in that search area,
 /// in world metres. Outside the area, weights may be incorrect or NaN.
 pub fn weights(sites: &[Candidate], q: DVec2) -> Vec<f64> {
-    // Each closer site reduces this region's weight. The weight reaches zero
-    // one blend width beyond any bisector.
-    let raw: Vec<f64> = sites
-        .iter()
-        .map(|a| {
-            if !a.possibly_live {
+    let past = |a: usize, b: usize| Bisector::new(sites[a].site, sites[b].site, q).offset;
+
+    // Start with the nearest site at full influence. Each nearer region
+    // reduces a more distant region's influence as q moves beyond their
+    // border. A region with no influence cannot reduce another's.
+    let mut order: Vec<usize> = (0..sites.len()).collect();
+    order.sort_by(|&a, &b| {
+        let near = |i: usize| sites[i].site.distance_squared(q);
+        near(a).total_cmp(&near(b)).then(a.cmp(&b))
+    });
+    let mut present = vec![0.0_f64; sites.len()];
+    for (rank, &i) in order.iter().enumerate() {
+        let gate: f64 = order[..rank]
+            .iter()
+            .map(|&j| {
+                let step = smootherstep(1.0 + past(i, j) / sites[i].width);
+                (1.0 - present[j]) + present[j] * step
+            })
+            .product();
+        present[i] = gate.clamp(0.0, 1.0);
+    }
+
+    // Compare each region with every other one, scaling each neighbour's
+    // effect by its influence. Normalise the resulting weights to sum to one.
+    let raw: Vec<f64> = (0..sites.len())
+        .map(|i| {
+            if present[i] == 0.0 {
                 return 0.0;
             }
-            sites
-                .iter()
-                .filter(|b| b.key != a.key)
-                .map(|b| Bisector::new(a.site, b.site, q).offset)
-                .filter(|&past| past < 0.0)
-                .map(|past| smootherstep(1.0 + past / a.width))
+            (0..sites.len())
+                .filter(|&j| j != i && present[j] > 0.0)
+                .map(|j| {
+                    let standing = standing(past(i, j), sites[i].width, sites[j].width);
+                    (1.0 - present[j]) + present[j] * standing.clamp(0.0, 1.0)
+                })
                 .product()
         })
         .collect();
 
     let total: f64 = raw.iter().sum();
     raw.into_iter().map(|w| w / total).collect()
+}
+
+/// Returns the region's share in a two-region blend. Pass the signed distance
+/// from the border in metres, positive on this region's side, and both blend
+/// widths in metres. The share rises from 0 at `-own` through ½ at the border
+/// to 1 at `other`.
+fn standing(past: f64, own: f64, other: f64) -> f64 {
+    let widest = own.max(other);
+    if past < 0.0 {
+        falling(-past / own, BORDER_SLOPE * own / widest)
+    } else {
+        1.0 - falling(past / other, BORDER_SLOPE * other / widest)
+    }
+}
+
+/// Returns the share beyond the border, where `u` is distance divided by the
+/// region's blend width. The share starts at ½, falls at an initial rate of
+/// `slope` per width and levels off at zero from `u = 1` onwards.
+fn falling(u: f64, slope: f64) -> f64 {
+    let u = u.clamp(0.0, 1.0);
+    (1.0 - u).powi(3) * (0.5 + (1.5 - slope) * u + (3.0 - 3.0 * slope) * u * u)
 }
 
 /// Returns an upper bound on the number of regions [`candidates`] can list
@@ -333,7 +376,7 @@ fn sites_within(
 /// Values outside that interval stay at the nearest endpoint.
 fn smootherstep(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
-    t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+    (t * t * t * (t * (6.0 * t - 15.0) + 10.0)).clamp(0.0, 1.0)
 }
 
 /// Shifts region lookups to give borders an irregular shape.
@@ -483,9 +526,18 @@ mod tests {
                 key,
                 site,
                 width: width_of(key).min(0.5 * size),
-                possibly_live: true,
             })
             .collect()
+    }
+
+    /// Creates a candidate with its site at (`x`, `z`). Give the coordinates
+    /// and blend width in metres.
+    fn placed(key: i32, x: f64, z: f64, width: f64) -> Candidate {
+        Candidate {
+            key: RegionKey(IVec2::new(key, 0)),
+            site: DVec2::new(x, z),
+            width,
+        }
     }
 
     fn weight_of(sites: &[Candidate], weights: &[f64], key: RegionKey) -> f64 {
@@ -531,7 +583,6 @@ mod tests {
         let listed = list_of(&graph, graph.site(key), 100.0, 150.0, |_| 150.0);
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].key, key);
-        assert!(listed[0].possibly_live);
         assert_eq!(weights(&listed, graph.site(key)), [1.0]);
     }
 
@@ -544,7 +595,7 @@ mod tests {
         assert!(listed.iter().all(|c| c.width == 1000.0));
         let listed = list_of(&graph, p, 50.0, 200.0, |_| 5000.0);
         assert!(listed.iter().all(|c| c.width == 200.0));
-        // The cap must preserve smaller widths.
+        // A width below both limits should stay at 30 m.
         let listed = list_of(&graph, p, 50.0, 200.0, |_| 30.0);
         assert!(listed.iter().all(|c| c.width == 30.0));
     }
@@ -556,8 +607,8 @@ mod tests {
             let graph = graph(jitter, 3);
             for (radius, max_width) in [(0.0, 150.0), (400.0, 1000.0), (1500.0, 1.0e9)] {
                 let most = most_candidates(&graph, radius, max_width);
-                // Check the bound against the full search as well as the
-                // filtered list at several locations.
+                // Even before filtering, the largest search radius should
+                // give no more sites than the bound allows.
                 let reach = widest_gap(&graph) + 2.0 * padded(radius) + 2.0 * max_width.min(1000.0);
                 let mut fullest: usize = 0;
                 for _ in 0..200 {
@@ -570,7 +621,7 @@ mod tests {
                     assert!(listed <= searched && searched as f64 <= most);
                     fullest = fullest.max(searched);
                 }
-                // Guard against an excessive overestimate.
+                // Compare the bound with the busiest disc we found.
                 assert!(most < 3.0 * fullest as f64 + 12.0, "{most} for {fullest}");
             }
         }
@@ -608,7 +659,8 @@ mod tests {
         });
         assert!(matches!(unknown, Err(LookupError::Width(reason)) if reason.contains("no width")));
 
-        // Both distant and non-finite centres should fail.
+        // A centre outside the graph or with a non-finite coordinate should
+        // give the same range error.
         let known = |_| Ok::<_, std::convert::Infallible>(100.0);
         for centre in [
             DVec2::new(1.0e13, 0.0),
@@ -622,7 +674,7 @@ mod tests {
                 "{centre}"
             );
         }
-        // Leave enough room for the search near the largest valid column.
+        // The search should still succeed eight columns from the limit.
         let edge = DVec2::new(2000.0 * f64::from(i32::MAX - 8), 0.0);
         assert!(
             !candidates(&graph, edge, 10.0, 100.0, known)
@@ -633,26 +685,21 @@ mod tests {
 
     #[test]
     fn a_third_region_leaves_no_crease_on_a_border() {
-        // Use unevenly spaced sites with different blend widths and a much
-        // higher third region.
-        let site = |key, x, z, width| Candidate {
-            key: RegionKey(IVec2::new(key, 0)),
-            site: DVec2::new(x, z),
-            width,
-            possibly_live: true,
-        };
+        // Give the three regions different widths and raise the third well
+        // above the other two.
         let sites = [
-            site(0, 120.0, -80.0, 150.0),
-            site(1, 1800.0, 150.0, 400.0),
-            site(2, 1240.0, 1420.0, 250.0),
+            placed(0, 120.0, -80.0, 150.0),
+            placed(1, 1800.0, 150.0, 400.0),
+            placed(2, 1240.0, 1420.0, 250.0),
         ];
         let height = |q: DVec2| -> f64 {
             let w = weights(&sites, q);
             40.0 * w[0] - 25.0 * w[1] + 300.0 * w[2]
         };
 
-        // Compare slopes across the first two regions' border where the higher
-        // region also contributes.
+        // Measure the slope a millimetre either side of the line halfway
+        // between the first two sites, where the third region affects the
+        // height.
         let border = Bisector::new(sites[0].site, sites[1].site, DVec2::ZERO);
         let on_border = -border.normal * border.offset;
         let mut checked = 0;
@@ -678,11 +725,11 @@ mod tests {
     }
 
     #[test]
-    fn sites_tied_for_nearest_share_equally() {
+    fn two_regions_share_their_border_equally() {
         let mut rng = Rng::new(3);
         let graph = graph(MAX_JITTER, 9);
         let mut checked = 0;
-        while checked < 2000 {
+        for _ in 0..20_000 {
             let p = DVec2::new(
                 uniform(&mut rng, -8000.0, 8000.0),
                 uniform(&mut rng, -8000.0, 8000.0),
@@ -692,20 +739,114 @@ mod tests {
             near.sort_by(|a, b| a.site.distance(p).total_cmp(&b.site.distance(p)));
             let (a, b) = (near[0], near[1]);
 
-            // Project onto the bisector. Skip points where a third site
-            // becomes closer than the tied pair.
+            // Move to the line halfway between the two sites. Skip points
+            // that another region's blend could reach from either side.
             let line = Bisector::new(a.site, b.site, p);
             let q = p - line.normal * line.offset;
-            if all.iter().any(|c| {
-                c.key != a.key && c.key != b.key && c.site.distance(q) < a.site.distance(q)
-            }) {
+            let out_of_reach = |c: &Candidate| {
+                [a, b]
+                    .iter()
+                    .all(|owner| Bisector::new(c.site, owner.site, q).offset <= -c.width)
+            };
+            if !all
+                .iter()
+                .all(|c| c.key == a.key || c.key == b.key || out_of_reach(c))
+            {
                 continue;
             }
+
+            // Unequal widths should still give a 50/50 split on the border.
             let w = weights(&all, q);
             let (wa, wb) = (weight_of(&all, &w, a.key), weight_of(&all, &w, b.key));
-            assert!((wa - wb).abs() < 1e-9, "{wa} and {wb} on a border at {q}");
+            assert!(
+                (wa - 0.5).abs() < 1e-12 && (wb - 0.5).abs() < 1e-12,
+                "{wa} and {wb} on a border at {q}"
+            );
             checked += 1;
         }
+        assert!(
+            checked > 2000,
+            "only {checked} borders were out of others' reach"
+        );
+    }
+
+    #[test]
+    fn every_region_with_a_share_is_counted() {
+        // The fourth region's blend is wide enough to reach this point near
+        // the first two regions' border. Check that rounding preserves its
+        // small share.
+        let sites = [
+            placed(0, 0.0, 0.0, 150.0),
+            placed(1, 2000.0, 0.0, 150.0),
+            placed(2, 2000.0, 1000.0, 400.0),
+            placed(3, 0.0, 1300.0, 1000.0),
+        ];
+        let w = weights(&sites, DVec2::new(999.875, 0.0));
+        assert!(w.iter().all(|&w| (0.0..=1.0).contains(&w)));
+        assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!((0.005..0.012).contains(&w[3]), "the fourth has {}", w[3]);
+    }
+
+    #[test]
+    fn a_border_has_no_flat_spot() {
+        // Compare equal widths with increasingly uneven pairs.
+        for (near, far) in [(150.0, 150.0), (100.0, 400.0), (30.0, 900.0)] {
+            let sites = [placed(0, 0.0, 0.0, near), placed(1, 2000.0, 0.0, far)];
+
+            // Follow the second region's share from 0% to 100% across the
+            // strip. Each region's width sets how far it reaches into the
+            // other.
+            let steps = 20_000;
+            let shares: Vec<f64> = (0..=steps)
+                .map(|k| {
+                    let x = 1000.0 - far + (far + near) * f64::from(k) / f64::from(steps);
+                    weights(&sites, DVec2::new(x, 0.0))[1]
+                })
+                .collect();
+            assert_eq!(shares[0], 0.0);
+            assert_eq!(shares[steps as usize], 1.0);
+            assert!(shares.windows(2).all(|pair| pair[1] >= pair[0]));
+
+            // Check for a 50/50 split at the border. Less than 6% of the
+            // strip should fall between 48% and 52%.
+            let on_border = weights(&sites, DVec2::new(1000.0, 0.0))[1];
+            assert!((on_border - 0.5).abs() < 1e-12, "{on_border} on the border");
+            let lingering = shares.iter().filter(|s| (0.48..=0.52).contains(*s)).count();
+            assert!(
+                f64::from(lingering as u32) < 0.06 * f64::from(steps),
+                "{lingering} of {steps} steps are within two points of a half"
+            );
+        }
+    }
+
+    #[test]
+    fn regions_with_no_share_change_nothing() {
+        let mut rng = Rng::new(31);
+        let graph = graph(MAX_JITTER, 6);
+        let mut checked = 0;
+        for _ in 0..4000 {
+            let q = DVec2::new(
+                uniform(&mut rng, -8000.0, 8000.0),
+                uniform(&mut rng, -8000.0, 8000.0),
+            );
+            let all = every_site(&graph, q, 0.0);
+            let w = weights(&all, q);
+
+            // Removing all regions with zero weight should leave every other
+            // weight bit for bit unchanged.
+            let sharing: Vec<Candidate> = all
+                .iter()
+                .zip(&w)
+                .filter(|(_, w)| **w > 0.0)
+                .map(|(c, _)| *c)
+                .collect();
+            let alone = weights(&sharing, q);
+            for (site, share) in sharing.iter().zip(&alone) {
+                assert_eq!(*share, weight_of(&all, &w, site.key));
+            }
+            checked += usize::from(sharing.len() > 1);
+        }
+        assert!(checked > 500, "only {checked} points were in a blend");
     }
 
     #[test]
@@ -830,9 +971,8 @@ mod tests {
     fn a_world_gives_the_blend_its_regions_and_their_terrains() {
         use crate::{Elevation, RegionId, WorldTerrain, WorldTerrainOptions};
 
-        // Regions in even rows get a terrain whose blend is 100 m plus
-        // their column, and regions in odd rows one whose blend is too
-        // narrow to be valid.
+        // Vary the width by column in even rows so we can identify the
+        // region. Give odd rows an invalid width of 0.5 m.
         let source = |region: RegionId, _: DVec2, _: &Elevation| {
             let mut options = TerrainOptions {
                 default_seed: 99,
@@ -854,7 +994,7 @@ mod tests {
         let world = WorldTerrain::new(options.clone(), std::sync::Arc::new(source)).unwrap();
         let blend: &dyn BlendSource = &world;
 
-        // The world's own seed, elevation and regions.
+        // Check the World seed, elevation and default site positions.
         assert_eq!(blend.seed(), 7);
         assert_eq!(blend.elevation(), &options.elevation);
         assert_ne!(blend.elevation(), &ElevationOptions::default());
@@ -862,8 +1002,8 @@ mod tests {
         let jittered = RegionGraph::new(options.regions, 7).unwrap();
         assert_eq!(blend.graph().site(key), jittered.site(key));
 
-        // A world put on the lattice gives the blend the lattice's sites,
-        // which are not the jittered ones.
+        // With lattice regions enabled, the blend should use the regular grid
+        // of sites without random shifts.
         let policy: std::sync::Arc<dyn crate::EdgePolicy> =
             std::sync::Arc::new(|_: RegionId, _: RegionId| true);
         let on_lattice = WorldTerrain::new(options.clone(), std::sync::Arc::new(source))
@@ -873,8 +1013,8 @@ mod tests {
         assert_eq!(BlendSource::graph(&on_lattice).site(key), lattice.site(key));
         assert_ne!(lattice.site(key), jittered.site(key));
 
-        // Each region's settings as its source gave them, with the world's
-        // seed in place of their own.
+        // Keep each region's width, override its seed and report invalid
+        // widths.
         let terrain = blend.terrain(key).unwrap();
         assert_eq!(terrain.edges.blend, 103.0);
         assert_eq!(terrain.default_seed, 7);
@@ -919,7 +1059,7 @@ mod tests {
 
     #[test]
     fn warp_settings_that_cannot_be_used_are_refused() {
-        // The amplitude exceeds the limit for this wavelength.
+        // A 120 m shift is too large for a 500 m wavelength.
         let steep = BorderWarp {
             amplitude: 120.0,
             wavelength: 500.0,
@@ -928,7 +1068,7 @@ mod tests {
             Warp::new(1, &steep),
             Err(BorderWarpError::TooSteep { .. })
         ));
-        // These settings pass validation, but the per-axis scale overflows
+        // The ratio is valid, but the amplitude itself exceeds the range of
         // f32.
         let vast = BorderWarp {
             amplitude: 1.0e40,

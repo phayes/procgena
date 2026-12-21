@@ -7,19 +7,16 @@ use procgena_terrain::{
 };
 use std::collections::HashMap;
 
-/// High bit of a terrain index. Set when the region might contribute to the
-/// block. Must match `LIVE` in `field.wesl`.
-const LIVE: u32 = 1 << 31;
-
 /// Distance from the centre of an 8 × 8 block to its first sample, measured in
 /// sample steps.
 const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
 
-/// Maximum candidate count per block. Check the worst case for the sample
-/// spacing so the same spacing limit applies throughout the World.
+/// Maximum number of candidates in one sample block. Keep this in sync with
+/// `MOST` in `field.wesl`.
 const MAX_LISTED: usize = 96;
 
-/// Maximum number of distinct regions queried across all blocks in a request.
+/// Maximum number of distinct regions whose settings a single request can
+/// look up, including regions later excluded from the blend.
 const MAX_REGIONS: usize = 1 << 16;
 
 /// Caches region settings and shared terrain data for one sampling request.
@@ -73,7 +70,8 @@ impl<'a> Terrains<'a> {
         }
         let base = self.options(key)?.base.clone();
         let (mut bands, threshold) = field::relief_bands(&self.options[&key]);
-        // Ignore trailing octaves with zero weight when comparing terrains.
+        // Trailing noise layers (octaves) with zero weight add no height.
+        // Drop them so equivalent terrains can share an index.
         for band in &mut bands {
             while band.octaves.last().is_some_and(|o| o.weight == 0.) {
                 band.octaves.pop();
@@ -98,8 +96,8 @@ impl<'a> Terrains<'a> {
     }
 }
 
-/// Identifies terrains that give the same height at every point. Ignore
-/// settings for inactive layers.
+/// Returns a key for comparing ground heights. Matching keys mean the
+/// terrains produce the same ground even if their inactive layers differ.
 fn ground_key(bands: &[Band; 4], threshold: f32, base: &procgena_terrain::BaseOptions) -> Vec<u64> {
     // Treat elevations of −0 and +0 as equal.
     let mut key = vec![u64::from((base.elevation + 0.).to_bits())];
@@ -144,23 +142,20 @@ impl Lists {
         }
     }
 
-    /// Stores the candidates and terrain indices for `block`. Pass the world
-    /// position of the block's first sample as `origin`. Fails if no region
-    /// can contribute or a list or buffer exceeds its limit.
+    /// Stores the candidates and their terrain indices for `block`. Pass the
+    /// first sample's world position in metres as `origin`. Returns an error
+    /// if `listed` is empty, the packed list is too long or either buffer
+    /// would exceed its size limit.
     fn block(
         &mut self,
         block: usize,
         origin: DVec2,
         mut listed: Vec<(Candidate, u32)>,
     ) -> Result<(), String> {
-        // If all contributing regions share a terrain, record just its index
-        // and skip the pair data.
-        let mut live = listed
-            .iter()
-            .filter(|(c, _)| c.possibly_live)
-            .map(|&(_, terrain)| terrain);
-        let whole = live.next().ok_or("A block of samples has no region")?;
-        if live.all(|terrain| terrain == whole) {
+        // One terrain index covers the whole block when every candidate has
+        // the same ground. No border data is needed.
+        let &(_, whole) = listed.first().ok_or("A block of samples has no region")?;
+        if listed.iter().all(|&(_, terrain)| terrain == whole) {
             listed = vec![];
         }
         let pairs = listed.len() * listed.len().saturating_sub(1) / 2;
@@ -177,13 +172,13 @@ impl Lists {
         if listed.is_empty() {
             let header = [self.words.len() as u32, 1, 0];
             self.words[4 * block..4 * block + 3].copy_from_slice(&header);
-            self.words.push(whole | LIVE);
+            self.words.push(whole);
             return Ok(());
         }
 
-        // Group regions by terrain so the shader samples each terrain once.
-        // Sort groups by their lowest region key to keep the addition order
-        // stable when another request assigns different indices.
+        // Group regions by terrain to sample each terrain once. Order groups
+        // by their smallest region key so changes in terrain indices between
+        // requests cannot change the order of floating-point additions.
         let mut firsts = HashMap::new();
         for &(c, terrain) in &listed {
             let first = firsts.entry(terrain).or_insert(c.key);
@@ -196,15 +191,16 @@ impl Lists {
             self.rows.len() as u32,
         ];
         self.words[4 * block..4 * block + 3].copy_from_slice(&header);
-        self.words.extend(
-            listed
-                .iter()
-                .map(|&(c, terrain)| terrain | if c.possibly_live { LIVE } else { 0 }),
-        );
+        self.words
+            .extend(listed.iter().map(|&(_, terrain)| terrain));
 
-        // Store widths first, then one bisector per pair in block coordinates.
-        self.rows
-            .extend(listed.iter().map(|(c, _)| [c.width as f32, 0., 0., 0.]));
+        // Write each width and site position, then the line halfway between
+        // each pair of sites. Measure positions and line offsets from the
+        // block origin in metres.
+        self.rows.extend(listed.iter().map(|(c, _)| {
+            let site = (c.site - origin).as_vec2();
+            [c.width as f32, site.x, site.y, 0.]
+        }));
         for (i, (a, _)) in listed.iter().enumerate() {
             for (b, _) in &listed[i + 1..] {
                 let line = Bisector::new(a.site, b.site, origin);
@@ -317,8 +313,9 @@ impl Generator {
         let elevation = field::elevation_bands(world.seed(), e).map(|b| desc.band(b));
         let warp_bands = warp.bands().clone().map(|b| desc.band(b));
 
-        // Include the maximum warp in the search radius. Check the largest
-        // possible list before looking up any regions.
+        // Allow for the largest shift of a lookup point. Reject the spacing
+        // if a block anywhere in the World could exceed the candidate limit,
+        // even if this request covers only one sample.
         let reach = BLOCK_REACH * step + warp.amplitude();
         let widest = world.max_blend().min(0.5 * graph.options().size);
         if widest < f64::from(procgena_terrain::MIN_BLEND) {

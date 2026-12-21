@@ -136,16 +136,15 @@ block's list of candidate sites the same way:
    distance from `c` to its nearest site and `W_max` the largest blend
    width in use. No other site can change a weight in the disc (see
    "Why the radius is enough").
-3. Keep site `i` if no single neighbour rules it out over the whole
-   disc: for every other gathered site `j`, `t_ij(c) + ρ > −W_i`
-   (section 3 defines `t_ij` and the weights). Call these possibly live.
-   The test errs on the safe side: a site that passes may still have no
-   weight anywhere in the disc.
-4. Also keep any site `k` that can be nearer than a possibly live site
-   `i` somewhere in the disc, `t_ik(c) − ρ < 0`. It lowers `i`'s weight
-   even where its own weight is zero. A site kept only for this is not
-   possibly live: the shader uses it in other sites' weights and never
-   works out its own.
+3. Find the possible owners: the gathered sites `o` that no other site
+   is nearer than over the whole disc, `t_ok(c) + ρ ≥ 0` for every other
+   gathered site `k` (section 3 defines `t_ij` and the weights).
+4. Keep site `i` if it is a possible owner, or is within its width of
+   its border with one somewhere in the disc: `t_io(c) + ρ > −W_i` for
+   some possible owner `o`. No other site has weight anywhere in the
+   disc, and a site with no weight changes no other weight (section 3).
+   The test errs on the safe side: a kept site may still have no weight
+   anywhere in the disc.
 5. Put the list in an order that depends on the block's regions alone,
    and upload it with the bisector of each pair (section 5). The shader
    adds and multiplies in list order, so an order that depended on what
@@ -154,8 +153,9 @@ block's list of candidate sites the same way:
 Both tests are made in `f64` and leave a small margin, so that rounding
 in the shader's `f32` can never make a rejected site matter.
 
-A block with one possibly live site is inside a region. Its samples skip
-the warp and the blend entirely.
+A block whose list holds one site, or sites that all hold the same
+terrain, is inside that terrain. Its samples skip the warp and the blend
+entirely.
 
 The nearest site at the warped point is the owner. Ownership is what
 Biome selection, labels and anything that needs "which region is this"
@@ -168,21 +168,20 @@ back with the samples that need them.
 **Why the radius is enough.** For two sites at distances `d_i ≥ d_j`
 from `q`, `−t_ij ≥ (d_i − d_j) / 2`, because the sites are at most
 `d_i + d_j` apart. So a site at `d_i ≥ d_min + 2·W_i` has no weight at
-`q`: its factor against the owner is already zero, and the owner is
-always gathered. A site nearer than that can have weight, and every site
-that lowers its weight is nearer still. Moving from `q` to `c` changes
-each distance by at most `ρ`.
+`q`: it is more than its width past its border with the owner, and the
+owner is always gathered. Moving from `q` to `c` changes each distance
+by at most `ρ`.
 
-Step 4 keeps every gathered site that can be nearer than a possibly live
-one, so the shader's weight for a possibly live site is exact at every
-point of the disc, including the points where it is zero.
+The sites step 4 leaves out have no weight anywhere in the disc, and
+taking a weightless site away changes no other weight. So the weights
+the shader works out from the list are exact at every point of the disc.
 
 Check the lists against a brute-force search of a wide neighbourhood, at
 random blocks and the largest jitter, width and warp.
 
 **Coarse levels.** A block spans 8 samples, so at a coarse enough level
 it covers several regions and its list grows with it. The work per
-sample is then the list length times the number of possibly live sites.
+sample grows with the square of the list's length.
 Today a coarse chunk evaluates its whole lattice once per region it
 touches, so this should still be less, but it has not been measured.
 The pairs of a list grow with the square of its length, so the first
@@ -311,38 +310,58 @@ positive on `i`'s side:
 
 `t_ij = (q − (s_i + s_j) / 2) · (s_i − s_j) / |s_i − s_j|`
 
-It is linear in `q`, and `t_ji = −t_ij`. A site loses weight only to the
-sites nearer than it:
+It is linear in `q`, and `t_ji = −t_ij`. Two curves are read off it:
 
-- `g_ij = smootherstep(1 + t_ij / W_i)`, with its argument clamped to
-  [0, 1]. It is 1 on `i`'s own side of the bisector and falls to 0 at
-  `W_i` past it.
-- `w_i = Π g_ij` over every other candidate `j`, and `ŵ_i = w_i / Σ w`.
+- **The step past a border,** `g_ij = smootherstep(1 + t_ij / W_i)`,
+  with its argument clamped to [0, 1]. It is 1 on `i`'s own side of the
+  bisector and falls to 0 at `W_i` past it.
+- **The standing against a neighbour,** `F_ij`: 0 at `W_i` past the
+  bisector, ½ on it, and 1 at `W_j` inside `i`'s own side. It is a
+  quintic on each side of the bisector, crossing it at the slope
+  `15 / (16·max(W_i, W_j))` per metre with no curvature, and meeting 0
+  and 1 with no slope or curvature. With equal widths it is exactly a
+  smootherstep across the whole strip. `F_ji = 1 − F_ij`.
+
+The weights take two passes over a point's candidates, nearest first:
+
+- **How present each site is:**
+  `L_i = Π [1 − (1 − g_ij)·L_j]` over the sites `j` nearer than `i`. The
+  nearest site has `L = 1`. Another site is less present the further it
+  is past its border with a nearer site that is itself present.
+- **Its weight:** `w_i = Π [(1 − L_j) + L_j·F_ij]` over every other site
+  `j`, and `ŵ_i = w_i / Σ w`. A site gives way to a neighbour only as
+  far as that neighbour is present.
 
 What follows from this form:
 
 - **Smooth everywhere.** Every factor is a twice-differentiable function
-  of a linear function of `q`, so the weights are C2 across borders, at
-  junctions of any number of regions, and where the owner changes.
-  Nothing refers to "the nearest site", so nothing can jump when it
-  changes.
-- **The sum never vanishes.** The nearest site has every factor at 1, so
-  its `w` is exactly 1.
-- **Borders are 50/50.** Sites tied for nearest all have `w = 1`,
-  whatever their widths and whatever else is near. At a junction that
-  means equal shares of what the other regions leave.
+  of linear functions of `q`, so the weights are C2 across borders, at
+  junctions of any number of regions, and where the owner changes. Where
+  two sites swap places in the order, `g_ij` is 1 with no slope or
+  curvature, so the order makes no difference there.
+- **The sum never vanishes.** The nearest site stands at ½ or more
+  against every other, so its weight is never zero.
+- **No flat spot.** Between two regions alone the share falls steadily
+  from 1 to 0, through ½ on the border at the slope above. With widths
+  of 150 m the mix is within two points of 50/50 for 6 m.
+- **Borders are 50/50** wherever no third region has a share, whatever
+  the two widths. Near a junction, where a third region does have a
+  share, the two need not be equal (they split what is theirs 58/42 in
+  one measured layout with widths from 1 m to 1 km). At a junction where
+  every region with a share is level for nearest, the shares are equal.
 - **Interiors are pure.** Where the owner is at least `W_k` inside its
   bisector with every other site `k`, its weight is exactly 1 and every
   other weight exactly 0. That is what makes the fast path exact
   (section 4).
+- **A site with no weight changes nothing.** `L_i` is 0 exactly where
+  `w_i` is, and taking such a site away leaves every other weight as it
+  was, to the last bit. A site has weight at a point only within its
+  width of its border with the point's owner. That is what makes the
+  list rule of section 1 so short.
 - **No special cases.** Junctions of three or more regions go through
-  the same product. So do regions that are not graph neighbours: near a
+  the same products. So do regions that are not graph neighbours: near a
   short edge, a region two steps away can carry weight, so candidates
   are never limited to neighbours.
-
-Where no third site is near enough to lower either weight, two regions
-meet like this: `x` metres into A's side of their border,
-`ŵ_B = r / (1 + r)` with `r = smootherstep(1 − x / W_B)`.
 
 Measure against each pair's own bisector, in metres. Two shortcuts fail:
 
@@ -355,6 +374,20 @@ Measure against each pair's own bisector, in metres. Two shortcuts fail:
 - **Not scaled by the lattice spacing** in place of the gap between the
   two sites. In a jittered graph two sites can sit a fifteenth of a
   spacing apart, which would stretch that strip fifteen times.
+
+Two simpler products were built or measured first, and each fails in a
+way the pictures or the numbers show:
+
+- **`w_i = Π g_ij` alone** is smooth and exact, and was the first form
+  built. But `g` has to meet the border flat, or the ground creases
+  along the continuation of each bisector past its junction. That leaves
+  a shoulder: the mix stays within two points of 50/50 for about a fifth
+  of each width either side. Between regions at very different heights
+  the first images showed it as a terraced ribbon along the border.
+- **`w_i = Π F_ij` alone** has no shoulder, but a region with no weight
+  at a point still shifts the balance between two others near a
+  junction (35/65 on their border in one measured layout), and it needs
+  sites out to `D + 2ρ + 4·W_max`.
 
 **Width (decided).** The width belongs to the recipe, never to the
 region: a region is only geometry and doesn't know whether it holds dunes
@@ -372,25 +405,10 @@ collapse into these widths.
   sets "how softly I spread". Around a corner the reach is a little
   longer, about 1.15 `W` at a regular junction, where two borders'
   strips meet.
-- **The curve:** smootherstep, with zero slope and zero curvature at
-  both ends. The flat end at the border is required, not a choice: a
-  factor that met the border at a slope would crease along the
-  continuation of each bisector past its junction (measured). Zero slope
-  there also makes the blend's slope match on both sides whatever the
-  two widths. The cost is a shoulder on the border: the mix stays within
-  two points of 50/50 for about a fifth of each width either side.
-- **If the shoulder shows:** the alternative is a product, over every
-  pair, of a sigmoid that is ½ on the bisector and crosses it at a
-  matched slope: a quintic on each side with slope
-  `15 / (16·max(W_i, W_j))` at the border, which is exactly smootherstep
-  across the whole strip when the two widths are equal. It is C2 and has
-  no shoulder. Its costs: a region with no weight at a point can still
-  shift the balance between two others near a junction (35/65 on their
-  border in one measured layout), so it breaks decision 1's "50/50 on
-  the border" and that decision would have to be reopened. It also
-  needs more candidates: sites out to `D + 2ρ + 4·W_max`, and step 4 of
-  section 1 keeping every `k` with `t_ik(c) − ρ < W_k`. Decide from
-  screenshots.
+- **Unequal widths:** the two halves of a strip meet on the border at
+  one slope, set by the wider of the two, so the narrower side makes up
+  most of its change in the middle of its own width. The strip is
+  lopsided and has no crease.
 - **Cap (decided):** each width is clamped to half the lattice spacing
   `S`. That bounds the host's search for candidates (section 1). A
   wider request is cut silently when the World looks its regions up
@@ -490,9 +508,10 @@ Replace the `Zone`, `Edge`, `Segment`, profile and `scales` buffers with:
   many there are;
 - per site in a list: its region's id, its region's `Relief` index, its
   blend width (one for the ground and one for cover, where a list serves
-  both), and whether it is possibly live in the block (section 1).
-  The id is what an owner read back from the GPU names, and it breaks an
-  exact tie between two sites for the owner;
+  both), and its site's offset from the block's origin, which the shader
+  uses only to put the sites in order of distance. The id is what an
+  owner read back from the GPU names, and it breaks an exact tie between
+  two sites for the owner;
 - per pair in a list: the bisector as a unit normal `n_ij` and an offset
   `b_ij`, worked out on the host in `f64` from the block's origin. The
   shader's `t_ij = n_ij · q + b_ij` then has no large numbers to cancel
@@ -503,10 +522,10 @@ Replace the `Zone`, `Edge`, `Segment`, profile and `scales` buffers with:
 The octave table stays per block, for precision. It gains the warp's
 octaves, and holds each distinct `Relief`'s bands.
 
-A block whose possibly live sites all hold one `Relief` lists that
-`Relief` alone. Every sample still goes through the same code, whether
-its block lists one terrain or several, so that a terrain's ground is
-worked out by one piece of compiled code and comes out the same in both.
+A block whose sites all hold one `Relief` lists that `Relief` alone.
+Every sample still goes through the same code, whether its block lists
+one terrain or several, so that a terrain's ground is worked out by one
+piece of compiled code and comes out the same in both.
 
 Sites that hold one `Relief` sit together in a list, so the shader reads
 each terrain once. The groups are ordered by the smallest region id in
@@ -521,8 +540,10 @@ their slopes from the probe stencil. If one is wanted, it is simple,
 because each `t_ij` has a constant gradient, `n_ij`, before the warp:
 
 - `∇g_ij = smootherstep′(1 + t_ij / W_i) · n_ij / W_i`, through `∇q`
-  from the warp's Jacobian.
-- `∇w_i` by the product rule, and `∇ŵ` by the quotient rule.
+  from the warp's Jacobian, and `∇F_ij` likewise from the quintic's
+  derivative.
+- `∇L_i` and `∇w_i` by the product rule, nearest site first, and `∇ŵ`
+  by the quotient rule.
 - A linearly blended setting has gradient `Σ ∇ŵ_i · setting_i`. One
   blended as `P = Σ ŵ_i |A_i| P_i / Σ ŵ_i |A_i|` (section 4) has
   gradient `Σ |A_i| (P_i − P) ∇ŵ_i / Σ ŵ_i |A_i|`. A nonlinear setting's effect on
@@ -653,8 +674,14 @@ each moved test and keep its intent.
 - **No creases:** the slopes measured on either side of a border agree,
   including within a third region's reach of a junction, and the change
   of slope between neighbouring samples shrinks with the spacing too.
-- **Borders are 50/50:** on the border between two regions their weights
-  are equal, whatever their widths and whatever else is near.
+- **Borders are 50/50:** on the border between two regions each has
+  exactly half, whatever their widths, wherever no third region has a
+  share.
+- **No flat spot:** across a border between two regions alone, the share
+  rises steadily from 0 to 1 and is within two points of a half for only
+  a few hundredths of the strip.
+- **A region with no weight changes nothing:** the weights at a point
+  are the same, to the last bit, with every weightless region left out.
 - **Fast path is exact:** wherever one region alone has weight, the
   blended ground is the ground of a World holding that region's terrain
   everywhere, bit for bit. Against the old single-terrain kernel a World
@@ -684,7 +711,8 @@ each moved test and keep its intent.
    recipe. After that, the two refinements of section 4: merging recipes
    that share a wavelength, and the variance-preserving form.
 3. Switch Studio and the chunk sources to the new path. Take before and
-   after timings and screenshots, and settle the blend curve from them.
+   after timings and screenshots, and tune the recipes' blend widths and
+   the warp from them.
 4. Analytic gradients, only if something needs them by then.
 5. Move Ecotope cover between regions to the per-point blend in
    `procgena_biome` (section 8), then raise `s`.
@@ -713,10 +741,16 @@ each moved test and keep its intent.
 Taken with Codex as a second opinion while the user was away. Each can
 be changed without undoing the rest.
 
-7. **Weights are a product over pairs**, each site losing weight only to
-   the sites nearer than it (section 3). The first form measured every
-   site against the nearest one, which creased the ground at every
-   junction of three regions.
+7. **Weights are products over pairs of sites** (section 3): how present
+   each site is, nearest first, then each site's standing against every
+   site that is present. The first form measured every site against the
+   nearest one, which creased the ground at every junction of three
+   regions. A product that fixed the crease left a flat shoulder on
+   every border, which the first pictures showed as a terraced ribbon.
+   The form built has neither. It keeps decision 1's "50/50 on the
+   border" wherever no third region has a share, and gives it up near a
+   junction where one does: that part of decision 1 is the user's to
+   confirm.
 8. **The host builds each block's candidate sites** (section 1). The
    shader does not search the lattice or recompute sites.
 9. **The lookup lives beside `graph.rs`** in `procgena_terrain` (see
@@ -729,10 +763,11 @@ be changed without undoing the rest.
 
 ## Still open
 
-- **The blend curve:** smootherstep with its shoulder on the border, or
-  the matched-slope product with none but a looser hold on borders near
-  junctions (section 3). Decide from screenshots once the ground is
-  drawn through the new path.
+- **Widths and warp for the built-in recipes:** every built-in terrain
+  blends over the default 150 m, which makes a steep scarp where the sea
+  floor meets land 380 m above it, and the default warp (at most 50 m,
+  over wiggles 400 m long) leaves borders close to straight. Both are
+  settings to tune from pictures, not changes to the design.
 - **Wavelengths per World:** fixing each band's wavelength for a whole
   World would let every blend evaluate each band once. It would also
   take away what most sets the built-in terrains apart (dunes' hills are

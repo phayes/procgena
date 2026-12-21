@@ -2535,14 +2535,16 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     selective edge warp and per-edge cover offers.
 - **Needs:** nothing new; GPU only.
 - **Done when:** heights and cover are continuous across every border
-  and junction, with no creases; two regions' weights are equal on
-  their border; the fast path is exact for equal neighbours; border
+  and junction, with no creases and no flat spot on a border; two
+  regions have half each on their border wherever no third has a share;
+  the fast path is exact for equal neighbours; border
   sampling cost no longer grows with border shape (measured); and the
   old border code is gone.
-- **Open:** the blend curve; band wavelengths per World; what the
-  lattice graph layout becomes; inclusions; and the cover questions
-  listed under "Still open" in the design.
-- **Status (2026-12-21):** design revised (weights as a product over
+- **Open:** blend widths and warp for the built-in recipes; band
+  wavelengths per World; what the lattice graph layout becomes;
+  inclusions; and the cover questions listed under "Still open" in the
+  design.
+- **Status (2026-12-21):** design revised (weights as products over
   pairs of sites, candidate sites built per block on the host). Built
   and tested, beside the old path and not yet used by any World:
   - the engine-free lookup (`procgena_terrain::lookup`): the regions
@@ -2553,11 +2555,14 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     evaluation per distinct terrain with weight at a sample;
   - `WorldTerrain` as a source for it, and the `blended_world` example,
     which writes shaded images of the default world's blended ground.
-- **What the first images show:** the flat shoulder at 50/50 reads as a
-  terraced ribbon along every border between regions at very different
-  heights, so the blend curve is settled against it (see the design's
-  "Still open"); and borders barely wander at the default warp, 50 m at
-  most over wiggles 400 m long.
+- **What the images showed, and show now:** the first weights had a
+  flat shoulder at 50/50, which read as a terraced ribbon along every
+  border between regions at very different heights. The weights were
+  rebuilt without it (section 3 of the design): such a border is now one
+  smooth scarp. Still to tune from pictures: the built-in recipes all
+  blend over the default 150 m, which is steep where the sea floor meets
+  land, and borders barely wander at the default warp, 50 m at most over
+  wiggles 400 m long.
 - **Limits of what is built:** a block of samples may list at most 96
   regions, so samples more than 256 m apart (chunk levels above 8, for
   regions 2 km wide) are refused; a blend is at least 1 m wide; the

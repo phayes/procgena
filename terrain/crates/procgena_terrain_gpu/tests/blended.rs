@@ -15,7 +15,9 @@ use wgpu::{Buffer, BufferUsages as U, Device, Queue};
 
 const SEED: u32 = 2718;
 
+/// Device, command queue and terrain generator for a GPU test.
 type Gpu = (Device, Queue, Generator);
+/// Looks up terrain settings by region key or returns an error message.
 type Terrain = fn(RegionKey) -> Result<TerrainOptions, String>;
 
 fn setup() -> Gpu {
@@ -46,8 +48,9 @@ fn read(d: &Device, q: &Queue, b: &Buffer) -> Vec<[f32; 2]> {
     bytemuck::cast_slice(&staging.get_mapped_range(..).unwrap()).to_vec()
 }
 
-/// Lists candidates within `radius` metres of `centre` using the supplied
-/// blend widths and the graph's spacing limit.
+/// Lists regions that may affect the disc around `centre`. Pass the radius
+/// and positive blend widths in metres. Widths are capped at half the site
+/// spacing. Panics if the search fails.
 fn listed(
     graph: &RegionGraph,
     centre: DVec2,
@@ -85,17 +88,21 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> World<F> {
         }
     }
 
+    /// Returns the border warp for this test World. Panics if the settings
+    /// are invalid.
     fn warp(&self) -> Warp {
         Warp::new(SEED, &self.graph.options().warp).unwrap()
     }
 
-    /// Returns the configured blend width in metres for region `key`.
+    /// Returns the region's blend width in metres before any cap. Panics if
+    /// the terrain lookup fails.
     fn width(&self, key: RegionKey) -> f64 {
         f64::from((self.terrain)(key).unwrap().edges.blend)
     }
 
-    /// Returns the candidates and their weights at `p` after applying the
-    /// border warp. Includes candidates with zero weight.
+    /// Returns each candidate and its share at world point `p` in metres,
+    /// including zero shares. Applies the border warp before lookup. Panics
+    /// if lookup fails or a share is non-finite.
     fn shares(&self, p: DVec2) -> Vec<(Candidate, f64)> {
         let at = p + self.warp().displacement(p);
         let listed = listed(&self.graph, at, 0.0, |key| self.width(key));
@@ -117,9 +124,9 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> World<F> {
         0.5 * (home + near)
     }
 
-    /// Finds the first point whose region weights satisfy `wanted`. Searches a
-    /// 3 km square around [`border_point`](Self::border_point) in 20 m steps
-    /// and panics if no point matches.
+    /// Returns the first point whose shares satisfy `wanted`. Checks a 150 ×
+    /// 150 grid at 20 m intervals around
+    /// [`border_point`](Self::border_point). Panics if no sample matches.
     fn point_where(&self, wanted: impl Fn(&[(Candidate, f64)]) -> bool) -> DVec2 {
         let centre = self.border_point();
         for i in 0..150 {
@@ -133,8 +140,8 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> World<F> {
         panic!("no such point within 1.5 km of {centre}");
     }
 
-    /// Finds a point where at least three regions each contribute more than
-    /// 20% of the blend. Panics if the search finds none.
+    /// Returns a point where at least three regions each supply more than 20%
+    /// of the ground blend. Panics if no such sample is found.
     fn junction_point(&self) -> DVec2 {
         self.point_where(|shares| shares.iter().filter(|(_, w)| *w > 0.2).count() >= 3)
     }
@@ -175,7 +182,8 @@ fn kind(key: RegionKey) -> usize {
     (slanted - key.0.y).rem_euclid(3) as usize
 }
 
-/// Selects a flat terrain's height and blend width in metres by [`kind`].
+/// Returns flat ground for `key`. Index both arrays by terrain [`kind`] and
+/// give heights relative to the World elevation and blend widths in metres.
 fn level(key: RegionKey, heights: [f32; 3], widths: [f32; 3]) -> TerrainOptions {
     let mut t = TerrainOptions::default();
     t.base.swells.height = 0.0;
@@ -190,13 +198,14 @@ fn terrace(key: RegionKey) -> Result<TerrainOptions, String> {
     Ok(level(key, [0.0, 300.0, 120.0], [100.0, 150.0, 400.0]))
 }
 
-/// Gives two kinds the same low ground and raises the third by 300 m.
+/// Returns flat ground at the World elevation for kinds 0 and 1 and 300 m
+/// higher for kind 2. Each kind has a different blend width.
 fn plateau(key: RegionKey) -> Result<TerrainOptions, String> {
     Ok(level(key, [0.0, 0.0, 300.0], [100.0, 150.0, 250.0]))
 }
 
-/// Sets all three kinds to a flat 300 m. Vary the blend width and the
-/// wavelength and roughness of hills with zero height.
+/// Returns flat ground 300 m above the World elevation. The kinds differ in
+/// blend width and in hill settings that have no effect at zero hill height.
 fn one_ground_written_three_ways(key: RegionKey) -> Result<TerrainOptions, String> {
     let mut t = level(key, [300.0; 3], [100.0, 150.0, 400.0]);
     t.base.hills.wavelength = [90.0, 150.0, 260.0][kind(key)];
@@ -204,8 +213,8 @@ fn one_ground_written_three_ways(key: RegionKey) -> Result<TerrainOptions, Strin
     Ok(t)
 }
 
-/// Gives all three kinds identical rolling ground despite different blend
-/// widths, extra zero-weight octaves and signed zeros for erosion.
+/// Returns the same rolling ground for all three kinds. Only the blend width,
+/// the number of zero-weight noise layers and the sign of zero erosion vary.
 fn one_rolling_ground_written_three_ways(key: RegionKey) -> Result<TerrainOptions, String> {
     let mut t = TerrainOptions::default();
     t.base.swells.roughness = 0.0;
@@ -230,8 +239,10 @@ fn rolling(key: RegionKey) -> Result<TerrainOptions, String> {
     Ok(t)
 }
 
-/// Samples a `width` × `depth` grid from `first` at `step` metre intervals and
-/// checks that every ground height is finite.
+/// Returns GPU ground heights in metres, row by row with x varying fastest.
+/// Pass the first world point and sample spacing in metres and the grid
+/// dimensions in samples. Panics if sampling fails, the count is wrong or any
+/// height is non-finite.
 fn area(
     (d, q, g): &Gpu,
     world: &dyn BlendSource,
@@ -308,8 +319,8 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
         move |key| Ok(recipes[kind(key)].clone())
     });
 
-    // Sample the same area with all three recipes and then with each recipe
-    // alone.
+    // Use each recipe alone as a reference for the same area of the mixed
+    // World.
     let (step, side) = (4.0, 256);
     let first = mixed.border_point() - DVec2::splat(0.5 * step * f64::from(side));
     let blended = area(&gpu, &mixed, first, step, side, side);
@@ -320,8 +331,8 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
         area(&gpu, &world, first, step, side, side)
     });
 
-    // Require an exact match where only one region can contribute within 5 m
-    // of the shifted lookup point.
+    // Compare heights bit for bit when only one region is listed for the
+    // entire 5 m radius around the warped lookup point.
     let warp = mixed.warp();
     let width = |key| mixed.width(key);
     let (mut inside, mut beside_another) = ([0; 3], 0);
@@ -330,8 +341,7 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
         let p = first + DVec2::new(x.into(), z.into()) * step;
         let at = p + warp.displacement(p);
         let near = listed(&mixed.graph, at, 5.0, width);
-        let mut live = near.iter().filter(|c| c.possibly_live);
-        let (Some(owner), None) = (live.next(), live.next()) else {
+        let [owner] = near.as_slice() else {
             continue;
         };
         let k = kind(owner.key);
@@ -343,21 +353,20 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
             alone[k][i]
         );
 
-        // Count samples where other terrains could contribute elsewhere in the
-        // block. Match the shader's seven-sample offset.
+        // Count interior samples whose block lists several terrain kinds. Add
+        // seven to each sample index to match the shader's block layout.
         let (column, row) = (x + 7, z + 7);
         let block = DVec2::new(f64::from(column / 8), f64::from(row / 8));
         let centre = first + step + (block - 1.0) * (8.0 * step) + 4.0 * step;
         let reach = 4.0 * std::f64::consts::SQRT_2 * step + warp.amplitude();
         let kinds: std::collections::BTreeSet<usize> = listed(&mixed.graph, centre, reach, width)
             .iter()
-            .filter(|c| c.possibly_live)
             .map(|c| kind(c.key))
             .collect();
         beside_another += usize::from(kinds.len() > 1);
     }
-    // Check coverage of two interiors, possible blends and single-terrain
-    // samples in blocks with several terrains.
+    // Require samples well inside two terrain kinds, near potential blends
+    // and inside one region of a block with several kinds.
     assert!(
         inside.iter().filter(|&&n| n > 2000).count() >= 2,
         "{inside:?} samples inside each terrain"
@@ -366,9 +375,10 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
     assert!(beside_another > 500, "{beside_another} samples");
 }
 
-/// Compares GPU heights with the weighted heights of flat regions near a
-/// junction. Returns the largest error in metres and the counts of samples
-/// with at least two and at least three contributing regions.
+/// Compares GPU heights near a junction with flat terrain heights weighted by
+/// the CPU lookup. Pass the warp amplitude in metres. Returns the largest
+/// absolute error in metres, then the counts of samples with at least two and
+/// at least three contributing regions.
 fn against_the_lookup(terrain: Terrain, amplitude: f64) -> (f64, usize, usize) {
     let gpu = setup();
     let world = World::new(amplitude, level_elevation(), terrain);
@@ -395,7 +405,8 @@ fn against_the_lookup(terrain: Terrain, amplitude: f64) -> (f64, usize, usize) {
 #[test]
 #[ignore = "requires a compute adapter"]
 fn level_ground_blends_as_the_lookup_says() {
-    // Test distinct and shared heights with both straight and warped borders.
+    // Check straight and warped borders both when all heights differ and when
+    // two terrain kinds share a height.
     for (terrain, name) in [(terrace as Terrain, "terraces"), (plateau, "a plateau")] {
         for amplitude in [0.0, 50.0] {
             let (worst, two, three) = against_the_lookup(terrain, amplitude);
@@ -415,14 +426,14 @@ fn level_ground_blends_as_the_lookup_says() {
 #[ignore = "requires a compute adapter"]
 fn regions_of_the_same_ground_do_not_blend() {
     let gpu = setup();
-    // Changing inactive hill settings must preserve the exact 300 m height.
+    // Hill settings should have no effect when hill height is zero.
     let world = World::new(50.0, level_elevation(), one_ground_written_three_ways);
     let first = world.junction_point() - DVec2::splat(256.0);
     let heights = area(&gpu, &world, first, 2.0, 256, 256);
     assert!(heights.iter().all(|h| h.to_bits() == 300f32.to_bits()));
 
-    // Compare three equivalent rolling terrains with the first one used
-    // everywhere. Every height must match bit for bit.
+    // Use the first rolling terrain everywhere as a reference. Switching
+    // among equivalent settings must preserve every bit of each height.
     let written = one_rolling_ground_written_three_ways;
     let three = World::new(50.0, ElevationOptions::default(), written);
     let one = World::new(50.0, ElevationOptions::default(), move |_| {
@@ -459,8 +470,9 @@ fn wandering_borders_move_the_blend() {
     assert!(moved > 500, "only {moved} samples moved by more than 1 m");
 }
 
-/// Samples a square of side `side` metres from `first` every `step` metres.
-/// Returns the largest changes in height and slope along rows or columns.
+/// Returns the largest absolute changes in height and in slope along rows and
+/// columns. Sample from `first` with `side / step` points per axis, rounded
+/// down. Give positions and distances in metres.
 fn largest_steps(
     gpu: &Gpu,
     world: &dyn BlendSource,
@@ -492,8 +504,8 @@ fn largest_steps(
 #[ignore = "requires a compute adapter"]
 fn blended_ground_has_no_steps_or_creases() {
     let gpu = setup();
-    // Sample a junction at two spacings. On smooth ground, differences in both
-    // height and slope shrink as samples move closer together.
+    // A step in height or a crease in slope would persist as the spacing
+    // shrinks. Check that both differences shrink near the junction.
     let world = World::new(50.0, level_elevation(), rolling);
     let first = world.junction_point() - DVec2::splat(80.0);
     let (coarse_step, coarse_slope) = largest_steps(&gpu, &world, first, 160.0, 0.5);
@@ -513,8 +525,8 @@ fn blended_ground_has_no_steps_or_creases() {
 #[ignore = "requires a compute adapter"]
 fn a_third_region_leaves_no_crease_on_a_border() {
     let gpu = setup();
-    // Check that the rise towards the higher region stays smooth across the
-    // border between two regions of equal height.
+    // Look for a crease where the slope towards the plateau crosses the
+    // border between two low regions.
     let world = World::new(50.0, level_elevation(), plateau);
     let of = |shares: &[(Candidate, f64)], k: usize| -> f64 {
         shares
@@ -524,15 +536,15 @@ fn a_third_region_leaves_no_crease_on_a_border() {
             .sum()
     };
 
-    // Start where the two low kinds have similar weights and the higher kind
-    // still contributes substantially.
+    // Find nearly equal shares of the two low kinds where the plateau
+    // contributes between 15% and 30%.
     let near = world.point_where(|shares| {
         let (a, b, high) = (of(shares, 0), of(shares, 1), of(shares, 2));
         a > high && b > high && (a - b).abs() < 0.05 && (0.15..0.3).contains(&high)
     });
 
-    // Bisect the interval between opposite sides of the border to find where
-    // the two low kinds contribute equally.
+    // Choose the strongest contributor of each low kind. Measure how far the
+    // warped point lies from the line halfway between their sites.
     let site = |k: usize| {
         let shares = world.shares(near);
         let (region, _) = shares
@@ -542,14 +554,19 @@ fn a_third_region_leaves_no_crease_on_a_border() {
             .unwrap();
         region.site
     };
-    let across = (site(0) - site(1)).normalize();
-    let lean = |t: f64| {
-        let shares = world.shares(near + across * t);
-        of(&shares, 0) - of(&shares, 1)
+    let (a, b) = (site(0), site(1));
+    let warp = world.warp();
+    let across = (a - b).normalize();
+    let warped = |t: f64| {
+        let p = near + across * t;
+        p + warp.displacement(p)
     };
-    let (mut low, mut high) = (-40.0, 40.0);
+    let lean = |t: f64| lookup::Bisector::new(a, b, warped(t)).offset;
+
+    // Bisect the interval to find where the warped point crosses the line.
+    let (mut low, mut high) = (-60.0, 60.0);
     assert!(lean(low) < 0.0 && lean(high) > 0.0);
-    for _ in 0..40 {
+    for _ in 0..50 {
         let middle = 0.5 * (low + high);
         if lean(middle) < 0.0 {
             low = middle;
@@ -557,16 +574,26 @@ fn a_third_region_leaves_no_crease_on_a_border() {
             high = middle;
         }
     }
-    let on_border = near + across * (0.5 * (low + high));
-    let third = of(&world.shares(on_border), 2);
-    assert!((0.1..0.4).contains(&third), "the third region has {third}");
+    let middle = 0.5 * (low + high);
+    let on_border = near + across * middle;
 
-    // Check that the sample square extends to both sides of the border.
-    assert!(lean(0.5 * (low + high) + 8.0) > 0.0 && lean(0.5 * (low + high) - 8.0) < 0.0);
+    // Check that the two low sites tie for nearest, the plateau still
+    // contributes and the sample square spans the border.
+    let shares = world.shares(on_border);
+    let third = of(&shares, 2);
+    assert!((0.1..0.4).contains(&third), "the third region has {third}");
+    let at = warped(middle);
+    assert!((at.distance(a) - at.distance(b)).abs() < 1e-6);
+    assert!(
+        shares
+            .iter()
+            .all(|(c, _)| c.site == a || c.site == b || at.distance(c.site) > at.distance(a))
+    );
+    assert!(lean(middle + 8.0) > 0.0 && lean(middle - 8.0) < 0.0);
     let first = on_border - DVec2::splat(16.0);
     let (_, coarse) = largest_steps(&gpu, &world, first, 32.0, 0.5);
     let (_, fine) = largest_steps(&gpu, &world, first, 32.0, 0.125);
-    // A smooth rise should show smaller changes in slope at finer spacing.
+    // Finer sampling should reduce the largest change in slope.
     assert!(coarse > 0.0 && coarse < 0.05, "{coarse} at 0.5 m");
     assert!(
         fine < 0.4 * coarse,
@@ -640,9 +667,9 @@ fn a_point_is_the_same_whichever_request_samples_it() {
         Ok(recipes[kind(key)].clone())
     });
 
-    // Sample the junction alone and at the end of two long strips. Keep the
-    // blocks aligned while changing the order in which regions are
-    // encountered.
+    // Compare a square around the junction with the same square at the end of
+    // each strip. Extending by whole blocks preserves alignment while
+    // changing which regions the request visits first.
     let junction = world.junction_point().floor();
     let first = junction - DVec2::splat(64.0);
     let alone = area(&gpu, &world, first, 1.0, 128, 128);
@@ -672,8 +699,8 @@ fn a_world_terrain_blends_as_its_parts_do() {
     let gpu = setup();
     let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
 
-    // The same regions, seed, elevation and terrains, given once as a
-    // `WorldTerrain` and once piece by piece.
+    // Compare `WorldTerrain` with a test World that supplies the same graph,
+    // seed, elevation and terrain settings separately.
     let parts = World::new(50.0, ElevationOptions::default(), {
         let recipes = recipes.clone();
         move |key| Ok(recipes[kind(key)].clone())
@@ -708,7 +735,7 @@ fn requests_the_blend_cannot_serve_are_errors() {
     let mut enc = d.create_command_encoder(&Default::default());
     let grid = Grid::single(ChunkKey::new(0, 0, 0));
 
-    // Check both a failed terrain lookup and invalid terrain settings.
+    // Distinguish a missing terrain from one with an invalid blend width.
     let unknown = World::new(50.0, ElevationOptions::default(), |key| {
         Err(format!("no terrain for {key:?}"))
     });
@@ -722,15 +749,15 @@ fn requests_the_blend_cannot_serve_are_errors() {
     let error = g.sample_blended(&mut enc, grid, &invalid).err().unwrap();
     assert!(error.contains("edges.blend"), "{error}");
 
-    // Reject zero spacing and an empty grid.
+    // Check zero spacing and zero columns separately.
     let world = World::new(50.0, ElevationOptions::default(), terrace);
     for (step, width) in [(0.0, 8), (1.0, 0)] {
         let area = g.sample_blended_area(&mut enc, &world, DVec2::ZERO, step, width, 8);
         assert!(area.is_err());
     }
 
-    // For this World, levels through 8 have sample spacing up to 256 m. Check
-    // that coarser levels fail at each location.
+    // This World allows levels 0 to 8. The same spacing limit should apply at
+    // all three locations.
     for (x, z) in [(0, 0), (-3, 7), (1000, -2000)] {
         for level in 0..=10 {
             let chunk = Grid::single(ChunkKey::new(x, z, level));
@@ -744,14 +771,14 @@ fn requests_the_blend_cannot_serve_are_errors() {
         }
     }
 
-    // The spacing limit applies even to a single point.
+    // Even a one-point request must supply a supported spacing.
     let error = g
         .sample_blended_area(&mut enc, &world, DVec2::ZERO, 20_000.0, 1, 1)
         .err()
         .unwrap();
     assert!(error.contains("too far apart"), "{error}");
 
-    // The search for this chunk exceeds the graph's region key range.
+    // This chunk lies beyond the range of region keys.
     let far = Grid::single(ChunkKey::new(1 << 40, 0, 0));
     let error = g.sample_blended(&mut enc, far, &world).err().unwrap();
     assert!(error.contains("beyond the regions"), "{error}");
