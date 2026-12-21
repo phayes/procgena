@@ -188,14 +188,12 @@ impl Capture {
             ));
         }
         fn live<T: Pod>(bytes: &[u8], count: u32) -> Result<Vec<T>, String> {
-            let n = count as usize;
-            if n > bytes.len() / size_of::<T>() {
+            let (n, size) = (count as usize, size_of::<T>());
+            if n > bytes.len() / size {
                 return Err("Invalid terrain stream length".into());
             }
-            Ok(bytes
-                .chunks_exact(size_of::<T>())
-                .take(n)
-                .map(bytemuck::pod_read_unaligned)
+            Ok((0..n)
+                .map(|i| bytemuck::pod_read_unaligned(&bytes[i * size..(i + 1) * size]))
                 .collect())
         }
         if added >= perimeter
