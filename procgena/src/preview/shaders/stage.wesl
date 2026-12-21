@@ -8,6 +8,7 @@ import package::instance::{InstanceTransform, placed, semantic, transform, trans
 import package::maps::flip;
 import package::material::{Varyings, cutout, finish, pigment};
 import package::shadow::visibility;
+import package::light::surface_light;
 
 struct Mask {
     @builtin(position) clip: vec4f,
@@ -105,14 +106,6 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     let surface_detail = finish(v,select(-v.normal, v.normal, front));
     let n = surface_detail.n;
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
-    let sun = camera.sun.xyz;
-    let eye = camera.eye.xyz;
-    let scale = select(1.0, camera.entry.y, camera.entry.y > 0.0);
-    let light = max(dot(n, sun), 0.0) * visibility(v.p + n * (0.001 * scale), 0.0016);
-    let rim = pow(1.0 - saturate(dot(n, eye)), 3.0);
-    let sky = vec3f(0.39, 0.45, 0.53) * (0.85 + 0.46 * n.y);
-    let fill = vec3f(0.21, 0.13, 0.08) * (1.0 - n.y);
-    let diffuse = sky + fill + light * camera.sun.w * vec3f(1.0, 0.91, 0.79);
     let mode = camera.settings.z;
     var albedo = pigment(v, n) * surface_detail.ao;
     if mode == 1.0 {
@@ -139,13 +132,9 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
             );
         albedo = tags[v.part];
     }
-    let rough = clamp(surface_detail.rough, 0.0, 1.0);
-    let gloss = pow(saturate(dot(normalize(eye + sun), n)), mix(120.0, 9.0, rough)) * light;
-    let reflection = mix(vec3f(0.31 - 0.26 * rough), albedo, camera.surface.w);
     let bark = camera.surface.x < 0.0 && v.material != 2u;
     let transmission = select(camera.stem.w, 0.0, bark);
-    let back = transmission * max(-dot(n, sun), 0.0) * camera.sun.w;
-    var c = albedo * (diffuse + back) + reflection * gloss + vec3f(0.06 * rim);
+    var c = surface_light(v.p, n, albedo, surface_detail.rough, transmission);
     let focus = u32(abs(camera.selection.y));
     if focus != 0u && (focus & (1u << v.part)) == 0u {
         c = mix(c, vec3f(dot(c, vec3f(0.26, 0.64, 0.10))), 0.65) * 0.52;

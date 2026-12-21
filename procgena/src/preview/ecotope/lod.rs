@@ -1,12 +1,13 @@
-//! Allocate detail across the whole view. A placement always has an
-//! impostor when it cannot be drawn as geometry.
-use super::{Group, Scene};
-use crate::preview::render::{Batch, SHADOW_PIXELS, Transforms, View};
+//! Projected size alone selects placed asset detail. Only dense ground
+//! cover goes through the existing card and mesh allocation.
+use super::{Far, Group, Scene};
+use crate::preview::render::{AssetLod, Batch, Draw, SHADOW_PIXELS, Transforms, View};
 use glam::{Vec2, Vec3};
 use wgpu::{BufferDescriptor, BufferUsages, Device};
 
-// Stone and flora issue one indirect draw per copy, even for a very small mesh.
-const INDIRECT_DRAWS: u32 = 200;
+// Keep the pre-existing default for dense cover, isolated from assets.
+const COVER_TRIANGLES: u32 = 1 << 20;
+const COVER_DRAWS: u32 = 200;
 const FADE_START: f32 = 16.;
 const FADE_END: f32 = 22.;
 // Below this size most leaflet curvature is subpixel. Keep whole crowns
@@ -25,7 +26,7 @@ pub(super) struct Geometry {
     pub triangles: u32,
 }
 
-struct Candidate {
+struct CoverCandidate {
     group: usize,
     index: usize,
     pixels: f32,
@@ -53,10 +54,10 @@ fn size_weight(pixels: f32) -> f32 {
 /// in camera angle can then exchange two candidates while both look like
 /// impostors. Charge the full mesh even when only part of it is visible.
 /// `budget` limits the total number of triangles in the selected meshes.
-fn allocate(candidates: &mut [Candidate], budget: u32) {
+fn allocate_cover(candidates: &mut [CoverCandidate], budget: u32) {
     candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
     let mut remaining = budget;
-    let mut indirect = INDIRECT_DRAWS;
+    let mut indirect = COVER_DRAWS;
     let mut cutoff = 0.;
     let mut stone_cutoff = 0.;
     for c in candidates.iter_mut() {
@@ -88,12 +89,56 @@ fn allocate(candidates: &mut [Candidate], budget: u32) {
 
 #[derive(Default)]
 struct Split {
-    cards: Vec<Matrix>,
+    far: Vec<Matrix>,
     meshes: Vec<Matrix>,
     lower: Vec<Matrix>,
 }
 
+/// The lower mesh is optional. A specimen without one takes the same
+/// direct route in both automatic modes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Route {
+    Direct,
+    Reduced,
+    Voxlets,
+}
+
+impl Route {
+    fn new(mode: AssetLod, has_lower: bool) -> Self {
+        match mode {
+            AssetLod::Reduced if has_lower => Self::Reduced,
+            AssetLod::Voxlets => Self::Voxlets,
+            _ => Self::Direct,
+        }
+    }
+
+    fn start(self) -> f32 {
+        match self {
+            Self::Direct => 96.,
+            Self::Reduced => 56.,
+            Self::Voxlets => f32::INFINITY,
+        }
+    }
+}
+
 impl Split {
+    fn asset(&mut self, mut m: Matrix, pixels: f32, route: Route) {
+        if route == Route::Reduced && pixels > 176. {
+            let full = smooth((pixels - 176.) / 64.);
+            if full < 1. {
+                m[3] = -full;
+                self.lower.push(m);
+            }
+            if full > 0. {
+                m[3] = if full < 1. { full } else { 0. };
+                self.meshes.push(m);
+            }
+            return;
+        }
+        let weight = smooth((pixels - route.start()) / 32.);
+        self.push(m, weight, route == Route::Reduced);
+    }
+
     fn push(&mut self, mut m: Matrix, weight: f32, lower: bool) {
         // Only the uploaded copy uses the unused bottom row of the affine
         // transform. Zero means a single draw with no transition test.
@@ -101,7 +146,7 @@ impl Split {
             m[3] = weight;
         }
         if weight < 1. {
-            self.cards.push(m);
+            self.far.push(m);
         }
         if weight > 0. {
             if lower {
@@ -114,7 +159,7 @@ impl Split {
 }
 
 impl Group {
-    /// Returns a batch that draws every instance in this group as an impostor.
+    /// Returns a batch that draws every instance in this group at distant detail.
     /// Pass the group's zero-based `index` in the scene for picking and the
     /// screen scale `ppm` in pixels per metre to determine whether the group
     /// casts shadows.
@@ -130,25 +175,17 @@ impl Group {
             pick_id: index as u32 + 1,
             mesh: &self.variant.mesh,
             transforms: self.transforms.clone().into(),
-            card: Some(&self.variant.cards),
+            draw: self.variant.far.draw(),
         }
     }
 }
 
 impl Scene {
-    /// Checks this scene's `batches` against the default triangle budget and
-    /// the indirect draw limit. Returns the number of instances drawn as
-    /// meshes and their total triangle count. Impostors count towards neither.
-    ///
-    /// # Panics
-    ///
-    /// Panics if either limit is exceeded, a batch refers to an invalid group
-    /// or the wrong mesh, or a full-detail mesh lacks a triangle count.
+    /// Count actual geometry draws for diagnostics, including transitions.
     #[cfg(test)]
-    pub(in crate::preview) fn check_budget(&self, batches: &[Batch<'_>]) -> (u64, u64) {
+    pub(in crate::preview) fn mesh_counts(&self, batches: &[Batch<'_>]) -> (u64, u64) {
         let mut meshes = 0;
         let mut triangles = 0;
-        let mut indirect = 0;
         for batch in batches {
             let v = &self.groups[batch.pick_id as usize - 1].variant;
             let lower = v
@@ -156,7 +193,7 @@ impl Scene {
                 .as_ref()
                 .is_some_and(|m| std::ptr::eq(batch.mesh, m));
             assert!(lower || std::ptr::eq(batch.mesh, &v.mesh));
-            if batch.card.is_some() {
+            if !matches!(batch.draw, Draw::Mesh) {
                 continue;
             }
             let copies = u64::from(batch.transforms.count());
@@ -167,12 +204,7 @@ impl Scene {
                 } else {
                     v.geometry.get().unwrap().unwrap().triangles
                 });
-            if batch.mesh.indirect.is_some() {
-                indirect += copies;
-            }
         }
-        assert!(triangles <= u64::from(crate::preview::render::DEFAULT_TRIANGLES));
-        assert!(indirect <= u64::from(INDIRECT_DRAWS));
         (meshes, triangles)
     }
     pub(super) fn instance_batches(
@@ -183,13 +215,11 @@ impl Scene {
     ) -> Vec<Batch<'_>> {
         // Measure visibility from the centre of each preview. The Biome
         // camera aims at the origin and the flat Ecotope camera aims above
-        // the ground. Only the Biome fades instances to impostors based
-        // on screen size alone.
+        // the ground. Only regional cover uses the card size fade.
         let (span, centre, fades) = match self.region() {
             Some(region) => (region.span as f32, Vec3::ZERO, true),
             None => (super::WIDTH, Vec3::Y * super::FLAT_CENTRE, false),
         };
-        let budget = view.triangles;
         let viewport = size[0].min(size[1]).max(1) as f32;
         let half = span * 0.72 / view.zoom;
         let ppm = viewport / (2. * half);
@@ -199,10 +229,17 @@ impl Scene {
         let mut candidates = Vec::new();
         let mut splits = Vec::with_capacity(self.groups.len());
         for (group, g) in self.groups.iter().enumerate() {
+            let route = match g.variant.far {
+                Far::Cover(_) => None,
+                Far::Voxlets(_) => Some(Route::new(view.asset_lod, g.variant.lower.is_some())),
+            };
             let geometry = g.variant.geometry.get().copied().flatten();
             let Some(geo) = geometry.filter(|s| {
-                (!fades || s.size.max_element() * g.max_scale * ppm > FADE_START)
-                    && s.triangles <= budget
+                let pixels = s.size.max_element() * g.max_scale * ppm;
+                match route {
+                    Some(route) => pixels > route.start(),
+                    None => (!fades || pixels > FADE_START) && s.triangles <= COVER_TRIANGLES,
+                }
             }) else {
                 // Reuse the resident instance buffer for small and pending
                 // specimens. In the overview this skips every per-copy scan.
@@ -222,8 +259,12 @@ impl Scene {
                     continue;
                 }
                 let pixels = nominal * scale;
+                if let Some(route) = route {
+                    split.asset(*m, pixels, route);
+                    continue;
+                }
                 if fades && pixels <= FADE_START {
-                    split.cards.push(*m);
+                    split.far.push(*m);
                     continue;
                 }
                 // Stagger the change across copies with a camera-independent hash.
@@ -234,7 +275,7 @@ impl Scene {
                             root.z.to_bits(),
                         )) - 0.5);
                 let lower = g.variant.lower.as_ref().filter(|_| pixels < threshold);
-                candidates.push(Candidate {
+                candidates.push(CoverCandidate {
                     group,
                     index,
                     pixels,
@@ -251,7 +292,7 @@ impl Scene {
             }
             splits.push(Some(split));
         }
-        allocate(&mut candidates, budget);
+        allocate_cover(&mut candidates, COVER_TRIANGLES);
         for c in candidates {
             let m = self.groups[c.group].placements[c.index];
             splits[c.group].as_mut().unwrap().push(m, c.weight, c.lower);
@@ -261,13 +302,13 @@ impl Scene {
         let count: usize = splits
             .iter()
             .flatten()
-            .map(|s| s.cards.len() + s.meshes.len() + s.lower.len())
+            .map(|s| s.far.len() + s.meshes.len() + s.lower.len())
             .sum();
         let packed = (count > 0).then(|| {
             device.create_buffer(&BufferDescriptor {
                 label: Some("Biome LOD transforms"),
                 size: count as u64 * Transforms::STRIDE,
-                usage: BufferUsages::VERTEX,
+                usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
                 mapped_at_creation: true,
             })
         });
@@ -279,15 +320,14 @@ impl Scene {
                 batches.push(g.batch(i, ppm));
                 continue;
             };
-            let card = Some(&g.variant.cards);
-            for (copies, card, mesh) in [
-                (split.cards, card, &g.variant.mesh),
+            for (copies, draw, mesh) in [
+                (split.far, g.variant.far.draw(), &g.variant.mesh),
                 (
                     split.lower,
-                    None,
+                    Draw::Mesh,
                     g.variant.lower.as_ref().unwrap_or(&g.variant.mesh),
                 ),
-                (split.meshes, None, &g.variant.mesh),
+                (split.meshes, Draw::Mesh, &g.variant.mesh),
             ] {
                 if !copies.is_empty() {
                     let data = bytemuck::cast_slice(&copies);
@@ -305,7 +345,7 @@ impl Scene {
                             packed.as_ref().unwrap(),
                             start as u64..end as u64,
                         ),
-                        card,
+                        draw,
                     });
                     start = end;
                 }
@@ -323,8 +363,54 @@ impl Scene {
 mod tests {
     use super::*;
 
-    fn candidate(group: usize, score: f32, triangles: u32) -> Candidate {
-        Candidate {
+    #[test]
+    fn asset_transitions_are_complementary_and_do_not_change_placement() {
+        let m = glam::Mat4::from_translation(Vec3::new(3., 2., 1.)).to_cols_array();
+        for (route, px, counts) in [
+            (Route::Direct, 96., [1, 0, 0]),
+            (Route::Direct, 112., [1, 0, 1]),
+            (Route::Direct, 128., [0, 0, 1]),
+            (Route::Reduced, 56., [1, 0, 0]),
+            (Route::Reduced, 72., [1, 1, 0]),
+            (Route::Reduced, 88., [0, 1, 0]),
+            (Route::Reduced, 208., [0, 1, 1]),
+            (Route::Reduced, 240., [0, 0, 1]),
+            (Route::Voxlets, 1000., [1, 0, 0]),
+        ] {
+            let mut split = Split::default();
+            split.asset(m, px, route);
+            assert_eq!(
+                [split.far.len(), split.lower.len(), split.meshes.len()],
+                counts
+            );
+            let fade = if counts.iter().sum::<usize>() == 2 {
+                0.5
+            } else {
+                0.
+            };
+            for copy in split.far.iter().chain(&split.lower).chain(&split.meshes) {
+                assert_eq!(copy[3].abs(), fade);
+                assert_eq!(copy[4..], m[4..]);
+            }
+            if px == 208. {
+                assert_eq!(split.lower[0][3], -split.meshes[0][3]);
+            }
+        }
+    }
+
+    #[test]
+    fn assets_are_independent_of_other_draws_and_of_cover() {
+        assert_eq!(Route::new(AssetLod::Reduced, false), Route::Direct);
+        let mut split = Split::default();
+        for _ in 0..5000 {
+            split.asset(glam::Mat4::IDENTITY.to_cols_array(), 300., Route::Reduced);
+        }
+        assert_eq!(split.meshes.len(), 5000);
+        assert!(split.far.is_empty() && split.lower.is_empty());
+    }
+
+    fn candidate(group: usize, score: f32, triangles: u32) -> CoverCandidate {
+        CoverCandidate {
             group,
             index: 0,
             pixels: 40.,
@@ -338,13 +424,13 @@ mod tests {
     }
 
     #[test]
-    fn budget_spans_groups_and_charges_transition_geometry() {
+    fn cover_budget_spans_groups_and_charges_transition_geometry() {
         let mut list = [
             candidate(0, 20., 250_000),
             candidate(1, 35., 250_000),
             candidate(2, 20.4, 250_000),
         ];
-        allocate(&mut list, 600_000);
+        allocate_cover(&mut list, 600_000);
         assert_eq!(list.each_ref().map(|c| c.group), [1, 2, 0]);
         assert_eq!(list[0].weight, 1.);
         assert!((list[1].weight - 0.5).abs() < 0.001);
@@ -353,22 +439,18 @@ mod tests {
 
     #[test]
     fn size_band_splits_only_the_transitioning_copy() {
-        let mut list = [16., 19., 22.].map(|pixels| Candidate {
+        let mut list = [16., 19., 22.].map(|pixels| CoverCandidate {
             pixels,
             ..candidate(1, pixels, 300)
         });
-        allocate(&mut list, 1 << 20);
+        allocate_cover(&mut list, 1 << 20);
         let mut split = Split::default();
         for c in list {
             let m = glam::Mat4::from_translation(Vec3::X * c.pixels).to_cols_array();
             split.push(m, c.weight, c.lower);
         }
         assert_eq!(
-            split
-                .cards
-                .iter()
-                .map(|m| (m[12], m[3]))
-                .collect::<Vec<_>>(),
+            split.far.iter().map(|m| (m[12], m[3])).collect::<Vec<_>>(),
             [(19., 0.5), (16., 0.)]
         );
         assert_eq!(
@@ -382,15 +464,15 @@ mod tests {
     }
 
     #[test]
-    fn indirect_draw_limit_leaves_room_for_other_meshes() {
+    fn cover_indirect_draw_limit_leaves_room_for_other_meshes() {
         let mut list = (0..201)
-            .map(|i| Candidate {
+            .map(|i| CoverCandidate {
                 indirect: true,
                 ..candidate(i % 3, 260. - i as f32, 300)
             })
             .collect::<Vec<_>>();
         list.push(candidate(3, 27., 20_000));
-        allocate(&mut list, 1 << 20);
+        allocate_cover(&mut list, 1 << 20);
         assert_eq!(
             list.iter().filter(|c| c.indirect && c.weight > 0.).count(),
             200
@@ -409,7 +491,7 @@ mod tests {
         };
         let meshes = |budget: u32| {
             let mut list = list();
-            allocate(&mut list, budget);
+            allocate_cover(&mut list, budget);
             let drawn: Vec<_> = list.iter().filter(|c| c.weight > 0.).collect();
             let triangles: u32 = drawn.iter().map(|c| c.triangles).sum();
             assert!(triangles <= budget);
@@ -422,18 +504,18 @@ mod tests {
 
     #[test]
     fn without_fading_a_small_copy_within_budget_is_a_mesh() {
-        let mut list = [Candidate {
+        let mut list = [CoverCandidate {
             pixels: 4.,
             fades: false,
             ..candidate(0, 4., 300)
         }];
-        allocate(&mut list, 1 << 20);
+        allocate_cover(&mut list, 1 << 20);
         assert_eq!(list[0].weight, 1.);
-        let mut faded = [Candidate {
+        let mut faded = [CoverCandidate {
             pixels: 4.,
             ..candidate(0, 4., 300)
         }];
-        allocate(&mut faded, 1 << 20);
+        allocate_cover(&mut faded, 1 << 20);
         assert_eq!(faded[0].weight, 0.);
     }
 }

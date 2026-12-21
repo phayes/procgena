@@ -134,25 +134,41 @@ same horizontal positions. Ecotopes sample the ground for root heights,
 terrain tags and coverage weights. These samples also supply the ground
 tint for subpixel plants. Dense cover is sampled as you move closer.
 
-Each specimen supplies a shared mesh and 25 baked views at 64 × 64 pixels
-each. At long range Studio combines the instances into 128 m tiles and
-filters them into larger groups. Zooming in or lowering the camera brings
-back individual impostors. Where the shadow map can resolve them, nearby
-impostors cast shadows using the view closest to the sun.
+**Asset LOD** in the viewport bar controls point placements in both
+Biome and Ecotope previews. The longest side of the scaled specimen in
+screen pixels chooses the representation. A large tree and a small rock
+at the same distance can therefore draw at different detail.
 
-Assets have a separate triangle budget and up to 200 indirect Stone
-draws. Choose the budget, from 1M to 128M triangles, in the
-**Triangles** menu at the right of the viewport bar; it starts at 1M.
-Larger instances near the centre have first
-claim. An instance starts blending into its mesh at 16 pixels and can
-finish that blend at 22 pixels. Plant clumps use a reduced mesh here,
-then switch to full detail around 88 pixels. Both meshes keep the same
-roots, stems and branch attachment points. The flat Ecotope preview also
-uses both meshes and the same budget, but draws a small instance as a
-mesh while the budget lasts. Near the budget limit an instance fades back to
-an impostor. Both representations select the same
-Ecotope entry, even when other instances of that specimen use different
-levels of detail. Clicking the distant canopy also uses individual instances.
+| Setting | Moving away from the specimen |
+| --- | --- |
+| Three levels (default) | Full mesh to reduced mesh over 240–176 px, then to Voxlets over 88–56 px |
+| Two levels | Full mesh directly to Voxlets over 128–96 px |
+| Voxlets only | Keep the volume at every zoom for inspection |
+
+Specimens without a reduced mesh, including stones, use the two-level
+transition in either automatic mode. All three settings share the same
+bake. Each point placement keeps its own position and selection label.
+Colour, picking and shadows use complementary pixels in each fade.
+There is no shared triangle or draw quota for point placements.
+
+Studio bakes one volume per specimen directly from its GPU mesh and
+materials, including the leaf cutouts. The volume has three aligned
+levels, 32, 16 and 8 cells across. The shader samples the level that
+fits the projected size in each view. The sun chooses its voxel level
+in shadow texels. Camera movement keeps the same resolution, four
+samples and detail thresholds as a stationary view. The sample
+pattern follows each placement as you pan.
+
+Dense `cover` layers keep their existing
+ground tint, local meshes, cards and distant coverage tiles. The
+terrain controls and budget are independent.
+
+To open a project Biome, use its saved key. For instance, with a
+`mountains_updated.biome.yml` in the default project's `recipes/biome` folder, run
+
+```sh
+cargo run --locked -p procgena -- --biome --recipe mountains_updated
+```
 
 1. Choose the Terrain. Toggle **Landforms** to see terrain tags or
    **Coverage** to see how the rule weights overlap. Both use the current
@@ -512,10 +528,52 @@ section. Set `PROCGENA_BENCH_WORKERS` to compare worker counts.
 The second check uses a fixed provisional terrain field to isolate asset
 drawing. It records scene preparation and GPU generation separately.
 It checks visible coverage against the same terrain without instances,
-then compares individual impostors with grouped coverage at 1024 × 1024.
+then compares individual cover cards with grouped cover at 1024 × 1024.
 After loading textures it samples different pitches and zoom levels up to
-192×, checking the vertex and indirect draw budgets across all groups.
+192× and records mesh draws and triangle counts.
 It reports the median CPU time through draw encoding and the median time
 through GPU completion. Both include batching. Each view shares one
 camera buffer and packs changing transforms into at most one upload.
 Unchanged groups use their resident buffers.
+
+
+### Check Voxlets on a saved Biome
+
+Use a Biome containing point-placed trees. Set `PROCGENA_PROJECT` to
+the project directory and `PROCGENA_BIOME` to a project recipe key.
+Without either variable the check uses the built-in `pine_glade`.
+An optional existing directory in `PROCGENA_VOXLETS_DIR` receives five
+PNG files. The three middle views share a camera for comparing
+full geometry, reduced geometry and volumes.
+
+```sh
+PROCGENA_PROJECT="$HOME/Documents/procgena/default" \
+PROCGENA_BIOME=mountains_updated \
+PROCGENA_VOXLETS_DIR="$TMPDIR" \
+cargo test --locked -p procgena biome_voxlets -- --ignored --nocapture --test-threads=1
+```
+
+The check counts point placements against the regional cache, validates
+the GPU fields with `voxlets_core`, and checks which representations draw.
+It reads back the fields for testing. Studio keeps them on the device.
+
+### Check Voxlets motion and shadow stability
+
+Use the same saved Biome and command above with
+`PROCGENA_MOTION_FRAMES=15`. The GPU test pans and orbits at 1×, 4×
+and 12× in **Voxlets only** at 1600×1440 with three warm-up frames
+at each zoom. It holds the refined survey fixed during each sweep.
+CPU time ends at queue submission. The median and p95 include the
+wait for completion on every frame. They measure the offscreen
+renderer, excluding window presentation and interactive refinement.
+
+- `PROCGENA_MOTION_CONTROLS=1` also measures frames without voxel
+  shadows and without voxel draws.
+- Add `PROCGENA_SHADOW_LOD=1` to those controls to time forced
+  shadow rebuilds at the sun, camera and half-sun sampling rates.
+- `PROCGENA_SHADOW_TEST=1` checks a rebuilt map and the forced
+  per-instance fallback against the ordinary frame. With
+  `PROCGENA_VOXLETS_DIR` set it writes the captures and the
+  1536×1536 little-endian float depth maps to that directory.
+  For a pan comparison, the `-shift` image is eight pixels to the
+  right of the original. The `-halfpan` image moves half a pixel.

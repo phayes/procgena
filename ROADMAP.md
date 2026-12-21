@@ -1728,19 +1728,25 @@ over.
 
 #### FF: The far field, drawn to the horizon (later)
 
-**Studio Biome preview.** The editor bakes 25 views per specimen and a
-top-down colour, normal and height atlas from the instances in a region.
-Its mip levels group 128 m tiles. Overhead views blend into this atlas,
-while low angles keep individual impostors. The asset budget prioritizes
-large instances near the centre. Meshes and impostors use complementary
-fades for drawing, picking and shadows. The renderer shares camera and
-transform uploads across batches. Biomes use the Terrain viewer’s GPU
+**Studio Biome and Ecotope previews.** On the `bevy_voxlets` branch
+the editor uses per-specimen voxel fields for point placements. The
+viewport supports full meshes directly into Voxlets, an intermediate
+reduced mesh when available, and a volume inspection mode. Transitions
+are based on projected size and shared across drawing, picking and
+shadows. Biome voxel draws share screen tiles and opaque depth.
+The sun selects a voxel level independently and reuses resident
+voxel shadow depth across camera motion. Dense cover retains its
+mesh allocation, 25-view cards and
+top-down coverage tiles. Biomes use the Terrain viewer’s GPU
 field, refinement worker, resident meshes and joins. They refine toward
 1 m sampling even at region scale and keep the finest visible detail
 within Terrain’s separate triangle and cache budgets. Ecotope changes
 reuse the terrain. The
 [Studio benchmarks](procgena/README.md#measure-full-region-biome-placement-and-drawing)
-measure placement, resident atlas bytes and draw time separately.
+measure placement, resident field and atlas bytes and draw time separately.
+[Scene checks](procgena/README.md#check-voxlets-on-a-saved-biome)
+exercise both paths on a saved project. Tuning crossover sizes and
+measuring dense point placements on other adapters remain open.
 Low-angle tile views, raised canopy geometry and horizon streaming
 remain open.
 

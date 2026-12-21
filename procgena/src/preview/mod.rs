@@ -12,6 +12,8 @@ use saved::save_when_drawn;
 pub use saved::{PICTURE, Previews, SavedPicture};
 mod terrain;
 mod tiles;
+mod voxel_size;
+mod voxels;
 pub(crate) use terrain::{TRIANGLE_CAP, TerrainStats, TerrainView};
 #[cfg(test)]
 mod tests;
@@ -27,8 +29,8 @@ use bevy::render::{
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
+pub use render::{AssetLod, View};
 use render::{Stage, Target};
-pub use render::{TRIANGLE_BUDGETS, View};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -595,9 +597,8 @@ fn draw(
     }
 }
 
-/// The specimen to build when viewing an asset on its own. Flora is always
-/// shown at full resolution. The recipe keeps its own game level, which
-/// Ecotopes, Biomes and export still use.
+/// The full Studio specimen, used for the inspector, near instances and
+/// the source of a volume. The recipe keeps its game level for export.
 fn viewed(spec: &Specimen) -> Specimen {
     let mut spec = spec.clone();
     if spec.kind == "flora" && spec.value["game_level"] != "full" {
@@ -866,15 +867,16 @@ impl Renderer {
         if changed || loaded {
             self.drawn = None;
             self.thumbnails.retain(|_, s| s.kind == TERRAIN);
-            // Refresh cached impostors when cards arrive or a surface changes.
-            if let Some(scene) = &self.overview
-                && scene.region().is_some()
-            {
+            // Refresh both representation types when cutouts or surfaces change.
+            if let Some(scene) = &self.overview {
                 let mut encoder = device.create_command_encoder(&default());
-                scene.refresh_cards(device, queue, &mut encoder, &mut self.stage);
-                if let Some(fine) = &self.refined {
-                    fine.refresh_cards(device, queue, &mut encoder, &mut self.stage);
-                }
+                scene.refresh_bakes(
+                    device,
+                    queue,
+                    &mut encoder,
+                    &mut self.stage,
+                    self.refined.as_ref(),
+                );
                 self.stage.maps.check_paint()?;
                 queue.submit([encoder.finish()]);
             }

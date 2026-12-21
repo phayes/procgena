@@ -284,7 +284,7 @@ fn exported_maple_has_embedded_cutout_foliage() {
     std::fs::remove_file(path).unwrap();
 }
 
-fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture {
+pub(super) fn readable_output(d: &Device, [width, height]: [u32; 2]) -> Texture {
     d.create_texture(&TextureDescriptor {
         label: None,
         size: Extent3d {
@@ -395,7 +395,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
         mesh: &rock,
         transforms: buffer(&d, &[Mat4::IDENTITY.to_cols_array()]).into(),
         cast_shadow: true,
-        card: None,
+        draw: Draw::Mesh,
         pick_id: 0,
     };
     // At zero pitch the centre backdrop colour is independent of pan.
@@ -421,14 +421,14 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
         ground: None,
     };
     for card in [None, Some(&atlas)] {
-        batch.card = card;
+        batch.draw = card.map_or(Draw::Mesh, Draw::Card);
         probe(&batch, biome, 1.55 / 8., 3);
         probe(&batch, biome, 1.85 / 8., 0);
     }
 
     // A straight 40 cm log with 10 cm of burial reaches 30 cm.
     batch.mesh = &log;
-    batch.card = None;
+    batch.draw = Draw::Mesh;
     batch.transforms = buffer(&d, &[Mat4::from_translation(-Vec3::X).to_cols_array()]).into();
     probe(&batch, Frame::Ecotope, (0.25 - 5.) / 24., 3);
     probe(&batch, Frame::Ecotope, (0.35 - 5.) / 24., 0);
@@ -474,14 +474,14 @@ fn pick_translated_ecotope_instance() {
     let batches = [
         Batch {
             mesh: &mesh,
-            card: None,
+            draw: Draw::Mesh,
             cast_shadow: true,
             pick_id: 1,
             transforms: Transforms::range(&packed, 0..64),
         },
         Batch {
             mesh: &mesh,
-            card: None,
+            draw: Draw::Mesh,
             cast_shadow: true,
             pick_id: 2,
             transforms: Transforms::range(&packed, 64..192),
@@ -679,7 +679,12 @@ fn draw_biome_at_region_and_specimen_scales() {
     let mut terrain = super::terrain::Stage::new(&d, &q).unwrap();
     let surface = terrain.biome_thumbnail(&d, &mut e, region).unwrap();
     let far = scene.batches(&d, view, size);
-    assert!(far.iter().filter(|b| b.card.is_some()).count() >= 2);
+    assert!(
+        far.iter()
+            .filter(|b| matches!(b.draw, Draw::Voxlets(_)))
+            .count()
+            >= 2
+    );
     stage.draw_batches(
         &q,
         &d,
@@ -752,10 +757,10 @@ fn draw_biome_at_region_and_specimen_scales() {
     assert!(
         batches
             .iter()
-            .any(|b| b.card.is_none() && b.transforms.count() > 0)
+            .any(|b| matches!(b.draw, Draw::Mesh) && b.transforms.count() > 0)
     );
-    let (meshes, vertices) = near.check_budget(&batches);
-    assert!(meshes > 0 && vertices > 0);
+    let (meshes, triangles) = near.mesh_counts(&batches);
+    assert!(meshes > 0 && triangles > 0);
     let (tx, rx) = std::sync::mpsc::channel();
     stage.draw_batches(
         &q,
@@ -915,10 +920,14 @@ fn measure_regional_drawing() {
         else {
             unreachable!()
         };
-        let canopy = ground.canopy.unwrap();
+        let canopy = ground.canopy;
         let specimens = batches
             .iter()
-            .filter_map(|b| b.card.map(|c| c.bytes()))
+            .filter_map(|b| match b.draw {
+                Draw::Voxlets(field) => Some(field.0.size()),
+                Draw::Card(c) => Some(c.bytes()),
+                _ => None,
+            })
             .sum::<u64>();
         let solids = batches
             .iter()
@@ -928,10 +937,12 @@ fn measure_regional_drawing() {
             .sum::<u64>();
         assert_eq!(solids, cache.count() as u64);
         let pixels = size[1] as f32 * view.zoom / (scene.region().unwrap().span as f32 * 1.44);
-        assert_eq!(canopy.fraction(pixels, view.pitch), 1.);
+        if let Some(c) = canopy {
+            assert_eq!(c.fraction(pixels, view.pitch), 1.);
+        }
         eprintln!(
-            "{name} {solids} solids, gather {gather:?}, GPU generation + atlas bake {bake:?}, specimen {specimens} B, canopy {} B",
-            canopy.atlas.bytes()
+            "{name} {solids} solids, gather {gather:?}, GPU generation + bake {bake:?}, specimen {specimens} B, cover tiles {} B",
+            canopy.map_or(0, |c| c.atlas.bytes())
         );
         // At the same camera angle compare a complete far-field draw to
         // the identical terrain alone. A blank bake or an unbound texture
@@ -1041,9 +1052,9 @@ fn measure_regional_drawing() {
             let active = fine.as_ref().unwrap_or(&scene);
             assert!(!active.measuring());
             let batches = active.batches(&d, view, size);
-            let (meshes, vertices) = active.check_budget(&batches);
+            let (meshes, triangles) = active.mesh_counts(&batches);
             if name == "pine_glade" && zoom == 24. {
-                assert!(meshes > 0 && batches.iter().any(|b| b.card.is_some()));
+                assert!(meshes > 0 && batches.iter().any(|b| matches!(b.draw, Draw::Voxlets(_))));
             }
             let mut encoded = Vec::new();
             let mut durations = Vec::new();
@@ -1074,7 +1085,7 @@ fn measure_regional_drawing() {
             durations.drain(..2);
             durations.sort();
             eprintln!(
-                "{name} 1024² zoom={zoom} pitch={pitch} tiles={use_tiles}, {meshes} meshes, {vertices} vertices, median CPU through encoding {:?}, incl. GPU wait {:?}",
+                "{name} 1024² zoom={zoom} pitch={pitch} tiles={use_tiles}, {meshes} meshes, {triangles} triangles (capacity for reduced indirect meshes), median CPU through encoding {:?}, incl. GPU wait {:?}",
                 encoded[5], durations[5]
             );
         }
@@ -1083,7 +1094,7 @@ fn measure_regional_drawing() {
 
 #[test]
 #[ignore = "requires a GPU"]
-fn biome_pick_and_shadow_survive_mesh_impostor_split() {
+fn biome_pick_and_shadow_survive_card_and_voxlet_fades() {
     use super::ecotope::buffer;
     use glam::{Mat4, Vec3};
     use procgena_gpu::{GpuMesh, Vertex};
@@ -1144,66 +1155,70 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
     };
     let receiver = Mat4::from_translation(Vec3::Z * -1.5) * Mat4::from_scale(Vec3::splat(5.));
     let mut picks = Vec::new();
-    for weight in [0., 0.5, 1.] {
-        let mut m = Mat4::IDENTITY.to_cols_array();
-        if weight == 0.5 {
-            m[3] = weight;
-        }
-        let mut batches = vec![Batch {
-            mesh: &mesh,
-            cast_shadow: true,
-            pick_id: 42,
-            card: None,
-            transforms: buffer(&d, &[receiver.to_cols_array()]).into(),
-        }];
-        for (include, card) in [(weight < 1., Some(&atlas)), (weight > 0., None)] {
-            if include {
-                batches.push(Batch {
-                    mesh: &mesh,
-                    cast_shadow: true,
-                    pick_id: 17,
-                    card,
-                    transforms: buffer(&d, &[m]).into(),
-                });
+    let field = super::voxels::Field::new(&d);
+    stage.voxelize(&q, &d, &mut e, &mesh, &field);
+    for far in [Draw::Card(&atlas), Draw::Voxlets(&field)] {
+        for weight in [0., 0.5, 1.] {
+            let mut m = Mat4::IDENTITY.to_cols_array();
+            if weight == 0.5 {
+                m[3] = weight;
             }
+            let mut batches = vec![Batch {
+                mesh: &mesh,
+                cast_shadow: true,
+                pick_id: 42,
+                draw: Draw::Mesh,
+                transforms: buffer(&d, &[receiver.to_cols_array()]).into(),
+            }];
+            for (include, draw) in [(weight < 1., far), (weight > 0., Draw::Mesh)] {
+                if include {
+                    batches.push(Batch {
+                        mesh: &mesh,
+                        cast_shadow: true,
+                        pick_id: 17,
+                        draw,
+                        transforms: buffer(&d, &[m]).into(),
+                    });
+                }
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            let pick = Pick {
+                at: [0.5, 0.5],
+                done: Box::new(move |id, _| tx.send(id).unwrap()),
+            };
+            stage.draw_batches(
+                &q,
+                &d,
+                &mut e,
+                &batches,
+                &target,
+                &output.create_view(&Default::default()),
+                view,
+                Some(pick),
+                frame,
+            );
+            let row = d.create_buffer(&BufferDescriptor {
+                label: None,
+                size: 512,
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut from = output.as_image_copy();
+            from.origin.y = 84;
+            e.copy_texture_to_buffer(
+                from,
+                TexelCopyBufferInfo {
+                    buffer: &row,
+                    layout: Default::default(),
+                },
+                Extent3d {
+                    width: 128,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+            );
+            picks.push((rx, row));
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        let pick = Pick {
-            at: [0.5, 0.5],
-            done: Box::new(move |id, _| tx.send(id).unwrap()),
-        };
-        stage.draw_batches(
-            &q,
-            &d,
-            &mut e,
-            &batches,
-            &target,
-            &output.create_view(&Default::default()),
-            view,
-            Some(pick),
-            frame,
-        );
-        let row = d.create_buffer(&BufferDescriptor {
-            label: None,
-            size: 512,
-            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut from = output.as_image_copy();
-        from.origin.y = 84;
-        e.copy_texture_to_buffer(
-            from,
-            TexelCopyBufferInfo {
-                buffer: &row,
-                layout: Default::default(),
-            },
-            Extent3d {
-                width: 128,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-        picks.push((rx, row));
     }
     q.submit([e.finish()]);
     for (rx, row) in picks {
@@ -1215,62 +1230,6 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         let lit = pixels[96 * 4];
         assert!(lit.saturating_sub(shade) > 18, "shadow {shade}, lit {lit}");
     }
-}
-
-#[test]
-#[ignore = "requires a GPU"]
-fn bracken_zoom_preserves_placement_and_switches_mesh() {
-    use super::ecotope::{Prepared, Scene, Upload};
-    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
-    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
-    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
-    let mut stage = Stage::new(&d);
-    let mut encoder = d.create_command_encoder(&Default::default());
-    let spec = Specimen::resolve(
-        &asset_library(),
-        "ecotope",
-        "mature_bracken",
-        procgena_core::library::Layer::BuiltIn,
-    )
-    .unwrap();
-    let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
-    let scene = Scene::upload(
-        Upload {
-            device: &d,
-            queue: &q,
-            stage: &mut stage,
-            encoder: &mut encoder,
-            generator: &Generator::new(&d),
-        },
-        &spec,
-        None,
-        data,
-    )
-    .unwrap();
-    q.submit([encoder.finish()]);
-    d.poll(PollType::wait_indefinitely()).unwrap();
-    assert!(!scene.measuring());
-    let count = |zoom, triangles| {
-        let batches = scene.batches(
-            &d,
-            View {
-                zoom,
-                ..Default::default()
-            },
-            [512, 512],
-        );
-        batches
-            .iter()
-            .filter(|b| scene.labels[b.pick_id as usize - 1].contains("mature_bracken"))
-            .map(|b| {
-                assert_eq!(b.mesh.vertex_count, triangles * 3);
-                (b.pick_id, b.transforms.count())
-            })
-            .collect::<Vec<_>>()
-    };
-    let mid = count(0.5, 441u32);
-    assert_eq!(mid.len(), 4);
-    assert_eq!(mid, count(16., 5805));
 }
 
 #[test]
@@ -1705,14 +1664,14 @@ fn impostor_in_another_objects_shadow_gets_darker() {
                         mesh: &cube,
                         cast_shadow: true,
                         pick_id: 1,
-                        card: Some(&cards),
+                        draw: Draw::Card(&cards),
                         transforms: buffer(&bench.d, &[receiver.to_cols_array()]).into(),
                     },
                     Batch {
                         mesh,
                         cast_shadow,
                         pick_id: 2,
-                        card,
+                        draw: card.map_or(Draw::Mesh, Draw::Card),
                         transforms: buffer(&bench.d, &[at.to_cols_array()]).into(),
                     },
                 ]
@@ -1786,7 +1745,7 @@ fn lone_impostor_does_not_shadow_itself() {
                     mesh: &floor,
                     cast_shadow: true,
                     pick_id: 1,
-                    card: None,
+                    draw: Draw::Mesh,
                     transforms: buffer(&bench.d, &[ground.to_cols_array()]).into(),
                 }];
                 for (_, card) in [(impostor, Some(&cards)), (mesh, None)]
@@ -1797,7 +1756,7 @@ fn lone_impostor_does_not_shadow_itself() {
                         mesh: &cube,
                         cast_shadow,
                         pick_id: 2,
-                        card,
+                        draw: card.map_or(Draw::Mesh, Draw::Card),
                         transforms: buffer(&bench.d, &[m]).into(),
                     });
                 }
@@ -1927,7 +1886,7 @@ fn picture_batch<'a>(
         pick_id,
         cast_shadow: true,
         mesh,
-        card,
+        draw: card.map_or(Draw::Mesh, Draw::Card),
         transforms: super::ecotope::buffer(d, at).into(),
     }
 }
@@ -2429,7 +2388,7 @@ fn ground_grid_is_in_metres() {
             mesh: &mesh,
             transforms: super::ecotope::buffer(&d, &[glam::Mat4::IDENTITY.to_cols_array()]).into(),
             cast_shadow: false,
-            card: None,
+            draw: Draw::Mesh,
             pick_id: 0,
         };
         let mut e = d.create_command_encoder(&Default::default());

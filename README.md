@@ -2,10 +2,13 @@
 
 Edit recipes and generate seeded 3D specimens on the GPU with Rust and Bevy.
 
-The workspace uses two sibling checkouts for shader packages. Place
+The workspace uses three sibling checkouts. Place
 [Pecania](https://github.com/phayes/pecania) at `../pecania` (tested with
-`fa76684`) and [Nibe](https://github.com/phayes/nibe) at `../nibe` (requires
-the gradient cell API from `f7bd8948`). These path dependencies are
+`fa76684`), [Nibe](https://github.com/phayes/nibe) at `../nibe` (requires
+the gradient cell API from `f7bd8948`) and
+[Voxlets](https://github.com/phayes/bevy_voxlets) at `../bevy_voxlets`
+(tested with `d39620f`). Studio uses both `voxlets_core` and the WESL
+sources in `crates/voxlets_shaders`. These path dependencies are
 resolved when Cargo loads the workspace.
 
 ```sh

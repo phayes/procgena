@@ -5661,6 +5661,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "voxlets_core",
  "wesl",
  "wgpu",
 ]
@@ -7626,6 +7627,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "446e7ffcb6c27a71d05af7e51ef2ee5b71c48424b122a832f2439651e1914899"
 dependencies = [
  "rayon",
+]
+
+[[package]]
+name = "voxlets_core"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "half",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

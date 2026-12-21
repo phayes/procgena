@@ -563,7 +563,7 @@ Rendering presents the generated world efficiently without redefining it. The sa
 
 ### 11.1 One asset detail chain
 
-Each asset has a recipe-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. Drawing uses a common chain:
+Each asset has a recipe-defined `game_level`: its physical or reference detail used by collision, picking, CPU queries and impostor baking. The Bevy game renderer uses a common chain:
 
 ```text
 Game-level mesh -> one lower-detail mesh -> specimen impostor -> cull
@@ -583,7 +583,7 @@ GPU culling and LOD operate on the current view and origin-relative transforms. 
 
 ### 11.3 Impostors and far-field hierarchy
 
-An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. One engine-free baker, `procgena_impostor`, serves every renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key is made from what the generator builds from: the content hash of the specimen's fully resolved settings, the seed it is built from, its game-level detail, and the bake settings, textures, shaders and code revisions that change the picture. Where the seed came from (World seed, pool, slot, Ecotope or region) is not in the key except through the seed itself, so every copy of one recipe and seed shares one impostor, whether it was placed or built on its own. Graphics quality does not change the underlying specimen.
+An impostor represents a specimen using baked views and associated surface information, rather than rebuilding the specimen geometry for each copy. The engine-free `procgena_impostor` baker serves the game renderer. It owns the view directions, the frame around the object, the atlas format, the filling and filtering of the atlases, and the saved files. Each renderer draws its own surfaces into the first level. `procgena_impostor_bevy` owns requests, cache keys, stored atlases and drawing in Bevy. A bake key is made from what the generator builds from: the content hash of the specimen's fully resolved settings, the seed it is built from, its game-level detail, and the bake settings, textures, shaders and code revisions that change the picture. Where the seed came from (World seed, pool, slot, Ecotope or region) is not in the key except through the seed itself, so every copy of one recipe and seed shares one impostor, whether it was placed or built on its own. Graphics quality does not change the underlying specimen.
 
 Beyond the distance where individual specimen impostors are economical, rendering aggregates them spatially:
 
@@ -660,6 +660,55 @@ reads back one packed identifier and opens the corresponding metadata
 group, including the growth level for branches. The renderer reads back
 dimensions for the status strip. Only export and conformance tests read
 back the full vertex buffer.
+
+### Placed assets in Studio
+
+The Biome and Ecotope viewports use the placement algorithm to separate
+point instances from dense cover. A point instance can draw the Studio
+mesh, a reduced mesh when available, or its specimen's shared Voxlets
+field. The viewport mode and projected size choose the representation.
+The same placement, burial and selection label apply through the fades.
+The choice belongs to the view and leaves the recipe's `game_level`,
+game renderer, collisions and export intact. Only dense cover enters
+the preview's card and canopy passes.
+
+Studio projects the full GPU mesh down each local axis. Alpha-tested
+ray columns record one opaque hit per stratum and depth interval.
+The bake resolves each aligned mip from those observations, keeping
+only the first surface per ray within the larger cell. The Voxlets
+encoder converts the three coverage estimates, linear albedo and normal
+moments to directional extinction and SGGX records in 4³ bricks.
+The preview reserves the maximum field size and packs occupied records
+on the device. Materials arriving after generation refresh the bake.
+
+Studio links the Voxlets WESL modules for GPU tile lists, grid traversal,
+sample keys and stratified visible normals. The list allocation uses
+`voxlets_core::tiles::buffer_bytes`. Studio supplies its placement
+transforms, materials, light-space cache and forward MSAA attachments.
+It converts the farthest surviving sample depth to reverse Z when
+calling `render::packet`.
+
+In a Biome, the camera pass projects each voxel instance into 8×8
+pixel tiles. Each tile keeps 32 indices and can borrow extra nodes
+from a shared pool. Compute walks a single orthographic centre ray
+per pixel and placement, testing four stratified optical thresholds
+along the same cell intervals. Each sample starts at the terrain,
+cover or mesh depth already in its MSAA lane. A nearer sampled hit
+shortens subsequent walks. Only the winners sample a visible SGGX
+normal and receive lighting. The stage composites these four colours
+into the existing MSAA attachment. A depleted pool selects individual
+draws for that whole frame on the GPU. Oversize bindings and the flat
+Ecotope preview use individual draws directly.
+
+The random pattern follows the projected centre of each instance.
+The one-pixel pick uses the first optical threshold of the camera
+pass. Shadow rays use the sun's texels per metre to select their
+voxel level. The camera still controls the mesh transition and
+small-caster cutoff. Studio reuses resident voxel shadow depth while
+the light projection, specimen fields, grid scale, caster buffers and
+placements are unchanged. A rebake invalidates both the shared field
+copy and shadow depth. Other casters render over that cached layer
+each frame.
 
 ## 13. Queries, edits and extension points
 

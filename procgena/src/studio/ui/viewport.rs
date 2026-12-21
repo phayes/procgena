@@ -165,40 +165,36 @@ impl Editor {
                     self.view.isolate = false;
                 }
             }
-            // Show Triangles at the right of the toolbar in Ecotope and Biome previews.
+            // Choose how placed assets transition in scene previews.
             let kind = self.library.current().current.kind;
             if kind == crate::recipes::ECOTOPE || kind == crate::recipes::BIOME {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    self.triangle_budget(ui);
-                });
+                self.asset_lod(ui);
             }
         });
     }
 
-    /// Adds the Triangles dropdown to `ui`. Raising the limit lets more
-    /// instances appear as meshes. Lowering it can make the preview faster.
-    fn triangle_budget(&mut self, ui: &mut Ui) {
-        let label = |triangles: u32| {
-            if triangles >= 1 << 20 {
-                format!("{}M", triangles >> 20)
-            } else {
-                format!("{}K", triangles >> 10)
-            }
+    fn asset_lod(&mut self, ui: &mut Ui) {
+        use crate::preview::AssetLod;
+        let label = match self.view.asset_lod {
+            AssetLod::Direct => "Two levels",
+            AssetLod::Reduced => "Three levels",
+            AssetLod::Voxlets => "Voxlets only",
         };
-        ComboBox::from_id_salt("triangle budget")
-            .selected_text(label(self.view.triangles))
-            .width(56.)
+        ui.weak("Asset LOD");
+        ComboBox::from_id_salt("asset lod")
+            .selected_text(label)
+            .width(110.)
             .show_ui(ui, |ui| {
-                for triangles in crate::preview::TRIANGLE_BUDGETS {
-                    ui.selectable_value(&mut self.view.triangles, triangles, label(triangles));
+                for (mode, name) in [
+                    (AssetLod::Reduced, "Full / Reduced / Voxlets"),
+                    (AssetLod::Direct, "Full / Voxlets"),
+                    (AssetLod::Voxlets, "Voxlets only"),
+                ] {
+                    ui.selectable_value(&mut self.view.asset_lod, mode, name);
                 }
             })
             .response
-            .on_hover_text(
-                "Most mesh triangles drawn at once. The most visible copies \
-                 are meshes until the budget is spent; the rest are impostors.",
-            );
-        ui.weak("Triangles");
+            .on_hover_text("Choose by projected size. Assets without a reduced mesh go directly from full geometry to Voxlets. Terrain and ground cover keep their own detail settings.");
     }
 
     fn asset_canvas(&mut self, ui: &mut Ui, preview: &Preview, response: &Response) {

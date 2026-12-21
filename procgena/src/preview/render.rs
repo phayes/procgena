@@ -1,17 +1,20 @@
+mod voxel_pass;
 use super::{
     atlas::{self, Atlas},
     biome::Survey,
-    terrain,
+    terrain, voxels,
 };
 use bevy::math::Vec3;
 use glam::Vec3Swizzles;
 use procgena_gpu::{GpuMesh, Vertex};
+use voxel_pass::Packets;
 use wgpu::{util::DeviceExt, *};
 
 // Fade in card shadows once the specimen diagonal covers this many
 // screen pixels. Small cover still draws in the colour and pick passes.
 pub(super) const SHADOW_PIXELS: f32 = 10.;
 const LIGHT_HALF: f32 = 0.91;
+const SHADOW_SIZE: u32 = 1536;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// The one-pixel target that reads back the clicked point on a flat floor.
@@ -23,22 +26,13 @@ pub(super) const IMPOSTORS_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/
 /// The stage's shader for a Biome's ground.
 pub(super) const BIOME_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/biome.wgsl"));
 
-/// Mesh triangle limits in the Triangles menu for Ecotope and Biome
-/// previews, in ascending order from 1M to 128M.
-pub const TRIANGLE_BUDGETS: [u32; 8] = [
-    1 << 20,
-    1 << 21,
-    1 << 22,
-    1 << 23,
-    1 << 24,
-    1 << 25,
-    1 << 26,
-    1 << 27,
-];
-
-/// The default mesh triangle limit for a new [`View`] is 1M, the smallest
-/// choice.
-pub const DEFAULT_TRIANGLES: u32 = 1 << 20;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AssetLod {
+    Direct,
+    #[default]
+    Reduced,
+    Voxlets,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct View {
@@ -55,11 +49,8 @@ pub struct View {
     pub grid: bool,
     pub landforms: bool,
     pub coverage: bool,
-    /// Maximum number of mesh triangles for placed instances in an Ecotope
-    /// or Biome preview. The most visible instances get priority. Those that
-    /// do not fit appear as impostors, flat pictures of the mesh that face
-    /// the camera. Other previews ignore this limit.
-    pub triangles: u32,
+    /// Detail policy for placed specimens. Dense cover has its own path.
+    pub asset_lod: AssetLod,
     /// Whether to draw a 1.75 m person silhouette on the ground for scale.
     pub figure: bool,
     /// Where the silhouette stands: ground X and Z in metres, in the same
@@ -85,7 +76,7 @@ impl Default for View {
             grid: true,
             landforms: false,
             coverage: false,
-            triangles: DEFAULT_TRIANGLES,
+            asset_lod: AssetLod::default(),
             figure: false,
             figure_at: None,
         }
@@ -286,20 +277,66 @@ impl From<Buffer> for Transforms {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Draw<'a> {
+    Mesh,
+    Card(&'a Atlas),
+    Voxlets(&'a voxels::Field),
+}
+
+impl<'a> Draw<'a> {
+    fn card(self) -> Option<&'a Atlas> {
+        match self {
+            Self::Card(atlas) => Some(atlas),
+            _ => None,
+        }
+    }
+}
+
 pub struct Batch<'a> {
     /// One-based scene label, shared by all draws of a group. Zero
     /// leaves single-specimen part picking to the vertex shader.
     pub pick_id: u32,
     pub cast_shadow: bool,
     pub mesh: &'a GpuMesh,
-    pub card: Option<&'a Atlas>,
+    pub draw: Draw<'a>,
     pub transforms: Transforms,
+}
+
+#[derive(PartialEq)]
+struct SunKey {
+    light: [[f32; 4]; 4],
+    span: f32,
+    scale: f32,
+    texels: f32,
+    casters: Vec<(Buffer, Buffer, Buffer)>,
+}
+
+impl Batch<'_> {
+    fn is_resident_caster(&self) -> bool {
+        self.cast_shadow
+            && matches!(self.draw, Draw::Voxlets(_))
+            && self.transforms.bytes == (0..self.transforms.buffer.size())
+    }
+    fn resident_caster(&self) -> Option<(Buffer, Buffer, Buffer)> {
+        let Draw::Voxlets(field) = self.draw else {
+            return None;
+        };
+        let t = &self.transforms;
+        self.is_resident_caster()
+            .then(|| (field.0.clone(), self.mesh.bounds.clone(), t.buffer.clone()))
+    }
 }
 
 pub struct Stage {
     ground: [GroundPass; 3],
     identity: Buffer,
     baker: RenderPipeline,
+    voxels: voxels::Baker,
+    volume: RenderPipeline,
+    packets: Packets,
+    cast_volume: RenderPipeline,
+    select_volume: RenderPipeline,
     composite: RenderPipeline,
     views: Buffer,
     downsample: RenderPipeline,
@@ -316,6 +353,9 @@ pub struct Stage {
     figure: RenderPipeline,
     shade: RenderPipeline,
     shadow: TextureView,
+    shadow_cache: Option<(SunKey, TextureView)>,
+    #[cfg(test)]
+    pub(super) shadow_rate: Option<f32>,
     sampler: Sampler,
 }
 
@@ -350,6 +390,25 @@ pub(super) fn attachment(
         .create_view(&Default::default())
 }
 
+fn shadow_map(device: &Device, copy: TextureUsages) -> TextureView {
+    device
+        .create_texture(&TextureDescriptor {
+            label: Some("Studio shadow depth"),
+            size: Extent3d {
+                width: SHADOW_SIZE,
+                height: SHADOW_SIZE,
+                depth_or_array_layers: 1,
+            },
+            format: DEPTH,
+            dimension: TextureDimension::D2,
+            mip_level_count: 1,
+            sample_count: 1,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING | copy,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+
 impl Target {
     pub fn new(device: &Device, size: [u32; 2]) -> Self {
         Self {
@@ -370,6 +429,7 @@ impl Stage {
         };
         let meshes = module("Studio meshes", STAGE_WGSL);
         let impostors = module("Studio impostors", IMPOSTORS_WGSL);
+        let volumes = module("Studio Voxlets", voxels::DRAW);
         let ground_module = module("Studio Biome ground", BIOME_WGSL);
         let buffers = [
             Some(VertexBufferLayout {
@@ -429,14 +489,17 @@ impl Stage {
             let figure = vertex == "figure_vertex";
             let floor_pick = fragment == Some("floor_pick");
             let ground = vertex.starts_with("ground_");
-            let pick = matches!(vertex, "pick_vertex" | "card_selection")
+            let pick = matches!(vertex, "pick_vertex" | "card_selection" | "vox_selection")
                 || fragment == Some("ground_pick");
             let tile = vertex == "tile_model";
             let bake = vertex == "bake_model" || tile;
             let card = tile || matches!(vertex, "card_model" | "card_selection" | "card_cast");
-            let cast =
-                matches!(vertex, "shadow_vertex" | "card_cast") || fragment == Some("ground_mask");
-            let module = if ground {
+            let cast = matches!(vertex, "shadow_vertex" | "card_cast" | "vox_cast")
+                || fragment == Some("ground_mask");
+            let volume = vertex.starts_with("vox_");
+            let module = if volume {
+                &volumes
+            } else if ground {
                 &ground_module
             } else if bake || card {
                 &impostors
@@ -462,7 +525,7 @@ impl Stage {
                     entry_point: Some(vertex),
                     buffers: if floor || ground || figure {
                         &[]
-                    } else if card {
+                    } else if card || volume {
                         &buffers[1..]
                     } else {
                         &buffers
@@ -482,7 +545,7 @@ impl Stage {
                     compilation_options: Default::default(),
                 }),
                 primitive: PrimitiveState {
-                    topology: if card || figure {
+                    topology: if card || volume || figure {
                         PrimitiveTopology::TriangleStrip
                     } else {
                         PrimitiveTopology::TriangleList
@@ -515,6 +578,11 @@ impl Stage {
                 join: pipeline("ground_join", Some(fragment)),
                 field: pipeline("ground_field", Some(fragment)),
             }),
+            voxels: voxels::Baker::new(device, &buffers),
+            packets: Packets::new(device, &volumes),
+            volume: pipeline("vox_model", Some("vox_shade")),
+            cast_volume: pipeline("vox_cast", Some("vox_mask")),
+            select_volume: pipeline("vox_selection", Some("vox_pick")),
             composite: pipeline("tile_model", Some("tile_pixel")),
             baker: pipeline("bake_model", Some("bake_pixel")),
             cards: pipeline("card_model", Some("shade_card")),
@@ -556,7 +624,10 @@ impl Stage {
             floor_pick: pipeline("stage", Some("floor_pick")),
             figure: pipeline("figure_vertex", Some("figure_pixel")),
             shade: pipeline("model", Some("shade")),
-            shadow: attachment(device, [1536, 1536], DEPTH, 1),
+            shadow: shadow_map(device, TextureUsages::COPY_DST | TextureUsages::COPY_SRC),
+            shadow_cache: None,
+            #[cfg(test)]
+            shadow_rate: None,
             sampler: device.create_sampler(&SamplerDescriptor {
                 compare: Some(CompareFunction::LessEqual),
                 min_filter: FilterMode::Linear,
@@ -587,7 +658,7 @@ impl Stage {
                 pick_id: 0,
                 mesh,
                 transforms: self.identity.clone().into(),
-                card: None,
+                draw: Draw::Mesh,
             }],
             target,
             output,
@@ -624,57 +695,7 @@ impl Stage {
         mesh: &GpuMesh,
         atlas: &Atlas,
     ) {
-        let maps = &mesh.materials;
-        let mut camera = View::default().uniform([atlas::VIEW; 2], [0.; 2], Frame::Specimen);
-        camera.material(maps);
-        let camera = device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Impostor materials"),
-            usage: BufferUsages::UNIFORM,
-            contents: bytemuck::bytes_of(&camera),
-        });
-        let base = self.maps.get(device, queue, maps.surface.as_deref());
-        let bark_detail = self.maps.detail(maps.surface.as_deref(), &base);
-        let leaf = self.maps.get(device, queue, maps.leaf.as_deref());
-        let leaf_detail = self.maps.detail(maps.leaf.as_deref(), &leaf);
-        let other = self.maps.get(device, queue, maps.secondary.as_deref());
-        let group = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("Specimen bake"),
-            layout: &self.baker.get_bind_group_layout(0),
-            entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: camera.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: mesh.bounds.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 4,
-                    resource: BindingResource::TextureView(&base),
-                },
-                BindGroupEntry {
-                    binding: 5,
-                    resource: BindingResource::TextureView(&leaf),
-                },
-                BindGroupEntry {
-                    binding: 6,
-                    resource: BindingResource::TextureView(&other),
-                },
-                BindGroupEntry {
-                    binding: 7,
-                    resource: BindingResource::Sampler(&self.repeat),
-                },
-                BindGroupEntry {
-                    binding: 8,
-                    resource: BindingResource::TextureView(&bark_detail),
-                },
-                BindGroupEntry {
-                    binding: 9,
-                    resource: BindingResource::TextureView(&leaf_detail),
-                },
-            ],
-        });
+        let group = self.bake_group(queue, device, mesh, false);
         atlas.render(device, encoder, &self.downsample, 4, |pass| {
             pass.set_pipeline(&self.baker);
             pass.set_bind_group(0, &group, &[]);
@@ -684,14 +705,99 @@ impl Stage {
                     cast_shadow: false,
                     pick_id: 0,
                     mesh,
-                    card: None,
+                    draw: Draw::Mesh,
                     transforms: self.views.clone().into(),
                 },
             );
         });
     }
 
-    /// Render all solid layers into the same top-down coverage buffer.
+    fn bake_group(
+        &mut self,
+        queue: &Queue,
+        device: &Device,
+        mesh: &GpuMesh,
+        volume: bool,
+    ) -> BindGroup {
+        let maps = &mesh.materials;
+        let mut camera = View::default().uniform([atlas::VIEW; 2], [0.; 2], Frame::Specimen);
+        camera.material(maps);
+        let camera = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Specimen materials"),
+            usage: BufferUsages::UNIFORM,
+            contents: bytemuck::bytes_of(&camera),
+        });
+        let base = self.maps.get(device, queue, maps.surface.as_deref());
+        let bark_detail = self.maps.detail(maps.surface.as_deref(), &base);
+        let leaf = self.maps.get(device, queue, maps.leaf.as_deref());
+        let leaf_detail = self.maps.detail(maps.leaf.as_deref(), &leaf);
+        let other = self.maps.get(device, queue, maps.secondary.as_deref());
+        let mut entries = vec![
+            BindGroupEntry {
+                binding: 0,
+                resource: camera.as_entire_binding(),
+            },
+            BindGroupEntry {
+                binding: 1,
+                resource: mesh.bounds.as_entire_binding(),
+            },
+            BindGroupEntry {
+                binding: 4,
+                resource: BindingResource::TextureView(&base),
+            },
+            BindGroupEntry {
+                binding: 5,
+                resource: BindingResource::TextureView(&leaf),
+            },
+            BindGroupEntry {
+                binding: 6,
+                resource: BindingResource::TextureView(&other),
+            },
+            BindGroupEntry {
+                binding: 7,
+                resource: BindingResource::Sampler(&self.repeat),
+            },
+            BindGroupEntry {
+                binding: 8,
+                resource: BindingResource::TextureView(&bark_detail),
+            },
+            BindGroupEntry {
+                binding: 9,
+                resource: BindingResource::TextureView(&leaf_detail),
+            },
+        ];
+        let pipeline = if volume {
+            entries.push(BindGroupEntry {
+                binding: 10,
+                resource: self.voxels.rays.as_entire_binding(),
+            });
+            &self.voxels.raster
+        } else {
+            &self.baker
+        };
+        device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Specimen bake"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &entries,
+        })
+    }
+
+    pub fn voxelize(
+        &mut self,
+        queue: &Queue,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        mesh: &GpuMesh,
+        field: &voxels::Field,
+    ) {
+        let group = self.bake_group(queue, device, mesh, true);
+        self.voxels.bake(device, encoder, mesh, group, field);
+        // A painted specimen can change occupancy without changing handles.
+        self.shadow_cache = None;
+        self.packets.invalidate();
+    }
+
+    /// Render the cover layers into the same top-down coverage buffer.
     /// The depth test selects the uppermost specimen across Ecotope edges.
     pub fn composite(
         &self,
@@ -715,7 +821,9 @@ impl Stage {
             .render(device, encoder, &self.downsample, 1, |pass| {
                 pass.set_pipeline(&self.composite);
                 for batch in batches {
-                    let Some(card) = batch.card else { continue };
+                    let Some(card) = batch.draw.card() else {
+                        continue;
+                    };
                     let group = device.create_bind_group(&BindGroupDescriptor {
                         label: Some("Canopy source"),
                         layout: &layout,
@@ -780,12 +888,6 @@ impl Stage {
         };
         let canopy = ground.and_then(|g| g.canopy);
         let fraction = canopy.map_or(0., |c| c.fraction(pixels, view.pitch));
-        // Only a click needs individual IDs at maximum aggregation.
-        let batches = if fraction == 1. && pick.is_none() {
-            &[][..]
-        } else {
-            batches
-        };
         let fallback = procgena_gpu::Materials::default();
         // The floor still needs a camera in an empty Ecotope. Bind only
         // one aligned record at a time, even when the full buffer exceeds
@@ -833,8 +935,24 @@ impl Stage {
             }),
             _ => None,
         };
+        let voxel_texels = shadow_texels;
+        #[cfg(test)]
+        let voxel_texels = self.shadow_rate.unwrap_or(voxel_texels);
         camera.lod = [pixels, fraction, shadow_texels, SHADOW_PIXELS];
         camera.tile = canopy.map_or([0.; 4], |c| c.grid);
+        let views = batches
+            .iter()
+            .any(|b| matches!(b.draw, Draw::Voxlets(_)))
+            .then(|| {
+                [
+                    voxels::view(device, camera.view, target.size),
+                    voxels::view(device, camera.light, [self.shadow.texture().width(); 2]),
+                ]
+            });
+        let tiled = ground.is_some()
+            && views.is_some()
+            && self.packets.prepare(device, target.size, batches);
+        let bins = self.packets.bins(tiled);
         let mut groups = Vec::with_capacity(count);
         // The figure and the floor readback use the first camera record.
         let mut figure_group = None;
@@ -844,7 +962,13 @@ impl Stage {
             let maps = mesh.map_or(&fallback, |m| &m.materials);
             let base = self.maps.get(device, queue, maps.surface.as_deref());
             let bark_detail = self.maps.detail(maps.surface.as_deref(), &base);
-            let card = batches.get(i).and_then(|b| b.card);
+            let draw = batches.get(i).map_or(Draw::Mesh, |b| b.draw);
+            camera.lod[2] = if matches!(draw, Draw::Voxlets(_)) {
+                voxel_texels
+            } else {
+                shadow_texels
+            };
+            let card = draw.card();
             let leaf = card
                 .map(|a| a.colour.clone())
                 .unwrap_or_else(|| self.maps.get(device, queue, maps.leaf.as_deref()));
@@ -854,7 +978,7 @@ impl Stage {
                 .unwrap_or_else(|| self.maps.get(device, queue, maps.secondary.as_deref()));
             camera.material(maps);
             camera.entry[0] = batches.get(i).map_or(0., |b| b.pick_id as f32);
-            camera.entry[2] = f32::from(card.is_some());
+            camera.entry[2] = f32::from(!matches!(draw, Draw::Mesh));
             let offset = i as u64 * stride;
             mapped
                 .slice(offset as usize..(offset + bytes) as usize)
@@ -917,9 +1041,46 @@ impl Stage {
                         .collect::<Vec<_>>(),
                 })
             };
+            let volume_group =
+                |pipeline: &RenderPipeline, field: &voxels::Field, light: bool, shade: bool| {
+                    let view = &views.as_ref().unwrap()[usize::from(light)];
+                    let mut bindings = vec![
+                        BindGroupEntry {
+                            binding: 0,
+                            resource: view.as_entire_binding(),
+                        },
+                        entries[1].clone(),
+                        BindGroupEntry {
+                            binding: 3,
+                            resource: field.0.as_entire_binding(),
+                        },
+                        BindGroupEntry {
+                            binding: 10,
+                            resource: entries[0].resource.clone(),
+                        },
+                    ];
+                    if shade {
+                        bindings.push(BindGroupEntry {
+                            binding: 17,
+                            resource: bins.as_entire_binding(),
+                        });
+                        bindings.push(entries[2].clone());
+                        bindings.push(BindGroupEntry {
+                            binding: 11,
+                            resource: entries[3].resource.clone(),
+                        });
+                    }
+                    device.create_bind_group(&BindGroupDescriptor {
+                        label: Some("Studio Voxlets"),
+                        layout: &pipeline.get_bind_group_layout(0),
+                        entries: &bindings,
+                    })
+                };
             groups.push((
                 if !batches.get(i).is_some_and(|b| b.cast_shadow) {
                     None
+                } else if let Draw::Voxlets(field) = draw {
+                    Some(volume_group(&self.cast_volume, field, true, false))
                 } else if card.is_none() {
                     Some(group(&self.cast, &[0, 1, 5, 7]))
                 } else if pixels >= 1. {
@@ -927,13 +1088,17 @@ impl Stage {
                 } else {
                     None
                 },
-                if card.is_some() {
+                if let Draw::Voxlets(field) = draw {
+                    volume_group(&self.volume, field, false, true)
+                } else if card.is_some() {
                     group(&self.cards, &[0, 1, 2, 3, 5, 6, 7])
                 } else {
                     group(&self.shade, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
                 },
                 pick.as_ref().map(|_| {
-                    if card.is_some() {
+                    if let Draw::Voxlets(field) = draw {
+                        volume_group(&self.select_volume, field, false, false)
+                    } else if card.is_some() {
                         group(&self.select_card, &[0, 1, 5, 6, 7])
                     } else {
                         group(&self.pick, &[0, 1, 5, 7])
@@ -1032,10 +1197,10 @@ impl Stage {
             });
             draw_ground(&mut pass, GroundMode::Pick);
             for (batch, bindings) in batches.iter().zip(&groups) {
-                pass.set_pipeline(if batch.card.is_some() {
-                    &self.select_card
-                } else {
-                    &self.pick
+                pass.set_pipeline(match batch.draw {
+                    Draw::Card(_) => &self.select_card,
+                    Draw::Voxlets(_) => &self.select_volume,
+                    Draw::Mesh => &self.pick,
                 });
                 pass.set_bind_group(0, bindings.2.as_ref().unwrap(), &[]);
                 draw_mesh(&mut pass, batch);
@@ -1126,19 +1291,69 @@ impl Stage {
                 }
             });
         }
+        // Place resident voxel casters in a light-space layer. A camera
+        // pan can reuse it. Moving LOD boundaries, meshes, cover and
+        // terrain still contribute to the final depth every frame.
+        let key = SunKey {
+            light: camera.light,
+            span: camera.entry[3],
+            scale: camera.entry[1],
+            texels: voxel_texels,
+            casters: batches.iter().filter_map(Batch::resident_caster).collect(),
+        };
+        let mut shadow_depth = depth(&self.shadow);
+        if key.casters.is_empty() {
+            self.shadow_cache = None;
+        } else {
+            if self
+                .shadow_cache
+                .as_ref()
+                .is_none_or(|(old, _)| old != &key)
+            {
+                let layer = self
+                    .shadow_cache
+                    .take()
+                    .map(|(_, v)| v)
+                    .unwrap_or_else(|| shadow_map(device, TextureUsages::COPY_SRC));
+                let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                    label: Some("Resident voxel shadows"),
+                    depth_stencil_attachment: Some(depth(&layer)),
+                    ..Default::default()
+                });
+                pass.set_pipeline(&self.cast_volume);
+                for (b, g) in batches.iter().zip(&groups) {
+                    if b.is_resident_caster() {
+                        pass.set_bind_group(0, g.0.as_ref().unwrap(), &[]);
+                        draw_mesh(&mut pass, b);
+                    }
+                }
+                drop(pass);
+                self.shadow_cache = Some((key, layer));
+            }
+            let layer = &self.shadow_cache.as_ref().unwrap().1;
+            encoder.copy_texture_to_texture(
+                layer.texture().as_image_copy(),
+                self.shadow.texture().as_image_copy(),
+                self.shadow.texture().size(),
+            );
+            shadow_depth.depth_ops.as_mut().unwrap().load = LoadOp::Load;
+        }
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Cast shadows"),
-                depth_stencil_attachment: Some(depth(&self.shadow)),
+                depth_stencil_attachment: Some(shadow_depth),
                 ..Default::default()
             });
             draw_ground(&mut pass, GroundMode::Shadow);
             for (batch, bindings) in batches.iter().zip(&groups) {
+                if batch.is_resident_caster() {
+                    continue;
+                }
                 let Some(group) = &bindings.0 else { continue };
-                pass.set_pipeline(if batch.card.is_some() {
-                    &self.cast_card
-                } else {
-                    &self.cast
+                pass.set_pipeline(match batch.draw {
+                    Draw::Card(_) => &self.cast_card,
+                    Draw::Voxlets(_) => &self.cast_volume,
+                    Draw::Mesh => &self.cast,
                 });
                 pass.set_bind_group(0, group, &[]);
                 draw_mesh(&mut pass, batch);
@@ -1149,10 +1364,14 @@ impl Stage {
             color_attachments: &[Some(RenderPassColorAttachment {
                 view: &target.colour,
                 depth_slice: None,
-                resolve_target: Some(output),
+                resolve_target: views.is_none().then_some(output),
                 ops: Operations {
                     load: LoadOp::Clear(Color::TRANSPARENT),
-                    store: StoreOp::Discard,
+                    store: if views.is_some() {
+                        StoreOp::Store
+                    } else {
+                        StoreOp::Discard
+                    },
                 },
             })],
             depth_stencil_attachment: Some(depth(&target.depth)),
@@ -1163,13 +1382,13 @@ impl Stage {
         pass.draw(0..3, 0..1);
         draw_ground(&mut pass, GroundMode::Colour);
         for (batch, bindings) in batches.iter().zip(&groups) {
-            if fraction == 1. && batch.card.is_some() {
+            if fraction == 1. && batch.draw.card().is_some() {
                 continue;
             }
-            pass.set_pipeline(if batch.card.is_some() {
-                &self.cards
-            } else {
-                &self.shade
+            pass.set_pipeline(match batch.draw {
+                Draw::Card(_) => &self.cards,
+                Draw::Voxlets(_) => continue,
+                Draw::Mesh => &self.shade,
             });
             pass.set_bind_group(0, &bindings.1, &[]);
             draw_mesh(&mut pass, batch);
@@ -1180,15 +1399,67 @@ impl Stage {
             pass.set_bind_group(0, figure_group.as_ref().unwrap(), &[]);
             pass.draw(0..4, 0..1);
         }
+        drop(pass);
+        if views.is_none() {
+            return;
+        }
+        let samples = tiled.then(|| {
+            self.packets.run(
+                device,
+                encoder,
+                batches,
+                &cameras,
+                stride,
+                &views.as_ref().unwrap()[0],
+                &self.shadow,
+                &self.sampler,
+                &target.depth,
+            )
+        });
+        // Reuse the opaque depth attachment for hardware-tested overflow
+        // draws. Tiled hits already tested all four depths in compute.
+        let mut existing = depth(&target.depth);
+        existing.depth_ops = Some(Operations {
+            load: LoadOp::Load,
+            store: StoreOp::Discard,
+        });
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("Voxlets against opaque depth"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: &target.colour,
+                depth_slice: None,
+                resolve_target: Some(output),
+                ops: Operations {
+                    load: LoadOp::Load,
+                    store: StoreOp::Discard,
+                },
+            })],
+            depth_stencil_attachment: Some(existing),
+            ..Default::default()
+        });
+        if let Some(group) = &samples {
+            pass.set_pipeline(&self.packets.show);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        pass.set_pipeline(&self.volume);
+        for (batch, bindings) in batches.iter().zip(&groups) {
+            if matches!(batch.draw, Draw::Voxlets(_)) {
+                pass.set_bind_group(0, &bindings.1, &[]);
+                draw_mesh(&mut pass, batch);
+            }
+        }
     }
 }
+
+type PickDone = Box<dyn FnOnce(u32, Option<[f32; 2]>) + Send>;
 
 // The two halves of a pick's result, which arrive separately.
 struct PickJoin {
     id: Option<u32>,
     // `Some` once known, holding the ground point or `None` for a miss.
     ground: Option<Option<[f32; 2]>>,
-    done: Option<Box<dyn FnOnce(u32, Option<[f32; 2]>) + Send>>,
+    done: Option<PickDone>,
 }
 
 impl PickJoin {
@@ -1210,14 +1481,14 @@ pub struct Pick {
     /// there as X and Z in metres, in the frame [`View::figure_at`] uses.
     /// The ground is `None` where the click misses it, such as on a flat
     /// floor seen from below.
-    pub done: Box<dyn FnOnce(u32, Option<[f32; 2]>) + Send>,
+    pub done: PickDone,
 }
 fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
     let count = batch.transforms.count();
     if count == 0 {
         return;
     }
-    if batch.card.is_some() {
+    if !matches!(batch.draw, Draw::Mesh) {
         pass.set_vertex_buffer(0, batch.transforms.slice_from(0));
         pass.draw(0..4, 0..count);
         return;
@@ -1327,5 +1598,21 @@ impl GroundPass {
             pass.set_bind_group(1, &geometry, &[]);
             tile.draw(pass);
         });
+    }
+}
+
+#[cfg(test)]
+impl Stage {
+    pub(super) fn sun_texels(span: f32) -> f32 {
+        SHADOW_SIZE as f32 / (2. * LIGHT_HALF * span)
+    }
+    pub(super) fn shadow_miss(&mut self) {
+        self.shadow_cache = None;
+    }
+    pub(super) fn force_overflow(&mut self, yes: bool) {
+        self.packets.force_overflow = yes;
+    }
+    pub(super) fn shadow_depth(&self) -> &Texture {
+        self.shadow.texture()
     }
 }

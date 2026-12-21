@@ -27,7 +27,9 @@ struct Camera {
     // only in a Biome), 2 beside the specimen or scene on the camera's right.
     figure: vec4f,
 }
-@group(0) @binding(0)
+// Voxlets owns binding 0 when tracing a volume.
+@if(vox_draw) @group(0) @binding(10) var<uniform> camera: Camera;
+@if(!vox_draw) @group(0) @binding(0)
 var<uniform> camera: Camera;
 struct Bounds {
     extrema: array<u32, 6>,

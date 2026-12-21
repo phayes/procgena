@@ -19,6 +19,7 @@ struct Key(AddressPrefix, ChildKey, u32);
 
 /// An instancing batch has one stable pick label and specimen seed.
 pub struct Instances {
+    pub cover: bool,
     pub item: Specimen,
     pub flora_id: Option<procgena_core::SpecimenId>,
     pub label: String,
@@ -279,6 +280,7 @@ impl Tiles {
                 }
                 .seeded(cluster.seed);
                 batches.push(Instances {
+                    cover: layer.algorithm == Algorithm::Cover,
                     flora_id: cluster.flora_id,
                     item,
                     label: format!("{rule} / {key} / {name}"),

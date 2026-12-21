@@ -1,9 +1,11 @@
 //! Ecotope and regional scenes share specimen identities and GPU meshes.
 mod lod;
+#[cfg(test)]
+mod tests;
 
 use super::atlas::Canopy;
 use super::biome::{Region, Survey, Window};
-use super::render::{Batch, Frame, Ground, Stage, View};
+use super::render::{Batch, Draw, Frame, Ground, Stage, View};
 use super::tiles::{Instances, Tiles};
 use glam::{DVec2, Mat4, Vec2, Vec3};
 use procgena_biome::{EcotopePlacement, PlacementArea};
@@ -121,6 +123,7 @@ impl Prepared {
 
                     let prefix = names.get(&layer.prefix.ecotope).map_or("", String::as_str);
                     sets.push(Instances {
+                        cover: layer.settings.algorithm == procgena_biome::Algorithm::Cover,
                         flora_id,
                         item,
                         label: format!("{prefix}{} / {}", layer.key(), key),
@@ -172,12 +175,26 @@ impl Land {
     }
 }
 
+enum Far {
+    Cover(super::atlas::Atlas),
+    Voxlets(super::voxels::Field),
+}
+
+impl Far {
+    fn draw(&self) -> Draw<'_> {
+        match self {
+            Self::Cover(atlas) => Draw::Card(atlas),
+            Self::Voxlets(field) => Draw::Voxlets(field),
+        }
+    }
+}
+
 struct Variant {
     flora_id: Option<procgena_core::SpecimenId>,
     item: Specimen,
     mesh: GpuMesh,
     lower: Option<GpuMesh>,
-    cards: super::atlas::Atlas,
+    far: Far,
     geometry: Arc<OnceLock<Option<lod::Geometry>>>,
 }
 
@@ -242,6 +259,7 @@ impl Scene {
             labels: vec![],
         };
         for Instances {
+            cover,
             flora_id,
             item,
             label,
@@ -254,17 +272,31 @@ impl Scene {
                 .flat_map(|s| &s.groups)
                 .chain(&scene.groups)
                 .map(|g| &g.variant)
-                .find(|v| v.flora_id == flora_id && v.item == item);
+                .find(|v| {
+                    v.flora_id == flora_id
+                        && v.item == item
+                        && matches!(v.far, Far::Cover(_)) == cover
+                });
             let variant = if let Some(v) = cached {
                 v.clone()
             } else {
-                // Measure each specimen to estimate its size on screen and count
-                // its triangles. Bake pictures of the mesh for instances that
-                // do not fit within the triangle budget.
+                // The GPU bakes from the full specimen once, independently
+                // of the current zoom or the optional intermediate mesh.
                 let library = stage.maps.library();
-                let mesh = super::grow(generator, device, encoder, &item, library)?;
-                let lower = super::grow_lower(generator, device, encoder, &item, library)?;
-                let cards = stage.bake(queue, device, encoder, &mesh);
+                let source = if cover {
+                    item.clone()
+                } else {
+                    super::viewed(&item)
+                };
+                let mesh = super::grow(generator, device, encoder, &source, library)?;
+                let lower = super::grow_lower(generator, device, encoder, &source, library)?;
+                let far = if cover {
+                    Far::Cover(stage.bake(queue, device, encoder, &mesh))
+                } else {
+                    let field = super::voxels::Field::new(device);
+                    stage.voxelize(queue, device, encoder, &mesh, &field);
+                    Far::Voxlets(field)
+                };
                 stage.maps.check_paint()?;
                 let geometry = Arc::new(OnceLock::new());
                 let measured = geometry.clone();
@@ -279,25 +311,18 @@ impl Scene {
                     item,
                     mesh,
                     lower,
-                    cards,
+                    far,
                     geometry,
                 })
             };
             scene.instances += transforms.len();
             scene.labels.push(label);
-            // The flat Ecotope preview samples the placement list at regular
-            // intervals, keeping up to 30,000 instances per plant variant
-            // and 4,096 per variant of any other kind.
-            let placements = if regional {
-                transforms
-            } else {
-                let limit = if variant.item.kind == "plant" {
-                    30000
-                } else {
-                    4096
-                };
-                let stride = transforms.len().div_ceil(limit);
+            // Only dense cover is subsampled in the flat preview.
+            let placements = if !regional && cover {
+                let stride = transforms.len().div_ceil(30000);
                 transforms.into_iter().step_by(stride).collect()
+            } else {
+                transforms
             };
             scene.groups.push(Group {
                 variant,
@@ -308,7 +333,10 @@ impl Scene {
         }
         if scene.window() == Window::default()
             && scene.tiles.is_some()
-            && !scene.groups.is_empty()
+            && scene
+                .groups
+                .iter()
+                .any(|g| matches!(g.variant.far, Far::Cover(_)))
             && let Some(region) = scene.region()
         {
             scene.canopy = Some(Canopy::new(device, region));
@@ -318,7 +346,10 @@ impl Scene {
             let cards: u64 = scene
                 .groups
                 .iter()
-                .map(|g| &g.variant.cards)
+                .filter_map(|g| match &g.variant.far {
+                    Far::Cover(a) => Some(a),
+                    _ => None,
+                })
                 .map(|a| a.bytes())
                 .sum();
             bevy::log::debug!(
@@ -335,12 +366,17 @@ impl Scene {
             let batches = self
                 .groups
                 .iter()
-                .map(|group| Batch {
-                    cast_shadow: false,
-                    pick_id: 0,
-                    mesh: &group.variant.mesh,
-                    transforms: group.transforms.clone().into(),
-                    card: Some(&group.variant.cards),
+                .filter_map(|group| {
+                    let Far::Cover(card) = &group.variant.far else {
+                        return None;
+                    };
+                    Some(Batch {
+                        cast_shadow: false,
+                        pick_id: 0,
+                        mesh: &group.variant.mesh,
+                        transforms: group.transforms.clone().into(),
+                        draw: Draw::Card(card),
+                    })
                 })
                 .collect::<Vec<_>>();
             stage.composite(device, encoder, canopy, &batches);
@@ -359,18 +395,34 @@ impl Scene {
         })
     }
 
-    pub fn refresh_cards(
+    pub fn refresh_bakes(
         &self,
         device: &Device,
         queue: &Queue,
         encoder: &mut CommandEncoder,
         stage: &mut Stage,
+        refined: Option<&Self>,
     ) {
-        for group in &self.groups {
-            let variant = &group.variant;
-            stage.refresh(queue, device, encoder, &variant.mesh, &variant.cards);
+        // A specimen shared across layers and survey windows only needs
+        // one set of observations when a material finishes loading.
+        let mut seen = std::collections::HashSet::new();
+        for scene in std::iter::once(self).chain(refined) {
+            for group in &scene.groups {
+                let variant = &group.variant;
+                if !seen.insert(Arc::as_ptr(variant)) {
+                    continue;
+                }
+                match &variant.far {
+                    Far::Cover(atlas) => {
+                        stage.refresh(queue, device, encoder, &variant.mesh, atlas)
+                    }
+                    Far::Voxlets(field) => {
+                        stage.voxelize(queue, device, encoder, &variant.mesh, field)
+                    }
+                }
+            }
+            scene.bake_tiles(device, encoder, stage);
         }
-        self.bake_tiles(device, encoder, stage);
     }
 
     pub fn survey(&self) -> Option<&Arc<Survey>> {
@@ -433,7 +485,7 @@ impl Scene {
 pub fn buffer(device: &Device, transforms: &[[f32; 16]]) -> Buffer {
     device.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Instance transforms"),
-        usage: BufferUsages::VERTEX,
+        usage: BufferUsages::VERTEX | BufferUsages::STORAGE,
         contents: bytemuck::cast_slice(transforms),
     })
 }

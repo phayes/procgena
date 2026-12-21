@@ -4,7 +4,9 @@ import package::camera::camera;
 
 @group(0) @binding(2)
 var shadow: texture_depth_2d;
-@group(0) @binding(3)
+// Voxlets owns binding 3 when tracing a volume.
+@if(vox_draw) @group(0) @binding(11) var comparison: sampler_comparison;
+@if(!vox_draw) @group(0) @binding(3)
 var comparison: sampler_comparison;
 
 // Returns how much of the sun reaches `p`, a point in the stage's frame,

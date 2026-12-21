@@ -1,5 +1,5 @@
 // Per-instance transforms, and the dithered switch between a specimen's
-// mesh and its impostor.
+// levels of detail.
 
 import package::camera::{bounds, camera};
 
@@ -42,7 +42,8 @@ fn dither(pixel: vec2f) -> f32 {
 }
 
 fn transition(fade: f32, pixel: vec2f) {
-    if fade > 0.0 && (dither(pixel) < fade) == (camera.entry.z > 0.0) {
+    // A negative weight marks the farther mesh in a two-mesh transition.
+    if fade != 0.0 && (dither(pixel) < abs(fade)) == (camera.entry.z > 0.0 || fade < 0.0) {
         discard;
     }
 }

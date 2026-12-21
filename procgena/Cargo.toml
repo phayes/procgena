@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+voxlets_core = { path = "../../bevy_voxlets/crates/voxlets_core" }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 sha2 = "0.11"
 bcdec_rs = "0.2"
