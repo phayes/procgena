@@ -65,8 +65,8 @@ Procgena is a Cargo workspace with engine-independent generator crates and Bevy-
 | `core/crates/procgena_core_bevy` | Shared Bevy runtime: instancing, culling, transitions, render coordinates, textures and common render infrastructure |
 | `specimen/crates/procgena_gpu` | Native specimen options, seeded surface construction and GPU-resident triangle buffers |
 | `specimen/crates/procgena_specimen` | Generated specimen geometry, tagged parts, structure and mesh levels |
-| `terrain/crates/procgena_terrain` | Regional planning, world elevation, features, sampling descriptors, CPU reference, spatial queries and chunk definitions |
-| `terrain/crates/procgena_terrain_gpu` | GPU sampling and border profiles, shared edges, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
+| `terrain/crates/procgena_terrain` | Terrain options, recipes, sampling descriptors, spatial queries and chunk definitions. Its CPU height evaluation and planning are deprecated and move to the GPU |
+| `terrain/crates/procgena_terrain_gpu` | GPU sampling with implicit region blending, adaptive triangulation, validation, progressive classification, publication and resident triangle queries |
 | `terrain/crates/procgena_terrain_bevy` | Terrain streaming, GPU terrain work, surface rendering, water drawing and scene integration |
 | `biome/crates/procgena_biome` | Biome definitions, Ecotope rules, coverage, Ecotope layers, asset entries, placement and Biome material rules |
 | `biome/crates/procgena_biome_bevy` | Cover realization, placement scheduling, rendering and ground-paint integration |
@@ -134,7 +134,7 @@ All geometric quantities are in **metres**. X and Z are horizontal; Y is up. Slo
 | GPU batch / arena | Buffer allocation and dispatch scheduling across chunks | Semantic ownership |
 | Bevy positioning cell | Local entity transforms and floating-origin propagation | World generation, noise identity or chunk identity |
 
-The region graph uses a staggered hexagonal site lattice with jittered, irregular Voronoi regions and selectively warped borders. Region topology and identity precede final boundary geometry. Region sizes are configurable. The chunk lattice is regular, world-aligned and independent of the region graph. A chunk may intersect several regions. Its canonical triangulation covers the whole chunk; a smooth region boundary does not require a mesh edge. Roads, riverbanks and other actual breaklines do.
+The region graph uses a staggered hexagonal site lattice with jittered Voronoi regions. Borders are not stored geometry: a point belongs to the nearest site after a domain warp of the point, which makes every border irregular ([implicit region blending](docs/implicit-region-blending.md)). Region topology and identity come from the unwarped lattice and precede final boundary geometry. Region sizes are configurable. The chunk lattice is regular, world-aligned and independent of the region graph. A chunk may intersect several regions. Its canonical triangulation covers the whole chunk; a smooth region boundary does not require a mesh edge. Roads, riverbanks and other actual breaklines do.
 
 `ChunkKey` identifies a chunk with signed integer X/Z indices and a level. Level 0 is 64 m, level 1 is 128 m, level 2 is 256 m, and so on. The same grid supports loading, placement requests, render hierarchy and far-field products. Candidate lattices and GPU patch sizes are separate.
 
@@ -174,27 +174,29 @@ World scale is a horizontal/vertical pair that stretches generated landscape wav
 
 Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. World recipes can use ordered first-match rules or a versioned weighted selector.
 
-The selector reads the canonical **unwarped** region topology, not terrain heights or final warped polygons. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. In weighted Worlds a point pin resolves against the straight outline with seed-dependent corner drift. Position queries for land use the final outline, with warped edges where neighbouring Biomes differ.
+The selector reads the canonical **unwarped** region topology, not terrain heights or the warped borders. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. In weighted Worlds a point pin resolves against the straight outline with seed-dependent corner drift. Position queries for land use the warped lookup: the region whose site is nearest the warped point. A strong warp may fold regions, so two Biomes the selector never placed side by side can meet; neighbour preferences are soft for that reason too.
 
 ### 4.2 WorldTerrain and seams
 
 `WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. The signed `base.elevation` in each Terrain recipe is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
 
-There are three independent continuity problems: geographical region geometry, geometric terrain continuity, and ecological cover continuity. The World owns the first, WorldTerrain the second, and Biomes the third.
+There are three independent continuity problems: geographical region geometry, geometric terrain continuity, and ecological cover continuity. The World owns the first, WorldTerrain the second, and Biomes the third. All three are worked out per point from one shared lookup, with no stored border geometry and nothing agreed between regions ([implicit region blending](docs/implicit-region-blending.md)):
 
-| Boundary | Edge warp | Terrain relief stitching | Ecotope negotiation |
-|---|---|---|---|
-| Same Biome recipe and equivalent effective terrain | Elide | Elide where continuity is established | Retain |
-| Different Biome recipes, equivalent terrain | Retain where useful | Elide where continuity is established | Retain |
-| Different effective terrain | Retain where useful | Shared border profiles and corner agreements | Retain |
+| Owner | Owns | Reads |
+|---|---|---|
+| World | Region geometry: sites, the domain warp, and per point the owner and each nearby region's distance to its border | World seed, region graph settings |
+| WorldTerrain | Height blending, with each Terrain recipe's blend width | The World's border distances, resolved Terrain recipes |
+| Biome | Cover blending, with each Biome recipe's cover width and patchiness | The World's border distances, Biome recipes, terrain measures |
 
-Equivalence is a property of resolved effective terrain inputs, not a recipe name. Shared world-seeded relief makes equivalent regions continuous by construction. Site jitter and stable edge/corner identities remain; disabling warp does not merge regions. The boundary policy is symmetric and deterministic, and never makes biome selection depend on the final polygon. This table describes the intended boundary policy; the exact equivalence test and pin semantics belong to the subsystem design.
+The World hands out distances, not weights, so the ground and the cover blend from the same borders, each over its own width. A region holds no settings; the width belongs to the recipe in it, and says how far that recipe reaches into its neighbours. Widths are capped at half the lattice spacing, which bounds how many sites a point checks. Every border is warped. The lookup is symmetric and deterministic, and never makes Biome selection depend on the warped borders.
 
-For non-equivalent relief, both sides derive the same one-dimensional height profile along their shared edge from the resolved settings and shared corner targets. A bounded border field blends each side's relief toward that profile. Height continuity is required; cross-slope equality is not, and slope creases are permitted. Equivalent edges normally need no blend, with explicit handling where corners or adjacent non-equivalent edges require it. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
+Height blends the recipes' settings (layer amounts, offsets, erosion, mountain thresholds) over one World-seeded noise lattice, then evaluates the noise once, so relief keeps its contrast through a blend. Every Terrain seed comes from the World seed; a recipe has no seed of its own inside a World. Neighbours with equal settings blend to exactly their shared relief, with no extra work. The ground is one function everywhere, so heights agree across regions, chunks and levels by construction. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
 
-Road and river crossing offers and agreements remain independently necessary even when relief stitching is elided. They establish shared ports and semantic connections; they do not force region borders to become TIN edges. Ecotope negotiation is retained even between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion must remain coherent across administrative boundaries, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
+Cover blends per point, not per edge: the regions with cover weight at a point are the ones whose cover mixes there. The mix is patchy rather than averaged (each weight is compared against a patch noise, shifted by terrain measures), so crossing into another Biome shows no line. Ecotope cover still differs between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion stay coherent across regions, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
 
-See [cheap borders](terrain/cheap_borders.md) and the [world selection design](docs/procgena-world-generation-plan.md).
+Road and river crossing offers and agreements remain independently necessary. They establish shared ports and semantic connections; they do not force region borders to become TIN edges.
+
+See [implicit region blending](docs/implicit-region-blending.md) and the [world selection design](docs/procgena-world-generation-plan.md).
 
 ## 5. Terrain: from procedural target to canonical ground
 
@@ -205,7 +207,7 @@ Terrain is a reusable definition in its own right. Several Biome recipes can sha
 ```mermaid
 flowchart TD
     A[World elevation E and regional relief]
-    A --> B[Regional convergence and border agreements]
+    A --> B[Implicit region blending]
     B --> C[Hydrology and river / lake plans]
     C --> D[Pre-construction surface for road planning]
     D --> E[Road routes, alignments and cross-sections]
@@ -229,7 +231,7 @@ flowchart TD
     Q --> COV
 ```
 
-The source surface H* combines the world elevation field, procedural relief, border profiles, watercourse carving, roads, earthworks and terrain edits. Its evaluation is parameterized by the requested chunk level and that level’s active features. It is reconstructible from deterministic inputs and semantic feature plans. It exists to **construct** ground; runtime ground-dependent decisions read the committed canonical TIN instead.
+The source surface H* combines the world elevation field, procedural relief blended between regions, terrain features, watercourse carving, roads, earthworks and terrain edits. Its evaluation is parameterized by the requested chunk level and that level’s active features. It is reconstructible from deterministic inputs and semantic feature plans. It exists to **construct** ground; runtime ground-dependent decisions read the committed canonical TIN instead.
 
 Roads and hydrology are upstream semantic systems. Road routing uses pre-construction ground (a source field, temporary raster or preliminary mesh), not the final road-carved mesh that it is responsible for creating. A road network owns its route identities, horizontal/vertical alignment, widths, cross-sections, crossing semantics and engineered breaklines. At a water crossing it supplies linked bank nodes and points of interest; a later structure pass can construct a bridge. The road itself does not fill the river channel. Rivers and lakes own their channels and water levels. The triangulator realizes this geometry; it does not decide which roads or rivers exist.
 
@@ -270,7 +272,7 @@ Each chunk has four shared edge contracts at its own level, independent of which
 
 ### 5.4 H* evaluation in WESL
 
-The CPU prepares immutable regional and chunk sampling descriptors. The GPU evaluates H* using WESL modules for noise, relief, elevation, border blending, convergence and feature carving. Feature indexes and local geometry identify the relevant contributors to each sample without scanning an entire world.
+The CPU prepares immutable regional and chunk sampling descriptors. The GPU evaluates H* using WESL modules for noise, relief, elevation, region blending and feature carving. The WESL evaluation is the only H*. The CPU height evaluation in `procgena_terrain` is deprecated and will be removed ([TR](ROADMAP.md#tr-retire-the-cpu-terrain-height)): new terrain work targets the GPU only, and is not checked against the CPU. Feature indexes and local geometry identify the relevant contributors to each sample without scanning an entire world.
 
 Gradient noise already has a natural split representation: an integer lattice cell and a fractional coordinate. For rotated and scaled noise octaves, the CPU evaluates the global chunk origin in octave space with `f64` and splits it into an integer cell and fraction. The GPU applies the octave transform to the sample's local displacement, adds the fraction and normalizes any cell carry.
 
@@ -441,7 +443,7 @@ A world is a deterministic function of its seed, versioned definitions, relevant
 
 ### 8.1 Seed hierarchy
 
-A recipe's `default_seed` is used only when generating it on its own. Inside a World, seeds are supplied by the parent. The region's Biome seed is derived from the World seed and stable region identity. Ecotope, layer and entry seeds fork from their parents using frozen local map keys and distinct code role salts. Candidate and copy randomness derives from these streams and stable world-cell identities.
+A recipe's `default_seed` is used only when generating it on its own. Inside a World, seeds are supplied by the parent. Terrain recipes are the exception: they have no seed of their own, and Studio previews one inside a fixed preview World seed, so the preview runs the same noise path as a real World. The region's Biome seed is derived from the World seed and stable region identity. Ecotope, layer and entry seeds fork from their parents using frozen local map keys and distinct code role salts. Candidate and copy randomness derives from these streams and stable world-cell identities.
 
 ```text
 World seed
@@ -547,7 +549,7 @@ The first committed coarse chunks cover the view while finer children are constr
 
 Shared edge contracts guarantee same-level continuity. Draw-time skirts cover cross-level differences according to the currently drawn neighbours, without changing canonical topology or depending on load history. No exact parent-child edge nesting is required by default. A renderer can change levels without invalidating any committed mesh. It notifies cover rendering of changed footprints so copies re-rest on the new drawn surface in the same publication step.
 
-CPU terrain planning runs on the calling thread. The host owns scheduling and records batched WGPU dispatches against persistent Pecania arenas. Changes in work budgets and cache limits must preserve canonical outcomes.
+Terrain planning is moving to the GPU ([TR](ROADMAP.md#tr-retire-the-cpu-terrain-height)); until it has, CPU terrain planning runs on the calling thread. The host owns scheduling and records batched WGPU dispatches against persistent Pecania arenas. Changes in work budgets and cache limits must preserve canonical outcomes.
 
 ### 10.3 Cover loading
 
@@ -786,16 +788,16 @@ Caching is an optimization over a deterministic dependency graph. It is not part
 
 Cache entries include the information needed to identify incompatible versions and reject stale results. An edit to a material does not rebuild terrain topology. A change to a tree's options changes its specimen pool and any affected footprints or attachments. A cover-only edit can invalidate placement and far cover products, but not Biome ground paint. An elevation or road edit propagates through canonical geometry and ground-dependent placement. A classification change rebuilds finer geometry only where a feature plan depends on the changed input. A camera move changes only requests and presentation. A floating-origin shift changes only frame transforms and origin-relative proxies.
 
-GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing. Terrain generation requires a compatible compute device even in headless tools.
+GPU execution follows the same dependency graph. WESL modules expose reusable algorithms; WGPU compute pipelines dispatch independent work across batches, retain intermediate buffers and build compact draw data. Synchronization is explicit between dependent passes. Allocation and job ordering are implementation details, not inputs to canonical content. CPU implementations provide a reference for testing, except for terrain height: the CPU H* is deprecated and will be removed, and terrain is tested on the GPU. Terrain generation requires a compatible compute device even in headless tools.
 
-GPU H* evaluation and progressive canonical TIN construction are core production capabilities, not conditional optimizations. The GPU also handles high-volume asset construction, placement, mask and material evaluation, culling, baking and rendering. The CPU remains suited to bounded regional planning, configuration validation, orchestration, semantic decisions and explicit queries. Choose the execution model by the workload while preserving the same content contract.
+GPU H* evaluation and progressive canonical TIN construction are core production capabilities, not conditional optimizations. The GPU also handles high-volume asset construction, placement, mask and material evaluation, culling, baking and rendering. For terrain the goal is everything on the GPU: height, classification, features, river tracing and hydrology, road routing and regional planning, with no CPU reference ([TR](ROADMAP.md#tr-retire-the-cpu-terrain-height)). The CPU keeps configuration validation, orchestration and scheduling, and reads results back for explicit queries. Elsewhere, choose the execution model by the workload while preserving the same content contract.
 
 ## 15. Walkthrough: requesting a forested hillside
 
 Consider a camera moving toward a hillside several kilometres away, where a river crosses two regions.
 
 1. The coordinate bridge reconstructs the camera's World position. The loader requests canonical draw levels, placement-level build radii and dependency margins. None of these requests changes seeds or content settings.
-2. The World selects Biomes from upstream fields and bounded neighbourhood preferences on the unwarped graph. It resolves the final boundary policy. WorldTerrain uses resolved terrain settings to establish shared profiles where needed and feature crossing agreements.
+2. The World selects Biomes from upstream fields and bounded neighbourhood preferences on the unwarped graph. It supplies the region lookup (sites, warp and border distances). WorldTerrain blends resolved terrain settings from those distances and establishes feature crossing agreements.
 3. Regional plans supply level-specific GPU H* descriptors and feature constraints. Pecania first commits coarser canonical TINs. Terrain classifies them. Their tags and measures guide finer feature plans, and their geometry, samples and error history seed finer meshes.
 4. As requests reach finer levels, Pecania partitions the prescribed parent mesh, applies child contracts and newly active feature constraints, evaluates residuals and refines dirty cavities across GPU passes. Each completed canonical level becomes the next baseline. Physics requests level 0 where needed.
 5. Each finer level publishes its own classification. The Biome independently evaluates Ecotope coverage and surface-material rules. TIN class weights and GPU shaders supply the ground's appearance.
@@ -820,12 +822,12 @@ When adding a feature, identify which representation it owns and which upstream 
 | Deterministic identity | Derive seeds from named roles and stable keys, never iteration or allocation order |
 | Bounded dependencies | Declare margins, halos and feature influence; avoid unbounded global iteration |
 | Explicit ordering | Keep dependency stages acyclic and use stable tie rules where operations conflict |
-| CPU/GPU conformance | Compare canonical identities and numerical outputs under the correct profile |
+| CPU/GPU conformance | Compare canonical identities and numerical outputs under the correct profile, where a CPU version exists (terrain has none) |
 | Content vs presentation | Camera, graphics quality, culling and origin changes cannot alter world content |
 | Independent cache lifetimes | Cache by actual inputs; invalidate dependents rather than rebuilding unrelated products |
 | Engine separation | Keep mathematical and semantic rules out of ECS/render glue |
 
-Tests reflect these contracts. Build the same chunks alone, in different orders and across seams. Compare CPU/GPU outputs, shared edge contracts and stable identities. Exercise negative and far-world coordinates, numerical degeneracies, overlapping constraints and exhausted budgets. Test promotion, origin shifts, streaming transitions and edits without changing unrelated content. Benchmark complete cold and warm workloads, including off-screen terrain needed for placement, rather than isolated shader timings alone.
+Tests reflect these contracts. Build the same chunks alone, in different orders and across seams. Compare CPU/GPU outputs where both exist, shared edge contracts and stable identities. Exercise negative and far-world coordinates, numerical degeneracies, overlapping constraints and exhausted budgets. Test promotion, origin shifts, streaming transitions and edits without changing unrelated content. Benchmark complete cold and warm workloads, including off-screen terrain needed for placement, rather than isolated shader timings alone.
 
 A new generator should supply validated options, recipes, stable content identity, deterministic reference behaviour, appropriate detail and tagged structure. New cover functionality belongs to Ecotope definitions and must preserve stable placement identity, bounded dependencies and consistent query results. A new terrain feature should define its bounded influence, semantic identity, H* contribution, breaklines, edge/carve levels, keep-off vectors, crossing and overlap policy and dependency invalidation. A new render path should consume existing content without introducing a new source of truth.
 
@@ -849,8 +851,8 @@ The design documents explain the detailed policies and rationale:
 - [Terrain and canonical TIN](docs/procgena-canonical-tin-design.md), [Pecania terrain and coordinate design](docs/procgena-mopmesh-terrain-plan.md), [terrain plan](terrain/plan.md), [terrain features](docs/decisions/terrain-features.md), [world terrain](terrain/world_plan.md), [terrain editing and caching](terrain/edit_cache_plan.md), and [road builder](docs/procgena-road-builder-redesign.md).
 - [Shared crate and Ground contracts (D1)](docs/decisions/D1.md), [placement and masks background (D2)](docs/decisions/D2.md), [seeds and identities (D3)](docs/decisions/D3.md), [region geometry (D4)](docs/decisions/D4.md) and [world scale (D5)](docs/decisions/D5.md).
 - [Asset alignment](docs/asset-alignment.md): the numbered rules every asset follows (one LOD chain, one content hash, two ids, one renderer, recipes and files, export, the shared Bevy pattern) and naming.
-- [Ecotope layers](docs/decisions/ecotope-layers.md), [Biome ground paint](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation), [canonical terrain levels](terrain/terrain_lod.md), [cheap borders](terrain/cheap_borders.md), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).
+- [Ecotope layers](docs/decisions/ecotope-layers.md), [Biome ground paint](ROADMAP.md#bp-biome-ground-paint-from-labels-and-segmentation), [canonical terrain levels](terrain/terrain_lod.md), [implicit region blending](docs/implicit-region-blending.md), [SDF terrain features](docs/sdf-terrain-features.md) (proposed), [World generation](docs/procgena-world-generation-plan.md), [shared LOD and impostors](docs/decisions/IX-plan.md), [Ecotope GPU design](docs/decisions/ecotope-gpu.md), and [saved-file format](docs/decisions/saved-file-format.md).
 - [Architecture reconciliation (2026-11-26)](docs/coordination/architecture-reconciliation-2026-11-26.md): the change register (A01–A16) that brought earlier documents in line with this architecture.
-- [ROADMAP.md](ROADMAP.md) organizes work and implementation dependencies. Historical decisions and plans record their original rationale; this architecture defines the unified system. Where earlier plans describe integer-centimetre meshes, conditional GPU construction, independently built terrain levels, standalone Scatters, Rough/Mid/Fine tiers, or placement-driven terrain paint, the float-metre, GPU-native progressive TIN hierarchy, Ecotope layers and Biome paint contracts here take precedence. The CPU reference remains essential; fixed-point H* is not an architectural prerequisite. Exact numeric qualification, classification level policy, selector tuning and point-pin semantics remain subsystem decisions.
+- [ROADMAP.md](ROADMAP.md) organizes work and implementation dependencies. Historical decisions and plans record their original rationale; this architecture defines the unified system. Where earlier plans describe integer-centimetre meshes, conditional GPU construction, independently built terrain levels, standalone Scatters, Rough/Mid/Fine tiers, or placement-driven terrain paint, the float-metre, GPU-native progressive TIN hierarchy, Ecotope layers and Biome paint contracts here take precedence. The CPU terrain height reference is deprecated and will be removed; fixed-point H* is not an architectural prerequisite. Exact numeric qualification, classification level policy, selector tuning and point-pin semantics remain subsystem decisions.
 
 The workspace uses Cargo. Run focused crate tests while developing, then the relevant integration and conformance suites. The workspace README describes build and texture acquisition commands; examples and studio views are useful for inspecting generated output independently of a full game.

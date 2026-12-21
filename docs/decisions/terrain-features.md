@@ -1,5 +1,18 @@
 # Terrain features: architecture proposal
 
+> **Since 2026-12-17:** [SDF terrain features](../sdf-terrain-features.md)
+> ([SF](../../ROADMAP.md#sf-sdf-terrain-features), proposed) narrows this
+> to local landforms as signed-distance shapes in the ground field. It
+> proposes replacing the direct parametric mesh path for outcrops and
+> cliff faces (§8; the review's Conflict 2) with field SDFs, which is open
+> for the user. Region borders no longer have offers or corner
+> agreements for features to respect (§7, "Border behavior"): see
+> [implicit region blending](../implicit-region-blending.md). The CPU
+> terrain height is deprecated and will be removed
+> ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)), and all
+> terrain work, network routing included, is moving to the GPU, so
+> "retain CPU reference and CPU network routing" (§9) no longer applies.
+>
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and
 > `procgena_core::placement` for shared inputs.

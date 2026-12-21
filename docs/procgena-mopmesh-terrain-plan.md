@@ -1,5 +1,16 @@
 # Procgena: GPU-resident canonical adaptive terrain with MopMesh
 
+> **Region borders superseded 2026-12-17** (the user): the TB border field
+> (shared 1-D profiles, relative edges, corner targets, equivalent-relief
+> fast path) that this plan ports to the GPU is replaced by
+> [implicit region blending](implicit-region-blending.md)
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)).
+>
+> **CPU terrain deprecated 2026-12-17** (the user): the goal is all
+> terrain work on the GPU, planning included, with no CPU reference or
+> fallback. "Keep CPU planning" and "CPU reference and fallback" below no
+> longer apply ([TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)).
+>
 > **Amended 2026-12-15.** Pecania is the current name of MopMesh.
 > [Architecture §5](../ARCHITECTURE.md#5-terrain-from-procedural-target-to-canonical-ground)
 > supersedes proposals for a runtime CPU terrain fallback. Production
