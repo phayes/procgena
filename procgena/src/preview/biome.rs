@@ -37,6 +37,14 @@ pub(super) struct Window {
 }
 
 impl Window {
+    /// Creates a window centred `offset` steps from the region centre along x and z.
+    /// Level 0 spans the region. Each level halves the width, and each step is one eighth
+    /// of the resulting window width.
+    #[cfg(test)]
+    pub fn at(level: u8, offset: glam::IVec2) -> Self {
+        Self { level, offset }
+    }
+
     pub fn covers(self, other: Self) -> bool {
         if self.level > other.level {
             return false;

@@ -81,46 +81,83 @@ pub struct GpuMesh {
     pub bounds: wgpu::Buffer,
     pub materials: Materials,
 }
+/// Local bounds, placement depth and triangle count of a generated mesh.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Measured {
+    /// Minimum x, y and z coordinates in metres relative to the mesh origin.
+    pub min: [f32; 3],
+    /// Maximum x, y and z coordinates in metres relative to the mesh origin.
+    pub max: [f32; 3],
+    /// Distance in metres to lower an instance at scale 1 when placing it on the ground.
+    /// Zero for specimens without a resting plane. The bounds exclude this offset.
+    pub embed: f32,
+    /// Number of triangles in the draw, excluding unused buffer capacity.
+    pub triangles: u32,
+}
+
+impl Measured {
+    /// Returns the axis-aligned dimensions in metres, in x, y, z order.
+    pub fn size(&self) -> [f32; 3] {
+        std::array::from_fn(|i| self.max[i] - self.min[i])
+    }
+}
+
 impl GpuMesh {
-    /// Request the axis-aligned width, height and depth in metres. Also returns the live triangle count. Submit the encoder and poll the
-    /// device as usual to drive the callback.
+    /// Requests the mesh bounds, placement depth and triangle count from the GPU.
+    /// Record the request after mesh generation, submit `encoder` and poll `device` to
+    /// run `done` with the result.
+    ///
+    /// # Errors
+    ///
+    /// `done` receives an error if the GPU readback fails, the mesh is empty or generation
+    /// exceeded the output capacity.
     pub fn measure(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        done: impl FnOnce(Result<([f32; 3], u32), String>) + Send + 'static,
+        done: impl FnOnce(Result<Measured, String>) + Send + 'static,
     ) {
+        // For indirect draws, copy the actual vertex count after the bounds.
+        const BOUNDS: u64 = size_of::<Bounds>() as u64;
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Specimen dimensions"),
-            size: 28,
+            size: BOUNDS + 4,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        encoder.copy_buffer_to_buffer(&self.bounds, 0, &staging, 0, 24);
+        encoder.copy_buffer_to_buffer(&self.bounds, 0, &staging, 0, BOUNDS);
         let count = self.vertex_count;
         let indirect = self.indirect.is_some();
         if let Some(args) = &self.indirect {
-            encoder.copy_buffer_to_buffer(args, 0, &staging, 24, 4);
+            encoder.copy_buffer_to_buffer(args, 0, &staging, BOUNDS, 4);
         }
         encoder.map_buffer_on_submit(&staging.clone(), wgpu::MapMode::Read, .., move |result| {
             done(result.map_err(|e| e.to_string()).and_then(|()| {
                 let bytes = staging.get_mapped_range(..).map_err(|e| e.to_string())?;
-                let keys: &[u32] = bytemuck::cast_slice(&bytes);
-                let decode = |key: u32| {
-                    let sign = 1 << 31;
-                    f32::from_bits(if key & sign == 0 { !key } else { key ^ sign })
+                let bounds: Bounds = bytemuck::pod_read_unaligned(&bytes[..BOUNDS as usize]);
+                let live = if indirect {
+                    bytemuck::pod_read_unaligned(&bytes[BOUNDS as usize..])
+                } else {
+                    count
                 };
-                let live = if indirect { keys[6] } else { count };
                 if live == 0 {
                     return Err(
                         "Output exceeded capacity or is empty. Reduce detail or check density."
                             .into(),
                     );
                 }
-                Ok((
-                    std::array::from_fn(|i| decode(keys[i]) + decode(keys[i + 3])),
-                    live / 3,
-                ))
+                // The first three values encode the negatives of the minima. The last three
+                // encode the maxima.
+                let decode = |key: u32| {
+                    let sign = 1 << 31;
+                    f32::from_bits(if key & sign == 0 { !key } else { key ^ sign })
+                };
+                Ok(Measured {
+                    min: std::array::from_fn(|i| -decode(bounds.extrema[i])),
+                    max: std::array::from_fn(|i| decode(bounds.extrema[i + 3])),
+                    embed: bounds.embed_depth * bounds.embed_scale,
+                    triangles: live / 3,
+                })
             }));
         });
     }

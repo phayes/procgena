@@ -1745,7 +1745,12 @@ reuse the terrain. The
 [Studio benchmarks](procgena/README.md#measure-full-region-biome-placement-and-drawing)
 measure placement, resident field and atlas bytes and draw time separately.
 [Scene checks](procgena/README.md#check-voxlets-on-a-saved-biome)
-exercise both paths on a saved project. Tuning crossover sizes and
+exercise both paths on a saved project. Point placements are cached by
+the level-1 chunk (`ChunkKey`, 128 m) that owns them, and a Biome scene
+indexes its instances by owning chunk: each chunk's run in every
+specimen's instance buffer, whether the survey shows all the chunk owns,
+and conservative bounds. Nothing reads the index yet: chunk culling and
+far-field aggregation of Voxlets remain open. Tuning crossover sizes and
 measuring dense point placements on other adapters remain open.
 Low-angle tile views, raised canopy geometry and horizon streaming
 remain open.

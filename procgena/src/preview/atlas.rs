@@ -165,7 +165,7 @@ pub struct Canopy {
 }
 impl Canopy {
     pub fn new(device: &Device, region: &super::biome::Region) -> Self {
-        let side = super::tiles::SIDE;
+        let side = super::tiles::side();
         let alignment = 4. * side;
         let lo = ((region.centre - region.span * 0.5) / alignment).floor() * alignment;
         let hi = ((region.centre + region.span * 0.5) / alignment).ceil() * alignment;

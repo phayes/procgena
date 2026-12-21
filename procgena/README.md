@@ -525,6 +525,15 @@ assignment, then repeats with cached terrain labels. It compares a digest
 of the tile coordinates, keys, seeds and transforms outside the timed
 section. Set `PROCGENA_BENCH_WORKERS` to compare worker counts.
 
+To check that a change leaves the drawn instances alone, print a digest
+of what the cache submits for the whole region and for two refined
+windows, before and after the change. The digest covers the order of the
+batches, their labels and specimens, and every matrix in order.
+
+```sh
+cargo test --locked -p procgena measure_regional_instances -- --ignored --nocapture
+```
+
 The second check uses a fixed provisional terrain field to isolate asset
 drawing. It records scene preparation and GPU generation separately.
 It checks visible coverage against the same terrain without instances,
@@ -555,6 +564,9 @@ cargo test --locked -p procgena biome_voxlets -- --ignored --nocapture --test-th
 
 The check counts point placements against the regional cache, validates
 the GPU fields with `voxlets_core`, and checks which representations draw.
+It also checks the scene's chunk index: every volume instance belongs to
+one 128 m chunk, in the order of its group's resident buffer, every
+chunk has bounds, and the whole region shows all that each chunk owns.
 It reads back the fields for testing. Studio keeps them on the device.
 
 ### Check Voxlets motion and shadow stability

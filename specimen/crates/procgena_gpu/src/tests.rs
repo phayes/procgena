@@ -59,14 +59,14 @@ fn grow(g: &Generator, d: &wgpu::Device, q: &wgpu::Queue, s: &Specimen) -> Vec<V
     mesh.measure(d, &mut encoder, move |r| tx.send(r).unwrap());
     q.submit([encoder.finish()]);
     let verts = mesh.read_vertices(d, q).unwrap();
-    let (dim, count) = rx.try_recv().unwrap().unwrap();
-    assert_eq!(count as usize * 3, verts.len());
-    for (i, l) in dim.into_iter().enumerate() {
+    let measured = rx.try_recv().unwrap().unwrap();
+    assert_eq!(measured.triangles as usize * 3, verts.len());
+    for i in 0..3 {
         let axis = verts.iter().map(|v| v.position[i]);
-        assert_eq!(
-            l,
-            axis.clone().fold(f32::NEG_INFINITY, f32::max) - axis.fold(f32::INFINITY, f32::min)
-        );
+        let low = axis.clone().fold(f32::INFINITY, f32::min);
+        let high = axis.fold(f32::NEG_INFINITY, f32::max);
+        assert_eq!((measured.min[i], measured.max[i]), (low, high));
+        assert_eq!(measured.size()[i], high - low);
     }
     assert!(verts.iter().all(|v| {
         v.position

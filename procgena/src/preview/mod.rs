@@ -1145,7 +1145,9 @@ impl Renderer {
                         mesh.measure(device, &mut encoder, move |result| {
                             let mut feedback = feedback.lock().unwrap();
                             match result {
-                                Ok(size) => feedback.dimensions = Some((measured, size)),
+                                Ok(m) => {
+                                    feedback.dimensions = Some((measured, (m.size(), m.triangles)))
+                                }
                                 Err(e) => feedback.note = Some(e),
                             }
                         });

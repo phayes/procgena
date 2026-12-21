@@ -24,6 +24,40 @@ pub(super) fn scale(m: &Matrix) -> f32 {
 pub(super) struct Geometry {
     pub size: Vec3,
     pub triangles: u32,
+    /// Radius in metres enclosing both the mesh and its voxel volume around the root
+    /// at scale 1, including the offset into the ground.
+    pub reach: f32,
+}
+
+impl Geometry {
+    pub fn new(measured: procgena_gpu::Measured) -> Self {
+        Self {
+            size: Vec3::from(measured.size()),
+            triangles: measured.triangles,
+            reach: volume_reach(&measured),
+        }
+    }
+}
+
+/// Returns a radius in metres that encloses the measured mesh around its placement point
+/// at scale 1, including the offset into the ground.
+pub(super) fn mesh_reach(measured: &procgena_gpu::Measured) -> f32 {
+    // Allow for the farthest box corner and the vertical shift after rotation.
+    let corner = Vec3::from(measured.min)
+        .abs()
+        .max(Vec3::from(measured.max).abs());
+    corner.length() + measured.embed.abs()
+}
+
+/// Returns a radius in metres that encloses the measured mesh and its voxel volume around
+/// the placement point at scale 1, including the offset into the ground.
+fn volume_reach(measured: &procgena_gpu::Measured) -> f32 {
+    // The voxel grid adds half a voxel on each side of the mesh's longest dimension.
+    let side = crate::preview::voxel_size::SIDE as f32;
+    let (min, max) = (Vec3::from(measured.min), Vec3::from(measured.max));
+    let width = (max - min).max_element().max(0.0001) * side / (side - 1.);
+    let corner = (0.5 * (min + max)).abs() + 0.5 * width;
+    corner.length() + measured.embed.abs()
 }
 
 struct CoverCandidate {

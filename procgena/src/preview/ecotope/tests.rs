@@ -13,6 +13,44 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Checks chunk ownership and bounds in a regional scene and returns the indexed instance
+/// count. Wait for all mesh measurements to succeed before calling.
+fn check_chunks(scene: &Scene) -> usize {
+    // Each point instance must belong to exactly one chunk. The ranges must cover the
+    // whole transform buffer for each point group and leave cover groups out.
+    let mut shares = vec![Vec::new(); scene.groups.len()];
+    for chunk in scene.chunks().iter() {
+        for run in chunk.runs {
+            shares[run.group as usize].push(run.instances());
+        }
+    }
+    for (group, mut runs) in scene.groups.iter().zip(shares) {
+        if matches!(group.variant.far, Far::Cover(_)) {
+            assert!(runs.is_empty());
+            continue;
+        }
+        runs.sort_by_key(|run| run.start);
+        let mut next = 0;
+        for run in runs {
+            assert_eq!(run.start, next);
+            next = run.end;
+        }
+        assert_eq!(next, group.placements.len());
+        assert_eq!(
+            group.transforms.size(),
+            next as u64 * crate::preview::render::Transforms::STRIDE
+        );
+    }
+
+    // Check that each submitted chunk has bounds and count its instances.
+    let mut held = 0;
+    for chunk in scene.chunks().iter() {
+        assert!(scene.chunk_bounds(&chunk).is_some(), "{}", chunk.key);
+        held += chunk.submitted as usize;
+    }
+    held
+}
+
 #[test]
 #[ignore = "requires a GPU and full regional placement"]
 fn biome_voxlets() {
@@ -106,6 +144,9 @@ fn biome_voxlets() {
     );
     assert_eq!(n, tiles.count());
     assert!(n > 0);
+    // The overview must include every cached point instance from every chunk.
+    assert_eq!(check_chunks(&overview), tiles.count());
+    assert!(overview.chunks().iter().all(|chunk| chunk.is_complete()));
     let frames: usize = std::env::var("PROCGENA_MOTION_FRAMES")
         .ok()
         .map_or(0, |n| n.parse().unwrap());
@@ -182,6 +223,10 @@ fn biome_voxlets() {
                 Some(&overview),
             )
         });
+        // A smaller window can omit instances but must still index all the ones it includes.
+        if let Some(fine) = &fine {
+            assert!(check_chunks(fine) <= tiles.count());
+        }
         let scene = fine.as_ref().unwrap_or(&overview);
         let deadline = Instant::now() + Duration::from_secs(90);
         loop {

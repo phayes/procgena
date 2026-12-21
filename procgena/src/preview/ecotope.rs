@@ -1,4 +1,12 @@
 //! Ecotope and regional scenes share specimen identities and GPU meshes.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "chunk culling and far-field aggregation will read the index"
+    )
+)]
+mod chunks;
 mod lod;
 #[cfg(test)]
 mod tests;
@@ -128,6 +136,7 @@ impl Prepared {
                         item,
                         label: format!("{prefix}{} / {}", layer.key(), key),
                         matrices: transforms,
+                        runs: Vec::new(),
                     });
                 }
             }
@@ -196,6 +205,9 @@ struct Variant {
     lower: Option<GpuMesh>,
     far: Far,
     geometry: Arc<OnceLock<Option<lod::Geometry>>>,
+    /// Radius in metres enclosing the simplified mesh around its root at scale 1.
+    /// Unset while pending, `None` on failure and `Some(0.)` if there is no simplified mesh.
+    lower_reach: Arc<OnceLock<Option<f32>>>,
 }
 
 struct Group {
@@ -210,6 +222,8 @@ pub(super) struct Scene {
     pub recipe: Specimen,
     pub tiles: Option<Arc<Tiles>>,
     groups: Vec<Group>,
+    /// Point instances grouped by the world chunk that owns them.
+    chunks: chunks::ChunkIndex,
     canopy: Option<Canopy>,
     pub instances: usize,
     pub labels: Vec<String>,
@@ -254,16 +268,20 @@ impl Scene {
             tiles: data.tiles,
             ground,
             groups: vec![],
+            chunks: Default::default(),
             canopy: None,
             instances: 0,
             labels: vec![],
         };
+        // Keep the ownership ranges in the same order as the scene groups.
+        let mut owners = Vec::new();
         for Instances {
             cover,
             flora_id,
             item,
             label,
             matrices: transforms,
+            runs,
         } in data.sets
         {
             let regional = scene.ground.is_some();
@@ -301,11 +319,21 @@ impl Scene {
                 let geometry = Arc::new(OnceLock::new());
                 let measured = geometry.clone();
                 mesh.measure(device, encoder, move |result| {
-                    let _ = measured.set(result.ok().map(|(size, triangles)| lod::Geometry {
-                        size: Vec3::from(size),
-                        triangles,
-                    }));
+                    let _ = measured.set(result.ok().map(lod::Geometry::new));
                 });
+                // The simplified mesh can extend beyond the full mesh. Measure both.
+                let lower_reach = Arc::new(OnceLock::new());
+                match &lower {
+                    Some(lower) => {
+                        let measured = lower_reach.clone();
+                        lower.measure(device, encoder, move |result| {
+                            let _ = measured.set(result.ok().map(|m| lod::mesh_reach(&m)));
+                        });
+                    }
+                    None => {
+                        let _ = lower_reach.set(Some(0.));
+                    }
+                }
                 Arc::new(Variant {
                     flora_id,
                     item,
@@ -313,6 +341,7 @@ impl Scene {
                     lower,
                     far,
                     geometry,
+                    lower_reach,
                 })
             };
             scene.instances += transforms.len();
@@ -330,6 +359,15 @@ impl Scene {
                 transforms: buffer(device, &placements),
                 placements,
             });
+            owners.push(runs);
+        }
+        // Only cached regional placements identify the chunk that owns each instance.
+        if let Some(tiles) = &scene.tiles {
+            let groups = owners
+                .iter()
+                .zip(&scene.groups)
+                .map(|(runs, group)| (runs.as_slice(), group.placements.as_slice()));
+            scene.chunks = chunks::ChunkIndex::new(groups, |key| tiles.owned(key) as u32);
         }
         if scene.window() == Window::default()
             && scene.tiles.is_some()
