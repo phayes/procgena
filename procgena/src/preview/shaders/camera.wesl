@@ -39,16 +39,38 @@ fn decode(i: u32) -> f32 {
     return decode_ordered_f32(bounds.extrema[i]);
 }
 
-fn frame(p: vec3f) -> vec3f {
+// The stage origin (`centre`) and the length of one stage unit (`size`),
+// both in metres.
+struct Framing {
+    centre: vec3f,
+    size: f32,
+}
+
+// Returns the centre and scale for the current specimen or scene.
+// For a scene, one stage unit spans the scene's width.
+fn framing() -> Framing {
     if camera.entry.w > 0.0 {
         // The flat Ecotope patch looks five metres above its ground.
         let centre_y = select(5.0, 0.0, camera.entry.y > 0.0);
-        return (p - vec3f(0, centre_y, 0)) / camera.entry.w;
+        return Framing(vec3f(0, centre_y, 0), camera.entry.w);
     }
+    // Centre the specimen and fit its longest dimension into one stage unit.
     let low = -vec3f(decode(0u), decode(1u), decode(2u));
     let high = vec3f(decode(3u), decode(4u), decode(5u));
     let d = high - low;
-    return (p - 0.5 * (low + high)) / max(max(d.x, d.y), d.z);
+    return Framing(0.5 * (low + high), max(max(d.x, d.y), d.z));
+}
+
+// Converts a position `p` in metres to stage coordinates.
+fn frame(p: vec3f) -> vec3f {
+    let f = framing();
+    return (p - f.centre) / f.size;
+}
+
+// Converts a position `p` in stage coordinates back to metres.
+fn unframe(p: vec3f) -> vec3f {
+    let f = framing();
+    return p * f.size + f.centre;
 }
 
 // Rocks and deadwood have a resting plane at zero, even when their

@@ -16,6 +16,11 @@ A **recipe** is a reusable configuration. Generating it with a seed gives
 you a **specimen**, a mesh or similar representation with its metadata.
 Each occurrence of that specimen in a scene is an **instance**.
 
+The specimen and Ecotope previews stand on a ground grid with a line
+every metre, so you can judge sizes at a glance. Fainter lines every
+10 cm appear around small specimens and as you zoom in. Turn the grid
+off with **Ground grid** under **Light**.
+
 ## Import a TreeGen plant
 
 Open the project menu (**Open project** or the project name), choose

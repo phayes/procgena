@@ -2232,3 +2232,163 @@ fn a_drawn_picture_is_saved_once_the_gpu_has_copied_it() {
     assert_eq!(saved.load().unwrap(), pixels);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// Checks that the grid marks whole metres even when the specimen changes
+/// size or sits off centre. A close view of a small specimen should also
+/// show fainter lines every 10 cm.
+#[test]
+#[ignore = "requires a GPU"]
+fn ground_grid_is_in_metres() {
+    use wgpu::util::DeviceExt;
+
+    const SIZE: u32 = 512;
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let target = Target::new(&d, [SIZE; 2]);
+    let output = readable_output(&d, [SIZE; 2]);
+    let read = d.create_buffer(&BufferDescriptor {
+        label: Some("Ground grid picture"),
+        size: u64::from(SIZE * SIZE * 4),
+        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let vertices = d.create_buffer_init(&util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(&shadow_test_floor()),
+        usage: BufferUsages::VERTEX,
+    });
+    let view = View {
+        yaw: 0.,
+        pitch: 1.55,
+        ..Default::default()
+    };
+
+    // Frame each specimen by its width and draw only the ground so no lines
+    // are hidden. Expect 1 m squares in the wider views and 10 cm squares
+    // in the close view.
+    for (low_x, high_x, spacing) in [
+        (-2.3f32, 7.7, 1.),
+        (-5., 5., 1.),
+        (-0.4, 6.6, 1.),
+        (-0.17, 0.33, 0.1),
+    ] {
+        // The shader expects the lower bounds with their signs reversed,
+        // then the upper bounds. All six values here are nonnegative, so
+        // flipping the sign bit puts them in the shader's format.
+        let width = high_x - low_x;
+        let (depth, height) = (0.1 * width, 0.05 * width);
+        let mut bounds = [0u32; 8];
+        for (bits, x) in bounds
+            .iter_mut()
+            .zip([-low_x, 0., depth, high_x, height, depth])
+        {
+            *bits = x.to_bits() ^ 0x8000_0000;
+        }
+        let mesh = procgena_gpu::GpuMesh {
+            vertices: vertices.clone(),
+            bounds: d.create_buffer_init(&util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&bounds),
+                usage: BufferUsages::STORAGE,
+            }),
+            vertex_count: 0,
+            indirect: None,
+            materials: Default::default(),
+        };
+        let batch = Batch {
+            mesh: &mesh,
+            transforms: super::ecotope::buffer(&d, &[glam::Mat4::IDENTITY.to_cols_array()]).into(),
+            cast_shadow: false,
+            card: None,
+            pick_id: 0,
+        };
+        let mut e = d.create_command_encoder(&Default::default());
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            &[batch],
+            &target,
+            &output.create_view(&Default::default()),
+            view,
+            None,
+            Frame::Specimen,
+        );
+        e.copy_texture_to_buffer(
+            output.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &read,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            output.size(),
+        );
+        q.submit([e.finish()]);
+        read.map_async(MapMode::Read, .., |r| r.unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let bytes = read.get_mapped_range(..).unwrap().to_vec();
+        read.unmap();
+
+        // Read a row midway between horizontal lines. Count each run of
+        // pixels brighter than the ground on both sides as one vertical line.
+        let pixels_per_metre = SIZE as f32 / (1.44 * width);
+        let row = (SIZE as f32 / 2. + 0.5 * spacing * pixels_per_metre) as u32;
+        let brightness = |x: u32| -> i32 {
+            let i = ((row * SIZE + x) * 4) as usize;
+            bytes[i..i + 3].iter().map(|&b| i32::from(b)).sum()
+        };
+        let contrast = |x: u32| brightness(x) - brightness(x - 3).max(brightness(x + 3));
+        let mut peaks: Vec<Vec<u32>> = Vec::new();
+        for x in 3..SIZE - 3 {
+            if contrast(x) > 6 {
+                match peaks.last_mut() {
+                    Some(run) if *run.last().unwrap() + 1 == x => run.push(x),
+                    _ => peaks.push(vec![x]),
+                }
+            }
+        }
+
+        // Measure each line's centre in metres from x = 0 and record its
+        // strongest contrast with the ground. Each centre should fall within
+        // 1.5 pixels of a grid mark, with no missing marks between lines.
+        let centre_x = 0.5 * (low_x + high_x);
+        let lines: Vec<(f32, i32)> = peaks
+            .iter()
+            .map(|run| {
+                let column = run.iter().sum::<u32>() as f32 / run.len() as f32 + 0.5;
+                let x = centre_x + (column - SIZE as f32 / 2.) / pixels_per_metre;
+                (x, run.iter().map(|&c| contrast(c)).max().unwrap())
+            })
+            .collect();
+        let near = |x: f32| {
+            (x / spacing - (x / spacing).round()).abs() <= 1.5 / (spacing * pixels_per_metre)
+        };
+        assert!(
+            lines.len() >= 3 && lines.iter().all(|&(x, _)| near(x)),
+            "lines at {lines:?} m for bounds {low_x}..{high_x} m, every {spacing} m"
+        );
+        let steps: Vec<i32> = lines
+            .iter()
+            .map(|(x, _)| (x / spacing).round() as i32)
+            .collect();
+        assert!(
+            steps.windows(2).all(|w| w[1] == w[0] + 1),
+            "lines at {lines:?} m should be {spacing} m apart"
+        );
+
+        // The only whole metre in the close view is 0 m. Its line should
+        // stand out more than the 10 cm lines.
+        if spacing < 1. {
+            let brightest = lines.iter().max_by_key(|&&(_, c)| c).unwrap().0;
+            assert!(
+                brightest.abs() < 0.01,
+                "the line at 0 m should be the brightest of {lines:?}"
+            );
+        }
+    }
+}

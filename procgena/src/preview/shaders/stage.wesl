@@ -1,7 +1,8 @@
 // Draws specimen meshes into the stage: their shadows, picking and colour,
 // and the backdrop behind them.
 
-import package::camera::{camera, clip_ground, decode, frame, grounded, picked_pixel};
+import package::camera::{camera, clip_ground, decode, frame, grounded, picked_pixel, unframe};
+import package::grid::grid_lines;
 import package::instance::{InstanceTransform, placed, semantic, transform, transition, visible};
 import package::maps::flip;
 import package::material::{Varyings, cutout, finish, pigment};
@@ -178,9 +179,14 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
         c = vec3f(0.19, 0.205, 0.16);
     }
-    let grid = p.xz * 8.0;
-    let lines = abs(fract(grid + 0.5) - 0.5) / max(fwidth(grid), vec2f(0.0001));
-    let line = 1.0 - smoothstep(0.0, 1.0, min(lines.x, lines.y));
+    // Measure from the ground origin so the main lines mark whole metres at
+    // any zoom level. Around small specimens or when you zoom in, fainter
+    // lines appear every 10 cm once there's room to tell them apart on screen.
+    let metres = unframe(p).xz;
+    let line = max(
+        grid_lines(metres, 1.0, vec2f(3.0, 6.0)),
+        0.45 * grid_lines(metres, 0.1, vec2f(8.0, 16.0)),
+    );
     let fade = smoothstep(0.03, 0.28, camera.eye.y);
     let ao = 0.27 * exp(-12.0 * r * r);
     let cast_shadow = 1.0 - visibility(p, 0.012);

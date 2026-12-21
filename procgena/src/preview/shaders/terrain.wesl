@@ -1,6 +1,7 @@
 // The Terrain view: its tiles' boundaries and measures, their shadows,
 // shading, picking and water, and the mesh export.
 
+import package::grid::grid_lines;
 import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, outlines, samples, vertices};
 
 struct Camera {
@@ -387,19 +388,6 @@ fn ground_colour(height: f32, n: vec3f) -> vec3f {
     return mix(base,vec3f(.91,.92,.88),snow);
 }
 
-// Every tile starts at whole metres. Local XZ keeps the world grid
-// precise on close-ups kilometres from the origin. Fade each family
-// of lines by its perpendicular spacing on screen, even on slopes.
-fn metre_grid(p: vec2f) -> f32 {
-    let dx = dpdx(p);
-    let dy = dpdy(p);
-    let pixels = inverseSqrt(max(dx*dx + dy*dy,vec2f(1e-12)));
-    let distance = abs(fract(p+.5)-.5)*pixels;
-    let opacity = smoothstep(vec2f(8.),vec2f(18.),pixels);
-    let lines = opacity*(1.-smoothstep(vec2f(.05),vec2f(1.3),distance));
-    return max(lines.x,lines.y);
-}
-
 @fragment
 fn pick_ground(v: Fragment) -> @location(0) vec4f {
     return vec4f(v.world,v.framing);
@@ -459,7 +447,9 @@ fn shade(v: Fragment) -> @location(0) vec4f {
         col = mix(vec3f(.72,.89,.69),col*.29 + vec3f(.014,.027,.035),smoothstep(.25,1.15,edge));
     }
     if camera.detail.w > .5 {
-        col = mix(col,vec3f(.006,.012,.014),.20*metre_grid(v.local_xz));
+        // Measure from the tile corner to keep grid lines precise at high zoom.
+        // Tile corners fall on whole metres, so lines match across tile edges.
+        col = mix(col,vec3f(.006,.012,.014),.20*grid_lines(v.local_xz,1.,vec2f(8.,18.)));
     }
     let d = abs(fract(v.world.xz/camera.tile.z+.5)-.5)*camera.tile.z/max(fwidth(v.world.xz),vec2f(1e-5));
     if camera.view.w > .5 {
