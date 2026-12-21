@@ -1,6 +1,8 @@
-import package::render::{view, trace, Hit, local_ray, word, EMPTY, key, pixel_shift, packet, sample_normal};
-import package::tiles::{bins, bucket, candidate, insert_rect, TILE};
-import package::vox_trace::instance;
+import package::render::{
+    view, trace, Hit, Ray, RayBounds, local_ray, word, EMPTY, key, pixel_shift, packet, packet_ray, sample_normal, local_normal_vector,
+};
+import package::tiles::{CAP, write_bins, order_inline, bins, bucket, candidate, insert_rect, TILE};
+import package::vox_trace::{instance, grid_instance};
 import package::camera::{camera, decode, clip_ground, frame, picked_pixel};
 import package::vox_grid::cube;
 import package::instance::{InstanceTransform, placed, transition, dither};
@@ -25,6 +27,14 @@ fn words(side: u32) -> u32 {
     return 3u * (cells / 64u) + 6u * cells;
 }
 
+// Half-widths in the unit bake cube, rounded outward to whole
+// cells of the selected mip. Reuse them for raster, depth and ray bounds.
+fn grid_radius(n: f32, width: f32) -> vec3f {
+    let lo = -vec3f(decode(0u), decode(1u), decode(2u));
+    let hi = vec3f(decode(3u), decode(4u), decode(5u));
+    return min(vec3f(0.5), ceil(0.5 * (hi - lo) * n / width + 0.001) / n);
+}
+
 fn proxy(t: InstanceTransform, i: u32, projection: mat4x4f, ppm: f32, screen: vec2f) -> Proxy {
     let grid = cube();
     let size = grid.w / camera.entry.w;
@@ -40,12 +50,7 @@ fn proxy(t: InstanceTransform, i: u32, projection: mat4x4f, ppm: f32, screen: ve
     var level = vec2u(SIDE, 0u);
     if scale < 16. { level = vec2u(SIDE / 2u, words(SIDE)); }
     if scale < 8. { level = vec2u(SIDE / 4u, words(SIDE) + words(SIDE / 2u)); }
-    // Round out to cell faces on the chosen grid. The trace still uses
-    // the original shared cube, including its padding.
-    let n = f32(level.x);
-    let lo = -vec3f(decode(0u), decode(1u), decode(2u));
-    let hi = vec3f(decode(3u), decode(4u), decode(5u));
-    let extent = 2. * ceil(0.5 * (hi - lo) * n / grid.w + 0.001) / n;
+    let extent = 2. * grid_radius(f32(level.x), grid.w);
     let centre = projection * vec4f(origin + 0.5 * (x + y + z), 1);
     let dx = abs((projection * vec4f(x,0)).xy);
     let dy = abs((projection * vec4f(y,0)).xy);
@@ -113,11 +118,16 @@ struct Selection { @location(0) id: u32, @builtin(frag_depth) depth: f32 }
 
 // All Biome batches, including fading placements, contribute to a shared
 // Voxlets list. The viewport keeps its own materials and MSAA resolve.
+// The prepared ray basis replaces the original model columns. Use
+// the same basis to transform normals for the winning samples.
 struct Placed {
-    x: vec4f, y: vec4f, z: vec4f,
-    origin_fade: vec4f,
+    radius_fade: vec4f,
     grid: vec4u, // side, field base, placement seed, pixel hash origin
     rect: vec4f,
+    // u and v map NDC offsets to local offsets. Their w components
+    // store the projected centre. base.w is the starting camera depth,
+    // dir.w is the local distance per unit of Studio depth.
+    u: vec4f, v: vec4f, base: vec4f, dir: vec4f,
     material: vec4f, // roughness, metallic, transmission, minimum depth
 }
 @group(0) @binding(13) var<storage, read> copies: array<mat4x4f>;
@@ -139,13 +149,50 @@ fn bin_copies(@builtin(global_invocation_id) id: vec3u) {
     let hi = vec2f(0.5 + 0.5 * b.clip.x, 0.5 - 0.5 * a.clip.y) * size;
     if any(hi <= vec2f(0.)) || any(lo >= size) { return; }
     let i = range_info.z + id.x;
-    let z = (camera.view * vec4f(a.origin_fade.xyz, 1)).z;
-    let near = z + min(0., (camera.view * vec4f(a.x,0)).z)
-        + min(0., (camera.view * vec4f(a.y,0)).z) + min(0., (camera.view * vec4f(a.z,0)).z);
-    write_scene[i] = Placed(vec4f(a.x,0),vec4f(a.y,0),vec4f(a.z,0),a.origin_fade,
-        vec4u(a.grid.x, a.grid.y + range_info.w, a.seed, a.shift), vec4f(lo,hi),
-        vec4f(camera.surface.zw, camera.stem.w, near - 0.000002));
+    let radius = grid_radius(f32(a.grid.x), cube().w);
+    let centre = a.origin_fade.xyz + 0.5 * (a.x + a.y + a.z);
+    let projected = camera.view * vec4f(centre, 1);
+    let axis_depths = vec3f((camera.view * vec4f(a.x, 0)).z,
+        (camera.view * vec4f(a.y, 0)).z, (camera.view * vec4f(a.z, 0)).z);
+    // Round the depth bound towards the eye before pruning a candidate.
+    let near = projected.z - dot(radius, abs(axis_depths)) - 0.000002;
+    // In an orthographic view, all rays through one placement have
+    // the same direction. Compose the transforms once during binning.
+    let item = instance(a.x, a.y, a.z, a.origin_fade.xyz, a.grid.x);
+    let affine = item.inv * camera.inverse_view;
+    let axis = affine[2].xyz / camera.inverse_view[3].w;
+    let dir = vec4f(normalize(axis), length(axis));
+    // Start one local unit in front of the centre (the cube fits in
+    // a sphere of radius sqrt(3)/2). Keep the camera near plane when
+    // inside it. Small local coordinates avoid cancellation in the DDA.
+    let shift = min(1., projected.z * dir.w);
+    let base = vec4f(0.5 - dir.xyz * shift, max(0., projected.z - 1. / dir.w));
+    write_scene[i] = Placed(vec4f(radius, a.origin_fade.w),
+        vec4u(a.grid.x, a.grid.y + range_info.w, a.seed, a.shift), vec4f(lo, hi),
+        vec4f(affine[0].xyz / camera.inverse_view[3].w, projected.x),
+        vec4f(affine[1].xyz / camera.inverse_view[3].w, projected.y), base, dir,
+        vec4f(camera.surface.zw, camera.stem.w, near));
     insert_rect(lo, hi, size, i);
+}
+
+// All copies have been inserted. Order only the inline records to
+// tighten the four depth limits early. Overflow still visits every node.
+@compute @workgroup_size(CAP)
+fn order_tiles(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) lane: u32) {
+    let k = bucket(tile.xy, vec2u(camera.settings.xy));
+    let count = atomicLoad(&write_bins[k]);
+    var index = 0u;
+    var nearest = 0.;
+    if lane < count {
+        index = atomicLoad(&write_bins[k + 2u + lane]);
+        nearest = scene[index].material.w;
+    }
+    order_inline(k, lane, count, index, nearest);
+}
+
+fn prepared_ray(v: Placed, ndc: vec2f) -> Ray {
+    let uv = ndc - vec2f(v.u.w, v.v.w);
+    return Ray(v.base.xyz + v.u.xyz * uv.x + v.v.xyz * uv.y, v.dir.xyz);
 }
 
 @compute @workgroup_size(8,8)
@@ -155,9 +202,9 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
     if bins[0] != 0u || any(pixel >= camera.settings.xy) {return;}
     let k = bucket(id.xy / TILE, vec2u(camera.settings.xy));
     let count = bins[k];
+    let ndc = (pixel / view.viewport.zw - 0.5) * vec2f(2., -2.);
     var owners = vec4u(EMPTY);
     var offsets = vec4u(EMPTY);
-    var distances = vec4f(0.);
     var depth = vec4f(textureLoad(opaque, xy, 0),textureLoad(opaque, xy, 1),
         textureLoad(opaque, xy, 2),textureLoad(opaque, xy, 3));
     var node = bins[k+1u];
@@ -166,35 +213,38 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
         let v = scene[index];
         let limit = max(max(depth.x,depth.y),max(depth.z,depth.w));
         if limit < v.material.w || any(pixel < v.rect.xy) || any(pixel > v.rect.zw) { continue; }
-        if v.origin_fade.w != 0. && dither(pixel) < abs(v.origin_fade.w) {continue;}
-        let item = instance(v.x.xyz,v.y.xyz,v.z.xyz,v.origin_fade.xyz,v.grid.x);
-        // Studio depth increases away from the camera. The Voxlets View
-        // uses reverse Z. Stop at the farthest remaining sample.
+        if v.radius_fade.w != 0. && dither(pixel) < abs(v.radius_fade.w) {continue;}
+        let ray = prepared_ray(v, ndc);
+        let item = grid_instance(v.grid.x);
         let seed = key(pixel, v.grid.w, v.grid.z);
-        let events = packet(index, item, pixel, seed, 1. - limit, v.grid.y);
+        let radius = v.radius_fade.xyz;
+        // Clip conservatively at the farthest remaining sample, then
+        // compare each lane at exact depth. Resolve ties by original ID.
+        let bounds = RayBounds(0.5 - radius, 0.5 + radius, (limit - v.base.w) * v.dir.w);
+        let events = packet_ray(index, item, ray, bounds, seed, v.grid.y);
         if all(events.offsets == vec4u(EMPTY)) {continue;}
-        let ray = local_ray(item, pixel);
-        for (var lane = 0u; lane < 4u; lane++) {
-            if events.offsets[lane] == EMPTY {continue;}
-            let pos = item.model * vec4f(ray.o + ray.d * events.distances[lane], 1.);
-            let z = (camera.view * pos).z;
-            if z < 0. || z > depth[lane] || (z == depth[lane] && owners[lane] != EMPTY && index < owners[lane]) {continue;}
-            depth[lane] = z;
-            owners[lane] = index;
-            offsets[lane] = events.offsets[lane];
-            distances[lane] = events.distances[lane];
-        }
+        let z = v.base.w + events.distances / v.dir.w;
+        let ties = (owners == vec4u(EMPTY)) | (vec4u(index) >= owners);
+        let wins = (events.offsets != vec4u(EMPTY)) & (z >= vec4f(0.)) &
+            ((z < depth) | ((z == depth) & ties));
+        depth = select(depth, z, wins);
+        owners = select(owners, vec4u(index), wins);
+        offsets = select(offsets, events.offsets, wins);
     }
     for (var lane = 0u; lane < 4u; lane++) {
         var colour = vec4f(0.);
         if owners[lane] != EMPTY {
             let v = scene[owners[lane]];
-            let item = instance(v.x.xyz,v.y.xyz,v.z.xyz,v.origin_fade.xyz,v.grid.x);
-            let ray = local_ray(item, pixel);
-            let hit = Hit(ray.o + ray.d * distances[lane], offsets[lane], ray.d);
-            let pos = (item.model * vec4f(hit.pos,1.)).xyz;
-            let n = sample_normal(hit, item, key(pixel, v.grid.w, v.grid.z), 0u, lane);
-            let rgb = unpack4x8unorm(word(hit.offset)).rgb;
+            // Reconstruct position directly from the winning depth.
+            // For normals only the linear part of world-to-local is
+            // needed. Studio camera depth grows along the local ray.
+            let p = camera.inverse_view * vec4f(ndc, depth[lane], 1.);
+            let pos = p.xyz / p.w;
+            let seed = key(pixel, v.grid.w, v.grid.z);
+            let local = local_normal_vector(offsets[lane], v.dir.xyz, seed, 0u, lane);
+            let basis = mat3x3f(v.u.xyz, v.v.xyz, v.dir.xyz * v.dir.w);
+            let n = normalize((vec4f(local * basis, 0.) * camera.view).xyz);
+            let rgb = unpack4x8unorm(word(offsets[lane])).rgb;
             let albedo = select(rgb, vec3f(0.64, 0.57, 0.48), camera.settings.z == 1.);
             colour = vec4f(material_light(pos,n,albedo,v.material.x,v.material.z,v.material.y),1.);
         }

@@ -575,5 +575,7 @@ renderer, excluding window presentation and interactive refinement.
   per-instance fallback against the ordinary frame. With
   `PROCGENA_VOXLETS_DIR` set it writes the captures and the
   1536×1536 little-endian float depth maps to that directory.
-  For a pan comparison, the `-shift` image is eight pixels to the
-  right of the original. The `-halfpan` image moves half a pixel.
+  The `-shift` image is eight pixels to the right of the original.
+  `ALIGNED` counts overlapping pixels whose brightness changes by
+  more than 8/255 after undoing that translation. The `-halfpan`
+  image moves half a pixel.

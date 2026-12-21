@@ -429,11 +429,32 @@ fn biome_voxlets() {
                 }
                 let changed = raw.iter().zip(&baseline).filter(|(x, y)| x != y).count();
                 eprintln!("SHADOW {label}{suffix} changed {changed}/{}", raw.len());
-                if sample == 12 {
+                if matches!(sample, 1 | 5 | 11 | 12) {
                     assert_eq!(
                         changed, 0,
-                        "rebuilding shadows must reproduce the cached map"
+                        "camera pans, fallback and shadow rebuilds must preserve the light map"
                     );
+                }
+                if sample == 1 {
+                    // The camera moves eight whole pixels. Compare only
+                    // overlapping pixels after undoing the translation.
+                    let width = size[0] as usize;
+                    let (before, _) = original.as_chunks::<4>();
+                    let (after, _) = bytes.as_chunks::<4>();
+                    let changed = before
+                        .chunks_exact(width)
+                        .zip(after.chunks_exact(width))
+                        .flat_map(|(a, b)| a.iter().zip(&b[8..]))
+                        .filter(|(a, b)| {
+                            let luma = |p: &[u8; 4]| {
+                                2126 * i32::from(p[0])
+                                    + 7152 * i32::from(p[1])
+                                    + 722 * i32::from(p[2])
+                            };
+                            (luma(a) - luma(b)).abs() > 8 * 10000
+                        })
+                        .count();
+                    eprintln!("ALIGNED {label} luma changes above 8/255: {changed}");
                 }
                 if sample == 11 || sample == 12 {
                     let mae = bytes

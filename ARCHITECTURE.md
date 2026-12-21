@@ -685,12 +685,18 @@ Studio links the Voxlets WESL modules for GPU tile lists, grid traversal,
 sample keys and stratified visible normals. The list allocation uses
 `voxlets_core::tiles::buffer_bytes`. Studio supplies its placement
 transforms, materials, light-space cache and forward MSAA attachments.
-It converts the farthest surviving sample depth to reverse Z when
-calling `render::packet`.
 
-In a Biome, the camera pass projects each voxel instance into 8×8
-pixel tiles. Each tile keeps 32 indices and can borrow extra nodes
-from a shared pool. Compute walks a single orthographic centre ray
+In a Biome, binning projects each voxel instance into 8×8 pixel tiles
+and prepares the orthographic ray basis once per instance. Rays start
+one local unit in front of the projected cube centre or at the near
+plane if it is closer to the cube. This keeps the coordinate arithmetic
+local even when the camera is far away. Each tile orders its 32 inline
+indices front to back and visits all additional nodes from the shared
+pool. Only sampled hits occlude other instances.
+
+Studio passes `render::packet_ray` the occupied cell bounds and the
+farthest surviving sample depth converted to distance along the local
+ray. Compute walks a single orthographic centre ray
 per pixel and placement, testing four stratified optical thresholds
 along the same cell intervals. Each sample starts at the terrain,
 cover or mesh depth already in its MSAA lane. A nearer sampled hit

@@ -10,6 +10,7 @@ pub(super) struct Packets {
     #[cfg(test)]
     pub(super) force_overflow: bool,
     bin: ComputePipeline,
+    order: ComputePipeline,
     trace: ComputePipeline,
     pub(super) show: RenderPipeline,
     fallback: Buffer,
@@ -55,6 +56,7 @@ impl Packets {
             #[cfg(test)]
             force_overflow: false,
             bin: compute("bin_copies"),
+            order: compute("order_tiles"),
             trace: compute("trace_tiles"),
             show: d.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some("Voxlets samples"),
@@ -98,8 +100,9 @@ impl Packets {
     pub(super) fn prepare(&mut self, d: &Device, size: [u32; 2], batches: &[Batch<'_>]) -> bool {
         let [w, h] = size;
         let bins = voxlets_core::tiles::buffer_bytes(w, h);
-        // Seven vec4s in the shader's Placed record.
-        const PLACED_BYTES: u64 = 7 * 16;
+        // Placed in vox_draw.wesl contains four placement/material
+        // vectors and four vectors for the prepared local ray basis.
+        const PLACED_BYTES: u64 = 8 * 16;
         let limits = d.limits();
         let limit = limits
             .max_storage_buffer_binding_size
@@ -196,6 +199,14 @@ impl Packets {
         if self.force_overflow {
             e.copy_buffer_to_buffer(&self.fallback, 0, &s.bins, 0, 4);
         }
+        let write_bins = BindGroupEntry {
+            binding: 15,
+            resource: s.bins.as_entire_binding(),
+        };
+        let scene = BindGroupEntry {
+            binding: 18,
+            resource: s.scene.as_entire_binding(),
+        };
         let mut base = 0;
         let mut start = 0;
         let mut groups = vec![];
@@ -240,10 +251,7 @@ impl Packets {
                             binding: 14,
                             resource: u.as_entire_binding(),
                         },
-                        BindGroupEntry {
-                            binding: 15,
-                            resource: s.bins.as_entire_binding(),
-                        },
+                        write_bins.clone(),
                         BindGroupEntry {
                             binding: 16,
                             resource: s.scene.as_entire_binding(),
@@ -260,6 +268,10 @@ impl Packets {
             binding: 17,
             resource: s.bins.as_entire_binding(),
         };
+        let order = group(
+            self.order.get_bind_group_layout(0),
+            &[cam(0), write_bins, scene.clone()],
+        );
         let trace = group(
             self.trace.get_bind_group_layout(0),
             &[
@@ -285,10 +297,7 @@ impl Packets {
                     resource: BindingResource::TextureView(depth),
                 },
                 bins.clone(),
-                BindGroupEntry {
-                    binding: 18,
-                    resource: s.scene.as_entire_binding(),
-                },
+                scene,
                 BindGroupEntry {
                     binding: 19,
                     resource: BindingResource::TextureView(&s.samples),
@@ -301,9 +310,13 @@ impl Packets {
             pass.set_bind_group(0, &g, &[]);
             pass.dispatch_workgroups(n.div_ceil(64), 1, 1);
         }
+        let [x, y] = s.size.map(|edge| edge.div_ceil(voxlets_core::tiles::TILE));
+        pass.set_pipeline(&self.order);
+        pass.set_bind_group(0, &order, &[]);
+        pass.dispatch_workgroups(x, y, 1);
         pass.set_pipeline(&self.trace);
         pass.set_bind_group(0, &trace, &[]);
-        pass.dispatch_workgroups(s.size[0].div_ceil(8), s.size[1].div_ceil(8), 1);
+        pass.dispatch_workgroups(x, y, 1);
         drop(pass);
         group(
             self.show.get_bind_group_layout(0),
