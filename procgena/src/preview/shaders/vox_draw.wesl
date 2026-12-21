@@ -1,7 +1,9 @@
 import package::render::{
     view, trace, Hit, Ray, RayBounds, local_ray, word, EMPTY, key, pixel_shift, packet, packet_ray, sample_normal, local_normal_vector,
 };
-import package::tiles::{CAP, write_bins, order_inline, bins, bucket, candidate, insert_rect, TILE};
+import package::tiles::{
+    CAP, TILE, write_bins, bins, list_header, count_rect, reserve_list, fill_rect, order_range,
+};
 import package::vox_trace::{instance, grid_instance};
 import package::camera::{camera, decode, clip_ground, frame, picked_pixel};
 import package::vox_grid::cube;
@@ -123,7 +125,7 @@ struct Selection { @location(0) id: u32, @builtin(frag_depth) depth: f32 }
 struct Placed {
     radius_fade: vec4f,
     grid: vec4u, // side, field base, placement seed, pixel hash origin
-    rect: vec4f,
+    rect: vec4f, // half-open range of integer pixels
     // u and v map NDC offsets to local offsets. Their w components
     // store the projected centre. base.w is the starting camera depth,
     // dir.w is the local distance per unit of Studio depth.
@@ -145,9 +147,18 @@ fn bin_copies(@builtin(global_invocation_id) id: vec3u) {
     let a = proxy(t, 0u, camera.view,camera.lod.x,camera.settings.xy);
     let b = proxy(t, 3u, camera.view,camera.lod.x,camera.settings.xy);
     let size = camera.settings.xy;
-    let lo = vec2f(0.5 + 0.5 * a.clip.x, 0.5 - 0.5 * b.clip.y) * size;
-    let hi = vec2f(0.5 + 0.5 * b.clip.x, 0.5 - 0.5 * a.clip.y) * size;
-    if any(hi <= vec2f(0.)) || any(lo >= size) { return; }
+    // The four optical samples share one pixel-centre ray. Store the
+    // half-open integer range of pixels whose centres lie in the closed
+    // projected rectangle. This also drops empty subpixel rectangles.
+    let low = vec2f(0.5 + 0.5 * a.clip.x, 0.5 - 0.5 * b.clip.y) * size;
+    let high = vec2f(0.5 + 0.5 * b.clip.x, 0.5 - 0.5 * a.clip.y) * size;
+    let lo = max(ceil(low - 0.5), vec2f(0.));
+    let hi = min(floor(high - 0.5) + 1., size);
+    if any(hi <= lo) {
+        // The fill pass also sees placements outside this frame.
+        write_scene[range_info.z + id.x].rect = vec4f(0.);
+        return;
+    }
     let i = range_info.z + id.x;
     let radius = grid_radius(f32(a.grid.x), cube().w);
     let centre = a.origin_fade.xyz + 0.5 * (a.x + a.y + a.z);
@@ -172,22 +183,62 @@ fn bin_copies(@builtin(global_invocation_id) id: vec3u) {
         vec4f(affine[0].xyz / camera.inverse_view[3].w, projected.x),
         vec4f(affine[1].xyz / camera.inverse_view[3].w, projected.y), base, dir,
         vec4f(camera.surface.zw, camera.stem.w, near));
-    insert_rect(lo, hi, size, i);
+    count_rect(lo, hi, size);
 }
 
-// All copies have been inserted. Order only the inline records to
-// tighten the four depth limits early. Overflow still visits every node.
+// The lists share one ID pool. Allocate contiguous space only for
+// occupied tiles, then scatter from the already projected placements.
+@compute @workgroup_size(8,8)
+fn reserve_lists(@builtin(global_invocation_id) id: vec3u) {
+    reserve_list(id.xy, vec2u(camera.settings.xy));
+}
+
+@compute @workgroup_size(64)
+fn fill_lists(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&scene) || atomicLoad(&write_bins[0]) != 0u {return;}
+    let rect = scene[id.x].rect;
+    if all(rect.zw > rect.xy) {
+        fill_rect(rect.xy, rect.zw, camera.settings.xy, id.x);
+    }
+}
+
+// Order the first CAP candidates to tighten the four depth limits early.
 @compute @workgroup_size(CAP)
 fn order_tiles(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) lane: u32) {
-    let k = bucket(tile.xy, vec2u(camera.settings.xy));
-    let count = atomicLoad(&write_bins[k]);
+    let k = list_header(tile.xy, vec2u(camera.settings.xy));
+    let base = atomicLoad(&write_bins[k+1u]);
+    let count = select(0u, atomicLoad(&write_bins[k]), atomicLoad(&write_bins[0]) == 0u);
     var index = 0u;
     var nearest = 0.;
     if lane < count {
-        index = atomicLoad(&write_bins[k + 2u + lane]);
+        index = atomicLoad(&write_bins[base + lane]);
         nearest = scene[index].material.w;
     }
-    order_inline(k, lane, count, index, nearest);
+    order_range(base, lane, count, index, nearest);
+}
+
+// Sort independent blocks front to back. A lane can stop at a depth
+// bound within a block and must resume at the start of the next block.
+var<workgroup> list_range: vec2u;
+@compute @workgroup_size(CAP)
+fn order_blocks(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) lane: u32) {
+    let k = list_header(tile.xy, vec2u(camera.settings.xy));
+    if lane == 0u {
+        let count = atomicLoad(&write_bins[k]);
+        let base = atomicLoad(&write_bins[k+1u]);
+        list_range = vec2u(base, select(0u, count, atomicLoad(&write_bins[0]) == 0u));
+    }
+    let list = workgroupUniformLoad(&list_range);
+    for (var start = 0u; start < list.y; start += CAP) {
+        var index = 0u;
+        var nearest = 0.;
+        if start + lane < list.y {
+            index = atomicLoad(&write_bins[list.x + start + lane]);
+            nearest = scene[index].material.w;
+        }
+        order_range(list.x + start, lane, list.y - start, index, nearest);
+        workgroupBarrier();
+    }
 }
 
 fn prepared_ray(v: Placed, ndc: vec2f) -> Ray {
@@ -202,10 +253,19 @@ const NO_SAMPLES = vec4f(0., 0., 0., -1.);
 
 @compute @workgroup_size(8,8)
 fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
+    trace_candidates(id, false);
+}
+
+@compute @workgroup_size(8,8)
+fn trace_blocks(@builtin(global_invocation_id) id: vec3u) {
+    trace_candidates(id, true);
+}
+
+fn trace_candidates(id: vec3u, ordered_blocks: bool) {
     let xy = vec2i(id.xy);
     let pixel = vec2f(xy) + 0.5;
     if bins[0] != 0u || any(pixel >= camera.settings.xy) {return;}
-    let k = bucket(id.xy / TILE, vec2u(camera.settings.xy));
+    let k = list_header(id.xy / TILE, vec2u(camera.settings.xy));
     let count = bins[k];
     if count == 0u {
         textureStore(results, xy, 0, NO_SAMPLES);
@@ -216,12 +276,18 @@ fn trace_tiles(@builtin(global_invocation_id) id: vec3u) {
     var offsets = vec4u(EMPTY);
     var depth = vec4f(textureLoad(opaque, xy, 0),textureLoad(opaque, xy, 1),
         textureLoad(opaque, xy, 2),textureLoad(opaque, xy, 3));
-    var node = bins[k+1u];
+    let base = bins[k+1u];
     for (var j = 0u; j < count; j++) {
-        let index = candidate(k, j, &node);
+        let index = bins[base + j];
         let v = scene[index];
         let limit = max(max(depth.x,depth.y),max(depth.z,depth.w));
-        if limit < v.material.w || any(pixel < v.rect.xy) || any(pixel > v.rect.zw) { continue; }
+        if limit < v.material.w {
+            // Equality can still win a depth tie. In the fully ordered
+            // path only this block's suffix is known to be farther away.
+            if ordered_blocks { j |= CAP - 1u; }
+            continue;
+        }
+        if any(pixel < v.rect.xy) || any(pixel > v.rect.zw) {continue;}
         if v.radius_fade.w != 0. && dither(pixel) < abs(v.radius_fade.w) {continue;}
         let ray = prepared_ray(v, ndc);
         let item = grid_instance(v.grid.x);

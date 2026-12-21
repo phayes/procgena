@@ -10,16 +10,29 @@ pub(super) struct Packets {
     #[cfg(test)]
     pub(super) force_overflow: bool,
     bin: ComputePipeline,
-    order: ComputePipeline,
-    trace: ComputePipeline,
+    reserve: ComputePipeline,
+    fill: ComputePipeline,
+    prefix: Traversal,
+    blocks: Traversal,
     pub(super) show: RenderPipeline,
     fallback: Buffer,
     scratch: Option<PacketBuffers>,
 }
 
+// Keep the sorter and its depth-skip rule paired. Only the blocks
+// variant can discard an entire suffix at a time.
+struct Traversal {
+    order: ComputePipeline,
+    trace: ComputePipeline,
+}
+
+// Eight vec4s in the shader's Placed record.
+const PLACED_BYTES: u64 = 8 * 16;
+
 struct PacketBuffers {
     size: [u32; 2],
     bins: Buffer,
+    clear_bytes: u64,
     scene: Buffer,
     blocks: Buffer,
     fields: Vec<Buffer>,
@@ -56,8 +69,16 @@ impl Packets {
             #[cfg(test)]
             force_overflow: false,
             bin: compute("bin_copies"),
-            order: compute("order_tiles"),
-            trace: compute("trace_tiles"),
+            reserve: compute("reserve_lists"),
+            fill: compute("fill_lists"),
+            prefix: Traversal {
+                order: compute("order_tiles"),
+                trace: compute("trace_tiles"),
+            },
+            blocks: Traversal {
+                order: compute("order_blocks"),
+                trace: compute("trace_blocks"),
+            },
             show: d.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some("Voxlets samples"),
                 layout: None,
@@ -99,29 +120,30 @@ impl Packets {
 
     pub(super) fn prepare(&mut self, d: &Device, size: [u32; 2], batches: &[Batch<'_>]) -> bool {
         let [w, h] = size;
-        let bins = voxlets_core::tiles::buffer_bytes(w, h);
-        // Placed in vox_draw.wesl contains four placement/material
-        // vectors and four vectors for the prepared local ray basis.
-        const PLACED_BYTES: u64 = 8 * 16;
         let limits = d.limits();
         let limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
+        let Some(allocation) = voxlets_core::tiles::Layout::Contiguous.camera(w, h, limit) else {
+            return false;
+        };
         let mut scene = 0;
         let mut fields = 0;
         for b in batches {
             if let Draw::Voxlets(field) = b.draw {
-                if b.transforms.buffer.size() > limit
-                    || b.transforms.count().div_ceil(64)
-                        > limits.max_compute_workgroups_per_dimension
-                {
+                if b.transforms.buffer.size() > limit {
                     return false;
                 }
                 scene += u64::from(b.transforms.count()) * PLACED_BYTES;
                 fields += field.0.size();
             }
         }
-        if scene == 0 || bins.max(scene).max(fields) > limit {
+        // The scatter dispatch covers every batch in a single pass.
+        let workgroups = (scene / PLACED_BYTES).div_ceil(64);
+        if scene == 0
+            || scene.max(fields) > limit
+            || workgroups > u64::from(limits.max_compute_workgroups_per_dimension)
+        {
             return false;
         }
         if self
@@ -141,7 +163,8 @@ impl Packets {
         };
         self.scratch = Some(PacketBuffers {
             size,
-            bins: buffer("Voxlets tiles", bins),
+            bins: buffer("Voxlets tiles", allocation.bytes),
+            clear_bytes: allocation.clear_bytes,
             scene: buffer("Voxlets scene", scene.next_multiple_of(1 << 20).min(limit)),
             blocks: buffer("Voxlets fields", fields),
             fields: vec![],
@@ -177,7 +200,13 @@ impl Packets {
         shadow: &TextureView,
         sampler: &Sampler,
         depth: &TextureView,
+        order_blocks: bool,
     ) -> BindGroup {
+        let traversal = if order_blocks {
+            &self.blocks
+        } else {
+            &self.prefix
+        };
         let s = self.scratch.as_mut().unwrap();
         let cam = |i: u64| BindGroupEntry {
             binding: 10,
@@ -194,7 +223,7 @@ impl Packets {
                 entries,
             })
         };
-        e.clear_buffer(&s.bins, 0, None);
+        e.clear_buffer(&s.bins, 0, Some(s.clear_bytes));
         #[cfg(test)]
         if self.force_overflow {
             e.copy_buffer_to_buffer(&self.fallback, 0, &s.bins, 0, 4);
@@ -268,12 +297,33 @@ impl Packets {
             binding: 17,
             resource: s.bins.as_entire_binding(),
         };
+        let reserve = group(
+            self.reserve.get_bind_group_layout(0),
+            &[cam(0), write_bins.clone()],
+        );
+        // The scene allocation is rounded up and can outlive a larger
+        // survey. Limit arrayLength to this frame's submitted placements.
+        let fill = group(
+            self.fill.get_bind_group_layout(0),
+            &[
+                cam(0),
+                write_bins.clone(),
+                BindGroupEntry {
+                    binding: 18,
+                    resource: BindingResource::Buffer(BufferBinding {
+                        buffer: &s.scene,
+                        offset: 0,
+                        size: BufferSize::new(u64::from(start) * PLACED_BYTES),
+                    }),
+                },
+            ],
+        );
         let order = group(
-            self.order.get_bind_group_layout(0),
+            traversal.order.get_bind_group_layout(0),
             &[cam(0), write_bins, scene.clone()],
         );
         let trace = group(
-            self.trace.get_bind_group_layout(0),
+            traversal.trace.get_bind_group_layout(0),
             &[
                 BindGroupEntry {
                     binding: 0,
@@ -311,10 +361,16 @@ impl Packets {
             pass.dispatch_workgroups(n.div_ceil(64), 1, 1);
         }
         let [x, y] = s.size.map(|edge| edge.div_ceil(voxlets_core::tiles::TILE));
-        pass.set_pipeline(&self.order);
+        pass.set_pipeline(&self.reserve);
+        pass.set_bind_group(0, &reserve, &[]);
+        pass.dispatch_workgroups(x.div_ceil(8), y.div_ceil(8), 1);
+        pass.set_pipeline(&self.fill);
+        pass.set_bind_group(0, &fill, &[]);
+        pass.dispatch_workgroups(start.div_ceil(64), 1, 1);
+        pass.set_pipeline(&traversal.order);
         pass.set_bind_group(0, &order, &[]);
         pass.dispatch_workgroups(x, y, 1);
-        pass.set_pipeline(&self.trace);
+        pass.set_pipeline(&traversal.trace);
         pass.set_bind_group(0, &trace, &[]);
         pass.dispatch_workgroups(x, y, 1);
         drop(pass);

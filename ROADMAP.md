@@ -1733,7 +1733,9 @@ the editor uses per-specimen voxel fields for point placements. The
 viewport supports full meshes directly into Voxlets, an intermediate
 reduced mesh when available, and a volume inspection mode. Transitions
 are based on projected size and shared across drawing, picking and
-shadows. Biome voxel draws share screen tiles and opaque depth.
+shadows. Biome voxel draws share opaque depth, exclude rectangles that cover
+no pixel centres and adapt ordering within contiguous tile lists to
+the projected region size.
 The sun selects a voxel level independently and reuses resident
 voxel shadow depth across camera motion. Dense cover retains its
 mesh allocation, 25-view cards and

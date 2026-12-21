@@ -1404,6 +1404,11 @@ impl Stage {
             return;
         }
         let samples = tiled.then(|| {
+            // In a regional overview, ordering every block costs more
+            // than it saves. Sort all blocks when less than half of the
+            // region fits across the shorter viewport edge.
+            let short_edge = target.size[0].min(target.size[1]) as f32;
+            let order_blocks = pixels * camera.entry[3] > 2. * short_edge;
             self.packets.run(
                 device,
                 encoder,
@@ -1414,6 +1419,7 @@ impl Stage {
                 &self.shadow,
                 &self.sampler,
                 &target.depth,
+                order_blocks,
             )
         });
         // Reuse the opaque depth attachment for hardware-tested overflow

@@ -683,18 +683,29 @@ on the device. Materials arriving after generation refresh the bake.
 
 Studio links the Voxlets WESL modules for GPU tile lists, grid traversal,
 sample keys and stratified visible normals. The list allocation uses
-`voxlets_core::tiles::buffer_bytes`. Studio supplies its placement
+`voxlets_core::tiles::Layout::Contiguous.camera`. Each active view
+budgets 128 MiB at 3840×2160, scaled by rendered pixel count. This
+includes the three words per tile and two global counters. Each frame
+clears just those headers. A smaller device limit reduces the pool.
+Studio supplies its placement
 transforms, materials, light-space cache and forward MSAA attachments.
 
 In a Biome, binning projects each voxel instance into 8×8 pixel tiles
 and prepares the orthographic ray basis once per instance. Rays start
 one local unit in front of the projected cube centre or at the near
 plane if it is closer to the cube. This keeps the coordinate arithmetic
-local even when the camera is far away. Each tile orders its 64 inline
-indices front to back and visits all additional nodes from the shared
-pool. Only sampled hits occlude other instances. The shared walk
-skips empty 4³ bricks and empty 2³ regions within occupied bricks
-using their existing occupancy masks.
+local even when the camera is far away. Binning clips each rectangle to
+the pixel centres it covers and excludes empty rectangles. After counting
+the candidates, each occupied tile reserves a contiguous range in the
+shared ID pool. A second pass fills those ranges with the original
+instance IDs. In an overview each tile orders its first 64 IDs front
+to back and visits all remaining candidates. When the projected
+region exceeds twice the shorter viewport edge, the shader sorts each
+successive block of 64 IDs. A depth bound beyond every remaining
+sample lets a ray skip to the next block. A tie still needs the
+original ID comparison. Only sampled hits occlude other instances.
+The shared walk skips empty 4³ bricks and empty 2³ regions within
+occupied bricks using their existing occupancy masks.
 
 Studio passes `render::packet_ray` the occupied cell bounds and the
 farthest surviving sample depth converted to distance along the local
