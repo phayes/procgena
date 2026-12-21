@@ -410,6 +410,15 @@ impl Survey {
         self.region.hit_on(view, screen, |p| self.height(p))
     }
 
+    /// Returns the ground point at `xz`, in the metres a Biome's specimens
+    /// are placed in: x and z from the region's centre, and the height
+    /// above the region's origin. Heights come from this survey's samples,
+    /// so they can differ a little from the finest drawn terrain.
+    pub fn ground_at(&self, xz: Vec2) -> Vec3 {
+        let height = self.height(self.region.centre + xz.as_dvec2());
+        Vec3::new(xz.x, height - self.region.origin, xz.y)
+    }
+
     fn triangle(&self, p: DVec2) -> Option<([usize; 3], Vec3)> {
         let uv = (p - self.centre) / self.span + 0.5;
         (uv.min_element() >= 0. && uv.max_element() <= 1.).then(|| triangle(uv, self.n))

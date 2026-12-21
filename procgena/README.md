@@ -21,6 +21,13 @@ every metre, so you can judge sizes at a glance. Fainter lines every
 10 cm appear around small specimens and as you zoom in. Turn the grid
 off with **Ground grid** under **Light**.
 
+**Person** in the toolbar shows a 1.75 m person silhouette that always
+faces the camera. It starts beside a specimen or Ecotope, or at the
+centre of a Biome's view. Click bare ground to move it there; clicking
+a specimen still inspects it. In the Terrain viewer the person stands
+where you last clicked the ground, which is also the orbit pivot.
+Start with `--figure` to turn it on.
+
 ## Import a TreeGen plant
 
 Open the project menu (**Open project** or the project name), choose

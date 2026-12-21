@@ -141,7 +141,11 @@ pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail:
     }
     if !compact && ui.available_width() > 525. {
         ui.with_layout(Layout::right_to_left(Align::Center),|ui| {
-            ui.weak("Click to set pivot    ·    Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom");
+            ui.weak(if preview.terrain.figure {
+                "Click to place the person and pivot    ·    Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom"
+            } else {
+                "Click to set pivot    ·    Drag to orbit    ·    Right-drag to pan    ·    Scroll to zoom"
+            });
         });
     }
 }
@@ -213,6 +217,9 @@ impl Editor {
                 ui.checkbox(&mut view.detail, "Tile detail")
                     .on_hover_text("Show drawn and cached sample spacing in metres");
             });
+            ui.toggle_value(&mut view.figure, "Person").on_hover_text(
+                "Show a 1.75 m person for scale. Click the ground to place them and set the pivot.",
+            );
             if !compact {
                 ui.separator();
                 self.neighbours(ui);

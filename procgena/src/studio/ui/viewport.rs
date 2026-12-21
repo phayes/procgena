@@ -77,7 +77,11 @@ impl Editor {
                 self.terrain_extent(ui);
             } else if ui.available_width() > 402. {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.weak("Click to inspect    ·    Drag to orbit    ·    Scroll to zoom");
+                    ui.weak(if self.view.figure {
+                        "Click to inspect or move the person    ·    Drag to orbit    ·    Scroll to zoom"
+                    } else {
+                        "Click to inspect    ·    Drag to orbit    ·    Scroll to zoom"
+                    });
                 });
             }
         });
@@ -133,6 +137,8 @@ impl Editor {
                 ui.checkbox(&mut self.view.paper, "Light backdrop");
                 ui.checkbox(&mut self.view.grid, "Ground grid");
             });
+            ui.toggle_value(&mut self.view.figure, "Person")
+                .on_hover_text("Show a 1.75 m person for scale. Click bare ground to move them.");
             if self.library.current().current.kind == "texture"
                 && ui
                     .button("Front view")

@@ -117,7 +117,7 @@ struct Feedback {
     refining: bool,
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
     pick: Option<(Specimen, [f32; 2], u64)>,
-    picked: Option<(Specimen, u32)>,
+    picked: Option<(Specimen, u32, Option<[f32; 2]>)>,
     terrain_pick: Option<terrain::PivotPick>,
     generation: u64,
     ready: HashMap<AssetId<Image>, Specimen>,
@@ -222,14 +222,18 @@ impl Preview {
         f.picked = None;
         f.pick = Some((self.main.specimen.clone(), at, f.generation));
     }
-    pub fn selection(&self, spec: &Specimen) -> Option<u32> {
+    /// Returns the result of the last [`pick`](Self::pick) on `spec`, once,
+    /// when it is ready: the ID of what was clicked (0 for nothing) and
+    /// the ground under the click as X and Z in metres, in the frame
+    /// [`View::figure_at`] uses, or `None` where the click missed it.
+    pub fn selection(&self, spec: &Specimen) -> Option<(u32, Option<[f32; 2]>)> {
         self.feedback
             .lock()
             .unwrap()
             .picked
             .take()
-            .filter(|(s, _)| s == spec)
-            .map(|(_, id)| id)
+            .filter(|(s, _, _)| s == spec)
+            .map(|(_, id, ground)| (id, ground))
     }
     pub fn ready(&self, pic: &Picture) -> bool {
         self.feedback.lock().unwrap().ready.get(&pic.handle.id()) == Some(&pic.specimen)
@@ -931,10 +935,10 @@ impl Renderer {
                     let feedback = preview.feedback.clone();
                     render::Pick {
                         at,
-                        done: Box::new(move |id| {
+                        done: Box::new(move |id, ground| {
                             let mut f = feedback.lock().unwrap();
                             if generation == f.generation {
-                                f.picked = Some((s, id));
+                                f.picked = Some((s, id, ground));
                             }
                         }),
                     }

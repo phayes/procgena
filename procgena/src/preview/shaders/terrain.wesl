@@ -1,6 +1,7 @@
 // The Terrain view: its tiles' boundaries and measures, their shadows,
 // shading, picking and water, and the mesh export.
 
+import package::figure::{figure_corner, figure_coverage, figure_ink};
 import package::grid::grid_lines;
 import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, outlines, samples, vertices};
 
@@ -9,6 +10,8 @@ struct Camera {
     detail: vec4f, seam: vec3f, show_sea_level: f32, pivot: vec4f,
     // Enabled, filter, scope, opacity. Independent of the base mode.
     overlay: vec4f,
+    // The scale figure's feet in world metres. Only its pass reads this.
+    figure: vec4f,
 }
 struct Report {
     status: u32, passes: u32, vertices: u32, faces: u32,
@@ -77,9 +80,15 @@ fn project(corner: u32) -> Fragment {
     return project_point(vertices[indices[corner]],corner,camera.detail.x,camera.detail.y);
 }
 
-fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
+// A world point placed on screen: its clip position, the framing scale,
+// its offset from the middle of the height range, and the radius that
+// depth and shadow coordinates are measured against.
+struct Placed { clip: vec4f, framing: f32, p: vec3f, r: f32 }
+
+// Places the world point `world`, in metres, on screen, for heights
+// that range from `low` to `high`.
+fn place(world: vec3f, low: f32, high: f32) -> Placed {
     let width = camera.screen.z;
-    let world = v.position + vec3f(camera.tile.x,0.,camera.tile.y);
     let p = world - vec3f(camera.pan.z,.5*(low+high),camera.pan.w);
     let a = camera.view.x;
     let b = camera.view.y;
@@ -111,13 +120,45 @@ fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
     // The pick pass translates the clicked point to the origin and
     // expands one viewport pixel to fill its 1×1 render target.
     if camera.extent.w > 0. { xy *= dim; }
+    return Placed(vec4f(xy,.5-dot(p,eye)/r*.25,1.),framing,p,r);
+}
+
+fn project_point(v: Vertex, corner: u32, low: f32, high: f32) -> Fragment {
+    let world = v.position + vec3f(camera.tile.x,0.,camera.tile.y);
+    let placed = place(world,low,high);
+    let p = placed.p;
+    let r = placed.r;
     var bary = vec3f(0.);
     bary[corner%3u] = 1.;
     let sun = normalize(LIGHT);
     let u = normalize(cross(vec3f(0.,1.,0.),sun));
     let shadow = vec3f(dot(p,u)/r,dot(p,cross(sun,u))/r,.5-.25*dot(p,sun)/r);
-    return Fragment(vec4f(xy,.5-dot(p,eye)/r*.25,1.),world,v.normal,bary,
-        altitude(world.y,low,high),shadow,v.position.xz,framing,0x80008000u,vec4f(0.));
+    return Fragment(placed.clip,world,v.normal,bary,
+        altitude(world.y,low,high),shadow,v.position.xz,placed.framing,0x80008000u,vec4f(0.));
+}
+
+struct FigureCard {
+    @builtin(position) clip: vec4f,
+    // Metres across the card and up from the soles.
+    @location(0) card: vec2f,
+}
+
+// Draws the scale figure as six vertices, two triangles, with its feet
+// at `camera.figure`.
+@vertex
+fn figure_vertex(@builtin(vertex_index) i: u32) -> FigureCard {
+    let corner = figure_corner(array(0u,1u,2u,2u,1u,3u)[i]);
+    let a = camera.view.x;
+    let right = vec3f(cos(a),0.,-sin(a));
+    let world = camera.figure.xyz + right*corner.x + vec3f(0.,corner.y,0.);
+    return FigureCard(place(world,camera.detail.x,camera.detail.y).clip,corner);
+}
+
+@fragment
+fn figure_pixel(v: FigureCard) -> @location(0) vec4f {
+    let coverage = figure_coverage(v.card);
+    if coverage <= 0. { discard; }
+    return vec4f(figure_ink(0.),coverage);
 }
 
 @vertex

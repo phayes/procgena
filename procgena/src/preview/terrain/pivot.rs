@@ -50,6 +50,11 @@ impl TerrainView {
             && terrain.key == preview.terrain_key()
         {
             pivot.y = height;
+            if let Some(feet) = &mut self.figure_at
+                && (feet.x, feet.z) == (pivot.x, pivot.z)
+            {
+                feet.y = height;
+            }
         }
         let Some(id) = self.pending_pick else { return };
         let Some(pick) = f.terrain_pick.as_ref().filter(|p| p.id == id) else {
@@ -61,6 +66,8 @@ impl TerrainView {
             if let Some(point) = *hit {
                 self.pivot = Some(point);
                 self.pan = pick.at;
+                // The figure stands where the ground was clicked.
+                self.figure_at = Some(point.truncate());
             }
         }
         self.pending_pick = None;

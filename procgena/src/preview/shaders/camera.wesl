@@ -22,6 +22,10 @@ struct Camera {
     lod: vec4f,
     // West and north in local metres, span, and texels per metre.
     tile: vec4f,
+    // The scale figure's feet in metres (x, ground height, z) and how to
+    // place it (w): 0 hidden, 1 at x and z on the ground (the given height
+    // only in a Biome), 2 beside the specimen or scene on the camera's right.
+    figure: vec4f,
 }
 @group(0) @binding(0)
 var<uniform> camera: Camera;

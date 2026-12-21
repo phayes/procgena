@@ -133,6 +133,10 @@ impl Editor {
                 Some("--map") => state.terrain.set_map(true),
                 Some("--wide") => state.terrain.extent = TerrainView::WIDE,
                 Some("--no-borders") => state.terrain.borders = false,
+                Some("--figure") => {
+                    state.view.figure = true;
+                    state.terrain.figure = true;
+                }
                 _ => {}
             }
         }
@@ -208,6 +212,9 @@ impl Editor {
         self.view.coverage = false;
         self.view.focus = 0;
         self.view.isolate = false;
+        // Positions in one recipe's frame mean nothing in another's.
+        self.view.figure_at = None;
+        self.terrain.figure_at = None;
         if self.is_patch() {
             self.view.pitch = if self.library.current().current.kind == BIOME {
                 1.05
@@ -343,13 +350,19 @@ fn editor(
         }
     }
     let specimen = editor.library.current().current.clone();
-    if let Some(id) = preview.selection(&specimen) {
-        if editor.is_patch() {
+    if let Some((id, ground)) = preview.selection(&specimen) {
+        let bare = if editor.is_patch() {
             editor.inspector.picked_entry = preview
                 .ecotope_status(&specimen)
                 .and_then(|(_, names)| names.get(id.wrapping_sub(1) as usize).cloned());
+            editor.inspector.picked_entry.is_none()
         } else {
             editor.inspector.select(specimen.kind, id);
+            id == 0
+        };
+        // A click on bare ground moves the scale figure there.
+        if bare && editor.view.figure && ground.is_some() {
+            editor.view.figure_at = ground;
         }
     }
     editor.visible.clear();

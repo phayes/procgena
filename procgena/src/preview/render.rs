@@ -4,6 +4,7 @@ use super::{
     terrain,
 };
 use bevy::math::Vec3;
+use glam::Vec3Swizzles;
 use procgena_gpu::{GpuMesh, Vertex};
 use wgpu::{util::DeviceExt, *};
 
@@ -13,6 +14,8 @@ pub(super) const SHADOW_PIXELS: f32 = 10.;
 const LIGHT_HALF: f32 = 0.91;
 pub const FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub(super) const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+/// The one-pixel target that reads back the clicked point on a flat floor.
+const FLOOR_PICK: TextureFormat = TextureFormat::Rgba32Float;
 /// The stage's shader for meshes.
 pub(super) const STAGE_WGSL: &str = include_str!(concat!(env!("OUT_DIR"), "/stage.wgsl"));
 /// The stage's shader for impostors.
@@ -57,6 +60,13 @@ pub struct View {
     /// do not fit appear as impostors, flat pictures of the mesh that face
     /// the camera. Other previews ignore this limit.
     pub triangles: u32,
+    /// Whether to draw a 1.75 m person silhouette on the ground for scale.
+    pub figure: bool,
+    /// Where the silhouette stands: ground X and Z in metres, in the same
+    /// frame as the specimen or scene. `None` stands it beside the
+    /// specimen or Ecotope, on the camera's right, or in a Biome on the
+    /// ground at the centre of the view.
+    pub figure_at: Option<[f32; 2]>,
 }
 
 impl Default for View {
@@ -76,6 +86,8 @@ impl Default for View {
             landforms: false,
             coverage: false,
             triangles: DEFAULT_TRIANGLES,
+            figure: false,
+            figure_at: None,
         }
     }
 }
@@ -107,6 +119,7 @@ struct Camera {
     entry: [f32; 4],
     lod: [f32; 4],
     tile: [f32; 4],
+    figure: [f32; 4],
 }
 
 impl Camera {
@@ -202,6 +215,11 @@ impl View {
                 at[0] * 2. - 1.,
                 1. - at[1] * 2.,
             ],
+            figure: match (self.figure, self.figure_at) {
+                (false, _) => [0.; 4],
+                (true, Some([x, z])) => [x, 0., z, 1.],
+                (true, None) => [0., 0., 0., 2.],
+            },
             ..bytemuck::Zeroable::zeroed()
         }
     }
@@ -294,6 +312,8 @@ pub struct Stage {
     pub(super) maps: super::maps::Maps,
     repeat: Sampler,
     floor: RenderPipeline,
+    floor_pick: RenderPipeline,
+    figure: RenderPipeline,
     shade: RenderPipeline,
     shadow: TextureView,
     sampler: Sampler,
@@ -406,6 +426,8 @@ impl Stage {
         ];
         let pipeline = |vertex: &str, fragment: Option<&str>| {
             let floor = vertex == "stage";
+            let figure = vertex == "figure_vertex";
+            let floor_pick = fragment == Some("floor_pick");
             let ground = vertex.starts_with("ground_");
             let pick = matches!(vertex, "pick_vertex" | "card_selection")
                 || fragment == Some("ground_pick");
@@ -423,7 +445,14 @@ impl Stage {
             };
             let pair = [Some(FORMAT.into()), Some(atlas::DETAIL.into())];
             let targets = [Some(
-                if pick { TextureFormat::R32Uint } else { FORMAT }.into(),
+                if pick {
+                    TextureFormat::R32Uint
+                } else if floor_pick {
+                    FLOOR_PICK
+                } else {
+                    FORMAT
+                }
+                .into(),
             )];
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(vertex),
@@ -431,7 +460,7 @@ impl Stage {
                 vertex: VertexState {
                     module,
                     entry_point: Some(vertex),
-                    buffers: if floor || ground {
+                    buffers: if floor || ground || figure {
                         &[]
                     } else if card {
                         &buffers[1..]
@@ -453,7 +482,7 @@ impl Stage {
                     compilation_options: Default::default(),
                 }),
                 primitive: PrimitiveState {
-                    topology: if card {
+                    topology: if card || figure {
                         PrimitiveTopology::TriangleStrip
                     } else {
                         PrimitiveTopology::TriangleList
@@ -468,8 +497,12 @@ impl Stage {
                     bias: Default::default(),
                 }),
                 multisample: MultisampleState {
-                    count: if pick || cast || tile { 1 } else { 4 },
-                    alpha_to_coverage_enabled: vertex == "card_model",
+                    count: if pick || cast || tile || floor_pick {
+                        1
+                    } else {
+                        4
+                    },
+                    alpha_to_coverage_enabled: vertex == "card_model" || figure,
                     ..Default::default()
                 },
                 multiview_mask: None,
@@ -520,6 +553,8 @@ impl Stage {
                 ..Default::default()
             }),
             floor: pipeline("stage", Some("backdrop")),
+            floor_pick: pipeline("stage", Some("floor_pick")),
+            figure: pipeline("figure_vertex", Some("figure_pixel")),
             shade: pipeline("model", Some("shade")),
             shadow: attachment(device, [1536, 1536], DEPTH, 1),
             sampler: device.create_sampler(&SamplerDescriptor {
@@ -773,11 +808,37 @@ impl Stage {
             Frame::Biome { scale, span, .. } => {
                 camera.entry[1] = scale;
                 camera.entry[3] = span;
+                // Stand the figure on the surveyed terrain. Without a
+                // click it stands at the centre of the view.
+                camera.figure = match ground {
+                    Some(land) if view.figure => {
+                        let xz = view.figure_at.map_or_else(
+                            || (land.survey.hit(view, glam::Vec2::ZERO) * span).xz(),
+                            glam::Vec2::from,
+                        );
+                        land.survey.ground_at(xz).extend(1.).to_array()
+                    }
+                    _ => [0.; 4],
+                };
             }
         }
+        // A Biome's click lands on its terrain, found on the CPU. The flat
+        // floors are found on the GPU in the pick pass below.
+        let biome_click = match (frame, &pick) {
+            (Frame::Biome { span, .. }, Some(pick)) => ground.map(|land| {
+                let [w, h] = target.size.map(|v| v as f32);
+                let screen =
+                    (glam::Vec2::from(pick.at) * 2. - 1.) * glam::Vec2::new(w, h) / w.min(h);
+                (land.survey.hit(view, screen) * span).xz().to_array()
+            }),
+            _ => None,
+        };
         camera.lod = [pixels, fraction, shadow_texels, SHADOW_PIXELS];
         camera.tile = canopy.map_or([0.; 4], |c| c.grid);
         let mut groups = Vec::with_capacity(count);
+        // The figure and the floor readback use the first camera record.
+        let mut figure_group = None;
+        let mut floor_pick_group = None;
         for i in 0..count {
             let mesh = batches.get(i).map(|b| b.mesh);
             let maps = mesh.map_or(&fallback, |m| &m.materials);
@@ -880,6 +941,10 @@ impl Stage {
                 }),
                 (i == 0).then(|| group(&self.floor, &[0, 1, 2, 3])),
             ));
+            if i == 0 {
+                figure_group = Some(group(&self.figure, &[0, 1]));
+                floor_pick_group = Some(group(&self.floor_pick, &[0, 1]));
+            }
         }
         drop(mapped);
         cameras.unmap();
@@ -976,12 +1041,73 @@ impl Stage {
                 draw_mesh(&mut pass, batch);
             }
             drop(pass);
-            let word = device.create_buffer(&BufferDescriptor {
-                label: Some("Part ID"),
-                size: 4,
-                usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            // The ID and the floor point each read back into a buffer of
+            // their own. The pick reports once both have arrived.
+            let flat = !matches!(frame, Frame::Biome { .. });
+            let join = std::sync::Arc::new(std::sync::Mutex::new(PickJoin {
+                id: None,
+                ground: (!flat).then_some(biome_click),
+                done: Some(pick.done),
+            }));
+            let readback = |label, size| {
+                device.create_buffer(&BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            };
+            if flat {
+                let floor = device.create_texture(&TextureDescriptor {
+                    label: Some("Floor at cursor"),
+                    size: Extent3d::default(),
+                    dimension: TextureDimension::D2,
+                    format: FLOOR_PICK,
+                    usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    view_formats: &[],
+                });
+                let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                    label: Some("Pick floor point"),
+                    color_attachments: &[Some(RenderPassColorAttachment {
+                        view: &floor.create_view(&Default::default()),
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: Operations {
+                            load: LoadOp::Clear(Color::TRANSPARENT),
+                            store: StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(depth(&attachment(device, [1, 1], DEPTH, 1))),
+                    ..Default::default()
+                });
+                pass.set_pipeline(&self.floor_pick);
+                pass.set_bind_group(0, floor_pick_group.as_ref().unwrap(), &[]);
+                pass.draw(0..3, 0..1);
+                drop(pass);
+                let point = readback("Floor point", 16);
+                encoder.copy_texture_to_buffer(
+                    floor.as_image_copy(),
+                    TexelCopyBufferInfo {
+                        buffer: &point,
+                        layout: Default::default(),
+                    },
+                    Extent3d::default(),
+                );
+                let join = join.clone();
+                encoder.map_buffer_on_submit(&point.clone(), MapMode::Read, .., move |result| {
+                    if result.is_ok()
+                        && let Ok(bytes) = point.get_mapped_range(..)
+                    {
+                        let floor: [f32; 4] = bytemuck::pod_read_unaligned(&bytes[..]);
+                        let mut join = join.lock().unwrap();
+                        join.ground = Some((floor[2] > 0.).then_some([floor[0], floor[1]]));
+                        join.finish();
+                    }
+                });
+            }
+            let word = readback("Part ID", 4);
             encoder.copy_texture_to_buffer(
                 color.as_image_copy(),
                 TexelCopyBufferInfo {
@@ -994,7 +1120,9 @@ impl Stage {
                 if result.is_ok()
                     && let Ok(bytes) = word.get_mapped_range(..)
                 {
-                    (pick.done)(u32::from_ne_bytes(bytes[..4].try_into().unwrap()));
+                    let mut join = join.lock().unwrap();
+                    join.id = Some(u32::from_ne_bytes(bytes[..4].try_into().unwrap()));
+                    join.finish();
                 }
             });
         }
@@ -1046,11 +1174,43 @@ impl Stage {
             pass.set_bind_group(0, &bindings.1, &[]);
             draw_mesh(&mut pass, batch);
         }
+        // The figure is depth tested, so nearer specimens hide it.
+        if camera.figure[3] > 0. {
+            pass.set_pipeline(&self.figure);
+            pass.set_bind_group(0, figure_group.as_ref().unwrap(), &[]);
+            pass.draw(0..4, 0..1);
+        }
     }
 }
+
+// The two halves of a pick's result, which arrive separately.
+struct PickJoin {
+    id: Option<u32>,
+    // `Some` once known, holding the ground point or `None` for a miss.
+    ground: Option<Option<[f32; 2]>>,
+    done: Option<Box<dyn FnOnce(u32, Option<[f32; 2]>) + Send>>,
+}
+
+impl PickJoin {
+    // Reports the result once both halves have arrived.
+    fn finish(&mut self) {
+        if let (Some(id), Some(ground)) = (self.id, self.ground)
+            && let Some(done) = self.done.take()
+        {
+            done(id, ground);
+        }
+    }
+}
+
+/// A request to find what the preview shows at one point.
 pub struct Pick {
+    /// The point, from 0 to 1 across and down the preview.
     pub at: [f32; 2],
-    pub done: Box<dyn FnOnce(u32) + Send>,
+    /// Receives the ID of what is at `at` (0 for nothing) and the ground
+    /// there as X and Z in metres, in the frame [`View::figure_at`] uses.
+    /// The ground is `None` where the click misses it, such as on a flat
+    /// floor seen from below.
+    pub done: Box<dyn FnOnce(u32, Option<[f32; 2]>) + Send>,
 }
 fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
     let count = batch.transforms.count();

@@ -2,6 +2,7 @@
 // and the backdrop behind them.
 
 import package::camera::{camera, clip_ground, decode, frame, grounded, picked_pixel, unframe};
+import package::figure::{figure_corner, figure_coverage, figure_ink};
 import package::grid::grid_lines;
 import package::instance::{InstanceTransform, placed, semantic, transform, transition, visible};
 import package::maps::flip;
@@ -155,6 +156,73 @@ fn shade(v: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f 
     return vec4f(c, 1);
 }
 
+// Returns the height in metres of the flat floor under a specimen or an
+// Ecotope: zero for scenes and resting specimens, otherwise the
+// specimen's lowest point.
+fn floor_metres() -> f32 {
+    return select(-decode(1u), 0.0, grounded());
+}
+
+// Returns the point on the flat floor, in stage coordinates, that the
+// screen position `ndc` (-1 to 1, y up) shows. Seen from below or level
+// with the floor, the point lies far off.
+fn floor_point(ndc: vec2f) -> vec3f {
+    let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
+    let floor_y = frame(vec3f(0, floor_metres(), 0)).y;
+    return origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
+}
+
+// Writes the clicked point on the flat floor into a one-pixel target:
+// x and z in metres, then 1 if the camera looks down onto the floor
+// there and 0 if not.
+@fragment
+fn floor_pick() -> @location(0) vec4f {
+    let metres = unframe(floor_point(camera.selection.zw));
+    return vec4f(metres.x, metres.z, f32(camera.eye.y > 0.01), 0);
+}
+
+struct FigureCard {
+    @builtin(position) clip: vec4f,
+    // Metres across the card and up from the soles.
+    @location(0) card: vec2f,
+}
+
+// Returns where the scale figure's feet stand, in metres.
+fn figure_feet() -> vec3f {
+    let placed = camera.figure;
+    if placed.w == 1.0 {
+        // A Biome gives the terrain height; the other previews are flat.
+        let y = select(floor_metres(), placed.y, camera.entry.y > 0.0);
+        return vec3f(placed.x, y, placed.z);
+    }
+    // Stand beside the specimen or scene, on the camera's right.
+    let right = normalize(cross(vec3f(0, 1, 0), camera.eye.xyz));
+    if camera.entry.w > 0.0 {
+        return right * (0.5 * camera.entry.w + 1.0);
+    }
+    let low = -vec3f(decode(0u), decode(1u), decode(2u));
+    let high = vec3f(decode(3u), decode(4u), decode(5u));
+    let reach = 0.5 * length((high - low).xz);
+    let side = 0.5 * (low + high) + right * (reach + 0.45);
+    return vec3f(side.x, floor_metres(), side.z);
+}
+
+// Draws the scale figure as a four-vertex triangle strip.
+@vertex
+fn figure_vertex(@builtin(vertex_index) i: u32) -> FigureCard {
+    let corner = figure_corner(i);
+    let right = normalize(cross(vec3f(0, 1, 0), camera.eye.xyz));
+    let p = figure_feet() + right * corner.x + vec3f(0, corner.y, 0);
+    return FigureCard(camera.view * vec4f(frame(p), 1), corner);
+}
+
+@fragment
+fn figure_pixel(v: FigureCard) -> @location(0) vec4f {
+    let coverage = figure_coverage(v.card);
+    if coverage <= 0.0 { discard; }
+    return vec4f(figure_ink(camera.eye.w), coverage);
+}
+
 @vertex
 fn stage(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[i], 0.999, 1);
@@ -172,9 +240,7 @@ fn backdrop(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     if camera.entry.y > 0.0 {
         return vec4f(c, 1);
     }
-    let origin = (camera.inverse_view * vec4f(ndc, 0.0, 1)).xyz;
-    let floor_y = frame(vec3f(0, select(-decode(1u), 0.0, grounded()), 0)).y;
-    let p = origin - camera.eye.xyz * ((origin.y - floor_y) / max(0.01, camera.eye.y));
+    let p = floor_point(ndc);
     let r = length(p.xz);
     if camera.entry.w > 0.0 && max(abs(p.x), abs(p.z)) <= 0.5 && camera.eye.y > 0.0 {
         c = vec3f(0.19, 0.205, 0.16);

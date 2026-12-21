@@ -180,16 +180,18 @@ fn pick_oak() {
         view_formats: &[],
     });
     let (tx, rx) = std::sync::mpsc::channel();
+    // On the trunk, above the root flare at its base.
+    let trunk = [0.525, 0.70];
     for (i, at) in [
         [0.02, 0.05],
-        [0.525, 0.76],
+        trunk,
         [0.5, 0.44],
         [0.5, 0.42],
         [0.51, 0.36],
         [0.48, 0.40],
         [0.47, 0.42],
         [0.49, 0.46],
-        [0.525, 0.76],
+        trunk,
     ]
     .into_iter()
     .enumerate()
@@ -209,7 +211,7 @@ fn pick_oak() {
             },
             Some(Pick {
                 at,
-                done: Box::new(move |id| tx.send((at, id)).unwrap()),
+                done: Box::new(move |id, _| tx.send((at, id)).unwrap()),
             }),
         );
     }
@@ -218,11 +220,11 @@ fn pick_oak() {
     let hits = rx.try_iter().collect::<Vec<_>>();
     assert_eq!(hits.len(), 9);
     assert!(
-        hits.contains(&([0.525, 0.76], 0)),
+        hits.contains(&(trunk, 0)),
         "isolated leaves still hit the trunk {hits:?}"
     );
     assert!(hits.contains(&([0.02, 0.05], 0)), "sky {hits:?}");
-    assert!(hits.contains(&([0.525, 0.76], 2 << 24)), "trunk {hits:?}");
+    assert!(hits.contains(&(trunk, 2 << 24)), "trunk {hits:?}");
     assert!(
         hits.iter()
             .any(|(_, id)| id >> 24 == 7 && id & 0xffffff != 0),
@@ -369,7 +371,7 @@ fn recipe_burial_lowers_visible_and_pickable_surfaces() {
             view,
             Some(Pick {
                 at: [0.5, 0.5],
-                done: Box::new(move |id| tx.send(id).unwrap()),
+                done: Box::new(move |id, _| tx.send(id).unwrap()),
             }),
             frame,
         );
@@ -500,13 +502,139 @@ fn pick_translated_ecotope_instance() {
         },
         Some(Pick {
             at: [0.5, 0.5],
-            done: Box::new(move |id| tx.send(id).unwrap()),
+            done: Box::new(move |id, _| tx.send(id).unwrap()),
         }),
         Frame::Ecotope,
     );
     q.submit([e.finish()]);
     d.poll(PollType::wait_indefinitely()).unwrap();
     assert_eq!(rx.try_recv().unwrap(), 2);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn figure_stands_where_the_floor_was_clicked() {
+    use glam::Vec2;
+    const SIZE: u32 = 256;
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d);
+    let target = Target::new(&d, [SIZE; 2]);
+    let output = readable_output(&d, [SIZE; 2]);
+    let view = View {
+        zoom: 4.,
+        figure: true,
+        ..Default::default()
+    };
+    // Draws an empty Ecotope with `view`, optionally picking `at`, and
+    // returns the picture and the pick's result.
+    let draw = |stage: &mut Stage, view: View, at: Option<[f32; 2]>| {
+        let mut e = d.create_command_encoder(&Default::default());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let pick = at.map(|at| Pick {
+            at,
+            done: Box::new(move |id, ground| tx.send((id, ground)).unwrap()),
+        });
+        stage.draw_batches(
+            &q,
+            &d,
+            &mut e,
+            &[],
+            &target,
+            &output.create_view(&Default::default()),
+            view,
+            pick,
+            Frame::Ecotope,
+        );
+        let read = d.create_buffer(&BufferDescriptor {
+            label: None,
+            size: u64::from(SIZE * SIZE * 4),
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        e.copy_texture_to_buffer(
+            output.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &read,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            output.size(),
+        );
+        q.submit([e.finish()]);
+        read.map_async(MapMode::Read, .., |r| r.unwrap());
+        d.poll(PollType::wait_indefinitely()).unwrap();
+        let bytes = read.get_mapped_range(..).unwrap().to_vec();
+        read.unmap();
+        let picture = image::RgbaImage::from_raw(SIZE, SIZE, bytes).unwrap();
+        (picture, rx.try_recv().ok())
+    };
+
+    // The click lands on the floor where the orthographic view ray meets
+    // it. The Ecotope frame is 24 m per stage unit, centred 5 m up.
+    let at = [0.5, 0.62];
+    let (hidden, picked) = draw(
+        &mut stage,
+        View {
+            figure: false,
+            ..view
+        },
+        Some(at),
+    );
+    let (id, ground) = picked.expect("the pick reports back");
+    assert_eq!(id, 0, "nothing stands on the empty floor");
+    let ground = Vec2::from(ground.expect("the click lands on the floor"));
+    let [right, up, eye] = view.axes();
+    let half = 0.72 / view.zoom;
+    let start = (right * (at[0] * 2. - 1.) - up * (at[1] * 2. - 1.)) * half;
+    let floor = -5. / super::ecotope::WIDTH;
+    let hit = (start - eye * ((start.y - floor) / eye.y)) * super::ecotope::WIDTH;
+    assert!(
+        ground.distance(Vec2::new(hit.x, hit.z)) < 0.05,
+        "{ground} is not under the click at {hit}"
+    );
+
+    // Standing there, the figure changes only a person-sized patch of
+    // pixels whose lowest row is the clicked pixel.
+    let (shown, _) = draw(
+        &mut stage,
+        View {
+            figure_at: Some(ground.to_array()),
+            ..view
+        },
+        None,
+    );
+    let changed: Vec<_> = shown
+        .enumerate_pixels()
+        .filter(|(x, y, p)| {
+            let before = hidden.get_pixel(*x, *y);
+            (0..3).any(|c| p[c].abs_diff(before[c]) > 24)
+        })
+        .map(|(x, y, _)| Vec2::new(x as f32, y as f32))
+        .collect();
+    assert!(!changed.is_empty(), "the figure is drawn");
+    let low = changed.iter().copied().reduce(Vec2::min).unwrap();
+    let high = changed.iter().copied().reduce(Vec2::max).unwrap();
+    let pixels_per_metre = SIZE as f32 * view.zoom / (1.44 * super::ecotope::WIDTH);
+    let tall = 1.75 * pixels_per_metre * view.pitch.cos();
+    let size = high - low;
+    assert!(
+        (size.y - tall).abs() < 3.,
+        "{} px tall, expected {tall}",
+        size.y
+    );
+    assert!(size.x < 0.7 * pixels_per_metre, "{} px wide", size.x);
+    let click = Vec2::from(at) * SIZE as f32;
+    assert!(
+        (high.y - click.y).abs() < 3.,
+        "feet at {}, click at {click}",
+        high.y
+    );
+    assert!(((low.x + high.x) * 0.5 - click.x).abs() < 3.);
 }
 
 #[test]
@@ -578,7 +706,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     let (tx, rx) = std::sync::mpsc::channel();
     let pick = Pick {
         at: [0.5 + x, 0.5],
-        done: Box::new(move |id| tx.send(id).unwrap()),
+        done: Box::new(move |id, _| tx.send(id).unwrap()),
     };
     stage.draw_batches(
         &q,
@@ -639,7 +767,7 @@ fn draw_biome_at_region_and_specimen_scales() {
         view,
         Some(Pick {
             at: [0.5, 0.5],
-            done: Box::new(move |id| tx.send(id).unwrap()),
+            done: Box::new(move |id, _| tx.send(id).unwrap()),
         }),
         near.frame(&d, &q, view, terrain.scene()),
     );
@@ -657,7 +785,7 @@ fn draw_biome_at_region_and_specimen_scales() {
         let tx = tx.clone();
         let pick = Pick {
             at: [0.5, 0.5],
-            done: Box::new(move |id| tx.send(id).unwrap()),
+            done: Box::new(move |id, _| tx.send(id).unwrap()),
         };
         stage.draw_batches(
             &q,
@@ -1042,7 +1170,7 @@ fn biome_pick_and_shadow_survive_mesh_impostor_split() {
         let (tx, rx) = std::sync::mpsc::channel();
         let pick = Pick {
             at: [0.5, 0.5],
-            done: Box::new(move |id| tx.send(id).unwrap()),
+            done: Box::new(move |id, _| tx.send(id).unwrap()),
         };
         stage.draw_batches(
             &q,
@@ -1905,7 +2033,7 @@ fn impostor_pictures() {
             view,
             pick.map(|at| Pick {
                 at,
-                done: Box::new(move |id| tx.send(id).unwrap()),
+                done: Box::new(move |id, _| tx.send(id).unwrap()),
             }),
             Frame::Biome {
                 span,

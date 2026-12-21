@@ -19,7 +19,7 @@ use super::{
 };
 use crate::recipes;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
-use glam::{DVec2, Vec2, Vec4};
+use glam::{DVec2, Vec2, Vec3, Vec4};
 use procgena_gpu::Specimen;
 use procgena_terrain::{Boundary, ChunkKey, RegionGraph};
 use procgena_terrain_gpu::{Chunk, Field, Generator, Grid, Info, Neighbourhood, Source};
@@ -57,6 +57,12 @@ pub struct TerrainView {
     // the screen position of this point relative to the viewport centre.
     pivot: Option<Vec4>,
     pending_pick: Option<u64>,
+    /// Whether to draw a 1.75 m person silhouette for scale.
+    pub figure: bool,
+    /// Where the silhouette stands, in world metres: the last ground point
+    /// clicked, which is also where the orbit pivot was set. `None` until
+    /// the first click; Fit keeps it.
+    pub figure_at: Option<Vec3>,
 }
 
 // Use the shared settings themselves. A single key can represent many
@@ -93,6 +99,8 @@ impl Default for TerrainView {
             pan: Vec2::ZERO,
             pivot: None,
             pending_pick: None,
+            figure: false,
+            figure_at: None,
         }
     }
 }
@@ -292,6 +300,7 @@ pub(super) struct Stage {
     water: RenderPipeline,
     field_water: RenderPipeline,
     tagged: RenderPipeline,
+    figure: RenderPipeline,
     inspect_face: RenderPipeline,
     inspect_join: RenderPipeline,
     field: Pipelines,
@@ -444,6 +453,8 @@ impl Stage {
                 }),
                 multisample: MultisampleState {
                     count: if cast || format != FORMAT { 1 } else { 4 },
+                    // The figure's soft edge becomes partial coverage.
+                    alpha_to_coverage_enabled: fragment == "figure_pixel",
                     ..Default::default()
                 },
                 multiview_mask: None,
@@ -463,6 +474,7 @@ impl Stage {
             water: pipeline("water_vertex", false, "water", FORMAT),
             field_water: pipeline("field_water_vertex", false, "water", FORMAT),
             tagged: pipeline("tag_vertex", false, "shade", FORMAT),
+            figure: pipeline("figure_vertex", false, "figure_pixel", FORMAT),
             inspect_face: pipeline("tag_vertex", false, "inspect_ground", hover::FORMAT),
             inspect_join: pipeline("join_vertex", false, "inspect_ground", hover::FORMAT),
             field: pipelines("field_vertex", "field_shadow"),
@@ -880,6 +892,46 @@ impl Stage {
         Ok(())
     }
 
+    // Draws the scale figure where the view places it, if it is on.
+    fn draw_figure(
+        &self,
+        d: &Device,
+        pass: &mut RenderPass<'_>,
+        scene: &Scene,
+        view: TerrainView,
+        size: [u32; 2],
+    ) {
+        if !view.figure || view.figure_at.is_none() {
+            return;
+        }
+        let params = camera_rows(
+            scene,
+            view,
+            size.map(|x| x as f32),
+            view.pan,
+            scene.height_range(),
+            false,
+            [0.; 3],
+            [0.; 3],
+        );
+        let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Terrain figure camera"),
+            contents: bytemuck::cast_slice(&params),
+            usage: BufferUsages::UNIFORM,
+        });
+        let group = d.create_bind_group(&BindGroupDescriptor {
+            label: Some("Terrain figure"),
+            layout: &self.figure.get_bind_group_layout(0),
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            }],
+        });
+        pass.set_pipeline(&self.figure);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..6, 0..1);
+    }
+
     // All passes pull the same vertices, including the provisional
     // height field and joins between differently refined tiles.
     fn draw_tiles(
@@ -892,16 +944,12 @@ impl Stage {
         mode: Pass<'_>,
     ) {
         let [w, h] = size.map(|x| x as f32);
-        let grid = scene.region.grid;
         let cast = matches!(mode, Pass::Shadow);
         let pan = match mode {
             Pass::Pick(at) | Pass::Inspect(at) => view.pan - at,
             _ => view.pan,
         };
-        let range = match &scene.surface {
-            Surface::Mesh(cache) => cache.range,
-            _ => [0., 0.],
-        };
+        let range = scene.height_range();
         scene.tiles(cast, matches!(mode, Pass::Water), |tile| {
             let Tile {
                 key,
@@ -935,43 +983,16 @@ impl Stage {
             };
             pass.set_pipeline(pipeline);
             let origin = key.min_corner();
-            let [side, start, scale] = join.unwrap_or_default();
-            let params = [
-                [
-                    origin.x as f32,
-                    origin.y as f32,
-                    key.size() as f32,
-                    view.mode as f32,
-                ],
-                [
-                    view.yaw,
-                    view.pitch,
-                    view.zoom,
-                    f32::from(view.edges || view.detail),
-                ],
-                [w, h, scene.half.max_element(), f32::from(view.borders)],
-                [pan.x * 2., -pan.y * 2., scene.centre.x, scene.centre.y],
-                [
-                    scene.half.x,
-                    scene.half.y,
-                    view.span() as f32 * 0.5,
-                    f32::from(matches!(mode, Pass::Pick(_) | Pass::Inspect(_))),
-                ],
-                [
-                    range[0],
-                    range[1],
-                    grid.first.size() as f32,
-                    f32::from(view.metre_grid),
-                ],
-                [side, start, scale, f32::from(view.sea_level)],
-                view.pivot.unwrap_or_default().to_array(),
-                [
-                    f32::from(view.show_tags),
-                    view.tag_filter as f32,
-                    view.tag_scope as f32,
-                    f32::from(view.tag_opacity) / 100.,
-                ],
-            ];
+            let params = camera_rows(
+                scene,
+                view,
+                [w, h],
+                pan,
+                range,
+                matches!(mode, Pass::Pick(_) | Pass::Inspect(_)),
+                [origin.x as f32, origin.y as f32, key.size() as f32],
+                join.unwrap_or_default(),
+            );
             let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("Terrain camera"),
                 contents: bytemuck::cast_slice(&params),
@@ -1109,6 +1130,8 @@ impl Stage {
             target.size,
             Pass::Viewport(shadow),
         );
+        // Drawn before the water, so the sea covers a figure below its level.
+        self.draw_figure(d, &mut pass, scene, view, target.size);
         if view.sea_level {
             self.draw_tiles(d, &mut pass, scene, view, target.size, Pass::Water);
         }
@@ -1147,7 +1170,66 @@ impl Tile<'_> {
     }
 }
 
+/// Returns the Terrain camera uniform's rows, in the order of `Camera` in
+/// `shaders/terrain.wesl`. `pan` is the screen offset to draw with,
+/// `picking` is true for one-pixel pick and inspect passes, `tile` is the
+/// tile's west and north corner and its size in metres, and `join` is
+/// the side, start and scale of a join strip (zeros for other tiles).
+#[allow(clippy::too_many_arguments)]
+fn camera_rows(
+    scene: &Scene,
+    view: TerrainView,
+    [w, h]: [f32; 2],
+    pan: Vec2,
+    range: [f32; 2],
+    picking: bool,
+    [west, north, tile_size]: [f32; 3],
+    [side, start, scale]: [f32; 3],
+) -> [[f32; 4]; 10] {
+    [
+        [west, north, tile_size, view.mode as f32],
+        [
+            view.yaw,
+            view.pitch,
+            view.zoom,
+            f32::from(view.edges || view.detail),
+        ],
+        [w, h, scene.half.max_element(), f32::from(view.borders)],
+        [pan.x * 2., -pan.y * 2., scene.centre.x, scene.centre.y],
+        [
+            scene.half.x,
+            scene.half.y,
+            view.span() as f32 * 0.5,
+            f32::from(picking),
+        ],
+        [
+            range[0],
+            range[1],
+            scene.region.grid.first.size() as f32,
+            f32::from(view.metre_grid),
+        ],
+        [side, start, scale, f32::from(view.sea_level)],
+        view.pivot.unwrap_or_default().to_array(),
+        [
+            f32::from(view.show_tags),
+            view.tag_filter as f32,
+            view.tag_scope as f32,
+            f32::from(view.tag_opacity) / 100.,
+        ],
+        view.figure_at.unwrap_or_default().extend(1.).to_array(),
+    ]
+}
+
 impl Scene {
+    /// Returns the lowest and highest ground in metres that the camera
+    /// frames, or zeros while only the provisional field is drawn.
+    fn height_range(&self) -> [f32; 2] {
+        match &self.surface {
+            Surface::Mesh(cache) => cache.range,
+            _ => [0., 0.],
+        }
+    }
+
     pub fn tiles(&self, cast: bool, water: bool, mut draw: impl FnMut(Tile<'_>)) {
         let grid = self.region.grid;
         let mut emit = |key, buffers, indirect, join| {
