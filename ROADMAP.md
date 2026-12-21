@@ -991,7 +991,9 @@ algorithm may replace it):
   `priority` on one World-wide
   scale (D3) with its documented bands, mask chaining with exact
   exclusion. Matching rules may overlap with independent continuous
-  weights. Border agreements supply complementary shares before filtering.
+  weights. Border agreements supply complementary shares before filtering
+  (the per-point cover blend of [IB](#ib-implicit-region-blending)
+  replaces them).
   The Ecotope warning about a dense layer above a long-range one (TODO
   "Per-layer ranges") lands here too.
 - **Needs:** EL, C2. Not the terrain: it runs on a `HeightGrid` or
@@ -2521,9 +2523,10 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   - The World's region lookup from sites alone: owner and border
     distances per point, after a domain warp of the point, with no
     polylines, profiles or corner pins.
-  - Height blending of recipe settings over a shared World-seeded noise
-    lattice, with each Terrain recipe's blend width (capped at half the
-    lattice spacing).
+  - Height blending per point, with each Terrain recipe's blend width
+    (capped at half the lattice spacing). Recipes that share a wavelength
+    blend their settings over one World-seeded noise; others are
+    evaluated once each.
   - Every Terrain seed from the World seed; Studio previews in a fixed
     preview World seed.
   - Ecotope cover blended per point, with each Biome recipe's cover width
@@ -2532,12 +2535,16 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     selective edge warp and per-edge cover offers.
 - **Needs:** nothing new; GPU only.
 - **Done when:** heights and cover are continuous across every border
-  and junction, the fast path is exact for equal neighbours, border
-  sampling cost no longer grows with border shape (measured), and the
+  and junction, with no creases; two regions' weights are equal on
+  their border; the fast path is exact for equal neighbours; border
+  sampling cost no longer grows with border shape (measured); and the
   old border code is gone.
-- **Open:** where the shared region lookup lives; the blend curve; fixed
-  band wavelengths per World.
-- **Status (2026-12-17):** decided, not started.
+- **Open:** the blend curve; band wavelengths per World; what the
+  lattice graph layout becomes; inclusions; and the cover questions
+  listed under "Still open" in the design.
+- **Status (2026-12-21):** design revised (weights as a product over
+  pairs of sites, candidate sites built per block on the host); nothing
+  built yet.
 
 #### TR: Retire the CPU terrain height
 

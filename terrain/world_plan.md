@@ -4,7 +4,7 @@
 > warped polygons and per-edge agreements below give way to
 > [implicit region blending](../docs/implicit-region-blending.md)
 > ([IB](../ROADMAP.md#ib-implicit-region-blending)). The World hands out
-> per-point border distances, WorldTerrain blends recipe settings from
+> per-point border distances, WorldTerrain blends the regions' ground from
 > them, and every border is warped.
 
 `WorldTerrain` builds a whole world: an infinite tiling of regions, each

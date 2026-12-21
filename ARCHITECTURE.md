@@ -184,13 +184,13 @@ There are three independent continuity problems: geographical region geometry, g
 
 | Owner | Owns | Reads |
 |---|---|---|
-| World | Region geometry: sites, the domain warp, and per point the owner and each nearby region's distance to its border | World seed, region graph settings |
+| World | Region geometry: sites, the domain warp, and per point the owner and the distance to the border between each pair of nearby regions | World seed, region graph settings |
 | WorldTerrain | Height blending, with each Terrain recipe's blend width | The World's border distances, resolved Terrain recipes |
 | Biome | Cover blending, with each Biome recipe's cover width and patchiness | The World's border distances, Biome recipes, terrain measures |
 
-The World hands out distances, not weights, so the ground and the cover blend from the same borders, each over its own width. A region holds no settings; the width belongs to the recipe in it, and says how far that recipe reaches into its neighbours. Widths are capped at half the lattice spacing, which bounds how many sites a point checks. Every border is warped. The lookup is symmetric and deterministic, and never makes Biome selection depend on the warped borders.
+The World hands out distances, not weights, so the ground and the cover blend from the same borders, each over its own width. A region holds no settings; the width belongs to the recipe in it, and says how far that recipe reaches into its neighbours. Widths are capped at half the lattice spacing, which bounds the search for the regions near a point. Every border is warped. The lookup is symmetric and deterministic, and never makes Biome selection depend on the warped borders.
 
-Height blends the recipes' settings (layer amounts, offsets, erosion, mountain thresholds) over one World-seeded noise lattice, then evaluates the noise once, so relief keeps its contrast through a blend. Every Terrain seed comes from the World seed; a recipe has no seed of its own inside a World. Neighbours with equal settings blend to exactly their shared relief, with no extra work. The ground is one function everywhere, so heights agree across regions, chunks and levels by construction. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
+Height is blended per point from the recipes of the regions with weight there. Every Terrain seed comes from the World seed; a recipe has no seed of its own inside a World. Recipes with the same wavelength on a layer share its noise, so their settings (layer amounts, erosion, mountain thresholds) are blended and the noise is evaluated once, which keeps relief's contrast through the blend. Recipes with different wavelengths are evaluated once each and their results blended. Neighbours with equal settings blend to exactly their shared relief, with no extra work. The ground is one function everywhere, so heights agree across regions, chunks and levels by construction. Analytic gradients of the source remain useful for building the terrain, not as the authoritative runtime slope.
 
 Cover blends per point, not per edge: the regions with cover weight at a point are the ones whose cover mixes there. The mix is patchy rather than averaged (each weight is compared against a patch noise, shifted by terrain measures), so crossing into another Biome shows no line. Ecotope cover still differs between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion stay coherent across regions, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
 
@@ -355,7 +355,7 @@ A Biome binds a Terrain definition to a set of Ecotopes and the rules that selec
 
 The Biome evaluates canonical tags, flags and measures at explicit, camera-independent scales. Ordered rules combine landscape context, local shape and feature provenance into Ecotope weights. Noise and coverage geometry soften or shape boundaries, for example meadows breaking up a forest or a narrow fringe following a stream. The region's Biome identity and upstream climate fields remain separate semantic inputs.
 
-Rules can overlap inside a region. Each matching rule multiplies its weight by the local share and any outer mask. Hard terrain exclusions still apply. At a two-sided boundary the reference agreement takes the larger requested blend reach in metres. The two sides evaluate a smoothstep over the same signed distance with opposite signs, giving complementary shares before tag filtering. A zero reach gives a hard edge with a half share exactly on the boundary. Both sides feed one placement pass, even when they use the same recipe.
+Rules can overlap inside a region. Each matching rule multiplies its weight by the local share and any outer mask. Hard terrain exclusions still apply. Where Biomes meet, the cover blend of §4.2 gives each Biome its own patches, and a Biome's rules apply only inside its patches, before tag filtering. Every Biome with patches in an area feeds one placement pass, even when two of them use the same recipe.
 
 ### 6.2 Ecotope
 
@@ -797,7 +797,7 @@ GPU H* evaluation and progressive canonical TIN construction are core production
 Consider a camera moving toward a hillside several kilometres away, where a river crosses two regions.
 
 1. The coordinate bridge reconstructs the camera's World position. The loader requests canonical draw levels, placement-level build radii and dependency margins. None of these requests changes seeds or content settings.
-2. The World selects Biomes from upstream fields and bounded neighbourhood preferences on the unwarped graph. It supplies the region lookup (sites, warp and border distances). WorldTerrain blends resolved terrain settings from those distances and establishes feature crossing agreements.
+2. The World selects Biomes from upstream fields and bounded neighbourhood preferences on the unwarped graph. It supplies the region lookup (sites, warp and border distances). WorldTerrain blends the regions' ground from those distances and establishes feature crossing agreements.
 3. Regional plans supply level-specific GPU H* descriptors and feature constraints. Pecania first commits coarser canonical TINs. Terrain classifies them. Their tags and measures guide finer feature plans, and their geometry, samples and error history seed finer meshes.
 4. As requests reach finer levels, Pecania partitions the prescribed parent mesh, applies child contracts and newly active feature constraints, evaluates residuals and refines dirty cavities across GPU passes. Each completed canonical level becomes the next baseline. Physics requests level 0 where needed.
 5. Each finer level publishes its own classification. The Biome independently evaluates Ecotope coverage and surface-material rules. TIN class weights and GPU shaders supply the ground's appearance.
