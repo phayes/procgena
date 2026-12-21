@@ -225,9 +225,7 @@ impl Job {
         }
         let finer;
         let field = if self.request.is_some() {
-            finer = scene
-                .key
-                .sample(generator, encoder, grid, &scene.neighbourhood)?;
+            finer = scene.ground.sample(generator, encoder, grid)?;
             &finer
         } else {
             let Surface::Field { field, .. } = &scene.surface else {

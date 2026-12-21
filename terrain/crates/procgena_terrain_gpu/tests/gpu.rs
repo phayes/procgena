@@ -3,12 +3,11 @@ mod builtin;
 use futures_lite::future::block_on;
 use glam::DVec2;
 use procgena_terrain::{
-    ChunkKey, Convergence, Elevation, RegionGraph, RegionId, RegionSpec, StitchedWorld,
+    ChunkKey, Convergence, Elevation, RegionGraph, RegionId, RegionKey, RegionSpec, StitchedWorld,
     TerrainGenerator, WorldTerrain, WorldTerrainOptions,
+    lookup::{self, Warp},
 };
-use procgena_terrain_gpu::{
-    Border, Chunk, Generator, Grid, Hit, Info, Neighbourhood, Source, Vertex,
-};
+use procgena_terrain_gpu::{Border, Chunk, Generator, Grid, Hit, Info, Source, Vertex};
 use wgpu::util::DeviceExt;
 use wgpu::{Buffer, BufferUsages as U, Device, Queue};
 
@@ -634,38 +633,49 @@ fn whole_region() {
     for (seed, level, inside, outside, inverted) in [
         (1, 4, "mountains", "plains", false),
         (2718, 5, "rolling_hills", "mountains", false),
-        (31, 4, "plains", "plains", false),
         (31, 4, "mountains", "mountains", true),
     ] {
-        let graph = RegionGraph::new(Default::default(), seed).unwrap();
-        let key = graph.region_at(DVec2::ZERO);
-        let mut src = Source::new(builtin::options(inside), seed);
-        if seed == 2718 {
-            src.terrain.edges.stiffness = 3.;
-        }
+        let mut centre = builtin::options(inside);
         if inverted {
-            let b = &mut src.terrain.base;
+            let b = &mut centre.base;
             b.swells.height = -24.;
             b.hills.height = -8.;
             b.mountains.height = -250.;
         }
-        let ring = Neighbourhood::new(&graph, key, builtin::options(outside));
+
+        // Use the centre recipe at the world origin and the other recipe everywhere
+        // outside that region.
+        let options = WorldTerrainOptions {
+            seed,
+            ..Default::default()
+        };
+        let graph = RegionGraph::new(options.regions, seed).unwrap();
+        let warp = Warp::new(seed, &options.regions.warp).unwrap();
+        let key = lookup::owner(&graph, warp.displacement(DVec2::ZERO)).unwrap();
+        let outer = builtin::options(outside);
+        let recipes = [centre.clone(), outer.clone()];
+        let world = WorldTerrain::new(
+            options,
+            std::sync::Arc::new(move |id: RegionId, _: DVec2, _: &Elevation| {
+                if id == key.id() {
+                    centre.clone()
+                } else {
+                    outer.clone()
+                }
+            }),
+        )
+        .unwrap();
         let grid = Grid {
             first: ChunkKey::new(-2, -2, level),
             width: 4,
             depth: 4,
         };
         let mut enc = d.create_command_encoder(&Default::default());
-        let field = g.sample_region(&mut enc, grid, &src, &ring).unwrap();
-        if inside == outside && !inverted {
-            let plain = g.sample(&mut enc, grid, &src).unwrap();
-            q.submit([enc.finish()]);
-            assert_eq!(
-                read::<[f32; 2]>(&d, &q, field.heights()),
-                read::<[f32; 2]>(&d, &q, plain.heights())
-            );
-            continue;
-        }
+        let field = g.sample_blended(&mut enc, grid, &world).unwrap();
+        let alone = recipes.each_ref().map(|recipe| {
+            let source = Source::new(recipe.clone(), seed);
+            g.sample(&mut enc, grid, &source).unwrap()
+        });
         let mut chunks = Vec::new();
         for z in -2..2 {
             for x in -2..2 {
@@ -675,132 +685,119 @@ fn whole_region() {
             }
         }
         q.submit([enc.finish()]);
+
+        // Check that each mesh follows the blended heights and joins its neighbours.
         let samples = read::<[f32; 2]>(&d, &q, field.heights());
-        let step = grid.first.step();
         let meshes = chunks
             .iter()
             .map(|c| snapshot(&d, &q, c))
             .collect::<Vec<_>>();
+        let step = grid.first.step();
         audit_patch(&meshes, &samples, step as f32);
 
-        // Compare with independently built world regions, sampling the
-        // whole map and placing extra probes around every mixed corner.
-        let outer = ring.neighbours.clone();
+        // Compute the expected height from each recipe sampled separately,
+        // using the CPU lookup to weight their contributions at each point.
+        let alone = alone.map(|field| read::<[f32; 2]>(&d, &q, field.heights()));
+        let widths = recipes.each_ref().map(|r| f64::from(r.edges.blend));
+        let (mut worst, mut inside_one, mut mixed) = (0f64, [0; 2], 0);
+        for z in (0..259).step_by(3) {
+            for x in (0..259).step_by(3) {
+                let i = z * 259 + x;
+                let p = grid.first.min_corner() + (DVec2::new(x as f64, z as f64) - 1.) * step;
+                let at = p + warp.displacement(p);
+                let near = lookup::candidates(&graph, at, 0., f64::INFINITY, |k: RegionKey| {
+                    Ok::<_, String>(widths[usize::from(k != key)])
+                })
+                .unwrap();
+                let share: f64 = near
+                    .iter()
+                    .zip(lookup::weights(&near, at))
+                    .filter(|(c, _)| c.key == key)
+                    .map(|(_, w)| w)
+                    .sum();
+                let [a, b] = [0, 1].map(|k| f64::from(alone[k][i][0]));
+                let error = (f64::from(samples[i][0]) - (share * a + (1. - share) * b)).abs();
+                assert!(error.is_finite(), "{error} at {p}");
+                worst = worst.max(error);
+                if share == 1. || share == 0. {
+                    inside_one[usize::from(share == 0.)] += 1;
+                } else {
+                    mixed += 1;
+                }
+            }
+        }
+        eprintln!("{inside} in {outside} maximum error {worst} m, {inside_one:?} and {mixed}");
+        assert!(inside_one.into_iter().all(|n| n > 100) && mixed > 100);
+        assert!(worst < 0.001);
+    }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn planned_borders_agree_with_reference() {
+    let (d, q, g) = setup();
+    for seed in [1, 31] {
+        let recipes = ["mountains", "plains", "rolling_hills"].map(builtin::options);
         let world = WorldTerrain::new(
             WorldTerrainOptions {
                 seed,
                 ..Default::default()
             },
             std::sync::Arc::new(move |id: RegionId, _: DVec2, _: &Elevation| {
-                if id == key.id() {
-                    src.terrain.clone()
-                } else {
-                    outer.clone()
-                }
+                recipes[(id.0 % 3) as usize].clone()
             }),
         )
         .unwrap();
-        let mut worst = 0f32;
-        let mut at = DVec2::ZERO;
-        let mut check = |x: i32, z: i32| {
-            if x.abs() > 129 || z.abs() > 129 {
-                return;
+        let grid = Grid {
+            first: ChunkKey::new(-2, -2, 4),
+            width: 4,
+            depth: 4,
+        };
+        let mut enc = d.create_command_encoder(&Default::default());
+        let field = g.sample_planned(&mut enc, grid, &world).unwrap();
+        q.submit([enc.finish()]);
+        let samples = read::<[f32; 2]>(&d, &q, field.heights());
+
+        // Check every sixth sample along both axes, then check a 5 × 5 patch
+        // around each border point of the region containing the origin.
+        let step = grid.first.step();
+        let graph = world.graph();
+        let region = graph.region(graph.region_at(DVec2::ZERO));
+        let mut probes = std::collections::BTreeSet::new();
+        for z in (-129..=129).step_by(6) {
+            probes.extend((-129..=129).step_by(6).map(|x| (x, z)));
+        }
+        for point in region.edges.iter().flat_map(|e| &e.polyline) {
+            let at = (*point / step).round().as_ivec2();
+            for z in at.y - 2..=at.y + 2 {
+                probes.extend((at.x - 2..=at.x + 2).map(|x| (x, z)));
             }
+        }
+        probes.retain(|(x, z)| x.abs() <= 129 && z.abs() <= 129);
+
+        let mut worst = 0f32;
+        for (x, z) in probes {
             let p = DVec2::new(x.into(), z.into()) * step;
             let expected = world.terrain_at(p).unwrap().uncarved_height(p);
             let actual = samples[((z + 129) * 259 + x + 129) as usize][0];
-            let diff = (expected - actual).abs();
-            assert!(diff.is_finite());
-            if diff > worst {
-                worst = diff;
-                at = p;
-            }
-        };
-        for z in (-129..=129).step_by(6) {
-            for x in (-129..=129).step_by(6) {
-                check(x, z);
-            }
+            let error = (expected - actual).abs();
+            assert!(error.is_finite());
+            worst = worst.max(error);
         }
-        for edge in &ring.centre().edges {
-            for point in &edge.polyline {
-                let a = (*point / step).round().as_ivec2();
-                for z in a.y - 2..=a.y + 2 {
-                    for x in a.x - 2..=a.x + 2 {
-                        check(x, z);
-                    }
-                }
-            }
-        }
-        eprintln!("{inside} in {outside} maximum error {worst} m at {at}");
+        eprintln!("planned seed {seed} maximum error {worst} m");
         assert!(worst < 0.01);
-
-        if seed == 1 {
-            // Some of the regions influencing this corner only touch the
-            // centre at one point. Probe both sides at metre resolution.
-            assert!(ring.regions().len() > ring.centre().edges.len() + 1);
-            let corner = ring
-                .centre()
-                .corners
-                .iter()
-                .find(|c| c.incident.len() >= 4)
-                .unwrap();
-            let lower = (corner.position / 64.).round().as_i64vec2() - glam::I64Vec2::ONE;
-            let close = Grid {
-                first: ChunkKey::new(lower.x, lower.y, 0),
-                width: 2,
-                depth: 2,
-            };
-            let mut enc = d.create_command_encoder(&Default::default());
-            let centre = Source::new(builtin::options("mountains"), seed);
-            let field = g.sample_region(&mut enc, close, &centre, &ring).unwrap();
-            q.submit([enc.finish()]);
-            let near = read::<[f32; 2]>(&d, &q, field.heights());
-            let terrains = corner
-                .incident
-                .iter()
-                .map(|&id| world.terrain(id).unwrap())
-                .collect::<Vec<_>>();
-            let mut max = 0f32;
-            for (i, sample) in near.iter().enumerate() {
-                let p = close.first.min_corner()
-                    + DVec2::new((i % 131) as f64 - 1., (i / 131) as f64 - 1.);
-                let owner = terrains.iter().find(|t| t.region().boundary.contains(p));
-                let terrain = owner
-                    .cloned()
-                    .unwrap_or_else(|| world.terrain_at(p).unwrap());
-                let error = (sample[0] - terrain.uncarved_height(p)).abs();
-                assert!(error.is_finite());
-                max = max.max(error);
-            }
-            eprintln!("four-way corner maximum error {max} m");
-            assert!(max < 0.01);
-        }
     }
 }
 
 #[test]
 #[ignore = "requires a compute adapter"]
-fn neighbourhood_rejects_conflicting_or_invalid_settings() {
-    let (d, q, g) = setup();
-    let grid = Grid::single(ChunkKey::new(0, 0, 0));
-    let graph = RegionGraph::new(Default::default(), 1).unwrap();
-    let mut ring = Neighbourhood::new(
-        &graph,
-        graph.region_at(DVec2::ZERO),
-        builtin::options("rolling_hills"),
-    );
-    let mut enc = d.create_command_encoder(&Default::default());
+fn an_open_border_rejects_an_invalid_meeting() {
+    let (d, _queue, g) = setup();
     let mut source = mixed(1);
-    assert!(g.sample_region(&mut enc, grid, &source, &ring).is_err());
-    source.border = None;
-    ring.meeting = f32::NAN;
-    assert!(g.sample_region(&mut enc, grid, &source, &ring).is_err());
-    ring.meeting = 0.;
-    let field = g.sample_region(&mut enc, grid, &source, &ring).unwrap();
-    q.submit([enc.finish()]);
-    let heights = read::<[f32; 2]>(&d, &q, field.heights());
-    assert!(heights.iter().all(|pair| pair[0].is_finite()));
-    assert!(heights.iter().any(|pair| pair[0] != pair[1]));
+    source.border.as_mut().unwrap().meeting = f32::NAN;
+    let mut enc = d.create_command_encoder(&Default::default());
+    let grid = Grid::single(ChunkKey::new(0, 0, 0));
+    assert!(g.sample(&mut enc, grid, &source).is_err());
 }
 
 fn stitched(source: &Source) -> StitchedWorld {

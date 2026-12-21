@@ -307,3 +307,121 @@ fn plains_incisions() {
         }
     }
 }
+
+/// Returns the median time in milliseconds for an odd number of runs.
+fn median(mut times: Vec<f64>) -> f64 {
+    times.sort_unstable_by(f64::total_cmp);
+    times[times.len() / 2]
+}
+
+// Compare stored and blended borders over 8 × 8 chunks near a region's interior,
+// a border and a three-region junction. Time command preparation separately
+// from submission and the wait for completion. Only the stored path includes
+// road and river carving, though these recipes have neither.
+#[test]
+#[ignore = "manual performance comparison on a compute adapter"]
+fn blended_borders() {
+    use glam::DVec2;
+    use procgena_terrain::lookup::{self, BlendSource, Warp};
+    use procgena_terrain::{Elevation, RegionId, RegionKey, WorldTerrain, WorldTerrainOptions};
+
+    let adapter = block_on(wgpu::Instance::default().request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let g = Generator::new(&d).unwrap();
+    eprintln!(
+        "{} {:?}",
+        adapter.get_info().name,
+        adapter.get_info().backend
+    );
+
+    // Match the `blended_world` example by choosing a built-in recipe from each
+    // region's ID.
+    let recipes = builtin::KEYS.map(builtin::options).to_vec();
+    let source = move |region: RegionId, _: DVec2, _: &Elevation| {
+        let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
+        recipes[hash as usize % recipes.len()].clone()
+    };
+    let options = WorldTerrainOptions {
+        seed: 1,
+        ..WorldTerrainOptions::default()
+    };
+    let world = WorldTerrain::new(options, std::sync::Arc::new(source)).unwrap();
+
+    // Return the three largest shares of the blend in descending order.
+    let warp = Warp::new(1, &world.graph().options().warp).unwrap();
+    let sharing = |p: DVec2| {
+        let at = p + warp.displacement(p);
+        let width = |key: RegionKey| {
+            BlendSource::terrain(&world, key).map(|terrain| f64::from(terrain.edges.blend))
+        };
+        let listed = lookup::candidates(world.graph(), at, 0.0, f64::INFINITY, width).unwrap();
+        let mut shares = lookup::weights(&listed, at);
+        shares.resize(shares.len().max(3), 0.0);
+        shares.sort_unstable_by(|a, b| b.total_cmp(a));
+        [shares[0], shares[1], shares[2]]
+    };
+    // Search a 32 m grid for a point where exactly the requested number of
+    // regions contribute, in roughly equal shares.
+    let place = |regions: usize| {
+        let even = 1.0 / regions as f64;
+        (0..200 * 200)
+            .map(|k| (DVec2::new(f64::from(k % 200), f64::from(k / 200)) - 100.0) * 32.0)
+            .find(|&p| {
+                let shares = sharing(p);
+                shares[regions - 1] > 0.85 * even && shares[regions..].iter().all(|&s| s == 0.0)
+            })
+            .unwrap()
+    };
+
+    for (name, regions) in [
+        ("inside a region", 1),
+        ("on a border", 2),
+        ("at a junction", 3),
+    ] {
+        let p = place(regions);
+        for level in [0, 4] {
+            let size = ChunkKey::size_at(level);
+            let key = ChunkKey::new(
+                (p.x / size).round() as i64,
+                (p.y / size).round() as i64,
+                level,
+            );
+            let grid = Grid {
+                first: ChunkKey::new(key.x - 4, key.z - 4, level),
+                width: 8,
+                depth: 8,
+            };
+            let time = |blend: bool| {
+                let (mut host, mut gpu) = (Vec::new(), Vec::new());
+                for run in 0..9 {
+                    let start = Instant::now();
+                    let mut encoder = d.create_command_encoder(&Default::default());
+                    let field = if blend {
+                        g.sample_blended(&mut encoder, grid, &world)
+                    } else {
+                        g.sample_planned(&mut encoder, grid, &world)
+                    }
+                    .unwrap();
+                    let commands = encoder.finish();
+                    let encoded = Instant::now();
+                    q.submit([commands]);
+                    d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                    let done = Instant::now();
+                    drop(field);
+                    // Skip two warm-up runs to reduce the effect of setup costs.
+                    if run >= 2 {
+                        host.push((encoded - start).as_secs_f64() * 1000.0);
+                        gpu.push((done - encoded).as_secs_f64() * 1000.0);
+                    }
+                }
+                (median(host), median(gpu))
+            };
+            let (stored, blended) = (time(false), time(true));
+            eprintln!(
+                "L{level} {name}: stored borders {:.2} ms host + {:.2} ms GPU, \
+                 blended {:.2} ms host + {:.2} ms GPU",
+                stored.0, stored.1, blended.0, blended.1
+            );
+        }
+    }
+}

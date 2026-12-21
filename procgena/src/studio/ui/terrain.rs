@@ -102,12 +102,7 @@ pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail:
                 ui.separator();
                 ui.colored_label(LIME, format!("Region  {:.2} km²", region.area_km2))
                     .on_hover_text("Area inside the entire green border, independent of zoom");
-                ui.weak(format!("·   {} neighbours", region.neighbours))
-                    .on_hover_text(format!(
-                        "Sharing an edge   {}\nTouching only at a corner   {}",
-                        region.edges,
-                        region.neighbours - region.edges
-                    ));
+                ui.weak(format!("·   {} neighbours", region.neighbours));
             }
             if !compact && ui.available_width() > 170. {
                 ui.separator();

@@ -100,7 +100,7 @@ macro_rules! kernels {
     }
 }
 kernels!(
-    corner_pins,
+    edge_ends,
     edge_profile,
     sample_field,
     sample_blended,

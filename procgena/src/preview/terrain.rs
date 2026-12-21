@@ -4,6 +4,7 @@ mod cache;
 mod export;
 mod hover;
 pub(super) use hover::Hover;
+mod land;
 mod outlines;
 mod pivot;
 mod refinement;
@@ -20,9 +21,10 @@ use super::{
 use crate::recipes;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
 use glam::{DVec2, Vec2, Vec3, Vec4};
+use land::{Land, Outline};
 use procgena_gpu::Specimen;
-use procgena_terrain::{Boundary, ChunkKey, RegionGraph};
-use procgena_terrain_gpu::{Chunk, Field, Generator, Grid, Info, Neighbourhood, Source};
+use procgena_terrain::ChunkKey;
+use procgena_terrain_gpu::{Chunk, Field, Generator, Grid, Info};
 use refinement::Job;
 use std::{sync::Arc, time::Instant};
 use wgpu::{util::DeviceExt, *};
@@ -201,7 +203,7 @@ impl TerrainView {
         128 << self.extent
     }
 
-    fn grid(self, ring: &Neighbourhood) -> Grid {
+    fn grid(self, outline: &Outline) -> Grid {
         let level = self.extent - u8::from(self.extent >= 4);
         // Biomes only need rows and columns touching the central polygon.
         let radius = if self.biome {
@@ -216,18 +218,16 @@ impl TerrainView {
         if self.extent >= Self::REGION {
             // A warped cell can cross the nominal square even with the
             // default spacing. Add only the rows or columns it needs.
-            let count = if self.extent == Self::REGION {
-                1
+            let others = if self.extent == Self::REGION {
+                &[]
             } else {
-                ring.regions().len()
+                outline.others.as_slice()
             };
             let tile = ChunkKey::new(0, 0, level).size();
             let margin = DVec2::splat(0.0625 * tile);
-            for region in &ring.regions()[..count] {
-                for &p in region.edges.iter().flat_map(|e| &e.polyline) {
-                    lo = lo.min(((p - margin) / tile).floor().as_i64vec2());
-                    hi = hi.max(((p + margin) / tile).ceil().as_i64vec2());
-                }
+            for &p in outline.centre.iter().chain(others).flatten() {
+                lo = lo.min(((p - margin) / tile).floor().as_i64vec2());
+                hi = hi.max(((p + margin) / tile).ceil().as_i64vec2());
             }
         }
         Grid {
@@ -252,28 +252,44 @@ impl TerrainKey {
             && self.neighbours == other.neighbours
     }
 
+    fn ground(&self) -> Result<Ground, String> {
+        Ok(match &self.standalone {
+            Some(region) => Ground::Standalone(region.clone()),
+            None => Ground::Blended(Box::new(Land::new(
+                self.seed,
+                recipes::terrain(&self.recipe)?,
+                recipes::terrain(&self.neighbours)?,
+            )?)),
+        })
+    }
+}
+
+/// The source of ground heights for the preview.
+enum Ground {
+    /// The Biome preview shows one region with its rivers and roads.
+    Standalone(Arc<procgena_biome::PlacementRegion>),
+    /// The Terrain preview blends the centre region into its neighbours.
+    Blended(Box<Land>),
+}
+
+impl Ground {
     fn sample(
         &self,
         generator: &Generator,
         encoder: &mut CommandEncoder,
         grid: Grid,
-        region: &Neighbourhood,
     ) -> Result<Field, String> {
-        if let Some(placement) = &self.standalone {
-            generator.sample_planned(encoder, grid, placement.terrain())
-        } else {
-            let source = Source::new(recipes::terrain(&self.recipe)?, self.seed);
-            generator.sample_region(encoder, grid, &source, region)
+        match self {
+            Self::Standalone(region) => generator.sample_planned(encoder, grid, region.terrain()),
+            Self::Blended(land) => generator.sample_blended(encoder, grid, land.as_ref()),
         }
     }
 
-    fn neighbourhood(&self) -> Result<Neighbourhood, String> {
-        let graph = RegionGraph::new(Default::default(), self.seed).map_err(|e| e.to_string())?;
-        Ok(Neighbourhood::new(
-            &graph,
-            graph.region_at(DVec2::ZERO),
-            recipes::terrain(&self.neighbours)?,
-        ))
+    fn outline(&self) -> Result<Outline, String> {
+        match self {
+            Self::Standalone(region) => Outline::standalone(region.terrain().region()),
+            Self::Blended(land) => land.outline(),
+        }
     }
 }
 
@@ -347,12 +363,11 @@ pub struct RegionStats {
     pub grid: Grid,
     pub area_km2: f64,
     pub neighbours: usize,
-    pub edges: usize,
 }
 
 pub(super) struct Scene {
     key: TerrainKey,
-    neighbourhood: Neighbourhood,
+    ground: Ground,
     region: RegionStats,
     pub centre: Vec2,
     pub half: Vec2,
@@ -500,11 +515,10 @@ impl Stage {
         &self,
         d: &Device,
         encoder: &mut CommandEncoder,
-        key: &TerrainKey,
+        ground: &Ground,
         grid: Grid,
-        region: &Neighbourhood,
     ) -> Result<Surface, String> {
-        let field = key.sample(&self.generator, encoder, grid, region)?;
+        let field = ground.sample(&self.generator, encoder, grid)?;
         let range = d.create_buffer(&BufferDescriptor {
             label: Some("Terrain sample range"),
             size: 8,
@@ -540,34 +554,25 @@ impl Stage {
         view: TerrainView,
         key: TerrainKey,
     ) -> Result<Scene, String> {
-        let region = key.neighbourhood()?;
-        let grid = view.grid(&region);
+        let ground = key.ground()?;
+        let outline = ground.outline()?;
+        let grid = view.grid(&outline);
         let half =
             Vec2::new(grid.width as f32, grid.depth as f32) * (0.5 * grid.first.size() as f32);
         let centre = grid.first.min_corner().as_vec2() + half;
-        let surface = self.sample(d, encoder, &key, grid, &region)?;
-        let Boundary::Polygon(points) = &region.centre().boundary else {
-            return Err("Expected a finite world region".into());
-        };
+        let surface = self.sample(d, encoder, &ground, grid)?;
         Ok(Scene {
             key,
             surface,
             centre,
             half,
-            outlines: outlines::upload(d, &region, centre, half.max_element(), view.biome),
+            outlines: outlines::upload(d, &outline, centre, half.max_element(), view.biome),
             region: RegionStats {
                 grid,
-                area_km2: area_km2(points),
-                neighbours: region.regions().len() - 1,
-                edges: region
-                    .centre()
-                    .edges
-                    .iter()
-                    .filter_map(|edge| edge.neighbor)
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .len(),
+                area_km2: outline.area_km2,
+                neighbours: outline.centre.len(),
             },
-            neighbourhood: region,
+            ground,
         })
     }
 
@@ -617,9 +622,8 @@ impl Stage {
             }) {
                 // The world graph, visible tiles and outline index are
                 // independent of both recipes, including their borders.
-                scene.neighbourhood.neighbours = recipes::terrain(&key.neighbours)?;
-                scene.surface =
-                    self.sample(d, encoder, &key, scene.region.grid, &scene.neighbourhood)?;
+                scene.ground = key.ground()?;
+                scene.surface = self.sample(d, encoder, &scene.ground, scene.region.grid)?;
                 scene.key = key;
                 scene
             } else {

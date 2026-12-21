@@ -310,8 +310,7 @@ impl Generator {
                 elevation: plan.elevation.clone(),
                 border: None,
             };
-            let natural =
-                self.sample_lattice(encoder, lattice, &descriptor, None, None, Some(&plan))?;
+            let natural = self.sample_lattice(encoder, lattice, &descriptor, None, Some(&plan))?;
             let params = upload(d, "feature parameters", &[index.settings]);
             let edges = upload(d, "ownership polygon", &index.edges);
             let stations = upload(d, "water and road stations", &index.stations);

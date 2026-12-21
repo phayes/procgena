@@ -2546,7 +2546,7 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   design.
 - **Status (2026-12-21):** design revised (weights as products over
   pairs of sites, candidate sites built per block on the host). Built
-  and tested, beside the old path and not yet used by any World:
+  and tested, beside the old path and not yet used by any generated World:
   - the engine-free lookup (`procgena_terrain::lookup`): the regions
     that can matter in an area, their weights at a point, and the warp;
   - a terrain recipe's blend width, `edges.blend`;
@@ -2554,15 +2554,64 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     (`Generator::sample_blended`, `sample_blended_area`), one
     evaluation per distinct terrain with weight at a sample;
   - `WorldTerrain` as a source for it, and the `blended_world` example,
-    which writes shaded images of the default world's blended ground.
+    which writes shaded images of the default world's blended ground;
+  - Studio's Terrain editor, which shows a region and its neighbours on
+    the blended ground, with outlines traced from the same lookup
+    (`lookup::outline`). The stored-border sampler it used is gone.
+    Studio's Biome preview shows one region alone, with its rivers and
+    roads, and stays on the planned path. Its World map still draws
+    stored outlines.
 - **What the images showed, and show now:** the first weights had a
   flat shoulder at 50/50, which read as a terraced ribbon along every
   border between regions at very different heights. The weights were
   rebuilt without it (section 3 of the design): such a border is now one
   smooth scarp. Still to tune from pictures: the built-in recipes all
-  blend over the default 150 m, which is steep where the sea floor meets
-  land, and borders barely wander at the default warp, 50 m at most over
+  blend over the default 300 m, and ocean and mountains may want more;
+  and borders barely wander at the default warp, 50 m at most over
   wiggles 400 m long.
+- **Measured 2026-12-21.** The
+  [`blended_borders` timing](terrain/crates/procgena_terrain_gpu/tests/performance.rs)
+  on Apple M1 Max Metal, optimized test profile: median wall time in ms
+  over seven warm runs after two warm-ups, for the ground of 8 × 8
+  chunks of the default world with the built-in recipes, seed 1. Host
+  is encoding and packing; GPU is submission to completion. The stored
+  path (`sample_planned`) also carves and writes water context, of
+  which these recipes have none. Mesh building is outside both.
+
+  | Chunks around a point | Stored host | Stored GPU | Blended host | Blended GPU |
+  |---|---:|---:|---:|---:|
+  | Level 0, inside a region | 2.5 | 6.6 | 6.5 | 1.8 |
+  | Level 0, on a border | 3.6 | 9.9 | 7.0 | 2.3 |
+  | Level 0, at a junction | 2.4 | 7.7 | 6.7 | 1.5 |
+  | Level 4, inside a region | 35.8 | 66.9 | 14.0 | 3.6 |
+  | Level 4, on a border | 32.9 | 63.0 | 14.5 | 4.3 |
+  | Level 4, at a junction | 35.6 | 67.0 | 14.5 | 3.3 |
+
+  These figures predate a fix to the test, and are to be measured again
+  on an idle machine. They placed the points loosely (the one inside a
+  region had 13% of a second region in it) and counted finishing the
+  commands as GPU time. A level 4 batch is 8 km wide, so it takes in
+  borders and junctions wherever it stands.
+
+  Host and GPU together, the blend is 1.1 to 1.5 times faster at level 0
+  and 5 to 6 times faster at level 4, where a batch spans some twenty
+  regions and the stored path samples its lattice once for each. The
+  GPU pass alone is 3 to 5 times faster at level 0, but the host takes two
+  to three times as long as on the stored path: it searches for each
+  block's regions, and nothing there is cached or shared between blocks
+  yet.
+  Meshing the chunks often costs more than either. The survey stencil is
+  not built for the blend, so it is not timed.
+- **Smoothness, measured 2026-12-21** on 4 km squares of the default
+  world, seeds 1 to 4, sampled every 4 m, by a one-off program that was
+  not kept, the built-in recipes with their
+  noise layers off so that mostly the borders show. At the default blend
+  of 300 m the steepest slope is 1.4, against 10.4 with stored borders;
+  0.76% of the land is steeper than 45°, against 0.87%; and the slope
+  changes by at most 0.05 from one sample to the next, against 5.6. With
+  the noise on, 1.9% is steeper than 45°, against 1.2%. The stored path
+  widens its strip where two regions' heights lie far apart, and the
+  blend does not.
 - **Limits of what is built:** a block of samples may list at most 96
   regions, so samples more than 256 m apart (chunk levels above 8, for
   regions 2 km wide) are refused; a blend is at least 1 m wide; the
@@ -2571,8 +2620,8 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
 - **Next:** read owners back from the GPU; lists for cells finer than a
   block, so coarse levels can be sampled; merge terrains that share a
   wavelength and keep contrast between those that don't (section 4 of
-  the design); then switch `WorldTerrain`'s chunks and Studio to the
-  blended ground, with timings and screenshots, and settle the warp's
+  the design); then switch `WorldTerrain`'s chunks and Studio's World map
+  to the blend, with timings and screenshots, and settle the warp's
   strength from them.
 
 #### TR: Retire the CPU terrain height
@@ -3421,9 +3470,10 @@ which stay in [TF](#tf-terrain-features-as-proper-features).
   - **CT6, GPU `H*` sampling.** Nibe provides gradient interpolation
     and PCG3D. Procgena preserves its signed corner fold, separate seeds,
     coverage, ridges, erosion, elevation, tilt and bumps. GPU profiles
-    handle an open divider or a closed world region with warped borders,
-    multi-way corners and one surrounding recipe. Independent settings
-    per neighbour, adaptive probes and TF carving remain open.
+    handle an open divider between two recipes. Whole regions and their
+    neighbours are [blended](#ib-implicit-region-blending) per sample,
+    each with its own settings. Adaptive probes and TF carving remain
+    open.
   - **CT7, GPU-resident products.** Studio draws validated buffers and
     queries read the same triangles. Asynchronous tile reports drive
     Studio's draw selection. Add a spatial index for the linear face search,
@@ -3443,9 +3493,9 @@ which stay in [TF](#tf-terrain-features-as-proper-features).
     compaction and display transitions with the [batched edit timings](#gpu-terrain-performance).
   - **CT9, conformance and activation.** On M1 Max Metal, 489,301
     single-region comparisons against the Rust reference stayed within
-    4.80 mm. The warped 2 × 2 fixture stayed within 0.86 mm. The two
-    4 × 4 neighbourhood fixtures stayed within 1.32 mm of the World
-    at the points tested, including a 1 m grid at a four-way corner. Shared
+    4.80 mm. The warped 2 × 2 fixture stayed within 0.86 mm. Three
+    4 × 4 blended fixtures stayed within 0.1 mm of their recipes' own
+    GPU ground, mixed in the shares the CPU lookup gives. Shared
     vertices and normals matched bitwise. Reversed builds and a cold
     isolated rebuild reproduced the mesh bytes. These are fixture
     results. Qualify arithmetic on the renderer, including Metal math,

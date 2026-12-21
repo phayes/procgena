@@ -20,7 +20,6 @@ struct Relief {
     stiffness: f32,
 }
 struct Zone {
-    bounds: vec4f,
     fade: f32, strip: f32, reach: f32, count: u32,
     edges: array<u32,16>,
 }
@@ -42,12 +41,11 @@ struct Field {
     bumps: u32,
     zone_count: u32,
     edge_count: u32,
-    mixed_count: u32,
     open_border: u32,
     stencil: f32,
-    bump_base:u32, extent:f32, padding:vec2u,
-    zones: array<Zone,32>,
-    edges: array<Edge,128>,
+    bump_base:u32, extent:f32, padding:array<u32,3>,
+    zones: array<Zone,2>,
+    edges: array<Edge,16>,
 }
 struct Segment {
     start: vec2f, end: vec2f, direction: vec2f, length: f32, along: f32,
@@ -149,11 +147,9 @@ fn weighted_mean(a: f32, b: f32) -> f32 {
     return (x*a + y*b)/(x+y);
 }
 
-// The first four floats per edge hold the agreed height above world
-// elevation and its offset from that edge's own profile, at both ends.
-// Include every region incident at the corner, even on like-recipe edges.
+// Store the shared height at each end of the edge, relative to world elevation.
 @compute @workgroup_size(WORKGROUP_SIZE)
-fn corner_pins(@builtin(global_invocation_id) id: vec3u) {
+fn edge_ends(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x/2u;
     if i >= field.edge_count { return; }
     let k = id.x%2u;
@@ -162,33 +158,25 @@ fn corner_pins(@builtin(global_invocation_id) id: vec3u) {
     let sigma = scales[edge.scale+k*edge.steps];
     let a = scaled(0u, block, vec2f(0.), sigma[0].xyz);
     let b = scaled(1u, block, vec2f(0.), sigma[1].xyz);
-    let baseline = select(b, weighted_mean(a,b), i < field.mixed_count);
-    let agreed = select(mix(b,a,edge.weights[k]), baseline, field.open_border != 0u);
-    profile[2u*id.x] = agreed;
-    profile[2u*id.x+1u] = agreed-baseline;
-}
-
-fn pin(i: u32, edge: Edge, s: f32) -> f32 {
-    return profile[4u*i+1u] * (1.-smoother(s/edge.ramp))
-         + profile[4u*i+3u] * (1.-smoother((edge.length-s)/edge.ramp));
+    profile[id.x] = weighted_mean(a,b);
 }
 
 // The complete binary subdivision of each 32 m interval is small enough
 // to sample in parallel. Both sides traverse the same adaptive subtree.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn edge_profile(@builtin(global_invocation_id) id: vec3u) {
-    let out = 4u*field.edge_count+id.x;
+    let out = 2u*field.edge_count+id.x;
     if out >= arrayLength(&profile) { return; }
     var i = 0u;
-    var hi = field.mixed_count;
+    var hi = field.edge_count;
     while hi-i > 1u {
         let mid = (i+hi)/2u;
         if field.edges[mid].knots > id.x { hi = mid; } else { i = mid; }
     }
     let edge = field.edges[i];
     let j = id.x-edge.knots;
-    if j == 0u { profile[out] = profile[4u*i]; return; }
-    if j == 32u*edge.intervals { profile[out] = profile[4u*i+2u]; return; }
+    if j == 0u { profile[out] = profile[2u*i]; return; }
+    if j == 32u*edge.intervals { profile[out] = profile[2u*i+1u]; return; }
     let s = f32(j) * (edge.length / f32(edge.intervals) / 32.);
     var lo = edge.first;
     hi = lo+edge.count;
@@ -206,7 +194,7 @@ fn edge_profile(@builtin(global_invocation_id) id: vec3u) {
     let p = seg.direction * (t - f32(part)*len);
     let a = scaled(0u,seg.first+part,p,scale_at(edge,0u,s));
     let b = scaled(1u,seg.first+part,p,scale_at(edge,1u,s));
-    profile[out] = weighted_mean(a,b) + pin(i,edge,s);
+    profile[out] = weighted_mean(a,b);
 }
 
 fn profile_at(i: u32, along: f32, h: vec3f) -> f32 {
@@ -232,11 +220,7 @@ fn profile_at(i: u32, along: f32, h: vec3f) -> f32 {
         let share = saturate((s-profile[2u*a])/(profile[2u*b]-profile[2u*a]));
         return mix(profile[2u*a+1u], profile[2u*b+1u], share);
     }
-    if i >= field.mixed_count {
-        // Like neighbours follow the local relief, with corner offsets.
-        return field.relief[1].offset + dot(h,scale_at(edge,1u,s)) + pin(i,edge,s);
-    }
-    let base = 4u*field.edge_count+edge.knots;
+    let base = 2u*field.edge_count+edge.knots;
     let interval = edge.length / f32(edge.intervals);
     let t = s/interval;
     var a = min(u32(t),edge.intervals-1u)*32u;
@@ -257,38 +241,18 @@ fn power16(x: f32) -> f32 {
     return x8*x8;
 }
 
-// Cast to +X against the actual polylines. Half-open segments count a
-// shared vertex once. The open divider instead has two unbounded sides.
+// For an open border, return 0 on the west side and 1 on the east side.
 fn owner(p: vec2f) -> u32 {
-    // The carve pass combines the independently evaluated regional fields.
+    // Planned regions are sampled one at a time and combined during carving.
     if field.open_border == 2u { return 0u; }
-    if field.open_border != 0u {
-        for (var k = 0u; k < field.edges[0].count; k++) {
-            let a = segments[k].start;
-            let b = segments[k].end;
-            if p.y >= min(a.y,b.y) && p.y <= max(a.y,b.y) {
-                return select(0u,1u,p.x > mix(a.x,b.x,(p.y-a.y)/(b.y-a.y)));
-            }
+    for (var k = 0u; k < field.edges[0].count; k++) {
+        let a = segments[k].start;
+        let b = segments[k].end;
+        if p.y >= min(a.y,b.y) && p.y <= max(a.y,b.y) {
+            return select(0u,1u,p.x > mix(a.x,b.x,(p.y-a.y)/(b.y-a.y)));
         }
-        return 0u;
     }
-    for (var i = 0u; i < field.zone_count; i++) {
-        let bounds = field.zones[i].bounds;
-        if any(p < bounds.xy) || any(p > bounds.zw) { continue; }
-        var inside = false;
-        for (var j = 0u; j < field.zones[i].count; j++) {
-            let edge = field.edges[field.zones[i].edges[j]];
-            for (var k = edge.first; k < edge.first+edge.count; k++) {
-                let a = segments[k].start;
-                let b = segments[k].end;
-                if (a.y > p.y) != (b.y > p.y) {
-                    if p.x < mix(a.x,b.x,(p.y-a.y)/(b.y-a.y)) { inside = !inside; }
-                }
-            }
-        }
-        if inside { return i; }
-    }
-    return field.zone_count;
+    return 0u;
 }
 
 // Distance and scales use the clamped foot. The target follows the
@@ -303,11 +267,10 @@ fn foot(seg: Segment, p: vec2f) -> vec3f {
 fn joined(block: u32, local: vec2f) -> f32 {
     let p = blocks[block].origin + local;
     let zone = owner(p);
-    let side = min(zone,1u);
+    let side = zone;
     let r = field.relief[side];
     let h = layers(r,block,local);
     let own = r.offset + h.x+h.y+h.z;
-    if zone == field.zone_count { return own; }
     let reach = field.zones[zone].reach;
     var m = reach;
     for (var j = 0u; j < field.zones[zone].count; j++) {

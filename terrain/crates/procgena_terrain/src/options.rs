@@ -269,30 +269,29 @@ pub struct MountainLayer {
     pub octaves: u32,
 }
 
-/// How a terrain meets its neighbours.
+/// Controls how terrain changes across region borders.
 ///
-/// Along a shared border with a terrain of different relief, both
-/// neighbours agree on one height profile. Each meets it exactly on the
-/// border and gives way to its own ground within a strip beside it.
+/// With stored borders, both regions meet at a shared height along the border.
+/// Use `stiffness` and `margin` to control how they meet. Blended terrain uses
+/// only `blend` to control how far each region extends into its neighbours.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeOptions {
-    /// How strongly this terrain keeps its own shape at a border, compared
-    /// with its neighbour. The agreed border height is a mix of both sides'
-    /// own heights, weighted by stiffness. Must be positive.
+    /// How much this terrain influences the shared border height. A higher
+    /// value than its neighbour's pulls the border height closer to this
+    /// terrain's own height. Must be positive.
     pub stiffness: f32,
-    /// The narrowest strip, in metres, over which this terrain gives way
-    /// from the agreed border height to its own ground; the strip widens
-    /// where the two sides' typical heights lie far apart. Must be positive
-    /// and at most [`MAX_MARGIN`]. Wider margins give gentler transitions.
+    /// Minimum distance in metres for this terrain to return to its own height
+    /// from the border. A wider margin gives a gentler slope. The strip widens
+    /// when the two terrains differ greatly in height.
+    /// Must be positive and at most [`MAX_MARGIN`].
     pub margin: f32,
-    /// How far this terrain fades into neighbouring regions, in metres. A
-    /// wider blend gives a gentler transition. Each side sets its own width.
-    /// Where only two regions meet, each contributes half the ground height at
-    /// the border, even if their widths differ.
+    /// How far this terrain fades into its neighbours, in metres. Larger values
+    /// give a gentler transition. Where only two regions contribute, each supplies
+    /// half the height at the border even if their blend widths differ.
     ///
-    /// Choose a value from [`MIN_BLEND`] to [`MAX_BLEND`] inclusive. A World
-    /// limits the effective width to half its region spacing.
+    /// Choose a value from [`MIN_BLEND`] to [`MAX_BLEND`] inclusive. The effective
+    /// width cannot exceed half the World's region spacing.
     pub blend: f32,
 }
 
@@ -328,7 +327,7 @@ impl Default for EdgeOptions {
         Self {
             stiffness: 1.0,
             margin: 100.0,
-            blend: 150.0,
+            blend: 300.0,
         }
     }
 }

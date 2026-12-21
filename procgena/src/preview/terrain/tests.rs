@@ -9,6 +9,14 @@ fn terrain(key: &str) -> TerrainRecipe {
     (*LIBRARY.resolve::<TerrainRecipe>(key).unwrap()).clone()
 }
 
+/// Returns the Terrain preview's blended land. Panics for a Biome preview.
+fn blended(ground: &Ground) -> &Land {
+    match ground {
+        Ground::Blended(land) => land,
+        Ground::Standalone(_) => panic!("expected blended land"),
+    }
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
@@ -55,25 +63,17 @@ fn terrain_edits_reach_the_gpu_and_export_the_committed_extent() {
             scene.key.recipe.value["base"]["mountains"]["height"],
             height
         );
-        assert_eq!(scene.neighbourhood.neighbours.base.mountains.height, 350.);
+        let land = blended(&scene.ground);
+        assert_eq!(land.inside.base.mountains.height, height as f32);
+        assert_eq!(land.outside.base.mountains.height, 350.);
         assert!(stage.read_vertices(&device, &queue, &scene.key, 1).is_err());
     }
     // Self uses the unsaved draft across the border. While held still,
     // a slider should never start refining or re-sample on release.
     preview.neighbour = None;
     assert!(tick(&mut stage, &preview, 700));
-    assert_eq!(
-        stage
-            .scene
-            .as_ref()
-            .unwrap()
-            .neighbourhood
-            .neighbours
-            .base
-            .mountains
-            .height,
-        590.
-    );
+    let land = blended(&stage.scene.as_ref().unwrap().ground);
+    assert_eq!(land.outside.base.mountains.height, 590.);
     assert!(!tick(&mut stage, &preview, 1000));
     preview.terrain.provisional = false;
     assert!(!tick(&mut stage, &preview, 1001));
@@ -320,30 +320,18 @@ fn swap_and_self_preserve_the_edited_recipes_seed() {
     let outside = Specimen::of(&terrain("plains")).seeded(11);
     let mut view = TerrainView::default();
     let fixed = view.key(&active, Some(&outside));
-    assert_eq!(
-        fixed.neighbourhood().unwrap().neighbours.base.elevation,
-        10.
-    );
+    let elevations = |key: &TerrainKey| {
+        let ground = key.ground().unwrap();
+        let land = blended(&ground);
+        (land.inside.base.elevation, land.outside.base.elevation)
+    };
+    assert_eq!(elevations(&fixed), (60., 10.));
     view.swap = true;
     let swapped = view.key(&active, Some(&outside));
     assert_eq!(swapped.seed, 23);
-    assert_eq!(
-        swapped.neighbourhood().unwrap().neighbours.base.elevation,
-        60.
-    );
-    assert_eq!(
-        recipes::terrain(&swapped.recipe).unwrap().base.elevation,
-        10.
-    );
+    assert_eq!(elevations(&swapped), (10., 60.));
     let matched = view.key(&active, None);
-    assert_eq!(
-        matched.neighbourhood().unwrap().neighbours.base.elevation,
-        60.
-    );
-    assert_eq!(
-        recipes::terrain(&matched.recipe).unwrap().base.elevation,
-        60.
-    );
+    assert_eq!(elevations(&matched), (60., 60.));
 }
 
 #[test]
@@ -351,7 +339,8 @@ fn region_and_wide_show_the_same_place_at_two_densities() {
     let mut view = TerrainView::default();
     let recipe = Specimen::of(&terrain("mountains")).seeded(1);
     let plains = Specimen::of(&terrain("plains"));
-    let region = view.key(&recipe, Some(&plains)).neighbourhood().unwrap();
+    let ground = view.key(&recipe, Some(&plains)).ground().unwrap();
+    let region = ground.outline().unwrap();
     let grid = view.grid(&region);
     assert_eq!(grid.first.min_corner(), DVec2::splat(-2048.));
     assert_eq!(grid.first.step(), 16.);
@@ -371,17 +360,14 @@ fn region_and_wide_show_the_same_place_at_two_densities() {
     let hills = Specimen::of(&terrain("rolling_hills"));
     let other = view.key(&recipe, Some(&hills));
     assert!(other != key);
-    let ring = other.neighbourhood().unwrap();
-    assert_eq!(ring.neighbours.base, terrain("rolling_hills").terrain.base);
-    assert_eq!(ring.centre().edges.len(), 5);
-    assert_eq!(
-        recipes::terrain(&other.recipe)
-            .unwrap()
-            .base
-            .mountains
-            .height,
-        350.
-    );
+    let ground = other.ground().unwrap();
+    let land = blended(&ground);
+    assert_eq!(land.outside.base, terrain("rolling_hills").terrain.base);
+    assert_eq!(land.inside.base.mountains.height, 350.);
+    // Changing the neighbour recipe should leave all borders in place.
+    let again = ground.outline().unwrap();
+    assert_eq!(again.centre, region.centre);
+    assert_eq!(again.others, region.others);
 }
 
 #[test]
@@ -405,27 +391,94 @@ fn extent_follows_the_actual_outline() {
     for seed in [0, 1, 5, 31, 104, 2718, 99999, u32::MAX] {
         let mut view = TerrainView::default();
         let recipe = Specimen::of(&terrain("mountains")).seeded(seed);
-        let ring = view.key(&recipe, None).neighbourhood().unwrap();
+        let outline = view.key(&recipe, None).ground().unwrap().outline().unwrap();
         for extent in [TerrainView::REGION, TerrainView::WIDE] {
             view.extent = extent;
-            let grid = view.grid(&ring);
+            let grid = view.grid(&outline);
             let low = grid.first.min_corner();
             let high = low + DVec2::new(grid.width.into(), grid.depth.into()) * grid.first.size();
-            let regions = if extent == TerrainView::REGION {
-                &ring.regions()[..1]
+            let others = if extent == TerrainView::REGION {
+                &[]
             } else {
-                ring.regions()
+                outline.others.as_slice()
             };
-            for region in regions {
-                let Boundary::Polygon(pts) = &region.boundary else {
-                    panic!()
+            for p in outline.centre.iter().chain(others).flatten() {
+                assert!(
+                    p.cmpgt(low).all() && p.cmplt(high).all(),
+                    "seed {seed}, point {p}"
+                );
+            }
+        }
+    }
+}
+
+/// Checks that borders appear in both map and orbit views. Set
+/// `PROCGENA_BLEND_IMAGES` to an existing folder to save both views as PNGs
+/// for each recipe pair.
+#[test]
+#[ignore = "requires a GPU"]
+fn a_region_and_its_neighbours_are_drawn_blended() {
+    use super::super::Preview;
+    use futures_lite::future::block_on;
+    use std::time::Duration;
+
+    let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let mut stage = Stage::new(&d, &q).unwrap();
+    let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+    let folder = std::env::var_os("PROCGENA_BLEND_IMAGES").map(std::path::PathBuf::from);
+    let size = [768; 2];
+    let mut now = Instant::now();
+    for (inside, outside) in [
+        ("mountains", "rolling_hills"),
+        ("islands", "shallow_ocean"),
+        ("desert", "badlands"),
+    ] {
+        preview.main.specimen = Specimen::of(&terrain(inside)).seeded(1);
+        preview.neighbour = Some(Specimen::of(&terrain(outside)));
+
+        // Wait for validation results for the entire preview.
+        for _ in 0..5000 {
+            let mut encoder = d.create_command_encoder(&Default::default());
+            now += Duration::from_millis(40);
+            if stage
+                .update(&d, &mut encoder, &preview, now, size, None)
+                .unwrap()
+            {
+                q.submit([encoder.finish()]);
+                d.poll(PollType::wait_indefinitely()).unwrap();
+            }
+            if preview.terrain_stats().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let stats = preview.terrain_stats().unwrap().unwrap();
+        assert_eq!(stats.mesh.status, 2, "{inside} in {outside}");
+        assert!(stats.region.neighbours >= 3);
+
+        // Turning borders on should visibly change both views.
+        for map in [true, false] {
+            preview.terrain.set_map(map);
+            let draw = |borders| {
+                let view = TerrainView {
+                    borders,
+                    ..preview.terrain
                 };
-                for p in pts {
-                    assert!(
-                        p.cmpgt(low).all() && p.cmplt(high).all(),
-                        "seed {seed}, point {p}"
-                    );
-                }
+                terrain_pixels(&d, &q, &stage, view, size)
+            };
+            let (lined, plain) = (draw(true), draw(false));
+            let changed = lined.iter().zip(plain.iter()).filter(|(a, b)| a != b);
+            assert!(changed.count() > 1000, "{inside} in {outside}");
+            if let Some(folder) = &folder {
+                let name = format!(
+                    "{inside}_in_{outside}_{}.png",
+                    if map { "map" } else { "orbit" }
+                );
+                let path = folder.join(name);
+                image::save_buffer(path, &lined, size[0], size[1], image::ColorType::Rgba8)
+                    .unwrap();
             }
         }
     }
@@ -691,7 +744,9 @@ fn mountains_prepare_zoom_and_discard_obsolete_detail() {
         assert!(preview.terrain_detail().is_none());
         assert!(preview.terrain_stats().is_none());
         let scene = stage.scene.as_ref().unwrap();
-        assert_eq!(scene.neighbourhood.neighbours.base.mountains.height, height);
+        let land = blended(&scene.ground);
+        assert_eq!(land.inside.base.mountains.height, height);
+        assert_eq!(land.outside.base.mountains.height, height);
         assert!(stage.read_vertices(&d, &q, &key, faces).is_err());
     }
 }

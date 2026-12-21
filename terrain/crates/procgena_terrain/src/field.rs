@@ -149,49 +149,6 @@ pub fn meeting(sides: [&TerrainOptions; 2], exponent: f32) -> [Meeting; 2] {
     })
 }
 
-/// Total spread of the relief layers before they converge at the border.
-pub fn relief_amplitude(terrain: &TerrainOptions) -> f32 {
-    crate::converge::total_spread(crate::relief::Relief::new(terrain).spreads())
-}
-
-/// Convergence parameters for one terrain along a shared edge. The GPU
-/// interpolates these equally spaced scales, including both endpoints.
-/// No field values or corner heights are evaluated here.
-pub struct EdgeSettings {
-    pub scales: Vec<[f32; 3]>,
-    pub fade: f32,
-    pub pin_ramp: f32,
-}
-
-/// Use the same layer schedule, fade and corner ramp as the region planner.
-/// Supply a validated terrain, target and positive edge length in metres.
-pub fn edge_settings(
-    terrain: &TerrainOptions,
-    target: &crate::EdgeTarget,
-    length: f64,
-) -> EdgeSettings {
-    use crate::{
-        border::{EdgeScales, pin_ramp},
-        converge::fade_width,
-        relief::Relief,
-    };
-    let spreads = Relief::new(terrain).spreads();
-    let scales = EdgeScales::new(spreads, target, length);
-    EdgeSettings {
-        scales: scales
-            .samples
-            .into_iter()
-            .map(|s| s.map(|v| v as f32))
-            .collect(),
-        fade: fade_width(
-            spreads,
-            std::slice::from_ref(target),
-            terrain.edges.margin.into(),
-        ) as f32,
-        pin_ramp: pin_ramp(length) as f32,
-    }
-}
-
 /// Distance at which a segment drops out of the border blend entirely.
 pub fn border_reach(fade: f32, strip: f32) -> f32 {
     crate::border::REACH_FACTOR as f32 * fade.max(strip)

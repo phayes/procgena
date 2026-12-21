@@ -309,6 +309,96 @@ pub fn most_candidates(graph: &RegionGraph, radius: f64, max_width: f64) -> f64 
     rows * columns
 }
 
+/// Returns the region whose site is closest to `q`, in world metres.
+/// For a ground point `p`, pass `p + warp.displacement(p)` to follow curved borders.
+/// Returns `None` if `q` is non-finite or the search exceeds the graph's range.
+pub fn owner(graph: &RegionGraph, q: DVec2) -> Option<RegionKey> {
+    sites_within(graph, q, widest_gap(graph))?
+        .into_iter()
+        .min_by(|a, b| {
+            let near = |site: DVec2| site.distance_squared(q);
+            near(a.1).total_cmp(&near(b.1)).then(a.0.cmp(&b.0))
+        })
+        .map(|(key, _)| key)
+}
+
+/// One stretch of a region's border, shared with a single neighbour.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Side {
+    /// The region across the border.
+    pub neighbour: RegionKey,
+    /// Border points from one corner to the next, in world metres (x, z).
+    pub line: Vec<DVec2>,
+}
+
+/// Traces a region's border for drawing a map or estimating its area.
+/// The sides form a closed loop, with each side ending where the next begins.
+///
+/// Use the World's [`Warp`] to follow the same curves as the terrain. `spacing`
+/// sets the maximum gap in metres between samples before the border bends.
+/// Smaller gaps capture finer curves. If the warp folds the border back on
+/// itself, the outline may be inaccurate.
+///
+/// Returns `None` if the search for neighbours exceeds the graph's range.
+///
+/// # Panics
+///
+/// Panics if `spacing` is zero, negative or NaN.
+pub fn outline(
+    graph: &RegionGraph,
+    warp: &Warp,
+    key: RegionKey,
+    spacing: f64,
+) -> Option<Vec<Side>> {
+    assert!(spacing > 0.0, "the spacing of the points must be positive");
+    let site = graph.site(key);
+    let mut others = sites_within(graph, site, 2.0 * widest_gap(graph))?;
+    others.retain(|(other, _)| *other != key);
+
+    // Start with a square centred on the site and large enough to contain the
+    // region. Each corner records the neighbour across the side that starts there.
+    let far = 4.0 * graph.options().size;
+    let mut corners: Vec<(DVec2, Option<RegionKey>)> =
+        [(-far, -far), (far, -far), (far, far), (-far, far)]
+            .map(|(x, z)| (DVec2::new(x, z), None))
+            .to_vec();
+
+    // For each nearby site, remove the part of the polygon closer to that site.
+    for (other, other_site) in others {
+        let line = Bisector::new(site, other_site, site);
+        let mut cut = Vec::with_capacity(corners.len() + 1);
+        for (i, &(from, across)) in corners.iter().enumerate() {
+            let to = corners[(i + 1) % corners.len()].0;
+            let (a, b) = (line.distance(from), line.distance(to));
+            if a >= 0.0 {
+                cut.push((from, across));
+            }
+            if (a >= 0.0) != (b >= 0.0) {
+                let crossing = from.lerp(to, a / (a - b));
+                cut.push((crossing, if a >= 0.0 { Some(other) } else { across }));
+            }
+        }
+        corners = cut;
+    }
+
+    // Sample each straight side, then map the samples back to the ground.
+    let sides = corners
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &(from, across))| {
+            let to = corners[(i + 1) % corners.len()].0;
+            let pieces = (from.distance(to) / spacing).ceil().max(1.0) as u32;
+            let line = (0..=pieces)
+                .map(|k| warp.undo(site + from.lerp(to, f64::from(k) / f64::from(pieces))))
+                .collect();
+            Some(Side {
+                neighbour: across?,
+                line,
+            })
+        });
+    Some(sides.collect())
+}
+
 /// Enlarges the radius slightly to cover rounding at the edge of the disc.
 fn padded(radius: f64) -> f64 {
     radius * (1.0 + 1.0e-6) + SLACK
@@ -461,6 +551,22 @@ impl Warp {
             f64::from(band.amount) * sum / f64::from(band.normalization)
         };
         DVec2::new(along(&self.bands[0]), along(&self.bands[1]))
+    }
+
+    /// Estimates the ground point `p` where `p + warp.displacement(p)` equals `q`.
+    /// A strong warp can map several ground points to the same lookup point,
+    /// so the result may be ambiguous or inaccurate.
+    pub fn undo(&self, q: DVec2) -> DVec2 {
+        let mut p = q;
+        for _ in 0..64 {
+            let next = q - self.displacement(p);
+            let moved = next.distance(p);
+            p = next;
+            if moved < 1.0e-4 {
+                break;
+            }
+        }
+        p
     }
 }
 
@@ -1055,6 +1161,61 @@ mod tests {
 
         assert_eq!(off.displacement(p), DVec2::ZERO);
         assert!(off.bands().iter().all(|b| b.octaves.is_empty()));
+    }
+
+    #[test]
+    fn an_outline_follows_the_border_on_the_ground() {
+        for (jitter, seed) in [(0.0, 1), (0.6, 5), (MAX_JITTER, 9)] {
+            let graph = graph(jitter, seed);
+            let warp = Warp::new(seed, &graph.options().warp).unwrap();
+            for key in [IVec2::ZERO, IVec2::new(-3, 7)].map(RegionKey) {
+                let sides = outline(&graph, &warp, key, 25.0).unwrap();
+                assert!(sides.len() >= 3);
+                for (i, side) in sides.iter().enumerate() {
+                    // Each side must meet the next, including the last and first.
+                    let next = &sides[(i + 1) % sides.len()];
+                    assert!(side.line.last().unwrap().distance(next.line[0]) < 1.0e-3);
+
+                    for &p in &side.line {
+                        // At a border, both sites must be equally far from
+                        // the lookup point, with no other site closer.
+                        let q = p + warp.displacement(p);
+                        let own = graph.site(key).distance(q);
+                        let across = graph.site(side.neighbour).distance(q);
+                        assert!((own - across).abs() < 0.01, "{own} and {across}");
+                        let nearest = graph.site(owner(&graph, q).unwrap()).distance(q);
+                        assert!(own - nearest < 0.01, "{own} but {nearest} is nearer");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn both_regions_on_a_border_trace_the_same_line() {
+        let graph = graph(0.6, 5);
+        let warp = Warp::new(5, &graph.options().warp).unwrap();
+        let key = RegionKey(IVec2::ZERO);
+        for side in outline(&graph, &warp, key, 25.0).unwrap() {
+            let back = outline(&graph, &warp, side.neighbour, 25.0).unwrap();
+            let theirs = back.iter().find(|s| s.neighbour == key).unwrap();
+            assert_eq!(side.line.len(), theirs.line.len());
+            // The two regions trace their shared border in opposite directions.
+            for (a, b) in side.line.iter().zip(theirs.line.iter().rev()) {
+                assert!(a.distance(*b) < 0.01, "{a} and {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_region_out_of_reach_has_no_owner_or_outline() {
+        let graph = graph(0.6, 5);
+        let warp = Warp::new(5, &graph.options().warp).unwrap();
+        for q in [DVec2::splat(1.0e15), DVec2::splat(f64::NAN)] {
+            assert_eq!(owner(&graph, q), None);
+        }
+        let edge = RegionKey(IVec2::splat(i32::MAX));
+        assert_eq!(outline(&graph, &warp, edge, 25.0), None);
     }
 
     #[test]

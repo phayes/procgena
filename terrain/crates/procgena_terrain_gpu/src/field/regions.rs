@@ -1,68 +1,20 @@
-//! Region polygons and convergence descriptors. Geometry comes from the
-//! World graph. A single copy of each shared edge owns its height knots.
+//! Prepares border data for the GPU to calculate terrain heights in a
+//! planned region or on either side of an open border.
 use super::*;
-use procgena_terrain::{
-    BorderTarget, CornerId, DEFAULT_RELIEF_MEETING, EdgeId, EdgeTarget, Region, RegionGraph,
-    RegionId, RegionKey, relief_target,
-};
-use std::collections::{BTreeMap, BTreeSet};
 
-/// A focus region and every region that touches it, including at a corner.
-/// All surrounding land uses the same recipe and the focus terrain's seed.
-#[derive(Clone, Debug)]
-pub struct Neighbourhood {
-    regions: Vec<Region>,
-    pub neighbours: TerrainOptions,
-    pub meeting: f32,
-}
-
-impl Neighbourhood {
-    pub fn new(graph: &RegionGraph, key: RegionKey, neighbours: TerrainOptions) -> Self {
-        let focus = graph.region(key);
-        let mut ring = focus
-            .corners
-            .iter()
-            .flat_map(|c| c.incident.iter().copied())
-            .chain(focus.edges.iter().filter_map(|e| e.neighbor))
-            .collect::<BTreeSet<_>>();
-        ring.remove(&focus.id);
-        let mut regions = vec![focus];
-        regions.extend(
-            ring.into_iter()
-                .map(|id| graph.region(RegionKey::from_id(id))),
-        );
-        Self {
-            regions,
-            neighbours,
-            meeting: DEFAULT_RELIEF_MEETING,
-        }
-    }
-
-    pub fn centre(&self) -> &Region {
-        &self.regions[0]
-    }
-
-    /// The first region is the centre. Every other region uses `neighbours`.
-    pub fn regions(&self) -> &[Region] {
-        &self.regions
-    }
-}
-
-// Matches the storage layout of Field in field.wesl. Reject a graph outside
-// these limits before submitting any work, never truncate a polygon.
-pub(super) const MAX_ZONES: usize = 32;
-pub(super) const MAX_EDGES: usize = 128;
-const MAX_SIDES: usize = 16;
+// These limits match Field in field.wesl. Reject oversized borders so the
+// shader never receives an incomplete polygon.
+pub(super) const MAX_ZONES: usize = 2;
+pub(super) const MAX_EDGES: usize = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(super) struct Zone {
-    bounds: [f32; 4],
     fade: f32,
     strip: f32,
     reach: f32,
     count: u32,
-    edges: [u32; MAX_SIDES],
+    edges: [u32; MAX_EDGES],
 }
 impl Zone {
     pub fn valid(&self) -> bool {
@@ -93,7 +45,6 @@ pub(super) struct Borders {
     pub zone_count: u32,
     pub edges: [Edge; MAX_EDGES],
     pub edge_count: u32,
-    pub shared: u32,
     pub knots: u32,
     pub scales: Vec<[[f32; 4]; 2]>,
     pub segments: Vec<Segment>,
@@ -111,7 +62,6 @@ impl Borders {
             zone_count: 0,
             edges: Zeroable::zeroed(),
             edge_count: 0,
-            shared: 0,
             knots: 0,
             scales: Vec::new(),
             segments: Vec::new(),
@@ -125,10 +75,11 @@ impl Borders {
         id
     }
 
-    fn edge(&mut self, points: &[DVec2], shared: bool) -> Result<usize, String> {
+    // With `sampled`, the GPU samples heights at regular intervals along the edge.
+    fn edge(&mut self, points: &[DVec2], sampled: bool) -> Result<usize, String> {
         let id = self.edge_count as usize;
         if id >= MAX_EDGES || self.segments.len() + points.len() > 8193 {
-            return Err("Too many edges or segments in the terrain neighbourhood".into());
+            return Err("Too many edges or segments on a terrain border".into());
         }
         let mut edge = Edge::zeroed();
         edge.first = self.segments.len() as u32;
@@ -154,7 +105,7 @@ impl Borders {
             }
             let first = self.base + self.blocks.len() as u32;
             let parts = (len / 32.).ceil() as u32;
-            if shared {
+            if sampled {
                 for i in 0..parts {
                     let f = f64::from(i) / f64::from(parts);
                     self.block(pair[0] + delta * f, len / f64::from(parts));
@@ -176,14 +127,10 @@ impl Borders {
         }
         edge.length = along as f32;
         edge.scale = self.scales.len() as u32;
-        if shared {
-            // Mixed edges are always listed first. Only these need absolute
-            // height knots. Other borders follow the shared relief in place.
-            debug_assert_eq!(self.shared, self.edge_count);
+        if sampled {
             edge.knots = self.knots;
             edge.intervals = intervals;
             self.knots += edge.intervals * 32 + 1;
-            self.shared += 1;
         }
         self.edges[id] = edge;
         self.edge_count += 1;
@@ -224,8 +171,6 @@ impl Borders {
         let meeting = field::meeting(sides, border.meeting);
         self.scales
             .push(meeting.map(|m| [m.scales[0], m.scales[1], m.scales[2], 0.]));
-        self.edges[0].weights = [centre_weight(sides, 1); 2];
-        self.edges[0].ramp = 1.;
         self.zone_count = 2;
         for (zone, m) in self.zones.iter_mut().zip(meeting) {
             zone.count = 1;
@@ -236,111 +181,6 @@ impl Borders {
         Ok(())
     }
 
-    pub fn closed(
-        &mut self,
-        patch: &Neighbourhood,
-        sides: [&TerrainOptions; 2],
-    ) -> Result<(), String> {
-        let centre = patch.centre().id;
-        let amplitude = sides.map(field::relief_amplitude);
-        let target = |ids: &[RegionId]| {
-            let mut regions = ids.to_vec();
-            regions.sort_unstable();
-            let values = regions
-                .iter()
-                .map(|&id| amplitude[usize::from(id != centre)])
-                .collect::<Vec<_>>();
-            let roads = regions
-                .iter()
-                .map(|&id| sides[usize::from(id != centre)].features.roads.grades())
-                .reduce(procgena_terrain::RoadGrades::steepest)
-                .unwrap();
-            BorderTarget {
-                amplitude: relief_target(&values, patch.meeting),
-                regions,
-                roads,
-            }
-        };
-        let mut known = BTreeMap::<EdgeId, (usize, [f32; 2])>::new();
-        let join = field::meeting(sides, patch.meeting);
-        self.anchor = patch.centre().edges[0].polyline[0];
-        for (i, region) in patch.regions().iter().enumerate() {
-            if i >= MAX_ZONES || region.edges.len() > MAX_SIDES {
-                return Err(
-                    "Too many regions or polygon sides in the terrain neighbourhood".into(),
-                );
-            }
-            let side = usize::from(i != 0);
-            let margin = sides[side].edges.margin;
-            let mut zone = Zone {
-                fade: margin,
-                strip: margin,
-                count: region.edges.len() as u32,
-                ..Zone::zeroed()
-            };
-            let mut lo = DVec2::splat(f64::INFINITY);
-            let mut hi = DVec2::splat(f64::NEG_INFINITY);
-            let corner = |id: CornerId| region.corners.iter().find(|c| c.id == id).unwrap();
-            for (j, e) in region.edges.iter().enumerate() {
-                for &p in &e.polyline {
-                    lo = lo.min(p - self.anchor);
-                    hi = hi.max(p - self.anchor);
-                }
-                let other = e.neighbor.expect("a graph tiles the plane");
-                let shared = region.id == centre || other == centre;
-                if shared {
-                    zone.strip = join[side].strip;
-                }
-                let (id, fades) = if let Some(pair) = known.get(&e.id) {
-                    *pair
-                } else {
-                    let id = self.edge(&e.polyline, shared)?;
-                    let ends = [corner(e.start), corner(e.end)];
-                    let t = EdgeTarget {
-                        edge: e.id,
-                        middle: target(&[region.id, other]),
-                        start: target(&ends[0].incident),
-                        end: target(&ends[1].incident),
-                    };
-                    let settings = sides.map(|s| field::edge_settings(s, &t, e.length()));
-                    let edge = &mut self.edges[id];
-                    edge.ramp = settings[0].pin_ramp;
-                    edge.weights = ends.map(|c| {
-                        if c.incident.contains(&centre) {
-                            centre_weight(sides, c.incident.len() - 1)
-                        } else {
-                            0.
-                        }
-                    });
-                    edge.steps = settings[0].scales.len() as u32 - 1;
-                    for k in 0..=edge.steps as usize {
-                        self.scales.push(settings.each_ref().map(|s| {
-                            let [x, y, z] = s.scales[k];
-                            [x, y, z, 0.]
-                        }));
-                    }
-                    let pair = (id, settings.map(|s| s.fade));
-                    known.insert(e.id, pair);
-                    pair
-                };
-                zone.edges[j] = id as u32;
-                zone.fade = zone.fade.max(fades[side]);
-            }
-            zone.reach = field::border_reach(zone.fade, zone.strip);
-            zone.bounds = [lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32];
-            self.zones[i] = zone;
-            self.zone_count += 1;
-        }
-        Ok(())
-    }
-}
-
-fn centre_weight(sides: [&TerrainOptions; 2], count: usize) -> f32 {
-    let [a, b] = sides.map(|s| f64::from(s.edges.stiffness));
-    (a / (a + count as f64 * b)) as f32
-}
-
-impl Borders {
     /// A resolved region uses its planner's shared edge agreements. The
     /// neighbour may have a different seed or a different recipe at *each*
     /// edge, and a third terrain can set a corner pin.
@@ -349,7 +189,7 @@ impl Borders {
         if plan.borders.is_empty() {
             return Ok(knots);
         }
-        if plan.borders.len() > MAX_SIDES {
+        if plan.borders.len() > MAX_EDGES {
             return Err("Too many active borders on a planned region".into());
         }
         self.anchor = plan.anchor;

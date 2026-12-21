@@ -15,8 +15,8 @@ What that means:
 - **Cost that no longer depends on a border's shape.** No segment loops,
   no point-in-polygon. A sample near a border pays for a few pair
   distances and one relief per recipe meeting there, however long or
-  wiggly the border is. How much faster that is than today is still to
-  be measured.
+  wiggly the border is. The timings against stored borders are under
+  [IB](../ROADMAP.md#ib-implicit-region-blending).
 - **Seamless by construction.** The ground is one function everywhere, so
   chunks, levels and regions can't disagree.
 - **More natural borders.** A noise warp of the sample point makes every
@@ -95,14 +95,13 @@ Paths below are relative to the repository root.
 Today's GPU field (`terrain/crates/procgena_terrain_gpu/shaders/field.wesl`)
 spends its border work in three places:
 
-- `owner(p)`: a ray-cast point-in-polygon test over every edge segment of
-  every zone whose box contains `p`.
+- `owner(p)`: which side of an open divider `p` is on, by a search of its
+  segments. A planned region's polygon is tested later, by the carve pass.
 - `joined(block, p)`: two passes over every segment of every edge of the
   owning zone (distance to each, then the `(d/reach)^-16` weighted mix
   of profile targets and layer scales).
-- `profile_at`, `edge_profile` and `corner_pins`: per-edge 1-D height
-  profiles and corner agreements built before sampling, then searched per
-  sample.
+- `profile_at`, `edge_profile` and `edge_ends`: per-edge 1-D height
+  profiles built before sampling, then searched per sample.
 
 The interior of a region is cheap (about 15 to 20 gradient-noise octaves,
 on the order of a thousand ALU ops). Near borders the cost scales with
@@ -620,8 +619,8 @@ the lookup moves with it.
 
 GPU, in `procgena_terrain_gpu`:
 
-- `owner`, `joined`, `foot`, `profile_at`, `edge_profile`, `corner_pins`,
-  `pin`, `scale_at` and the `Zone`, `Edge`, `Segment` structs and buffers
+- `owner`, `joined`, `foot`, `profile_at`, `edge_profile`, `edge_ends`,
+  `scale_at` and the `Zone`, `Edge`, `Segment` structs and buffers
   in `field.wesl`, and the host packing of those buffers.
 
 Terrain crate (once the GPU no longer reads them; coordinate with the
@@ -629,7 +628,7 @@ CPU retirement, [TR](../ROADMAP.md#tr-retire-the-cpu-terrain-height)):
 
 - The border field and its targets in `border.rs`, the convergence fade in
   `converge.rs`, the edge profile and corner pieces of `field.rs`
-  (`edge_settings`, `border_reach`, `meeting`), and the polyline side warp
+  (`border_reach`, `meeting`), and the polyline side warp
   in `warp.rs`.
 - `EdgeOptions::stiffness` and `EdgeOptions::margin`, which the recipe's
   blend width (a new setting, `EdgeOptions::blend`) replaces.
@@ -699,9 +698,10 @@ each moved test and keep its intent.
   from neighbouring chunks, or from different batches, gives the same
   height, bit for bit. Chunks at different levels are not bit-identical
   and are joined as they are today; this design changes nothing there.
-- **Speed:** GPU timings for field sampling near borders before and after,
-  on warped worlds, with the 13-probe stencil on. Record them in
-  `docs/terrain-performance.md`.
+- **Speed:** host and GPU timings for field sampling before and after,
+  inside a region, on a border and at a junction, on warped worlds, and
+  with the 13-probe stencil on once the blend serves surveys. They are
+  recorded under [IB](../ROADMAP.md#ib-implicit-region-blending).
 
 ## Order of work
 
@@ -764,10 +764,11 @@ be changed without undoing the rest.
 ## Still open
 
 - **Widths and warp for the built-in recipes:** every built-in terrain
-  blends over the default 150 m, which makes a steep scarp where the sea
-  floor meets land 380 m above it, and the default warp (at most 50 m,
-  over wiggles 400 m long) leaves borders close to straight. Both are
-  settings to tune from pictures, not changes to the design.
+  blends over the default 300 m (chosen by the user, 2026-12-21), whatever
+  the difference in height across the border, so ocean and mountain
+  recipes may want more. The default warp (at most 50 m, over wiggles
+  400 m long) leaves borders close to straight. Both are settings to tune
+  from pictures, not changes to the design.
 - **Wavelengths per World:** fixing each band's wavelength for a whole
   World would let every blend evaluate each band once. It would also
   take away what most sets the built-in terrains apart (dunes' hills are

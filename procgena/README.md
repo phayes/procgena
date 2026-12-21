@@ -112,8 +112,10 @@ cargo run --locked -p procgena -- --biome
 cargo run --locked -p procgena -- --biome --recipe rock_garden --tags
 ```
 
-The editor frames the complete region containing the origin, with the
-same seeded outline as the Terrain editor. Scroll to zoom toward the
+The editor frames the complete region containing the origin. Its outline
+is the region's own planned border, not the blended border the Terrain
+editor draws, so the two outlines differ for the same seed. If the origin
+lies close to a border, the editors can even pick different regions. Scroll to zoom toward the
 pointer, drag to orbit and right-drag to pan. Double-click or press
 **F** to fit the region again. Click a specimen to inspect its rule.
 Use `--biome --zoom 100` to start closer to the centre.
@@ -257,8 +259,10 @@ The height sliders for **Swells**, **Hills** and **Mountains** have a
 centre mark at zero, which turns that layer off. Negative swells and
 hills exchange rises and dips for the same seed. Negative mountains
 cut trenches along the ridge lines. Both ridges and trenches need
-nonzero coverage. **Stiffness** controls how strongly the land
-keeps its shape at the boundary. A wider **Margin** softens the transition.
+nonzero coverage. **Blend** sets how far the land reaches past its
+borders into its neighbours. A wider blend softens the transition.
+**Stiffness** and **Margin** have no effect in this preview. They still
+shape borders in generated worlds, which don't blend yet.
 **Save recipe…** creates a project variant under `recipes/terrain/`.
 Studio preserves road and river settings in the file and previews natural ground.
 
@@ -294,8 +298,7 @@ browser show a 1,024 m patch of each terrain in isolation.
 
 The default world spaces region sites about 2 km apart, giving an
 average area of 3.46 km². The status bar shows the actual area and
-neighbour count. Hover over the count for a breakdown by shared edge
-and corner. The dimensions on the left measure the entire preview.
+neighbour count. The dimensions on the left measure the entire preview.
 **Overlays → Sea level · 0 m** shows a flat, translucent water surface
 with a cyan shoreline. Shallows reveal more of the seabed. Deeper water
 looks darker, and the cut edges of the preview show the water column.

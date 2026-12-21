@@ -18,7 +18,8 @@ for ground authority and [CT6–CT9](../../../ROADMAP.md) for status.
    relief. The CPU prepares octave transforms, seed keys and convergence
    parameters. Every height, including border profile knots, is sampled
    on the GPU.
-3. Call `sample` or `sample_region` once for a rectangular `Grid` of 1–8
+3. Call `sample` once, or `sample_blended` for a World whose regions
+   [blend](#blended-worlds), for a rectangular `Grid` of 1–8
    chunks per axis at one level. The `Field` owns a shared lattice, a one-sample
    halo for normals and one ordered contract per edge. Each chunk covers
    64 × 64 cells. Lattice spacing is 2^level metres.
@@ -117,7 +118,9 @@ any spacing, as a buffer of height and elevation pairs.
 - The host works out, for each world-anchored 8 × 8 block of samples,
   the regions that can matter in it, in an order that depends on those
   regions alone. A point sampled at the same level by two requests
-  therefore gets the same bits, whatever else each request covers.
+  therefore gets the same bits, whatever else each request covers. For
+  `sample_blended_area` that holds when the two requests start a whole
+  number of blocks (eight samples) apart, as chunks always do.
 - A block may list at most 96 regions. Samples so far apart that a block
   of them could list more anywhere in the world are refused, by a rule
   that depends on the graph's settings, the warp, the widest blend and
@@ -151,16 +154,6 @@ previews. Keep this profile out of persistent world identity.
   elevation and recipe offset stay unchanged. Border negotiation uses
   absolute amplitudes for spread and signed contributions for the mean
   height and the shared profile. The ground may pass below sea level (0 m).
-- `sample_region` takes a `Source` without a border and a
-  `Neighbourhood::new(&graph, key, neighbours)`. The source fills the
-  centre polygon. One neighbour recipe with the same relief seed fills
-  every other region. The graph supplies the warped edges and the set of
-  regions touching each corner. The GPU evaluates the agreed corner
-  heights and shared profiles. Where two neighbours meet, the local
-  relief follows the same corner adjustments as the world generator.
-  The centre and its ring may contain up to 32 regions, 16 sides per
-  region, 128 distinct edges and 8,192 segments in total. Each edge can
-  span up to 65,536 m.
 - `sample` takes a single recipe or a west/east pair. For a pair, supply
   a strictly Z-monotone polyline in either direction spanning the grid
   and halo, with up to 1,024 segments and 65,536 m of arc length. Both
@@ -230,3 +223,9 @@ Set `PROCGENA_TERRAIN_REFERENCE` to a previous snapshot from the same
 source settings to compare both meshes with the original probes and
 each other. Tag comparisons omit the pending outer two rows and columns
 on each side. See the [measurements](../../../ROADMAP.md#gpu-terrain-performance).
+
+`blended_borders`, in the same file, times sampling 8 × 8 chunks of the
+default world through stored borders and through the blend, around a
+point inside a region, on a border and at a junction, with host and GPU
+time apart. Its measurements are under
+[IB](../../../ROADMAP.md#ib-implicit-region-blending).

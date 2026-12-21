@@ -12,7 +12,6 @@ use procgena_terrain::{
     ChunkKey, ElevationOptions, MAX_CHUNK_LEVEL, TerrainOptions,
     field::{self, Band, Octave},
 };
-pub use regions::Neighbourhood;
 use regions::{Borders, Edge, MAX_EDGES, MAX_ZONES, Zone};
 use wgpu::{Buffer, BufferUsages as U, CommandEncoder};
 
@@ -166,12 +165,11 @@ struct Params {
     bumps: u32,
     zone_count: u32,
     edge_count: u32,
-    shared: u32,
     open: u32,
     stencil: f32,
     bump_base: u32,
     extent: f32,
-    padding: [u32; 2],
+    padding: [u32; 3],
     zones: [Zone; MAX_ZONES],
     edges: [Edge; MAX_EDGES],
 }
@@ -300,35 +298,8 @@ impl Generator {
         grid: Grid,
         source: &Source,
     ) -> Result<Field, String> {
-        self.sample_sources(encoder, grid, source, None)
-    }
-
-    /// Sample a complete region of the world graph with a uniform choice of
-    /// terrain recipe for all neighbours. The source controls the centre,
-    /// both relief seeds and world elevation. Leave its open border unset.
-    pub fn sample_region(
-        &self,
-        encoder: &mut CommandEncoder,
-        grid: Grid,
-        source: &Source,
-        region: &Neighbourhood,
-    ) -> Result<Field, String> {
-        if source.border.is_some() {
-            return Err("Choose either a region or an open terrain border".into());
-        }
-        self.sample_sources(encoder, grid, source, Some(region))
-    }
-
-    fn sample_sources(
-        &self,
-        encoder: &mut CommandEncoder,
-        grid: Grid,
-        source: &Source,
-        region: Option<&Neighbourhood>,
-    ) -> Result<Field, String> {
         grid.check()?;
-        let heights =
-            self.sample_lattice(encoder, grid.into(), source, Some(grid), region, None)?;
+        let heights = self.sample_lattice(encoder, grid.into(), source, Some(grid), None)?;
         Ok(self.finish_grid(
             encoder,
             grid,
@@ -344,7 +315,6 @@ impl Generator {
         lattice: Lattice<'_>,
         source: &Source,
         grid: Option<Grid>,
-        region: Option<&Neighbourhood>,
         plan: Option<&field::RegionPlan>,
     ) -> Result<Buffer, String> {
         let e = &source.elevation;
@@ -367,36 +337,25 @@ impl Generator {
         let nz = (rows + 7).div_ceil(8);
         let mut borders = Borders::new(first, nx * nz);
         let planned_profile = plan.map(|plan| borders.planned(plan)).transpose()?;
-        let pair = region
-            .map(|p| {
-                let mut outside = p.neighbours.clone();
-                outside.default_seed = source.terrain.default_seed;
-                (outside, p.meeting)
-            })
-            .or_else(|| source.border.as_ref().map(|b| (b.east.clone(), b.meeting)));
-        if let Some((outside, exponent)) = pair {
+        if let Some(border) = &source.border {
+            let outside = &border.east;
             outside.validate().map_err(|e| e.to_string())?;
-            if !procgena_terrain::relief_meeting_is_valid(exponent) {
+            if !procgena_terrain::relief_meeting_is_valid(border.meeting) {
                 return Err("Invalid convergence exponent".into());
             }
             if outside.default_seed != source.terrain.default_seed
                 || outside.base != source.terrain.base
             {
-                relief[1] = desc.relief(&outside)?;
+                relief[1] = desc.relief(outside)?;
                 let max_weight = f64::from(relief[0].stiffness.max(relief[1].stiffness));
                 for r in &mut relief {
                     r.stiffness = (f64::from(r.stiffness) / max_weight) as f32;
                 }
-                let sides = [&source.terrain, &outside];
-                if let Some(region) = region {
-                    borders.closed(region, sides)?;
-                } else if let Some(border) = &source.border {
-                    borders.open(
-                        grid.expect("open divider requires a chunk grid"),
-                        border,
-                        sides,
-                    )?;
-                }
+                borders.open(
+                    grid.expect("open divider requires a chunk grid"),
+                    border,
+                    [&source.terrain, outside],
+                )?;
                 if borders
                     .scales
                     .iter()
@@ -417,7 +376,7 @@ impl Generator {
             .max_storage_buffer_binding_size
             .min(d.limits().max_buffer_size);
         let max_blocks = u64::from(nx * nz) + borders.blocks.len() as u64;
-        let n = borders.knots + 4 * borders.edge_count;
+        let n = borders.knots + 2 * borders.edge_count;
         if e.bumps.len() as u64 + 1 > limit / (max_blocks * 16)
             || desc.octaves.len() as u64 * 32 * max_blocks > limit
             || borders.scales.len() as u64 * 32 > limit
@@ -454,7 +413,6 @@ impl Generator {
             bumps: e.bumps.len() as u32,
             zone_count: borders.zone_count,
             edge_count: borders.edge_count,
-            shared: borders.shared,
             open: if plan.is_some() {
                 2
             } else {
@@ -471,7 +429,7 @@ impl Generator {
                 0.
             },
             bump_base: desc.blocks.len() as u32,
-            padding: [0; 2],
+            padding: [0; 3],
             zones: borders.zones,
             edges: borders.edges,
         };
@@ -489,9 +447,9 @@ impl Generator {
         } else {
             storage(d, "profile", u64::from(n.max(1)) * 4, U::empty())
         };
-        if borders.shared > 0 {
+        if borders.knots > 0 {
             self.k
-                .corner_pins
+                .edge_ends
                 .bind(
                     d,
                     &[(0, &params), (1, &octaves), (6, &profile), (7, &scales)],

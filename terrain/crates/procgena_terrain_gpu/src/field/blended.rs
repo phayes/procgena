@@ -381,12 +381,11 @@ impl Generator {
             bumps: e.bumps.len() as u32,
             zone_count: 0,
             edge_count: 0,
-            shared: 0,
             open: 0,
             stencil: 0.,
             bump_base: desc.blocks.len() as u32,
             extent: 0.,
-            padding: [0; 2],
+            padding: [0; 3],
             zones: Zeroable::zeroed(),
             edges: Zeroable::zeroed(),
         };

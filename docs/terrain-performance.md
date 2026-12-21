@@ -200,14 +200,21 @@ height for that audit. TG2 must see only the successful revision.
 
 ### 6. Index borders and cache profiles
 
-For [region ownership and blending](../terrain/crates/procgena_terrain_gpu/shaders/field.wesl#L234),
+[Implicit region blending](implicit-region-blending.md) takes this idea's
+place: it lists each block's regions on the host and stores no borders or
+profiles. Its measured timings are under
+[IB](../ROADMAP.md#ib-implicit-region-blending). The rest of this item
+applies only to the stored-border path, for as long as that lasts.
+
+For [border blending](../terrain/crates/procgena_terrain_gpu/shaders/field.wesl) (`joined`),
 classify each world-anchored 8 × 8 block conservatively. Encode one known
 owner beyond all influence, a single relevant segment, a compact ordered
 list, or the full path at ambiguous crossings and corners. Include halo
-samples and the full blend reach. Preserve the ownership ray test where
-the owner is uncertain. A distance shortlist alone cannot decide parity.
+samples and the full blend reach. Preserve the carve pass's ownership ray
+test where the owner is uncertain. A distance shortlist alone cannot
+decide parity.
 
-Reuse [edge profiles](../terrain/crates/procgena_terrain_gpu/src/field.rs#L410)
+Reuse [edge profiles](../terrain/crates/procgena_terrain_gpu/src/field/regions.rs)
 across requests with identical world-space geometry, seeds, transforms,
 relief settings, corner inputs and numeric profile. For sparse detail
 requests, compare splitting a rectangle with holes against sampling it
