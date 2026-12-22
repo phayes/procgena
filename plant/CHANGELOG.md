@@ -5,6 +5,19 @@ break the API; each breaking change below says what to write instead.
 
 ## Unreleased
 
+### Explicit plants can come straight from a GPU buffer
+
+`PlacedClumps::copies` is now a `ClumpCopies`: `Listed` holds the
+`Arc<[PlacedClump]>` it was before, and `Placed` names copies that are
+already in a GPU buffer, such as those an Ecotope places. Write
+`ClumpCopies::Listed(copies)` where you passed `copies`.
+
+- Where covers overlap, height limits such as `PlantInteractor::max_height`
+  now go by the highest ground of them all, not the first cover's.
+- Explicit plants move when only the scale of their cover changes.
+- Covers with more 16 m chunks together than the GPU can handle at once draw
+  nothing and log a warning, instead of stopping the renderer.
+
 ### Covers come from the app's recipe library
 
 `CompiledCover::named` and `CompiledCover::all` look covers up in a

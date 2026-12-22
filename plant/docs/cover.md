@@ -45,13 +45,20 @@ for a complete example.
 
 Install `PlantPlugins` when drawing plant layers with
 `procgena_biome_bevy`. The adapter expands the selected specimens at their
-placed transforms, with one `PlantCover` and `PlacedCrowns` per populated
-entry. Roots follow the ground plane sampled at each clump centre.
+placed transforms, with one `PlantCover` and `PlacedClumps` per populated
+entry. The copies stay in the GPU buffer they were placed in
+(`ClumpCopies::Placed`), and the GPU sorts them into the field's chunks.
+Roots follow the ground plane sampled at each clump centre.
 The field shader uses these roots directly. Wind, trampling,
 appearance, shadows, distance thinning and all three levels of detail
 use the same renderer as ordinary fields.
 
-A standalone `PlantCover` without `PlacedCrowns` continues to scatter
+The game learns how high the ground under such copies is a few frames after
+they appear. Until then a height limit, such as
+`PlantInteractor::max_height`, works as it does outside every cover.
+
+A standalone `PlantCover` without explicit plants (`PlacedClumps` or
+`PlacedCrowns`) continues to scatter
 individual crowns on the GPU, including its own tufting and clustering.
 It uses the same density units and ignores the specimen layout settings.
 With `PlantPlugins` installed, look a single-layer Ecotope up in the app's

@@ -1979,7 +1979,15 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        each stone is an entity. Otherwise cover is read if a game asks for
        the copies (`EcotopeParams::read_copies`), or if a placement is too
        large to keep on the GPU until it is done.
-       Still to do: timings in a quiet window. S1 adds the ground of
+       On a quiet M1 Max (dev build, 40 m areas, medians of three runs),
+       placing an Ecotope again after its ground changed and handing it to
+       the renderers takes 12 ms for a boulder field (23 ms before the Bevy
+       half) and 272 ms for mature bracken (2.4 s before). A usual frame
+       takes as long as before.
+       Still to do: the pine forest floor. It is placed in 0.64 s, but its
+       assets are only ready after 2.8 s, with a frame of about 90 ms. Find
+       out why, and whether it was so before: the older version didn't
+       finish the same run within two minutes. S1 adds the ground of
        committed TINs and streaming.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
