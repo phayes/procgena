@@ -170,7 +170,13 @@ struct Params {
     stencil: f32,
     bump_base: u32,
     extent: f32,
-    padding: [u32; 3],
+    /// Number of extra rows and columns on each side of the survey grid.
+    /// When the grid supplies the heights used to measure how the ground
+    /// bends, `ring` gives their offset in grid steps and `sites` counts the
+    /// requested positions. Otherwise all three fields are zero.
+    margin: u32,
+    ring: u32,
+    sites: u32,
     zones: [Zone; MAX_ZONES],
     edges: [Edge; MAX_EDGES],
 }
@@ -435,7 +441,9 @@ impl Generator {
                 0.
             },
             bump_base: desc.blocks.len() as u32,
-            padding: [0; 3],
+            margin: 0,
+            ring: 0,
+            sites: 0,
             zones: borders.zones,
             edges: borders.edges,
         };

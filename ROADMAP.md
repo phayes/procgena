@@ -1895,15 +1895,18 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      bounded.
   3. Every layer of a request in one GPU submission, with one read at the
      end. **Built 2026-12-21.** On a quiet M1 Max, Studio places the solid
-     copies of a whole Pine glade in 1.0 s and of a Rock garden in 2.4 s.
-     The 2 ms per chunk on an integrated GPU and the readback per layer are
-     still to be measured. A request samples the ground of its landform
-     blends once for each blend width, and works out each rule's density
-     once. Studio's chunks also share those densities with their neighbours
+     copies of a whole Pine glade in 0.76 s, of a Rock garden in 1.7 s and
+     of a Coastal glade in 1.1 s. The 2 ms per chunk on an integrated GPU
+     and the readback per layer are still to be measured. A request samples
+     the ground of its landform blends once for each blend width, and works
+     out each rule's density once. Studio's chunks also share those densities with their neighbours
      (`BlendedLand::with_shared_ground`), in up to about 70 MB on the GPU.
-     Footprints and ties are settled on the GPU, so the number of priorities
-     adds no reads. Buffers fit the candidates a layer's density leads to
-     expect, and a tile with more is placed again. Limits that remain:
+     The nodes of a blend double as each other's probes for landforms if
+     those lie 1 to 48 whole nodes away, as they do for the built-in Biomes
+     at the default scale. Footprints and ties are settled on the GPU, so
+     the number of priorities adds no reads. Buffers fit the candidates a
+     layer's density leads to expect, and a tile with more is placed again.
+     Limits that remain:
      - A request waits for the GPU more than once if it has more than 24
        tiles, 48 MiB of working memory or 4096 comparisons between tiles, if
        it reads more than 4 MiB of copies, if its landform blends take
@@ -1915,6 +1918,13 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        all, repeat their samples for every layer and tile. Keeping the
        samples of tiles that cover the same nodes would save up to half of
        that work where several regions meet.
+     - Each node of a blend still samples four heights 1/32 m away for its
+       slope. They are about 70% of the heights a blend samples, and a
+       slope worked out from the noise itself could replace them.
+     - wgpu can call the devices of two renderers equal. Placement tells
+       them apart, but the Bevy plugins still compare devices, so after a
+       lost device an Ecotope isn't placed again until it is edited, and the
+       asset plugins keep generating on the old device.
      - Layers that exclude the same footprints share one index of those
        placed before the request. A request's indices take at most 48 MiB
        together. Beyond that, each tile packs its own.

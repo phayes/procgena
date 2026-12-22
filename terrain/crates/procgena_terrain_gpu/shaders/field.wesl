@@ -45,7 +45,12 @@ struct Field {
     edge_count: u32,
     open_border: u32,
     stencil: f32,
-    bump_base:u32, extent:f32, padding:array<u32,3>,
+    bump_base:u32, extent:f32,
+    // When the grid supplies the heights used to measure ground shape,
+    // margin gives the extra samples on each side, ring gives the probe
+    // offset in grid steps, and sites counts the requested positions.
+    // All three are zero for other layouts.
+    margin:u32, ring:u32, sites:u32,
     zones: array<Zone,2>,
     edges: array<Edge,16>,
 }
@@ -319,9 +324,26 @@ struct Spot { block: u32, p: vec2f }
 // grid the outer row and column start in the preceding blocks, so adjacent
 // chunks agree on the local coordinates of shared samples.
 fn spot(index: u32) -> Spot {
+    if field.margin > 0u {
+        // The grid, including its margin, holds the centre and shape samples.
+        // Four groups of slope samples follow, one per direction, with one
+        // sample per requested position in each group.
+        let lattice = arrayLength(&heights) - 4u*field.sites;
+        if index < lattice { return locate(index); }
+        let probe = index - lattice;
+        let at = locate(within(probe % field.sites));
+        return Spot(at.block, at.p + offset_at(9u + probe/field.sites, 0.));
+    }
     let size = arrayLength(&heights) / select(1u, PROBES, field.stencil>0.);
     let at = locate(index%size);
     return Spot(at.block, at.p + offset_at(index/size,field.stencil));
+}
+
+// Converts a position's index in the requested grid to its index in the
+// wider grid that includes the margin.
+fn within(site: u32) -> u32 {
+    let width = field.stride - 2u*field.margin;
+    return (site / width + field.margin) * field.stride + site % width + field.margin;
 }
 
 // The block and local position of a sample, before any probe offset.
@@ -343,8 +365,17 @@ fn unused(site: u32) -> bool {
     return field.extent > 0. && positions[site].w == 0.;
 }
 
-// The same for an output index, which can be a probe around the point.
+// Skip unused points and their probes. On a widened grid, skip the outer
+// rows and columns that no shape probe reaches.
 fn idle(index: u32) -> bool {
+    if field.margin > 0u {
+        let lattice = arrayLength(&heights) - 4u*field.sites;
+        if index >= lattice { return false; }
+        let at = vec2u(index % field.stride, index / field.stride);
+        let end = vec2u(field.stride, lattice / field.stride);
+        let spare = field.margin - field.ring;
+        return any(at < vec2u(spare)) || any(at >= end - spare);
+    }
     return unused(index % (arrayLength(&heights) / select(1u, PROBES, field.stencil > 0.)));
 }
 
@@ -532,7 +563,7 @@ fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn pick_regions(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&survey) || unused(id.x) { return; }
-    let at = locate(id.x);
+    let at = locate(within(id.x));
     let list = listed(at.block);
     let first = lists[4u*at.block + 3u];
     var winner = 0u;

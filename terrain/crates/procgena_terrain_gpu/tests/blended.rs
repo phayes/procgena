@@ -838,15 +838,27 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> Covered<F> {
 /// Surveys a grid of `side` × `side` positions from `first`, `step` metres
 /// apart, along x first.
 fn survey(
-    (d, q, g): &Gpu,
+    gpu: &Gpu,
     world: &dyn CoverSource,
     first: DVec2,
     step: f64,
     side: u32,
 ) -> Vec<AreaSample> {
+    survey_area(gpu, world, first, step, [side, side])
+}
+
+/// Surveys a rectangular grid of `width` by `depth` positions starting at
+/// `first`, with `step` metres between neighbours along each axis.
+fn survey_area(
+    (d, q, g): &Gpu,
+    world: &dyn CoverSource,
+    first: DVec2,
+    step: f64,
+    [width, depth]: [u32; 2],
+) -> Vec<AreaSample> {
     let mut enc = d.create_command_encoder(&Default::default());
     let area = g
-        .sample_cover_area(&mut enc, world, first, step, side, side)
+        .sample_cover_area(&mut enc, world, first, step, width, depth)
         .unwrap();
     q.submit([enc.finish()]);
     bytemuck::cast_slice(&read(d, q, area.samples())).to_vec()
@@ -1008,6 +1020,80 @@ fn a_cover_survey_is_the_same_whichever_request_makes_it() {
     for (i, (a, b)) in near.chunks(5).zip(sparse.chunks(5)).enumerate() {
         assert!(i % 3 == 0 || bytes(a) == bytes(b), "point {i}");
     }
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn a_grid_is_surveyed_as_its_points_are_one_by_one() {
+    let gpu = setup();
+    let (d, q, g) = &gpu;
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+    let world = Covered {
+        world: World::new(50.0, ElevationOptions::default(), move |key| {
+            Ok(recipes[kind(key)].clone())
+        }),
+        cover: Cover {
+            width: 300.0,
+            wavelength: 30.0,
+        },
+    };
+
+    // At these spacings, a 12 m offset spans exactly 48, 24, 12 or 3 grid
+    // steps, so all eight shape probes land on grid points.
+    let [side, depth] = [120, 50];
+    let mut forms = std::collections::HashSet::new();
+    for step in [0.25, 0.5, 1.0, 4.0] {
+        let width = 8.0 * step;
+        let middle = (world.world.junction_point() / width).round() * width;
+        // Align the grid's blocks with the point survey's blocks. The first
+        // full block starts at the second sample on each axis.
+        let first = middle - f64::from(side / 2 + 5) * step;
+        let grid = survey_area(&gpu, &world, first, step, [side, depth]);
+
+        let spots: Vec<[f32; 4]> = (0..side * depth)
+            .map(|i| {
+                let at = DVec2::new(f64::from(i % side), f64::from(i / side)) * step;
+                let p = first + at - middle;
+                [p.x as f32, p.y as f32, 1.0, 1.0]
+            })
+            .collect();
+        let positions = wgpu::util::DeviceExt::create_buffer_init(
+            d,
+            &wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&spots),
+                usage: U::STORAGE,
+            },
+        );
+        let blocks = PointBlocks {
+            origin: middle,
+            reach: f64::from(side) * step,
+            width,
+        };
+        let mut enc = d.create_command_encoder(&Default::default());
+        let area = g
+            .sample_cover_points(&mut enc, &world, blocks, &positions, side * depth)
+            .unwrap();
+        q.submit([enc.finish()]);
+        let points: Vec<AreaSample> = bytemuck::cast_slice(&read(d, q, area.samples())).to_vec();
+
+        // Grid and point surveys can round heights differently. Near a
+        // landform threshold, that can change the label.
+        let mut differing = 0;
+        for (a, b) in grid.iter().zip(&points) {
+            assert!((a.height - b.height).abs() < 5.0e-4);
+            let slopes = [a, b].map(|s| glam::Vec2::from(s.gradient));
+            assert!(slopes[0].distance(slopes[1]) < 0.02, "{slopes:?}");
+            assert_eq!(a.region, b.region);
+            differing += usize::from(a.landform != b.landform);
+            forms.insert(a.landform);
+        }
+        assert!(
+            differing <= points.len() / 200,
+            "{differing} labels differ at {step} m"
+        );
+    }
+    assert!(forms.len() >= 3, "{forms:?}");
 }
 
 #[test]
