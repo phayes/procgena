@@ -43,12 +43,12 @@ cargo run --locked -p procgena -- --biome --recipe tg_coastal_glade
 
 ## Edit an Ecotope
 
-Choose **Ecotopes** in the Library or open a forest, meadow or wet clearing.
+Choose **Ecotopes** in the Library or open a forest or a meadow.
 
 ```sh
 cargo run --locked -p procgena -- --ecotope
 cargo run --locked -p procgena -- --ecotope --recipe sunbreak_meadow
-cargo run --locked -p procgena -- --ecotope --recipe after_rain
+cargo run --locked -p procgena -- --ecotope --recipe pine_forest_floor
 ```
 
 The preview places instances on a flat 24 × 24 m patch. Click a specimen to
@@ -85,7 +85,7 @@ the Ecotope. Unsaved edits to it show once they are saved.
   adds up to the chosen number of degrees. **Sink** lowers the instance
   by a fixed distance in metres in addition to its recipe's burial.
 
-For hand-authored files see [After rain](../assets/recipes/ecotope/after_rain.ecotope.yml).
+For hand-authored files see [Sunbreak meadow](../assets/recipes/ecotope/sunbreak_meadow.ecotope.yml).
 Move old `scatters:` content to `layers:`, choose `points` or `cover`,
 and give each asset a key under `entries:`. Set density and spacing in
 the entry. For trees, multiply the old trees per hectare by the stand and

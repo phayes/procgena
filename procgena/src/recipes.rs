@@ -382,6 +382,6 @@ mod tests {
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
-        assert_eq!(checked, 1711);
+        assert_eq!(checked, 1710);
     }
 }

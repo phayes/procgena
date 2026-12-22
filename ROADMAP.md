@@ -968,8 +968,8 @@ algorithm may replace it):
 - **Status (2026-12-16):** keyed Ecotope files, mixed points, plant
   cover, per-layer placement levels, the Bevy adapter and Studio editing
   are built. Studio instances GPU specimens over a 24 m flat patch.
-  The two forest recipes use layers. After Rain and
-  Sunbreak Meadow are additional examples. This supersedes C3a's adapters.
+  The two forest recipes use layers. Sunbreak Meadow is an
+  additional example. This supersedes C3a's adapters.
   The asset consumers now use Ecotopes. The 8 tree mixes, 40 plant
   fields, boulder field and 3 deadwood mixes are Ecotope recipes.
   Each entry owns its density, spacing, orientation and specimen count.

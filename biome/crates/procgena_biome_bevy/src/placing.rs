@@ -1012,9 +1012,18 @@ mod tests {
     fn mushrooms_are_drawn_from_the_gpu_without_reading_them() {
         use procgena_mushroom_bevy::{MushroomParams, MushroomPlacedParams};
         let (mut app, entity) = app();
-        let recipe = library().resolve::<EcotopeRecipe>("after_rain").unwrap();
+        // Put fly agarics and porcini in one layer to check that they draw together.
+        let recipe = library()
+            .resolve::<EcotopeRecipe>("pine_forest_floor")
+            .unwrap();
         let mut ecotope = recipe.ecotope.clone();
-        ecotope.layers.retain(|key, _| key.as_str() == "mushrooms");
+        let [porcini, agarics, growth] =
+            ["porcini", "fly_agarics", "growth"].map(ChildKey::from_static);
+        let entry = ecotope.layers[&agarics].entries[&growth].clone();
+        ecotope.layers.retain(|key, _| *key == porcini);
+        let entries = &mut ecotope.layers.get_mut(&porcini).unwrap().entries;
+        entries.insert(agarics, entry);
+        assert_eq!(entries.len(), 2);
         let mut params = app.world_mut().get_mut::<EcotopeParams>(entity).unwrap();
         params.ecotope = Arc::new(ecotope);
         params.read_copies = false;
