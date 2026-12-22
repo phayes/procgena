@@ -1950,11 +1950,17 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        before), nearly all of it cover. Close-up views gain little. Picking the
        detail there costs the CPU up to 0.4 ms a frame, more than before,
        while whole frames took about as long as before or less.
-     - **Still read back once per region:** the placed copies themselves.
-       Studio needs them on the CPU to keep cover clear of them and to find
-       the copies of a chunk. Gathering them on the GPU from placement's own
-       buffers would save one read and one upload per region. The Bevy half
-       has the interface it needs (`Ecotope::place_on_gpu`).
+     - **Still on the CPU in Studio:** the placed solid copies. Placement
+       reads them back itself as it places each chunk, and Studio doesn't
+       read them again. It uses them to keep cover clear of them, to count
+       those in a window and to find the copies of a chunk, and uploads them
+       once per region (5.4 MB for a Pine glade, 9.0 MB for a Rock garden).
+       Gathering them on the GPU, as `Ecotope::place_on_gpu` does for Bevy,
+       would save only that upload, as it reads solid copies back too.
+       Studio stays as it is (decided by the user 2026-12-22).
+     - **Open:** whether to redesign placement so that Studio's solid copies
+       never leave the GPU, which would avoid the read as well. Not decided;
+       see [issue 19](https://github.com/phayes/procgena/issues/19).
      - **Bevy: built 2026-12-22**, before S1 by the user's choice. In
        `procgena_biome`, placement reads flat ground,
        `HeightGrid`s and `MaskLayer`s on the GPU, and `Ecotope::place_on_gpu`
