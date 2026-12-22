@@ -13,8 +13,11 @@ var<private> sides: u32;
 var<private> stalk_color: vec4f;
 var<private> flutter: f32;
 
+// Convert each red, green, or blue value to the amount of light it represents
+// so colors blend correctly. The cap keeps full brightness at 1, because some
+// GPUs round it slightly higher.
 fn linear(c: f32) -> f32 {
-    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c < 0.04045);
+    return min(select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c < 0.04045), 1.0);
 }
 fn rgba(hex: f32) -> vec4f {
     let h = u32(hex);
