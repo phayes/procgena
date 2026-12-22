@@ -86,7 +86,7 @@ impl Patch {
     /// Returns the working surface right after simplifying, before the
     /// envelope and measurements, and whether anything merged. For
     /// comparing stages with the GPU.
-    #[cfg(all(test, feature = "gpu"))]
+    #[cfg(test)]
     pub(crate) fn simplified(
         field: &ClumpField,
         edge_length: f32,

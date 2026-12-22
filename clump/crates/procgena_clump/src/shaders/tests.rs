@@ -251,7 +251,6 @@ fn every_module_compiles_and_validates() {
 }
 
 /// The WGSL `build.rs` wrote is valid, and covers exactly the entry modules.
-#[cfg(feature = "gpu")]
 #[test]
 fn build_script_compiles_every_entry_module() {
     let names: Vec<&str> = COMPILED_WGSL.iter().map(|(name, _)| *name).collect();
@@ -267,7 +266,6 @@ fn build_script_compiles_every_entry_module() {
 
 /// Returns the byte size and member offsets of struct `name` in `wgsl`, as
 /// naga lays it out.
-#[cfg(feature = "gpu")]
 fn struct_layout(wgsl: &str, name: &str) -> (u32, Vec<(String, u32)>) {
     let module = naga::front::wgsl::parse_str(wgsl).unwrap();
     for (_, ty) in module.types.iter() {
@@ -286,7 +284,6 @@ fn struct_layout(wgsl: &str, name: &str) -> (u32, Vec<(String, u32)>) {
 
 /// The generator's structs have the sizes and member offsets that the Rust
 /// packing assumes.
-#[cfg(feature = "gpu")]
 #[test]
 fn generator_structs_match_rust_packing() {
     use crate::gpu::layout_sizes;

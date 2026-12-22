@@ -182,7 +182,7 @@ pub(crate) struct OpenSheet {
     /// The refined surface's points.
     pub(crate) points: Vec<SurfacePoint>,
     /// Blur passes the push directions got.
-    #[cfg(all(test, feature = "gpu"))]
+    #[cfg(test)]
     pub(crate) blur_passes: u32,
     /// Outward push directions, and directions to move along at negative
     /// heights (sunk into the input).
@@ -290,7 +290,7 @@ pub(crate) fn open_sheet(
 
     OpenSheet {
         points,
-        #[cfg(all(test, feature = "gpu"))]
+        #[cfg(test)]
         blur_passes,
         dirs,
         along,
