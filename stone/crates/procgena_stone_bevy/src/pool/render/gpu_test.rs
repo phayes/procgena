@@ -199,7 +199,7 @@ fn gpu_pool_copies_take_the_size_the_gpu_measured() {
     let mut batches = app.world_mut().query::<&InstanceBatch>();
     let batch = batches.single(app.world()).expect("one pool drawer");
     let cell = pool.options.scale / two_levels().resolution as f32;
-    for copy in batch.copies.iter() {
+    for copy in batch.copies.listed().unwrap() {
         let cpu = Stone::new(pool.variant_options(copy.slot))
             .unwrap()
             .bounding_diameter();

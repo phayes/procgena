@@ -19,7 +19,8 @@ use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::render_resource::{
-    BufferDescriptor, BufferUsages, CommandEncoderDescriptor, MapMode, PollType, TextureFormat,
+    BufferDescriptor, BufferInitDescriptor, BufferUsages, CommandEncoderDescriptor, MapMode,
+    PollType, TextureFormat,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::time::TimeUpdateStrategy;
@@ -31,7 +32,7 @@ use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use super::*;
 use crate::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedPlugin, InstancedSlot,
-    InstancedStandardMaterial, PartMesh,
+    InstancedStandardMaterial, PartMesh, PlacedCopies, PlacedGroup,
 };
 
 /// The size of a copy whose lower mesh takes over `distance` metres from a
@@ -445,6 +446,204 @@ fn gpu_quality_scales_the_switch_distance() {
     let camera = camera_view(app.sub_app_mut(RenderApp).world_mut()).expect("a camera");
     let args = view_draw_args(&mut app).remove(&camera).expect("culled");
     assert_eq!((count(&args, 0, 0), count(&args, 0, 1)), (0, 1));
+}
+
+/// `copies` as placement leaves them on the GPU, copy `i` in cell
+/// `[i, -i]`, after one more that no group draws.
+fn placed_copies(app: &App, copies: &[InstancedCopy], hidden: Vec<[i32; 2]>) -> PlacedCopies {
+    let mut words = vec![f32::NAN.to_bits(); PlacedCopies::COPY_SIZE as usize / 4];
+    // Every slot is drawn halved, turned and moved within its copy.
+    let copy_from_slot = Affine3A::from_scale_rotation_translation(
+        Vec3::splat(0.5),
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        Vec3::new(0.2, -0.1, 0.3),
+    );
+    for (i, copy) in copies.iter().enumerate() {
+        let own = copy.transform * copy_from_slot.inverse();
+        let (m, t) = (own.matrix3, own.translation);
+        for (axis, position) in [(m.x_axis, t.x), (m.y_axis, t.y), (m.z_axis, t.z)] {
+            words.extend([axis.x, axis.y, axis.z, position].map(f32::to_bits));
+        }
+        words.extend([i as i32, -(i as i32)].map(|n| n as u32));
+        words.extend([0; 6]);
+    }
+    let bytes: Vec<u8> = words.iter().flat_map(|w: &u32| w.to_le_bytes()).collect();
+
+    // Group neighbours that share a slot. Their size is given for a
+    // transform with a scale of 1.
+    let groups = copies.chunk_by(|a, b| a.slot == b.slot);
+    let mut next = 1;
+    let groups = groups.map(|group| {
+        let start = next;
+        next += group.len() as u32;
+        PlacedGroup {
+            slot: group[0].slot,
+            copies: start..next,
+            copy_from_slot,
+            size: group[0].size / (2.0 * largest_scale(&group[0].transform)),
+        }
+    });
+    let groups = groups.collect();
+    let device = app
+        .sub_app(RenderApp)
+        .world()
+        .resource::<RenderDevice>()
+        .clone();
+    let buffer = device.create_buffer_with_data(&BufferInitDescriptor {
+        label: Some("procgena_instanced_test_placed"),
+        contents: &bytes,
+        usage: BufferUsages::STORAGE,
+    });
+    PlacedCopies {
+        device: device.wgpu_device().clone(),
+        buffer: wgpu::Buffer::clone(&buffer),
+        groups,
+        hidden,
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_copies_placed_on_the_gpu_draw_like_listed_ones() {
+    // Two slots, whose copies are turned, stretched and, once, mirrored.
+    let mut app = headless_app(&[Vec3::ZERO; 2], false);
+    let copy = |slot: u32, scale: Vec3, z: f32| InstancedCopy {
+        slot,
+        transform: Affine3A::from_scale_rotation_translation(
+            scale,
+            Quat::from_euler(EulerRot::XYZ, 0.3, z, -0.2),
+            Vec3::new(0.1 * z, 0.4, z),
+        ),
+        size: 3.0 * scale.abs().max_element(),
+        wind_phase: 0.0,
+    };
+    let copies = [
+        copy(1, Vec3::new(1.0, 1.5, 0.7), -9.0),
+        copy(0, Vec3::splat(0.8), -6.0),
+        copy(0, Vec3::splat(1.7), -12.0),
+        copy(0, Vec3::new(-0.6, 0.6, 0.6), -7.0),
+    ];
+    let world = app.world_mut();
+    let (listed, mut batch) = world
+        .query::<(Entity, &mut InstanceBatch)>()
+        .single_mut(world)
+        .unwrap();
+    batch.copies = copies.into();
+    let slots = batch.slots.clone();
+    let placed = InstanceBatch {
+        slots: slots.clone(),
+        copies: placed_copies(&app, &copies, vec![]).into(),
+    };
+    let world = app.world_mut();
+    let placed = world.spawn(placed).id();
+
+    // Each buffer's words, of which `floats` in every `stride` are floats
+    // and may round differently.
+    let compare = |app: &mut App| {
+        let world = app.sub_app(RenderApp).world();
+        let device = world.resource::<RenderDevice>();
+        let queue = world.resource::<RenderQueue>();
+        let batches = &world.resource::<Batches>().0;
+        let [a, b] = [listed, placed].map(|e| &batches[&MainEntity::from(e)]);
+        assert!(!b.is_pending());
+        for (a, b, stride, floats) in [
+            (&a.records, &b.records, 44, 33),
+            (&a.copies, &b.copies, 12, 8),
+        ] {
+            let [a, b] = [a, b].map(|b| read_words(device, queue, b.as_ref().unwrap()));
+            assert_eq!(a.len(), copies.len() * stride);
+            assert_eq!(a.len(), b.len());
+            for (i, (&a, &b)) in a.iter().zip(&b).enumerate() {
+                if i % stride < floats {
+                    let [a, b] = [a, b].map(f32::from_bits);
+                    assert!((a - b).abs() <= 2e-5 * a.abs().max(1.0), "{i}: {a} and {b}");
+                } else if stride == 44 || i % stride < 10 {
+                    assert_eq!(a, b, "word {i}");
+                }
+            }
+        }
+    };
+    run_until_drawn(&mut app);
+    app.update();
+    compare(&mut app);
+
+    // They follow the Batch when it moves.
+    let moved = Transform::from_xyz(0.5, -0.3, -1.0)
+        .with_rotation(Quat::from_rotation_y(0.4))
+        .with_scale(Vec3::new(1.0, 1.2, 1.0));
+    for entity in [listed, placed] {
+        app.world_mut().entity_mut(entity).insert(moved);
+    }
+    app.update();
+    app.update();
+    compare(&mut app);
+
+    // The camera draws as many of both, and none that is hidden.
+    let drawn = |app: &mut App, entity: Entity| {
+        let world = app.sub_app_mut(RenderApp).world_mut();
+        let camera = camera_view(world).expect("a camera");
+        let device = world.resource::<RenderDevice>();
+        let queue = world.resource::<RenderQueue>();
+        let view = &world.resource::<BatchViews>().0[&(camera, MainEntity::from(entity))];
+        let args = read_words(device, queue, &view.buffers.as_ref().unwrap().args);
+        [0, 1].map(|slot| count(&args, slot, 0) + count(&args, slot, 1))
+    };
+    assert_eq!(drawn(&mut app, listed), [3, 1]);
+    assert_eq!(drawn(&mut app, placed), [3, 1]);
+    let replace = |app: &mut App, copies: PlacedCopies| {
+        app.world_mut().entity_mut(placed).insert(InstanceBatch {
+            slots: slots.clone(),
+            copies: copies.into(),
+        });
+        app.update();
+        app.update();
+    };
+    let hidden = placed_copies(&app, &copies, vec![[2, -2], [7, 7]]);
+    replace(&mut app, hidden);
+    assert_eq!(drawn(&mut app, placed), [2, 1]);
+
+    // Two groups can draw different slots at the same copies.
+    let mut shared = placed_copies(&app, &copies, vec![]);
+    shared.groups.remove(0);
+    shared.groups.push(PlacedGroup {
+        slot: 1,
+        copy_from_slot: Affine3A::from_translation(Vec3::Y),
+        ..shared.groups[0].clone()
+    });
+    replace(&mut app, shared);
+    assert_eq!(drawn(&mut app, placed), [3, 3]);
+
+    // Groups that reach past the buffer's end draw nothing.
+    let mut outside = placed_copies(&app, &copies, vec![]);
+    outside.groups[1].copies.end += 1;
+    replace(&mut app, outside);
+    let world = app.sub_app(RenderApp).world();
+    let gpu = &world.resource::<Batches>().0[&MainEntity::from(placed)];
+    assert_eq!(gpu.copy_count, 0);
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_attached_rows_are_not_drawn_on_placed_copies() {
+    let mut app = attached_app(&[Vec3::new(0.0, 0.0, -8.0)], None);
+    let world = app.world_mut();
+    let mut batches = world.query_filtered::<(Entity, &InstanceBatch), With<InstancedAttached>>();
+    let (entity, batch) = batches.single(world).unwrap();
+    let (slots, hosts) = (batch.slots.clone(), batch.copies.listed().unwrap().to_vec());
+    let copies = placed_copies(&app, &hosts, vec![]).into();
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(InstanceBatch { slots, copies });
+    run_until_drawn(&mut app);
+
+    // The host is drawn alone.
+    let camera = camera_view(app.sub_app_mut(RenderApp).world_mut()).expect("a camera");
+    let args = view_draw_args(&mut app).remove(&camera).expect("culled");
+    assert_eq!(args.len(), 2 * DRAW_WORDS, "only the host's two parts");
+    assert_eq!(count(&args, 0, 0), 1);
+    let world = app.sub_app(RenderApp).world();
+    let gpu = &world.resource::<Batches>().0[&MainEntity::from(entity)];
+    assert_eq!(gpu.attached_count, 0);
 }
 
 /// The rows of `attached_app`'s host slot: two that every host step draws,

@@ -78,13 +78,17 @@ mod cull_test;
 #[cfg(test)]
 mod gpu_test;
 mod measure;
+mod place;
+
+use place::{PlaceLayout, Placing};
 
 pub use measure::{CullTimes, InstanceCounts, InstancedTimings, read_instance_counts};
 
 use super::chain::{slot_steps, view_scale_ratio};
 use super::material::{ATTACHED_SIZE, INSTANCE_SIZE, InstancedMaterials};
 use super::{
-    AttachedRow, ExternalMeshId, InstanceBatch, InstancedAttached, InstancedSlot, PartMesh,
+    AttachedRow, ExternalMeshId, InstanceBatch, InstancedAttached, InstancedCopies, InstancedSlot,
+    PartMesh,
 };
 use crate::LodQuality;
 
@@ -161,6 +165,7 @@ pub struct ExternalMeshes(pub HashMap<ExternalMeshId, ExternalMesh>);
 struct InstancedShaders {
     cull: Handle<Shader>,
     attach: Handle<Shader>,
+    place: Handle<Shader>,
 }
 
 /// Adds the render world's resources and systems.
@@ -168,11 +173,17 @@ pub(super) fn build(app: &mut App) {
     let assets = app.world().resource::<AssetServer>();
     let cull = assets.load("embedded://procgena_core_bevy/shaders/instanced_cull.wesl");
     let attach = assets.load("embedded://procgena_core_bevy/shaders/instanced_attach.wesl");
+    let place = assets.load("embedded://procgena_core_bevy/shaders/instanced_place.wesl");
     let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
         return;
     };
     render_app
-        .insert_resource(InstancedShaders { cull, attach })
+        .insert_resource(InstancedShaders {
+            cull,
+            attach,
+            place,
+        })
+        .insert_resource(PlaceLayout::new())
         .insert_resource(CullLayout::new())
         .insert_resource(AttachLayout::new())
         .init_resource::<InstancedMaterials>()
@@ -347,12 +358,17 @@ struct BatchGpu {
     batch: InstanceBatch,
     attached: Option<InstancedAttached>,
     world_from_batch: Affine3A,
+    /// Where the records say that Bevy keeps their mesh's metadata.
+    metadata_index: Option<u32>,
     /// One mesh record per drawn copy, sorted by slot.
-    records: StorageBuffer<Vec<MeshUniform>>,
+    records: Option<Buffer>,
     /// The mesh bind group over `records`, rebuilt every frame because
     /// Bevy's mesh metadata buffer may move.
     records_group: Option<BindGroup>,
-    copies: StorageBuffer<Vec<GpuCopy>>,
+    copies: Option<Buffer>,
+    /// What fills `records` and `copies` if the copies were placed on the
+    /// GPU.
+    placing: Option<Placing>,
     slots: StorageBuffer<Vec<GpuSlot>>,
     ranges: StorageBuffer<Vec<Vec4>>,
     part_lists: StorageBuffer<Vec<u32>>,
@@ -377,6 +393,13 @@ struct BatchGpu {
     /// The most detail levels of any attached slot.
     attached_levels: u32,
     layers: RenderLayers,
+}
+
+impl BatchGpu {
+    /// Whether the records and copies have yet to be filled.
+    fn is_pending(&self) -> bool {
+        self.placing.as_ref().is_some_and(|p| p.pending)
+    }
 }
 
 /// The render world's Batches.
@@ -406,8 +429,9 @@ fn prepare_batches(
     for (entity, batch) in &extracted.batches {
         let changed = batches.0.get(entity).is_none_or(|gpu| {
             !Arc::ptr_eq(&gpu.batch.slots, &batch.batch.slots)
-                || !Arc::ptr_eq(&gpu.batch.copies, &batch.batch.copies)
+                || !gpu.batch.copies.same_as(&batch.batch.copies)
                 || gpu.world_from_batch != batch.world_from_batch
+                || gpu.metadata_index != metadata_index
                 || match (&gpu.attached, &batch.attached) {
                     (Some(old), Some(new)) => !Arc::ptr_eq(&old.tables, &new.tables),
                     (None, None) => false,
@@ -479,22 +503,53 @@ fn build_batch(
 
     // Copies sorted by slot, skipping those with no such slot and those of
     // slots that rows draw.
-    let mut order: Vec<usize> = (0..batch.copies.len())
+    let listed = batch.copies.listed().unwrap_or_default();
+    let mut order: Vec<usize> = (0..listed.len())
         .filter(|&i| {
-            let slot = batch.copies[i].slot as usize;
+            let slot = listed[i].slot as usize;
             slot < slots.len() && !is_attached[slot]
         })
         .collect();
-    order.sort_by_key(|&i| batch.copies[i].slot);
+    order.sort_by_key(|&i| listed[i].slot);
     for &i in &order {
-        gpu_slots[batch.copies[i].slot as usize].count += 1;
+        gpu_slots[listed[i].slot as usize].count += 1;
     }
+
+    // Copies that were placed on the GPU come in groups of one slot.
+    let placed = match &batch.copies {
+        InstancedCopies::Listed(_) => None,
+        InstancedCopies::Placed(placed) => {
+            let groups = place::drawn_groups(placed, &is_attached, device);
+            let groups = groups.unwrap_or_else(|error| {
+                if !*warned {
+                    *warned = true;
+                    warn!("procgena_core_bevy: an instanced Batch is not drawn: {error}");
+                }
+                Vec::new()
+            });
+            for group in &groups {
+                gpu_slots[group.slot as usize].count += group.copies.len() as u32;
+            }
+            Some((placed, groups))
+        }
+    };
     let mut start = 0;
     for gpu_slot in &mut gpu_slots {
         gpu_slot.start = start;
         start += gpu_slot.count;
     }
-    let copy_count = order.len() as u32;
+    let copy_count = start;
+    let placed_on_gpu = placed.is_some();
+    let placing = placed.map(|(placed, groups)| {
+        Placing::new(
+            placed,
+            &groups,
+            (slots, &gpu_slots),
+            &world_from_batch,
+            metadata_index,
+            (device, queue),
+        )
+    });
 
     // Attached slots count and place their copies among the attached
     // entries instead: each copy of a host slot adds its table's rows.
@@ -503,7 +558,11 @@ fn build_batch(
         let Some(info) = info else {
             continue;
         };
-        let copies = gpu_slots[host_slot].count;
+        // Rows aren't drawn on placed copies.
+        let copies = match placed_on_gpu {
+            true => 0,
+            false => gpu_slots[host_slot].count,
+        };
         for row in &gpu_rows[info.first_row as usize..][..info.row_count as usize] {
             attached_counts[row.slot as usize] += copies;
         }
@@ -528,7 +587,7 @@ fn build_batch(
     let mut hosts = Vec::new();
     let mut row_threads = 0;
     for (record, &i) in order.iter().enumerate() {
-        let copy = &batch.copies[i];
+        let copy = &listed[i];
         let slot = &slots[copy.slot as usize];
         let world = world_from_batch * copy.transform;
         records.push(copy_record(world, copy.wind_phase, metadata_index));
@@ -587,9 +646,11 @@ fn build_batch(
         batch: batch.clone(),
         attached: extracted.attached.clone(),
         world_from_batch,
-        records: StorageBuffer::default(),
+        metadata_index,
+        records: None,
         records_group: None,
-        copies: StorageBuffer::default(),
+        copies: None,
+        placing,
         slots: StorageBuffer::default(),
         ranges: StorageBuffer::default(),
         part_lists: StorageBuffer::default(),
@@ -609,14 +670,25 @@ fn build_batch(
     if copy_count == 0 || gpu.parts.is_empty() {
         return gpu;
     }
-    gpu.records.set_label(Some("procgena_instanced_records"));
-    gpu.copies.set_label(Some("procgena_instanced_copies"));
+    if let Some(placing) = &gpu.placing {
+        gpu.records = Some(placing.records.clone());
+        gpu.copies = Some(placing.copies.clone());
+    } else {
+        let mut buffer = StorageBuffer::from(records);
+        buffer.add_usages(BufferUsages::COPY_SRC);
+        buffer.set_label(Some("procgena_instanced_records"));
+        buffer.write_buffer(device, queue);
+        gpu.records = buffer.buffer().cloned();
+        let mut buffer = StorageBuffer::from(copies);
+        buffer.add_usages(BufferUsages::COPY_SRC);
+        buffer.set_label(Some("procgena_instanced_copies"));
+        buffer.write_buffer(device, queue);
+        gpu.copies = buffer.buffer().cloned();
+    }
     gpu.slots.set_label(Some("procgena_instanced_slots"));
     gpu.ranges.set_label(Some("procgena_instanced_ranges"));
     gpu.part_lists
         .set_label(Some("procgena_instanced_part_lists"));
-    gpu.records.set(records);
-    gpu.copies.set(copies);
     gpu.slots.set(gpu_slots);
     gpu.ranges.set(if ranges.is_empty() {
         vec![Vec4::ZERO]
@@ -624,8 +696,6 @@ fn build_batch(
         ranges
     });
     gpu.part_lists.set(part_lists);
-    gpu.records.write_buffer(device, queue);
-    gpu.copies.write_buffer(device, queue);
     gpu.slots.write_buffer(device, queue);
     gpu.ranges.write_buffer(device, queue);
     gpu.part_lists.write_buffer(device, queue);
@@ -839,13 +909,21 @@ fn copy_record(
     )
 }
 
-/// The largest factor `transform` stretches any direction by.
+/// The largest factor `transform` stretches any direction by. For a sheared
+/// transform, such as a turned copy in a Batch stretched along one axis, it
+/// may come out larger, but never smaller.
 fn largest_scale(transform: &Affine3A) -> f32 {
+    // Bounds the largest eigenvalue of the transposed matrix times itself.
     let m = transform.matrix3;
-    m.x_axis
-        .length()
-        .max(m.y_axis.length())
-        .max(m.z_axis.length())
+    let (xy, yz, zx) = (
+        m.x_axis.dot(m.y_axis).abs(),
+        m.y_axis.dot(m.z_axis).abs(),
+        m.z_axis.dot(m.x_axis).abs(),
+    );
+    let x = m.x_axis.length_squared() + xy + zx;
+    let y = m.y_axis.length_squared() + xy + yz;
+    let z = m.z_axis.length_squared() + yz + zx;
+    x.max(y).max(z).sqrt()
 }
 
 /// Writes the template draw of every part whose mesh is a Bevy mesh, from
@@ -1260,17 +1338,21 @@ fn prepare_bind_groups(
     mut views: ResMut<BatchViews>,
     layout: Res<CullLayout>,
     attach_layout: Res<AttachLayout>,
+    place_layout: Res<PlaceLayout>,
     mesh_pipeline: Res<MeshPipeline>,
     pipeline_cache: Res<PipelineCache>,
     device: Res<RenderDevice>,
     fallback_buffer: Option<Res<MeshMetadataFallbackBuffer>>,
 ) {
     for gpu in batches.0.values_mut() {
-        gpu.records_group = match (gpu.records.binding(), fallback_buffer.as_ref()) {
+        if let Some(placing) = &mut gpu.placing {
+            placing.prepare(&place_layout, &pipeline_cache, &device);
+        }
+        gpu.records_group = match (&gpu.records, fallback_buffer.as_ref()) {
             (Some(records), Some(fallback)) => Some(mesh_pipeline.mesh_layouts.model_only(
                 &device,
                 &pipeline_cache,
-                &records,
+                &records.as_entire_binding(),
                 &fallback.buffer,
             )),
             _ => None,
@@ -1309,7 +1391,7 @@ fn prepare_bind_groups(
 
         let (Some(uniform), Some(copies), Some(slots), Some(ranges), Some(part_lists)) = (
             view.uniform.binding(),
-            gpu.copies.binding(),
+            gpu.copies.as_ref().map(|b| b.as_entire_binding()),
             gpu.slots.binding(),
             gpu.ranges.binding(),
             gpu.part_lists.binding(),
@@ -1341,6 +1423,7 @@ struct CullPipelines {
     write_args: CachedComputePipelineId,
     cull_hosts: CachedComputePipelineId,
     cull_rows: CachedComputePipelineId,
+    place: CachedComputePipelineId,
 }
 
 fn init_cull_pipelines(
@@ -1348,6 +1431,7 @@ fn init_cull_pipelines(
     pipeline_cache: Res<PipelineCache>,
     layout: Res<CullLayout>,
     attach_layout: Res<AttachLayout>,
+    place_layout: Res<PlaceLayout>,
     shaders: Res<InstancedShaders>,
 ) {
     let queue =
@@ -1366,6 +1450,7 @@ fn init_cull_pipelines(
         write_args: queue("write_args", &layout.0, &shaders.cull),
         cull_hosts: queue("cull_hosts", &attach_layout.0, &shaders.attach),
         cull_rows: queue("cull_rows", &attach_layout.0, &shaders.attach),
+        place: queue("place", &place_layout.0, &shaders.place),
     });
 }
 
@@ -1378,7 +1463,7 @@ fn run_cull(
     mut ctx: RenderContext,
     pipelines: Option<Res<CullPipelines>>,
     pipeline_cache: Res<PipelineCache>,
-    batches: Res<Batches>,
+    mut batches: ResMut<Batches>,
     views: Res<BatchViews>,
     external: Res<ExternalMeshes>,
     mut timings: Option<ResMut<InstancedTimings>>,
@@ -1397,6 +1482,20 @@ fn run_cull(
         .get_compute_pipeline(pipelines.cull_hosts)
         .zip(pipeline_cache.get_compute_pipeline(pipelines.cull_rows));
     let encoder = ctx.command_encoder();
+
+    // The inputs of Batches whose copies were placed on the GPU.
+    if let Some(place) = pipeline_cache.get_compute_pipeline(pipelines.place)
+        && batches.0.values().any(BatchGpu::is_pending)
+    {
+        let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
+            label: Some("procgena_instanced_place"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(place);
+        for placing in batches.0.values_mut().filter_map(|b| b.placing.as_mut()) {
+            placing.run(&mut pass);
+        }
+    }
 
     // External parts' draws, as their owners wrote them this frame.
     for gpu in batches.0.values() {
@@ -1447,6 +1546,10 @@ fn run_cull(
             pass.set_bind_group(0, *group, &[]);
             pass.set_pipeline(reset_counts);
             pass.dispatch_workgroups(gpu.list_count.div_ceil(WORKGROUP_SIZE), 1, 1);
+            // Until the placing pipeline is ready, there is nothing to draw.
+            if gpu.is_pending() {
+                continue;
+            }
             pass.set_pipeline(cull);
             pass.dispatch_workgroups(gpu.copy_count.div_ceil(WORKGROUP_SIZE), 1, 1);
         }
@@ -2111,7 +2214,7 @@ impl<P: PhaseItem, const PASS: u8, const CLASS: u8> RenderCommand<P> for DrawPar
         let (Some(records), Some(buffers), true) = (
             gpu.records_group.as_ref(),
             state.buffers.as_ref(),
-            state.cull_group.is_some(),
+            state.cull_group.is_some() && !gpu.is_pending(),
         ) else {
             return RenderCommandResult::Skip;
         };

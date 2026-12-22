@@ -49,7 +49,7 @@ fn the_cache_keeps_used_specimens_and_drops_the_rest() {
     }
     app.world_mut().spawn(InstanceBatch {
         slots: Arc::from([slot(specimen(0))]),
-        copies: Arc::from([]),
+        copies: [].into(),
     });
 
     // Unused entries survive a short while, so rebuilt Batches find them.

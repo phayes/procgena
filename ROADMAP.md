@@ -1959,7 +1959,10 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        S1. Built so far, in `procgena_biome`: placement reads flat ground,
        `HeightGrid`s and `MaskLayer`s on the GPU, and `Ecotope::place_on_gpu`
        leaves each layer's copies in a GPU buffer, sorted by entry and
-       variant. Still to do: `EcotopeParams` draws from those buffers, Flora
+       variant. The shared instanced renderer draws straight from such a
+       buffer (`InstancedCopies::Placed`), but never more copies in one Batch
+       than fit one storage binding (176 bytes each) or one dispatch (about
+       4 million). Still to do: `EcotopeParams` draws from those buffers, Flora
        first, then stones, dead wood, plants and mushrooms. Until then it
        reads the copies back, and stones, dead wood and mushrooms are one
        entity per copy. S1 adds the ground of committed TINs and streaming.

@@ -15,8 +15,8 @@ use bevy::prelude::*;
 use procgena_core::chain::{self, DistanceChain, Step};
 use procgena_core::{SpecimenId, content_hash};
 use procgena_core_bevy::instanced::{
-    AttachedRow, InstanceBatch, InstancedAttached, InstancedCopy, InstancedPart, InstancedSlot,
-    PartMesh,
+    AttachedRow, InstanceBatch, InstancedAttached, InstancedCopies, InstancedCopy, InstancedPart,
+    InstancedSlot, PartMesh,
 };
 use procgena_tree::procgena_fruit::Fruit;
 use procgena_tree::{ClusterPart, ClusterRow, LodDetail, Skeleton};
@@ -298,7 +298,7 @@ pub(crate) fn single_tree_clusters(
     Some((
         InstanceBatch {
             slots: slots.into(),
-            copies: Arc::from([InstancedCopy {
+            copies: InstancedCopies::from_iter([InstancedCopy {
                 slot: 0,
                 transform: default(),
                 size: copy.size,

@@ -1,9 +1,10 @@
 //! The frustum planes the culling shader tests copies against.
 
 use bevy::camera::{CameraProjection, OrthographicProjection, PerspectiveProjection, ScalingMode};
+use bevy::math::Affine3A;
 use bevy::prelude::*;
 
-use super::frustum_planes;
+use super::{frustum_planes, largest_scale};
 
 /// Whether a sphere is at least partly inside `planes`, as `in_frustum` in
 /// `instanced_cull.wesl` works it out.
@@ -11,6 +12,27 @@ fn in_frustum(planes: &[Vec4; 6], center: Vec3, radius: f32, skip_near: bool) ->
     planes.iter().enumerate().all(|(i, plane)| {
         (skip_near && i == 4) || plane.truncate().dot(center) + plane.w >= -radius
     })
+}
+
+#[test]
+fn bounding_spheres_hold_turned_copies_in_a_stretched_batch() {
+    // Copies stretched along their own axes keep a tight sphere.
+    let turn = Affine3A::from_rotation_y(std::f32::consts::FRAC_PI_4);
+    let stretch = Affine3A::from_scale(Vec3::new(2.0, 1.0, 1.0));
+    assert!((largest_scale(&(turn * stretch)) - 2.0).abs() < 1e-5);
+
+    // A copy turned first is sheared. Its sphere must still hold what the
+    // stretch does to every direction.
+    let sheared = stretch * turn;
+    let bound = largest_scale(&sheared);
+    let farthest = (0..360)
+        .map(|degrees| {
+            let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+            sheared.transform_vector3(Vec3::new(cos, 0.0, sin)).length()
+        })
+        .fold(0.0, f32::max);
+    assert!((farthest - 2.0).abs() < 1e-3);
+    assert!(bound >= farthest - 1e-5 && bound < 1.5 * farthest);
 }
 
 #[test]

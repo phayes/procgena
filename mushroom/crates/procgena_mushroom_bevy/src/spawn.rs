@@ -1562,7 +1562,7 @@ mod tests {
         app.world()
             .entity(entity)
             .get::<InstanceBatch>()
-            .map(|attachment| attachment.copies.to_vec())
+            .map(|attachment| attachment.copies.listed().unwrap().to_vec())
             .unwrap_or_default()
     }
 

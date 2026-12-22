@@ -112,6 +112,7 @@ fn load_instanced_shaders(app: &mut App) {
     bevy::asset::embedded_asset!(app, "shaders/instanced_prepass.wesl");
     bevy::asset::embedded_asset!(app, "shaders/instanced_cull.wesl");
     bevy::asset::embedded_asset!(app, "shaders/instanced_attach.wesl");
+    bevy::asset::embedded_asset!(app, "shaders/instanced_place.wesl");
 }
 
 /// The quality setting every asset scales its drawing distances by.

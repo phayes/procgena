@@ -1731,7 +1731,7 @@ mod tests {
         app.world()
             .entity(entity)
             .get::<InstanceBatch>()
-            .map(|ecotope| ecotope.copies.to_vec())
+            .map(|ecotope| ecotope.copies.listed().unwrap().to_vec())
             .unwrap_or_default()
     }
 
@@ -1768,7 +1768,7 @@ mod tests {
                 Some(slot.parts.clone())
             );
         }
-        for copy in drawn.copies.iter() {
+        for copy in drawn.copies.listed().unwrap() {
             let bounds = drawn.slots[copy.slot as usize].bounds.1;
             assert!(
                 copy.size > 0.0 && copy.size <= 2.0 * bounds * 1.001,

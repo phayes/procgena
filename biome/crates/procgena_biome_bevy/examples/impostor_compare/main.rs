@@ -956,7 +956,8 @@ fn read_slot(world: &mut World) -> Result<Option<(Placed, InstancedSlot, Mat3A)>
     let mut count = 0;
     let mut batches = world.query_filtered::<(&InstanceBatch, &GlobalTransform), Without<Timed>>();
     for (batch, transform) in batches.iter(world) {
-        for copy in batch.copies.iter() {
+        let copies = batch.copies.listed();
+        for copy in copies.ok_or("the subject's copies are only on the GPU")? {
             count += 1;
             let Some(slot) = batch.slots.get(copy.slot as usize) else {
                 continue;

@@ -32,6 +32,7 @@
 //! no renderer), [`InstancedPlugin`] only keeps the cache.
 
 mod chain;
+mod copies;
 mod material;
 mod render;
 
@@ -48,6 +49,7 @@ use bevy::prelude::{Handle, Transform};
 use procgena_core::SpecimenId;
 use procgena_core::chain::{DistanceChain, Step};
 
+pub use copies::{InstancedCopies, PlacedCopies, PlacedGroup};
 pub use material::{
     ATTACHED_SIZE, INSTANCE_LOCATION, INSTANCE_SIZE, INSTANCED_MESH_SHADER,
     INSTANCED_PREPASS_SHADER, InstancedMaterialPlugin, InstancedStandard, InstancedStandardKey,
@@ -89,8 +91,9 @@ impl Plugin for InstancedPlugin {
 ///
 /// Copies move with the entity's transform, are hidden with it, and are
 /// drawn only by cameras that share its render layers. Replace the whole
-/// component (or either list) to change what is drawn; changing it uploads
-/// every copy again, so it suits Batches that change rarely.
+/// component (or either field) to change what is drawn; changing it uploads
+/// every copy again, so it suits Batches that change rarely. Copies placed on
+/// the GPU ([`InstancedCopies::Placed`]) are never uploaded.
 ///
 /// A copy whose slot has no parts draws nothing. A copy whose `slot` is not
 /// below the number of slots is skipped.
@@ -100,7 +103,7 @@ pub struct InstanceBatch {
     /// The specimens copies are drawn from, by slot.
     pub slots: Arc<[InstancedSlot]>,
     /// Every copy.
-    pub copies: Arc<[InstancedCopy]>,
+    pub copies: InstancedCopies,
 }
 
 /// One specimen as a Batch draws it: its parts at every step, and where

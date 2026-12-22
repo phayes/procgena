@@ -56,8 +56,9 @@ fn patches_share_levels_and_promote_one_address() {
     let slot = &batch.slots[0];
     assert_eq!(batch.copies.len(), 2);
     // A ten-metre oak with spread 0.615 has a projected diameter near 16m.
-    assert!((15.0..17.0).contains(&batch.copies[0].size));
-    assert_eq!(batch.copies[1].size, 2. * batch.copies[0].size);
+    let copies = batch.copies.listed().unwrap();
+    assert!((15.0..17.0).contains(&copies[0].size));
+    assert_eq!(copies[1].size, 2. * copies[0].size);
     assert_eq!(
         slot.parts,
         app.world().get::<InstanceBatch>(second).unwrap().slots[0].parts
@@ -116,8 +117,9 @@ fn patches_share_levels_and_promote_one_address() {
         app.world().get::<Transform>(promoted).unwrap().translation,
         Vec3::new(7., 1., 4.)
     );
+    let drawn = app.world().get::<InstanceBatch>(promoted).unwrap();
     assert_eq!(
-        app.world().get::<InstanceBatch>(promoted).unwrap().copies[0].transform,
+        drawn.copies.listed().unwrap()[0].transform,
         Affine3A::IDENTITY
     );
     app.world_mut().despawn(promoted);
@@ -277,7 +279,8 @@ fn gpu_bake_frames_fit_each_plant() {
             "{key}: radius {} for a farthest vertex at {farthest}",
             sphere.radius
         );
-        let size = app.world().get::<InstanceBatch>(entity).unwrap().copies[0].size;
+        let drawn = app.world().get::<InstanceBatch>(entity).unwrap();
+        let size = drawn.copies.listed().unwrap()[0].size;
         println!(
             "{key}: measured diameter {:.2} m, copy size {size:.2} m",
             2. * sphere.radius
