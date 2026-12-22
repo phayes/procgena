@@ -5,7 +5,7 @@ use procgena_biome::{
     Algorithm, BiomeFile, BiomeRecipe, BlendedLand, EcotopePlacement, PlacementArea, PlacementInput,
 };
 use procgena_core::{CopyAddress, FlatGround, placement::Disc};
-use procgena_terrain::{ElevationOptions, RegionGraph, RegionGraphOptions, RegionKey};
+use procgena_terrain::{ElevationOptions, Landform, RegionGraph, RegionGraphOptions, RegionKey};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -52,8 +52,17 @@ fn border(land: &BlendedLand) -> DVec2 {
 
 fn place(land: &BlendedLand, min: DVec2, max: DVec2) -> EcotopePlacement {
     let area = PlacementArea::new((min + max) * 0.5, (max - min).as_vec2());
-    land.place(PlacementInput::new(&FlatGround, area, 0))
-        .unwrap()
+    let placed = land
+        .place(PlacementInput::new(&FlatGround, area, 0))
+        .unwrap();
+
+    // Every copy stands exactly over its footprint.
+    for copy in placed.layers().iter().flat_map(|l| l.copies()) {
+        let at = copy.transform.translation;
+        let centre = copy.footprint.centre.relative_to(area.centre);
+        assert_eq!([at.x, at.z], centre.to_array());
+    }
+    placed
 }
 
 /// Every copy by its address, with its footprint and everything else about it
@@ -260,6 +269,61 @@ fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
         add(&mut pieces, piece);
     }
     assert!(unseen > 0, "of {}", whole.len());
+    assert_eq!(pieces, whole);
+}
+
+#[test]
+fn copies_stand_over_their_footprints_wherever_the_area_is_centred() {
+    // `place` checks each copy. No fixed-point position is at a tenth.
+    let land = land(12.);
+    let min = border(&land) + DVec2::new(0.1, -20.3);
+    let placed = place(&land, min, min + 40.);
+    assert!(placed.layers().iter().any(|l| !l.copies().is_empty()));
+}
+
+#[test]
+fn wide_cells_can_follow_a_narrow_landform_blend() {
+    // Landforms that blend over 25 cm, under stones on 4 m cells.
+    let source = land(12.);
+    let land = source.clone().with_biomes(move |key| {
+        let mut biome = (*source.biome(key)?).clone();
+        for rule in &mut biome.ecotope_rules {
+            rule.blend_metres = 0.25;
+            rule.landforms = Landform::ALL.into_iter().collect();
+            rule.landforms.retain(|&f| f != Landform::Cliff);
+            for layer in rule.ecotope.layers.values_mut() {
+                if layer.algorithm == Algorithm::Points {
+                    layer.cell = 4.;
+                    let share = 1. / 16. / layer.entries.len() as f32;
+                    for entry in layer.entries.values_mut() {
+                        (entry.placement.density, entry.placement.spacing) = (share, 4.);
+                        (entry.placement.radius, entry.placement.clustering) = (0., 0.);
+                    }
+                }
+            }
+        }
+        Ok(Arc::new(biome))
+    });
+    let min = border(&land) - 16.;
+    let placed = place(&land, min, min + 32.);
+    let stones = placed
+        .layers()
+        .iter()
+        .filter(|l| l.settings.algorithm == Algorithm::Points)
+        .map(|l| l.copies().len())
+        .sum::<usize>();
+    assert!(stones > 0);
+
+    // The halves work out their nodes over smaller grids.
+    let whole = copies(&placed);
+    let mut pieces = Copies::new();
+    for x in [0., 16.] {
+        let first = min + DVec2::new(x, 0.);
+        add(
+            &mut pieces,
+            copies(&place(&land, first, first + DVec2::new(16., 32.))),
+        );
+    }
     assert_eq!(pieces, whole);
 }
 

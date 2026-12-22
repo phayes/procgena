@@ -1892,19 +1892,27 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      2026-12-21** (`BlendedLand`, a Biome's `borders`, and Studio's Biome
      preview with a choice of neighbours). Layers that share a priority
      are settled together across regions, so the margin of a request stays
-     bounded. Slow for Biomes with narrow landform blends: Rock garden's
-     stones and lavender blend over 2 m, so each of their layers samples
-     the ground at 0.5 m again for every region and tile.
+     bounded.
   3. Every layer of a request in one GPU submission, with one read at the
-     end. Sample the ground of a landform blend once per tile and rule,
-     and batch it apart from the candidates: a very narrow blend on a
-     coarse layer still fails with "Spacing halo and terrain stencil
-     exceed a placement batch".
+     end. **In progress.** Built: a request samples the ground of its
+     landform blends once for each blend width, and works out each rule's
+     density once. Blends that need more than 1400 nodes along a side, or
+     256 MiB in all, still repeat this for every layer and tile. Left:
+     footprints, ties and counts still come back to the host for every
+     layer and tile. Three limits remain: a blend much narrower than the
+     layer's spacing reach (1/34 at best, less extreme for wide cells) can
+     fail with "Spacing halo and terrain stencil exceed a placement batch";
+     and on a device with 16 MiB bindings, large tiles can fail with
+     hundreds of elevation bumps or a million outside footprints.
   4. Cover from several Biomes placed together. Stage 2 already places
      them in one pass. Left: judge borders and spacing by eye, and test
      more mixtures.
   5. Copies drawn from GPU buffers without a CPU round trip, in Studio and
      then in Bevy.
+- **Known limit:** layers with different cell widths sample the patches from
+  blocks of different widths, so they can disagree about which region owns
+  a sliver far narrower than a millimetre. Each layer stays the same for
+  every request, and footprints alone decide overlaps.
 - **Gates:** S1.
 
 ### Where the tracks meet
@@ -1936,6 +1944,8 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
   Biome border negotiation (the Ecotope protocol across Biome borders).
   The rest of TODO "Specimen budget": a per-pool `N` (at most 256) with
   World overrides by path, rendezvous slot choice and stand subsets.
+  Regions already share the specimens of a rule, layer and entry with the
+  same keys; pools shared by settings alone are left.
   Seeds chained through the region's Biome down to each layer and entry; the
   Ecotope protocol's merged order as a sort by `priority`. The studio's
   World kind gains cover (TODO "Studio").

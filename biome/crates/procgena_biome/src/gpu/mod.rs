@@ -10,7 +10,7 @@ use wgpu::{util::DeviceExt, *};
 
 pub(crate) use coverage::coverage_grid;
 pub use coverage::{SurveyCoverage, SurveyGrid};
-pub(crate) use placement::{LayerPlan, Surface};
+pub(crate) use placement::{LayerPlan, Surface, Transitions};
 
 static RENDERER: RwLock<Option<Compute>> = RwLock::new(None);
 
@@ -139,6 +139,20 @@ impl Engine {
 
     fn encoder(&self) -> CommandEncoder {
         self.device().create_command_encoder(&Default::default())
+    }
+
+    /// Submits `encoder`'s commands, waits for them and starts a new encoder
+    /// in its place.
+    fn finish(&self, encoder: &mut CommandEncoder) -> Result<(), String> {
+        let commands = std::mem::replace(encoder, self.encoder()).finish();
+        let submission = self.compute.queue().submit([commands]);
+        self.device()
+            .poll(PollType::Wait {
+                submission_index: Some(submission),
+                timeout: None,
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     fn uniform<T: Pod>(&self, label: &str, value: &T) -> Buffer {

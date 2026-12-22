@@ -12,7 +12,9 @@ use procgena_core::{
     },
 };
 use procgena_terrain::{Boundary, RegionKey, Terrain};
-use procgena_terrain_gpu::{Area, AreaSample, Generator, PointBlocks, SAMPLE_BLOCK};
+use procgena_terrain_gpu::{Area, AreaSample, Generator, PROBES, PointBlocks, SAMPLE_BLOCK};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map::Entry};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
@@ -68,6 +70,172 @@ impl Native<'_> {
     }
 }
 
+/// The World lattice a landform transition is worked out on, over one area.
+#[derive(Clone, Copy)]
+struct Nodes {
+    first: Fixed2,
+    /// Spacing in fixed units.
+    step: i64,
+    size: [u32; 2],
+}
+
+impl Nodes {
+    /// The nodes `step` units apart that placing within `bounds` reads. They
+    /// start on a sample block of their World lattice.
+    fn over(bounds: FixedRect, step: i64) -> Self {
+        let index = |p: Fixed2| I64Vec2::new(p.x, p.z).div_euclid(I64Vec2::splat(step));
+        let sampled = I64Vec2::splat(SAMPLE_BLOCK.into());
+        let start = (index(bounds.min) - 4).div_euclid(sampled) * sampled;
+        let end = index(bounds.max) + 6;
+        Self {
+            first: Fixed2::new(start.x * step, start.y * step),
+            step,
+            size: (end - start + 1).as_uvec2().to_array(),
+        }
+    }
+
+    fn grid(&self) -> Grid {
+        Grid {
+            size: self.size,
+            first: self.first.to_world(),
+            step: to_metres(self.step),
+        }
+    }
+
+    /// Splits the nodes into squares small enough to survey on any device
+    /// placement runs on, in a fixed order.
+    fn parts(self) -> impl Iterator<Item = Part> {
+        let [width, height] = self.size;
+        let margin = i64::from(PART_MARGIN) * self.step;
+        let along = |size: u32| (0..size).step_by(PART as usize);
+        along(height).flat_map(move |z| {
+            along(width).map(move |x| {
+                let size = [width - x, height - z].map(|n| n.min(PART));
+                let first = Fixed2::new(
+                    self.first.x + i64::from(x) * self.step - margin,
+                    self.first.z + i64::from(z) * self.step - margin,
+                );
+                Part {
+                    at: [x, z],
+                    size,
+                    surveyed: Nodes {
+                        first,
+                        size: size.map(|n| n + 2 * PART_MARGIN),
+                        ..self
+                    },
+                }
+            })
+        })
+    }
+}
+
+/// Nodes along the longest side of a [`Part`], without its margin. Both are
+/// whole sample blocks. Small enough that a part's samples and the terrain's
+/// description of its blocks both fit a 16 MiB buffer.
+const PART: u32 = 24 * SAMPLE_BLOCK;
+
+/// Parts surveyed before waiting for the GPU, so that a large survey never
+/// holds the working memory of all its parts.
+const PARTS_AT_ONCE: usize = 8;
+
+/// Nodes surveyed around a part for the transitions inside it, which reach
+/// four nodes.
+const PART_MARGIN: u32 = SAMPLE_BLOCK;
+
+const _: () = {
+    let side = (PART + 2 * PART_MARGIN) as u64;
+    assert!(side * side * PROBES as u64 * 8 <= 16 << 20);
+};
+
+/// The most nodes along one side of a grid that layers read.
+const MOST_NODES: i64 = 1400;
+
+/// The most bytes one request keeps in shared ground and densities.
+const MOST_SHARED: u64 = 256 << 20;
+
+/// One square of a larger grid of nodes.
+struct Part {
+    /// Its first node in the grid, and its size.
+    at: [u32; 2],
+    size: [u32; 2],
+    /// Its nodes with the margin around them.
+    surveyed: Nodes,
+}
+
+/// The landform transitions of one request. Its layers, tiles and regions
+/// share the ground they are worked out from, and the density of each rule.
+#[derive(Default)]
+pub(crate) struct Transitions {
+    /// The ground the layers of each node spacing cover together, and the
+    /// addresses of their rules.
+    windows: BTreeMap<i64, (FixedRect, BTreeSet<usize>)>,
+    /// The ground at the shared nodes, one buffer for each of their parts.
+    surveys: RefCell<HashMap<i64, Vec<Buffer>>>,
+    /// By node spacing and the address of the rule.
+    densities: RefCell<HashMap<(i64, usize), Buffer>>,
+}
+
+impl Transitions {
+    /// Allows for a layer of rule `index` of `provider` placed over `window`,
+    /// from cells `block` units wide. Do this for every layer first.
+    pub fn include(&mut self, provider: Surface<'_>, index: usize, window: FixedRect, block: i64) {
+        let Some((_, fields)) = provider.native() else {
+            return;
+        };
+        let Some(step) = node_step(&fields[index]) else {
+            return;
+        };
+        // Whole cells can reach past the window.
+        let window = window.grow(block);
+        let (all, rules) = self
+            .windows
+            .entry(step)
+            .or_insert_with(|| (window, BTreeSet::new()));
+        let [min, max] = [all.min, all.max];
+        *all = FixedRect::new(
+            Fixed2::new(min.x.min(window.min.x), min.z.min(window.min.z)),
+            Fixed2::new(max.x.max(window.max.x), max.z.max(window.max.z)),
+        );
+        rules.insert(address(&fields[index]));
+    }
+
+    /// The nodes every layer with this spacing shares, or `None` if there are
+    /// too many to keep.
+    fn shared(&self, step: i64) -> Option<Nodes> {
+        let mut left = MOST_SHARED;
+        for (&spacing, (window, rules)) in &self.windows {
+            let nodes = Nodes::over(*window, spacing);
+            // Parts keep their margins, and densities don't.
+            let along = |n: u32| u64::from(n + n.div_ceil(PART) * 2 * PART_MARGIN);
+            let [width, height] = nodes.size;
+            let samples = along(width) * along(height) * size_of::<AreaSample>() as u64;
+            let densities = u64::from(width) * u64::from(height) * 4 * rules.len() as u64;
+            let bytes = samples + densities;
+            let fit = nodes.size.iter().all(|&n| i64::from(n) <= MOST_NODES) && bytes <= left;
+            if spacing == step {
+                return fit.then_some(nodes);
+            }
+            if fit {
+                left -= bytes;
+            }
+        }
+        None
+    }
+}
+
+/// Tells the rules of a request apart by where they are in memory. Regions
+/// with the same Biome share theirs.
+fn address(field: &Transition<'_>) -> usize {
+    std::ptr::from_ref(field.rule).addr()
+}
+
+/// Spacing in fixed units of the nodes `field` needs, or `None` if its rule
+/// has no landforms to blend.
+fn node_step(field: &Transition<'_>) -> Option<i64> {
+    let blends = field.width > 0. && !field.rule.landforms.is_empty();
+    blends.then(|| node_fixed(field.width))
+}
+
 pub(crate) struct LayerPlan<'a> {
     pub layer: &'a Layer,
     pub input: &'a PlacementInput<'a>,
@@ -80,6 +248,7 @@ pub(crate) struct LayerPlan<'a> {
     pub window: FixedRect,
     pub reach: i64,
     pub stride: i64,
+    pub transitions: &'a Transitions,
 }
 
 // Matches placement.wesl. Corners and positions are split before upload so
@@ -308,8 +477,11 @@ impl Engine {
             if field.rule.weight == 0. {
                 return Ok(Default::default());
             }
-            if field.width > 0. && !field.rule.landforms.is_empty() {
-                limit = limit.min(340 * node_fixed(field.width) / block);
+            if let Some(step) = node_step(field)
+                && src.transitions.shared(step).is_none()
+            {
+                // Leave room for the nodes around the cells.
+                limit = limit.min((MOST_NODES - 24) * step / block);
             }
         }
         let tile = I64Vec2::new(
@@ -432,12 +604,14 @@ impl Engine {
             }
             if r.owned != 0 {
                 let [x, y, z] = r.axes;
+                // Rounded once from the exact spot, whichever tile it is in.
+                let at = centre.relative_to(src.input.area.centre);
                 instances.push(Instance {
                     address: src.prefix.copy(CellId::new(r.cell[0], r.cell[1]), 0),
                     entry: entries[r.species as usize - 1].0.clone(),
                     variant: r.variant,
                     transform: Affine3A::from_cols_array(&[
-                        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], x[3], y[3], z[3],
+                        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], at.x, y[3], at.y,
                     ]),
                     ground_gradient: Vec2::from_array(r.gradient),
                     radius: r.radius,
@@ -449,6 +623,80 @@ impl Engine {
             }
         }
         Ok((instances, footprints))
+    }
+
+    /// The nodes of `field`'s landform transition around `bounds`, with the
+    /// density of its rule at each. Commands for what isn't known yet go to
+    /// `encoder`, which must be submitted before the next call.
+    fn nodes(
+        &self,
+        transitions: &Transitions,
+        encoder: &mut CommandEncoder,
+        native: Native<'_>,
+        generator: &Generator,
+        field: &Transition<'_>,
+        bounds: FixedRect,
+    ) -> Result<(Nodes, Buffer), String> {
+        let step = node_step(field).ok_or("The rule has no landforms to blend")?;
+        let survey = |encoder: &mut CommandEncoder, nodes: Nodes| {
+            let mut samples = Vec::new();
+            for part in nodes.parts() {
+                if !samples.is_empty() && samples.len() % PARTS_AT_ONCE == 0 {
+                    self.finish(encoder)?;
+                }
+                let area = native.area(generator, encoder, part.surveyed.grid())?;
+                samples.push(area.samples().clone());
+            }
+            Ok::<_, String>(samples)
+        };
+        let Some(nodes) = transitions.shared(step) else {
+            let nodes = Nodes::over(bounds, step);
+            let samples = survey(encoder, nodes)?;
+            return Ok((nodes, self.joined_density(encoder, field, nodes, &samples)?));
+        };
+
+        let key = (step, address(field));
+        let mut densities = transitions.densities.borrow_mut();
+        if let Some(density) = densities.get(&key) {
+            return Ok((nodes, density.clone()));
+        }
+        let mut surveys = transitions.surveys.borrow_mut();
+        let samples = match surveys.entry(step) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => new.insert(survey(encoder, nodes)?),
+        };
+        let density = self.joined_density(encoder, field, nodes, samples)?;
+        densities.insert(key, density.clone());
+        Ok((nodes, density))
+    }
+
+    /// The density of `field`'s rule at each of `nodes`. `samples` holds the
+    /// ground of each of their parts.
+    fn joined_density(
+        &self,
+        encoder: &mut CommandEncoder,
+        field: &Transition<'_>,
+        nodes: Nodes,
+        samples: &[Buffer],
+    ) -> Result<Buffer, String> {
+        let row = |x: u32, z: u32, width: u32| 4 * (u64::from(z) * u64::from(width) + u64::from(x));
+        let [width, height] = nodes.size;
+        let joined = self.output("Densities at the nodes", row(0, height, width));
+        for (part, samples) in nodes.parts().zip(samples) {
+            let grid = part.surveyed.grid();
+            let density = self.density(encoder, field, samples, grid, false)?;
+            let [x, z] = part.at;
+            for i in 0..part.size[1] {
+                encoder.copy_buffer_to_buffer(
+                    &density,
+                    row(PART_MARGIN, i + PART_MARGIN, grid.size[0]),
+                    &joined,
+                    row(x, z + i, width),
+                    4 * u64::from(part.size[0]),
+                );
+            }
+        }
+        Ok(joined)
     }
 
     fn dispatch(
@@ -497,25 +745,18 @@ impl Engine {
                 plan.required = flag_bits(rule.required);
                 plan.excluded = flag_bits(rule.excluded);
                 let gpu = self.terrain()?;
-                if field.width > 0. && !rule.landforms.is_empty() {
-                    // Nodes sit on multiples of the spacing, and the grid
-                    // starts on a sample block of that World lattice.
-                    let node = node_fixed(field.width);
-                    let index = |p: Fixed2| I64Vec2::new(p.x, p.z).div_euclid(I64Vec2::splat(node));
-                    let sampled = I64Vec2::splat(SAMPLE_BLOCK.into());
-                    let start = (index(bounds.min) - 4).div_euclid(sampled) * sampled;
-                    let end = index(bounds.max) + 6;
-                    let size = (end - start + 1).as_uvec2().to_array();
-                    let first = Fixed2::new(start.x * node, start.y * node);
-                    let grid = Grid {
-                        size,
-                        first: first.to_world(),
-                        step: to_metres(node),
-                    };
+                if let Some(step) = node_step(field) {
                     let generator = gpu.as_ref().as_ref().unwrap();
-                    let area = native.area(generator, &mut encoder, grid)?;
-                    weights = self.density(&mut encoder, field, area.samples(), grid, false)?;
-                    plan.nodes(first, node, size[0], origin);
+                    let nodes;
+                    (nodes, weights) = self.nodes(
+                        src.transitions,
+                        &mut encoder,
+                        native,
+                        generator,
+                        field,
+                        bounds,
+                    )?;
+                    plan.nodes(nodes.first, step, nodes.size[0], origin);
                 }
                 terrain = Some((native, gpu));
             }

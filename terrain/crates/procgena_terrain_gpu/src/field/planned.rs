@@ -7,7 +7,9 @@ use procgena_terrain::{
     WorldScale,
 };
 
-pub(super) const PROBES: u32 = 13;
+/// Ground heights a survey works out for each of its positions. Its largest
+/// buffer takes 8 bytes for each of them.
+pub const PROBES: u32 = 13;
 const CELL: f64 = 64.;
 
 /// One row-major survey result. Gradients are symmetric differences over a

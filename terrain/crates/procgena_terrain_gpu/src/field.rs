@@ -1,7 +1,7 @@
 mod blended;
 mod cover;
 mod planned;
-pub use planned::{Area, AreaSample, PointBlocks};
+pub use planned::{Area, AreaSample, PROBES, PointBlocks};
 mod regions;
 use crate::{
     Generator,

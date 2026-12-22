@@ -1,6 +1,6 @@
 //! Bounded GPU placement. Requests own cell corners, including at negative coordinates.
 use super::*;
-use crate::gpu::{Engine, LayerPlan, Surface};
+use crate::gpu::{Engine, LayerPlan, Surface, Transitions};
 use glam::{Affine3A, Vec2};
 use procgena_core::placement::{
     DEFAULT_SPACING_ROUNDS, Disc, FixedRect, Footprints, Lattice,
@@ -388,6 +388,7 @@ impl Step<'_> {
         gpu: &Engine,
         surface: &dyn Ground,
         provider: Surface<'_>,
+        transitions: &Transitions,
         above: &Footprints,
     ) -> Result<PlacedLayer, EcotopeError> {
         let [seed, specimens] = self.seeds();
@@ -403,6 +404,7 @@ impl Step<'_> {
             window: self.window,
             reach: self.reach,
             stride: self.stride,
+            transitions,
         };
         let (instances, footprints) = gpu.place(plan).map_err(|e| format!("{}: {e}", self.key))?;
         Ok(PlacedLayer {
@@ -547,12 +549,19 @@ pub(crate) fn evaluate<'a>(
         });
     }
 
+    // Layers that blend landforms over the same width share their ground.
+    let mut transitions = Transitions::default();
+    for step in &steps {
+        let block = Lattice::new(step.layer.cell).cell_fixed() * step.stride;
+        transitions.include(provider, step.index, step.window, block);
+    }
+
     let gpu = Engine::get()?;
     let place = |step: &Step<'_>, above: &Footprints| {
         let level = step.layer.placement_level;
         let surface =
             ground(level).ok_or_else(|| format!("{}: missing ground level {level}", step.key))?;
-        step.place(&gpu, surface, provider, above)
+        step.place(&gpu, surface, provider, &transitions, above)
     };
     let mut above = Footprints::new();
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();

@@ -969,6 +969,13 @@ mod tests {
                     cache.tiles.len(),
                     cache.count()
                 );
+                // Changes that only make placement faster must keep these.
+                let expected = if name == "pine_glade" {
+                    "4b352733c090fc5b"
+                } else {
+                    "0bfc615234d7ec39"
+                };
+                assert!(digest.starts_with(expected), "{digest}");
                 let start = std::time::Instant::now();
                 let warm = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
                 edits.push(start.elapsed());
