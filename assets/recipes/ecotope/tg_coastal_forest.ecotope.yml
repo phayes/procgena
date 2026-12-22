@@ -9,6 +9,7 @@ ecotope:
       priority: 900
       placement_level: 2
       clearance: 0.6
+      cell: 1.0
       entries:
         firs: { flora: tg_douglas_fir, density: 0.014, spacing: 4, radius: 0.4, variants: 3 }
     understory:
