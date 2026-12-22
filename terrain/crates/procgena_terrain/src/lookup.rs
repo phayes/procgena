@@ -22,6 +22,7 @@ use crate::graph::{ROW, RegionGraph, RegionKey};
 use crate::hash::{GRAPH_LOOKUP_WARP_X, GRAPH_LOOKUP_WARP_Z, derive_seed, seed_for};
 use crate::noise::{LACUNARITY, gradient_noise_precise_value, octave_rotation};
 use crate::options::TerrainOptions;
+use crate::scale::WorldScale;
 use crate::warp::{BorderWarp, BorderWarpError};
 
 /// Maximum distance to the nearest site on the regular lattice, expressed as a
@@ -73,6 +74,48 @@ pub trait BlendSource {
     /// The default is infinity. A tighter bound can speed up sampling, but any
     /// wider blend will be limited to this value.
     fn max_blend(&self) -> f64 {
+        f64::INFINITY
+    }
+
+    /// Returns how much the World stretches its landscape. Landforms are
+    /// measured over distances and bends stretched the same way.
+    fn scale(&self) -> WorldScale {
+        WorldScale::default()
+    }
+}
+
+/// How the plants, stones and other cover of one region mix with its
+/// neighbours'. See [`CoverSource`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CoverPatches {
+    /// How far the region's cover reaches across its borders, in metres, at
+    /// least [`MIN_BLEND`](crate::MIN_BLEND). Capped at half the graph's site
+    /// spacing, like the ground's blend.
+    pub width: f64,
+    /// About how wide a patch of cover is where regions mix, in metres: 1
+    /// to 4096.
+    pub wavelength: f64,
+    /// Picks the region's pattern of patches. Give every region its own.
+    pub seed: u32,
+}
+
+/// A World whose regions each have cover of their own.
+///
+/// Near a border, every spot belongs to the cover of exactly one region.
+/// The regions take patches of ground, in proportion to the same shares that
+/// blend the ground, worked out over the cover's own width.
+pub trait CoverSource: BlendSource {
+    /// Returns how region `key`'s cover mixes with its neighbours'.
+    ///
+    /// # Errors
+    ///
+    /// Return an error if nothing can be determined for `key`.
+    fn cover(&self, key: RegionKey) -> Result<CoverPatches, String>;
+
+    /// Returns an upper bound on [`CoverPatches::width`] across the World, in
+    /// metres. A tighter bound can speed up sampling, but any wider reach is
+    /// limited to this value.
+    fn max_cover(&self) -> f64 {
         f64::INFINITY
     }
 }

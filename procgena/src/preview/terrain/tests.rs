@@ -12,8 +12,8 @@ fn terrain(key: &str) -> TerrainRecipe {
 /// Returns the Terrain preview's blended land. Panics for a Biome preview.
 fn blended(ground: &Ground) -> &Land {
     match ground {
-        Ground::Blended(land) => land,
-        Ground::Standalone(_) => panic!("expected blended land"),
+        Ground::Terrain(land) => land,
+        Ground::Biome(_) => panic!("expected the land of a Terrain preview"),
     }
 }
 
@@ -1064,7 +1064,7 @@ impl Stage {
         &mut self,
         d: &Device,
         q: &Queue,
-        region: &Region,
+        region: &Arc<Region>,
         view: View,
         size: [u32; 2],
     ) {
@@ -1104,8 +1104,8 @@ impl Stage {
             }
         }
         let original = tile(self).expect("idle camera should reach 1 m");
-        // The standalone source uses the same elevation and relief seed
-        // as placement, including at the finest level.
+        // The mesh stands on the same ground as placement, including at
+        // the finest level.
         let (tx, rx) = std::sync::mpsc::channel();
         let bytes = size_of::<procgena_terrain_gpu::Vertex>() as u64;
         util::DownloadBuffer::read_buffer(d, q, &original.slice(..bytes), move |r| {
@@ -1115,7 +1115,7 @@ impl Stage {
         let buffer = rx.recv().unwrap().unwrap();
         let [x, height, z] = bytemuck::from_bytes::<procgena_terrain_gpu::Vertex>(&buffer).position;
         let p = key.min_corner() + DVec2::new(x.into(), z.into());
-        assert!((region.terrain().height(p) - height).abs() < 0.002);
+        assert!((region.height(p) - height).abs() < 0.002);
 
         // A colour layer, zoom and return must reuse the actual allocation.
         for zoom in [360., 1.] {

@@ -1,4 +1,5 @@
 mod blended;
+mod cover;
 mod planned;
 pub use planned::{Area, AreaSample, PointBlocks};
 mod regions;

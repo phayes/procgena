@@ -7,4 +7,5 @@ struct Sample {
     flags: u32,
     water_distance: f32,
     road_distance: f32,
+    region: vec2i,
 }

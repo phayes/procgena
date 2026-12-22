@@ -113,13 +113,13 @@ enum Export {
 #[derive(Default)]
 struct Feedback {
     terrain: Option<TerrainFeedback>,
-    ecotope: Option<(Specimen, usize, Vec<String>)>,
+    ecotope: Option<(Subject, usize, Vec<String>)>,
     region_area: Option<f64>,
     pivot: Option<Vec3>,
     refining: bool,
     dimensions: Option<(Specimen, ([f32; 3], u32))>,
-    pick: Option<(Specimen, [f32; 2], u64)>,
-    picked: Option<(Specimen, u32, Option<[f32; 2]>)>,
+    pick: Option<(Subject, [f32; 2], u64)>,
+    picked: Option<(Subject, u32, Option<[f32; 2]>)>,
     terrain_pick: Option<terrain::PivotPick>,
     generation: u64,
     ready: HashMap<AssetId<Image>, Specimen>,
@@ -128,7 +128,7 @@ struct Feedback {
     loaded: Vec<(Arc<SavedPicture>, Option<Vec<u8>>)>,
     export: Option<(Export, PathBuf)>,
     note: Option<String>,
-    failure: Option<(Specimen, String)>,
+    failure: Option<(Subject, String)>,
 }
 
 #[derive(Resource, Clone)]
@@ -138,6 +138,8 @@ pub struct Preview {
     pub library: Library,
     pub main: Picture,
     pub terrain: TerrainView,
+    /// The Terrain or Biome in the regions around the main picture's, when
+    /// it shows one of the same kind, or `None` for the same as its own.
     pub neighbour: Option<Specimen>,
     /// The library's thumbnails kept so far, each with the frame it was
     /// last shown in.
@@ -222,19 +224,20 @@ impl Preview {
         let mut f = self.feedback.lock().unwrap();
         f.generation += 1;
         f.picked = None;
-        f.pick = Some((self.main.specimen.clone(), at, f.generation));
+        f.pick = Some((self.subject(&self.main.specimen), at, f.generation));
     }
     /// Returns the result of the last [`pick`](Self::pick) on `spec`, once,
     /// when it is ready: the ID of what was clicked (0 for nothing) and
     /// the ground under the click as X and Z in metres, in the frame
     /// [`View::figure_at`] uses, or `None` where the click missed it.
     pub fn selection(&self, spec: &Specimen) -> Option<(u32, Option<[f32; 2]>)> {
+        let subject = self.subject(spec);
         self.feedback
             .lock()
             .unwrap()
             .picked
             .take()
-            .filter(|(s, _, _)| s == spec)
+            .filter(|(s, _, _)| *s == subject)
             .map(|(_, id, ground)| (id, ground))
     }
     pub fn ready(&self, pic: &Picture) -> bool {
@@ -250,12 +253,13 @@ impl Preview {
         self.feedback.lock().unwrap().region_area
     }
     pub fn ecotope_status(&self, spec: &Specimen) -> Option<(usize, Vec<String>)> {
+        let subject = self.subject(spec);
         self.feedback
             .lock()
             .unwrap()
             .ecotope
             .as_ref()
-            .filter(|(s, _, _)| s == spec)
+            .filter(|(s, _, _)| *s == subject)
             .map(|(_, n, names)| (*n, names.clone()))
     }
     pub fn dimensions(&self, specimen: &Specimen) -> Option<([f32; 3], u32)> {
@@ -438,13 +442,26 @@ impl Preview {
     }
 
     pub fn failure(&self, specimen: &Specimen) -> Option<String> {
+        let subject = self.subject(specimen);
         self.feedback
             .lock()
             .unwrap()
             .failure
             .as_ref()
-            .filter(|(failed, _)| failed == specimen)
+            .filter(|(failed, _)| *failed == subject)
             .map(|(_, message)| message.clone())
+    }
+
+    /// `specimen` as the main picture shows it, with the chosen neighbour
+    /// around it if it's a Biome.
+    fn subject(&self, specimen: &Specimen) -> Subject {
+        let neighbour = self.neighbour.as_ref();
+        Subject {
+            spec: specimen.clone(),
+            around: neighbour
+                .filter(|other| specimen.kind == BIOME && other.kind == BIOME)
+                .cloned(),
+        }
     }
 
     pub fn message(&self) -> Option<String> {
@@ -467,8 +484,33 @@ fn extract(mut commands: Commands, preview: Extract<Option<Res<Preview>>>) {
     }
 }
 
+/// What the main picture or a thumbnail shows.
+#[derive(Clone, PartialEq)]
+struct Subject {
+    spec: Specimen,
+    /// The Biome in the regions around the Biome `spec`, or `None` for
+    /// `spec` itself. Always `None` for other kinds.
+    around: Option<Specimen>,
+}
+
+impl Subject {
+    /// `spec` on its own: a Biome with itself all around.
+    fn alone(spec: Specimen) -> Self {
+        Self { spec, around: None }
+    }
+
+    /// Reads the Biomes to show.
+    ///
+    /// # Errors
+    ///
+    /// When the settings of either can't be read, or aren't a Biome's.
+    fn biomes(&self) -> Result<biome::Biomes, String> {
+        biome::Biomes::read(&self.spec, self.around.as_ref())
+    }
+}
+
 struct Refinement {
-    recipe: Specimen,
+    subject: Subject,
     window: biome::Window,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     result: Mutex<std::sync::mpsc::Receiver<Result<ecotope::Prepared, String>>>,
@@ -483,7 +525,7 @@ impl Drop for Refinement {
 
 impl Refinement {
     fn start(
-        recipe: Specimen,
+        subject: Subject,
         survey: Arc<biome::Survey>,
         window: biome::Window,
         cache: Option<Arc<tiles::Tiles>>,
@@ -491,14 +533,13 @@ impl Refinement {
         let (tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop = cancel.clone();
-        let spec = recipe.clone();
+        let shown = subject.clone();
         std::thread::spawn(move || {
             let build = || {
-                let biome = crate::recipes::biome(&spec)?;
+                let biomes = shown.biomes()?;
                 let cache = if window == default() {
                     let now = std::time::Instant::now();
-                    let tiles =
-                        tiles::Tiles::populate(biome.clone(), &survey.region, spec.seed(), &stop)?;
+                    let tiles = tiles::Tiles::populate(&biomes, &survey.region, &stop)?;
                     if stop.load(std::sync::atomic::Ordering::Relaxed) {
                         return Err("Obsolete region".into());
                     }
@@ -511,16 +552,16 @@ impl Refinement {
                 } else {
                     cache
                 };
-                let survey = survey.refine(&biome, window)?;
+                let survey = survey.refine(&biomes, window)?;
                 if stop.load(std::sync::atomic::Ordering::Relaxed) {
                     return Err("Obsolete window".into());
                 }
-                ecotope::Prepared::regional(&biome, spec.seed(), survey, false, cache)
+                ecotope::Prepared::regional(&biomes, survey, false, cache)
             };
             let _ = tx.send(build());
         });
         Self {
-            recipe,
+            subject,
             window,
             cancel,
             result: Mutex::new(rx),
@@ -549,7 +590,7 @@ struct Renderer {
     target: Option<Target>,
     tile: Target,
     mesh: Option<(Specimen, GpuMesh)>,
-    drawn: Option<(View, Specimen, bevy::render::render_resource::TextureId)>,
+    drawn: Option<(View, Subject, bevy::render::render_resource::TextureId)>,
     thumbnails: HashMap<AssetId<Image>, Specimen>,
 }
 
@@ -659,7 +700,8 @@ fn draw_picture(
 
     // An Ecotope or Biome, placed, on its ground.
     if matches!(spec.kind, BIOME | ECOTOPE) {
-        let data = ecotope::Prepared::new(spec, None, default(), true)?;
+        let subject = Subject::alone(spec.clone());
+        let data = ecotope::Prepared::new(&subject, None, default(), true)?;
         let upload = ecotope::Upload {
             device,
             queue,
@@ -667,7 +709,7 @@ fn draw_picture(
             generator,
             stage: &mut *stage,
         };
-        let scene = ecotope::Scene::upload(upload, spec, overview, data)?;
+        let scene = ecotope::Scene::upload(upload, &subject, overview, data)?;
         let camera = View {
             grid: false,
             pitch: 0.62,
@@ -910,14 +952,15 @@ impl Renderer {
             && preview.failure(spec).is_none()
         {
             let size = [image.texture.width(), image.texture.height()];
-            let stamp = (preview.view, spec.clone(), image.texture.id());
+            let subject = preview.subject(spec);
+            let stamp = (preview.view, subject.clone(), image.texture.id());
             let request = preview
                 .feedback
                 .lock()
                 .unwrap()
                 .pick
                 .take()
-                .filter(|(s, _, _)| s == spec);
+                .filter(|(s, _, _)| *s == subject);
             // A camera change can refine a close view while the full
             // population is still being resolved in the background.
             let populated = Refinement::poll(&mut self.population);
@@ -950,34 +993,26 @@ impl Renderer {
                     let upload = |data: Result<ecotope::Prepared, String>,
                                   previous: Option<&ecotope::Scene>,
                                   gpu: ecotope::Upload<'_>| {
-                        data.and_then(|data| ecotope::Scene::upload(gpu, spec, previous, data))
+                        data.and_then(|data| ecotope::Scene::upload(gpu, &subject, previous, data))
                             .inspect_err(|e| {
                                 preview.feedback.lock().unwrap().failure =
-                                    Some((spec.clone(), e.clone()))
+                                    Some((subject.clone(), e.clone()))
                             })
                     };
-                    if self.overview.as_ref().is_none_or(|s| &s.recipe != spec) {
-                        let region = self
-                            .overview
-                            .as_ref()
-                            .filter(|s| {
-                                s.recipe.seed() == spec.seed()
-                                    && s.recipe.value["terrain"] == spec.value["terrain"]
-                            })
-                            .and_then(|s| s.region())
-                            .cloned();
+                    if self.overview.as_ref().is_none_or(|s| s.subject != subject) {
+                        let region = self.overview.as_ref().and_then(|s| s.region()).cloned();
                         self.refined = None;
                         self.population = None;
                         self.job = None;
                         finished = None;
-                        let initial = ecotope::Prepared::new(spec, region, default(), false);
-                        // Resolving solid instances only needs the built Terrain.
+                        let initial = ecotope::Prepared::new(&subject, region, default(), false);
+                        // Resolving solid instances only needs the region.
                         // Overlap it with the first mesh generation and atlas bake.
                         if let Ok(data) = &initial
                             && let Some(survey) = data.survey()
                         {
                             self.population = Some(Refinement::start(
-                                spec.clone(),
+                                subject.clone(),
                                 survey.clone(),
                                 default(),
                                 None,
@@ -996,7 +1031,7 @@ impl Renderer {
                         )?);
                     }
                     if let Some((job, result)) = populated
-                        && job.recipe == *spec
+                        && job.subject == subject
                     {
                         self.overview = Some(upload(
                             result,
@@ -1030,7 +1065,7 @@ impl Renderer {
                             )
                             .inspect_err(|error| {
                                 preview.feedback.lock().unwrap().failure =
-                                    Some((spec.clone(), error.clone()));
+                                    Some((subject.clone(), error.clone()));
                             })?;
                         if !redraw && !changed && terrain.active() {
                             return self.draw_thumbnails(preview, images, device, queue);
@@ -1038,7 +1073,7 @@ impl Renderer {
                         refining = terrain.active();
                         if overview.tiles.is_none() && self.population.is_none() {
                             self.population = Some(Refinement::start(
-                                spec.clone(),
+                                subject.clone(),
                                 survey.clone(),
                                 default(),
                                 None,
@@ -1047,7 +1082,7 @@ impl Renderer {
                         let window = survey.region.window(preview.view, size);
                         if window != default() {
                             if let Some((job, result)) = finished
-                                && job.recipe == *spec
+                                && job.subject == subject
                                 && job.window == window
                             {
                                 self.refined = Some(upload(
@@ -1077,7 +1112,7 @@ impl Renderer {
                             refining |= needs_assets;
                             if needs_assets && self.job.is_none() {
                                 self.job = Some(Refinement::start(
-                                    spec.clone(),
+                                    subject.clone(),
                                     self.refined
                                         .as_ref()
                                         .and_then(|s| s.survey())
@@ -1100,7 +1135,7 @@ impl Renderer {
                         feedback.pivot = pivot;
                         feedback.region_area = scene.region().map(|r| r.km2);
                         feedback.ecotope =
-                            Some((spec.clone(), scene.instances, scene.labels.clone()));
+                            Some((subject.clone(), scene.instances, scene.labels.clone()));
                         feedback.failure = None;
                         feedback.refining = refining || self.population.is_some();
                     }
@@ -1134,7 +1169,7 @@ impl Renderer {
                                 self.drawn = None;
                                 self.mesh = None;
                                 let mut f = preview.feedback.lock().unwrap();
-                                f.failure = Some((spec.clone(), error.clone()));
+                                f.failure = Some((subject, error.clone()));
                                 f.dimensions = None;
                                 return Err(error);
                             }
@@ -1172,7 +1207,7 @@ impl Renderer {
                     self.overview = None;
                     self.refined = None;
                     let mut feedback = preview.feedback.lock().unwrap();
-                    feedback.failure = Some((spec.clone(), error.clone()));
+                    feedback.failure = Some((subject, error.clone()));
                     feedback.dimensions = None;
                     return Err(error);
                 }

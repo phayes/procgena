@@ -3,7 +3,8 @@
 
 import package::figure::{figure_corner, figure_coverage, figure_ink};
 import package::grid::grid_lines;
-import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, outlines, samples, vertices};
+import package::terrain::borders::draw_borders;
+import package::terrain::geometry::{QUAD, Vertex, coarse_edge, field_vertex_at, fine_edge, indices, join_sample, samples, vertices};
 
 struct Camera {
     tile: vec4f, view: vec4f, screen: vec4f, pan: vec4f, extent: vec4f,
@@ -404,22 +405,6 @@ fn sunlight(p:vec3f, plane:vec3f) -> f32 {
     return visibility/9.;
 }
 
-// Convert the nearest XZ offset to pixels along the stroke normal.
-// On tilted faces the two world directions have different pixel scales.
-fn border_distance(p: vec2f, dx: vec2f, dy: vec2f, first: u32, end: u32) -> f32 {
-    var best = 1e6;
-    for (var i=first; i<end; i++) {
-        let line = outlines.lines[i];
-        let ab = line.zw-line.xy;
-        let v = p-line.xy;
-        let d = v - ab*clamp(dot(v,ab)/dot(ab,ab),0.,1.);
-        let slope = length(vec2f(dot(d,dx),dot(d,dy)));
-        let distance = dot(d,d)/max(slope,1e-7);
-        best = min(best,distance);
-    }
-    return best;
-}
-
 fn ground_colour(height: f32, n: vec3f) -> vec3f {
     let slope = 1.-clamp(n.y,0.,1.);
     let meadow = mix(vec3f(.074,.22,.164),vec3f(.47,.54,.21),smoothstep(.0,.37,height));
@@ -499,16 +484,7 @@ fn shade(v: Fragment) -> @location(0) vec4f {
     let dx = dpdx(v.world.xz);
     let dy = dpdy(v.world.xz);
     if camera.screen.w > .5 {
-        let p = v.world.xz-camera.pan.zw;
-        let cell = vec2u(clamp((p/camera.screen.z+1.)*32.,vec2f(0.),vec2f(63.)));
-        let ids = outlines.ranges[cell.x+64u*cell.y];
-        let inner = border_distance(p,dx,dy,ids.x,ids.y);
-        let outer = border_distance(p,dx,dy,ids.y,ids.z);
-        let ink = vec3f(.012,.025,.024);
-        col = mix(col,ink,.56*(1.-smoothstep(1.,2.4,outer)));
-        col = mix(col,vec3f(.87,.94,.85),.76*(1.-smoothstep(.32,1.22,outer)));
-        col = mix(col,ink,.85*(1.-smoothstep(2.,3.8,inner)));
-        col = mix(col,vec3f(.69,.99,.33),1.-smoothstep(1.1,2.1,inner));
+        col = draw_borders(col,v.world.xz-camera.pan.zw,camera.screen.z,dx,dy);
     }
     return vec4f(col,1.);
 }

@@ -165,7 +165,9 @@ impl Editor {
             } else {
                 self.inspector = Inspector::default();
                 self.world.reset_selection();
-                self.neighbour = self.neighbour.take().filter(|choice| choice.builtin);
+                for choice in [&mut self.neighbours.terrain, &mut self.neighbours.biome] {
+                    *choice = choice.take().filter(|choice| choice.builtin);
+                }
                 self.terrain.swap = false;
                 self.reveal = true;
                 self.variations = None;
@@ -239,7 +241,8 @@ impl Editor {
                     self.library.refresh();
                     self.open_neighbour();
                     if self.neighbour().is_none() {
-                        self.neighbour = None;
+                        let kind = self.neighbour_kind();
+                        *self.neighbours.of_mut(kind) = None;
                         self.terrain.swap = false;
                     }
                     if self.library.current().current.kind != previous {

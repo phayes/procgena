@@ -126,6 +126,20 @@ impl Editor {
         caption(ui, "Terrain");
         self.source_picker(ui, TERRAIN, &mut value["terrain"]);
         ui.separator();
+
+        caption(ui, "Borders");
+        ui.weak("Patches of this Biome reach into its neighbours, and theirs into it.");
+        let borders = &mut value["borders"];
+        number(ui, borders, "blend_metres", "Reach (m)", 1.0..=1000., 1.);
+        number(
+            ui,
+            borders,
+            "patch_metres",
+            "Patch size (m)",
+            1.0..=1000.,
+            0.5,
+        );
+        ui.separator();
         let rules = value["ecotopes"]
             .as_object_mut()
             .expect("serialized rule map");

@@ -3,7 +3,8 @@
 use super::*;
 use procgena_terrain::field::{Cut, RegionPlan};
 use procgena_terrain::{
-    ChunkSource, FeatureLevel, Flags, Labels, Landform, SHAPE_CURVATURE, SHAPE_STEP,
+    ChunkSource, FeatureLevel, Flags, Labels, Landform, RegionKey, SHAPE_CURVATURE, SHAPE_STEP,
+    WorldScale,
 };
 
 pub(super) const PROBES: u32 = 13;
@@ -23,8 +24,17 @@ pub struct AreaSample {
     pub flags: u32,
     pub water_distance: f32,
     pub road_distance: f32,
+    /// The [`RegionKey`] of the region whose cover takes this position, x
+    /// then z. Zero unless the survey is of a World's cover (see
+    /// [`Generator::sample_cover_area`]).
+    pub region: [i32; 2],
 }
 impl AreaSample {
+    /// The key in [`region`](Self::region).
+    pub fn region_key(&self) -> RegionKey {
+        RegionKey(self.region.into())
+    }
+
     pub fn labels(&self) -> Labels {
         let mut flags = Flags::NONE;
         for (i, (flag, _)) in Flags::NAMED.into_iter().enumerate() {
@@ -42,23 +52,67 @@ impl AreaSample {
 /// The square World blocks that arbitrary points are sampled in.
 ///
 /// A point gets the same bits from every request with the same `width`,
-/// provided it lies within 32 km of `origin` at an offset that is a multiple
-/// of 1/256 m.
+/// provided its offset from `origin` is a multiple of 1/256 m.
 #[derive(Clone, Copy, Debug)]
 pub struct PointBlocks {
     /// World position the points are relative to. It must be a multiple of
     /// `width` on each axis.
     pub origin: DVec2,
     /// How far the points lie from `origin` along either axis, in metres:
-    /// less than 1024 blocks.
+    /// less than 1024 blocks and less than 32,768 m.
     pub reach: f64,
     /// Width of a block in metres: a power of two up to 4096.
     pub width: f64,
 }
 
+impl PointBlocks {
+    /// The lattice whose blocks hold `count` points at `positions`. Checks
+    /// that the blocks are aligned and that `device` can read the points.
+    pub(super) fn lattice<'a>(
+        self,
+        device: &wgpu::Device,
+        positions: &'a Buffer,
+        count: u32,
+    ) -> Result<Lattice<'a>, String> {
+        let Self {
+            origin,
+            reach,
+            width: block,
+        } = self;
+        // A point at exactly `reach` belongs to the block starting there.
+        let blocks = (reach / block).floor() + 1.;
+        if !(1. / 256.0..=4096.).contains(&block)
+            || block.log2().fract() != 0.
+            || (origin / block).fract() != DVec2::ZERO
+            || !(1.0..=1024.).contains(&blocks)
+            || blocks * block > 32_768.
+        {
+            return Err(
+                "Terrain points need a power-of-two block, an origin on one and a reach under \
+                 1024 blocks and 32 km"
+                    .into(),
+            );
+        }
+        if positions.size() < u64::from(count) * 16
+            || !positions.usage().contains(U::STORAGE)
+            || positions.size() > device.limits().max_storage_buffer_binding_size
+        {
+            return Err("Expected terrain points in a readable vec4f storage buffer".into());
+        }
+        Ok(Lattice {
+            first: origin - blocks * block,
+            step: block / f64::from(SAMPLE_BLOCK),
+            stride: 2 * blocks as u32 * SAMPLE_BLOCK,
+            rows: 2 * blocks as u32 * SAMPLE_BLOCK,
+            survey: true,
+            sites: Some((positions, count)),
+        })
+    }
+}
+
 /// A GPU survey, one [AreaSample] for each requested position.
 pub struct Area {
-    samples: Buffer,
+    pub(super) samples: Buffer,
 }
 impl Area {
     pub fn samples(&self) -> &Buffer {
@@ -68,7 +122,7 @@ impl Area {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct Settings {
+pub(super) struct Settings {
     first: [f32; 2],
     step: f32,
     stride: u32,
@@ -82,6 +136,24 @@ struct Settings {
     stencil: f32,
     curvature: f32,
     points: u32,
+}
+
+/// Returns the bend in 1/m at which ground counts as curved at `scale`.
+fn curvature(scale: WorldScale) -> f32 {
+    (f64::from(SHAPE_CURVATURE) * scale.vertical / scale.horizontal.powi(2)) as f32
+}
+
+impl Settings {
+    /// Settings for labelling `count` positions on ground without water or
+    /// roads.
+    pub(super) fn natural(count: u32, scale: WorldScale) -> Self {
+        Self {
+            count,
+            stencil: (SHAPE_STEP * scale.horizontal) as f32,
+            curvature: curvature(scale),
+            ..Self::zeroed()
+        }
+    }
 }
 
 /// Water and road stations share the first two rows. For water, ab and
@@ -261,8 +333,7 @@ impl Index {
             edges: plan.boundary.len() as u32,
             count: sites.map_or(stride * rows, |(_, n)| n),
             stencil: shape as f32,
-            curvature: (f64::from(SHAPE_CURVATURE) * scale.vertical / scale.horizontal.powi(2))
-                as f32,
+            curvature: curvature(scale),
             points: u32::from(sites.is_some()),
         };
         Ok(Self {
@@ -307,7 +378,7 @@ impl Generator {
             || step <= 0.
             || count == 0
             || len > limit / 8
-            || count > limit / 32
+            || count > limit / size_of::<AreaSample>() as u64
             || len.div_ceil(64) > u64::from(limits.max_compute_workgroups_per_dimension)
         {
             return Err("Invalid or oversized terrain survey".into());
@@ -472,38 +543,8 @@ impl Generator {
         positions: &Buffer,
         count: u32,
     ) -> Result<Area, String> {
-        let PointBlocks {
-            origin,
-            reach,
-            width: block,
-        } = blocks;
-        // A point at exactly `reach` belongs to the block starting there.
-        let blocks = (reach / block).floor() + 1.;
-        if !(1. / 256.0..=4096.).contains(&block)
-            || block.log2().fract() != 0.
-            || (origin / block).fract() != DVec2::ZERO
-            || !(1.0..=1024.).contains(&blocks)
-        {
-            return Err("Terrain points need a power-of-two block and an origin on one".into());
-        }
-        if positions.size() < u64::from(count) * 16
-            || !positions.usage().contains(U::STORAGE)
-            || positions.size() > self.device.limits().max_storage_buffer_binding_size
-        {
-            return Err("Expected terrain points in a readable vec4f storage buffer".into());
-        }
-        self.survey(
-            encoder,
-            source,
-            Lattice {
-                first: origin - blocks * block,
-                step: block / f64::from(SAMPLE_BLOCK),
-                stride: 2 * blocks as u32 * SAMPLE_BLOCK,
-                rows: 2 * blocks as u32 * SAMPLE_BLOCK,
-                survey: true,
-                sites: Some((positions, count)),
-            },
-        )
+        let lattice = blocks.lattice(&self.device, positions, count)?;
+        self.survey(encoder, source, lattice)
     }
 
     fn survey(

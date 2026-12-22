@@ -3,7 +3,8 @@ use super::*;
 use crate::gpu::{Engine, LayerPlan, Surface};
 use glam::{Affine3A, Vec2};
 use procgena_core::placement::{
-    DEFAULT_SPACING_ROUNDS, Disc, Footprints, Lattice, lattice::to_fixed,
+    DEFAULT_SPACING_ROUNDS, Disc, FixedRect, Footprints, Lattice,
+    lattice::{to_fixed, to_metres},
 };
 pub use procgena_core::placement::{Mask, PlacementArea, PlacementInput};
 use procgena_core::{AddressPrefix, CopyAddress, Ground, child_seed};
@@ -27,6 +28,7 @@ pub struct Instance {
 pub struct PlacedLayer {
     key: ChildKey,
     seed: u32,
+    specimens: u32,
     pub prefix: AddressPrefix,
     pub settings: Layer,
     instances: Arc<[Instance]>,
@@ -54,6 +56,8 @@ impl PlacedLayer {
         &self.settings.entries[&instance.entry].asset
     }
     /// Derive a stable seed for each specimen independently of its placement.
+    /// In a World, every region growing the same Ecotope under the same rule
+    /// key gets the same specimens.
     pub fn variant_seed(&self, key: &ChildKey, slot: u32) -> u32 {
         let seed = self.specimen_seed(key);
         use procgena_core::SpecimenId;
@@ -67,7 +71,7 @@ impl PlacedLayer {
         }
     }
     pub fn specimen_seed(&self, key: &ChildKey) -> u32 {
-        child_seed(self.seed, "ecotope.entry", key)
+        child_seed(self.specimens, "ecotope.entry", key)
     }
 }
 
@@ -85,10 +89,10 @@ impl EcotopePlacement {
 }
 
 /// Owned solid discs from already committed tiles, in normal placement order.
-/// A later preview can thin cover against these unchanged points without
-/// having to rebuild all of the higher-priority layers.
+/// A later request for cover alone can keep clear of these unchanged points
+/// without having to rebuild them. A request that also has solid layers fails.
 #[derive(Default)]
-pub struct CachedFootprints(BTreeMap<(Reverse<u32>, AddressPrefix), Vec<Disc>>);
+pub struct CachedFootprints(BTreeMap<Rank, Vec<Disc>>);
 
 impl CachedFootprints {
     pub fn from_placement(placed: &EcotopePlacement) -> Self {
@@ -110,6 +114,10 @@ impl CachedFootprints {
         }
         result
     }
+    /// Whether there are no footprints.
+    pub fn is_empty(&self) -> bool {
+        self.0.values().all(Vec::is_empty)
+    }
     pub fn include(&mut self, tile: &Self) {
         for (&key, discs) in &tile.0 {
             self.0.entry(key).or_default().extend_from_slice(discs);
@@ -130,7 +138,7 @@ impl Ecotope {
     ) -> Result<EcotopePlacement, EcotopeError> {
         let input = PlacementInput::new(&procgena_core::FlatGround, area, seed);
         evaluate(
-            &[(self, input)],
+            &[Source::alone(self, input)],
             |_| Some(input.ground),
             None,
             None,
@@ -143,14 +151,16 @@ impl Ecotope {
     pub fn place(&self, input: &PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
         self.place_reusing(input, None)
     }
-    /// Reuse a prefix only when the caller retained the same surface, masks and area.
+    /// Places the Ecotope again after a change to its layers, keeping the
+    /// layers of `previous` that come before the first change. `previous` must
+    /// have been placed with the same surface, mask and excluded footprints.
     pub fn place_reusing(
         &self,
         input: &PlacementInput<'_>,
         previous: Option<&EcotopePlacement>,
     ) -> Result<EcotopePlacement, EcotopeError> {
         evaluate(
-            &[(self, *input)],
+            &[Source::alone(self, *input)],
             |_| Some(input.ground),
             previous,
             None,
@@ -167,7 +177,11 @@ pub fn place_layers<'a>(
     sources: &[(&Ecotope, PlacementInput<'_>)],
     ground: impl Fn(u8) -> Option<&'a dyn Ground>,
 ) -> Result<EcotopePlacement, EcotopeError> {
-    evaluate(sources, ground, None, None, Surface::Custom, None)
+    let sources: Vec<_> = sources
+        .iter()
+        .map(|&(ecotope, input)| Source::alone(ecotope, input))
+        .collect();
+    evaluate(&sources, ground, None, None, Surface::Custom, None)
 }
 
 /// Distant displays can sample one real lattice cell from each aligned
@@ -208,18 +222,245 @@ fn representatives(
         })
 }
 
-pub(crate) fn evaluate<'a>(
-    sources: &[(&Ecotope, PlacementInput<'_>)],
-    ground: impl Fn(u8) -> Option<&'a dyn Ground>,
-    mut previous: Option<&EcotopePlacement>,
-    preview_budget: Option<u64>,
-    provider: Surface<'_>,
-    cached: Option<&CachedFootprints>,
-) -> Result<EcotopePlacement, EcotopeError> {
-    let Some((_, first)) = sources.first() else {
-        return Ok(EcotopePlacement { layers: vec![] });
-    };
-    let area = first.area;
+/// One Ecotope to place among others.
+pub(crate) struct Source<'a> {
+    pub ecotope: &'a Ecotope,
+    pub input: PlacementInput<'a>,
+    /// Picks the specimens its copies are drawn as. Sources with the same
+    /// Ecotope and the same seed here share their specimens, wherever each
+    /// places its copies.
+    pub specimens: u32,
+}
+
+impl<'a> Source<'a> {
+    /// An Ecotope whose input seed picks its specimens too.
+    pub fn alone(ecotope: &'a Ecotope, input: PlacementInput<'a>) -> Self {
+        Self {
+            ecotope,
+            input,
+            specimens: input.seed,
+        }
+    }
+}
+
+/// The order layers are placed in: by priority, then by address.
+type Rank = (Reverse<u32>, AddressPrefix);
+
+/// How far around an area one layer has to be worked out, in fixed units.
+struct Extent {
+    /// Beyond the area, to settle every copy in it.
+    grow: i64,
+    /// The largest distance at which two of the layer's copies compete.
+    reach: i64,
+}
+
+/// The sizes of one layer that decide how far its copies reach, in fixed
+/// units.
+struct Sizes {
+    solid: bool,
+    cell: i64,
+    /// The largest radius of a copy, without the layer's clearance.
+    radius: i64,
+    /// The largest radius of a copy's footprint, with the clearance.
+    footprint: i64,
+    /// The largest distance at which two copies of the layer compete.
+    reach: i64,
+}
+
+/// The largest radius the shader can give a copy, in fixed units. Follows its
+/// `f32` rounding, so that no copy is wider.
+fn widest_radius(entry: &Distribution) -> i64 {
+    let [least, most] = entry.size;
+    // Mixing two sizes can round to just above the larger one.
+    let scale = if least == most { most } else { most.next_up() };
+    (entry.radius * scale * 256. + 0.5).floor() as i64
+}
+
+impl Sizes {
+    fn of(layer: &Layer) -> Self {
+        let max = |f: fn(&Distribution) -> f32| {
+            let sizes = layer.entries.values().map(|e| f(&e.placement));
+            sizes.fold(0., f32::max)
+        };
+        let entries = layer.entries.values();
+        let radius = entries.map(|e| widest_radius(&e.placement)).max();
+        let radius = radius.unwrap_or(0);
+        Self {
+            solid: layer.algorithm == Algorithm::Points,
+            cell: Lattice::new(layer.cell).cell_fixed(),
+            radius,
+            footprint: radius + to_fixed(layer.clearance.into()),
+            reach: to_fixed(max(|p| p.spacing).into()).max(2 * radius),
+        }
+    }
+}
+
+/// The extents of `layers`, given in placement order, and how far beyond the
+/// area the footprints of an earlier layer still matter.
+///
+/// Layers of one priority form a stage, and only the stages add up: however
+/// many regions grow the same layer, they widen the margin once. Pass
+/// `shared` to allow for solid layers of the same priorities that aren't
+/// listed.
+///
+/// A higher stage needs to supply footprints for every lower candidate that
+/// can affect a decision in the area, so this works backwards.
+fn extents(layers: &[&Layer], shared: bool) -> (Vec<Extent>, i64) {
+    let mut margin = 0;
+    let mut extents = Vec::new();
+    for stage in layers.chunk_by(|a, b| a.priority == b.priority).rev() {
+        let sizes: Vec<_> = stage.iter().map(|layer| Sizes::of(layer)).collect();
+        let solid = || sizes.iter().filter(|s| s.solid);
+
+        // Cover needs the footprints around its own cells, including those of
+        // the solid layers in its stage.
+        for cover in sizes.iter().filter(|s| !s.solid) {
+            margin = margin.max(cover.cell);
+        }
+
+        // A solid copy that matters can lose its place to a copy of another
+        // layer in the stage, so those have to be known further out.
+        let contested = if shared || solid().count() > 1 {
+            solid()
+                .map(|s| margin + s.footprint + s.cell + s.radius)
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let supplied = margin.max(contested);
+        for s in sizes.iter().rev() {
+            let needed = if s.solid { supplied + s.footprint } else { 0 };
+            let grow = needed + s.reach * i64::from(DEFAULT_SPACING_ROUNDS) + s.cell;
+            extents.push(Extent {
+                grow,
+                reach: s.reach,
+            });
+            margin = margin.max(grow + s.radius);
+        }
+    }
+    extents.reverse();
+    (extents, margin)
+}
+
+/// More than the largest footprint a valid layer can have, in metres: a
+/// copy's radius and the layer's clearance, at most 32 m each. No cell is
+/// wider either.
+const LARGEST_FOOTPRINT: f64 = 65.;
+
+/// How far beyond an area, in metres, a copy can still decide what stands
+/// inside it. `layers` are the valid layers known to grow there. The distance
+/// allows for one more layer of any kind, so if no region outside it is
+/// missing from the list, none matters.
+pub(crate) fn halo<'l>(layers: impl Iterator<Item = &'l Layer>) -> f64 {
+    let mut order: Vec<_> = layers.collect();
+    order.sort_by_key(|layer| Reverse(layer.priority));
+    let (_, margin) = extents(&order, true);
+    to_metres(margin) + LARGEST_FOOTPRINT
+}
+
+/// One layer to place, with the ground it is worked out over.
+struct Step<'a> {
+    prefix: AddressPrefix,
+    key: &'a ChildKey,
+    layer: &'a Layer,
+    source: &'a Source<'a>,
+    index: usize,
+    window: FixedRect,
+    reach: i64,
+    stride: i64,
+}
+
+impl Step<'_> {
+    fn solid(&self) -> bool {
+        self.layer.algorithm == Algorithm::Points
+    }
+
+    /// The seeds of the layer's spots and of its specimens.
+    fn seeds(&self) -> [u32; 2] {
+        [self.source.input.seed, self.source.specimens]
+            .map(|seed| child_seed(seed, "ecotope.layer", self.key))
+    }
+
+    /// The layer's copies clear of the footprints in `above`.
+    fn place(
+        &self,
+        gpu: &Engine,
+        surface: &dyn Ground,
+        provider: Surface<'_>,
+        above: &Footprints,
+    ) -> Result<PlacedLayer, EcotopeError> {
+        let [seed, specimens] = self.seeds();
+        let plan = LayerPlan {
+            layer: self.layer,
+            input: &self.source.input,
+            surface,
+            provider,
+            index: self.index,
+            seed,
+            prefix: self.prefix,
+            above,
+            window: self.window,
+            reach: self.reach,
+            stride: self.stride,
+        };
+        let (instances, footprints) = gpu.place(plan).map_err(|e| format!("{}: {e}", self.key))?;
+        Ok(PlacedLayer {
+            key: self.key.clone(),
+            seed,
+            specimens,
+            prefix: self.prefix,
+            settings: self.layer.clone(),
+            instances: instances.into(),
+            footprints: footprints.into(),
+            window: self.window,
+        })
+    }
+
+    /// Whether `old` is what placing this layer would give again on the same
+    /// ground, under the same footprints.
+    fn matches(&self, old: &PlacedLayer) -> bool {
+        self.seeds() == [old.seed, old.specimens]
+            && old.key == *self.key
+            && old.prefix == self.prefix
+            && old.settings == *self.layer
+            && old.window == self.window
+    }
+}
+
+/// Settles the solid `layers` of one priority, given in address order: a copy
+/// gives way if it overlaps the footprint of any copy of an earlier layer,
+/// even one that gives way itself.
+fn settle(layers: &mut [PlacedLayer]) {
+    let mut earlier = Footprints::new();
+    for layer in layers {
+        let clearance = to_fixed(layer.settings.clearance.into());
+        let free = |footprint: &Disc| {
+            !earlier.overlaps(&Disc {
+                radius: footprint.radius - clearance,
+                ..*footprint
+            })
+        };
+        let instances: Vec<_> = layer
+            .instances
+            .iter()
+            .filter(|c| free(&c.footprint))
+            .cloned()
+            .collect();
+        let footprints: Vec<_> = layer
+            .footprints
+            .iter()
+            .filter(|d| free(d))
+            .copied()
+            .collect();
+        earlier.extend(layer.footprints.iter().copied());
+        layer.instances = instances.into();
+        layer.footprints = footprints.into();
+    }
+}
+
+/// Checks that `area` is one that can be placed.
+pub(crate) fn check_area(area: &PlacementArea) -> Result<(), EcotopeError> {
     if !area.centre.is_finite()
         || !area.size.is_finite()
         || area.size.min_element() <= 0.
@@ -228,53 +469,58 @@ pub(crate) fn evaluate<'a>(
     {
         return Err("Invalid placement area".into());
     }
+    Ok(())
+}
+
+pub(crate) fn evaluate<'a>(
+    sources: &[Source<'_>],
+    ground: impl Fn(u8) -> Option<&'a dyn Ground>,
+    mut previous: Option<&EcotopePlacement>,
+    preview_budget: Option<u64>,
+    provider: Surface<'_>,
+    cached: Option<&CachedFootprints>,
+) -> Result<EcotopePlacement, EcotopeError> {
+    let Some(first) = sources.first() else {
+        return Ok(EcotopePlacement { layers: vec![] });
+    };
+    let area = first.input.area;
+    check_area(&area)?;
     let mut order = Vec::new();
     let mut seen = BTreeSet::new();
-    for (index, (ecotope, input)) in sources.iter().enumerate() {
-        ecotope.validate()?;
-        if input.area != area {
+    for (index, source) in sources.iter().enumerate() {
+        source.ecotope.validate()?;
+        if source.input.area != area {
             return Err("Coverage requests must share an area".into());
         }
-        for (key, layer) in &ecotope.layers {
+        for (key, layer) in &source.ecotope.layers {
             let prefix = AddressPrefix {
                 layer: key.salt(),
-                ..input.prefix
+                ..source.input.prefix
             };
             if !seen.insert(prefix) {
                 return Err("Duplicate placement address prefix".into());
             }
-            order.push((prefix, key, layer, input, index));
+            order.push((prefix, key, layer, source, index));
         }
     }
-    order.sort_by_key(|(prefix, _, layer, _, _)| (std::cmp::Reverse(layer.priority), *prefix));
+    order.sort_by_key(|(prefix, _, layer, _, _)| (Reverse(layer.priority), *prefix));
+    if cached.is_some() && order.iter().any(|o| o.2.algorithm == Algorithm::Points) {
+        return Err("Cached footprints can only thin cover".into());
+    }
 
-    // Work backwards. The higher layer needs to supply footprints for
-    // every lower candidate that can affect a decision in the requested area.
-    let mut margin = 0;
-    let mut windows = vec![];
+    // Each layer's window, with fewer candidates in a preview.
+    let sorted: Vec<_> = order.iter().map(|(_, _, layer, _, _)| *layer).collect();
+    let (extents, _) = extents(&sorted, false);
+    let mut steps = vec![];
     let own = area.bounds();
     let mut budget = 8_000_000u64;
-    for (_, _, layer, _, _) in order.iter().rev() {
+    let layers_in_all = order.len() as u64;
+    for ((prefix, key, layer, source, index), extent) in order.into_iter().zip(extents) {
         let grid = Lattice::new(layer.cell);
-        let max = |f: fn(&Distribution) -> f32| {
-            layer
-                .entries
-                .values()
-                .map(|e| f(&e.placement))
-                .fold(0., f32::max)
-        };
-        let radius = to_fixed(max(|p| p.radius * p.size[1]) as f64);
-        let reach = to_fixed(max(|p| p.spacing) as f64).max(radius * 2);
-        let needed = if layer.algorithm == Algorithm::Cover {
-            0
-        } else {
-            margin + radius + to_fixed(layer.clearance as f64)
-        };
-        let grow = needed + reach * i64::from(DEFAULT_SPACING_ROUNDS) + grid.cell_fixed();
-        let window = own.grow(grow);
+        let window = own.grow(extent.grow);
         let mut stride = 1i64;
         if let Some(target) = preview_budget {
-            let limit = (target / order.len() as u64).max(64);
+            let limit = (target / layers_in_all).max(64);
             let limit = if layer.algorithm == Algorithm::Cover {
                 limit.min(180_000)
             } else {
@@ -289,62 +535,125 @@ pub(crate) fn evaluate<'a>(
             .ok_or(
                 "Placement exceeds the candidate budget. Increase cell size or reduce the area",
             )?;
-        windows.push((window, reach, stride));
-        margin = margin.max(grow + radius);
+        steps.push(Step {
+            prefix,
+            key,
+            layer,
+            source,
+            index,
+            window,
+            reach: extent.reach,
+            stride,
+        });
     }
+
     let gpu = Engine::get()?;
+    let place = |step: &Step<'_>, above: &Footprints| {
+        let level = step.layer.placement_level;
+        let surface =
+            ground(level).ok_or_else(|| format!("{}: missing ground level {level}", step.key))?;
+        step.place(&gpu, surface, provider, above)
+    };
     let mut above = Footprints::new();
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
-    let mut layers = Vec::new();
-    for ((prefix, key, layer, input, index), (window, reach, stride)) in
-        order.into_iter().zip(windows.into_iter().rev())
-    {
-        while let Some((_, discs)) =
-            committed.next_if(|(k, _)| **k < (Reverse(layer.priority), prefix))
-        {
-            above.extend(discs.iter().copied());
-        }
-        let surface = ground(layer.placement_level)
-            .ok_or_else(|| format!("{key}: missing ground level {}", layer.placement_level))?;
-        let seed = child_seed(input.seed, "ecotope.layer", key);
-        if let Some(old) = previous.and_then(|p| p.layers.get(layers.len()))
-            && old.seed == seed
-            && old.key == *key
-            && old.prefix == prefix
-            && old.settings == *layer
-            && old.window == window
+    let mut layers: Vec<PlacedLayer> = Vec::new();
+    for stage in steps.chunk_by(|a, b| a.layer.priority == b.layer.priority) {
+        // Layers that share a priority are settled together, so only one with
+        // a priority of its own can be used again.
+        if let [step] = stage
+            && let Some(old) = previous.and_then(|p| p.layers.get(layers.len()))
+            && step.matches(old)
         {
             above.extend(old.footprints.iter().copied());
             layers.push(old.clone());
             continue;
         }
         previous = None;
-        let plan = LayerPlan {
-            layer,
-            input,
-            surface,
-            provider,
-            index,
-            seed,
-            prefix,
-            above: &above,
-            window,
-            reach,
-            stride,
-        };
-        let (instances, footprints) = gpu.place(plan).map_err(|e| format!("{key}: {e}"))?;
-        above.extend(footprints.iter().copied());
-        layers.push(PlacedLayer {
-            key: key.clone(),
-            seed,
-            prefix,
-            settings: layer.clone(),
-            instances: instances.into(),
-            footprints: footprints.into(),
-            window,
-        });
+
+        // Place the solid layers against the higher priorities alone.
+        let mut solid = stage
+            .iter()
+            .filter(|step| step.solid())
+            .map(|step| place(step, &above))
+            .collect::<Result<Vec<_>, _>>()?;
+        settle(&mut solid);
+
+        // Then the cover, clear of what is left of the solid layers before it.
+        let mut solid = solid.into_iter();
+        for step in stage {
+            let rank = (Reverse(step.layer.priority), step.prefix);
+            while let Some((_, discs)) = committed.next_if(|(k, _)| **k < rank) {
+                above.extend(discs.iter().copied());
+            }
+            let placed = match step.solid().then(|| solid.next()).flatten() {
+                Some(placed) => placed,
+                None => place(step, &above)?,
+            };
+            above.extend(placed.footprints.iter().copied());
+            layers.push(placed);
+        }
     }
     Ok(EcotopePlacement { layers })
+}
+
+#[test]
+fn the_widest_radius_rounds_as_the_shader_does() {
+    let widest = |radius: f32, size: [f32; 2]| {
+        widest_radius(&Distribution {
+            radius,
+            size,
+            ..serde_json::from_str(r#"{"density": 1}"#).unwrap()
+        })
+    };
+    // Radii of whole units stay exact.
+    for units in [0_u8, 1, 255] {
+        assert_eq!(widest(f32::from(units) / 256., [1.; 2]), i64::from(units));
+    }
+    assert_eq!(widest(2., [0.5, 1.]), 512);
+    // Half a unit rounds up, as does the float just below it: adding ½ to it
+    // rounds to 1.
+    let half = 0.5 / 256.;
+    assert_eq!(widest(half, [1.; 2]), 1);
+    assert_eq!(widest(half.next_down(), [1.; 2]), 1);
+    assert_eq!(widest(half * 0.999, [1.; 2]), 0);
+}
+
+#[test]
+fn regions_sharing_a_layer_widen_the_margin_once() {
+    use procgena_core::library::{Library, assets_dir};
+    let mut library = Library::new();
+    crate::register(&mut library);
+    library.load_assets(&assets_dir()).unwrap();
+    let ecotope = |name: &str| {
+        let recipe: Arc<EcotopeRecipe> = library.resolve(name).unwrap();
+        recipe.ecotope.clone()
+    };
+    let mut stones = ecotope("boulder_field");
+    for layer in stones.layers.values_mut() {
+        layer.clearance = 0.5;
+        for entry in layer.entries.values_mut() {
+            entry.placement.radius = 1.;
+        }
+    }
+    let meadow = ecotope("meadow");
+    let margin = |regions: usize| {
+        let layers = std::iter::repeat_n([&stones, &meadow], regions).flatten();
+        halo(layers.flat_map(|e| e.layers.values()))
+    };
+    for regions in [2, 9, 54, 885] {
+        assert_eq!(margin(regions), margin(1));
+    }
+    assert!(margin(1) < 300.);
+
+    // The windows of the layers don't widen either, past the first pair.
+    let widest = |regions: usize| {
+        let mut layers: Vec<_> = std::iter::repeat_n(&stones, regions)
+            .flat_map(|e| e.layers.values())
+            .collect();
+        layers.sort_by_key(|l| Reverse(l.priority));
+        extents(&layers, false).0.iter().map(|e| e.grow).max()
+    };
+    assert_eq!(widest(2), widest(885));
 }
 
 #[test]

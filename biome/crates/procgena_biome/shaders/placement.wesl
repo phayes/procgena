@@ -35,6 +35,9 @@ struct Plan {
     nodes: vec2i,
     node_step: i32,
     pad: u32,
+    // The region whose ground the layer grows on.
+    region: vec2i,
+    pad_end: vec2u,
 }
 
 struct Species {
@@ -267,7 +270,7 @@ fn sample_point(i: u32) -> vec4f {
     if p.mode == 1u { return vec4f(0., 0., 0., 1.); }
     if p.mode == 2u { return survey(pos); }
     let s = terrain[i];
-    if (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u {
+    if any(s.region != p.region) || (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u {
         return vec4f(0.);
     }
     var density = select(0., p.weight, (p.accepted & (1u << s.landform)) != 0u);

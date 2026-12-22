@@ -27,6 +27,44 @@ pub struct Biome {
     pub terrain: BiomeTerrain,
     /// Which Ecotope grows on which kind of ground.
     pub ecotope_rules: Vec<EcotopeRule>,
+    /// How the cover mixes with that of neighbouring Biomes.
+    pub borders: CoverBorders,
+}
+
+/// How a Biome's plants, stones and other cover mix with its neighbours'.
+///
+/// Near a border each Biome holds patches of ground, fewer and smaller the
+/// further they lie inside the other. Every spot belongs to one Biome.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoverBorders {
+    /// How far the Biome's patches reach into a neighbour, in metres, from 1
+    /// to 1000. A World also keeps it under half the width of a region.
+    pub blend_metres: f32,
+    /// About how wide a patch is, in metres, from 1 to 1000.
+    pub patch_metres: f32,
+}
+
+impl CoverBorders {
+    const DEFAULT: Self = Self {
+        blend_metres: 240.,
+        patch_metres: 40.,
+    };
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        let range = 1.0..=1000.;
+        if !range.contains(&self.blend_metres) || !range.contains(&self.patch_metres) {
+            return Err("borders: blend_metres and patch_metres must be from 1 to 1000".into());
+        }
+        Ok(())
+    }
+}
+
+impl Default for CoverBorders {
+    /// Patches about 40 m wide, reaching 240 m into a neighbour.
+    fn default() -> Self {
+        Self::DEFAULT
+    }
 }
 
 /// The Terrain of a [`Biome`]: its settings, and the reference to the
@@ -151,6 +189,7 @@ impl Biome {
         Self {
             terrain,
             ecotope_rules: Vec::new(),
+            borders: CoverBorders::DEFAULT,
         }
     }
 

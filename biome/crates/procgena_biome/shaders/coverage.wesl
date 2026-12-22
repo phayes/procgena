@@ -8,6 +8,10 @@ struct Rule {
     taps: u32,
     forms: u32,
     weight: f32,
+    // The only region the rule covers, unless every region counts.
+    region: vec2i,
+    regional: u32,
+    pad: u32,
 }
 
 @group(0) @binding(0) var<uniform> rule: Rule;
@@ -21,7 +25,8 @@ fn coverage(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
     if i >= rule.size.x * rule.size.y { return; }
     let site = samples[i];
-    if (site.flags & rule.required) != rule.required || (site.flags & rule.excluded) != 0u {
+    let elsewhere = rule.regional != 0u && any(site.region != rule.region);
+    if elsewhere || (site.flags & rule.required) != rule.required || (site.flags & rule.excluded) != 0u {
         density[i] = 0.;
         return;
     }

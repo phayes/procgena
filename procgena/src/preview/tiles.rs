@@ -1,11 +1,11 @@
 //! World-grid cache of the solid layers. Generate with the normal placement
 //! halo, then keep only owned copies. Never use the camera to choose seeds.
-use super::biome::{Region, Survey};
+use super::biome::{Biomes, Region, Survey};
 use glam::{DVec2, Mat4, Vec2, Vec3};
 use procgena_biome::{
-    Algorithm, Biome, CachedFootprints, EcotopePlacement, PlacementArea, PlacementInput,
+    Algorithm, CachedFootprints, EcotopePlacement, Layer, PlacementArea, PlacementInput,
 };
-use procgena_core::{AddressPrefix, ChildKey, Ground};
+use procgena_core::{ChildKey, FlatGround, Ground, RegionId};
 use procgena_gpu::Specimen;
 use procgena_terrain::ChunkKey;
 use std::{
@@ -32,20 +32,63 @@ fn area(key: ChunkKey) -> PlacementArea {
     PlacementArea::new(centre(key), Vec2::splat(side() as f32))
 }
 
-/// Returns `biome` with only the layers that place individual instances at points.
-fn solid(mut biome: Biome) -> Biome {
-    // Keep rules even when all their layers were cover. They still affect how neighbouring
+/// Returns `biomes` with only the layers that place their instances by `algorithm`:
+/// individually at points, or as dense cover.
+fn only(biomes: &Biomes, algorithm: Algorithm) -> Biomes {
+    // Keep rules even when all their layers are gone. They still affect how neighbouring
     // landforms blend.
-    for rule in &mut biome.ecotope_rules {
-        rule.ecotope
-            .layers
-            .retain(|_, l| l.algorithm == Algorithm::Points);
-    }
-    biome
+    biomes.each(|biome| {
+        for rule in &mut biome.ecotope_rules {
+            rule.ecotope.layers.retain(|_, l| l.algorithm == algorithm);
+        }
+    })
 }
 
+/// A specimen in the layer of a Biome. Regions of the same Biome share their specimens, so it
+/// doesn't tell them apart.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Key(AddressPrefix, ChildKey, u32);
+struct Key {
+    layer: LayerKey,
+    entry: ChildKey,
+    slot: u32,
+}
+
+/// A layer of one of the two Biomes shown.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct LayerKey {
+    /// Whether it's a layer of the Biome around the centre one, when that differs.
+    around: bool,
+    /// The salts of its rule and its own key.
+    rule: u32,
+    layer: u32,
+}
+
+/// What [`Instances`] need to know of a layer.
+struct Named<'a> {
+    label: String,
+    layer: &'a Layer,
+}
+
+/// Lists every layer of `biomes`.
+fn layers(biomes: &Biomes) -> BTreeMap<LayerKey, Named<'_>> {
+    let mut layers = BTreeMap::new();
+    for (around, biome) in [(false, &biomes.centre), (true, &biomes.around)] {
+        for rule in &biome.ecotope_rules {
+            for (key, layer) in &rule.ecotope.layers {
+                let id = LayerKey {
+                    around,
+                    rule: rule.key.salt(),
+                    layer: key.salt(),
+                };
+                // The inspector finds a picked instance's rule by the start of its label.
+                let side = if around { "Neighbour: " } else { "" };
+                let label = format!("{side}{} / {key}", rule.key);
+                layers.insert(id, Named { label, layer });
+            }
+        }
+    }
+    layers
+}
 
 /// A consecutive range of instances in a batch that belong to one chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,9 +140,16 @@ struct Cluster {
 }
 type Groups = BTreeMap<Key, Cluster>;
 
-fn group(placed: &EcotopePlacement) -> Groups {
+/// Groups the copies of `placed` by specimen. `around` tells whether a region holds a Biome
+/// other than the centre one.
+fn group(placed: &EcotopePlacement, around: impl Fn(RegionId) -> bool) -> Groups {
     let mut groups = Groups::new();
     for layer in placed.layers() {
+        let id = LayerKey {
+            around: around(layer.prefix.region),
+            rule: layer.prefix.ecotope,
+            layer: layer.prefix.layer,
+        };
         for (name, entry) in &layer.settings.entries {
             let mut slots = vec![Vec::new(); entry.placement.variants as usize];
             for copy in layer.copies().iter().filter(|c| c.entry == *name) {
@@ -107,15 +157,20 @@ fn group(placed: &EcotopePlacement) -> Groups {
             }
             for (slot, transforms) in slots.into_iter().enumerate().filter(|(_, v)| !v.is_empty()) {
                 let slot = slot as u32;
-                let (seed, flora_id) = slot_identity(layer, name, slot);
-                groups.insert(
-                    Key(layer.prefix, name.clone(), slot),
+                let key = Key {
+                    layer: id,
+                    entry: name.clone(),
+                    slot,
+                };
+                let cluster = groups.entry(key).or_insert_with(|| {
+                    let (seed, flora_id) = slot_identity(layer, name, slot);
                     Cluster {
                         seed,
                         flora_id,
-                        transforms,
-                    },
-                );
+                        transforms: Vec::new(),
+                    }
+                });
+                cluster.transforms.extend(transforms);
             }
         }
     }
@@ -131,6 +186,16 @@ struct Clip {
     span: f64,
 }
 
+impl Clip {
+    /// Returns the world x and z of the root of an instance that `key` owns, or `None` if it
+    /// isn't strictly inside the square. Pass its transform relative to the chunk centre.
+    fn root(self, key: ChunkKey, transform: &Mat4) -> Option<DVec2> {
+        let root = transform.w_axis;
+        let p = centre(key) + DVec2::new(root.x.into(), root.z.into());
+        ((p - self.centre).abs().max_element() < self.span * 0.5).then_some(p)
+    }
+}
+
 /// Instances of one specimen within the survey square.
 struct Gathered {
     /// Full specimen ID for flora, or `None` for other asset types.
@@ -144,6 +209,22 @@ struct Gathered {
 }
 
 impl Gathered {
+    /// Takes the instances as placed over `survey`, owned by no chunk. Leaves out those whose
+    /// roots lie beyond the square its region shows.
+    fn over(survey: &Survey, mut cluster: Cluster) -> Self {
+        let offset = survey.centre - survey.region.centre;
+        cluster.transforms.retain(|m| {
+            let root = offset + DVec2::new(m.w_axis.x.into(), m.w_axis.z.into());
+            root.abs().max_element() < survey.region.span * 0.5
+        });
+        Self {
+            flora_id: cluster.flora_id,
+            seed: cluster.seed,
+            transforms: cluster.transforms,
+            runs: Vec::new(),
+        }
+    }
+
     /// Appends one range of instances owned by `key` whose roots fall strictly inside `clip`.
     /// Roots on the boundary are excluded.
     ///
@@ -159,13 +240,11 @@ impl Gathered {
         height: impl Fn(DVec2) -> f32,
     ) {
         let first = self.transforms.len();
-        let centre = centre(key);
         for &m in transforms {
-            let p = centre + DVec2::new(m.w_axis.x.into(), m.w_axis.z.into());
-            let local = p - clip.centre;
-            if local.abs().max_element() >= clip.span * 0.5 {
+            let Some(p) = clip.root(key, &m) else {
                 continue;
-            }
+            };
+            let local = p - clip.centre;
             let mut matrix = m;
             matrix.w_axis = Vec3::new(local.x as f32, height(p) - sink, local.y as f32).extend(1.);
             self.transforms.push(matrix);
@@ -203,55 +282,112 @@ pub struct Tiles {
     tiles: Vec<Tile>,
 }
 
-/// Returns candidate chunks for point placement in `region`, ordered by z then x.
-/// Pass the widest placement cell in metres as `max_cell` to include chunks whose cells
-/// can extend into the region.
-fn tile_keys(region: &Region, max_cell: f64) -> Vec<ChunkKey> {
-    let boundary = &region.terrain().region().boundary;
+/// Returns the distance in metres beyond a chunk within which every footprint of its `layers`
+/// lies.
+fn overhang(layers: &BTreeMap<LayerKey, Named<'_>>) -> f64 {
+    let reach = |layer: &Layer| {
+        let sizes = layer.entries.values().map(|e| &e.placement);
+        let radius = sizes.map(|p| p.radius * p.size[1]).fold(0., f32::max);
+        // Leave room for rounding.
+        layer.cell + radius + layer.clearance + 0.1
+    };
+    layers
+        .values()
+        .map(|l| reach(l.layer))
+        .fold(0., f32::max)
+        .into()
+}
+
+/// Returns the chunks whose points stand in the square `region` shows or can keep cover in it
+/// clear, ordered by z then x. Pass the [`overhang`] of their layers.
+fn tile_keys(region: &Region, overhang: f64) -> Vec<ChunkKey> {
     // Ownership follows the cell corner, but the jittered candidate may
-    // lie up to a cell beyond the tile. Each retained tile computes its
-    // own spacing halo, so outside tiles cannot affect its decisions.
-    let reach = (side() * 0.5 + max_cell) * std::f64::consts::SQRT_2;
-    let (lo, hi) = (
-        (region.centre - region.span * 0.5 - max_cell) / side(),
-        (region.centre + region.span * 0.5) / side(),
-    );
-    let mut keys = Vec::new();
-    for z in lo.y.floor() as i64..hi.y.ceil() as i64 {
-        for x in lo.x.floor() as i64..hi.x.ceil() as i64 {
-            let key = ChunkKey::new(x, z, LEVEL);
-            let centre = centre(key);
-            if boundary.contains(centre) || boundary.distance_to_border(centre) <= reach {
-                keys.push(key);
-            }
+    // lie up to a cell beyond the tile. Each tile computes its own
+    // spacing halo, so outside tiles cannot affect its decisions.
+    let lo = (region.centre - region.span * 0.5 - overhang) / side();
+    let hi = (region.centre + region.span * 0.5 + overhang) / side();
+    (lo.y.floor() as i64..hi.y.ceil() as i64)
+        .flat_map(|z| {
+            (lo.x.floor() as i64..hi.x.ceil() as i64).map(move |x| ChunkKey::new(x, z, LEVEL))
+        })
+        .collect()
+}
+
+/// Places every layer of `biomes` over `survey`, thinned out when it's wide: a quick first
+/// view until [`Tiles`] are ready.
+pub fn sampled(biomes: &Biomes, survey: &Survey) -> Result<Vec<Instances>, String> {
+    let placed = survey.placement(biomes, None)?;
+    let groups = group(&placed, around(biomes, &survey.region));
+    let groups = groups
+        .into_iter()
+        .map(|(k, c)| (k, Gathered::over(survey, c)))
+        .collect();
+    Ok(batches(&layers(biomes), survey, groups))
+}
+
+/// Tells whether a region of `region`'s land holds a Biome other than the centre one.
+fn around(biomes: &Biomes, region: &Region) -> impl Fn(RegionId) -> bool + Sync + use<> {
+    let (alike, centre) = (biomes.alike(), region.key.id());
+    move |id| !alike && id != centre
+}
+
+/// Makes the batches of `groups`, whose layers are listed in `layers`. Their transforms are
+/// relative to the centre of `survey`.
+fn batches(
+    layers: &BTreeMap<LayerKey, Named<'_>>,
+    survey: &Survey,
+    groups: BTreeMap<Key, Gathered>,
+) -> Vec<Instances> {
+    let mut ordered = groups.into_iter().collect::<Vec<_>>();
+    ordered.sort_by_key(|(k, _)| (std::cmp::Reverse(layers[&k.layer].layer.priority), k.layer));
+
+    let delta = (survey.centre - survey.region.centre).as_vec2();
+    let offset = Vec3::new(delta.x, -survey.region.origin, delta.y).extend(0.);
+    let mut batches = Vec::new();
+    for (key, gathered) in ordered {
+        if gathered.transforms.is_empty() {
+            continue;
         }
+        let Named { label, layer } = &layers[&key.layer];
+        let asset = &layer.entries[&key.entry].asset;
+        let item = Specimen {
+            kind: asset.kind(),
+            value: std::sync::Arc::new(asset.settings()),
+        };
+        let matrices = gathered.transforms.into_iter().map(|mut m| {
+            m.w_axis += offset;
+            m.to_cols_array()
+        });
+        batches.push(Instances {
+            cover: layer.algorithm == Algorithm::Cover,
+            flora_id: gathered.flora_id,
+            item: item.seeded(gathered.seed),
+            label: format!("{label} / {}", key.entry),
+            matrices: matrices.collect(),
+            runs: gathered.runs,
+        });
     }
-    keys
+    batches
 }
 
 impl Tiles {
-    pub fn populate(
-        biome: Biome,
-        region: &Region,
-        seed: u32,
-        stop: &AtomicBool,
-    ) -> Result<Self, String> {
-        let biome = solid(biome);
-        if biome
-            .ecotope_rules
-            .iter()
-            .all(|r| r.ecotope.layers.is_empty())
-        {
+    /// Places the individual instances of `biomes` over the square `region` shows, which they
+    /// must [suit](Region::suits). Setting `stop` ends the work early, with tiles missing.
+    pub fn populate(biomes: &Biomes, region: &Region, stop: &AtomicBool) -> Result<Self, String> {
+        let points = only(biomes, Algorithm::Points);
+        let layers = layers(&points);
+
+        if layers.is_empty() {
             return Ok(Self::default());
         }
-        let placer = region.placement.placer(&biome)?;
-        let max_cell = biome
-            .ecotope_rules
-            .iter()
-            .flat_map(|r| r.ecotope.layers.values())
-            .map(|l| procgena_core::placement::lattice::Lattice::new(l.cell).cell_metres())
-            .fold(0., f32::max);
-        let keys = tile_keys(region, f64::from(max_cell));
+        let land = region.land(&points);
+        // Compare the whole Biomes, which can differ in their cover alone.
+        let around = around(biomes, region);
+        let keys = tile_keys(region, overhang(&layers));
+        let shown = Clip {
+            centre: region.centre,
+            span: region.span,
+        };
         let next = AtomicUsize::new(0);
         let workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
@@ -271,16 +407,23 @@ impl Tiles {
                     let Some(&key) = keys.get(i) else {
                         break;
                     };
-                    let request = PlacementInput::new(region.terrain(), area(key), seed);
-                    let placed = placer.place(request)?;
-                    let groups = group(&placed);
-                    if !groups.is_empty() {
+                    let request = PlacementInput::new(&FlatGround, area(key), biomes.seed);
+                    let placed = land.place(request)?;
+                    let mut groups = group(&placed, &around);
+                    // Leave out the instances of an edge chunk that lie beyond the square.
+                    groups.retain(|_, cluster| {
+                        cluster.transforms.retain(|m| shown.root(key, m).is_some());
+                        !cluster.transforms.is_empty()
+                    });
+                    // Such a chunk can still keep cover in the square clear.
+                    let footprints = CachedFootprints::from_placement(&placed);
+                    if !groups.is_empty() || !footprints.is_empty() {
                         tiles.push((
                             i,
                             Tile {
                                 key,
                                 groups,
-                                footprints: CachedFootprints::from_placement(&placed),
+                                footprints,
                             },
                         ));
                     }
@@ -321,41 +464,26 @@ impl Tiles {
     /// [`Instances::runs`] identifies the owning chunk for each point instance whose root
     /// falls strictly inside the survey. Compare the total for a chunk across all batches
     /// with [`Tiles::owned`] to see whether the survey includes all its instances.
-    pub fn instances(
-        &self,
-        biome: &Biome,
-        survey: &Survey,
-        seed: u32,
-    ) -> Result<Vec<Instances>, String> {
-        let mut layers = BTreeMap::new();
-        let mut cover = biome.clone();
-        for r in &biome.ecotope_rules {
-            for (key, layer) in &r.ecotope.layers {
-                layers.insert((r.key.salt(), key.salt()), (&r.key, key, layer));
-            }
-        }
-        for r in &mut cover.ecotope_rules {
-            r.ecotope
-                .layers
-                .retain(|_, l| l.algorithm == Algorithm::Cover);
-        }
+    pub fn instances(&self, biomes: &Biomes, survey: &Survey) -> Result<Vec<Instances>, String> {
+        let layers = layers(biomes);
         // Process one chunk at a time to keep its instances together in each specimen's batch.
         let clip = Clip {
             centre: survey.centre,
             span: survey.span,
         };
+        // Cover can stand up to a cell beyond the survey too.
+        let margin = 2. * overhang(&layers);
         let mut cached = CachedFootprints::default();
         let mut groups = BTreeMap::<Key, Gathered>::new();
         for tile in &self.tiles {
             if (centre(tile.key) - survey.centre).abs().max_element()
-                > (side() + survey.span) * 0.5 + 32.
+                > (side() + survey.span) * 0.5 + margin
             {
                 continue;
             }
             cached.include(&tile.footprints);
             for (key, cluster) in &tile.groups {
-                let (_, _, layer) = layers[&(key.0.ecotope, key.0.layer)];
-                let sink = layer.entries[&key.1].placement.sink;
+                let sink = layers[&key.layer].layer.entries[&key.entry].placement.sink;
                 groups
                     .entry(key.clone())
                     .or_insert_with(|| Gathered {
@@ -372,60 +500,21 @@ impl Tiles {
         // Apply the cached solid footprints in the same order as the
         // Ecotope evaluator. Dense, footprint-free cover can be sampled.
         // Place cover across the survey without assigning it to chunks.
-        let cover = group(&survey.placement_cached(&cover, seed, Some(&cached))?);
-        groups.extend(cover.into_iter().map(|(key, cluster)| {
-            let gathered = Gathered {
-                seed: cluster.seed,
-                flora_id: cluster.flora_id,
-                transforms: cluster.transforms,
-                runs: Vec::new(),
-            };
-            (key, gathered)
-        }));
-        let mut ordered = groups.into_iter().collect::<Vec<_>>();
-        ordered.sort_by_key(|(k, _)| {
-            (
-                std::cmp::Reverse(layers[&(k.0.ecotope, k.0.layer)].2.priority),
-                k.0,
-            )
-        });
-
-        let mut batches = Vec::new();
-        let delta = (survey.centre - survey.region.centre).as_vec2();
-        let offset = Vec3::new(delta.x, -survey.region.origin, delta.y).extend(0.);
-        for (Key(prefix, name, _), gathered) in ordered {
-            let (rule, key, layer) = layers[&(prefix.ecotope, prefix.layer)];
-            let entry = &layer.entries[&name];
-            let mut matrices = Vec::new();
-            for mut m in gathered.transforms {
-                m.w_axis += offset;
-                matrices.push(m.to_cols_array());
-            }
-            if !matrices.is_empty() {
-                let item = Specimen {
-                    kind: entry.asset.kind(),
-                    value: std::sync::Arc::new(entry.asset.settings()),
-                }
-                .seeded(gathered.seed);
-                batches.push(Instances {
-                    cover: layer.algorithm == Algorithm::Cover,
-                    flora_id: gathered.flora_id,
-                    item,
-                    label: format!("{rule} / {key} / {name}"),
-                    matrices,
-                    runs: gathered.runs,
-                });
-            }
-        }
-        Ok(batches)
+        let cover = survey.placement(&only(biomes, Algorithm::Cover), Some(&cached))?;
+        let cover = group(&cover, around(biomes, &survey.region));
+        groups.extend(
+            cover
+                .into_iter()
+                .map(|(key, cluster)| (key, Gathered::over(survey, cluster))),
+        );
+        Ok(batches(&layers, survey, groups))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preview::biome::Window;
-    use procgena_biome::BiomeRecipe;
+    use crate::preview::biome::{Window, built_in};
 
     fn fingerprint(cache: &Tiles) -> (String, usize) {
         use sha2::{Digest, Sha256};
@@ -435,13 +524,14 @@ mod tests {
             let centre = centre(tile.key);
             bytes.update(centre.x.to_le_bytes());
             bytes.update(centre.y.to_le_bytes());
-            for (Key(prefix, key, slot), cluster) in &tile.groups {
-                variants.insert((prefix, key, slot, cluster.seed));
+            for (key, cluster) in &tile.groups {
+                variants.insert((key, cluster.seed));
                 for value in [
-                    prefix.ecotope,
-                    prefix.layer,
-                    key.salt(),
-                    *slot,
+                    u32::from(key.layer.around),
+                    key.layer.rule,
+                    key.layer.layer,
+                    key.entry.salt(),
+                    key.slot,
                     cluster.seed,
                 ] {
                     bytes.update(value.to_le_bytes());
@@ -565,33 +655,29 @@ mod tests {
     #[test]
     fn every_window_keeps_each_copy_with_the_chunk_of_its_cell_corner() {
         use procgena_core::placement::lattice::Lattice;
-        let library = crate::recipes::builtin_library();
-        let recipe = BiomeRecipe::find(&library, "pine_glade").unwrap();
-        let seed = recipe.default_seed;
         // A 128 m chunk cannot fit a whole number of 0.75 m cells. Some cells cross an edge,
         // so their roots can fall outside the owning chunk.
-        let mut biome = recipe.biome.clone();
-        for rule in &mut biome.ecotope_rules {
-            for layer in rule.ecotope.layers.values_mut() {
-                if layer.algorithm == Algorithm::Points {
-                    layer.cell = 0.75;
+        let biomes = built_in("pine_glade").each(|biome| {
+            for rule in &mut biome.ecotope_rules {
+                for layer in rule.ecotope.layers.values_mut() {
+                    if layer.algorithm == Algorithm::Points {
+                        layer.cell = 0.75;
+                    }
                 }
             }
-        }
-        let biome = &biome;
-        let region = Region::new(biome, seed).unwrap();
-        let cache = Tiles::populate(biome.clone(), &region, seed, &AtomicBool::new(false)).unwrap();
+        });
+        let region = Region::new(&biomes).unwrap();
+        let cache = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
 
         // Repeat placement for the 4 × 4 chunks around the world origin to recover the cell
         // addresses omitted from the cache.
-        let points = solid(biome.clone());
-        let placer = region.placement.placer(&points).unwrap();
+        let land = region.land(&only(&biomes, Algorithm::Points));
         let mut copies = Vec::new();
         let mut addresses = std::collections::HashSet::new();
         for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
             let key = ChunkKey::new(x, z, LEVEL);
-            let request = PlacementInput::new(region.terrain(), area(key), seed);
-            let placed = placer.place(request).unwrap();
+            let request = PlacementInput::new(&FlatGround, area(key), biomes.seed);
+            let placed = land.place(request).unwrap();
             let mut count = 0;
             for layer in placed.layers() {
                 let lattice = Lattice::new(layer.settings.cell);
@@ -647,8 +733,8 @@ mod tests {
             near_origin(3, glam::IVec2::new(1, -1)),
             near_origin(4, glam::IVec2::new(-2, 3)),
         ] {
-            let survey = Survey::sample(region.clone(), biome, window, false).unwrap();
-            let batches = cache.instances(biome, &survey, seed).unwrap();
+            let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
+            let batches = cache.instances(&biomes, &survey).unwrap();
             let mut seen = vec![0; copies.len()];
             let mut submitted = BTreeMap::<ChunkKey, usize>::new();
             for batch in &batches {
@@ -710,19 +796,136 @@ mod tests {
     }
 
     #[test]
+    fn a_different_biome_around_the_centre_has_batches_of_its_own() {
+        // Both Biomes have the same rules, and differ only in their cover.
+        let alike = built_in("pine_glade");
+        let mut other = (*alike.centre).clone();
+        for rule in &mut other.ecotope_rules {
+            for layer in rule.ecotope.layers.values_mut() {
+                if layer.algorithm == Algorithm::Cover {
+                    for entry in layer.entries.values_mut() {
+                        entry.placement.density *= 0.5;
+                    }
+                }
+            }
+        }
+        let mixed = Biomes {
+            around: std::sync::Arc::new(other),
+            ..alike.clone()
+        };
+        let region = Region::new(&alike).unwrap();
+        assert!(region.suits(&mixed));
+        let labels = |biomes: &Biomes| {
+            let tiles = Tiles::populate(biomes, &region, &AtomicBool::new(false)).unwrap();
+            let survey = Survey::sample(region.clone(), biomes, Window::default(), false).unwrap();
+            let batches = tiles.instances(biomes, &survey).unwrap();
+            let points = batches.iter().filter(|b| !b.cover);
+            let total: usize = points.map(|b| b.matrices.len()).sum();
+            assert_eq!(total, tiles.count());
+            let labels: Vec<_> = batches.into_iter().map(|b| (b.label, b.cover)).collect();
+            (labels, total)
+        };
+
+        // Regions of one Biome share their batches, one for each specimen.
+        let (own, count) = labels(&alike);
+        assert!(own.iter().all(|(label, _)| !label.starts_with("Neighbour")));
+        // A different one gets its own, for its points as well as its cover.
+        let (both, same_count) = labels(&mixed);
+        assert_eq!(count, same_count);
+        for cover in [false, true] {
+            let theirs =
+                |(label, c): &&(String, bool)| *c == cover && label.starts_with("Neighbour: ");
+            assert!(both.iter().any(|b| theirs(&b)));
+        }
+    }
+
+    #[test]
+    fn cached_points_clear_the_same_cover_as_points_placed_with_it() {
+        // A few pines anywhere, each keeping 38 m around it clear.
+        let biomes = built_in("pine_glade").each(|biome| {
+            for rule in &mut biome.ecotope_rules {
+                rule.landforms.clear();
+                for layer in rule.ecotope.layers.values_mut() {
+                    if layer.algorithm == Algorithm::Points {
+                        (layer.cell, layer.clearance) = (4., 32.);
+                        for entry in layer.entries.values_mut() {
+                            entry.placement.density = 0.00005;
+                            entry.placement.size = [1.; 2];
+                            entry.placement.radius = 6.;
+                        }
+                    }
+                }
+            }
+        });
+        let region = Region::new(&biomes).unwrap();
+        let tiles = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
+        let (mut standing, mut cleared) = (0, 0);
+        for (x, z) in [(0, 0), (3, 1), (-200, 40), (256, 0), (0, -256), (-256, 256)] {
+            let window = Window::at(6, glam::IVec2::new(x, z));
+            let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
+            assert!(survey.span < 64.);
+            let cover = |batches: Vec<Instances>| {
+                let cover = batches.into_iter().filter(|b| b.cover);
+                let mut all: Vec<_> = cover
+                    .flat_map(|b| b.matrices)
+                    .map(|m| m.map(f32::to_bits))
+                    .collect();
+                all.sort_unstable();
+                all
+            };
+            let cached = cover(tiles.instances(&biomes, &survey).unwrap());
+            assert!(
+                cached == cover(sampled(&biomes, &survey).unwrap()),
+                "{x}, {z}"
+            );
+            let bare = cover(sampled(&only(&biomes, Algorithm::Cover), &survey).unwrap());
+            standing += cached.len();
+            cleared += bare.len() - cached.len();
+
+            // Nothing stands beyond the ground shown, which half of the
+            // windows on an edge lie beyond.
+            for m in &bare {
+                let root = [m[12], m[14]].map(f32::from_bits);
+                assert!(root.iter().all(|v| f64::from(v.abs()) < region.span * 0.5));
+            }
+        }
+        assert!(standing > 0 && cleared > 0, "{standing}, {cleared}");
+    }
+
+    #[test]
+    fn a_glade_among_rock_gardens_has_the_cover_of_both() {
+        let mixed = Biomes {
+            around: built_in("rock_garden").centre,
+            ..built_in("pine_glade")
+        };
+        let region = Region::new(&mixed).unwrap();
+        let tiles = Tiles::populate(&mixed, &region, &AtomicBool::new(false)).unwrap();
+        for zoom in [1., 256.] {
+            let window = region.window(
+                crate::preview::View {
+                    zoom,
+                    ..Default::default()
+                },
+                [1600, 900],
+            );
+            let survey = Survey::sample(region.clone(), &mixed, window, false).unwrap();
+            let batches = tiles.instances(&mixed, &survey).unwrap();
+            assert!(batches.iter().any(|b| !b.cover));
+            if zoom == 1. {
+                let theirs = |b: &&Instances| b.label.starts_with("Neighbour: ");
+                assert!(batches.iter().any(|b| b.cover && theirs(&b)));
+                assert!(batches.iter().any(|b| b.cover && !theirs(&b)));
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "prints digests of what each survey window submits"]
     fn measure_regional_instances() {
-        let library = crate::recipes::builtin_library();
         for name in ["pine_glade", "rock_garden"] {
-            let recipe = BiomeRecipe::find(&library, name).unwrap();
-            let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
-            let cache = Tiles::populate(
-                recipe.biome.clone(),
-                &region,
-                recipe.default_seed,
-                &AtomicBool::new(false),
-            )
-            .unwrap();
+            let biomes = built_in(name);
+            let region = Region::new(&biomes).unwrap();
+            let cache = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
             let (digest, variants) = fingerprint(&cache);
             eprintln!(
                 "{name}: {} tiles, {} solid copies of {variants} specimens, {digest}",
@@ -730,10 +933,8 @@ mod tests {
                 cache.count()
             );
             for window in windows() {
-                let survey = Survey::sample(region.clone(), &recipe.biome, window, false).unwrap();
-                let batches = cache
-                    .instances(&recipe.biome, &survey, recipe.default_seed)
-                    .unwrap();
+                let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
+                let batches = cache.instances(&biomes, &survey).unwrap();
                 let (digest, n) = instance_digest(&batches);
                 eprintln!(
                     "{name} {window:?}: {} batches, {n} instances, {digest}",
@@ -751,22 +952,15 @@ mod tests {
             .and_then(|s| s.parse().ok())
             .unwrap_or(1usize)
             .max(1);
-        let library = crate::recipes::builtin_library();
         for name in ["pine_glade", "rock_garden"] {
-            let recipe = BiomeRecipe::find(&library, name).unwrap();
+            let biomes = built_in(name);
             let mut timings = Vec::new();
             let mut first = None;
             let mut edits = Vec::new();
             for _ in 0..runs {
-                let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
+                let region = Region::new(&biomes).unwrap();
                 let start = std::time::Instant::now();
-                let cache = Tiles::populate(
-                    recipe.biome.clone(),
-                    &region,
-                    recipe.default_seed,
-                    &AtomicBool::new(false),
-                )
-                .unwrap();
+                let cache = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
                 let elapsed = start.elapsed();
                 timings.push(elapsed);
                 let (digest, n) = fingerprint(&cache);
@@ -776,18 +970,12 @@ mod tests {
                     cache.count()
                 );
                 let start = std::time::Instant::now();
-                let warm = Tiles::populate(
-                    recipe.biome.clone(),
-                    &region,
-                    recipe.default_seed,
-                    &AtomicBool::new(false),
-                )
-                .unwrap();
+                let warm = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
                 edits.push(start.elapsed());
                 assert_eq!(digest, fingerprint(&warm).0);
                 assert_eq!(
                     cache.count(),
-                    if name == "pine_glade" { 46038 } else { 93973 }
+                    if name == "pine_glade" { 113008 } else { 187102 }
                 );
                 assert_eq!(n, if name == "pine_glade" { 12 } else { 18 });
                 if let Some(original) = &first {

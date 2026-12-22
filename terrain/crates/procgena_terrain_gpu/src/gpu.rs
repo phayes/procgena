@@ -106,6 +106,8 @@ kernels!(
     sample_blended,
     carve,
     survey_labels,
+    survey_natural,
+    pick_regions,
     capture_stream,
     contracts,
     gather,

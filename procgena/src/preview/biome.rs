@@ -1,16 +1,99 @@
 //! Region and all its refinements use one fixed world-to-camera transform.
 //! Only the density of samples and the visible working set change.
 use super::render::View;
+use super::terrain::{Outline, outline};
 use glam::{DVec2, Vec2, Vec3};
 use procgena_biome::{
-    Biome, EcotopePlacement, PlacementArea, PlacementInput, SurveyCoverage, SurveyGrid,
+    Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput,
+    SurveyCoverage, SurveyGrid,
 };
-use procgena_core::{Ground, GroundSample};
+use procgena_core::{FlatGround, Ground, GroundSample};
 use procgena_gpu::Specimen;
-#[cfg(test)]
-use procgena_terrain::SampleDetail;
-use procgena_terrain::{Boundary, Labels, RegionGraph, Terrain};
-use std::sync::Arc;
+use procgena_terrain::{ElevationOptions, Labels, RegionGraph, RegionKey};
+use std::{collections::BTreeSet, sync::Arc};
+
+/// How much wider the land shown is than the centre region, so that its
+/// patches among the neighbours stay in view.
+const SURROUNDINGS: f64 = 1.1;
+
+/// The Biomes a preview shows: the one being edited, in the centre region,
+/// and the one in every region around it.
+#[derive(Clone)]
+pub(super) struct Biomes {
+    pub centre: Arc<Biome>,
+    pub around: Arc<Biome>,
+    /// The World seed.
+    pub seed: u32,
+}
+
+impl Biomes {
+    /// Reads the settings of the Biome `spec`, and those of `around`, the
+    /// Biome of the neighbouring regions. Without one, they hold `spec` too.
+    pub fn read(spec: &Specimen, around: Option<&Specimen>) -> Result<Self, String> {
+        let centre = Arc::new(crate::recipes::biome(spec)?);
+        let around = match around {
+            Some(other) => Arc::new(crate::recipes::biome(other)?),
+            None => centre.clone(),
+        };
+        Ok(Self {
+            centre,
+            around,
+            seed: spec.seed(),
+        })
+    }
+
+    /// `biome` in every region.
+    #[cfg(test)]
+    pub fn alone(biome: &Biome, seed: u32) -> Self {
+        let centre = Arc::new(biome.clone());
+        Self {
+            around: centre.clone(),
+            centre,
+            seed,
+        }
+    }
+
+    /// Whether every region holds the same Biome.
+    pub fn alike(&self) -> bool {
+        self.centre == self.around
+    }
+
+    /// The same Biomes with `edit` applied to both.
+    pub fn each(&self, edit: impl Fn(&mut Biome)) -> Self {
+        let edited = |biome: &Arc<Biome>| {
+            let mut biome = (**biome).clone();
+            edit(&mut biome);
+            Arc::new(biome)
+        };
+        Self {
+            centre: edited(&self.centre),
+            around: edited(&self.around),
+            seed: self.seed,
+        }
+    }
+
+    /// Whether both have the same ground and patches, whatever grows there.
+    fn same_land(&self, other: &Self) -> bool {
+        let same =
+            |a: &Biome, b: &Biome| a.terrain.options == b.terrain.options && a.borders == b.borders;
+        self.seed == other.seed
+            && same(&self.centre, &other.centre)
+            && same(&self.around, &other.around)
+    }
+
+    /// The Biome of each region, when `centre` is the centre one.
+    fn by_region(
+        &self,
+        centre: RegionKey,
+    ) -> impl Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync + 'static {
+        let Self {
+            centre: inside,
+            around,
+            ..
+        } = self.clone();
+        move |key| Ok(if key == centre { &inside } else { &around }.clone())
+    }
+}
 
 pub(crate) fn rule_colour(index: usize) -> [u8; 3] {
     const COLOURS: [[u8; 3]; 8] = [
@@ -55,12 +138,24 @@ impl Window {
     }
 }
 
+/// A square of blended land around one region, which the preview frames.
 pub(super) struct Region {
-    pub placement: Arc<procgena_biome::PlacementRegion>,
-    pub recipe: Specimen,
+    /// The land, with the Biomes the region was made for. Its ground is the
+    /// ground drawn.
+    pub ground: BlendedLand,
+    biomes: Biomes,
+    /// The centre region.
+    pub key: RegionKey,
+    /// Its borders.
+    pub outline: Outline,
+    /// The Terrain settings of the centre region and of those around it.
+    pub recipes: [Specimen; 2],
     overview: Samples,
+    /// The centre region's area.
     pub km2: f64,
+    /// The width of the square in metres.
     pub span: f64,
+    /// The middle of the square.
     pub centre: DVec2,
     pub origin: f32,
 }
@@ -70,8 +165,23 @@ impl Region {
         Vec3::new(self.centre.x as f32, self.origin, self.centre.y as f32)
     }
 
-    pub fn terrain(&self) -> &Terrain {
-        self.placement.terrain()
+    /// The land with `biomes` growing on it. They must have the ground and
+    /// borders of those the region was made for: see [`suits`](Self::suits).
+    pub fn land(&self, biomes: &Biomes) -> BlendedLand {
+        self.ground.with_biomes(biomes.by_region(self.key))
+    }
+
+    /// Whether `biomes` have the same ground, patches and seed as those the
+    /// region was made for.
+    pub fn suits(&self, biomes: &Biomes) -> bool {
+        self.biomes.same_land(biomes)
+    }
+
+    /// The ground at `p`, in metres above sea level.
+    #[cfg(test)]
+    pub fn height(&self, p: DVec2) -> f32 {
+        let grid = SurveyGrid::sample(&self.ground, p + 0.5, 1., 2).unwrap();
+        grid.read().unwrap()[0].height
     }
 
     /// Intersection of an orthographic view ray and the terrain. Coordinates
@@ -145,8 +255,8 @@ struct Samples {
     grid: SurveyGrid,
     labels: Arc<[Labels]>,
     points: Arc<[GroundSample]>,
-    #[cfg(test)]
-    inside: Arc<[bool]>,
+    /// The region whose cover grows at each sample.
+    owners: Arc<[RegionKey]>,
 }
 
 /// Placement samples and material weights only. The Terrain cache owns
@@ -159,53 +269,61 @@ pub(super) struct Survey {
     pub centre: DVec2,
     labels: Arc<[Labels]>,
     coverage: SurveyCoverage,
+    /// The Coverage colour of each row of `coverage`'s densities.
+    palette: Vec<Vec3>,
+    /// The ground colour under each.
     ground: Vec<Vec3>,
     points: Arc<[GroundSample]>,
-    #[cfg(test)]
-    inside: Arc<[bool]>,
+    owners: Arc<[RegionKey]>,
 }
 
 impl Region {
-    pub fn new(biome: &Biome, seed: u32) -> Result<Arc<Region>, String> {
-        Self::with_detail(biome, seed, false)
+    #[cfg(test)]
+    pub fn new(biomes: &Biomes) -> Result<Arc<Region>, String> {
+        Self::with_detail(biomes, false)
     }
 
-    pub fn with_detail(biome: &Biome, seed: u32, thumbnail: bool) -> Result<Arc<Region>, String> {
+    /// The land around the region at the World's origin. A `thumbnail` has
+    /// fewer samples.
+    pub fn with_detail(biomes: &Biomes, thumbnail: bool) -> Result<Arc<Region>, String> {
+        let seed = biomes.seed;
         let graph = RegionGraph::new(Default::default(), seed).map_err(|e| e.to_string())?;
-        let mut region = graph.region(graph.region_at(DVec2::ZERO));
-        // The standalone region has the real outline but no neighbours to
-        // negotiate a terrain profile with.
-        for edge in &mut region.edges {
-            edge.neighbor = None;
-        }
-        for corner in &mut region.corners {
-            corner.incident.retain(|id| *id == region.id);
-        }
-        let Boundary::Polygon(outline) = &region.boundary else {
-            return Err("Expected bounded region".into());
-        };
-        let km2 = super::terrain::area_km2(outline);
-        let lo = outline.iter().copied().reduce(DVec2::min).unwrap();
-        let hi = outline.iter().copied().reduce(DVec2::max).unwrap();
+        let around = biomes.around.clone();
+        let ground = BlendedLand::new(graph, seed, ElevationOptions::default(), move |_| {
+            Ok(around.clone())
+        })?;
+        let key = ground
+            .region_at(DVec2::ZERO)
+            .ok_or("No region at the world origin")?;
+        let ground = ground.with_biomes(biomes.by_region(key));
+
+        // Frame the region and a strip of land around it.
+        let outline = outline(&ground, key)?;
+        let points = || outline.centre.iter().flatten().copied();
+        let lo = points().reduce(DVec2::min).ok_or("Empty region")?;
+        let hi = points().reduce(DVec2::max).ok_or("Empty region")?;
         let centre = (lo + hi) * 0.5;
-        let span = (hi - lo).max_element() * 1.015;
-        let options = biome.terrain_options(seed);
-        let recipe = Specimen {
+        let span = (hi - lo).max_element() * SURROUNDINGS;
+        let recipes = [&biomes.centre, &biomes.around].map(|biome| Specimen {
             kind: crate::recipes::TERRAIN,
-            value: Arc::new(procgena_core::recipe::to_value(&options)),
-        };
-        let terrain = biome.build(seed, region, &[]).map_err(|e| e.to_string())?;
+            value: Arc::new(procgena_core::recipe::to_value(
+                &biome.terrain_options(seed),
+            )),
+        });
+
         // Derive the camera anchor from the same GPU samples that will
         // be used for placement, picking and the first terrain upload.
         let n = intervals(span, thumbnail);
-        let overview = Samples::read(&terrain, centre, span, n, None)?;
+        let overview = Samples::read(&ground, centre, span, n, None)?;
         let origin = overview.points[overview.points.len() / 2].height;
-        let extent = PlacementArea::new(centre, Vec2::splat(span as f32));
         Ok(Arc::new(Region {
-            placement: Arc::new(procgena_biome::PlacementRegion::new(terrain, extent)),
-            recipe,
+            ground,
+            biomes: biomes.clone(),
+            key,
+            km2: outline.area_km2,
+            outline,
+            recipes,
             overview,
-            km2,
             span,
             centre,
             origin,
@@ -224,7 +342,7 @@ fn intervals(span: f64, thumbnail: bool) -> usize {
 
 impl Samples {
     fn read(
-        terrain: &Terrain,
+        land: &BlendedLand,
         centre: DVec2,
         span: f64,
         n: usize,
@@ -232,15 +350,14 @@ impl Samples {
     ) -> Result<Self, String> {
         let stride = n + 1;
         let grid = if let Some((old, delta)) = overlap {
-            old.coverage.grid().pan(terrain, centre, delta)?
+            old.coverage.grid().pan(land, centre, delta)?
         } else {
-            SurveyGrid::sample(terrain, centre, span, stride as u32)?
+            SurveyGrid::sample(land, centre, span, stride as u32)?
         };
         let samples = grid.read()?;
         let mut points = Vec::with_capacity(stride * stride);
         let mut labels = Vec::with_capacity(stride * stride);
-        #[cfg(test)]
-        let mut inside = Vec::with_capacity(stride * stride);
+        let mut owners = Vec::with_capacity(stride * stride);
         for z in 0..stride {
             let mut x = 0;
             while x < stride {
@@ -253,19 +370,14 @@ impl Samples {
                         let run = start..start + len;
                         points.extend_from_slice(&old.points[run.clone()]);
                         labels.extend_from_slice(&old.labels[run.clone()]);
-                        #[cfg(test)]
-                        inside.extend_from_slice(&old.inside[run]);
+                        owners.extend_from_slice(&old.owners[run]);
                         x += len;
                         continue;
                     }
                 }
                 let sample = samples[z * stride + x];
                 labels.push(sample.labels());
-                #[cfg(test)]
-                {
-                    let pos = centre + (DVec2::new(x as f64, z as f64) / n as f64 - 0.5) * span;
-                    inside.push(terrain.region().boundary.contains(pos));
-                }
+                owners.push(sample.region_key());
                 points.push(GroundSample {
                     height: sample.height,
                     gradient: Vec2::from_array(sample.gradient),
@@ -278,41 +390,63 @@ impl Samples {
             grid,
             points: points.into(),
             labels: labels.into(),
-            #[cfg(test)]
-            inside: inside.into(),
+            owners: owners.into(),
         })
     }
 }
 
+/// Gives subpixel cover a ground colour even when individual stems
+/// are smaller than a pixel.
+fn soil(rule: &EcotopeRule) -> Vec3 {
+    let mut soil = Vec3::new(0.17, 0.13, 0.08);
+    for layer in rule.ecotope.layers.values() {
+        if let Some(appearance) = layer.appearance {
+            let tint = appearance.ground_tint;
+            soil = Vec3::new(0.057, 0.108, 0.032)
+                .lerp(Vec3::from(tint.color.0).powf(2.2), tint.amount);
+        }
+    }
+    let mut entries = rule
+        .ecotope
+        .layers
+        .values()
+        .flat_map(|l| l.entries.values());
+    if entries.any(|e| e.asset.is_tree()) {
+        soil = soil.lerp(Vec3::new(0.012, 0.038, 0.017), 0.92);
+    }
+    soil
+}
+
 impl Survey {
+    /// Surveys `window` of `region` with `biomes` growing on it, which must
+    /// [suit](Region::suits) the region.
     pub fn sample(
         region: Arc<Region>,
-        biome: &Biome,
+        biomes: &Biomes,
         window: Window,
         thumbnail: bool,
     ) -> Result<Self, String> {
-        Self::sample_from(region, biome, window, thumbnail, None)
+        Self::sample_from(region, biomes, window, thumbnail, None)
     }
 
     // Only a job for the same recipe receives the displayed survey. The
     // full-density pass for the identical window can keep the whole thing.
-    pub fn refine(self: Arc<Self>, biome: &Biome, window: Window) -> Result<Arc<Self>, String> {
+    pub fn refine(self: Arc<Self>, biomes: &Biomes, window: Window) -> Result<Arc<Self>, String> {
         if self.window == window {
             return Ok(self);
         }
-        Self::sample_from(self.region.clone(), biome, window, false, Some(&self)).map(Arc::new)
+        Self::sample_from(self.region.clone(), biomes, window, false, Some(&self)).map(Arc::new)
     }
 
     fn sample_from(
         region: Arc<Region>,
-        biome: &Biome,
+        biomes: &Biomes,
         window: Window,
         thumbnail: bool,
         previous: Option<&Self>,
     ) -> Result<Self, String> {
         let span = region.span / f64::from(1u32 << window.level);
         let centre = region.centre + window.offset.as_dvec2() * (span / 8.);
-        let terrain = region.terrain();
         let n = intervals(span, thumbnail);
         // A window moves by an integer number of grid steps. Compute
         // coordinates from that shared grid, so a point has the same f64
@@ -332,55 +466,56 @@ impl Survey {
             grid,
             points,
             labels,
-            #[cfg(test)]
-            inside,
+            owners,
             ..
         } = if window == Window::default() && region.overview.n == n {
             region.overview.clone()
         } else {
-            Samples::read(terrain, centre, span, n, overlap)?
+            Samples::read(&region.ground, centre, span, n, overlap)?
         };
-        // Give subpixel cover a ground colour even when individual stems
-        // are smaller than a pixel. Keep the categorical palette for Coverage.
-        let ground = biome
-            .ecotope_rules
-            .iter()
-            .map(|rule| {
-                let mut soil = Vec3::new(0.17, 0.13, 0.08);
-                for layer in rule.ecotope.layers.values() {
-                    if let Some(appearance) = layer.appearance {
-                        let tint = appearance.ground_tint;
-                        soil = Vec3::new(0.057, 0.108, 0.032)
-                            .lerp(Vec3::from(tint.color.0).powf(2.2), tint.amount);
-                    }
-                }
-                if rule
-                    .ecotope
-                    .layers
-                    .values()
-                    .flat_map(|l| l.entries.values())
-                    .any(|e| e.asset.is_tree())
-                {
-                    soil = soil.lerp(Vec3::new(0.012, 0.038, 0.017), 0.92);
-                }
-                soil
-            })
-            .collect();
+
         // The transition stencil clamps at the current window's edges.
         // Re-evaluate it even when the underlying points were reusable.
-        let coverage = grid.coverage(biome)?;
+        let regions: Vec<_> = owners
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let coverage = grid.coverage(&region.land(biomes), &regions)?;
+
+        // One colour for each row of densities. A different Biome around the
+        // centre one takes the colours after its rules'.
+        let others = if biomes.alike() {
+            0
+        } else {
+            biomes.centre.ecotope_rules.len()
+        };
+        let rows = regions.iter().flat_map(|&key| {
+            let (biome, first) = if key == region.key {
+                (&biomes.centre, 0)
+            } else {
+                (&biomes.around, others)
+            };
+            biome
+                .ecotope_rules
+                .iter()
+                .enumerate()
+                .map(move |(i, rule)| (linear(rule_colour(first + i)), soil(rule)))
+        });
+        let (palette, ground) = rows.unzip();
         Ok(Self {
-            region,
             window,
             coverage,
+            palette,
             ground,
             span,
             centre,
             n,
             labels,
             points,
-            #[cfg(test)]
-            inside,
+            owners,
+            region,
         })
     }
 
@@ -393,25 +528,22 @@ impl Survey {
         )
     }
 
-    pub fn placement(&self, biome: &Biome, seed: u32) -> Result<EcotopePlacement, String> {
-        self.placement_cached(biome, seed, None)
-    }
-    pub fn placement_cached(
+    /// Places the layers of `biomes` over the survey: all of their copies in
+    /// a close view, and an even share of them in a wide one. `biomes` may
+    /// leave out some of the layers surveyed. Copies keep clear of the
+    /// `cached` footprints.
+    pub fn placement(
         &self,
-        biome: &Biome,
-        seed: u32,
+        biomes: &Biomes,
         cached: Option<&procgena_biome::CachedFootprints>,
     ) -> Result<EcotopePlacement, String> {
-        let area = PlacementArea::new(self.centre, Vec2::splat(self.span as f32));
-        let terrain = self.region.terrain();
+        let land = self.region.land(biomes);
         if self.span < 64. {
-            return self
-                .region
-                .placement
-                .placer(biome)?
-                .place_cached(PlacementInput::new(terrain, area, seed), cached);
+            let area = PlacementArea::new(self.centre, Vec2::splat(self.span as f32));
+            let request = PlacementInput::new(&FlatGround, area, biomes.seed);
+            return land.place_cached(request, cached);
         }
-        self.coverage.preview(biome, seed, 1_600_000, cached)
+        self.coverage.preview(&land, 1_600_000, cached)
     }
 
     pub fn hit(&self, view: View, screen: Vec2) -> Vec3 {
@@ -434,10 +566,11 @@ impl Survey {
 
     // Paint is a small sampled texture, independent of tile topology.
     pub fn paint(&self, coverage: bool, tags: bool) -> Vec<[u8; 4]> {
-        let palette: Vec<_> = (0..self.coverage.densities.len())
-            .map(|i| linear(rule_colour(i)))
-            .collect();
-        let colours = if coverage { &palette } else { &self.ground };
+        let colours = if coverage {
+            &self.palette
+        } else {
+            &self.ground
+        };
         self.labels
             .iter()
             .enumerate()
@@ -500,37 +633,84 @@ impl Ground for Survey {
     }
 }
 
+/// The built-in Biome `key` in every region, at its own seed.
+#[cfg(test)]
+pub(super) fn built_in(key: &str) -> Biomes {
+    let library = crate::recipes::builtin_library();
+    let recipe = procgena_biome::BiomeRecipe::find(&library, key).unwrap();
+    Biomes::alone(&recipe.biome, recipe.default_seed)
+}
+
 #[test]
 fn survey_covers_the_seeded_region() {
-    let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
-            .unwrap();
-    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
-    let survey = Survey::sample(region, &recipe.biome, Window::default(), true).unwrap();
+    let biomes = built_in("pine_glade");
+    let region = Region::new(&biomes).unwrap();
+    let survey = Survey::sample(region.clone(), &biomes, Window::default(), true).unwrap();
     assert!(survey.region.km2 > 1. && survey.span > 1000.);
-    assert!(survey.inside.iter().any(|inside| !*inside));
-    let count = survey.inside.iter().filter(|&&b| b).count() as f64;
-    let area = count * (survey.span / survey.n as f64).powi(2);
+
+    // The samples nearest the centre region cover the area it reports.
+    let cell = survey.span / survey.n as f64;
+    let side = survey.n + 1;
+    let position = |i: usize| {
+        let at = DVec2::new((i % side) as f64, (i / side) as f64);
+        survey.centre + at * cell - 0.5 * survey.span
+    };
+    let inside: Vec<_> = (0..side * side)
+        .map(|i| region.ground.region_at(position(i)) == Some(region.key))
+        .collect();
+    assert!(inside.contains(&false));
+    let area = inside.iter().filter(|&&b| b).count() as f64 * cell.powi(2);
     assert!((area * 1e-6 / survey.region.km2 - 1.).abs() < 0.02);
+
+    // Its patches reach over the border, and its neighbours' into it.
+    let owned = |i: usize| survey.owners[i] == region.key;
+    assert!((0..inside.len()).any(|i| inside[i] && !owned(i)));
+    assert!((0..inside.len()).any(|i| !inside[i] && owned(i)));
+
     let tags = survey.paint(false, true);
     let coverage = survey.paint(true, false);
     assert_ne!(coverage, survey.paint(false, false));
-    let centre = survey
-        .region
-        .terrain()
-        .query(survey.centre, SampleDetail::Labels);
+    let centre = Samples::read(&region.ground, survey.centre, 64., 8, None).unwrap();
     assert_eq!(
         tags[tags.len() / 2][..3],
-        centre.labels.unwrap().landform.colour()
+        centre.labels[centre.labels.len() / 2].landform.colour()
     );
 }
 
 #[test]
+fn coverage_tells_a_different_neighbour_from_the_centre_biome() {
+    let alike = built_in("pine_glade");
+    let mixed = Biomes {
+        around: built_in("rock_garden").centre,
+        ..alike.clone()
+    };
+    assert!(alike.alike() && !mixed.alike());
+    let region = Region::new(&mixed).unwrap();
+    assert!(region.suits(&mixed) && !region.suits(&alike));
+
+    // Each sample takes its colour from the rules of the region it names.
+    let survey = Survey::sample(region.clone(), &mixed, Window::default(), true).unwrap();
+    let rules = mixed.centre.ecotope_rules.len();
+    let own: Vec<_> = (0..rules).map(|i| linear(rule_colour(i))).collect();
+    for (row, colour) in survey.coverage.densities.iter().zip(&survey.palette) {
+        for (&density, &owner) in row.iter().zip(survey.owners.iter()) {
+            if density > 0. {
+                assert_eq!(own.contains(colour), owner == region.key);
+            }
+        }
+    }
+
+    // Editing a rule keeps the land. Editing the borders doesn't.
+    let thinned = mixed.each(|b| b.ecotope_rules.truncate(1));
+    assert!(region.suits(&thinned));
+    let wider = mixed.each(|b| b.borders.blend_metres += 50.);
+    assert!(!region.suits(&wider));
+}
+
+#[test]
 fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
-    let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
-            .unwrap();
-    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
+    let biomes = built_in("pine_glade");
+    let region = Region::new(&biomes).unwrap();
     let mut view = View {
         pitch: 1.15,
         ..Default::default()
@@ -547,27 +727,23 @@ fn orbit_and_refinement_keep_an_off_centre_terrain_point_under_the_camera() {
     let window = region.window(view, size);
     assert_ne!(window, Window::default());
     assert!((region.hit(view, Vec2::ZERO) - point).length() * (region.span as f32) < 0.01);
-    let survey = Survey::sample(region.clone(), &recipe.biome, window, false).unwrap();
+    let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
     let position = region.centre + DVec2::new(point.x.into(), point.z.into()) * region.span;
     assert!(survey.triangle(position).is_some());
     let centre = survey.midpoint();
     let world = region.centre + DVec2::new(centre.x.into(), centre.z.into());
     assert!(world.distance(survey.centre) < 0.001);
-    assert!((centre.y + region.origin - region.terrain().height(world)).abs() < 0.005);
+    assert!((centre.y + region.origin - region.height(world)).abs() < 0.005);
     view.fit();
     assert_eq!(region.window(view, size), Window::default());
 }
 #[test]
 #[ignore = "benchmarks Biome window sampling"]
 fn measure_biome_panning() {
-    use procgena_gpu::Specimen;
     use std::time::Instant;
-    let library = crate::recipes::builtin_library();
     for name in ["pine_glade", "rock_garden"] {
-        let file = library.resolve::<procgena_biome::BiomeFile>(name).unwrap();
-        let spec = Specimen::of(&*file);
-        let b = crate::recipes::biome(&spec).unwrap();
-        let region = Region::new(&b, spec.seed()).unwrap();
+        let b = built_in(name);
+        let region = Region::new(&b).unwrap();
         for zoom in [24., 192.] {
             let view = View {
                 zoom,
@@ -593,7 +769,7 @@ fn measure_biome_panning() {
                     }
                     assert!(sample.points == reference.points);
                     assert!(sample.labels == reference.labels);
-                    assert!(sample.inside == reference.inside);
+                    assert!(sample.owners == reference.owners);
                     assert!(sample.coverage.densities == reference.coverage.densities);
                 }
                 times.sort();
@@ -608,15 +784,13 @@ fn measure_biome_panning() {
 
 #[test]
 fn refinement_reuses_only_the_matching_terrain_grid() {
-    let recipe =
-        procgena_biome::BiomeRecipe::find(&crate::recipes::builtin_library(), "pine_glade")
-            .unwrap();
-    let region = Region::new(&recipe.biome, recipe.default_seed).unwrap();
+    let biomes = built_in("pine_glade");
+    let region = Region::new(&biomes).unwrap();
     let window = Window {
         level: 4,
         offset: glam::IVec2::new(1, -2),
     };
-    let mut old = Survey::sample(region.clone(), &recipe.biome, window, false).unwrap();
+    let mut old = Survey::sample(region.clone(), &biomes, window, false).unwrap();
     // Tag one interior sample to check that the diagonal overlap actually
     // came from the previous grid, even when a fresh query would look identical.
     let side = old.n + 1;
@@ -625,31 +799,35 @@ fn refinement_reuses_only_the_matching_terrain_grid() {
     let original = old.points[half * side + half].height;
     Arc::make_mut(&mut old.points)[half * side + half].height = mark;
     let old = Arc::new(old);
-    let same = old.clone().refine(&recipe.biome, window).unwrap();
+    let same = old.clone().refine(&biomes, window).unwrap();
     assert!(Arc::ptr_eq(&same, &old));
     let next = Window {
         offset: window.offset + glam::IVec2::new(-1, 2),
         ..window
     };
-    let mut moved = old.clone().refine(&recipe.biome, next).unwrap();
+    let mut moved = old.clone().refine(&biomes, next).unwrap();
     let new_index = (half - old.n / 4) * side + half + old.n / 8;
     assert_eq!(moved.points[new_index].height, mark);
     Arc::make_mut(&mut Arc::get_mut(&mut moved).unwrap().points)[new_index].height = original;
-    let fresh = Survey::sample(region.clone(), &recipe.biome, next, false).unwrap();
+    let fresh = Survey::sample(region.clone(), &biomes, next, false).unwrap();
     assert!(moved.points == fresh.points && moved.coverage.densities == fresh.coverage.densities);
-    let other = Region::new(&recipe.biome, recipe.default_seed + 1).unwrap();
+    let other = Region::new(&Biomes {
+        seed: biomes.seed + 1,
+        ..biomes.clone()
+    })
+    .unwrap();
     let deeper = Window {
         level: window.level + 1,
         ..window
     };
     for (region, window) in [(region, deeper), (other, next)] {
         let sample =
-            Survey::sample_from(region.clone(), &recipe.biome, window, false, Some(&old)).unwrap();
-        let fresh = Survey::sample(region, &recipe.biome, window, false).unwrap();
+            Survey::sample_from(region.clone(), &biomes, window, false, Some(&old)).unwrap();
+        let fresh = Survey::sample(region, &biomes, window, false).unwrap();
         assert!(
             sample.points == fresh.points
                 && sample.labels == fresh.labels
-                && sample.inside == fresh.inside
+                && sample.owners == fresh.owners
         );
     }
 }

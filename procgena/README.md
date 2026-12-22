@@ -110,12 +110,21 @@ you can use to start from scratch.
 ```sh
 cargo run --locked -p procgena -- --biome
 cargo run --locked -p procgena -- --biome --recipe rock_garden --tags
+cargo run --locked -p procgena -- --biome --recipe pine_glade --neighbours rock_garden
 ```
 
-The editor frames the complete region containing the origin. Its outline
-is the region's own planned border, not the blended border the Terrain
-editor draws, so the two outlines differ for the same seed. If the origin
-lies close to a border, the editors can even pick different regions. Scroll to zoom toward the
+The editor frames the region containing the origin and a strip of the
+regions around it, on the same blended ground as the Terrain editor. The
+ground passes smoothly from one Biome to the next, and the plants change
+in patches: each spot near a border belongs to one region, and only that
+region's Biome grows there. **Neighbours** picks the Biome of the regions
+around the centre. Choose **Self** to repeat the Biome you are editing.
+Under **Borders**, **Reach** sets how far its patches spread past a border
+and **Patch size** how wide they are. **Coverage** and **Landforms** draw
+the outlines of the regions. This ground has no rivers or roads, so rules
+that ask for them match nothing here.
+
+Scroll to zoom toward the
 pointer, drag to orbit and right-drag to pan. Double-click or press
 **F** to fit the region again. Click a specimen to inspect its rule.
 Use `--biome --zoom 100` to start closer to the centre.

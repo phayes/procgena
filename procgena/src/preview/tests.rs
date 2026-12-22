@@ -649,10 +649,10 @@ fn draw_biome_at_region_and_specimen_scales() {
     let file = crate::recipes::builtin_library()
         .resolve::<procgena_biome::BiomeFile>("pine_glade")
         .unwrap();
-    let spec = Specimen::of(&*file);
+    let subject = super::Subject::alone(Specimen::of(&*file));
     use super::ecotope::{Prepared, Scene, Upload};
     let generator = Generator::new(&d);
-    let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
+    let data = Prepared::new(&subject, None, Default::default(), false).unwrap();
     let scene = Scene::upload(
         Upload {
             device: &d,
@@ -661,7 +661,7 @@ fn draw_biome_at_region_and_specimen_scales() {
             encoder: &mut e,
             generator: &generator,
         },
-        &spec,
+        &subject,
         None,
         data,
     )
@@ -696,13 +696,9 @@ fn draw_biome_at_region_and_specimen_scales() {
         None,
         scene.frame(&d, &q, view, Some(&surface)),
     );
-    // Just outside the east boundary but inside the 64 m base tile
-    // margin. The full rectangular field must not be pickable here.
-    let procgena_terrain::Boundary::Polygon(points) = &region.terrain().region().boundary else {
-        unreachable!()
-    };
-    let east = points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
-    let x = ((east + 16. - region.centre.x) / (1.44 * region.span)) as f32;
+    // Just outside the east side of the square shown but inside the 64 m
+    // base tile margin. The full rectangular field must not be pickable here.
+    let x = ((0.5 * region.span + 16.) / (1.44 * region.span)) as f32;
     let map = View {
         yaw: 0.,
         coverage: true,
@@ -730,7 +726,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     let mut e = d.create_command_encoder(&Default::default());
     let origin = glam::Vec3::new(
         -region.centre.x as f32,
-        region.terrain().height(glam::DVec2::ZERO) - region.origin,
+        region.height(glam::DVec2::ZERO) - region.origin,
         -region.centre.y as f32,
     ) / region.span as f32;
     view.centre_on(origin);
@@ -739,7 +735,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     view.centre_on(origin);
     let window = region.window(view, size);
     assert_ne!(window, Default::default());
-    let data = Prepared::new(&spec, Some(region.clone()), window, false).unwrap();
+    let data = Prepared::new(&subject, Some(region.clone()), window, false).unwrap();
     let near = Scene::upload(
         Upload {
             device: &d,
@@ -748,7 +744,7 @@ fn draw_biome_at_region_and_specimen_scales() {
             encoder: &mut e,
             generator: &generator,
         },
-        &spec,
+        &subject,
         Some(&scene),
         data,
     )
@@ -863,18 +859,15 @@ fn measure_regional_drawing() {
     let library = crate::recipes::builtin_library();
     for name in ["pine_glade", "rock_garden"] {
         let file = library.resolve::<procgena_biome::BiomeFile>(name).unwrap();
-        let spec = Specimen::of(&*file);
-        let biome = crate::recipes::biome(&spec).unwrap();
-        let region = Region::new(&biome, spec.seed()).unwrap();
-        let cache = Arc::new(
-            Tiles::populate(biome.clone(), &region, spec.seed(), &AtomicBool::new(false)).unwrap(),
-        );
+        let subject = super::Subject::alone(Specimen::of(&*file));
+        let biomes = subject.biomes().unwrap();
+        let region = Region::new(&biomes).unwrap();
+        let cache = Arc::new(Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap());
         let started = Instant::now();
         let data = Prepared::regional(
-            &biome,
-            spec.seed(),
+            &biomes,
             Arc::new(
-                super::biome::Survey::sample(region, &biome, Default::default(), false).unwrap(),
+                super::biome::Survey::sample(region, &biomes, Default::default(), false).unwrap(),
             ),
             false,
             Some(cache.clone()),
@@ -891,7 +884,7 @@ fn measure_regional_drawing() {
                 encoder: &mut e,
                 generator: &generator,
             },
-            &spec,
+            &subject,
             None,
             data,
         )
@@ -1019,13 +1012,12 @@ fn measure_regional_drawing() {
                 fine = None;
             } else if fine.as_ref().is_none_or(|s: &Scene| s.window() != window) {
                 let data = Prepared::regional(
-                    &biome,
-                    spec.seed(),
+                    &biomes,
                     scene
                         .survey()
                         .unwrap()
                         .clone()
-                        .refine(&biome, window)
+                        .refine(&biomes, window)
                         .unwrap(),
                     false,
                     Some(cache.clone()),
@@ -1040,7 +1032,7 @@ fn measure_regional_drawing() {
                         encoder: &mut e,
                         generator: &generator,
                     },
-                    &spec,
+                    &subject,
                     Some(&scene),
                     data,
                 )

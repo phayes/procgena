@@ -8,7 +8,8 @@
 //! [`Biome::build`] builds the ground. [`Biome::place`] reads its tags,
 //! blends neighbouring landforms and places the selected Ecotopes together.
 //! [`BiomeFile`] reads `.biome.yml` settings through the recipe library.
-//! For custom surfaces and borders, pass [`Biome::offers`] and canonical
+//! [`BlendedLand`] places the Biomes of many regions, which blend into each
+//! other where they meet. For custom surfaces and borders, pass [`Biome::offers`] and canonical
 //! terrain labels to [`place_coverage`].
 //!
 //! # Ecotopes
@@ -76,13 +77,15 @@ mod coverage;
 mod ecotope;
 mod file;
 mod gpu;
+mod land;
 mod library;
 mod recipes;
 
-pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, biome_seed};
+pub use biome::{BIOME_SEED_ROLE, Biome, BiomeError, BiomeTerrain, CoverBorders, biome_seed};
 pub use coverage::*;
 pub use ecotope::*;
 pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
 pub use gpu::{SurveyCoverage, SurveyGrid, set_placement_device};
+pub use land::BlendedLand;
 pub use library::register;
 pub use recipes::{BiomeRecipe, BuiltInBiomesError};

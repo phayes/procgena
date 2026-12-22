@@ -9,11 +9,11 @@ use std::collections::HashMap;
 
 /// Distance from the centre of an 8 × 8 block to its first sample, measured in
 /// sample steps.
-const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
+pub(super) const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
 
 /// Maximum number of candidates in one sample block. Keep this in sync with
 /// `MOST` in `field.wesl`.
-const MAX_LISTED: usize = 96;
+pub(super) const MAX_LISTED: usize = 96;
 
 /// Maximum number of distinct regions whose settings a single request can
 /// look up, including regions later excluded from the blend.
@@ -126,15 +126,15 @@ fn ground_key(bands: &[Band; 4], threshold: f32, base: &procgena_terrain::BaseOp
 
 /// Candidate data for all sample blocks, packed for `lists` and `pairs` in
 /// `field.wesl`.
-struct Lists {
-    words: Vec<u32>,
-    rows: Vec<[f32; 4]>,
+pub(super) struct Lists {
+    pub words: Vec<u32>,
+    pub rows: Vec<[f32; 4]>,
     /// Size limit in bytes for each buffer.
     limit: u64,
 }
 
 impl Lists {
-    fn new(blocks: u32, limit: u64) -> Self {
+    pub fn new(blocks: u32, limit: u64) -> Self {
         Self {
             words: vec![0; 4 * blocks as usize],
             rows: Vec::new(),
@@ -146,7 +146,7 @@ impl Lists {
     /// first sample's world position in metres as `origin`. Returns an error
     /// if `listed` is empty, the packed list is too long or either buffer
     /// would exceed its size limit.
-    fn block(
+    pub fn block(
         &mut self,
         block: usize,
         origin: DVec2,
@@ -212,6 +212,20 @@ impl Lists {
     }
 }
 
+/// Sampled ground, with the buffers that locate its samples.
+pub(super) struct Blended {
+    /// Ground height and World elevation per sample, then the same for each
+    /// probe around the samples.
+    pub heights: Buffer,
+    pub settings: Buffer,
+    pub octaves: Buffer,
+    pub positions: Buffer,
+    /// World position of each sample block's first sample, in metres.
+    pub origins: Vec<DVec2>,
+    /// Number of samples, without their probes.
+    pub count: u32,
+}
+
 impl Generator {
     /// Records GPU commands in `encoder` to sample the blended ground of
     /// `world` over `grid`. The ground height includes the World's underlying
@@ -230,7 +244,7 @@ impl Generator {
         world: &dyn BlendSource,
     ) -> Result<Field, String> {
         grid.check()?;
-        let heights = self.blend_lattice(encoder, grid.into(), world)?;
+        let heights = self.blend_lattice(encoder, grid.into(), world)?.heights;
         Ok(self.finish_grid(
             encoder,
             grid,
@@ -272,28 +286,44 @@ impl Generator {
             survey: false,
             sites: None,
         };
-        self.blend_lattice(encoder, lattice, world)
+        Ok(self.blend_lattice(encoder, lattice, world)?.heights)
     }
 
-    fn blend_lattice(
+    pub(super) fn blend_lattice(
         &self,
         encoder: &mut CommandEncoder,
         lattice: Lattice<'_>,
         world: &dyn BlendSource,
-    ) -> Result<Buffer, String> {
+    ) -> Result<Blended, String> {
         let Lattice {
             first,
             step,
             stride,
             rows,
-            ..
+            survey,
+            sites,
         } = lattice;
         let d = &self.device;
         let limits = d.limits();
         let limit = limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
-        let len = u64::from(stride) * u64::from(rows);
+
+        // A survey probes the ground around each position for its landform.
+        let scale = world.scale();
+        if !scale.is_valid() {
+            return Err("The World's scale must be finite and positive".into());
+        }
+        let (probes, stencil) = if survey {
+            (
+                planned::PROBES,
+                procgena_terrain::SHAPE_STEP * scale.horizontal,
+            )
+        } else {
+            (1, 0.)
+        };
+        let count = sites.map_or(u64::from(stride) * u64::from(rows), |(_, n)| n.into());
+        let len = count.saturating_mul(probes.into());
         if !first.is_finite()
             || !(step as f32).is_normal()
             || step <= 0.
@@ -316,7 +346,7 @@ impl Generator {
         // Allow for the largest shift of a lookup point. Reject the spacing
         // if a block anywhere in the World could exceed the candidate limit,
         // even if this request covers only one sample.
-        let reach = BLOCK_REACH * step + warp.amplitude();
+        let reach = BLOCK_REACH * step + warp.amplitude() + std::f64::consts::SQRT_2 * stencil;
         let widest = world.max_blend().min(0.5 * graph.options().size);
         if widest < f64::from(procgena_terrain::MIN_BLEND) {
             return Err("The widest blend of a world is narrower than any blend may be".into());
@@ -365,8 +395,9 @@ impl Generator {
         {
             return Err("Blended terrain descriptors exceed storage or coordinate limits".into());
         }
+        let span = if sites.is_some() { 8. } else { 7. } * step + stencil;
         for &origin in &origins {
-            desc.block(e, origin, 7. * step)?;
+            desc.block(e, origin, span)?;
         }
 
         let params = Params {
@@ -382,17 +413,24 @@ impl Generator {
             zone_count: 0,
             edge_count: 0,
             open: 0,
-            stencil: 0.,
+            stencil: stencil as f32,
             bump_base: desc.blocks.len() as u32,
-            extent: 0.,
+            extent: if sites.is_some() {
+                (f64::from(stride) * step) as f32
+            } else {
+                0.
+            },
             padding: [0; 3],
             zones: Zeroable::zeroed(),
             edges: Zeroable::zeroed(),
         };
         desc.blocks.extend_from_slice(&desc.bumps);
 
-        // Upload the block data and sample the entire grid in one pass.
+        // Upload the block data and sample everything in one pass.
         let origin = upload(d, "field origins and bumps", &desc.blocks);
+        let positions = sites.map_or(&origin, |(buffer, _)| buffer).clone();
+        let settings = upload(d, "field settings", &[params]);
+        let octaves = upload(d, "octaves", &desc.transforms);
         let heights = storage(d, "blended terrain field", len * 8, U::COPY_SRC);
         let mut pass = encoder.begin_compute_pass(&Default::default());
         self.k
@@ -400,10 +438,10 @@ impl Generator {
             .bind(
                 d,
                 &[
-                    (0, &upload(d, "field settings", &[params])),
-                    (1, &upload(d, "octaves", &desc.transforms)),
+                    (0, &settings),
+                    (1, &octaves),
                     (2, &origin),
-                    (3, &origin),
+                    (3, &positions),
                     (4, &heights),
                     (8, &upload(d, "terrains", &terrains.reliefs)),
                     (9, &upload(d, "candidate regions", &lists.words)),
@@ -411,6 +449,13 @@ impl Generator {
                 ],
             )
             .run(&mut pass, (len as u32).div_ceil(64));
-        Ok(heights)
+        Ok(Blended {
+            heights,
+            settings,
+            octaves,
+            positions,
+            origins,
+            count: count as u32,
+        })
     }
 }

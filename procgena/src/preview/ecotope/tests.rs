@@ -7,7 +7,9 @@ use crate::preview::{
     terrain, voxels,
 };
 use futures_lite::future::block_on;
+use glam::Vec3;
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
@@ -64,13 +66,12 @@ fn biome_voxlets() {
         .open_key(crate::recipes::BIOME, &name, root.is_none())
         .current
         .clone();
-    let biome = crate::recipes::biome(&spec).unwrap();
-    let region = Region::new(&biome, spec.seed()).unwrap();
-    let tiles = Arc::new(
-        Tiles::populate(biome.clone(), &region, spec.seed(), &AtomicBool::new(false)).unwrap(),
-    );
+    let subject = Subject::alone(spec);
+    let biomes = subject.biomes().unwrap();
+    let region = Region::new(&biomes).unwrap();
+    let tiles = Arc::new(Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap());
     let survey =
-        Arc::new(Survey::sample(region.clone(), &biome, Window::default(), false).unwrap());
+        Arc::new(Survey::sample(region.clone(), &biomes, Window::default(), false).unwrap());
     eprintln!(
         "{name} spans {:.0} m, {} point placements",
         region.span,
@@ -84,8 +85,7 @@ fn biome_voxlets() {
     stage.maps.set_library(library.core());
     let generator = Generator::new(&d);
     let upload = |stage: &mut Stage, survey: Arc<Survey>, previous| {
-        let data =
-            Prepared::regional(&biome, spec.seed(), survey, false, Some(tiles.clone())).unwrap();
+        let data = Prepared::regional(&biomes, survey, false, Some(tiles.clone())).unwrap();
         let mut encoder = d.create_command_encoder(&Default::default());
         let scene = Scene::upload(
             Upload {
@@ -95,7 +95,7 @@ fn biome_voxlets() {
                 encoder: &mut encoder,
                 generator: &generator,
             },
-            &spec,
+            &subject,
             previous,
             data,
         )
@@ -219,7 +219,7 @@ fn biome_voxlets() {
         let fine = (window != Window::default()).then(|| {
             upload(
                 &mut stage,
-                survey.clone().refine(&biome, window).unwrap(),
+                survey.clone().refine(&biomes, window).unwrap(),
                 Some(&overview),
             )
         });
@@ -598,7 +598,8 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
         procgena_core::library::Layer::BuiltIn,
     )
     .unwrap();
-    let data = Prepared::new(&spec, None, Default::default(), false).unwrap();
+    let subject = Subject::alone(spec);
+    let data = Prepared::new(&subject, None, Default::default(), false).unwrap();
     let scene = Scene::upload(
         Upload {
             device: &d,
@@ -607,7 +608,7 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
             encoder: &mut encoder,
             generator: &Generator::new(&d),
         },
-        &spec,
+        &subject,
         None,
         data,
     )

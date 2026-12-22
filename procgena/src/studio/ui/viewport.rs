@@ -122,6 +122,8 @@ impl Editor {
                 {
                     self.view.coverage = false;
                 }
+                ui.weak("Neighbours");
+                self.neighbour_picker(ui);
             }
             ui.menu_button("Light", |ui| {
                 ui.label("Sun angle");

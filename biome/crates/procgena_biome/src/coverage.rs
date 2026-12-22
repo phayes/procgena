@@ -1,5 +1,6 @@
 //! Biome rules decide coverage. The Ecotopes still place all the copies.
 use crate::CachedFootprints;
+use crate::ecotope::Source;
 use crate::gpu::{self, Surface};
 use crate::{Biome, Ecotope, EcotopeError, EcotopePlacement, PlacementInput, biome_seed};
 use glam::DVec2;
@@ -54,6 +55,32 @@ pub struct CoverageOffer<'a> {
     pub rule: &'a EcotopeRule,
     pub region: RegionId,
     seed: u32,
+    /// Picks the specimens, the same in every region of a World.
+    specimens: u32,
+}
+
+impl<'a> CoverageOffer<'a> {
+    /// The rule's Ecotope placed as `request` asks, under its own address
+    /// and seeds.
+    fn source(&self, request: PlacementInput<'a>) -> Source<'a> {
+        let mut input = request;
+        input.prefix = self.prefix();
+        input.seed = self.seed;
+        Source {
+            ecotope: &self.rule.ecotope,
+            input,
+            specimens: self.specimens,
+        }
+    }
+
+    /// The address prefix of the rule's Ecotope, before its layers' keys.
+    fn prefix(&self) -> AddressPrefix {
+        AddressPrefix {
+            region: self.region,
+            ecotope: self.rule.key.salt(),
+            ..AddressPrefix::ALONE
+        }
+    }
 }
 
 impl Biome {
@@ -68,6 +95,7 @@ impl Biome {
             region,
             rule,
             seed: child_seed(local, "biome.ecotope", &rule.key),
+            specimens: child_seed(world_seed, "biome.ecotope", &rule.key),
         })
     }
 }
@@ -161,16 +189,7 @@ fn place_weighted<'g>(
     let sources = offers
         .iter()
         .zip(&masks)
-        .map(|(offer, mask)| {
-            let mut input = request.with_mask(mask);
-            input.prefix = AddressPrefix {
-                region: offer.region,
-                ecotope: offer.rule.key.salt(),
-                ..AddressPrefix::ALONE
-            };
-            input.seed = offer.seed;
-            (&offer.rule.ecotope, input)
-        })
+        .map(|(offer, mask)| offer.source(request.with_mask(mask)))
         .collect::<Vec<_>>();
     crate::ecotope::evaluate(
         &sources,
@@ -229,28 +248,22 @@ impl Biome {
     /// Place one region on its built Terrain. The Terrain supplies the World
     /// seed and region. Compute samples its fields and labels at the sites.
     /// The request supplies the area, external mask and existing footprints.
-    /// Use [`place_coverage`] for custom surfaces or cross-region agreements.
+    /// Use [`BlendedLand`](crate::BlendedLand) for regions that blend into
+    /// their neighbours, and [`place_coverage`] for custom surfaces.
     pub fn place(
         &self,
         terrain: &Terrain,
         request: PlacementInput<'_>,
     ) -> Result<EcotopePlacement, EcotopeError> {
-        self.placer(terrain)?.place(request)
-    }
-
-    fn placer<'a>(&'a self, terrain: &'a Terrain) -> Result<BiomePlacer<'a>, EcotopeError> {
-        let offers: Vec<_> = self
-            .offers(
-                terrain.generator().options().default_seed,
-                terrain.region().id,
-            )
-            .collect();
+        let world_seed = terrain.generator().options().default_seed;
+        let offers: Vec<_> = self.offers(world_seed, terrain.region().id).collect();
         let fields = transitions(&offers)?;
-        Ok(BiomePlacer {
-            terrain,
-            offers,
-            fields,
-        })
+        let request = PlacementInput {
+            ground: terrain,
+            ..request
+        };
+        let surface = Surface::Terrain(terrain, &fields);
+        place_resolved(&offers, request, surface, None, None)
     }
 }
 
@@ -264,13 +277,6 @@ pub(crate) fn transitions<'a>(offers: &[CoverageOffer<'a>]) -> Result<Vec<Transi
         .collect()
 }
 
-/// Resolved rules and negotiated landform boundaries for parallel tile requests.
-pub struct BiomePlacer<'a> {
-    terrain: &'a Terrain,
-    offers: Vec<CoverageOffer<'a>>,
-    fields: Vec<Transition<'a>>,
-}
-
 pub(crate) fn place_resolved(
     offers: &[CoverageOffer<'_>],
     request: PlacementInput<'_>,
@@ -280,16 +286,7 @@ pub(crate) fn place_resolved(
 ) -> Result<EcotopePlacement, EcotopeError> {
     let sources = offers
         .iter()
-        .map(|offer| {
-            let mut input = request;
-            input.prefix = AddressPrefix {
-                region: offer.region,
-                ecotope: offer.rule.key.salt(),
-                ..AddressPrefix::ALONE
-            };
-            input.seed = offer.seed;
-            (&offer.rule.ecotope, input)
-        })
+        .map(|offer| offer.source(request))
         .collect::<Vec<_>>();
     crate::ecotope::evaluate(
         &sources,
@@ -299,50 +296,6 @@ pub(crate) fn place_resolved(
         surface,
         cached,
     )
-}
-
-impl BiomePlacer<'_> {
-    /// Place real terrain samples and blend neighbours on the compute device.
-    pub fn place(&self, request: PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
-        self.place_cached(request, None)
-    }
-
-    /// Include solid discs from a cache when placing a subset of the layers.
-    pub fn place_cached(
-        &self,
-        request: PlacementInput<'_>,
-        cached: Option<&CachedFootprints>,
-    ) -> Result<EcotopePlacement, EcotopeError> {
-        let request = PlacementInput {
-            ground: self.terrain,
-            ..request
-        };
-        place_resolved(
-            &self.offers,
-            request,
-            Surface::Terrain(self.terrain, &self.fields),
-            None,
-            cached,
-        )
-    }
-}
-
-/// A built terrain shared by tiled placement requests. Native surveys are
-/// evaluated in bounded GPU batches, including each rule's required halo.
-pub struct PlacementRegion {
-    terrain: Terrain,
-}
-
-impl PlacementRegion {
-    pub fn new(terrain: Terrain, _extent: crate::PlacementArea) -> Self {
-        Self { terrain }
-    }
-    pub fn terrain(&self) -> &Terrain {
-        &self.terrain
-    }
-    pub fn placer<'a>(&'a self, biome: &'a Biome) -> Result<BiomePlacer<'a>, EcotopeError> {
-        biome.placer(&self.terrain)
-    }
 }
 
 #[cfg(test)]
@@ -357,6 +310,7 @@ fn interpolate(fraction: glam::Vec2, mut at: impl FnMut(i64, i64) -> f32) -> f32
 
 pub(crate) struct Transition<'a> {
     pub(crate) rule: &'a EcotopeRule,
+    pub(crate) region: RegionId,
     edges: Vec<(&'a EcotopeRule, CoverageAgreement)>,
     pub(crate) width: f64,
     #[cfg(test)]
@@ -375,8 +329,10 @@ impl<'a> Transition<'a> {
         let mut width = rule.blend_metres;
         let mut edges = vec![];
         for &other in offers {
-            // Only rules exchanging landforms have an edge to negotiate.
-            if !rule.landforms.is_empty()
+            // Only rules of one region exchanging landforms have an edge to
+            // negotiate.
+            if other.region == offer.region
+                && !rule.landforms.is_empty()
                 && !other.rule.landforms.is_empty()
                 && rule.landforms.iter().any(|&f| !other.rule.accepts(f))
                 && other.rule.landforms.iter().any(|&f| !rule.accepts(f))
@@ -390,6 +346,7 @@ impl<'a> Transition<'a> {
         }
         Ok(Self {
             rule,
+            region: offer.region,
             edges,
             width: f64::from(width),
             #[cfg(test)]
@@ -534,13 +491,9 @@ fn prepared_terrain_survives_a_rule_change_without_reusing_its_weights() {
     };
     let terrain = biome.build(11, region, &[]).unwrap();
     let area = crate::PlacementArea::new(DVec2::new(-1., -2.), glam::Vec2::splat(32.));
-    let cache = PlacementRegion::new(terrain, area);
-    let request = PlacementInput::new(cache.terrain(), area, 11);
+    let request = PlacementInput::new(&terrain, area, 11);
     let count = |b: &Biome| {
-        cache
-            .placer(b)
-            .unwrap()
-            .place(request)
+        b.place(&terrain, request)
             .unwrap()
             .layers()
             .iter()

@@ -2,7 +2,7 @@
 //! host supplies bounds and authored distributions, then decodes copies.
 use super::coverage::{Grid, accepted, flag_bits};
 use super::*;
-use crate::{Algorithm, Instance, Layer, PlacementInput, coverage::Transition};
+use crate::{Algorithm, BlendedLand, Instance, Layer, PlacementInput, coverage::Transition};
 use glam::{Affine3A, DVec2, I64Vec2, Vec2};
 use procgena_core::{
     AddressPrefix, CellId, Ground, child_seed,
@@ -11,8 +11,8 @@ use procgena_core::{
         lattice::{chance, to_fixed, to_metres},
     },
 };
-use procgena_terrain::{Boundary, Terrain};
-use procgena_terrain_gpu::{PointBlocks, SAMPLE_BLOCK};
+use procgena_terrain::{Boundary, RegionKey, Terrain};
+use procgena_terrain_gpu::{Area, AreaSample, Generator, PointBlocks, SAMPLE_BLOCK};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
@@ -20,6 +20,52 @@ pub(crate) enum Surface<'a> {
     Flat,
     Survey(&'a SurveyCoverage),
     Terrain(&'a Terrain, &'a [Transition<'a>]),
+    Blended(&'a BlendedLand, &'a [Transition<'a>]),
+}
+
+impl<'a> Surface<'a> {
+    /// The ground surveyed at the candidates, and the rules in source order.
+    fn native(self) -> Option<(Native<'a>, &'a [Transition<'a>])> {
+        match self {
+            Self::Terrain(terrain, fields) => Some((Native::Terrain(terrain), fields)),
+            Self::Blended(land, fields) => Some((Native::Blended(land), fields)),
+            _ => None,
+        }
+    }
+}
+
+/// Ground the GPU samples itself.
+#[derive(Clone, Copy)]
+enum Native<'a> {
+    Terrain(&'a Terrain),
+    Blended(&'a BlendedLand),
+}
+
+impl Native<'_> {
+    /// Surveys `grid`.
+    fn area(self, gpu: &Generator, e: &mut CommandEncoder, grid: Grid) -> Result<Area, String> {
+        let Grid { size, first, step } = grid;
+        let [width, depth] = size;
+        match self {
+            Self::Terrain(t) => gpu.sample_area(e, t, first, step, width, depth),
+            Self::Blended(land) => gpu.sample_cover_area(e, land, first, step, width, depth),
+        }
+    }
+
+    /// Surveys the first `count` points of `probes`.
+    fn points(
+        self,
+        gpu: &Generator,
+        e: &mut CommandEncoder,
+        blocks: PointBlocks,
+        probes: &Buffer,
+        count: u32,
+    ) -> Result<Area, String> {
+        match self {
+            Self::Terrain(t) => gpu.sample_points(e, t, blocks, probes, count),
+            Self::Blended(land) => gpu.sample_cover_points(e, land, blocks, probes, count),
+        }
+    }
 }
 
 pub(crate) struct LayerPlan<'a> {
@@ -72,6 +118,8 @@ struct Plan {
     nodes: [i32; 2],
     node_step: i32,
     pad: u32,
+    region: [i32; 2],
+    pad_end: [u32; 2],
 }
 
 #[repr(C)]
@@ -158,7 +206,6 @@ impl Plan {
     ) -> Result<Vec<[i32; 4]>, String> {
         let mut data = Vec::new();
         let boundary = match source.provider {
-            Surface::Survey(s) => Some(&s.survey.boundary),
             Surface::Terrain(t, _) => Some(&t.region().boundary),
             _ => None,
         };
@@ -254,7 +301,7 @@ impl Engine {
         // Terrain uses thirteen probes per site. Each tile, including
         // its spacing halo, fits a 16 MiB storage binding.
         let mut limit = 352_i64;
-        if let Surface::Terrain(_, fields) = src.provider {
+        if let Some((_, fields)) = src.provider.native() {
             // At most 64 sample blocks across, each with its own origins.
             limit = limit.min(64 * block_fixed(cell) / block);
             let field = &fields[src.index];
@@ -294,6 +341,16 @@ impl Engine {
                 let origin = ((min + max) / 2 + anchor / 2).div_euclid(I64Vec2::splat(anchor));
                 let origin = Fixed2::new(origin.x * anchor, origin.y * anchor);
                 let bounds = FixedRect::new(Fixed2::new(min.x, min.y), Fixed2::new(max.x, max.y));
+
+                // Most tiles near a border lie beyond some region's cover.
+                if let Surface::Blended(land, fields) = src.provider {
+                    let [low, high] = [bounds.min, bounds.max].map(Fixed2::to_world);
+                    let radius = 0.5 * low.distance(high);
+                    let near = land.regions_near((low + high) * 0.5, radius)?;
+                    if !near.contains(&RegionKey::from_id(fields[src.index].region)) {
+                        continue;
+                    }
+                }
                 let mut plan = Plan {
                     size: (hi - lo).as_uvec2().to_array(),
                     seed: src.seed,
@@ -413,7 +470,7 @@ impl Engine {
         let probes = self.output("Candidate probes", points * 16);
         let flags = self.output("Batch counts and spacing rounds", 8 + points * 8);
         let records = self.output("Placed copies", points * size_of::<Record>() as u64);
-        let empty = self.output("No terrain samples", 32);
+        let empty = self.output("No terrain samples", size_of::<AreaSample>() as u64);
         let mut encoder = self.encoder();
         let mut weights = empty.clone();
         let mut samples = empty.clone();
@@ -427,9 +484,13 @@ impl Engine {
                 weights = s.weights[src.index].clone();
                 samples = s.survey.samples.clone();
             }
-            Surface::Terrain(t, fields) => {
+            Surface::Terrain(..) | Surface::Blended(..) => {
+                let (native, fields) = src.provider.native().unwrap();
                 plan.mode = 3;
                 let field = &fields[src.index];
+                if matches!(native, Native::Blended(_)) {
+                    plan.region = RegionKey::from_id(field.region).0.to_array();
+                }
                 let rule = field.rule;
                 plan.weight = rule.weight;
                 plan.accepted = accepted(field);
@@ -446,24 +507,17 @@ impl Engine {
                     let end = index(bounds.max) + 6;
                     let size = (end - start + 1).as_uvec2().to_array();
                     let first = Fixed2::new(start.x * node, start.y * node);
-                    let step = to_metres(node);
                     let grid = Grid {
                         size,
                         first: first.to_world(),
-                        step,
+                        step: to_metres(node),
                     };
-                    let area = gpu.as_ref().as_ref().unwrap().sample_area(
-                        &mut encoder,
-                        t,
-                        grid.first,
-                        step,
-                        size[0],
-                        size[1],
-                    )?;
+                    let generator = gpu.as_ref().as_ref().unwrap();
+                    let area = native.area(generator, &mut encoder, grid)?;
                     weights = self.density(&mut encoder, field, area.samples(), grid, false)?;
                     plan.nodes(first, node, size[0], origin);
                 }
-                terrain = Some((t, gpu));
+                terrain = Some((native, gpu));
             }
         }
         let uniform = self.uniform("Placement plan", &plan);
@@ -525,15 +579,15 @@ impl Engine {
                 .write_buffer(&probes, 0, bytemuck::cast_slice(&responses));
             encoder = self.encoder();
         }
-        if let Some((t, gpu)) = terrain {
+        if let Some((native, gpu)) = terrain {
             let reach = [bounds.min, bounds.max]
                 .map(|p| (p.to_world() - centre).abs().max_element())
                 .into_iter()
                 .fold(0., f64::max);
             let cell = Lattice::new(src.layer.cell).cell_fixed();
-            let area = gpu.as_ref().as_ref().unwrap().sample_points(
+            let area = native.points(
+                gpu.as_ref().as_ref().unwrap(),
                 &mut encoder,
-                t,
                 PointBlocks {
                     origin: centre,
                     reach,

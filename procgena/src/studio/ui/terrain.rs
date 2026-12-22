@@ -146,6 +146,37 @@ pub(super) fn status(ui: &mut Ui, preview: &Preview, compact: bool, show_detail:
 }
 
 impl Editor {
+    /// Picks the recipe of the regions around the one being edited, from
+    /// those of the same kind.
+    pub(super) fn neighbour_picker(&mut self, ui: &mut Ui) {
+        let kind = self.neighbour_kind();
+        let selected = self.neighbour().map_or("Self", |d| d.name.as_str());
+        let width = (ui.available_width() - 82.).clamp(100., 163.);
+        ComboBox::from_id_salt(("neighbour", kind))
+            .width(width)
+            .selected_text(selected)
+            .truncate()
+            .show_ui(ui, |ui| {
+                let choice = self.neighbours.of_mut(kind);
+                ui.selectable_value(choice, None, "Self").on_hover_text(
+                    "Apply your edits to the centre and all surrounding regions as you drag",
+                );
+                ui.separator();
+                for (d, _) in self.library.pickable(kind) {
+                    let label = if d.layer == Layer::BuiltIn {
+                        d.name.clone()
+                    } else {
+                        format!("{} · Project", d.name)
+                    };
+                    ui.selectable_value(choice, Some(Neighbour::from_entry(d)), label)
+                        .on_hover_text(format!("{}\n{}", d.description, d.key));
+                }
+            })
+            .response
+            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved recipe");
+        self.open_neighbour();
+    }
+
     fn neighbours(&mut self, ui: &mut Ui) {
         let label = if self.terrain.swap {
             "Centre"
@@ -153,35 +184,12 @@ impl Editor {
             "Neighbours"
         };
         ui.weak(label);
-        let selected = self.neighbour().map_or("Self", |d| d.name.as_str());
-        let width = (ui.available_width() - 82.).clamp(100., 163.);
-        ComboBox::from_id_salt("neighbour terrain")
-            .width(width)
-            .selected_text(selected)
-            .truncate()
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.neighbour, None, "Self")
-                    .on_hover_text(
-                        "Apply your edits to the centre and all surrounding regions as you drag",
-                    );
-                ui.separator();
-                for (d, _) in self.library.pickable(TERRAIN) {
-                    let label = if d.layer == Layer::BuiltIn {
-                        d.name.clone()
-                    } else {
-                        format!("{} · Project", d.name)
-                    };
-                    ui.selectable_value(&mut self.neighbour, Some(Neighbour::from_entry(d)), label)
-                        .on_hover_text(format!("{}\n{}", d.description, d.key));
-                }
-            })
-            .response
-            .on_hover_text("Choose Self to edit all regions together, or keep the surrounding land on a saved recipe");
-        self.open_neighbour();
-        if self.neighbour.is_none() {
+        self.neighbour_picker(ui);
+        let chosen = self.neighbours.terrain.is_some();
+        if !chosen {
             self.terrain.swap = false;
         }
-        ui.add_enabled_ui(self.neighbour.is_some(), |ui| {
+        ui.add_enabled_ui(chosen, |ui| {
             ui.toggle_value(&mut self.terrain.swap, "Swap")
                 .on_hover_text("Exchange the centre and surrounding land in the preview. Keep editing the same recipe.");
         });

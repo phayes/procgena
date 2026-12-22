@@ -3,7 +3,7 @@
 use super::area_km2;
 use glam::DVec2;
 use procgena_terrain::{
-    Boundary, ElevationOptions, Region, RegionGraph, RegionKey, TerrainOptions,
+    ElevationOptions, RegionGraph, RegionKey, TerrainOptions,
     lookup::{self, BlendSource, Warp},
 };
 
@@ -39,34 +39,39 @@ impl Land {
     }
 
     pub fn outline(&self) -> Result<Outline, String> {
-        let warp = Warp::new(self.seed, &self.graph.options().warp).map_err(|e| e.to_string())?;
-        let trace = |key| {
-            lookup::outline(&self.graph, &warp, key, SPACING).ok_or("Region beyond the graph")
-        };
-        let centre = trace(self.centre)?;
-
-        // Skip borders already drawn for the centre region or an earlier neighbour.
-        let ring: Vec<_> = centre.iter().map(|side| side.neighbour).collect();
-        let mut others = Vec::new();
-        for (i, &key) in ring.iter().enumerate() {
-            let traced = &ring[..i];
-            others.extend(
-                trace(key)?
-                    .into_iter()
-                    .filter(|side| {
-                        side.neighbour != self.centre && !traced.contains(&side.neighbour)
-                    })
-                    .map(|side| side.line),
-            );
-        }
-
-        let centre: Vec<_> = centre.into_iter().map(|side| side.line).collect();
-        Ok(Outline {
-            area_km2: area_km2(&centre.concat()),
-            centre,
-            others,
-        })
+        outline(self, self.centre)
     }
+}
+
+/// Traces the borders of region `key` of `land` and of its neighbours.
+pub(in crate::preview) fn outline(
+    land: &impl BlendSource,
+    key: RegionKey,
+) -> Result<Outline, String> {
+    let graph = land.graph();
+    let warp = Warp::new(land.seed(), &graph.options().warp).map_err(|e| e.to_string())?;
+    let trace = |key| lookup::outline(graph, &warp, key, SPACING).ok_or("Region beyond the graph");
+    let centre = trace(key)?;
+
+    // Skip borders already drawn for the centre region or an earlier neighbour.
+    let ring: Vec<_> = centre.iter().map(|side| side.neighbour).collect();
+    let mut others = Vec::new();
+    for (i, &other) in ring.iter().enumerate() {
+        let traced = &ring[..i];
+        others.extend(
+            trace(other)?
+                .into_iter()
+                .filter(|side| side.neighbour != key && !traced.contains(&side.neighbour))
+                .map(|side| side.line),
+        );
+    }
+
+    let centre: Vec<_> = centre.into_iter().map(|side| side.line).collect();
+    Ok(Outline {
+        area_km2: area_km2(&centre.concat()),
+        centre,
+        others,
+    })
 }
 
 impl BlendSource for Land {
@@ -97,25 +102,12 @@ impl BlendSource for Land {
 
 /// Borders to draw in the preview, with each shared border listed once.
 /// Each line is a sequence of (x, z) points in world metres.
-pub(super) struct Outline {
+#[derive(Clone)]
+pub(in crate::preview) struct Outline {
     /// The sides of the centre region.
     pub centre: Vec<Vec<DVec2>>,
     /// All remaining borders of the centre region's neighbours.
     pub others: Vec<Vec<DVec2>>,
     /// Area of the centre region in square kilometres.
     pub area_km2: f64,
-}
-
-impl Outline {
-    /// Traces a single Biome region without its neighbours.
-    pub fn standalone(region: &Region) -> Result<Self, String> {
-        let Boundary::Polygon(points) = &region.boundary else {
-            return Err("Expected a finite world region".into());
-        };
-        Ok(Self {
-            centre: region.edges.iter().map(|e| e.polyline.clone()).collect(),
-            others: Vec::new(),
-            area_km2: area_km2(points),
-        })
-    }
 }

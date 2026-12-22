@@ -57,10 +57,33 @@ impl Neighbour {
             key: entry.key.clone(),
         }
     }
+}
 
-    /// The neighbouring Terrain recipe.
-    fn id(&self) -> RecipeId {
-        RecipeId::recipe(TERRAIN, &self.key, self.builtin)
+/// The recipe chosen for the regions around the one being edited, for each
+/// kind that has neighbours. `None` puts the edited recipe there too.
+struct Neighbours {
+    terrain: Option<Neighbour>,
+    biome: Option<Neighbour>,
+}
+
+impl Neighbours {
+    /// The choice for recipes of `kind`: Biomes have their own, and all
+    /// others share the Terrain editor's.
+    fn of(&self, kind: &str) -> &Option<Neighbour> {
+        if kind == BIOME {
+            &self.biome
+        } else {
+            &self.terrain
+        }
+    }
+
+    /// As [`of`](Self::of), to change the choice.
+    fn of_mut(&mut self, kind: &str) -> &mut Option<Neighbour> {
+        if kind == BIOME {
+            &mut self.biome
+        } else {
+            &mut self.terrain
+        }
     }
 }
 
@@ -68,7 +91,7 @@ impl Neighbour {
 struct Editor {
     world: ui::WorldView,
     terrain: TerrainView,
-    neighbour: Option<Neighbour>,
+    neighbours: Neighbours,
     library: Library,
     search: String,
     reveal: bool,
@@ -97,6 +120,7 @@ impl Editor {
         let mut zoom = None;
         let mut kind = None;
         let mut recipe = None;
+        let mut around = None;
         while let Some(arg) = args.next() {
             match arg.to_str() {
                 Some("--kind") => kind = args.next(),
@@ -106,27 +130,7 @@ impl Editor {
                 Some("--world") => kind = Some(WORLD.into()),
                 Some("--terrain") => kind = Some(TERRAIN.into()),
                 Some("--seeds") => seeds = true,
-                Some("--neighbours") => {
-                    let name = args.next();
-                    if name
-                        .as_ref()
-                        .is_some_and(|s| s.eq_ignore_ascii_case("self"))
-                    {
-                        state.neighbour = None;
-                    } else if let Some(RecipeId::Recipe { layer, key, .. }) = name
-                        .as_ref()
-                        .and_then(|name| name.to_str())
-                        .and_then(|name| state.library.find_any(Some(TERRAIN), name))
-                    {
-                        state.neighbour = Some(Neighbour {
-                            builtin: layer == procgena_core::library::Layer::BuiltIn,
-                            key,
-                        });
-                    } else {
-                        state.library.note =
-                            "Expected self or a terrain recipe after --neighbours".into();
-                    }
-                }
+                Some("--neighbours") => around = Some(args.next()),
                 Some("--zoom") => zoom = args.next().and_then(|v| v.to_str()?.parse::<f32>().ok()),
                 Some("--tags") => state.terrain.show_tags = true,
                 Some("--wire") => state.terrain.mode = 2,
@@ -167,6 +171,10 @@ impl Editor {
             } else {
                 state.library.note = format!("Unknown recipe {}", key.to_string_lossy());
             }
+        }
+        // The neighbours are of the same kind as the recipe being edited.
+        if let Some(name) = around {
+            state.choose_neighbour(name.as_deref().and_then(|name| name.to_str()));
         }
         if state.library.current().current.kind == BIOME
             && let Some(z) = zoom.filter(|v| v.is_finite())
@@ -225,18 +233,54 @@ impl Editor {
         self.terrain.swap = false;
     }
 
-    /// The draft of the chosen neighbouring Terrain, once it is open (see
+    /// The kind of recipe the neighbouring regions hold: Biomes around a
+    /// Biome, and Terrains otherwise.
+    fn neighbour_kind(&self) -> &'static str {
+        if self.library.current().current.kind == BIOME {
+            BIOME
+        } else {
+            TERRAIN
+        }
+    }
+
+    /// The recipe chosen for the neighbouring regions, or `None` for the
+    /// one being edited.
+    fn neighbour_id(&self) -> Option<RecipeId> {
+        let kind = self.neighbour_kind();
+        let choice = self.neighbours.of(kind).as_ref()?;
+        Some(RecipeId::recipe(kind, &choice.key, choice.builtin))
+    }
+
+    /// Chooses the neighbours by the key of a recipe, or `self`. The note
+    /// says so if there is no such recipe.
+    fn choose_neighbour(&mut self, name: Option<&str>) {
+        let kind = self.neighbour_kind();
+        if name.is_some_and(|name| name.eq_ignore_ascii_case("self")) {
+            *self.neighbours.of_mut(kind) = None;
+        } else if let Some(RecipeId::Recipe { layer, key, .. }) =
+            name.and_then(|name| self.library.find_any(Some(kind), name))
+        {
+            *self.neighbours.of_mut(kind) = Some(Neighbour {
+                builtin: layer == procgena_core::library::Layer::BuiltIn,
+                key,
+            });
+        } else {
+            self.library.note = format!("Expected self or a {kind} recipe after --neighbours");
+        }
+    }
+
+    /// The draft of the chosen neighbour, once it is open (see
     /// [`open_neighbour`](Self::open_neighbour)).
     fn neighbour(&self) -> Option<&library::Draft> {
-        let draft = self.library.draft(&self.neighbour.as_ref()?.id())?;
+        let draft = self.library.draft(&self.neighbour_id()?)?;
         (!draft.detached).then_some(draft)
     }
 
-    /// Opens the chosen neighbouring Terrain's draft. If it can't be read,
-    /// the note says why.
+    /// Opens the chosen neighbour's draft. If it can't be read, the note
+    /// says why.
     fn open_neighbour(&mut self) {
-        if let Some(choice) = &self.neighbour
-            && let Err(err) = self.library.open_draft(&choice.id())
+        if let Some(id) = self.neighbour_id()
+            && let Err(err) = self.library.open_draft(&id)
         {
             self.library.note = err;
         }
@@ -259,10 +303,13 @@ impl Editor {
         Self {
             world: default(),
             terrain: default(),
-            neighbour: Some(Neighbour {
-                builtin: true,
-                key: "plains".into(),
-            }),
+            neighbours: Neighbours {
+                terrain: Some(Neighbour {
+                    builtin: true,
+                    key: "plains".into(),
+                }),
+                biome: None,
+            },
             library,
             visible: Vec::new(),
             seeds_visible: false,

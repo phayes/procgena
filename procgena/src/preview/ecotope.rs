@@ -11,17 +11,15 @@ mod lod;
 #[cfg(test)]
 mod tests;
 
+use super::Subject;
 use super::atlas::Canopy;
-use super::biome::{Region, Survey, Window};
+use super::biome::{Biomes, Region, Survey, Window};
 use super::render::{Batch, Draw, Frame, Ground, Stage, View};
 use super::tiles::{Instances, Tiles};
-use glam::{DVec2, Mat4, Vec2, Vec3};
+use glam::{DVec2, Mat4, Vec2};
 use procgena_biome::{EcotopePlacement, PlacementArea};
 use procgena_gpu::{Generator, GpuMesh, Specimen};
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, OnceLock},
-};
+use std::sync::{Arc, OnceLock};
 use wgpu::{util::DeviceExt, *};
 
 pub const WIDTH: f32 = 24.;
@@ -42,27 +40,28 @@ impl Prepared {
         self.survey.as_ref()
     }
 
+    /// Prepares an Ecotope on flat ground, or a Biome on its land. Pass the
+    /// `region` last shown, if any: a Biome with the same ground reuses it.
     pub fn new(
-        spec: &Specimen,
+        subject: &Subject,
         region: Option<Arc<Region>>,
         window: Window,
         thumbnail: bool,
     ) -> Result<Self, String> {
-        if spec.kind == crate::recipes::BIOME {
-            let biome = crate::recipes::biome(spec)?;
-            let region = match region {
-                Some(r) => r,
-                None if thumbnail => Region::with_detail(&biome, spec.seed(), true)?,
-                None => Region::new(&biome, spec.seed())?,
+        if subject.spec.kind == crate::recipes::BIOME {
+            let biomes = subject.biomes()?;
+            let region = match region.filter(|r| r.suits(&biomes)) {
+                Some(region) => region,
+                None => Region::with_detail(&biomes, thumbnail)?,
             };
-            let survey = Survey::sample(region, &biome, window, thumbnail)?;
-            Self::regional(&biome, spec.seed(), Arc::new(survey), thumbnail, None)
+            let survey = Survey::sample(region, &biomes, window, thumbnail)?;
+            Self::regional(&biomes, Arc::new(survey), thumbnail, None)
         } else {
-            let eco = crate::recipes::ecotope(spec)?;
+            let eco = crate::recipes::ecotope(&subject.spec)?;
             let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(WIDTH));
             let placed = eco.place_flat(area, eco.default_seed)?;
             Ok(Self {
-                sets: Self::unpack(&placed, &BTreeMap::new(), Vec3::ZERO),
+                sets: Self::unpack(&placed),
                 survey: None,
                 tiles: None,
             })
@@ -70,8 +69,7 @@ impl Prepared {
     }
 
     pub fn regional(
-        biome: &procgena_biome::Biome,
-        seed: u32,
+        biomes: &Biomes,
         survey: Arc<Survey>,
         thumbnail: bool,
         tiles: Option<Arc<Tiles>>,
@@ -79,19 +77,9 @@ impl Prepared {
         let sets = if thumbnail {
             Vec::new()
         } else if let Some(cache) = &tiles {
-            cache.instances(biome, &survey, seed)?
+            cache.instances(biomes, &survey)?
         } else {
-            let names = biome
-                .ecotope_rules
-                .iter()
-                .map(|rule| (rule.key.salt(), format!("{} / ", rule.key)))
-                .collect();
-            let delta = (survey.centre - survey.region.centre).as_vec2();
-            Self::unpack(
-                &survey.placement(biome, seed)?,
-                &names,
-                Vec3::new(delta.x, -survey.region.origin, delta.y),
-            )
+            super::tiles::sampled(biomes, &survey)?
         };
         Ok(Self {
             survey: Some(survey),
@@ -100,11 +88,7 @@ impl Prepared {
         })
     }
 
-    fn unpack(
-        placed: &EcotopePlacement,
-        names: &BTreeMap<u32, String>,
-        offset: Vec3,
-    ) -> Vec<Instances> {
+    fn unpack(placed: &EcotopePlacement) -> Vec<Instances> {
         let mut sets = Vec::new();
         for layer in placed.layers() {
             for (key, entry) in &layer.settings.entries {
@@ -113,11 +97,7 @@ impl Prepared {
                         .copies()
                         .iter()
                         .filter(|c| c.entry == *key && c.variant == slot)
-                        .map(|c| {
-                            let mut m = Mat4::from(c.transform);
-                            m.w_axis += offset.extend(0.);
-                            m.to_cols_array()
-                        })
+                        .map(|c| Mat4::from(c.transform).to_cols_array())
                         .collect::<Vec<_>>();
                     if transforms.is_empty() {
                         continue;
@@ -129,12 +109,11 @@ impl Prepared {
                     }
                     .seeded(seed);
 
-                    let prefix = names.get(&layer.prefix.ecotope).map_or("", String::as_str);
                     sets.push(Instances {
                         cover: layer.settings.algorithm == procgena_biome::Algorithm::Cover,
                         flora_id,
                         item,
-                        label: format!("{prefix}{} / {}", layer.key(), key),
+                        label: format!("{} / {key}", layer.key()),
                         matrices: transforms,
                         runs: Vec::new(),
                     });
@@ -219,7 +198,7 @@ struct Group {
 
 pub(super) struct Scene {
     ground: Option<Arc<Land>>,
-    pub recipe: Specimen,
+    pub subject: Subject,
     pub tiles: Option<Arc<Tiles>>,
     groups: Vec<Group>,
     /// Point instances grouped by the world chunk that owns them.
@@ -240,7 +219,7 @@ pub(super) struct Upload<'a> {
 impl Scene {
     pub fn upload(
         gpu: Upload<'_>,
-        spec: &Specimen,
+        subject: &Subject,
         previous: Option<&Scene>,
         data: Prepared,
     ) -> Result<Self, String> {
@@ -264,7 +243,7 @@ impl Scene {
             })
         });
         let mut scene = Self {
-            recipe: spec.clone(),
+            subject: subject.clone(),
             tiles: data.tiles,
             ground,
             groups: vec![],
@@ -495,6 +474,7 @@ impl Scene {
                 terrain: terrain.expect("Biome terrain prepared before drawing"),
                 survey,
                 paint: land.paint(d, q, view),
+                borders: view.landforms || view.coverage,
                 pick_id: self.groups.len() as u32 + 1,
                 canopy: if view.landforms || view.coverage || view.mode != 0 {
                     None

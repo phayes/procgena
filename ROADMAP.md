@@ -1888,10 +1888,21 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      out from World-fixed origins, and a test compares a whole area with
      uneven pieces of it bit for bit. Masks and grounds given as closures
      are as repeatable as the closure. Zoomed-out previews are not covered.
-  2. Biome patches on the blended ground, shown in Studio.
+  2. Biome patches on the blended ground, shown in Studio. **Built
+     2026-12-21** (`BlendedLand`, a Biome's `borders`, and Studio's Biome
+     preview with a choice of neighbours). Layers that share a priority
+     are settled together across regions, so the margin of a request stays
+     bounded. Slow for Biomes with narrow landform blends: Rock garden's
+     stones and lavender blend over 2 m, so each of their layers samples
+     the ground at 0.5 m again for every region and tile.
   3. Every layer of a request in one GPU submission, with one read at the
-     end.
-  4. Cover from several Biomes placed together.
+     end. Sample the ground of a landform blend once per tile and rule,
+     and batch it apart from the candidates: a very narrow blend on a
+     coarse layer still fails with "Spacing halo and terrain stencil
+     exceed a placement batch".
+  4. Cover from several Biomes placed together. Stage 2 already places
+     them in one pass. Left: judge borders and spacing by eye, and test
+     more mixtures.
   5. Copies drawn from GPU buffers without a CPU round trip, in Studio and
      then in Bevy.
 - **Gates:** S1.
@@ -2549,8 +2560,8 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     evaluated once each.
   - Every Terrain seed from the World seed; Studio previews in a fixed
     preview World seed.
-  - Ecotope cover blended per point, with each Biome recipe's cover width
-    and a patchy threshold, replacing per-edge cover offers.
+  - Ecotope cover blended per point in patches, with each Biome recipe's
+    cover width and patch size, replacing per-edge cover offers.
   - Removal of the polyline warp, edge profiles, corner agreements,
     selective edge warp and per-edge cover offers.
 - **Needs:** nothing new; GPU only.
@@ -2578,9 +2589,12 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   - Studio's Terrain editor, which shows a region and its neighbours on
     the blended ground, with outlines traced from the same lookup
     (`lookup::outline`). The stored-border sampler it used is gone.
-    Studio's Biome preview shows one region alone, with its rivers and
-    roads, and stays on the planned path. Its World map still draws
-    stored outlines.
+    Its World map still draws stored outlines;
+  - the cover blend: one winning region per spot on the GPU
+    (`Generator::sample_cover_area`, `sample_cover_points`), used by
+    [GP](#gp-gpu-placement-and-masks) stage 2 and Studio's Biome preview.
+    That preview shows no rivers or roads until the blended ground has
+    them. Letting terrain measures shift the patches is not built.
 - **What the images showed, and show now:** the first weights had a
   flat shoulder at 50/50, which read as a terraced ribbon along every
   border between regions at very different heights. The weights were

@@ -2,6 +2,7 @@
 // cutting, filling and classification are evaluated independently per point.
 import package::procgena_gradient::terrain_hash;
 import package::stencil::{EPSILON,offset_at};
+import package::survey::Survey;
 public import workgroup::context::WORKGROUP_SIZE;
 
 struct Settings {
@@ -17,10 +18,6 @@ struct Station {
 }
 struct Context {
     water:f32, water_distance:f32, road_distance:f32, flags:u32,
-}
-struct Survey {
-    height:f32, elevation:f32, gradient:vec2f,
-    landform:u32, flags:u32, water:f32, road:f32,
 }
 @group(0) @binding(0) var<storage,read> cfg:Settings;
 @group(0) @binding(1) var<storage,read> edges:array<vec4f>;
@@ -282,13 +279,20 @@ fn label(y:f32,p:u32,g:vec2f,flags:u32)->u32 {
     if most>=t || least<=-t {return select(5u,3u,most>=-least);}
     return select(0u,1u,slope>=0.342020);
 }
-@compute @workgroup_size(WORKGROUP_SIZE)
-fn survey_labels(@builtin(global_invocation_id) id:vec3u){
-    let p=id.x;
+fn surveyed(p:u32,c:Context)->Survey {
     let n=cfg.count;
-    if p>=n{return;}
-    let c=context[p];
     let y=ground[p];
     let g=vec2f(ground[p+9u*n].x-ground[p+10u*n].x,ground[p+11u*n].x-ground[p+12u*n].x)/(2.*EPSILON);
-    survey[p]=Survey(y.x,y.y,g,label(y.x,p,g,c.flags),c.flags&63u,c.water_distance,c.road_distance);
+    return Survey(y.x,y.y,g,label(y.x,p,g,c.flags),c.flags&63u,c.water_distance,c.road_distance,vec2i(0));
+}
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn survey_labels(@builtin(global_invocation_id) id:vec3u){
+    if id.x>=cfg.count{return;}
+    survey[id.x]=surveyed(id.x,context[id.x]);
+}
+// Ground without rivers or roads: both lie at the farthest distance surveyed.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn survey_natural(@builtin(global_invocation_id) id:vec3u){
+    if id.x>=cfg.count{return;}
+    survey[id.x]=surveyed(id.x,Context(-1.e30,40.,40.,0u));
 }

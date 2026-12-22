@@ -2,12 +2,13 @@
 //! applies the matching landform pair and hard constraints at each sample.
 use super::*;
 use crate::{
-    Biome, EcotopePlacement, PlacementArea, PlacementInput,
+    BlendedLand, EcotopePlacement, PlacementArea, PlacementInput,
     coverage::{Transition, place_resolved, transitions},
+    land::offers,
 };
 use glam::{DVec2, Vec2};
 use procgena_core::{FlatGround, RegionId};
-use procgena_terrain::{Boundary, Flags, Labels, Landform, Terrain};
+use procgena_terrain::{Flags, Labels, Landform, RegionKey, lookup::BlendSource};
 use procgena_terrain_gpu::{AreaSample, SAMPLE_BLOCK};
 
 pub(super) fn flag_bits(flags: Flags) -> u32 {
@@ -86,6 +87,7 @@ impl Engine {
                 0
             }
         };
+        let [x, z] = RegionKey::from_id(field.region).0.to_array();
         let settings = self.uniform(
             "Biome rule",
             &[
@@ -97,6 +99,10 @@ impl Engine {
                 count as u32,
                 n as u32,
                 rule.weight.to_bits(),
+                x as u32,
+                z as u32,
+                u32::from(hard_constraints),
+                0,
             ],
         );
         let stencil = self.upload("Coverage agreement stencil", &taps)?;
@@ -138,14 +144,14 @@ impl Engine {
     }
 }
 
-/// A regular, device-resident terrain survey, independent of the Biome rules.
+/// A square survey of a [`BlendedLand`], kept on the GPU. It holds the ground
+/// and which region each sample's cover belongs to, and doesn't depend on
+/// what the Biomes' rules grow there.
 #[derive(Clone)]
 pub struct SurveyGrid {
     gpu: Engine,
     pub(super) samples: Buffer,
     pub(super) grid: Grid,
-    pub(super) boundary: Boundary,
-    region: RegionId,
     centre: DVec2,
     span: f64,
 }
@@ -154,6 +160,7 @@ pub struct SurveyGrid {
 // inputs that determine the density plane must remain unchanged.
 #[derive(PartialEq)]
 struct DensityRule {
+    region: RegionId,
     key: procgena_core::ChildKey,
     landforms: Vec<Landform>,
     required: Flags,
@@ -161,9 +168,11 @@ struct DensityRule {
     weight: f32,
     blend_metres: f32,
 }
-impl From<&crate::EcotopeRule> for DensityRule {
-    fn from(r: &crate::EcotopeRule) -> Self {
+impl From<&crate::CoverageOffer<'_>> for DensityRule {
+    fn from(offer: &crate::CoverageOffer<'_>) -> Self {
+        let r = offer.rule;
         Self {
+            region: offer.region,
             key: r.key.clone(),
             landforms: r.landforms.clone(),
             required: r.required,
@@ -174,17 +183,21 @@ impl From<&crate::EcotopeRule> for DensityRule {
     }
 }
 
-/// The display reads the same rule densities used by GPU placement.
+/// How densely each Ecotope rule grows over a [`SurveyGrid`], as GPU
+/// placement reads it.
 pub struct SurveyCoverage {
     pub(super) survey: SurveyGrid,
     pub(super) weights: Vec<Buffer>,
+    /// The density of every rule at each sample, along x first: the rules of
+    /// the first region in the order of its Biome, then those of the next.
     pub densities: Vec<Vec<f32>>,
+    regions: Vec<RegionKey>,
     rules: Vec<DensityRule>,
 }
 
 impl SurveyGrid {
     /// Sample a square survey with both endpoints included on each axis.
-    pub fn sample(terrain: &Terrain, centre: DVec2, span: f64, side: u32) -> Result<Self, String> {
+    pub fn sample(land: &BlendedLand, centre: DVec2, span: f64, side: u32) -> Result<Self, String> {
         if side < 2 || !span.is_finite() || span <= 0. || !centre.is_finite() {
             return Err("Invalid placement survey".into());
         }
@@ -196,9 +209,9 @@ impl SurveyGrid {
         };
         let mut encoder = gpu.encoder();
         let terrain_gpu = gpu.terrain()?;
-        let area = terrain_gpu.as_ref().as_ref().unwrap().sample_area(
+        let area = terrain_gpu.as_ref().as_ref().unwrap().sample_cover_area(
             &mut encoder,
-            terrain,
+            land,
             grid.first,
             grid.step,
             side,
@@ -209,8 +222,6 @@ impl SurveyGrid {
             gpu,
             samples: area.samples().clone(),
             grid,
-            boundary: terrain.region().boundary.clone(),
-            region: terrain.region().id,
             centre,
             span,
         })
@@ -221,10 +232,11 @@ impl SurveyGrid {
     /// samples; any other samples the whole area again. The result equals a
     /// new survey there, bit for bit, when the corner and spacing of the
     /// survey are multiples of 1/256 m. At other spacings its last bits can
-    /// differ.
+    /// differ. `land` must have the ground and borders this survey was taken
+    /// of.
     pub fn pan(
         &self,
-        terrain: &Terrain,
+        land: &BlendedLand,
         centre: DVec2,
         delta: glam::IVec2,
     ) -> Result<Self, String> {
@@ -235,11 +247,10 @@ impl SurveyGrid {
                 .abs()
                 .max_element()
                 > 1e-6
-            || self.region != terrain.region().id
             || delta.as_i64vec2().abs().max_element() >= i64::from(side)
             || delta % SAMPLE_BLOCK as i32 != glam::IVec2::ZERO
         {
-            return Self::sample(terrain, centre, self.span, side);
+            return Self::sample(land, centre, self.span, side);
         }
         let first = centre - self.span * 0.5;
         let gpu = &self.gpu;
@@ -294,9 +305,9 @@ impl SurveyGrid {
             let (skip_x, skip_z) = (a % SAMPLE_BLOCK, b % SAMPLE_BLOCK);
             let corner = DVec2::new(f64::from(a - skip_x), f64::from(b - skip_z));
             let pitch = w + skip_x;
-            let strip = generator.as_ref().as_ref().unwrap().sample_area(
+            let strip = generator.as_ref().as_ref().unwrap().sample_cover_area(
                 &mut encoder,
-                terrain,
+                land,
                 first + corner * step,
                 step,
                 pitch,
@@ -323,16 +334,34 @@ impl SurveyGrid {
         Ok(bytemuck::pod_collect_to_vec(&data[0]))
     }
 
-    /// Reuse the terrain when only density, tags or a recipe changed.
-    pub fn coverage(&self, biome: &Biome) -> Result<SurveyCoverage, String> {
-        let offers: Vec<_> = biome.offers(0, self.region).collect();
+    /// Work out how densely the rules of the Biomes in `regions` grow over
+    /// the survey. Pass the regions its samples name; any left out are bare.
+    /// `land` may have other rules than the one surveyed, but must have the
+    /// same ground and borders.
+    ///
+    /// # Errors
+    ///
+    /// If a region's Biome or one of its rules is invalid.
+    pub fn coverage(
+        &self,
+        land: &BlendedLand,
+        regions: &[RegionKey],
+    ) -> Result<SurveyCoverage, String> {
+        let biomes = land.biomes_of(regions)?;
+        let offers = offers(&biomes, land.seed());
         let fields = transitions(&offers)?;
-        let (weights, densities) = self.gpu.weights(&fields, &self.samples, self.grid)?;
+        // A survey of bare land has no densities to work out.
+        let (weights, densities) = if fields.is_empty() {
+            Default::default()
+        } else {
+            self.gpu.weights(&fields, &self.samples, self.grid)?
+        };
         Ok(SurveyCoverage {
             survey: self.clone(),
             weights,
             densities,
-            rules: biome.ecotope_rules.iter().map(DensityRule::from).collect(),
+            regions: regions.to_vec(),
+            rules: offers.iter().map(DensityRule::from).collect(),
         })
     }
 }
@@ -341,30 +370,33 @@ impl SurveyCoverage {
     pub fn grid(&self) -> &SurveyGrid {
         &self.survey
     }
-    /// Place a nested subset on the original displayed survey triangles.
+    /// Place a nested subset of the copies on the original displayed survey
+    /// triangles. The Biomes of `land` may leave out layers, but not change
+    /// where their rules grow. `budget` is about how many candidates to try
+    /// for each region, so that cover is as dense whether an area holds one
+    /// region or several.
     pub fn preview(
         &self,
-        biome: &Biome,
-        seed: u32,
+        land: &BlendedLand,
         budget: u64,
         cached: Option<&crate::CachedFootprints>,
     ) -> Result<EcotopePlacement, String> {
         let g = &self.survey;
-        if self.rules
-            != biome
-                .ecotope_rules
-                .iter()
-                .map(DensityRule::from)
-                .collect::<Vec<_>>()
+        let biomes = land.biomes_of(&self.regions)?;
+        let offers = offers(&biomes, land.seed());
+        if !self
+            .rules
+            .iter()
+            .eq(&offers.iter().map(DensityRule::from).collect::<Vec<_>>())
             || Engine::get()?.device() != g.gpu.device()
         {
             return Err("Terrain survey belongs to different coverage rules or GPU".into());
         }
         let area = PlacementArea::new(g.centre, Vec2::splat(g.span as f32));
-        let offers: Vec<_> = biome.offers(seed, g.region).collect();
+        let budget = budget.saturating_mul(self.regions.len() as u64);
         place_resolved(
             &offers,
-            PlacementInput::new(&FlatGround, area, seed),
+            PlacementInput::new(&FlatGround, area, land.seed()),
             Surface::Survey(self),
             Some(budget.clamp(64, 8_000_000)),
             cached,

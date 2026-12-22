@@ -919,6 +919,10 @@ impl crate::lookup::BlendSource for WorldTerrain {
         let settings = self.settings(key).map_err(|e| e.to_string())?;
         Ok(settings.generator.options().clone())
     }
+
+    fn scale(&self) -> WorldScale {
+        self.options.scale
+    }
 }
 
 impl Ground for WorldTerrain {

@@ -6,14 +6,15 @@ import package::canopy::canopy_colour;
 import package::light::illumination;
 import package::maps::{repeat_sampler, surface};
 import package::shadow::visibility;
-import package::terrain::geometry::{Vertex, field_vertex_at, indices, join_sample, outlines, vertices};
+import package::terrain::borders::draw_borders;
+import package::terrain::geometry::{Vertex, field_vertex_at, indices, join_sample, vertices};
 
 struct GroundTile {
     tile: vec4f,     // origin XZ, tile size, field width
     seam: vec4f,     // side, start, scale, GroundMode
     anchor: vec4f,   // region origin XYZ and pick label
-    paint: vec4f,    // survey centre in local XZ and span
-    outline: vec4f,  // outline index centre and radius
+    paint: vec4f,    // survey centre in local XZ and span, half the region's span
+    outline: vec4f,  // outline index centre and radius, whether to draw borders
 }
 @group(1) @binding(0) var<uniform> ground: GroundTile;
 
@@ -53,21 +54,10 @@ fn ground_join(@builtin(vertex_index) i: u32) -> Land {
     return ground_point(join_sample(i, ground.seam.xyz, ground.tile.z), i);
 }
 
-// Clip all passes against the region's actual polyline. Crossing parity
-// is independent of mesh resolution and the current placement window.
+// Clip all passes to the square that cover is placed on, which the tiles
+// reach beyond.
 fn clip_region(local: vec2f) {
-    let p = local + ground.anchor.xz - ground.outline.xy;
-    let row = u32(clamp((p.y / ground.outline.z + 1.) * 32., 0., 63.));
-    let ids = outlines.ranges[64u * row];
-    var inside = false;
-    for (var i = ids.x; i < ids.y; i++) {
-        let e = outlines.lines[i];
-        if (e.y > p.y) != (e.w > p.y) {
-            let t = (p.y - e.y) / (e.w - e.y);
-            if p.x < mix(e.x, e.z, t) { inside = !inside; }
-        }
-    }
-    if !inside { discard; }
+    if max(abs(local.x), abs(local.y)) > ground.paint.w { discard; }
 }
 
 @fragment
@@ -84,6 +74,8 @@ fn ground_pick(v: Land) -> @location(0) u32 {
 @fragment
 fn ground_colour(v: Land) -> @location(0) vec4f {
     let px = v.bary / max(fwidth(v.bary), vec3f(0.00001));
+    let dx = dpdx(v.local.xz);
+    let dy = dpdy(v.local.xz);
     clip_region(v.local.xz);
     let uv = saturate((v.local.xz - ground.paint.xy) / ground.paint.z + 0.5);
     let dim = vec2f(textureDimensions(surface));
@@ -99,5 +91,9 @@ fn ground_colour(v: Land) -> @location(0) vec4f {
         colour = mix(vec3f(0.019), colour, smoothstep(0.25, 1.13, min(px.x, min(px.y, px.z))));
     }
     if camera.lod.y > 0. { colour = canopy_colour(v.local.xz, colour); }
+    if ground.outline.w > 0. {
+        let p = v.local.xz + ground.anchor.xz - ground.outline.xy;
+        colour = draw_borders(colour, p, ground.outline.z, dx, dy);
+    }
     return vec4f(colour, 1.);
 }

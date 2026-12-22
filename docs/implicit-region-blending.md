@@ -578,18 +578,25 @@ region ends.
   polygon offers in `procgena_biome` (`coverage.rs`, `gpu/coverage.rs`,
   `gpu/placement.rs`).
 - **Patchy, not averaged.** A smooth 50/50 mix reads as an even muddy
-  band, which still shows the border. Instead, compare each cover weight
-  against a patch noise: a spot goes to Biome A where A's weight beats
-  the noise. The result is clumps of A reaching into B and clearings of B
-  inside A, as real ecotones look. The noise wavelength and contrast are
-  Biome settings.
-- **Following the land.** Let terrain measures (slope, wetness, valley
-  tags) shift that threshold, so the transition follows the land: trees
-  running down a gully, grass holding the dry ridge. Then it no longer
-  reads as a cell boundary at all.
+  band, which still shows the border. Instead, one region wins each spot.
+  Every region with weight `w_i` there draws a uniform number `U_i` from
+  a patch noise of its own, and the smallest `−ln(U_i) / w_i` wins. Each
+  region then wins its weight's share of the ground, with any number of
+  regions at a junction and in any order. The result is clumps of A
+  reaching into B and clearings of B inside A, as real ecotones look. The
+  reach and the patch size are Biome settings (`borders`).
+- **Regions compete, not Biomes.** Two regions of one Biome have patches
+  of their own too, because their seeds and so their copies differ.
+- **Following the land** (not built). Let terrain measures (slope,
+  wetness, valley tags) shift the race, so the transition follows the
+  land: trees running down a gully, grass holding the dry ridge. Then it
+  no longer reads as a cell boundary at all.
 - **Deterministic.** The patch noise is seeded from the World seed and
-  evaluated in world space, so cover is the same from any chunk and
-  level, and independent of request order.
+  the region, and evaluated in world space, so cover is the same from any
+  chunk and level, and independent of request order.
+- **Bounded.** Layers that share a priority are settled in one step
+  across all the regions that grow them (ARCHITECTURE §6.3), so the
+  ground a request has to look at doesn't grow with the regions near it.
 
 ## Ownership
 
@@ -600,7 +607,7 @@ The architecture already splits continuity three ways (ARCHITECTURE
 |---|---|---|
 | **World** | Region geometry: sites, the domain warp, inclusions, the candidate sites of an area, and per point the owner id and the distance `t_ij` to the border between each pair of candidates | World seed, region graph settings |
 | **Terrain** (WorldTerrain) | Height blending: terrain widths `W_i`, the settings blend, the variance-preserving fallback | The World's `t_ij`, resolved terrain recipes |
-| **Biome** | Cover blending: cover widths, the patch threshold, terrain-driven shifts | The World's `t_ij`, Biome recipes, terrain measures |
+| **Biome** | Cover blending: cover widths, patch sizes, terrain-driven shifts | The World's `t_ij`, Biome recipes, terrain measures |
 
 The shared primitive is the World's lookup, and it hands out distances,
 not weights. Terrain and Biome each turn distances into weights with

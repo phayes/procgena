@@ -222,6 +222,8 @@ pub struct Ground<'a> {
     pub survey: &'a Survey,
     pub paint: &'a TextureView,
     pub canopy: Option<&'a atlas::Canopy>,
+    /// Whether to draw the borders between regions.
+    pub borders: bool,
     pub pick_id: u32,
 }
 
@@ -1566,24 +1568,35 @@ impl GroundPass {
                 ],
                 [side, start, scale, kind as u32 as f32],
                 anchor.extend(land.pick_id as f32).to_array(),
-                [centre.x, centre.y, survey.span as f32, 0.],
-                [scene.centre.x, scene.centre.y, scene.half.max_element(), 0.],
+                [
+                    centre.x,
+                    centre.y,
+                    survey.span as f32,
+                    0.5 * survey.region.span as f32,
+                ],
+                [
+                    scene.centre.x,
+                    scene.centre.y,
+                    scene.half.max_element(),
+                    f32::from(land.borders),
+                ],
             ];
             let uniform = d.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("Biome tile"),
                 contents: bytemuck::cast_slice(&params),
                 usage: BufferUsages::UNIFORM,
             });
-            let mut entries = vec![
-                BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                BindGroupEntry {
+            let mut entries = vec![BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            }];
+            // Only the visible ground shows borders.
+            if kind == GroundMode::Colour {
+                entries.push(BindGroupEntry {
                     binding: 7,
                     resource: scene.outlines.as_entire_binding(),
-                },
-            ];
+                });
+            }
             // The provisional height range only serves Terrain's altitude palette.
             entries.extend(
                 tile.buffers

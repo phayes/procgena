@@ -1,5 +1,7 @@
 //! Preserve authored references separately from resolved placement data.
-use crate::{Biome, BiomeTerrain, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed};
+use crate::{
+    Biome, BiomeTerrain, CoverBorders, Ecotope, EcotopeRecipe, EcotopeRule, ecotope::file::keyed,
+};
 use procgena_core::{
     ChildKey,
     library::{ReferenceSlot, References, link, read_link, slot_reference},
@@ -120,7 +122,7 @@ fn full() -> f32 {
 ///
 /// A file must name its `terrain`: [`resolve`](Self::resolve) and the
 /// Biome kind's check refuse settings without one, and a Biome written to
-/// a file always names it. `default_seed` and `ecotopes` may be left out.
+/// a file always names it. Everything else may be left out.
 /// [`Default`] has no Terrain and no Ecotopes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -131,6 +133,8 @@ pub struct BiomeOptions {
     pub terrain: Option<BiomeTerrain>,
     #[serde(with = "keyed")]
     pub ecotopes: BTreeMap<ChildKey, RuleOptions>,
+    /// How the cover mixes with that of neighbouring Biomes.
+    pub borders: CoverBorders,
 }
 
 /// Why a Biome without a Terrain is refused.
@@ -194,6 +198,8 @@ impl BiomeOptions {
         let terrain = self.terrain.clone().ok_or(NO_TERRAIN)?;
         let mut biome = Biome::empty(terrain);
         TerrainRecipe::check(&biome.terrain_options(self.default_seed))?;
+        self.borders.validate()?;
+        biome.borders = self.borders;
         let mut salts = BTreeSet::new();
         for (key, options) in &self.ecotopes {
             if !salts.insert(key.salt()) {

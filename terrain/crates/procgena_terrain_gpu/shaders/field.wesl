@@ -1,5 +1,7 @@
 import package::stencil::{PROBES, offset_at};
 import package::procgena_gradient::terrain_gradients;
+import package::patches::{Patch, patch_value};
+import package::survey::Survey;
 import nibe_gpu::noise::split::split_from_parts_2d;
 import nibe_gpu::noise::gradient::{gradient_noise_cell, gradient_noise_cell_grad};
 public import workgroup::context::WORKGROUP_SIZE;
@@ -65,6 +67,9 @@ struct Block { origin: vec2f, tilt: f32, pad: f32 }
 @group(0) @binding(8) var<storage, read> reliefs: array<Relief>;
 @group(0) @binding(9) var<storage, read> lists: array<u32>;
 @group(0) @binding(10) var<storage, read> pairs: array<vec4f>;
+// Cover: a pattern for each listed candidate, in the order of the lists.
+@group(0) @binding(11) var<storage, read> patches: array<Patch>;
+@group(0) @binding(12) var<storage, read_write> survey: array<Survey>;
 
 fn band(b: Band, block: u32, p: vec2f, erosion: f32, ridge: bool) -> f32 {
     if b.count == 0u { return 0.; }
@@ -315,7 +320,12 @@ struct Spot { block: u32, p: vec2f }
 // chunks agree on the local coordinates of shared samples.
 fn spot(index: u32) -> Spot {
     let size = arrayLength(&heights) / select(1u, PROBES, field.stencil>0.);
-    let site = index%size;
+    let at = locate(index%size);
+    return Spot(at.block, at.p + offset_at(index/size,field.stencil));
+}
+
+// The block and local position of a sample, before any probe offset.
+fn locate(site: u32) -> Spot {
     let xy = vec2u(site % field.stride, site / field.stride) + 7u;
     var block = (xy.y / 8u) * field.blocks + xy.x / 8u;
     var p = vec2f(xy % 8u) * field.step;
@@ -325,7 +335,6 @@ fn spot(index: u32) -> Spot {
         block=(cell.y+1u)*field.blocks+cell.x+1u;
         p=position-vec2f(cell)*(8.*field.step);
     }
-    p+=offset_at(index/size,field.stencil);
     return Spot(block, p);
 }
 
@@ -346,7 +355,8 @@ fn sample_field(@builtin(global_invocation_id) id: vec3u) {
 }
 
 // Each block uses four words in `lists`. The first three give `first`,
-// `count` and `rows`. The fourth is unused. Read `count` terrain indices
+// `count` and `rows`. The fourth is where the block's patterns start in
+// `patches`, when sampling cover. Read `count` terrain indices
 // starting at `lists[first]`. Regions with the same terrain are consecutive.
 //
 // One index covers a whole block of identical ground. Otherwise, read one row
@@ -405,15 +415,13 @@ fn standing(t: f32, own: f32, other: f32) -> f32 {
     return 1. - falling(t/other, .9375*other/widest);
 }
 
-// Return ground height in metres relative to the World elevation. Shift the
-// lookup point to bend borders, but sample terrain at p so hills stay put.
-fn blended(block: u32, p: vec2f) -> f32 {
-    let list = listed(block);
+// How much each listed region can influence its neighbours. Set by `attend`.
+var<private> present: array<f32, MOST>;
 
-    // A single listed terrain supplies the full height. Otherwise, find how
-    // much each region can influence its neighbours at the shifted point q.
+// Fill `present` for sample point p. Returns the point shifted to bend the
+// borders, which `share_of` compares with them.
+fn attend(list: Listed, block: u32, p: vec2f) -> vec2f {
     var q = p;
-    var present: array<f32, MOST>;
     present[0] = 1.;
     if list.count > 1u {
         q += vec2f(
@@ -452,6 +460,28 @@ fn blended(block: u32, p: vec2f) -> f32 {
             far[next] = DONE;
         }
     }
+    return q;
+}
+
+// Region i's share before dividing by the sum of all shares. Reduced
+// according to each neighbour's influence and the distance from their border.
+fn share_of(list: Listed, i: u32, q: vec2f) -> f32 {
+    if present[i] <= 0. { return 0.; }
+    var w = 1.;
+    for (var j = 0u; j < list.count; j++) {
+        if j == i || present[j] <= 0. { continue; }
+        let against = clamp(standing(
+            past(list, i, j, q), pairs[list.rows + i].x, pairs[list.rows + j].x), 0., 1.);
+        w *= (1. - present[j]) + present[j]*against;
+    }
+    return w;
+}
+
+// Return ground height in metres relative to the World elevation. Only the
+// lookup of the regions is shifted: hills are sampled at p and stay put.
+fn blended(block: u32, p: vec2f) -> f32 {
+    let list = listed(block);
+    let q = attend(list, block, p);
 
     var total = 0.;
     var sum = 0.;
@@ -459,18 +489,7 @@ fn blended(block: u32, p: vec2f) -> f32 {
     var only = 0.;
     var share = 0.;
     for (var i = 0u; i < list.count; i++) {
-        // Reduce this region's weight according to each neighbour's influence
-        // and the distance from their border.
-        if present[i] > 0. {
-            var w = 1.;
-            for (var j = 0u; j < list.count; j++) {
-                if j == i || present[j] <= 0. { continue; }
-                let against = clamp(standing(
-                    past(list, i, j, q), pairs[list.rows + i].x, pairs[list.rows + j].x), 0., 1.);
-                w *= (1. - present[j]) + present[j]*against;
-            }
-            share += w;
-        }
+        share += share_of(list, i, q);
         // Combine the weights of consecutive regions with the same terrain.
         // Sample it once at the end of the group.
         let terrain = lists[list.first + i];
@@ -494,4 +513,31 @@ fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
     let at = spot(id.x);
     let e = elevation(at.block, at.p);
     heights[id.x] = vec2f(e + blended(at.block, at.p), e);
+}
+
+// Give each surveyed position's cover to one region. Every region with a
+// share draws a value from its own patches, and the smallest −ln(value)/share
+// wins. A region wins in proportion to its share, however many compete, and
+// the patches make the winner the same over a stretch of ground.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn pick_regions(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= arrayLength(&survey) { return; }
+    let at = locate(id.x);
+    let list = listed(at.block);
+    let first = lists[4u*at.block + 3u];
+    var winner = 0u;
+    if list.count > 1u {
+        let q = attend(list, at.block, at.p);
+        var least = FARTHEST;
+        for (var i = 0u; i < list.count; i++) {
+            let share = share_of(list, i, q);
+            if share <= 0. { continue; }
+            let score = -log(patch_value(patches[first + i], at.p)) / share;
+            if score < least {
+                least = score;
+                winner = i;
+            }
+        }
+    }
+    survey[id.x].region = patches[first + winner].region;
 }
