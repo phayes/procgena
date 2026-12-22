@@ -1947,7 +1947,9 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        whole region takes the render thread 1.0 ms for a Pine glade (3.6 ms
        before) and 0.9 ms for a Rock garden (4.8 ms before). Preparing that
        view in the background takes 87 ms and 12 ms (94 ms and 19 ms
-       before), nearly all of it cover. Frames take no longer than before.
+       before), nearly all of it cover. Close-up views gain little. Picking the
+       detail there costs the CPU up to 0.4 ms a frame, more than before,
+       while whole frames took about as long as before or less.
      - **Still read back once per region:** the placed copies themselves.
        Studio needs them on the CPU to keep cover clear of them and to find
        the copies of a chunk. Gathering them on the GPU from placement's own

@@ -554,9 +554,27 @@ After loading textures it samples different pitches and zoom levels up to
 192× and records mesh draws and triangle counts.
 It reports the median CPU time through draw encoding and the median time
 through GPU completion. Both include batching. Each view shares one
-camera buffer and packs changing transforms into at most one upload.
-Unchanged groups use their resident buffers.
+camera buffer. The GPU picks the detail of solid copies from a buffer
+that stays on it, and changing transforms of cover are packed into at
+most one upload.
 
+Two more benchmarks time a change of view: `measure_new_views` prepares
+it in the background, and `measure_publishing` uploads it on the render
+thread and chooses its detail for a frame.
+
+```sh
+cargo test --locked -p procgena measure_new_views -- --ignored --nocapture
+cargo test --locked -p procgena measure_publishing -- --ignored --nocapture
+```
+
+### Compare the GPU's solid copies with the CPU's
+
+These checks need a GPU. One compares where solid copies stand in several
+windows of two Biomes, and the other the level of detail each one gets.
+
+```sh
+cargo test --locked -p procgena solids::tests -- --ignored --nocapture
+```
 
 ### Look at the border between two Biomes
 

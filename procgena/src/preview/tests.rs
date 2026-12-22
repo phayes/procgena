@@ -1084,7 +1084,7 @@ fn measure_regional_drawing() {
             durations.drain(..2);
             durations.sort();
             eprintln!(
-                "{name} 1024² zoom={zoom} pitch={pitch} tiles={use_tiles}, {meshes} meshes, {triangles} triangles (capacity for reduced indirect meshes), median CPU through encoding {:?}, incl. GPU wait {:?}",
+                "{name} 1024² zoom={zoom} pitch={pitch} tiles={use_tiles}, {meshes} meshes, {triangles} triangles, median CPU through encoding {:?}, incl. GPU wait {:?}",
                 encoded[5], durations[5]
             );
         }

@@ -987,6 +987,9 @@ mod tests {
             assert_eq!(cache.owned(key), count, "{key}");
         }
 
+        // Some copies must sink, or their height would not show whether seating sinks them.
+        assert!(placed_as.iter().any(|(_, sink)| *sink > 0.01));
+
         // Include owners on opposite sides of the origin and at least one root outside
         // its owner's square.
         assert!(copies.iter().any(|(_, k)| k.x < 0 && k.z < 0));
