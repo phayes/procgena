@@ -165,7 +165,7 @@ impl Generator {
 
         // Label the ground, then hand each position to a region.
         let samples = storage(d, "blended survey", bytes, U::COPY_SRC);
-        let labels = planned::Settings::natural(ground.count, world.scale());
+        let labels = planned::Settings::natural(&ground, world.scale());
         let (lists, patches) = cover_lists(world, &ground, lattice.step, limit)?;
         let groups = ground.count.div_ceil(64);
         let mut pass = encoder.begin_compute_pass(&Default::default());
@@ -230,7 +230,17 @@ fn cover_lists(
     };
     let mut lists = Lists::new(ground.origins.len() as u32, limit);
     let mut patches = Vec::new();
+    let columns = ground.columns as usize;
+    let edge = (ground.margin / SAMPLE_BLOCK) as usize;
+    let inside = |i: usize, blocks: usize| (edge..blocks - edge).contains(&i);
     for (block, &origin) in ground.origins.iter().enumerate() {
+        // Only requested positions need lists of cover patches. Blocks in
+        // the margin supply heights for shape probes only.
+        let rows = ground.origins.len() / columns;
+        if !inside(block % columns, columns) || !inside(block / columns, rows) {
+            continue;
+        }
+
         // Order by region key, so that the order never depends on the request.
         let centre = origin + DVec2::splat(4. * step);
         let mut listed = lookup::candidates(graph, centre, reach, widest, |key| {

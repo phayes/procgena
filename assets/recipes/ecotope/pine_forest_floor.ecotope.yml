@@ -10,6 +10,7 @@ ecotope:
       algorithm: points
       placement_level: 2
       clearance: 0.6
+      cell: 1.0
       entries:
         pine_small:
           flora: {base: tg_scots_pine, game_level: game, recipe: {habit: sapling}}
@@ -37,6 +38,7 @@ ecotope:
       algorithm: points
       placement_level: 1
       clearance: 0.3
+      cell: 1.0
       entries:
         boulders:
           stone: lichen_boulder

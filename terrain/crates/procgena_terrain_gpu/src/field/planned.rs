@@ -1,5 +1,6 @@
 //! Evaluate resolved regional plans on chunk lattices or arbitrary survey
 //! positions. The host only packs spatial control data and a segment index.
+use super::blended::Blended;
 use super::*;
 use procgena_terrain::field::{Cut, RegionPlan};
 use procgena_terrain::{
@@ -7,8 +8,10 @@ use procgena_terrain::{
     WorldScale,
 };
 
-/// Ground heights a survey works out for each of its positions. Its largest
-/// buffer takes 8 bytes for each of them.
+/// Number of heights needed to survey one position. This includes the
+/// height there, eight nearby heights to measure how the ground bends,
+/// and four more to measure slope. Each stored sample takes 8 bytes.
+/// Grid positions can share samples.
 pub const PROBES: u32 = 13;
 const CELL: f64 = 64.;
 
@@ -138,6 +141,10 @@ pub(super) struct Settings {
     stencil: f32,
     curvature: f32,
     points: u32,
+    /// Offset to the shape probes in grid steps, or zero for separate
+    /// probes. Together with `margin`, this locates them in [`Blended`].
+    ring: u32,
+    margin: u32,
 }
 
 /// Returns the bend in 1/m at which ground counts as curved at `scale`.
@@ -146,11 +153,14 @@ fn curvature(scale: WorldScale) -> f32 {
 }
 
 impl Settings {
-    /// Settings for labelling `count` positions on ground without water or
-    /// roads.
-    pub(super) fn natural(count: u32, scale: WorldScale) -> Self {
+    /// Builds settings for classifying landforms on ground without water or
+    /// roads. Pass the World scale used to sample `ground`.
+    pub(super) fn natural(ground: &Blended, scale: WorldScale) -> Self {
         Self {
-            count,
+            count: ground.count,
+            stride: ground.stride,
+            ring: ground.ring,
+            margin: ground.margin,
             stencil: (SHAPE_STEP * scale.horizontal) as f32,
             curvature: curvature(scale),
             ..Self::zeroed()
@@ -337,6 +347,8 @@ impl Index {
             stencil: shape as f32,
             curvature: curvature(scale),
             points: u32::from(sites.is_some()),
+            ring: 0,
+            margin: 0,
         };
         Ok(Self {
             settings,

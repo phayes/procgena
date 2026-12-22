@@ -11,7 +11,8 @@ use bevy::render::{
 };
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_biome::{
-    Ecotope, EcotopeError, EcotopePlacement, GpuPlacement, Mask, PlacementArea, PlacementInput,
+    Compute, Ecotope, EcotopeError, EcotopePlacement, GpuPlacement, Mask, PlacementArea,
+    PlacementInput,
 };
 use procgena_core::{ChildKey, Ground};
 
@@ -287,14 +288,20 @@ fn start_placing(
     ecotopes: Query<PlacingState>,
     rendered: Res<Rendered>,
     renderer: (Option<Res<RenderDevice>>, Option<Res<RenderQueue>>),
+    mut compute: Local<Option<Compute>>,
 ) {
-    // Place on the renderer's device, once there is one.
+    // Wait for Bevy's device and queue before placing for a renderer.
+    // Reuse the compute context until Bevy replaces either resource.
     let mut device = None;
     if rendered.0 {
         let (Some(renderer), Some(queue)) = renderer else {
             return;
         };
-        procgena_biome::set_placement_device(renderer.wgpu_device(), &queue);
+        if renderer.is_changed() || queue.is_changed() {
+            *compute = None;
+        }
+        let compute = compute.get_or_insert_with(|| Compute::new(renderer.wgpu_device(), &queue));
+        procgena_biome::set_placement_device(compute);
         device = Some(renderer.wgpu_device().clone());
     }
 

@@ -694,8 +694,9 @@ pub(crate) fn start_generation(
         let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
             compute
                 .get_or_insert_with(|| {
-                    procgena_biome::set_placement_device(device.wgpu_device(), queue);
-                    Compute::new(device.wgpu_device(), queue)
+                    let gpu = Compute::new(device.wgpu_device(), queue);
+                    procgena_biome::set_placement_device(&gpu);
+                    gpu
                 })
                 .clone()
         });

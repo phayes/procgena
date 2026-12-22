@@ -15,6 +15,15 @@ pub(super) const BLOCK_REACH: f64 = 4.0 * std::f64::consts::SQRT_2;
 /// `MOST` in `field.wesl`.
 pub(super) const MAX_LISTED: usize = 96;
 
+/// Largest offset in grid steps used to measure how the ground bends.
+/// Beyond this limit, sample the eight surrounding heights separately
+/// to avoid adding too many blocks around the grid.
+const MOST_RING: f64 = 48.;
+
+/// Distance in metres to each of the four nearby points used to measure
+/// slope. Keep this in sync with `EPSILON` in `stencil.wesl`.
+const SLOPE_STEP: f64 = 0.03125;
+
 /// Maximum number of distinct regions whose settings a single request can
 /// look up, including regions later excluded from the blend.
 const MAX_REGIONS: usize = 1 << 16;
@@ -214,15 +223,27 @@ impl Lists {
 
 /// Sampled ground, with the buffers that locate its samples.
 pub(super) struct Blended {
-    /// Ground height and World elevation per sample, then the same for each
-    /// probe around the samples.
+    /// Ground height and World elevation for each sample, followed by any
+    /// separately sampled probes. When `ring` is nonzero, the grid includes
+    /// the margin and supplies the shape probes. Only slope probes follow.
     pub heights: Buffer,
     pub settings: Buffer,
     pub octaves: Buffer,
     pub positions: Buffer,
     /// World position of each sample block's first sample, in metres.
     pub origins: Vec<DVec2>,
-    /// Number of samples, without their probes.
+    /// Number of sample blocks in each row along the x-axis.
+    pub columns: u32,
+    /// Number of samples per row, including both margins.
+    pub stride: u32,
+    /// Number of extra samples on each side of the grid, rounded up to
+    /// a whole number of blocks.
+    pub margin: u32,
+    /// Offset along each applicable axis to the eight heights used to
+    /// measure how the ground bends, in grid steps. Zero when the grid
+    /// doesn't supply these heights.
+    pub ring: u32,
+    /// Number of requested positions, excluding the margin and probes.
     pub count: u32,
 }
 
@@ -310,20 +331,37 @@ impl Generator {
         if !scale.is_valid() {
             return Err("The World's scale must be finite and positive".into());
         }
-        let (probes, stencil) = if survey {
-            (
-                planned::PROBES,
-                procgena_terrain::SHAPE_STEP * scale.horizontal,
-            )
-        } else {
-            (1, 0.)
-        };
+        let shape = procgena_terrain::SHAPE_STEP * scale.horizontal;
         let count = sites.map_or(u64::from(stride) * u64::from(rows), |(_, n)| n.into());
-        let len = count.saturating_mul(probes.into());
+        let ring = (survey && sites.is_none())
+            .then(|| ring(shape, step))
+            .flatten();
+
+        // When shape probes land on grid points, extend the grid so even
+        // positions at the edge can use those heights. Adding whole blocks
+        // keeps block boundaries aligned across overlapping requests.
+        let margin = ring.map_or(0, |ring| ring.next_multiple_of(SAMPLE_BLOCK));
+        let first = first - f64::from(margin) * step;
+        let wider = |n: u32| n.checked_add(2 * margin);
+        let (Some(stride), Some(rows)) = (wider(stride), wider(rows)) else {
+            return Err("Invalid or oversized terrain lattice".into());
+        };
+        let (len, stencil) = match (survey, ring) {
+            (true, Some(_)) => {
+                let lattice = u64::from(stride) * u64::from(rows);
+                (lattice.saturating_add(count.saturating_mul(4)), 0.)
+            }
+            (true, None) => (count.saturating_mul(planned::PROBES.into()), shape),
+            (false, _) => (count, 0.),
+        };
+
+        // Allow for probes sampled separately from the grid. If the grid
+        // supplies the shape probes, only the slope probes need extra room.
+        let around = if ring.is_some() { SLOPE_STEP } else { stencil };
         if !first.is_finite()
             || !(step as f32).is_normal()
             || step <= 0.
-            || len == 0
+            || count == 0
             || len > limit / 8
             || len.div_ceil(64) > u64::from(limits.max_compute_workgroups_per_dimension)
         {
@@ -342,7 +380,7 @@ impl Generator {
         // Allow for the largest shift of a lookup point. Reject the spacing
         // if a block anywhere in the World could exceed the candidate limit,
         // even if this request covers only one sample.
-        let reach = BLOCK_REACH * step + warp.amplitude() + std::f64::consts::SQRT_2 * stencil;
+        let reach = BLOCK_REACH * step + warp.amplitude() + std::f64::consts::SQRT_2 * around;
         let widest = world.max_blend().min(0.5 * graph.options().size);
         if widest < f64::from(procgena_terrain::MIN_BLEND) {
             return Err("The widest blend of a world is narrower than any blend may be".into());
@@ -362,9 +400,21 @@ impl Generator {
         let mut terrains = Terrains::new(world);
         let mut lists = Lists::new(nx * nz, limit);
         let mut origins = Vec::with_capacity((nx * nz) as usize);
+
+        // Skip region lookups for whole blocks beyond the reach of any
+        // probe. Rounding up the margin can add blocks in unknown regions.
+        let spare = margin - ring.unwrap_or(0);
+        let read = |block: u32, samples: u32| {
+            let last = block * SAMPLE_BLOCK;
+            last >= spare && (last + 1).saturating_sub(SAMPLE_BLOCK) < samples - spare
+        };
         for z in 0..nz {
             for x in 0..nx {
                 let origin = first + (DVec2::new(x.into(), z.into()) - 1.) * (8. * step);
+                if !read(x, stride) || !read(z, rows) {
+                    origins.push(origin);
+                    continue;
+                }
                 let centre = origin + DVec2::splat(4. * step);
                 let candidates =
                     lookup::candidates(graph, centre, reach, widest, |key| terrains.width(key))
@@ -391,7 +441,7 @@ impl Generator {
         {
             return Err("Blended terrain descriptors exceed storage or coordinate limits".into());
         }
-        let span = if sites.is_some() { 8. } else { 7. } * step + stencil;
+        let span = if sites.is_some() { 8. } else { 7. } * step + around;
         for &origin in &origins {
             desc.block(e, origin, span)?;
         }
@@ -416,7 +466,9 @@ impl Generator {
             } else {
                 0.
             },
-            padding: [0; 3],
+            margin,
+            ring: ring.unwrap_or(0),
+            sites: if margin > 0 { count as u32 } else { 0 },
             zones: Zeroable::zeroed(),
             edges: Zeroable::zeroed(),
         };
@@ -451,7 +503,23 @@ impl Generator {
             octaves,
             positions,
             origins,
+            columns: nx,
+            stride,
+            margin,
+            ring: ring.unwrap_or(0),
             count: count as u32,
         })
     }
+}
+
+/// Returns the shape probe offset in grid steps. Both the offset
+/// `shape` along an axis and the grid spacing `step` are in metres.
+/// Returns `None` unless the offset spans 1 to [`MOST_RING`] whole steps.
+///
+/// Keep this choice independent of the grid dimensions. Sampling probes
+/// separately can round heights differently and change the landform
+/// assigned to a position shared by two grids.
+fn ring(shape: f64, step: f64) -> Option<u32> {
+    let ring = shape / step;
+    ((1.0..=MOST_RING).contains(&ring) && ring.fract() == 0.).then_some(ring as u32)
 }

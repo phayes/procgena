@@ -7,7 +7,7 @@ ecotope:
     wood:
       priority: 700
       algorithm: points
-      cell: 0.25
+      cell: 1.0
       entries:
         windthrow_log:
           deadwood: windthrow_log

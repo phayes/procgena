@@ -179,7 +179,7 @@ impl Drawer {
         };
         let (device, queue) = block_on(adapter.request_device(&descriptor))
             .map_err(|e| format!("No GPU to draw library pictures with: {e}"))?;
-        procgena_biome::set_placement_device(&device, &queue);
+        procgena_biome::set_placement_device(&procgena_biome::Compute::new(&device, &queue));
         Ok(Self {
             generator: procgena_gpu::Generator::new(&device),
             stage: super::Stage::new(&device),

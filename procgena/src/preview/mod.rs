@@ -596,7 +596,7 @@ struct Renderer {
 
 fn init(mut commands: Commands, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
     let device = device.wgpu_device();
-    procgena_biome::set_placement_device(device, &queue);
+    procgena_biome::set_placement_device(&procgena_biome::Compute::new(device, &queue));
     commands.insert_resource(Renderer {
         terrain: None,
         refined: None,

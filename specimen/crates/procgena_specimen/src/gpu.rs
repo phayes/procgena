@@ -67,6 +67,17 @@ impl Compute {
         Err("synchronous headless generation requires a native device".into())
     }
 
+    /// Returns `true` if `other` refers to the same compute context. Clones
+    /// share a context and can use each other's GPU buffers. Separate calls
+    /// to [`Compute::new`] create distinct contexts, even on the same device.
+    ///
+    /// Use this check before reusing buffers. Comparing the devices returned
+    /// by [`device`](Self::device) can give a false match when they come from
+    /// different [`wgpu::Instance`] values.
+    pub fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.pipelines, &other.pipelines)
+    }
+
     /// The device used to compile pipelines and allocate buffers.
     pub fn device(&self) -> &Device {
         &self.device

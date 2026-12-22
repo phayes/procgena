@@ -88,4 +88,5 @@ pub use file::{BiomeFile, BiomeOptions, EcotopeSource, RuleOptions};
 pub use gpu::{SurveyCoverage, SurveyGrid, set_placement_device};
 pub use land::BlendedLand;
 pub use library::register;
+pub use procgena_specimen::gpu::Compute;
 pub use recipes::{BiomeRecipe, BuiltInBiomesError};

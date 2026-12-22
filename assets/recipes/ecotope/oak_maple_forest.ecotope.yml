@@ -11,6 +11,7 @@ ecotope:
       algorithm: points
       placement_level: 2
       clearance: 0.8
+      cell: 1.0
       entries:
         oak_large:
           flora: {base: tg_english_oak, game_level: game, recipe: {habit: old}}
@@ -52,6 +53,7 @@ ecotope:
       algorithm: points
       placement_level: 1
       clearance: 0.3
+      cell: 1.0
       entries:
         boulders:
           stone: lichen_boulder
@@ -79,6 +81,7 @@ ecotope:
       algorithm: points
       placement_level: 1
       clearance: 0.3
+      cell: 1.0
       entries:
         wood:
           deadwood: mossy_log

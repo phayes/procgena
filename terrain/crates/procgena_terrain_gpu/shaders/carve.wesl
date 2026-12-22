@@ -10,6 +10,10 @@ struct Settings {
     cells:vec2i, columns:u32, rows:u32,
     gully:vec2i, seed:u32, edges:u32,
     count:u32, stencil:f32, curvature:f32, points:u32,
+    // When shape probes lie on the grid, ring is their offset in grid steps
+    // and margin is the number of extra samples on each side. Both are zero
+    // when each position has its own probes.
+    ring:u32, margin:u32,
 }
 struct Station {
     line:vec4f, section:vec4f,
@@ -262,17 +266,29 @@ fn carve(@builtin(global_invocation_id) id:vec3u){
     context[id.x]=Context(water,nearest,road_distance,flags);
 }
 
+// Returns ground height and World elevation for position p. As in offset_at,
+// k selects the position itself (0), a neighbour used to measure how the
+// ground bends (1–8), or a nearby point used to measure slope (9–12).
+fn probe(p:u32,k:u32)->vec2f {
+    if cfg.ring==0u {return ground[p+k*cfg.count];}
+    // The grid holds the centre and shape samples. The four groups of slope
+    // samples follow it in the buffer, one group per direction.
+    if k>8u {return ground[arrayLength(&ground)-(13u-k)*cfg.count+p];}
+    let width=cfg.stride-2u*cfg.margin;
+    let at=vec2i(vec2u(p%width,p/width)+cfg.margin)+vec2i(offset_at(k,1.))*i32(cfg.ring);
+    return ground[u32(at.y)*cfg.stride+u32(at.x)];
+}
+
 fn label(y:f32,p:u32,g:vec2f,flags:u32)->u32 {
     if (flags&1u)!=0u {return select(7u,8u,(flags&4u)!=0u);}
     if (flags&8u)!=0u {return 9u;}
     let slope=sqrt(dot(g,g)/(1.+dot(g,g)));
     if slope>=0.819152 || (flags&64u)!=0u {return 2u;}
     if (flags&128u)!=0u {return select(10u,11u,(flags&4u)!=0u);}
-    let n=cfg.count;
     let s2=cfg.stencil*cfg.stencil;
-    let xx=(ground[p+n].x+ground[p+2u*n].x-2.*y)/s2;
-    let zz=(ground[p+3u*n].x+ground[p+4u*n].x-2.*y)/s2;
-    let xz=(ground[p+5u*n].x-ground[p+6u*n].x-ground[p+7u*n].x+ground[p+8u*n].x)/(4.*s2);
+    let xx=(probe(p,1u).x+probe(p,2u).x-2.*y)/s2;
+    let zz=(probe(p,3u).x+probe(p,4u).x-2.*y)/s2;
+    let xz=(probe(p,5u).x-probe(p,6u).x-probe(p,7u).x+probe(p,8u).x)/(4.*s2);
     let mean=0.5*(xx+zz);
     let spread=length(vec2f(0.5*(xx-zz),xz));
     let most=spread-mean;
@@ -284,9 +300,8 @@ fn label(y:f32,p:u32,g:vec2f,flags:u32)->u32 {
     return select(0u,1u,slope>=0.342020);
 }
 fn surveyed(p:u32,c:Context)->Survey {
-    let n=cfg.count;
-    let y=ground[p];
-    let g=vec2f(ground[p+9u*n].x-ground[p+10u*n].x,ground[p+11u*n].x-ground[p+12u*n].x)/(2.*EPSILON);
+    let y=probe(p,0u);
+    let g=vec2f(probe(p,9u).x-probe(p,10u).x,probe(p,11u).x-probe(p,12u).x)/(2.*EPSILON);
     return Survey(y.x,y.y,g,label(y.x,p,g,c.flags),c.flags&63u,c.water_distance,c.road_distance,vec2i(0));
 }
 @compute @workgroup_size(WORKGROUP_SIZE)
