@@ -1,6 +1,6 @@
 // The bark cache is indexed at the original resolution at every LOD.
 // A collar and a root both interpolate the two triangles of each bark cell.
-import package::flora_common::{tag,bone,grid_size,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
+import package::flora_common::{tag,bone,ring_sides,curve_segments,p, axes, Point, UP, PI, unit, rng, reserve, emit, trunk_samples};
 
 fn sample_path(id:u32,t:f32)->vec3f {
     let last=axes[id].segments;
@@ -11,11 +11,11 @@ fn sample_path(id:u32,t:f32)->vec3f {
 
 fn trunk_cols() -> u32 {
     let n = select(select(64u,104u,p.close!=0u),select(16u,28u,p.close!=0u),p.bush!=0u);
-    return max(3u,grid_size(n,p.ring_res));
+    return ring_sides(n);
 }
 
 fn trunk_rows() -> u32 {
-    return max(2u,grid_size(axes[0].segments,p.curve_res));
+    return curve_segments(axes[0].segments);
 }
 
 fn surface(row:f32, angle:f32) -> Point {

@@ -65,11 +65,12 @@ fn frond(in:Varying)->Pixel {
     let run=in.delta.xy;
     let t=clamp(dot(offset,run)/max(0.00001,dot(run,run)),0.0,1.0);
     let taper=in.params.y>2.0;
-    let width=in.params.x*select(1.0-0.16*t,1.0-0.62*t*t*t*t,taper);
+    let wood=in.params.z<0.0;
+    // Keep bud tips blunt like other wood, even when marked for tapering.
+    let width=in.params.x*select(1.0-0.16*t,1.0-0.62*t*t*t*t,taper && !wood);
     let gap=offset-run*t;
     let ridge=1.0-dot(gap,gap)/(width*width);
     if ridge<0.0 {discard;}
-    let wood=in.params.z<0.0;
     let light=in.params.y-select(0.0,4.0,taper);
     let side=in.params.w;
     let place=fract(floor(in.position.xy)/side);

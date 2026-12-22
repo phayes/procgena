@@ -80,6 +80,13 @@ fn woody_vertices() {
             r#"{"species":"English Oak","density":0,"curveRes":1.166666666,"tipRadius":0.02700000001}"#,
             GameLevel::Full,
         ),
+        // At this resolution, 24 trunk rows scale to 32.5 and round up to 33.
+        // With 72 rows, the result falls just below 97.5 and rounds down to 97.
+        (
+            "shared rounding boundary",
+            r#"{"species":"English Oak","detail":"balanced","density":0,"curveRes":1.3541666666666666}"#,
+            GameLevel::Full,
+        ),
         (
             "taller",
             r#"{"species":"English Oak","height":13}"#,

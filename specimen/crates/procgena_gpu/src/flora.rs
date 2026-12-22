@@ -13,32 +13,16 @@ pub(crate) const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/flora.wg
 pub(crate) const BOTANICAL: &str = include_str!(concat!(env!("OUT_DIR"), "/flora_plants.wgsl"));
 const AXIS_BYTES: u64 = 145 * 16 + 5 * 16;
 
-// Twice the least common multiple of the authored grid sizes. In these
-// units every half-ring and half-segment boundary is an integer. The largest
-// shader product is 144 * 2 * GRID_SCALE and fits in u32.
-const GRID_SCALE: u32 = 5_765_760;
-// Keep each control independent. For example, 24 and 72 can disagree
-// on the side of a shared boundary after multiplication in f64.
-const RING_SIZES: &[u32] = &[3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 24, 26, 28, 64, 104];
-const CURVE_SIZES: &[u32] = &[
-    2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 21, 22, 24, 72, 144,
-];
+// The table covers grid sizes 0 through 144. One extra entry keeps
+// the next setting on a 16-byte boundary.
+const GRID_SIZES: u32 = 146;
+// Number of 32-bit words before the grid table in a request.
+const GRID_WORD: usize = 124;
 
-fn resolution(value: f64, sizes: &[u32]) -> u32 {
-    let ticks = (value * f64::from(GRID_SCALE)).floor() as u32;
-    // At an exact boundary the f64 multiply above and the reference's
-    // multiply by the nominal size can round in opposite directions.
-    for &n in sizes {
-        let gpu = (ticks * n + GRID_SCALE / 2) / GRID_SCALE;
-        let reference = (value * f64::from(n)).round() as u32;
-        if gpu < reference {
-            return ticks + 1;
-        }
-        if gpu > reference {
-            return ticks - 1;
-        }
-    }
-    ticks
+// Scale the counts around and along a limb using double precision.
+// Rounding on the GPU can add or drop a side or segment near a half step.
+fn grid_counts(ring_res: f64, curve_res: f64, size: u32) -> [u32; 2] {
+    [ring_res, curve_res].map(|resolution| (f64::from(size) * resolution).round() as u32)
 }
 
 fn check_maps(o: &FloraOptions, bark: Option<&TextureOptions>, limit: u32) -> Result<(), String> {
@@ -184,10 +168,6 @@ impl Request {
             ]
             .map(bits),
         );
-        data.extend([
-            resolution(p.ring_res, RING_SIZES),
-            resolution(p.curve_res, CURVE_SIZES),
-        ]);
         data.extend(
             [
                 p.bark_scale,
@@ -195,6 +175,8 @@ impl Request {
                 p.bark_transition,
                 p.weathering,
                 self.factor,
+                0.,
+                0.,
                 0.,
             ]
             .map(bits),
@@ -257,6 +239,8 @@ impl Request {
         } else {
             [0; 32]
         });
+        debug_assert_eq!(data.len(), GRID_WORD);
+        data.extend((0..GRID_SIZES).flat_map(|n| grid_counts(p.ring_res, p.curve_res, n)));
         woody::pack(p, &mut data);
         data.resize(data.len().next_multiple_of(4), 0);
         data
@@ -748,19 +732,26 @@ mod tests {
 
     #[test]
     fn grid_rounding_matches_reference_across_half_steps() {
-        for sizes in [RING_SIZES, CURVE_SIZES] {
-            for &n in sizes {
-                for k in 0..2 * n {
-                    let tie = (f64::from(k) + 0.5) / f64::from(n);
-                    for value in [tie.next_down(), tie, tie.next_up()] {
-                        let ticks = resolution(value, sizes);
-                        for &base in sizes {
-                            assert_eq!(
-                                (ticks * base + GRID_SCALE / 2) / GRID_SCALE,
-                                (f64::from(base) * value).round() as u32,
-                                "base {base}, resolution {value}"
-                            );
-                        }
+        let oak = crate::test_library::flora("tg_english_oak_full");
+        let mut request = Request::new(&oak.flora, false).unwrap();
+        // For each grid size used by plants, test resolutions just below, at
+        // and just above each point where the rounded count changes.
+        for n in (2..=16_u32).chain([18, 21, 22, 24, 26, 28, 64, 72, 104, 144]) {
+            for k in 0..2 * n {
+                let tie = (f64::from(k) + 0.5) / f64::from(n);
+                for value in [tie.next_down(), tie, tie.next_up()] {
+                    // Use different resolutions to catch swapped side and segment counts.
+                    let curve = 2. - value;
+                    request.p.recipe.ring_res = value;
+                    request.p.recipe.curve_res = curve;
+                    let words = request.words();
+                    let table = words[GRID_WORD..].as_chunks::<2>().0;
+                    for base in 1..=144_u32 {
+                        assert_eq!(
+                            table[base as usize],
+                            [value, curve].map(|v| (f64::from(base) * v).round() as u32),
+                            "base {base}, resolutions {value} and {curve}"
+                        );
                     }
                 }
             }

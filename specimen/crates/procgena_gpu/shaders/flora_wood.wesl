@@ -1,7 +1,7 @@
 import package::flora_continuation::taper;
 // Growth paths keep their original stations. Render detail samples these
 // stations, without moving the attachment used by a child or its leaf spray.
-import package::flora_common::{skin_tag,tag,bone,grid_size,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples,rng};
+import package::flora_common::{skin_tag,tag,bone,ring_sides,curve_segments,p,axes,vertices,Point,UP,PI,unit,emit,reserve,trunk_samples,rng};
 import package::flora_socket::{sample_path,trunk_cols,trunk_rows,junction,collar,roots,reserve_roots,quad};
 import package::texture_bark::relief;
 import package::flora_form::curve;
@@ -246,8 +246,8 @@ fn wood(id:u32,lane:u32){
     let segments=axes[id].segments;
     let visible=segments>0u && !(distant && level>=3u);
     let root=p.grounded!=0u && id>=1u && id<=9u;
-    let cols=select(max(3u,grid_size(axes[id].sides,p.ring_res)),trunk_cols(),id==0u);
-    let rows=max(2u,grid_size(segments,p.curve_res));
+    let cols=select(ring_sides(axes[id].sides),trunk_cols(),id==0u);
+    let rows=curve_segments(segments);
     let joint=junction(id,rows);
     let extra=select(0u,5u,joint.k!=0u);
     let step=sqrt(p.factor);
@@ -322,7 +322,8 @@ fn wood(id:u32,lane:u32){
                 // Both copies of a shared ring must use identical weights.
                 for(var j=0u;j<6u;j++){
                     let row_id=select(y-1u,y,j==2u || j>=4u);
-                    let bend=smoothstep(0.0,select(0.35,0.16,stem),f32(row_id)/f32(h));
+                    // Keep roots fixed in the ground as the tree sways.
+                    let bend=select(smoothstep(0.0,select(0.35,0.16,stem),f32(row_id)/f32(h)),0.0,pinned);
                     tag(select(kind,15u,flare),id,id+1u,bend);
                     if first+j<arrayLength(&vertices){
                         vertices[first+j].padding=skin_tag;
@@ -365,8 +366,8 @@ fn ring_mean(r:Ring, cols:u32, phase:f32) -> vec3f {
 fn shoot_anchor(shoot:u32,t:f32) -> vec3f {
     let omitted=p.factor<0.03 && axes[shoot].level==3u;
     let id=select(shoot,axes[shoot].parent,omitted);
-    let rows=max(2u,grid_size(axes[id].segments,p.curve_res));
-    let cols=max(3u,grid_size(axes[id].sides,p.ring_res));
+    let rows=curve_segments(axes[id].segments);
+    let cols=ring_sides(axes[id].sides);
     let h=max(1u,u32(floor(f32(rows)*sqrt(p.factor)+0.5)));
     let x=select(t,axes[shoot].t,omitted)*f32(h);
     let left=station(u32(floor(x)),rows,h);

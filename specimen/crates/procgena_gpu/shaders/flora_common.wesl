@@ -18,14 +18,17 @@ struct Settings {
     leaf_width:f32, leaf_spacing:f32, leaf_size:f32, spacing:f32,
     shoot_length:f32, variation:f32, leaf_fold:f32, leaf_cup:f32,
     leaf_twist:f32, leaf_curl:f32, lateral:f32, buds:f32,
-    ring_res:u32, curve_res:u32, bark_scale:f32, twig_smooth:f32,
-    bark_transition:f32, weathering:f32, factor:f32, pad:f32,
+    bark_scale:f32, twig_smooth:f32, bark_transition:f32, weathering:f32,
+    factor:f32, pad:array<f32,3>,
     leaf_colour:vec3f, tip_colour:vec3f, young:vec3f,
     surface_roots:f32, groove_scale:f32, groove_depth:f32, grain_lean:f32,
     scars:f32, bark_type:u32, frond_width:f32, frond_arch:f32,
     unfurl:f32, variant:u32, cap_tips:u32, grounded:u32, planes:u32,
     density_hi:f32, density_lo:f32, shrub_hi:f32, shrub_lo:f32, fork_hi:f32, fork_lo:f32,
-    plant:array<vec4u,8>, s:Wood,
+    plant:array<vec4u,8>,
+    // Each grid size stores the number of sides around a limb and segments along it.
+    grid_counts:array<vec2u,146>,
+    s:Wood,
 }
 struct Axis {
     points:array<vec4f,145>,
@@ -148,9 +151,7 @@ fn deposit_leaf(pos:vec3f){
 }
 @group(0) @binding(7) var<storage,read_write> trunk_samples:array<Point>;
 
-// The recipe supplies both resolution controls in units of 1/GRID_SCALE.
-// Match the reference's half-up rounding before applying each grid minimum.
-const GRID_SCALE:u32 = 5765760u;
-fn grid_size(n:u32,resolution:u32) -> u32 {
-    return (n*resolution+GRID_SCALE/2u)/GRID_SCALE;
-}
+// Even at low detail, keep at least three sides to enclose the limb
+// and two segments so it can bend.
+fn ring_sides(authored:u32) -> u32 {return max(3u,p.grid_counts[authored].x);}
+fn curve_segments(authored:u32) -> u32 {return max(2u,p.grid_counts[authored].y);}

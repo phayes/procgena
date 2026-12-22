@@ -31,7 +31,11 @@ fn face(at: u32, a: u32, b: u32, c: u32) -> u32 {
     let ab = vertices[b].point - vertices[a].point;
     let ac = vertices[c].point - vertices[a].point;
     let n = cross(ab, ac);
-    if dot(n, n) <= 0.0 { return at; }
+    // Skip triangles with no area. Check for overlapping corners directly
+    // because GPU rounding can make the area look slightly larger than zero.
+    if all(ab == vec3f(0)) || all(ac == vec3f(0)) || all(ab == ac) || dot(n, n) <= 0.0 {
+        return at;
+    }
     vertices[a].normal += n;
     vertices[b].normal += n;
     vertices[c].normal += n;
