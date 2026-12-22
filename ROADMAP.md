@@ -1953,10 +1953,10 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      - **Still read back once per region:** the placed copies themselves.
        Studio needs them on the CPU to keep cover clear of them and to find
        the copies of a chunk. Gathering them on the GPU from placement's own
-       buffers would save one read and one upload per region, and needs the
-       interface that Bevy will use, so it belongs with the Bevy half.
-     - **Bevy: in progress.** The user chose on 2026-12-22 to build it before
-       S1. Built so far, in `procgena_biome`: placement reads flat ground,
+       buffers would save one read and one upload per region. The Bevy half
+       has the interface it needs (`Ecotope::place_on_gpu`).
+     - **Bevy: built 2026-12-22**, before S1 by the user's choice. In
+       `procgena_biome`, placement reads flat ground,
        `HeightGrid`s and `MaskLayer`s on the GPU, and `Ecotope::place_on_gpu`
        leaves each layer's copies in a GPU buffer, sorted by entry and
        variant. The shared instanced renderer draws straight from such a
@@ -1979,16 +1979,21 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        each stone is an entity. Otherwise cover is read if a game asks for
        the copies (`EcotopeParams::read_copies`), or if a placement is too
        large to keep on the GPU until it is done.
-       On a quiet M1 Max (dev build, 40 m areas, medians of three runs),
-       placing an Ecotope again after its ground changed and handing it to
-       the renderers takes 12 ms for a boulder field (23 ms before the Bevy
-       half) and 272 ms for mature bracken (2.4 s before). A usual frame
-       takes as long as before.
-       Still to do: the pine forest floor. It is placed in 0.64 s, but its
-       assets are only ready after 2.8 s, with a frame of about 90 ms. Find
-       out why, and whether it was so before: the older version didn't
-       finish the same run within two minutes. S1 adds the ground of
-       committed TINs and streaming.
+       Dead wood and mushrooms that a layer already drew are not grown again
+       when it is placed again.
+       On an M1 Max (dev build, 40 m areas), an Ecotope placed again after
+       its ground changed is drawn in the next frame of an app that draws 30
+       frames a second, 38 ms after the change. Before the Bevy half, that
+       was so for a boulder field and mature bracken, but a pine forest
+       floor took 1.8 s. When frames are drawn back to back with no limit,
+       placement waits for them on the GPU. On a quiet machine (medians of
+       three runs) it then takes 8 ms for a boulder field (20 ms before the
+       Bevy half), 0.27 s for mature bracken (2.4 s before) and 0.6 s for a
+       pine forest floor, whose slowest frame takes about 90 ms. S1 adds the
+       ground of committed TINs and streaming.
+     - **Open:** the key of a saved impostor holds one fingerprint for all of
+       a specimen's textures, in no order. If two of them trade settings
+       under their own names, the old impostor is still found.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for

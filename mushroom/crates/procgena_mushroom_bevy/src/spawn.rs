@@ -484,6 +484,11 @@ struct VariantAssets {
 /// triangles.
 type LevelAssets = Option<(Handle<Mesh>, Handle<MushroomMaterial>)>;
 
+/// Names a material: the content hash of its settings (see
+/// [`material_hash`]), the fingerprints of its cap and stem textures (`None`
+/// for one it doesn't draw), and its two-sidedness.
+type MaterialKey = (u64, [Option<[u8; 8]>; 2], bool);
+
 /// Uploaded variants and materials, shared by every entity that needs the
 /// same ones.
 #[derive(Resource, Default)]
@@ -493,11 +498,10 @@ pub(crate) struct MushroomCache {
     /// The clusters of placed layers, while all their bodies are in
     /// `variants`.
     clusters: KnownClusters,
-    /// Materials by the content hash of their settings (see
-    /// [`material_hash`]) and two-sidedness.
-    materials: HashMap<(u64, bool), Handle<MushroomMaterial>>,
-    /// Cap and stem texture images by part and set name, kept for reuse.
-    texture_sets: HashMap<(TexturePart, String), TextureSet>,
+    materials: HashMap<MaterialKey, Handle<MushroomMaterial>>,
+    /// Cap and stem texture images by part and set name, kept for reuse while
+    /// the set's fingerprint, beside them, stays the same.
+    texture_sets: HashMap<(TexturePart, String), ([u8; 8], TextureSet)>,
 }
 
 // --------------------------------------------------------------------------
@@ -1089,13 +1093,6 @@ pub(crate) fn finish_generation(
             continue;
         };
 
-        // The textures painted on every member, for the impostor key.
-        let painted = painted_fingerprint(
-            built.variants.iter().map(|v| &v.options),
-            library.as_deref(),
-            settings.textures.is_some(),
-        );
-
         // Add each variant to Bevy's assets, reusing identical variants that
         // other entities already added.
         let variants: Vec<Arc<VariantAssets>> = built
@@ -1103,6 +1100,14 @@ pub(crate) fn finish_generation(
             .into_iter()
             .map(|v| upload(v, &mut cache, &mut meshes, &mut materials, textures))
             .collect();
+
+        // The textures painted on every member, for the impostor key. They
+        // differ only if some member was uploaded before a texture was edited.
+        let every: Vec<[u8; 8]> = variants.iter().map(|v| v.painted).collect();
+        let painted = match every[..] {
+            [first, ref others @ ..] if others.iter().all(|one| *one == first) => first,
+            _ => content_hash(&every).to_le_bytes(),
+        };
 
         // Spawn one child per member and mesh step. The whole mushroom or
         // cluster switches together, by its size on screen, so every member
@@ -1349,23 +1354,26 @@ fn upload(
     // textures are on.
     let m = &variant.options.material;
     let mut texture_set = |part: TexturePart, name: &Option<String>| match (name, textures) {
-        (Some(set), Some(t)) => Some(
-            cache
-                .texture_sets
-                .entry((part, set.clone()))
-                .or_insert_with(|| {
-                    let [color, normal, orh] = procgena_texture_bevy::generate(
-                        procedural,
-                        library,
-                        asset_server,
-                        set,
-                        t.as_str(),
-                        procgena_texture_bevy::Layout::Orh,
-                    );
-                    TextureSet { color, normal, orh }
-                })
-                .clone(),
-        ),
+        (Some(set), Some(t)) => {
+            let key = (part, set.clone());
+            let current = procgena_texture_bevy::painted_fingerprint(library, [set.as_str()]);
+            if let Some((loaded, images)) = cache.texture_sets.get(&key)
+                && *loaded == current
+            {
+                return Some(images.clone());
+            }
+            let [color, normal, orh] = procgena_texture_bevy::generate(
+                procedural,
+                library,
+                asset_server,
+                set,
+                t.as_str(),
+                procgena_texture_bevy::Layout::Orh,
+            );
+            let images = TextureSet { color, normal, orh };
+            cache.texture_sets.insert(key, (current, images.clone()));
+            Some(images)
+        }
         _ => None,
     };
     let cap = texture_set(TexturePart::Cap, &m.cap_texture);
@@ -1373,10 +1381,15 @@ fn upload(
 
     let o = &variant.options;
     let material_key = material_hash(o);
+    let painted = painted_fingerprint([o], library, textures.is_some());
+    let own = [&m.cap_texture, &m.stem_texture].map(|name| {
+        let name = textures.and(name.as_deref())?;
+        Some(procgena_texture_bevy::painted_fingerprint(library, [name]))
+    });
     let mut material = |double_sided: bool| {
         cache
             .materials
-            .entry((material_key, double_sided))
+            .entry((material_key, own, double_sided))
             .or_insert_with(|| {
                 materials.add(mushroom_material(
                     o,
@@ -1393,7 +1406,6 @@ fn upload(
             .surfaces
             .map(|mesh| (meshes.add(mesh), material(level.double_sided)))
     });
-    let painted = painted_fingerprint([o], library, textures.is_some());
     let assets = Arc::new(VariantAssets { levels, painted });
     cache.variants.insert(variant.key, assets.clone());
     assets
@@ -1991,6 +2003,54 @@ ecotope:
         assert_eq!(kept(&mut app), (false, 4));
         app.world_mut().despawn(third);
         assert_eq!(kept(&mut app), (true, 0));
+    }
+
+    #[test]
+    fn an_edited_texture_is_made_again() {
+        let mut app = app();
+        procgena_texture_bevy::install(&mut app);
+        app.world_mut().resource_mut::<SpawnSettings>().textures =
+            Some(procgena_mushroom::TextureSize::Size512);
+
+        // The fingerprint, cap material and cap images of a fly agaric with
+        // `sides` around its cap, and its impostor's key.
+        let draw = |app: &mut App, sides: u32| {
+            let mut options = builtin("fly_agaric").mushroom.clone();
+            options.material.cap_texture = Some("fly_agaric_cap".to_owned());
+            options.game_level.cap_sides = sides;
+            let level = content_hash(&drawn_lod(&options).game);
+            let entity = app.world_mut().spawn(MushroomParams::new(options)).id();
+            run_until_finished(app, entity);
+            let cache = app.world().resource::<MushroomCache>();
+            let mut variants = cache.variants.iter();
+            let (_, assets) = variants.find(|((_, game), _)| *game == level).unwrap();
+            let material = assets.levels[0].as_ref().unwrap().1.id();
+            let set = (TexturePart::Cap, "fly_agaric_cap".to_owned());
+            let (_, images) = &cache.texture_sets[&set];
+            let key = app.world().get::<SingleImpostor>(entity).unwrap().key;
+            ((assets.painted, material, images.color.id()), key)
+        };
+        let (before, key) = draw(&mut app, 12);
+        assert_eq!(draw(&mut app, 14).0, before, "the same texture is reused");
+
+        // Another texture under the same name.
+        let mut library = app
+            .world_mut()
+            .resource_mut::<procgena_core_bevy::AssetLibrary>();
+        let mut edited = (**library).clone();
+        let text = "name: Edited\ntexture:\n  pattern: cap\n  default_seed: 5\n";
+        edited.add("texture", "fly_agaric_cap", text, None).unwrap();
+        library.set(edited);
+        let (after, _) = draw(&mut app, 16);
+        assert_ne!(after.0, before.0);
+        assert_ne!(after.1, before.1);
+        assert_ne!(after.2, before.2);
+
+        // A mushroom drawn with meshes from before the edit still wears the
+        // old texture, and its impostor is keyed by that one.
+        let (again, again_key) = draw(&mut app, 12);
+        assert_eq!((again.0, again.1), (before.0, before.1));
+        assert!(again_key == key);
     }
 
     #[test]
