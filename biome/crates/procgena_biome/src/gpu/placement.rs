@@ -260,6 +260,21 @@ pub(crate) struct LayerPlan<'a> {
 }
 
 impl LayerPlan<'_> {
+    fn solid(&self) -> bool {
+        self.layer.algorithm == Algorithm::Points
+    }
+
+    /// The largest radius of a copy in fixed units, without the clearance.
+    fn radius(&self) -> i64 {
+        let entries = self.layer.entries.values();
+        let radii = entries.map(|e| crate::widest_radius(&e.placement));
+        radii.max().unwrap_or(0)
+    }
+
+    fn clearance(&self) -> i64 {
+        to_fixed(self.layer.clearance.into())
+    }
+
     /// The entries that can grow, numbered from 1 in the GPU's records.
     fn entries(&self) -> Vec<(&ChildKey, &Entry)> {
         let grows = |(_, e): &(_, &Entry)| e.placement.density > 0.;
@@ -279,7 +294,7 @@ impl LayerPlan<'_> {
                 centre,
                 radius: i64::from(r.clearance),
             };
-            if self.layer.algorithm == Algorithm::Points {
+            if self.solid() {
                 footprints.push(footprint);
             }
             if r.owned != 0 {
@@ -375,7 +390,25 @@ struct Record {
     owned: u32,
     at: [i32; 2],
     clearance: i32,
-    index: u32,
+    link: u32,
+}
+
+/// Set in the link of a copy that an earlier layer took the place of. Matches
+/// copies.wesl.
+const GIVES_WAY: u32 = 1 << 31;
+
+/// The solid copies of one tile sorted into bins, seen from another tile.
+/// Matches exclude.wesl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Bins {
+    corner: [i32; 2],
+    count: [i32; 2],
+    width: i32,
+    largest: i32,
+    offset: [i32; 2],
+    clearance: i32,
+    pad: [u32; 3],
 }
 
 fn relative(p: Fixed2, origin: Fixed2) -> [i32; 2] {
@@ -503,12 +536,40 @@ const MOST_HELD: u64 = 48 << 20;
 /// each tile can take a dozen on every thread that places.
 const MOST_TILES: usize = 24;
 
+fn most_tiles() -> usize {
+    #[cfg(test)]
+    if let Some(tiles) = tests::TILES.get() {
+        return tiles;
+    }
+    MOST_TILES
+}
+
+/// The most memory the solid copies of a request take on the GPU, in bytes.
+/// Requests with more settle their footprints on the host.
+const MOST_KEPT: u64 = 128 << 20;
+
+fn most_kept() -> u64 {
+    #[cfg(test)]
+    if let Some(kept) = tests::KEPT.get() {
+        return kept;
+    }
+    MOST_KEPT
+}
+
+/// The most times that one tile is tested against another before waiting for
+/// the GPU.
+const MOST_TESTS: usize = 4096;
+
 /// Bytes before the spacing flags of a tile: its probe and copy counts, and
 /// how many of its passes ran.
 const COUNTS: u64 = 12;
 
-/// The passes of a tile that count themselves.
+/// The passes of a tile that count themselves, before its copies are linked.
 const PASSES: u32 = 3;
+
+/// The most bytes of copies to read without knowing how many there are, which
+/// saves waiting for the counts first.
+const MOST_UNSEEN: u64 = 4 << 20;
 
 /// The error for work that the GPU gave up on, which wgpu doesn't report.
 const STOPPED: &str = "The GPU stopped before it had placed everything";
@@ -517,6 +578,15 @@ const STOPPED: &str = "The GPU stopped before it had placed everything";
 struct Batch {
     encoder: CommandEncoder,
     tiles: Vec<Tile>,
+    /// Tiles recorded in `encoder` itself. Solid ones stay in `tiles` for
+    /// longer, until they are settled.
+    recorded: usize,
+    /// How often `encoder` tests one tile against another.
+    tests: usize,
+    /// Memory kept for the solid copies of the whole request, in bytes.
+    kept: u64,
+    /// Whether the solid copies need more than [`MOST_KEPT`].
+    crowded: bool,
     /// Whether some tile had more candidates than there was room for.
     overflowed: bool,
 }
@@ -534,15 +604,56 @@ fn room(cells: u32, chance: u32) -> u32 {
 }
 
 /// One tile of a layer, and the buffers its copies end up in.
+#[derive(Clone)]
 struct Tile {
     /// The layer's index among those placed together.
     layer: usize,
     origin: Fixed2,
+    /// The cells whose copies the tile holds. No other tile of the layer
+    /// holds any of theirs.
+    emit: FixedRect,
     capacity: u32,
-    /// Working memory it takes, in bytes.
+    /// Room for its copies.
+    room: u32,
+    /// Working memory it takes until it is submitted, in bytes.
     held: u64,
+    /// The passes that must have counted themselves.
+    passes: u32,
+    /// Whether nothing recorded later changes its copies.
+    settled: bool,
     counts: Buffer,
     records: Buffer,
+}
+
+/// The solid copies of a tile, for others to keep clear of.
+struct Solid {
+    tile: Tile,
+    prefix: AddressPrefix,
+    /// The first copy in each bin.
+    heads: Buffer,
+    bins: Bins,
+}
+
+impl Solid {
+    /// Whether discs of up to `radius` centred in `area` can overlap any of
+    /// the copies' footprints.
+    fn reaches(&self, area: FixedRect, radius: i64) -> bool {
+        let near = self.tile.emit.grow(i64::from(self.bins.largest) + radius);
+        near.min.x < area.max.x
+            && area.min.x < near.max.x
+            && near.min.z < area.max.z
+            && area.min.z < near.max.z
+    }
+
+    /// The bins as seen from a tile with this origin, whose layer has this
+    /// clearance.
+    fn seen_from(&self, origin: Fixed2, clearance: i64) -> Bins {
+        Bins {
+            offset: relative(origin, self.tile.origin),
+            clearance: clearance as i32,
+            ..self.bins
+        }
+    }
 }
 
 /// A copy with its row and column among the layer's cells, and its exact spot.
@@ -551,86 +662,298 @@ type Found = ((i64, i64), Record, Fixed2);
 /// A layer's copies, and the footprints of the solid ones.
 type Copies = (Vec<Instance>, Vec<Disc>);
 
+/// What became of an attempt to place some layers.
+enum Outcome {
+    /// Everything found for each layer.
+    Found(Vec<Vec<Found>>),
+    /// The solid copies need more than [`MOST_KEPT`].
+    Crowded,
+    /// A tile had more candidates than there was room for.
+    Overflowed,
+}
+
 impl Engine {
-    /// The copies and the footprints of each of `layers`, which must not
-    /// depend on one another.
-    pub(crate) fn place(&self, layers: &[LayerPlan<'_>]) -> Result<Vec<Copies>, String> {
+    /// The copies and the footprints of each of `layers`. With `ordered`, the
+    /// layers must be in placement order and keep clear of one another:
+    /// ground and masks can't be closures then, and the result is `None` if
+    /// the solid copies take too much memory. Without it, each is placed as
+    /// if it were alone.
+    pub(crate) fn place(
+        &self,
+        layers: &[LayerPlan<'_>],
+        ordered: bool,
+    ) -> Result<Option<Vec<Copies>>, String> {
         // Start again with room for every cell if there turns out to be more
         // candidates than expected.
-        let found = match self.find(layers, room)? {
-            Some(found) => found,
-            None => self
-                .find(layers, |cells, _| cells)?
-                .ok_or("Placement compute exceeded its batch capacity")?,
+        let mut found = self.find(layers, ordered, room)?;
+        if matches!(found, Outcome::Overflowed) {
+            found = self.find(layers, ordered, |cells, _| cells)?;
+        }
+        let found = match found {
+            Outcome::Found(found) => found,
+            Outcome::Crowded => return Ok(None),
+            Outcome::Overflowed => {
+                return Err("Placement compute exceeded its batch capacity".into());
+            }
         };
-        Ok(layers
-            .iter()
-            .zip(found)
-            .map(|(src, found)| src.copies(found))
-            .collect())
+        let copies = layers.iter().zip(found);
+        Ok(Some(copies.map(|(src, found)| src.copies(found)).collect()))
     }
 
-    /// Everything found for each of `layers`, or `None` if a tile had more
-    /// candidates than `room` allows for its cells and chance.
+    /// Finds the copies of each of `layers`, with as much space for the
+    /// candidates of a tile as `room` allows for its cells and chance.
     fn find(
         &self,
         layers: &[LayerPlan<'_>],
+        ordered: bool,
         room: fn(u32, u32) -> u32,
-    ) -> Result<Option<Vec<Vec<Found>>>, String> {
+    ) -> Result<Outcome, String> {
         // Record as many tiles as memory allows before waiting for the GPU.
         let mut batch = Batch {
             encoder: self.encoder(),
             tiles: Vec::new(),
+            recorded: 0,
+            tests: 0,
+            kept: 0,
+            crowded: false,
             overflowed: false,
         };
         let mut found: Vec<Vec<Found>> = layers.iter().map(|_| Vec::new()).collect();
-        for (i, src) in layers.iter().enumerate() {
-            self.record(&mut batch, i, layers, room, &mut found)
-                .map_err(|e| format!("{}: {e}", src.key))?;
+        let mut record = |batch: &mut Batch, i: usize, above: &[&Solid]| {
+            self.record(batch, i, layers, above, ordered, room, &mut found)
+                .map_err(|e| format!("{}: {e}", layers[i].key))
+        };
+        if ordered {
+            let mut solids: Vec<Solid> = Vec::new();
+            let mut start = 0;
+            for stage in layers.chunk_by(|a, b| a.layer.priority == b.layer.priority) {
+                let stage = start..start + stage.len();
+                start = stage.end;
+
+                // Place the solid layers against the higher priorities alone,
+                // then settle them among themselves.
+                let higher = solids.len();
+                let above: Vec<_> = solids.iter().collect();
+                for i in stage.clone().filter(|&i| layers[i].solid()) {
+                    record(&mut batch, i, &above)?;
+                }
+                if batch.crowded {
+                    // Other requests can rely on ground surveyed in this
+                    // batch, so submit it even if its copies are of no use.
+                    self.finish(&mut batch.encoder)?;
+                    layers.iter().for_each(|l| l.transitions.waiting.set(0));
+                    return Ok(Outcome::Crowded);
+                }
+                self.settle(&mut batch, layers, &mut solids)?;
+
+                // Then the cover, clear of the solid layers before it.
+                for i in stage.filter(|&i| !layers[i].solid()) {
+                    let (above, beside) = solids.split_at(higher);
+                    let earlier = beside.iter().filter(|s| s.prefix < layers[i].prefix);
+                    record(
+                        &mut batch,
+                        i,
+                        &above.iter().chain(earlier).collect::<Vec<_>>(),
+                    )?;
+                }
+            }
+        } else {
+            for i in 0..layers.len() {
+                record(&mut batch, i, &[])?;
+            }
         }
+
         self.collect(&mut batch, layers, &mut found)?;
-        Ok((!batch.overflowed).then_some(found))
+        Ok(if batch.overflowed {
+            Outcome::Overflowed
+        } else {
+            Outcome::Found(found)
+        })
     }
 
-    /// Reads the copies of every tile in `batch` into `found`, and empties it.
+    /// Makes the tiles of `batch` that aren't settled give way to one another
+    /// where they overlap, and adds them to `solids`.
+    fn settle(
+        &self,
+        batch: &mut Batch,
+        layers: &[LayerPlan<'_>],
+        solids: &mut Vec<Solid>,
+    ) -> Result<(), String> {
+        let first = solids.len();
+        let unsettled = batch.tiles.iter_mut().filter(|t| !t.settled);
+        let mut open: Vec<&mut Tile> = unsettled.collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        let mut pass = batch.encoder.begin_compute_pass(&Default::default());
+        for tile in &mut open {
+            tile.settled = true;
+            tile.passes = PASSES + 1;
+
+            // Bins at least 4 m wide, and at most 65 on each axis.
+            let src = &layers[tile.layer];
+            let FixedRect { min, max } = tile.emit;
+            let extent = I64Vec2::new(max.x - min.x, max.z - min.z);
+            let width = (extent.max_element() / 64 + 1).max(4 * 256);
+            let count = (extent - 1) / width + 1;
+            let bins = Bins {
+                corner: relative(min, tile.origin),
+                count: count.as_ivec2().to_array(),
+                width: width as i32,
+                largest: (src.radius() + src.clearance()) as i32,
+                ..Zeroable::zeroed()
+            };
+            let heads = self.output("Bins of solid copies", 4 * count.element_product() as u64);
+            self.run(
+                &mut pass,
+                &self.k().link,
+                &[
+                    (0, &self.uniform("Bins", &bins)),
+                    (1, &heads),
+                    (2, &tile.counts),
+                    (3, &tile.records),
+                ],
+                tile.room,
+            );
+            solids.push(Solid {
+                tile: Tile::clone(tile),
+                prefix: src.prefix,
+                heads,
+                bins,
+            });
+        }
+        drop(pass);
+
+        // Compare each tile with those of every earlier layer. Each test counts
+        // itself among the tile's passes.
+        let mut pairs = Vec::new();
+        for (tile, (i, target)) in open.iter_mut().zip(solids.iter().enumerate().skip(first)) {
+            let radius = layers[target.tile.layer].radius();
+            let earlier = solids[first..i]
+                .iter()
+                .filter(|s| s.prefix < target.prefix && s.reaches(target.tile.emit, radius));
+            let before = pairs.len();
+            pairs.extend(earlier.map(|source| (source, target)));
+            tile.passes += (pairs.len() - before) as u32;
+        }
+        for pairs in pairs.chunks(MOST_TESTS) {
+            if batch.tests + pairs.len() > MOST_TESTS {
+                self.finish(&mut batch.encoder)?;
+                batch.tests = 0;
+            }
+            batch.tests += pairs.len();
+            let mut pass = batch.encoder.begin_compute_pass(&Default::default());
+            for (source, target) in pairs {
+                let clearance = layers[target.tile.layer].clearance();
+                let bins = source.seen_from(target.tile.origin, clearance);
+                self.run(
+                    &mut pass,
+                    &self.k().settle,
+                    &[
+                        (0, &self.uniform("Bins", &bins)),
+                        (1, &source.heads),
+                        (3, &source.tile.records),
+                        (6, &target.tile.records),
+                        (7, &target.tile.counts),
+                    ],
+                    target.tile.room,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Runs `kernel` over `items` in `pass`, with buffers at these bindings.
+    fn run(
+        &self,
+        pass: &mut ComputePass<'_>,
+        kernel: &Kernel,
+        buffers: &[(u32, &Buffer)],
+        items: u32,
+    ) {
+        let entries: Vec<_> = buffers
+            .iter()
+            .map(|(binding, buffer)| BindGroupEntry {
+                binding: *binding,
+                resource: buffer.as_entire_binding(),
+            })
+            .collect();
+        let bind = self.device().create_bind_group(&BindGroupDescriptor {
+            label: Some("Placement"),
+            layout: &kernel.layout,
+            entries: &entries,
+        });
+        pass.set_pipeline(&kernel.pipeline);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.dispatch_workgroups(items.div_ceil(64), 1, 1);
+    }
+
+    /// Submits `batch` and moves the copies of its settled tiles into `found`.
+    /// The others stay in the batch.
     fn collect(
         &self,
         batch: &mut Batch,
         layers: &[LayerPlan<'_>],
         found: &mut [Vec<Found>],
     ) -> Result<(), String> {
-        let tiles = std::mem::take(&mut batch.tiles);
-        if tiles.is_empty() {
+        if batch.recorded == 0 && batch.tiles.is_empty() {
             return Ok(());
         }
-        let encoder = std::mem::replace(&mut batch.encoder, self.encoder());
         for src in layers {
             src.transitions.waiting.set(0);
         }
+        batch.recorded = 0;
+        batch.tests = 0;
+        let all = std::mem::take(&mut batch.tiles);
+        let (tiles, open): (Vec<_>, Vec<_>) = all.into_iter().partition(|t| t.settled);
+        batch.tiles = open;
+        let record = size_of::<Record>() as u64;
+        for tile in &mut batch.tiles {
+            // The batch keeps count of what is left.
+            tile.held = 0;
+        }
+        if tiles.is_empty() {
+            return self.finish(&mut batch.encoder);
+        }
+        let encoder = std::mem::replace(&mut batch.encoder, self.encoder());
 
-        // Read the counts first, then only as many copies as there are.
-        let counts: Vec<_> = tiles.iter().map(|t| (&t.counts, 0, COUNTS)).collect();
-        let counts = self.compute.read_slices(encoder, &counts)?;
-        let mut slices = Vec::new();
+        // Read a few copies whole, along with their counts. Otherwise read
+        // the counts first, then only as many copies as there are.
+        let mut slices: Vec<_> = tiles.iter().map(|t| (&t.counts, 0, COUNTS)).collect();
+        let whole = |t: &Tile| u64::from(t.room) * record;
+        let unseen = tiles.iter().map(whole).sum::<u64>() <= MOST_UNSEEN;
+        if unseen {
+            slices.extend(tiles.iter().map(|t| (&t.records, 0, whole(t))));
+        }
+        let mut counts = self.read(encoder, &slices)?;
+        let mut copies = counts.split_off(tiles.len());
+        let mut sizes = Vec::new();
         for (tile, bytes) in tiles.iter().zip(counts) {
             let [requested, committed, done] = bytemuck::pod_read_unaligned::<[u32; 3]>(&bytes);
             if requested > tile.capacity {
                 batch.overflowed = true;
-                continue;
+                return Ok(());
             }
-            if done != PASSES {
+            if done != tile.passes {
                 return Err(STOPPED.into());
             }
-            if committed > tile.capacity {
+            if committed > tile.room {
                 return Err("Placement compute exceeded its batch capacity".into());
             }
-            let bytes = u64::from(committed) * size_of::<Record>() as u64;
-            slices.push((&tile.records, 0, bytes));
+            sizes.push(u64::from(committed) * record);
         }
-        if batch.overflowed || slices.iter().all(|s| s.2 == 0) {
-            return Ok(());
+        if unseen {
+            for (bytes, &size) in copies.iter_mut().zip(&sizes) {
+                bytes.truncate(size as usize);
+            }
+        } else {
+            let slices: Vec<_> = tiles
+                .iter()
+                .zip(sizes)
+                .map(|(t, size)| (&t.records, 0, size))
+                .collect();
+            copies = self.read(self.encoder(), &slices)?;
         }
-        let copies = self.compute.read_slices(self.encoder(), &slices)?;
 
         for (tile, bytes) in tiles.iter().zip(copies) {
             let stride = layers[tile.layer].stride;
@@ -638,6 +961,9 @@ impl Engine {
                 let r: Record = bytemuck::pod_read_unaligned(raw);
                 if r.species == 0 {
                     return Err(STOPPED.into());
+                }
+                if r.link & GIVES_WAY != 0 {
+                    continue;
                 }
                 let centre = Fixed2::new(
                     tile.origin.x + i64::from(r.at[0]),
@@ -651,17 +977,24 @@ impl Engine {
         Ok(())
     }
 
-    /// Records the tiles of layer `index` in `batch`. Reads the batch first
-    /// whenever another tile would take too much memory.
+    /// Records the tiles of layer `index` in `batch`, clear of `above`.
+    /// Collects the batch first whenever another tile would take too much
+    /// memory. With `ordered`, solid tiles stay unsettled, and nothing more is
+    /// recorded once they are too many.
+    #[allow(clippy::too_many_arguments)]
     fn record(
         &self,
         batch: &mut Batch,
         index: usize,
         layers: &[LayerPlan<'_>],
+        above: &[&Solid],
+        ordered: bool,
         room: fn(u32, u32) -> u32,
         found: &mut [Vec<Found>],
     ) -> Result<(), String> {
         let src = &layers[index];
+        let radius = src.radius();
+        let kept = ordered && src.solid();
         let grid = Lattice::new(src.layer.cell);
         let cell = grid.cell_fixed();
         let block = cell * src.stride;
@@ -792,18 +1125,48 @@ impl Engine {
                 let held = u64::from(cells) * 56
                     + u64::from(plan.capacity) * 380
                     + size_of_val(barriers.as_slice()) as u64;
+                let near: Vec<_> = above
+                    .iter()
+                    .copied()
+                    .filter(|s| s.reaches(bounds, radius))
+                    .collect();
+
+                // Copies, spacing flags, bins and the buffers' own overhead
+                // last as long as the request.
+                let copies = plan.capacity.min((b - a).element_product() as u32);
+                if kept {
+                    let record = size_of::<Record>() as u64;
+                    batch.kept += u64::from(copies) * record + u64::from(cells) * 8 + (64 << 10);
+                    batch.crowded |= batch.kept > most_kept();
+                }
+                if batch.crowded {
+                    return Ok(());
+                }
+
                 let before: u64 = batch.tiles.iter().map(|t| t.held).sum();
-                if before + held > MOST_HELD || batch.tiles.len() == MOST_TILES {
+                if before + held > MOST_HELD
+                    || batch.recorded >= most_tiles()
+                    || batch.tests + near.len() > MOST_TESTS
+                {
                     self.collect(batch, layers, found)?;
                 }
+                batch.recorded += 1;
+                batch.tests += near.len();
                 let encoder = &mut batch.encoder;
-                let tile =
-                    self.dispatch(encoder, src, plan, origin, bounds, &species, &barriers)?;
+                let tile = self.dispatch(
+                    encoder, src, plan, copies, origin, bounds, &species, &barriers, &near,
+                )?;
+                let corner = |p: I64Vec2| (start + p) * block;
+                let [min, max] = [corner(a), corner(b)].map(|p| Fixed2::new(p.x, p.y));
                 batch.tiles.extend(tile.map(|(counts, records)| Tile {
                     layer: index,
                     origin,
+                    emit: FixedRect::new(min, max),
                     capacity: plan.capacity,
+                    room: copies,
                     held,
+                    passes: PASSES,
+                    settled: !kept,
                     counts,
                     records,
                 }));
@@ -909,16 +1272,20 @@ impl Engine {
     /// Records one tile in `encoder`. Returns the buffers its counts and its
     /// copies end up in, or `None` if it has no candidates. Ground and masks
     /// given as closures are asked at once, which submits what is recorded.
+    /// Candidates in the footprints of `above` are dropped. `copies` is the
+    /// most copies that the tile can have.
     #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &self,
         encoder: &mut CommandEncoder,
         src: &LayerPlan<'_>,
         mut plan: Plan,
+        copies: u32,
         origin: Fixed2,
         bounds: FixedRect,
         species: &[Species],
         obstacles: &[[i32; 4]],
+        above: &[&Solid],
     ) -> Result<Option<(Buffer, Buffer)>, String> {
         let n = plan.size[0] * plan.size[1];
         let points = u64::from(n);
@@ -930,7 +1297,10 @@ impl Engine {
         let sites = self.output("Ranked cells", points * 48);
         let probes = self.output("Candidate probes", candidates * 16);
         let flags = self.output("Batch counts and spacing rounds", COUNTS + points * 8);
-        let records = self.output("Placed copies", candidates * size_of::<Record>() as u64);
+        let records = self.output(
+            "Placed copies",
+            u64::from(copies) * size_of::<Record>() as u64,
+        );
         let empty = self.output("No terrain samples", size_of::<AreaSample>() as u64);
         let mut weights = empty.clone();
         let mut samples = empty.clone();
@@ -984,13 +1354,28 @@ impl Engine {
             pass.set_pipeline(&kernels[0]);
             pass.set_bind_group(0, &candidates, &[]);
             pass.dispatch_workgroups(workgroups, 1, 1);
+            for solid in above {
+                let bins = solid.seen_from(origin, src.clearance());
+                self.run(
+                    &mut pass,
+                    &self.k().exclude,
+                    &[
+                        (0, &self.uniform("Bins", &bins)),
+                        (1, &solid.heads),
+                        (3, &solid.tile.records),
+                        (4, &sites),
+                        (5, &probes),
+                    ],
+                    n,
+                );
+            }
         }
         let custom = matches!(src.provider, Surface::Custom);
         // Opaque callbacks, including caller-supplied canonical ground, are
         // spatial inputs. They only answer probes selected by the GPU.
         if custom || src.input.mask.is_some() {
             let mut submit = || std::mem::replace(&mut *encoder, self.encoder());
-            let values = self.compute.read_slices(submit(), &[(&flags, 0, COUNTS)])?;
+            let values = self.read(submit(), &[(&flags, 0, COUNTS)])?;
             src.transitions.waiting.set(0);
             let [requested, _, done] = bytemuck::pod_read_unaligned::<[u32; 3]>(&values[0]);
             if requested > plan.capacity {
@@ -1003,9 +1388,7 @@ impl Engine {
             if requested == 0 {
                 return Ok(None);
             }
-            let bytes = self
-                .compute
-                .read_slices(submit(), &[(&probes, 0, u64::from(requested) * 16)])?;
+            let bytes = self.read(submit(), &[(&probes, 0, u64::from(requested) * 16)])?;
             let mut responses: Vec<[f32; 4]> = bytemuck::pod_collect_to_vec(&bytes[0]);
             for sample in &mut responses {
                 let at = centre + DVec2::new(f64::from(sample[0]), f64::from(sample[1]));
@@ -1070,6 +1453,10 @@ mod tests {
     thread_local! {
         /// Overrides the room for a tile's candidates.
         pub static ROOM: Cell<Option<u32>> = const { Cell::new(None) };
+        /// Overrides the most tiles in a batch.
+        pub static TILES: Cell<Option<usize>> = const { Cell::new(None) };
+        /// Overrides the most memory for the solid copies of a request.
+        pub static KEPT: Cell<Option<u64>> = const { Cell::new(None) };
     }
 
     #[test]
@@ -1099,5 +1486,33 @@ mod tests {
         let crowded = place();
         ROOM.set(None);
         assert_eq!(crowded, expected);
+
+        // Nor does it matter how many tiles are read together.
+        TILES.set(Some(1));
+        let alone = place();
+        TILES.set(None);
+        assert_eq!(alone, expected);
+
+        // Nor whether the footprints are settled on the host.
+        KEPT.set(Some(0));
+        let staged = place();
+        KEPT.set(None);
+        assert_eq!(staged, expected);
+    }
+
+    #[test]
+    fn a_request_waits_for_the_gpu_once_however_many_priorities_it_has() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.load_assets(&assets_dir()).unwrap();
+        let recipe: Arc<EcotopeRecipe> = library.resolve("boulder_field").unwrap();
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(48.));
+        let placed = recipe.ecotope.place_flat(area, 5).unwrap();
+        let priorities: BTreeSet<_> = placed.layers().iter().map(|l| l.priority()).collect();
+        assert!(priorities.len() >= 3);
+
+        WAITS.set(0);
+        recipe.ecotope.place_flat(area, 5).unwrap();
+        assert_eq!(WAITS.get(), 1);
     }
 }

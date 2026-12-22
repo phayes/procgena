@@ -4,7 +4,7 @@ use glam::{DVec2, Vec2};
 use procgena_biome::{
     Algorithm, BiomeFile, BiomeRecipe, BlendedLand, EcotopePlacement, PlacementArea, PlacementInput,
 };
-use procgena_core::{CopyAddress, FlatGround, placement::Disc};
+use procgena_core::{ChildKey, CopyAddress, FlatGround, placement::Disc};
 use procgena_terrain::{ElevationOptions, Landform, RegionGraph, RegionGraphOptions, RegionKey};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -270,6 +270,59 @@ fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
     }
     assert!(unseen > 0, "of {}", whole.len());
     assert_eq!(pieces, whole);
+}
+
+#[test]
+fn a_mask_that_allows_everything_changes_nothing() {
+    // With a mask the host settles the footprints of one priority after
+    // another. Without one the GPU does all of it.
+    let crowd = |tied: bool| {
+        let source = land(12.);
+        source.clone().with_biomes(move |key| {
+            // Grow everything on the same ground. When `tied`, the stones and
+            // trees grow four times over, so that they compete with others of
+            // the same priority, close enough together for chains of them to
+            // overlap.
+            let mut biome = (*source.biome(key)?).clone();
+            let mut rules = std::mem::take(&mut biome.ecotope_rules);
+            for rule in &mut rules {
+                rule.landforms.clear();
+                let layers = rule.ecotope.layers.values_mut().filter(|_| tied);
+                for layer in layers.filter(|l| l.algorithm == Algorithm::Points) {
+                    layer.clearance += 1.;
+                }
+            }
+            biome.ecotope_rules = rules.clone();
+            for i in 1..if tied { 4 } else { 1 } {
+                for mut rule in rules.iter().cloned() {
+                    let layers = &mut rule.ecotope.layers;
+                    layers.retain(|_, l| l.algorithm == Algorithm::Points);
+                    if !layers.is_empty() {
+                        rule.key = ChildKey::new(format!("{}_{i}", rule.key)).unwrap();
+                        biome.ecotope_rules.push(rule);
+                    }
+                }
+            }
+            Ok(Arc::new(biome))
+        })
+    };
+    let solid = |placed: &EcotopePlacement| {
+        let layers = placed.layers().iter();
+        layers
+            .filter(|l| l.settings.algorithm == Algorithm::Points)
+            .map(|l| l.copies().len())
+            .collect::<Vec<_>>()
+    };
+    for land in [crowd(false), crowd(true)] {
+        let centre = border(&land);
+        let area = PlacementArea::new(centre, Vec2::splat(64.));
+        let input = PlacementInput::new(&FlatGround, area, 0);
+        let placed = place(&land, centre - 32., centre + 32.);
+        let masked = land.place(input.with_mask(&|_: DVec2| 1.)).unwrap();
+        assert!(solid(&placed).iter().filter(|&&n| n > 0).count() > 1);
+        assert_eq!(solid(&placed), solid(&masked));
+        assert_eq!(copies(&placed), copies(&masked));
+    }
 }
 
 #[test]

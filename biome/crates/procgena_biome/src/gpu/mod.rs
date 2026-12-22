@@ -14,6 +14,12 @@ pub(crate) use placement::{LayerPlan, Surface, Transitions};
 
 static RENDERER: RwLock<Option<Compute>> = RwLock::new(None);
 
+#[cfg(test)]
+thread_local! {
+    /// How often placement on this thread has waited for the GPU.
+    static WAITS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// Share a renderer's device with the placement workers. In a standalone
 /// client the first placement opens the common headless compute device.
 pub fn set_placement_device(device: &Device, queue: &Queue) {
@@ -26,7 +32,16 @@ pub fn set_placement_device(device: &Device, queue: &Queue) {
 struct Kernels {
     layout: BindGroupLayout,
     placement: [ComputePipeline; 5],
+    link: Kernel,
+    exclude: Kernel,
+    settle: Kernel,
     coverage: ComputePipeline,
+}
+
+/// A pipeline and the layout of its only bind group.
+struct Kernel {
+    pipeline: ComputePipeline,
+    layout: BindGroupLayout,
 }
 
 impl Kernels {
@@ -90,6 +105,12 @@ impl Kernels {
         let module = shader(include_str!(concat!(env!("OUT_DIR"), "/placement.wgsl")));
         let placement = ["candidates", "qualify", "space_odd", "space_even", "commit"]
             .map(|name| kernel(&module, name, Some(&pipeline_layout)));
+        let module = shader(include_str!(concat!(env!("OUT_DIR"), "/exclude.wgsl")));
+        let [link, exclude, settle] = ["link", "exclude", "settle"].map(|name| {
+            let pipeline = kernel(&module, name, None);
+            let layout = pipeline.get_bind_group_layout(0);
+            Kernel { pipeline, layout }
+        });
         let coverage = kernel(
             &shader(include_str!(concat!(env!("OUT_DIR"), "/coverage.wgsl"))),
             "coverage",
@@ -101,6 +122,9 @@ impl Kernels {
         Ok(Self {
             layout,
             placement,
+            link,
+            exclude,
+            settle,
             coverage,
         })
     }
@@ -141,9 +165,23 @@ impl Engine {
         self.device().create_command_encoder(&Default::default())
     }
 
+    /// Submits `encoder`'s commands and reads each of `slices`: a buffer, and
+    /// the offset and size in bytes of the part to read.
+    fn read(
+        &self,
+        encoder: CommandEncoder,
+        slices: &[(&Buffer, u64, u64)],
+    ) -> Result<Vec<Vec<u8>>, String> {
+        #[cfg(test)]
+        WAITS.set(WAITS.get() + 1);
+        self.compute.read_slices(encoder, slices)
+    }
+
     /// Submits `encoder`'s commands, waits for them and starts a new encoder
     /// in its place.
     fn finish(&self, encoder: &mut CommandEncoder) -> Result<(), String> {
+        #[cfg(test)]
+        WAITS.set(WAITS.get() + 1);
         let commands = std::mem::replace(encoder, self.encoder()).finish();
         let submission = self.compute.queue().submit([commands]);
         self.device()

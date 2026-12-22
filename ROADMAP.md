@@ -1894,15 +1894,24 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      are settled together across regions, so the margin of a request stays
      bounded.
   3. Every layer of a request in one GPU submission, with one read at the
-     end. **In progress.** Built: a request samples the ground of its
-     landform blends once for each blend width, and works out each rule's
-     density once. Blends that need more than 1400 nodes along a side, or
-     256 MiB in all, still repeat this for every layer and tile. Tiles of
-     layers that don't depend on one another share a submission, up to 24
-     of them, and are read together. Buffers fit the candidates a layer's
-     density leads to expect, and a tile with more is placed again. Left:
-     footprints and ties still come back to the host for every priority.
-     Limits that remain:
+     end. **Built 2026-12-21**, and still to be timed on a quiet machine. A
+     request samples the ground of its landform blends once for each blend
+     width, and works out each rule's density once. Footprints and ties are
+     settled on the GPU, so the number of priorities adds no reads. Buffers
+     fit the candidates a layer's density leads to expect, and a tile with
+     more is placed again. Limits that remain:
+     - A request waits for the GPU more than once if it has more than 24
+       tiles, 48 MiB of working memory or 4096 comparisons between tiles, if
+       it reads more than 4 MiB of copies, if its landform blends take
+       several steps, or if a tile has to be placed again.
+     - Footprints are still settled on the host, one priority after another,
+       for masks and grounds given as closures, for cached footprints, and
+       for requests whose solid copies take more than 128 MiB with their
+       working memory.
+     - Blends that need more than 1400 nodes along a side, or 256 MiB in
+       all, repeat their samples for every layer and tile. Keeping the
+       samples of tiles that cover the same nodes would save up to half of
+       that work where several regions meet.
      - wgpu's Metal backend doesn't report work the GPU gave up on.
        Placement notices only when one of its own passes is missing.
      - A blend much narrower than the layer's spacing reach (1/34 at best,

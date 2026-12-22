@@ -1,3 +1,4 @@
+import package::copies::{Copy, Site, overlaps};
 import package::sample::Sample;
 
 // Exact 1/256 m positions relative to a nearby split world origin. Cell
@@ -61,19 +62,6 @@ struct Species {
     pad: u32,
 }
 
-struct Site {
-    cell: vec2i,
-    at: vec2i,
-    rank: u32,
-    share: u32,
-    species: u32,
-    probe: u32,
-    radius: i32,
-    spacing: i32,
-    scale: f32,
-    extent: f32,
-}
-
 struct Batch {
     requested: atomic<u32>,
     committed: atomic<u32>,
@@ -81,21 +69,6 @@ struct Batch {
     // three means that the GPU stopped early.
     done: u32,
     kept: array<u32>,
-}
-
-struct Copy {
-    cell: vec2i,
-    species: u32,
-    variant: u32,
-    axis_x: vec4f,
-    axis_y: vec4f,
-    axis_z: vec4f,
-    gradient: vec2f,
-    radius: f32,
-    owned: u32,
-    at: vec2i,
-    clearance: i32,
-    index: u32,
 }
 
 @group(0) @binding(0) var<uniform> p: Plan;
@@ -141,15 +114,6 @@ fn noise_patch(entry: Species, at: vec2i) -> f32 {
     let a = mix(unit(key(c), entry.stream), unit(key(c + vec2i(1,0)), entry.stream), t.x);
     let b = mix(unit(key(c + vec2i(0,1)), entry.stream), unit(key(c + 1), entry.stream), t.x);
     return mix(a, b, t.y);
-}
-
-fn overlaps(delta: vec2i, r: i32) -> bool {
-    let v = abs(delta);
-    if any(v >= vec2i(r)) { return false; }
-    // Authored inter-site reaches are <= 96 m. Also handle large external
-    // obstacles without overflowing 32-bit fixed-point squares.
-    if r > 32767 { return length(vec2f(v)) < f32(r); }
-    return v.x * v.x + v.y * v.y < r * r;
 }
 
 fn blocked(at: vec2i, radius: i32) -> bool {
@@ -385,5 +349,5 @@ fn commit(@builtin(global_invocation_id) gid: vec3u) {
         vec4f(rotate(q,vec3f(scale,0.,0.)), pos.x),
         vec4f(rotate(q,vec3f(0.,scale,0.)), sample.x - entry.sink),
         vec4f(rotate(q,vec3f(0.,0.,scale)), pos.y),
-        sample.yz, site.extent, u32(owned), site.at, site.radius + p.clearance, i);
+        sample.yz, site.extent, u32(owned), site.at, site.radius + p.clearance, 0u);
 }

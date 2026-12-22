@@ -269,7 +269,7 @@ struct Sizes {
 
 /// The largest radius the shader can give a copy, in fixed units. Follows its
 /// `f32` rounding, so that no copy is wider.
-fn widest_radius(entry: &Distribution) -> i64 {
+pub(crate) fn widest_radius(entry: &Distribution) -> i64 {
     let [least, most] = entry.size;
     // Mixing two sizes can round to just above the larger one.
     let scale = if least == most { most } else { most.next_up() };
@@ -560,8 +560,10 @@ pub(crate) fn evaluate<'a>(
     }
 
     let gpu = Engine::get()?;
-    // Places layers that don't depend on one another, clear of `above`.
-    let place = |steps: &[&Step<'_>], above: &Footprints| {
+    // Places layers clear of `above`: either in order and clear of one
+    // another too, or each as if it were alone. In order, it gives up on
+    // layers whose footprints take too much memory.
+    let place = |steps: &[&Step<'_>], above: &Footprints, ordered: bool| {
         let plans = steps
             .iter()
             .map(|step| {
@@ -571,16 +573,26 @@ pub(crate) fn evaluate<'a>(
                 Ok(step.plan(surface, provider, &transitions, above))
             })
             .collect::<Result<Vec<_>, EcotopeError>>()?;
-        let placed = gpu.place(&plans)?.into_iter().zip(steps);
-        Ok::<Vec<_>, EcotopeError>(
+        let placed = gpu.place(&plans, ordered)?.map(|placed| {
+            let placed = placed.into_iter().zip(steps);
             placed
                 .map(|((instances, footprints), step)| step.placed(instances, footprints))
-                .collect(),
-        )
+                .collect::<Vec<_>>()
+        });
+        Ok::<_, EcotopeError>(placed)
+    };
+    let place_alone = |steps: &[&Step<'_>], above: &Footprints| {
+        place(steps, above, false)?.ok_or_else(|| EcotopeError::from("Layers were not placed"))
     };
     let mut above = Footprints::new();
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
     let mut layers: Vec<PlacedLayer> = Vec::new();
+
+    // Closures are asked on the host, one stage after another. Cached
+    // footprints are too, as each layer may see a different set of them.
+    let closures = matches!(provider, Surface::Custom)
+        || sources.iter().any(|source| source.input.mask.is_some());
+    let mut staged = closures || cached.is_some();
     for stage in steps.chunk_by(|a, b| a.layer.priority == b.layer.priority) {
         // Layers that share a priority are settled together, so only one with
         // a priority of its own can be used again.
@@ -594,9 +606,20 @@ pub(crate) fn evaluate<'a>(
         }
         previous = None;
 
+        // Everything else can be placed at once, without waiting for the
+        // footprints of one stage before the next.
+        if !staged {
+            let rest: Vec<_> = steps[layers.len()..].iter().collect();
+            if let Some(placed) = place(&rest, &above, true)? {
+                layers.extend(placed);
+                break;
+            }
+            staged = true;
+        }
+
         // Place the solid layers against the higher priorities alone.
         let steps: Vec<_> = stage.iter().filter(|step| step.solid()).collect();
-        let mut solid = place(&steps, &above)?;
+        let mut solid = place_alone(&steps, &above)?;
         settle(&mut solid);
 
         // Then the cover, clear of what is left of the solid layers before it.
@@ -610,7 +633,7 @@ pub(crate) fn evaluate<'a>(
                 earlier.extend(discs.iter().copied());
             }
             if !earlier.is_empty() || step.solid() {
-                layers.extend(place(&cover, &above)?);
+                layers.extend(place_alone(&cover, &above)?);
                 cover.clear();
                 above.extend(earlier);
             }
@@ -622,7 +645,7 @@ pub(crate) fn evaluate<'a>(
                 cover.push(step);
             }
         }
-        layers.extend(place(&cover, &above)?);
+        layers.extend(place_alone(&cover, &above)?);
     }
     Ok(EcotopePlacement { layers })
 }
