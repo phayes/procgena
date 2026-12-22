@@ -46,7 +46,8 @@ pub struct EcotopeLayer {
 ///
 /// `placed` must be on the renderer's GPU device, or nothing drawn from its
 /// buffers appears and a warning is logged. Call
-/// [`procgena_biome::set_placement_device`] with the renderer's device before
+/// [`procgena_biome::set_placement_device`] with a
+/// [`Compute`](procgena_biome::Compute) for the renderer's device before
 /// placing.
 pub fn spawn_ecotope(
     commands: &mut Commands,

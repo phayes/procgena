@@ -400,7 +400,7 @@ impl SurveyCoverage {
             .rules
             .iter()
             .eq(&offers.iter().map(DensityRule::from).collect::<Vec<_>>())
-            || Engine::get()?.device() != g.gpu.device()
+            || !Engine::get()?.compute().is_same(g.gpu.compute())
         {
             return Err("Terrain survey belongs to different coverage rules or GPU".into());
         }

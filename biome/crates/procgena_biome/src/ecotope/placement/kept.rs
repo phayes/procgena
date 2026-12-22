@@ -60,8 +60,8 @@ impl Ecotope {
     ) -> Result<GpuPlacement, EcotopeError> {
         // Place what can't be reused.
         let gpu = Engine::get()?;
-        let previous = previous
-            .filter(|p| p.area == input.area && p.compute.device() == gpu.compute().device());
+        let previous =
+            previous.filter(|p| p.area == input.area && p.compute.is_same(gpu.compute()));
         let old: &[GpuLayer] = previous.map_or(&[], |p| &p.layers);
         let evaluated = evaluate_layers(
             || Ok(gpu.clone()),

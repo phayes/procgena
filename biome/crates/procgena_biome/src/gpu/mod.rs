@@ -24,13 +24,16 @@ thread_local! {
     static WAITS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// Share a renderer's device with the placement workers. In a standalone
-/// client the first placement opens the common headless compute device.
-pub fn set_placement_device(device: &Device, queue: &Queue) {
-    let mut current = RENDERER.write().unwrap();
-    if current.as_ref().is_none_or(|c| c.device() != device) {
-        *current = Some(Compute::new(device, queue));
-    }
+/// Sets the GPU context for all subsequent placement in this process.
+/// By default, native placement opens a shared device on first use.
+/// In a browser, call this function before requesting GPU placement.
+///
+/// Pass the same [`Compute`] or a clone on each call to avoid recompiling
+/// placement shaders, even if the device stays the same. When replacing
+/// the renderer, call this again with a new [`Compute`] for its device
+/// and queue.
+pub fn set_placement_device(renderer: &Compute) {
+    *RENDERER.write().unwrap() = Some(renderer.clone());
 }
 
 struct Kernels {
