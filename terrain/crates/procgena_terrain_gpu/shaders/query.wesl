@@ -1,5 +1,5 @@
 import package::surface::{Vertex, Info};
-import pecania::geometry::triangle::triangle_normal;
+import pecania::geom::triangle::triangle_normal;
 public import workgroup::context::WORKGROUP_SIZE;
 
 struct Hit { normal: vec3f, height: f32, face: u32, revision: u32 }

@@ -1,7 +1,7 @@
 //! Test entry point. No shader or pipeline for this is loaded by Studio.
 import package::probe_math::{probe_flip, residual, compare_errors};
-import pecania::workgroup::grid::delaunay_grid;
-import pecania::workgroup::height::{height_error_grid, height_error_cmp};
+import pecania::geom::grid::delaunay_grid;
+import pecania::geom::height::{height_error_grid, height_error_cmp};
 import package::procgena_gradient::terrain_hash;
 
 @group(0) @binding(0) var<storage,read_write> cells: array<vec2i>;

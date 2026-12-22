@@ -1,7 +1,7 @@
 // Geometry profile 1 uses integer XZ probes. Rule inputs come from the
 // published triangles. A zero revision means that geometry is unavailable.
 import package::surface::{Vertex, Info, LandformHeights};
-import pecania::geometry::lattice::{lattice_triangle, lattice_sample, lattice_interpolate};
+import pecania::geom::lattice::{lattice_triangle, lattice_sample, lattice_interpolate};
 import nibe_gpu::diff::stencil::{central_gradient_2d, central_hessian_2d};
 import nibe_gpu::linalg::matrix::{symmetric_eigenvalues_2x2, symmetric_quadratic_form_2x2};
 

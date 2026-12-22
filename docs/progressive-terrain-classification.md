@@ -492,9 +492,9 @@ alone. A camera change cannot change either decision.
 
 ### Pecania
 
-Use `geometry::triangle` for centroids and normals and
-`workgroup::query::face_corners` for validated connectivity. For the
-integer probe profile, use `pecania::geometry::lattice` inside the
+Use `geom::triangle` for centroids and normals and
+`mesh::query::face_corners` for validated connectivity. For the
+integer probe profile, use `pecania::geom::lattice` inside the
 audit or a separate projection pass.
 
 1. Call `lattice_triangle(a, b, c, vec2i(64))` once per face in local

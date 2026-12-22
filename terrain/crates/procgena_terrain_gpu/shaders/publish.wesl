@@ -1,9 +1,9 @@
 import package::tile::{Sample, State, Tile, INNER_ANCHORS, finite_height, offset, DONE, BAD_AUDIT, BAD_TOPOLOGY};
 import package::surface::{Vertex, Report, Info, LandformHeights};
-import pecania::geometry::lattice::{lattice_triangle, lattice_sample};
-import pecania::workgroup::layout::{INVALID, mesh_desc, edge_vertices, edge_faces};
-import pecania::workgroup::query::face_corners;
-import pecania::workgroup::validate::{ValidationReport, VALIDATION_OK};
+import pecania::geom::lattice::{lattice_triangle, lattice_sample};
+import pecania::mesh::layout::{INVALID, mesh_desc, edge_vertices, edge_faces};
+import pecania::mesh::query::face_corners;
+import pecania::topology::validate::{ValidationReport, VALIDATION_OK};
 import workgroup::context::WorkgroupContext;
 public import workgroup::context::WORKGROUP_SIZE;
 

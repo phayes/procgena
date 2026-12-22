@@ -3,7 +3,7 @@ import package::mushroom::mushroom;
 public import workgroup::context::WORKGROUP_SIZE;
 import workgroup::context::WorkgroupContext;
 import nibe_gpu::bits::float::ordered::encode_ordered_vec3f;
-import pecania::geometry::triangle::triangle_normal;
+import pecania::geom::triangle::triangle_normal;
 import package::surface::{Patch, Point};
 import package::trees::card;
 import package::garden::cluster;

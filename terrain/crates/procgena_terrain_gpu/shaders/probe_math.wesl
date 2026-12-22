@@ -5,7 +5,7 @@ import nibe_gpu::math::integer::wide::{
     I64, i64_from_i32, add_i64, sub_i64, mul_wide_i32, mul_i64,
     neg_i64, sign_i64, cmp_i64,
 };
-import pecania::workgroup::grid::{
+import pecania::geom::grid::{
     GridFlip, GRID_DEGENERATE, GRID_WINDING, GRID_NONCONVEX,
     GRID_COCIRCULAR, GRID_LEGAL, GRID_ILLEGAL,
 };

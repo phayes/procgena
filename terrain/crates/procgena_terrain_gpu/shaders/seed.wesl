@@ -1,9 +1,9 @@
 import package::tile::{Sample, Tile, State, PROBES, INNER_ANCHORS, offset, centimetres, RUN, BAD_INPUT, BAD_TOPOLOGY};
-import pecania::workgroup::height::{height_error_grid, height_error_over};
-import pecania::workgroup::layout::{MESH_MAGIC, MESH_LAYOUT_VERSION, HEADER_WORDS, DESC_WORDS, flip_claim_words, flip_edit_words};
-import pecania::workgroup::build::{BuildState, BuildReport, BUILD_OK, build_mesh};
-import pecania::workgroup::validate::{ValidationReport, ValidationState, VALIDATION_OK, validate_mesh};
-import pecania::workgroup::dirty::{dirty_faces, dirty_face_words, dirty_reset, mark_face};
+import pecania::geom::height::{height_error_grid, height_error_over};
+import pecania::mesh::layout::{MESH_MAGIC, MESH_LAYOUT_VERSION, HEADER_WORDS, DESC_WORDS, flip_claim_words, flip_edit_words};
+import pecania::mesh::build::{BuildState, BuildReport, BUILD_OK, build_mesh};
+import pecania::topology::validate::{ValidationReport, ValidationState, VALIDATION_OK, validate_mesh};
+import pecania::edit::dirty::{dirty_faces, dirty_face_words, dirty_reset, mark_face};
 import workgroup::context::WorkgroupContext;
 public import workgroup::context::WORKGROUP_SIZE;
 

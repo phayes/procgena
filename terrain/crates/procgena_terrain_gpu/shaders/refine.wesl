@@ -6,24 +6,24 @@ public import workgroup::context::WORKGROUP_SIZE;
 import workgroup::context::WorkgroupContext;
 import nibe_gpu::collectives::broadcast::broadcast_u32;
 import nibe_gpu::collections::bitset::{bitset_word_index, bitset_test};
-import pecania::workgroup::layout::{
+import pecania::mesh::layout::{
     INVALID, MeshDesc, mesh_desc_checked, mesh_desc_checked_rows,
     set_mesh_revision, set_mesh_growth, face_edges, packed_edge, edge_faces,
 };
-import pecania::workgroup::grid::{GRID_WINDING, GRID_DEGENERATE};
-import pecania::workgroup::query::face_corners;
+import pecania::geom::grid::{GRID_WINDING, GRID_DEGENERATE};
+import pecania::mesh::query::face_corners;
 import package::probe_math::{area2, probe_flip, residual, compare_errors};
 import nibe_gpu::math::integer::wide::{I64, cmp_i64, mul_wide_i32};
-import pecania::workgroup::dirty::{
+import pecania::edit::dirty::{
     DirtyFaces, dirty_faces, dirty_face_words, mark_face, dirty_count, dirty_face_at, dirty_clear,
 };
-import pecania::workgroup::select::{
+import pecania::edit::select::{
     FlipCandidate, flip_scratch, flip_candidate, set_flip_candidate, flip_bid,
 };
-import pecania::workgroup::quad::{quad_of, flip_quad, FLIP_BOUNDARY};
-import pecania::workgroup::growth::{GrowthRows, GrowthRoom, growth_limit};
-import pecania::workgroup::insert::{INSERT_COST, insert_offer, insert_delta, insert_initialize, insert_commit};
-import pecania::workgroup::split::{SplitOffer, split_offer, split_delta, split_initialize, split_commit};
+import pecania::mesh::quad::{quad_of, flip_quad, FLIP_BOUNDARY};
+import pecania::mesh::growth::{GrowthRows, GrowthRoom, growth_limit};
+import pecania::edit::insert::{INSERT_COST, insert_offer, insert_delta, insert_initialize, insert_commit};
+import pecania::edit::split::{SplitOffer, split_offer, split_delta, split_initialize, split_commit};
 
 struct Cached {
     numerator: I64,
