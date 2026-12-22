@@ -1895,14 +1895,15 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      bounded.
   3. Every layer of a request in one GPU submission, with one read at the
      end. **Built 2026-12-21.** On a quiet M1 Max, Studio places the solid
-     copies of a whole Pine glade in 1.25 s and of a Rock garden in 7.4 s
-     (4.1 s and 18.8 s on one thread). The 2 ms per chunk on an integrated
-     GPU and the readback per layer are still to be measured. A request
-     samples the ground of its landform blends once for each blend
-     width, and works out each rule's density once. Footprints and ties are
-     settled on the GPU, so the number of priorities adds no reads. Buffers
-     fit the candidates a layer's density leads to expect, and a tile with
-     more is placed again. Limits that remain:
+     copies of a whole Pine glade in 1.0 s and of a Rock garden in 2.4 s.
+     The 2 ms per chunk on an integrated GPU and the readback per layer are
+     still to be measured. A request samples the ground of its landform
+     blends once for each blend width, and works out each rule's density
+     once. Studio's chunks also share those densities with their neighbours
+     (`BlendedLand::with_shared_ground`), in up to about 70 MB on the GPU.
+     Footprints and ties are settled on the GPU, so the number of priorities
+     adds no reads. Buffers fit the candidates a layer's density leads to
+     expect, and a tile with more is placed again. Limits that remain:
      - A request waits for the GPU more than once if it has more than 24
        tiles, 48 MiB of working memory or 4096 comparisons between tiles, if
        it reads more than 4 MiB of copies, if its landform blends take
@@ -1918,7 +1919,10 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        placed before the request. A request's indices take at most 48 MiB
        together. Beyond that, each tile packs its own.
      - wgpu's Metal backend doesn't report work the GPU gave up on.
-       Placement notices only when one of its own passes is missing.
+       Placement notices only when one of its own passes is missing. If the
+       pass that works out the ground's heights is, copies can be wrong
+       without an error, and on a land that shares ground they stay wrong
+       until the square is let go.
      - A blend much narrower than the layer's spacing reach (1/34 at best,
        less extreme for wide cells) can fail with "Spacing halo and terrain
        stencil exceed a placement batch".

@@ -1,5 +1,6 @@
 //! Device and pipelines shared by native and headless placement. Compute
 //! owns the queue and maps only completed buffers for the public host API.
+mod blends;
 mod coverage;
 mod gather;
 mod placement;
@@ -9,6 +10,7 @@ use procgena_specimen::gpu::Compute;
 use std::sync::{Arc, RwLock};
 use wgpu::{util::DeviceExt, *};
 
+pub(crate) use blends::SharedBlends;
 pub(crate) use coverage::coverage_grid;
 pub use coverage::{SurveyCoverage, SurveyGrid};
 pub(crate) use gather::{Gathered, PLACED_SIZE, read_copies};

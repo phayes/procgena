@@ -1,7 +1,7 @@
 //! A World's regions seen as one stretch of blended ground, with every
 //! region's cover on it.
 use crate::ecotope::{check_area, halo};
-use crate::gpu::Surface;
+use crate::gpu::{SharedBlends, Surface};
 use crate::{
     Biome, CachedFootprints, CoverageOffer, EcotopeError, EcotopePlacement, PlacementInput,
     coverage::{place_resolved, transitions},
@@ -45,6 +45,9 @@ pub struct BlendedLand {
     elevation: ElevationOptions,
     scale: WorldScale,
     biomes: Arc<Biomes>,
+    /// Optional GPU cache of placement densities shared by this World and its
+    /// clones.
+    blends: Option<Arc<SharedBlends>>,
 }
 
 impl BlendedLand {
@@ -68,24 +71,63 @@ impl BlendedLand {
             elevation,
             scale: WorldScale::default(),
             biomes: Arc::new(biomes),
+            blends: None,
         })
     }
 
-    /// The same World with its landscape stretched by `scale`.
+    /// Stretches the landscape by `scale` and turns off [ground
+    /// sharing](Self::with_shared_ground).
     pub fn with_scale(mut self, scale: WorldScale) -> Self {
         self.scale = scale;
+        self.blends = None;
         self
     }
 
-    /// The same regions with other Biomes, for example with some layers left
-    /// out. The ground and the patches stay the same as long as the Biomes'
-    /// Terrain and [`borders`](Biome::borders) do.
+    /// Speeds up placement across neighbouring areas by reusing work on the
+    /// GPU. Sharing leaves the resulting instances unchanged.
+    ///
+    /// To blend placement across landform boundaries, each rule uses points on
+    /// a grid fixed to the World. At each point, called a node, the surrounding
+    /// landforms help determine how densely to place plants or stones.
+    /// Neighbouring areas often need the same nodes.
+    ///
+    /// The GPU keeps squares of these densities in a cache that uses up to
+    /// about 70 MB. Clones share the cache across threads. Dropping the last
+    /// clone releases it.
+    ///
+    /// Call this last. Both [`with_scale`](Self::with_scale) and
+    /// [`with_biomes`](Self::with_biomes) turn sharing off.
+    ///
+    /// Skip this for a single area. Sampling whole squares takes extra time
+    /// when no later request will reuse them.
+    ///
+    /// Never start placement on this same World from a Biome lookup or a GPU
+    /// callback. The two operations can wait for each other forever.
+    pub fn with_shared_ground(mut self) -> Self {
+        self.blends = Some(Arc::default());
+        self
+    }
+
+    pub(crate) fn blends(&self) -> Option<&SharedBlends> {
+        self.blends.as_deref()
+    }
+
+    /// Returns a World with the same regions and a new Biome lookup. For
+    /// example, you can omit layers from each Biome. The ground and patches
+    /// stay the same if you keep each Biome’s Terrain and
+    /// [`borders`](Biome::borders) unchanged.
+    ///
+    /// This turns sharing off for the returned World. Call
+    /// [`with_shared_ground`](Self::with_shared_ground) on it to share ground
+    /// again.
     pub fn with_biomes(
         &self,
         biomes: impl Fn(RegionKey) -> Result<Arc<Biome>, String> + Send + Sync + 'static,
     ) -> Self {
         Self {
             biomes: Arc::new(biomes),
+            // New Biomes can change the ground under the cached nodes.
+            blends: None,
             ..self.clone()
         }
     }
@@ -196,7 +238,16 @@ impl BlendedLand {
             ..request
         };
         let surface = Surface::Blended(self, &fields);
-        place_resolved(&offers, request, surface, None, cached)
+        let placed = place_resolved(&offers, request, surface, None, cached);
+
+        // The GPU may have left a square incomplete. Recompute it on the next
+        // request.
+        if placed.is_err()
+            && let Some(blends) = self.blends()
+        {
+            blends.clear();
+        }
+        placed
     }
 
     /// The Biomes of `regions`, in the same order.

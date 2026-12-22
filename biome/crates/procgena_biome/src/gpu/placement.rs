@@ -1,6 +1,7 @@
 //! Work is split along lattice blocks with the full dependency halo. The
 //! host supplies bounds and authored distributions, then decodes copies.
-use super::coverage::{Grid, accepted, flag_bits};
+use super::blends::{BlendRule, SharedBlends};
+use super::coverage::{Grid, accepted, flag_bits, stencil};
 use super::gather::Gather;
 use super::*;
 use crate::{Algorithm, BlendedLand, Entry, Instance, Layer, PlacementInput, coverage::Transition};
@@ -457,7 +458,8 @@ struct Plan {
     base: [i32; 2],
     largest: i32,
     seen: i32,
-    pad_end: [u32; 2],
+    marks: u32,
+    pad: u32,
 }
 
 #[repr(C)]
@@ -644,11 +646,14 @@ impl Plan {
         self.pitch = g.size[0];
     }
 
-    // Density nodes on the World's fixed-point grid.
-    fn nodes(&mut self, first: Fixed2, step: i64, pitch: u32, origin: Fixed2) {
-        self.nodes = relative(first, origin);
-        self.node_step = step as i32;
-        self.pitch = pitch;
+    /// Sets up the tile to read one density per node on the World grid. Any
+    /// remaining values are validity flags, one per shared square.
+    fn nodes(&mut self, nodes: Nodes, densities: &Buffer, origin: Fixed2) {
+        let [width, height] = nodes.size;
+        self.nodes = relative(nodes.first, origin);
+        self.node_step = nodes.step as i32;
+        self.pitch = width;
+        self.marks = (densities.size() / 4) as u32 - width * height;
     }
 
     /// Tells the tile to avoid exclusions and the first `seen` discs.
@@ -1607,9 +1612,11 @@ impl Engine {
         Ok(())
     }
 
-    /// The nodes of `field`'s landform transition around `bounds`, with the
-    /// density of its rule at each. Commands for what isn't known yet go to
-    /// `encoder`. Later calls rely on them, so submit in the order recorded.
+    /// Returns the grid points (nodes) around `bounds` and the rule’s density
+    /// at each point. Nodes are `step` fixed-point units apart.
+    ///
+    /// Submit commands in recording order because later calls can reuse results
+    /// recorded in `encoder`.
     fn nodes(
         &self,
         transitions: &Transitions,
@@ -1617,40 +1624,151 @@ impl Engine {
         native: Native<'_>,
         generator: &Generator,
         field: &Transition<'_>,
-        bounds: FixedRect,
+        (bounds, step): (FixedRect, i64),
     ) -> Result<(Nodes, Buffer), String> {
-        let step = node_step(field).ok_or("The rule has no landforms to blend")?;
-        let survey = |encoder: &mut CommandEncoder, nodes: Nodes| {
-            let mut samples = Vec::new();
-            for part in nodes.parts() {
-                self.make_way(transitions, encoder, SURVEY_WORK)?;
-                let area = native.area(generator, encoder, part.surveyed.grid())?;
-                samples.push(area.samples().clone());
-            }
-            Ok::<_, String>(samples)
-        };
-        let Some(nodes) = transitions.shared(step) else {
-            let nodes = Nodes::over(bounds, step);
-            let samples = survey(encoder, nodes)?;
-            return Ok((
-                nodes,
-                self.joined_density(transitions, encoder, field, nodes, &samples)?,
-            ));
-        };
-
+        // Layers with the same spacing can share a grid if it fits in memory.
         let key = (step, address(field));
-        let mut densities = transitions.densities.borrow_mut();
-        if let Some(density) = densities.get(&key) {
+        let all = transitions.shared(step);
+        let nodes = all.unwrap_or_else(|| Nodes::over(bounds, step));
+        let keep = all.is_some();
+        if keep && let Some(density) = transitions.densities.borrow().get(&key) {
             return Ok((nodes, density.clone()));
         }
-        let mut surveys = transitions.surveys.borrow_mut();
-        let samples = match surveys.entry(step) {
-            hash_map::Entry::Occupied(known) => known.into_mut(),
-            hash_map::Entry::Vacant(new) => new.insert(survey(encoder, nodes)?),
+
+        // Try shared squares first. Otherwise sample the ground for this
+        // request alone.
+        let blends = match native {
+            Native::Blended(land) => land.blends(),
+            Native::Terrain(_) => None,
         };
-        let density = self.joined_density(transitions, encoder, field, nodes, samples)?;
-        densities.insert(key, density.clone());
+        let taps = stencil(field, to_metres(step));
+        let mut density = None;
+        if let Some(blends) = blends {
+            let work = (transitions, &mut *encoder);
+            let rule = (field, &*taps);
+            density = self.shared_density(work, native, generator, rule, nodes, blends)?;
+        }
+        let density = match density {
+            Some(density) => density,
+            None => {
+                let known = transitions.surveys.borrow().get(&step).cloned();
+                let samples = match known.filter(|_| keep) {
+                    Some(samples) => samples,
+                    None => {
+                        let mut samples = Vec::new();
+                        for part in nodes.parts() {
+                            self.make_way(transitions, encoder, SURVEY_WORK)?;
+                            let area = native.area(generator, encoder, part.surveyed.grid())?;
+                            samples.push(area.samples().clone());
+                        }
+                        if keep {
+                            let mut surveys = transitions.surveys.borrow_mut();
+                            surveys.insert(step, samples.clone());
+                        }
+                        samples
+                    }
+                };
+                self.joined_density(transitions, encoder, (field, &taps), nodes, &samples)?
+            }
+        };
+        if keep {
+            let mut densities = transitions.densities.borrow_mut();
+            densities.insert(key, density.clone());
+        }
         Ok((nodes, density))
+    }
+
+    /// Assembles the requested densities from shared squares. Each square
+    /// contributes one flag after the densities. A value of 1 means the GPU
+    /// produced the samples.
+    ///
+    /// Submit new squares immediately so other requests can use them. If a
+    /// whole square extends beyond available ground, return `None` so the
+    /// caller can try just the requested nodes.
+    fn shared_density(
+        &self,
+        (transitions, encoder): (&Transitions, &mut CommandEncoder),
+        native: Native<'_>,
+        generator: &Generator,
+        (field, taps): (&Transition<'_>, &[u32]),
+        nodes: Nodes,
+        blends: &SharedBlends,
+    ) -> Result<Option<Buffer>, String> {
+        let rule = BlendRule {
+            step: nodes.step,
+            accepted: accepted(field),
+            weight: field.rule.weight.to_bits(),
+            stencil: taps.to_vec(),
+        };
+        let rule = blends.number(self, rule);
+
+        // Count from the World’s origin so neighbouring requests agree on
+        // square boundaries, even at negative coordinates.
+        let (side, margin) = (i64::from(PART), i64::from(PART_MARGIN));
+        let [width, height] = nodes.size.map(i64::from);
+        let first = I64Vec2::new(nodes.first.x, nodes.first.z) / nodes.step;
+        let end = first + I64Vec2::new(width, height);
+        let along = |from: i64, to: i64| from.div_euclid(side)..=(to - 1).div_euclid(side);
+        let squares: Vec<_> = along(first.y, end.y)
+            .flat_map(|z| along(first.x, end.x).map(move |x| I64Vec2::new(x, z)))
+            .collect();
+
+        let row = |x: i64, z: i64, width: i64| 4 * (z * width + x) as u64;
+        let marks = row(0, height, width);
+        let bytes = marks + 4 * squares.len() as u64;
+        let joined = self.output("Densities at the nodes", bytes);
+        for (at, mark) in squares.into_iter().zip(0..) {
+            let start = at * side;
+            let across = side + 2 * margin;
+
+            // Release the lock before waiting for GPU capacity. Another request
+            // may fill the square during the wait, so check again afterwards.
+            let square = blends.square(rule, at.to_array());
+            let missing = square.lock().is_none();
+            let survey = if missing { SURVEY_WORK } else { 0 };
+            self.make_way(transitions, encoder, survey + DENSITY_WORK)?;
+            let mut known = square.lock();
+            let density = match &*known {
+                Some(density) => density.clone(),
+                None => {
+                    let corner = (start - margin) * nodes.step;
+                    let surveyed = Nodes {
+                        first: Fixed2::new(corner.x, corner.y),
+                        step: nodes.step,
+                        size: [across as u32; 2],
+                    };
+                    let grid = surveyed.grid();
+                    let mut own = self.encoder();
+                    let Ok(area) = native.area(generator, &mut own, grid) else {
+                        return Ok(None);
+                    };
+                    let samples = area.samples();
+                    let density = self.density(&mut own, field, taps, samples, grid, false)?;
+                    self.compute.queue().submit([own.finish()]);
+                    known.insert(density).clone()
+                }
+            };
+            drop(known);
+
+            // Copy only the requested rows and columns, then the square’s
+            // validity flag.
+            let from = first.max(start);
+            let to = end.min(start + side);
+            let within = from - start + margin;
+            let into = from - first;
+            let mut copy = |from: u64, to: u64, bytes: u64| {
+                encoder.copy_buffer_to_buffer(&density, from, &joined, to, bytes);
+            };
+            for i in 0..to.y - from.y {
+                copy(
+                    row(within.x, within.y + i, across),
+                    row(into.x, into.y + i, width),
+                    4 * (to.x - from.x) as u64,
+                );
+            }
+            copy(row(0, across, across), marks + 4 * mark, 4);
+        }
+        Ok(Some(joined))
     }
 
     /// Waits for the GPU if `encoder` has no room for this much more work on
@@ -1670,13 +1788,14 @@ impl Engine {
         Ok(())
     }
 
-    /// The density of `field`'s rule at each of `nodes`. `samples` holds the
-    /// ground of each of their parts.
+    /// Computes densities from each part’s ground samples and the rule’s
+    /// [`stencil`]. The margins supply neighbours for blending. Only the
+    /// interior densities go into the combined grid.
     fn joined_density(
         &self,
         transitions: &Transitions,
         encoder: &mut CommandEncoder,
-        field: &Transition<'_>,
+        (field, taps): (&Transition<'_>, &[u32]),
         nodes: Nodes,
         samples: &[Buffer],
     ) -> Result<Buffer, String> {
@@ -1686,7 +1805,7 @@ impl Engine {
         for (part, samples) in nodes.parts().zip(samples) {
             self.make_way(transitions, encoder, DENSITY_WORK)?;
             let grid = part.surveyed.grid();
-            let density = self.density(encoder, field, samples, grid, false)?;
+            let density = self.density(encoder, field, taps, samples, grid, false)?;
             let [x, z] = part.at;
             for i in 0..part.size[1] {
                 encoder.copy_buffer_to_buffer(
@@ -1823,10 +1942,11 @@ impl Engine {
                 let gpu = self.terrain()?;
                 if let Some(step) = node_step(field) {
                     let generator = gpu.as_ref().as_ref().unwrap();
+                    let around = (bounds, step);
                     let nodes;
                     (nodes, weights) =
-                        self.nodes(src.transitions, encoder, native, generator, field, bounds)?;
-                    plan.nodes(nodes.first, step, nodes.size[0], origin);
+                        self.nodes(src.transitions, encoder, native, generator, field, around)?;
+                    plan.nodes(nodes, &weights, origin);
                 }
                 terrain = Some((native, gpu));
             }

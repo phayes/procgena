@@ -246,6 +246,60 @@ fn three_regions_of_one_biome_place_the_same_copies_whatever_the_request() {
 }
 
 #[test]
+fn sharing_ground_between_requests_changes_no_copy() {
+    // Place areas across a border where the two Biomes blend landforms over
+    // different distances.
+    let land = land(24.);
+    let shared = land.clone().with_shared_ground();
+    let corner = border(&land) - DVec2::splat(90.);
+    let areas: Vec<_> = (0..16)
+        .map(|i| {
+            let min = corner + 45. * DVec2::new(f64::from(i % 4), f64::from(i / 4));
+            (min, min + 45.)
+        })
+        .collect();
+    let copies = |land: &BlendedLand, (min, max): (DVec2, DVec2)| copies(&place(land, min, max));
+    let expected: Vec<_> = areas.iter().map(|&a| copies(&land, a)).collect();
+    assert!(expected.iter().flatten().count() > 1000);
+
+    // Run neighbouring requests concurrently, then repeat with the cache
+    // populated. Both runs must match placement without sharing.
+    for _ in 0..2 {
+        std::thread::scope(|scope| {
+            for (i, &area) in areas.iter().enumerate() {
+                let (shared, expected) = (&shared, &expected);
+                scope.spawn(move || assert!(copies(shared, area) == expected[i], "area {i}"));
+            }
+        });
+    }
+
+    // This strip is too long to keep one grid for all its tiles. Keep only
+    // point layers because the cover layers would exceed the candidate limit.
+    let source = land.clone();
+    let solid = land.with_biomes(move |key| {
+        let mut biome = (*source.biome(key)?).clone();
+        for rule in &mut biome.ecotope_rules {
+            let layers = &mut rule.ecotope.layers;
+            layers.retain(|_, layer| layer.algorithm == Algorithm::Points);
+        }
+        Ok(Arc::new(biome))
+    });
+    let strip = (corner, corner + DVec2::new(760., 16.));
+    let expected = copies(&solid, strip);
+    assert!(!expected.is_empty());
+    assert!(copies(&solid.with_shared_ground(), strip) == expected);
+
+    // After changing Biomes, check that the same area uses densities from the
+    // new ground.
+    let hills = BiomeRecipe::find(&support::library(), "tg_coastal_glade").unwrap();
+    let hills = Arc::new(hills.biome);
+    let others = move |_| Ok(hills.clone());
+    let moved = shared.with_biomes(others.clone()).with_shared_ground();
+    let expected = copies(&land.with_biomes(others), areas[5]);
+    assert!(copies(&moved, areas[5]) == expected);
+}
+
+#[test]
 fn a_bare_region_still_sees_the_wide_copies_of_its_neighbour() {
     // Stones on wide cells in one row and nothing in the other, with straight
     // borders that hardly mix.

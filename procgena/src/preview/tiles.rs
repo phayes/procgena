@@ -476,7 +476,7 @@ impl Tiles {
         if layers.is_empty() {
             return Ok(Self::default());
         }
-        let land = region.land(&points);
+        let land = region.land(&points).with_shared_ground();
         // Compare the whole Biomes, which can differ in their cover alone.
         let around = around(biomes, region);
         let keys = tile_keys(region, overhang(&layers));
@@ -1347,7 +1347,7 @@ mod tests {
                 let expected = if name == "pine_glade" {
                     "4b352733c090fc5b"
                 } else {
-                    "0bfc615234d7ec39"
+                    "eaf2cff3b2e823da"
                 };
                 assert!(digest.starts_with(expected), "{digest}");
                 let start = std::time::Instant::now();
@@ -1356,7 +1356,7 @@ mod tests {
                 assert_eq!(digest, fingerprint(&warm).0);
                 assert_eq!(
                     cache.count(),
-                    if name == "pine_glade" { 113008 } else { 187102 }
+                    if name == "pine_glade" { 113008 } else { 187003 }
                 );
                 assert_eq!(n, if name == "pine_glade" { 12 } else { 18 });
                 if let Some(original) = &first {

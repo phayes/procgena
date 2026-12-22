@@ -23,7 +23,14 @@ struct Rule {
 @compute @workgroup_size(64)
 fn coverage(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if i >= rule.size.x * rule.size.y { return; }
+    let count = rule.size.x * rule.size.y;
+    // The flag after the densities distinguishes missing samples from valid
+    // ground with zero density. The first water distance is positive for valid
+    // samples and zero in an unwritten buffer.
+    if i == 0u && arrayLength(&density) > count {
+        density[count] = select(0., 1., samples[0].water_distance > 0.);
+    }
+    if i >= count { return; }
     let site = samples[i];
     let elsewhere = rule.regional != 0u && any(site.region != rule.region);
     if elsewhere || (site.flags & rule.required) != rule.required || (site.flags & rule.excluded) != 0u {

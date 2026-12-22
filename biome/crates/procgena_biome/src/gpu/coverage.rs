@@ -33,52 +33,63 @@ pub(super) struct Grid {
     pub step: f64,
 }
 
+/// Lists the neighbours that influence density near a landform boundary. Grid
+/// points are `step` metres apart. Each offset is followed by the blend weight
+/// for every pair of local and neighbouring landforms.
+pub(super) fn stencil(field: &Transition<'_>, step: f64) -> Vec<u32> {
+    let rule = field.rule;
+    let mut taps = Vec::<u32>::new();
+    if field.width <= 0.5 * step || rule.landforms.is_empty() {
+        return taps;
+    }
+    let stride = (field.width / (4. * step)).ceil().clamp(1., 1_000_000.) as i32;
+    let accepted = Landform::ALL.map(|f| rule.accepts(f));
+    let agreements = Landform::ALL.map(|here| {
+        Landform::ALL.map(|there| field.agreement(here, there, accepted[here as usize]))
+    });
+    for dz in -4..=4 {
+        for dx in -4..=4 {
+            let offset = glam::IVec2::new(dx, dz) * stride;
+            let distance = (offset.as_dvec2().length() - 0.5 * f64::from(stride)) * step;
+            if distance >= field.width || distance <= 0. {
+                continue;
+            }
+            taps.extend(offset.as_uvec2().to_array());
+            for (a, row) in agreements.iter().enumerate() {
+                for (b, agreement) in row.iter().enumerate() {
+                    let w = if accepted[a] == accepted[b] {
+                        0.
+                    } else {
+                        agreement.share(-distance)
+                    };
+                    taps.push(w.to_bits());
+                }
+            }
+        }
+    }
+    taps
+}
+
 impl Engine {
+    /// Computes the rule’s placement density at each grid point using the
+    /// ground `samples` and the [`stencil`] in `taps`.
+    ///
+    /// With `hard_constraints` off, only landforms and the rule’s weight affect
+    /// density. A final value after the densities indicates whether the GPU
+    /// wrote the samples (1) or left the buffer empty (0).
     pub(super) fn density(
         &self,
         encoder: &mut CommandEncoder,
         field: &Transition<'_>,
+        taps: &[u32],
         samples: &Buffer,
         grid: Grid,
         hard_constraints: bool,
     ) -> Result<Buffer, String> {
         let rule = field.rule;
         let n = Landform::ALL.len();
-        let mut taps = Vec::<u32>::new();
-        if field.width > 0.5 * grid.step && !rule.landforms.is_empty() {
-            let stride = (field.width / (4. * grid.step))
-                .ceil()
-                .clamp(1., 1_000_000.) as i32;
-            let accepted = Landform::ALL.map(|f| rule.accepts(f));
-            let agreements = Landform::ALL.map(|here| {
-                Landform::ALL.map(|there| field.agreement(here, there, accepted[here as usize]))
-            });
-            for dz in -4..=4 {
-                for dx in -4..=4 {
-                    let offset = glam::IVec2::new(dx, dz) * stride;
-                    let distance =
-                        (offset.as_dvec2().length() - 0.5 * f64::from(stride)) * grid.step;
-                    if distance >= field.width || distance <= 0. {
-                        continue;
-                    }
-                    taps.extend(offset.as_uvec2().to_array());
-                    for (a, row) in agreements.iter().enumerate() {
-                        for (b, agreement) in row.iter().enumerate() {
-                            let w = if accepted[a] == accepted[b] {
-                                0.
-                            } else {
-                                agreement.share(-distance)
-                            };
-                            taps.push(w.to_bits());
-                        }
-                    }
-                }
-            }
-        }
         let count = taps.len() / (2 + n * n);
-        if taps.is_empty() {
-            taps.push(0);
-        }
+        let taps = if taps.is_empty() { &[0] } else { taps };
         let [width, height] = grid.size;
         let hard = |flags| {
             if hard_constraints {
@@ -105,11 +116,9 @@ impl Engine {
                 0,
             ],
         );
-        let stencil = self.upload("Coverage agreement stencil", &taps)?;
-        let weights = self.output(
-            "Negotiated Ecotope densities",
-            u64::from(width) * u64::from(height) * 4,
-        );
+        let stencil = self.upload("Coverage agreement stencil", taps)?;
+        let values = u64::from(width) * u64::from(height) + u64::from(!hard_constraints);
+        let weights = self.output("Negotiated Ecotope densities", 4 * values);
         let kernel = &self.k().coverage;
         let bind = self.bind(
             &kernel.get_bind_group_layout(0),
@@ -131,7 +140,10 @@ impl Engine {
         let mut encoder = self.encoder();
         let weights = fields
             .iter()
-            .map(|field| self.density(&mut encoder, field, samples, grid, true))
+            .map(|field| {
+                let taps = stencil(field, grid.step);
+                self.density(&mut encoder, field, &taps, samples, grid, true)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let buffers = weights.iter().collect::<Vec<_>>();
         let values = self

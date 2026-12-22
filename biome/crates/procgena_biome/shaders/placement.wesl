@@ -44,7 +44,9 @@ struct Plan {
     // Largest disc radius and the first disc number this layer ignores.
     largest: i32,
     seen: i32,
-    pad_end: vec2u,
+    // Number of validity flags after the densities, one per shared square.
+    marks: u32,
+    pad: u32,
 }
 
 struct Species {
@@ -183,10 +185,20 @@ fn inside_region(local: vec2i) -> bool {
 fn coords(i: u32) -> vec2i { return vec2i(i32(i % p.size.x), i32(i / p.size.x)); }
 fn count() -> u32 { return p.size.x * p.size.y; }
 
+// Check every shared square before marking the batch complete. An earlier
+// request may have left a square unwritten.
+fn weighed() -> bool {
+    let end = arrayLength(&weights);
+    for (var i = end - p.marks; i < end; i++) {
+        if weights[i] != 1. { return false; }
+    }
+    return true;
+}
+
 @compute @workgroup_size(64)
 fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
-    if i == 0u { batch.done = 1u; }
+    if i == 0u && weighed() { batch.done = 1u; }
     if i >= count() { return; }
     // Nested quadtree representatives keep distant previews stable on pan.
     var cell = p.first + coords(i) * p.stride;

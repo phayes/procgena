@@ -7,6 +7,7 @@ ecotope:
     boulders:
       priority: 850
       algorithm: points
+      cell: 2.0
       entries:
         boulders:
           stone: boulder
