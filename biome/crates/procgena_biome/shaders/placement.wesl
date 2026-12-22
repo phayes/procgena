@@ -39,6 +39,11 @@ struct Plan {
     capacity: u32,
     // The region whose ground the layer grows on.
     region: vec2i,
+    // Offset from the barrier index origin to the tile origin.
+    base: vec2i,
+    // Largest disc radius and the first disc number this layer ignores.
+    largest: i32,
+    seen: i32,
     pad_end: vec2u,
 }
 
@@ -73,6 +78,8 @@ struct Batch {
 
 @group(0) @binding(0) var<uniform> p: Plan;
 @group(0) @binding(1) var<storage, read> species: array<Species>;
+// The shared layout stores region edges, then the range of discs in each
+// bin, then each disc's centre, radius and number.
 @group(0) @binding(2) var<storage, read> barriers: array<vec4i>;
 @group(0) @binding(3) var<storage, read_write> sites: array<Site>;
 // Before terrain evaluation, x and z metres, mask, live. Opaque providers
@@ -118,15 +125,21 @@ fn noise_patch(entry: Species, at: vec2i) -> f32 {
 
 fn blocked(at: vec2i, radius: i32) -> bool {
     if p.bin_size == 0 { return false; }
-    let bin = (at - p.bucket) / p.bin_size;
-    let lo = max(bin - 1, vec2i(0));
-    let hi = min(bin + 1, p.buckets - 1);
+    let centre = at + p.base;
+    let reach = radius + p.largest;
+    let far = centre + reach - p.bucket;
+    if any(far < vec2i(0)) { return false; }
+    let lo = max(centre - reach - p.bucket, vec2i(0)) / p.bin_size;
+    let hi = min(far / p.bin_size, p.buckets - 1);
     for (var y = lo.y; y <= hi.y; y++) {
         for (var x = lo.x; x <= hi.x; x++) {
             let span = barriers[p.edges + u32(y * p.buckets.x + x)].xy;
             for (var i = span.x; i < span.y; i++) {
                 let other = barriers[i];
-                if overlaps(at - other.xy, radius + other.z) { return true; }
+                // Excluded discs (-1) come first, then discs in order.
+                // Stop at the first disc numbered p.seen or higher.
+                if other.w >= p.seen { break; }
+                if overlaps(centre - other.xy, radius + other.z) { return true; }
             }
         }
     }
@@ -148,8 +161,9 @@ fn wide(a: i32, b: i32) -> vec2u {
 
 // Even-odd test in 1/256 m. Exact, so a spot on a shared edge belongs to the
 // same region in every request.
-fn inside_region(at: vec2i) -> bool {
+fn inside_region(local: vec2i) -> bool {
     if p.edges == 0u { return true; }
+    let at = local + p.base;
     var inside = false;
     for (var i = 0u; i < p.edges; i++) {
         let edge = barriers[i];

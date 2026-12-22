@@ -376,12 +376,13 @@ impl Step<'_> {
             .map(|seed| child_seed(seed, "ecotope.layer", self.key))
     }
 
-    /// What placing the layer clear of the footprints in `above` takes.
+    /// Plans placement around the first `seen` footprints in `above`.
     fn plan<'p>(
         &'p self,
         provider: Surface<'p>,
         (transitions, uploads): (&'p Transitions, &'p Uploads),
-        above: &'p Footprints,
+        above: &'p [Disc],
+        seen: usize,
     ) -> LayerPlan<'p> {
         LayerPlan {
             key: self.key,
@@ -393,6 +394,7 @@ impl Step<'_> {
             seed: self.seeds()[0],
             prefix: self.prefix,
             above,
+            seen,
             window: self.window,
             reach: self.reach,
             stride: self.stride,
@@ -599,13 +601,14 @@ fn evaluate_layers<'a>(
     }
 
     let shared = (&transitions, &Uploads::default());
-    // Places layers clear of `above`: either in order and clear of one
-    // another too, or each as if it were alone. In order, it gives up on
-    // layers whose footprints take too much memory.
-    let place = |steps: &[&Step<'_>], above: &Footprints, order: Order| {
+    // Each layer's `seen` count tells it how many discs to avoid from the
+    // start of `above`. In ordered placement, layers also avoid earlier
+    // footprints in this group. Retry in stages if they exceed the budget.
+    let place = |steps: &[&Step<'_>], above: &[Disc], seen: &[usize], order: Order| {
         let plans = steps
             .iter()
-            .map(|step| step.plan(provider, shared, above))
+            .zip(seen)
+            .map(|(step, &seen)| step.plan(provider, shared, above, seen))
             .collect::<Vec<_>>();
         let placed = gpu.place(&plans, order)?.map(|placed| {
             let layers = placed.copies.into_iter().zip(steps);
@@ -616,21 +619,41 @@ fn evaluate_layers<'a>(
         });
         Ok::<_, EcotopeError>(placed)
     };
-    let place_alone = |steps: &[&Step<'_>], above: &Footprints| {
-        let placed = place(steps, above, Order::Alone)?;
+    let place_each = |steps: &[&Step<'_>], above: &[Disc], seen: &[usize]| {
+        let placed = place(steps, above, seen, Order::Alone)?;
         let (layers, _) = placed.ok_or_else(|| EcotopeError::from("Layers were not placed"))?;
         Ok::<_, EcotopeError>(layers)
     };
+
+    // Cached footprints let us place all cover at once. Each cover layer
+    // avoids only the solid layers that come before it in placement order.
+    if let Some(cached) = cached {
+        let mut ranks = cached.0.iter().peekable();
+        let mut above: Vec<Disc> = Vec::new();
+        let mut seen = Vec::new();
+        for step in &steps {
+            let rank = (Reverse(step.layer.priority), step.prefix);
+            while let Some((_, discs)) = ranks.next_if(|(k, _)| **k < rank) {
+                above.extend(discs);
+            }
+            seen.push(above.len());
+        }
+        return Ok(Evaluated {
+            layers: place_each(&steps.iter().collect::<Vec<_>>(), &above, &seen)?,
+            ..Default::default()
+        });
+    }
+
+    let place_alone = |steps: &[&Step<'_>], above: &[Disc]| {
+        place_each(steps, above, &vec![above.len(); steps.len()])
+    };
     let mut reused = 0;
     let mut gathered = None;
-    let mut above = Footprints::new();
-    let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
+    let mut above: Vec<Disc> = Vec::new();
     let mut layers: Vec<PlacedLayer> = Vec::new();
 
-    // Ground and masks that only the host knows are asked one stage after
-    // another. Cached footprints go in stages too, as each layer may see a
-    // different set of them.
-    let mut staged = steps.iter().any(|step| step.inputs.asks()) || cached.is_some();
+    // Ask the CPU for ground and mask samples one priority group at a time.
+    let mut staged = steps.iter().any(|step| step.inputs.asks());
     for stage in steps.chunk_by(|a, b| a.layer.priority == b.layer.priority) {
         // Layers that share a priority are settled together, so only one with
         // a priority of its own can be used again.
@@ -650,7 +673,8 @@ fn evaluate_layers<'a>(
         if !staged {
             let rest: Vec<_> = steps[layers.len()..].iter().collect();
             let order = if keep { Order::Kept } else { Order::Settled };
-            if let Some((placed, kept)) = place(&rest, &above, order)? {
+            let seen = vec![above.len(); rest.len()];
+            if let Some((placed, kept)) = place(&rest, &above, &seen, order)? {
                 layers.extend(placed);
                 gathered = kept;
                 break;
@@ -668,17 +692,9 @@ fn evaluate_layers<'a>(
         let mut solid = solid.into_iter();
         let mut cover: Vec<&Step<'_>> = Vec::new();
         for step in stage {
-            let rank = (Reverse(step.layer.priority), step.prefix);
-            let mut earlier = Vec::new();
-            while let Some((_, discs)) = committed.next_if(|(k, _)| **k < rank) {
-                earlier.extend(discs.iter().copied());
-            }
-            if !earlier.is_empty() || step.solid() {
+            if step.solid() {
                 layers.extend(place_alone(&cover, &above)?);
                 cover.clear();
-                above.extend(earlier);
-            }
-            if step.solid() {
                 let placed = solid.next().ok_or("A solid layer was not placed")?;
                 above.extend(placed.footprints.iter().copied());
                 layers.push(placed);

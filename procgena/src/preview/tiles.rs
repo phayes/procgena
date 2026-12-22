@@ -1270,6 +1270,9 @@ mod tests {
                 let placing = median(&mut || {
                     drop(survey.placement(&cover, Some(&solids)).unwrap());
                 });
+                // Time cover placement with no solid footprints to avoid.
+                let bare = median(&mut || drop(survey.placement(&cover, None).unwrap()));
+                let seating = median(&mut || drop(tiles.seat(&layers(&biomes), &survey)));
                 let mut batches = Vec::new();
                 let all = median(&mut || batches = tiles.instances(&biomes, &survey).unwrap().0);
                 let count = |cover| {
@@ -1282,7 +1285,8 @@ mod tests {
                 };
                 let [points, cover] = [count(false), count(true)];
                 eprintln!(
-                    "{name} {zoom}×: sample {sampled:.1?}, place cover {placing:.1?}, \
+                    "{name} {zoom}×: sample {sampled:.1?}, place cover {placing:.1?} \
+                     ({bare:.1?} without solids), seat solids {seating:.1?}, \
                      cover and copies {all:.1?} for {points} solids and {cover} cover"
                 );
             }

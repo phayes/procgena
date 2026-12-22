@@ -1908,18 +1908,15 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        it reads more than 4 MiB of copies, if its landform blends take
        several steps, or if a tile has to be placed again.
      - Footprints are still settled on the host, one priority after another,
-       for masks and grounds given as closures, for cached footprints, and
-       for requests whose solid copies take more than 128 MiB with their
-       working memory.
+       for masks and grounds given as closures, and for requests whose solid
+       copies take more than 128 MiB with their working memory.
      - Blends that need more than 1400 nodes along a side, or 256 MiB in
        all, repeat their samples for every layer and tile. Keeping the
        samples of tiles that cover the same nodes would save up to half of
        that work where several regions meet.
-     - Cover placed clear of cached footprints packs and uploads them again
-       for every layer of every region. In Studio's overview of a Pine
-       glade, with 113,008 trees, that is most of the 86 ms its cover takes.
-       Packing them once for layers that see the same footprints would save
-       it.
+     - Layers that exclude the same footprints share one index of those
+       placed before the request. A request's indices take at most 48 MiB
+       together. Beyond that, each tile packs its own.
      - wgpu's Metal backend doesn't report work the GPU gave up on.
        Placement notices only when one of its own passes is missing.
      - A blend much narrower than the layer's spacing reach (1/34 at best,
@@ -1946,8 +1943,8 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        view still list their copies on the CPU. On a quiet M1 Max, showing a
        whole region takes the render thread 1.0 ms for a Pine glade (3.6 ms
        before) and 0.9 ms for a Rock garden (4.8 ms before). Preparing that
-       view in the background takes 87 ms and 12 ms (94 ms and 19 ms
-       before), nearly all of it cover. Close-up views gain little. Picking the
+       view in the background takes about 17 ms and 11 ms, nearly all of it
+       cover. Close-up views gain little. Picking the
        detail there costs the CPU up to 0.4 ms a frame, more than before,
        while whole frames took about as long as before or less.
      - **Still on the CPU in Studio:** the placed solid copies. Placement
@@ -1958,9 +1955,12 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        Gathering them on the GPU, as `Ecotope::place_on_gpu` does for Bevy,
        would save only that upload, as it reads solid copies back too.
        Studio stays as it is (decided by the user 2026-12-22).
-     - **Open:** whether to redesign placement so that Studio's solid copies
-       never leave the GPU, which would avoid the read as well. Not decided;
-       see [issue 19](https://github.com/phayes/procgena/issues/19).
+     - **Keeping them on the GPU isn't worth it for Studio** (measured
+       2026-12-22, [issue 19](https://github.com/phayes/procgena/issues/19)).
+       Cover takes about as long to place clear of a Pine glade's 113,008
+       trees as with none. Counting the copies in a window takes the CPU
+       0.1 ms, and grouping a region's copies about 2% of the time it takes
+       to place them. S1 may still want chunks whose copies stay on the GPU.
      - **Bevy: built 2026-12-22**, before S1 by the user's choice. In
        `procgena_biome`, placement reads flat ground,
        `HeightGrid`s and `MaskLayer`s on the GPU, and `Ecotope::place_on_gpu`

@@ -16,6 +16,7 @@ use procgena_terrain::{Boundary, RegionKey, Terrain};
 use procgena_terrain_gpu::{Area, AreaSample, Generator, PROBES, PointBlocks, SAMPLE_BLOCK};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
+use std::rc::Rc;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
@@ -340,7 +341,10 @@ pub(crate) struct LayerPlan<'a> {
     pub index: usize,
     pub seed: u32,
     pub prefix: AddressPrefix,
-    pub above: &'a Footprints,
+    /// A shared list of circular footprints in placement order.
+    pub above: &'a [Disc],
+    /// The layer avoids the first `seen` discs in `above`.
+    pub seen: usize,
     pub window: FixedRect,
     pub reach: i64,
     pub stride: i64,
@@ -362,6 +366,12 @@ impl LayerPlan<'_> {
 
     fn clearance(&self) -> i64 {
         to_fixed(self.layer.clearance.into())
+    }
+
+    /// Bounds of all possible placement sites in this layer.
+    fn bounds(&self) -> FixedRect {
+        let cell = Lattice::new(self.layer.cell).cell_fixed();
+        self.window.grow(2 * cell * self.stride)
     }
 
     /// The entries that can grow, numbered from 1 in the GPU's records.
@@ -444,6 +454,9 @@ struct Plan {
     node_step: i32,
     capacity: u32,
     region: [i32; 2],
+    base: [i32; 2],
+    largest: i32,
+    seen: i32,
     pad_end: [u32; 2],
 }
 
@@ -638,14 +651,59 @@ impl Plan {
         self.pitch = pitch;
     }
 
-    // Pack a spatial index over already committed footprints. The shader
-    // performs every overlap test, including an optional external exclusion.
-    fn barriers(
-        &mut self,
+    /// Tells the tile to avoid exclusions and the first `seen` discs.
+    fn bar(&mut self, barriers: &Barriers, seen: usize, origin: Fixed2) {
+        self.base = relative(origin, barriers.origin);
+        self.edges = barriers.edges;
+        self.bucket = barriers.corner;
+        self.buckets = barriers.shape;
+        self.bin_size = barriers.width;
+        self.largest = barriers.largest;
+        self.seen = seen as i32;
+    }
+}
+
+/// The region outline and a grid of bins for finding nearby footprints.
+struct Barriers {
+    /// All positions are relative to this origin. Positions and distances
+    /// use fixed units of 1/256 m.
+    origin: Fixed2,
+    data: Buffer,
+    /// Number of edges in the region outline.
+    edges: u32,
+    /// Starting corner of the grid, with `shape` bins along each axis.
+    corner: [i32; 2],
+    shape: [i32; 2],
+    /// Width of each square bin, or zero for an empty grid.
+    width: i32,
+    /// Radius of the largest disc in the grid.
+    largest: i32,
+}
+
+/// Marks excluded discs that every layer must avoid.
+const ALWAYS: i32 = -1;
+
+/// Memory budget in bytes for all shared indexes in one request.
+fn most_shared() -> u64 {
+    #[cfg(test)]
+    if tests::OWN.get() {
+        return 0;
+    }
+    MOST_HELD
+}
+
+impl Barriers {
+    /// Indexes the region outline and footprints that could overlap an
+    /// instance centred in `bounds` with a radius up to `radius`. Choose a
+    /// nearby `origin` so coordinates fit.
+    fn new(
+        gpu: &Engine,
         source: &LayerPlan<'_>,
+        above: &[Disc],
         origin: Fixed2,
         bounds: FixedRect,
-    ) -> Result<Vec<[i32; 4]>, String> {
+        radius: i64,
+    ) -> Result<Self, String> {
         let mut data = Vec::new();
         let boundary = match source.provider {
             Surface::Terrain(t, _) => Some(&t.region().boundary),
@@ -668,51 +726,125 @@ impl Plan {
                 data.push(reach.map(|n| n as i32));
             }
         }
-        self.edges = data.len() as u32;
-        let radius = source.reach / 2;
+        let edges = data.len();
+
+        // Put excluded discs first in every bin with number -1. Keep the
+        // original positions in `above` as disc numbers even when skipping
+        // distant discs.
         let region = bounds.grow(radius);
-        let obstacles = || {
-            source.above.within(region).chain(
-                source
-                    .input
-                    .exclude
-                    .into_iter()
-                    .flat_map(|x| x.within(region)),
-            )
-        };
-        let Some(max_radius) = obstacles().map(|d| d.radius).max() else {
+        let excluded = source.input.exclude.into_iter();
+        let excluded = excluded.flat_map(|x| x.within(region).map(|d| (d, ALWAYS)));
+        let above = above.iter().zip(0..);
+        let above = above.filter(|(d, _)| region.grow(d.radius).contains(d.centre));
+        let discs: Vec<(&Disc, i32)> = excluded.chain(above).collect();
+        let Some(largest) = discs.iter().map(|(d, _)| d.radius).max() else {
             if data.is_empty() {
                 data.push([0; 4]);
             }
-            return Ok(data);
+            return Ok(Self {
+                origin,
+                data: gpu.upload("Region edges", &data)?,
+                edges: edges as u32,
+                corner: [0; 2],
+                shape: [0; 2],
+                width: 0,
+                largest: 0,
+            });
         };
-        if !(0..=i64::from(i32::MAX) / 4).contains(&max_radius) {
+        if !(0..=i64::from(i32::MAX) / 4).contains(&largest) {
             return Err("External footprint exceeds placement coordinate limits".into());
         }
-        let area = bounds.grow(radius + max_radius);
+
+        // Use bins at least 4 m wide to limit the size of the grid.
+        let area = region.grow(largest);
         let extent = I64Vec2::new(area.max.x - area.min.x, area.max.z - area.min.z);
-        let bin = (max_radius + radius)
+        let width = (largest + radius)
             .max(4 * 256)
             .max(extent.max_element() / 256 + 1);
-        let shape = (extent - 1) / bin + 1;
-        self.bin_size = bin as i32;
-        self.bucket = relative(area.min, origin);
-        self.buckets = shape.as_ivec2().to_array();
-        let mut bins = vec![Vec::new(); shape.element_product() as usize];
-        for d in obstacles() {
-            let x = (d.centre.x - area.min.x) / bin;
-            let z = (d.centre.z - area.min.z) / bin;
-            let [dx, dz] = relative(d.centre, origin);
-            bins[(z * shape.x + x) as usize].push([dx, dz, d.radius as i32, 0]);
+        let shape = (extent - 1) / width + 1;
+        let bin = |d: &Disc| {
+            let [x, z] = [d.centre.x - area.min.x, d.centre.z - area.min.z].map(|n| n / width);
+            edges + (z * shape.x + x) as usize
+        };
+
+        // Reserve space for each bin, then fill it in disc order so the
+        // shader can stop at the first number at or above `seen`.
+        let first = edges + shape.element_product() as usize;
+        data.resize(first + discs.len(), [0; 4]);
+        for (d, _) in &discs {
+            data[bin(d)][1] += 1;
         }
-        let start = data.len();
-        data.resize(start + bins.len(), [0; 4]);
-        for (i, items) in bins.into_iter().enumerate() {
-            let begin = data.len();
-            data.extend(items);
-            data[start + i] = [begin as i32, data.len() as i32, 0, 0];
+        let mut next = first as i32;
+        for range in &mut data[edges..first] {
+            let count = range[1];
+            *range = [next, next, 0, 0];
+            next += count;
         }
-        Ok(data)
+        for (d, number) in discs {
+            let [x, z] = relative(d.centre, origin);
+            let range = &mut data[bin(d)];
+            let slot = range[1] as usize;
+            range[1] += 1;
+            data[slot] = [x, z, d.radius as i32, number];
+        }
+        Ok(Self {
+            origin,
+            data: gpu.upload("Exclusions and region edges", &data)?,
+            edges: edges as u32,
+            corner: relative(area.min, origin),
+            shape: shape.as_ivec2().to_array(),
+            width: width as i32,
+            largest: largest as i32,
+        })
+    }
+
+    /// Maximum index size in bytes for `above` additional discs.
+    fn most_bytes(source: &LayerPlan<'_>, above: usize) -> u64 {
+        let edges = match source.provider {
+            Surface::Terrain(t, _) => match &t.region().boundary {
+                Boundary::Polygon(points) => points.len(),
+                _ => 0,
+            },
+            _ => 0,
+        };
+        let excluded = source.input.exclude.map_or(0, |x| x.discs().len());
+        ((edges + 257 * 257 + above + excluded) * size_of::<[i32; 4]>()) as u64
+    }
+
+    /// Layers on the same ground with the same footprints and exclusions
+    /// share an index. If shared indexes would exceed the memory budget or
+    /// coordinates are too far apart, return `None` for that layer so each
+    /// tile builds its own index.
+    fn shared(gpu: &Engine, layers: &[LayerPlan<'_>]) -> Vec<Option<Rc<Self>>> {
+        let bounds = layers.iter().map(LayerPlan::bounds).reduce(|a, b| {
+            FixedRect::new(
+                Fixed2::new(a.min.x.min(b.min.x), a.min.z.min(b.min.z)),
+                Fixed2::new(a.max.x.max(b.max.x), a.max.z.max(b.max.z)),
+            )
+        });
+        let Some(bounds) = bounds else {
+            return Vec::new();
+        };
+        let radius = layers.iter().map(|src| src.reach / 2).max().unwrap_or(0);
+
+        let mut left = most_shared();
+        let mut known: Vec<(Option<*const Footprints>, Option<Rc<Self>>)> = Vec::new();
+        let share = |src: &LayerPlan<'_>| {
+            let excluded = src.input.exclude.map(std::ptr::from_ref);
+            if let Some((_, barriers)) = known.iter().find(|(key, _)| *key == excluded) {
+                return barriers.clone();
+            }
+            let room = left.checked_sub(Self::most_bytes(src, src.above.len()));
+            let barriers = room.and_then(|_| {
+                let origin = Fixed2::from_world(src.input.area.centre);
+                Self::new(gpu, src, src.above, origin, bounds, radius).ok()
+            });
+            left -= barriers.as_ref().map_or(0, |b| b.data.size());
+            let barriers = barriers.map(Rc::new);
+            known.push((excluded, barriers.clone()));
+            barriers
+        };
+        layers.iter().map(share).collect()
     }
 }
 
@@ -802,6 +934,8 @@ struct Batch {
     overflowed: bool,
     /// The copies to keep on the GPU, if any are.
     gather: Option<Gather>,
+    /// Shared footprint index for each layer, if available.
+    barriers: Vec<Option<Rc<Barriers>>>,
 }
 
 /// Room for the candidates among `cells` cells, each of which has one with
@@ -943,6 +1077,7 @@ impl Engine {
             crowded: false,
             overflowed: false,
             gather,
+            barriers: Barriers::shared(self, layers),
         };
         let mut found: Vec<Vec<Found>> = layers.iter().map(|_| Vec::new()).collect();
         let mut record = |batch: &mut Batch, i: usize, above: &[&Solid]| {
@@ -1399,12 +1534,13 @@ impl Engine {
                         }
                     })
                     .collect::<Vec<_>>();
-                let barriers = plan.barriers(src, origin, bounds)?;
+                let own = match batch.barriers[index] {
+                    Some(_) => 0,
+                    None => Barriers::most_bytes(src, src.seen),
+                };
                 let cells = plan.size[0] * plan.size[1];
                 plan.capacity = room(cells, plan.chance);
-                let held = u64::from(cells) * 56
-                    + u64::from(plan.capacity) * 380
-                    + size_of_val(barriers.as_slice()) as u64;
+                let held = u64::from(cells) * 56 + u64::from(plan.capacity) * 380 + own;
                 let near: Vec<_> = above
                     .iter()
                     .copied()
@@ -1430,11 +1566,27 @@ impl Engine {
                 {
                     self.collect(batch, layers, found)?;
                 }
+                let barriers = match &batch.barriers[index] {
+                    Some(shared) => shared.clone(),
+                    None => {
+                        let (above, radius) = (&src.above[..src.seen], src.reach / 2);
+                        Rc::new(Barriers::new(self, src, above, origin, bounds, radius)?)
+                    }
+                };
+                plan.bar(&barriers, src.seen, origin);
                 batch.recorded += 1;
                 batch.tests += near.len();
                 let encoder = &mut batch.encoder;
                 let tile = self.dispatch(
-                    encoder, src, plan, copies, origin, bounds, &species, &barriers, &near,
+                    encoder,
+                    src,
+                    plan,
+                    copies,
+                    origin,
+                    bounds,
+                    &species,
+                    &barriers.data,
+                    &near,
                 )?;
                 let corner = |p: I64Vec2| (start + p) * block;
                 let [min, max] = [corner(a), corner(b)].map(|p| Fixed2::new(p.x, p.y));
@@ -1622,7 +1774,7 @@ impl Engine {
         origin: Fixed2,
         bounds: FixedRect,
         species: &[Species],
-        obstacles: &[[i32; 4]],
+        barriers: &Buffer,
         above: &[&Solid],
     ) -> Result<Option<(Buffer, Buffer)>, String> {
         let n = plan.size[0] * plan.size[1];
@@ -1631,7 +1783,6 @@ impl Engine {
         let workgroups = n.div_ceil(64);
         let centre = origin.to_world();
         let entries = self.upload("Species distributions", species)?;
-        let barriers = self.upload("Exclusions and region edges", obstacles)?;
         let sites = self.output("Ranked cells", points * 48);
         let probes = self.output("Candidate probes", candidates * 16);
         let flags = self.output("Batch counts and spacing rounds", COUNTS + points * 8);
@@ -1685,7 +1836,7 @@ impl Engine {
             self.bind(
                 &self.k().layout,
                 &[
-                    &uniform, &entries, &barriers, &sites, &probes, &flags, &records, surface,
+                    &uniform, &entries, barriers, &sites, &probes, &flags, &records, surface,
                     &weights,
                 ],
             )
@@ -1797,7 +1948,11 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{EcotopePlacement, EcotopeRecipe, GpuLayer, GpuPlacement, PlacementArea};
+    use crate::ecotope::{Source, evaluate};
+    use crate::{
+        CachedFootprints, Ecotope, EcotopePlacement, EcotopeRecipe, GpuLayer, GpuPlacement,
+        PlacementArea,
+    };
     use procgena_core::library::{Library, assets_dir};
 
     thread_local! {
@@ -1807,6 +1962,8 @@ mod tests {
         pub static TILES: Cell<Option<usize>> = const { Cell::new(None) };
         /// Overrides the most memory for the solid copies of a request.
         pub static KEPT: Cell<Option<u64>> = const { Cell::new(None) };
+        /// Forces each tile to build its own footprint index.
+        pub static OWN: Cell<bool> = const { Cell::new(false) };
     }
 
     #[test]
@@ -1848,6 +2005,88 @@ mod tests {
         let staged = place();
         KEPT.set(None);
         assert_eq!(staged, expected);
+    }
+
+    #[test]
+    fn cover_keeps_clear_of_the_known_footprints_that_rank_before_it() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.load_assets(&assets_dir()).unwrap();
+        let recipe: Arc<EcotopeRecipe> = library.resolve("pine_forest_floor").unwrap();
+
+        // Place cover before, between and after solid layers to vary which
+        // footprints each cover layer must avoid.
+        let mut ecotope = recipe.ecotope.clone();
+        let key = |name: &str| ChildKey::new(name).unwrap();
+        let undergrowth = ecotope.layers.remove(&key("undergrowth")).unwrap();
+        for (name, priority) in [
+            ("first", 950),
+            ("second", 870),
+            ("third", 820),
+            ("fourth", 195),
+            ("last", 150),
+        ] {
+            let layer = Layer {
+                priority,
+                ..undergrowth.clone()
+            };
+            ecotope.layers.insert(key(name), layer);
+        }
+        let mut cover = ecotope.clone();
+        cover.layers.retain(|_, l| l.algorithm == Algorithm::Cover);
+
+        // Span several tiles to exercise index sharing.
+        let area = PlacementArea::new(DVec2::new(-31., 1000.5), Vec2::new(100., 12.));
+        let wider = PlacementArea::new(area.centre, area.size + 40.);
+        let solids = ecotope.place_flat(wider, 5).unwrap();
+        let known = CachedFootprints::from_placement(&solids);
+        let excluded: Footprints = (0..40)
+            .map(|i| Disc {
+                centre: Fixed2::from_world(area.centre + DVec2::new(f64::from(i * 4 - 78), 2.)),
+                radius: 300,
+            })
+            .collect();
+
+        let place = |ecotope: &Ecotope, exclude, known: Option<&CachedFootprints>| {
+            let input = PlacementInput {
+                exclude,
+                ..PlacementInput::new(&procgena_core::FlatGround, area, 5)
+            };
+            let sources = [Source::alone(ecotope, input)];
+            let ground = |_| Some(input.ground);
+            let placed = evaluate(&sources, ground, None, None, Surface::Flat, known).unwrap();
+            let layers = placed.layers().iter();
+            let layers = layers.filter(|l| cover.layers.contains_key(l.key()));
+            layers
+                .map(|l| (l.key().clone(), l.copies().to_vec()))
+                .collect::<Vec<_>>()
+        };
+        let bare = place(&cover, None, None);
+        let expected = place(&ecotope, None, None);
+        assert_eq!(expected.len(), 5);
+        assert!(expected.iter().all(|(_, copies)| copies.len() > 100));
+        assert_eq!(expected[0], bare[0]);
+        assert!(expected[1..].iter().zip(&bare[1..]).all(|(a, b)| a != b));
+
+        // Remove instances that overlap excluded discs in any layer.
+        let open = |layers: &[(ChildKey, Vec<Instance>)]| {
+            let mut layers = layers.to_vec();
+            for (_, copies) in &mut layers {
+                copies.retain(|c| !excluded.overlaps(&c.footprint));
+            }
+            layers
+        };
+        let barred = open(&expected);
+        assert!(barred.iter().zip(&expected).all(|(a, b)| a != b));
+
+        // Shared and per-tile indexes must give identical placements.
+        for own in [false, true] {
+            OWN.set(own);
+            assert_eq!(place(&cover, None, Some(&known)), expected, "{own}");
+            let both = place(&cover, Some(&excluded), Some(&known));
+            assert_eq!(both, barred, "{own}");
+            OWN.set(false);
+        }
     }
 
     #[test]
