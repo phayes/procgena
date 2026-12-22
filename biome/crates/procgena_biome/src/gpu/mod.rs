@@ -1,6 +1,7 @@
 //! Device and pipelines shared by native and headless placement. Compute
 //! owns the queue and maps only completed buffers for the public host API.
 mod coverage;
+mod gather;
 mod placement;
 
 use bytemuck::{Pod, Zeroable};
@@ -10,7 +11,8 @@ use wgpu::{util::DeviceExt, *};
 
 pub(crate) use coverage::coverage_grid;
 pub use coverage::{SurveyCoverage, SurveyGrid};
-pub(crate) use placement::{Inputs, LayerPlan, Surface, Transitions, Uploads};
+pub(crate) use gather::{Gathered, PLACED_SIZE, read_copies};
+pub(crate) use placement::{Inputs, LayerPlan, Order, Surface, Transitions, Uploads};
 
 static RENDERER: RwLock<Option<Compute>> = RwLock::new(None);
 
@@ -37,6 +39,8 @@ struct Kernels {
     link: Kernel,
     exclude: Kernel,
     settle: Kernel,
+    count: Kernel,
+    scatter: Kernel,
     coverage: ComputePipeline,
 }
 
@@ -117,6 +121,8 @@ impl Kernels {
         let module = shader(include_str!(concat!(env!("OUT_DIR"), "/exclude.wgsl")));
         let [link, exclude, settle] =
             ["link", "exclude", "settle"].map(|name| alone(&module, name));
+        let module = shader(include_str!(concat!(env!("OUT_DIR"), "/gather.wgsl")));
+        let [count, scatter] = ["count", "scatter"].map(|name| alone(&module, name));
         let coverage = kernel(
             &shader(include_str!(concat!(env!("OUT_DIR"), "/coverage.wgsl"))),
             "coverage",
@@ -133,6 +139,8 @@ impl Kernels {
             link,
             exclude,
             settle,
+            count,
+            scatter,
             coverage,
         })
     }
@@ -157,6 +165,10 @@ impl Engine {
 
     fn k(&self) -> &Kernels {
         self.kernels.as_ref().as_ref().unwrap()
+    }
+
+    pub(crate) fn compute(&self) -> &Compute {
+        &self.compute
     }
 
     fn device(&self) -> &Device {

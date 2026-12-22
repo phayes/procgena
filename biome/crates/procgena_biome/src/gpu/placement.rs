@@ -1,6 +1,7 @@
 //! Work is split along lattice blocks with the full dependency halo. The
 //! host supplies bounds and authored distributions, then decodes copies.
 use super::coverage::{Grid, accepted, flag_bits};
+use super::gather::Gather;
 use super::*;
 use crate::{Algorithm, BlendedLand, Entry, Instance, Layer, PlacementInput, coverage::Transition};
 use glam::{Affine3A, DVec2, I64Vec2, Vec2};
@@ -598,7 +599,7 @@ impl MaskView {
     }
 }
 
-fn relative(p: Fixed2, origin: Fixed2) -> [i32; 2] {
+pub(super) fn relative(p: Fixed2, origin: Fixed2) -> [i32; 2] {
     [(p.x - origin.x) as i32, (p.z - origin.z) as i32]
 }
 fn rect(r: FixedRect, origin: Fixed2) -> [i32; 4] {
@@ -759,7 +760,30 @@ const PASSES: u32 = 3;
 const MOST_UNSEEN: u64 = 4 << 20;
 
 /// The error for work that the GPU gave up on, which wgpu doesn't report.
-const STOPPED: &str = "The GPU stopped before it had placed everything";
+pub(super) const STOPPED: &str = "The GPU stopped before it had placed everything";
+
+/// How layers placed together keep clear of one another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Order {
+    /// Each is placed as if it were alone.
+    Alone,
+    /// They are in placement order, and later ones give way. The host can't be
+    /// asked for ground or masks.
+    Settled,
+    /// Like `Settled`, and their copies stay on the GPU. The host only gets
+    /// those of solid layers.
+    Kept,
+}
+
+/// What placing some layers gives.
+pub(crate) struct PlacedTogether {
+    /// The copies and the footprints of each layer. With `gathered`, layers
+    /// of cover have none here.
+    pub copies: Vec<Copies>,
+    /// Each layer's copies on the GPU. Only for [`Order::Kept`], unless they
+    /// take too much memory while they are placed.
+    pub gathered: Option<Vec<Gathered>>,
+}
 
 /// Tiles recorded in `encoder` whose copies have yet to be read.
 struct Batch {
@@ -776,6 +800,8 @@ struct Batch {
     crowded: bool,
     /// Whether some tile had more candidates than there was room for.
     overflowed: bool,
+    /// The copies to keep on the GPU, if any are.
+    gather: Option<Gather>,
 }
 
 /// Room for the candidates among `cells` cells, each of which has one with
@@ -792,24 +818,24 @@ fn room(cells: u32, chance: u32) -> u32 {
 
 /// One tile of a layer, and the buffers its copies end up in.
 #[derive(Clone)]
-struct Tile {
+pub(super) struct Tile {
     /// The layer's index among those placed together.
-    layer: usize,
-    origin: Fixed2,
+    pub layer: usize,
+    pub origin: Fixed2,
     /// The cells whose copies the tile holds. No other tile of the layer
     /// holds any of theirs.
     emit: FixedRect,
     capacity: u32,
     /// Room for its copies.
-    room: u32,
+    pub room: u32,
     /// Working memory it takes until it is submitted, in bytes.
     held: u64,
     /// The passes that must have counted themselves.
-    passes: u32,
+    pub passes: u32,
     /// Whether nothing recorded later changes its copies.
     settled: bool,
-    counts: Buffer,
-    records: Buffer,
+    pub counts: Buffer,
+    pub records: Buffer,
 }
 
 /// The solid copies of a tile, for others to keep clear of.
@@ -847,12 +873,12 @@ impl Solid {
 type Found = ((i64, i64), Record, Fixed2);
 
 /// A layer's copies, and the footprints of the solid ones.
-type Copies = (Vec<Instance>, Vec<Disc>);
+pub(crate) type Copies = (Vec<Instance>, Vec<Disc>);
 
 /// What became of an attempt to place some layers.
 enum Outcome {
-    /// Everything found for each layer.
-    Found(Vec<Vec<Found>>),
+    /// What the host got of each layer, and the rest.
+    Found(Vec<Vec<Found>>, Option<Gather>),
     /// The solid copies need more than [`MOST_KEPT`].
     Crowded,
     /// A tile had more candidates than there was room for.
@@ -860,31 +886,37 @@ enum Outcome {
 }
 
 impl Engine {
-    /// The copies and the footprints of each of `layers`. With `ordered`, the
-    /// layers must be in placement order and keep clear of one another:
-    /// the host can't be asked for ground or masks then, and the result is `None` if
-    /// the solid copies take too much memory. Without it, each is placed as
-    /// if it were alone.
+    /// Places `layers`, which share an area. The result is `None` if they keep
+    /// clear of one another and their solid copies take too much memory.
     pub(crate) fn place(
         &self,
         layers: &[LayerPlan<'_>],
-        ordered: bool,
-    ) -> Result<Option<Vec<Copies>>, String> {
+        order: Order,
+    ) -> Result<Option<PlacedTogether>, String> {
         // Start again with room for every cell if there turns out to be more
         // candidates than expected.
-        let mut found = self.find(layers, ordered, room)?;
+        let mut found = self.find(layers, order, room)?;
         if matches!(found, Outcome::Overflowed) {
-            found = self.find(layers, ordered, |cells, _| cells)?;
+            found = self.find(layers, order, |cells, _| cells)?;
         }
-        let found = match found {
-            Outcome::Found(found) => found,
+        let (found, gather) = match found {
+            Outcome::Found(found, gather) => (found, gather),
             Outcome::Crowded => return Ok(None),
             Outcome::Overflowed => {
                 return Err("Placement compute exceeded its batch capacity".into());
             }
         };
+
+        // Only an attempt that worked out leaves anything on the GPU.
+        let gathered = match (gather, layers) {
+            (Some(gather), [first, ..]) => Some(gather.finish(self, first.input.area.centre)?),
+            _ => None,
+        };
         let copies = layers.iter().zip(found);
-        Ok(Some(copies.map(|(src, found)| src.copies(found)).collect()))
+        Ok(Some(PlacedTogether {
+            copies: copies.map(|(src, found)| src.copies(found)).collect(),
+            gathered,
+        }))
     }
 
     /// Finds the copies of each of `layers`, with as much space for the
@@ -892,9 +924,15 @@ impl Engine {
     fn find(
         &self,
         layers: &[LayerPlan<'_>],
-        ordered: bool,
+        order: Order,
         room: fn(u32, u32) -> u32,
     ) -> Result<Outcome, String> {
+        let ordered = order != Order::Alone;
+        let gather = match order {
+            Order::Kept => Some(Gather::new(self, layers)?),
+            Order::Alone | Order::Settled => None,
+        };
+
         // Record as many tiles as memory allows before waiting for the GPU.
         let mut batch = Batch {
             encoder: self.encoder(),
@@ -904,6 +942,7 @@ impl Engine {
             kept: 0,
             crowded: false,
             overflowed: false,
+            gather,
         };
         let mut found: Vec<Vec<Found>> = layers.iter().map(|_| Vec::new()).collect();
         let mut record = |batch: &mut Batch, i: usize, above: &[&Solid]| {
@@ -954,7 +993,7 @@ impl Engine {
         Ok(if batch.overflowed {
             Outcome::Overflowed
         } else {
-            Outcome::Found(found)
+            Outcome::Found(found, batch.gather)
         })
     }
 
@@ -1051,7 +1090,7 @@ impl Engine {
     }
 
     /// Runs `kernel` over `items` in `pass`, with buffers at these bindings.
-    fn run(
+    pub(super) fn run(
         &self,
         pass: &mut ComputePass<'_>,
         kernel: &Kernel,
@@ -1092,7 +1131,7 @@ impl Engine {
         batch.recorded = 0;
         batch.tests = 0;
         let all = std::mem::take(&mut batch.tiles);
-        let (tiles, open): (Vec<_>, Vec<_>) = all.into_iter().partition(|t| t.settled);
+        let (mut tiles, open): (Vec<_>, Vec<_>) = all.into_iter().partition(|t| t.settled);
         batch.tiles = open;
         let record = size_of::<Record>() as u64;
         for tile in &mut batch.tiles {
@@ -1102,19 +1141,34 @@ impl Engine {
         if tiles.is_empty() {
             return self.finish(&mut batch.encoder);
         }
-        let encoder = std::mem::replace(&mut batch.encoder, self.encoder());
+        let mut encoder = std::mem::replace(&mut batch.encoder, self.encoder());
+        if let Some(gather) = &batch.gather {
+            gather.count(self, &mut encoder, &mut tiles);
+        }
 
         // Read a few copies whole, along with their counts. Otherwise read
-        // the counts first, then only as many copies as there are.
-        let mut slices: Vec<_> = tiles.iter().map(|t| (&t.counts, 0, COUNTS)).collect();
-        let whole = |t: &Tile| u64::from(t.room) * record;
+        // the counts first, then only as many copies as there are. Cover that
+        // stays on the GPU isn't read.
+        let stays = |t: &Tile| batch.gather.is_some() && !layers[t.layer].solid();
+        let whole = |t: &Tile| {
+            if stays(t) {
+                0
+            } else {
+                u64::from(t.room) * record
+            }
+        };
         let unseen = tiles.iter().map(whole).sum::<u64>() <= MOST_UNSEEN;
+        let mut slices: Vec<_> = tiles.iter().map(|t| (&t.counts, 0, COUNTS)).collect();
         if unseen {
             slices.extend(tiles.iter().map(|t| (&t.records, 0, whole(t))));
         }
+        let before_groups = slices.len();
+        slices.extend(batch.gather.iter().flat_map(Gather::counters));
         let mut counts = self.read(encoder, &slices)?;
+        let groups = counts.split_off(before_groups);
         let mut copies = counts.split_off(tiles.len());
         let mut sizes = Vec::new();
+        let mut committed_in = Vec::new();
         for (tile, bytes) in tiles.iter().zip(counts) {
             let [requested, committed, done] = bytemuck::pod_read_unaligned::<[u32; 3]>(&bytes);
             if requested > tile.capacity {
@@ -1127,7 +1181,12 @@ impl Engine {
             if committed > tile.room {
                 return Err("Placement compute exceeded its batch capacity".into());
             }
-            sizes.push(u64::from(committed) * record);
+            committed_in.push(committed);
+            sizes.push(if stays(tile) {
+                0
+            } else {
+                u64::from(committed) * record
+            });
         }
         if unseen {
             for (bytes, &size) in copies.iter_mut().zip(&sizes) {
@@ -1141,8 +1200,42 @@ impl Engine {
                 .collect();
             copies = self.read(self.encoder(), &slices)?;
         }
+        Self::decode(layers, tiles.iter().zip(copies), found)?;
 
-        for (tile, bytes) in tiles.iter().zip(copies) {
+        // Keep the tiles until everything is placed. If they take too much
+        // memory by then, the host gets the cover after all.
+        let Some(gather) = &mut batch.gather else {
+            return Ok(());
+        };
+        gather.set_counts(groups)?;
+        for (tile, copies) in tiles.into_iter().zip(committed_in) {
+            gather.keep(tile, copies);
+        }
+        if gather.held > most_kept() {
+            let kept = batch.gather.take().map(Gather::into_tiles);
+            let cover: Vec<_> = kept
+                .into_iter()
+                .flatten()
+                .filter(|(t, _)| !layers[t.layer].solid())
+                .collect();
+            let slices: Vec<_> = cover
+                .iter()
+                .map(|(t, copies)| (&t.records, 0, u64::from(*copies) * record))
+                .collect();
+            let copies = self.read(self.encoder(), &slices)?;
+            Self::decode(layers, cover.iter().map(|(t, _)| t).zip(copies), found)?;
+        }
+        Ok(())
+    }
+
+    /// Moves the copies in the records read from `tiles` into `found`, except
+    /// those that gave way.
+    fn decode<'t>(
+        layers: &[LayerPlan<'_>],
+        tiles: impl Iterator<Item = (&'t Tile, Vec<u8>)>,
+        found: &mut [Vec<Found>],
+    ) -> Result<(), String> {
+        for (tile, bytes) in tiles {
             let stride = layers[tile.layer].stride;
             for raw in bytes.as_chunks::<{ size_of::<Record>() }>().0 {
                 let r: Record = bytemuck::pod_read_unaligned(raw);
@@ -1704,7 +1797,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{EcotopePlacement, EcotopeRecipe, PlacementArea};
+    use crate::{EcotopePlacement, EcotopeRecipe, GpuLayer, GpuPlacement, PlacementArea};
     use procgena_core::library::{Library, assets_dir};
 
     thread_local! {
@@ -1755,6 +1848,158 @@ mod tests {
         let staged = place();
         KEPT.set(None);
         assert_eq!(staged, expected);
+    }
+
+    #[test]
+    fn copies_left_on_the_gpu_are_those_the_host_gets() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.load_assets(&assets_dir()).unwrap();
+        // The centre isn't a whole multiple of 1/256 m.
+        let area = PlacementArea::new(DVec2::new(0.03, 1000.53), Vec2::splat(48.));
+        let rise = |p: DVec2| 0.1 * p.x as f32;
+        let half = DVec2::splat(200.);
+        let grid = HeightGrid::from_fn(area.centre - half, area.centre + half, 1.7, rise);
+        let grounds: [&dyn Ground; 2] = [&grid, &rise];
+        for name in ["boulder_field", "pine_forest_floor"] {
+            let recipe: Arc<EcotopeRecipe> = library.resolve(name).unwrap();
+            let ecotope = &recipe.ecotope;
+            for ground in grounds {
+                let input = PlacementInput::new(ground, area, 5);
+                let expected = ecotope.place(&input).unwrap();
+                let check = |what: &str| {
+                    let kept = ecotope.place_on_gpu(&input, None).unwrap();
+                    assert_kept(&kept, &expected, &format!("{name} with {what}"));
+                    kept
+                };
+
+                // Neither the room for candidates nor the tiles read together
+                // matter.
+                WAITS.set(0);
+                let kept = check("the usual limits");
+                let gridded = matches!(ground.shape(), GroundShape::Grid(_));
+                assert!(!gridded || WAITS.get() == 1);
+                ROOM.set(Some(1));
+                check("too little room");
+                ROOM.set(None);
+                TILES.set(Some(1));
+                check("one tile at a time");
+                TILES.set(None);
+
+                // With less and less memory, first the cover and then the
+                // solid copies go through the host.
+                for shift in 10..27 {
+                    KEPT.set(Some(1 << shift));
+                    check(&format!("{} bytes", 1 << shift));
+                }
+                KEPT.set(None);
+
+                // Layers before a change are used again, copies and all.
+                let mut edited = ecotope.clone();
+                let last = kept.layers().last().unwrap().key().clone();
+                let entries = &mut edited.layers.get_mut(&last).unwrap().entries;
+                for entry in entries.values_mut() {
+                    entry.placement.density *= 0.5;
+                }
+                let expected = edited.place(&input).unwrap();
+                let again = edited.place_on_gpu(&input, Some(&kept)).unwrap();
+                assert_kept(&again, &expected, "an edit");
+                let pairs = again.layers().iter().zip(kept.layers());
+                let mut same: Vec<_> = pairs.map(|(a, b)| a.buffer() == b.buffer()).collect();
+                assert_eq!(same.pop(), Some(false));
+                assert!(same.into_iter().all(|same| same));
+
+                // Not for another area, even one with the same cells.
+                let centre = area.centre + DVec2::new(0.001, 0.);
+                let input = PlacementInput {
+                    area: PlacementArea { centre, ..area },
+                    ..input
+                };
+                let expected = ecotope.place(&input).unwrap();
+                let moved = ecotope.place_on_gpu(&input, Some(&kept)).unwrap();
+                assert_kept(&moved, &expected, "a nudge");
+            }
+        }
+    }
+
+    #[test]
+    fn cover_that_takes_too_much_memory_on_the_gpu_goes_through_the_host() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.load_assets(&assets_dir()).unwrap();
+        let recipe: Arc<EcotopeRecipe> = library.resolve("meadow").unwrap();
+        let area = PlacementArea::new(DVec2::splat(7.), Vec2::new(150., 20.));
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 5);
+        let expected = recipe.ecotope.place(&input).unwrap();
+
+        // Read each tile on its own, and find out how much they take.
+        TILES.set(Some(1));
+        let place = |kept: Option<u64>| {
+            KEPT.set(kept);
+            WAITS.set(0);
+            let placed = recipe.ecotope.place_on_gpu(&input, None).unwrap();
+            KEPT.set(None);
+            assert_kept(&placed, &expected, &format!("{kept:?} bytes"));
+            WAITS.get()
+        };
+        let tiles = place(None);
+        assert!(tiles >= 3, "{tiles} tiles");
+
+        // Whichever tile is the first with too much, it and the ones before it
+        // are read together, and the later ones as usual. The largest limit
+        // that is too small is at least half of what all tiles take, so the
+        // sweep reaches tiles past the first.
+        let waits: Vec<_> = (10..27).map(|shift| place(Some(1 << shift))).collect();
+        TILES.set(None);
+        let enough = waits.iter().position(|&n| n == tiles).unwrap();
+        assert!(enough > 1, "{waits:?}");
+        assert!(waits[..enough].iter().all(|&n| n == tiles + 1), "{waits:?}");
+        assert!(waits[enough..].iter().all(|&n| n == tiles), "{waits:?}");
+    }
+
+    /// Requires `kept` to hold exactly the copies of `expected`, each in the
+    /// group of its entry and variant.
+    fn assert_kept(kept: &GpuPlacement, expected: &EcotopePlacement, what: &str) {
+        let read = kept.read().unwrap();
+        for (a, b) in read.layers().iter().zip(expected.layers()) {
+            assert_eq!(a.copies(), b.copies(), "{what}: {}", b.key());
+        }
+        // The buffers hold the solid copies too, which the host has already.
+        let read = kept.read_buffers().unwrap();
+        assert_eq!(read.layers().len(), expected.layers().len());
+        for ((a, b), layer) in read
+            .layers()
+            .iter()
+            .zip(expected.layers())
+            .zip(kept.layers())
+        {
+            let what = format!("{what}: {}", b.key());
+            assert_eq!(a.key(), b.key());
+            assert_eq!(a.footprints(), b.footprints(), "{what}");
+            assert_eq!(a.copies().len(), b.copies().len(), "{what}");
+            for (a, b) in a.copies().iter().zip(b.copies()) {
+                assert_eq!(a, b, "{what}");
+            }
+
+            // The groups follow one another and leave nothing out.
+            let mut counts = BTreeMap::new();
+            for copy in b.copies() {
+                *counts
+                    .entry((copy.entry.clone(), copy.variant))
+                    .or_insert(0) += 1;
+            }
+            let mut end = 0;
+            for group in layer.groups() {
+                assert_eq!(group.copies.start, end, "{what}");
+                end = group.copies.end;
+                let count = counts.remove(&(group.entry, group.variant));
+                assert_eq!(count, Some(group.copies.len()), "{what}");
+            }
+            assert!(counts.is_empty(), "{what}");
+            assert_eq!(layer.len(), b.copies().len(), "{what}");
+            let bytes = layer.buffer().map_or(0, |b| b.size());
+            assert_eq!(bytes, layer.len() as u64 * GpuLayer::COPY_SIZE, "{what}");
+        }
     }
 
     #[test]

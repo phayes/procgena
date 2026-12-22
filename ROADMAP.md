@@ -1955,11 +1955,14 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        the copies of a chunk. Gathering them on the GPU from placement's own
        buffers would save one read and one upload per region, and needs the
        interface that Bevy will use, so it belongs with the Bevy half.
-     - **Bevy: not started, proposed for S1.** `EcotopeParams` places on
-       ground given as a function, so its probes go back to the CPU, and
-       stones, dead wood and mushrooms are one entity per copy. Flora and
-       plants already draw in batches, so they could use copies on the GPU
-       first.
+     - **Bevy: in progress.** The user chose on 2026-12-22 to build it before
+       S1. Built so far, in `procgena_biome`: placement reads flat ground,
+       `HeightGrid`s and `MaskLayer`s on the GPU, and `Ecotope::place_on_gpu`
+       leaves each layer's copies in a GPU buffer, sorted by entry and
+       variant. Still to do: `EcotopeParams` draws from those buffers, Flora
+       first, then stones, dead wood, plants and mushrooms. Until then it
+       reads the copies back, and stones, dead wood and mushrooms are one
+       entity per copy. S1 adds the ground of committed TINs and streaming.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for

@@ -1,7 +1,10 @@
 //! Bounded GPU placement. Requests own cell corners, including at negative coordinates.
+mod kept;
+
 use super::*;
-use crate::gpu::{Engine, Inputs, LayerPlan, Surface, Transitions, Uploads};
+use crate::gpu::{Engine, Gathered, Inputs, LayerPlan, Order, Surface, Transitions, Uploads};
 use glam::{Affine3A, Vec2};
+pub use kept::{CopyGroup, GpuLayer, GpuPlacement};
 use procgena_core::placement::{
     DEFAULT_SPACING_ROUNDS, Disc, FixedRect, Footprints, Lattice,
     lattice::{to_fixed, to_metres},
@@ -153,7 +156,8 @@ impl Ecotope {
     }
     /// Places the Ecotope again after a change to its layers, keeping the
     /// layers of `previous` that come before the first change. `previous` must
-    /// have been placed with the same surface, mask and excluded footprints.
+    /// have been placed over the same area, with the same surface, mask and
+    /// excluded footprints.
     pub fn place_reusing(
         &self,
         input: &PlacementInput<'_>,
@@ -478,16 +482,56 @@ pub(crate) fn check_area(area: &PlacementArea) -> Result<(), EcotopeError> {
     Ok(())
 }
 
+/// Layers as [`evaluate_layers`] places them.
+#[derive(Default)]
+struct Evaluated {
+    layers: Vec<PlacedLayer>,
+    /// How many of the first layers are those of the previous placement.
+    reused: usize,
+    /// The copies of the other layers, if they stayed on the GPU. Those of
+    /// cover are missing from `layers` then.
+    gathered: Option<Vec<Gathered>>,
+}
+
 pub(crate) fn evaluate<'a>(
     sources: &[Source<'_>],
     ground: impl Fn(u8) -> Option<&'a dyn Ground>,
-    mut previous: Option<&EcotopePlacement>,
+    previous: Option<&EcotopePlacement>,
     preview_budget: Option<u64>,
     provider: Surface<'_>,
     cached: Option<&CachedFootprints>,
 ) -> Result<EcotopePlacement, EcotopeError> {
+    let previous: Vec<_> = previous.iter().flat_map(|p| &p.layers).collect();
+    let evaluated = evaluate_layers(
+        Engine::get,
+        sources,
+        ground,
+        &previous,
+        preview_budget,
+        provider,
+        cached,
+        false,
+    )?;
+    Ok(EcotopePlacement {
+        layers: evaluated.layers,
+    })
+}
+
+/// Places the layers of `sources`, except for the first ones that match those
+/// of `previous`. With `keep`, their copies stay on the GPU where possible.
+#[allow(clippy::too_many_arguments)]
+fn evaluate_layers<'a>(
+    gpu: impl FnOnce() -> Result<Engine, String>,
+    sources: &[Source<'_>],
+    ground: impl Fn(u8) -> Option<&'a dyn Ground>,
+    previous: &[&PlacedLayer],
+    preview_budget: Option<u64>,
+    provider: Surface<'_>,
+    cached: Option<&CachedFootprints>,
+    keep: bool,
+) -> Result<Evaluated, EcotopeError> {
     let Some(first) = sources.first() else {
-        return Ok(EcotopePlacement { layers: vec![] });
+        return Ok(Evaluated::default());
     };
     let area = first.input.area;
     check_area(&area)?;
@@ -517,7 +561,7 @@ pub(crate) fn evaluate<'a>(
     // Each layer's window, with fewer candidates in a preview.
     let sorted: Vec<_> = order.iter().map(|(_, _, layer, _, _)| *layer).collect();
     let (extents, _) = extents(&sorted, false);
-    let gpu = Engine::get()?;
+    let gpu = gpu()?;
     let mut steps = vec![];
     let own = area.bounds();
     let mut budget = 8_000_000u64;
@@ -569,22 +613,27 @@ pub(crate) fn evaluate<'a>(
     // Places layers clear of `above`: either in order and clear of one
     // another too, or each as if it were alone. In order, it gives up on
     // layers whose footprints take too much memory.
-    let place = |steps: &[&Step<'_>], above: &Footprints, ordered: bool| {
+    let place = |steps: &[&Step<'_>], above: &Footprints, order: Order| {
         let plans = steps
             .iter()
             .map(|step| step.plan(provider, shared, above))
             .collect::<Vec<_>>();
-        let placed = gpu.place(&plans, ordered)?.map(|placed| {
-            let placed = placed.into_iter().zip(steps);
-            placed
+        let placed = gpu.place(&plans, order)?.map(|placed| {
+            let layers = placed.copies.into_iter().zip(steps);
+            let layers = layers
                 .map(|((instances, footprints), step)| step.placed(instances, footprints))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (layers, placed.gathered)
         });
         Ok::<_, EcotopeError>(placed)
     };
     let place_alone = |steps: &[&Step<'_>], above: &Footprints| {
-        place(steps, above, false)?.ok_or_else(|| EcotopeError::from("Layers were not placed"))
+        let placed = place(steps, above, Order::Alone)?;
+        let (layers, _) = placed.ok_or_else(|| EcotopeError::from("Layers were not placed"))?;
+        Ok::<_, EcotopeError>(layers)
     };
+    let mut reused = 0;
+    let mut gathered = None;
     let mut above = Footprints::new();
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
     let mut layers: Vec<PlacedLayer> = Vec::new();
@@ -597,21 +646,24 @@ pub(crate) fn evaluate<'a>(
         // Layers that share a priority are settled together, so only one with
         // a priority of its own can be used again.
         if let [step] = stage
-            && let Some(old) = previous.and_then(|p| p.layers.get(layers.len()))
+            && layers.len() == reused
+            && let Some(&old) = previous.get(reused)
             && step.matches(old)
         {
             above.extend(old.footprints.iter().copied());
             layers.push(old.clone());
+            reused += 1;
             continue;
         }
-        previous = None;
 
         // Everything else can be placed at once, without waiting for the
         // footprints of one stage before the next.
         if !staged {
             let rest: Vec<_> = steps[layers.len()..].iter().collect();
-            if let Some(placed) = place(&rest, &above, true)? {
+            let order = if keep { Order::Kept } else { Order::Settled };
+            if let Some((placed, kept)) = place(&rest, &above, order)? {
                 layers.extend(placed);
+                gathered = kept;
                 break;
             }
             staged = true;
@@ -647,7 +699,11 @@ pub(crate) fn evaluate<'a>(
         }
         layers.extend(place_alone(&cover, &above)?);
     }
-    Ok(EcotopePlacement { layers })
+    Ok(Evaluated {
+        layers,
+        reused,
+        gathered,
+    })
 }
 
 #[test]
