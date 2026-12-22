@@ -1981,16 +1981,20 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        large to keep on the GPU until it is done.
        Dead wood and mushrooms that a layer already drew are not grown again
        when it is placed again.
-       On an M1 Max (dev build, 40 m areas), an Ecotope placed again after
-       its ground changed is drawn in the next frame of an app that draws 30
-       frames a second, 38 ms after the change. Before the Bevy half, that
-       was so for a boulder field and mature bracken, but a pine forest
-       floor took 1.8 s. When frames are drawn back to back with no limit,
-       placement waits for them on the GPU. On a quiet machine (medians of
-       three runs) it then takes 8 ms for a boulder field (20 ms before the
-       Bevy half), 0.27 s for mature bracken (2.4 s before) and 0.6 s for a
-       pine forest floor, whose slowest frame takes about 90 ms. S1 adds the
-       ground of committed TINs and streaming.
+       Times to place an Ecotope again after its ground changed and hand it
+       to the renderers, on an M1 Max (dev build, 40 m areas): in an app that
+       draws 30 frames a second, about 38 ms, or one frame. Before the Bevy
+       half, a boulder field and mature bracken took as long, but a pine
+       forest floor took 1.8 s. These come from single runs on a machine in
+       use. With frames drawn back to back with no limit, on a quiet machine
+       (medians of three runs): 8 ms for a boulder field (20 ms before),
+       0.27 s for mature bracken (2.4 s before) and 0.6 s for a pine forest
+       floor, whose slowest frame takes about 90 ms. S1 adds the ground of
+       committed TINs and streaming.
+     - **Open:** why placing a pine forest floor is slow without a frame
+       limit. It then mostly takes 0.6 to 0.9 s, but sometimes 20 to 60 ms,
+       and can change from one to the other within a run. At 30 frames a
+       second it takes 8 to 21 ms every time.
      - **Open:** the key of a saved impostor holds one fingerprint for all of
        a specimen's textures, in no order. If two of them trade settings
        under their own names, the old impostor is still found.
