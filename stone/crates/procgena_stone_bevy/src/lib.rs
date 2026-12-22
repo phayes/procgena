@@ -226,8 +226,8 @@ use bevy::asset::embedded_asset;
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::load_shader_library;
-use procgena_core_bevy::LodPlugin;
 use procgena_core_bevy::instanced::InstancedPlugin;
+use procgena_core_bevy::{LodPlugin, RenderCompute};
 use procgena_impostor_bevy::{BakeSettings, ImpostorPlugin};
 
 pub use impostor::default_stone_impostor;
@@ -275,6 +275,7 @@ impl Plugin for StonePlugin {
         procgena_core_bevy::AssetLibrary::register::<procgena_stone::StoneRecipe>(app);
         let library = procgena_core_bevy::AssetLibrary::loader_library(app);
         procgena_texture_bevy::install(app);
+        RenderCompute::install(app);
         load_shader_library!(app, "shaders/stone_triplanar.wesl");
         load_shader_library!(app, "shaders/stone_material.wesl");
         embedded_asset!(app, "shaders/stone.wesl");

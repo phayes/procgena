@@ -44,11 +44,11 @@ pub struct EcotopeLayer {
 /// They are only needed for stones, and only without the `gpu` feature: stones
 /// aren't drawn then if `copies` is `None`.
 ///
-/// `placed` must be on the renderer's GPU device, or nothing drawn from its
-/// buffers appears and a warning is logged. Call
-/// [`procgena_biome::set_placement_device`] with a
-/// [`Compute`](procgena_biome::Compute) for the renderer's device before
-/// placing.
+/// Before placing the Ecotope, pass the app's current
+/// [`RenderCompute`](procgena_core_bevy::RenderCompute) to
+/// [`procgena_biome::set_placement_device`]. If the renderer changes, set
+/// the new context and place the Ecotope again. The renderer skips buffers
+/// from other contexts and logs a warning.
 pub fn spawn_ecotope(
     commands: &mut Commands,
     placed: &GpuPlacement,
@@ -81,7 +81,7 @@ fn spawn_from_buffer(commands: &mut Commands, holder: Entity, size: Vec2, layer:
         return;
     };
     let source = PlacedBuffer {
-        device: layer.device().clone(),
+        compute: layer.compute().clone(),
         buffer: buffer.clone(),
     };
     let entries = &layer.settings().entries;

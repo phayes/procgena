@@ -5,11 +5,10 @@ use std::sync::Arc;
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use procgena_core::chain::Lod;
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{LodRange, Quality};
-use procgena_core_bevy::{LodQuality, visibility_range};
+use procgena_core_bevy::{LodQuality, RenderCompute, visibility_range};
 use procgena_fruit::gpu::Compute;
 use procgena_fruit::{Fruit, FruitOptions, FruitRecipe, OptionsError};
 
@@ -75,9 +74,7 @@ pub(crate) fn build_changed(
     changed: Query<(Entity, &FruitParams, Option<&Children>), Changed<FruitParams>>,
     parts: Query<(), With<FruitPart>>,
     quality: Option<Res<LodQuality>>,
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
@@ -85,10 +82,8 @@ pub(crate) fn build_changed(
     let quality = quality.map_or(Quality::High, |q| q.0);
     for (entity, params, children) in &changed {
         let result = (|| {
-            let gpu = match device.as_ref().zip(queue.as_ref()) {
-                Some((device, queue)) => compute
-                    .get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
-                    .clone(),
+            let gpu = match &compute {
+                Some(compute) => Compute::clone(compute),
                 None => Compute::headless().map_err(OptionsError::Gpu)?,
             };
             let fruit = Fruit::with_compute(&gpu, (*params.0).clone(), params.0.default_seed, 0)?;
@@ -242,5 +237,45 @@ mod tests {
         app.update();
         assert_eq!(*errors.lock().unwrap(), 1);
         assert_eq!(parts(&mut app), before);
+    }
+
+    /// Installs a fresh GPU device and queue in `app` and returns the device.
+    fn open_renderer(app: &mut App) -> bevy::render::renderer::RenderDevice {
+        use bevy::render::renderer::initialize_renderer;
+        use bevy::render::settings::{Backends, RenderResources, WgpuSettings};
+
+        let RenderResources(device, queue, ..) = bevy::tasks::block_on(initialize_renderer(
+            Backends::all(),
+            None,
+            &WgpuSettings::default(),
+        ));
+        app.insert_resource(device.clone()).insert_resource(queue);
+        device
+    }
+
+    #[test]
+    fn clusters_grow_on_a_new_renderer() {
+        #[derive(Resource, Default)]
+        struct Finished(Vec<Option<OptionsError>>);
+
+        // Grow a cluster on the first renderer.
+        let mut app = app();
+        app.init_resource::<Finished>().add_observer(
+            |event: On<FruitFinished>, mut finished: ResMut<Finished>| {
+                finished.0.push(event.result.clone().err());
+            },
+        );
+        let old = open_renderer(&mut app);
+        let apple = recipe::<FruitRecipe>(&app, "apple");
+        app.world_mut().spawn(FruitParams::recipe(&apple));
+        app.update();
+        assert_eq!(app.world().resource::<Finished>().0, [None]);
+
+        // Destroy the old device so the next cluster must grow on the new one.
+        open_renderer(&mut app);
+        old.wgpu_device().destroy();
+        app.world_mut().spawn(FruitParams::recipe(&apple));
+        app.update();
+        assert_eq!(app.world().resource::<Finished>().0, [None, None]);
     }
 }

@@ -19,7 +19,7 @@ use bevy::math::Vec3;
 use bevy::math::{UVec2, Vec2};
 use bevy::mesh::{Indices, Mesh, MeshAccessError, PrimitiveTopology};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::render::renderer::{RenderDevice, RenderQueue};
+use procgena_core_bevy::RenderCompute;
 use procgena_plant::Compute;
 
 use crate::api::{PlantCover, PlantGround};
@@ -200,9 +200,7 @@ pub(crate) fn bake_mesh_grounds(
     mut grounds: ResMut<MeshGrounds>,
     mut dirty: ResMut<TablesDirty>,
     mut warned: Local<HashSet<Entity>>,
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
 ) {
     let changed: HashSet<AssetId<Mesh>> = events
         .read()
@@ -243,9 +241,7 @@ pub(crate) fn bake_mesh_grounds(
             continue;
         };
         let texels = texels(key.size, key.cell_size);
-        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
-            &*compute.get_or_insert_with(|| Compute::new(device.wgpu_device(), queue))
-        });
+        let gpu = compute.as_ref().map(|compute| -> &Compute { compute });
         let heights = bake_with_compute(mesh, key.size, texels, gpu).unwrap_or_else(|error| {
             if warned.insert(entity) {
                 warn!(

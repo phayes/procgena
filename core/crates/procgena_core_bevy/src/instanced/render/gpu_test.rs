@@ -178,6 +178,8 @@ fn headless_app(positions: &[Vec3], impostor: bool) -> App {
     ));
     app.finish();
     app.cleanup();
+    // Initialize the context so tests can place copies before the first frame.
+    app.world_mut().run_schedule(First);
     app
 }
 
@@ -494,9 +496,10 @@ fn placed_copies(app: &App, copies: &[InstancedCopy], hidden: Vec<[i32; 2]>) -> 
         contents: &bytes,
         usage: BufferUsages::STORAGE,
     });
+    let compute = app.world().resource::<crate::RenderCompute>();
     PlacedCopies {
         source: PlacedBuffer {
-            device: device.wgpu_device().clone(),
+            compute: Compute::clone(compute),
             buffer: wgpu::Buffer::clone(&buffer),
         },
         groups,
@@ -619,9 +622,27 @@ fn gpu_copies_placed_on_the_gpu_draw_like_listed_ones() {
     let mut outside = placed_copies(&app, &copies, vec![]);
     outside.groups[1].copies.end += 1;
     replace(&mut app, outside);
-    let world = app.sub_app(RenderApp).world();
-    let gpu = &world.resource::<Batches>().0[&MainEntity::from(placed)];
-    assert_eq!(gpu.copy_count, 0);
+    let built = |app: &App, entity: Entity| {
+        let world = app.sub_app(RenderApp).world();
+        let gpu = &world.resource::<Batches>().0[&MainEntity::from(entity)];
+        (gpu.copy_count, gpu.copies.clone().map(|buffer| buffer.id()))
+    };
+    assert_eq!(built(&app, placed).0, 0);
+
+    // After a context change, listed copies get a new buffer. Copies placed
+    // on the GPU stay hidden until placed again with the new context.
+    let earlier = placed_copies(&app, &copies, vec![]);
+    replace(&mut app, earlier);
+    assert_eq!(built(&app, placed).0, 4);
+    let (count, buffer) = built(&app, listed);
+    let device = app.world().resource::<RenderDevice>().clone();
+    app.insert_resource(device);
+    app.update();
+    app.update();
+    assert_eq!(built(&app, placed).0, 0);
+    let (new_count, new_buffer) = built(&app, listed);
+    assert_eq!(new_count, count);
+    assert_ne!(new_buffer, buffer);
 }
 
 #[test]

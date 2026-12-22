@@ -242,8 +242,13 @@ fn gpu_placed_stones_draw_like_pooled_stones() {
         usage: BufferUsages::STORAGE,
         mapped_at_creation: false,
     });
+    app.update();
+    let compute = app
+        .world()
+        .resource::<procgena_core_bevy::RenderCompute>()
+        .clone();
     let source = PlacedBuffer {
-        device: device.wgpu_device().clone(),
+        compute: (*compute).clone(),
         buffer: (*buffer).clone(),
     };
     let entity = app

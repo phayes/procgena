@@ -92,7 +92,7 @@ use bevy::prelude::*;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::InstancedMaterialPlugin;
-use procgena_core_bevy::{LodPlugin, LodQuality};
+use procgena_core_bevy::{LodPlugin, LodQuality, RenderCompute};
 use procgena_deadwood::TextureSize;
 use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 
@@ -211,6 +211,7 @@ impl Plugin for DeadwoodPlugin {
 pub(crate) fn add_systems(app: &mut App) {
     procgena_core_bevy::AssetLibrary::register::<procgena_deadwood::DeadwoodRecipe>(app);
     let library = procgena_core_bevy::AssetLibrary::loader_library(app);
+    RenderCompute::install(app);
     app.init_asset::<DeadwoodRecipeAsset>()
         .register_asset_loader(DeadwoodRecipeLoader { library })
         .init_resource::<DeadwoodCache>()

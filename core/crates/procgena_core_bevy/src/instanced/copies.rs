@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::math::Affine3A;
+use procgena_specimen::gpu::Compute;
 
 use super::InstancedCopy;
 
@@ -20,14 +21,21 @@ pub enum InstancedCopies {
 }
 
 /// The GPU buffer that holds the copies of one placed layer. Cloning is cheap.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PlacedBuffer {
-    /// The device that made the buffer. Copies of another device than the
-    /// renderer's aren't drawn.
-    pub device: wgpu::Device,
+    /// The GPU context that created this buffer. Bevy draws these copies only
+    /// if it matches the current [`RenderCompute`](crate::RenderCompute).
+    pub compute: Compute,
     /// The copies, laid out as `procgena_biome`'s `GpuLayer::buffer`
     /// describes. Must allow use as storage.
     pub buffer: wgpu::Buffer,
+}
+
+impl PartialEq for PlacedBuffer {
+    fn eq(&self, other: &Self) -> bool {
+        // Buffers from different GPU contexts can compare equal in wgpu.
+        self.compute.is_same(&other.compute) && self.buffer == other.buffer
+    }
 }
 
 /// Copies in a GPU buffer, as `procgena_biome` leaves those it places on the

@@ -16,7 +16,6 @@ use bevy::camera::visibility::NoAutoAabb;
 use bevy::math::{Affine3A, DVec2};
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
-use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
 use procgena_biome::{
@@ -30,7 +29,7 @@ use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, InstancedStandardMaterial,
     PartMesh, PlacedBuffer, PlacedCopies, PlacedGroup,
 };
-use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
+use procgena_core_bevy::{LoaderLibrary, LodQuality, RenderCompute, visibility_range};
 use procgena_deadwood::gpu::Compute;
 use procgena_deadwood::{
     DeadwoodMesh, DeadwoodOptions, DeadwoodRecipe, FlatGround, Ground, HeightGrid, OptionsError,
@@ -598,9 +597,7 @@ enum Wanted {
     reason = "Bevy system parameters"
 )]
 pub(crate) fn start_generation(
-    device: Option<Res<RenderDevice>>,
-    queue: Option<Res<RenderQueue>>,
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
     mut commands: Commands,
     singles: Query<(Entity, &DeadwoodParams)>,
     ecotopes: Query<(Entity, &DeadwoodLayerParams, Option<&ChildOf>)>,
@@ -739,14 +736,9 @@ pub(crate) fn start_generation(
         };
         let known = Arc::new(known);
         let (task_input, task_known) = (input.clone(), known.clone());
-        let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
-            compute
-                .get_or_insert_with(|| {
-                    let gpu = Compute::new(device.wgpu_device(), queue);
-                    procgena_biome::set_placement_device(&gpu);
-                    gpu
-                })
-                .clone()
+        let gpu = compute.as_ref().map(|compute| {
+            procgena_biome::set_placement_device(compute);
+            Compute::clone(compute)
         });
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let gpu = gpu
@@ -819,7 +811,7 @@ fn build(gpu: &Compute, input: &Input, known: &KnownVariants) -> Result<Built, D
             });
             let placed = layer.buffer().map(|buffer| BuiltCopies {
                 source: PlacedBuffer {
-                    device: layer.device().clone(),
+                    compute: layer.compute().clone(),
                     buffer: buffer.clone(),
                 },
                 groups: groups.collect(),
@@ -2013,7 +2005,7 @@ mod tests {
         let InstancedCopies::Placed(copies) = &drawn.copies else {
             panic!("the logs are listed on the CPU");
         };
-        assert_eq!(&copies.source.device, placed.device());
+        assert!(copies.source.compute.is_same(placed.compute()));
         assert_eq!(Some(&copies.source.buffer), layer.buffer());
         let mut next = 0;
         for group in &copies.groups {

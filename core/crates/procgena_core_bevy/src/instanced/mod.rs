@@ -61,7 +61,7 @@ pub use render::{
     largest_scale, read_instance_counts,
 };
 
-use crate::LodPlugin;
+use crate::{LodPlugin, RenderCompute};
 
 /// Adds the shared instanced renderer and the [`SpecimenCache`].
 ///
@@ -75,6 +75,7 @@ impl Plugin for InstancedPlugin {
         if app.world().contains_resource::<SpecimenCache>() {
             return;
         }
+        RenderCompute::install(app);
         crate::load_instanced_shaders(app);
         material::add_standard_material(app);
         app.init_resource::<SpecimenCache>()

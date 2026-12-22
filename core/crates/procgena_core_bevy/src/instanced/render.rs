@@ -72,6 +72,7 @@ use bevy::render::sync_world::MainEntity;
 use bevy::render::view::{ExtractedView, RetainedViewEntity};
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems};
 use bevy::shader::Shader;
+use procgena_specimen::gpu::Compute;
 
 #[cfg(test)]
 mod cull_test;
@@ -90,7 +91,7 @@ use super::{
     AttachedRow, ExternalMeshId, InstanceBatch, InstancedAttached, InstancedCopies, InstancedSlot,
     PartMesh,
 };
-use crate::LodQuality;
+use crate::{LodQuality, RenderCompute};
 
 /// The passes a Batch is drawn in.
 mod pass {
@@ -414,11 +415,17 @@ fn prepare_batches(
     mut batches: ResMut<Batches>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
+    compute: Option<Res<RenderCompute>>,
     mesh_allocator: Res<MeshAllocator>,
     meshes: Res<RenderAssets<RenderMesh>>,
     fallback_mesh: Res<MeshMetadataFallbackMesh>,
     mut warned: Local<bool>,
 ) {
+    // Discard cached batches because their buffers belong to the old context.
+    if compute.as_ref().is_some_and(|compute| compute.is_changed()) {
+        batches.0.clear();
+    }
+    let compute = compute.as_ref().map(|compute| &***compute);
     batches
         .0
         .retain(|entity, _| extracted.batches.contains_key(entity));
@@ -439,7 +446,13 @@ fn prepare_batches(
                 }
         });
         if changed {
-            let gpu = build_batch(batch, metadata_index, &device, &queue, &mut warned);
+            let gpu = build_batch(
+                batch,
+                metadata_index,
+                compute,
+                (&device, &queue),
+                &mut warned,
+            );
             batches.0.insert(*entity, gpu);
         }
         let Some(gpu) = batches.0.get_mut(entity) else {
@@ -450,12 +463,13 @@ fn prepare_batches(
     }
 }
 
-/// Builds a Batch's GPU data from scratch.
+/// Builds GPU data for a batch. Only include placed copies whose buffers
+/// belong to the current GPU context (`compute`).
 fn build_batch(
     extracted: &ExtractedBatch,
     metadata_index: Option<u32>,
-    device: &RenderDevice,
-    queue: &RenderQueue,
+    compute: Option<&Compute>,
+    (device, queue): (&RenderDevice, &RenderQueue),
     warned: &mut bool,
 ) -> BatchGpu {
     let batch = &extracted.batch;
@@ -519,7 +533,7 @@ fn build_batch(
     let placed = match &batch.copies {
         InstancedCopies::Listed(_) => None,
         InstancedCopies::Placed(placed) => {
-            let groups = place::drawn_groups(placed, &is_attached, device);
+            let groups = place::drawn_groups(placed, &is_attached, compute, &device.limits());
             let groups = groups.unwrap_or_else(|error| {
                 if !*warned {
                     *warned = true;

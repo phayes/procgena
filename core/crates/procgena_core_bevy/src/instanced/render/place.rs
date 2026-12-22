@@ -15,6 +15,8 @@ use bevy::render::render_resource::{
     ShaderType, UniformBuffer,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
+use bevy::render::settings::WgpuLimits;
+use procgena_specimen::gpu::Compute;
 
 use super::{GpuCopy, GpuSlot, WORKGROUP_SIZE, copy_record};
 use crate::instanced::{InstancedSlot, PlacedBuffer, PlacedCopies, PlacedGroup};
@@ -66,13 +68,15 @@ impl PlaceLayout {
 
 /// The groups of `placed` to draw with `slots`, by slot, or why none can be.
 /// Leaves out groups of slots that don't exist or that `skip` names.
+/// Use the current GPU context (`compute`) and its device limits (`limits`).
 pub(super) fn drawn_groups(
     placed: &PlacedCopies,
     skip: &[bool],
-    device: &RenderDevice,
+    compute: Option<&Compute>,
+    limits: &WgpuLimits,
 ) -> Result<Vec<PlacedGroup>, String> {
-    if placed.source.device != *device.wgpu_device() {
-        return Err("its copies are on another GPU device".into());
+    if !compute.is_some_and(|compute| compute.is_same(&placed.source.compute)) {
+        return Err("its copies weren't placed with the renderer's RenderCompute".into());
     }
     let mut groups: Vec<_> = placed
         .groups
@@ -88,7 +92,6 @@ pub(super) fn drawn_groups(
     if end.unwrap_or(0) * PlacedBuffer::COPY_SIZE > placed.source.buffer.size() {
         return Err("its groups reach past the end of its copies".into());
     }
-    let limits = device.limits();
     let fit = limits.max_storage_buffer_binding_size / MeshUniform::SHADER_SIZE.get();
     let dispatched = u64::from(limits.max_compute_workgroups_per_dimension * WORKGROUP_SIZE);
     let most = fit.min(dispatched);
@@ -219,5 +222,48 @@ impl Placing {
             pass.dispatch_workgroups(count.div_ceil(WORKGROUP_SIZE), 1, 1);
         }
         self.pending = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compute::tests::open_renderer;
+
+    #[test]
+    fn copies_of_an_earlier_renderer_are_not_drawn() {
+        // Place one copy with the first renderer.
+        let (device, queue) = open_renderer();
+        let old = Compute::new(device.wgpu_device(), &queue);
+        let buffer = old.device().create_buffer(&BufferDescriptor {
+            label: None,
+            size: PlacedBuffer::COPY_SIZE,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let placed = PlacedCopies {
+            source: PlacedBuffer {
+                compute: old.clone(),
+                buffer,
+            },
+            groups: vec![PlacedGroup {
+                slot: 0,
+                copies: 0..1,
+                copy_from_slot: Affine3A::IDENTITY,
+                size: 1.0,
+            }],
+            hidden: Vec::new(),
+        };
+        let limits = device.limits();
+        let drawn = drawn_groups(&placed, &[false], Some(&old), &limits);
+        assert_eq!(drawn.unwrap(), placed.groups);
+
+        // The devices compare equal in wgpu, but the new context must reject
+        // the old buffer.
+        let (new_device, new_queue) = open_renderer();
+        assert_eq!(new_device.wgpu_device(), device.wgpu_device());
+        let new = Compute::new(new_device.wgpu_device(), &new_queue);
+        assert!(drawn_groups(&placed, &[false], Some(&new), &limits).is_err());
+        assert!(drawn_groups(&placed, &[false], None, &limits).is_err());
     }
 }

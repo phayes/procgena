@@ -1921,10 +1921,14 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      - Each node of a blend still samples four heights 1/32 m away for its
        slope. They are about 70% of the heights a blend samples, and a
        slope worked out from the noise itself could replace them.
-     - wgpu can call the devices of two renderers equal. Placement tells
-       them apart, but the Bevy plugins still compare devices, so after a
-       lost device an Ecotope isn't placed again until it is edited, and the
-       asset plugins keep generating on the old device.
+     - After a lost device, Ecotopes are placed again and new assets are
+       generated on the new renderer (`procgena_core_bevy::RenderCompute`),
+       but an app doesn't recover fully yet. The render world still keeps
+       GPU objects of the old renderer: Flora meshes, stone pools, the
+       texture painter, the impostor finishers, and the instanced
+       renderer's view buffers and pipelines. An asset build that is running
+       when the device is lost can also panic inside wgpu, or fail without
+       being started again. Recovery in a running app is untested.
      - Layers that exclude the same footprints share one index of those
        placed before the request. A request's indices take at most 48 MiB
        together. Beyond that, each tile packs its own.

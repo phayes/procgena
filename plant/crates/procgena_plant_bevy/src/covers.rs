@@ -337,6 +337,7 @@ impl std::ops::BitOr for LookFeatures {
 /// Registers the tables and the systems that keep them current, in
 /// [`PlantSystems`] order.
 pub(crate) fn plugin(app: &mut App) {
+    procgena_core_bevy::RenderCompute::install(app);
     app.init_resource::<FieldTables>()
         .init_resource::<TablesDirty>()
         .init_resource::<MeshGrounds>()

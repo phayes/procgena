@@ -20,6 +20,8 @@ use bevy::render::render_resource::{
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::view::{ViewUniform, ViewUniforms};
 use bevy::shader::Shader;
+use procgena_core_bevy::RenderCompute;
+use procgena_plant::Compute;
 
 use super::compute::ComputePass;
 pub(crate) use super::extract::{ExtractedPlants, extract_cameras, extract_plants};
@@ -343,7 +345,7 @@ pub(crate) fn init_shared(
         mask_words: 0,
         chunk_count: 0,
     };
-    upload_tables(&mut shared, &FieldTables::default(), &device, &queue);
+    upload_tables(&mut shared, &FieldTables::default(), None, &device, &queue);
     commands.insert_resource(PlantLayouts::new());
     commands.insert_resource(shared);
 }
@@ -373,6 +375,7 @@ fn non_empty<T: Clone + Default>(items: &Arc<Vec<T>>) -> Vec<T> {
 fn upload_tables(
     shared: &mut PlantShared,
     tables: &FieldTables,
+    compute: Option<&Compute>,
     device: &RenderDevice,
     queue: &RenderQueue,
 ) {
@@ -424,7 +427,7 @@ fn upload_tables(
         shared.chunk_count = 0;
         shared.mask_words = 0;
         shared.scene = scene_buffer(device, 1);
-        shared.filling.set(&[], (0, 0), device, queue);
+        shared.filling.set(&[], (0, 0), compute, device, queue);
         return;
     }
     shared.chunk_count = tables.chunks.len() as u32;
@@ -450,7 +453,9 @@ fn upload_tables(
     }
     queue.write_buffer(&shared.scene, 0, bytemuck::cast_slice(&scene));
     let offsets = (offset as u32, scene.len() as u32);
-    shared.filling.set(&tables.fills, offsets, device, queue);
+    shared
+        .filling
+        .set(&tables.fills, offsets, compute, device, queue);
 }
 
 /// Writes the rows edits changed into the masks at the start of the scene
@@ -527,12 +532,14 @@ fn plant_indices(
 pub(crate) fn prepare_shared(
     mut shared: ResMut<PlantShared>,
     extracted: Res<ExtractedPlants>,
+    compute: Option<Res<RenderCompute>>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
     shared.filling.read_ground();
     if extracted.tables.version != shared.uploaded_version {
-        upload_tables(&mut shared, &extracted.tables, &device, &queue);
+        let compute = compute.as_ref().map(|compute| -> &Compute { compute });
+        upload_tables(&mut shared, &extracted.tables, compute, &device, &queue);
     }
     write_mask_patches(&shared, &extracted.mask_patches, &queue);
     // Rebuild meshes only when blade row counts or the active branched classes change.

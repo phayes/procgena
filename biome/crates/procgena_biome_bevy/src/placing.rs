@@ -5,16 +5,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
-use bevy::render::{
-    RenderApp,
-    renderer::{RenderDevice, RenderQueue},
-};
+use bevy::render::RenderApp;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_biome::{
     Compute, Ecotope, EcotopeError, EcotopePlacement, GpuPlacement, Mask, PlacementArea,
     PlacementInput,
 };
 use procgena_core::{ChildKey, Ground};
+use procgena_core_bevy::RenderCompute;
 
 use crate::ground::{EcotopeGroundPatch, GroundPatch, ground_mesh};
 use crate::{needs_copies, spawn_layer};
@@ -29,6 +27,7 @@ pub struct EcotopePlugin;
 
 impl Plugin for EcotopePlugin {
     fn build(&self, app: &mut App) {
+        RenderCompute::install(app);
         app.insert_resource(Rendered(app.get_sub_app(RenderApp).is_some()))
             .add_systems(
                 Update,
@@ -217,9 +216,21 @@ struct Placing {
     task: Task<Placed>,
 }
 
-/// The last placement started for an entity, and the renderer's device then.
+/// The settings and GPU context at the start of the last placement request.
+/// The context is `None` for apps without a renderer.
 #[derive(Component)]
-struct Requested(EcotopeParams, Option<wgpu::Device>);
+struct Requested(EcotopeParams, Option<Compute>);
+
+impl Requested {
+    /// Checks whether the request still matches the current renderer.
+    fn placed_for(&self, renderer: Option<&Compute>) -> bool {
+        match (&self.1, renderer) {
+            (None, None) => true,
+            (Some(old), Some(new)) => old.is_same(new),
+            _ => false,
+        }
+    }
+}
 
 /// What an entity draws now: its placement, what that was made from, and the
 /// entity of each layer.
@@ -287,26 +298,18 @@ fn start_placing(
     mut commands: Commands,
     ecotopes: Query<PlacingState>,
     rendered: Res<Rendered>,
-    renderer: (Option<Res<RenderDevice>>, Option<Res<RenderQueue>>),
-    mut compute: Local<Option<Compute>>,
+    compute: Option<Res<RenderCompute>>,
 ) {
-    // Wait for Bevy's device and queue before placing for a renderer.
-    // Reuse the compute context until Bevy replaces either resource.
-    let mut device = None;
-    if rendered.0 {
-        let (Some(renderer), Some(queue)) = renderer else {
-            return;
-        };
-        if renderer.is_changed() || queue.is_changed() {
-            *compute = None;
-        }
-        let compute = compute.get_or_insert_with(|| Compute::new(renderer.wgpu_device(), &queue));
-        procgena_biome::set_placement_device(compute);
-        device = Some(renderer.wgpu_device().clone());
+    // Apps that render must wait for the renderer's GPU context.
+    let renderer = compute.as_ref().map(|compute| &***compute);
+    match renderer {
+        Some(compute) => procgena_biome::set_placement_device(compute),
+        None if rendered.0 => return,
+        None => {}
     }
 
     for (entity, params, requested, drawn, placing) in &ecotopes {
-        if placing || requested.is_some_and(|r| r.0.same_as(params) && r.1 == device) {
+        if placing || requested.is_some_and(|r| r.0.same_as(params) && r.placed_for(renderer)) {
             continue;
         }
         // Reuse what the drawing on screen placed, if it is over the same
@@ -333,7 +336,7 @@ fn start_placing(
         });
         commands.entity(entity).insert((
             EcotopePlacing,
-            Requested(params.clone(), device.clone()),
+            Requested(params.clone(), renderer.cloned()),
             Placing {
                 params: params.clone(),
                 task,
@@ -349,7 +352,7 @@ fn finish_placing(
     mut placing: Query<FinishingState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    renderer: Option<Res<RenderDevice>>,
+    compute: Option<Res<RenderCompute>>,
 ) {
     for (entity, mut p, current, drawn) in &mut placing {
         let Some((result, place_time)) = block_on(poll_once(&mut p.task)) else {
@@ -358,10 +361,9 @@ fn finish_placing(
         let params = p.params.clone();
         commands.entity(entity).remove::<Placing>();
 
-        // Place again if the params or the renderer's device changed
-        // meanwhile.
-        let undrawable = match (&result, &renderer) {
-            (Ok((placement, _)), Some(renderer)) => placement.device() != renderer.wgpu_device(),
+        // Retry if the settings changed or the renderer cannot use the result.
+        let undrawable = match (&result, &compute) {
+            (Ok((placement, _)), Some(compute)) => !placement.compute().is_same(compute),
             _ => false,
         };
         if undrawable || !params.same_as(current) {
@@ -522,7 +524,7 @@ fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, inde
     let above = &placement.layers()[..index];
     let old_above = &old_placement.layers()[..old_index];
     old.params.same_ground(params)
-        && old_placement.device() == placement.device()
+        && old_placement.compute().is_same(placement.compute())
         && old_layer.seed() == layer.seed()
         && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
         && above.len() == old_above.len()
@@ -1108,7 +1110,7 @@ ecotope:
             let FloraCopies::Placed { source, copies } = &batch.copies else {
                 panic!("the copies are listed on the CPU");
             };
-            assert_eq!(&source.device, placed.device());
+            assert!(source.compute.is_same(placed.compute()));
             assert_eq!(Some(&source.buffer), placed.layers()[0].buffer());
             let seed = batch.specimen.seed();
             assert!(actual.insert(seed, copies.len()).is_none());

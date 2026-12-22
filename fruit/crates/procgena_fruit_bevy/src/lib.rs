@@ -34,7 +34,7 @@ pub use mesh::{fruit_material, fruit_mesh};
 pub use spawn::{FruitFinished, FruitParams, FruitPart};
 
 use bevy::prelude::*;
-use procgena_core_bevy::LodPlugin;
+use procgena_core_bevy::{LodPlugin, RenderCompute};
 
 /// Grows and draws every entity with [`FruitParams`].
 pub struct FruitPlugin;
@@ -46,6 +46,7 @@ impl Plugin for FruitPlugin {
         if !app.is_plugin_added::<LodPlugin>() {
             app.add_plugins(LodPlugin);
         }
+        RenderCompute::install(app);
         app.add_systems(Update, spawn::build_changed);
     }
 }

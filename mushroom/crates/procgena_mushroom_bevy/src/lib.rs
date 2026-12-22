@@ -115,7 +115,7 @@ use bevy::prelude::*;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
 use procgena_core_bevy::instanced::InstancedMaterialPlugin;
-use procgena_core_bevy::{LodPlugin, LodQuality};
+use procgena_core_bevy::{LodPlugin, LodQuality, RenderCompute};
 use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 use procgena_mushroom::TextureSize;
 
@@ -211,6 +211,7 @@ impl Plugin for MushroomPlugin {
 pub(crate) fn add_systems(app: &mut App, impostor: Option<BakeSettings>) {
     procgena_core_bevy::AssetLibrary::register::<procgena_mushroom::MushroomRecipe>(app);
     let library = procgena_core_bevy::AssetLibrary::loader_library(app);
+    RenderCompute::install(app);
     app.init_asset::<MushroomRecipeAsset>()
         .register_asset_loader(MushroomRecipeLoader { library })
         .init_resource::<MushroomCache>()
