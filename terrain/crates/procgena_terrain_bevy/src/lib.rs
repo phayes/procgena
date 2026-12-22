@@ -4,9 +4,9 @@
 //! around the camera, finer near it and coarser far away.
 //!
 //! - Add [`TerrainPlugin`].
-//! - Spawn a [`TerrainStream`] with the ground to draw: a
-//!   [`Terrain`](procgena_terrain::Terrain), or a
-//!   [`WorldTerrain`] of many regions (see [`TerrainStream::world`]).
+//! - Spawn a [`TerrainStream`] with the ground to draw: one
+//!   [`Terrain`], or a [`WorldTerrain`](procgena_terrain::WorldTerrain) of
+//!   many regions that blend into each other.
 //! - Put [`TerrainViewer`] on each camera the terrain is drawn for.
 //!
 //! Every chunk, at every level, is drawn from its canonical mesh: the same
@@ -48,7 +48,7 @@
 //!     let hills = library.resolve::<TerrainRecipe>("rolling_hills").unwrap().terrain.clone();
 //!     let source = move |_: RegionId, _: glam::DVec2, _: &Elevation| hills.clone();
 //!     let world = WorldTerrain::new(WorldTerrainOptions::default(), Arc::new(source)).unwrap();
-//!     commands.spawn(TerrainStream::world(world));
+//!     commands.spawn(TerrainStream::world(Arc::new(world)));
 //!     commands.spawn((
 //!         Camera3d::default(),
 //!         TerrainViewer,
@@ -67,7 +67,6 @@ mod device;
 mod levels;
 mod material;
 mod overlay;
-mod progress;
 mod reads;
 mod worker;
 
@@ -83,11 +82,13 @@ use device::TerrainDevice;
 use glam::{DVec2, DVec3};
 use procgena_core::chain::ViewScale;
 use procgena_core_bevy::{LodPlugin, LodQuality};
+use procgena_terrain::lookup::BlendSource;
 use procgena_terrain::tin::ResidentTins;
 use procgena_terrain::{
-    ChunkDetail, ChunkKey, ChunkLevels, ChunkMesh, ChunkSelection, ChunkSelectionError,
-    ChunkSource, RegionStage, WaterMesh, WorldTerrain,
+    ChunkDetail, ChunkKey, ChunkLevels, ChunkMesh, ChunkSelection, ChunkSelectionError, Terrain,
+    WaterMesh,
 };
+use procgena_terrain_gpu::Ground;
 
 pub use canonical::CanonicalGround;
 use canonical::{ReadError, TinRead};
@@ -95,8 +96,6 @@ pub use levels::BuildRadii;
 use levels::LevelStream;
 pub use material::{GROUND_GREY, TerrainExtension, TerrainMaterial, TerrainSurface};
 pub use overlay::TerrainOverlay;
-
-pub use progress::RegionTracker;
 
 /// The view distance of [`TerrainPlugin::default`], in metres.
 pub const DEFAULT_VIEW_DISTANCE: f32 = 4000.0;
@@ -218,55 +217,63 @@ impl Plugin for TerrainMaterialPlugin {
     }
 }
 
-/// Ground a [`TerrainStream`] can draw: where its chunks' heights and
-/// features come from. Implemented for every [`ChunkSource`] that can be
-/// sent to another thread. GPU streams require [`ChunkSource::field_plans`],
-/// as supplied by a
-/// [`Terrain`](procgena_terrain::Terrain) or a [`WorldTerrain`].
-pub trait TerrainSource: ChunkSource + Send {}
-
-impl<T: ChunkSource + Send + ?Sized> TerrainSource for T {}
-
-/// The ground a terrain is drawn from.
-///
-/// Replacing its source builds every chunk again; the old chunks stay until
-/// the new ones can replace them. To signal changed contents of a source,
-/// replace its `Arc`.
-///
-/// Every chunk, at every level, is built from the source's finest ground
-/// ([`FeatureLevel::FINEST`](procgena_terrain::FeatureLevel::FINEST)),
-/// within a tolerance that grows with the
-/// chunk's level.
-#[derive(Component, Clone)]
-#[require(Transform, Visibility, TerrainProgress)]
-pub struct TerrainStream {
-    /// Where the ground comes from.
-    pub source: Arc<dyn TerrainSource>,
-    /// Counts the source's region builds, so [`TerrainProgress`] can
-    /// include them; `None` counts chunks only.
-    pub regions: Option<RegionTracker>,
+/// Ground a [`TerrainStream`] can draw. Cloning it shares the same ground.
+#[derive(Clone)]
+pub enum StreamGround {
+    /// A whole World, whose regions blend into each other. It has no rivers
+    /// or roads, even where a region's settings ask for them. A
+    /// [`WorldTerrain`](procgena_terrain::WorldTerrain) can be used here.
+    World(Arc<dyn BlendSource + Send + Sync>),
+    /// One terrain on its own, with its rivers, ponds and roads.
+    Terrain(Arc<Terrain>),
 }
 
-impl TerrainStream {
-    /// A stream of `source`'s ground at every level, counting chunks only.
-    pub fn new(source: Arc<dyn TerrainSource>) -> Self {
-        Self {
-            source,
-            regions: None,
+impl StreamGround {
+    /// Whether both share the same ground, not just equal settings.
+    fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::World(a), Self::World(b)) => Arc::ptr_eq(a, b),
+            (Self::Terrain(a), Self::Terrain(b)) => Arc::ptr_eq(a, b),
+            _ => false,
         }
     }
 
-    /// A stream of `world`'s ground at every level, with its region builds
-    /// counted in [`TerrainProgress`]. This replaces any progress hook
-    /// `world` had; to keep your own as well, make a [`RegionTracker`],
-    /// call its hook from yours, and set [`regions`](Self::regions)
-    /// yourself.
-    pub fn world(world: WorldTerrain) -> Self {
-        let tracker = RegionTracker::default();
-        let world = world.with_progress(tracker.hook());
+    /// The ground as the GPU samples it.
+    fn as_ground(&self) -> Ground<'_> {
+        match self {
+            Self::World(world) => Ground::World(&**world),
+            Self::Terrain(terrain) => Ground::Terrain(terrain),
+        }
+    }
+}
+
+/// The ground a terrain is drawn from.
+///
+/// Replacing its ground builds every chunk again; the old chunks stay until
+/// the new ones can replace them. To signal changed ground, replace its
+/// `Arc`.
+///
+/// Every chunk, at every level, is built from the full ground, within a
+/// tolerance that grows with the chunk's level.
+#[derive(Component, Clone)]
+#[require(Transform, Visibility, TerrainProgress)]
+pub struct TerrainStream {
+    /// The ground to draw.
+    pub ground: StreamGround,
+}
+
+impl TerrainStream {
+    /// A stream of a whole World's ground.
+    pub fn world(world: Arc<dyn BlendSource + Send + Sync>) -> Self {
         Self {
-            source: Arc::new(world),
-            regions: Some(tracker),
+            ground: StreamGround::World(world),
+        }
+    }
+
+    /// A stream of one terrain on its own.
+    pub fn terrain(terrain: Arc<Terrain>) -> Self {
+        Self {
+            ground: StreamGround::Terrain(terrain),
         }
     }
 }
@@ -274,15 +281,10 @@ impl TerrainStream {
 /// How far a [`TerrainStream`] has got. Updated every frame.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 pub struct TerrainProgress {
-    /// How much of the work wanted now is done, from 0 to 1, for a loading
-    /// bar: the region stages started in the current batch (with
-    /// [`TerrainStream::regions`]) and the chunks wanted, each weighted by
-    /// its usual cost. It can step back when the viewer moves on and more
-    /// work is wanted. 1 once settled.
+    /// The share of the chunks wanted now that are built, from 0 to 1, for a
+    /// loading bar. It can step back when the viewer moves on and more
+    /// chunks are wanted. 1 once settled.
     pub fraction: f32,
-    /// The costliest region stage being built, if any: what a loading
-    /// screen can say the terrain is doing.
-    pub stage: Option<RegionStage>,
     /// Chunks drawn.
     pub drawn: usize,
     /// Chunks wanted to draw that a coarser chunk is drawn in place of for
@@ -526,11 +528,11 @@ fn reset_streams(
                     ..default()
                 });
             }
-            Some(mut state) if stream.is_changed() && !stream.is_added() => {
+            Some(mut state) if stream.is_changed() => {
                 let same_ground = state
                     .last
                     .as_ref()
-                    .is_some_and(|last| Arc::ptr_eq(&last.source, &stream.source));
+                    .is_some_and(|last| last.ground.is_same(&stream.ground));
                 if !same_ground {
                     state.stream.reset();
                     state.unchanged_from = None;
@@ -658,9 +660,13 @@ fn stream_chunks(
         let mut jobs: Vec<((ChunkKey, u64), reads::Job<_>)> = Vec::with_capacity(wanted.len());
         for key in wanted {
             state.stream.start(key);
-            let ground = Arc::clone(&source.source);
+            let ground = source.ground.clone();
             let terrain = Arc::clone(terrain);
-            let job = Box::new(move || terrain.read(&*ground, key).map_err(ReadError::Gpu));
+            let job = Box::new(move || {
+                terrain
+                    .read(ground.as_ground(), key)
+                    .map_err(ReadError::Gpu)
+            });
             jobs.push(((key, generation), job));
         }
         state.reads.push(jobs);
@@ -700,7 +706,7 @@ fn stream_chunks(
                 state.skirts.insert(key, skirt);
             };
         let Some(swap) = state.stream.swap() else {
-            update_progress(state, source, &mut progress);
+            update_progress(state, &mut progress);
             continue;
         };
         let mut changed: Vec<ChunkKey> = swap.remove.clone();
@@ -750,30 +756,21 @@ fn stream_chunks(
             stream: entity,
             chunks: changed,
         });
-        update_progress(state, source, &mut progress);
+        update_progress(state, &mut progress);
     }
 }
 
-/// Sets `progress` from `state`: region work from the source's hook, and
-/// chunk builds, by their usual cost.
-fn update_progress(state: &StreamState, source: &TerrainStream, progress: &mut TerrainProgress) {
+/// Sets `progress` from `state`.
+fn update_progress(state: &StreamState, progress: &mut TerrainProgress) {
     let settled = state.stream.is_settled();
-    let regions = source
-        .regions
-        .as_ref()
-        .map(|r| r.counts())
-        .unwrap_or_default();
     let (built, building) = state.stream.builds();
-    let total = regions.total + building as f32 * progress::CHUNK_COST;
-    let done = regions.done + built as f32 * progress::CHUNK_COST;
-    let fraction = if settled || total == 0.0 {
+    let fraction = if settled || building == 0 {
         1.0
     } else {
-        (done / total).clamp(0.0, 1.0)
+        (built as f32 / building as f32).clamp(0.0, 1.0)
     };
     *progress = TerrainProgress {
         fraction,
-        stage: regions.stage(),
         drawn: state.entities.len(),
         refining: state.stream.standing_in(),
         wanted: state.stream.target_len(),
@@ -843,10 +840,11 @@ mod tests {
 
     use bevy::asset::AssetPlugin;
     use bevy::time::TimeUpdateStrategy;
-    use procgena_terrain::tin::{GroundSurface, build_chunk};
+    use procgena_terrain::tin::GroundSurface;
     use procgena_terrain::{
-        Boundary, ChunkDetail, FeatureLevel, Region, RegionId, TerrainGenerator, TerrainRecipe,
-        chunk_levels,
+        Boundary, ChunkDetail, ChunkSource, Elevation, FeatureLevel, MIN_EDGE, Region,
+        RegionGraphOptions, RegionId, TerrainGenerator, TerrainRecipe, WorldTerrain,
+        WorldTerrainOptions, chunk_levels,
     };
 
     use super::*;
@@ -883,7 +881,7 @@ mod tests {
     }
 
     /// One unbounded region of rolling hills.
-    fn hills() -> Arc<dyn TerrainSource> {
+    fn hills() -> Arc<Terrain> {
         let region = Region {
             id: RegionId(0),
             boundary: Boundary::Unbounded,
@@ -897,10 +895,39 @@ mod tests {
         Arc::new(terrain)
     }
 
-    /// An app with the plugin and no renderer, drawing to 300 m and building
-    /// level 0 to 60 m and level 1 to 200 m.
+    /// A World of plains, hills and mountains by turns, with regions 2 km
+    /// across.
+    fn mixed_world() -> Arc<WorldTerrain> {
+        let kinds = ["plains", "rolling_hills", "mountains"].map(builtin);
+        let widest = kinds.iter().map(|t| f64::from(t.edges.blend));
+        let options = WorldTerrainOptions {
+            regions: RegionGraphOptions {
+                size: 2000.0,
+                min_edge: MIN_EDGE,
+                ..RegionGraphOptions::default()
+            },
+            max_blend: widest.fold(0.0, f64::max),
+            ..WorldTerrainOptions::default()
+        };
+        let source = move |r: RegionId, _: DVec2, _: &Elevation| kinds[(r.0 % 3) as usize].clone();
+        Arc::new(WorldTerrain::new(options, Arc::new(source)).unwrap())
+    }
+
+    /// The machine's GPU.
+    fn gpu() -> (RenderDevice, RenderQueue) {
+        use bevy::tasks::block_on;
+        let instance = wgpu::Instance::default();
+        let adapter = block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) = block_on(adapter.request_device(&Default::default())).unwrap();
+        (RenderDevice::from(device), RenderQueue::new(queue))
+    }
+
+    /// An app with the plugin and a GPU but no renderer, drawing to 300 m and
+    /// building level 0 to 60 m and level 1 to 200 m.
     fn app() -> App {
         let mut app = App::new();
+        let (device, queue) = gpu();
+        app.insert_resource(device).insert_resource(queue);
         app.add_plugins((
             MinimalPlugins,
             TransformPlugin,
@@ -1017,10 +1044,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a compute adapter"]
     fn chunks_stream_in_around_the_viewer_and_follow_it() {
         let _streaming = streaming();
         let mut app = app();
-        let stream = app.world_mut().spawn(TerrainStream::new(hills())).id();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
         let camera = app
             .world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)))
@@ -1090,30 +1118,15 @@ mod tests {
     }
 
     #[test]
-    fn progress_counts_region_builds_until_the_terrain_settles() {
-        use procgena_terrain::{
-            Elevation, MIN_EDGE, RegionGraphOptions, WorldTerrain, WorldTerrainOptions,
-        };
-
+    #[ignore = "requires a compute adapter"]
+    fn progress_counts_chunks_until_a_world_settles() {
         let _streaming = streaming();
         let mut app = app();
-        let options = WorldTerrainOptions {
-            regions: RegionGraphOptions {
-                size: 2000.0,
-                min_edge: MIN_EDGE,
-                ..RegionGraphOptions::default()
-            },
-            ..WorldTerrainOptions::default()
-        };
-        let plains = builtin("plains");
-        let source = move |_: RegionId, _: DVec2, _: &Elevation| plains.clone();
-        let world = WorldTerrain::new(options, Arc::new(source)).unwrap();
-        app.world_mut().spawn(TerrainStream::world(world));
+        app.world_mut().spawn(TerrainStream::world(mixed_world()));
         app.world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)));
 
-        // While regions build, the stage is named and the fraction is
-        // below 1; once settled it is 1.
+        // While chunks build, the fraction is below 1; once settled it is 1.
         let mut seen: Vec<TerrainProgress> = Vec::new();
         for _ in 0..20_000 {
             app.update();
@@ -1127,9 +1140,10 @@ mod tests {
         }
         let last = seen.last().unwrap();
         assert!(last.settled, "the terrain settles");
+        assert_eq!(last.failed, 0);
         assert_eq!(last.fraction, 1.0);
         assert_eq!(last.refining, 0);
-        assert!(seen.iter().any(|p| p.stage.is_some() && p.fraction < 1.0));
+        assert!(seen.iter().any(|p| 0.0 < p.fraction && p.fraction < 1.0));
 
         // Coarse first: chunks were drawn in place of finer ones while
         // those were still being built.
@@ -1138,10 +1152,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a compute adapter"]
     fn a_changed_stream_replaces_its_chunks() {
         let _streaming = streaming();
         let mut app = app();
-        let stream = app.world_mut().spawn(TerrainStream::new(hills())).id();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
         app.world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)));
         let before = settle(&mut app, 3000);
@@ -1152,7 +1167,7 @@ mod tests {
         // drawn, never side by side with the old.
         app.world_mut()
             .entity_mut(stream)
-            .insert(TerrainStream::new(hills()));
+            .insert(TerrainStream::terrain(hills()));
         let mut mixed = false;
         for _ in 0..3000 {
             app.update();
@@ -1175,6 +1190,31 @@ mod tests {
         assert_eq!(after.drawn, before.drawn);
         for (entity, _) in chunks.iter(app.world()) {
             assert!(!old.contains(&entity));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn a_stream_added_again_draws_its_new_ground() {
+        let _streaming = streaming();
+        let mut app = app();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
+        app.world_mut()
+            .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)));
+        settle(&mut app, 3000);
+        let hills = drawn_hashes(&mut app);
+
+        // Take the stream off its entity, and put a World's there.
+        app.world_mut().entity_mut(stream).remove::<TerrainStream>();
+        app.update();
+        app.world_mut()
+            .entity_mut(stream)
+            .insert(TerrainStream::world(mixed_world()));
+        settle(&mut app, 3000);
+        let world = drawn_hashes(&mut app);
+        assert!(world.keys().any(|key| hills.contains_key(key)));
+        for (key, hash) in &world {
+            assert_ne!(hills.get(key), Some(hash), "{key} kept its old ground");
         }
     }
 
@@ -1227,11 +1267,29 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a compute adapter"]
     fn every_chunk_is_its_canonical_mesh_and_levels_meet_behind_skirts() {
-        let _streaming = streaming();
         let source = hills();
+        let ground = source.clone();
+        check_canonical(TerrainStream::terrain(source), |p| {
+            Some(ground.surface(p, FeatureLevel::FINEST).height)
+        });
+    }
+
+    #[test]
+    #[ignore = "requires a compute adapter"]
+    fn a_worlds_chunks_are_canonical_and_meet_behind_skirts() {
+        check_canonical(TerrainStream::world(mixed_world()), |_| None);
+    }
+
+    /// Streams `stream` and checks that every drawn chunk is the mesh built
+    /// on its own, that chunks meet, and that ground queries answer from the
+    /// drawn chunks. `height` gives the true ground height, if it is known.
+    fn check_canonical(stream: TerrainStream, height: impl Fn(DVec2) -> Option<f32>) {
+        let _streaming = streaming();
+        let source = stream.ground.clone();
         let mut app = app();
-        app.world_mut().spawn(TerrainStream::new(source.clone()));
+        app.world_mut().spawn(stream);
         let camera = app
             .world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(10.0, 30.0, 10.0)))
@@ -1244,10 +1302,11 @@ mod tests {
         let first = drawn_hashes(&mut app);
         assert_eq!(first.len(), progress.drawn);
         assert!(first.keys().any(|k| k.level > 0));
+        let (device, queue) = gpu();
+        let alone = TerrainDevice::new(device, queue);
         let built = |key: ChunkKey| {
-            build_chunk(&*source, key, &source.tin_tolerance())
-                .unwrap()
-                .content_hash()
+            let read = alone.read(source.as_ground(), key).unwrap();
+            read.index.chunk().content_hash()
         };
         for (&key, &hash) in &first {
             assert_eq!(hash, built(key), "{key}");
@@ -1314,15 +1373,9 @@ mod tests {
             .sample(DVec2::new(10.0, 10.0))
             .expect("ground under the camera");
         assert_eq!(under.chunk, ChunkKey::new(0, 0, 0));
-        assert!(
-            (f64::from(
-                source
-                    .surface(DVec2::new(10.0, 10.0), FeatureLevel::FINEST)
-                    .height
-            ) - under.height)
-                .abs()
-                < 0.6
-        );
+        if let Some(height) = height(DVec2::new(10.0, 10.0)) {
+            assert!((f64::from(height) - under.height).abs() < 0.6);
+        }
         let far = *first.keys().max_by_key(|k| k.level).unwrap();
         let inside = far.min_corner() + DVec2::splat(1.0);
         assert_eq!(ground.sample(inside).map(|s| s.chunk), Some(far));
@@ -1348,10 +1401,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a compute adapter"]
     fn changed_ground_is_reported_where_it_changed() {
         let _streaming = streaming();
         let mut app = app();
-        let stream = app.world_mut().spawn(TerrainStream::new(hills())).id();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
         app.world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)));
         let mut reported: BTreeSet<ChunkKey> = BTreeSet::new();
@@ -1383,10 +1437,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a compute adapter"]
     fn a_still_viewer_skips_choosing_chunks_and_a_moving_one_does_not() {
         let _streaming = streaming();
         let mut app = app();
-        let stream = app.world_mut().spawn(TerrainStream::new(hills())).id();
+        let stream = app.world_mut().spawn(TerrainStream::terrain(hills())).id();
         let viewer = app
             .world_mut()
             .spawn((TerrainViewer, Transform::from_xyz(0.0, 40.0, 0.0)))

@@ -101,8 +101,14 @@ See [Studio's terrain controls](../../../procgena/README.md#edit-terrain).
 region's terrain, mixed per sample where regions meet, with no border
 geometry (see the [design](../../../docs/implicit-region-blending.md)).
 `sample_blended_area` gives the same ground at a rectangle of points of
-any spacing, as a buffer of height and elevation pairs.
+any spacing, as a buffer of height and elevation pairs. `sample_ground`
+and `capture` take a `Ground`, which is a whole World or one `Terrain`
+with its rivers and roads. A World's blended ground has neither.
 
+- Meshes follow the ground to within the World's `mesh_tolerance`. Chunks
+  of one level built on their own, in any order, meet exactly, as do
+  chunks of different levels through level 4. Beyond that, a chunk's
+  skirts cover the step to a neighbour of another level.
 - Supply a `procgena_terrain::lookup::BlendSource`: the World's region
   graph, seed and elevation, and the validated, world-scaled settings of
   the terrain in each region. Every terrain's noise comes from the

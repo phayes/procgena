@@ -12,7 +12,9 @@ pub use classification::{
     CLASSIFICATION_PROFILE, Classification, ClassificationInput, ContextGrid, HeightMargin,
     TagMeasures, TerrainTags,
 };
-pub use field::{Area, AreaSample, Border, Field, Grid, PROBES, PointBlocks, SAMPLE_BLOCK, Source};
+pub use field::{
+    Area, AreaSample, Border, Field, Grid, Ground, PROBES, PointBlocks, SAMPLE_BLOCK, Source,
+};
 pub use gpu::SHADERS;
 pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};
 

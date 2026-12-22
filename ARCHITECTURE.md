@@ -174,7 +174,7 @@ World scale is a horizontal/vertical pair that stretches generated landscape wav
 
 Biome selection uses the World seed, upstream geographical fields (such as elevation, ruggedness and moisture), candidate suitability, prevalence and neighbour preferences. Local probabilistic selection and bounded synchronous neighbourhood updates allow broad coherent areas without a global solver. Affinities are soft preferences, not hard constraints. Authored pins fix assignments; elevation changes are separate explicit inputs. The iteration count and all random streams are content settings, never functions of exploration order. World recipes can use ordered first-match rules or a versioned weighted selector.
 
-The selector reads the canonical **unwarped** region topology, not terrain heights or the warped borders. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. In weighted Worlds a point pin resolves against the straight outline with seed-dependent corner drift. Position queries for land use the warped lookup: the region whose site is nearest the warped point. A strong warp may fold regions, so two Biomes the selector never placed side by side can meet; neighbour preferences are soft for that reason too.
+The selector reads the canonical **unwarped** region topology, not terrain heights or the warped borders. Selection precedes final boundary geometry. The same region ID and neighbour graph survive changes in the boundary's shape. Weighted Worlds keep their region sites near enough to the lattice that every region touches exactly its six lattice neighbours before the warp. Position queries, point pins included, use the warped lookup: the region whose site is nearest the warped point. The lookup reads no Biome, so a pin never depends on the Biomes it helps choose. A strong warp may fold regions, so two Biomes the selector never placed side by side can meet; neighbour preferences are soft for that reason too.
 
 ### 4.2 WorldTerrain and seams
 
@@ -194,7 +194,7 @@ Height is blended per point from the recipes of the regions with weight there. E
 
 Cover blends per point, not per edge: the regions with cover weight at a point are the ones whose cover mixes there. The mix is patchy rather than averaged: at each spot one region wins, drawn in proportion to its weight from a patch noise of its own, so crossing into another Biome shows no line. Ecotope cover still differs between instances of the same Biome recipe because their region seeds differ. Coverage, spacing and exclusion stay coherent across regions, with bounded dependencies on neighbouring cover. Region planning does not need to realize every chunk or generate vegetation.
 
-Road and river crossing offers and agreements remain independently necessary. They establish shared ports and semantic connections; they do not force region borders to become TIN edges.
+Road and river crossing offers and agreements remain independently necessary. They establish shared ports and semantic connections; they do not force region borders to become TIN edges. They are parked until roads and rivers are planned on the blended ground ([TF](ROADMAP.md#tf-terrain-features-as-proper-features)).
 
 See [implicit region blending](docs/implicit-region-blending.md) and the [world selection design](docs/procgena-world-generation-plan.md).
 

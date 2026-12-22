@@ -23,6 +23,7 @@ use crate::hash::{GRAPH_LOOKUP_WARP_X, GRAPH_LOOKUP_WARP_Z, derive_seed, seed_fo
 use crate::noise::{LACUNARITY, gradient_noise_precise_value, octave_rotation};
 use crate::options::TerrainOptions;
 use crate::scale::WorldScale;
+use crate::tin::TinTolerance;
 use crate::warp::{BorderWarp, BorderWarpError};
 
 /// Maximum distance to the nearest site on the regular lattice, expressed as a
@@ -81,6 +82,12 @@ pub trait BlendSource {
     /// measured over distances and bends stretched the same way.
     fn scale(&self) -> WorldScale {
         WorldScale::default()
+    }
+
+    /// Returns how closely ground meshes must follow the World's ground. Build
+    /// every mesh of one World with the same value so that neighbours meet.
+    fn mesh_tolerance(&self) -> TinTolerance {
+        TinTolerance::GENERAL
     }
 }
 

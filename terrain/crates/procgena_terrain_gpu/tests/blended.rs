@@ -10,7 +10,10 @@ use procgena_terrain::{
     BorderWarp, ChunkKey, ElevationOptions, RegionGraph, RegionGraphOptions, RegionKey,
     TerrainOptions,
 };
-use procgena_terrain_gpu::{AreaSample, Generator, Grid, PointBlocks, Source};
+use procgena_terrain_gpu::{
+    AreaSample, Captured, Chunk, Generator, Grid, Ground, PointBlocks, Source,
+};
+use std::collections::BTreeMap;
 use wgpu::{Buffer, BufferUsages as U, Device, Queue};
 
 const SEED: u32 = 2718;
@@ -656,6 +659,99 @@ fn neighbouring_chunks_agree_bit_for_bit() {
             .zip(&alone)
             .any(|(a, b)| (a[0] - b[0]).abs() > 0.5)
     );
+}
+
+/// Builds the mesh of chunk `key` from `world` on its own and reads it back.
+fn mesh((d, q, g): &Gpu, world: &dyn BlendSource, key: ChunkKey) -> Captured {
+    let ground = Ground::World(world);
+    let chunk = Chunk::new(d, key);
+    let mut enc = d.create_command_encoder(&Default::default());
+    let field = g
+        .sample_ground(&mut enc, Grid::single(key), ground)
+        .unwrap();
+    g.build(&mut enc, &field, &chunk, 1).unwrap();
+    let capture = g.capture(&mut enc, &field, ground, &chunk, 1, 8.0).unwrap();
+    q.submit([enc.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    capture
+        .staging()
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| tx.send(result).unwrap());
+    d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    rx.recv().unwrap().unwrap();
+    capture.read().unwrap()
+}
+
+/// Returns the vertices of chunk `key`'s mesh on the line where world x (or
+/// z, for `axis` 1) is `at`: distance along the line in centimetres, then the
+/// bits of the height and normal.
+fn side(key: ChunkKey, mesh: &Captured, axis: usize, at: f64) -> BTreeMap<i64, [u32; 4]> {
+    let origin = key.min_corner();
+    let centimetres = |m: f64| (m * 100.0).round() as i64;
+    let on_line = mesh.vertices.iter().filter_map(|v| {
+        let [x, height, z] = v.position;
+        let p = origin + DVec2::new(f64::from(x), f64::from(z));
+        let bits = [height, v.normal[0], v.normal[1], v.normal[2]].map(f32::to_bits);
+        (centimetres(p[axis]) == centimetres(at)).then(|| (centimetres(p[1 - axis]), bits))
+    });
+    on_line.collect()
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn meshes_match_bit_for_bit_at_every_level_whatever_the_build_order() {
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+        Ok(recipes[kind(key)].clone())
+    });
+    let junction = world.junction_point();
+    let (first_gpu, second_gpu) = (setup(), setup());
+    for level in 0..=6 {
+        // Build four chunks that meet near a junction, each on its own.
+        let size = ChunkKey::size_at(level);
+        let corner = (junction / size).round();
+        let keys = [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+            .map(|(x, z)| ChunkKey::new(corner.x as i64 + x, corner.y as i64 + z, level));
+        let meshes = keys.map(|key| mesh(&first_gpu, &world, key));
+
+        // Build them again from nothing, in the opposite order.
+        for (key, before) in keys.iter().zip(&meshes).rev() {
+            let again = mesh(&second_gpu, &world, *key);
+            assert_eq!(again.indices, before.indices, "{key}");
+            assert_eq!(
+                bytemuck::cast_slice::<_, u32>(&again.vertices),
+                bytemuck::cast_slice::<_, u32>(&before.vertices),
+                "{key}"
+            );
+            assert_eq!(
+                bytemuck::cast_slice::<_, u32>(&again.rim),
+                bytemuck::cast_slice::<_, u32>(&before.rim),
+                "{key}"
+            );
+        }
+
+        // Neighbours have the same vertices, heights and normals along the
+        // side they share.
+        for (a, b, axis) in [(0, 1, 0), (2, 3, 0), (0, 2, 1), (1, 3, 1)] {
+            let at = corner[axis] * size;
+            let ours = side(keys[a], &meshes[a], axis, at);
+            let theirs = side(keys[b], &meshes[b], axis, at);
+            assert!(ours.len() > 64, "level {level}: {} vertices", ours.len());
+            assert_eq!(ours, theirs, "{} and {}", keys[a], keys[b]);
+        }
+
+        // Through level 4, a chunk also matches a finer one beside it.
+        if (1..=4).contains(&level) {
+            let finer = ChunkKey::new(2 * keys[3].x, 2 * keys[3].z, level - 1);
+            let at = corner.x * size;
+            let ours = side(keys[2], &meshes[2], 0, at);
+            let theirs = side(finer, &mesh(&first_gpu, &world, finer), 0, at);
+            assert!(theirs.len() > 64);
+            for (along, bits) in theirs {
+                assert_eq!(ours.get(&along), Some(&bits), "{} and {finer}", keys[2]);
+            }
+        }
+    }
 }
 
 #[test]

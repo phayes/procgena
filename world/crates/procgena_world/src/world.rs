@@ -370,8 +370,10 @@ impl World {
                 choice.biomes[biome].1.clone()
             }
         };
+        let blends = choice.biomes.iter().map(|(_, t)| t.edges.blend.into());
         let terrain = WorldTerrain::new(
             WorldTerrainOptions {
+                max_blend: blends.fold(procgena_terrain::MIN_BLEND.into(), f64::max),
                 seed: options.seed,
                 elevation: options.scaled_elevation(),
                 regions: options.regions,

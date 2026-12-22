@@ -2,12 +2,16 @@
 //! Only accepted geometry is copied out for canonical queries and Bevy
 //! Mesh assets. A renderer without compute cannot produce a stream.
 use std::sync::{OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use bevy::render::renderer::{RenderDevice, RenderQueue};
-use procgena_terrain::{ChunkKey, ChunkSource};
-use procgena_terrain_gpu::{BuildProgress, Chunk, Generator, Grid};
+use procgena_terrain::ChunkKey;
+use procgena_terrain_gpu::{BuildProgress, Chunk, Generator, Grid, Ground};
 
 use crate::{canonical::TinRead, skirt_depth};
+
+/// How long to wait for the status of finished GPU work before giving up.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) struct TerrainDevice {
     device: RenderDevice,
@@ -35,7 +39,7 @@ impl TerrainDevice {
         Ok(())
     }
 
-    pub(crate) fn read(&self, source: &dyn ChunkSource, key: ChunkKey) -> Result<TinRead, String> {
+    pub(crate) fn read(&self, ground: Ground<'_>, key: ChunkKey) -> Result<TinRead, String> {
         let device = self.device.wgpu_device();
         let generator = self
             .generator
@@ -46,24 +50,32 @@ impl TerrainDevice {
         // Stream generations still govern whether a returned job is current.
         let revision = 1;
         let mut encoder = device.create_command_encoder(&Default::default());
-        let field = generator.sample_planned(&mut encoder, Grid::single(key), source)?;
+        let field = generator.sample_ground(&mut encoder, Grid::single(key), ground)?;
         let chunk = Chunk::new(device, key);
         let mut job =
             generator.begin_build(&mut encoder, &field, std::slice::from_ref(&chunk), revision)?;
+        let mut waiting_since = Instant::now();
         loop {
             match job.step(&mut encoder, 8)? {
                 BuildProgress::Advanced => {
                     self.submit(encoder)?;
                     encoder = device.create_command_encoder(&Default::default());
+                    waiting_since = Instant::now();
                 }
                 BuildProgress::Finished => break,
+                // The renderer polls the same device, so its thread can be
+                // the one delivering this status, just after our own wait
+                // for the submission returned.
+                BuildProgress::Waiting if waiting_since.elapsed() < STATUS_TIMEOUT => {
+                    std::thread::sleep(Duration::from_micros(50));
+                }
                 BuildProgress::Waiting => {
                     return Err("Terrain device did not complete its status copy".into());
                 }
             }
         }
         let depth = skirt_depth(key);
-        let capture = generator.capture(&mut encoder, &field, source, &chunk, revision, depth)?;
+        let capture = generator.capture(&mut encoder, &field, ground, &chunk, revision, depth)?;
         let (done, result) = mpsc::sync_channel(1);
         encoder.map_buffer_on_submit(capture.staging(), wgpu::MapMode::Read, .., move |status| {
             let _ = done.send(status);
@@ -75,7 +87,7 @@ impl TerrainDevice {
             .map_err(|e| e.to_string())?;
         TinRead::from_gpu(
             key,
-            source.tin_tolerance().content_hash(),
+            ground.mesh_tolerance().content_hash(),
             depth,
             capture.read()?,
         )

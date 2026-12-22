@@ -315,12 +315,25 @@ fn median(mut times: Vec<f64>) -> f64 {
 }
 
 // Compare stored and blended borders over 8 × 8 chunks near a region's interior,
-// a border and a three-region junction. Time command preparation separately
-// from submission and the wait for completion. Only the stored path includes
-// road and river carving, though these recipes have neither.
+// a border and a three-region junction, with borders that wander by 0, 50 and
+// 200 m. Time command preparation separately from submission and the wait for
+// completion. Only the stored path includes road and river carving, though
+// these recipes have neither.
 #[test]
 #[ignore = "manual performance comparison on a compute adapter"]
 fn blended_borders() {
+    for (amplitude, wavelength) in [(0.0, 400.0), (50.0, 400.0), (200.0, 1600.0)] {
+        eprintln!("borders wander by {amplitude} m");
+        time_borders(procgena_terrain::BorderWarp {
+            amplitude,
+            wavelength,
+        });
+    }
+}
+
+/// Prints how long both kinds of border take to sample with border warp
+/// `warp`.
+fn time_borders(warp: procgena_terrain::BorderWarp) {
     use glam::DVec2;
     use procgena_terrain::lookup::{self, BlendSource, Warp};
     use procgena_terrain::{Elevation, RegionId, RegionKey, WorldTerrain, WorldTerrainOptions};
@@ -337,14 +350,18 @@ fn blended_borders() {
     // Match the `blended_world` example by choosing a built-in recipe from each
     // region's ID.
     let recipes = builtin::KEYS.map(builtin::options).to_vec();
+    let widest = recipes.iter().map(|t| f64::from(t.edges.blend));
+    let widest = widest.fold(0.0, f64::max);
     let source = move |region: RegionId, _: DVec2, _: &Elevation| {
         let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
         recipes[hash as usize % recipes.len()].clone()
     };
-    let options = WorldTerrainOptions {
+    let mut options = WorldTerrainOptions {
         seed: 1,
+        max_blend: widest,
         ..WorldTerrainOptions::default()
     };
+    options.regions.warp = warp;
     let world = WorldTerrain::new(options, std::sync::Arc::new(source)).unwrap();
 
     // Return the three largest shares of the blend in descending order.

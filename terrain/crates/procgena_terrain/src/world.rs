@@ -58,6 +58,11 @@ pub struct WorldTerrainOptions {
     /// [`TinTolerance::GENERAL`] by default; a level such as
     /// [`TinTolerance::LOW_POLY`] gives faceted, low-poly ground.
     pub tin: TinTolerance,
+    /// The widest [`EdgeOptions::blend`](crate::EdgeOptions::blend) of any
+    /// terrain the source gives, in metres. Wider blends are cut to it. The
+    /// default, infinity, is always safe; the true value makes the ground
+    /// quicker to sample.
+    pub max_blend: f64,
 }
 
 impl Default for WorldTerrainOptions {
@@ -70,6 +75,7 @@ impl Default for WorldTerrainOptions {
             cache: DEFAULT_CACHE,
             scale: WorldScale::default(),
             tin: TinTolerance::GENERAL,
+            max_blend: f64::INFINITY,
         }
     }
 }
@@ -920,8 +926,16 @@ impl crate::lookup::BlendSource for WorldTerrain {
         Ok(settings.generator.options().clone())
     }
 
+    fn max_blend(&self) -> f64 {
+        self.options.max_blend
+    }
+
     fn scale(&self) -> WorldScale {
         self.options.scale
+    }
+
+    fn mesh_tolerance(&self) -> TinTolerance {
+        self.options.tin
     }
 }
 

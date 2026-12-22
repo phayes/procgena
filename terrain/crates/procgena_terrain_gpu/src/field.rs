@@ -1,6 +1,8 @@
 mod blended;
 mod cover;
+mod ground;
 mod planned;
+pub use ground::Ground;
 pub use planned::{Area, AreaSample, PROBES, PointBlocks};
 mod regions;
 use crate::{

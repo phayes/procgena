@@ -2681,18 +2681,36 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   sampling cost no longer grows with border shape (measured); and the
   old border code is gone.
 - **Open:** blend widths and warp for the built-in recipes; band
-  wavelengths per World; what the lattice graph layout becomes;
-  inclusions; and the cover questions listed under "Still open" in the
-  design.
-- **Status (2026-12-21):** design revised (weights as products over
-  pairs of sites, candidate sites built per block on the host). Built
-  and tested, beside the old path and not yet used by any generated World:
+  wavelengths per World; inclusions; and the cover questions listed under
+  "Still open" in the design.
+- **Decided by the user 2026-12-22,** for generated Worlds:
+  - Rivers and roads are parked. A World draws natural ground, whatever
+    its recipes say about them, and their code stays in place, unused by
+    Worlds, until [TF](#tf-terrain-features-as-proper-features) takes
+    them up. A lone Terrain keeps its rivers and roads.
+  - Weighted Worlds move their region sites a little off the lattice, by
+    less than would change any region's six neighbours. Pins given as a
+    point follow the visible borders.
+  - The CPU height of a World goes with its stored borders, ahead of the
+    rest of [TR](#tr-retire-the-cpu-terrain-height).
+  - Left out: lists for cells finer than a sample block, since the usual
+    chunk levels stop at 6 and levels up to 8 can be sampled; and reading
+    region owners back from the GPU, since the host works them out with
+    the same formula. Drawing further than that ([FF](#ff-the-far-field-drawn-to-the-horizon-later))
+    would need the finer lists.
+- **Status (2026-12-22):** design revised (weights as products over
+  pairs of sites, candidate sites built per block on the host). The
+  terrain stream (`procgena_terrain_bevy`) draws generated Worlds from the
+  blended ground; region lookups, pins and Studio's World map still use
+  stored borders. Built and tested:
   - the engine-free lookup (`procgena_terrain::lookup`): the regions
     that can matter in an area, their weights at a point, and the warp;
   - a terrain recipe's blend width, `edges.blend`;
   - the blended natural ground on the GPU
     (`Generator::sample_blended`, `sample_blended_area`), one
     evaluation per distinct terrain with weight at a sample;
+  - meshes of that ground (`Generator::sample_ground`, `capture`), the
+    same bits at chunk levels 0 to 6 whatever order they are built in;
   - `WorldTerrain` as a source for it, and the `blended_world` example,
     which writes shaded images of the default world's blended ground;
   - Studio's Terrain editor, which shows a region and its neighbours on
@@ -2712,7 +2730,7 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   blend over the default 300 m, and ocean and mountains may want more;
   and borders barely wander at the default warp, 50 m at most over
   wiggles 400 m long.
-- **Measured 2026-12-21.** The
+- **Measured 2026-12-22.** The
   [`blended_borders` timing](terrain/crates/procgena_terrain_gpu/tests/performance.rs)
   on Apple M1 Max Metal, optimized test profile: median wall time in ms
   over seven warm runs after two warm-ups, for the ground of 8 × 8
@@ -2721,30 +2739,45 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   path (`sample_planned`) also carves and writes water context, of
   which these recipes have none. Mesh building is outside both.
 
-  | Chunks around a point | Stored host | Stored GPU | Blended host | Blended GPU |
-  |---|---:|---:|---:|---:|
-  | Level 0, inside a region | 2.5 | 6.6 | 6.5 | 1.8 |
-  | Level 0, on a border | 3.6 | 9.9 | 7.0 | 2.3 |
-  | Level 0, at a junction | 2.4 | 7.7 | 6.7 | 1.5 |
-  | Level 4, inside a region | 35.8 | 66.9 | 14.0 | 3.6 |
-  | Level 4, on a border | 32.9 | 63.0 | 14.5 | 4.3 |
-  | Level 4, at a junction | 35.6 | 67.0 | 14.5 | 3.3 |
+  | Chunks around a point | Borders wander by | Stored host | Stored GPU | Blended host | Blended GPU |
+  |---|---:|---:|---:|---:|---:|
+  | Level 0, inside a region | 0 m | 2.3 | 6.8 | 3.3 | 3.3 |
+  | | 50 m | 2.2 | 6.2 | 3.1 | 1.6 |
+  | | 200 m | 2.1 | 3.6 | 4.2 | 1.6 |
+  | Level 0, on a border | 0 m | 1.7 | 2.3 | 4.5 | 1.8 |
+  | | 50 m | 1.8 | 5.9 | 5.5 | 1.9 |
+  | | 200 m | 1.8 | 3.2 | 5.4 | 2.6 |
+  | Level 0, at a junction | 0 m | 2.0 | 3.0 | 3.1 | 1.3 |
+  | | 50 m | 2.1 | 7.2 | 3.4 | 1.4 |
+  | | 200 m | 2.1 | 4.0 | 4.6 | 1.7 |
+  | Level 4, inside a region | 0 m | 33.6 | 27.2 | 8.2 | 3.2 |
+  | | 50 m | 33.3 | 63.5 | 8.7 | 3.0 |
+  | | 200 m | 33.6 | 35.6 | 10.3 | 3.9 |
+  | Level 4, on a border | 0 m | 33.2 | 26.3 | 8.8 | 3.3 |
+  | | 50 m | 32.6 | 61.7 | 10.0 | 2.8 |
+  | | 200 m | 32.3 | 34.8 | 10.2 | 3.2 |
+  | Level 4, at a junction | 0 m | 33.5 | 26.8 | 8.1 | 3.2 |
+  | | 50 m | 32.7 | 62.5 | 10.0 | 2.7 |
+  | | 200 m | 33.0 | 35.3 | 10.1 | 3.0 |
 
-  These figures predate a fix to the test, and are to be measured again
-  on an idle machine. They placed the points loosely (the one inside a
-  region had 13% of a second region in it) and counted finishing the
-  commands as GPU time. A level 4 batch is 8 km wide, so it takes in
-  borders and junctions wherever it stands.
+  The wiggles are 400 m long at 0 and 50 m, and 1,600 m at 200 m. The
+  stored GPU times jump about by a factor of two for no known reason, so
+  read them loosely. A level 4 batch is 8 km wide, so it takes in borders
+  and junctions wherever it stands.
 
-  Host and GPU together, the blend is 1.1 to 1.5 times faster at level 0
-  and 5 to 6 times faster at level 4, where a batch spans some twenty
-  regions and the stored path samples its lattice once for each. The
-  GPU pass alone is 3 to 5 times faster at level 0, but the host takes two
-  to three times as long as on the stored path: it searches for each
-  block's regions, and nothing there is cached or shared between blocks
-  yet.
-  Meshing the chunks often costs more than either. The survey stencil is
-  not built for the blend, so it is not timed.
+  Host and GPU together, the blend is 5 to 8 times faster at level 4,
+  where a batch spans some twenty regions and the stored path samples its
+  lattice once for each. At level 0 it runs from 1.6 times slower, on a
+  border, to 1.9 times faster. Borders that wander 200 m rather
+  than 0 cost the blend up to 1.4 times as much, most of it on the host,
+  which searches further for each block's regions; nothing there is
+  cached or shared between blocks yet.
+
+  A whole cold view of the default world (4 km, 528 chunks,
+  `load_timeline` in release, median of three after a warm-up) settles
+  in 9.1 s, against 9.3 s with stored borders, so sampling is not what
+  holds it up: each chunk is meshed and read back on its own. The first
+  picture comes at 9.1 s, against 8.6 s.
 - **Smoothness, measured 2026-12-21** on 4 km squares of the default
   world, seeds 1 to 4, sampled every 4 m, by a one-off program that was
   not kept, the built-in recipes with their
@@ -2760,12 +2793,15 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   regions 2 km wide) are refused; a blend is at least 1 m wide; the
   warp's steepness is not checked, so a large amplitude for its
   wavelength can fold regions into patches.
-- **Next:** read owners back from the GPU; lists for cells finer than a
-  block, so coarse levels can be sampled; merge terrains that share a
-  wavelength and keep contrast between those that don't (section 4 of
-  the design); then switch `WorldTerrain`'s chunks and Studio's World map
-  to the blend, with timings and screenshots, and settle the warp's
-  strength from them.
+- **Next,** in order:
+  1. one region lookup for `region_at`, pins, Studio's World map and the
+     `large_world` example, with the small site jitter for weighted
+     Worlds, and no CPU height for a World;
+  2. merge terrains that share a wavelength, and keep contrast between
+     those that don't (section 4 of the design);
+  3. settle the warp's strength and the ocean and mountain blend widths
+     from pictures, and check the warp's steepness;
+  4. remove the stored borders and the settings only they read.
 
 #### TR: Retire the CPU terrain height
 
@@ -2788,7 +2824,9 @@ deprecated and will be removed. The GPU WESL evaluation is the only
   region planning read the GPU field once they move; until then they
   stay off by default ([TF](#tf-terrain-features-as-proper-features)) and
   get their own milestones when that work is scheduled.
-- **Status (2026-12-17):** decided, not started.
+- **Status (2026-12-22):** decided. The height of a whole World goes
+  first, as part of [IB](#ib-implicit-region-blending); the rest is not
+  started.
 
 #### GPU1: Relief preview on the GPU
 
@@ -3527,8 +3565,12 @@ and carve levels wait on it.
 
   So further kinds (gullies, stamps, paths, and later cliffs and lakes)
   are added the same way.
-- **Until then:** roads and rivers stay embedded, and stay off by default
-  in the built-in recipes.
+- **Until then:** roads and rivers are parked (user, 2026-12-22). They
+  stay embedded, and off by default in the built-in recipes. Generated
+  Worlds draw none even where a recipe asks for them, because the
+  [blended ground](#ib-implicit-region-blending) has none. Bringing them
+  back to Worlds means planning them, and their crossings between
+  regions, on the blended ground.
 - **Needs:** the initial interface can reorganize `plan.rs`, `carve.rs`,
   `river.rs` and `road/` independently. Classification-driven generators
   need TG inputs.
@@ -3606,8 +3648,9 @@ which stay in [TF](#tf-terrain-features-as-proper-features).
 - **GPU construction (CT6–CT9, CT-T stage 6) — in progress.** Studio's
   Terrain view builds the chunks covering a whole region or its ring
   with one recipe for all neighbours. [Profile 1](terrain/crates/procgena_terrain_gpu/README.md)
-  is for preview only. The legacy world streamer still uses its CPU
-  builder. Roads and rivers stay out of this pass.
+  is for preview only. The World streamer (`procgena_terrain_bevy`) builds
+  its chunks with it too, and nothing it builds is saved. Roads and
+  rivers stay out of this pass.
   See [GPU terrain performance](#gpu-terrain-performance) for optimization
   priorities and the investigations shared with classification.
   - **CT6, GPU `H*` sampling.** Nibe provides gradient interpolation
@@ -4276,9 +4319,6 @@ Done (2026-11-24): items 10, 15 and 16 above.
 - Segmentation overlay (ST7a; see `procgena/studio_plan.md`):
   - move the chunk Levels and Borders toggles from the terrain
     Inspector onto the view frame's overlays;
-  - add a `TerrainStream::world_shared` that takes an `Arc<WorldTerrain>`,
-    so the studio no longer repeats `TerrainStream::world`'s setup to
-    share the world with the overlay;
   - sample the Ecotope overlay at its patch weights' own size (0.5 m)
     instead of 33² texels;
   - draw region ids (and later Biome types) in the view, not only in the

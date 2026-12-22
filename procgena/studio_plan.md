@@ -882,10 +882,7 @@ saves only a quality setting, never levels (the user, 2026-11-25).
   - **Follow-ups:**
     1. Move the chunk Levels and Borders toggles from the terrain
        Inspector's Show section onto the view frame's overlays.
-    2. A `TerrainStream` constructor that shares its `WorldTerrain`
-       (`Arc`), so the studio doesn't repeat `TerrainStream::world`'s
-       setup to give the overlay the same world.
-    3. Sample the Ecotope overlay at its patch weights' own size (0.5 m)
+    2. Sample the Ecotope overlay at its patch weights' own size (0.5 m)
        rather than 33² texels (about 1.5 m).
 - **Stats** (ST7a): triangles and draw calls (Bevy's render
   diagnostics), copies per Scatter, specimens per pool, build time per

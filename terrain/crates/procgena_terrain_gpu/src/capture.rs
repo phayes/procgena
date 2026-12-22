@@ -1,11 +1,10 @@
 //! Tagged, single-copy extraction of a committed terrain chunk for clients
 //! needing a CPU query index. Geometry and normals come from the device.
 use crate::{
-    Chunk, Field, Generator, Info, Vertex,
+    Chunk, Field, Generator, Ground, Info, Vertex,
     gpu::{storage, upload},
 };
 use bytemuck::{Pod, Zeroable};
-use procgena_terrain::ChunkSource;
 use wgpu::{Buffer, BufferUsages as U, CommandEncoder};
 
 #[repr(C)]
@@ -45,7 +44,7 @@ pub struct Captured {
 
 impl Generator {
     /// Record auxiliary draws and one readback. Call after GPU publication
-    /// in queue order. Supply the same regional source as for the field.
+    /// in queue order. Supply the same ground as for the field.
     /// The same revision guards all copied buffers. The capture splits
     /// boundary triangles at shared metre positions through level 4.
     /// Beyond that the edge spacing doubles with the level, keeping
@@ -54,7 +53,7 @@ impl Generator {
         &self,
         encoder: &mut CommandEncoder,
         field: &Field,
-        source: &dyn ChunkSource,
+        ground: Ground<'_>,
         chunk: &Chunk,
         revision: u32,
         skirt: f32,
@@ -62,21 +61,23 @@ impl Generator {
         let device = &self.device;
         let key = chunk.key();
         let tile = field.grid.tile(key, revision, 0)?;
-        let sites = field
-            .water
-            .as_ref()
-            .ok_or("Capture requires a planned field")?;
         if !skirt.is_finite() || skirt < 0. {
             return Err("Invalid terrain skirt depth".into());
         }
-        let wet = key.level == 0;
+
+        // The finest chunks already have a sample every metre of their sides.
         let factor = 1u32 << key.level.min(4);
         let step = (key.step() / f64::from(factor)) as f32;
-        let profiles = if wet {
+        let profiles = if key.level == 0 {
             field.heights.clone()
         } else {
-            self.edge_profiles(encoder, source, key, factor)?
+            self.edge_profiles(encoder, ground, key, factor)?
         };
+
+        // Without water the shader never reads the water samples, so any
+        // buffer fills the binding.
+        let wet = key.level == 0 && field.water.is_some();
+        let sites = field.water.as_ref().unwrap_or(&field.heights);
         let cfg = upload(
             device,
             "terrain capture",

@@ -347,14 +347,14 @@ impl Index {
     }
 }
 
-struct Evaluation {
-    heights: Buffer,
+pub(super) struct Evaluation {
+    pub heights: Buffer,
     context: Buffer,
     settings: Buffer,
 }
 
 impl Generator {
-    fn evaluate(
+    pub(super) fn evaluate(
         &self,
         encoder: &mut CommandEncoder,
         source: &dyn ChunkSource,
@@ -444,16 +444,7 @@ impl Generator {
     ) -> Result<Field, String> {
         grid.check()?;
         let tolerance = source.tin_tolerance();
-        if !tolerance.is_valid()
-            || tolerance.vertex_budget != crate::mesh::V as usize
-            || tolerance.general.max_edge < 32.
-            || tolerance.water.max_edge < 4.
-            || tolerance.general.height < 0.01
-            || tolerance.water.height < 0.01
-            || tolerance.general.height * (grid.first.step() * 100.) > f64::from(i32::MAX)
-        {
-            return Err("Unsupported GPU terrain mesh tolerance".into());
-        }
+        ground::check_tolerance(&tolerance, grid, true)?;
         let product = self.evaluate(encoder, source, grid.into())?;
         Ok(self.finish_grid(
             encoder,
@@ -462,46 +453,6 @@ impl Generator {
             Some(product.context),
             tolerance,
         ))
-    }
-
-    /// The same world-aligned, one-cell halo as a regular grid, limited to
-    /// three samples across each edge. This avoids evaluating the interior
-    /// of a coarser tile at full resolution just to join its neighbours.
-    pub(crate) fn edge_profiles(
-        &self,
-        encoder: &mut CommandEncoder,
-        source: &dyn ChunkSource,
-        key: ChunkKey,
-        factor: u32,
-    ) -> Result<Buffer, String> {
-        let width = 64 * factor + 3;
-        let bytes = u64::from(width) * 3 * 8;
-        let profiles = storage(&self.device, "shared terrain edges", 4 * bytes, U::COPY_DST);
-        let origin = key.min_corner();
-        let size = key.size();
-        let starts = [
-            origin,
-            origin + DVec2::X * size,
-            origin + DVec2::Y * size,
-            origin,
-        ];
-        for (i, first) in starts.into_iter().enumerate() {
-            let (stride, rows) = if i % 2 == 0 { (width, 3) } else { (3, width) };
-            let strip = self.evaluate(
-                encoder,
-                source,
-                Lattice {
-                    first,
-                    stride,
-                    rows,
-                    step: key.step() / f64::from(factor),
-                    survey: false,
-                    sites: None,
-                },
-            )?;
-            encoder.copy_buffer_to_buffer(&strip.heights, 0, &profiles, i as u64 * bytes, bytes);
-        }
-        Ok(profiles)
     }
 
     /// Sample a rectangular survey lattice at arbitrary world spacing. The

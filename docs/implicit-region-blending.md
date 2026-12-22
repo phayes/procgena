@@ -159,10 +159,11 @@ entirely.
 The nearest site at the warped point is the owner. Ownership is what
 Biome selection, labels and anything that needs "which region is this"
 read. It uses the same warped point as the height, so the visible border
-and the owner agree. The exact owner is only ever worked out on the GPU,
-with the sample. The host asks a looser question, "which regions can
-reach this area", which the candidate lists answer, and reads owners
-back with the samples that need them.
+and the owner agree. The host works out an owner with the same formula
+when it needs one, for a map, a pin or a query. That can differ from the
+shader only within rounding of a border. For the shader it asks a looser
+question, "which regions can reach this area", which the candidate lists
+answer.
 
 **Why the radius is enough.** For two sites at distances `d_i ≥ d_j`
 from `q`, `−t_ij ≥ (d_i − d_j) / 2`, because the sites are at most
@@ -188,20 +189,21 @@ build refuses samples so far apart that a block of them could list more
 than 96 sites anywhere in the World. The rule reads the graph's
 settings, the warp, the widest blend and the spacing, never the place,
 so a spacing is served everywhere or nowhere: with regions 2 km wide,
-up to 256 m (chunk level 8). Lists for cells finer than a block are
-what coarse levels need next.
+up to 256 m (chunk level 8). The usual chunk levels stop at 6, so
+nothing needs more today. Coarser levels would need lists for cells
+finer than a block.
 
 **The two graph layouts.** `RegionGraph::new` jitters each site inside
 its lattice cell. `RegionGraph::lattice`, which a World with weighted
-Biome selection uses, keeps every site on the lattice and makes its
-regions irregular another way: it drifts their corners and merges short
-edges. The lookup reads sites alone. So the first layout keeps its
-irregular cells, and the second becomes regular hexagons whose only
-irregularity is the warp: its corner drift, `min_edge` and `jitter` no
-longer change the ground. In return, lattice regions touch exactly their
-six lattice neighbours at any warp strength, which is what Biome
-selection assumes. What the lattice layout should become is under
-"Still open".
+Biome selection uses, moves them far less (decided by the user,
+2026-12-22). The lookup reads sites alone, so sites exactly on the
+lattice would make regular hexagons, with only the warp to disguise
+them. A small enough jitter keeps every region touching exactly its six
+lattice neighbours, at any warp strength, which is what Biome selection
+assumes. The limit is a shift of `(2 − √3) / 2`, about 0.134 of the
+spacing, along each axis: four sites around an edge can then only just
+reach one circle. The layout stays under it. It has no corner drift and
+merges no short edges.
 
 ### 2. Domain warp instead of border warp
 
@@ -658,8 +660,8 @@ each moved test and keep its intent.
 - The region graph and its ids (`graph.rs`), and the World's selection on
   the unwarped graph.
 - Road and river crossing negotiation (`seam.rs`, `ports.rs`). Crossings
-  are about semantic connection, not height continuity, and roads and
-  rivers are deferred anyway. When they return, a crossing reads the
+  are about semantic connection, not height continuity. They are parked
+  with roads and rivers, and no World uses them. When they return, a crossing reads the
   blended field, so it needs no agreed height profile. Re-check the
   crossing rules against the domain warp then.
 
@@ -768,6 +770,18 @@ be changed without undoing the rest.
     different recipes are evaluated once each in a strip (section 4).
     This is the answer least likely to stand: see "Still open".
 
+## Decided for generated Worlds (user, 2026-12-22)
+
+12. **Rivers and roads are parked.** A World draws natural ground, and
+    their code stays, unused by Worlds, until they are planned on the
+    blended ground.
+13. **Weighted Worlds jitter their sites a little,** within the limit
+    that keeps six neighbours (section 1, "The two graph layouts").
+14. **A World has no CPU height.** Its ground is the committed TIN.
+15. **The host works out owners** when it needs one, with the shader's
+    formula. It can differ from the shader only within rounding of a
+    border.
+
 ## Still open
 
 - **Widths and warp for the built-in recipes:** every built-in terrain
@@ -781,14 +795,6 @@ be changed without undoing the rest.
   take away what most sets the built-in terrains apart (dunes' hills are
   70 m long, deep ocean's 380 m). Decision 11 keeps them per recipe
   until the user says otherwise.
-- **The lattice layout** (see "The two graph layouts" in section 1): a
-  World with weighted Biome selection has its sites on the lattice, so
-  the lookup gives it regular hexagons under the warp. Three ways out:
-  leave them and lean on a stronger warp; jitter the sites a little in
-  place of drifting the corners (a small enough jitter keeps the same
-  six neighbours, and the bound needs working out); or jitter every
-  World's sites fully and accept neighbours beyond the six. Corner
-  drift and `min_edge` merging go in every case.
 - **Inclusions** are named in "Relaxing the topology rule" and in the
   ownership table, but nothing here says how they enter the weights.
   They are not part of the first build.

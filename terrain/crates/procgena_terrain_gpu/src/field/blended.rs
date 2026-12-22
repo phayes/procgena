@@ -244,14 +244,10 @@ impl Generator {
         world: &dyn BlendSource,
     ) -> Result<Field, String> {
         grid.check()?;
+        let tolerance = world.mesh_tolerance();
+        ground::check_tolerance(&tolerance, grid, false)?;
         let heights = self.blend_lattice(encoder, grid.into(), world)?.heights;
-        Ok(self.finish_grid(
-            encoder,
-            grid,
-            heights,
-            None,
-            procgena_terrain::tin::TinTolerance::GENERAL,
-        ))
+        Ok(self.finish_grid(encoder, grid, heights, None, tolerance))
     }
 
     /// Records GPU commands in `encoder` to sample `world` on a rectangular

@@ -16,15 +16,13 @@
 //!   stands low, hills higher up and mountains highest;
 //! - `--seed <n>`: the world seed (default 1);
 //! - `--eye x y z` and `--target x y z`: where the camera starts and what it
-//!   looks at, with each `y` in metres above the ground there;
+//!   looks at, with each `y` in metres above the ground there, or above
+//!   the World's underlying elevation past the view distance. The camera
+//!   stays put until every chunk around it is drawn;
 //! - `--view <metres>`: the view distance (default 4000);
 //! - `--cell-pixels <n>`: the largest a terrain cell is drawn, in pixels of
 //!   a 720-pixel-high screen (default about 7); smaller is finer and
 //!   draws more triangles;
-//! - `--rough-from <level>`: draw chunk levels from this one up at the
-//!   rough tier only, without roads;
-//! - `--mid-from <level>`: draw chunk levels from this one up (below
-//!   `--rough-from`) at the mid tier, with roads in outline;
 //! - `--levels`, `--borders`, `--wireframe`: start with chunk levels
 //!   tinted, chunk borders drawn, or the wireframe drawn;
 //! - `--screenshot <file.png>`: save an image once every chunk is drawn,
@@ -62,14 +60,14 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use glam::DVec2;
-use procgena_terrain::tin::TinTolerance;
+use procgena_terrain::tin::{GroundSurface, TinTolerance};
 use procgena_terrain::{
-    ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, TierLevels,
-    WorldTerrain, WorldTerrainOptions,
+    ChunkDetail, ChunkKey, ChunkLevels, Elevation, RegionId, TerrainRecipe, WorldTerrain,
+    WorldTerrainOptions,
 };
 use procgena_terrain_bevy::{
-    TerrainChunk, TerrainDebug, TerrainPlugin, TerrainProgress, TerrainStream, TerrainViewer,
-    TerrainWater,
+    CanonicalGround, TerrainChunk, TerrainDebug, TerrainPlugin, TerrainProgress, TerrainStream,
+    TerrainViewer,
 };
 
 /// Frames to wait after every chunk is drawn before a screenshot, so
@@ -127,19 +125,20 @@ struct Fly {
 #[derive(Resource)]
 struct Offscreen(Handle<Image>);
 
-/// The world and where the camera starts.
+/// The world to draw.
 #[derive(Resource)]
 struct Scene {
-    /// The world, until the terrain is spawned from it.
-    world: Option<WorldTerrain>,
-    eye: Vec3,
-    target: Vec3,
+    world: Arc<WorldTerrain>,
     headless: bool,
 }
 
-/// The water material given to every chunk's water.
+/// Where the camera starts and what it looks at, with each `y` above the
+/// ground there. Removed once the camera stands on the finished ground.
 #[derive(Resource)]
-struct WaterMaterial(Handle<StandardMaterial>);
+struct Start {
+    eye: Vec3,
+    target: Vec3,
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -169,6 +168,11 @@ fn main() {
     };
     let recipe = value("--recipe").map(|key| builtin(&key));
     let [plains, hills, mountains] = ["plains", "rolling_hills", "mountains"].map(builtin);
+    let widest = recipe
+        .iter()
+        .chain([&plains, &hills, &mountains])
+        .map(|t| f64::from(t.edges.blend))
+        .fold(0.0, f64::max);
     let source = move |_: RegionId, site: DVec2, elevation: &Elevation| {
         if let Some(options) = &recipe {
             return options.clone();
@@ -182,21 +186,14 @@ fn main() {
     let options = WorldTerrainOptions {
         seed: value("--seed").map_or(1, |s| s.parse().expect("--seed needs a number")),
         tin: tin_tolerance(value("--tin-level"), value("--tin-error")),
+        max_blend: widest,
         ..WorldTerrainOptions::default()
     };
     let world = WorldTerrain::new(options, Arc::new(source)).expect("a valid world");
-
-    // The camera's eye and target, standing on the ground.
-    let on_ground = |p: Vec3| {
-        let ground = world.height(DVec2::new(f64::from(p.x), f64::from(p.z)));
-        Vec3::new(
-            p.x,
-            p.y + if ground.is_finite() { ground } else { 0.0 },
-            p.z,
-        )
+    let start = Start {
+        eye: vector("--eye").unwrap_or(Vec3::new(0.0, 120.0, 0.0)),
+        target: vector("--target").unwrap_or(Vec3::new(900.0, 0.0, -300.0)),
     };
-    let eye = on_ground(vector("--eye").unwrap_or(Vec3::new(0.0, 120.0, 0.0)));
-    let target = on_ground(vector("--target").unwrap_or(Vec3::new(900.0, 0.0, -300.0)));
 
     let view: f32 = value("--view").map_or(4000.0, |v| v.parse().expect("--view needs a number"));
     // The chunk levels: the usual detail, or cells of `--cell-pixels` on a
@@ -292,19 +289,20 @@ fn main() {
         })
         .insert_resource(ScreenshotPath(value("--screenshot")))
         .insert_resource(Scene {
-            world: Some(world.with_tier_levels(TierLevels {
-                rough_from:
-                    value("--rough-from").map(|v| v.parse().expect("--rough-from needs a level")),
-                mid_from: value("--mid-from").map(|v| v.parse().expect("--mid-from needs a level")),
-            })),
-            eye,
-            target,
+            world: Arc::new(world),
             headless,
         })
+        .insert_resource(start)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (water, toggle_debug, measure, fly, screenshot).chain(),
+            (
+                stand_on_ground.run_if(resource_exists::<Start>),
+                (toggle_debug, measure, fly, screenshot)
+                    .chain()
+                    .run_if(not(resource_exists::<Start>)),
+            )
+                .chain(),
         )
         .run();
 }
@@ -315,7 +313,8 @@ fn main() {
 ///
 /// # Panics
 ///
-/// On an unknown level name, or an error that isn't a positive number.
+/// On an unknown level name, or an error that isn't at least 0.01 m, the
+/// finest the ground is meshed to.
 fn tin_tolerance(level: Option<String>, error: Option<String>) -> TinTolerance {
     let mut tolerance = level.map_or(TinTolerance::GENERAL, |name| {
         TinTolerance::named(&name)
@@ -324,28 +323,80 @@ fn tin_tolerance(level: Option<String>, error: Option<String>) -> TinTolerance {
     if let Some(error) = error {
         tolerance.general.height = error.parse().expect("--tin-error needs metres");
     }
-    assert!(tolerance.is_valid(), "invalid TIN tolerance {tolerance:?}");
+    assert!(
+        tolerance.is_valid() && tolerance.general.height >= 0.01,
+        "invalid TIN tolerance {tolerance:?}"
+    );
     tolerance
+}
+
+/// Holds the camera at its start above the ground drawn so far, and lets go
+/// once every chunk around it is drawn.
+#[allow(clippy::too_many_arguments)]
+fn stand_on_ground(
+    mut commands: Commands,
+    start: Res<Start>,
+    scene: Res<Scene>,
+    stream: Query<(&TerrainProgress, Option<&CanonicalGround>)>,
+    mut camera: Query<(Entity, &mut Transform), With<TerrainViewer>>,
+    mut still: Local<u32>,
+    time: Res<Time<Real>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let (Ok((progress, ground)), Ok((camera, mut transform))) =
+        (stream.single(), camera.single_mut())
+    else {
+        return;
+    };
+
+    // The drawn ground, or the World's underlying elevation where nothing is
+    // drawn yet.
+    let on_ground = |p: Vec3| {
+        let at = DVec2::new(f64::from(p.x), f64::from(p.z));
+        let drawn = ground.and_then(|g| g.tins.sample(at));
+        let height = drawn.map_or_else(
+            || scene.world.elevation().height(at),
+            |sample| sample.height as f32,
+        );
+        p + Vec3::Y * height
+    };
+    let place = Transform::from_translation(on_ground(start.eye))
+        .looking_at(on_ground(start.target), Vec3::Y);
+    if *transform != place {
+        *transform = place;
+        *still = 0;
+        return;
+    }
+
+    // Moving the camera can change which chunks are wanted, so let go only
+    // once it has stayed put on finished ground for a few frames. The fly
+    // controls take their direction from the camera when they are added.
+    *still = if progress.settled { *still + 1 } else { 0 };
+    if *still > 3 {
+        commands.remove_resource::<Start>();
+        commands.entity(camera).insert(FreeCamera {
+            walk_speed: 60.0,
+            run_speed: 400.0,
+            ..default()
+        });
+    } else if scene.headless && time.elapsed_secs() > SCREENSHOT_TIMEOUT {
+        error!("the terrain wasn't drawn in {SCREENSHOT_TIMEOUT} seconds");
+        exit.write(AppExit::error());
+    }
 }
 
 /// Spawns the terrain, the camera and the light.
 fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut scene: ResMut<Scene>,
+    scene: Res<Scene>,
+    start: Res<Start>,
 ) {
-    let world = scene.world.take().expect("set up once");
-    commands.spawn(TerrainStream::world(world));
+    commands.spawn(TerrainStream::world(scene.world.clone()));
 
     let mut camera = commands.spawn((
         Camera3d::default(),
         TerrainViewer,
-        FreeCamera {
-            walk_speed: 60.0,
-            run_speed: 400.0,
-            ..default()
-        },
         Projection::Perspective(PerspectiveProjection {
             far: 20_000.0,
             ..default()
@@ -355,7 +406,7 @@ fn setup(
             falloff: FogFalloff::from_visibility(9000.0),
             ..default()
         },
-        Transform::from_translation(scene.eye).looking_at(scene.target, Vec3::Y),
+        Transform::from_translation(start.eye).looking_at(start.target, Vec3::Y),
     ));
     if scene.headless {
         let image = Image::new_target_texture(1280, 720, TextureFormat::Rgba8UnormSrgb, None);
@@ -376,25 +427,6 @@ fn setup(
         brightness: 600.0,
         ..default()
     });
-    commands.insert_resource(WaterMaterial(materials.add(StandardMaterial {
-        base_color: Color::srgba(0.12, 0.3, 0.42, 0.8),
-        alpha_mode: AlphaMode::Blend,
-        perceptual_roughness: 0.1,
-        ..default()
-    })));
-}
-
-/// Gives every chunk's water this example's water material.
-fn water(
-    mut commands: Commands,
-    material: Res<WaterMaterial>,
-    added: Query<Entity, Added<TerrainWater>>,
-) {
-    for entity in &added {
-        commands
-            .entity(entity)
-            .insert(MeshMaterial3d(material.0.clone()));
-    }
 }
 
 /// L toggles the level tint, B the chunk borders, T the wireframe.

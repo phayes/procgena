@@ -1,5 +1,5 @@
 //! The one background thread that reads terrain: every stream's chunk
-//! reads, and the region builds inside them, run on it one at a time.
+//! reads run on it one at a time.
 
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock, PoisonError};
