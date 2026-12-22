@@ -5,7 +5,9 @@
 > [implicit region blending](../docs/implicit-region-blending.md)
 > ([IB](../ROADMAP.md#ib-implicit-region-blending)). The World hands out
 > per-point border distances, WorldTerrain blends the regions' ground from
-> them, and every border is warped.
+> them, and every border is warped. Since 2026-12-22 `WorldTerrain` builds
+> no regions on the CPU: the region cache, tiers and progress hooks below
+> are gone, and the GPU samples a World's ground.
 
 `WorldTerrain` builds a whole world: an infinite tiling of regions, each
 with its own terrain type, joined seamlessly. It lives in

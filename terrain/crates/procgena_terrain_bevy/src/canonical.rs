@@ -291,17 +291,6 @@ impl<S: ChunkSource + ?Sized> ChunkSource for AsDyn<'_, S> {
     fn tin_tolerance(&self) -> TinTolerance {
         self.0.tin_tolerance()
     }
-    fn level_changes(&self, key: ChunkKey, from: FeatureLevel, to: FeatureLevel) -> bool {
-        self.0.level_changes(key, from, to)
-    }
-    fn level_change_known(
-        &self,
-        key: ChunkKey,
-        from: FeatureLevel,
-        to: FeatureLevel,
-    ) -> Option<bool> {
-        self.0.level_change_known(key, from, to)
-    }
 }
 
 /// Why a chunk could not be built.

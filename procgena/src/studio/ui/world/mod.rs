@@ -8,7 +8,7 @@ use crate::recipes::{self, WORLD};
 use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
 use procgena_core::recipe::to_value;
-use procgena_terrain::{Boundary, RegionId, RegionKey};
+use procgena_terrain::{RegionId, RegionKey};
 use procgena_world::{
     BiomePin, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair, FieldPreference, World,
     WorldOptions,
@@ -304,7 +304,7 @@ impl Editor {
             ] {
                 let response = ui.selectable_value(&mut view.layer, layer, label);
                 if layer == Layer::Elevation {
-                    response.on_hover_text("World elevation at each region site, before local terrain and relief");
+                    response.on_hover_text("World elevation used to choose each region's Biome, before local terrain relief");
                 }
             }
             ui.separator();

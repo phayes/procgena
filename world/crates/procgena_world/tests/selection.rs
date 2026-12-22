@@ -5,11 +5,11 @@
 mod common;
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use glam::{DVec2, IVec2};
+use glam::IVec2;
 use procgena_biome::BiomeRecipe;
-use procgena_terrain::{FeatureTier, RegionId, RegionKey};
+use procgena_terrain::{RegionId, RegionKey, lookup};
 use procgena_world::{
     BiomePin, BiomeSelectionOptions, BiomeSuitability, CompatibilityPair, FieldPreference,
     SelectionError, World, WorldError, WorldOptions, WorldOptionsError, WorldRecipe,
@@ -57,175 +57,131 @@ fn every_query_gives_the_same_biome() {
 }
 
 #[test]
-fn the_land_takes_the_selected_biomes_terrain_and_joins_at_borders() {
+fn the_land_takes_the_selected_biomes_terrain() {
     let seed = 12;
     let world = common::world(weighted(seed)).expect("valid World");
-
-    // Two neighbouring regions with different Biomes.
-    let ids = patch(10);
-    let biomes = world.biomes(&ids);
-    let (a, b) = ids
-        .iter()
-        .zip(&biomes)
-        .find_map(|(&id, biome)| {
-            world.terrain().region(id).edges.iter().find_map(|edge| {
-                let n = edge.neighbor?;
-                (world.biome(n).recipe.key != biome.recipe.key).then_some((id, n))
-            })
-        })
-        .expect("some neighbours differ");
-
-    // Each region's land is built from its Biome's Terrain.
-    for region in [a, b] {
-        let terrain = world
-            .terrain()
-            .terrain_tier(region, FeatureTier::Rough)
-            .expect("region builds");
+    let mut keys = BTreeSet::new();
+    for region in patch(10) {
         let recipe = world.biome(region).recipe;
         let mut expected = recipe.biome.terrain_options(seed);
         expected.default_seed = seed;
-        assert_eq!(terrain.generator().options(), &expected, "{}", recipe.key);
+        let used = world.terrain().terrain_options(region).expect("valid");
+        assert_eq!(used, expected, "{}", recipe.key);
+        keys.insert(recipe.key.clone());
     }
-
-    // The land is continuous across their shared border.
-    let edge = world
-        .terrain()
-        .region(a)
-        .edges
-        .iter()
-        .find(|e| e.neighbor == Some(b))
-        .expect("a and b share an edge")
-        .clone();
-    for pair in edge.polyline.windows(2) {
-        let p = (pair[0] + pair[1]) / 2.0;
-        let across = (pair[1] - pair[0]).perp().normalize() * 0.05;
-        let (h0, h1) = (
-            world.terrain().height(p - across),
-            world.terrain().height(p + across),
-        );
-        assert!((h0 - h1).abs() < 0.5, "{h0} vs {h1} at {p}");
-    }
+    assert!(keys.len() > 1, "{keys:?}");
 }
 
 #[test]
-fn weighted_regions_are_lattice_hexagons_warped_only_between_biomes() {
-    let world = common::world(weighted(12)).expect("valid World");
-    let warp = world.options().regions.warp.amplitude;
-    let (mut straight, mut wiggly) = (0, 0);
+fn weighted_regions_are_uneven_and_keep_their_six_lattice_neighbours() {
+    // The jitter asked for is far above what a weighted World uses.
+    let mut options = weighted(12);
+    options.regions.jitter = 0.8;
+    let regular = options.regions.size;
+    let world = common::world(options).expect("valid World");
+    let mut distances = Vec::new();
     for id in patch(8) {
-        let region = world.terrain().region(id);
-        let biome = world.biome(id).recipe.key.clone();
+        let sides = world.terrain().outline(id, 50.0).expect("in range");
 
-        // Exactly the six lattice neighbours, each a corner-to-corner edge.
-        let mut beside: Vec<RegionId> = region.edges.iter().map(|e| e.neighbor.unwrap()).collect();
+        // Exactly the six lattice neighbours, each along one side.
+        let mut beside: Vec<RegionKey> = sides.iter().map(|side| side.neighbour).collect();
         beside.sort_unstable();
-        let mut lattice: Vec<RegionId> = RegionKey::from_id(id)
-            .lattice_neighbours()
-            .map(RegionKey::id)
-            .to_vec();
-        lattice.sort_unstable();
-        assert_eq!(beside, lattice);
+        assert_eq!(beside, RegionKey::from_id(id).lattice_neighbours());
 
-        for edge in &region.edges {
-            let n = edge.neighbor.unwrap();
-            // Both sides hold the same edge.
-            let theirs = world.terrain().region(n);
-            let theirs = theirs.edges.iter().find(|e| e.id == edge.id).unwrap();
-            assert_eq!(theirs.polyline, edge.polyline);
-
-            // Straight between equal Biomes, warped otherwise.
-            let chord = (edge.polyline[0], *edge.polyline.last().unwrap());
-            let off = edge
-                .polyline
-                .iter()
-                .map(|&p| {
-                    let d = (chord.1 - chord.0).normalize();
-                    (p - chord.0).perp_dot(d).abs()
-                })
-                .fold(0.0, f64::max);
-            if world.biome(n).recipe.key == biome {
-                assert_eq!(edge.polyline.len(), 2, "{id:?} | {n:?}");
-                straight += 1;
-            } else {
-                assert!(off <= warp + 1e-9);
-                if off > 1.0 {
-                    wiggly += 1;
-                }
-            }
+        // Each region is on the other side of its neighbours' borders.
+        for side in &sides {
+            let theirs = world
+                .terrain()
+                .outline(side.neighbour.id(), 50.0)
+                .expect("in range");
+            assert!(theirs.iter().any(|s| s.neighbour.id() == id));
+            let apart = world.terrain().site(id) - world.terrain().site(side.neighbour.id());
+            distances.push(apart.length());
         }
     }
+
+    // On a regular lattice every distance would be the region size.
+    let (low, high) = distances
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(low, high), &d| {
+            (low.min(d), high.max(d))
+        });
     assert!(
-        straight > 0 && wiggly > 0,
-        "{straight} straight, {wiggly} wiggly"
+        low < 0.9 * regular && high > 1.1 * regular,
+        "{low} to {high}"
     );
 }
 
 #[test]
-fn a_point_pin_uses_the_outline_before_warping() {
-    // Look along a warped border for a point that the warp hands to the
-    // region across it.
-    let options = weighted(12);
-    let world = common::world(options.clone()).expect("valid World");
-    let found = patch(8).into_iter().find_map(|id| {
-        let region = world.terrain().region(id);
-        region.edges.iter().find_map(|edge| {
-            let n = edge.neighbor?;
-            edge.polyline.windows(2).find_map(|pair| {
-                let p = (pair[0] + pair[1]) / 2.0;
-                [p + DVec2::X, p - DVec2::X, p + DVec2::Y, p - DVec2::Y]
-                    .into_iter()
-                    .find(|&q| {
-                        let (owner, named) = (world.region_at(q), world.pin_region_at(q));
-                        owner != named && [id, n].contains(&owner) && [id, n].contains(&named)
-                    })
-            })
-        })
-    });
-    let p = found.expect("some point lies in a warp lobe");
-    let (owner, named) = (world.region_at(p), world.pin_region_at(p));
-
-    // The land there belongs to `owner`, and the pin goes to `named`.
-    assert_eq!(world.biome_at(p).region, owner);
-    let pinned = common::world(WorldOptions {
-        pins: vec![BiomePin::at(p, "mountains")],
-        ..options
-    })
-    .expect("valid World");
-    assert!(pinned.biome(named).pinned);
-    assert!(!pinned.biome(owner).pinned);
+fn borders_wander_between_equal_biomes_as_between_different_ones() {
+    let world = common::world(weighted(12)).expect("valid World");
+    let mut wandering = [0, 0];
+    for id in patch(6) {
+        for side in world.terrain().outline(id, 50.0).expect("in range") {
+            // How far the border strays from the line between its corners.
+            let (a, b) = (side.line[0], *side.line.last().unwrap());
+            let along = (b - a).normalize();
+            let off = side
+                .line
+                .iter()
+                .map(|&p| (p - a).perp_dot(along).abs())
+                .fold(0.0, f64::max);
+            let same = world.biome(side.neighbour.id()).recipe.key == world.biome(id).recipe.key;
+            wandering[usize::from(same)] += usize::from(off > 5.0);
+        }
+    }
+    assert!(wandering.iter().all(|&n| n > 10), "{wandering:?}");
 }
 
 #[test]
-fn land_joins_across_straight_and_warped_borders() {
-    let seed = 12;
-    let world = common::world(weighted(seed)).expect("valid World");
-    let mut checked = [false, false];
-    for id in patch(6) {
-        let region = world.terrain().region(id);
-        for edge in &region.edges {
-            let n = edge.neighbor.unwrap();
-            let same = world.biome(n).recipe.key == world.biome(id).recipe.key;
-            if checked[usize::from(same)] {
+fn region_shapes_dont_change_the_biomes() {
+    // Biomes are drawn from the regular lattice, so neither the jitter nor
+    // the warp moves them.
+    let ids = patch(12);
+    let keys = |jitter: f64, amplitude: f64| -> Vec<String> {
+        let mut options = weighted(9);
+        options.regions.jitter = jitter;
+        options.regions.warp.amplitude = amplitude;
+        options.regions.warp.wavelength = 1600.0;
+        let world = common::world(options).expect("valid World");
+        let biomes = world.biomes(&ids);
+        biomes.iter().map(|b| b.recipe.key.to_string()).collect()
+    };
+    let regular = keys(0.0, 0.0);
+    assert_eq!(regular, keys(0.8, 0.0));
+    assert_eq!(regular, keys(0.25, 100.0));
+}
+
+#[test]
+fn a_point_pin_follows_the_borders_as_drawn() {
+    // Points just inside a border as it runs on the ground pin that region,
+    // even where the straight border before warping runs the other side of
+    // them.
+    let options = weighted(12);
+    let world = common::world(options.clone()).expect("valid World");
+    let land = world.terrain();
+    let mut moved = 0;
+    for id in patch(3) {
+        for side in land.outline(id, 50.0).expect("in range") {
+            let middle = side.line[side.line.len() / 2];
+            let site = land.site(id);
+            let p = middle + (site - middle).normalize() * 2.0;
+            if world.region_at(p) != id {
+                // The border runs almost towards the site here.
                 continue;
             }
-            checked[usize::from(same)] = true;
-            for pair in edge.polyline.windows(2) {
-                for t in [0.25, 0.5, 0.75] {
-                    let p = pair[0].lerp(pair[1], t);
-                    let across = (pair[1] - pair[0]).perp().normalize() * 0.05;
-                    let (h0, h1) = (
-                        world.terrain().height(p - across),
-                        world.terrain().height(p + across),
-                    );
-                    assert!((h0 - h1).abs() < 0.5, "same {same}: {h0} vs {h1} at {p}");
-                }
-            }
-        }
-        if checked == [true, true] {
-            return;
+            let pinned = common::world(WorldOptions {
+                pins: vec![BiomePin::at(p, "mountains")],
+                ..options.clone()
+            })
+            .expect("valid World");
+            assert!(pinned.biome(id).pinned, "{p}");
+            assert_eq!(pinned.biome_at(p).recipe.key, "mountains");
+            let straight = lookup::owner(land.graph(), p).expect("in range");
+            moved += usize::from(straight.id() != id);
         }
     }
-    panic!("found no border of each kind: {checked:?}");
+    assert!(moved > 0, "no border was warped past its pin");
 }
 
 #[test]

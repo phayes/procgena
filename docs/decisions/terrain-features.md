@@ -12,6 +12,8 @@
 > ([TR](../../ROADMAP.md#tr-retire-the-cpu-terrain-height)), and all
 > terrain work, network routing included, is moving to the GPU, so
 > "retain CPU reference and CPU network routing" (§9) no longer applies.
+> A World builds no feature tiers (`WorldTerrain::terrain_tier` is gone);
+> a lone Terrain still does.
 >
 > [Ecotope layers](ecotope-layers.md) supersedes references below to
 > standalone Scatter types and files. Use keyed Ecotope layers and

@@ -314,11 +314,9 @@ fn median(mut times: Vec<f64>) -> f64 {
     times[times.len() / 2]
 }
 
-// Compare stored and blended borders over 8 × 8 chunks near a region's interior,
-// a border and a three-region junction, with borders that wander by 0, 50 and
-// 200 m. Time command preparation separately from submission and the wait for
-// completion. Only the stored path includes road and river carving, though
-// these recipes have neither.
+// Time blended ground over 8 × 8 chunks near a region's interior, a border and a
+// three-region junction, with borders that wander by 0, 50 and 200 m. Time
+// command preparation separately from submission and the wait for completion.
 #[test]
 #[ignore = "manual performance comparison on a compute adapter"]
 fn blended_borders() {
@@ -331,8 +329,7 @@ fn blended_borders() {
     }
 }
 
-/// Prints how long both kinds of border take to sample with border warp
-/// `warp`.
+/// Prints how long a World's ground takes to sample with border warp `warp`.
 fn time_borders(warp: procgena_terrain::BorderWarp) {
     use glam::DVec2;
     use procgena_terrain::lookup::{self, BlendSource, Warp};
@@ -408,36 +405,27 @@ fn time_borders(warp: procgena_terrain::BorderWarp) {
                 width: 8,
                 depth: 8,
             };
-            let time = |blend: bool| {
-                let (mut host, mut gpu) = (Vec::new(), Vec::new());
-                for run in 0..9 {
-                    let start = Instant::now();
-                    let mut encoder = d.create_command_encoder(&Default::default());
-                    let field = if blend {
-                        g.sample_blended(&mut encoder, grid, &world)
-                    } else {
-                        g.sample_planned(&mut encoder, grid, &world)
-                    }
-                    .unwrap();
-                    let commands = encoder.finish();
-                    let encoded = Instant::now();
-                    q.submit([commands]);
-                    d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-                    let done = Instant::now();
-                    drop(field);
-                    // Skip two warm-up runs to reduce the effect of setup costs.
-                    if run >= 2 {
-                        host.push((encoded - start).as_secs_f64() * 1000.0);
-                        gpu.push((done - encoded).as_secs_f64() * 1000.0);
-                    }
+            let (mut host, mut gpu) = (Vec::new(), Vec::new());
+            for run in 0..9 {
+                let start = Instant::now();
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let field = g.sample_blended(&mut encoder, grid, &world).unwrap();
+                let commands = encoder.finish();
+                let encoded = Instant::now();
+                q.submit([commands]);
+                d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                let done = Instant::now();
+                drop(field);
+                // Skip two warm-up runs to reduce the effect of setup costs.
+                if run >= 2 {
+                    host.push((encoded - start).as_secs_f64() * 1000.0);
+                    gpu.push((done - encoded).as_secs_f64() * 1000.0);
                 }
-                (median(host), median(gpu))
-            };
-            let (stored, blended) = (time(false), time(true));
+            }
             eprintln!(
-                "L{level} {name}: stored borders {:.2} ms host + {:.2} ms GPU, \
-                 blended {:.2} ms host + {:.2} ms GPU",
-                stored.0, stored.1, blended.0, blended.1
+                "L{level} {name}: {:.2} ms host + {:.2} ms GPU",
+                median(host),
+                median(gpu)
             );
         }
     }

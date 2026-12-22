@@ -145,10 +145,6 @@ built-in recipes, 4 km square, for seeds 1 and 2:
 cargo run --release -p procgena_terrain_gpu --example blended_world -- target/blended_world
 ```
 
-`cargo run --release -p procgena_terrain --example seam_spike -- target/terrain_spike shipped`
-draws the same worlds joined along stored borders, with their rivers and
-roads, for comparison.
-
 ## Preview profile 1
 
 The profile evaluates natural ground. Matching base settings and seeds
@@ -231,7 +227,7 @@ each other. Tag comparisons omit the pending outer two rows and columns
 on each side. See the [measurements](../../../ROADMAP.md#gpu-terrain-performance).
 
 `blended_borders`, in the same file, times sampling 8 × 8 chunks of the
-default world through stored borders and through the blend, around a
-point inside a region, on a border and at a junction, with host and GPU
-time apart. Its measurements are under
+default world's blended ground, around a point inside a region, on a
+border and at a junction, with host and GPU time apart. Its
+measurements, and older ones of stored borders, are under
 [IB](../../../ROADMAP.md#ib-implicit-region-blending).

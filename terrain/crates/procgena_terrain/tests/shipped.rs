@@ -1,17 +1,18 @@
 //! The shipped, Valheim-sized recipes on the default world layout (2 km
-//! regions, the default border warp and world elevation): borders join,
-//! the recipes make no rivers, ponds or roads, with rivers and roads
-//! switched back on they carry on across borders, and relief stays within
-//! about 500 m.
+//! regions, the default border warp and world elevation), stitched in a
+//! patch round the origin: borders join, the recipes make no rivers, ponds
+//! or roads, with rivers and roads switched back on they carry on across
+//! borders, and relief stays within about 500 m.
 
 mod builtin;
 
-use std::sync::Arc;
+mod patch;
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::{
-    Elevation, FeatureKind, FeatureLine, RegionCorner, RegionId, Terrain, TerrainOptions,
-    TerrainRecipe, WorldTerrain, WorldTerrainOptions,
+    FeatureKind, FeatureLine, HeightField, RegionCorner, RegionId, Terrain, TerrainOptions,
+    TerrainRecipe, WorldTerrainOptions,
 };
 
 /// The world seeds tried.
@@ -24,57 +25,19 @@ fn mixed_recipe(region: RegionId) -> &'static TerrainRecipe {
     &recipes[hash as usize % recipes.len()]
 }
 
-/// The settings of [`mixed_recipe`].
-fn mixed(region: RegionId) -> TerrainOptions {
-    mixed_recipe(region).terrain.clone()
-}
-
-/// A default world seeded with `seed`, each region with a shipped recipe.
-fn world(seed: u32) -> WorldTerrain {
-    let source = |region: RegionId, _: DVec2, _: &Elevation| mixed(region);
+/// The default layout seeded with `seed`, with each region's settings from
+/// `terrain`.
+fn patch(seed: u32, terrain: impl Fn(RegionId) -> TerrainOptions) -> Patch {
     let options = WorldTerrainOptions {
         seed,
         ..WorldTerrainOptions::default()
     };
-    WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
+    Patch::new(&options, terrain)
 }
 
-/// [`world`] with each recipe's rivers and roads switched back on.
-fn world_with_features(seed: u32) -> WorldTerrain {
-    let source = |region: RegionId, _: DVec2, _: &Elevation| {
-        procgena_terrain::fixtures::with_features(mixed_recipe(region))
-    };
-    let options = WorldTerrainOptions {
-        seed,
-        ..WorldTerrainOptions::default()
-    };
-    WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
-}
-
-/// A default world seeded with `seed`, with `recipe` in every region.
-fn world_of(recipe: &'static TerrainRecipe, seed: u32) -> WorldTerrain {
-    let source = move |_: RegionId, _: DVec2, _: &Elevation| recipe.terrain.clone();
-    let options = WorldTerrainOptions {
-        seed,
-        ..WorldTerrainOptions::default()
-    };
-    WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid")
-}
-
-/// The region at the origin and every region on its edges and corners.
-fn patch(world: &WorldTerrain) -> Vec<RegionId> {
-    let centre = world.region_at(DVec2::ZERO);
-    let mut out: Vec<RegionId> = world
-        .region(centre)
-        .corners
-        .iter()
-        .flat_map(|c| c.incident.iter().copied())
-        .collect();
-    out.sort();
-    out.dedup();
-    out.retain(|&r| r != centre);
-    out.insert(0, centre);
-    out
+/// A patch seeded with `seed`, each region with a shipped recipe.
+fn mixed(seed: u32) -> Patch {
+    patch(seed, |region| mixed_recipe(region).terrain.clone())
 }
 
 /// Borders meet at exactly the same height, with no step just off them on
@@ -82,18 +45,16 @@ fn patch(world: &WorldTerrain) -> Vec<RegionId> {
 #[test]
 fn borders_join_exactly_in_height() {
     for seed in SEEDS {
-        let world = world(seed);
-        let regions = patch(&world);
+        let patch = mixed(seed);
         let mut edges = 0;
-        for &id in &regions {
-            let terrain = world.terrain(id).expect("regions build");
+        for &id in &patch.regions {
+            let terrain = patch.terrain(id);
             for edge in &terrain.region().edges {
-                let Some(neighbor) = edge.neighbor.filter(|n| regions.contains(n) && id < *n)
-                else {
+                let Some(neighbor) = edge.neighbor.filter(|n| id < *n) else {
                     continue;
                 };
                 edges += 1;
-                let other = world.terrain(neighbor).expect("regions build");
+                let other = patch.terrain(neighbor);
                 let (first, last) = (edge.polyline[0], *edge.polyline.last().unwrap());
                 for w in edge.polyline.windows(2) {
                     let normal = (w[1] - w[0]).normalize().perp();
@@ -102,10 +63,11 @@ fn borders_join_exactly_in_height() {
                         if q.distance(first) < 30.0 || q.distance(last) < 30.0 {
                             continue;
                         }
-                        let (a, b) = if world.region_at(q + normal) == id {
-                            (&terrain, &other)
+                        let beside = patch.world.owner(q + normal).unwrap();
+                        let (a, b) = if beside.region().id == id {
+                            (terrain, other)
                         } else {
-                            (&other, &terrain)
+                            (other, terrain)
                         };
                         let (ha, hb) = (a.height(q), b.height(q));
                         assert_eq!(ha, hb, "seed {seed}: heights differ at {q}");
@@ -121,17 +83,20 @@ fn borders_join_exactly_in_height() {
                 }
             }
         }
-        assert!(edges >= regions.len(), "seed {seed}: only {edges} edges");
+        assert!(
+            edges >= patch.regions.len(),
+            "seed {seed}: only {edges} edges"
+        );
     }
 }
 
 /// Checks that every terrain at `corner` reaches the same height there,
 /// and that the ground has no step on a small ring round it.
-fn assert_corner_meets(world: &WorldTerrain, corner: &RegionCorner, label: &str) {
+fn assert_corner_meets(patch: &Patch, corner: &RegionCorner, label: &str) {
     let heights: Vec<f32> = corner
         .incident
         .iter()
-        .map(|&r| world.terrain(r).unwrap().height(corner.position))
+        .map(|&r| patch.terrain(r).height(corner.position))
         .collect();
     for h in &heights {
         assert!(
@@ -141,7 +106,10 @@ fn assert_corner_meets(world: &WorldTerrain, corner: &RegionCorner, label: &str)
         );
     }
     let ring: Vec<f32> = (0..=360)
-        .map(|k| world.height(corner.position + DVec2::from_angle(f64::from(k).to_radians()) * 0.5))
+        .map(|k| {
+            let round = DVec2::from_angle(f64::from(k).to_radians()) * 0.5;
+            patch.world.height(corner.position + round)
+        })
         .collect();
     for w in ring.windows(2) {
         assert!(
@@ -157,10 +125,12 @@ fn assert_corner_meets(world: &WorldTerrain, corner: &RegionCorner, label: &str)
 #[test]
 fn corners_meet() {
     for seed in SEEDS {
-        let world = world(seed);
-        let centre = world.region_at(DVec2::ZERO);
-        for corner in &world.region(centre).corners {
-            assert_corner_meets(&world, corner, &format!("seed {seed}"));
+        let patch = mixed(seed);
+        let corners = &patch.centre().region().corners;
+        assert!(corners.len() >= 3);
+        for corner in corners {
+            assert!(corner.incident.len() >= 3);
+            assert_corner_meets(&patch, corner, &format!("seed {seed}"));
         }
     }
 }
@@ -178,9 +148,8 @@ fn outside_point(terrain: &Terrain, line: &FeatureLine) -> Option<DVec2> {
 #[test]
 fn the_recipes_make_no_rivers_ponds_or_roads() {
     for seed in SEEDS {
-        let world = world(seed);
-        for id in patch(&world) {
-            let terrain = world.terrain(id).expect("regions build");
+        for terrain in mixed(seed).world.terrains() {
+            let id = terrain.region().id;
             assert!(terrain.rivers().is_empty(), "seed {seed}: rivers in {id:?}");
             assert!(terrain.ponds().is_empty(), "seed {seed}: ponds in {id:?}");
             assert!(terrain.roads().is_empty(), "seed {seed}: roads in {id:?}");
@@ -194,20 +163,21 @@ fn rivers_and_roads_carry_on_across_borders() {
     // the other side.
     let (mut rivers, mut roads, mut crossings) = (0, 0, 0);
     for seed in SEEDS {
-        let world = world_with_features(seed);
-        for id in patch(&world) {
-            let terrain = world.terrain(id).expect("regions build");
+        let patch = patch(seed, |region| {
+            procgena_terrain::fixtures::with_features(mixed_recipe(region))
+        });
+        for terrain in patch.world.terrains() {
             rivers += terrain.rivers().len();
             roads += terrain.roads().len();
             for line in terrain.rivers().iter().chain(terrain.roads()) {
-                let Some(outside) = outside_point(&terrain, line) else {
+                let Some(outside) = outside_point(terrain, line) else {
                     continue;
                 };
                 crossings += 1;
-                let across = world.terrain_at(outside).expect("neighbours build");
+                let across = patch.world.owner(outside).expect("a neighbour");
                 assert_ne!(
                     across.region().id,
-                    id,
+                    terrain.region().id,
                     "seed {seed}: no neighbour at {outside}"
                 );
                 let lines = match line.kind {
@@ -231,14 +201,15 @@ fn rivers_and_roads_carry_on_across_borders() {
     assert!(crossings > 0, "nothing crossed a border");
 }
 
-/// The relief of each region of `regions`: the highest minus the lowest
+/// The relief of each region of `patch`: the highest minus the lowest
 /// ground above the world elevation E, sampled every 20 m.
-fn relief(world: &WorldTerrain, regions: &[RegionId]) -> Vec<f32> {
-    regions
+fn relief(patch: &Patch) -> Vec<f32> {
+    patch
+        .regions
         .iter()
         .map(|&id| {
-            let terrain = world.terrain(id).expect("regions build");
-            let site = world.site(id);
+            let terrain = patch.terrain(id);
+            let site = patch.site(id);
             let (mut low, mut high) = (f32::INFINITY, f32::NEG_INFINITY);
             for j in -75..=75 {
                 for i in -75..=75 {
@@ -246,7 +217,7 @@ fn relief(world: &WorldTerrain, regions: &[RegionId]) -> Vec<f32> {
                     if !terrain.region().boundary.contains(p) {
                         continue;
                     }
-                    let h = terrain.height(p) - world.elevation().height(p);
+                    let h = terrain.height(p) - patch.elevation.height(p);
                     low = low.min(h);
                     high = high.max(h);
                 }
@@ -264,11 +235,11 @@ fn relief_stays_within_about_500_m() {
     let mountains = builtin::recipe("mountains");
     let (mut tallest, mut highest_mixed) = (0.0f32, 0.0f32);
     for seed in SEEDS {
-        for (label, world) in [
-            ("mountains", world_of(mountains, seed)),
-            ("mixed", world(seed)),
+        for (label, patch) in [
+            ("mountains", patch(seed, |_| mountains.terrain.clone())),
+            ("mixed", mixed(seed)),
         ] {
-            let reliefs = relief(&world, &patch(&world));
+            let reliefs = relief(&patch);
             eprintln!("seed {seed}, {label}: relief per region {reliefs:.0?}");
             let most = reliefs.iter().copied().fold(0.0, f32::max);
             if label == "mountains" {

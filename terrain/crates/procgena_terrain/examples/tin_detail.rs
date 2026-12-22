@@ -21,13 +21,12 @@
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
 
-use std::sync::Arc;
+#[path = "../tests/patch/mod.rs"]
+mod patch;
 
-use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::tin::{Cm, ProbeAddr, sample_heights};
-use procgena_terrain::{
-    ChunkKey, Elevation, RegionId, TerrainRecipe, WorldTerrain, WorldTerrainOptions, fixtures,
-};
+use procgena_terrain::{ChunkKey, TerrainRecipe, WorldTerrainOptions, fixtures};
 
 /// Lattice points along a chunk's side.
 const SIDE: usize = 65;
@@ -67,21 +66,16 @@ fn main() {
         let sizes = [4usize, 8, 16, 32];
         let mut found = [[(0usize, 0.0f64); BUCKETS.len()]; 4];
         for seed in 1..=seeds {
-            let options = recipe.terrain.clone();
-            let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
             let world_options = if use_fixtures {
                 fixtures::world_medium()
             } else {
                 WorldTerrainOptions::default()
             };
-            let world = WorldTerrain::new(
-                WorldTerrainOptions {
-                    seed,
-                    ..world_options
-                },
-                Arc::new(source),
-            )
-            .expect("the world options are valid");
+            let options = WorldTerrainOptions {
+                seed,
+                ..world_options
+            };
+            let patch = Patch::new(&options, |_| recipe.terrain.clone());
             for z in -n / 2..n - n / 2 {
                 for x in -n / 2..n - n / 2 {
                     let key = ChunkKey::new(x, z, 0);
@@ -93,7 +87,7 @@ fn main() {
                             )
                         })
                         .collect();
-                    let Ok(heights) = sample_heights(&world, &probes) else {
+                    let Ok(heights) = sample_heights(patch.centre(), &probes) else {
                         continue;
                     };
                     // In millimetres (to the centimetre).

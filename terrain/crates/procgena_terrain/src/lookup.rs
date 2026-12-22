@@ -360,7 +360,7 @@ pub fn most_candidates(graph: &RegionGraph, radius: f64, max_width: f64) -> f64 
 }
 
 /// Returns the region whose site is closest to `q`, in world metres.
-/// For a ground point `p`, pass `p + warp.displacement(p)` to follow curved borders.
+/// Takes a lookup point; for a point on the ground, use [`region_on_ground`].
 /// Returns `None` if `q` is non-finite or the search exceeds the graph's range.
 pub fn owner(graph: &RegionGraph, q: DVec2) -> Option<RegionKey> {
     sites_within(graph, q, widest_gap(graph))?
@@ -370,6 +370,18 @@ pub fn owner(graph: &RegionGraph, q: DVec2) -> Option<RegionKey> {
             near(a.1).total_cmp(&near(b.1)).then(a.0.cmp(&b.0))
         })
         .map(|(key, _)| key)
+}
+
+/// Returns the region holding the ground point `p`, in world metres, with
+/// borders curved by `warp`. This is the region a map shows at `p`.
+/// Returns `None` if `p` is non-finite or lies beyond the graph's range.
+pub fn region_on_ground(graph: &RegionGraph, warp: &Warp, p: DVec2) -> Option<RegionKey> {
+    // Check the range first: the warp's noise can't be read much further out.
+    let limit = f64::from(i32::MAX) * graph.options().size;
+    let within = p.x.abs() <= limit && p.y.abs() <= limit;
+    within
+        .then(|| owner(graph, p + warp.displacement(p)))
+        .flatten()
 }
 
 /// One stretch of a region's border, shared with a single neighbour.
@@ -1158,13 +1170,11 @@ mod tests {
         let jittered = RegionGraph::new(options.regions, 7).unwrap();
         assert_eq!(blend.graph().site(key), jittered.site(key));
 
-        // With lattice regions enabled, the blend should use the regular grid
-        // of sites without random shifts.
-        let policy: std::sync::Arc<dyn crate::EdgePolicy> =
-            std::sync::Arc::new(|_: RegionId, _: RegionId| true);
+        // With lattice regions enabled, the blend should use sites that stay
+        // closer to the regular grid.
         let on_lattice = WorldTerrain::new(options.clone(), std::sync::Arc::new(source))
             .unwrap()
-            .with_lattice_regions(policy);
+            .with_lattice_regions();
         let lattice = RegionGraph::lattice(options.regions, 7).unwrap();
         assert_eq!(BlendSource::graph(&on_lattice).site(key), lattice.site(key));
         assert_ne!(lattice.site(key), jittered.site(key));
@@ -1255,6 +1265,33 @@ mod tests {
                 assert!(a.distance(*b) < 0.01, "{a} and {b}");
             }
         }
+    }
+
+    #[test]
+    fn lattice_regions_always_have_their_six_neighbours() {
+        let options = RegionGraphOptions {
+            jitter: MAX_JITTER,
+            ..RegionGraphOptions::default()
+        };
+        let mut shortest = f64::INFINITY;
+        for seed in 0..40 {
+            let graph = RegionGraph::lattice(options, seed).unwrap();
+            let warp = Warp::new(seed, &options.warp).unwrap();
+            for corner in [IVec2::splat(-8), IVec2::new(299_990, -300_010)] {
+                for key in (0..256).map(|i| RegionKey(corner + IVec2::new(i % 16, i / 16))) {
+                    let sides = outline(&graph, &warp, key, f64::INFINITY).unwrap();
+                    let mut beside: Vec<RegionKey> = sides.iter().map(|s| s.neighbour).collect();
+                    beside.sort_unstable();
+                    assert_eq!(beside, key.lattice_neighbours(), "seed {seed}, {key:?}");
+                    for side in &sides {
+                        shortest = shortest.min(side.line[0].distance(side.line[1]));
+                    }
+                }
+            }
+        }
+        // Some borders must be short, or the sites never came close to the
+        // limit.
+        assert!(shortest < 0.2 * options.size, "shortest side {shortest} m");
     }
 
     #[test]

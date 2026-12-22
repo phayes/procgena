@@ -1,5 +1,6 @@
-//! Measures what rivers cost: a cold build of the opening view split by
-//! region stage, and, per height read in the region at the origin, what
+//! Measures what rivers cost: a cold build of the region at the origin of
+//! the default world layout and the regions round it, joined with rivers
+//! and roads, and, per height read in the region at the origin, what
 //! carving adds to the bent ground, on points inside a river's valley reach
 //! and on points outside it.
 //!
@@ -10,15 +11,14 @@
 //! Options: `--recipe <key>` (default: every shipped recipe), `--seed <n>`
 //! world seed (default 1), `--spacing <m>` the probe grid's spacing in
 //! metres (default 8), `--repeat <n>` timing passes, the fastest kept
-//! (default 3), `--no-build` skips the cold build of the region's
-//! neighbours and builds only the region at the origin, `--no-probe` skips
-//! the per-point times, `--chunks <n>` reads an n × n block of chunks round
-//! a river (round the origin if there is none), and `--features-on` switches each recipe's rivers and roads
+//! (default 3), `--no-probe` skips the per-point times, `--chunks <n>`
+//! reads an n × n block of chunks round a river (round the origin if there
+//! is none), and `--features-on` switches each recipe's rivers and roads
 //! back on (the recipes ship without them).
 //!
 //! It prints fingerprints of the built regions' rivers and ponds, and of
-//! their roads plus the ground, water and slope every 16 m, which stay the same
-//! as long as the terrain does.
+//! their roads plus the ground, water and slope every 16 m, which stay the
+//! same as long as the terrain does.
 //!
 //! The per-point times are the fastest pass over the probe grid's points,
 //! each class timed on its own: the bent ground before carving
@@ -29,14 +29,15 @@
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+#[path = "../tests/patch/mod.rs"]
+mod patch;
+
+use std::time::Instant;
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::{
-    Boundary, ChunkSource, Elevation, FeatureKind, FeatureLevel, RegionId, RegionProgress,
-    RegionStage, Terrain, WorldTerrain, WorldTerrainOptions,
+    Boundary, ChunkSource, FeatureKind, FeatureLevel, Terrain, WorldTerrainOptions,
 };
 
 fn main() {
@@ -52,7 +53,6 @@ fn main() {
     let seed: u32 = option("--seed").map_or(1, |s| s.parse().expect("--seed <n>"));
     let spacing: f64 = option("--spacing").map_or(8.0, |s| s.parse().expect("--spacing <m>"));
     let repeat: usize = option("--repeat").map_or(3, |s| s.parse().expect("--repeat <n>"));
-    let build = !args.iter().any(|a| a == "--no-build");
     let probe = !args.iter().any(|a| a == "--no-probe");
     let chunks: i64 = option("--chunks").map_or(0, |s| s.parse().expect("--chunks <n>"));
     let features_on = args.iter().any(|a| a == "--features-on");
@@ -75,66 +75,23 @@ fn main() {
         } else {
             recipe.terrain.clone()
         };
-        let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
-
-        // Stage times, summed over regions.
-        let stages: Arc<Mutex<BTreeMap<String, (Duration, usize)>>> = Arc::default();
-        let hook_stages = stages.clone();
-        let world = WorldTerrain::new(
-            WorldTerrainOptions {
-                seed,
-                ..WorldTerrainOptions::default()
-            },
-            Arc::new(source),
-        )
-        .expect("the default world options are valid")
-        .with_progress(Arc::new(move |event: &RegionProgress| {
-            if let RegionProgress::Finished { stage, elapsed, .. } = *event {
-                let name = match stage {
-                    RegionStage::Plan => "plan".to_string(),
-                    RegionStage::Tier(tier) => format!("{tier:?}"),
-                };
-                let mut stages = hook_stages.lock().unwrap();
-                let entry = stages.entry(name).or_default();
-                entry.0 += elapsed;
-                entry.1 += 1;
-            }
-        }));
 
         // The cold build: the region at the origin and the regions round it.
-        let centre = world.region_at(DVec2::ZERO);
+        let world_options = WorldTerrainOptions {
+            seed,
+            ..WorldTerrainOptions::default()
+        };
         let started = Instant::now();
-        let mut ids = vec![centre];
-        if build {
-            let region = world.region(centre);
-            for edge in &region.edges {
-                if let Some(n) = edge.neighbor
-                    && !ids.contains(&n)
-                {
-                    ids.push(n);
-                }
-            }
-        }
-        for &id in &ids {
-            world.terrain(id).expect("the region builds");
-        }
+        let patch = Patch::new(&world_options, |_| options.clone());
         println!(
-            "cold build of {} regions at Fine: {:.2} s",
-            ids.len(),
+            "cold build of {} regions: {:.2} s",
+            patch.regions.len(),
             started.elapsed().as_secs_f64()
         );
-        for (name, (time, count)) in stages.lock().unwrap().iter() {
-            println!(
-                "  {name:<6} {count:>3} × {:>8.1} ms = {:>7.2} s",
-                time.as_secs_f64() * 1e3 / *count as f64,
-                time.as_secs_f64()
-            );
-        }
 
-        // Every built region's rivers and ponds, to compare builds bit for bit.
+        // Every region's rivers and ponds, to compare builds bit for bit.
         let mut hash = Fnv::default();
-        for &id in &ids {
-            let terrain = world.terrain(id).expect("the region builds");
+        for terrain in patch.world.terrains() {
             for river in terrain.rivers() {
                 for (p, level) in river.points.iter().zip(&river.levels) {
                     hash.add(p.x.to_bits());
@@ -150,10 +107,9 @@ fn main() {
         }
         println!("  rivers and ponds fingerprint {:016x}", hash.0);
 
-        // Every built region's roads, and its ground and water every 16 m.
+        // Every region's roads, and its ground and water every 16 m.
         let mut hash = Fnv::default();
-        for &id in &ids {
-            let terrain = world.terrain(id).expect("the region builds");
+        for terrain in patch.world.terrains() {
             for road in terrain.roads() {
                 for (p, level) in road.points.iter().zip(&road.levels) {
                     hash.add(p.x.to_bits());
@@ -190,12 +146,11 @@ fn main() {
         }
         println!("  roads and ground fingerprint {:016x}", hash.0);
 
-        let terrain = world.terrain(centre).expect("the region builds");
         if chunks > 0 {
-            river_chunks(&world, &terrain, chunks);
+            river_chunks(patch.centre(), chunks);
         }
         if probe {
-            per_point(&terrain, spacing, repeat);
+            per_point(patch.centre(), spacing, repeat);
         }
     }
 }
@@ -221,7 +176,7 @@ impl Fnv {
 /// longest river of `terrain` (or round the origin if it has none), each
 /// chunk on its own every metre at the finest level, as chunks read their
 /// ground, and prints the time.
-fn river_chunks(world: &WorldTerrain, terrain: &Terrain, n: i64) {
+fn river_chunks(terrain: &Terrain, n: i64) {
     let mid = terrain
         .rivers()
         .iter()
@@ -240,7 +195,7 @@ fn river_chunks(world: &WorldTerrain, terrain: &Terrain, n: i64) {
     let started = Instant::now();
     let reads: Vec<_> = chunks
         .iter()
-        .map(|points| world.surfaces(points, FeatureLevel::FINEST))
+        .map(|points| terrain.surfaces(points, FeatureLevel::FINEST))
         .collect();
     let elapsed = started.elapsed().as_secs_f64();
     let mut hash = Fnv::default();

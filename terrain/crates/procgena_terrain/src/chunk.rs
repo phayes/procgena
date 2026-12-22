@@ -19,7 +19,7 @@ use procgena_core::chain::ViewScale;
 
 use crate::{
     ChunkLevels, ChunkLevelsError, FeatureId, FeatureLevel, FeatureLine, FeatureShape, FeatureTier,
-    Pond, RegionId, SampleDetail, Terrain, TerrainFeature, TierLevels, WorldTerrain,
+    Pond, SampleDetail, Terrain, TerrainFeature,
 };
 
 /// Width in metres of a chunk at level 0. Each level up doubles it.
@@ -357,7 +357,7 @@ impl ChunkFeature {
     }
 }
 
-/// Something chunks can be built from: a terrain, or a world of them.
+/// Ground that chunks can be built from, such as a [`Terrain`].
 pub trait ChunkSource: Sync {
     /// Field controls over an area including its halo. A custom sample-only
     /// source cannot drive a GPU stream until it provides these controls.
@@ -376,8 +376,7 @@ pub trait ChunkSource: Sync {
     fn surface(&self, p: DVec2, level: FeatureLevel) -> SurfacePoint;
 
     /// Surfaces in the order of `points`, with exactly the same values as
-    /// [`surface`](Self::surface). Worlds reuse region boundaries and
-    /// terrains across the batch; other sources may use the default.
+    /// [`surface`](Self::surface). The default reads them one by one.
     #[cfg(feature = "reference")]
     fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
         points.iter().map(|&p| self.surface(p, level)).collect()
@@ -415,55 +414,10 @@ pub trait ChunkSource: Sync {
     /// ground (see [`tin`](crate::tin)). Build every chunk of one source
     /// within it, so neighbours meet exactly.
     ///
-    /// The default is [`TinTolerance::GENERAL`](crate::tin::TinTolerance::GENERAL);
-    /// a world gives its own
-    /// [`WorldTerrainOptions::tin`](crate::WorldTerrainOptions::tin).
+    /// The default is [`TinTolerance::GENERAL`](crate::tin::TinTolerance::GENERAL).
     fn tin_tolerance(&self) -> crate::tin::TinTolerance {
         crate::tin::TinTolerance::GENERAL
     }
-
-    /// Whether reading chunk `key` at level `to` could give anything
-    /// different from reading it at level `from`: its samples, or its
-    /// canonical mesh. `false` means a read at `from` is exactly a read at
-    /// `to`, bit for bit, so it can stand for one.
-    ///
-    /// The default answers `true` whenever the canonical levels differ
-    /// (see [`level`](Self::level)), which is always safe.
-    fn level_changes(&self, key: ChunkKey, from: FeatureLevel, to: FeatureLevel) -> bool {
-        let _ = key;
-        self.level(from) != self.level(to)
-    }
-
-    /// [`level_changes`](Self::level_changes) if it can be answered
-    /// without building anything, `None` otherwise. Ask it where building
-    /// now would hold up something more urgent.
-    ///
-    /// The default asks `level_changes`, which is right for a source whose
-    /// `level_changes` builds nothing.
-    fn level_change_known(
-        &self,
-        key: ChunkKey,
-        from: FeatureLevel,
-        to: FeatureLevel,
-    ) -> Option<bool> {
-        Some(self.level_changes(key, from, to))
-    }
-}
-
-/// The tiers a lone [`Terrain`] is told apart by, as levels.
-const TERRAIN_LEVELS: TierLevels = TierLevels::ONE_EACH;
-
-/// How far past a chunk's sides its read looks: the ring of samples
-/// around its mesh (one cell), with a cell to spare.
-fn read_reach(key: ChunkKey) -> f64 {
-    2.0 * key.step()
-}
-
-/// `features` sorted by id, each once.
-fn sorted_features(mut features: Vec<ChunkFeature>) -> Vec<ChunkFeature> {
-    features.sort_by(ChunkFeature::order);
-    features.dedup();
-    features
 }
 
 impl ChunkSource for Terrain {
@@ -485,242 +439,34 @@ impl ChunkSource for Terrain {
         }
     }
 
-    /// The level of the terrain's own tier (see [`Terrain::tier`]) in
-    /// [`TierLevels::ONE_EACH`], whatever is asked for: the finest level
-    /// for a terrain at the fine tier.
+    /// The level of the terrain's own tier (see [`Terrain::tier`]),
+    /// whatever is asked for: [`FeatureLevel::FINEST`] at the fine tier,
+    /// level 1 at the mid tier and [`FeatureLevel::COARSEST`] at the rough
+    /// tier.
     fn level(&self, _: FeatureLevel) -> FeatureLevel {
-        TERRAIN_LEVELS.level(Terrain::tier(self))
+        Terrain::tier(self).level()
     }
 
-    /// The terrain's own [`Terrain::tier_difference`] from the tier `from`
-    /// reads in [`TierLevels::ONE_EACH`], anywhere.
+    /// The terrain's own [`Terrain::tier_difference`], anywhere: from the
+    /// fine tier for level 0, the mid tier for level 1 and the rough tier
+    /// for the rest.
     fn level_difference(&self, _: DVec2, _: DVec2, from: FeatureLevel) -> f32 {
-        Terrain::tier_difference(self, TERRAIN_LEVELS.tier(from))
+        Terrain::tier_difference(self, FeatureTier::at(from))
     }
 
     /// The terrain's own features (at its own tier, whatever is asked for)
     /// that can change the ground in the box.
     fn lines_within(&self, min: DVec2, max: DVec2, _: FeatureLevel) -> Vec<ChunkFeature> {
-        terrain_lines(self, min, max)
-    }
-}
-
-/// `terrain`'s own features that can change the ground in the box from
-/// `min` to `max`, sorted by id.
-fn terrain_lines(terrain: &Terrain, min: DVec2, max: DVec2) -> Vec<ChunkFeature> {
-    sorted_features(
-        terrain
+        let mut features: Vec<_> = self
             .features_within(min, max)
             .into_iter()
-            .filter_map(|id| terrain.feature(id))
+            .filter_map(|id| self.feature(id))
             .map(ChunkFeature::of)
-            .collect(),
-    )
-}
-
-impl ChunkSource for WorldTerrain {
-    fn field_plans(
-        &self,
-        min: DVec2,
-        max: DVec2,
-        level: FeatureLevel,
-    ) -> Result<Vec<crate::field::RegionPlan>, String> {
-        let tier = self.tier_levels().tier(level);
-        let mut plans = Vec::new();
-        for id in regions_reaching(self, min, max) {
-            let terrain = self.terrain_tier(id, tier).map_err(|e| e.to_string())?;
-            let mut plan = terrain.field_plan(min, max);
-            // A region's ownership polygon comes from the graph. It can
-            // include edges with no active border condition.
-            if !plans.is_empty() {
-                plan.boundary = self
-                    .region(id)
-                    .edges
-                    .iter()
-                    .flat_map(|edge| edge.polyline.windows(2).map(|pair| [pair[0], pair[1]]))
-                    .collect();
-            }
-            plans.push(plan);
-        }
-        Ok(plans)
+            .collect();
+        features.sort_by(ChunkFeature::order);
+        features.dedup();
+        features
     }
-
-    /// The world's own [`WorldTerrainOptions::tin`](crate::WorldTerrainOptions::tin).
-    fn tin_tolerance(&self) -> crate::tin::TinTolerance {
-        self.options().tin
-    }
-
-    #[cfg(feature = "reference")]
-    fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
-        let tier = self.tier_levels().tier(level);
-        self.sample_batch(points, tier, |terrain, p| {
-            terrain.map_or(
-                SurfacePoint {
-                    height: f32::NAN,
-                    water: None,
-                },
-                |terrain| terrain.surface(p, level),
-            )
-        })
-    }
-
-    /// The ground of the region holding `p` at the tier the world's
-    /// [`TierLevels`] read at `level` (see
-    /// [`WorldTerrain::terrain_tier`]). NaN heights where the region can't
-    /// be built.
-    fn surface(&self, p: DVec2, level: FeatureLevel) -> SurfacePoint {
-        let tier = self.tier_levels().tier(level);
-        match self.terrain_tier(self.region_at(p), tier) {
-            Ok(terrain) => terrain.surface(p, level),
-            Err(_) => SurfacePoint {
-                height: f32::NAN,
-                water: None,
-            },
-        }
-    }
-
-    /// The canonical level of the tier the world's [`TierLevels`] read at
-    /// `level` (see [`TierLevels::canonical`]).
-    fn level(&self, level: FeatureLevel) -> FeatureLevel {
-        self.tier_levels().canonical(level)
-    }
-
-    /// The largest [`Terrain::tier_difference`], from the tier read at
-    /// `from`, of the fine terrains kept for the regions holding a 5 × 5
-    /// grid of points over the area.
-    fn level_difference(&self, min: DVec2, max: DVec2, from: FeatureLevel) -> f32 {
-        let from = self.tier_levels().tier(from);
-        let mut regions = std::collections::BTreeSet::new();
-        for j in 0..5 {
-            for i in 0..5 {
-                let t = DVec2::new(f64::from(i), f64::from(j)) / 4.0;
-                regions.insert(self.region_at(min + (max - min) * t));
-            }
-        }
-        regions
-            .into_iter()
-            .filter_map(|region| self.kept_terrain(region, FeatureTier::Fine))
-            .map(|terrain| terrain.tier_difference(from))
-            .fold(0.0, f32::max)
-    }
-
-    /// The features at the tier read at `level` (see
-    /// [`WorldTerrain::lines_within_tier`]).
-    fn lines_within(&self, min: DVec2, max: DVec2, level: FeatureLevel) -> Vec<ChunkFeature> {
-        self.lines_within_tier(min, max, self.tier_levels().tier(level))
-    }
-
-    /// Whether, in any region holding a point that chunk `key`'s read
-    /// samples, a feature within reach of those points differs between the
-    /// tiers read at the two levels. A point's ground comes only from its
-    /// own region's features near it, and a later tier only adds and
-    /// reshapes roads, so equal features mean an equal read. Builds those
-    /// regions, and only those, at both tiers, as the read itself would.
-    fn level_changes(&self, key: ChunkKey, from: FeatureLevel, to: FeatureLevel) -> bool {
-        let levels = self.tier_levels();
-        let (from, to) = (levels.tier(from), levels.tier(to));
-        if from == to {
-            return false;
-        }
-        let reach = DVec2::splat(read_reach(key));
-        let (min, max) = (key.min_corner() - reach, key.max_corner() + reach);
-        regions_reaching(self, min, max).into_iter().any(|id| {
-            match (self.terrain_tier(id, from), self.terrain_tier(id, to)) {
-                (Ok(a), Ok(b)) => terrain_lines(&a, min, max) != terrain_lines(&b, min, max),
-                _ => true,
-            }
-        })
-    }
-
-    /// [`level_changes`](ChunkSource::level_changes) from the region
-    /// terrains already kept at both tiers; `None` if any of them isn't
-    /// kept. Builds nothing.
-    fn level_change_known(
-        &self,
-        key: ChunkKey,
-        from: FeatureLevel,
-        to: FeatureLevel,
-    ) -> Option<bool> {
-        let levels = self.tier_levels();
-        let (from, to) = (levels.tier(from), levels.tier(to));
-        if from == to {
-            return Some(false);
-        }
-        let reach = DVec2::splat(read_reach(key));
-        let (min, max) = (key.min_corner() - reach, key.max_corner() + reach);
-        let mut changes = false;
-        for id in regions_reaching(self, min, max) {
-            let a = self.kept_terrain(id, from)?;
-            let b = self.kept_terrain(id, to)?;
-            changes |= terrain_lines(&a, min, max) != terrain_lines(&b, min, max);
-        }
-        Some(changes)
-    }
-}
-
-impl WorldTerrain {
-    /// The features at `tier` of every region reaching into the box from
-    /// `min` to `max` (x and z, metres) that can change the ground there,
-    /// whole, each once, sorted by id. A feature carved by two regions (a
-    /// river or road crossing their border) is listed once. Builds those
-    /// regions at `tier`; regions that can't be built add nothing.
-    pub fn lines_within_tier(
-        &self,
-        min: DVec2,
-        max: DVec2,
-        tier: FeatureTier,
-    ) -> Vec<ChunkFeature> {
-        let mut features = Vec::new();
-        for id in regions_reaching(self, min, max) {
-            if let Ok(terrain) = self.terrain_tier(id, tier) {
-                features.extend(terrain_lines(&terrain, min, max));
-            }
-        }
-        sorted_features(features)
-    }
-}
-
-/// Every region of `world` reaching into the box from `min` to `max`: the
-/// one at its centre, then each neighbour across a border edge that passes
-/// through the box.
-fn regions_reaching(world: &WorldTerrain, min: DVec2, max: DVec2) -> BTreeSet<RegionId> {
-    let mut regions = BTreeSet::from([world.region_at((min + max) * 0.5)]);
-    let mut next: Vec<_> = regions.iter().copied().collect();
-    while let Some(id) = next.pop() {
-        for edge in &world.region(id).edges {
-            let Some(neighbour) = edge.neighbor else {
-                continue;
-            };
-            let crosses = edge
-                .polyline
-                .windows(2)
-                .any(|w| segment_meets_box(w[0], w[1], min, max));
-            if crosses && regions.insert(neighbour) {
-                next.push(neighbour);
-            }
-        }
-    }
-    regions
-}
-
-/// Whether the segment from `a` to `b` touches the box from `min` to `max`
-/// (edges included).
-fn segment_meets_box(a: DVec2, b: DVec2, min: DVec2, max: DVec2) -> bool {
-    // Clip the segment's parameter range to each slab in turn.
-    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-    let d = b - a;
-    for (start, step, low, high) in [(a.x, d.x, min.x, max.x), (a.y, d.y, min.y, max.y)] {
-        if step == 0.0 {
-            if start < low || start > high {
-                return false;
-            }
-            continue;
-        }
-        let (t0, t1) = ((low - start) / step, (high - start) / step);
-        lo = lo.max(t0.min(t1));
-        hi = hi.min(t0.max(t1));
-    }
-    lo <= hi
 }
 
 /// A chunk that could not be built.

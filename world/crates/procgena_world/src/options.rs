@@ -346,9 +346,9 @@ impl FieldRange {
 /// A pin names its region in one of two ways, and must give exactly one:
 ///
 /// - `at: [x, z]`, a point in real metres: the pin goes to whichever
-///   region holds that point. It stays at the same place on the map if the
-///   region size or the seed changes. A point right on a border may pin
-///   either region beside it.
+///   region holds that point, as [`World::region_at`](crate::World::region_at)
+///   gives it. It stays at the same place on the map if the region size or
+///   the seed changes.
 /// - `region: <id>`, the region's id exactly: the number in its
 ///   [`RegionId`](procgena_terrain::RegionId), as
 ///   [`World::region_at`](crate::World::region_at) gives it. It follows the
@@ -769,7 +769,8 @@ pub enum WorldOptionsError {
     /// above its `max`.
     Rule(usize),
     /// The pin at this index gives both a point and a region id, or
-    /// neither, or a point that isn't finite.
+    /// neither, or a point that isn't finite or is too far out to have a
+    /// region.
     Pin(usize),
     /// The weighted Biome selection settings aren't valid.
     Selection(SelectionError),
@@ -795,7 +796,7 @@ impl fmt::Display for WorldOptionsError {
             ),
             Self::Pin(i) => write!(
                 f,
-                "pin {i} must give either a finite point `at` or a `region` id"
+                "pin {i} must give either a point `at` within the World or a `region` id"
             ),
             Self::Selection(e) => write!(f, "Biome selection: {e}"),
             Self::GroundMeshError(e) => {

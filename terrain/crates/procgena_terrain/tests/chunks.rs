@@ -4,16 +4,14 @@
 mod common;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
 
 use common::{DEFAULT, RIVER_SEEDS, hills_into_plains};
 use glam::{DVec2, DVec3};
 use procgena_core::chain::ViewScale;
 use procgena_terrain::{
     CHUNK_CELLS, ChunkDetail, ChunkKey, ChunkLevels, ChunkMesh, ChunkSamples, ChunkSelection,
-    ChunkSide, ChunkSource, EdgeAgreement, Elevation, FeatureLevel, FeatureTier,
-    RegionGraphOptions, RegionId, RegionProgress, RegionStage, RoadNodeId, RoadNodeKind, Terrain,
-    TierLevels, Transitions, WorldTerrain, WorldTerrainOptions, chunk_levels, fixtures,
+    ChunkSide, ChunkSource, EdgeAgreement, FeatureLevel, FeatureTier, RoadNodeId, RoadNodeKind,
+    Terrain, Transitions, chunk_levels,
 };
 
 /// Four chunk levels, switching at 96, 192 and 384 m, drawn out to
@@ -498,10 +496,15 @@ fn a_chunk_without_finer_neighbours_is_a_plain_grid() {
 #[test]
 fn mid_tier_roads_outline_the_fine_ones() {
     let (full, bare) = plains();
-    let mid = bare.with_tier(FeatureTier::Mid);
+    assert!(bare.roads().is_empty() && !bare.rivers().is_empty());
+    let mid = bare.clone().with_tier(FeatureTier::Mid);
     let fine = mid.clone().with_tier(FeatureTier::Fine);
     assert_eq!(mid.tier(), FeatureTier::Mid);
     assert!(!mid.roads().is_empty());
+
+    // The later tiers add only roads.
+    assert_eq!(mid.rivers(), bare.rivers());
+    assert_eq!(fine.rivers(), bare.rivers());
 
     // Going through the mid tier gives the fine roads a terrain is built
     // with.
@@ -687,176 +690,4 @@ fn rivers_get_a_water_surface() {
         .unwrap()
         .mesh(Transitions::NONE, 0.0);
     assert!(dry.water.is_none());
-}
-
-#[test]
-fn a_world_gives_provisional_and_canonical_chunks() {
-    // Small regions, so a few build quickly.
-    let options = WorldTerrainOptions {
-        regions: RegionGraphOptions {
-            size: 2000.0,
-            min_edge: procgena_terrain::MIN_EDGE,
-            ..fixtures::regions_medium()
-        },
-        ..fixtures::world_medium()
-    };
-    let source = |_: RegionId, _: DVec2, _: &Elevation| fixtures::plains_medium().terrain.clone();
-    let told: Arc<Mutex<Vec<RegionProgress>>> = Arc::default();
-    let hook = {
-        let told = Arc::clone(&told);
-        Arc::new(move |p: &RegionProgress| told.lock().unwrap().push(*p))
-    };
-    let world = WorldTerrain::new(options, Arc::new(source))
-        .unwrap()
-        .with_progress(hook);
-
-    let p = DVec2::new(100.0, -50.0);
-    let region = world.region_at(p);
-    let rough = world.terrain_tier(region, FeatureTier::Rough).unwrap();
-
-    // Building the rough tier planned the region and every region round
-    // it, and built only this region's rough ground.
-    let after_ground = told.lock().unwrap().clone();
-    let finished = |events: &[RegionProgress], stage| -> Vec<RegionId> {
-        events
-            .iter()
-            .filter_map(|e| match *e {
-                RegionProgress::Finished {
-                    region,
-                    stage: s,
-                    built,
-                    ..
-                } if s == stage => {
-                    assert!(built);
-                    Some(region)
-                }
-                _ => None,
-            })
-            .collect()
-    };
-    let planned = finished(&after_ground, RegionStage::Plan);
-    assert!(
-        planned.contains(&region) && planned.len() > 3,
-        "{planned:?}"
-    );
-    let rough_stage = RegionStage::Tier(FeatureTier::Rough);
-    let fine_stage = RegionStage::Tier(FeatureTier::Fine);
-    assert_eq!(finished(&after_ground, rough_stage), vec![region]);
-    assert!(finished(&after_ground, fine_stage).is_empty());
-    // Every stage that started also finished, after it started.
-    for (i, e) in after_ground.iter().enumerate() {
-        if let RegionProgress::Started { region, stage } = *e {
-            assert!(after_ground[i..].iter().any(|later| matches!(
-                *later,
-                RegionProgress::Finished { region: r, stage: s, .. } if r == region && s == stage
-            )));
-        }
-    }
-
-    // The mid and fine tiers add only the roads, in outline and then in
-    // full; nothing is built twice.
-    let fine = world.terrain(region).unwrap();
-    let all = told.lock().unwrap().clone();
-    let mid_stage = RegionStage::Tier(FeatureTier::Mid);
-    assert_eq!(
-        finished(&all[after_ground.len()..], mid_stage),
-        vec![region]
-    );
-    assert_eq!(
-        finished(&all[after_ground.len()..], fine_stage),
-        vec![region]
-    );
-    assert_eq!(all.len(), after_ground.len() + 4);
-    let mid = world.terrain_tier(region, FeatureTier::Mid).unwrap();
-    assert!(rough.tier() == FeatureTier::Rough && fine.tier() == FeatureTier::Fine);
-    assert_eq!(mid.tier(), FeatureTier::Mid);
-    assert!(rough.roads().is_empty() && !mid.roads().is_empty() && !fine.roads().is_empty());
-    assert_eq!(rough.rivers(), fine.rivers());
-    assert_eq!(mid.rivers(), fine.rivers());
-    // With the fine tier built, the rough tier is still the rough one.
-    let again = world.terrain_tier(region, FeatureTier::Rough).unwrap();
-    assert!(Arc::ptr_eq(&again, &rough));
-
-    // A coarse chunk from each tier: the tier is what was asked for, and
-    // the heights are each tier's own.
-    let key = ChunkKey::containing(p, 3);
-    for (level, terrain) in [
-        (FeatureLevel::COARSEST, &rough),
-        (FeatureLevel::FINEST, &fine),
-    ] {
-        let samples = ChunkSamples::sample(&world, key, level).unwrap();
-        assert_eq!(samples.level(), level);
-        let v = samples.vertex(32, 32);
-        let at = key.min_corner() + DVec2::splat(32.0 * key.step());
-        if world.region_at(at) == region {
-            assert_eq!(v.height, terrain.height(at));
-        }
-    }
-}
-
-/// Wherever a world says a later tier changes nothing about a chunk, the
-/// chunk read at the roughest tier is that later read, bit for bit: its
-/// mesh, and the ground's labels and measures on a grid over it.
-/// Somewhere in the block the later tier does change chunks, so the test
-/// checks both answers.
-#[test]
-fn a_chunk_the_later_tier_leaves_alone_reads_the_same_at_rough() {
-    use procgena_terrain::SampleDetail;
-
-    // Medium fixtures with rivers and roads switched on.
-    let featured = |id: RegionId, _: DVec2, _: &Elevation| {
-        let recipe = if id.0.is_multiple_of(2) {
-            fixtures::plains_medium()
-        } else {
-            fixtures::rolling_hills_medium()
-        };
-        let mut options = recipe.terrain.clone();
-        options.features.roads.enabled = true;
-        options.features.rivers.density = 1.0;
-        options
-    };
-    let world = WorldTerrain::new(fixtures::world_medium(), Arc::new(featured))
-        .unwrap()
-        .with_tier_levels(TierLevels::ONE_EACH);
-
-    // Everything a read gives but its level label, as text that tells
-    // apart any two bit patterns of its numbers.
-    let read = |key: ChunkKey, level: FeatureLevel| {
-        let mesh = ChunkSamples::sample(&world, key, level)
-            .unwrap()
-            .mesh(Transitions::NONE, 0.0);
-        let label = format!("level: {:?}", world.level(level));
-        let mesh = format!("{mesh:?}").replacen(&label, "level: _", 1);
-        let tier = world.tier_levels().tier(level);
-        let step = key.size() / f64::from(2 * CHUNK_CELLS);
-        let labelled: Vec<_> = (0..=2 * CHUNK_CELLS)
-            .flat_map(|j| (0..=2 * CHUNK_CELLS).map(move |i| (i, j)))
-            .map(|(i, j)| {
-                let p = key.min_corner() + DVec2::new(f64::from(i), f64::from(j)) * step;
-                let terrain = world.terrain_tier(world.region_at(p), tier).unwrap();
-                let sample = terrain.query(p, SampleDetail::Labels);
-                (sample.measures, sample.labels)
-            })
-            .collect();
-        format!("{mesh}\n{labelled:?}")
-    };
-
-    let (mut same, mut changed) = (0, 0);
-    for z in -3..2 {
-        for x in -3..2 {
-            let key = ChunkKey { x, z, level: 3 };
-            for to in [FeatureLevel(1), FeatureLevel::FINEST] {
-                if world.level_changes(key, FeatureLevel::COARSEST, to) {
-                    changed += 1;
-                } else {
-                    same += 1;
-                    assert!(
-                        read(key, FeatureLevel::COARSEST) == read(key, to),
-                        "{key:?} differs at {to:?}"
-                    );
-                }
-            }
-        }
-    }
-    assert!(same > 0 && changed > 0, "{same} same, {changed} changed");
 }

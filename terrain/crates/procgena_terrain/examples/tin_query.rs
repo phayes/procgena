@@ -1,5 +1,6 @@
 //! Measures ground queries on loaded canonical chunks against reading the
-//! terrain's own ground, on the shipped recipes and the default world.
+//! terrain's own ground, on each shipped recipe's terrain at the origin of
+//! the default world layout.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example tin_query
@@ -14,21 +15,22 @@
 //! jump about the block; "along a line" points follow a path a metre
 //! apart, as a moving object or a road would ask. The terrain's own
 //! ground is read one point at a time (`ChunkSource::surface`) and in one
-//! batch (`ChunkSource::surfaces`). Times are on a world whose regions and
-//! chunks are already
-//! built; building them is `tin_cost`'s measure.
+//! batch (`ChunkSource::surfaces`). Times are on a terrain and chunks that
+//! are already built; building them is `tin_cost`'s measure.
 
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
+
+#[path = "../tests/patch/mod.rs"]
+mod patch;
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::tin::{GroundSurface, ResidentTins, TinIndex, TinTolerance, build_chunk};
-use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, WorldTerrain, WorldTerrainOptions,
-};
+use procgena_terrain::{ChunkKey, ChunkSource, FeatureLevel, WorldTerrainOptions};
 
 fn main() {
     // Options.
@@ -60,24 +62,20 @@ fn main() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let options = recipe.terrain.clone();
-        let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
-        let world = WorldTerrain::new(
-            WorldTerrainOptions {
-                seed,
-                ..WorldTerrainOptions::default()
-            },
-            Arc::new(source),
-        )
-        .expect("the default world options are valid");
+        let options = WorldTerrainOptions {
+            seed,
+            ..WorldTerrainOptions::default()
+        };
+        let patch = Patch::new(&options, |_| recipe.terrain.clone());
+        let terrain = patch.centre();
 
         // The loaded chunks, and how long indexing each takes.
         let mut tins = ResidentTins::new();
         let mut index_us = Vec::new();
         for z in -n / 2..n - n / 2 {
             for x in -n / 2..n - n / 2 {
-                let chunk = build_chunk(&world, ChunkKey::new(x, z, 0), &TinTolerance::GENERAL)
-                    .expect("the default world has ground everywhere");
+                let chunk = build_chunk(terrain, ChunkKey::new(x, z, 0), &TinTolerance::GENERAL)
+                    .expect("a terrain has ground everywhere");
                 let start = Instant::now();
                 let index = TinIndex::new(Arc::new(chunk));
                 index_us.push(start.elapsed().as_secs_f64() * 1e6);
@@ -122,11 +120,11 @@ fn main() {
         let h_one = |points: &[DVec2]| {
             points
                 .iter()
-                .filter(|&&p| !world.surface(p, FeatureLevel::FINEST).height.is_nan())
+                .filter(|&&p| !terrain.surface(p, FeatureLevel::FINEST).height.is_nan())
                 .count()
         };
         let h_batch = |points: &[DVec2]| {
-            world
+            terrain
                 .surfaces(points, FeatureLevel::FINEST)
                 .iter()
                 .filter(|s| !s.height.is_nan())

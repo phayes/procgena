@@ -26,7 +26,7 @@ impl Land {
     pub fn new(seed: u32, inside: TerrainOptions, outside: TerrainOptions) -> Result<Self, String> {
         let graph = RegionGraph::new(Default::default(), seed).map_err(|e| e.to_string())?;
         let warp = Warp::new(seed, &graph.options().warp).map_err(|e| e.to_string())?;
-        let centre = lookup::owner(&graph, warp.displacement(DVec2::ZERO))
+        let centre = lookup::region_on_ground(&graph, &warp, DVec2::ZERO)
             .ok_or("No region at the world origin")?;
         Ok(Self {
             graph,

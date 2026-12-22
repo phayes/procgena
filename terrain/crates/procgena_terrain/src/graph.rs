@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use glam::{DVec2, I64Vec2, IVec2};
 
-use crate::hash::{GRAPH_CORNER_DRIFT, GRAPH_SITE_X, GRAPH_SITE_Z, hash2, mix64, seed_for};
+use crate::hash::{GRAPH_SITE_X, GRAPH_SITE_Z, hash2, seed_for};
 use crate::ports::CORNER_CLEARANCE;
 use crate::region::{Boundary, Region, RegionCorner, RegionEdge, RegionId};
 use crate::warp::{BorderWarp, BorderWarpError, side_amplitude, warp_side};
@@ -124,9 +124,8 @@ pub struct RegionGraphOptions {
     /// The lattice spacing, about the width of a region, in metres.
     pub size: f64,
     /// How far each site moves from its lattice point, from 0 (a regular
-    /// hexagonal tiling) to [`MAX_JITTER`]. In a
-    /// [`RegionGraph::lattice`], the sites stay on the lattice and this
-    /// sets how far the corners drift instead.
+    /// hexagonal tiling) to [`MAX_JITTER`]. A [`RegionGraph::lattice`] uses
+    /// at most [`MAX_LATTICE_JITTER`].
     pub jitter: f64,
     /// Edges shorter than this, in metres, are merged away: their two
     /// corners become one corner, touched by four or more regions. At
@@ -223,16 +222,13 @@ impl RegionGraphOptions {
 /// - [`new`](Self::new): every site is jittered inside its lattice cell
 ///   and the regions are the Voronoi cells of the sites, so a region has
 ///   any number of neighbours.
-/// - [`lattice`](Self::lattice): every site sits on the hexagonal lattice,
-///   so every region has exactly the six neighbours of
-///   [`RegionKey::lattice_neighbours`]. Instead of the sites, the corners
-///   drift, each by its own capped amount, so the regions are irregular
-///   hexagons. An [`EdgePolicy`] can keep chosen edges straight.
+/// - [`lattice`](Self::lattice): the same, but no site moves far enough to
+///   change which regions touch, so every region is an irregular hexagon
+///   with exactly the six neighbours of [`RegionKey::lattice_neighbours`].
 #[derive(Debug, Clone)]
 pub struct RegionGraph {
     options: RegionGraphOptions,
     seed: u32,
-    layout: Layout,
     /// Which edges are warped.
     edges: Edges,
     /// Sites placed by hand, in millimetres, for tests of awkward layouts.
@@ -240,25 +236,13 @@ pub struct RegionGraph {
     placed: HashMap<RegionKey, I64Vec2>,
 }
 
-/// How a [`RegionGraph`] places its sites and corners.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Layout {
-    /// Jittered sites, Voronoi cells, short edges merged.
-    Jittered,
-    /// Sites on the lattice, corners drifting.
-    Lattice,
-}
-
-/// The most a corner of a [`RegionGraph::lattice`] drifts from its place on
-/// the regular lattice, as a share of a lattice edge (the spacing over
-/// √3), at [`MAX_JITTER`].
+/// The largest [`jitter`](RegionGraphOptions::jitter) a
+/// [`RegionGraph::lattice`] uses; larger settings are cut to it.
 ///
-/// At a quarter of an edge, every edge keeps at least half its length
-/// (more than the minimum edge, since the spacing is at least five minimum
-/// edges), and seen from the site a corner turns by less than 15° of the
-/// 60° between corners, so every region stays a simple polygon around its
-/// site and the regions touching each other never change.
-const MAX_CORNER_DRIFT: f64 = 0.25;
+/// Regions could gain or lose a neighbour once four sites reach one circle.
+/// That takes every one of them moving about 0.134 spacings along both
+/// axes, a jitter of 0.268, so 0.25 leaves some room.
+pub const MAX_LATTICE_JITTER: f64 = 0.25;
 
 /// Decides which edges between regions of a [`RegionGraph`] are warped by
 /// its [`BorderWarp`]; the rest stay straight lines between their corners.
@@ -266,9 +250,7 @@ const MAX_CORNER_DRIFT: f64 = 0.25;
 /// It must give the same answer every time it is asked about the same
 /// pair, from any thread. It is always asked with the smaller id first, so
 /// both regions on an edge get the same edge. It never changes which
-/// regions are neighbours or where corners lie. Given to a
-/// [`WorldTerrain`](crate::WorldTerrain), it runs inside that world's
-/// region builds, so it must not ask the world for regions or terrain.
+/// regions are neighbours or where corners lie.
 ///
 /// Any `Fn(RegionId, RegionId) -> bool` closure that is `Send + Sync` is a
 /// policy.
@@ -327,27 +309,23 @@ impl RegionGraph {
         Ok(Self::unchecked(options, seed))
     }
 
-    /// The lattice graph for `options` and the world's `seed`: every site on
-    /// the hexagonal lattice, every region with exactly six neighbours, and
-    /// each corner drifted from its place on the lattice by up to
-    /// `options.jitter / MAX_JITTER` of a quarter of a lattice edge (the
-    /// spacing over √3), in a direction of its own. At jitter 0 every
-    /// region is a regular hexagon.
-    ///
-    /// Drifting never changes which regions touch, and every corner and
-    /// outline comes from the settings and seed alone. Every edge is warped
-    /// as [`new`](Self::new)'s are, unless an [`EdgePolicy`] given with
-    /// [`with_edge_policy`](Self::with_edge_policy) keeps it straight.
+    /// The graph for `options` and the world's `seed` in which every region
+    /// has exactly the six neighbours of [`RegionKey::lattice_neighbours`],
+    /// as [`lookup`](crate::lookup) finds them. [`region`](Self::region) can
+    /// still drop a neighbour whose edge is shorter than `options.min_edge`.
+    /// Its jitter is `options.jitter`, or [`MAX_LATTICE_JITTER`] if that is
+    /// smaller. At jitter 0 every region is a regular hexagon.
     ///
     /// # Errors
     ///
     /// If `options` aren't valid (see [`RegionGraphOptions::validate`]).
     pub fn lattice(options: RegionGraphOptions, seed: u32) -> Result<Self, RegionGraphError> {
         options.validate()?;
-        Ok(Self {
-            layout: Layout::Lattice,
-            ..Self::unchecked(options, seed)
-        })
+        let jitter = options.jitter.min(MAX_LATTICE_JITTER);
+        Ok(Self::unchecked(
+            RegionGraphOptions { jitter, ..options },
+            seed,
+        ))
     }
 
     /// This graph, warping only the edges `policy` names; the rest are
@@ -364,20 +342,15 @@ impl RegionGraph {
         Self {
             options,
             seed,
-            layout: Layout::Jittered,
             edges: Edges::All,
             #[cfg(test)]
             placed: HashMap::new(),
         }
     }
 
-    /// How far sites move from the lattice, as a share of half the
-    /// spacing: the jitter, or 0 for a lattice graph.
+    /// How far sites move from the lattice, as a share of half the spacing.
     pub(crate) fn site_jitter(&self) -> f64 {
-        match self.layout {
-            Layout::Jittered => self.options.jitter,
-            Layout::Lattice => 0.0,
-        }
+        self.options.jitter
     }
 
     /// Whether the edge between regions `a` and `b` is warped.
@@ -556,7 +529,7 @@ impl RegionGraph {
     /// [`outline_at`](Self::outline_at), reusing the outlines already
     /// worked out in `local`.
     fn outline_holding(&self, local: &mut Local, p: DVec2) -> RegionKey {
-        // The regions nearest first; merged or drifted corners shift
+        // The regions nearest first; merged corners shift
         // outlines away from the plain Voronoi cells, so the owner isn't
         // always the nearest site, but it is close by.
         let near = self.cell_near(p);
@@ -723,30 +696,8 @@ impl<'a> Local<'a> {
         let sum = merged
             .iter()
             .fold(DVec2::ZERO, |sum, c| sum + self.position(c));
-        let drift = self.drift(merged.first().expect("a corner merges with itself"));
         let incident = merged.iter().flatten().map(|k| k.id());
-        RegionCorner::new(sum / merged.len() as f64 + drift, incident)
-    }
-
-    /// How far raw corner `corner` drifts from its place: nothing in a
-    /// jittered graph; in a lattice graph, a point spread evenly over a
-    /// disc whose radius is set by the jitter (see [`RegionGraph::lattice`]),
-    /// from the seed and the corner's sites alone.
-    fn drift(&self, corner: &Corner) -> DVec2 {
-        let graph = self.graph;
-        if graph.layout == Layout::Jittered {
-            return DVec2::ZERO;
-        }
-        let edge = graph.options.size / 3f64.sqrt();
-        let radius = MAX_CORNER_DRIFT * edge * graph.options.jitter / MAX_JITTER;
-        let h = corner.iter().fold(
-            u64::from(seed_for(graph.seed, GRAPH_CORNER_DRIFT)),
-            |h, k| mix64(h, k.id().0),
-        );
-        // Two uniform numbers in [0, 1) from the top 53 bits of two hashes.
-        let unit = |h: u64| (h >> 11) as f64 / (1u64 << 53) as f64;
-        let (u, v) = (unit(h), unit(mix64(h, 1)));
-        radius * u.sqrt() * DVec2::from_angle(std::f64::consts::TAU * v)
+        RegionCorner::new(sum / merged.len() as f64, incident)
     }
 
     /// The raw corners at the far ends of the sides that meet at raw corner
@@ -1529,7 +1480,7 @@ mod tests {
         }
     }
 
-    /// Lattice graphs with no drift, the default and the most, each with
+    /// Lattice graphs with no jitter, the default and the most, each with
     /// straight borders and the strongest warp.
     fn lattice_graphs() -> Vec<RegionGraph> {
         let mut out = Vec::new();
@@ -1548,35 +1499,8 @@ mod tests {
     }
 
     #[test]
-    fn lattice_regions_have_their_six_lattice_neighbours_and_tile() {
-        let far = 300_000;
-        let keys: Vec<RegionKey> = block(4)
-            .chain([
-                RegionKey(IVec2::new(far, -far)),
-                RegionKey(IVec2::new(-far, far + 1)),
-            ])
-            .collect();
+    fn lattice_regions_tile_the_plane() {
         for graph in lattice_graphs() {
-            for &key in &keys {
-                let region = graph.region(key);
-                let mut beside: Vec<RegionKey> = region
-                    .edges
-                    .iter()
-                    .map(|e| key_of(e.neighbor.unwrap()))
-                    .collect();
-                beside.sort_unstable();
-                assert_eq!(beside, key.lattice_neighbours(), "{key:?}");
-                for n in key.lattice_neighbours() {
-                    assert!(n.lattice_neighbours().contains(&key), "{key:?}");
-                }
-                assert!(region.corners.iter().all(|c| c.incident.len() == 3));
-                // Every edge keeps at least half a lattice edge.
-                let short = graph.options.size / 3f64.sqrt() / 2.0;
-                for edge in &region.edges {
-                    let chord = edge.polyline[0].distance(*edge.polyline.last().unwrap());
-                    assert!(chord >= short, "{key:?}: {chord}");
-                }
-            }
             assert_agree(&graph, block(5));
             assert_simple(&graph, block(6));
             assert_tiles(&graph, 4800.0);
@@ -1584,45 +1508,67 @@ mod tests {
     }
 
     #[test]
-    fn lattice_corners_drift_up_to_their_cap() {
-        let options = RegionGraphOptions {
-            jitter: MAX_JITTER,
+    fn lattice_sites_move_no_further_than_their_cap() {
+        let graph = |jitter| {
+            let options = RegionGraphOptions {
+                jitter,
+                ..RegionGraphOptions::default()
+            };
+            RegionGraph::lattice(options, 3).unwrap()
+        };
+        let (regular, moved, capped) = (graph(0.0), graph(MAX_LATTICE_JITTER), graph(MAX_JITTER));
+        let cap = 0.5 * MAX_LATTICE_JITTER * regular.options.size;
+        let mut most: f64 = 0.0;
+        for key in block(6) {
+            assert_eq!(moved.site(key), capped.site(key));
+            let by = (moved.site(key) - regular.site(key)).abs().max_element();
+            assert!(by <= cap + 0.001, "{key:?}: {by}");
+            most = most.max(by);
+        }
+        assert!(most > 0.9 * cap, "sites should use their room: {most}");
+    }
+
+    #[test]
+    fn lattice_neighbours_touch_however_the_sites_around_them_move() {
+        let options = |jitter| RegionGraphOptions {
+            jitter,
             warp: STRAIGHT,
             ..RegionGraphOptions::default()
         };
-        let drifted = RegionGraph::lattice(options, 3).unwrap();
-        let regular = RegionGraph::lattice(
-            RegionGraphOptions {
-                jitter: 0.0,
-                ..options
-            },
-            3,
-        )
-        .unwrap();
-        let unjittered = RegionGraph::new(
-            RegionGraphOptions {
-                jitter: 0.0,
-                ..options
-            },
-            3,
-        )
-        .unwrap();
-        let cap = MAX_CORNER_DRIFT * options.size / 3f64.sqrt();
-        let mut most: f64 = 0.0;
-        for key in block(6) {
-            // Sites stay on the lattice.
-            assert_eq!(drifted.site(key), unjittered.site(key));
-            let (a, b) = (drifted.region(key), regular.region(key));
-            assert_eq!(b, unjittered.region(key));
-            assert_eq!(a.corners.len(), b.corners.len());
-            for (c, d) in a.corners.iter().zip(&b.corners) {
-                assert_eq!(c.incident, d.incident);
-                let moved = c.position.distance(d.position);
-                assert!(moved <= cap + 1e-9, "{key:?}: {moved}");
-                most = most.max(moved);
+        let warp = crate::lookup::Warp::new(3, &STRAIGHT).unwrap();
+        let regular = RegionGraph::lattice(options(0.0), 3).unwrap();
+        let reach = 0.5 * MAX_LATTICE_JITTER * regular.options.size;
+        let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
+
+        // Two neighbours and the two regions beside both of them, with every
+        // site as far as it can go in each combination of directions.
+        let a = RegionKey(IVec2::ZERO);
+        for b in a.lattice_neighbours() {
+            let around = b.lattice_neighbours();
+            let both = a.lattice_neighbours().into_iter();
+            let both: Vec<_> = both.filter(|k| around.contains(k)).collect();
+            assert_eq!(both.len(), 2);
+            for choice in 0..256usize {
+                let placed = [a, b, both[0], both[1]].map(|key| (key, regular.site(key)));
+                let placed: Vec<_> = placed
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(key, site))| {
+                        let (x, z) = corners[choice >> (2 * i) & 3];
+                        let moved = site + DVec2::new(x, z) * reach;
+                        (key, (moved * PER_METRE).round().as_i64vec2())
+                    })
+                    .collect();
+                let graph = RegionGraph::lattice(options(MAX_JITTER), 3)
+                    .unwrap()
+                    .with_sites(&placed);
+                let sides = crate::lookup::outline(&graph, &warp, a, f64::INFINITY).unwrap();
+                let side = sides.iter().find(|s| s.neighbour == b);
+                let side = side.unwrap_or_else(|| panic!("{b:?} is cut off by {placed:?}"));
+                let length = side.line[0].distance(side.line[1]);
+                assert!(length > 1.0, "{b:?} is nearly cut off: {length} m");
             }
         }
-        assert!(most > 0.8 * cap, "corners should use their room: {most}");
     }
 
     #[test]

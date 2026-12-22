@@ -217,8 +217,9 @@ places mountains and rolling hills along the coast.
 
 Drag to pan, scroll to zoom and click a region to inspect it. **Fit**
 returns to the origin. The colours show the selected Biome for each
-region. Percentages count sites in view. The field layers show values
-at those sites, before local terrain relief. Use **Open terrain recipe**
+region. Percentages count the regions whose middles are in view. The
+field layers show the values that chose each region's Biome, read at one
+point per region, before local terrain relief. Use **Open terrain recipe**
 to inspect the land separately with the Terrain editor’s seed and neighbours.
 
 - **Biomes** selects the candidates. Expand one to change its relative
@@ -231,7 +232,7 @@ to inspect the land separately with the Terrain editor’s seed and neighbours.
   bumps raise or lower the shared field at a position in metres. This
   can change which Biomes are likely in surrounding regions.
 - **Region** shows the selection probabilities for the displayed pass.
-  Pin a Biome by region ID or anchor it to the site’s position. A pin
+  Pin a Biome by region ID or anchor it to a point in the region. A pin
   fixes the assignment and leaves the World elevation field alone.
 
 **Reroll** changes the seed. **Reset all** restores saved settings.
@@ -270,8 +271,7 @@ hills exchange rises and dips for the same seed. Negative mountains
 cut trenches along the ridge lines. Both ridges and trenches need
 nonzero coverage. **Blend** sets how far the land reaches past its
 borders into its neighbours. A wider blend softens the transition.
-**Stiffness** and **Margin** have no effect in this preview. They still
-shape borders in generated worlds, which don't blend yet.
+**Stiffness** and **Margin** have no effect, here or in generated worlds.
 **Save recipe…** creates a project variant under `recipes/terrain/`.
 Studio preserves road and river settings in the file and previews natural ground.
 

@@ -20,24 +20,28 @@
 //! - `elevation.ppm`, `ruggedness.ppm` and `moisture.ppm`: the fields the
 //!   Biome rules read, with region borders;
 //! - `land.ppm`: the land in a square `--land` km wide (default 12) around
-//!   `--centre` (x and z in km, default the origin), shaded, tinted by
-//!   Biome, with rivers and ponds (roads are left out to keep it quick).
+//!   `--centre` (x and z in km, default the origin), shaded and tinted by
+//!   Biome. Sampling it needs a GPU that supports compute shaders.
 //!
 //! The wide images cover `--span` km (default 96) around the origin; the
 //! scale classes demonstrate a mountain pin at the origin. Prints how many regions
 //! each Biome got and how often neighbours share a Biome.
 
 use std::collections::HashMap;
+use std::error::Error;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use futures_lite::future::block_on;
 use glam::{DVec2, Vec3};
 use procgena_biome::{BiomeFile, BiomeRecipe};
 use procgena_core::library::{Library, assets_dir};
-use procgena_terrain::{FeatureTier, RegionId};
+use procgena_terrain::RegionId;
+use procgena_terrain_gpu::Generator;
 use procgena_world::{BiomePin, World, WorldRecipe};
+use wgpu::BufferUsages;
 
 /// The settings read from the command line.
 struct Args {
@@ -186,7 +190,73 @@ fn field_colour(v: f32) -> Vec3 {
     Vec3::new(0.6, 0.4, 0.2).lerp(Vec3::new(0.15, 0.5, 0.6), t)
 }
 
-fn main() -> std::io::Result<()> {
+/// The regions beside `region`.
+fn neighbours(world: &World, region: RegionId) -> Vec<RegionId> {
+    let spacing = world.options().regions.size / 20.0;
+    let sides = world.terrain().outline(region, spacing);
+    let sides = sides.expect("the map lies within the World");
+    sides.iter().map(|side| side.neighbour.id()).collect()
+}
+
+/// The ground's heights in metres on a `side` × `side` grid from `first`,
+/// `step` metres apart, row by row. Samples them on the GPU, a tile at a
+/// time.
+fn heights(
+    world: &World,
+    first: DVec2,
+    step: f64,
+    side: usize,
+) -> Result<Vec<f32>, Box<dyn Error>> {
+    const TILE: usize = 512;
+    let adapter = block_on(wgpu::Instance::default().request_adapter(&Default::default()))?;
+    let (device, queue) = block_on(adapter.request_device(&Default::default()))?;
+    let generator = Generator::new(&device)?;
+    let mut heights = vec![0.0; side * side];
+    for row in (0..side).step_by(TILE) {
+        for column in (0..side).step_by(TILE) {
+            let (width, depth) = (TILE.min(side - column), TILE.min(side - row));
+
+            // Sample the tile and copy it where the CPU can read it.
+            let mut encoder = device.create_command_encoder(&Default::default());
+            let corner = first + DVec2::new(column as f64, row as f64) * step;
+            let land = world.terrain().as_ref();
+            let sampled = generator.sample_blended_area(
+                &mut encoder,
+                land,
+                corner,
+                step,
+                width as u32,
+                depth as u32,
+            )?;
+            let staging = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: sampled.size(),
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_buffer_to_buffer(&sampled, 0, &staging, 0, sampled.size());
+            queue.submit([encoder.finish()]);
+            let (sender, receiver) = std::sync::mpsc::channel();
+            staging
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    sender.send(result).expect("the receiver is waiting")
+                });
+            device.poll(wgpu::PollType::wait_indefinitely())?;
+            receiver.recv()??;
+
+            // Each sample is the ground's height, then E.
+            let mapped = staging.get_mapped_range(..)?;
+            let samples: &[[f32; 2]] = bytemuck::cast_slice(&mapped);
+            for (k, sample) in samples.iter().enumerate() {
+                heights[(row + k / width) * side + column + k % width] = sample[0];
+            }
+        }
+    }
+    Ok(heights)
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
     let args = args();
     std::fs::create_dir_all(&args.dir)?;
 
@@ -330,10 +400,14 @@ fn main() -> std::io::Result<()> {
     let mut counts: Vec<_> = counts.into_iter().collect();
     counts.sort();
     println!("regions per Biome: {counts:?}");
+    let beside: HashMap<RegionId, Vec<RegionId>> = unique
+        .iter()
+        .map(|&region| (region, neighbours(&world, region)))
+        .collect();
     let (mut same, mut pairs) = (0, 0);
     for (&region, biome) in &biomes {
-        for edge in &world.terrain().region(region).edges {
-            if let Some(other) = edge.neighbor.and_then(|n| biomes.get(&n)) {
+        for neighbour in &beside[&region] {
+            if let Some(other) = biomes.get(neighbour) {
                 pairs += 1;
                 if other.recipe.key == biome.recipe.key {
                     same += 1;
@@ -361,8 +435,7 @@ fn main() -> std::io::Result<()> {
         patch_of.insert(start, index);
         while let Some(region) = todo.pop() {
             size += 1;
-            for edge in &world.terrain().region(region).edges {
-                let Some(n) = edge.neighbor else { continue };
+            for &n in &beside[&region] {
                 if biomes.get(&n).is_some_and(|b| b.recipe.key == key) && !patch_of.contains_key(&n)
                 {
                     patch_of.insert(n, index);
@@ -389,8 +462,7 @@ fn main() -> std::io::Result<()> {
         );
     }
 
-    // The land in the middle: build the regions it touches on all cores.
-    let started = Instant::now();
+    // The land in the middle, with one more row and column for its slopes.
     let mut land = Image::new(args.size, args.land_km * 1000.0, args.centre_km * 1000.0);
     let land_owners: Vec<RegionId> = (0..args.size * args.size)
         .map(|k| world.region_at(land.position(k % args.size, k / args.size)))
@@ -398,35 +470,17 @@ fn main() -> std::io::Result<()> {
     let mut regions: Vec<RegionId> = land_owners.clone();
     regions.sort_by_key(|r| r.0);
     regions.dedup();
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    std::thread::scope(|s| {
-        for chunk in regions.chunks(regions.len().div_ceil(threads)) {
-            let world = &world;
-            s.spawn(move || {
-                for &region in chunk {
-                    world
-                        .terrain()
-                        .terrain_tier(region, FeatureTier::Rough)
-                        .expect("region builds");
-                }
-            });
-        }
-    });
+    let started = Instant::now();
+    let step = land.span / land.size as f64;
+    let side = land.size + 1;
+    let heights = heights(&world, land.position(0, 0), step, side)?;
     println!(
-        "{} regions of land built in {:.1} s",
+        "land over {} regions sampled in {:.1} s",
         regions.len(),
         started.elapsed().as_secs_f64()
     );
 
-    // Shade the land from the north-west, tinted by Biome, with water blue.
-    let step = land.span / land.size as f64;
-    let height = |p: DVec2| {
-        let terrain = world
-            .terrain()
-            .terrain_tier(world.region_at(p), FeatureTier::Rough)
-            .expect("region builds");
-        (terrain.height(p), terrain.water_level(p))
-    };
+    // Shade the land from the north-west, tinted by Biome.
     let land_biomes: HashMap<RegionId, _> = regions
         .iter()
         .copied()
@@ -434,18 +488,14 @@ fn main() -> std::io::Result<()> {
         .collect();
     let light = Vec3::new(-1.0, 1.5, -1.0).normalize();
     for k in 0..land.size * land.size {
-        let p = land.position(k % land.size, k / land.size);
-        let (h, water) = height(p);
-        let dx = height(p + DVec2::X * step).0 - h;
-        let dz = height(p + DVec2::Y * step).0 - h;
+        let (i, j) = (k % land.size, k / land.size);
+        let h = heights[j * side + i];
+        let dx = heights[j * side + i + 1] - h;
+        let dz = heights[(j + 1) * side + i] - h;
         let normal = Vec3::new(-dx, step as f32, -dz).normalize();
         let lit = 0.35 + 0.65 * normal.dot(light).max(0.0);
         let biome = &land_biomes[&land_owners[k]];
-        let mut c = biome_colour(&biome.recipe.key) * lit;
-        if water.is_some_and(|w| w > h) {
-            c = Vec3::new(0.2, 0.4, 0.8) * (0.6 + 0.4 * lit);
-        }
-        let (i, j) = (k % land.size, k / land.size);
+        let c = biome_colour(&biome.recipe.key) * lit;
         let edge = (i + 1 < land.size && land_owners[k + 1] != land_owners[k])
             || (j + 1 < land.size && land_owners[k + land.size] != land_owners[k]);
         land.pixels[k] = if edge { c * 0.5 } else { c };

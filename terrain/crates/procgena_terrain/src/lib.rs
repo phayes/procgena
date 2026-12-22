@@ -1,21 +1,31 @@
 //! # procgena_terrain
 //!
 //! Procedural terrain for regions of a larger world. Each region gets one
-//! terrain type (plains, hills, mountains and so on), and neighbouring
-//! regions join without seams, whatever types they are: both meet at
-//! exactly the same height along their shared border, though the slope may
-//! change across it. Past the border each
-//! region's ground is its own, so readings that look around a point near
-//! a border, such as curvature and shape labels, can differ a little from
-//! side to side.
+//! terrain type (plains, hills, mountains and so on).
 //!
-//! This is an early version. It makes ground heights, joins regions, and
-//! cuts in rivers, ponds and roads, including rivers and roads that cross
-//! from one region into the next. [`ChunkSelection`] selects draw levels.
-//! `procgena_terrain_gpu` samples fields and builds meshes from these plans.
-//! The `reference` feature exposes the CPU grid and TIN comparison tools.
-//! Rivers and roads are planned only
-//! for regions with a polygon boundary.
+//! There are two ways to put regions together:
+//!
+//! - [`WorldTerrain`] is an endless world. Where its regions meet, their
+//!   terrains blend into each other (see "Blended borders" below). Its
+//!   ground has no rivers, ponds or roads.
+//! - [`StitchedWorld`] joins a few regions given as polygons. Both sides of
+//!   a border meet at exactly the same height, though the slope may change
+//!   across it, and rivers and roads can cross it.
+//!
+//! This is an early version. [`ChunkSelection`] selects draw levels.
+//! `procgena_terrain_gpu` samples the ground and builds its meshes. The
+//! `reference` feature exposes the CPU grid and TIN comparison tools.
+//! Rivers and roads are planned only for regions with a polygon boundary.
+//!
+//! ## Blended borders
+//!
+//! In a [`WorldTerrain`], each region's terrain fades into its neighbours.
+//! Set [`EdgeOptions::blend`] to control how far the terrain extends across
+//! a border. Where just two regions meet, they contribute equally at the
+//! border.
+//!
+//! Use [`lookup`] to find each region's share at a point. To sample the
+//! resulting ground heights on the GPU, use `procgena_terrain_gpu`.
 //!
 //! ## Rivers and roads across borders
 //!
@@ -28,7 +38,7 @@
 //! river flowing in ends in a pond or joins one of the receiving terrain's
 //! rivers.
 //!
-//! ## How regions join
+//! ## How stitched regions join
 //!
 //! 1. Neighbouring terrains agree what their ground should be like where
 //!    they meet, and how steep their roads may be: each states its
@@ -53,10 +63,7 @@
 //!    and gives way to its own ground beside it, so heights match across
 //!    every border.
 //!
-//! [`WorldTerrain`] does all four steps for an endless world of regions,
-//! building each region's terrain when it is first asked for.
-//! [`StitchedWorld`] does them for regions given as polygons:
-//!
+//! [`StitchedWorld`] does all four steps for regions given as polygons.
 //! The built-in terrain recipes are files in procgena's assets folder; read
 //! them through a recipe library:
 //!
@@ -86,16 +93,6 @@
 //! assert!(world.height(DVec2::new(250.0, 0.0)).is_finite());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
-//!
-//! ## Blended borders
-//!
-//! In a World with blended borders, each region's terrain fades into its
-//! neighbours. Set [`EdgeOptions::blend`] to control how far the terrain
-//! extends across a border. Where just two regions meet, they contribute
-//! equally at the border.
-//!
-//! Use [`lookup`] to find each region's share at a point. To sample the
-//! resulting ground heights on the GPU, use `procgena_terrain_gpu`.
 //!
 //! ## Units and coordinates
 //!
@@ -159,10 +156,10 @@ pub use converge::{
     relief_target,
 };
 pub use elevation::{Elevation, ElevationError, ElevationOptions, HeightBump};
-pub use feature::{FeatureId, FeatureLevel, FeatureShape, FeatureTier, TerrainFeature, TierLevels};
+pub use feature::{FeatureId, FeatureLevel, FeatureShape, FeatureTier, TerrainFeature};
 pub use graph::{
-    EdgePolicy, MAX_JITTER, MAX_SIZE, MIN_EDGE, RegionGraph, RegionGraphError, RegionGraphOptions,
-    RegionKey,
+    EdgePolicy, MAX_JITTER, MAX_LATTICE_JITTER, MAX_SIZE, MIN_EDGE, RegionGraph, RegionGraphError,
+    RegionGraphOptions, RegionKey,
 };
 pub use hash::region_local_seed;
 pub use label::{
@@ -207,7 +204,4 @@ pub use terrain::{
     HeightField, LabelField, RiverTrace, Terrain, TerrainError, TerrainGenerator, TerrainSample,
 };
 pub use warp::{BorderWarp, BorderWarpError, MIN_WARP_WAVELENGTH, warp_borders};
-pub use world::{
-    DEFAULT_CACHE, ProgressHook, RegionProgress, RegionStage, TerrainSource, WorldError,
-    WorldTerrain, WorldTerrainOptions,
-};
+pub use world::{TerrainSource, WorldError, WorldTerrain, WorldTerrainOptions};

@@ -13,7 +13,7 @@
 //! region's Biome by hand. [`WorldRecipe`] has ready-made settings for
 //! archipelagos, drylands and headlands, plus five scale classes.
 //!
-//! World selection returns a Biome recipe for each region. Build its
+//! World selection returns a Biome recipe for each region. Sample its
 //! ground through [`World::terrain`] and evaluate the Biome's Ecotope rules
 //! separately for a bounded placement request.
 //!
@@ -37,7 +37,7 @@
 //! let p = DVec2::new(500.0, 2500.0);
 //! let biome = world.biome_at(p);
 //! println!("{} (seed {}) on E = {} m", biome.recipe.name, biome.seed, biome.fields.elevation);
-//! // `world.terrain()` builds the land of a region when it is first asked for.
+//! // `world.terrain()` is the land: pass it to `procgena_terrain_gpu` to sample it.
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 

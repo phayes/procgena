@@ -16,10 +16,6 @@
 //! recipes share each colour, so a blend can be visible only in the shading.
 //! The reported percentage counts pixels where more than one region
 //! contributes, even if the recipes match.
-//!
-//! For comparison, run the `seam_spike` example in `procgena_terrain` with
-//! `shipped` as its second argument. It uses the same seeds and framing, but
-//! follows stored borders and includes rivers, ponds and roads.
 
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;

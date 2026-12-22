@@ -384,7 +384,8 @@ impl WorldView {
             ui.separator();
             let pin = o.pins.iter().position(|p| {
                 p.region == Some(id.0)
-                    || p.at.is_some_and(|at| world.pin_region_at(at.into()) == id)
+                    || p.at
+                        .is_some_and(|at| world.terrain().find_region(at.into()) == Some(id))
             });
             if let Some(i) = pin {
                 let mut by_position = o.pins[i].at.is_some();
@@ -394,7 +395,7 @@ impl WorldView {
                 {
                     let key = o.pins[i].biome.clone();
                     o.pins[i] = if by_position {
-                        BiomePin::at(world.terrain().graph().site(RegionKey::from_id(id)), key)
+                        BiomePin::at(world.terrain().middle(id), key)
                     } else {
                         BiomePin::region(id, key)
                     };

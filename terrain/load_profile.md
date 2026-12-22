@@ -7,6 +7,10 @@
 > core work (ROADMAP CT6–CT9). These CPU measurements stay as the
 > baseline; new benchmarks extend `tin_cost` and `tin_levels` (section 11
 > of [the Pecania plan](../docs/procgena-mopmesh-terrain-plan.md)).
+>
+> **Since 2026-12-22** a World's ground is sampled only on the GPU
+> ([IB](../ROADMAP.md#ib-implicit-region-blending)). The CPU path measured
+> here and its `height_parts` example are gone.
 
 Where a cold terrain load spends its time, measured 2026-11-26 on the M1 Max
 (10 cores), in release, with the timings in the Data section below. Milestones

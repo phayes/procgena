@@ -3,8 +3,6 @@
 
 mod common;
 
-mod builtin;
-
 use common::{DEFAULT, RIVER_SEEDS, WARPED, hills_into_plains, triple_junction};
 use glam::{DVec2, I64Vec2, UVec2};
 use procgena_terrain::{
@@ -503,40 +501,6 @@ fn labels_agree_across_borders() {
     assert!(
         p50 < 0.15 && p99 < 1.0 && most < 2.0,
         "bend gaps {p50} {p99} {most}"
-    );
-}
-
-#[test]
-fn a_world_gives_its_scale_to_every_terrain() {
-    use procgena_terrain::{Elevation, RegionId, WorldError, WorldTerrain, WorldTerrainOptions};
-    let source = |_: RegionId, _: DVec2, _: &Elevation| builtin::recipe("plains").terrain.clone();
-    let source = std::sync::Arc::new(source);
-
-    // Unspecified, it is scale 1; given, every terrain has it.
-    let world = WorldTerrain::new(WorldTerrainOptions::default(), source.clone()).unwrap();
-    assert_eq!(
-        world.terrain_at(DVec2::ZERO).unwrap().scale(),
-        WorldScale::default()
-    );
-    let options = WorldTerrainOptions {
-        scale: MEDIUM,
-        ..WorldTerrainOptions::default()
-    };
-    let world = WorldTerrain::new(options, source.clone()).unwrap();
-    assert_eq!(world.terrain_at(DVec2::ZERO).unwrap().scale(), MEDIUM);
-
-    // A scale that isn't finite and positive is refused.
-    let bad = WorldScale {
-        horizontal: 0.0,
-        vertical: 1.0,
-    };
-    let options = WorldTerrainOptions {
-        scale: bad,
-        ..WorldTerrainOptions::default()
-    };
-    assert_eq!(
-        WorldTerrain::new(options, source).err(),
-        Some(WorldError::Scale(bad))
     );
 }
 

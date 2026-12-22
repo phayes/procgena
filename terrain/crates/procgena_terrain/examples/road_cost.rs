@@ -1,5 +1,7 @@
 //! Measures what planning a region's roads costs, beside the rest of
-//! building the region, on the shipped recipes and the default world.
+//! building the region, on the shipped recipes and the default world's
+//! layout, with neighbouring regions joined at their borders. The recipes
+//! ship without rivers and roads, so it switches them on.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example road_cost
@@ -23,22 +25,25 @@
 //!   `Terrain::road_stats`) and how good the roads are (`road_quality`
 //!   against the region's ground before roads), then a summary.
 //!
-//! For each region it first builds the rough tier (the region's plan, its
-//! neighbours' plans and its ground without roads), then times the fine
-//! tier on its own, which today is the roads: routing, levels, and how far
-//! they move the ground. It prints both times, the number of road lines
+//! For each region it first times the rough tier (its rivers and its ground
+//! without roads, from borders already agreed with its neighbours), then
+//! the later tiers on their own, which today are the roads: routing,
+//! levels, and how far they move the ground. It prints both times, the number of road lines
 //! and their total length.
 
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
 
-use std::sync::Arc;
+#[path = "../tests/patch/mod.rs"]
+mod patch;
+
 use std::time::{Duration, Instant};
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::{
-    BorderWarp, Elevation, FeatureTier, RegionGraphOptions, RegionId, RoadQuality, RouteStats,
-    Terrain, WorldScale, WorldTerrain, WorldTerrainOptions, road_quality,
+    BorderWarp, EdgeAgreement, FeatureTier, RegionGraphOptions, RoadQuality, RouteStats, Terrain,
+    WorldScale, WorldTerrainOptions, road_quality,
 };
 
 /// One World scale class, as `procgena_world`'s recipes set it.
@@ -117,6 +122,7 @@ fn main() {
         option("--regions").map_or(3, |s| s.parse().expect("--regions <n>"))
     };
     let repeat: usize = option("--repeat").map_or(1, |s| s.parse().expect("--repeat <n>"));
+    assert!(repeat > 0, "--repeat must be at least 1");
     let scale_key = option("--scale").unwrap_or_else(|| "medium_small".to_owned());
     let &ScaleClass {
         horizontal,
@@ -143,8 +149,6 @@ fn main() {
         }
         let mut recipe_roads = Vec::new();
         for seed in 1..=seeds {
-            let options = recipe.terrain.clone();
-            let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
             let world_options = WorldTerrainOptions {
                 seed,
                 scale: WorldScale {
@@ -163,43 +167,42 @@ fn main() {
                 },
                 ..WorldTerrainOptions::default()
             };
-            let probe = WorldTerrain::new(world_options.clone(), Arc::new(source.clone()))
-                .expect("the scale classes' world options are valid");
+            let options = procgena_terrain::fixtures::with_features(recipe);
+            let patch = Patch::new(&world_options, |_| options.clone());
 
             // The region at the origin, then those around it nearest first.
-            let centre = probe.region_at(DVec2::ZERO);
-            let mut ids: Vec<RegionId> = probe
-                .region(centre)
-                .corners
-                .iter()
-                .flat_map(|c| c.incident.iter().copied())
-                .filter(|&r| r != centre)
-                .collect();
-            ids.sort();
-            ids.dedup();
-            ids.sort_by(|&a, &b| probe.site(a).length().total_cmp(&probe.site(b).length()));
-            ids.insert(0, centre);
+            let mut ids = patch.regions.clone();
+            ids[1..].sort_by(|&a, &b| patch.site(a).length().total_cmp(&patch.site(b).length()));
             ids.truncate(regions);
 
             for (rank, id) in ids.into_iter().enumerate() {
-                // A fresh world for each repeat, so nothing is kept.
+                let built = patch.terrain(id);
+                let agreements: Vec<EdgeAgreement> = patch
+                    .world
+                    .agreements()
+                    .iter()
+                    .filter(|a| built.region().edges.iter().any(|e| e.id == a.edge))
+                    .cloned()
+                    .collect();
                 let mut rough = Vec::new();
                 let mut roads = Vec::new();
                 let mut lines = 0;
                 let mut length = 0.0;
                 let mut detail = None;
                 for _ in 0..repeat {
-                    let world = WorldTerrain::new(world_options.clone(), Arc::new(source.clone()))
-                        .expect("the scale classes' world options are valid");
+                    let generator = built.generator().clone();
+                    let region = built.region().clone();
                     let started = Instant::now();
-                    let Ok(before) = world.terrain_tier(id, FeatureTier::Rough) else {
-                        break;
-                    };
+                    let trace = generator.trace_rivers(&region);
+                    let before = generator
+                        .build_traced(region, &agreements, &trace)
+                        .expect("the patch built this region")
+                        .with_scale(world_options.scale);
                     rough.push(started.elapsed());
+
+                    // The roads: an outline, then the full lines along it.
                     let started = Instant::now();
-                    let Ok(fine) = world.terrain(id) else {
-                        break;
-                    };
+                    let fine = before.clone().with_tier(FeatureTier::Fine);
                     roads.push(started.elapsed());
                     lines = fine.roads().len();
                     length = fine
@@ -216,7 +219,7 @@ fn main() {
                         let quality: Vec<RoadQuality> = fine
                             .roads()
                             .iter()
-                            .map(|r| road_quality(r, before.as_ref(), fine.rivers()))
+                            .map(|r| road_quality(r, &before, fine.rivers()))
                             .collect();
                         detail = Some((
                             fine.road_stats(FeatureTier::Mid).unwrap_or_default(),
@@ -225,10 +228,6 @@ fn main() {
                             check_earthworks(&fine),
                         ));
                     }
-                }
-                if roads.is_empty() {
-                    println!("{:<16} {seed:>4} {rank:>8} could not be built", recipe.key);
-                    continue;
                 }
                 let roads_ms = median(&mut roads);
                 println!(

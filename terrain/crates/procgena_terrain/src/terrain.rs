@@ -171,14 +171,6 @@ impl TerrainGenerator {
         self.relief.own_height(p)
     }
 
-    /// The ground's height at `p` before carving, meeting the border
-    /// profiles: what the built terrain's
-    /// [`uncarved_height`](Terrain::uncarved_height) gives.
-    #[cfg(test)]
-    pub(crate) fn ground_height(&self, p: DVec2) -> f32 {
-        self.relief.height(p)
-    }
-
     /// The road grades at world position `p`: the settings' own (see
     /// [`RoadOptions`](crate::RoadOptions)), rising towards a steeper
     /// neighbour's near a shared edge once edge targets are set (see

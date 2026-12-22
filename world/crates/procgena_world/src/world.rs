@@ -7,9 +7,10 @@ use std::sync::Arc;
 use glam::DVec2;
 use procgena_biome::{BiomeError, BiomeRecipe, biome_seed};
 use procgena_core::hash::seed_for;
+use procgena_terrain::lookup::{self, Warp};
 use procgena_terrain::{
-    DEFAULT_CACHE, Elevation, ProgressHook, RegionGraph, RegionId, RegionKey, TerrainOptions,
-    WorldTerrain, WorldTerrainOptions, region_local_seed,
+    Elevation, RegionGraph, RegionGraphError, RegionGraphOptions, RegionId, RegionKey,
+    TerrainOptions, WorldTerrain, WorldTerrainOptions, region_local_seed,
 };
 
 use crate::options::{BiomeRule, WorldOptions, WorldOptionsError};
@@ -109,8 +110,8 @@ pub struct RegionBiome<'a> {
     pub fields: FieldValues,
 }
 
-/// A World of regions, each filled by its own Biome instance, standing on
-/// land built when it is first asked for.
+/// A World of regions, each filled by its own Biome instance, whose lands
+/// blend into each other at their borders.
 ///
 /// The plane is split into regions by the region graph. Each region's
 /// Biome comes from a pin, or else from weighted selection when the
@@ -130,7 +131,6 @@ pub struct RegionBiome<'a> {
 /// use glam::DVec2;
 /// use procgena_biome::{BiomeFile, BiomeRecipe};
 /// use procgena_core::library::{Library, assets_dir};
-/// use procgena_terrain::HeightField;
 /// use procgena_world::{World, WorldOptions};
 ///
 /// // A library of the built-in Biomes and every recipe they name, read
@@ -144,7 +144,6 @@ pub struct RegionBiome<'a> {
 /// let p = DVec2::new(1200.0, -300.0);
 /// let biome = world.biome(world.region_at(p));
 /// println!("{} at {p}", biome.recipe.name);
-/// assert!(world.terrain().height(p).is_finite());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub struct World {
@@ -164,16 +163,14 @@ impl fmt::Debug for World {
 /// Everything the Biome choice needs, shared by the World and the terrain
 /// source it hands its [`WorldTerrain`]. It holds its own copies of the
 /// region graph and E, built from the same settings as the land's, so it
-/// never reads the [`WorldTerrain`] and never builds land.
+/// never reads the [`WorldTerrain`].
 struct Choice {
     /// The Biomes the World may use, with their Terrain settings resolved
     /// for the World seed.
     biomes: Vec<(BiomeRecipe, TerrainOptions)>,
     /// E and the selector fields.
     fields: FieldSampler,
-    /// The region graph without its edge policy: jittered for the rules,
-    /// the lattice for weighted selection. It gives the rules each
-    /// region's site and point pins their regions.
+    /// The land's region graph, which gives the rules each region's site.
     graph: RegionGraph,
     /// How unpinned regions get their Biome.
     mode: Mode,
@@ -247,13 +244,14 @@ impl World {
     /// The World for `options`, choosing among `biomes` only: the rules,
     /// the fallback, the pins and the weighted selection name Biomes by
     /// their keys in this list. The order of `biomes` doesn't change which
-    /// Biome a region gets. Builds no land yet.
+    /// Biome a region gets.
     ///
     /// [`BiomeRecipe::built_in`] gives the built-in Biomes of a library.
     ///
     /// # Errors
     ///
-    /// [`WorldError::Options`] if the settings aren't valid,
+    /// [`WorldError::Options`] if the settings aren't valid or a pin's
+    /// point is too far out to have a region,
     /// [`WorldError::DuplicateBiome`] if two of `biomes` share a key,
     /// [`WorldError::UnknownBiome`] if a rule, the fallback, a pin or the
     /// weighted selection names a key not in `biomes` (the rules and the
@@ -297,22 +295,27 @@ impl World {
             .collect::<Result<Vec<_>, WorldError>>()?;
         let fallback = index(&options.biomes.fallback)?;
 
-        // The region graph: the lattice for weighted selection, whose
-        // outlines don't depend on any Biome, else today's jittered graph.
+        // The region graph, a lattice for weighted selection, and the warp
+        // that bends its borders: the same as the land's.
+        let refused = |e| WorldError::Options(WorldOptionsError::Regions(e));
         let weighted = options.biome_selection.is_some();
         let graph = if weighted {
             RegionGraph::lattice(options.regions, options.seed)
         } else {
             RegionGraph::new(options.regions, options.seed)
         }
-        .map_err(|e| WorldError::Options(WorldOptionsError::Regions(e)))?;
+        .map_err(refused)?;
+        let warp = Warp::new(options.seed, &options.regions.warp)
+            .map_err(|e| refused(RegionGraphError::Warp(e)))?;
 
-        // Each pin's region: given by id, or the region its point names.
+        // Each pin's region: given by id, or the region holding its point.
         let mut pins = HashMap::new();
-        for pin in &options.pins {
+        for (i, pin) in options.pins.iter().enumerate() {
             let region = match (pin.region, pin.at) {
                 (Some(id), _) => RegionId(id),
-                (None, Some(p)) => Self::pin_region(&graph, weighted, DVec2::from_array(p)),
+                (None, Some(p)) => lookup::region_on_ground(&graph, &warp, DVec2::from_array(p))
+                    .ok_or(WorldError::Options(WorldOptionsError::Pin(i)))?
+                    .id(),
                 (None, None) => unreachable!("checked by `WorldOptions::validate`"),
             };
             if pins.insert(region, index(&pin.biome)?).is_some() {
@@ -335,18 +338,27 @@ impl World {
             ),
         };
 
-        // Weighted selection if asked for, else the rules.
+        // Weighted selection if asked for, else the rules. The selection
+        // reads the fields at the points of the regular lattice, so region
+        // shapes never change a Biome.
         let vertical = options.scale.vertical;
         let mode = match &options.biome_selection {
-            Some(selection) => Mode::Weighted(BiomeSelector::new(
-                selection,
-                options.seed,
-                graph.clone(),
-                vertical,
-                resolved.len(),
-                pins,
-                |key: &str| -> Result<usize, WorldError> { index(key) },
-            )?),
+            Some(selection) => {
+                let regular = RegionGraphOptions {
+                    jitter: 0.0,
+                    ..options.regions
+                };
+                let lattice = RegionGraph::lattice(regular, options.seed).map_err(refused)?;
+                Mode::Weighted(BiomeSelector::new(
+                    selection,
+                    options.seed,
+                    lattice,
+                    vertical,
+                    resolved.len(),
+                    pins,
+                    |key: &str| -> Result<usize, WorldError> { index(key) },
+                )?)
+            }
             None => Mode::Rules {
                 rules,
                 fallback,
@@ -377,8 +389,6 @@ impl World {
                 seed: options.seed,
                 elevation: options.scaled_elevation(),
                 regions: options.regions,
-                convergence: options.convergence,
-                cache: DEFAULT_CACHE,
                 scale: options.scale,
                 tin: options.ground_mesh.tolerance(),
             },
@@ -386,14 +396,9 @@ impl World {
         )
         .map_err(WorldError::Terrain)?;
 
-        // With weighted selection the land is on the lattice, and only the
-        // borders between different Biomes are warped.
+        // With weighted selection the land is on the lattice too.
         let terrain = if weighted {
-            let choice = Arc::clone(&choice);
-            terrain.with_lattice_regions(Arc::new(move |a: RegionId, b: RegionId| {
-                let both = choice.choose_many(&[a, b]);
-                both[0].biome != both[1].biome
-            }))
+            terrain.with_lattice_regions()
         } else {
             terrain
         };
@@ -405,71 +410,29 @@ impl World {
         })
     }
 
-    /// This World, telling `hook` whenever a region of its land starts or
-    /// finishes a stage of building, for example to drive a loading
-    /// screen. See [`ProgressHook`] for what the hook may do. Only stages
-    /// started after this call are told.
-    ///
-    /// Call it straight after [`with_biomes`](Self::with_biomes).
-    ///
-    /// # Panics
-    ///
-    /// Panics if the land is already shared: if a clone of
-    /// [`terrain`](Self::terrain)'s `Arc` is still alive.
-    #[must_use]
-    pub fn with_progress(self, hook: ProgressHook) -> Self {
-        let terrain = Arc::into_inner(self.terrain)
-            .expect("World::with_progress is called before the land is shared");
-        Self {
-            terrain: Arc::new(terrain.with_progress(hook)),
-            ..self
-        }
-    }
-
     /// The settings.
     pub fn options(&self) -> &WorldOptions {
         &self.options
     }
 
-    /// The land: the region graph, the world elevation E and every
-    /// region's terrain, built on demand. Clone the `Arc` to share the
-    /// same land with something else, such as a terrain stream or the
-    /// ground of a layer, so each region is built only once.
+    /// The land: the regions and their borders, the world elevation E and
+    /// every region's terrain settings. Pass it to `procgena_terrain_gpu`
+    /// or a terrain stream to sample the ground itself. Clone the `Arc` to
+    /// share it.
     pub fn terrain(&self) -> &Arc<WorldTerrain> {
         &self.terrain
     }
 
-    /// The region holding world position `p` (x and z, metres): the one
-    /// whose land is there.
+    /// The region holding world position `p` (x and z, metres). A
+    /// [`BiomePin`](crate::BiomePin) at `p` pins this region. Near a border
+    /// the land is also shaped by the regions across it.
+    ///
+    /// # Panics
+    ///
+    /// If `p` isn't finite or is too far out to have a region (see
+    /// [`WorldTerrain::find_region`]).
     pub fn region_at(&self, p: DVec2) -> RegionId {
         self.terrain.region_at(p)
-    }
-
-    /// The region a pin `at` point `p` names (see [`BiomePin`](crate::BiomePin)).
-    ///
-    /// With the rules it is [`region_at`](Self::region_at). With weighted
-    /// selection it is the region whose outline holds `p` before the
-    /// borders between different Biomes are warped, so pins never depend
-    /// on the Biomes they choose: within the warp's amplitude of such a
-    /// border (50 m by default) it can be the region across the border from
-    /// `region_at`.
-    pub fn pin_region_at(&self, p: DVec2) -> RegionId {
-        Self::pin_region(
-            &self.choice.graph,
-            self.options.biome_selection.is_some(),
-            p,
-        )
-    }
-
-    /// The region a point pin at `p` names, with `graph` the World's graph
-    /// without its edge policy and `weighted` whether it uses weighted
-    /// selection.
-    fn pin_region(graph: &RegionGraph, weighted: bool, p: DVec2) -> RegionId {
-        if weighted {
-            graph.outline_at(p).id()
-        } else {
-            graph.region_at(p).id()
-        }
     }
 
     /// The Biome instance filling `region`.
@@ -481,7 +444,6 @@ impl World {
     /// repeats included. Each is the same as [`biome`](Self::biome) of that
     /// region; asking for many neighbouring regions at once, such as every
     /// region in view on a map, is much cheaper with weighted selection.
-    /// Builds no land.
     pub fn biomes(&self, regions: &[RegionId]) -> Vec<RegionBiome<'_>> {
         let selected = self.choice.choose_many(regions);
         regions
@@ -506,6 +468,10 @@ impl World {
     }
 
     /// The Biome instance filling the region that holds `p`.
+    ///
+    /// # Panics
+    ///
+    /// Where [`region_at`](Self::region_at) does.
     pub fn biome_at(&self, p: DVec2) -> RegionBiome<'_> {
         self.biome(self.region_at(p))
     }

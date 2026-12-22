@@ -7,36 +7,27 @@
 //!
 //! Each test world is written twice as a binary PPM image: joined, with
 //! rivers, ponds and roads; and with each region's own unbent terrain, for
-//! comparison. These worlds use the medium-scale test fixtures. A second
-//! argument, `warped`, warps the borders with the fixtures' border warp.
+//! comparison. These worlds use the medium-scale test fixtures, and each
+//! image covers 4 km square. A second argument, `warped`, warps the borders
+//! with the fixtures' border warp.
 //!
-//! With `shipped` as the second argument it instead writes the default
-//! world layout (2 km regions, the default warp and world elevation) with
-//! the shipped recipes mixed region by region, for seeds 1 and 2. Images
-//! cover 4 km square either way.
-
-#[path = "../tests/builtin/mod.rs"]
-mod builtin;
+//! For a generated World's blended ground, see `procgena_terrain_gpu`'s
+//! `blended_world` example.
 
 #[path = "../tests/common/mod.rs"]
 mod common;
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use glam::{DVec2, I64Vec2, UVec2, Vec3};
-use procgena_terrain::{
-    Elevation, HeightField, HeightTile, RegionId, StitchedWorld, TerrainRecipe, WorldTerrain,
-    WorldTerrainOptions,
-};
+use procgena_terrain::{HeightField, HeightTile, StitchedWorld};
 
 /// Image size in pixels, and metres per pixel.
 const PIXELS: u32 = 1000;
 const STEP: f64 = 4.0;
 
-/// Region tints, by position in the world's region list, or by recipe.
+/// Region tints, by position in the world's region list.
 const TINTS: [Vec3; 3] = [
     Vec3::new(0.75, 0.9, 0.6),
     Vec3::new(0.85, 0.8, 0.95),
@@ -67,14 +58,7 @@ fn main() -> std::io::Result<()> {
     let warp = match std::env::args().nth(2).as_deref() {
         None => None,
         Some("warped") => Some(procgena_terrain::fixtures::warp_medium()),
-        Some("shipped") => {
-            for seed in [1, 2] {
-                write_shipped(&dir.join(format!("shipped_seed{seed}.ppm")), seed)?;
-            }
-            println!("wrote images to {}", dir.display());
-            return Ok(());
-        }
-        Some(other) => panic!("the second argument may be `warped` or `shipped`, not {other}"),
+        Some(other) => panic!("the second argument may be `warped`, not {other}"),
     };
     let config = common::Config {
         warp,
@@ -112,45 +96,6 @@ fn main() -> std::io::Result<()> {
     }
     println!("wrote images to {}", dir.display());
     Ok(())
-}
-
-/// The shipped recipe for `region`, by a hash of its id: its index in the
-/// built-in recipes, in their fixed order.
-fn recipe_index(region: RegionId) -> usize {
-    let hash = region.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
-    hash as usize % builtin::recipes().len()
-}
-
-/// Writes the default world layout seeded with `seed`, each region with a
-/// shipped recipe and tinted by it.
-fn write_shipped(path: &Path, seed: u32) -> std::io::Result<()> {
-    let recipes: Vec<&TerrainRecipe> = builtin::recipes().iter().collect();
-    let source = move |region: RegionId, _: DVec2, _: &Elevation| {
-        recipes[recipe_index(region)].terrain.clone()
-    };
-    let options = WorldTerrainOptions {
-        seed,
-        ..WorldTerrainOptions::default()
-    };
-    let world = WorldTerrain::new(options, Arc::new(source)).expect("the default world is valid");
-
-    // Roads of every region the image touches, found on a 100 m grid.
-    let half = f64::from(PIXELS) * STEP / 2.0;
-    let regions: BTreeSet<RegionId> = (0..=40)
-        .flat_map(|j| (0..=40).map(move |i| (i, j)))
-        .map(|(i, j)| world.region_at(DVec2::new(f64::from(i), f64::from(j)) * 100.0 - half))
-        .collect();
-    let roads: Vec<Vec<DVec2>> = regions
-        .iter()
-        .flat_map(|&r| world.terrain(r).expect("regions build").roads().to_vec())
-        .map(|line| line.points)
-        .collect();
-
-    let tint = |p: DVec2| {
-        let tint = TINTS[recipe_index(world.region_at(p)) % TINTS.len()];
-        (tint, world.water_level(p).is_some())
-    };
-    write_relief(path, &world, tint, &roads)
 }
 
 /// Writes `field` as a shaded relief image, tinted by `tint`, which gives

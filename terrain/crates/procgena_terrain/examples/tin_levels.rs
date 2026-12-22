@@ -1,6 +1,6 @@
 //! What a canonical TIN chunk costs at each chunk level: level `L` covers
 //! 64 m × 2^L, samples its 65 × 65 lattice 2^L metres apart, and follows
-//! the ground within the world's tolerance scaled to its level.
+//! the ground within the base tolerance scaled to its level.
 //!
 //! ```bash
 //! cargo run --release -p procgena_terrain --example tin_levels
@@ -11,10 +11,11 @@
 //! block round the origin (default 3), `--level-name <name>` the base
 //! tolerance (default `general`).
 //!
-//! Each chunk is built for real at its level from the shipped recipe on the
-//! default world, with a fresh contract cache, so its four edge contracts
-//! (and their border normals) are built with it. Regions are built before
-//! timing, and the fastest of 3 builds is reported, with the heights read
+//! Each chunk is built for real at its level from the shipped recipe's
+//! terrain at the origin of the default world layout, with a fresh contract
+//! cache, so its four edge contracts (and their border normals) are built
+//! with it. Coarse chunks reach past that terrain's borders, where its own
+//! ground carries on. The fastest of 3 builds is reported, with the heights read
 //! from the ground (`H*`) per build. Errors are measured in metres against
 //! the ground at 256 × 256 points a quarter of a lattice step off the
 //! samples. Runs on one thread.
@@ -22,20 +23,23 @@
 #[path = "../tests/builtin/mod.rs"]
 mod builtin;
 
+#[path = "../tests/patch/mod.rs"]
+mod patch;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::tin::{ContractCache, TinIndex, TinTolerance, build_chunk_with};
 use procgena_terrain::{
-    ChunkKey, ChunkSource, Elevation, FeatureLevel, RegionId, SurfacePoint, WorldTerrain,
-    WorldTerrainOptions,
+    ChunkKey, ChunkSource, FeatureLevel, SurfacePoint, Terrain, WorldTerrainOptions,
 };
 
-/// A world, counting the heights read from it.
+/// A terrain, counting the heights read from it.
 struct Counted<'a> {
-    world: &'a WorldTerrain,
+    terrain: &'a Terrain,
     reads: AtomicUsize,
 }
 
@@ -45,13 +49,13 @@ impl ChunkSource for Counted<'_> {
     }
     fn surfaces(&self, points: &[DVec2], level: FeatureLevel) -> Vec<SurfacePoint> {
         self.reads.fetch_add(points.len(), Ordering::Relaxed);
-        self.world.surfaces(points, level)
+        self.terrain.surfaces(points, level)
     }
     fn level(&self, level: FeatureLevel) -> FeatureLevel {
-        self.world.level(level)
+        self.terrain.level(level)
     }
     fn level_difference(&self, min: DVec2, max: DVec2, from: FeatureLevel) -> f32 {
-        self.world.level_difference(min, max, from)
+        self.terrain.level_difference(min, max, from)
     }
     fn lines_within(
         &self,
@@ -59,7 +63,7 @@ impl ChunkSource for Counted<'_> {
         max: DVec2,
         level: FeatureLevel,
     ) -> Vec<procgena_terrain::ChunkFeature> {
-        self.world.lines_within(min, max, level)
+        self.terrain.lines_within(min, max, level)
     }
 }
 
@@ -90,19 +94,14 @@ fn main() {
         if only.as_deref().is_some_and(|key| key != recipe.key) {
             continue;
         }
-        let options = recipe.terrain.clone();
-        let source = move |_: RegionId, _: DVec2, _: &Elevation| options.clone();
-        let world = WorldTerrain::new(
-            WorldTerrainOptions {
-                seed,
-                tin: tolerance,
-                ..WorldTerrainOptions::default()
-            },
-            Arc::new(source),
-        )
-        .expect("valid world");
+        let options = WorldTerrainOptions {
+            seed,
+            ..WorldTerrainOptions::default()
+        };
+        let patch = Patch::new(&options, |_| recipe.terrain.clone());
+        let terrain = patch.centre();
         let counted = Counted {
-            world: &world,
+            terrain,
             reads: AtomicUsize::new(0),
         };
         for level in first..=last {
@@ -110,7 +109,7 @@ fn main() {
             for z in -n / 2..n - n / 2 {
                 for x in -n / 2..n - n / 2 {
                     let key = ChunkKey::new(x, z, level);
-                    // Build the regions first, then time.
+                    // Build once untimed, then time.
                     let build = || {
                         let cache = ContractCache::new(&tolerance);
                         build_chunk_with(&counted, key, &tolerance, &cache).expect("built")
@@ -128,7 +127,7 @@ fn main() {
                     reads += counted.reads.swap(0, Ordering::Relaxed) as f64 / 3.0;
                     tris += mesh.triangles.len() as f64;
                     ms += fastest;
-                    errors.extend(errors_of(TinIndex::new(Arc::new(mesh)), &world, key));
+                    errors.extend(errors_of(TinIndex::new(Arc::new(mesh)), terrain, key));
                 }
             }
             let count = (n * n) as f64;
@@ -147,16 +146,16 @@ fn main() {
     }
 }
 
-/// How far the mesh of chunk `key` misses the ground of `world`, in metres,
-/// at 256 × 256 points a quarter of a lattice step off the samples.
-fn errors_of(index: TinIndex, world: &WorldTerrain, key: ChunkKey) -> Vec<f64> {
+/// How far the mesh of chunk `key` misses the ground of `terrain`, in
+/// metres, at 256 × 256 points a quarter of a lattice step off the samples.
+fn errors_of(index: TinIndex, terrain: &Terrain, key: ChunkKey) -> Vec<f64> {
     let step = key.size() / 64.0;
     let points: Vec<DVec2> = (0..256 * 256)
         .map(|i| {
             key.min_corner() + (DVec2::new((i % 256) as f64, (i / 256) as f64) + 0.5) * step / 4.0
         })
         .collect();
-    let truth = world.surfaces(&points, FeatureLevel::FINEST);
+    let truth = terrain.surfaces(&points, FeatureLevel::FINEST);
     points
         .iter()
         .zip(truth)

@@ -202,8 +202,10 @@ them. A small enough jitter keeps every region touching exactly its six
 lattice neighbours, at any warp strength, which is what Biome selection
 assumes. The limit is a shift of `(2 − √3) / 2`, about 0.134 of the
 spacing, along each axis: four sites around an edge can then only just
-reach one circle. The layout stays under it. It has no corner drift and
-merges no short edges.
+reach one circle. The layout stays under it, at a `jitter` of at most
+0.25 (a shift of 0.125). It merges no short edges. Biome selection reads
+its fields at the unshifted lattice points, so the shift never changes a
+Biome.
 
 ### 2. Domain warp instead of border warp
 
@@ -256,9 +258,9 @@ Looked up 2026-12-17:
   unwarped lattice, so a warp of any strength does not touch it. Whether
   a neighbour preference ("no desert beside glacier") holds on the
   ground depends on the graph's layout (see "The two graph layouts"):
-  with sites on the lattice, regions touch exactly those six at any warp
-  strength; with jittered sites, cells also touch regions beyond the
-  six, with or without a warp.
+  in a weighted World, whose jitter is capped, regions touch exactly
+  those six before the warp; with freely jittered sites, cells also touch
+  regions beyond the six, with or without a warp.
 - **Ecotope cover between regions** (`procgena_biome`, `coverage.rs`, and
   `gpu/coverage.rs` and `gpu/placement.rs`) reads each region's warped
   boundary polygon and its edge list, and collects cover offers per
@@ -268,9 +270,8 @@ Looked up 2026-12-17:
   negotiate their cover on.
 - **`RegionGraph::region_at`** assumes a warped border moves only between
   the two regions on it, and checks only the straight owner's
-  neighbours. Nothing replaces it on the CPU: section 1's candidate
-  lists answer what the host needs, and the owner comes back from the
-  GPU.
+  neighbours. The host works owners out with the shader's formula instead
+  (decision 15), and no World uses this method.
 - **The terrain border field, `stitch.rs` and the seam tests**, all of
   which this design removes.
 - **Studio's World map**, which draws the outlines.
@@ -510,9 +511,8 @@ Replace the `Zone`, `Edge`, `Segment`, profile and `scales` buffers with:
 - per site in a list: its region's id, its region's `Relief` index, its
   blend width (one for the ground and one for cover, where a list serves
   both), and its site's offset from the block's origin, which the shader
-  uses only to put the sites in order of distance. The id is what an
-  owner read back from the GPU names, and it breaks an exact tie between
-  two sites for the owner;
+  uses only to put the sites in order of distance. The id breaks an exact
+  tie between two sites for the owner;
 - per pair in a list: the bisector as a unit normal `n_ij` and an offset
   `b_ij`, worked out on the host in `f64` from the block's origin. The
   shader's `t_ij = n_ij · q + b_ij` then has no large numbers to cancel

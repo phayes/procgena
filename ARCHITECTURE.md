@@ -26,7 +26,7 @@ There are two complementary stacks. The **ground stack** plans and constructs th
 ```mermaid
 flowchart TD
     W[World: seed, scale, region graph, biome selection]
-    W --> WT[WorldTerrain: regional ground planning]
+    W --> WT[WorldTerrain: regions, borders and terrain settings]
     W --> B[Biome: one instance per region]
     B --> T[Terrain definition]
     T --> WT
@@ -178,7 +178,7 @@ The selector reads the canonical **unwarped** region topology, not terrain heigh
 
 ### 4.2 WorldTerrain and seams
 
-`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` and boundary policy through sources supplied by the World, without knowing Biomes. The signed `base.elevation` in each Terrain recipe is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Regional plans read neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
+`WorldTerrain` turns region definitions into coherent land. It obtains `TerrainOptions` through a source supplied by the World, without knowing Biomes, and describes the regions, their borders and their settings; the GPU samples the blended ground from that description. The signed `base.elevation` in each Terrain recipe is part of its local relief above E. It participates in border blending and leaves the shared elevation field, selector inputs and sea level unchanged. Any regional plan reads neighbouring resolved settings, not neighbouring completed plans. Planning remains analytic or bounded per region, with no world-wide simulation or mutable exploration frontier.
 
 There are three independent continuity problems: geographical region geometry, geometric terrain continuity, and ecological cover continuity. The World owns the first, WorldTerrain the second, and Biomes the third. All three are worked out per point from one shared lookup, with no stored border geometry and nothing agreed between regions ([implicit region blending](docs/implicit-region-blending.md)):
 
@@ -632,9 +632,9 @@ Y = 0 and clips them using their interpolated ground heights. It shares
 the ground’s depth buffer. Picking targets the ground. Mesh export uses the committed terrain
 triangles across the full preview extent.
 
-The World editor uses `World::biomes` and the region graph to draw a
-top-down map. A background worker builds a padded patch with one extra
-ring for the edge policy. A patch is reusable only for the same immutable
+The World editor uses `World::biomes` and the regions' outlines, traced
+from the same lookup as the ground, to draw a top-down map. A background
+worker builds a padded patch. A patch is reusable only for the same immutable
 World and a viewport within its bounds. The map needs no terrain plans
 or meshes. Field overlays, zoom and comparison with the initial draw
 are view state. Selection settings, pins and authored bumps belong to

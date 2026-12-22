@@ -144,7 +144,7 @@ impl BlendedLand {
     /// The region `p` lies in, or `None` beyond the graph. Near a border,
     /// the cover there can belong to a neighbour.
     pub fn region_at(&self, p: DVec2) -> Option<RegionKey> {
-        lookup::owner(&self.graph, p + self.warp.displacement(p))
+        lookup::region_on_ground(&self.graph, &self.warp, p)
     }
 
     /// Every region whose cover could grow within `radius` metres of

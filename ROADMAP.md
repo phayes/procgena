@@ -545,8 +545,7 @@ A05, A09); the user has not accepted it as a milestone yet.
   `--example measures_dump`. The relief height (`GroundSite::relief_height`)
   is not filled: see the G4a report. G4b is next.
 - **Status (2026-11-25): G4b built.** `Terrain::annotate(p)` (and
-  `SampleDetail::Labels` on `query`, `WorldTerrain::annotate`, the
-  `LabelField` trait, `HeightTile::sample_labelled`) gives `Labels`: one
+  `SampleDetail::Labels` on `query`, the `LabelField` trait, `HeightTile::sample_labelled`) gives `Labels`: one
   `Landform` (plain, slope, cliff, ridge, peak, valley, basin, riverbed,
   pondbed, road, riverbank, shore), each with a name and a colour, and
   `Flags` (underwater, river, pond, road, road bank, wet). Water and
@@ -658,11 +657,9 @@ A05, A09); the user has not accepted it as a milestone yet.
   bit-identical heights. Shared border nodes were measured (at most about
   10% gain) and not built. Warped borders still cost about 2.7× straight
   ones, from their piece count; that is left for the performance sweep.
-  **W4 is built (2026-11-24):** `WorldTerrain` builds a lattice world's
-  regions on demand from a `TerrainSource` closure, caching each region's
-  settings, plan (converged generator and offers) and terrain; its seams
-  pass on warped borders on flat, tilted and curved land, and its centre
-  region matches a `StitchedWorld` of the same polygons bit for bit. The
+  **W4 is built:** `WorldTerrain` gives an endless world's regions, their
+  borders and their settings from a `TerrainSource` closure. Its ground is
+  sampled on the GPU ([IB](#ib-implicit-region-blending)). The
   region size check moves to RS. Terrain base elevation is local (item 11).
   W6 covers the image example and drainage measurement.
 
@@ -745,11 +742,9 @@ level.
   - **No compound regions.** Regions are never merged into larger
     addressable units; elongated or irregular Biome areas come from
     same-recipe neighbours meeting across invisible borders.
-  - **Stronger border warp** on borders between different Biomes or
-    Terrains: larger amplitude and a second, longer wavelength on the
-    existing border wiggle, so borders meander, limited only by the
-    self-crossing check. Borders between same-Biome, same-Terrain
-    regions stay straight, as the world-generation plan specifies.
+  - **Stronger border warp** on every border: larger amplitude and a
+    longer wavelength, so borders meander. Its strength is settled in
+    [IB](#ib-implicit-region-blending).
   - **Rivers and roads on small regions:** revisit whether they can
     cross smaller regions (for example, sizing the crossing clearance
     from the widest river or road this World's recipes make, not a fixed
@@ -881,35 +876,27 @@ algorithm may replace it):
   what it shows and what is left.
 - **Weighted selection (2026-11-25, plan
   `docs/procgena-world-generation-plan.md`): W0a–W0f.1
-  done except the terrain fast path of W0d.1. W0g still open.** An optional, versioned
+  done. W0g still open.** An optional, versioned
   `biome_selection` in `WorldOptions` (absent: the first-match rules, as
   before) draws each unpinned region's Biome from field suitability
   (prevalence and Gaussian preferences) and a symmetric affinity table, then
   redraws it `iterations` times from its six lattice neighbours' previous
   draws (seed key `"world.biome.selection"`). Adjacency is the six
   neighbours of the hexagonal lattice and fields are read at the
-  unjittered lattice point (decided by the user 2026-11-25: same-Biome
-  edges stay straight, only cross-Biome edges are warped, and corners may
-  drift by a capped amount that never changes which hexes touch, so
-  selection never depends on geometry it sets). W0d.1 decided by the user
-  2026-11-25: corners always drift by a seed-only offset; point pins use
-  that straight, Biome-independent outline (`World::pin_region_at`),
-  while `region_at` and `biome_at` give the region whose land is there;
-  an edge stays straight when both sides share a Biome recipe key;
-  version 1 takes the new geometry in place, and rule-based worlds keep
-  today's. Built as `RegionGraph::lattice` (sites on the lattice, corners
-  drifting up to a quarter of a lattice edge at full `jitter`), an
-  `EdgePolicy` for which edges warp, `RegionGraph::outline_at`,
-  `RegionKey::lattice_neighbours` and `WorldTerrain::with_lattice_regions`. One
+  unjittered lattice point, so selection never depends on the regions'
+  shapes. The regions themselves follow [IB](#ib-implicit-region-blending):
+  every border is warped, and sites move off the lattice by at most a
+  `jitter` of 0.25, which never changes which regions touch. A pin given
+  as a point pins the region `region_at` gives there. Built as
+  `RegionGraph::lattice`, `RegionKey::lattice_neighbours` and
+  `WorldTerrain::with_lattice_regions`. One
   selector serves `World::biome`, the batch `World::biomes` and the
-  terrain source, with its own graph and E (no cycle, no land built).
+  terrain source, with its own graph and E, so there is no cycle.
   Random access matches a whole-patch simulation. Cost: about 28 µs per
   single query at K = 3 and 2 µs per region in a batch; no cache needed.
   `large_world` draws weighted maps (`--weighted`, `--iterations`,
   `--temperature`, `--strength`) through one `World::biomes` batch and
-  reports patch sizes and lone regions. Left: skipping border negotiation
-  on same-Biome borders (a speed-up only; regions still differ in their
-  local choices, so it needs a proof and measurements first), and tuning
+  reports patch sizes and lone regions. Left: tuning
   the default selection settings (W0g).
 - **Interactive World editor (W0f.1) built.** Studio opens native World
   recipes with a pannable regional map, field overlays, initial draw,
@@ -1875,10 +1862,9 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
 - **Decided by the user 2026-12-21:**
   - The GPU's placement is the authority. Queries, physics and export read
     asynchronous snapshots of placed chunks; nothing places on the CPU.
-  - Until generated Worlds use the blended ground
-    ([IB](#ib-implicit-region-blending)), Studio may place cover on it as a
-    preview, without water or road rules. Placement in a World reads the
-    committed TIN.
+  - Studio may place cover on the sampled blended ground
+    ([IB](#ib-implicit-region-blending)) as a preview, without water or
+    road rules. Placement in a World reads the committed TIN.
   - Copies of two Biomes may stand closer than either's spacing where
     their patches meet. Hard footprints still never overlap. Add shared
     spacing if it looks wrong.
@@ -2243,6 +2229,11 @@ recommendations accepted).
   (TE5). Border negotiation per tier (TE4a and TE4b) is parked.
 - **The GPU:** it takes the per-point drawing work (the preview), never
   the plans.
+- **Worlds no longer need TE1 to TE3.** Since 2026-12-22 `WorldTerrain`
+  plans and builds no regions on the CPU
+  ([IB](#ib-implicit-region-blending)). What they say about cancelling and
+  caching region builds applies only if roads and rivers bring regional
+  plans back.
 - **Names:** TE (terrain edits), to keep clear of S1 (Streaming).
 
 #### TE1: Stop wasted work
@@ -2513,11 +2504,10 @@ goals."
   - `procgena_terrain` has no Rayon and starts no threads: every
     sample, plan and build runs on the calling thread. The `rayon`
     feature and `batch.rs` are gone. (`procgena_stone` keeps Rayon.)
-  - `WorldTerrain`'s caches build each value once, on the thread that
-    asks first, with no off-thread builders and no work stealing.
-  - `procgena_terrain_bevy` reads every stream's chunks, and the region
-    builds inside them, on its one `terrain-worker` thread, one read at
-    a time. `TerrainPlugin::with_max_reads`, the viewer's and
+  - `WorldTerrain` keeps the settings of the regions used last, asked of
+    its source on the thread that needs them first.
+  - `procgena_terrain_bevy` reads every stream's chunks on its one
+    `terrain-worker` thread, one read at a time. `TerrainPlugin::with_max_reads`, the viewer's and
     `load_timeline`'s `--reads`, and the studio's 8 reads are gone.
 - **Done when:** a cold load is fast enough on that one thread. Until it
   is, speed work targets single-thread cost (TE5, TE6, "Border-pull
@@ -2711,8 +2701,12 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
 - **Status (2026-12-22):** design revised (weights as products over
   pairs of sites, candidate sites built per block on the host). The
   terrain stream (`procgena_terrain_bevy`) draws generated Worlds from the
-  blended ground; region lookups, pins and Studio's World map still use
-  stored borders. Built and tested:
+  blended ground, and every region lookup of a World (`region_at`,
+  `biome_at`, pins, Studio's World map and its clicks, `large_world`)
+  reads the same borders. `WorldTerrain` builds no land on the CPU; it
+  gives the regions, their outlines and their settings. Stored borders
+  remain only for terrains joined by hand (`StitchedWorld`), which carry
+  the tests of the parked rivers and roads. Built and tested:
   - the engine-free lookup (`procgena_terrain::lookup`): the regions
     that can matter in an area, their weights at a point, and the warp;
   - a terrain recipe's blend width, `edges.blend`;
@@ -2725,8 +2719,10 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
     which writes shaded images of the default world's blended ground;
   - Studio's Terrain editor, which shows a region and its neighbours on
     the blended ground, with outlines traced from the same lookup
-    (`lookup::outline`). The stored-border sampler it used is gone.
-    Its World map still draws stored outlines;
+    (`lookup::outline`);
+  - uneven regions in weighted Worlds: a site jitter of at most 0.25
+    (`MAX_LATTICE_JITTER`; the limit for six neighbours is 0.268), with
+    Biomes still chosen at the unjittered lattice;
   - the cover blend: one winning region per spot on the GPU
     (`Generator::sample_cover_area`, `sample_cover_points`), used by
     [GP](#gp-gpu-placement-and-masks) stage 2 and Studio's Biome preview.
@@ -2746,8 +2742,8 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   over seven warm runs after two warm-ups, for the ground of 8 × 8
   chunks of the default world with the built-in recipes, seed 1. Host
   is encoding and packing; GPU is submission to completion. The stored
-  path (`sample_planned`) also carves and writes water context, of
-  which these recipes have none. Mesh building is outside both.
+  path, which a World no longer has, also carved and wrote water context,
+  of which these recipes have none. Mesh building is outside both.
 
   | Chunks around a point | Borders wander by | Stored host | Stored GPU | Blended host | Blended GPU |
   |---|---:|---:|---:|---:|---:|
@@ -2804,14 +2800,13 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   warp's steepness is not checked, so a large amplitude for its
   wavelength can fold regions into patches.
 - **Next,** in order:
-  1. one region lookup for `region_at`, pins, Studio's World map and the
-     `large_world` example, with the small site jitter for weighted
-     Worlds, and no CPU height for a World;
-  2. merge terrains that share a wavelength, and keep contrast between
+  1. merge terrains that share a wavelength, and keep contrast between
      those that don't (section 4 of the design);
-  3. settle the warp's strength and the ocean and mountain blend widths
+  2. settle the warp's strength and the ocean and mountain blend widths
      from pictures, and check the warp's steepness;
-  4. remove the stored borders and the settings only they read.
+  3. remove the stored borders and the settings only they read. A World
+     already ignores `convergence.meeting`, `edges.stiffness`,
+     `edges.margin` and `regions.min_edge`.
 
 #### TR: Retire the CPU terrain height
 
@@ -2834,9 +2829,9 @@ deprecated and will be removed. The GPU WESL evaluation is the only
   region planning read the GPU field once they move; until then they
   stay off by default ([TF](#tf-terrain-features-as-proper-features)) and
   get their own milestones when that work is scheduled.
-- **Status (2026-12-22):** decided. The height of a whole World goes
-  first, as part of [IB](#ib-implicit-region-blending); the rest is not
-  started.
+- **Status (2026-12-22):** the CPU height of a whole World is gone, as
+  part of [IB](#ib-implicit-region-blending). A lone Terrain and
+  `StitchedWorld` still have theirs; removing those is not started.
 
 #### GPU1: Relief preview on the GPU
 
@@ -3081,9 +3076,8 @@ core `ContentHasher` for hashes, in a `tin` module of
     bank-top line. The ground has no crease at a bank top, so banks are
     the ground within `TinTolerance::water_band` (5 m) of the water's
     edge, which follows the water tolerance.
-  - **Lines:** `ChunkSource::lines_within` (Terrain and WorldTerrain;
-    a world merges the regions reaching into the box and lists a
-    crossing piece once). Rivers' lowest lines, water's edges (the
+  - **Lines:** `ChunkSource::lines_within` (a Terrain lists a crossing
+    piece once). Rivers' lowest lines, water's edges (the
     outline of all water together: capsule edges, arcs at bends and
     ends, sampled to a 5 cm chord) and pond shores are kept edges
     (`src/tin/water.rs`).
@@ -3139,8 +3133,9 @@ core `ContentHasher` for hashes, in a `tin` module of
   (`--example tin_detail`), so a little more can slip between samples.
 - **The setting:** `TinTolerance` gains `sampling` (`Adaptive` or
   `EveryMetre`) and named levels. One tolerance serves a whole world, so
-  edges match: `WorldTerrainOptions::tin`, which every `ChunkSource`
-  gives as `tin_tolerance()` (so physics and non-Bevy users build with
+  edges match: `WorldTerrainOptions::tin`, which a World gives as
+  `BlendSource::mesh_tolerance()` and a Terrain as
+  `ChunkSource::tin_tolerance()` (so physics and non-Bevy users build with
   it too), set in a World recipe as `ground_mesh` (a `level` and an
   optional open-land `error`, in `world.meta.yml`). The river and pond
   band keeps 0.10 m at every level. **Default `GENERAL`, chosen by the
@@ -3324,17 +3319,11 @@ core `ContentHasher` for hashes, in a `tin` module of
   - cheaper shading normals: done (interior vertices in `34e10a7`,
     border normals carried in the edge contracts by CT-T stage 5);
   - **follow-up for when features come back, TIN on the first read:** a
-    finest chunk read at an earlier tier builds its TIN at once when
-    `ChunkSource::level_change_known` says the fine tier changes nothing
-    there, answered from tiers already built (so the coarse picture is
-    never held up). On a cold load it helps once coarser chunks' upgrade
-    checks have built the fine tier: at 4 km with features off,
-    `load_timeline --tin` reads 253 chunks instead of 316. Finest chunks
-    read before then (and all of them when features make the fine tier
-    costly to check early) are still read twice. A settings-only fact,
-    "this region's later tiers add nothing" (no road, no river source of
-    its own, and no river flowing in from a neighbour), would let those
-    build the TIN on the first read too;
+    finest chunk read at an earlier tier could build its TIN at once where
+    the fine tier changes nothing. A settings-only fact, "this region's
+    later tiers add nothing" (no road, no river source of its own, and no
+    river flowing in from a neighbour), would answer that before any tier
+    is built;
   - hard normals on breaklines once CT3 or CT4 add breakline kinds;
   - TIN LODs and height textures;
   - canonical chunks prefetched for a gameplay radius (today they follow

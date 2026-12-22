@@ -73,7 +73,7 @@ settings:
     scale: exponential
   regions.jitter:
     label: Irregularity
-    description: "Moves the corners of weighted regions or the sites in first-match mode. Zero gives a regular lattice."
+    description: "How far each region's centre moves off a regular grid. Zero gives regular hexagons. Weighted Worlds use at most 0.25, so every region keeps its six neighbours."
     range: [0, 0.8]
     step: 0.01
   regions.min_edge:
@@ -85,7 +85,7 @@ settings:
   regions.warp.amplitude:
     label: Wiggle
     unit: m
-    description: "How far borders wander from straight lines between their corners. 0 keeps them straight."
+    description: "How far borders wander from straight lines. 0 keeps them straight."
     range: [0, 2000]
     step: 10
   regions.warp.wavelength:

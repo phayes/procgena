@@ -1,16 +1,14 @@
 //! A World of empty Biomes: Biomes follow the fields and pins, seeds are
-//! stable, and the land is the same whatever order it is built in.
+//! stable, and each region's land takes its Biome's settings.
 
 mod common;
 
 use std::borrow::Cow;
-use std::sync::{Arc, Mutex};
 
 use glam::{DVec2, IVec2};
 use procgena_biome::BiomeRecipe;
 use procgena_terrain::{
-    ElevationOptions, FeatureTier, HeightField, NoiseLayer, RegionId, RegionKey, RegionProgress,
-    fixtures,
+    ElevationOptions, NoiseLayer, RegionId, RegionKey, TerrainGenerator, fixtures,
 };
 use procgena_world::{
     BiomePin, BiomeRule, BiomeRules, FieldRange, World, WorldError, WorldOptions,
@@ -68,27 +66,10 @@ fn all_plains() -> BiomeRules {
     }
 }
 
-/// A neighbour of `region`: the region across its first edge.
+/// A neighbour of `region`: the region across the first side of its border.
 fn neighbour(world: &World, region: RegionId) -> RegionId {
-    world
-        .terrain()
-        .region(region)
-        .edges
-        .iter()
-        .find_map(|edge| edge.neighbor)
-        .expect("lattice regions have neighbours")
-}
-
-/// Heights on an `n` × `n` grid over the square from `a` to `b`, as bits.
-fn height_bits(field: &impl HeightField, a: DVec2, b: DVec2, n: usize) -> Vec<u32> {
-    let mut bits = Vec::with_capacity(n * n);
-    for i in 0..n {
-        for j in 0..n {
-            let t = DVec2::new(i as f64, j as f64) / (n - 1) as f64;
-            bits.push(field.height(a + (b - a) * t).to_bits());
-        }
-    }
-    bits
+    let sides = world.terrain().outline(region, 100.0).expect("in range");
+    sides[0].neighbour.id()
 }
 
 #[test]
@@ -203,20 +184,16 @@ fn pinned_regions_keep_their_biome() {
     }
 
     // In an all-plains World, only the pinned region has mountains, and
-    // its land is built from the mountains' Terrain.
+    // its land uses the mountains' Terrain.
     let world = common::world(options(3, all_plains())).expect("valid World");
     for region in regions(6).into_iter().filter(|&r| r != pinned) {
         let biome = world.biome(region);
         assert_eq!(biome.recipe.key, "plains");
         assert!(!biome.pinned);
     }
-    let terrain = world
-        .terrain()
-        .terrain_tier(pinned, FeatureTier::Rough)
-        .expect("pinned region builds");
     let mut expected = common::terrain("mountains").terrain.clone();
     expected.default_seed = 3;
-    assert_eq!(terrain.generator().options(), &expected);
+    assert_eq!(world.terrain().terrain_options(pinned), Ok(expected));
 }
 
 #[test]
@@ -281,98 +258,6 @@ fn seeds_are_stable() {
 }
 
 #[test]
-fn the_same_land_in_any_region_build_order() {
-    let options = WorldOptions {
-        seed: 11,
-        ..WorldOptions::default()
-    };
-    let a = common::world(options.clone()).expect("valid World");
-    let b = common::world(options).expect("valid World");
-    let first = RegionKey(IVec2::ZERO).id();
-    let second = neighbour(&a, first);
-    let (p, q) = (a.terrain().site(first), a.terrain().site(second));
-
-    // `a` builds as it samples, from the first region; `b` builds the second
-    // region first, then both at once on two threads.
-    let cold = height_bits(a.terrain().as_ref(), p, q, 41);
-    b.terrain().terrain(second).expect("region builds");
-    std::thread::scope(|s| {
-        for region in [second, first] {
-            let b = &b;
-            s.spawn(move || b.terrain().terrain(region).expect("region builds"));
-        }
-    });
-    let warm = height_bits(b.terrain().as_ref(), p, q, 41);
-    assert_eq!(cold, warm);
-    assert!(cold.iter().all(|&h| f32::from_bits(h).is_finite()));
-}
-
-#[test]
-fn the_land_is_shared_and_its_builds_are_told() {
-    // A World that counts the region stages it starts and finishes.
-    let told = Arc::new(Mutex::new(Vec::new()));
-    let hook = {
-        let told = Arc::clone(&told);
-        Arc::new(move |progress: &RegionProgress| told.lock().unwrap().push(*progress))
-    };
-    let world = common::world(WorldOptions::default())
-        .expect("valid World")
-        .with_progress(hook);
-
-    // A clone of its land builds the same regions it does.
-    let shared = Arc::clone(world.terrain());
-    let region = RegionKey(IVec2::ZERO).id();
-    shared.terrain(region).expect("region builds");
-    assert!(Arc::ptr_eq(&shared, world.terrain()));
-    let p = world.terrain().site(region);
-    assert_eq!(
-        world.terrain().height(p).to_bits(),
-        shared.height(p).to_bits()
-    );
-
-    // Every stage of that region was told starting and then finishing, and
-    // building it again tells nothing more.
-    let stages = |told: &[RegionProgress]| {
-        let mut started = Vec::new();
-        let mut finished = Vec::new();
-        for progress in told {
-            match *progress {
-                RegionProgress::Started { region: r, stage } if r == region => started.push(stage),
-                RegionProgress::Finished {
-                    region: r,
-                    stage,
-                    built,
-                    ..
-                } if r == region => {
-                    assert!(built, "{stage:?} built");
-                    finished.push(stage);
-                }
-                _ => {}
-            }
-        }
-        (started, finished)
-    };
-    let (started, finished) = stages(&told.lock().unwrap());
-    assert!(!started.is_empty());
-    let mut sorted_started = started.clone();
-    sorted_started.sort();
-    let mut sorted_finished = finished.clone();
-    sorted_finished.sort();
-    assert_eq!(sorted_started, sorted_finished);
-    let count = told.lock().unwrap().len();
-    world.terrain().terrain(region).expect("region builds");
-    assert_eq!(told.lock().unwrap().len(), count);
-}
-
-#[test]
-#[should_panic(expected = "before the land is shared")]
-fn progress_is_set_before_the_land_is_shared() {
-    let world = common::world(WorldOptions::default()).expect("valid World");
-    let _shared = Arc::clone(world.terrain());
-    let _ = world.with_progress(Arc::new(|_: &RegionProgress| {}));
-}
-
-#[test]
 fn one_terrain_recipe_gives_each_region_its_own_land() {
     // Plains everywhere, and a second Biome on the plains' Terrain.
     let steppe = BiomeRecipe {
@@ -403,36 +288,33 @@ fn one_terrain_recipe_gives_each_region_its_own_land() {
     assert_eq!(steppe.biome(region).recipe.key, "steppe");
 
     // Two regions on one recipe have the same settings, World seed
-    // included, but different land.
+    // included, but their own local seeds.
     let other = neighbour(&plains, region);
-    let here = plains
-        .terrain()
-        .terrain_tier(region, FeatureTier::Rough)
-        .expect("builds");
-    let there = plains
-        .terrain()
-        .terrain_tier(other, FeatureTier::Rough)
-        .expect("builds");
-    assert_eq!(here.generator().options(), there.generator().options());
-    assert_eq!(here.generator().options().default_seed, 5);
-    let site = plains.terrain().site(region);
-    let offset = plains.terrain().site(other) - site;
-    let (a, b) = (site - DVec2::splat(300.0), site + DVec2::splat(300.0));
-    assert_ne!(
-        height_bits(here.as_ref(), a, b, 11),
-        height_bits(there.as_ref(), a + offset, b + offset, 11)
-    );
+    let here = plains.terrain().terrain_options(region).expect("valid");
+    let there = plains.terrain().terrain_options(other).expect("valid");
+    assert_eq!(here, there);
+    assert_eq!(here.default_seed, 5);
+    let seed = plains.terrain_local_seed(region);
+    assert_ne!(seed, plains.terrain_local_seed(other));
 
-    // Switching the region to another Biome on the same Terrain keeps its
-    // land exactly.
-    let switched = steppe
-        .terrain()
-        .terrain_tier(region, FeatureTier::Rough)
-        .expect("builds");
-    assert_eq!(
-        height_bits(here.as_ref(), a, b, 11),
-        height_bits(switched.as_ref(), a, b, 11)
-    );
+    // The same settings give different land around each region's site.
+    let elevation = plains.terrain().elevation();
+    let ground = TerrainGenerator::new(here.clone())
+        .expect("valid")
+        .with_elevation(elevation.clone());
+    let relief = |region| -> Vec<u32> {
+        let site = plains.terrain().site(region);
+        (0..11 * 11)
+            .map(|k| site + DVec2::new(f64::from(k % 11), f64::from(k / 11)) * 60.0)
+            .map(|p| (ground.natural_height(p) - elevation.height(p)).to_bits())
+            .collect()
+    };
+    assert_ne!(relief(region), relief(other));
+
+    // Switching the region to another Biome on the same Terrain keeps the
+    // settings and seeds its land comes from.
+    assert_eq!(steppe.terrain().terrain_options(region), Ok(here));
+    assert_eq!(steppe.terrain_local_seed(region), seed);
 }
 
 #[test]
@@ -654,7 +536,8 @@ fn bad_settings_are_refused() {
         region: None,
         biome: "plains".to_owned(),
     };
-    for pin in [both, neither] {
+    let too_far = BiomePin::at(DVec2::new(1e300, 0.0), "plains");
+    for pin in [both, neither, too_far] {
         assert_eq!(
             refused(WorldOptions {
                 pins: vec![BiomePin::region(region, "plains"), pin],
@@ -698,7 +581,7 @@ fn bad_settings_are_refused() {
 
 #[test]
 fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
-    use procgena_terrain::ChunkSource;
+    use procgena_terrain::lookup::BlendSource;
     use procgena_terrain::tin::{DomainTolerance, TinTolerance};
     use procgena_world::{GroundMesh, GroundMeshLevel};
 
@@ -720,12 +603,12 @@ fn the_ground_mesh_setting_reaches_the_terrain_and_round_trips() {
         },
         ..TinTolerance::LOW_POLY
     };
-    assert_eq!(world.terrain().tin_tolerance(), expected);
+    assert_eq!(world.terrain().mesh_tolerance(), expected);
     assert_eq!(
         common::world(WorldOptions::default())
             .unwrap()
             .terrain()
-            .tin_tolerance(),
+            .mesh_tolerance(),
         TinTolerance::GENERAL
     );
 

@@ -2,18 +2,18 @@
 //! hashes, chunk edge contracts, refinement to a tolerance, and river and
 //! pond lines kept as edges.
 
-use std::sync::Arc;
+mod patch;
 
 use glam::DVec2;
+use patch::Patch;
 use procgena_terrain::tin::{
     ChunkEdgeKey, Cm, CmHeight, ConstraintKind, ContractCache, DomainTolerance, EdgeAxis,
     EdgeContract, ProbeAddr, TinChunk, TinTolerance, TinTriangle, build_chunk, build_chunk_with,
     sample_heights, triangulate,
 };
 use procgena_terrain::{
-    ChunkFeature, ChunkFeatureShape, ChunkKey, ChunkSource, Elevation, FeatureId, FeatureKind,
-    FeatureLevel, FeatureLine, Pond, RegionGraphOptions, RegionId, SurfacePoint, WorldTerrain,
-    WorldTerrainOptions, fixtures,
+    ChunkFeature, ChunkFeatureShape, ChunkKey, ChunkSource, FeatureId, FeatureKind, FeatureLevel,
+    FeatureLine, Pond, SurfacePoint, Terrain, fixtures,
 };
 
 /// Ground given by a function, at the finest level.
@@ -31,22 +31,6 @@ impl<F: Fn(DVec2) -> f64 + Sync> ChunkSource for Analytic<F> {
     }
     fn level_difference(&self, _: DVec2, _: DVec2, _: FeatureLevel) -> f32 {
         0.0
-    }
-}
-
-/// A world's ground read one point at a time, through the trait's
-/// default `surfaces`.
-struct Pointwise<'a>(&'a WorldTerrain);
-
-impl ChunkSource for Pointwise<'_> {
-    fn surface(&self, p: DVec2, level: FeatureLevel) -> SurfacePoint {
-        self.0.surface(p, level)
-    }
-    fn level(&self, level: FeatureLevel) -> FeatureLevel {
-        self.0.level(level)
-    }
-    fn level_difference(&self, min: DVec2, max: DVec2, from: FeatureLevel) -> f32 {
-        self.0.level_difference(min, max, from)
     }
 }
 
@@ -451,52 +435,6 @@ fn triangulating_given_vertices_keeps_the_border() {
     assert_eq!(mesh.vertices.len(), border + interior.len());
     assert_eq!(mesh.constraints.len(), border);
     assert_tiles_its_chunk(&mesh);
-}
-
-#[test]
-fn a_world_chunk_across_a_region_border_tiles_and_ignores_batching() {
-    // A small world of medium-scale plains, and a chunk whose corners lie
-    // in different regions.
-    let options = WorldTerrainOptions {
-        regions: RegionGraphOptions {
-            size: 2000.0,
-            min_edge: procgena_terrain::MIN_EDGE,
-            ..fixtures::regions_medium()
-        },
-        ..fixtures::world_medium()
-    };
-    let source = |_: RegionId, _: DVec2, _: &Elevation| fixtures::plains_medium().terrain.clone();
-    let world = WorldTerrain::new(options, Arc::new(source)).unwrap();
-    let key = (0..64)
-        .map(|i| ChunkKey::new(i, 0, 0))
-        .find(|k| {
-            let (lo, hi) = (k.min_corner(), k.max_corner());
-            world.region_at(lo) != world.region_at(DVec2::new(hi.x, lo.y))
-        })
-        .expect("a region border within 4 km of the origin");
-    let tolerance = TinTolerance::GENERAL;
-
-    let mesh = build_chunk(&world, key, &tolerance).unwrap();
-    assert_tiles_its_chunk(&mesh);
-    assert!(mesh.unmet.is_empty());
-    let pointwise = build_chunk(&Pointwise(&world), key, &tolerance).unwrap();
-    assert_eq!(pointwise.content_hash(), mesh.content_hash());
-
-    // Its neighbour across the border shares the edge.
-    let east = ChunkKey::new(key.x + 1, key.z, 0);
-    let neighbour = build_chunk(&world, east, &tolerance).unwrap();
-    let edge = ChunkEdgeKey::of_chunk(key)[1];
-    let x = edge.start().0;
-    let mut a: Vec<_> = mesh.vertices.iter().filter(|v| v.x == x).copied().collect();
-    let mut b: Vec<_> = neighbour
-        .vertices
-        .iter()
-        .filter(|v| v.x == x)
-        .copied()
-        .collect();
-    a.sort();
-    b.sort();
-    assert_eq!(a, b);
 }
 
 /// Ground given by a function, with rivers and ponds lying on it, each
@@ -1045,38 +983,54 @@ fn rippled_banks_stay_within_the_water_tolerance_everywhere() {
     assert!(near > 1000, "{near} points near the water");
 }
 
-/// A world of medium-scale rolling hills, built once and shared.
-fn river_world() -> &'static WorldTerrain {
-    static WORLD: std::sync::OnceLock<WorldTerrain> = std::sync::OnceLock::new();
-    WORLD.get_or_init(|| {
-        let source =
-            |_: RegionId, _: DVec2, _: &Elevation| fixtures::rolling_hills_medium().terrain.clone();
-        WorldTerrain::new(fixtures::world_medium(), Arc::new(source)).unwrap()
-    })
+/// The region at the origin of a medium-scale world of rolling hills, with
+/// its rivers, built once and shared.
+fn river_terrain() -> &'static Terrain {
+    static PATCH: std::sync::OnceLock<Patch> = std::sync::OnceLock::new();
+    PATCH
+        .get_or_init(|| {
+            Patch::new(&fixtures::world_medium(), |_| {
+                fixtures::rolling_hills_medium().terrain.clone()
+            })
+        })
+        .centre()
 }
 
 #[test]
-fn a_world_lists_each_feature_in_a_box_once() {
-    let world = river_world();
-    let terrain = world.terrain(world.region_at(DVec2::ZERO)).unwrap();
+fn a_terrain_lists_each_feature_in_a_box_once() {
+    let terrain = river_terrain();
     for (min, max) in [
         (DVec2::new(-300.0, -300.0), DVec2::new(300.0, 300.0)),
         (DVec2::new(-2000.0, -2000.0), DVec2::new(2000.0, 2000.0)),
     ] {
-        let lines = world.lines_within(min, max, FeatureLevel::FINEST);
+        let lines = terrain.lines_within(min, max, FeatureLevel::FINEST);
         // Sorted by id, each once.
         assert!(lines.windows(2).all(|w| w[0].id <= w[1].id && w[0] != w[1]));
-        // Every feature of the region at the centre is there.
-        for feature in terrain.lines_within(min, max, FeatureLevel::FINEST) {
-            assert!(lines.contains(&feature), "{:?} is missing", feature.id);
+        // Every feature that can change the ground there is listed.
+        let ids: Vec<FeatureId> = lines.iter().map(|line| line.id).collect();
+        for id in terrain.features_within(min, max) {
+            assert!(ids.contains(&id), "{id:?} is missing");
+        }
+        // So is every river with a point in the box.
+        let within = |p: &DVec2| p.cmpge(min).all() && p.cmple(max).all();
+        for river in terrain.rivers() {
+            if let Some(p) = river.points.iter().find(|p| within(p)) {
+                let listed = lines.iter().any(|line| match &line.shape {
+                    ChunkFeatureShape::Line(line) => line.points.contains(p),
+                    ChunkFeatureShape::Pond(_) => false,
+                });
+                assert!(listed, "the river through {p} is missing");
+            }
         }
     }
+    assert!(!terrain.rivers().is_empty());
+    let all = DVec2::splat(2000.0);
+    assert!(!terrain.features_within(-all, all).is_empty());
 }
 
 #[test]
-fn world_rivers_are_lines_in_the_ground() {
-    let world = river_world();
-    let terrain = world.terrain(world.region_at(DVec2::ZERO)).unwrap();
+fn a_terrains_rivers_are_lines_in_the_ground() {
+    let terrain = river_terrain();
     let river = terrain
         .rivers()
         .iter()
@@ -1088,14 +1042,14 @@ fn world_rivers_are_lines_in_the_ground() {
     let (x, z) = ((mid.x / 64.0).floor() as i64, (mid.y / 64.0).floor() as i64);
     let block = [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)];
     let tolerance = TinTolerance::GENERAL;
-    let meshes = build_block(world, block, &tolerance);
+    let meshes = build_block(terrain, block, &tolerance);
 
     // The lowest line and the water's outline are kept.
     let (lo, hi) = (
         ChunkKey::new(x, z, 0).min_corner(),
         ChunkKey::new(x + 1, z + 1, 0).max_corner(),
     );
-    let water: Vec<ChunkFeature> = world
+    let water: Vec<ChunkFeature> = terrain
         .lines_within(lo, hi, FeatureLevel::FINEST)
         .into_iter()
         .filter(|f| f.id.kind != FeatureKind::Road)
@@ -1119,7 +1073,7 @@ fn world_rivers_are_lines_in_the_ground() {
                 ((a.x.0 + b.x.0) / 2, (a.z.0 + b.z.0) / 2),
             ] {
                 let at = DVec2::new(px as f64, pz as f64) / 100.0;
-                let level = world
+                let level = terrain
                     .water_level(at)
                     .unwrap_or_else(|| panic!("no water on the lowest line at {at}"));
                 let height = mesh_height(mesh, (px, pz)).expect("the mesh covers its chunk");
@@ -1254,25 +1208,16 @@ fn edges_and_tolerances_of_different_levels_are_their_own() {
 }
 
 #[test]
-fn a_world_chunk_at_a_coarse_level_tiles_and_meets_its_neighbour() {
-    let source = |id: RegionId, _: DVec2, _: &Elevation| {
-        if id.0.is_multiple_of(2) {
-            fixtures::plains_medium().terrain.clone()
-        } else {
-            fixtures::rolling_hills_medium().terrain.clone()
-        }
-    };
-    let world = WorldTerrain::new(fixtures::world_medium(), Arc::new(source)).unwrap();
-    let tolerance = world.tin_tolerance();
+fn a_terrain_chunk_at_a_coarse_level_tiles_and_meets_its_neighbour() {
+    let terrain = river_terrain();
+    let tolerance = terrain.tin_tolerance();
     let cache = ContractCache::new(&tolerance);
     let key = ChunkKey::new(0, 0, 3);
     let east = ChunkKey::new(1, 0, 3);
-    let mesh = build_chunk_with(&world, key, &tolerance, &cache).unwrap();
-    let neighbour = build_chunk(&world, east, &tolerance).unwrap();
+    let mesh = build_chunk_with(terrain, key, &tolerance, &cache).unwrap();
+    let neighbour = build_chunk(terrain, east, &tolerance).unwrap();
     assert_tiles_its_chunk(&mesh);
     assert!(mesh.unmet.is_empty() && neighbour.unmet.is_empty());
     let edge = ChunkEdgeKey::of_chunk(key)[1];
     assert_eq!(on_edge(&mesh, edge), on_edge(&neighbour, edge));
-    let pointwise = build_chunk(&Pointwise(&world), key, &tolerance).unwrap();
-    assert_eq!(pointwise.content_hash(), mesh.content_hash());
 }

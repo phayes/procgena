@@ -69,16 +69,16 @@ pub(crate) struct BiomeSelector {
     affinity: Affinity,
     /// The catalogue index of each pinned region's Biome.
     pins: HashMap<RegionId, usize>,
-    /// The World's lattice graph, whose sites are the lattice points the
-    /// fields are read at.
+    /// The World's lattice graph at jitter 0, whose sites are the lattice
+    /// points the fields are read at.
     lattice: RegionGraph,
 }
 
 impl BiomeSelector {
     /// The selector for checked `options` in a World with seed `seed`,
     /// vertical scale `vertical`, a catalogue of `n` Biomes and `pins` by
-    /// catalogue index. `lattice` is the World's region graph as a
-    /// [`RegionGraph::lattice`]. `index` turns a Biome key into its
+    /// catalogue index. `lattice` is a [`RegionGraph::lattice`] of the
+    /// World's region size at jitter 0. `index` turns a Biome key into its
     /// catalogue index.
     ///
     /// # Errors
@@ -112,8 +112,8 @@ impl BiomeSelector {
         })
     }
 
-    /// The lattice point of `region`: its site, where its fields are read.
-    /// It doesn't depend on the jitter or on any Biome.
+    /// The lattice point of `region`, where its fields are read. It
+    /// doesn't depend on the World's jitter or on any Biome.
     pub fn site(&self, region: RegionId) -> DVec2 {
         self.lattice.site(RegionKey::from_id(region))
     }
@@ -290,7 +290,11 @@ mod tests {
         pins: HashMap<RegionId, usize>,
     ) -> BiomeSelector {
         options.validate().unwrap();
-        let lattice = RegionGraph::lattice(RegionGraphOptions::default(), seed).unwrap();
+        let regular = RegionGraphOptions {
+            jitter: 0.0,
+            ..RegionGraphOptions::default()
+        };
+        let lattice = RegionGraph::lattice(regular, seed).unwrap();
         BiomeSelector::new(options, seed, lattice, 1.0, CATALOGUE.len(), pins, index).unwrap()
     }
 
