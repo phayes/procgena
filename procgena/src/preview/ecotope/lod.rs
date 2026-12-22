@@ -1,9 +1,13 @@
 //! Projected size alone selects placed asset detail. Only dense ground
 //! cover goes through the existing card and mesh allocation.
-use super::{Far, Group, Scene};
+use super::{
+    Far, Group, Scene,
+    solids::{Choice, Chosen, Sight},
+};
 use crate::preview::render::{AssetLod, Batch, Draw, SHADOW_PIXELS, Transforms, View};
 use glam::{Vec2, Vec3};
-use wgpu::{BufferDescriptor, BufferUsages, Device};
+use std::collections::BTreeMap;
+use wgpu::{BufferDescriptor, BufferUsages, CommandEncoder, Device};
 
 // Keep the pre-existing default for dense cover, isolated from assets.
 const COVER_TRIANGLES: u32 = 1 << 20;
@@ -39,14 +43,28 @@ impl Geometry {
     }
 }
 
-/// Returns a radius in metres that encloses the measured mesh around its placement point
-/// at scale 1, including the offset into the ground.
-pub(super) fn mesh_reach(measured: &procgena_gpu::Measured) -> f32 {
-    // Allow for the farthest box corner and the vertical shift after rotation.
-    let corner = Vec3::from(measured.min)
-        .abs()
-        .max(Vec3::from(measured.max).abs());
-    corner.length() + measured.embed.abs()
+/// The measured size of a simplified mesh. The default is for a specimen without one.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Simplified {
+    #[cfg(test)]
+    pub triangles: u32,
+    /// Radius in metres enclosing the mesh around its placement point at scale 1,
+    /// including the offset into the ground.
+    pub reach: f32,
+}
+
+impl Simplified {
+    pub fn new(measured: procgena_gpu::Measured) -> Self {
+        // Allow for the farthest box corner and the vertical shift after rotation.
+        let corner = Vec3::from(measured.min)
+            .abs()
+            .max(Vec3::from(measured.max).abs());
+        Self {
+            #[cfg(test)]
+            triangles: measured.triangles,
+            reach: corner.length() + measured.embed.abs(),
+        }
+    }
 }
 
 /// Returns a radius in metres that encloses the measured mesh and its voxel volume around
@@ -122,16 +140,16 @@ fn allocate_cover(candidates: &mut [CoverCandidate], budget: u32) {
 }
 
 #[derive(Default)]
-struct Split {
-    far: Vec<Matrix>,
-    meshes: Vec<Matrix>,
-    lower: Vec<Matrix>,
+pub(super) struct Split {
+    pub far: Vec<Matrix>,
+    pub meshes: Vec<Matrix>,
+    pub lower: Vec<Matrix>,
 }
 
 /// The lower mesh is optional. A specimen without one takes the same
 /// direct route in both automatic modes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Route {
+pub(super) enum Route {
     Direct,
     Reduced,
     Voxlets,
@@ -146,7 +164,7 @@ impl Route {
         }
     }
 
-    fn start(self) -> f32 {
+    pub fn start(self) -> f32 {
         match self {
             Self::Direct => 96.,
             Self::Reduced => 56.,
@@ -156,7 +174,8 @@ impl Route {
 }
 
 impl Split {
-    fn asset(&mut self, mut m: Matrix, pixels: f32, route: Route) {
+    // Keep in step with `choose` in shaders/solids.wesl.
+    pub fn asset(&mut self, mut m: Matrix, pixels: f32, route: Route) {
         if route == Route::Reduced && pixels > 176. {
             let full = smooth((pixels - 176.) / 64.);
             if full < 1. {
@@ -208,7 +227,7 @@ impl Group {
                 .is_some_and(|geo| geo.size.length() * self.max_scale * ppm >= SHADOW_PIXELS),
             pick_id: index as u32 + 1,
             mesh: &self.variant.mesh,
-            transforms: self.transforms.clone().into(),
+            transforms: self.transforms.clone(),
             draw: self.variant.far.draw(),
         }
     }
@@ -216,8 +235,14 @@ impl Group {
 
 impl Scene {
     /// Count actual geometry draws for diagnostics, including transitions.
+    /// Submit the commands of the batches first.
     #[cfg(test)]
-    pub(in crate::preview) fn mesh_counts(&self, batches: &[Batch<'_>]) -> (u64, u64) {
+    pub(in crate::preview) fn mesh_counts(
+        &self,
+        device: &Device,
+        queue: &wgpu::Queue,
+        batches: &[Batch<'_>],
+    ) -> (u64, u64) {
         let mut meshes = 0;
         let mut triangles = 0;
         for batch in batches {
@@ -230,13 +255,13 @@ impl Scene {
             if !matches!(batch.draw, Draw::Mesh) {
                 continue;
             }
-            let copies = u64::from(batch.transforms.count());
+            let copies = u64::from(batch.transforms.drawn(device, queue));
             meshes += copies;
             triangles += copies
-                * u64::from(if lower {
-                    batch.mesh.vertex_count / 3
-                } else {
-                    v.geometry.get().unwrap().unwrap().triangles
+                * u64::from(match batch.transforms.live_draw(device, queue) {
+                    Some([vertices, _]) => vertices / 3,
+                    None if lower => v.lower_size.get().unwrap().unwrap().triangles,
+                    None => v.geometry.get().unwrap().unwrap().triangles,
                 });
         }
         (meshes, triangles)
@@ -244,6 +269,7 @@ impl Scene {
     pub(super) fn instance_batches(
         &self,
         device: &Device,
+        encoder: &mut CommandEncoder,
         view: View,
         size: [u32; 2],
     ) -> Vec<Batch<'_>> {
@@ -261,11 +287,14 @@ impl Scene {
         let pan = Vec2::from_array(view.pan) * half;
         let edge = Vec2::new(size[0] as f32, size[1] as f32) / (2. * ppm);
         let mut candidates = Vec::new();
+        let mut choices = Vec::new();
         let mut splits = Vec::with_capacity(self.groups.len());
         for (group, g) in self.groups.iter().enumerate() {
             let route = match g.variant.far {
                 Far::Cover(_) => None,
-                Far::Voxlets(_) => Some(Route::new(view.asset_lod, g.variant.lower.is_some())),
+                Far::Voxlets(_) => {
+                    Some(Route::new(view.asset_lod, g.variant.simplified().is_some()))
+                }
             };
             let geometry = g.variant.geometry.get().copied().flatten();
             let Some(geo) = geometry.filter(|s| {
@@ -280,9 +309,26 @@ impl Scene {
                 splits.push(None);
                 continue;
             };
-            let mut split = Split::default();
             let nominal = geo.size.max_element() * ppm;
             let diagonal = geo.size.length();
+            // The GPU picks the level of each solid copy.
+            if let (Some(rows), Some(route)) = (&g.rows, route) {
+                let lower = g.variant.simplified();
+                choices.push((
+                    group,
+                    Choice {
+                        rows: rows.clone(),
+                        pixels: nominal,
+                        diagonal,
+                        start: route.start(),
+                        mesh: &g.variant.mesh,
+                        lower: lower.filter(|_| route == Route::Reduced),
+                    },
+                ));
+                splits.push(None);
+                continue;
+            }
+            let mut split = Split::default();
             for (index, m) in g.placements.iter().enumerate() {
                 let root = Vec3::from_slice(&m[12..]);
                 let framed = root - centre;
@@ -308,7 +354,7 @@ impl Scene {
                             root.x.to_bits(),
                             root.z.to_bits(),
                         )) - 0.5);
-                let lower = g.variant.lower.as_ref().filter(|_| pixels < threshold);
+                let lower = g.variant.simplified().filter(|_| pixels < threshold);
                 candidates.push(CoverCandidate {
                     group,
                     index,
@@ -326,6 +372,17 @@ impl Scene {
             }
             splits.push(Some(split));
         }
+        let sight = Sight {
+            right: right.extend(pan.x).to_array(),
+            up: up.extend(pan.y).to_array(),
+            edge: edge.to_array(),
+        };
+        let (chosen, choices): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
+        let solids = self
+            .solids
+            .iter()
+            .flat_map(|s| s.choose(device, encoder, sight, &choices));
+        let mut chosen: BTreeMap<usize, Chosen> = chosen.into_iter().zip(solids).collect();
         allocate_cover(&mut candidates, COVER_TRIANGLES);
         for c in candidates {
             let m = self.groups[c.group].placements[c.index];
@@ -350,6 +407,24 @@ impl Scene {
         let mut start = 0;
         let mut batches = Vec::with_capacity(self.groups.len());
         for (i, (g, split)) in self.groups.iter().zip(splits).enumerate() {
+            if let Some(Chosen { far, lower, full }) = chosen.remove(&i) {
+                let v = &g.variant;
+                let simplified = lower.zip(v.lower.as_ref());
+                let draws = [
+                    Some((far, v.far.draw(), &v.mesh)),
+                    simplified.map(|(copies, mesh)| (copies, Draw::Mesh, mesh)),
+                    Some((full, Draw::Mesh, &v.mesh)),
+                ];
+                let draws = draws.into_iter().flatten();
+                batches.extend(draws.map(|(transforms, draw, mesh)| Batch {
+                    mesh,
+                    cast_shadow: true,
+                    pick_id: i as u32 + 1,
+                    transforms,
+                    draw,
+                }));
+                continue;
+            }
             let Some(split) = split else {
                 batches.push(g.batch(i, ppm));
                 continue;

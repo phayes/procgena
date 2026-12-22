@@ -239,16 +239,46 @@ pub enum Frame<'a> {
     },
 }
 
-/// A batch owns a handle to either a resident transform buffer or a
-/// subrange of the frame's packed mesh and impostor transforms.
+/// Reads part of a buffer back once the submitted work is done.
+#[cfg(test)]
+fn read_words(
+    device: &Device,
+    queue: &Queue,
+    buffer: &Buffer,
+    bytes: std::ops::Range<u64>,
+) -> Vec<u32> {
+    let staging = device.create_buffer(&BufferDescriptor {
+        label: None,
+        size: bytes.end - bytes.start,
+        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_buffer_to_buffer(buffer, bytes.start, &staging, 0, staging.size());
+    queue.submit([encoder.finish()]);
+    staging.map_async(MapMode::Read, .., |r| r.unwrap());
+    device.poll(PollType::wait_indefinitely()).unwrap();
+    let view = staging.get_mapped_range(..).unwrap();
+    bytemuck::pod_collect_to_vec(&view)
+}
+
+/// A batch owns a handle to part of a buffer of transforms. A transform whose
+/// last element is 0 isn't drawn.
+#[derive(Clone)]
 pub struct Transforms {
     buffer: Buffer,
     bytes: std::ops::Range<u64>,
+    /// Whether the transforms stay the same from one frame to the next.
+    resident: bool,
+    /// The indirect draw that holds how many of them to draw, and its offset
+    /// in bytes. `None` draws them all.
+    draw: Option<(Buffer, u64)>,
 }
 
 impl Transforms {
     pub const STRIDE: u64 = size_of::<[f32; 16]>() as u64;
 
+    /// Transforms that hold for one frame.
     pub fn range(buffer: &Buffer, bytes: std::ops::Range<u64>) -> Self {
         debug_assert!(bytes.start <= bytes.end && bytes.end <= buffer.size());
         debug_assert!(
@@ -257,11 +287,75 @@ impl Transforms {
         Self {
             buffer: buffer.clone(),
             bytes,
+            resident: false,
+            draw: None,
         }
     }
 
+    /// Transforms that never change once the GPU has written them.
+    pub fn resident(buffer: &Buffer, bytes: std::ops::Range<u64>) -> Self {
+        Self {
+            resident: true,
+            ..Self::range(buffer, bytes)
+        }
+    }
+
+    /// Transforms that hold for one frame, for a mesh. The GPU writes how
+    /// many of the first ones to draw, and the mesh's vertices, in the
+    /// indirect draw `offset` bytes into `draws`.
+    pub fn counted(
+        buffer: &Buffer,
+        bytes: std::ops::Range<u64>,
+        draws: &Buffer,
+        offset: u64,
+    ) -> Self {
+        Self {
+            draw: Some((draws.clone(), offset)),
+            ..Self::range(buffer, bytes)
+        }
+    }
+
+    /// The number of transforms, which is the most that can be drawn.
     pub fn count(&self) -> u32 {
         ((self.bytes.end - self.bytes.start) / Self::STRIDE) as u32
+    }
+
+    /// How many transforms are drawn. Submit the commands that write them
+    /// first.
+    #[cfg(test)]
+    pub fn drawn(&self, device: &Device, queue: &Queue) -> u32 {
+        match self.live_draw(device, queue) {
+            Some([0, _]) => 0,
+            Some([_, instances]) => instances,
+            None if !self.buffer.usage().contains(BufferUsages::COPY_SRC) => self.count(),
+            None => self.read(device, queue).len() as u32,
+        }
+    }
+
+    /// The transforms that are drawn, read back from the GPU. Submit the
+    /// commands that write them first.
+    #[cfg(test)]
+    pub fn read(&self, device: &Device, queue: &Queue) -> Vec<[f32; 16]> {
+        let words = read_words(device, queue, &self.buffer, self.bytes.clone());
+        let rows = words.as_chunks::<16>().0.iter();
+        let mut rows: Vec<_> = rows.map(|m| m.map(f32::from_bits)).collect();
+        match self.live_draw(device, queue) {
+            Some([vertices, instances]) => {
+                rows.truncate(if vertices == 0 { 0 } else { instances as usize });
+                assert!(rows.iter().all(|m| m[15] != 0.), "a hidden copy is drawn");
+            }
+            None => rows.retain(|m| m[15] != 0.),
+        }
+        rows
+    }
+
+    /// How many vertices and instances the GPU chose to draw, or `None` if
+    /// it draws every transform. Submit the commands that choose first.
+    #[cfg(test)]
+    pub fn live_draw(&self, device: &Device, queue: &Queue) -> Option<[u32; 2]> {
+        let (draws, offset) = self.draw.as_ref()?;
+        let words = read_words(device, queue, draws, *offset..*offset + 16);
+        Some([words[0], words[1]])
     }
 
     fn slice_from(&self, first: u32) -> BufferSlice<'_> {
@@ -272,10 +366,7 @@ impl Transforms {
 
 impl From<Buffer> for Transforms {
     fn from(buffer: Buffer) -> Self {
-        Self {
-            bytes: 0..buffer.size(),
-            buffer,
-        }
+        Self::resident(&buffer, 0..buffer.size())
     }
 }
 
@@ -311,22 +402,30 @@ struct SunKey {
     span: f32,
     scale: f32,
     texels: f32,
-    casters: Vec<(Buffer, Buffer, Buffer)>,
+    casters: Vec<Caster>,
 }
+
+/// A specimen's voxels and bounds, and the transforms of its copies.
+type Caster = (Buffer, Buffer, Buffer, std::ops::Range<u64>);
 
 impl Batch<'_> {
     fn is_resident_caster(&self) -> bool {
-        self.cast_shadow
-            && matches!(self.draw, Draw::Voxlets(_))
-            && self.transforms.bytes == (0..self.transforms.buffer.size())
+        self.cast_shadow && matches!(self.draw, Draw::Voxlets(_)) && self.transforms.resident
     }
-    fn resident_caster(&self) -> Option<(Buffer, Buffer, Buffer)> {
+    fn resident_caster(&self) -> Option<Caster> {
         let Draw::Voxlets(field) = self.draw else {
             return None;
         };
         let t = &self.transforms;
-        self.is_resident_caster()
-            .then(|| (field.0.clone(), self.mesh.bounds.clone(), t.buffer.clone()))
+        let bounds = &self.mesh.bounds;
+        self.is_resident_caster().then(|| {
+            (
+                field.0.clone(),
+                bounds.clone(),
+                t.buffer.clone(),
+                t.bytes.clone(),
+            )
+        })
     }
 }
 
@@ -335,6 +434,7 @@ pub struct Stage {
     identity: Buffer,
     baker: RenderPipeline,
     voxels: voxels::Baker,
+    solids: std::sync::OnceLock<std::sync::Arc<super::ecotope::solids::Kernels>>,
     volume: RenderPipeline,
     packets: Packets,
     cast_volume: RenderPipeline,
@@ -610,6 +710,7 @@ impl Stage {
                 usage: BufferUsages::STORAGE,
                 mapped_at_creation: false,
             }),
+            solids: Default::default(),
             cast: pipeline("shadow_vertex", Some("mask")),
             cast_card: pipeline("card_cast", Some("card_mask")),
             pick: pipeline("pick_vertex", Some("id_at")),
@@ -1503,7 +1604,10 @@ fn draw_mesh(pass: &mut RenderPass<'_>, batch: &Batch<'_>) {
     }
     let mesh = batch.mesh;
     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-    if let Some(args) = &mesh.indirect {
+    if let Some((draws, offset)) = &batch.transforms.draw {
+        pass.set_vertex_buffer(1, batch.transforms.slice_from(0));
+        pass.draw_indirect(draws, *offset);
+    } else if let Some(args) = &mesh.indirect {
         // Each GPU mesher supplies a single-instance indirect draw.
         for i in 0..count {
             pass.set_vertex_buffer(1, batch.transforms.slice_from(i));
@@ -1617,6 +1721,18 @@ impl GroundPass {
             pass.set_bind_group(1, &geometry, &[]);
             tile.draw(pass);
         });
+    }
+}
+
+impl Stage {
+    /// The pipelines that prepare a Biome's solid copies. Pass the stage's
+    /// own device.
+    pub(super) fn solids(
+        &self,
+        device: &Device,
+    ) -> std::sync::Arc<super::ecotope::solids::Kernels> {
+        let new = || std::sync::Arc::new(super::ecotope::solids::Kernels::new(device));
+        self.solids.get_or_init(new).clone()
     }
 }
 

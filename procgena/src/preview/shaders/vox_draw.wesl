@@ -37,7 +37,9 @@ fn grid_radius(n: f32, width: f32) -> vec3f {
     return min(vec3f(0.5), ceil(0.5 * (hi - lo) * n / width + 0.001) / n);
 }
 
+// A copy whose transform ends in 0 isn't drawn: its box lies off the screen.
 fn proxy(t: InstanceTransform, i: u32, projection: mat4x4f, ppm: f32, screen: vec2f) -> Proxy {
+    if t.w.w == 0. { var skip: Proxy; skip.clip = vec4f(2,2,2,1); return skip; }
     let grid = cube();
     let size = grid.w / camera.entry.w;
     let x = t.x.xyz * size;
@@ -143,6 +145,11 @@ struct Placed {
 fn bin_copies(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= range_info.y {return;}
     let m = copies[range_info.x + id.x];
+    if m[3].w == 0. {
+        // The fill pass also sees copies that aren't drawn.
+        write_scene[range_info.z + id.x].rect = vec4f(0.);
+        return;
+    }
     let t = InstanceTransform(m[0], m[1], m[2], m[3]);
     let a = proxy(t, 0u, camera.view,camera.lod.x,camera.settings.xy);
     let b = proxy(t, 3u, camera.view,camera.lod.x,camera.settings.xy);

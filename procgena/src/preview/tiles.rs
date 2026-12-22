@@ -10,8 +10,13 @@ use procgena_gpu::Specimen;
 use procgena_terrain::ChunkKey;
 use std::{
     collections::BTreeMap,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    ops::Range,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
+use wgpu::{Buffer, BufferUsages, Device, util, util::DeviceExt};
 
 /// Terrain level for point placement. Each chunk covers a 128 m square.
 pub const LEVEL: u8 = 1;
@@ -90,15 +95,15 @@ fn layers(biomes: &Biomes) -> BTreeMap<LayerKey, Named<'_>> {
     layers
 }
 
-/// A consecutive range of instances in a batch that belong to one chunk.
+/// A consecutive range of instances that belong to one chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {
     /// The chunk containing the corner with the smallest x and z in the placement cell.
     /// The instance's root (its placement point) can lie in a neighbouring chunk.
     pub key: ChunkKey,
-    /// Zero-based index of the first instance in the batch's matrix list.
+    /// Zero-based index of the first instance.
     pub first: u32,
-    /// Number of consecutive matrices in this range, always at least one.
+    /// Number of consecutive instances in this range, always at least one.
     pub count: u32,
 }
 
@@ -108,11 +113,79 @@ pub struct Instances {
     pub item: Specimen,
     pub flora_id: Option<procgena_core::SpecimenId>,
     pub label: String,
-    pub matrices: Vec<[f32; 16]>,
-    /// Ranges of matrices grouped by owning chunk. For regional point placement, the ranges
-    /// cover `matrices` in order without gaps or overlaps. Cover and flat Ecotope previews
-    /// have no chunk ownership, so this list is empty.
-    pub runs: Vec<Run>,
+    pub copies: Copies,
+}
+
+/// Where the transforms of a batch come from.
+pub enum Copies {
+    /// Transforms in metres from the region's centre and origin height.
+    Listed(Vec<[f32; 16]>),
+    /// Rows that the GPU fills in from a [`Seating`].
+    Seated {
+        rows: Range<u32>,
+        /// How many of the rows hold a copy inside the window, at least one.
+        shown: u32,
+        /// The largest scale of any copy inside the window.
+        max_scale: f32,
+    },
+}
+
+/// A copy as placed: the three axes of its transform, then its root in metres from the centre
+/// of the chunk that owns it.
+type Placed = [f32; 12];
+
+/// Copies of one specimen that one chunk owns, as the GPU reads them. Keep the layout in step
+/// with `Run` in `shaders/solids.wesl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct SeatRun {
+    /// The window's edges from the chunk's centre in x and z. A root is inside if it lies
+    /// strictly between them.
+    low: [f32; 2],
+    high: [f32; 2],
+    /// The chunk's centre from the region's centre in x and z.
+    offset: [f32; 2],
+    /// Where the chunk's centre lies on the survey's grid: a sample, and the part of a step
+    /// beyond it.
+    fraction: [f32; 2],
+    cell: [i32; 2],
+    /// The first copy in [`Tiles::solids`].
+    source: u32,
+    /// The first row to fill in.
+    first: u32,
+    /// How far roots sink into the ground.
+    sink: f32,
+    pad: [u32; 3],
+}
+
+/// How the solid copies near a window are seated on its ground.
+#[derive(Default)]
+pub struct Seating {
+    /// What to fill in, in ascending order of rows without gaps.
+    pub runs: Vec<SeatRun>,
+    /// The chunk that owns the copies of each run.
+    pub owners: Vec<ChunkKey>,
+    /// How many rows there are in all.
+    pub rows: u32,
+}
+
+impl Seating {
+    /// Returns the rows of each chunk that owns some, in ascending order.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only the chunk index asks who owns the rows")
+    )]
+    pub fn owned(&self) -> Vec<Run> {
+        let ends = self.runs.iter().skip(1).map(|run| run.first);
+        let ends = ends.chain([self.rows]);
+        let runs = self.runs.iter().zip(&self.owners).zip(ends);
+        runs.map(|((run, &key), end)| Run {
+            key,
+            first: run.first,
+            count: end - run.first,
+        })
+        .collect()
+    }
 }
 
 // Keep the full identity for caching, even when two slots map to the same
@@ -187,99 +260,105 @@ struct Clip {
 }
 
 impl Clip {
-    /// Returns the world x and z of the root of an instance that `key` owns, or `None` if it
-    /// isn't strictly inside the square. Pass its transform relative to the chunk centre.
-    fn root(self, key: ChunkKey, transform: &Mat4) -> Option<DVec2> {
-        let root = transform.w_axis;
-        let p = centre(key) + DVec2::new(root.x.into(), root.z.into());
-        ((p - self.centre).abs().max_element() < self.span * 0.5).then_some(p)
+    /// Returns the square's edges in x and z from the centre of chunk `key`. They are rounded,
+    /// but still divide any two f32 coordinates as the exact edges do.
+    fn edges(self, key: ChunkKey) -> Edges {
+        // Round outwards to the nearest f32.
+        let low = |v: f64| {
+            let near = v as f32;
+            if f64::from(near) > v {
+                near.next_down()
+            } else {
+                near
+            }
+        };
+        let from = self.centre - centre(key);
+        let [lo, hi] = [from - self.span * 0.5, from + self.span * 0.5];
+        Edges {
+            low: Vec2::new(low(lo.x), low(lo.y)),
+            high: -Vec2::new(low(-hi.x), low(-hi.y)),
+        }
     }
 }
 
-/// Instances of one specimen within the survey square.
-struct Gathered {
+/// The edges of a [`Clip`] in x and z from the centre of a chunk.
+#[derive(Clone, Copy)]
+struct Edges {
+    low: Vec2,
+    high: Vec2,
+}
+
+impl Edges {
+    /// Tells whether a root at `xz` from the chunk's centre lies strictly inside the square.
+    fn hold(self, xz: Vec2) -> bool {
+        xz.cmpgt(self.low).all() && xz.cmplt(self.high).all()
+    }
+
+    /// Tells whether no spot in the box from `low` to `high` lies strictly inside the square.
+    fn miss(self, low: Vec2, high: Vec2) -> bool {
+        high.cmple(self.low).any() || low.cmpge(self.high).any()
+    }
+}
+
+/// Leaves out the copies placed over `survey` whose roots lie beyond the square its region
+/// shows.
+fn trim(survey: &Survey, cluster: &mut Cluster) {
+    let offset = survey.centre - survey.region.centre;
+    cluster.transforms.retain(|m| {
+        let root = offset + DVec2::new(m.w_axis.x.into(), m.w_axis.z.into());
+        root.abs().max_element() < survey.region.span * 0.5
+    });
+}
+
+/// The copies of one specimen in the whole region.
+struct Stand {
     /// Full specimen ID for flora, or `None` for other asset types.
     flora_id: Option<procgena_core::SpecimenId>,
-    /// Seed for generating the specimen shared by these instances.
+    /// Seed for generating the specimen the copies share.
     seed: u32,
-    /// Instance transforms with x and z relative to the survey centre.
-    transforms: Vec<Mat4>,
-    /// Ranges in `transforms` grouped by owning chunk. Empty for cover.
-    runs: Vec<Run>,
+    /// Ranges of the region's solids, in the order of its chunks.
+    runs: Vec<Owned>,
 }
 
-impl Gathered {
-    /// Takes the instances as placed over `survey`, owned by no chunk. Leaves out those whose
-    /// roots lie beyond the square its region shows.
-    fn over(survey: &Survey, mut cluster: Cluster) -> Self {
-        let offset = survey.centre - survey.region.centre;
-        cluster.transforms.retain(|m| {
-            let root = offset + DVec2::new(m.w_axis.x.into(), m.w_axis.z.into());
-            root.abs().max_element() < survey.region.span * 0.5
-        });
-        Self {
-            flora_id: cluster.flora_id,
-            seed: cluster.seed,
-            transforms: cluster.transforms,
-            runs: Vec::new(),
-        }
-    }
+/// The copies of one specimen that one chunk owns.
+struct Owned {
+    run: Run,
+    /// The corners of a box around their roots, in x and z from the chunk's centre.
+    low: Vec2,
+    high: Vec2,
+    /// The largest scale of any of them.
+    max_scale: f32,
+}
 
-    /// Appends one range of instances owned by `key` whose roots fall strictly inside `clip`.
-    /// Roots on the boundary are excluded.
-    ///
-    /// Pass `transforms` relative to the chunk centre. The stored x and z coordinates are
-    /// relative to `clip.centre`. Each root sits `sink` metres below the elevation returned
-    /// by `height` at its world x and z coordinates.
-    fn append(
-        &mut self,
-        key: ChunkKey,
-        transforms: &[Mat4],
-        clip: Clip,
-        sink: f32,
-        height: impl Fn(DVec2) -> f32,
-    ) {
-        let first = self.transforms.len();
-        for &m in transforms {
-            let Some(p) = clip.root(key, &m) else {
-                continue;
-            };
-            let local = p - clip.centre;
-            let mut matrix = m;
-            matrix.w_axis = Vec3::new(local.x as f32, height(p) - sink, local.y as f32).extend(1.);
-            self.transforms.push(matrix);
-        }
-        // Skip the range if clipping removed every instance.
-        let count = self.transforms.len() - first;
-        if count > 0 {
-            self.runs.push(Run {
-                key,
-                first: first as u32,
-                count: count as u32,
-            });
-        }
-    }
+/// Returns the largest scale of `copies`, or 0 if there are none.
+fn largest<'a>(copies: impl Iterator<Item = &'a Placed>) -> f32 {
+    copies
+        .map(|copy| Vec3::from_slice(copy).length())
+        .fold(0., f32::max)
 }
 
 struct Tile {
     key: ChunkKey,
     footprints: CachedFootprints,
-    groups: Groups,
+    /// How many point instances the chunk owns, of all specimens.
+    count: usize,
 }
 
-impl Tile {
-    /// Returns the total number of point instances in this chunk across all specimens.
-    fn count(&self) -> usize {
-        self.groups.values().map(|c| c.transforms.len()).sum()
-    }
-}
-
-/// The region's point instances grouped by owning chunk. A survey can include only part
-/// of a chunk's placement.
+/// The region's point instances grouped by specimen and owning chunk. A survey can include
+/// only part of a chunk's placement.
 #[derive(Default)]
 pub struct Tiles {
     /// Rows run in increasing z order, with x increasing within each row.
     tiles: Vec<Tile>,
+    stands: BTreeMap<Key, Stand>,
+    /// The copies of every stand, one after another.
+    solids: Vec<Placed>,
+    /// The same copies on the GPU, once a scene has drawn them.
+    resident: OnceLock<Buffer>,
+}
+
+fn root(copy: &Placed) -> Vec3 {
+    Vec3::from_slice(&copy[9..])
 }
 
 /// Returns the distance in metres beyond a chunk within which every footprint of its `layers`
@@ -318,11 +397,41 @@ fn tile_keys(region: &Region, overhang: f64) -> Vec<ChunkKey> {
 pub fn sampled(biomes: &Biomes, survey: &Survey) -> Result<Vec<Instances>, String> {
     let placed = survey.placement(biomes, None)?;
     let groups = group(&placed, around(biomes, &survey.region));
-    let groups = groups
-        .into_iter()
-        .map(|(k, c)| (k, Gathered::over(survey, c)))
-        .collect();
-    Ok(batches(&layers(biomes), survey, groups))
+    Ok(batches(&layers(biomes), listed(survey, groups)))
+}
+
+/// Lists the copies of `groups`, placed over `survey`, from the region's centre. Leaves out
+/// those beyond the square the region shows.
+fn listed(survey: &Survey, groups: Groups) -> BTreeMap<Key, Gathered> {
+    let delta = (survey.centre - survey.region.centre).as_vec2();
+    let offset = Vec3::new(delta.x, -survey.region.origin, delta.y).extend(0.);
+    let mut all = BTreeMap::new();
+    for (key, mut cluster) in groups {
+        trim(survey, &mut cluster);
+        if cluster.transforms.is_empty() {
+            continue;
+        }
+        let matrices = cluster.transforms.into_iter().map(|mut m| {
+            m.w_axis += offset;
+            m.to_cols_array()
+        });
+        let gathered = Gathered {
+            flora_id: cluster.flora_id,
+            seed: cluster.seed,
+            copies: Copies::Listed(matrices.collect()),
+        };
+        all.insert(key, gathered);
+    }
+    all
+}
+
+/// Copies of one specimen to show, at least one.
+struct Gathered {
+    /// Full specimen ID for flora, or `None` for other asset types.
+    flora_id: Option<procgena_core::SpecimenId>,
+    /// Seed for generating the specimen the copies share.
+    seed: u32,
+    copies: Copies,
 }
 
 /// Tells whether a region of `region`'s land holds a Biome other than the centre one.
@@ -331,43 +440,30 @@ fn around(biomes: &Biomes, region: &Region) -> impl Fn(RegionId) -> bool + Sync 
     move |id| !alike && id != centre
 }
 
-/// Makes the batches of `groups`, whose layers are listed in `layers`. Their transforms are
-/// relative to the centre of `survey`.
+/// Makes the batches of `groups`, whose layers are listed in `layers`.
 fn batches(
     layers: &BTreeMap<LayerKey, Named<'_>>,
-    survey: &Survey,
     groups: BTreeMap<Key, Gathered>,
 ) -> Vec<Instances> {
     let mut ordered = groups.into_iter().collect::<Vec<_>>();
     ordered.sort_by_key(|(k, _)| (std::cmp::Reverse(layers[&k.layer].layer.priority), k.layer));
 
-    let delta = (survey.centre - survey.region.centre).as_vec2();
-    let offset = Vec3::new(delta.x, -survey.region.origin, delta.y).extend(0.);
-    let mut batches = Vec::new();
-    for (key, gathered) in ordered {
-        if gathered.transforms.is_empty() {
-            continue;
-        }
+    let batch = |(key, gathered): (Key, Gathered)| {
         let Named { label, layer } = &layers[&key.layer];
         let asset = &layer.entries[&key.entry].asset;
         let item = Specimen {
             kind: asset.kind(),
             value: std::sync::Arc::new(asset.settings()),
         };
-        let matrices = gathered.transforms.into_iter().map(|mut m| {
-            m.w_axis += offset;
-            m.to_cols_array()
-        });
-        batches.push(Instances {
+        Instances {
             cover: layer.algorithm == Algorithm::Cover,
             flora_id: gathered.flora_id,
             item: item.seeded(gathered.seed),
             label: format!("{label} / {}", key.entry),
-            matrices: matrices.collect(),
-            runs: gathered.runs,
-        });
-    }
-    batches
+            copies: gathered.copies,
+        }
+    };
+    ordered.into_iter().map(batch).collect()
 }
 
 impl Tiles {
@@ -400,7 +496,7 @@ impl Tiles {
             .map_or(workers, |n| n.clamp(1, 16));
         let mut tiles = std::thread::scope(|scope| {
             let mut tasks = Vec::new();
-            let work = || -> Result<Vec<(usize, Tile)>, String> {
+            let work = || -> Result<Vec<(usize, Tile, Groups)>, String> {
                 let mut tiles = Vec::new();
                 while !stop.load(Ordering::Relaxed) {
                     let i = next.fetch_add(1, Ordering::Relaxed);
@@ -411,21 +507,21 @@ impl Tiles {
                     let placed = land.place(request)?;
                     let mut groups = group(&placed, &around);
                     // Leave out the instances of an edge chunk that lie beyond the square.
+                    let edges = shown.edges(key);
                     groups.retain(|_, cluster| {
-                        cluster.transforms.retain(|m| shown.root(key, m).is_some());
-                        !cluster.transforms.is_empty()
+                        let roots = &mut cluster.transforms;
+                        roots.retain(|m| edges.hold(Vec2::new(m.w_axis.x, m.w_axis.z)));
+                        !roots.is_empty()
                     });
                     // Such a chunk can still keep cover in the square clear.
                     let footprints = CachedFootprints::from_placement(&placed);
                     if !groups.is_empty() || !footprints.is_empty() {
-                        tiles.push((
-                            i,
-                            Tile {
-                                key,
-                                groups,
-                                footprints,
-                            },
-                        ));
+                        let tile = Tile {
+                            key,
+                            footprints,
+                            count: groups.values().map(|c| c.transforms.len()).sum(),
+                        };
+                        tiles.push((i, tile, groups));
                     }
                 }
                 Ok(tiles)
@@ -440,13 +536,69 @@ impl Tiles {
             Ok::<_, String>(all)
         })?;
         tiles.sort_unstable_by_key(|t| t.0);
-        Ok(Self {
-            tiles: tiles.into_iter().map(|(_, t)| t).collect(),
-        })
+        Ok(Self::join(
+            tiles.into_iter().map(|(_, tile, groups)| (tile, groups)),
+        ))
+    }
+
+    /// Joins the copies of each specimen across `tiles`, given in order. Each comes with the
+    /// copies it owns.
+    fn join(tiles: impl Iterator<Item = (Tile, Groups)>) -> Self {
+        let mut all = Self::default();
+        let mut stands = BTreeMap::<Key, Vec<(ChunkKey, Cluster)>>::new();
+        for (tile, groups) in tiles {
+            for (key, cluster) in groups {
+                stands.entry(key).or_default().push((tile.key, cluster));
+            }
+            all.tiles.push(tile);
+        }
+
+        for (key, clusters) in stands {
+            let (_, first) = &clusters[0];
+            let mut stand = Stand {
+                flora_id: first.flora_id,
+                seed: first.seed,
+                runs: Vec::with_capacity(clusters.len()),
+            };
+            for (key, cluster) in clusters {
+                let first = all.solids.len();
+                all.solids.extend(cluster.transforms.iter().map(|m| {
+                    let columns = [m.x_axis, m.y_axis, m.z_axis, m.w_axis];
+                    let columns = columns.map(|c| c.truncate().to_array());
+                    bytemuck::cast::<_, Placed>(columns)
+                }));
+                let copies = &all.solids[first..];
+                let roots = || copies.iter().map(|c| Vec2::new(c[9], c[11]));
+                stand.runs.push(Owned {
+                    run: Run {
+                        key,
+                        first: first as u32,
+                        count: copies.len() as u32,
+                    },
+                    low: roots().fold(Vec2::INFINITY, Vec2::min),
+                    high: roots().fold(Vec2::NEG_INFINITY, Vec2::max),
+                    max_scale: largest(copies.iter()),
+                });
+            }
+            all.stands.insert(key, stand);
+        }
+        all
     }
 
     pub fn count(&self) -> usize {
-        self.tiles.iter().map(Tile::count).sum()
+        self.solids.len()
+    }
+
+    /// Returns the region's solid copies on the GPU, as [`SeatRun`] reads them. Pass the same
+    /// device each time: the first call uploads them. There must be at least one copy.
+    pub fn resident(&self, device: &Device) -> &Buffer {
+        self.resident.get_or_init(|| {
+            device.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Solid copies of the region"),
+                usage: BufferUsages::STORAGE,
+                contents: bytemuck::cast_slice(&self.solids),
+            })
+        })
     }
 
     /// Returns the number of point instances `key` owns across the full region, including
@@ -455,46 +607,26 @@ impl Tiles {
         let order = |k: ChunkKey| (k.level, k.z, k.x);
         self.tiles
             .binary_search_by_key(&order(key), |t| order(t.key))
-            .map_or(0, |i| self.tiles[i].count())
+            .map_or(0, |i| self.tiles[i].count)
     }
 
-    /// Extract just the tiles intersecting this working set. Re-seat the
-    /// roots on the displayed triangles while preserving horizontal position.
-    ///
-    /// [`Instances::runs`] identifies the owning chunk for each point instance whose root
-    /// falls strictly inside the survey. Compare the total for a chunk across all batches
-    /// with [`Tiles::owned`] to see whether the survey includes all its instances.
-    pub fn instances(&self, biomes: &Biomes, survey: &Survey) -> Result<Vec<Instances>, String> {
+    /// Returns the batches to show over `survey`, and how to seat their solid copies on its
+    /// ground.
+    pub fn instances(
+        &self,
+        biomes: &Biomes,
+        survey: &Survey,
+    ) -> Result<(Vec<Instances>, Seating), String> {
         let layers = layers(biomes);
-        // Process one chunk at a time to keep its instances together in each specimen's batch.
-        let clip = Clip {
-            centre: survey.centre,
-            span: survey.span,
-        };
+        let (mut groups, seating) = self.seat(&layers, survey);
+
         // Cover can stand up to a cell beyond the survey too.
         let margin = 2. * overhang(&layers);
         let mut cached = CachedFootprints::default();
-        let mut groups = BTreeMap::<Key, Gathered>::new();
         for tile in &self.tiles {
-            if (centre(tile.key) - survey.centre).abs().max_element()
-                > (side() + survey.span) * 0.5 + margin
-            {
-                continue;
-            }
-            cached.include(&tile.footprints);
-            for (key, cluster) in &tile.groups {
-                let sink = layers[&key.layer].layer.entries[&key.entry].placement.sink;
-                groups
-                    .entry(key.clone())
-                    .or_insert_with(|| Gathered {
-                        seed: cluster.seed,
-                        flora_id: cluster.flora_id,
-                        transforms: Vec::new(),
-                        runs: Vec::new(),
-                    })
-                    .append(tile.key, &cluster.transforms, clip, sink, |p| {
-                        survey.height(p)
-                    });
+            let apart = (centre(tile.key) - survey.centre).abs().max_element();
+            if apart <= (side() + survey.span) * 0.5 + margin {
+                cached.include(&tile.footprints);
             }
         }
         // Apply the cached solid footprints in the same order as the
@@ -502,12 +634,120 @@ impl Tiles {
         // Place cover across the survey without assigning it to chunks.
         let cover = survey.placement(&only(biomes, Algorithm::Cover), Some(&cached))?;
         let cover = group(&cover, around(biomes, &survey.region));
-        groups.extend(
-            cover
-                .into_iter()
-                .map(|(key, cluster)| (key, Gathered::over(survey, cluster))),
-        );
-        Ok(batches(&layers, survey, groups))
+        groups.extend(listed(survey, cover));
+        Ok((batches(&layers, groups), seating))
+    }
+
+    /// Works out which solid copies stand on the ground of `survey`. Each chunk that shows some
+    /// of its copies of a specimen gets a row for all of them.
+    fn seat(
+        &self,
+        layers: &BTreeMap<LayerKey, Named<'_>>,
+        survey: &Survey,
+    ) -> (BTreeMap<Key, Gathered>, Seating) {
+        let clip = Clip {
+            centre: survey.centre,
+            span: survey.span,
+        };
+        let steps = f64::from(survey.side() - 1);
+        let mut seating = Seating::default();
+        let mut groups = BTreeMap::new();
+        for (key, stand) in &self.stands {
+            let sink = layers[&key.layer].layer.entries[&key.entry].placement.sink;
+            let (start, mut shown, mut max_scale) = (seating.rows, 0, 0f32);
+            for owned in &stand.runs {
+                let run = &owned.run;
+                let edges = clip.edges(run.key);
+                if edges.miss(owned.low, owned.high) {
+                    continue;
+                }
+
+                // Look at each copy only where the window cuts through them.
+                let (count, scale) = if edges.hold(owned.low) && edges.hold(owned.high) {
+                    (run.count, owned.max_scale)
+                } else {
+                    let inside = |copy: &&Placed| edges.hold(Vec2::new(copy[9], copy[11]));
+                    let inside = || self.owned_by(run).iter().filter(inside);
+                    (inside().count() as u32, largest(inside()))
+                };
+                if count == 0 {
+                    continue;
+                }
+                shown += count;
+                max_scale = max_scale.max(scale);
+
+                let middle = centre(run.key);
+                let at = ((middle - survey.centre) / survey.span + 0.5) * steps;
+                seating.runs.push(SeatRun {
+                    low: edges.low.to_array(),
+                    high: edges.high.to_array(),
+                    offset: (middle - survey.region.centre).as_vec2().to_array(),
+                    fraction: (at - at.floor()).as_vec2().to_array(),
+                    cell: at.floor().as_ivec2().to_array(),
+                    source: run.first,
+                    first: seating.rows,
+                    sink,
+                    pad: [0; 3],
+                });
+                seating.owners.push(run.key);
+                seating.rows += run.count;
+            }
+            if shown > 0 {
+                let gathered = Gathered {
+                    flora_id: stand.flora_id,
+                    seed: stand.seed,
+                    copies: Copies::Seated {
+                        rows: start..seating.rows,
+                        shown,
+                        max_scale,
+                    },
+                };
+                groups.insert(key.clone(), gathered);
+            }
+        }
+        (groups, seating)
+    }
+
+    /// Returns the copies in `run`.
+    fn owned_by(&self, run: &Run) -> &[Placed] {
+        &self.solids[run.first as usize..(run.first + run.count) as usize]
+    }
+
+    /// Returns what the GPU fills the rows of `seating` with, apart from rounding of the
+    /// heights. Pass the `survey` it was made for. The last element of a transform is 0 if the
+    /// copy lies outside the window.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the chunk index reads transforms on the host"
+        )
+    )]
+    pub fn seated(&self, seating: &Seating, survey: &Survey) -> Vec<[f32; 16]> {
+        let mut rows = Vec::with_capacity(seating.rows as usize);
+        for (i, run) in seating.runs.iter().enumerate() {
+            let end = seating.runs.get(i + 1).map_or(seating.rows, |r| r.first);
+            let edges = Edges {
+                low: run.low.into(),
+                high: run.high.into(),
+            };
+            let source = run.source as usize;
+            for copy in &self.solids[source..source + (end - run.first) as usize] {
+                let root = root(copy);
+                let inside = edges.hold(Vec2::new(root.x, root.z));
+                let at = centre(seating.owners[i]) + DVec2::new(root.x.into(), root.z.into());
+                let y = if inside {
+                    survey.height(at) - run.sink - survey.region.origin
+                } else {
+                    0.
+                };
+                let [x, z] = [run.offset[0] + root.x, run.offset[1] + root.z];
+                let axis = |i: usize| Vec3::from_slice(&copy[3 * i..]).extend(0.);
+                let last = Vec3::new(x, y, z).extend(f32::from(u8::from(inside)));
+                rows.push(Mat4::from_cols(axis(0), axis(1), axis(2), last).to_cols_array());
+            }
+        }
+        rows
     }
 }
 
@@ -524,20 +764,28 @@ mod tests {
             let centre = centre(tile.key);
             bytes.update(centre.x.to_le_bytes());
             bytes.update(centre.y.to_le_bytes());
-            for (key, cluster) in &tile.groups {
-                variants.insert((key, cluster.seed));
+            for (key, stand) in &cache.stands {
+                let mut runs = stand.runs.iter().map(|owned| &owned.run);
+                let Some(run) = runs.find(|run| run.key == tile.key) else {
+                    continue;
+                };
+                variants.insert((key, stand.seed));
                 for value in [
                     u32::from(key.layer.around),
                     key.layer.rule,
                     key.layer.layer,
                     key.entry.salt(),
                     key.slot,
-                    cluster.seed,
+                    stand.seed,
                 ] {
                     bytes.update(value.to_le_bytes());
                 }
-                for m in &cluster.transforms {
-                    bytes.update(bytemuck::bytes_of(&m.to_cols_array()));
+                for copy in cache.owned_by(run) {
+                    let [x, y, z, w]: [[f32; 3]; 4] = bytemuck::cast(*copy);
+                    let columns = [(x, 0.), (y, 0.), (z, 0.), (w, 1.)];
+                    for ([a, b, c], last) in columns {
+                        bytes.update(bytemuck::bytes_of(&[a, b, c, last]));
+                    }
                 }
             }
         }
@@ -551,9 +799,62 @@ mod tests {
         )
     }
 
+    /// A batch with the transforms of the copies inside the window.
+    struct Shown {
+        cover: bool,
+        item: Specimen,
+        flora_id: Option<procgena_core::SpecimenId>,
+        label: String,
+        matrices: Vec<[f32; 16]>,
+        /// Ranges of `matrices` by owning chunk, in order. Empty for listed copies.
+        runs: Vec<Run>,
+    }
+
+    /// Returns what `tiles` show over `survey`, with solid copies seated on the host.
+    fn shown(tiles: &Tiles, biomes: &Biomes, survey: &Survey) -> Vec<Shown> {
+        let (batches, seating) = tiles.instances(biomes, survey).unwrap();
+        let (seated, owned) = (tiles.seated(&seating, survey), seating.owned());
+        let show = |batch: Instances| {
+            let (mut matrices, mut runs) = (Vec::new(), Vec::new());
+            match batch.copies {
+                Copies::Listed(listed) => matrices = listed,
+                Copies::Seated {
+                    rows,
+                    shown,
+                    max_scale,
+                } => {
+                    for run in owned.iter().filter(|run| rows.contains(&run.first)) {
+                        let first = matrices.len() as u32;
+                        let all = &seated[run.first as usize..(run.first + run.count) as usize];
+                        matrices.extend(all.iter().filter(|m| m[15] != 0.));
+                        let count = matrices.len() as u32 - first;
+                        runs.push(Run {
+                            first,
+                            count,
+                            ..*run
+                        });
+                    }
+                    assert_eq!(matrices.len(), shown as usize, "{}", batch.label);
+                    let scale = |m: &[f32; 16]| Vec3::from_slice(m).length();
+                    let largest = matrices.iter().map(scale).fold(0., f32::max);
+                    assert_eq!(max_scale, largest, "{}", batch.label);
+                }
+            }
+            Shown {
+                cover: batch.cover,
+                item: batch.item,
+                flora_id: batch.flora_id,
+                label: batch.label,
+                matrices,
+                runs,
+            }
+        };
+        batches.into_iter().map(show).collect()
+    }
+
     /// Returns an order-sensitive digest and the total instance count. The digest includes
     /// labels, cover flags, seeds, flora IDs and matrices, but omits chunk ownership.
-    fn instance_digest(batches: &[Instances]) -> (String, usize) {
+    fn instance_digest(batches: &[Shown]) -> (String, usize) {
         use sha2::{Digest, Sha256};
         let mut bytes = Sha256::new();
         for batch in batches {
@@ -599,56 +900,45 @@ mod tests {
     }
 
     #[test]
-    fn gathering_keeps_each_copy_with_its_owner_and_clips_to_the_square() {
-        let at = |x: f32, z: f32| {
-            Mat4::from_scale_rotation_translation(
-                Vec3::splat(2.),
-                glam::Quat::from_rotation_y(0.5),
-                Vec3::new(x, 7., z),
-            )
-        };
-        let mut gathered = Gathered {
-            flora_id: None,
-            seed: 0,
-            transforms: Vec::new(),
-            runs: Vec::new(),
-        };
-        // Centre a 40 m square on the shared edge. Vary the height along both world axes
-        // so a misplaced root also gives the wrong elevation.
+    fn a_square_holds_the_roots_strictly_inside_its_edges() {
+        // Centre a 40 m square on the edge that two chunks share at x = 0.
         let clip = Clip {
             centre: DVec2::new(0., 64.),
             span: 40.,
         };
-        let height = |p: DVec2| (p.x + 2. * p.y) as f32;
+        let held = |key, roots: &[[f32; 2]]| -> Vec<bool> {
+            let edges = clip.edges(key);
+            roots.iter().map(|&xz| edges.hold(xz.into())).collect()
+        };
 
-        // The western chunk owns the second instance even though its root lies 6 m east
-        // of the shared edge at x = 0.
+        // The western chunk owns the second copy even though its root lies 6 m east of the
+        // shared edge. Roots on the edges of the square at x = -20 m and x = 20 m are out.
         let west = ChunkKey::new(-1, 0, LEVEL);
-        let copies = [at(10., 20.), at(70., -10.), at(44., 0.), at(83.5, 0.)];
-        gathered.append(west, &copies, clip, 0.5, height);
-        // The northern root falls outside the square, so it contributes no range.
+        let copies = [[10., 20.], [70., -10.], [44., 0.], [83.5, 0.], [84., 0.]];
+        assert_eq!(held(west, &copies), [false, true, false, true, false]);
         let north = ChunkKey::new(-1, -1, LEVEL);
-        gathered.append(north, &[at(60., 60.)], clip, 0.5, height);
-        // The eastern chunk contributes one root inside the square and one on its edge.
+        assert_eq!(held(north, &[[60., 60.]]), [false]);
         let east = ChunkKey::new(0, 0, LEVEL);
-        gathered.append(east, &[at(-60., -10.), at(-44., 0.)], clip, 0.25, height);
+        assert_eq!(held(east, &[[-60., -10.], [-44., 0.]]), [true, false]);
 
-        // Exclude both boundary roots at x = -20 m and x = 20 m.
-        let run = |key, first, count| Run { key, first, count };
-        assert_eq!(gathered.runs, [run(west, 0, 2), run(east, 2, 1)]);
-        let roots: Vec<_> = gathered
-            .transforms
-            .iter()
-            .map(|m| m.w_axis.truncate().to_array())
-            .collect();
-        assert_eq!(
-            roots,
-            [[6., 113.5, -10.], [19.5, 147., 0.], [4., 111.75, -10.]]
-        );
-        // Moving the roots must preserve rotation and scale.
-        for m in &gathered.transforms {
-            assert_eq!(m.x_axis, copies[0].x_axis);
-            assert_eq!(m.z_axis, copies[0].z_axis);
+        // An edge that no f32 can hold still divides them as an exact comparison would.
+        let clip = Clip {
+            centre: DVec2::new(1000.1, -7000.3),
+            span: 100.7,
+        };
+        for key in [ChunkKey::new(7, -55, LEVEL), ChunkKey::new(8, -56, LEVEL)] {
+            let edges = clip.edges(key);
+            let from = clip.centre - centre(key);
+            for side in [-0.5, 0.5] {
+                let edge = from + side * clip.span;
+                for near in [(edge.x as f32).next_down(), edge.x as f32] {
+                    for x in [near, near.next_up()] {
+                        let inside = (f64::from(x) - from.x).abs() < clip.span * 0.5;
+                        let xz = Vec2::new(x, from.y as f32);
+                        assert_eq!(edges.hold(xz), inside, "{key} {x}");
+                    }
+                }
+            }
         }
     }
 
@@ -673,6 +963,7 @@ mod tests {
         // addresses omitted from the cache.
         let land = region.land(&only(&biomes, Algorithm::Points));
         let mut copies = Vec::new();
+        let mut placed_as = Vec::new();
         let mut addresses = std::collections::HashSet::new();
         for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
             let key = ChunkKey::new(x, z, LEVEL);
@@ -688,6 +979,8 @@ mod tests {
                     assert!(addresses.insert(copy.address), "{key} repeats a copy");
                     let root = copy.transform.translation;
                     copies.push((centre(key) + DVec2::new(root.x.into(), root.z.into()), key));
+                    let sink = layer.settings.entries[&copy.entry].placement.sink;
+                    placed_as.push((copy.transform.matrix3, sink));
                     count += 1;
                 }
             }
@@ -734,7 +1027,7 @@ mod tests {
             near_origin(4, glam::IVec2::new(-2, 3)),
         ] {
             let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
-            let batches = cache.instances(&biomes, &survey).unwrap();
+            let batches = shown(&cache, &biomes, &survey);
             let mut seen = vec![0; copies.len()];
             let mut submitted = BTreeMap::<ChunkKey, usize>::new();
             for batch in &batches {
@@ -756,6 +1049,14 @@ mod tests {
                         if let Some(i) = find(root) {
                             assert_eq!(run.key, copies[i].1, "{window:?} {root}");
                             seen[i] += 1;
+                            // Seating keeps the rotation and scale, and sinks the root into
+                            // the ground at its spot.
+                            let (axes, sink) = placed_as[i];
+                            let m = Mat4::from_cols_array(m);
+                            assert_eq!(glam::Mat3A::from_mat4(m), axes);
+                            let ground = survey.height(copies[i].0) - region.origin;
+                            let above = m.w_axis.y - (ground - sink);
+                            assert!(above.abs() < 0.001, "{above} m above {root}");
                             crossed_seen += usize::from(crossed(&copies[i]));
                         }
                     }
@@ -818,7 +1119,7 @@ mod tests {
         let labels = |biomes: &Biomes| {
             let tiles = Tiles::populate(biomes, &region, &AtomicBool::new(false)).unwrap();
             let survey = Survey::sample(region.clone(), biomes, Window::default(), false).unwrap();
-            let batches = tiles.instances(biomes, &survey).unwrap();
+            let batches = shown(&tiles, biomes, &survey);
             let points = batches.iter().filter(|b| !b.cover);
             let total: usize = points.map(|b| b.matrices.len()).sum();
             assert_eq!(total, tiles.count());
@@ -867,13 +1168,16 @@ mod tests {
             let cover = |batches: Vec<Instances>| {
                 let cover = batches.into_iter().filter(|b| b.cover);
                 let mut all: Vec<_> = cover
-                    .flat_map(|b| b.matrices)
+                    .flat_map(|b| match b.copies {
+                        Copies::Listed(matrices) => matrices,
+                        Copies::Seated { .. } => panic!("{} is cover", b.label),
+                    })
                     .map(|m| m.map(f32::to_bits))
                     .collect();
                 all.sort_unstable();
                 all
             };
-            let cached = cover(tiles.instances(&biomes, &survey).unwrap());
+            let cached = cover(tiles.instances(&biomes, &survey).unwrap().0);
             assert!(
                 cached == cover(sampled(&biomes, &survey).unwrap()),
                 "{x}, {z}"
@@ -909,12 +1213,75 @@ mod tests {
                 [1600, 900],
             );
             let survey = Survey::sample(region.clone(), &mixed, window, false).unwrap();
-            let batches = tiles.instances(&mixed, &survey).unwrap();
+            let (batches, _) = tiles.instances(&mixed, &survey).unwrap();
             assert!(batches.iter().any(|b| !b.cover));
             if zoom == 1. {
                 let theirs = |b: &&Instances| b.label.starts_with("Neighbour: ");
                 assert!(batches.iter().any(|b| b.cover && theirs(&b)));
                 assert!(batches.iter().any(|b| b.cover && !theirs(&b)));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "times what a new view of a Biome costs before it is uploaded"]
+    fn measure_new_views() {
+        use std::time::Instant;
+        for name in ["pine_glade", "rock_garden"] {
+            let biomes = built_in(name);
+            let region = Region::new(&biomes).unwrap();
+            let tiles = Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap();
+            let margin = 2. * overhang(&layers(&biomes));
+            for zoom in [1., 8., 24., 96., 192.] {
+                let view = crate::preview::View {
+                    zoom,
+                    pitch: 60f32.to_radians(),
+                    ..Default::default()
+                };
+                let window = region.window(view, [1600, 900]);
+                let sample = || Survey::sample(region.clone(), &biomes, window, false).unwrap();
+                let survey = sample();
+                let mut solids = CachedFootprints::default();
+                let reach = (side() + survey.span) * 0.5 + margin;
+                for tile in &tiles.tiles {
+                    let apart = centre(tile.key) - survey.centre;
+                    if apart.abs().max_element() <= reach {
+                        solids.include(&tile.footprints);
+                    }
+                }
+                let cover = only(&biomes, Algorithm::Cover);
+
+                // Time each part in a loop of its own. The first two runs
+                // prepare pipelines and memory.
+                let median = |part: &mut dyn FnMut()| {
+                    let times = (0..11).map(|_| {
+                        let start = Instant::now();
+                        part();
+                        start.elapsed()
+                    });
+                    let mut times = times.skip(2).collect::<Vec<_>>();
+                    times.sort();
+                    times[4]
+                };
+                let sampled = median(&mut || drop(sample()));
+                let placing = median(&mut || {
+                    drop(survey.placement(&cover, Some(&solids)).unwrap());
+                });
+                let mut batches = Vec::new();
+                let all = median(&mut || batches = tiles.instances(&biomes, &survey).unwrap().0);
+                let count = |cover| {
+                    let batches = batches.iter().filter(|b| b.cover == cover);
+                    let copies = batches.map(|b| match &b.copies {
+                        Copies::Listed(matrices) => matrices.len(),
+                        Copies::Seated { shown, .. } => *shown as usize,
+                    });
+                    copies.sum::<usize>()
+                };
+                let [points, cover] = [count(false), count(true)];
+                eprintln!(
+                    "{name} {zoom}×: sample {sampled:.1?}, place cover {placing:.1?}, \
+                     cover and copies {all:.1?} for {points} solids and {cover} cover"
+                );
             }
         }
     }
@@ -934,7 +1301,7 @@ mod tests {
             );
             for window in windows() {
                 let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
-                let batches = cache.instances(&biomes, &survey).unwrap();
+                let batches = shown(&cache, &biomes, &survey);
                 let (digest, n) = instance_digest(&batches);
                 eprintln!(
                     "{name} {window:?}: {} batches, {n} instances, {digest}",

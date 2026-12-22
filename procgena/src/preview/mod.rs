@@ -725,7 +725,7 @@ fn draw_picture(
             ),
             None => None,
         };
-        let batches = scene.batches(device, camera, tile.size);
+        let batches = scene.batches(device, encoder, camera, tile.size);
         let frame = scene.frame(device, queue, camera, ground.as_ref());
         stage.draw_batches(
             queue, device, encoder, &batches, tile, view, camera, None, frame,
@@ -1139,7 +1139,7 @@ impl Renderer {
                         feedback.failure = None;
                         feedback.refining = refining || self.population.is_some();
                     }
-                    let batches = scene.batches(device, preview.view, size);
+                    let batches = scene.batches(device, &mut encoder, preview.view, size);
                     let terrain = self.terrain.as_ref().and_then(terrain::Stage::scene);
                     self.stage.draw_batches(
                         queue,

@@ -593,8 +593,14 @@ impl Survey {
             .collect()
     }
 
+    /// How many samples the survey has along each axis.
     pub fn side(&self) -> u32 {
         self.n as u32 + 1
+    }
+
+    /// The height of every sample in metres above sea level, along x first.
+    pub fn heights(&self) -> Vec<f32> {
+        self.points.iter().map(|p| p.height).collect()
     }
 }
 

@@ -36,13 +36,15 @@ impl Bounds {
 pub struct Run {
     /// Zero-based scene group index. Add one to get the picking ID.
     pub group: u32,
-    /// Index of the first instance in both the group's placement list and its transform buffer.
+    /// Index of the first instance among the group's transforms.
     pub first: u32,
-    /// Number of instances in the range, always at least one.
+    /// Number of instances in the range, at least one of which stands inside the survey.
     pub count: u32,
-    /// Box enclosing the placement points (roots) of these instances.
+    /// Number of these instances inside the survey.
+    shown: u32,
+    /// Box enclosing the placement points (roots) of the instances inside.
     roots: Bounds,
-    /// Upper bound on the scale factor in any direction across these instances.
+    /// Upper bound on the scale factor in any direction across the instances inside.
     stretch: f32,
 }
 
@@ -130,6 +132,8 @@ impl ChunkIndex {
     /// Pass `groups` in scene order. Pair each group's instance matrices with their ranges,
     /// using one nonempty range per owning chunk. Pass an empty range list for unowned groups.
     /// `owned` must return each chunk's total instance count before clipping to the survey.
+    /// Set the last element of a matrix to 0 if its instance lies outside the survey, and keep
+    /// at least one inside in each range.
     ///
     /// # Panics
     ///
@@ -146,13 +150,15 @@ impl ChunkIndex {
                     group: group as u32,
                     first: owner.first,
                     count: owner.count,
+                    shown: 0,
                     roots: Bounds {
                         min: Vec3::INFINITY,
                         max: Vec3::NEG_INFINITY,
                     },
                     stretch: 0.,
                 };
-                for m in &matrices[run.instances()] {
+                for m in matrices[run.instances()].iter().filter(|m| m[15] != 0.) {
+                    run.shown += 1;
                     let root = Vec3::from_slice(&m[12..15]);
                     run.roots = run.roots.union(Bounds {
                         min: root,
@@ -172,12 +178,12 @@ impl ChunkIndex {
             match index.chunks.last_mut() {
                 Some(entry) if entry.key == key => {
                     entry.runs.end = at + 1;
-                    entry.submitted += run.count;
+                    entry.submitted += run.shown;
                 }
                 _ => index.chunks.push(Entry {
                     key,
                     runs: at..at + 1,
-                    submitted: run.count,
+                    submitted: run.shown,
                     owned: owned(key),
                 }),
             }
@@ -208,10 +214,37 @@ impl ChunkIndex {
 }
 
 impl Scene {
-    /// Returns the scene's point instances indexed by owning chunk. The index is empty for
-    /// flat Ecotope previews, thumbnails and Biome previews still waiting for placement.
-    pub fn chunks(&self) -> &ChunkIndex {
-        &self.chunks
+    /// Indexes the scene's point instances by owning chunk, which works out all their
+    /// transforms again. The index is empty for flat Ecotope previews, thumbnails and Biome
+    /// previews still waiting for placement.
+    pub fn chunks(&self) -> ChunkIndex {
+        let (Some(tiles), Some(survey)) = (&self.tiles, self.survey()) else {
+            return ChunkIndex::default();
+        };
+        let matrices = tiles.seated(&self.seating, survey);
+        let runs = self.seating.owned();
+
+        // Give each group the rows it draws, and the runs among them counted from its first.
+        let groups: Vec<(Vec<tiles::Run>, &[Matrix])> = self
+            .groups
+            .iter()
+            .map(|group| {
+                let Some(rows) = &group.rows else {
+                    return Default::default();
+                };
+                let own = runs.iter().filter(|run| rows.contains(&run.first));
+                let own = own.map(|run| tiles::Run {
+                    first: run.first - rows.start,
+                    ..*run
+                });
+                (
+                    own.collect(),
+                    &matrices[rows.start as usize..rows.end as usize],
+                )
+            })
+            .collect();
+        let groups = groups.iter().map(|(runs, rows)| (&runs[..], *rows));
+        ChunkIndex::new(groups, |key| tiles.owned(key) as u32)
     }
 
     /// Returns a box enclosing the submitted instances of `chunk` at every level of detail,
@@ -228,7 +261,7 @@ impl Scene {
         chunk.bounds(|group| {
             let variant = &self.groups[group as usize].variant;
             let geometry: lod::Geometry = variant.geometry.get().copied().flatten()?;
-            let lower: f32 = variant.lower_reach.get().copied().flatten()?;
+            let lower: f32 = variant.lower_size.get().copied().flatten()?.reach;
             Some(geometry.reach.max(lower))
         })
     }

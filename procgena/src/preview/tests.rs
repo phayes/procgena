@@ -678,7 +678,7 @@ fn draw_biome_at_region_and_specimen_scales() {
     };
     let mut terrain = super::terrain::Stage::new(&d, &q).unwrap();
     let surface = terrain.biome_thumbnail(&d, &mut e, region).unwrap();
-    let far = scene.batches(&d, view, size);
+    let far = scene.batches(&d, &mut e, view, size);
     assert!(
         far.iter()
             .filter(|b| matches!(b.draw, Draw::Voxlets(_)))
@@ -749,14 +749,7 @@ fn draw_biome_at_region_and_specimen_scales() {
         data,
     )
     .unwrap();
-    let batches = near.batches(&d, view, size);
-    assert!(
-        batches
-            .iter()
-            .any(|b| matches!(b.draw, Draw::Mesh) && b.transforms.count() > 0)
-    );
-    let (meshes, triangles) = near.mesh_counts(&batches);
-    assert!(meshes > 0 && triangles > 0);
+    let batches = near.batches(&d, &mut e, view, size);
     let (tx, rx) = std::sync::mpsc::channel();
     stage.draw_batches(
         &q,
@@ -774,13 +767,15 @@ fn draw_biome_at_region_and_specimen_scales() {
     );
     q.submit([e.finish()]);
     d.poll(PollType::wait_indefinitely()).unwrap();
+    let (meshes, triangles) = near.mesh_counts(&d, &q, &batches);
+    assert!(meshes > 0 && triangles > 0);
     assert!(rx.try_recv().unwrap() > 0);
     let mut e = d.create_command_encoder(&Default::default());
     let (tx, rx) = std::sync::mpsc::channel();
     for tags in [true, false] {
         view.landforms = tags;
         view.coverage = !tags;
-        let batches = near.batches(&d, view, size);
+        let batches = near.batches(&d, &mut e, view, size);
         assert!(batches.is_empty());
         let frame = near.frame(&d, &q, view, terrain.scene());
         let tx = tx.clone();
@@ -899,7 +894,7 @@ fn measure_regional_drawing() {
             ..Default::default()
         };
         let mut e = d.create_command_encoder(&Default::default());
-        let batches = scene.batches(&d, view, size);
+        let batches = scene.batches(&d, &mut e, view, size);
         let terrain = super::terrain::Stage::new(&d, &q).unwrap();
         let surface = terrain
             .biome_thumbnail(&d, &mut e, scene.region().unwrap())
@@ -943,7 +938,7 @@ fn measure_regional_drawing() {
         let mut pictures = Vec::new();
         for draw_canopy in [false, true] {
             let mut e = d.create_command_encoder(&Default::default());
-            let mut draw = scene.batches(&d, view, size);
+            let mut draw = scene.batches(&d, &mut e, view, size);
             let mut frame = frame;
             if !draw_canopy
                 && let Frame::Biome {
@@ -1043,10 +1038,22 @@ fn measure_regional_drawing() {
             }
             let active = fine.as_ref().unwrap_or(&scene);
             assert!(!active.measuring());
-            let batches = active.batches(&d, view, size);
-            let (meshes, triangles) = active.mesh_counts(&batches);
+            let mut e = d.create_command_encoder(&Default::default());
+            let batches = active.batches(&d, &mut e, view, size);
+            q.submit([e.finish()]);
+            let (meshes, triangles) = active.mesh_counts(&d, &q, &batches);
             if name == "pine_glade" && zoom == 24. {
-                assert!(meshes > 0 && batches.iter().any(|b| matches!(b.draw, Draw::Voxlets(_))));
+                // Some trees are voxels and others meshes. Only solid groups
+                // have voxels, which leaves cover out.
+                let voxels = |b: &&Batch<'_>| matches!(b.draw, Draw::Voxlets(_));
+                let solid: std::collections::BTreeSet<_> =
+                    batches.iter().filter(voxels).map(|b| b.pick_id).collect();
+                let drawn = |far: bool| {
+                    let solid = batches.iter().filter(|b| solid.contains(&b.pick_id));
+                    let level = solid.filter(|b| voxels(b) == far);
+                    level.map(|b| b.transforms.drawn(&d, &q)).sum::<u32>()
+                };
+                assert!(meshes > 0 && drawn(true) > 0 && drawn(false) > 0);
             }
             let mut encoded = Vec::new();
             let mut durations = Vec::new();
@@ -1054,7 +1061,7 @@ fn measure_regional_drawing() {
                 view.yaw = View::default().yaw + i as f32 * 0.002;
                 let start = Instant::now();
                 let mut e = d.create_command_encoder(&Default::default());
-                let batches = active.batches(&d, view, size);
+                let batches = active.batches(&d, &mut e, view, size);
                 let mut frame = active.frame(&d, &q, view, Some(&surface));
                 if !use_tiles
                     && let Frame::Biome {

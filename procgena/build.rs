@@ -40,6 +40,7 @@ fn main() {
         ("vox_pack", false),
         ("vox_draw", false),
         ("impostors", false),
+        ("solids", false),
         ("biome", true),
         ("downsample", false),
         ("terrain", false),

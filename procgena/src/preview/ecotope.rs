@@ -8,18 +8,24 @@
 )]
 mod chunks;
 mod lod;
+pub(super) mod solids;
 #[cfg(test)]
 mod tests;
 
 use super::Subject;
 use super::atlas::Canopy;
 use super::biome::{Biomes, Region, Survey, Window};
+use super::render::Transforms;
 use super::render::{Batch, Draw, Frame, Ground, Stage, View};
-use super::tiles::{Instances, Tiles};
+use super::tiles::{Copies, Instances, Seating, Tiles};
 use glam::{DVec2, Mat4, Vec2};
 use procgena_biome::{EcotopePlacement, PlacementArea};
 use procgena_gpu::{Generator, GpuMesh, Specimen};
-use std::sync::{Arc, OnceLock};
+use solids::Solids;
+use std::{
+    ops::Range,
+    sync::{Arc, OnceLock},
+};
 use wgpu::{util::DeviceExt, *};
 
 pub const WIDTH: f32 = 24.;
@@ -32,6 +38,7 @@ pub const FLAT_CENTRE: f32 = 5.;
 pub(super) struct Prepared {
     survey: Option<Arc<Survey>>,
     sets: Vec<Instances>,
+    seating: Seating,
     tiles: Option<Arc<Tiles>>,
 }
 
@@ -62,6 +69,7 @@ impl Prepared {
             let placed = eco.place_flat(area, eco.default_seed)?;
             Ok(Self {
                 sets: Self::unpack(&placed),
+                seating: Seating::default(),
                 survey: None,
                 tiles: None,
             })
@@ -74,16 +82,17 @@ impl Prepared {
         thumbnail: bool,
         tiles: Option<Arc<Tiles>>,
     ) -> Result<Self, String> {
-        let sets = if thumbnail {
-            Vec::new()
+        let (sets, seating) = if thumbnail {
+            Default::default()
         } else if let Some(cache) = &tiles {
             cache.instances(biomes, &survey)?
         } else {
-            super::tiles::sampled(biomes, &survey)?
+            (super::tiles::sampled(biomes, &survey)?, Seating::default())
         };
         Ok(Self {
             survey: Some(survey),
             sets,
+            seating,
             tiles,
         })
     }
@@ -114,8 +123,7 @@ impl Prepared {
                         flora_id,
                         item,
                         label: format!("{} / {key}", layer.key()),
-                        matrices: transforms,
-                        runs: Vec::new(),
+                        copies: Copies::Listed(transforms),
                     });
                 }
             }
@@ -186,14 +194,26 @@ struct Variant {
     geometry: Arc<OnceLock<Option<lod::Geometry>>>,
     /// Radius in metres enclosing the simplified mesh around its root at scale 1.
     /// Unset while pending, `None` on failure and `Some(0.)` if there is no simplified mesh.
-    lower_reach: Arc<OnceLock<Option<f32>>>,
+    lower_size: Arc<OnceLock<Option<lod::Simplified>>>,
+}
+
+impl Variant {
+    /// Returns the simplified mesh once it is known to have something to draw.
+    fn simplified(&self) -> Option<&GpuMesh> {
+        let measured = self.lower_size.get().copied().flatten();
+        self.lower.as_ref().filter(|_| measured.is_some())
+    }
 }
 
 struct Group {
     variant: Arc<Variant>,
+    /// The rows of the scene's solids that hold the copies, or `None` if they are listed.
+    rows: Option<Range<u32>>,
+    /// The listed copies.
     placements: Vec<[f32; 16]>,
+    /// No copy has a larger scale.
     max_scale: f32,
-    transforms: Buffer,
+    transforms: Transforms,
 }
 
 pub(super) struct Scene {
@@ -201,8 +221,9 @@ pub(super) struct Scene {
     pub subject: Subject,
     pub tiles: Option<Arc<Tiles>>,
     groups: Vec<Group>,
-    /// Point instances grouped by the world chunk that owns them.
-    chunks: chunks::ChunkIndex,
+    /// How the solid copies are seated, and the copies themselves if there are any.
+    seating: Seating,
+    solids: Option<Solids>,
     canopy: Option<Canopy>,
     pub instances: usize,
     pub labels: Vec<String>,
@@ -242,25 +263,35 @@ impl Scene {
                 colours: Default::default(),
             })
         });
+        // Seat the solid copies on the ground of this window.
+        let solids = match (&data.tiles, &ground) {
+            (Some(tiles), Some(land)) if data.seating.rows > 0 => Some(Solids::new(
+                device,
+                encoder,
+                stage.solids(device),
+                tiles,
+                &data.seating,
+                &land.survey,
+            )?),
+            _ => None,
+        };
         let mut scene = Self {
             subject: subject.clone(),
             tiles: data.tiles,
             ground,
             groups: vec![],
-            chunks: Default::default(),
+            seating: data.seating,
+            solids,
             canopy: None,
             instances: 0,
             labels: vec![],
         };
-        // Keep the ownership ranges in the same order as the scene groups.
-        let mut owners = Vec::new();
         for Instances {
             cover,
             flora_id,
             item,
             label,
-            matrices: transforms,
-            runs,
+            copies,
         } in data.sets
         {
             let regional = scene.ground.is_some();
@@ -301,16 +332,16 @@ impl Scene {
                     let _ = measured.set(result.ok().map(lod::Geometry::new));
                 });
                 // The simplified mesh can extend beyond the full mesh. Measure both.
-                let lower_reach = Arc::new(OnceLock::new());
+                let lower_size = Arc::new(OnceLock::new());
                 match &lower {
                     Some(lower) => {
-                        let measured = lower_reach.clone();
+                        let measured = lower_size.clone();
                         lower.measure(device, encoder, move |result| {
-                            let _ = measured.set(result.ok().map(|m| lod::mesh_reach(&m)));
+                            let _ = measured.set(result.ok().map(lod::Simplified::new));
                         });
                     }
                     None => {
-                        let _ = lower_reach.set(Some(0.));
+                        let _ = lower_size.set(Some(Default::default()));
                     }
                 }
                 Arc::new(Variant {
@@ -320,33 +351,45 @@ impl Scene {
                     lower,
                     far,
                     geometry,
-                    lower_reach,
+                    lower_size,
                 })
             };
-            scene.instances += transforms.len();
             scene.labels.push(label);
-            // Only dense cover is subsampled in the flat preview.
-            let placements = if !regional && cover {
-                let stride = transforms.len().div_ceil(30000);
-                transforms.into_iter().step_by(stride).collect()
-            } else {
-                transforms
+            let group = match copies {
+                Copies::Seated {
+                    rows,
+                    shown,
+                    max_scale,
+                } => {
+                    scene.instances += shown as usize;
+                    let solids = scene.solids.as_ref().ok_or("Solid copies without ground")?;
+                    Group {
+                        variant,
+                        max_scale,
+                        transforms: solids.transforms(&rows),
+                        placements: Vec::new(),
+                        rows: Some(rows),
+                    }
+                }
+                Copies::Listed(transforms) => {
+                    scene.instances += transforms.len();
+                    // Only dense cover is subsampled in the flat preview.
+                    let placements = if !regional && cover {
+                        let stride = transforms.len().div_ceil(30000);
+                        transforms.into_iter().step_by(stride).collect()
+                    } else {
+                        transforms
+                    };
+                    Group {
+                        variant,
+                        max_scale: placements.iter().map(lod::scale).fold(0., f32::max),
+                        transforms: buffer(device, &placements).into(),
+                        placements,
+                        rows: None,
+                    }
+                }
             };
-            scene.groups.push(Group {
-                variant,
-                max_scale: placements.iter().map(lod::scale).fold(0., f32::max),
-                transforms: buffer(device, &placements),
-                placements,
-            });
-            owners.push(runs);
-        }
-        // Only cached regional placements identify the chunk that owns each instance.
-        if let Some(tiles) = &scene.tiles {
-            let groups = owners
-                .iter()
-                .zip(&scene.groups)
-                .map(|(runs, group)| (runs.as_slice(), group.placements.as_slice()));
-            scene.chunks = chunks::ChunkIndex::new(groups, |key| tiles.owned(key) as u32);
+            scene.groups.push(group);
         }
         if scene.window() == Window::default()
             && scene.tiles.is_some()
@@ -391,7 +434,7 @@ impl Scene {
                         cast_shadow: false,
                         pick_id: 0,
                         mesh: &group.variant.mesh,
-                        transforms: group.transforms.clone().into(),
+                        transforms: group.transforms.clone(),
                         draw: Draw::Card(card),
                     })
                 })
@@ -488,14 +531,22 @@ impl Scene {
     pub fn measuring(&self) -> bool {
         self.groups
             .iter()
-            .any(|g| g.variant.geometry.get().is_none())
+            .any(|g| g.variant.geometry.get().is_none() || g.variant.lower_size.get().is_none())
     }
 
-    pub fn batches(&self, device: &Device, view: View, size: [u32; 2]) -> Vec<Batch<'_>> {
+    /// Returns what to draw of the scene for one frame, with commands in `encoder` that must
+    /// run before the draws. The batches of one call hold until the next.
+    pub fn batches(
+        &self,
+        device: &Device,
+        encoder: &mut CommandEncoder,
+        view: View,
+        size: [u32; 2],
+    ) -> Vec<Batch<'_>> {
         if view.landforms || view.coverage {
             Vec::new()
         } else {
-            self.instance_batches(device, view, size)
+            self.instance_batches(device, encoder, view, size)
         }
     }
 }

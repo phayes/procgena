@@ -37,11 +37,8 @@ fn check_chunks(scene: &Scene) -> usize {
             assert_eq!(run.start, next);
             next = run.end;
         }
-        assert_eq!(next, group.placements.len());
-        assert_eq!(
-            group.transforms.size(),
-            next as u64 * crate::preview::render::Transforms::STRIDE
-        );
+        assert!(next > 0 && group.placements.is_empty());
+        assert_eq!(next, group.transforms.count() as usize);
     }
 
     // Check that each submitted chunk has bounds and count its instances.
@@ -163,12 +160,12 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
             // Draws the plants, without those of the centre Biome or those of
             // its neighbours if asked, and reads the picture back.
             let mut draw = |hidden: Option<bool>| {
-                let mut batches = scene.batches(&d, view, size);
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let mut batches = scene.batches(&d, &mut encoder, view, size);
                 batches.retain(|b| {
                     let label = &scene.labels[b.pick_id as usize - 1];
                     hidden != Some(label.starts_with("Neighbour: "))
                 });
-                let mut encoder = d.create_command_encoder(&Default::default());
                 stage.draw_batches(
                     &q,
                     &d,
@@ -218,6 +215,78 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
                 let colour = image::ExtendedColorType::Rgba8;
                 image::save_buffer(folder.join(name), &picture, size[0], size[1], colour).unwrap();
             }
+        }
+    }
+}
+
+/// Times what the render thread does to show a new view whose specimens are
+/// already grown, then what it does for each frame.
+#[test]
+#[ignore = "times how long new views of a Biome take to publish"]
+fn measure_publishing() {
+    let gpu = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(gpu.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&d);
+    let mut library = crate::studio::StudioLibrary::open(None);
+    for name in ["pine_glade", "rock_garden"] {
+        let kind = crate::recipes::BIOME;
+        let subject = Subject::alone(library.open_key(kind, name, true).current.clone());
+        let biomes = subject.biomes().unwrap();
+        let region = Region::new(&biomes).unwrap();
+        let tiles = Arc::new(Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap());
+        let mut stage = Stage::new(&d);
+        stage.maps.set_library(library.core());
+        let size = [1600, 900];
+        let mut previous: Option<Scene> = None;
+        for zoom in [1., 24., 96., 192.] {
+            let view = View {
+                zoom,
+                pitch: 60f32.to_radians(),
+                ..Default::default()
+            };
+            let window = region.window(view, size);
+            let survey = Survey::sample(region.clone(), &biomes, window, false).unwrap();
+            let survey = Arc::new(survey);
+            let (mut uploads, mut frames) = (Vec::new(), Vec::new());
+            for _ in 0..11 {
+                let data = Prepared::regional(&biomes, survey.clone(), false, Some(tiles.clone()))
+                    .unwrap();
+
+                // Publish the scene as Studio does, reusing its specimens.
+                let start = Instant::now();
+                let mut encoder = d.create_command_encoder(&Default::default());
+                let upload = Upload {
+                    device: &d,
+                    queue: &q,
+                    stage: &mut stage,
+                    encoder: &mut encoder,
+                    generator: &generator,
+                };
+                let scene = Scene::upload(upload, &subject, previous.as_ref(), data).unwrap();
+                q.submit([encoder.finish()]);
+                uploads.push(start.elapsed());
+                d.poll(PollType::wait_indefinitely()).unwrap();
+
+                // Choose what one frame draws.
+                let start = Instant::now();
+                let mut encoder = d.create_command_encoder(&Default::default());
+                drop(scene.batches(&d, &mut encoder, view, size));
+                q.submit([encoder.finish()]);
+                frames.push(start.elapsed());
+                d.poll(PollType::wait_indefinitely()).unwrap();
+                previous = Some(scene);
+            }
+            // The first runs grow specimens and prepare memory.
+            let [upload, frame] = [uploads, frames].map(|mut times| {
+                times.drain(..2);
+                times.sort();
+                (times[4], times[8])
+            });
+            eprintln!(
+                "{name} {zoom}×: publish {:.2?} (slowest {:.2?}), choose detail {:.2?}",
+                upload.0, upload.1, frame.0
+            );
         }
     }
 }
@@ -295,16 +364,18 @@ fn biome_voxlets() {
         if let Far::Voxlets(field) = &g.variant.far {
             let occupied = check_field(&d, &q, field);
             let geo = g.variant.geometry.get().unwrap().expect("generated mesh");
+            // The overview holds every copy inside its window.
+            let copies = g.transforms.drawn(&d, &q) as usize;
+            assert_eq!(copies, g.transforms.count() as usize);
             eprintln!(
-                "{} x{}: {} full triangles, {:.2}m, {:?} active cells",
+                "{} x{copies}: {} full triangles, {:.2}m, {:?} active cells",
                 g.variant.item.kind,
-                g.placements.len(),
                 geo.triangles,
                 geo.size.max_element(),
                 occupied
             );
-            *point_kinds.entry(g.variant.item.kind).or_insert(0usize) += g.placements.len();
-            n += g.placements.len();
+            *point_kinds.entry(g.variant.item.kind).or_insert(0usize) += copies;
+            n += copies;
         }
     }
     eprintln!(
@@ -342,8 +413,9 @@ fn biome_voxlets() {
         })
         .expect("choose a Biome with trees");
     let root = |m: &[f32; 16]| Vec3::from_slice(&m[12..]);
-    let closest = tallest
-        .placements
+    let seated = tiles.seated(&overview.seating, overview.survey().unwrap());
+    let rows = tallest.rows.clone().unwrap();
+    let closest = seated[rows.start as usize..rows.end as usize]
         .iter()
         .min_by(|a, b| {
             root(a)
@@ -447,7 +519,7 @@ fn biome_voxlets() {
                     };
                     let start = Instant::now();
                     let mut e = d.create_command_encoder(&Default::default());
-                    let mut draws = scene.batches(&d, pose, size);
+                    let mut draws = scene.batches(&d, &mut e, pose, size);
                     let frame = scene.frame(&d, &q, pose, ground.scene());
                     match case {
                         "no-voxel-shadows" => {
@@ -481,7 +553,9 @@ fn biome_voxlets() {
             }
         }
         stage.shadow_rate = None;
-        let batches = scene.batches(&d, view, size);
+        let mut e = d.create_command_encoder(&Default::default());
+        let batches = scene.batches(&d, &mut e, view, size);
+        q.submit([e.finish()]);
         let mut counts = [0u32; 4];
         for b in &batches {
             let variant = &scene.groups[b.pick_id as usize - 1].variant;
@@ -492,7 +566,7 @@ fn biome_voxlets() {
                 (Far::Voxlets(_), Draw::Mesh) => 1,
                 _ => panic!("wrong distant representation"),
             };
-            counts[idx] += b.transforms.count();
+            counts[idx] += b.transforms.drawn(&d, &q);
         }
         eprintln!(
             "{label} zoom {:.2}, full/reduced/voxlets/cover draws {counts:?}",
@@ -566,7 +640,8 @@ fn biome_voxlets() {
                 }
                 _ => "",
             };
-            let mut batches = scene.batches(&d, view, size);
+            let mut e = d.create_command_encoder(&Default::default());
+            let mut batches = scene.batches(&d, &mut e, view, size);
             if sample == 10 {
                 for b in &mut batches {
                     if matches!(b.draw, Draw::Voxlets(_)) {
@@ -574,7 +649,6 @@ fn biome_voxlets() {
                     }
                 }
             }
-            let mut e = d.create_command_encoder(&Default::default());
             stage.draw_batches(
                 &q,
                 &d,
@@ -803,7 +877,8 @@ fn bracken_zoom_preserves_placement_and_switches_mesh() {
                 ..Default::default()
             };
             let mut draws = Vec::new();
-            for b in scene.batches(&d, view, [512, 512]) {
+            let mut e = d.create_command_encoder(&Default::default());
+            for b in scene.batches(&d, &mut e, view, [512, 512]) {
                 let index = b.pick_id as usize - 1;
                 let v = &scene.groups[index].variant;
                 assert!(!matches!(b.draw, Draw::Voxlets(_)));

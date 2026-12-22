@@ -1894,8 +1894,11 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      are settled together across regions, so the margin of a request stays
      bounded.
   3. Every layer of a request in one GPU submission, with one read at the
-     end. **Built 2026-12-21**, and still to be timed on a quiet machine. A
-     request samples the ground of its landform blends once for each blend
+     end. **Built 2026-12-21.** On a quiet M1 Max, Studio places the solid
+     copies of a whole Pine glade in 1.25 s and of a Rock garden in 7.4 s
+     (4.1 s and 18.8 s on one thread). The 2 ms per chunk on an integrated
+     GPU and the readback per layer are still to be measured. A request
+     samples the ground of its landform blends once for each blend
      width, and works out each rule's density once. Footprints and ties are
      settled on the GPU, so the number of priorities adds no reads. Buffers
      fit the candidates a layer's density leads to expect, and a tile with
@@ -1912,6 +1915,11 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        all, repeat their samples for every layer and tile. Keeping the
        samples of tiles that cover the same nodes would save up to half of
        that work where several regions meet.
+     - Cover placed clear of cached footprints packs and uploads them again
+       for every layer of every region. In Studio's overview of a Pine
+       glade, with 113,008 trees, that is most of the 86 ms its cover takes.
+       Packing them once for layers that see the same footprints would save
+       it.
      - wgpu's Metal backend doesn't report work the GPU gave up on.
        Placement notices only when one of its own passes is missing.
      - A blend much narrower than the layer's spacing reach (1/34 at best,
@@ -1930,6 +1938,26 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      is sampled more coarsely than the plants are placed.
   5. Copies drawn from GPU buffers without a CPU round trip, in Studio and
      then in Bevy.
+     - **Studio: built 2026-12-21** for the solid copies of a Biome. A
+       region's copies are uploaded once. For each view, the GPU drops those
+       outside the window and seats the rest on the ground. For each frame,
+       it picks the detail of every copy that is large enough on screen to
+       need a choice. Dense cover, flat Ecotope previews and the first quick
+       view still list their copies on the CPU. On a quiet M1 Max, showing a
+       whole region takes the render thread 1.0 ms for a Pine glade (3.6 ms
+       before) and 0.9 ms for a Rock garden (4.8 ms before). Preparing that
+       view in the background takes 87 ms and 12 ms (94 ms and 19 ms
+       before), nearly all of it cover. Frames take no longer than before.
+     - **Still read back once per region:** the placed copies themselves.
+       Studio needs them on the CPU to keep cover clear of them and to find
+       the copies of a chunk. Gathering them on the GPU from placement's own
+       buffers would save one read and one upload per region, and needs the
+       interface that Bevy will use, so it belongs with the Bevy half.
+     - **Bevy: not started, proposed for S1.** `EcotopeParams` places on
+       ground given as a function, so its probes go back to the CPU, and
+       stones, dead wood and mushrooms are one entity per copy. Flora and
+       plants already draw in batches, so they could use copies on the GPU
+       first.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for
