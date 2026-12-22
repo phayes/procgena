@@ -20,9 +20,9 @@ pub fn focal_pixels() -> f32 {
     0.5 * SCREEN_HEIGHT / (0.5 * SCREEN_FOV).tan()
 }
 
-/// How far from the camera a copy `size` metres across (its
-/// [`InstancedCopy::size`](procgena_core_bevy::instanced::InstancedCopy::size))
-/// must be to cover `share` of the screen's height, as the drawing chain
+/// How far from the camera a copy `size` metres across in the World (its
+/// [`InstancedCopy::size`](procgena_core_bevy::instanced::InstancedCopy::size)
+/// times its Batch's scale) must be to cover `share` of the screen's height, as the drawing chain
 /// measures it.
 ///
 /// `size` and `share` must be positive.

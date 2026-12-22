@@ -8,6 +8,8 @@
 //! - [`MushroomParams`]: one mushroom, or a cluster of one species when its
 //!   options ask for more than one stem;
 //! - [`MushroomLayerParams`] draws the mushroom entries of an Ecotope on terrain.
+//! - [`MushroomPlacedParams`]: the mushrooms of one layer of an Ecotope that is
+//!   already placed on the GPU.
 //! - [`MushroomAttachmentParams`]: mushrooms spread over the entity's parent,
 //!   which must have a [`procgena_specimen::GeneratedSpecimen`]. Rocks from
 //!   `procgena_stone_bevy` and trees from `procgena_tree_bevy` get one
@@ -80,12 +82,16 @@
 //!
 //! A single mushroom or cluster is drawn by [`MushroomPart`] child entities:
 //! one per member and mesh, and one impostor of the whole mushroom or
-//! cluster. Bevy's `VisibilityRange` blends between neighbouring steps. A
-//! attachment's mushrooms are drawn instead by the shared instanced renderer of
-//! `procgena_core_bevy`, which fades them the same way, with no entity per
-//! mushroom, and gives each different body its own impostor. Impostors are
-//! baked in the background the first time a mushroom is built (see
-//! [`default_mushroom_impostor`]); until then, and with
+//! cluster. Bevy's `VisibilityRange` blends between neighbouring steps.
+//!
+//! The mushrooms of a [`MushroomAttachmentParams`], [`MushroomLayerParams`] or
+//! [`MushroomPlacedParams`] are drawn instead by the shared instanced renderer
+//! of `procgena_core_bevy`, which fades them the same way, with no entity per
+//! mushroom. There, each member of a cluster switches on its own, by its own
+//! size, and each different body has its own impostor.
+//!
+//! Impostors are baked in the background the first time a mushroom is built
+//! (see [`default_mushroom_impostor`]); until then, and with
 //! [`MushroomPlugin::impostor`] set to `None`, the lower mesh is drawn until
 //! the mushroom is culled. Impostors cast no shadows.
 //!
@@ -108,7 +114,7 @@ use bevy::pbr::{MaterialPlugin, StandardMaterialKey};
 use bevy::prelude::*;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
-use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
+use procgena_core_bevy::instanced::InstancedMaterialPlugin;
 use procgena_core_bevy::{LodPlugin, LodQuality};
 use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
 use procgena_mushroom::TextureSize;
@@ -123,7 +129,7 @@ use material::MushroomMaterialKey;
 pub use mesh::mushroom_mesh;
 pub use spawn::{
     MushroomAttachmentParams, MushroomBuildError, MushroomFinished, MushroomGenerating,
-    MushroomLayerParams, MushroomParams, MushroomPart, MushroomRecipeAsset,
+    MushroomLayerParams, MushroomParams, MushroomPart, MushroomPlacedParams, MushroomRecipeAsset,
 };
 
 use spawn::{MushroomCache, MushroomRecipeLoader, SpawnSettings};
@@ -208,7 +214,6 @@ pub(crate) fn add_systems(app: &mut App, impostor: Option<BakeSettings>) {
     app.init_asset::<MushroomRecipeAsset>()
         .register_asset_loader(MushroomRecipeLoader { library })
         .init_resource::<MushroomCache>()
-        .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()
         .insert_resource(SpawnSettings {
             impostor,

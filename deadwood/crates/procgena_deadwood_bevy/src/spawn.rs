@@ -735,9 +735,12 @@ pub(crate) fn start_generation(
 }
 
 /// Returns true if `input` is already being built, or was the last thing
-/// built.
+/// built and nothing else is being built.
 fn is_current(input: &Input, building: Option<&Building>, attempted: Option<&Attempted>) -> bool {
-    building.is_some_and(|b| b.input == *input) || attempted.is_some_and(|a| a.0 == *input)
+    match building {
+        Some(building) => building.input == *input,
+        None => attempted.is_some_and(|a| a.0 == *input),
+    }
 }
 
 /// Ground read from a host's specimen in the host's units, given in world

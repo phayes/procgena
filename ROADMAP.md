@@ -1962,15 +1962,19 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        variant. The shared instanced renderer draws straight from such a
        buffer (`InstancedCopies::Placed`), but never more copies in one Batch
        than fit one storage binding (176 bytes each) or one dispatch (about
-       4 million). `EcotopeParams` draws Flora, dead wood and, with the `gpu`
-       feature, stones from those buffers. Solid layers are still read back
-       once while they are placed, to settle their footprints. Cover is only
-       read back if a game asks for the copies
+       4 million). A layer's mushrooms are one Batch, in which every member of
+       a cluster counts as a copy: with 128 MiB bindings, about 54,000
+       14-stem clusters fit. A larger Batch isn't drawn, and a warning says
+       so. `EcotopeParams` draws Flora, dead wood, mushrooms and, with the
+       `gpu` feature, stones from those buffers. Each member of a mushroom
+       cluster switches steps by its own size and has its own impostor. Solid
+       layers are still read back once while they are placed, to settle their
+       footprints. Cover is only read back if a game asks for the copies
        (`EcotopeParams::read_copies`) or some layer can't be drawn from its
-       buffer yet. Still to do: plants and mushrooms. Until then an Ecotope
-       with either waits for the read, and each mushroom copy is an entity.
-       Without the `gpu` feature the same goes for stones. S1 adds the ground
-       of committed TINs and streaming.
+       buffer yet. Still to do: plants. Until then an Ecotope with plants
+       waits for the read. Without the `gpu` feature so does one with stones,
+       and each stone is an entity. S1 adds the ground of committed TINs and
+       streaming.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for

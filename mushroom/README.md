@@ -187,7 +187,8 @@ a rock from `procgena_stone_bevy`). Mushrooms are built in the background and
 appear as `MushroomPart` children, one or two per level, switched by Bevy's
 `VisibilityRange`. A `MushroomFinished` event fires when each build ends.
 
-Use `MushroomLayerParams` to draw the mushroom entries of an Ecotope on terrain.
+Use `MushroomLayerParams` to draw the mushroom entries of an Ecotope on terrain,
+or `MushroomPlacedParams` for a layer that is already placed on the GPU.
 
 Try the viewer, which shows every recipe, two clusters, and porcini and fairy
 rings scattered over a patch of ground:

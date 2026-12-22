@@ -1010,6 +1010,35 @@ mod tests {
     }
 
     #[test]
+    fn mushrooms_are_drawn_from_the_gpu_without_reading_them() {
+        use procgena_mushroom_bevy::{MushroomParams, MushroomPlacedParams};
+        let (mut app, entity) = app();
+        let recipe = library().resolve::<EcotopeRecipe>("after_rain").unwrap();
+        let mut ecotope = recipe.ecotope.clone();
+        ecotope.layers.retain(|key, _| key.as_str() == "mushrooms");
+        let mut params = app.world_mut().get_mut::<EcotopeParams>(entity).unwrap();
+        params.ecotope = Arc::new(ecotope);
+        params.read_copies = false;
+        finish(&mut app, 1).unwrap();
+
+        // One entity draws all of a layer's mushrooms, from the layer's own
+        // buffer.
+        let placed = drawn(&app, entity);
+        let grown: Vec<_> = placed.layers().iter().filter(|l| !l.is_empty()).collect();
+        assert!(!grown.is_empty());
+        assert!(!grown.iter().any(|layer| needs_copies(layer)));
+        assert!(!app.world().entity(entity).contains::<Reading>());
+        let world = app.world_mut();
+        assert_eq!(world.query::<&MushroomParams>().iter(world).count(), 0);
+        let mut query = world.query::<&MushroomPlacedParams>();
+        let drawn: Vec<_> = query.iter(world).map(|p| p.layer.buffer()).collect();
+        assert_eq!(drawn.len(), grown.len());
+        for layer in grown {
+            assert!(drawn.contains(&layer.buffer()));
+        }
+    }
+
+    #[test]
     fn flora_batches_draw_every_copy_from_the_gpu() {
         use procgena_flora_bevy::{FloraBatch, FloraCopies};
         use std::collections::BTreeMap;
