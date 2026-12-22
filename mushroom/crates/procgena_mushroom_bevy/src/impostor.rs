@@ -93,14 +93,14 @@ pub(crate) fn impostor_key(
 
 /// The fingerprint of the textures painted on bodies built from `options`,
 /// as `library` resolves them, for [`impostor_key`]; a fixed marker when
-/// `settings` draws without textures. With no library, every texture counts
-/// as missing, as it does when painting.
+/// they are drawn without textures (`textured` is false). With no library,
+/// every texture counts as missing, as it does when painting.
 pub(crate) fn painted_fingerprint<'a>(
     options: impl IntoIterator<Item = &'a MushroomOptions>,
     library: Option<&procgena_texture_bevy::AssetLibrary>,
-    settings: &SpawnSettings,
+    textured: bool,
 ) -> [u8; 8] {
-    if settings.textures.is_none() {
+    if !textured {
         return procgena_texture_bevy::UNTEXTURED_KEY_PART;
     }
     let names = options.into_iter().flat_map(MushroomOptions::texture_names);
@@ -405,7 +405,8 @@ mod tests {
             |settings: &SpawnSettings, library: &procgena_texture_bevy::AssetLibrary, cap: &str| {
                 let mut options = MushroomOptions::default();
                 options.material.cap_texture = Some(cap.to_owned());
-                let painted = painted_fingerprint([&options], Some(library), settings);
+                let textured = settings.textures.is_some();
+                let painted = painted_fingerprint([&options], Some(library), textured);
                 impostor_key(
                     pool,
                     3,

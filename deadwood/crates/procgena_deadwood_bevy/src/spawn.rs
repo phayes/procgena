@@ -378,7 +378,13 @@ pub(crate) struct Building {
     input: Input,
     /// The background work.
     task: Task<Result<Built, DeadwoodBuildError>>,
+    /// The variants it needs that were uploaded already, which the cache
+    /// keeps meanwhile.
+    known: Arc<KnownVariants>,
 }
+
+/// Uploaded variants, for a build to use instead of meshing them again.
+type KnownVariants = HashMap<VariantKey, Arc<VariantAssets>>;
 
 /// The input of the entity's last finished build, successful or not, so it
 /// isn't built again until the input changes.
@@ -450,13 +456,21 @@ struct BuiltVariant {
     key: VariantKey,
     /// The variant's options.
     options: DeadwoodOptions,
-    /// One entry per mesh step, game level first.
-    levels: Vec<BuiltLevel>,
+    /// Its meshes.
+    meshes: BuiltMeshes,
     /// A sphere around both meshes, as a centre and radius, for culling.
     bounds: (Vec3, f32),
     /// The diameter of the sphere around the game-level mesh: the piece's
     /// size on screen for the drawing chain.
     size: f32,
+}
+
+/// The meshes of a [`BuiltVariant`].
+enum BuiltMeshes {
+    /// New ones: one entry per mesh step, game level first.
+    New(Vec<BuiltLevel>),
+    /// Those uploaded for an earlier build.
+    Uploaded(Arc<VariantAssets>),
 }
 
 /// One mesh step's meshes.
@@ -474,6 +488,8 @@ pub(crate) struct VariantAssets {
     /// The diameter of the sphere around the game-level mesh, which scales
     /// the drawing chain's distances.
     pub(crate) size: f32,
+    /// A sphere around both meshes, as a centre and radius, for culling.
+    bounds: (Vec3, f32),
     /// One entry per mesh step, game level first.
     pub(crate) levels: Vec<LevelAssets>,
     /// The leaf card files its leaves are drawn with, if it has leaves
@@ -595,7 +611,7 @@ pub(crate) fn start_generation(
     )>,
     hosts: Query<&GeneratedSpecimen>,
     transforms: TransformHelper,
-    assets: Res<Assets<DeadwoodRecipeAsset>>,
+    (assets, cache): (Res<Assets<DeadwoodRecipeAsset>>, Res<DeadwoodCache>),
     parts: Query<(), With<DeadwoodPart>>,
 ) {
     // Work out what each entity needs.
@@ -712,7 +728,15 @@ pub(crate) fn start_generation(
             }
             Wanted::Build(input) => input,
         };
-        let task_input = input.clone();
+        // Placing a layer again gives new copies of mostly the same variants.
+        let known = match &input {
+            Input::Placed(layer) => placed_keys(layer)
+                .filter_map(|key| Some((key, cache.variants.get(&key)?.clone())))
+                .collect(),
+            _ => KnownVariants::new(),
+        };
+        let known = Arc::new(known);
+        let (task_input, task_known) = (input.clone(), known.clone());
         let gpu = device.as_ref().zip(queue.as_ref()).map(|(device, queue)| {
             compute
                 .get_or_insert_with(|| {
@@ -725,12 +749,12 @@ pub(crate) fn start_generation(
             let gpu = gpu
                 .map_or_else(Compute::headless, Ok)
                 .map_err(OptionsError::Gpu)?;
-            build(&gpu, &task_input)
+            build(&gpu, &task_input, &task_known)
         });
         commands
             .entity(entity)
             .remove::<(GeneratedSpecimen, DeadwoodPose)>()
-            .insert((DeadwoodGenerating, Building { input, task }));
+            .insert((DeadwoodGenerating, Building { input, task, known }));
     }
 }
 
@@ -763,9 +787,9 @@ impl Ground for ScaledGround {
     }
 }
 
-/// Builds the meshes and copy transforms for `input`. Runs on a background
-/// thread.
-fn build(gpu: &Compute, input: &Input) -> Result<Built, DeadwoodBuildError> {
+/// Builds the meshes and copy transforms for `input`, except the meshes of
+/// `known` variants. Runs on a background thread.
+fn build(gpu: &Compute, input: &Input, known: &KnownVariants) -> Result<Built, DeadwoodBuildError> {
     match input {
         Input::Single(options) => {
             let piece = Piece::with_compute(gpu, (**options).clone())?;
@@ -782,7 +806,7 @@ fn build(gpu: &Compute, input: &Input) -> Result<Built, DeadwoodBuildError> {
         Input::FlatLayer(ecotope, size) => ecotope_sticks(gpu, ecotope, *size, &FlatGround, 1.0),
         Input::Placed(layer) => {
             let seed = |entry: &ChildKey| layer.specimen_seed(entry);
-            let (sticks, offsets) = build_variants(gpu, layer.settings(), seed)?;
+            let (sticks, offsets) = build_variants(gpu, layer.settings(), seed, known)?;
 
             // Each group of copies draws one variant, straight from the
             // layer's buffer.
@@ -842,12 +866,42 @@ fn ecotope_sticks(
     listed_sticks(gpu, &placed, scale)
 }
 
+/// Every variant of `layer`'s dead wood in slot order: its entry, its specimen
+/// and its options. `specimen_seed` gives an entry's seed.
+fn layer_variants(
+    layer: &Layer,
+    specimen_seed: impl Fn(&ChildKey) -> u32,
+) -> impl Iterator<Item = (&ChildKey, SpecimenId, DeadwoodOptions)> {
+    let entries = layer.entries.iter().filter_map(move |(key, entry)| {
+        let AssetOptions::Deadwood(base) = entry.asset.options() else {
+            return None;
+        };
+        Some((key, base, specimen_seed(key), entry.placement.variants))
+    });
+    entries.flat_map(|(key, base, seed, variants)| {
+        (0..variants).map(move |slot| {
+            let id = SpecimenId::new(seed, base.pool_id(), slot);
+            let mut options = base.clone();
+            options.default_seed = id.seed();
+            (key, id, options)
+        })
+    })
+}
+
+/// The key of every variant of a placed layer's dead wood.
+fn placed_keys(layer: &GpuLayer) -> impl Iterator<Item = VariantKey> {
+    let variants = layer_variants(layer.settings(), |entry| layer.specimen_seed(entry));
+    variants.map(|(_, _, options)| VariantKey::of(&options))
+}
+
 /// Builds every variant of `layer`'s dead wood, without copies, and gives
-/// each entry's first slot. `specimen_seed` gives an entry's seed.
+/// each entry's first slot. `specimen_seed` gives an entry's seed. `known`
+/// variants keep the meshes they have.
 fn build_variants(
     gpu: &Compute,
     layer: &Layer,
     specimen_seed: impl Fn(&ChildKey) -> u32,
+    known: &KnownVariants,
 ) -> Result<(Built, HashMap<ChildKey, u32>), DeadwoodBuildError> {
     let mut built = Built {
         variants: Vec::new(),
@@ -857,19 +911,21 @@ fn build_variants(
         specimens: Vec::new(),
     };
     let mut offsets = HashMap::new();
-    for (key, entry) in &layer.entries {
-        let AssetOptions::Deadwood(base) = entry.asset.options() else {
-            continue;
-        };
-        offsets.insert(key.clone(), built.variants.len() as u32);
-        for slot in 0..entry.placement.variants {
-            let mut options = base.clone();
-            let id = SpecimenId::new(specimen_seed(key), base.pool_id(), slot);
-            options.default_seed = id.seed();
-            let piece = Piece::with_compute(gpu, options)?;
-            built.variants.push(build_variant(&piece)?.0);
-            built.specimens.push(id);
-        }
+    for (entry, id, options) in layer_variants(layer, specimen_seed) {
+        let slot = built.variants.len() as u32;
+        offsets.entry(entry.clone()).or_insert(slot);
+        let key = VariantKey::of(&options);
+        built.variants.push(match known.get(&key) {
+            Some(uploaded) => BuiltVariant {
+                key,
+                options,
+                bounds: uploaded.bounds,
+                size: uploaded.size,
+                meshes: BuiltMeshes::Uploaded(uploaded.clone()),
+            },
+            None => build_variant(&Piece::with_compute(gpu, options)?)?.0,
+        });
+        built.specimens.push(id);
     }
     Ok((built, offsets))
 }
@@ -891,7 +947,8 @@ fn listed_sticks(
     let shrink = Mat4::from_scale(Vec3::splat(1.0 / scale));
     for layer in placed.layers() {
         let seed = |entry: &ChildKey| layer.specimen_seed(entry);
-        let (built, offsets) = build_variants(gpu, &layer.settings, seed)?;
+        let none = KnownVariants::new();
+        let (built, offsets) = build_variants(gpu, &layer.settings, seed, &none)?;
         let first = all.variants.len() as u32;
         all.variants.extend(built.variants);
         all.specimens.extend(built.specimens);
@@ -943,7 +1000,7 @@ fn build_variant(piece: &Piece) -> Result<VariantMeshes, OptionsError> {
         BuiltVariant {
             key: VariantKey::of(&options),
             options,
-            levels,
+            meshes: BuiltMeshes::New(levels),
             bounds,
             size: 2.0 * game_radius,
         },
@@ -1294,6 +1351,13 @@ fn upload(
     if let Some(found) = cache.variants.get(&variant.key) {
         return found.clone();
     }
+    let new = match variant.meshes {
+        BuiltMeshes::New(levels) => levels,
+        BuiltMeshes::Uploaded(assets) => {
+            cache.variants.insert(variant.key, assets.clone());
+            return assets;
+        }
+    };
 
     // The bark texture set, if this piece names one and textures are on.
     let bark = match (&variant.options.material.bark_texture, textures) {
@@ -1371,8 +1435,7 @@ fn upload(
             });
         Some(handle.clone())
     };
-    let levels: Vec<LevelAssets> = variant
-        .levels
+    let levels: Vec<LevelAssets> = new
         .into_iter()
         .map(|level| LevelAssets {
             surfaces: level.surfaces.map(|m| (meshes.add(m), material(false))),
@@ -1402,6 +1465,7 @@ fn upload(
     let painted = textures.map(|_| painted_fingerprint(&variant.options, library));
     let assets = Arc::new(VariantAssets {
         size: variant.size,
+        bounds: variant.bounds,
         levels,
         cards,
         textures: painted,
@@ -1424,23 +1488,40 @@ fn material_hash(o: &DeadwoodOptions) -> u64 {
 /// Entities that draw many pieces through an [`InstanceBatch`].
 type DrawsLayer = Or<(With<DeadwoodLayerParams>, With<DeadwoodPlacedParams>)>;
 
+/// Entities whose first build has yet to start.
+type NotStarted = (Without<Building>, Without<Attempted>);
+
 /// After parts or ecotopes are removed or replaced, forgets cached variants
-/// and materials that no remaining part or ecotope draws, so Bevy can free
-/// them.
+/// and materials that no remaining part or ecotope draws and no build uses, so
+/// Bevy can free them.
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub(crate) fn prune_cache(
     mut removed: RemovedComponents<DeadwoodPart>,
     mut removed_ecotopes: RemovedComponents<InstanceBatch>,
+    mut removed_placed: RemovedComponents<DeadwoodPlacedParams>,
+    mut ended: RemovedComponents<Building>,
     replaced: Query<(), (Changed<InstanceBatch>, DrawsLayer)>,
     parts: Query<&Mesh3d, With<DeadwoodPart>>,
     ecotopes: Query<&InstanceBatch, DrawsLayer>,
+    (waiting, building): (Query<&DeadwoodPlacedParams, NotStarted>, Query<&Building>),
     mut cache: ResMut<DeadwoodCache>,
 ) {
-    let removed = removed.read().count() + removed_ecotopes.read().count();
+    let removed = removed.read().count()
+        + removed_ecotopes.read().count()
+        + removed_placed.read().count()
+        + ended.read().count();
     if removed == 0 && replaced.is_empty() {
         return;
     }
-    // Keep variants that some part or ecotope still draws, then the
-    // materials those variants use.
+
+    // Keep variants that some part or ecotope still draws or some build uses,
+    // then the materials those variants use. A layer that was just placed
+    // again is about to use those of the one it replaces.
+    let used: HashSet<VariantKey> = building
+        .iter()
+        .flat_map(|building| building.known.keys().copied())
+        .chain(waiting.iter().flat_map(|params| placed_keys(&params.layer)))
+        .collect();
     let instanced = ecotopes
         .iter()
         .flat_map(|ecotope| ecotope.slots.iter())
@@ -1450,15 +1531,16 @@ pub(crate) fn prune_cache(
             PartMesh::External(_) => None,
         });
     let drawn: HashSet<AssetId<Mesh>> = parts.iter().map(|m| m.0.id()).chain(instanced).collect();
-    cache.variants.retain(|_, v| {
-        v.levels.iter().any(|l| {
-            l.surfaces
-                .iter()
-                .map(|(m, _)| m.id())
-                .chain(l.ribbon.iter().map(|(m, _, _)| m.id()))
-                .chain(l.leaves.iter().map(|(m, _)| m.id()))
-                .any(|id| drawn.contains(&id))
-        })
+    cache.variants.retain(|key, v| {
+        used.contains(key)
+            || v.levels.iter().any(|l| {
+                l.surfaces
+                    .iter()
+                    .map(|(m, _)| m.id())
+                    .chain(l.ribbon.iter().map(|(m, _, _)| m.id()))
+                    .chain(l.leaves.iter().map(|(m, _)| m.id()))
+                    .any(|id| drawn.contains(&id))
+            })
     });
     let DeadwoodCache {
         variants,
@@ -1964,6 +2046,94 @@ mod tests {
         app.update();
         assert!(!app.world().entity(entity).contains::<Building>());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
+    }
+
+    #[test]
+    fn sticks_placed_again_keep_their_meshes_until_nothing_draws_them() {
+        let mut app = app();
+        let ecotope = crate::test_library::ecotope("fallen_logs");
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
+        let spawn = |app: &mut App, height: f32| {
+            let ground = move |_: DVec2| height;
+            let input = PlacementInput::new(&ground, area, 11);
+            let placed = ecotope.place_on_gpu(&input, None).unwrap();
+            let layer = Arc::new(placed.layers()[0].clone());
+            app.world_mut().spawn(DeadwoodPlacedParams { layer }).id()
+        };
+        let slots = |app: &App, entity: Entity| {
+            let batch = app.world().get::<InstanceBatch>(entity).unwrap();
+            let slots = batch.slots.iter();
+            slots
+                .map(|slot| (slot.specimen, slot.parts.clone(), slot.bounds))
+                .collect::<Vec<_>>()
+        };
+        let first = spawn(&mut app, 0.0);
+        run_until_finished(&mut app, first);
+        let before = slots(&app, first);
+        let variants = &app.world().resource::<DeadwoodCache>().variants;
+        let key = *variants.keys().next().unwrap();
+        app.world_mut()
+            .resource_mut::<DeadwoodCache>()
+            .impostors
+            .insert(key, fake_impostor());
+
+        // The old layer goes before the new one is built.
+        let second = spawn(&mut app, 1.0);
+        app.world_mut().despawn(first);
+        app.world_mut().run_system_cached(prune_cache).unwrap();
+        app.world_mut().run_system_cached(start_generation).unwrap();
+
+        // Its build meshes nothing again.
+        let building = app.world().get::<Building>(second).unwrap();
+        assert_eq!(building.known.len(), before.len());
+        let gpu = Compute::headless().unwrap();
+        let built = build(&gpu, &building.input, &building.known).unwrap();
+        let mut meshes = built.variants.iter().map(|variant| &variant.meshes);
+        assert!(meshes.all(|meshes| matches!(meshes, BuiltMeshes::Uploaded(_))));
+
+        // The same meshes are drawn, with the impostor there was.
+        run_until_finished(&mut app, second);
+        let cache = app.world().resource::<DeadwoodCache>();
+        assert!(cache.impostors.contains_key(&key));
+        let after = slots(&app, second);
+        assert_eq!(after.len(), before.len());
+        for (new, old) in after.iter().zip(&before) {
+            assert_eq!((new.0, new.2), (old.0, old.2));
+            assert!(old.1.iter().all(|part| new.1.contains(part)));
+        }
+
+        // A running build alone keeps the variants, until it is removed.
+        let kept = |app: &mut App| {
+            app.world_mut().run_system_cached(prune_cache).unwrap();
+            let cache = app.world().resource::<DeadwoodCache>();
+            (cache.variants.len(), cache.impostors.len())
+        };
+        let third = spawn(&mut app, 2.0);
+        app.world_mut().run_system_cached(start_generation).unwrap();
+        app.world_mut().despawn(second);
+        assert_eq!(kept(&mut app), (before.len(), 1));
+        app.world_mut().despawn(third);
+        assert_eq!(kept(&mut app), (0, 0));
+    }
+
+    #[test]
+    fn a_waiting_layer_keeps_only_its_own_variants() {
+        let mut app = app();
+        let log = DeadwoodParams::recipe(&builtin("rotten_log"));
+        let entity = app.world_mut().spawn(log).id();
+        run_until_finished(&mut app, entity);
+        assert_eq!(app.world().resource::<DeadwoodCache>().variants.len(), 1);
+
+        // Another layer comes as the log goes.
+        let ecotope = crate::test_library::ecotope("fallen_logs");
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
+        let input = PlacementInput::new(&FlatGround, area, 11);
+        let placed = ecotope.place_on_gpu(&input, None).unwrap();
+        let layer = Arc::new(placed.layers()[0].clone());
+        app.world_mut().spawn(DeadwoodPlacedParams { layer });
+        app.world_mut().despawn(entity);
+        app.world_mut().run_system_cached(prune_cache).unwrap();
+        assert!(app.world().resource::<DeadwoodCache>().variants.is_empty());
     }
 
     /// A host entity with a ground specimen, at `scale`.
