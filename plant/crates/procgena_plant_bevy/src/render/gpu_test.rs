@@ -619,6 +619,7 @@ fn bend_spread(app: &mut App) -> f32 {
 mod buckets;
 mod crowns;
 mod edit;
+mod fills;
 mod generation;
 mod heights;
 mod look;

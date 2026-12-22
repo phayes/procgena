@@ -157,7 +157,7 @@ pub(crate) fn field_shapes(tables: &FieldTables) -> Vec<Shape> {
             .chunks
             .iter()
             .filter(|chunk| chunk.ids.x as usize == slot.first)
-            .map(|chunk| chunk.bounds.w)
+            .filter_map(|chunk| chunk.ground().map(|[_, high]| high))
             .fold(field.min_corner.y, f32::max);
         if highest > field.min_corner.y {
             shapes.push(Shape::Rect {
@@ -172,7 +172,7 @@ pub(crate) fn field_shapes(tables: &FieldTables) -> Vec<Shape> {
     shapes
 }
 
-/// The squares the GPU culls, at most `max`.
+/// The squares the GPU culls whose ground is known, at most `max`.
 pub(crate) fn chunk_shapes(tables: &FieldTables, max: usize) -> Vec<Shape> {
     tables
         .chunks
@@ -181,11 +181,12 @@ pub(crate) fn chunk_shapes(tables: &FieldTables, max: usize) -> Vec<Shape> {
         .filter_map(|chunk| {
             // A chunk of a field no longer in the table isn't drawn.
             tables.fields.get(chunk.ids.x as usize)?;
+            let [low, _] = chunk.ground()?;
             Some(Shape::Rect {
                 min: Vec2::new(chunk.bounds.x, chunk.bounds.y),
                 size: Vec2::splat(CHUNK_SIZE),
                 along: Vec2::X,
-                y: chunk.bounds.z,
+                y: low,
                 color: css::DODGER_BLUE.into(),
             })
         })

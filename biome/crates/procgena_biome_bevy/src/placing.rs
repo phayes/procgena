@@ -316,8 +316,7 @@ fn start_placing(
             };
             let placed = input.ecotope.place_on_gpu(&request, previous.as_ref());
 
-            // Wait for the copies only if some of them can't be drawn
-            // otherwise.
+            // Wait for the copies only if some can't be drawn otherwise.
             let result = placed.and_then(|placement| {
                 let needed = placement.layers().iter().any(needs_copies);
                 let copies = needed.then(|| placement.read()).transpose()?;

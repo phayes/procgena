@@ -7,8 +7,7 @@ fn gpu_masks(app: &mut App) -> Vec<u32> {
     let world = app.sub_app_mut(RenderApp).world_mut();
     let device = world.resource::<RenderDevice>().clone();
     let queue = world.resource::<RenderQueue>().clone();
-    let shared = world.resource::<PlantShared>();
-    let buffer = shared.masks_buffer().expect("a mask buffer");
+    let buffer = &world.resource::<PlantShared>().scene;
     read_buffer(&device, &queue, buffer, buffer.size())
 }
 

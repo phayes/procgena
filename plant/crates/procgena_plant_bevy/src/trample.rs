@@ -155,7 +155,8 @@ fn chunk_height_at(tables: &FieldTables, point: Vec2) -> Option<f32> {
             && point.cmplt(low + Vec2::splat(CHUNK_SIZE)).all()
             && local.cmpge(Vec2::ZERO).all()
             && local.cmplt(size).all();
-        inside.then(|| f32::midpoint(chunk.bounds.z, chunk.bounds.w))
+        let [low, high] = chunk.ground().filter(|_| inside)?;
+        Some(f32::midpoint(low, high))
     })
 }
 

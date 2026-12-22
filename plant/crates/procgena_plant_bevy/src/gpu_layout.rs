@@ -123,3 +123,14 @@ pub(crate) struct ChunkGpu {
     /// as `i32` bits. w: placed roots offset, or zero for procedural scatter.
     pub ids: UVec4,
 }
+
+impl ChunkGpu {
+    /// The lowest and highest ground of a chunk without any, or whose ground
+    /// isn't known yet: no height is within them.
+    pub(crate) const NO_GROUND: [f32; 2] = [f32::MAX, f32::MIN];
+
+    /// The lowest and highest ground, if there is any and it is known.
+    pub(crate) fn ground(&self) -> Option<[f32; 2]> {
+        (self.bounds.z <= self.bounds.w).then_some([self.bounds.z, self.bounds.w])
+    }
+}

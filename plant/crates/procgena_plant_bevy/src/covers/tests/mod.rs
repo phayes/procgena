@@ -1125,6 +1125,77 @@ fn the_highest_ground_under_a_point_is_found_in_the_right_chunk() {
     assert_eq!(at(0.0, 50.0), None);
 }
 
+#[test]
+fn where_fields_overlap_the_highest_known_ground_counts() {
+    for heights in [[0.0, 5.0], [5.0, 0.0]] {
+        let mut app = app();
+        let fields = heights.map(|height| {
+            let field = spawn_field(&mut app, ());
+            *app.world_mut().get_mut::<GlobalTransform>(field).unwrap() =
+                GlobalTransform::from_xyz(0.0, height, 0.0);
+            field
+        });
+        settle(&mut app);
+        let mut tables = tables_now(&app);
+        assert_eq!(tables.highest_ground_at(Vec2::ZERO), Some(5.0));
+
+        // A field whose ground isn't known yet leaves the other's.
+        let high = fields[usize::from(heights[1] > heights[0])];
+        let slot = tables.slots.iter().position(|slot| slot.entity == high);
+        let start = tables.chunk_starts[slot.unwrap()] as usize;
+        for chunk in &mut Arc::make_mut(&mut tables.chunks)[start..start + 4] {
+            [chunk.bounds.z, chunk.bounds.w] = ChunkGpu::NO_GROUND;
+        }
+        assert_eq!(tables.highest_ground_at(Vec2::ZERO), Some(0.0));
+    }
+}
+
+#[test]
+fn placed_plants_move_when_only_the_scale_of_their_field_changes() {
+    let mut app = app();
+    let clumps = PlacedClumps {
+        copies: ClumpCopies::Listed(
+            [PlacedClump {
+                root: Vec3::new(6.0, 0.0, 0.0),
+                x_axis: Vec3::X,
+                z_axis: Vec3::Z,
+                seed: 1,
+                scale: 1.0,
+            }]
+            .into(),
+        ),
+        crowns: 1,
+        radius: 0.4,
+        tufts: 0.3,
+        tuft_size: 0.5,
+    };
+    let field = spawn_field(&mut app, clumps);
+    settle(&mut app);
+    let x = |app: &App| f32::from_bits(tables_now(app).roots[9]);
+    assert_eq!(x(&app), 6.0);
+
+    // Half the size at twice the scale covers the same ground.
+    let mut field = app.world_mut().entity_mut(field);
+    field.get_mut::<PlantCover>().unwrap().size = Vec2::splat(16.0);
+    *field.get_mut::<GlobalTransform>().unwrap() =
+        Transform::from_scale(Vec3::new(2.0, 1.0, 2.0)).into();
+    settle(&mut app);
+    assert_eq!(x(&app), 12.0);
+}
+
+#[test]
+fn an_area_with_too_many_chunks_is_refused() {
+    let half = Vec2::splat(20.0);
+    let grid = placed::chunks_between(-half, half, 16);
+    assert_eq!(grid, Some((IVec2::splat(-2), UVec2::splat(4))));
+    assert_eq!(placed::chunks_between(-half, half, 15), None);
+
+    // Counts that don't fit 32 bits, or even 64.
+    let far = Vec2::splat(2e6);
+    assert_eq!(placed::chunks_between(-far, far, 1 << 22), None);
+    assert_eq!(placed::chunks_between(Vec2::MIN, Vec2::MAX, 1 << 22), None);
+}
+
 /// The tables worked out from nothing, for what the app holds now.
 fn from_scratch(app: &mut App) -> FieldTables {
     let kept = tables_now(app);

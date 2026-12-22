@@ -5,7 +5,12 @@
 //! render world. The GPU selects visible blades in `shaders/generate.wesl`.
 
 mod placed;
-pub use placed::{PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns};
+use placed::ChunkTables;
+pub use placed::{
+    ClumpCopies, ClumpGroup, PlacedClump, PlacedClumpBuffer, PlacedClumps, PlacedCrown,
+    PlacedCrowns,
+};
+pub(crate) use placed::{Fill, PlacedFill};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -99,6 +104,10 @@ pub(crate) struct FieldTables {
     pub chunks: Arc<Vec<ChunkGpu>>,
     /// Explicit crowns grouped by chunk, appended to the scene after heights.
     pub roots: Arc<Vec<u32>>,
+    /// Copies in GPU buffers, which the render world sorts into chunks.
+    pub fills: Arc<Vec<PlacedFill>>,
+    /// Room for those copies after `roots`, in words.
+    pub placed_words: u32,
     /// Where each field's chunks start in `chunks`, in the order of `slots`,
     /// then the number of chunks. Each field's chunks are in row order:
     /// by World chunk Z, then X.
@@ -115,11 +124,13 @@ pub(crate) struct FieldTables {
 }
 
 impl FieldTables {
-    /// The highest ground under `point` (world X and Z) in the chunk of the
-    /// field that holds it, or `None` outside every field. A flat field is
-    /// exact; on a heightmap it is the top of the 16 m chunk.
+    /// The highest ground under `point` (world X and Z) in the chunks of the
+    /// fields that hold it, or `None` outside every field and where the ground
+    /// isn't known yet. A flat field is exact; on a heightmap it is the top of
+    /// the 16 m chunk.
     pub(crate) fn highest_ground_at(&self, point: Vec2) -> Option<f32> {
         let at = chunk_of(point);
+        let mut highest: Option<f32> = None;
         for (i, slot) in self.slots.iter().enumerate() {
             let field = self.fields.get(slot.first)?;
             let size = Vec2::new(field.extent.x, field.extent.y);
@@ -135,11 +146,12 @@ impl FieldTables {
             );
             let chunks = &self.chunks[start..end];
             let key = |chunk: &ChunkGpu| (chunk.ids.z as i32, chunk.ids.y as i32);
-            if let Ok(found) = chunks.binary_search_by_key(&(at.y, at.x), key) {
-                return Some(chunks[found].bounds.w);
+            let found = chunks.binary_search_by_key(&(at.y, at.x), key);
+            if let Some([_, high]) = found.ok().and_then(|found| chunks[found].ground()) {
+                highest = Some(highest.map_or(high, |highest| highest.max(high)));
             }
         }
-        None
+        highest
     }
 }
 
@@ -229,6 +241,9 @@ impl FieldLook {
 struct ChunkKey {
     roots: Option<PlacedCrowns>,
     clumps: Option<PlacedClumps>,
+    /// For explicit plants, the field's size before its transform scales it,
+    /// as that scale moves them.
+    unscaled: Option<Vec2>,
     size: Vec2,
     /// The field's minimum corner, which places its chunks on the World grid.
     corner: Vec3,
@@ -347,7 +362,7 @@ pub(crate) fn plugin(app: &mut App) {
                     (bake_mesh_grounds, detect_changes).chain(),
                 )
                     .in_set(PlantSystems::DetectChanges),
-                (rebuild, edit::collect_patches)
+                (rebuild, placed::note_ground, edit::collect_patches)
                     .chain()
                     .in_set(PlantSystems::Rebuild),
             ),
@@ -710,9 +725,11 @@ impl Plan<'_> {
     }
 
     fn chunk_key(&self) -> ChunkKey {
+        let explicit = self.input.roots.is_some() || self.input.clumps.is_some();
         ChunkKey {
             roots: self.input.roots.cloned(),
             clumps: self.input.clumps.cloned(),
+            unscaled: explicit.then_some(self.input.field.size),
             size: self.input.placement.size,
             corner: self.input.placement.corner,
             axis: self.input.placement.axis,
@@ -937,7 +954,7 @@ fn images_for(
     }
 }
 
-/// The chunks and where each field's start, kept (and the last value true)
+/// The chunks and where each field's start, or `None` to keep the old ones,
 /// while no field resized, moved, turned, changed heightmap or shifted in the
 /// tables.
 fn chunks_for(
@@ -945,8 +962,7 @@ fn chunks_for(
     old: &FieldTables,
     changed: &HashSet<AssetId<Image>>,
     cache: &mut PackedImages,
-    roots: &mut Arc<Vec<u32>>,
-) -> (Arc<Vec<ChunkGpu>>, Arc<Vec<u32>>, bool) {
+) -> Option<(ChunkTables, Vec<u32>)> {
     let same =
         old.slots.len() == plans.len()
             && old.slots.iter().zip(plans).all(|(slot, plan)| {
@@ -954,30 +970,29 @@ fn chunks_for(
             })
             && !plans.iter().any(|plan| plan.uses_height(changed));
     if same {
-        return (old.chunks.clone(), old.chunk_starts.clone(), true);
+        return None;
     }
-    let mut chunks = Vec::new();
-    let mut words = Vec::new();
+    let mut tables = ChunkTables::default();
     let mut starts = Vec::with_capacity(plans.len() + 1);
     for plan in plans {
-        starts.push(chunks.len() as u32);
+        starts.push(tables.chunks.len() as u32);
         if let Some(placed) = plan.input.clumps {
-            placed::append_clumps(plan, placed, &mut chunks, &mut words);
+            placed::append_clumps(plan, placed, &old.fills, &mut tables);
             continue;
         }
         if let Some(placed) = plan.input.roots {
-            placed::append(plan, placed, &mut chunks, &mut words);
+            placed::append(plan, placed, &mut tables.chunks, &mut tables.words);
             continue;
         }
         let heights = plan
             .input
             .height
             .map(|(id, image, _)| cache.heights(id, image));
-        field_chunks(plan, heights.as_ref().map(|h| h.as_slice()), &mut chunks);
+        let heights = heights.as_ref().map(|h| h.as_slice());
+        field_chunks(plan, heights, &mut tables.chunks);
     }
-    starts.push(chunks.len() as u32);
-    *roots = Arc::new(words);
-    (Arc::new(chunks), Arc::new(starts), false)
+    starts.push(tables.chunks.len() as u32);
+    Some((tables, starts))
 }
 
 /// The field table, with the slots that say what each entry was built from.
@@ -1079,9 +1094,8 @@ pub(crate) fn rebuild(
     cache.forget(&changed_images);
     let old = (*tables).clone();
     let (plans, dropped) = plan(&inputs);
-    let mut roots = old.roots.clone();
-    let (chunks, chunk_starts, chunks_same) =
-        chunks_for(&plans, &old, &changed_images, &mut cache, &mut roots);
+    let new_chunks = chunks_for(&plans, &old, &changed_images, &mut cache);
+    let chunks_same = new_chunks.is_none();
     let images = images_for(
         &plans,
         &old,
@@ -1121,21 +1135,27 @@ pub(crate) fn rebuild(
         }
         return;
     }
-    let (fields_len, chunks_len) = (built.slots.len(), chunks.len());
+    let mut next = old;
+    if let Some((new, starts)) = new_chunks {
+        next.chunks = Arc::new(new.chunks);
+        next.roots = Arc::new(new.words);
+        next.fills = Arc::new(new.fills);
+        next.placed_words = new.placed_words;
+        next.chunk_starts = Arc::new(starts);
+    }
+    let (fields_len, chunks_len) = (built.slots.len(), next.chunks.len());
     *tables = FieldTables {
-        version: old.version + 1,
-        structure_version: old.structure_version + u64::from(layout_changed),
+        version: next.version + 1,
+        structure_version: next.structure_version + u64::from(layout_changed),
         fields: Arc::new(built.fields),
         slots: Arc::new(built.slots),
-        chunks,
-        roots,
-        chunk_starts,
         masks: images.masks,
         heights: images.heights,
         mask_ids: images.mask_ids,
         height_ids: images.height_ids,
         features: built.features,
         shape_classes: Arc::new(shape_classes),
+        ..next
     };
     stats.tables = TableStats {
         fields: fields_len,

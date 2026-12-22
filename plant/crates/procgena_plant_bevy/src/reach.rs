@@ -72,12 +72,15 @@ impl FieldBox {
     }
 }
 
-/// The box of every field in `tables`, one per field.
+/// The box of every field in `tables` whose ground is known, one per field.
 pub(crate) fn field_boxes(tables: &FieldTables) -> Vec<FieldBox> {
     let mut ground: HashMap<u32, (f32, f32)> = HashMap::default();
     for chunk in tables.chunks.iter() {
-        let range = ground.entry(chunk.ids.x).or_insert((f32::MAX, f32::MIN));
-        *range = (range.0.min(chunk.bounds.z), range.1.max(chunk.bounds.w));
+        let Some([low, high]) = chunk.ground() else {
+            continue;
+        };
+        let range = ground.entry(chunk.ids.x).or_insert((low, high));
+        *range = (range.0.min(low), range.1.max(high));
     }
     tables
         .slots

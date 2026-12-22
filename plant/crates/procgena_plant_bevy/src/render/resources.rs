@@ -13,8 +13,8 @@ use bevy::render::render_resource::binding_types::{
 };
 use bevy::render::render_resource::{
     AddressMode, BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
-    Buffer, BufferInitDescriptor, BufferUsages, FilterMode, PipelineCache, Sampler,
-    SamplerBindingType, SamplerDescriptor, ShaderStages, ShaderType, StorageBuffer,
+    Buffer, BufferDescriptor, BufferInitDescriptor, BufferUsages, FilterMode, PipelineCache,
+    Sampler, SamplerBindingType, SamplerDescriptor, ShaderStages, ShaderType, StorageBuffer,
     TextureSampleType, TextureView, UniformBuffer,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
@@ -23,6 +23,7 @@ use bevy::shader::Shader;
 
 use super::compute::ComputePass;
 pub(crate) use super::extract::{ExtractedPlants, extract_cameras, extract_plants};
+use super::fill::Filling;
 use super::platform;
 use super::view::{
     BUCKET_WORDS, CLASS_WORDS, MAX_BUCKETS, SHAPE_CLASSES, ViewUniformData, bucket_words,
@@ -42,6 +43,7 @@ pub(crate) struct PlantShaders {
     pub prepass: Handle<Shader>,
     pub shadow: Handle<Shader>,
     pub generate: Handle<Shader>,
+    pub fill: Handle<Shader>,
     pub trample: Handle<Shader>,
 }
 
@@ -255,9 +257,12 @@ pub(crate) struct PlantShared {
     pub wind: UniformBuffer<WindUniform>,
     pub fields: StorageBuffer<Vec<FieldGpu>>,
     chunks: StorageBuffer<Vec<ChunkGpu>>,
-    /// Every mask, then every heightmap as `f32` bits: one storage binding
-    /// for both, so `generate` stays within 10 storage buffers.
-    scene: StorageBuffer<Vec<u32>>,
+    /// Every mask, then every heightmap as `f32` bits, then placed roots, and
+    /// last the copies that `filling` sorts: one storage binding for all, so
+    /// `generate` stays within 10 storage buffers.
+    pub scene: Buffer,
+    /// Copies in GPU buffers that are still to be sorted into `scene`.
+    pub filling: Filling,
     tile: Buffer,
     clumps: Buffer,
     tufts: Buffer,
@@ -281,14 +286,6 @@ impl PlantShared {
     /// Number of branched classes in the index buffer and available for drawing.
     pub(crate) fn branched_classes(&self) -> usize {
         self.shape_classes.len().min(MAX_BRANCHED_CLASSES)
-    }
-}
-
-#[cfg(test)]
-impl PlantShared {
-    /// The scene buffer, masks first, for a test to read back.
-    pub(crate) fn masks_buffer(&self) -> Option<&Buffer> {
-        self.scene.buffer()
     }
 }
 
@@ -330,7 +327,8 @@ pub(crate) fn init_shared(
         wind: UniformBuffer::default(),
         fields: StorageBuffer::default(),
         chunks: StorageBuffer::default(),
-        scene: StorageBuffer::default(),
+        scene: scene_buffer(&device, 1),
+        filling: Filling::default(),
         tile,
         clumps,
         tufts,
@@ -345,12 +343,21 @@ pub(crate) fn init_shared(
         mask_words: 0,
         chunk_count: 0,
     };
-    // A test reads the masks back to check the edits that reach them.
-    #[cfg(test)]
-    shared.scene.add_usages(BufferUsages::COPY_SRC);
     upload_tables(&mut shared, &FieldTables::default(), &device, &queue);
     commands.insert_resource(PlantLayouts::new());
     commands.insert_resource(shared);
+}
+
+/// A scene buffer with room for `words`, or for one that nothing indexes, as
+/// storage bindings may not be empty.
+fn scene_buffer(device: &RenderDevice, words: u64) -> Buffer {
+    device.create_buffer(&BufferDescriptor {
+        label: Some("plant_scene"),
+        size: words.max(1) * 4,
+        // Tests read it back.
+        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    })
 }
 
 /// Storage bindings may not be empty, so an empty table uploads one default
@@ -387,23 +394,37 @@ fn upload_tables(
         return;
     }
     shared.uploaded_structure = tables.structure_version;
-    // A binding larger than the device allows is a validation error that
-    // stops Bevy's renderer, so a scene that does not fit draws no grass.
-    let limit = device.limits().max_storage_buffer_binding_size;
-    if let Some(bytes) = platform::scene_too_large(
+    // A binding or a dispatch larger than the device allows is a validation
+    // error that stops Bevy's renderer, so a scene that does not fit draws no
+    // grass.
+    let limits = device.limits();
+    let limit = limits.max_storage_buffer_binding_size;
+    let too_large = platform::scene_too_large(
         tables.masks.len(),
-        tables.heights.len() + tables.roots.len(),
+        tables.heights.len() + tables.roots.len() + tables.placed_words as usize,
         limit,
-    ) {
+    );
+    if let Some(bytes) = too_large {
         warn!(
             "procgena_plant: the masks, heights and placed roots of every PlantCover take {bytes} \
              bytes together, and a storage binding on this GPU holds {limit}; no grass is \
              drawn. Use fewer or smaller masks and heightmaps."
         );
+    }
+    let workgroups = limits.max_compute_workgroups_per_dimension;
+    let too_many = platform::too_many_chunks(tables.chunks.len(), workgroups);
+    if let Some(most) = too_many {
+        warn!(
+            "procgena_plant: every PlantCover together has {} chunks of 16 m, and this GPU can \
+             handle {most}; no grass is drawn. Use fewer or smaller covers.",
+            tables.chunks.len()
+        );
+    }
+    if too_large.is_some() || too_many.is_some() {
         shared.chunk_count = 0;
         shared.mask_words = 0;
-        shared.scene.set(vec![0]);
-        shared.scene.write_buffer(device, queue);
+        shared.scene = scene_buffer(device, 1);
+        shared.filling.set(&[], (0, 0), device, queue);
         return;
     }
     shared.chunk_count = tables.chunks.len() as u32;
@@ -421,21 +442,21 @@ fn upload_tables(
     scene.extend_from_slice(&tables.masks);
     scene.extend(tables.heights.iter().map(|height| height.to_bits()));
     scene.extend_from_slice(&tables.roots);
-    if scene.is_empty() {
-        // Storage bindings may not be empty; nothing indexes this word.
-        scene.push(0);
+    // The copies in GPU buffers go after the rest, and are sorted there on the
+    // GPU. Their headers, among the roots, count none until then.
+    let words = scene.len() as u64 + u64::from(tables.placed_words);
+    if shared.scene.size() < words * 4 {
+        shared.scene = scene_buffer(device, words);
     }
-    shared.scene.set(scene);
-    shared.scene.write_buffer(device, queue);
+    queue.write_buffer(&shared.scene, 0, bytemuck::cast_slice(&scene));
+    let offsets = (offset as u32, scene.len() as u32);
+    shared.filling.set(&tables.fills, offsets, device, queue);
 }
 
 /// Writes the rows edits changed into the masks at the start of the scene
 /// buffer, after the tables, so they win over masks the tables still hold from
 /// before the edit.
 fn write_mask_patches(shared: &PlantShared, patches: &PatchList, queue: &RenderQueue) {
-    let Some(buffer) = shared.scene.buffer() else {
-        return;
-    };
     let mut words = patches.words.as_slice();
     for &(at, len) in &patches.runs {
         let (run, rest) = words.split_at(len as usize);
@@ -443,7 +464,8 @@ fn write_mask_patches(shared: &PlantShared, patches: &PatchList, queue: &RenderQ
         // The main world sends runs only for masks in these tables, so this
         // never fails; it keeps a bad run from being a GPU validation error.
         if (at + len) as usize <= shared.mask_words {
-            queue.write_buffer(buffer, u64::from(at) * 4, bytemuck::cast_slice(run));
+            let words = bytemuck::cast_slice(run);
+            queue.write_buffer(&shared.scene, u64::from(at) * 4, words);
         }
     }
 }
@@ -508,6 +530,7 @@ pub(crate) fn prepare_shared(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
+    shared.filling.read_ground();
     if extracted.tables.version != shared.uploaded_version {
         upload_tables(&mut shared, &extracted.tables, &device, &queue);
     }
@@ -542,13 +565,10 @@ pub(crate) fn prepare_shared_bind_groups(
         shared.frame.binding(),
         shared.fields.binding(),
         shared.chunks.binding(),
-        shared.scene.binding(),
         shared.shapes.binding(),
         shared.wind.binding(),
     );
-    if let (Some(frame), Some(fields), Some(chunks), Some(scene), Some(shapes), Some(wind)) =
-        bindings
-    {
+    if let (Some(frame), Some(fields), Some(chunks), Some(shapes), Some(wind)) = bindings {
         groups.compute = Some(device.create_bind_group(
             "plant_shared",
             &pipeline_cache.get_bind_group_layout(&layouts.shared),
@@ -556,7 +576,7 @@ pub(crate) fn prepare_shared_bind_groups(
                 frame,
                 fields,
                 chunks,
-                scene,
+                shared.scene.as_entire_binding(),
                 shared.tile.as_entire_binding(),
                 &shared.gust_view,
                 &shared.gust_sampler,

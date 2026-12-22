@@ -67,7 +67,10 @@ mod physics;
 mod reach;
 mod render;
 pub use compiled::{CompiledCover, CoverError};
-pub use covers::{PlacedClump, PlacedClumps, PlacedCrown, PlacedCrowns};
+pub use covers::{
+    ClumpCopies, ClumpGroup, PlacedClump, PlacedClumpBuffer, PlacedClumps, PlacedCrown,
+    PlacedCrowns,
+};
 mod covers;
 mod settings;
 mod shader_model;
@@ -114,17 +117,17 @@ use bevy::shader::load_shader_library;
 /// The things a game needs, in one import.
 pub mod prelude {
     pub use crate::{
-        AssetLibrary, CompiledCover, CoverAsset, CoverBuffer, CoverEntry, FarPlantMaterial,
-        FarPlantPlugin, FarPlants, GroundTint, NoPlants, PlacedClump, PlacedClumps, PlacedCrown,
-        PlacedCrowns, PlantAccent, PlantArrangement, PlantBranches, PlantBrush,
-        PlantBrushFootprint, PlantBrushShape, PlantCamera, PlantColliderBounds,
-        PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp, PlantFilePlugin, PlantGround,
-        PlantInteractor, PlantInteractorFootprint, PlantInteractorFromCollider,
-        PlantInteractorSpread, PlantLightFrame, PlantLightPlugin, PlantLightSystems, PlantParams,
-        PlantPlugin, PlantPlugins, PlantQuality, PlantRecipe, PlantRecipeAsset, PlantRegrowth,
-        PlantSample, PlantSampler, PlantSegment, PlantSettings, PlantShadows, PlantStats, PlantSun,
-        PlantSupport, PlantSystems, PlantVariation, PlantWind, PlantWindFrame, PlantWindPlugin,
-        PlantWindSystems, Srgb,
+        AssetLibrary, ClumpCopies, ClumpGroup, CompiledCover, CoverAsset, CoverBuffer, CoverEntry,
+        FarPlantMaterial, FarPlantPlugin, FarPlants, GroundTint, NoPlants, PlacedClump,
+        PlacedClumpBuffer, PlacedClumps, PlacedCrown, PlacedCrowns, PlantAccent, PlantArrangement,
+        PlantBranches, PlantBrush, PlantBrushFootprint, PlantBrushShape, PlantCamera,
+        PlantColliderBounds, PlantColliderSystems, PlantCover, PlantEdit, PlantEditOp,
+        PlantFilePlugin, PlantGround, PlantInteractor, PlantInteractorFootprint,
+        PlantInteractorFromCollider, PlantInteractorSpread, PlantLightFrame, PlantLightPlugin,
+        PlantLightSystems, PlantParams, PlantPlugin, PlantPlugins, PlantQuality, PlantRecipe,
+        PlantRecipeAsset, PlantRegrowth, PlantSample, PlantSampler, PlantSegment, PlantSettings,
+        PlantShadows, PlantStats, PlantSun, PlantSupport, PlantSystems, PlantVariation, PlantWind,
+        PlantWindFrame, PlantWindPlugin, PlantWindSystems, Srgb,
     };
     #[cfg(feature = "debug")]
     pub use crate::{PlantDebug, PlantDebugPlugin};
@@ -295,12 +298,14 @@ impl Plugin for PlantPlugin {
         embedded_asset!(app, "shaders/plant_prepass.wesl");
         embedded_asset!(app, "shaders/plant_shadow.wesl");
         embedded_asset!(app, "shaders/generate.wesl");
+        embedded_asset!(app, "shaders/fill.wesl");
         embedded_asset!(app, "shaders/trample.wesl");
         let shaders = render::resources::PlantShaders {
             main: load_embedded_asset!(app, "shaders/plant_main.wesl"),
             prepass: load_embedded_asset!(app, "shaders/plant_prepass.wesl"),
             shadow: load_embedded_asset!(app, "shaders/plant_shadow.wesl"),
             generate: load_embedded_asset!(app, "shaders/generate.wesl"),
+            fill: load_embedded_asset!(app, "shaders/fill.wesl"),
             trample: load_embedded_asset!(app, "shaders/trample.wesl"),
         };
         register_types(app);

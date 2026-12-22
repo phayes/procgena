@@ -159,13 +159,24 @@ fn cull(@builtin(global_invocation_id) id: vec3<u32>) {
     // were placed; `variation.w` is the widest pull of any of the field's
     // tufted plants, or 0.
     var spread = tallest + field.variation.w;
-    if chunk.ids.w != 0u && (scene[chunk.ids.w - 1u] & 0x80000000u) != 0u {
-        spread += bitcast<f32>(scene[chunk.ids.w + 4u]);
+    var ground = chunk.bounds.zw;
+    if chunk.ids.w != 0u {
+        // Explicit roots: none here, or not sorted into chunks yet.
+        let start = chunk.ids.w;
+        if scene[start - 1u] == 0u {
+            return;
+        }
+        // Copies of a specimen reach beyond the chunk, and have their own
+        // ground (`covers::placed::clump_header`).
+        if (scene[start - 1u] & 0x80000000u) != 0u {
+            spread += bitcast<f32>(scene[start + 4u]);
+            ground = bitcast<vec2f>(vec2u(scene[start + 5u], scene[start + 6u]));
+        }
     }
     // The chunk's ground box, grown by the tallest blade: up for its height,
     // sideways for how far it can lean or bend.
-    var lo = vec3<f32>(low.x - spread, chunk.bounds.z, low.y - spread);
-    var hi = vec3<f32>(high.x + spread, chunk.bounds.w + tallest, high.y + spread);
+    var lo = vec3<f32>(low.x - spread, ground.x, low.y - spread);
+    var hi = vec3<f32>(high.x + spread, ground.y + tallest, high.y + spread);
     if view.shadow_offset.w > 0.5 {
         // Blades just outside the view can still shadow ground inside it.
         let reach = view.shadow_offset.xyz * tallest;
@@ -422,7 +433,7 @@ fn candidate_at(chunk: Chunk, field: Field, index: u32) -> Candidate {
         if (scene[start - 1u] & 0x80000000u) != 0u {
             let config = bitcast<vec4f>(vec4u(scene[start], scene[start + 1u], scene[start + 2u], scene[start + 3u]));
             let count = u32(config.x);
-            let base = start + 5u + 12u * (index / count);
+            let base = start + scene[start + 7u] + 12u * (index / count);
             let crown = crown_at(scene[base + 3u], index % count, config);
             let root = bitcast<vec3f>(vec3u(scene[base], scene[base + 1u], scene[base + 2u]));
             let a = bitcast<vec3f>(vec3u(scene[base + 6u], scene[base + 7u], scene[base + 8u]));

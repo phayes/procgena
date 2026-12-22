@@ -38,42 +38,44 @@ pub struct EcotopeLayer {
 
 /// Plant layers use the field renderer provided by `procgena_plant_bevy::PlantPlugins`.
 /// Flora entries use procgena_flora_bevy::FloraPlugin.
-/// Draws an Ecotope that is already placed. `copies` are those that
-/// `placed` gives when [read](GpuPlacement::read).
+/// Draws an Ecotope that is already placed.
 ///
-/// `placed` must be on the renderer's GPU device, or its Flora, dead wood,
-/// mushrooms and pooled stones aren't drawn and a warning is logged. Call
+/// `copies` are those that `placed` gives when [read](GpuPlacement::read).
+/// They are only needed for stones, and only without the `gpu` feature: stones
+/// aren't drawn then if `copies` is `None`.
+///
+/// `placed` must be on the renderer's GPU device, or nothing drawn from its
+/// buffers appears and a warning is logged. Call
 /// [`procgena_biome::set_placement_device`] with the renderer's device before
 /// placing.
 pub fn spawn_ecotope(
     commands: &mut Commands,
     placed: &GpuPlacement,
-    copies: &EcotopePlacement,
+    copies: Option<&EcotopePlacement>,
 ) -> Entity {
     let root = commands.spawn(EcotopeRoot).id();
     for layer in placed.layers() {
-        spawn_layer(commands, root, placed, layer, Some(copies));
+        spawn_layer(commands, root, placed, layer, copies);
     }
     root
 }
 
-/// Whether drawing `layer` needs its copies on the CPU, because it has some of
-/// a kind that can't be drawn from the GPU's buffer yet.
+/// Whether drawing `layer` needs its copies on the CPU: it has stones, which
+/// are only drawn from the GPU's buffer with the `gpu` feature.
 fn needs_copies(layer: &GpuLayer) -> bool {
     let groups = &mut layer.groups();
-    groups.any(|group| {
-        let asset = &layer.settings().entries[&group.entry].asset;
-        match asset.options() {
-            AssetOptions::Flora(_) | AssetOptions::Deadwood(_) | AssetOptions::Mushroom(_) => false,
-            AssetOptions::Stone(_) => cfg!(not(feature = "gpu")),
-            AssetOptions::Plant(_) => true,
-        }
-    })
+    let entries = &layer.settings().entries;
+    cfg!(not(feature = "gpu"))
+        && groups.any(|group| {
+            let options = entries[&group.entry].asset.options();
+            matches!(options, AssetOptions::Stone(_))
+        })
 }
 
-/// Draws the Flora, dead wood, mushrooms and pooled stones of `layer` straight
-/// from the GPU's buffer, as children of `holder`.
-fn spawn_from_buffer(commands: &mut Commands, holder: Entity, layer: &GpuLayer) {
+/// Draws everything of `layer` that can be drawn straight from the GPU's
+/// buffer, as children of `holder`. The layer was placed over an area of
+/// `size`.
+fn spawn_from_buffer(commands: &mut Commands, holder: Entity, size: Vec2, layer: &GpuLayer) {
     let Some(buffer) = layer.buffer() else {
         return;
     };
@@ -82,6 +84,13 @@ fn spawn_from_buffer(commands: &mut Commands, holder: Entity, layer: &GpuLayer) 
         buffer: buffer.clone(),
     };
     let entries = &layer.settings().entries;
+
+    // One cover per kind of plant.
+    for (key, entry) in entries {
+        if let AssetOptions::Plant(plant) = entry.asset.options() {
+            cover::draw(commands, holder, size, (layer, &source), key, plant);
+        }
+    }
 
     // One batch per Flora specimen.
     for group in layer.groups() {
@@ -163,30 +172,25 @@ fn spawn_layer(
         ))
         .id();
 
-    spawn_from_buffer(commands, holder, layer);
+    spawn_from_buffer(commands, holder, area.size, layer);
 
-    // The other kinds are drawn from the copies on the CPU.
-    let Some(layer) = copies.and_then(|copies| copies.get(layer.key().as_str())) else {
-        return holder;
-    };
-    for (key, entry) in &layer.settings.entries {
-        match entry.asset.options() {
-            AssetOptions::Plant(plant) => {
-                cover::draw(commands, holder, area.size, layer, key, plant);
-            }
-            #[cfg(not(feature = "gpu"))]
-            AssetOptions::Stone(options) => {
-                for copy in layer.copies().iter().filter(|c| c.entry == *key) {
-                    let seed = layer.specimen_seed(key);
-                    commands.spawn((
-                        StoneParams::new(options.variant(seed, copy.variant, 0.)),
-                        Transform::from_matrix(Mat4::from(copy.transform)),
-                        ChildOf(holder),
-                    ));
-                }
-            }
-            _ => {}
+    // Without stone pools, each stone is an entity of its own.
+    #[cfg(not(feature = "gpu"))]
+    if let Some(layer) = copies.and_then(|copies| copies.get(layer.key().as_str())) {
+        for copy in layer.copies() {
+            let AssetOptions::Stone(options) = layer.settings.entries[&copy.entry].asset.options()
+            else {
+                continue;
+            };
+            let seed = layer.specimen_seed(&copy.entry);
+            commands.spawn((
+                StoneParams::new(options.variant(seed, copy.variant, 0.)),
+                Transform::from_matrix(Mat4::from(copy.transform)),
+                ChildOf(holder),
+            ));
         }
     }
+    #[cfg(feature = "gpu")]
+    let _ = copies;
     holder
 }

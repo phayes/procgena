@@ -168,6 +168,13 @@ pub(crate) fn scene_too_large(mask_words: usize, other_words: usize, limit: u64)
     (bytes > limit).then_some(bytes)
 }
 
+/// The most chunks one dispatch can handle, 64 to a workgroup, if `chunks` are
+/// more than that. `limit` is the most workgroups of a dispatch.
+pub(crate) fn too_many_chunks(chunks: usize, limit: u32) -> Option<u64> {
+    let most = u64::from(limit) * 64;
+    (chunks as u64 > most).then_some(most)
+}
+
 /// The most storage buffers any grass pipeline binds in one shader stage.
 ///
 /// The draws count only the grass group: Bevy's own view groups are the same

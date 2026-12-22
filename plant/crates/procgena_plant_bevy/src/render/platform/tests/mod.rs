@@ -97,6 +97,14 @@ fn masks_and_heightmaps_must_fit_one_binding_together() {
 }
 
 #[test]
+fn the_chunks_of_every_field_must_fit_one_dispatch_together() {
+    // One field's copies can fill a dispatch, and one more chunk is too many.
+    let full = 2040 * 2056;
+    assert_eq!(too_many_chunks(full, 65_535), None);
+    assert_eq!(too_many_chunks(full + 1, 65_535), Some(65_535 * 64));
+}
+
+#[test]
 fn every_compute_pass_is_listed_once_in_order() {
     // `GeneratePipelines` is indexed by `pass as usize`.
     for (index, pass) in ComputePass::ALL.into_iter().enumerate() {

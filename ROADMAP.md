@@ -1965,16 +1965,22 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        4 million). A layer's mushrooms are one Batch, in which every member of
        a cluster counts as a copy: with 128 MiB bindings, about 54,000
        14-stem clusters fit. A larger Batch isn't drawn, and a warning says
-       so. `EcotopeParams` draws Flora, dead wood, mushrooms and, with the
-       `gpu` feature, stones from those buffers. Each member of a mushroom
-       cluster switches steps by its own size and has its own impostor. Solid
-       layers are still read back once while they are placed, to settle their
-       footprints. Cover is only read back if a game asks for the copies
-       (`EcotopeParams::read_copies`) or some layer can't be drawn from its
-       buffer yet. Still to do: plants. Until then an Ecotope with plants
-       waits for the read. Without the `gpu` feature so does one with stones,
-       and each stone is an entity. S1 adds the ground of committed TINs and
-       streaming.
+       so. `EcotopeParams` draws Flora, dead wood, mushrooms, plants and, with
+       the `gpu` feature, stones from those buffers. Each member of a mushroom
+       cluster switches steps by its own size and has its own impostor. The
+       plant renderer sorts a layer's plants into its 16 m chunks on the GPU
+       (`ClumpCopies::Placed`), again whenever the chunks, masks or
+       heightmaps of any cover are uploaded. The CPU learns the ground's
+       height under them a few frames later; until then height limits such as
+       `PlantInteractor::max_height` work as they do outside every cover.
+       Solid layers are still read back once while they are placed, to settle
+       their footprints. Drawing doesn't read cover back, except for stones
+       without the `gpu` feature: the Ecotope then waits for that read, and
+       each stone is an entity. Otherwise cover is read if a game asks for
+       the copies (`EcotopeParams::read_copies`), or if a placement is too
+       large to keep on the GPU until it is done.
+       Still to do: timings in a quiet window. S1 adds the ground of
+       committed TINs and streaming.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for

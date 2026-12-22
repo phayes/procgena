@@ -4,6 +4,7 @@
 pub(crate) mod bevy_glue;
 mod compute;
 mod extract;
+mod fill;
 #[cfg(test)]
 mod gpu_test;
 mod msaa;
@@ -65,6 +66,7 @@ impl Plugin for PlantRenderPlugin {
                             .after(bevy::pbr::MeshPipelineSystems)
                             .after(bevy::pbr::init_prepass_pipeline),
                         compute::init_generate_pipelines,
+                        fill::init_fill_pipelines,
                     ),
                 )
                     .chain()
@@ -82,6 +84,7 @@ impl Plugin for PlantRenderPlugin {
                         .in_set(RenderSystems::PrepareResources),
                     (
                         resources::prepare_shared_bind_groups,
+                        fill::prepare_fills,
                         view::prepare_view_bind_groups,
                     )
                         .in_set(RenderSystems::PrepareBindGroups),
@@ -90,7 +93,8 @@ impl Plugin for PlantRenderPlugin {
             )
             .add_systems(
                 RenderGraph,
-                compute::run_generate
+                (fill::run_fills, compute::run_generate)
+                    .chain()
                     .before(camera_driver)
                     .run_if(platform::supported),
             );
