@@ -65,6 +65,21 @@ impl MaskLayer {
         self.shift
     }
 
+    /// The column and row, `(x, z)`, of the layer's first texel.
+    pub fn first(&self) -> [i64; 2] {
+        [self.x0, self.z0]
+    }
+
+    /// The number of texels along X and along Z.
+    pub fn size(&self) -> [usize; 2] {
+        [self.width, self.height]
+    }
+
+    /// The value of every texel, row by row (Z outer, X inner).
+    pub fn values(&self) -> &[u8] {
+        &self.texels
+    }
+
     /// The value of texel `(x, z)`, 255 outside the layer.
     pub fn texel(&self, x: i64, z: i64) -> u8 {
         self.index(x, z).map_or(255, |i| self.texels[i])
@@ -135,6 +150,10 @@ impl MaskLayer {
 impl Mask for MaskLayer {
     fn density(&self, p: DVec2) -> f32 {
         f32::from(self.sample(Fixed2::from_world(p))) / 255.0
+    }
+
+    fn texels(&self) -> Option<&MaskLayer> {
+        Some(self)
     }
 }
 

@@ -74,6 +74,14 @@ pub trait Mask: Send + Sync {
     /// Values outside 0 to 1 are clamped by [`PlacementInput::density`], and
     /// NaN counts as 0.
     fn density(&self, p: DVec2) -> f32;
+
+    /// Returns the whole mask as texels that can be copied, such as to the
+    /// GPU, or `None` if it can only be asked point by point.
+    ///
+    /// A mask that returns texels must have their density at every point.
+    fn texels(&self) -> Option<&MaskLayer> {
+        None
+    }
 }
 
 impl<F: Fn(DVec2) -> f32 + Send + Sync> Mask for F {

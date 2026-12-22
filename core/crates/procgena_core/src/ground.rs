@@ -5,7 +5,7 @@
 //! a [`Ground`]. Use [`FlatGround`], any closure `Fn(DVec2) -> f32`, or a
 //! [`HeightGrid`] sampled from a function or from another generator's mesh.
 
-use glam::{DVec2, Vec2, Vec3};
+use glam::{DVec2, I64Vec2, Vec2, Vec3};
 
 /// Distance in metres on each side of a point that [`Ground::gradient`]'s
 /// default looks at to work out the slope.
@@ -69,6 +69,26 @@ pub trait Ground: Send + Sync {
             gradient: self.gradient(p),
         }
     }
+
+    /// Returns the whole ground in a form that can be copied, such as to the
+    /// GPU, or [`GroundShape::Asked`] if it can only be asked point by point.
+    ///
+    /// A ground that returns anything else must give that shape's height and
+    /// gradient at every point.
+    fn shape(&self) -> GroundShape<'_> {
+        GroundShape::Asked
+    }
+}
+
+/// A whole [`Ground`], as [`Ground::shape`] gives it.
+#[derive(Debug, Clone, Copy)]
+pub enum GroundShape<'a> {
+    /// Level ground at height 0, everywhere.
+    Flat,
+    /// The heights of a grid.
+    Grid(&'a HeightGrid),
+    /// Ground that is only known by asking for each point.
+    Asked,
 }
 
 /// Returns the gradient of `ground` at `p` from heights `step` metres to
@@ -80,17 +100,24 @@ pub trait Ground: Send + Sync {
 fn central_differences<G: Ground + ?Sized>(ground: &G, p: DVec2, step: f64) -> Vec2 {
     // Ask for the height at `p` only if an axis needs it, and only once.
     let mut here = None;
-    let mut slope = |axis: DVec2| {
+    let mut along = |axis: DVec2| {
         let ahead = ground.height(p + axis * step);
         let behind = ground.height(p - axis * step);
-        match (ahead.is_nan(), behind.is_nan()) {
-            (false, false) => (ahead - behind) / (2.0 * step) as f32,
-            (true, true) => f32::NAN,
-            (false, true) => (ahead - *here.get_or_insert_with(|| ground.height(p))) / step as f32,
-            (true, false) => (*here.get_or_insert_with(|| ground.height(p)) - behind) / step as f32,
-        }
+        let here = || *here.get_or_insert_with(|| ground.height(p));
+        slope(behind, here, ahead, step)
     };
-    Vec2::new(slope(DVec2::X), slope(DVec2::Y))
+    Vec2::new(along(DVec2::X), along(DVec2::Y))
+}
+
+/// Returns the slope from the heights `step` metres to each side, or from
+/// the side that isn't NaN and the height at the point itself.
+fn slope(behind: f32, here: impl FnOnce() -> f32, ahead: f32, step: f64) -> f32 {
+    match (ahead.is_nan(), behind.is_nan()) {
+        (false, false) => (ahead - behind) / (2.0 * step) as f32,
+        (true, true) => f32::NAN,
+        (false, true) => (ahead - here()) / step as f32,
+        (true, false) => (here() - behind) / step as f32,
+    }
 }
 
 /// Flat ground at `y = 0`.
@@ -104,6 +131,10 @@ impl Ground for FlatGround {
 
     fn gradient(&self, _p: DVec2) -> Vec2 {
         Vec2::ZERO
+    }
+
+    fn shape(&self) -> GroundShape<'_> {
+        GroundShape::Flat
     }
 }
 
@@ -140,10 +171,10 @@ impl HeightGrid {
     ///
     /// # Panics
     ///
-    /// Panics if `cell` is not positive or `max` is not above `min` in both
-    /// directions.
+    /// Panics if `cell` is less than a millionth of a metre or more than a
+    /// million metres, or `max` is not above `min` in both directions.
     pub fn from_fn(min: DVec2, max: DVec2, cell: f64, height: impl Fn(DVec2) -> f32) -> Self {
-        assert!(cell > 0.0 && max.x > min.x && max.y > min.y);
+        assert!((1.0e-6..=1.0e6).contains(&cell) && max.x > min.x && max.y > min.y);
         let columns = ((max.x - min.x) / cell).ceil() as u32 + 1;
         let rows = ((max.y - min.y) / cell).ceil() as u32 + 1;
         let heights = (0..rows)
@@ -160,8 +191,9 @@ impl HeightGrid {
     ///
     /// # Panics
     ///
-    /// Panics if `cell` is not positive and finite, `columns` or `rows` is
-    /// 0, or `heights` does not hold `columns * rows` values.
+    /// Panics if `cell` is less than a millionth of a metre or more than a
+    /// million metres, `columns` or `rows` is 0, or `heights` does not hold
+    /// `columns * rows` values.
     pub fn from_samples(
         origin: DVec2,
         cell: f64,
@@ -169,7 +201,7 @@ impl HeightGrid {
         rows: u32,
         heights: Vec<f32>,
     ) -> Self {
-        assert!(cell > 0.0 && cell.is_finite());
+        assert!((1.0e-6..=1.0e6).contains(&cell));
         assert!(columns > 0 && rows > 0);
         assert_eq!(heights.len() as u64, u64::from(columns) * u64::from(rows));
         Self {
@@ -180,36 +212,123 @@ impl HeightGrid {
             heights,
         }
     }
-}
 
-impl Ground for HeightGrid {
-    fn height(&self, p: DVec2) -> f32 {
-        let g = (p - self.origin) / self.cell;
-        if g.x < 0.0 || g.y < 0.0 {
-            return f32::NAN;
+    /// The World position of the first sample.
+    pub fn origin(&self) -> DVec2 {
+        self.origin
+    }
+
+    /// The distance between samples, in metres.
+    pub fn cell(&self) -> f64 {
+        self.cell
+    }
+
+    /// The number of samples along X and along Z.
+    pub fn size(&self) -> [u32; 2] {
+        [self.columns, self.rows]
+    }
+
+    /// Every sample's height, row by row (Z outer, X inner). NaN where there
+    /// is no ground.
+    pub fn heights(&self) -> &[f32] {
+        &self.heights
+    }
+
+    /// How many samples 1/256 m spans, in units of 1/2⁶⁴.
+    pub fn pitch(&self) -> i128 {
+        (2f64.powi(56) / self.cell).round() as i128
+    }
+
+    /// Where World position `p` is, in samples from the first one along X
+    /// and along Z, in units of 1/2⁶⁴. A spot `n` times 1/256 m further
+    /// along an axis is exactly `n` times [`pitch`](Self::pitch) further, as
+    /// long as both spots are whole multiples of 1/256 m.
+    ///
+    /// An axis on which `p` is not a number, or 2³⁰ samples or more away,
+    /// gives a position before the first sample instead.
+    pub fn position(&self, p: DVec2) -> [i128; 2] {
+        const FAR: i128 = 1 << 30;
+        let pitch = self.pitch();
+        let along = |p: f64, origin: f64| {
+            let near = ((p - origin) / self.cell).abs() < FAR as f64;
+            if !near {
+                return -FAR << 64;
+            }
+            // In units of 1/2⁶⁰ m, which holds 1/256 m and any origin that
+            // isn't within millimetres of zero exactly.
+            let [p, origin] = [p, origin].map(|n| (n * 2f64.powi(60)).round() as i128);
+            let distance = p - origin;
+
+            // Multiply in two parts, as the product can take 146 bits.
+            let [high, low] = [distance >> 20, distance & ((1 << 20) - 1)];
+            (high * pitch + ((low * pitch) >> 20)) >> 32
+        };
+        [along(p.x, self.origin.x), along(p.y, self.origin.y)]
+    }
+
+    /// The column and row of the sample before `p` on each axis, and how far
+    /// past it `p` is, from 0 up to 1 cell. Rounded to 1/2²⁴ of a cell, so
+    /// that a spot on a sample is found there however its position was
+    /// worked out.
+    fn locate(&self, p: DVec2) -> (I64Vec2, Vec2) {
+        let [(column, x), (row, z)] = self.position(p).map(|at| {
+            let rounded = (at + (1 << 39)) >> 40;
+            let rest = (rounded & 0xff_ffff) as f32 / (1 << 24) as f32;
+            ((rounded >> 24) as i64, rest)
+        });
+        (I64Vec2::new(column, row), Vec2::new(x, z))
+    }
+
+    /// The height `rest` of the way from sample `cell` to the next on each
+    /// axis, or NaN where there is no ground.
+    fn blend(&self, mut cell: I64Vec2, mut rest: Vec2) -> f32 {
+        // The far edge belongs to the cell before it.
+        let last = I64Vec2::new(self.columns.into(), self.rows.into()) - 1;
+        for axis in 0..2 {
+            if cell[axis] == last[axis] && rest[axis] == 0.0 {
+                cell[axis] -= 1;
+                rest[axis] = 1.0;
+            }
         }
-        // Past the last sample there is no ground; exactly on it, blend from
-        // the cell before so the far edge still counts.
-        let (last_c, last_r) = (f64::from(self.columns - 1), f64::from(self.rows - 1));
-        if g.x > last_c || g.y > last_r {
-            return f32::NAN;
-        }
-        let c = (g.x.floor() as u32).min(self.columns.saturating_sub(2));
-        let r = (g.y.floor() as u32).min(self.rows.saturating_sub(2));
-        if c + 1 >= self.columns || r + 1 >= self.rows {
+        if cell.min_element() < 0 || cell.cmpge(last).any() {
             return f32::NAN;
         }
 
         // Blend the four surrounding samples.
-        let (fx, fz) = ((g.x - f64::from(c)) as f32, (g.y - f64::from(r)) as f32);
-        let at = |c: u32, r: u32| self.heights[(r * self.columns + c) as usize];
-        let top = at(c, r) + (at(c + 1, r) - at(c, r)) * fx;
-        let bottom = at(c, r + 1) + (at(c + 1, r + 1) - at(c, r + 1)) * fx;
-        top + (bottom - top) * fz
+        let first = cell.y as usize * self.columns as usize + cell.x as usize;
+        let below = first + self.columns as usize;
+        let row = |i: usize| self.heights[i] + (self.heights[i + 1] - self.heights[i]) * rest.x;
+        let [top, bottom] = [first, below].map(row);
+        top + (bottom - top) * rest.y
+    }
+}
+
+impl Ground for HeightGrid {
+    fn height(&self, p: DVec2) -> f32 {
+        let (cell, rest) = self.locate(p);
+        self.blend(cell, rest)
     }
 
     fn gradient(&self, p: DVec2) -> Vec2 {
-        central_differences(self, p, self.cell)
+        self.sample(p).gradient
+    }
+
+    fn sample(&self, p: DVec2) -> GroundSample {
+        // One cell to each side is the same spot of the next cell.
+        let (cell, rest) = self.locate(p);
+        let height = self.blend(cell, rest);
+        let along = |axis: I64Vec2| {
+            let [behind, ahead] = [cell - axis, cell + axis].map(|c| self.blend(c, rest));
+            slope(behind, || height, ahead, self.cell)
+        };
+        GroundSample {
+            height,
+            gradient: Vec2::new(along(I64Vec2::X), along(I64Vec2::Y)),
+        }
+    }
+
+    fn shape(&self) -> GroundShape<'_> {
+        GroundShape::Grid(self)
     }
 }
 
@@ -240,6 +359,56 @@ mod tests {
         assert!((g.height(DVec2::new(1.0, 0.0)) - 1.0).abs() < 1e-5);
         assert!((g.height(DVec2::new(1.0, 1.0)) - 1.0).abs() < 1e-5);
         assert!(g.height(DVec2::new(1.01, 0.0)).is_nan());
+    }
+
+    #[test]
+    fn height_grid_finds_samples_whose_positions_were_rounded() {
+        // A hole just past the sample at 0.6 m. In `f64`, 0.5 + 0.1 falls
+        // short of it.
+        let heights = (0..13)
+            .flat_map(|_| [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, f32::NAN])
+            .collect();
+        let g = HeightGrid::from_samples(DVec2::ZERO, 0.1, 8, 13, heights);
+        let s = g.sample(DVec2::new(0.5, 0.94));
+        assert_eq!(s.height, 0.0);
+        assert_eq!(s.gradient, Vec2::ZERO);
+
+        // The far edge of a grid whose cell is no power of two.
+        let g = HeightGrid::from_samples(DVec2::ZERO, 1.75, 4, 4, vec![2.0; 16]);
+        assert_eq!(g.height(DVec2::new(5.25, 0.9)), 2.0);
+        assert_eq!(g.gradient(DVec2::new(5.25, 0.9)), Vec2::ZERO);
+        assert!(g.height(DVec2::new(5.2501, 0.9)).is_nan());
+
+        // Positions add up exactly, from blocks of any size.
+        let g = HeightGrid::from_samples(DVec2::new(10000.182, -7.3), 0.006, 2, 2, vec![0.0; 4]);
+        let at = |n: i32| g.position(DVec2::new(9984.0 + f64::from(n) / 256.0, 0.0))[0];
+        for n in [1, 4224, 16383] {
+            assert_eq!(at(n), at(0) + i128::from(n) * g.pitch());
+        }
+
+        // Far edges at zero, of grids whose origins and cells were rounded.
+        for (origin, cell, columns) in [
+            (-11000.0, 0.011, 1_000_001),
+            (-131.288, 0.004, 32823),
+            (-0.001, 0.001, 2),
+        ] {
+            let heights = vec![2.0; 2 * columns as usize];
+            let g = HeightGrid::from_samples(DVec2::new(origin, 0.0), cell, columns, 2, heights);
+            assert_eq!(g.height(DVec2::ZERO), 2.0, "{origin} {cell}");
+        }
+
+        // Grids that are nowhere.
+        for origin in [f64::NAN, f64::INFINITY, 1.0e300] {
+            let g = HeightGrid::from_samples(DVec2::splat(origin), 1.0, 3, 3, vec![2.0; 9]);
+            assert!(g.height(DVec2::ZERO).is_nan(), "{origin}");
+        }
+
+        // Positions that are nowhere, and a grid too narrow for any ground.
+        let g = HeightGrid::from_samples(DVec2::ZERO, 1.75, 4, 4, vec![2.0; 16]);
+        assert!(g.height(DVec2::NAN).is_nan());
+        assert!(g.height(DVec2::INFINITY).is_nan());
+        let line = HeightGrid::from_samples(DVec2::ZERO, 1.0, 1, 4, vec![2.0; 4]);
+        assert!(line.height(DVec2::new(0.0, 1.0)).is_nan());
     }
 
     #[test]

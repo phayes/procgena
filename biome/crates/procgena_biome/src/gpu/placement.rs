@@ -5,9 +5,9 @@ use super::*;
 use crate::{Algorithm, BlendedLand, Entry, Instance, Layer, PlacementInput, coverage::Transition};
 use glam::{Affine3A, DVec2, I64Vec2, Vec2};
 use procgena_core::{
-    AddressPrefix, CellId, ChildKey, Ground, child_seed,
+    AddressPrefix, CellId, ChildKey, Ground, GroundShape, HeightGrid, child_seed,
     placement::{
-        DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice,
+        DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice, Mask, MaskLayer,
         lattice::{chance, to_fixed, to_metres},
     },
 };
@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
+    /// The ground each layer's plan brings.
     Custom,
     Flat,
     Survey(&'a SurveyCoverage),
@@ -33,6 +34,92 @@ impl<'a> Surface<'a> {
             Self::Blended(land, fields) => Some((Native::Blended(land), fields)),
             _ => None,
         }
+    }
+}
+
+/// The ground and mask a layer brings, and which of them the GPU can read.
+#[derive(Clone, Copy)]
+pub(crate) struct Inputs<'a> {
+    ground: &'a dyn Ground,
+    /// The ground the GPU reads. `None` if the host has to be asked, spot by
+    /// spot, or if the request samples ground of its own instead.
+    shape: Option<Shape<'a>>,
+    /// Whether the host has to be asked for the ground.
+    asks_ground: bool,
+    mask: Option<&'a dyn Mask>,
+    /// The mask, if the GPU can read it.
+    texels: Option<&'a MaskLayer>,
+}
+
+/// Ground that a layer brings and the GPU can read.
+#[derive(Clone, Copy)]
+enum Shape<'a> {
+    Flat,
+    Grid(&'a HeightGrid),
+}
+
+impl<'a> Inputs<'a> {
+    /// The ground and mask that a layer brings to `provider`, on a GPU whose
+    /// shaders read at most `limit` bytes from one buffer.
+    pub fn new(
+        provider: Surface<'_>,
+        ground: &'a dyn Ground,
+        mask: Option<&'a dyn Mask>,
+        limit: u64,
+    ) -> Self {
+        let fits = |bytes: usize| bytes as u64 <= limit;
+        let custom = matches!(provider, Surface::Custom);
+        let shape = match ground.shape() {
+            _ if !custom => None,
+            GroundShape::Flat => Some(Shape::Flat),
+            GroundShape::Grid(grid)
+                if GridView::fits(grid) && fits(size_of_val(grid.heights())) =>
+            {
+                Some(Shape::Grid(grid))
+            }
+            _ => None,
+        };
+        let texels = mask.and_then(|m| m.texels());
+        Self {
+            ground,
+            shape,
+            asks_ground: custom && shape.is_none(),
+            mask,
+            texels: texels.filter(|m| fits(MaskView::bytes(m.values().len()))),
+        }
+    }
+
+    /// Whether the host has to be asked for the ground or the mask, spot by
+    /// spot.
+    pub fn asks(&self) -> bool {
+        self.asks_ground || (self.mask.is_some() && self.texels.is_none())
+    }
+}
+
+/// The density of each value of a texel, ahead of the texels on the GPU.
+const DENSITIES: usize = 256;
+
+/// Grounds and masks of one request that are on the GPU whole. Its layers and
+/// tiles share them.
+#[derive(Default)]
+pub(crate) struct Uploads(
+    /// By where the ground or mask is in memory.
+    RefCell<HashMap<usize, Buffer>>,
+);
+
+impl Uploads {
+    /// The buffer for `source`, which `upload` makes the first time.
+    fn get<T>(
+        &self,
+        source: &T,
+        upload: impl FnOnce() -> Result<Buffer, String>,
+    ) -> Result<Buffer, String> {
+        Ok(
+            match self.0.borrow_mut().entry(std::ptr::from_ref(source).addr()) {
+                hash_map::Entry::Occupied(known) => known.get().clone(),
+                hash_map::Entry::Vacant(new) => new.insert(upload()?).clone(),
+            },
+        )
     }
 }
 
@@ -247,7 +334,7 @@ pub(crate) struct LayerPlan<'a> {
     pub key: &'a ChildKey,
     pub layer: &'a Layer,
     pub input: &'a PlacementInput<'a>,
-    pub surface: &'a dyn Ground,
+    pub inputs: Inputs<'a>,
     pub provider: Surface<'a>,
     pub index: usize,
     pub seed: u32,
@@ -257,6 +344,7 @@ pub(crate) struct LayerPlan<'a> {
     pub reach: i64,
     pub stride: i64,
     pub transitions: &'a Transitions,
+    pub uploads: &'a Uploads,
 }
 
 impl LayerPlan<'_> {
@@ -409,6 +497,105 @@ struct Bins {
     offset: [i32; 2],
     clearance: i32,
     pad: [u32; 3],
+}
+
+/// A height grid as seen from one tile. Matches `Grid` in ground.wesl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct GridView {
+    size: [i32; 2],
+    first: [i32; 2],
+    across: i32,
+    width: i32,
+    pitch: [u32; 2],
+    step: f32,
+    pad: u32,
+}
+
+/// Where a World block starts on one axis of a height grid. Matches ground.wesl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Block {
+    cell: i32,
+    rest: [u32; 2],
+}
+
+/// The fraction of `n`, in units of 1/2⁶⁴, upper half first.
+fn fraction(n: i128) -> [u32; 2] {
+    [(n >> 32) as u32, n as u32]
+}
+
+/// A mask as seen from one tile. Matches `Mask` in ground.wesl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct MaskView {
+    texel: [i32; 2],
+    rest: [i32; 2],
+    size: [i32; 2],
+    shift: u32,
+    pad: u32,
+}
+
+impl GridView {
+    /// Whether the samples of `grid` are far enough apart for this view.
+    fn fits(grid: &HeightGrid) -> bool {
+        grid.pitch() < 1 << 64
+    }
+
+    /// `grid` from a tile at `origin` that covers `bounds`, worked out in
+    /// blocks of `width`, and where each block starts: along X, then along Z.
+    fn new(grid: &HeightGrid, origin: Fixed2, bounds: FixedRect, width: i64) -> (Self, Vec<Block>) {
+        let index = |p: Fixed2| {
+            let [x, z] = relative(p, origin);
+            [x, z].map(|n| i64::from(n).div_euclid(width))
+        };
+        let [first, last] = [index(bounds.min), index(bounds.max)];
+        let along = |axis: usize| {
+            (first[axis]..=last[axis]).map(move |block| {
+                let offset = block * width;
+                let corner = Fixed2::new(origin.x + offset, origin.z + offset);
+                let at = grid.position(corner.to_world())[axis];
+                Block {
+                    cell: (at >> 64) as i32,
+                    rest: fraction(at),
+                }
+            })
+        };
+        let view = Self {
+            size: grid.size().map(|n| n as i32),
+            first: first.map(|n| n as i32),
+            across: (last[0] - first[0] + 1) as i32,
+            width: width as i32,
+            pitch: fraction(grid.pitch()),
+            step: grid.cell() as f32,
+            pad: 0,
+        };
+        (view, along(0).chain(along(1)).collect())
+    }
+}
+
+impl MaskView {
+    /// The bytes that `texels` texels and the densities take on the GPU.
+    fn bytes(texels: usize) -> usize {
+        4 * (DENSITIES + texels.div_ceil(4))
+    }
+
+    /// `mask` from a tile at `origin`.
+    fn new(mask: &MaskLayer, origin: Fixed2) -> Self {
+        // Further out than any mask reaches, in texels.
+        const FAR: i64 = 1 << 30;
+        let shift = mask.shift();
+        let half = 1 << (shift - 1);
+        let from = [origin.x - half, origin.z - half];
+        let first = mask.first();
+        Self {
+            texel: std::array::from_fn(|i| ((from[i] >> shift) - first[i]).clamp(-FAR, FAR) as i32),
+            rest: from.map(|n| (n & ((1 << shift) - 1)) as i32),
+            size: mask.size().map(|n| n as i32),
+            shift,
+            pad: 0,
+        }
+    }
 }
 
 fn relative(p: Fixed2, origin: Fixed2) -> [i32; 2] {
@@ -675,7 +862,7 @@ enum Outcome {
 impl Engine {
     /// The copies and the footprints of each of `layers`. With `ordered`, the
     /// layers must be in placement order and keep clear of one another:
-    /// ground and masks can't be closures then, and the result is `None` if
+    /// the host can't be asked for ground or masks then, and the result is `None` if
     /// the solid copies take too much memory. Without it, each is placed as
     /// if it were alone.
     pub(crate) fn place(
@@ -1269,6 +1456,64 @@ impl Engine {
         Ok(joined)
     }
 
+    /// Thins the first `count` of the probes of a tile at `origin` by `mask`.
+    fn thin(
+        &self,
+        encoder: &mut CommandEncoder,
+        uploads: &Uploads,
+        mask: &MaskLayer,
+        origin: Fixed2,
+        probes: &Buffer,
+        count: u32,
+    ) -> Result<(), String> {
+        let texels = uploads.get(mask, || {
+            let densities = (0..DENSITIES).map(|value| (value as f32 / 255.).to_bits());
+            let texels = mask.values().chunks(4).map(|four| {
+                let mut word = [0; 4];
+                word[..four.len()].copy_from_slice(four);
+                u32::from_le_bytes(word)
+            });
+            self.upload("Mask", &densities.chain(texels).collect::<Vec<_>>())
+        })?;
+        self.run(
+            &mut encoder.begin_compute_pass(&Default::default()),
+            &self.k().mask,
+            &[
+                (3, probes),
+                (4, &self.uniform("Mask", &MaskView::new(mask, origin))),
+                (5, &texels),
+            ],
+            count,
+        );
+        Ok(())
+    }
+
+    /// Replaces the first `count` of a tile's probes with the ground of `grid`
+    /// there. `view` is the grid from that tile, with its blocks.
+    fn raise(
+        &self,
+        encoder: &mut CommandEncoder,
+        uploads: &Uploads,
+        grid: &HeightGrid,
+        (view, blocks): (GridView, Vec<Block>),
+        probes: &Buffer,
+        count: u32,
+    ) -> Result<(), String> {
+        let heights = uploads.get(grid, || self.upload("Ground heights", grid.heights()))?;
+        self.run(
+            &mut encoder.begin_compute_pass(&Default::default()),
+            &self.k().grid,
+            &[
+                (0, &self.uniform("Ground grid", &view)),
+                (1, &self.upload("Blocks of a ground grid", &blocks)?),
+                (2, &heights),
+                (3, probes),
+            ],
+            count,
+        );
+        Ok(())
+    }
+
     /// Records one tile in `encoder`. Returns the buffers its counts and its
     /// copies end up in, or `None` if it has no candidates. Ground and masks
     /// given as closures are asked at once, which submits what is recorded.
@@ -1305,8 +1550,13 @@ impl Engine {
         let mut weights = empty.clone();
         let mut samples = empty.clone();
         let mut terrain = None;
+        let mut heights = None;
         match src.provider {
-            Surface::Custom => {}
+            Surface::Custom => match src.inputs.shape {
+                Some(Shape::Flat) => plan.mode = 1,
+                Some(Shape::Grid(grid)) => heights = Some(grid),
+                None => {}
+            },
             Surface::Flat => plan.mode = 1,
             Surface::Survey(s) => {
                 plan.mode = 2;
@@ -1370,10 +1620,10 @@ impl Engine {
                 );
             }
         }
-        let custom = matches!(src.provider, Surface::Custom);
         // Opaque callbacks, including caller-supplied canonical ground, are
         // spatial inputs. They only answer probes selected by the GPU.
-        if custom || src.input.mask.is_some() {
+        let inputs = &src.inputs;
+        if inputs.asks() {
             let mut submit = || std::mem::replace(&mut *encoder, self.encoder());
             let values = self.read(submit(), &[(&flags, 0, COUNTS)])?;
             src.transitions.waiting.set(0);
@@ -1392,9 +1642,9 @@ impl Engine {
             let mut responses: Vec<[f32; 4]> = bytemuck::pod_collect_to_vec(&bytes[0]);
             for sample in &mut responses {
                 let at = centre + DVec2::new(f64::from(sample[0]), f64::from(sample[1]));
-                let density = src.input.mask.map_or(1., |m| m.density(at).clamp(0., 1.));
-                if custom {
-                    let ground = src.surface.sample(at);
+                let density = inputs.mask.map_or(1., |m| m.density(at).clamp(0., 1.));
+                if inputs.asks_ground {
+                    let ground = inputs.ground.sample(at);
                     *sample = [ground.height, ground.gradient.x, ground.gradient.y, density];
                 } else {
                     sample[2] = density;
@@ -1403,6 +1653,13 @@ impl Engine {
             self.compute
                 .queue()
                 .write_buffer(&probes, 0, bytemuck::cast_slice(&responses));
+        } else if let Some(mask) = inputs.texels {
+            self.thin(encoder, src.uploads, mask, origin, &probes, plan.capacity)?;
+        }
+        if let Some(grid) = heights {
+            let width = block_fixed(Lattice::new(src.layer.cell).cell_fixed());
+            let view = GridView::new(grid, origin, bounds, width);
+            self.raise(encoder, src.uploads, grid, view, &probes, plan.capacity)?;
         }
         if let Some((native, gpu)) = terrain {
             let reach = [bounds.min, bounds.max]
@@ -1514,5 +1771,210 @@ mod tests {
         WAITS.set(0);
         recipe.ecotope.place_flat(area, 5).unwrap();
         assert_eq!(WAITS.get(), 1);
+
+        // Reading a grid and a mask adds no waits.
+        let half = DVec2::splat(80.);
+        let ground = HeightGrid::from_fn(-half, half, 0.5, |p| 0.1 * p.x as f32);
+        let mask = MaskLayer::full(area.bounds(), 7);
+        let input = PlacementInput::new(&ground, area, 5).with_mask(&mask);
+        WAITS.set(0);
+        let placed = recipe.ecotope.place(&input).unwrap();
+        assert_eq!(WAITS.get(), 1);
+        assert!(placed.layers().iter().any(|l| !l.copies().is_empty()));
+    }
+
+    /// Probes at `spots`, in fixed units from a tile's origin, after `answer`.
+    fn answered(
+        spots: &[[i32; 2]],
+        answer: impl FnOnce(&Engine, &mut CommandEncoder, &Buffer, u32),
+    ) -> Vec<[f32; 4]> {
+        let gpu = Engine::get().unwrap();
+        let live = spots.iter().map(|spot| {
+            let [x, z] = spot.map(|n| n as f32 / 256.);
+            [x, z, 1., 1.]
+        });
+        // The last one isn't in use.
+        let rows: Vec<[f32; 4]> = live.chain([[0.; 4]]).collect();
+        let probes = gpu.output("Probes", size_of_val(rows.as_slice()) as u64);
+        gpu.compute
+            .queue()
+            .write_buffer(&probes, 0, bytemuck::cast_slice(&rows));
+        let mut encoder = gpu.encoder();
+        answer(&gpu, &mut encoder, &probes, rows.len() as u32);
+        let bytes = gpu.read(encoder, &[(&probes, 0, probes.size())]).unwrap();
+        let mut rows: Vec<[f32; 4]> = bytemuck::pod_collect_to_vec(&bytes[0]);
+        assert_eq!(rows.pop(), Some([0.; 4]));
+        rows
+    }
+
+    #[test]
+    fn a_mask_reads_the_same_on_the_gpu_at_every_texel_width() {
+        for shift in 1..=30 {
+            // A few texels around a negative corner, some of them cleared.
+            let texel = 1_i64 << shift;
+            let corner = Fixed2::new(-5 * texel, 3 * texel);
+            let bounds = FixedRect::new(
+                corner,
+                Fixed2::new(corner.x + 3 * texel, corner.z + 2 * texel),
+            );
+            let mut mask = MaskLayer::full(bounds, shift);
+            for (x, z) in [(0, 0), (2, 1), (1, 1)] {
+                mask.stamp(&[Disc {
+                    centre: Fixed2::new(
+                        corner.x + x * texel + texel / 2,
+                        corner.z + z * texel + texel / 2,
+                    ),
+                    radius: 1,
+                }]);
+            }
+
+            // Tiles near each corner of the texels, and well outside.
+            let mut seen = BTreeSet::new();
+            for (x, z) in [(0, 0), (1, 1), (2, 1), (3, 2), (-9, 14)] {
+                let origin = Fixed2::new(corner.x + x * texel, corner.z + z * texel);
+                let near = (3 * texel).min(1 << 20) as i32;
+                let mut spots: Vec<[i32; 2]> = Vec::new();
+                for i in -6..=6 {
+                    for j in -6..=6 {
+                        spots.push([i * near / 6 + j, j * near / 6 - i]);
+                    }
+                }
+                let rows = answered(&spots, |gpu, encoder, probes, count| {
+                    gpu.thin(encoder, &Uploads::default(), &mask, origin, probes, count)
+                        .unwrap();
+                });
+                for (spot, row) in spots.iter().zip(rows) {
+                    let [x, z] = spot.map(i64::from);
+                    let at = Fixed2::new(origin.x + x, origin.z + z);
+                    let expected = mask.density(at.to_world());
+                    assert_eq!(row[2], expected, "shift {shift} at {at:?}");
+                    assert_eq!([row[0], row[1]], spot.map(|n| n as f32 / 256.));
+                    seen.insert(expected.to_bits());
+                }
+            }
+            assert!(seen.len() > 1, "shift {shift}");
+        }
+
+        // A mask without texels allows everything.
+        let nowhere = FixedRect::new(Fixed2::new(900, 900), Fixed2::new(100, 100));
+        let empty = MaskLayer::full(nowhere, 7);
+        assert!(empty.values().is_empty());
+        let rows = answered(&[[0, 0], [500, 500]], |gpu, encoder, probes, count| {
+            let origin = Fixed2::new(0, 0);
+            gpu.thin(encoder, &Uploads::default(), &empty, origin, probes, count)
+                .unwrap();
+        });
+        assert!(rows.iter().all(|row| row[2] == 1.));
+    }
+
+    #[test]
+    fn a_grid_reads_the_same_on_the_gpu_at_edges_and_holes() {
+        let width = 1 << 13;
+        for start in [
+            DVec2::ZERO,
+            DVec2::new(-3.1, 40.7),
+            // Here a spot falls almost halfway between two roundings.
+            DVec2::new(10000.182, 0.9765625),
+            DVec2::splat(2.0e6),
+        ] {
+            for cell in [0.004, 0.006, 0.1, 0.37, 0.5, 1.75, 23.] {
+                for [columns, rows] in [[8, 13], [1, 9], [2, 2], [55, 3]] {
+                    let hole = |i: u32| {
+                        columns > 2 && (i % columns == columns - 1 || i == 3 * columns + 2)
+                    };
+                    let heights = (0..columns * rows).map(|i| {
+                        let height = (i % 7) as f32 * 0.3 - (i / columns) as f32 * 0.1;
+                        if hole(i) { f32::NAN } else { height }
+                    });
+                    let grid =
+                        HeightGrid::from_samples(start, cell, columns, rows, heights.collect());
+
+                    // The tile's origin is on a World block. Probe on the
+                    // samples, beside them, between them and outside.
+                    let first = Fixed2::from_world(start);
+                    let origin = Fixed2::new(
+                        first.x.div_euclid(width) * width,
+                        first.z.div_euclid(width) * width,
+                    );
+                    let mut spots = Vec::new();
+                    for i in -3..=2 * rows as i32 + 3 {
+                        for j in -3..=2 * columns as i32 + 3 {
+                            let half = cell * 0.5;
+                            let at = start + DVec2::new(j.into(), i.into()) * half;
+                            let [x, z] = relative(Fixed2::from_world(at), origin);
+                            spots.extend([[x, z], [x + 1, z], [x, z - 1]]);
+                        }
+                    }
+                    let [x, z] = [0, 1].map(|axis| spots.iter().map(move |s| s[axis]));
+                    let corner = |x: i32, z: i32| {
+                        Fixed2::new(origin.x + i64::from(x), origin.z + i64::from(z))
+                    };
+                    let bounds = FixedRect::new(
+                        corner(x.clone().min().unwrap(), z.clone().min().unwrap()),
+                        corner(x.max().unwrap(), z.max().unwrap()),
+                    );
+                    let rows = answered(&spots, |gpu, encoder, probes, count| {
+                        let view = GridView::new(&grid, origin, bounds, width);
+                        gpu.raise(encoder, &Uploads::default(), &grid, view, probes, count)
+                            .unwrap();
+                    });
+
+                    let mut standing = 0;
+                    for (spot, row) in spots.iter().zip(rows) {
+                        let at = corner(spot[0], spot[1]).to_world();
+                        let host = grid.sample(at);
+                        let what = format!("{at} on {columns} by {cell} m from {start}");
+                        if host.height.is_nan() || host.gradient.is_nan() {
+                            assert_eq!(row, [0.; 4], "{what}");
+                            continue;
+                        }
+                        standing += 1;
+                        let expected = [host.height, host.gradient.x, host.gradient.y, 1.];
+                        for (a, b) in row.iter().zip(expected) {
+                            // Slopes divide the rounding of heights by a cell.
+                            let rounding = 1e-6 / cell.min(1.) as f32;
+                            let close = (a - b).abs() <= rounding + 1e-5 * b.abs();
+                            assert!(close, "{what}: {row:?}, not {expected:?}");
+                        }
+                    }
+                    // Between only two samples there is no slope, so a spot
+                    // has to be on an edge.
+                    let edges = start == DVec2::ZERO && [0.5, 1.75, 23.].contains(&cell);
+                    match columns {
+                        1 => assert_eq!(standing, 0),
+                        2 => assert!(standing > 0 || !edges),
+                        _ => assert!(standing > 0),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_host_is_asked_for_what_the_gpu_cannot_read() {
+        let custom = Surface::Custom;
+        let grid = |cell| HeightGrid::from_samples(DVec2::ZERO, cell, 3, 3, vec![0.; 9]);
+        let asks = |cell| Inputs::new(custom, &grid(cell), None, 1 << 20).asks();
+        assert!(asks(1. / 256.));
+        assert!(asks(1e-6));
+        assert!(!asks(1. / 255.));
+
+        // Closures, unless the request has ground of its own.
+        let closure = |_: DVec2| 1.;
+        assert!(Inputs::new(custom, &closure, None, 1 << 20).asks());
+        assert!(!Inputs::new(Surface::Flat, &closure, None, 1 << 20).asks());
+        assert!(Inputs::new(Surface::Flat, &closure, Some(&closure), 1 << 20).asks());
+
+        // More than fits a buffer: nine heights, or 25 texels rounded up to
+        // whole words after the density of each value.
+        let grid = grid(1.);
+        assert!(!Inputs::new(custom, &grid, None, 36).asks());
+        assert!(Inputs::new(custom, &grid, None, 35).asks());
+        let texels = FixedRect::new(Fixed2::new(0, 0), Fixed2::new(384, 384));
+        let mask = MaskLayer::full(texels, 7);
+        assert_eq!(mask.values().len(), 25);
+        let flat = procgena_core::FlatGround;
+        assert!(!Inputs::new(custom, &flat, Some(&mask), 1024 + 28).asks());
+        assert!(Inputs::new(custom, &flat, Some(&mask), 1024 + 27).asks());
     }
 }

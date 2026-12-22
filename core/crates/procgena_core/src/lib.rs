@@ -63,7 +63,7 @@ pub use address::{
     Address, AddressPrefix, CellId, CopyAddress, MAX_PART_STEPS, PartStep, RegionId,
 };
 pub use content_hash::{ContentHash, ContentHasher, OptionsHash, content_hash};
-pub use ground::{FlatGround, GRADIENT_STEP, Ground, GroundSample, HeightGrid};
+pub use ground::{FlatGround, GRADIENT_STEP, Ground, GroundSample, GroundShape, HeightGrid};
 pub use lod::{FarForm, LodRange};
 pub use quality::Quality;
 pub use rng::Rng;

@@ -237,8 +237,8 @@ fn survey(pos: vec2f) -> vec4f {
 fn sample_point(i: u32) -> vec4f {
     let pos = probes[i].xy;
     if p.mode == 0u { return probes[i]; }
-    if p.mode == 1u { return vec4f(0., 0., 0., 1.); }
-    if p.mode == 2u { return survey(pos); }
+    if p.mode == 1u { return vec4f(0., 0., 0., probes[i].z); }
+    if p.mode == 2u { return survey(pos) * vec4f(1., 1., 1., probes[i].z); }
     let s = terrain[i];
     if any(s.region != p.region) || (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u {
         return vec4f(0.);

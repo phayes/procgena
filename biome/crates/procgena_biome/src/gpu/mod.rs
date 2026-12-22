@@ -10,7 +10,7 @@ use wgpu::{util::DeviceExt, *};
 
 pub(crate) use coverage::coverage_grid;
 pub use coverage::{SurveyCoverage, SurveyGrid};
-pub(crate) use placement::{LayerPlan, Surface, Transitions};
+pub(crate) use placement::{Inputs, LayerPlan, Surface, Transitions, Uploads};
 
 static RENDERER: RwLock<Option<Compute>> = RwLock::new(None);
 
@@ -32,6 +32,8 @@ pub fn set_placement_device(device: &Device, queue: &Queue) {
 struct Kernels {
     layout: BindGroupLayout,
     placement: [ComputePipeline; 5],
+    grid: Kernel,
+    mask: Kernel,
     link: Kernel,
     exclude: Kernel,
     settle: Kernel,
@@ -105,12 +107,16 @@ impl Kernels {
         let module = shader(include_str!(concat!(env!("OUT_DIR"), "/placement.wgsl")));
         let placement = ["candidates", "qualify", "space_odd", "space_even", "commit"]
             .map(|name| kernel(&module, name, Some(&pipeline_layout)));
-        let module = shader(include_str!(concat!(env!("OUT_DIR"), "/exclude.wgsl")));
-        let [link, exclude, settle] = ["link", "exclude", "settle"].map(|name| {
-            let pipeline = kernel(&module, name, None);
+        let alone = |module: &ShaderModule, name: &str| {
+            let pipeline = kernel(module, name, None);
             let layout = pipeline.get_bind_group_layout(0);
             Kernel { pipeline, layout }
-        });
+        };
+        let module = shader(include_str!(concat!(env!("OUT_DIR"), "/ground.wgsl")));
+        let [grid, mask] = ["grid", "mask"].map(|name| alone(&module, name));
+        let module = shader(include_str!(concat!(env!("OUT_DIR"), "/exclude.wgsl")));
+        let [link, exclude, settle] =
+            ["link", "exclude", "settle"].map(|name| alone(&module, name));
         let coverage = kernel(
             &shader(include_str!(concat!(env!("OUT_DIR"), "/coverage.wgsl"))),
             "coverage",
@@ -122,6 +128,8 @@ impl Kernels {
         Ok(Self {
             layout,
             placement,
+            grid,
+            mask,
             link,
             exclude,
             settle,
@@ -202,10 +210,16 @@ impl Engine {
             })
     }
 
+    /// The most bytes a shader can read from one buffer.
+    pub(crate) fn most_bound(&self) -> u64 {
+        let limits = self.device().limits();
+        limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size)
+    }
+
     fn upload<T: Pod>(&self, label: &str, data: &[T]) -> Result<Buffer, String> {
-        if data.is_empty()
-            || size_of_val(data) as u64 > self.device().limits().max_storage_buffer_binding_size
-        {
+        if data.is_empty() || size_of_val(data) as u64 > self.most_bound() {
             return Err(format!("{label} outside placement buffer limits"));
         }
         Ok(self

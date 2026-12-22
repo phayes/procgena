@@ -1,6 +1,6 @@
 //! Bounded GPU placement. Requests own cell corners, including at negative coordinates.
 use super::*;
-use crate::gpu::{Engine, LayerPlan, Surface, Transitions};
+use crate::gpu::{Engine, Inputs, LayerPlan, Surface, Transitions, Uploads};
 use glam::{Affine3A, Vec2};
 use procgena_core::placement::{
     DEFAULT_SPACING_ROUNDS, Disc, FixedRect, Footprints, Lattice,
@@ -365,6 +365,7 @@ struct Step<'a> {
     key: &'a ChildKey,
     layer: &'a Layer,
     source: &'a Source<'a>,
+    inputs: Inputs<'a>,
     index: usize,
     window: FixedRect,
     reach: i64,
@@ -385,16 +386,15 @@ impl Step<'_> {
     /// What placing the layer clear of the footprints in `above` takes.
     fn plan<'p>(
         &'p self,
-        surface: &'p dyn Ground,
         provider: Surface<'p>,
-        transitions: &'p Transitions,
+        (transitions, uploads): (&'p Transitions, &'p Uploads),
         above: &'p Footprints,
     ) -> LayerPlan<'p> {
         LayerPlan {
             key: self.key,
             layer: self.layer,
             input: &self.source.input,
-            surface,
+            inputs: self.inputs,
             provider,
             index: self.index,
             seed: self.seeds()[0],
@@ -404,6 +404,7 @@ impl Step<'_> {
             reach: self.reach,
             stride: self.stride,
             transitions,
+            uploads,
         }
     }
 
@@ -516,6 +517,7 @@ pub(crate) fn evaluate<'a>(
     // Each layer's window, with fewer candidates in a preview.
     let sorted: Vec<_> = order.iter().map(|(_, _, layer, _, _)| *layer).collect();
     let (extents, _) = extents(&sorted, false);
+    let gpu = Engine::get()?;
     let mut steps = vec![];
     let own = area.bounds();
     let mut budget = 8_000_000u64;
@@ -540,11 +542,15 @@ pub(crate) fn evaluate<'a>(
             .ok_or(
                 "Placement exceeds the candidate budget. Increase cell size or reduce the area",
             )?;
+        let level = layer.placement_level;
+        let surface =
+            ground(level).ok_or_else(|| format!("{key}: missing ground level {level}"))?;
         steps.push(Step {
             prefix,
             key,
             layer,
             source,
+            inputs: Inputs::new(provider, surface, source.input.mask, gpu.most_bound()),
             index,
             window,
             reach: extent.reach,
@@ -559,20 +565,15 @@ pub(crate) fn evaluate<'a>(
         transitions.include(provider, step.index, step.window, block);
     }
 
-    let gpu = Engine::get()?;
+    let shared = (&transitions, &Uploads::default());
     // Places layers clear of `above`: either in order and clear of one
     // another too, or each as if it were alone. In order, it gives up on
     // layers whose footprints take too much memory.
     let place = |steps: &[&Step<'_>], above: &Footprints, ordered: bool| {
         let plans = steps
             .iter()
-            .map(|step| {
-                let level = step.layer.placement_level;
-                let surface = ground(level)
-                    .ok_or_else(|| format!("{}: missing ground level {level}", step.key))?;
-                Ok(step.plan(surface, provider, &transitions, above))
-            })
-            .collect::<Result<Vec<_>, EcotopeError>>()?;
+            .map(|step| step.plan(provider, shared, above))
+            .collect::<Vec<_>>();
         let placed = gpu.place(&plans, ordered)?.map(|placed| {
             let placed = placed.into_iter().zip(steps);
             placed
@@ -588,11 +589,10 @@ pub(crate) fn evaluate<'a>(
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
     let mut layers: Vec<PlacedLayer> = Vec::new();
 
-    // Closures are asked on the host, one stage after another. Cached
-    // footprints are too, as each layer may see a different set of them.
-    let closures = matches!(provider, Surface::Custom)
-        || sources.iter().any(|source| source.input.mask.is_some());
-    let mut staged = closures || cached.is_some();
+    // Ground and masks that only the host knows are asked one stage after
+    // another. Cached footprints go in stages too, as each layer may see a
+    // different set of them.
+    let mut staged = steps.iter().any(|step| step.inputs.asks()) || cached.is_some();
     for stage in steps.chunk_by(|a, b| a.layer.priority == b.layer.priority) {
         // Layers that share a priority are settled together, so only one with
         // a priority of its own can be used again.
