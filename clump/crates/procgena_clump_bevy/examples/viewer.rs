@@ -374,7 +374,7 @@ fn show_host(
                 FloraBatch {
                     options: oak.flora,
                     specimen: id,
-                    copies: vec![(default(), bevy::math::Affine3A::IDENTITY)],
+                    copies: vec![(default(), bevy::math::Affine3A::IDENTITY)].into(),
                 },
             ))
         }

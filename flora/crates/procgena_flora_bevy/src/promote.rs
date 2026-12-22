@@ -4,10 +4,17 @@ use super::*;
 /// Spawn with this component to promote one addressed copy of a ready
 /// batch. The entity is parented to the batch and may then move on its own.
 /// Despawn it or remove this component to return the copy to its original transform in the batch.
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, PartialEq)]
 pub struct PromotedFlora {
     pub batch: Entity,
+    /// The copy's address. The promotion is refused if the batch lists its
+    /// copies and this isn't among them. Copies on the GPU aren't checked:
+    /// there, make sure that the batch draws the copy, or it shows twice.
     pub address: CopyAddress,
+    /// Where the copy stands in the batch, which is where the entity starts.
+    /// Only used if the batch's copies are on the GPU: a batch that lists its
+    /// copies knows.
+    pub transform: Affine3A,
 }
 
 type Promotions = HashMap<Entity, HashMap<CopyAddress, Entity>>;
@@ -58,39 +65,41 @@ pub(super) fn sync(
         if old == new && !drawn.is_changed() {
             continue;
         }
-        let mut copies = Vec::new();
-        for &(address, transform) in &batch.copies {
-            let copy = instance(transform, &batch.options);
-            let Some(&entity) = new.and_then(|m| m.get(&address)) else {
-                copies.push(copy);
+
+        // Draw each promoted copy in its own entity.
+        let mut hidden = Vec::new();
+        for (&address, &entity) in new.into_iter().flatten() {
+            let mut own = commands.entity(entity);
+            let transform = match &batch.copies {
+                FloraCopies::Listed(copies) => {
+                    let copy = copies.iter().find(|(a, _)| *a == address);
+                    copy.map(|&(_, transform)| transform)
+                }
+                FloraCopies::Placed { .. } => promoted.get(entity).ok().map(|(_, p)| p.transform),
+            };
+            let Some(transform) = transform else {
+                own.remove::<(PromotedFlora, InstanceBatch)>();
                 continue;
             };
-            let mut promoted = commands.entity(entity);
+            hidden.push(address);
             if batch.is_changed() || old.and_then(|m| m.get(&address)) != Some(&entity) {
-                promoted.insert((
+                own.insert((
                     Transform::from_matrix(Mat4::from(transform)),
                     ChildOf(parent),
                 ));
             }
-            promoted.insert(InstanceBatch {
+            own.insert(InstanceBatch {
                 slots: drawn.slots.clone(),
                 copies: [InstancedCopy {
                     transform: Affine3A::IDENTITY,
-                    ..copy
+                    ..instance(transform, &batch.options)
                 }]
                 .into(),
             });
         }
-        if let Some(new) = new {
-            for (address, &entity) in new {
-                if !batch.copies.iter().any(|(a, _)| a == address) {
-                    commands
-                        .entity(entity)
-                        .remove::<(PromotedFlora, InstanceBatch)>();
-                }
-            }
-        }
-        drawn.copies = copies.into();
+
+        // The batch draws the rest.
+        drawn.copies = batch.drawn_copies(&hidden);
     }
     *previous = active;
 }

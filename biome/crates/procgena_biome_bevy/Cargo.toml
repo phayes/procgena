@@ -10,10 +10,12 @@ publish.workspace = true
 procgena_flora_bevy = { path = "../../../flora/crates/procgena_flora_bevy" }
 procgena_biome = { path = "../procgena_biome" }
 procgena_core = { path = "../../../core/crates/procgena_core" }
+procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_deadwood_bevy = { path = "../../../deadwood/crates/procgena_deadwood_bevy" }
 procgena_mushroom_bevy = { path = "../../../mushroom/crates/procgena_mushroom_bevy" }
 procgena_plant_bevy = { path = "../../../plant/crates/procgena_plant_bevy" }
 procgena_stone_bevy = { path = "../../../stone/crates/procgena_stone_bevy" }
+wgpu = { workspace = true }
 bevy = { version = "0.20.1", default-features = false, features = [
     "std",
     "async_executor",
@@ -29,10 +31,8 @@ gpu = ["procgena_stone_bevy/gpu"]
 
 [dev-dependencies]
 bevy = { version = "0.20.1", features = ["free_camera"] }
-procgena_core_bevy = { path = "../../../core/crates/procgena_core_bevy" }
 procgena_impostor_bevy = { path = "../../../impostor/crates/procgena_impostor_bevy" }
 procgena_mushroom= { path = "../../../mushroom/crates/procgena_mushroom" }
-wgpu = { workspace = true }
 
 # Stones can be held at one drawing step only when they come from a GPU pool.
 [[example]]

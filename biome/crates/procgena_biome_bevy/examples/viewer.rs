@@ -28,6 +28,7 @@
 //!   Prepare the cards with `uv run --project tools textures download tree --only cards`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;
@@ -35,8 +36,9 @@ use bevy::camera::RenderTarget;
 use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin};
 use bevy::math::DVec2;
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{PipelineCache, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_biome::{Asset, Ecotope, EcotopeRecipe, PlacementArea};
@@ -44,9 +46,10 @@ use procgena_biome_bevy::{
     EcotopeFinished, EcotopeParams, EcotopePlacing, EcotopePlugin, GroundPatch, rolling_hills,
 };
 use procgena_core::{Ground, HeightGrid};
+use procgena_core_bevy::instanced::InstanceBatch;
 use procgena_deadwood_bevy::{DeadwoodGenerating, DeadwoodPart, DeadwoodPlugin};
 use procgena_mushroom_bevy::{MushroomGenerating, MushroomPart, MushroomPlugin};
-use procgena_plant_bevy::{PlacedCrowns, PlantPlugins};
+use procgena_plant_bevy::{PlacedClumps, PlantPlugins};
 use procgena_stone_bevy::{StoneGenerating, StonePart, StonePlugin};
 
 /// Frames to wait after generation finishes before a screenshot, so meshes
@@ -200,9 +203,26 @@ fn main() {
         target: vector("--target"),
         headless,
     })
+    .init_resource::<Compiling>()
     .add_systems(Startup, setup)
-    .add_systems(Update, screenshot)
-    .run();
+    .add_systems(Update, screenshot);
+
+    // Let screenshots wait for the shaders.
+    let compiling = app.world().resource::<Compiling>().clone();
+    app.sub_app_mut(RenderApp)
+        .insert_resource(compiling)
+        .add_systems(Render, watch_shaders.in_set(RenderSystems::Cleanup));
+    app.run();
+}
+
+/// Whether any shader pipeline is still being compiled.
+#[derive(Resource, Clone, Default)]
+struct Compiling(Arc<AtomicBool>);
+
+/// Updates [`Compiling`] after each frame.
+fn watch_shaders(cache: Res<PipelineCache>, compiling: Res<Compiling>) {
+    let waiting = cache.waiting_pipelines().next().is_some();
+    compiling.0.store(waiting, Ordering::Relaxed);
 }
 
 /// Keep the viewer usable without downloaded texture assets.
@@ -255,6 +275,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, scene: Res<S
                 margin: GROUND_MARGIN,
                 cell: GROUND_CELL,
             }),
+            read_copies: false,
         })
         .observe(log_placement);
 
@@ -320,17 +341,17 @@ type Generating = Or<(
     With<MushroomGenerating>,
 )>;
 
-/// Entities that draw a part of a built asset.
+/// Entities that draw a part of a built asset, or many copies of one.
 type Drawn = Or<(
-    With<PlacedCrowns>,
-    With<procgena_flora_bevy::FloraBatch>,
+    With<PlacedClumps>,
+    With<InstanceBatch>,
     With<StonePart>,
     With<DeadwoodPart>,
     With<MushroomPart>,
 )>;
 
-/// With `--screenshot`, saves one image once every asset has been built and
-/// drawn for a moment, then exits. Exits with an error if that takes longer
+/// With `--screenshot`, saves one image once every asset and shader has been
+/// built and drawn for a moment, then exits. Exits with an error if that takes longer
 /// than [`SCREENSHOT_TIMEOUT`].
 #[expect(clippy::too_many_arguments, reason = "one Bevy system")]
 fn screenshot(
@@ -341,6 +362,7 @@ fn screenshot(
     generating: Query<(), Generating>,
     failed: Query<&procgena_flora_bevy::FloraFailed>,
     parts: Query<(), Drawn>,
+    compiling: Res<Compiling>,
     mut settled: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -350,7 +372,8 @@ fn screenshot(
         exit.write(AppExit::error());
         return;
     }
-    if !generating.is_empty() || parts.is_empty() {
+    let compiling = compiling.0.load(Ordering::Relaxed);
+    if compiling || !generating.is_empty() || parts.is_empty() {
         *settled = 0;
         if time.elapsed_secs() > SCREENSHOT_TIMEOUT {
             error!("screenshot failed: still building after {SCREENSHOT_TIMEOUT} seconds");

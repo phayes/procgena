@@ -73,7 +73,61 @@ impl Plugin for FloraPlugin {
 pub struct FloraBatch {
     pub options: FloraOptions,
     pub specimen: SpecimenId,
-    pub copies: Vec<(CopyAddress, Affine3A)>,
+    pub copies: FloraCopies,
+}
+
+/// Where a [`FloraBatch`]'s copies are.
+#[derive(Clone, Debug)]
+pub enum FloraCopies {
+    /// The copies' addresses and transforms.
+    Listed(Vec<(CopyAddress, Affine3A)>),
+    /// Copies of one layer that were placed on the GPU.
+    Placed {
+        /// The device that made the buffer. Copies of another device than the
+        /// renderer's aren't drawn.
+        device: wgpu::Device,
+        /// The layer's copies, laid out as
+        /// [`PlacedCopies::buffer`] says.
+        buffer: wgpu::Buffer,
+        /// The indices in the buffer of the copies to draw.
+        copies: std::ops::Range<u32>,
+    },
+}
+
+impl From<Vec<(CopyAddress, Affine3A)>> for FloraCopies {
+    fn from(copies: Vec<(CopyAddress, Affine3A)>) -> Self {
+        Self::Listed(copies)
+    }
+}
+
+impl FloraBatch {
+    /// The copies to draw, all of the first slot, leaving out those whose
+    /// address is in `promoted`.
+    fn drawn_copies(&self, promoted: &[CopyAddress]) -> InstancedCopies {
+        match &self.copies {
+            FloraCopies::Listed(copies) => copies
+                .iter()
+                .filter(|(address, _)| !promoted.contains(address))
+                .map(|&(_, transform)| instance(transform, &self.options))
+                .collect(),
+            FloraCopies::Placed {
+                device,
+                buffer,
+                copies,
+            } => PlacedCopies {
+                device: device.clone(),
+                buffer: buffer.clone(),
+                groups: vec![PlacedGroup {
+                    slot: 0,
+                    copies: copies.clone(),
+                    copy_from_slot: Affine3A::IDENTITY,
+                    size: visible_diameter(&self.options),
+                }],
+                hidden: promoted.iter().map(|a| [a.cell.x(), a.cell.z()]).collect(),
+            }
+            .into(),
+        }
+    }
 }
 
 #[derive(Component, Clone)]
@@ -220,11 +274,7 @@ fn draw(
         });
         *life = 60;
         let job = job.clone();
-        let copies = batch
-            .copies
-            .iter()
-            .map(|&(_, t)| instance(t, &batch.options))
-            .collect();
+        let copies = batch.drawn_copies(&[]);
         let mut e = commands.entity(entity);
         let slot = match job.0.current_slot(baked.as_deref_mut()) {
             Ok(slot) => slot,
@@ -284,17 +334,20 @@ fn validate(options: &FloraOptions, bark: &Bark) -> Result<(), String> {
     Ok(())
 }
 
-fn instance(transform: Affine3A, options: &FloraOptions) -> InstancedCopy {
-    // The culling volume includes worst-case lean and overhang. Estimate
-    // the visible diameter from the crown's height and width instead.
+/// The diameter of a plant as it looks, at a scale of 1. The culling volume
+/// is larger, as it includes worst-case lean and overhang.
+fn visible_diameter(options: &FloraOptions) -> f32 {
     let height = options.recipe.height as f32;
     let width = 2. * height * options.recipe.spread as f32;
-    let diameter = height.hypot(width);
+    height.hypot(width)
+}
+
+fn instance(transform: Affine3A, options: &FloraOptions) -> InstancedCopy {
     let (scale, _, _) = transform.to_scale_rotation_translation();
     InstancedCopy {
         slot: 0,
         transform,
-        size: diameter * scale.abs().max_element(),
+        size: visible_diameter(options) * scale.abs().max_element(),
         wind_phase: 0.,
     }
 }

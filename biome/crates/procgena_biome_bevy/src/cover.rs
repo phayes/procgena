@@ -80,7 +80,9 @@ mod tests {
         let recipe = library.resolve::<EcotopeRecipe>("mature_bracken").unwrap();
         let eco = &recipe.ecotope;
         let ramp = |point: DVec2| (0.25 * point.x - 0.1 * point.y) as f32;
-        let patch = eco.place(&PlacementInput::new(&ramp, area, 432)).unwrap();
+        let input = PlacementInput::new(&ramp, area, 432);
+        let placed = eco.place_on_gpu(&input, None).unwrap();
+        let patch = placed.read().unwrap();
         let layer = patch.get("foliage").unwrap();
         let copies: Vec<_> = layer
             .copies()
@@ -89,7 +91,7 @@ mod tests {
             .collect();
         assert!(!copies.is_empty());
         let mut world = World::new();
-        crate::spawn_ecotope(&mut world.commands(), &patch, area);
+        crate::spawn_ecotope(&mut world.commands(), &placed, &patch);
         world.flush();
         let mut query = world.query::<(&PlantCover, &PlacedClumps)>();
         assert_eq!(query.iter(&world).count(), 2);

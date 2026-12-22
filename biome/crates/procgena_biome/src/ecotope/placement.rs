@@ -152,21 +152,10 @@ impl Ecotope {
 
     /// Place a standalone patch on the supplied surface at all levels.
     pub fn place(&self, input: &PlacementInput<'_>) -> Result<EcotopePlacement, EcotopeError> {
-        self.place_reusing(input, None)
-    }
-    /// Places the Ecotope again after a change to its layers, keeping the
-    /// layers of `previous` that come before the first change. `previous` must
-    /// have been placed over the same area, with the same surface, mask and
-    /// excluded footprints.
-    pub fn place_reusing(
-        &self,
-        input: &PlacementInput<'_>,
-        previous: Option<&EcotopePlacement>,
-    ) -> Result<EcotopePlacement, EcotopeError> {
         evaluate(
             &[Source::alone(self, *input)],
             |_| Some(input.ground),
-            previous,
+            None,
             None,
             Surface::Custom,
             None,

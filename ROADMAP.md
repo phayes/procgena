@@ -951,7 +951,7 @@ algorithm may replace it):
 #### C3a: Early Ecotope
 
 - **Done.** `procgena_biome` owns placement. `procgena_biome_bevy`
-  draws an `EcotopePlacement` through `spawn_ecotope` and places in
+  draws a `GpuPlacement` through `spawn_ecotope` and places in
   the background through `EcotopeParams`. Studio edits keyed layers.
 - **Needs:** C1, F3 and B0. See [EL](#el-ecotope-layers).
 
@@ -1962,10 +1962,14 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        variant. The shared instanced renderer draws straight from such a
        buffer (`InstancedCopies::Placed`), but never more copies in one Batch
        than fit one storage binding (176 bytes each) or one dispatch (about
-       4 million). Still to do: `EcotopeParams` draws from those buffers, Flora
-       first, then stones, dead wood, plants and mushrooms. Until then it
-       reads the copies back, and stones, dead wood and mushrooms are one
-       entity per copy. S1 adds the ground of committed TINs and streaming.
+       4 million). `EcotopeParams` draws Flora from those buffers. Solid layers,
+       Flora's included, are still read back once while they are placed, to
+       settle their footprints. Cover is only read back if a game asks for
+       the copies (`EcotopeParams::read_copies`) or some layer can't be drawn
+       from its buffer yet. Still to do: stones, dead wood, plants and
+       mushrooms. Until then an Ecotope with any of those waits for the read,
+       and stones, dead wood and mushrooms are one entity per copy. S1
+       adds the ground of committed TINs and streaming.
 - **Known limit:** layers with different cell widths sample the patches from
   blocks of different widths, so they can disagree about which region owns
   a sliver far narrower than a millimetre. Each layer stays the same for
@@ -3638,7 +3642,9 @@ which stay in [TF](#tf-terrain-features-as-proper-features).
 - **Needs:** C3a.
 - **Done when:** a game system gets every copy of a placed Ecotope after
   placing finishes and again after each edit, with a test.
-- **Done.** `EcotopeCopies` sits beside each placed Ecotope.
+- **Done.** `EcotopeCopies` sits beside each placed Ecotope whose
+  `EcotopeParams::read_copies` is on. The copies are read back from the GPU,
+  so they can arrive a few frames after the Ecotope is drawn.
 
 ### Studio track
 

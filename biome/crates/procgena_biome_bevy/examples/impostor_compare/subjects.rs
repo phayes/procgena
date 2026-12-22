@@ -105,7 +105,7 @@ impl Subject {
                 .spawn(FloraBatch {
                     specimen: options.specimen_id(options.default_seed, 0),
                     options: options.clone(),
-                    copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+                    copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)].into(),
                 })
                 .id()),
             AssetOptions::Stone(options) => {

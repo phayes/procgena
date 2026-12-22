@@ -34,20 +34,19 @@ fn patches_share_levels_and_promote_one_address() {
         index: 3,
         ..default()
     };
+    let transform = Affine3A::from_scale_rotation_translation(
+        Vec3::splat(2.),
+        Quat::IDENTITY,
+        Vec3::new(7., 1., 4.),
+    );
     let patch = || FloraBatch {
         specimen: options.specimen_id(9, 1),
         options: options.clone(),
         copies: vec![
             (CopyAddress::default(), Affine3A::IDENTITY),
-            (
-                address,
-                Affine3A::from_scale_rotation_translation(
-                    Vec3::splat(2.),
-                    Quat::IDENTITY,
-                    Vec3::new(7., 1., 4.),
-                ),
-            ),
-        ],
+            (address, transform),
+        ]
+        .into(),
     };
     let first = app.world_mut().spawn(patch()).id();
     let second = app.world_mut().spawn(patch()).id();
@@ -102,6 +101,7 @@ fn patches_share_levels_and_promote_one_address() {
         .spawn(PromotedFlora {
             batch: first,
             address,
+            transform,
         })
         .id();
     app.update();
@@ -225,7 +225,7 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
         .spawn(FloraBatch {
             specimen: options.specimen_id(22, 0),
             options,
-            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)].into(),
         })
         .id();
     for _ in 0..100 {
@@ -242,6 +242,77 @@ fn spawn_options(app: &mut App, key: &str, options: FloraOptions) -> Entity {
         }
     }
     panic!("{key}: no impostor");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
+    use bevy::render::{render_resource::BufferUsages, renderer::RenderDevice};
+    use procgena_core::CellId;
+
+    // A batch of the last two of three copies in a buffer.
+    let mut app = gpu_app();
+    app.update();
+    let device = app.world().resource::<RenderDevice>().wgpu_device().clone();
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Test copies"),
+        size: 3 * PlacedCopies::COPY_SIZE,
+        usage: BufferUsages::STORAGE,
+        mapped_at_creation: false,
+    });
+    let options = flora("tg_salal");
+    let parent = app
+        .world_mut()
+        .spawn(FloraBatch {
+            specimen: options.specimen_id(9, 1),
+            options: options.clone(),
+            copies: FloraCopies::Placed {
+                device,
+                buffer: buffer.clone(),
+                copies: 1..3,
+            },
+        })
+        .id();
+    app.update();
+    let drawn = |app: &App| match &app.world().get::<InstanceBatch>(parent).unwrap().copies {
+        InstancedCopies::Placed(placed) => placed.clone(),
+        InstancedCopies::Listed(_) => panic!("the copies are listed on the CPU"),
+    };
+    assert_eq!(drawn(&app).buffer, buffer);
+    assert_eq!(drawn(&app).groups[0].copies, 1..3);
+    assert!(drawn(&app).hidden.is_empty());
+
+    // A promoted copy is drawn by its own entity, and not by the batch.
+    let transform = Affine3A::from_scale_rotation_translation(
+        Vec3::splat(2.),
+        Quat::from_rotation_y(1.),
+        Vec3::new(7., 1., 4.),
+    );
+    let address = CopyAddress {
+        cell: CellId::new(-3, 5),
+        ..default()
+    };
+    let promoted = app
+        .world_mut()
+        .spawn(PromotedFlora {
+            batch: parent,
+            address,
+            transform,
+        })
+        .id();
+    app.update();
+    assert_eq!(drawn(&app).hidden, [[-3, 5]]);
+    let at = app.world().get::<Transform>(promoted).unwrap();
+    assert!(at.compute_affine().abs_diff_eq(transform, 1e-5));
+    let own = app.world().get::<InstanceBatch>(promoted).unwrap();
+    let own = own.copies.listed().unwrap();
+    assert_eq!(own[0].transform, Affine3A::IDENTITY);
+    assert!((own[0].size - 2. * visible_diameter(&options)).abs() < 1e-4);
+
+    // Despawning the entity returns the copy to the batch.
+    app.world_mut().despawn(promoted);
+    app.update();
+    assert!(drawn(&app).hidden.is_empty());
 }
 
 #[test]
@@ -787,7 +858,7 @@ fn meshes_are_drawn_before_the_impostor_is_measured() {
             .spawn(FloraBatch {
                 specimen: options.specimen_id(seed, 0),
                 options: options.clone(),
-                copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+                copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)].into(),
             })
             .id();
         app.update();
@@ -899,7 +970,7 @@ fn a_requests_bark_texture_comes_from_the_apps_library() {
         .spawn(FloraBatch {
             specimen: options.specimen_id(3, 0),
             options,
-            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)],
+            copies: vec![(CopyAddress::default(), Affine3A::IDENTITY)].into(),
         })
         .id();
     app.update();

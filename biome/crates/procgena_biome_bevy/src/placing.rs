@@ -6,17 +6,17 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::render::{
-    RenderApp, RenderStartup,
+    RenderApp,
     renderer::{RenderDevice, RenderQueue},
 };
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use procgena_biome::{
-    Ecotope, EcotopeError, EcotopePlacement, Mask, PlacementArea, PlacementInput,
+    Ecotope, EcotopeError, EcotopePlacement, GpuPlacement, Mask, PlacementArea, PlacementInput,
 };
 use procgena_core::{ChildKey, Ground};
 
 use crate::ground::{EcotopeGroundPatch, GroundPatch, ground_mesh};
-use crate::spawn_layer;
+use crate::{needs_copies, spawn_layer};
 
 /// The plain grey of the ground under an Ecotope.
 const GROUND_GREY: Color = Color::srgb(0.5, 0.5, 0.5);
@@ -28,15 +28,17 @@ pub struct EcotopePlugin;
 
 impl Plugin for EcotopePlugin {
     fn build(&self, app: &mut App) {
-        if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render.add_systems(
-                RenderStartup,
-                |device: Res<RenderDevice>, queue: Res<RenderQueue>| {
-                    procgena_biome::set_placement_device(device.wgpu_device(), &queue);
-                },
+        app.insert_resource(Rendered(app.get_sub_app(RenderApp).is_some()))
+            .add_systems(
+                Update,
+                (
+                    remove_ecotopes,
+                    start_placing,
+                    finish_placing,
+                    finish_reading,
+                )
+                    .chain(),
             );
-        }
-        app.add_systems(Update, (start_placing, finish_placing).chain());
         #[cfg(feature = "gpu")]
         app.init_resource::<crate::stones::ClassPools>()
             .add_systems(
@@ -45,6 +47,11 @@ impl Plugin for EcotopePlugin {
             );
     }
 }
+
+/// Whether the app renders. Ecotopes are then placed on the renderer's GPU
+/// device, since it can't draw copies that another device holds.
+#[derive(Resource)]
+struct Rendered(bool);
 
 /// Asks for an Ecotope to be placed over `area` of `ground` and drawn under
 /// this entity, with [`EcotopePlugin`].
@@ -58,6 +65,8 @@ impl Plugin for EcotopePlugin {
 /// every layer above it leaves the same footprints, over the same ground
 /// (the same `Arc`), area and coverage. If a placement fails, the last
 /// drawing stays.
+///
+/// Remove the component to remove the drawing and its [`EcotopeCopies`].
 ///
 /// The entity's transform moves the whole drawing; copies stand at their
 /// World positions when it is the identity.
@@ -79,17 +88,22 @@ pub struct EcotopeParams {
     /// [`EcotopeGroundPatch`] child; `None` draws only the copies. The patch
     /// is drawn after each placement.
     pub patch: Option<GroundPatch>,
+    /// Also give the entity its copies as [`EcotopeCopies`], for games that
+    /// need to know where they stand. They have to be read back from the GPU,
+    /// so leave this off where nothing uses them.
+    pub read_copies: bool,
 }
 
 impl EcotopeParams {
     /// Whether `other` asks for the same placement and drawing: an equal
     /// Ecotope and seed, the same ground and coverage (`Arc`s), an equal
-    /// area and an equal ground patch.
+    /// area and an equal ground patch, with the copies read or not in both.
     fn same_as(&self, other: &EcotopeParams) -> bool {
         (Arc::ptr_eq(&self.ecotope, &other.ecotope) || self.ecotope == other.ecotope)
             && self.seed == other.seed
             && self.same_ground(other)
             && self.patch == other.patch
+            && self.read_copies == other.read_copies
     }
 
     /// Whether `other` places over the same ground, area and coverage.
@@ -108,11 +122,15 @@ impl EcotopeParams {
 /// every copy's position, scale and kind, such as trunks for colliders or
 /// crowns for leaf emitters.
 ///
-/// [`EcotopePlugin`] inserts it on the entity, replacing the old one, each
-/// time a placement succeeds, before [`EcotopeFinished`] is triggered. Read
-/// it from an observer of that event, or with `Changed<EcotopeCopies>`. A
-/// failed placement leaves it as it was. It can't be changed in place:
-/// change the [`EcotopeParams`] instead.
+/// [`EcotopePlugin`] inserts it when [`EcotopeParams::read_copies`] is on.
+/// The copies are placed and drawn on the GPU, so they often arrive a few
+/// frames after [`EcotopeFinished`]. Wait for them with an observer of
+/// `On<Insert<EcotopeCopies>>`, or with `Changed<EcotopeCopies>`.
+///
+/// A new drawing removes the component until its own copies arrive. A failed
+/// placement leaves it as it was. If the copies can't be read, a warning is
+/// logged and the component stays away. It can't be changed in place: change
+/// the [`EcotopeParams`] instead.
 #[derive(Component, Debug, Clone)]
 #[component(immutable)]
 pub struct EcotopeCopies {
@@ -180,8 +198,16 @@ pub struct LayerSummary {
     pub redrawn: bool,
 }
 
-/// What a placement task gives: the placement and how long it took.
-type Placed = (Result<EcotopePlacement, EcotopeError>, Duration);
+/// What a placement task gives: the placement, with its copies if some layer
+/// needs them to be drawn, and how long it took.
+type Placed = (
+    Result<(GpuPlacement, Option<EcotopePlacement>), EcotopeError>,
+    Duration,
+);
+
+/// The copies being read back for an entity's current drawing.
+#[derive(Component)]
+struct Reading(Task<Result<EcotopePlacement, EcotopeError>>);
 
 /// The placement running for an entity, and what it was asked for.
 #[derive(Component)]
@@ -190,52 +216,97 @@ struct Placing {
     task: Task<Placed>,
 }
 
-/// The last placement started for an entity.
+/// The last placement started for an entity, and the renderer's device then.
 #[derive(Component)]
-struct Requested(EcotopeParams);
+struct Requested(EcotopeParams, Option<wgpu::Device>);
 
-/// What an entity draws now: what its placement (in [`EcotopeCopies`]) was
-/// made from, and the entity of each layer's layer.
+/// What an entity draws now: its placement, what that was made from, and the
+/// entity of each layer.
 #[derive(Component)]
 struct Drawn {
     params: EcotopeParams,
+    placement: GpuPlacement,
     layers: Vec<(ChildKey, Entity)>,
     /// The ground patch's entity, if one is drawn.
     patch: Option<Entity>,
 }
 
 /// An Ecotope entity's params, the last placement started for it, what it
-/// draws now and its copies, and whether a placement is running.
+/// draws now, and whether a placement is running.
 type PlacingState<'a> = (
     Entity,
     &'a EcotopeParams,
     Option<&'a Requested>,
-    Option<(&'a Drawn, &'a EcotopeCopies)>,
+    Option<&'a Drawn>,
     Has<Placing>,
 );
 
 /// An Ecotope entity with a placement running, its params, and what it
-/// draws now and its copies.
+/// draws now.
 type FinishingState<'a> = (
     Entity,
     &'a mut Placing,
     &'a EcotopeParams,
-    Option<(&'a Drawn, &'a EcotopeCopies)>,
+    Option<&'a Drawn>,
 );
 
+/// Removes the drawing, the copies and any unfinished work of entities whose
+/// [`EcotopeParams`] were removed.
+fn remove_ecotopes(
+    mut commands: Commands,
+    mut removed: RemovedComponents<EcotopeParams>,
+    ecotopes: Query<Option<&Drawn>, Without<EcotopeParams>>,
+) {
+    for entity in removed.read() {
+        let Ok(drawn) = ecotopes.get(entity) else {
+            continue;
+        };
+        if let Some(drawn) = drawn {
+            let layers = drawn.layers.iter().map(|(_, layer)| *layer);
+            for child in layers.chain(drawn.patch) {
+                commands.entity(child).try_despawn();
+            }
+        }
+        commands.entity(entity).remove::<(
+            Placing,
+            EcotopePlacing,
+            Requested,
+            Reading,
+            Drawn,
+            EcotopeCopies,
+        )>();
+    }
+}
+
 /// Starts placing every Ecotope whose params differ from the last placement
-/// started for it. A placement already running is let finish first, so an
-/// Ecotope edited every frame still updates.
-fn start_placing(mut commands: Commands, ecotopes: Query<PlacingState>) {
+/// started for it, or that was placed for a renderer since replaced. A
+/// placement already running is let finish first, so an Ecotope edited every
+/// frame still updates.
+fn start_placing(
+    mut commands: Commands,
+    ecotopes: Query<PlacingState>,
+    rendered: Res<Rendered>,
+    renderer: (Option<Res<RenderDevice>>, Option<Res<RenderQueue>>),
+) {
+    // Place on the renderer's device, once there is one.
+    let mut device = None;
+    if rendered.0 {
+        let (Some(renderer), Some(queue)) = renderer else {
+            return;
+        };
+        procgena_biome::set_placement_device(renderer.wgpu_device(), &queue);
+        device = Some(renderer.wgpu_device().clone());
+    }
+
     for (entity, params, requested, drawn, placing) in &ecotopes {
-        if placing || requested.is_some_and(|r| r.0.same_as(params)) {
+        if placing || requested.is_some_and(|r| r.0.same_as(params) && r.1 == device) {
             continue;
         }
         // Reuse what the drawing on screen placed, if it is over the same
         // ground, so an edit places again only what it can change.
         let previous = drawn
-            .filter(|(drawn, _)| drawn.params.same_ground(params))
-            .map(|(_, copies)| copies.placement.clone());
+            .filter(|drawn| drawn.params.same_ground(params))
+            .map(|drawn| drawn.placement.clone());
         let input = params.clone();
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let started = Instant::now();
@@ -243,12 +314,20 @@ fn start_placing(mut commands: Commands, ecotopes: Query<PlacingState>) {
                 mask: input.coverage.as_deref(),
                 ..PlacementInput::new(&*input.ground, input.area, input.seed)
             };
-            let result = input.ecotope.place_reusing(&request, previous.as_ref());
+            let placed = input.ecotope.place_on_gpu(&request, previous.as_ref());
+
+            // Wait for the copies only if some of them can't be drawn
+            // otherwise.
+            let result = placed.and_then(|placement| {
+                let needed = placement.layers().iter().any(needs_copies);
+                let copies = needed.then(|| placement.read()).transpose()?;
+                Ok((placement, copies))
+            });
             (result, started.elapsed())
         });
         commands.entity(entity).insert((
             EcotopePlacing,
-            Requested(params.clone()),
+            Requested(params.clone(), device.clone()),
             Placing {
                 params: params.clone(),
                 task,
@@ -264,6 +343,7 @@ fn finish_placing(
     mut placing: Query<FinishingState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    renderer: Option<Res<RenderDevice>>,
 ) {
     for (entity, mut p, current, drawn) in &mut placing {
         let Some((result, place_time)) = block_on(poll_once(&mut p.task)) else {
@@ -271,7 +351,14 @@ fn finish_placing(
         };
         let params = p.params.clone();
         commands.entity(entity).remove::<Placing>();
-        if !params.same_as(current) {
+
+        // Place again if the params or the renderer's device changed
+        // meanwhile.
+        let undrawable = match (&result, &renderer) {
+            (Ok((placement, _)), Some(renderer)) => placement.device() != renderer.wgpu_device(),
+            _ => false,
+        };
+        if undrawable || !params.same_as(current) {
             commands
                 .entity(entity)
                 .remove::<EcotopePlacing>()
@@ -279,8 +366,8 @@ fn finish_placing(
             continue;
         }
         commands.entity(entity).remove::<EcotopePlacing>();
-        let placement = match result {
-            Ok(placement) => placement,
+        let (placement, copies) = match result {
+            Ok(placed) => placed,
             Err(error) => {
                 commands.trigger(EcotopeFinished {
                     entity,
@@ -292,13 +379,13 @@ fn finish_placing(
 
         // Keep each layer that the previous drawing placed the same way;
         // draw the rest again.
-        let old = drawn.map(|(old, _)| old);
+        let old = drawn;
         let mut layers = Vec::with_capacity(placement.layers().len());
         let mut summaries = Vec::with_capacity(placement.layers().len());
         for index in 0..placement.layers().len() {
             let layer = &placement.layers()[index];
-            let kept = drawn.and_then(|drawn @ (old, _)| {
-                unchanged(drawn, &params, &placement, index).then(|| {
+            let kept = old.and_then(|old| {
+                unchanged(old, &params, &placement, index).then(|| {
                     old.layers
                         .iter()
                         .find(|(key, _)| key == layer.key())
@@ -307,13 +394,13 @@ fn finish_placing(
             });
             let layer_entity = match kept {
                 Some(kept) => kept,
-                None => spawn_layer(&mut commands, entity, layer, params.area),
+                None => spawn_layer(&mut commands, entity, &placement, layer, copies.as_ref()),
             };
             layers.push((layer.key().clone(), layer_entity));
             summaries.push(LayerSummary {
                 key: layer.key().clone(),
-                priority: layer.priority(),
-                copies: layer.copies().len(),
+                priority: layer.settings().priority,
+                copies: layer.len(),
                 redrawn: kept.is_none(),
             });
         }
@@ -354,15 +441,31 @@ fn finish_placing(
             }
         }
 
-        let area = params.area;
-        commands.entity(entity).insert((
-            Drawn {
-                params,
-                layers,
-                patch,
-            },
-            EcotopeCopies { placement, area },
-        ));
+        // Hand over the copies, or read them back if drawing didn't need them.
+        let mut drawing = commands.entity(entity);
+        drawing.remove::<Reading>();
+        match copies.filter(|_| params.read_copies) {
+            Some(copies) => {
+                drawing.insert(EcotopeCopies {
+                    placement: copies,
+                    area: params.area,
+                });
+            }
+            None => {
+                drawing.remove::<EcotopeCopies>();
+                if params.read_copies {
+                    let placement = placement.clone();
+                    let read = async move { placement.read() };
+                    drawing.insert(Reading(AsyncComputeTaskPool::get().spawn(read)));
+                }
+            }
+        }
+        drawing.insert(Drawn {
+            params,
+            placement,
+            layers,
+            patch,
+        });
         commands.trigger(EcotopeFinished {
             entity,
             result: Ok(EcotopeSummary {
@@ -373,19 +476,39 @@ fn finish_placing(
     }
 }
 
+/// Hands over the copies of each drawing whose copies have been read back.
+fn finish_reading(
+    mut commands: Commands,
+    mut reading: Query<(Entity, &mut Reading, &Drawn), With<EcotopeParams>>,
+) {
+    for (entity, mut task, drawn) in &mut reading {
+        let Some(result) = block_on(poll_once(&mut task.0)) else {
+            continue;
+        };
+        let mut drawing = commands.entity(entity);
+        drawing.remove::<Reading>();
+        match result {
+            Ok(placement) => {
+                drawing.insert(EcotopeCopies {
+                    placement,
+                    area: drawn.params.area,
+                });
+            }
+            Err(error) => {
+                warn!("procgena_biome_bevy: an Ecotope's copies can't be read: {error}");
+            }
+        }
+    }
+}
+
 /// Whether the layer at `index` of `placement`, made from `params`, would
 /// be drawn the same as the layer with its key in `old`: its settings and
 /// seed are equal, it is placed over the same ground, and the layers above
 /// it leave the same footprints.
-fn unchanged(
-    (old, old_copies): (&Drawn, &EcotopeCopies),
-    params: &EcotopeParams,
-    placement: &EcotopePlacement,
-    index: usize,
-) -> bool {
+fn unchanged(old: &Drawn, params: &EcotopeParams, placement: &GpuPlacement, index: usize) -> bool {
     let layer = &placement.layers()[index];
     let key = layer.key();
-    let old_placement = &old_copies.placement;
+    let old_placement = &old.placement;
     let Some(old_index) = old_placement.layers().iter().position(|l| l.key() == key) else {
         return false;
     };
@@ -393,6 +516,7 @@ fn unchanged(
     let above = &placement.layers()[..index];
     let old_above = &old_placement.layers()[..old_index];
     old.params.same_ground(params)
+        && old_placement.device() == placement.device()
         && old_layer.seed() == layer.seed()
         && old.params.ecotope.layers.get(key) == params.ecotope.layers.get(key)
         && above.len() == old_above.len()
@@ -470,6 +594,7 @@ mod tests {
                     margin: 2.0,
                     cell: 0.5,
                 }),
+                read_copies: true,
             })
             .id();
         (app, entity)
@@ -599,29 +724,26 @@ mod tests {
     }
 
     /// The placement drawn now by the Ecotope entity.
-    fn drawn(app: &App, entity: Entity) -> EcotopePlacement {
-        app.world()
-            .get::<EcotopeCopies>(entity)
-            .unwrap()
-            .placement
-            .clone()
+    fn drawn(app: &App, entity: Entity) -> GpuPlacement {
+        app.world().get::<Drawn>(entity).unwrap().placement.clone()
     }
 
     /// The keys of the layers of `new` that still hold the same copies as
     /// `old`, not placed again.
-    fn kept(old: &EcotopePlacement, new: &EcotopePlacement) -> Vec<String> {
+    fn kept(old: &GpuPlacement, new: &GpuPlacement) -> Vec<String> {
         new.layers()
             .iter()
             .filter(|layer| {
-                old.get(layer.key().as_str())
-                    .is_some_and(|o| std::ptr::eq(o.copies(), layer.copies()))
+                let old = old.layers().iter().find(|o| o.key() == layer.key());
+                layer.buffer().is_some() && old.is_some_and(|o| o.buffer() == layer.buffer())
             })
             .map(|layer| layer.key().to_string())
             .collect()
     }
 
     /// Whether `placement` matches placing the entity's Ecotope afresh.
-    fn matches_fresh(app: &App, entity: Entity, placement: &EcotopePlacement) -> bool {
+    fn matches_fresh(app: &App, entity: Entity, placement: &GpuPlacement) -> bool {
+        let placement = placement.read().unwrap();
         let params = app.world().get::<EcotopeParams>(entity).unwrap();
         let input = PlacementInput::new(&*params.ground, params.area, params.seed);
         let fresh = params.ecotope.place(&input).unwrap();
@@ -690,13 +812,13 @@ mod tests {
     /// What a game reads from one placement: each layer's key and copy
     /// count, and every tree's position.
     #[derive(Debug, Clone, PartialEq)]
-    struct Reading {
+    struct CopiesRead {
         layers: Vec<(String, usize)>,
         trees: Vec<Vec3>,
     }
 
     /// Reads `placement` as a game would.
-    fn reading(placement: &EcotopePlacement) -> Reading {
+    fn reading(placement: &EcotopePlacement) -> CopiesRead {
         let layers = placement
             .layers()
             .iter()
@@ -713,25 +835,35 @@ mod tests {
             })
             .map(|tree| tree.transform.translation.into())
             .collect();
-        Reading { layers, trees }
+        CopiesRead { layers, trees }
     }
 
-    /// What a game's observer of [`EcotopeFinished`] read from
-    /// [`EcotopeCopies`], once per finished placement.
+    /// What a game's observer read from each [`EcotopeCopies`].
     #[derive(Resource, Default)]
-    struct Read(Vec<Reading>);
+    struct Read(Vec<CopiesRead>);
+
+    /// Runs `app` until the copies that the Ecotope entity draws have been
+    /// read back.
+    fn finish_copies(app: &mut App, entity: Entity) {
+        for _ in 0..10_000 {
+            if app.world().get::<EcotopeCopies>(entity).is_some() {
+                return;
+            }
+            app.update();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("the copies were not read");
+    }
 
     #[test]
     fn games_read_every_copy_after_each_placement() {
-        // A game system reads the copies whenever a placement finishes.
+        // A game system reads the copies whenever they arrive.
         let (mut app, entity) = app();
         app.init_resource::<Read>().add_observer(
-            |finished: On<EcotopeFinished>,
+            |inserted: On<Insert<EcotopeCopies>>,
              copies: Query<&EcotopeCopies>,
              mut read: ResMut<Read>| {
-                let copies = copies
-                    .get(finished.entity)
-                    .expect("copies are inserted first");
+                let copies = copies.get(inserted.entity).unwrap();
                 read.0.push(reading(copies.placement()));
             },
         );
@@ -745,6 +877,7 @@ mod tests {
 
         // The first placement hands over every copy, over its area.
         finish(&mut app, 1).expect("the recipe places");
+        finish_copies(&mut app, entity);
         assert_eq!(app.world().resource::<Read>().0, [fresh(&app)]);
         assert!(!app.world().resource::<Read>().0[0].trees.is_empty());
         let area = app.world().get::<EcotopeParams>(entity).unwrap().area;
@@ -761,10 +894,12 @@ mod tests {
             }
         });
         finish(&mut app, 2).expect("the edit places");
+        finish_copies(&mut app, entity);
         let read = &app.world().resource::<Read>().0;
         assert_eq!(read.len(), 2);
         assert_eq!(read[1], fresh(&app));
         assert!(read[1].trees.len() < read[0].trees.len(), "fewer pines");
+        let last = read[1].clone();
 
         // A failed placement keeps the last copies.
         edit(&mut app, entity, |ecotope| {
@@ -772,9 +907,68 @@ mod tests {
             ecotope.layers.get_mut(&key).unwrap().clearance = -1.0;
         });
         assert!(finish(&mut app, 3).is_err());
-        let read = &app.world().resource::<Read>().0;
-        assert_eq!(read.len(), 3);
-        assert_eq!(read[2], read[1]);
+        assert_eq!(app.world().resource::<Read>().0.len(), 2);
+        let copies = app.world().get::<EcotopeCopies>(entity).unwrap();
+        assert_eq!(reading(copies.placement()), last);
+
+        // Without `read_copies` they go away.
+        let world = app.world_mut();
+        let mut params = world.get::<EcotopeParams>(entity).unwrap().clone();
+        params.ecotope = world.get::<Drawn>(entity).unwrap().params.ecotope.clone();
+        params.read_copies = false;
+        world.entity_mut(entity).insert(params);
+        finish(&mut app, 4).expect("the same Ecotope places");
+        assert!(!app.world().entity(entity).contains::<EcotopeCopies>());
+        assert!(!app.world().entity(entity).contains::<Reading>());
+    }
+
+    #[test]
+    fn removing_the_params_removes_the_drawing_and_stops_its_work() {
+        // Removed while the Ecotope is being placed.
+        let (mut app, entity) = app();
+        let params = app.world().get::<EcotopeParams>(entity).unwrap().clone();
+        app.update();
+        assert!(app.world().entity(entity).contains::<Placing>());
+        app.world_mut().entity_mut(entity).remove::<EcotopeParams>();
+        app.update();
+        assert!(!app.world().entity(entity).contains::<Placing>());
+        assert!(!app.world().entity(entity).contains::<EcotopePlacing>());
+
+        // The same params draw it again, and are removed once it is drawn.
+        app.world_mut().entity_mut(entity).insert(params.clone());
+        finish(&mut app, 1).expect("the recipe places");
+        finish_copies(&mut app, entity);
+        assert!(!layers(&mut app, entity).is_empty());
+        app.world_mut().entity_mut(entity).remove::<EcotopeParams>();
+        app.update();
+        assert!(layers(&mut app, entity).is_empty());
+        assert!(patches(&mut app, entity).is_empty());
+        assert!(!app.world().entity(entity).contains::<EcotopeCopies>());
+        assert!(!app.world().entity(entity).contains::<Drawn>());
+
+        // Copies that are read by the time an observer removes the params
+        // aren't handed over.
+        let world = app.world_mut();
+        let placement = params.ecotope.place_on_gpu(
+            &PlacementInput::new(&*params.ground, params.area, params.seed),
+            None,
+        );
+        let placement = placement.unwrap();
+        let copies = placement.read();
+        world.entity_mut(entity).insert((
+            Drawn {
+                params,
+                placement,
+                layers: Vec::new(),
+                patch: None,
+            },
+            Reading(AsyncComputeTaskPool::get().spawn(async move { copies })),
+        ));
+        for _ in 0..20 {
+            app.update();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!app.world().entity(entity).contains::<EcotopeCopies>());
     }
 
     #[test]
@@ -816,8 +1010,8 @@ mod tests {
     }
 
     #[test]
-    fn flora_batches_keep_placed_addresses_slots_and_transforms() {
-        use procgena_flora_bevy::FloraBatch;
+    fn flora_batches_draw_every_copy_from_the_gpu() {
+        use procgena_flora_bevy::{FloraBatch, FloraCopies};
         use std::collections::BTreeMap;
         let (mut app, entity) = app();
         let recipe: EcotopeRecipe = library()
@@ -842,39 +1036,47 @@ ecotope:
             .unwrap()
             .ecotope = Arc::new(recipe.ecotope);
         finish(&mut app, 1).unwrap();
+        finish_copies(&mut app, entity);
+        let placed = drawn(&app, entity);
         let world = app.world_mut();
         let mut batches = world.query::<&FloraBatch>();
+
+        // How many copies each specimen has.
         let layer = world
             .get::<EcotopeCopies>(entity)
             .unwrap()
             .placement()
             .get("shrubs")
             .unwrap();
-        let expected: BTreeMap<_, _> = layer
-            .copies()
-            .iter()
-            .map(|copy| {
-                (
-                    copy.address,
-                    (
-                        layer.variant_seed(&copy.entry, copy.variant),
-                        copy.transform,
-                    ),
-                )
-            })
-            .collect();
-        assert!(expected.len() > 2);
-        assert_eq!(batches.iter(world).count(), 2);
+        let mut expected = BTreeMap::new();
+        for copy in layer.copies() {
+            let seed = layer.variant_seed(&copy.entry, copy.variant);
+            *expected.entry(seed).or_insert(0) += 1;
+        }
+        assert!(layer.copies().len() > 2);
+        assert_eq!(expected.len(), 2);
+
+        // One batch per specimen, which together draw each copy of the
+        // layer's own buffer once.
         let mut actual = BTreeMap::new();
+        let mut drawn = Vec::new();
         for batch in batches.iter(world) {
-            for &(address, transform) in &batch.copies {
-                assert!(
-                    actual
-                        .insert(address, (batch.specimen.seed(), transform))
-                        .is_none()
-                );
-            }
+            let FloraCopies::Placed {
+                device,
+                buffer,
+                copies,
+            } = &batch.copies
+            else {
+                panic!("the copies are listed on the CPU");
+            };
+            assert_eq!(device, placed.device());
+            assert_eq!(Some(buffer), placed.layers()[0].buffer());
+            let seed = batch.specimen.seed();
+            assert!(actual.insert(seed, copies.len()).is_none());
+            drawn.extend(copies.clone());
         }
         assert_eq!(actual, expected);
+        drawn.sort_unstable();
+        assert!(drawn.into_iter().eq(0..layer.copies().len() as u32));
     }
 }

@@ -286,8 +286,13 @@ pub(crate) fn read_copies(
         .iter()
         .filter_map(|(_, g)| g.buffer.as_ref().map(|b| (b, 0, b.size())))
         .collect();
-    let encoder = compute.device().create_command_encoder(&Default::default());
-    let mut read = compute.read_slices(encoder, &slices)?.into_iter();
+    let read = if slices.is_empty() {
+        Vec::new()
+    } else {
+        let encoder = compute.device().create_command_encoder(&Default::default());
+        compute.read_slices(encoder, &slices)?
+    };
+    let mut read = read.into_iter();
 
     let (anchor, _) = anchor(centre);
     let mut result = Vec::new();
