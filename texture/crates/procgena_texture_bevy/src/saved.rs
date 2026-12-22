@@ -2,7 +2,7 @@
 //! run loads them instead of painting them again.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::Image;
+use bevy::image::{Image, ImageSampler};
 use bevy::render::render_resource::{
     BufferDescriptor, BufferUsages, CommandEncoder, Extent3d, MapMode, TexelCopyBufferInfo,
     TexelCopyBufferLayout, TextureDimension, TextureFormat,
@@ -16,11 +16,11 @@ use procgena_gpu::flora_maps::GpuMaps;
 use procgena_gpu::flora_maps::painter_shaders;
 use procgena_texture::{TextureOptions, TextureRecipe};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Condvar, LazyLock, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Raise whenever code on the CPU changes what a saved texture holds, such
 /// as how its maps are read back or compressed.
@@ -89,6 +89,56 @@ pub(crate) struct SavedTexture {
     size: u32,
 }
 
+/// Loads a texture’s colour, normal and surface maps together on the first
+/// request. All three must load before any can be used.
+pub(crate) struct SavedMaps {
+    saved: SavedTexture,
+    sampler: ImageSampler,
+    /// The outer option records whether the read succeeded. Each inner option
+    /// holds an image until a caller takes it.
+    read: OnceLock<Option<[Mutex<Option<Image>>; 3]>>,
+}
+
+impl SavedMaps {
+    /// Sets up `saved` with the sampling settings in `sampler` without reading
+    /// any files.
+    pub(crate) fn new(saved: SavedTexture, sampler: ImageSampler) -> Self {
+        Self {
+            saved,
+            sampler,
+            read: OnceLock::new(),
+        }
+    }
+
+    /// Takes the colour (0), normal (1) or surface (2) map. If another thread
+    /// is loading the maps, this call waits. Returns `None` if any file failed
+    /// to load or the requested map has already been taken.
+    pub(crate) fn take(&self, map: usize) -> Option<Image> {
+        self.read
+            .get_or_init(|| Some(self.saved.load(&self.sampler)?.map(|i| Mutex::new(Some(i)))))
+            .as_ref()?[map]
+            .lock()
+            .unwrap()
+            .take()
+    }
+
+    /// Returns `true` once loading has finished, even if it failed.
+    pub(crate) fn tried(&self) -> bool {
+        self.read.get().is_some()
+    }
+
+    /// Returns `true` only if all three maps loaded successfully.
+    pub(crate) fn were_read(&self) -> bool {
+        matches!(self.read.get(), Some(Some(_)))
+    }
+
+    /// Returns the part of each filename that identifies the texture key,
+    /// resolution and surface layout.
+    pub(crate) fn name(&self) -> &str {
+        &self.saved.name
+    }
+}
+
 impl SavedTexture {
     /// The files of the texture `name` names in `library`, painted with
     /// `options` (its settings at the size asked for) and the surface map's
@@ -119,15 +169,10 @@ impl SavedTexture {
         })
     }
 
-    /// The name the three files share: the texture's key, size and layout.
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-
     /// The three maps, read from their files, as images ready to draw with
     /// `sampler`: BC7 blocks, the colour map sRGB with its smaller levels.
     /// `None` unless all three files are there and whole.
-    pub(crate) fn load(&self, sampler: &bevy::image::ImageSampler) -> Option<[Image; 3]> {
+    pub(crate) fn load(&self, sampler: &ImageSampler) -> Option<[Image; 3]> {
         let mut images = Vec::with_capacity(3);
         for (i, map) in MAPS.iter().enumerate() {
             let bytes = self

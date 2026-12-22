@@ -42,6 +42,18 @@ fn ramps(size: u32, map: u8) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// Saves smooth gradients as test maps for the built-in texture `name`. Each
+/// map is `size` pixels square. The surface map uses metallic values in place
+/// of height.
+pub(crate) fn save_ramps(library: &Library, name: &str, size: u32) {
+    let mut options = TextureOptions::find(library, name).unwrap();
+    options.resolution = size;
+    let saved = SavedTexture::find(library, name, &options, false).unwrap();
+    saved
+        .save(&[ramps(size, 0), ramps(size, 1), ramps(size, 2)])
+        .unwrap();
+}
+
 /// Waits up to a minute for `saved`'s three files, written in the
 /// background, and reads them.
 fn wait_for(saved: &SavedTexture) -> [Image; 3] {

@@ -357,14 +357,15 @@ fn main() {
     .add_systems(Startup, setup)
     .add_systems(Update, drive)
     .add_systems(Last, force_step);
+    // Register these materials so the comparison can find their textures, wait
+    // for them to load and count them in the `--time` report.
+    app.register_asset_reflect::<procgena_core_bevy::instanced::InstancedStandardMaterial>()
+        .register_asset_reflect::<procgena_stone_bevy::StoneMaterial>()
+        .register_asset_reflect::<procgena_deadwood_bevy::DeadwoodMaterial>()
+        .register_asset_reflect::<procgena_mushroom_bevy::MushroomMaterial>()
+        .register_asset_reflect::<procgena_impostor_bevy::ImpostorMaterial>();
     if timed {
-        // Materials whose textures `--time` counts by reading their fields.
-        app.add_plugins(gpu_timer::GpuTimerPlugin)
-            .register_asset_reflect::<procgena_core_bevy::instanced::InstancedStandardMaterial>()
-            .register_asset_reflect::<procgena_stone_bevy::StoneMaterial>()
-            .register_asset_reflect::<procgena_deadwood_bevy::DeadwoodMaterial>()
-            .register_asset_reflect::<procgena_mushroom_bevy::MushroomMaterial>()
-            .register_asset_reflect::<procgena_impostor_bevy::ImpostorMaterial>();
+        app.add_plugins(gpu_timer::GpuTimerPlugin);
     }
     app.run();
 }
@@ -635,7 +636,8 @@ struct Placed {
     centre: Vec3,
     /// A radius around `centre` that holds the whole copy, in metres.
     radius: f32,
-    /// The copy's size for choosing steps (`InstancedCopy::size`).
+    /// The copy's size for choosing steps, in World metres, its Batch's scale
+    /// included.
     size: f32,
 }
 
@@ -832,7 +834,8 @@ fn step(world: &mut World, run: &mut Run, phase: Phase) -> Result<Phase, String>
                 .iter(world)
                 .next()
                 .is_none()
-                && read_copy(world)?.is_some_and(|(_, baked)| baked)
+                && read_slot(world)?
+                    .is_some_and(|(_, slot, _)| slot.impostor && timing::textures_loaded(world, &slot))
                 // With a cache, wait until every bake is saved, so the files
                 // show whether this subject's impostor was baked.
                 && (cached_before.is_none() || world.resource::<ImpostorWrites>().pending() == 0);

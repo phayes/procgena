@@ -272,7 +272,9 @@ static BAKE_SHADERS: LazyLock<[u8; 8]> = LazyLock::new(|| {
 /// - 9: the bake settings say how the smaller levels carry coverage, kept
 ///   by default.
 /// - 10: saved impostors keep depth in a file of their own.
-const BAKE_VERSION: u32 = 10;
+/// - 11: Baking waits for saved textures to finish loading. In version 10,
+///   blank textures could make impostors look almost white.
+const BAKE_VERSION: u32 = 11;
 
 #[cfg(test)]
 mod tests {

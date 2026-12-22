@@ -431,6 +431,40 @@ mod tests {
         assert_eq!(app.world().get::<BakedImpostor>(second).unwrap().0, baked);
     }
 
+    #[test]
+    fn a_bake_waits_for_the_textures_it_names_even_if_one_fails() {
+        for fails in [false, true] {
+            // Keep the texture loading until the test signals success or
+            // failure.
+            let mut app = app();
+            let (tell, told) = std::sync::mpsc::channel::<()>();
+            let server = app.world().resource::<AssetServer>().clone();
+            let texture: Handle<Image> = server.add_async(async move {
+                told.recv().unwrap();
+                if fails {
+                    Err(std::io::Error::other("unreadable"))
+                } else {
+                    Ok(Image::default())
+                }
+            });
+
+            let mut request = request(&mut app, 1);
+            request.wait_for = vec![texture.id().untyped()];
+            let entity = app.world_mut().spawn(request).id();
+            for _ in 0..10 {
+                app.update();
+                assert_eq!(cameras(&mut app), 0, "baked before its texture loaded");
+            }
+
+            tell.send(()).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while app.world().get::<BakedImpostor>(entity).is_none() {
+                assert!(std::time::Instant::now() < deadline, "never baked");
+                app.update();
+            }
+        }
+    }
+
     /// Asks for `key` through [`Impostors::request`], as an asset does each
     /// frame, and returns whether it is ready and how often `make` ran.
     fn ask(app: &mut App, key: ImpostorKey, made: &mut usize) -> bool {

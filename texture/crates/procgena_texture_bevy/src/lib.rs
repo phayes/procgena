@@ -17,8 +17,9 @@ pub use procgena_core_bevy::AssetLibrary;
 use procgena_gpu::flora_maps::Painter;
 pub use procgena_gpu::flora_maps::{painter_fingerprint, texture_fingerprint};
 use procgena_texture::{TextureOptions, TextureRecipe};
-use saved::{FinishSaving, SavedTexture};
-use std::sync::{Arc, Mutex};
+use saved::{FinishSaving, SavedMaps, SavedTexture};
+use std::convert::Infallible;
+use std::sync::{Arc, Mutex, OnceLock};
 
 mod saved;
 
@@ -36,11 +37,10 @@ struct Job {
     saved: Option<SavedTexture>,
 }
 
-/// A texture whose saved maps are being read, with the maps once read, or
-/// `None` inside if they couldn't be.
+/// Keeps the painting job ready in case the saved texture fails to load.
 struct Loading {
     job: Job,
-    result: Arc<Mutex<Option<Option<[Image; 3]>>>>,
+    maps: Arc<SavedMaps>,
 }
 
 /// Only unfinished requests own handles here. The material cache determines
@@ -51,6 +51,9 @@ pub struct TextureQueue {
     paint: Arc<Mutex<Vec<Job>>>,
     /// The textures being read from their saved files.
     loading: Arc<Mutex<Vec<Loading>>>,
+    /// Whether the GPU supports BC7, the compression format for saved textures.
+    /// This stays unset if the app has no render device.
+    bc7: Arc<OnceLock<bool>>,
 }
 
 /// What a system needs to request textures: the asset server, the queue and
@@ -86,46 +89,36 @@ pub fn install(app: &mut App) {
     }
     app.insert_resource(requests)
         .init_resource::<FinishSaving>()
+        .add_systems(PreStartup, check_bc7)
         .add_systems(Update, finish_loads);
 }
 
-/// Shows the textures read from their saved files, once the device can
-/// sample BC7, and paints those that couldn't be read instead.
-fn finish_loads(
-    queue: Res<TextureQueue>,
-    device: Option<Res<RenderDevice>>,
-    mut images: ResMut<Assets<Image>>,
-) {
-    let Some(device) = device else {
-        return;
-    };
-    let compressed = device
+/// Checks whether the GPU can read BC7 textures directly.
+fn samples_bc7(device: &RenderDevice) -> bool {
+    device
         .features()
-        .contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC);
+        .contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC)
+}
+
+/// Records BC7 support before startup if a render device is available.
+fn check_bc7(queue: Res<TextureQueue>, device: Option<Res<RenderDevice>>) {
+    if let Some(device) = device {
+        let _ = queue.bc7.set(samples_bc7(&device));
+    }
+}
+
+/// Removes completed requests from the loading queue and schedules any textures
+/// that failed to load for painting.
+fn finish_loads(queue: Res<TextureQueue>) {
+    // Lock in the same order as `TextureQueue::request`, which can run at the
+    // same time, so neither waits for the other forever.
+    let mut paint = queue.paint.lock().unwrap();
     let mut loading = queue.loading.lock().unwrap();
-    let mut index = 0;
-    while index < loading.len() {
-        let Some(result) = loading[index].result.lock().unwrap().take() else {
-            index += 1;
-            continue;
-        };
-        let Loading { mut job, .. } = loading.swap_remove(index);
-        match result {
-            Some(maps) if compressed => {
-                if let Some(saved) = &job.saved {
-                    debug!("Loaded the texture {} from its saved files", saved.name());
-                }
-                for (handle, image) in job.handles.iter().zip(maps) {
-                    let _ = images.insert(handle, image);
-                }
-            }
-            _ => {
-                // Painted now, and saved only where BC7 can be sampled.
-                if !compressed {
-                    job.saved = None;
-                }
-                queue.paint.lock().unwrap().push(job);
-            }
+    for Loading { job, maps } in loading.extract_if(.., |loading| loading.maps.tried()) {
+        if maps.were_read() {
+            debug!("Loaded the texture {} from its saved files", maps.name());
+        } else {
+            paint.push(job);
         }
     }
 }
@@ -202,14 +195,16 @@ fn sampler() -> ImageSampler {
 }
 
 impl TextureQueue {
-    /// Return colour, normal and surface maps of the texture `key` names in
-    /// `library`, with the surface channels requested by the material.
-    /// Callers cache the returned handles by ID.
+    /// Returns handles to the colour, normal and surface maps for `key` in
+    /// `library`, in that order. Pass an empty `size` to use the recipe’s
+    /// resolution. `layout` selects which properties the surface map stores.
+    /// Keep the handles to reuse the texture: asking again once it is ready
+    /// makes new images.
     ///
-    /// A built-in texture painted before, with the same settings, size and
-    /// painter, is read from the files it was saved as in the library's
-    /// derived files, in the background, instead of being painted again.
-    /// Its images are filled once read.
+    /// On GPUs that support BC7 compression, built-in textures load in the
+    /// background when a matching saved copy is available. Materials wait for
+    /// the images while the files are read. If the files are missing,
+    /// unreadable or unsupported, the GPU paints the texture.
     pub fn request(
         &self,
         library: &Library,
@@ -242,29 +237,38 @@ impl TextureQueue {
             return Ok(job.handles.clone());
         }
 
-        // Read from its saved files if it has them, else painted.
-        let handles = std::array::from_fn(|i| server.add(image(options.resolution, i == 0)));
+        let size = options.resolution;
         let saved = SavedTexture::find(library, key, &options, height);
-        let job = Job {
+        let job = |handles: &[Handle<Image>; 3]| Job {
             options,
             height,
             handles: handles.clone(),
             saved: saved.clone(),
         };
-        match saved {
-            Some(saved) => {
-                let result = Arc::new(Mutex::new(None));
-                let done = result.clone();
-                bevy::tasks::IoTaskPool::get_or_init(bevy::tasks::TaskPool::new)
-                    .spawn(async move {
-                        let maps = saved.load(&sampler());
-                        *done.lock().unwrap() = Some(maps);
-                    })
-                    .detach();
-                loading.push(Loading { job, result });
-            }
-            None => paint.push(job),
+
+        // Wait for the read to finish before supplying images. Otherwise a
+        // material could keep using a blank image after the saved one loads.
+        // Only a failed read needs blank images for painting.
+        if let Some(saved) = &saved
+            && self.bc7.get() == Some(&true)
+        {
+            let maps = Arc::new(SavedMaps::new(saved.clone(), sampler()));
+            let handles = std::array::from_fn(|i| {
+                let maps = maps.clone();
+                server.add_async(async move {
+                    Ok::<_, Infallible>(maps.take(i).unwrap_or_else(|| image(size, i == 0)))
+                })
+            });
+            loading.push(Loading {
+                job: job(&handles),
+                maps,
+            });
+            return Ok(handles);
         }
+
+        // The GPU paints these blank images as soon as it receives them.
+        let handles = std::array::from_fn(|i| server.add(image(size, i == 0)));
+        paint.push(job(&handles));
         Ok(handles)
     }
 }
@@ -303,9 +307,7 @@ fn paint(
     queue: Res<RenderQueue>,
 ) {
     let jobs = std::mem::take(&mut *pending.paint.lock().unwrap());
-    let compressed = device
-        .features()
-        .contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC);
+    let compressed = samples_bc7(&device);
     let mut waiting = Vec::new();
     for job in jobs {
         if job.handles.iter().any(|h| images.get(h).is_none()) {
@@ -393,5 +395,72 @@ mod tests {
         assert_eq!(normal.size.width, 512);
         assert_eq!(normal.format, TextureFormat::Rgba8Unorm);
         assert_eq!(normal.mip_level_count, 1);
+    }
+
+    #[test]
+    fn a_texture_being_read_has_no_images_until_its_files_are_read_or_fail() {
+        // Start with a temporary library containing just the bark recipe.
+        let assets = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../assets/recipes/texture"
+        ));
+        let root =
+            std::env::temp_dir().join(format!("procgena_texture_read_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("recipes/texture")).unwrap();
+        std::fs::copy(assets.join("../../procgena.yml"), root.join("procgena.yml")).unwrap();
+        let bark = "silver_furrowed_bark.texture.yml";
+        std::fs::copy(assets.join(bark), root.join("recipes/texture").join(bark)).unwrap();
+        let mut library = Library::new();
+        library.register::<TextureRecipe>();
+        library.load_assets(&root).unwrap();
+
+        // Try loading the bark before and after saving its maps.
+        for files in [false, true] {
+            if files {
+                saved::tests::save_ramps(&library, "silver_furrowed_bark", 128);
+            }
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+                .init_asset::<Image>()
+                .insert_resource(AssetLibrary::new(library.clone()));
+            install(&mut app);
+            let queue = app.world().resource::<TextureQueue>().clone();
+            queue.bc7.set(true).unwrap();
+            let server = app.world().resource::<AssetServer>().clone();
+            let handles = queue
+                .request(
+                    &library,
+                    &server,
+                    "silver_furrowed_bark",
+                    "128",
+                    Layout::Orm,
+                )
+                .unwrap();
+            for handle in &handles {
+                assert!(server.get_load_state(handle).unwrap().is_loading());
+                assert!(!app.world().resource::<Assets<Image>>().contains(handle));
+            }
+
+            // All handles should resolve, even if they point to blank images
+            // awaiting painting.
+            let start = std::time::Instant::now();
+            while !handles.iter().all(|h| server.is_loaded(h)) {
+                assert!(start.elapsed().as_secs() < 10, "never loaded");
+                app.update();
+            }
+            app.update();
+            let images = app.world().resource::<Assets<Image>>();
+            let format = images.get(&handles[0]).unwrap().texture_descriptor.format;
+            let expected = if files {
+                TextureFormat::Bc7RgbaUnormSrgb
+            } else {
+                TextureFormat::Rgba8UnormSrgb
+            };
+            assert_eq!(format, expected);
+            assert!(queue.loading.lock().unwrap().is_empty());
+            assert_eq!(queue.paint.lock().unwrap().len(), usize::from(!files));
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
-use bevy::asset::{ReflectAsset, UntypedAssetId};
+use bevy::asset::{LoadState, ReflectAsset, UntypedAssetId};
 use bevy::camera::RenderTarget;
 use bevy::math::{Affine3A, Mat3A};
 use bevy::prelude::*;
@@ -662,6 +662,23 @@ fn index_size(indices: &bevy::mesh::Indices) -> u64 {
         bevy::mesh::Indices::U16(_) => 2,
         bevy::mesh::Indices::U32(_) => 4,
     }
+}
+
+/// Returns `true` when no textures are waiting to load or still loading at any
+/// detail level in `slot`. Failed loads and materials the app cannot inspect do
+/// not delay the comparison.
+pub fn textures_loaded(world: &World, slot: &InstancedSlot) -> bool {
+    let server = world.resource::<AssetServer>();
+    slot.parts
+        .iter()
+        .filter_map(|part| material_images(world, &part.material).ok())
+        .flatten()
+        .all(|image| {
+            !matches!(
+                server.get_load_state(image),
+                Some(LoadState::NotLoaded | LoadState::Loading)
+            )
+        })
 }
 
 /// The images a material uses, found by walking its fields.

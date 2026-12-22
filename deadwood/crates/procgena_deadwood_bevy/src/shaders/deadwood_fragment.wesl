@@ -174,11 +174,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if surface.bark_textured != 0u {
         let uv = in.uv * surface.bark_repeats;
         let texel = textureSampleBias(bark_color_texture, bark_color_sampler, uv, view.mip_bias).rgb;
-        // The smallest mip level holds the image's average colour. Dividing
-        // by it keeps the vertex colour as the bark's overall colour, with
-        // the image adding only its light and dark detail.
+        // Keep the bark colour set by the mesh while adding light and dark
+        // detail from the texture. Four filtered samples cover the smallest
+        // version of the texture, giving its average colour.
         let last = f32(textureNumLevels(bark_color_texture) - 1u);
-        let average = textureSampleLevel(bark_color_texture, bark_color_sampler, vec2<f32>(0.5), last).rgb;
+        let average = 0.25 * (
+            textureSampleLevel(bark_color_texture, bark_color_sampler, vec2<f32>(0.25, 0.25), last).rgb
+            + textureSampleLevel(bark_color_texture, bark_color_sampler, vec2<f32>(0.75, 0.25), last).rgb
+            + textureSampleLevel(bark_color_texture, bark_color_sampler, vec2<f32>(0.25, 0.75), last).rgb
+            + textureSampleLevel(bark_color_texture, bark_color_sampler, vec2<f32>(0.75, 0.75), last).rgb
+        );
         bark_detail = clamp(texel / max(average, vec3<f32>(1e-3)), vec3<f32>(0.0), vec3<f32>(4.0));
         bark_normal = textureSampleBias(bark_normal_texture, bark_normal_sampler, uv, view.mip_bias).rgb * 2.0 - 1.0;
         bark_roughness = textureSampleBias(bark_roughness_texture, bark_roughness_sampler, uv, view.mip_bias).g;
