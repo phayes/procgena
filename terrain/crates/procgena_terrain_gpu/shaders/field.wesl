@@ -338,9 +338,19 @@ fn locate(site: u32) -> Spot {
     return Spot(block, p);
 }
 
+// Whether a caller's point is marked as unused, by a zero in its last float.
+fn unused(site: u32) -> bool {
+    return field.extent > 0. && positions[site].w == 0.;
+}
+
+// The same for an output index, which can be a probe around the point.
+fn idle(index: u32) -> bool {
+    return unused(index % (arrayLength(&heights) / select(1u, PROBES, field.stencil > 0.)));
+}
+
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn sample_field(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= arrayLength(&heights) { return; }
+    if id.x >= arrayLength(&heights) || idle(id.x) { return; }
     let at = spot(id.x);
     let block = at.block;
     let p = at.p;
@@ -509,7 +519,7 @@ fn blended(block: u32, p: vec2f) -> f32 {
 
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= arrayLength(&heights) { return; }
+    if id.x >= arrayLength(&heights) || idle(id.x) { return; }
     let at = spot(id.x);
     let e = elevation(at.block, at.p);
     heights[id.x] = vec2f(e + blended(at.block, at.p), e);
@@ -521,7 +531,7 @@ fn sample_blended(@builtin(global_invocation_id) id: vec3u) {
 // the patches make the winner the same over a stretch of ground.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn pick_regions(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= arrayLength(&survey) { return; }
+    if id.x >= arrayLength(&survey) || unused(id.x) { return; }
     let at = locate(id.x);
     let list = listed(at.block);
     let first = lists[4u*at.block + 3u];

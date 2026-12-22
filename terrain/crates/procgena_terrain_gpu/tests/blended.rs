@@ -966,12 +966,14 @@ fn a_cover_survey_is_the_same_whichever_request_makes_it() {
 
     // The same points, relative to two origins and with different reaches.
     let origin = (first / 32.0).floor() * 32.0;
-    let points = |origin: DVec2, reach: f64| {
+    // With `gaps`, every third point is marked as unused.
+    let points = |origin: DVec2, reach: f64, gaps: bool| {
         let list: Vec<[f32; 4]> = (0..1000)
             .map(|i| {
                 let spot = DVec2::new(f64::from(i * 37 % 1009), f64::from(i * 71 % 1013)) / 8.0;
                 let p = first + spot - origin;
-                [p.x as f32, p.y as f32, 1.0, 1.0]
+                let used = if gaps && i % 3 == 0 { 0.0 } else { 1.0 };
+                [p.x as f32, p.y as f32, 1.0, used]
             })
             .collect();
         let positions = wgpu::util::DeviceExt::create_buffer_init(
@@ -994,11 +996,18 @@ fn a_cover_survey_is_the_same_whichever_request_makes_it() {
         q.submit([enc.finish()]);
         read(d, q, area.samples())
     };
-    let (near, far) = (points(origin, 200.0), points(origin - 256.0, 500.0));
+    let near = points(origin, 200.0, false);
+    let far = points(origin - 256.0, 500.0, false);
+    let sparse = points(origin, 200.0, true);
     // Compare bits: a region key read as a float can be NaN.
     assert_eq!(near.len(), 5000);
     let bytes = |samples: &[[f32; 2]]| bytemuck::cast_slice::<_, u8>(samples).to_vec();
     assert!(bytes(&near) == bytes(&far));
+
+    // Unused points leave the others as they were.
+    for (i, (a, b)) in near.chunks(5).zip(sparse.chunks(5)).enumerate() {
+        assert!(i % 3 == 0 || bytes(a) == bytes(b), "point {i}");
+    }
 }
 
 #[test]

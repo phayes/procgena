@@ -34,7 +34,8 @@ struct Plan {
     // Native terrain's density nodes: first corner and spacing, in 1/256 m.
     nodes: vec2i,
     node_step: i32,
-    pad: u32,
+    // The most candidates there is room for.
+    capacity: u32,
     // The region whose ground the layer grows on.
     region: vec2i,
     pad_end: vec2u,
@@ -76,6 +77,9 @@ struct Site {
 struct Batch {
     requested: atomic<u32>,
     committed: atomic<u32>,
+    // Passes that ran in order, of candidates, qualify and commit. Fewer than
+    // three means that the GPU stopped early.
+    done: u32,
     kept: array<u32>,
 }
 
@@ -204,6 +208,7 @@ fn count() -> u32 { return p.size.x * p.size.y; }
 @compute @workgroup_size(64)
 fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
+    if i == 0u { batch.done = 1u; }
     if i >= count() { return; }
     // Nested quadtree representatives keep distant previews stable on pan.
     var cell = p.first + coords(i) * p.stride;
@@ -233,10 +238,11 @@ fn candidates(@builtin(global_invocation_id) gid: vec3u) {
     let extent = entry.radius * scale;
     let radius = i32(floor(extent * 256. + 0.5));
     if blocked(at, radius) { return; }
-    // Compact sparse terrain probes. The lattice slot stays fixed for
-    // spacing, and atomics never participate in random draws or ranks.
-    var probe = i;
-    if p.mode == 0u || p.mode == 3u { probe = atomicAdd(&batch.requested, 1u); }
+    // Compact the sparse probes. The lattice slot stays fixed for spacing,
+    // and atomics never participate in random draws or ranks. The host sees
+    // from the count when some had no room.
+    let probe = atomicAdd(&batch.requested, 1u);
+    if probe >= p.capacity { return; }
     sites[i] = Site(cell, at, rank, 0u, k + 1u, probe, radius, entry.spacing, scale, extent);
     probes[probe] = vec4f(pos, 1., 1.);
 }
@@ -291,6 +297,7 @@ fn sample_point(i: u32) -> vec4f {
 @compute @workgroup_size(64)
 fn qualify(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
+    if i == 0u && batch.done == 1u { batch.done = 2u; }
     if i >= count() || sites[i].species == 0u { return; }
     let probe = sites[i].probe;
     let sample = sample_point(probe);
@@ -350,6 +357,7 @@ fn rotate(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xy
 @compute @workgroup_size(64)
 fn commit(@builtin(global_invocation_id) gid: vec3u) {
     let i = gid.x;
+    if i == 0u && batch.done == 2u { batch.done = 3u; }
     if i >= count() || batch.kept[count() * p.last_round + i] == 0u || !in_rect(coords(i), p.emit) { return; }
     let site = sites[i];
     let corner = p.corner + (site.cell - p.first) * p.cell;

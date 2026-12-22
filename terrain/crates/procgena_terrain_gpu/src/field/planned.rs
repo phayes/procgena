@@ -535,8 +535,9 @@ impl Generator {
     }
 
     /// Classify caller-owned points. Each input is a storage vec4f with XZ
-    /// relative to the blocks' origin in its first two floats. The output
-    /// retains the input order.
+    /// relative to the blocks' origin in its first two floats. A zero in the
+    /// last float marks a point as unused: it costs next to nothing, and its
+    /// sample means nothing. The output retains the input order.
     pub fn sample_points(
         &self,
         encoder: &mut CommandEncoder,

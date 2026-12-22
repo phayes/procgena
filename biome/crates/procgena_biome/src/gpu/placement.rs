@@ -2,10 +2,10 @@
 //! host supplies bounds and authored distributions, then decodes copies.
 use super::coverage::{Grid, accepted, flag_bits};
 use super::*;
-use crate::{Algorithm, BlendedLand, Instance, Layer, PlacementInput, coverage::Transition};
+use crate::{Algorithm, BlendedLand, Entry, Instance, Layer, PlacementInput, coverage::Transition};
 use glam::{Affine3A, DVec2, I64Vec2, Vec2};
 use procgena_core::{
-    AddressPrefix, CellId, Ground, child_seed,
+    AddressPrefix, CellId, ChildKey, Ground, child_seed,
     placement::{
         DEFAULT_SPACING_ROUNDS, Disc, Fixed2, FixedRect, Footprints, Lattice,
         lattice::{chance, to_fixed, to_metres},
@@ -13,8 +13,8 @@ use procgena_core::{
 };
 use procgena_terrain::{Boundary, RegionKey, Terrain};
 use procgena_terrain_gpu::{Area, AreaSample, Generator, PROBES, PointBlocks, SAMPLE_BLOCK};
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map::Entry};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
@@ -134,9 +134,14 @@ impl Nodes {
 /// description of its blocks both fit a 16 MiB buffer.
 const PART: u32 = 24 * SAMPLE_BLOCK;
 
-/// Parts surveyed before waiting for the GPU, so that a large survey never
-/// holds the working memory of all its parts.
-const PARTS_AT_ONCE: usize = 8;
+/// Work on parts to record before waiting for the GPU, so that large surveys
+/// never hold the memory and commands of all their parts.
+const MOST_WAITING: u32 = 32;
+
+/// How much of [`MOST_WAITING`] it takes to survey one part, and to work out
+/// the density of one rule there.
+const SURVEY_WORK: u32 = 4;
+const DENSITY_WORK: u32 = 1;
 
 /// Nodes surveyed around a part for the transitions inside it, which reach
 /// four nodes.
@@ -169,6 +174,8 @@ pub(crate) struct Transitions {
     /// The ground the layers of each node spacing cover together, and the
     /// addresses of their rules.
     windows: BTreeMap<i64, (FixedRect, BTreeSet<usize>)>,
+    /// Work on parts recorded since the request last waited for the GPU.
+    waiting: Cell<u32>,
     /// The ground at the shared nodes, one buffer for each of their parts.
     surveys: RefCell<HashMap<i64, Vec<Buffer>>>,
     /// By node spacing and the address of the rule.
@@ -237,6 +244,7 @@ fn node_step(field: &Transition<'_>) -> Option<i64> {
 }
 
 pub(crate) struct LayerPlan<'a> {
+    pub key: &'a ChildKey,
     pub layer: &'a Layer,
     pub input: &'a PlacementInput<'a>,
     pub surface: &'a dyn Ground,
@@ -249,6 +257,50 @@ pub(crate) struct LayerPlan<'a> {
     pub reach: i64,
     pub stride: i64,
     pub transitions: &'a Transitions,
+}
+
+impl LayerPlan<'_> {
+    /// The entries that can grow, numbered from 1 in the GPU's records.
+    fn entries(&self) -> Vec<(&ChildKey, &Entry)> {
+        let grows = |(_, e): &(_, &Entry)| e.placement.density > 0.;
+        self.layer.entries.iter().filter(grows).collect()
+    }
+
+    /// Makes the layer's copies from what was found in all its tiles.
+    fn copies(&self, mut found: Vec<Found>) -> Copies {
+        // Atomic compaction and independent batches must not leak dispatch
+        // order into addresses, footprint order or the public layer arrays.
+        found.sort_unstable_by_key(|r| r.0);
+        let entries = self.entries();
+        let mut instances = Vec::new();
+        let mut footprints = Vec::new();
+        for (_, r, centre) in found {
+            let footprint = Disc {
+                centre,
+                radius: i64::from(r.clearance),
+            };
+            if self.layer.algorithm == Algorithm::Points {
+                footprints.push(footprint);
+            }
+            if r.owned != 0 {
+                let [x, y, z] = r.axes;
+                // Rounded once from the exact spot, whichever tile it is in.
+                let at = centre.relative_to(self.input.area.centre);
+                instances.push(Instance {
+                    address: self.prefix.copy(CellId::new(r.cell[0], r.cell[1]), 0),
+                    entry: entries[r.species as usize - 1].0.clone(),
+                    variant: r.variant,
+                    transform: Affine3A::from_cols_array(&[
+                        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], at.x, y[3], at.y,
+                    ]),
+                    ground_gradient: Vec2::from_array(r.gradient),
+                    radius: r.radius,
+                    footprint,
+                });
+            }
+        }
+        (instances, footprints)
+    }
 }
 
 // Matches placement.wesl. Corners and positions are split before upload so
@@ -286,7 +338,7 @@ struct Plan {
     points: u32,
     nodes: [i32; 2],
     node_step: i32,
-    pad: u32,
+    capacity: u32,
     region: [i32; 2],
     pad_end: [u32; 2],
 }
@@ -443,8 +495,173 @@ impl Plan {
     }
 }
 
+/// The most working memory the cells, candidates and obstacles of a batch
+/// hold, in bytes, unless one tile alone takes more.
+const MOST_HELD: u64 = 48 << 20;
+
+/// The most tiles in a batch. Metal allows 4096 command buffers at once, and
+/// each tile can take a dozen on every thread that places.
+const MOST_TILES: usize = 24;
+
+/// Bytes before the spacing flags of a tile: its probe and copy counts, and
+/// how many of its passes ran.
+const COUNTS: u64 = 12;
+
+/// The passes of a tile that count themselves.
+const PASSES: u32 = 3;
+
+/// The error for work that the GPU gave up on, which wgpu doesn't report.
+const STOPPED: &str = "The GPU stopped before it had placed everything";
+
+/// Tiles recorded in `encoder` whose copies have yet to be read.
+struct Batch {
+    encoder: CommandEncoder,
+    tiles: Vec<Tile>,
+    /// Whether some tile had more candidates than there was room for.
+    overflowed: bool,
+}
+
+/// Room for the candidates among `cells` cells, each of which has one with
+/// the given [`chance`]. More are possible, but next to never happen.
+fn room(cells: u32, chance: u32) -> u32 {
+    #[cfg(test)]
+    if let Some(room) = tests::ROOM.get() {
+        return room;
+    }
+    let expected = f64::from(cells) * f64::from(chance) / f64::from(1 << 24);
+    let enough = expected + 8. * expected.sqrt() + 64.;
+    cells.min(enough.ceil() as u32)
+}
+
+/// One tile of a layer, and the buffers its copies end up in.
+struct Tile {
+    /// The layer's index among those placed together.
+    layer: usize,
+    origin: Fixed2,
+    capacity: u32,
+    /// Working memory it takes, in bytes.
+    held: u64,
+    counts: Buffer,
+    records: Buffer,
+}
+
+/// A copy with its row and column among the layer's cells, and its exact spot.
+type Found = ((i64, i64), Record, Fixed2);
+
+/// A layer's copies, and the footprints of the solid ones.
+type Copies = (Vec<Instance>, Vec<Disc>);
+
 impl Engine {
-    pub(crate) fn place(&self, src: LayerPlan<'_>) -> Result<(Vec<Instance>, Vec<Disc>), String> {
+    /// The copies and the footprints of each of `layers`, which must not
+    /// depend on one another.
+    pub(crate) fn place(&self, layers: &[LayerPlan<'_>]) -> Result<Vec<Copies>, String> {
+        // Start again with room for every cell if there turns out to be more
+        // candidates than expected.
+        let found = match self.find(layers, room)? {
+            Some(found) => found,
+            None => self
+                .find(layers, |cells, _| cells)?
+                .ok_or("Placement compute exceeded its batch capacity")?,
+        };
+        Ok(layers
+            .iter()
+            .zip(found)
+            .map(|(src, found)| src.copies(found))
+            .collect())
+    }
+
+    /// Everything found for each of `layers`, or `None` if a tile had more
+    /// candidates than `room` allows for its cells and chance.
+    fn find(
+        &self,
+        layers: &[LayerPlan<'_>],
+        room: fn(u32, u32) -> u32,
+    ) -> Result<Option<Vec<Vec<Found>>>, String> {
+        // Record as many tiles as memory allows before waiting for the GPU.
+        let mut batch = Batch {
+            encoder: self.encoder(),
+            tiles: Vec::new(),
+            overflowed: false,
+        };
+        let mut found: Vec<Vec<Found>> = layers.iter().map(|_| Vec::new()).collect();
+        for (i, src) in layers.iter().enumerate() {
+            self.record(&mut batch, i, layers, room, &mut found)
+                .map_err(|e| format!("{}: {e}", src.key))?;
+        }
+        self.collect(&mut batch, layers, &mut found)?;
+        Ok((!batch.overflowed).then_some(found))
+    }
+
+    /// Reads the copies of every tile in `batch` into `found`, and empties it.
+    fn collect(
+        &self,
+        batch: &mut Batch,
+        layers: &[LayerPlan<'_>],
+        found: &mut [Vec<Found>],
+    ) -> Result<(), String> {
+        let tiles = std::mem::take(&mut batch.tiles);
+        if tiles.is_empty() {
+            return Ok(());
+        }
+        let encoder = std::mem::replace(&mut batch.encoder, self.encoder());
+        for src in layers {
+            src.transitions.waiting.set(0);
+        }
+
+        // Read the counts first, then only as many copies as there are.
+        let counts: Vec<_> = tiles.iter().map(|t| (&t.counts, 0, COUNTS)).collect();
+        let counts = self.compute.read_slices(encoder, &counts)?;
+        let mut slices = Vec::new();
+        for (tile, bytes) in tiles.iter().zip(counts) {
+            let [requested, committed, done] = bytemuck::pod_read_unaligned::<[u32; 3]>(&bytes);
+            if requested > tile.capacity {
+                batch.overflowed = true;
+                continue;
+            }
+            if done != PASSES {
+                return Err(STOPPED.into());
+            }
+            if committed > tile.capacity {
+                return Err("Placement compute exceeded its batch capacity".into());
+            }
+            let bytes = u64::from(committed) * size_of::<Record>() as u64;
+            slices.push((&tile.records, 0, bytes));
+        }
+        if batch.overflowed || slices.iter().all(|s| s.2 == 0) {
+            return Ok(());
+        }
+        let copies = self.compute.read_slices(self.encoder(), &slices)?;
+
+        for (tile, bytes) in tiles.iter().zip(copies) {
+            let stride = layers[tile.layer].stride;
+            for raw in bytes.as_chunks::<{ size_of::<Record>() }>().0 {
+                let r: Record = bytemuck::pod_read_unaligned(raw);
+                if r.species == 0 {
+                    return Err(STOPPED.into());
+                }
+                let centre = Fixed2::new(
+                    tile.origin.x + i64::from(r.at[0]),
+                    tile.origin.z + i64::from(r.at[1]),
+                );
+                let row = i64::from(r.cell[1]).div_euclid(stride);
+                let col = i64::from(r.cell[0]).div_euclid(stride);
+                found[tile.layer].push(((row, col), r, centre));
+            }
+        }
+        Ok(())
+    }
+
+    /// Records the tiles of layer `index` in `batch`. Reads the batch first
+    /// whenever another tile would take too much memory.
+    fn record(
+        &self,
+        batch: &mut Batch,
+        index: usize,
+        layers: &[LayerPlan<'_>],
+        room: fn(u32, u32) -> u32,
+        found: &mut [Vec<Found>],
+    ) -> Result<(), String> {
+        let src = &layers[index];
         let grid = Lattice::new(src.layer.cell);
         let cell = grid.cell_fixed();
         let block = cell * src.stride;
@@ -452,18 +669,13 @@ impl Engine {
         let first = |p: Fixed2| I64Vec2::new(-(-p.x).div_euclid(block), -(-p.z).div_euclid(block));
         let start = first(coarse.min);
         let total = first(coarse.max) - start;
-        let entries: Vec<_> = src
-            .layer
-            .entries
-            .iter()
-            .filter(|(_, e)| e.placement.density > 0.)
-            .collect();
+        let entries = src.entries();
         let density = entries
             .iter()
             .map(|(_, e)| e.instance_density())
             .sum::<f32>();
         if density <= 0. || total.min_element() <= 0 {
-            return Ok(Default::default());
+            return Ok(());
         }
         let neighbours = (src.reach + block - 1) / block;
         let halo = neighbours * i64::from(DEFAULT_SPACING_ROUNDS);
@@ -475,7 +687,7 @@ impl Engine {
             limit = limit.min(64 * block_fixed(cell) / block);
             let field = &fields[src.index];
             if field.rule.weight == 0. {
-                return Ok(Default::default());
+                return Ok(());
             }
             if let Some(step) = node_step(field)
                 && src.transitions.shared(step).is_none()
@@ -499,7 +711,6 @@ impl Engine {
         if tile.min_element() <= 0 {
             return Err("Spacing halo and terrain stencil exceed a placement batch".into());
         }
-        let mut records = Vec::new();
         for z in (0..total.y).step_by(tile.y as usize) {
             for x in (0..total.x).step_by(tile.x as usize) {
                 let a = I64Vec2::new(x, z);
@@ -575,59 +786,35 @@ impl Engine {
                         }
                     })
                     .collect::<Vec<_>>();
-                let barriers = plan.barriers(&src, origin, bounds)?;
-                let bytes = self.dispatch(&src, plan, origin, bounds, &species, &barriers)?;
-                for raw in bytes.as_chunks::<{ size_of::<Record>() }>().0 {
-                    let r: Record = bytemuck::pod_read_unaligned(raw);
-                    if r.species == 0 {
-                        continue;
-                    }
-                    let centre =
-                        Fixed2::new(origin.x + i64::from(r.at[0]), origin.z + i64::from(r.at[1]));
-                    let row = i64::from(r.cell[1]).div_euclid(src.stride);
-                    let col = i64::from(r.cell[0]).div_euclid(src.stride);
-                    records.push(((row, col), r, centre));
+                let barriers = plan.barriers(src, origin, bounds)?;
+                let cells = plan.size[0] * plan.size[1];
+                plan.capacity = room(cells, plan.chance);
+                let held = u64::from(cells) * 56
+                    + u64::from(plan.capacity) * 380
+                    + size_of_val(barriers.as_slice()) as u64;
+                let before: u64 = batch.tiles.iter().map(|t| t.held).sum();
+                if before + held > MOST_HELD || batch.tiles.len() == MOST_TILES {
+                    self.collect(batch, layers, found)?;
                 }
+                let encoder = &mut batch.encoder;
+                let tile =
+                    self.dispatch(encoder, src, plan, origin, bounds, &species, &barriers)?;
+                batch.tiles.extend(tile.map(|(counts, records)| Tile {
+                    layer: index,
+                    origin,
+                    capacity: plan.capacity,
+                    held,
+                    counts,
+                    records,
+                }));
             }
         }
-        // Atomic compaction and independent batches must not leak dispatch
-        // order into addresses, footprint order or the public layer arrays.
-        records.sort_unstable_by_key(|r| r.0);
-        let mut instances = Vec::new();
-        let mut footprints = Vec::new();
-        for (_, r, centre) in records {
-            if src.layer.algorithm == Algorithm::Points {
-                footprints.push(Disc {
-                    centre,
-                    radius: i64::from(r.clearance),
-                });
-            }
-            if r.owned != 0 {
-                let [x, y, z] = r.axes;
-                // Rounded once from the exact spot, whichever tile it is in.
-                let at = centre.relative_to(src.input.area.centre);
-                instances.push(Instance {
-                    address: src.prefix.copy(CellId::new(r.cell[0], r.cell[1]), 0),
-                    entry: entries[r.species as usize - 1].0.clone(),
-                    variant: r.variant,
-                    transform: Affine3A::from_cols_array(&[
-                        x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2], at.x, y[3], at.y,
-                    ]),
-                    ground_gradient: Vec2::from_array(r.gradient),
-                    radius: r.radius,
-                    footprint: Disc {
-                        centre,
-                        radius: i64::from(r.clearance),
-                    },
-                });
-            }
-        }
-        Ok((instances, footprints))
+        Ok(())
     }
 
     /// The nodes of `field`'s landform transition around `bounds`, with the
     /// density of its rule at each. Commands for what isn't known yet go to
-    /// `encoder`, which must be submitted before the next call.
+    /// `encoder`. Later calls rely on them, so submit in the order recorded.
     fn nodes(
         &self,
         transitions: &Transitions,
@@ -641,9 +828,7 @@ impl Engine {
         let survey = |encoder: &mut CommandEncoder, nodes: Nodes| {
             let mut samples = Vec::new();
             for part in nodes.parts() {
-                if !samples.is_empty() && samples.len() % PARTS_AT_ONCE == 0 {
-                    self.finish(encoder)?;
-                }
+                self.make_way(transitions, encoder, SURVEY_WORK)?;
                 let area = native.area(generator, encoder, part.surveyed.grid())?;
                 samples.push(area.samples().clone());
             }
@@ -652,7 +837,10 @@ impl Engine {
         let Some(nodes) = transitions.shared(step) else {
             let nodes = Nodes::over(bounds, step);
             let samples = survey(encoder, nodes)?;
-            return Ok((nodes, self.joined_density(encoder, field, nodes, &samples)?));
+            return Ok((
+                nodes,
+                self.joined_density(transitions, encoder, field, nodes, &samples)?,
+            ));
         };
 
         let key = (step, address(field));
@@ -662,18 +850,36 @@ impl Engine {
         }
         let mut surveys = transitions.surveys.borrow_mut();
         let samples = match surveys.entry(step) {
-            Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(new) => new.insert(survey(encoder, nodes)?),
+            hash_map::Entry::Occupied(known) => known.into_mut(),
+            hash_map::Entry::Vacant(new) => new.insert(survey(encoder, nodes)?),
         };
-        let density = self.joined_density(encoder, field, nodes, samples)?;
+        let density = self.joined_density(transitions, encoder, field, nodes, samples)?;
         densities.insert(key, density.clone());
         Ok((nodes, density))
+    }
+
+    /// Waits for the GPU if `encoder` has no room for this much more work on
+    /// parts.
+    fn make_way(
+        &self,
+        transitions: &Transitions,
+        encoder: &mut CommandEncoder,
+        work: u32,
+    ) -> Result<(), String> {
+        let mut waiting = transitions.waiting.get() + work;
+        if waiting > MOST_WAITING {
+            self.finish(encoder)?;
+            waiting = work;
+        }
+        transitions.waiting.set(waiting);
+        Ok(())
     }
 
     /// The density of `field`'s rule at each of `nodes`. `samples` holds the
     /// ground of each of their parts.
     fn joined_density(
         &self,
+        transitions: &Transitions,
         encoder: &mut CommandEncoder,
         field: &Transition<'_>,
         nodes: Nodes,
@@ -683,6 +889,7 @@ impl Engine {
         let [width, height] = nodes.size;
         let joined = self.output("Densities at the nodes", row(0, height, width));
         for (part, samples) in nodes.parts().zip(samples) {
+            self.make_way(transitions, encoder, DENSITY_WORK)?;
             let grid = part.surveyed.grid();
             let density = self.density(encoder, field, samples, grid, false)?;
             let [x, z] = part.at;
@@ -699,27 +906,32 @@ impl Engine {
         Ok(joined)
     }
 
+    /// Records one tile in `encoder`. Returns the buffers its counts and its
+    /// copies end up in, or `None` if it has no candidates. Ground and masks
+    /// given as closures are asked at once, which submits what is recorded.
+    #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &self,
+        encoder: &mut CommandEncoder,
         src: &LayerPlan<'_>,
         mut plan: Plan,
         origin: Fixed2,
         bounds: FixedRect,
         species: &[Species],
         obstacles: &[[i32; 4]],
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Option<(Buffer, Buffer)>, String> {
         let n = plan.size[0] * plan.size[1];
         let points = u64::from(n);
+        let candidates = u64::from(plan.capacity);
         let workgroups = n.div_ceil(64);
         let centre = origin.to_world();
         let entries = self.upload("Species distributions", species)?;
         let barriers = self.upload("Exclusions and region edges", obstacles)?;
         let sites = self.output("Ranked cells", points * 48);
-        let probes = self.output("Candidate probes", points * 16);
-        let flags = self.output("Batch counts and spacing rounds", 8 + points * 8);
-        let records = self.output("Placed copies", points * size_of::<Record>() as u64);
+        let probes = self.output("Candidate probes", candidates * 16);
+        let flags = self.output("Batch counts and spacing rounds", COUNTS + points * 8);
+        let records = self.output("Placed copies", candidates * size_of::<Record>() as u64);
         let empty = self.output("No terrain samples", size_of::<AreaSample>() as u64);
-        let mut encoder = self.encoder();
         let mut weights = empty.clone();
         let mut samples = empty.clone();
         let mut terrain = None;
@@ -748,14 +960,8 @@ impl Engine {
                 if let Some(step) = node_step(field) {
                     let generator = gpu.as_ref().as_ref().unwrap();
                     let nodes;
-                    (nodes, weights) = self.nodes(
-                        src.transitions,
-                        &mut encoder,
-                        native,
-                        generator,
-                        field,
-                        bounds,
-                    )?;
+                    (nodes, weights) =
+                        self.nodes(src.transitions, encoder, native, generator, field, bounds)?;
                     plan.nodes(nodes.first, step, nodes.size[0], origin);
                 }
                 terrain = Some((native, gpu));
@@ -779,31 +985,27 @@ impl Engine {
             pass.set_bind_group(0, &candidates, &[]);
             pass.dispatch_workgroups(workgroups, 1, 1);
         }
-        // Terrain's arbitrary-point API takes a host dispatch count. Only
-        // this counter crosses the device boundary for a native terrain.
-        let count = |encoder, offset| -> Result<u32, String> {
-            let values = self.compute.read_slices(encoder, &[(&flags, offset, 4)])?;
-            let total = bytemuck::pod_read_unaligned::<u32>(&values[0]);
-            if total > n {
-                return Err("Placement compute exceeded its batch capacity".into());
-            }
-            Ok(total)
-        };
         let custom = matches!(src.provider, Surface::Custom);
-        let mut requested = n;
-        if custom || terrain.is_some() {
-            requested = count(encoder, 0)?;
-            if requested == 0 {
-                return Ok(Vec::new());
-            }
-            encoder = self.encoder();
-        }
         // Opaque callbacks, including caller-supplied canonical ground, are
         // spatial inputs. They only answer probes selected by the GPU.
         if custom || src.input.mask.is_some() {
+            let mut submit = || std::mem::replace(&mut *encoder, self.encoder());
+            let values = self.compute.read_slices(submit(), &[(&flags, 0, COUNTS)])?;
+            src.transitions.waiting.set(0);
+            let [requested, _, done] = bytemuck::pod_read_unaligned::<[u32; 3]>(&values[0]);
+            if requested > plan.capacity {
+                // The counts tell the caller to start again.
+                return Ok(Some((flags, records)));
+            }
+            if done == 0 {
+                return Err(STOPPED.into());
+            }
+            if requested == 0 {
+                return Ok(None);
+            }
             let bytes = self
                 .compute
-                .read_slices(encoder, &[(&probes, 0, u64::from(requested) * 16)])?;
+                .read_slices(submit(), &[(&probes, 0, u64::from(requested) * 16)])?;
             let mut responses: Vec<[f32; 4]> = bytemuck::pod_collect_to_vec(&bytes[0]);
             for sample in &mut responses {
                 let at = centre + DVec2::new(f64::from(sample[0]), f64::from(sample[1]));
@@ -818,7 +1020,6 @@ impl Engine {
             self.compute
                 .queue()
                 .write_buffer(&probes, 0, bytemuck::cast_slice(&responses));
-            encoder = self.encoder();
         }
         if let Some((native, gpu)) = terrain {
             let reach = [bounds.min, bounds.max]
@@ -828,14 +1029,15 @@ impl Engine {
             let cell = Lattice::new(src.layer.cell).cell_fixed();
             let area = native.points(
                 gpu.as_ref().as_ref().unwrap(),
-                &mut encoder,
+                encoder,
                 PointBlocks {
                     origin: centre,
                     reach,
                     width: to_metres(block_fixed(cell)),
                 },
                 &probes,
-                requested,
+                // Slots without a probe are marked as unused.
+                plan.capacity,
             )?;
             samples = area.samples().clone();
         }
@@ -855,14 +1057,47 @@ impl Engine {
             }
             dispatch(4);
         }
-        let committed = count(encoder, 4)?;
-        if committed == 0 {
-            return Ok(Vec::new());
-        }
-        let bytes = u64::from(committed) * size_of::<Record>() as u64;
-        Ok(self
-            .compute
-            .read_slices(self.encoder(), &[(&records, 0, bytes)])?
-            .remove(0))
+        Ok(Some((flags, records)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{EcotopePlacement, EcotopeRecipe, PlacementArea};
+    use procgena_core::library::{Library, assets_dir};
+
+    thread_local! {
+        /// Overrides the room for a tile's candidates.
+        pub static ROOM: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    #[test]
+    fn a_tile_with_more_candidates_than_expected_is_placed_again() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.load_assets(&assets_dir()).unwrap();
+        let recipe: Arc<EcotopeRecipe> = library.resolve("boulder_field").unwrap();
+        let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(48.));
+        let ground = |p: DVec2| 0.1 * p.x as f32;
+        let copies = |placed: EcotopePlacement| {
+            let layers = placed.layers().iter();
+            layers.map(|l| l.copies().to_vec()).collect::<Vec<_>>()
+        };
+
+        // On flat ground, and on ground that is asked from the host.
+        let place = || {
+            let input = PlacementInput::new(&ground, area, 5);
+            [
+                copies(recipe.ecotope.place_flat(area, 5).unwrap()),
+                copies(recipe.ecotope.place(&input).unwrap()),
+            ]
+        };
+        let expected = place();
+        assert!(expected.iter().flatten().any(|layer| layer.len() > 1));
+        ROOM.set(Some(1));
+        let crowded = place();
+        ROOM.set(None);
+        assert_eq!(crowded, expected);
     }
 }

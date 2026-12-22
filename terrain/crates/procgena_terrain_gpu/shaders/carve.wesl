@@ -159,7 +159,11 @@ fn carve(@builtin(global_invocation_id) id:vec3u){
     let site=id.x%cfg.count;
     let layer=id.x/cfg.count;
     var centre=cfg.first+vec2f(vec2u(site%cfg.stride,site/cfg.stride))*cfg.step;
-    if cfg.points!=0u {centre=cfg.first+positions[site].xy;}
+    if cfg.points!=0u {
+        // A zero in the last float marks an unused point.
+        if positions[site].w==0. {return;}
+        centre=cfg.first+positions[site].xy;
+    }
     // Sample all adjacent shape probes from the *same region* as the
     // centre, even when the stencil straddles a boundary.
     if !owned(centre) {return;}

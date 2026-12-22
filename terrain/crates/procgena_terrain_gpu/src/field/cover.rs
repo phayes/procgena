@@ -126,7 +126,9 @@ impl Generator {
     /// Surveys points of your own as
     /// [`sample_cover_area`](Self::sample_cover_area) surveys a grid. Each
     /// input is a storage `vec4f` holding x and z relative to the blocks'
-    /// origin in its first two floats. The output keeps the input order.
+    /// origin in its first two floats. A zero in the last float marks a point
+    /// as unused: it costs next to nothing, and its sample means nothing. The
+    /// output keeps the input order.
     ///
     /// # Errors
     ///

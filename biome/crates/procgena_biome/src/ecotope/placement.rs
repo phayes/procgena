@@ -382,32 +382,35 @@ impl Step<'_> {
             .map(|seed| child_seed(seed, "ecotope.layer", self.key))
     }
 
-    /// The layer's copies clear of the footprints in `above`.
-    fn place(
-        &self,
-        gpu: &Engine,
-        surface: &dyn Ground,
-        provider: Surface<'_>,
-        transitions: &Transitions,
-        above: &Footprints,
-    ) -> Result<PlacedLayer, EcotopeError> {
-        let [seed, specimens] = self.seeds();
-        let plan = LayerPlan {
+    /// What placing the layer clear of the footprints in `above` takes.
+    fn plan<'p>(
+        &'p self,
+        surface: &'p dyn Ground,
+        provider: Surface<'p>,
+        transitions: &'p Transitions,
+        above: &'p Footprints,
+    ) -> LayerPlan<'p> {
+        LayerPlan {
+            key: self.key,
             layer: self.layer,
             input: &self.source.input,
             surface,
             provider,
             index: self.index,
-            seed,
+            seed: self.seeds()[0],
             prefix: self.prefix,
             above,
             window: self.window,
             reach: self.reach,
             stride: self.stride,
             transitions,
-        };
-        let (instances, footprints) = gpu.place(plan).map_err(|e| format!("{}: {e}", self.key))?;
-        Ok(PlacedLayer {
+        }
+    }
+
+    /// The layer with the copies and footprints found for it.
+    fn placed(&self, instances: Vec<Instance>, footprints: Vec<Disc>) -> PlacedLayer {
+        let [seed, specimens] = self.seeds();
+        PlacedLayer {
             key: self.key.clone(),
             seed,
             specimens,
@@ -416,7 +419,7 @@ impl Step<'_> {
             instances: instances.into(),
             footprints: footprints.into(),
             window: self.window,
-        })
+        }
     }
 
     /// Whether `old` is what placing this layer would give again on the same
@@ -557,11 +560,23 @@ pub(crate) fn evaluate<'a>(
     }
 
     let gpu = Engine::get()?;
-    let place = |step: &Step<'_>, above: &Footprints| {
-        let level = step.layer.placement_level;
-        let surface =
-            ground(level).ok_or_else(|| format!("{}: missing ground level {level}", step.key))?;
-        step.place(&gpu, surface, provider, &transitions, above)
+    // Places layers that don't depend on one another, clear of `above`.
+    let place = |steps: &[&Step<'_>], above: &Footprints| {
+        let plans = steps
+            .iter()
+            .map(|step| {
+                let level = step.layer.placement_level;
+                let surface = ground(level)
+                    .ok_or_else(|| format!("{}: missing ground level {level}", step.key))?;
+                Ok(step.plan(surface, provider, &transitions, above))
+            })
+            .collect::<Result<Vec<_>, EcotopeError>>()?;
+        let placed = gpu.place(&plans)?.into_iter().zip(steps);
+        Ok::<Vec<_>, EcotopeError>(
+            placed
+                .map(|((instances, footprints), step)| step.placed(instances, footprints))
+                .collect(),
+        )
     };
     let mut above = Footprints::new();
     let mut committed = cached.into_iter().flat_map(|x| x.0.iter()).peekable();
@@ -580,27 +595,34 @@ pub(crate) fn evaluate<'a>(
         previous = None;
 
         // Place the solid layers against the higher priorities alone.
-        let mut solid = stage
-            .iter()
-            .filter(|step| step.solid())
-            .map(|step| place(step, &above))
-            .collect::<Result<Vec<_>, _>>()?;
+        let steps: Vec<_> = stage.iter().filter(|step| step.solid()).collect();
+        let mut solid = place(&steps, &above)?;
         settle(&mut solid);
 
         // Then the cover, clear of what is left of the solid layers before it.
+        // Cover with nothing solid in between is placed together.
         let mut solid = solid.into_iter();
+        let mut cover: Vec<&Step<'_>> = Vec::new();
         for step in stage {
             let rank = (Reverse(step.layer.priority), step.prefix);
+            let mut earlier = Vec::new();
             while let Some((_, discs)) = committed.next_if(|(k, _)| **k < rank) {
-                above.extend(discs.iter().copied());
+                earlier.extend(discs.iter().copied());
             }
-            let placed = match step.solid().then(|| solid.next()).flatten() {
-                Some(placed) => placed,
-                None => place(step, &above)?,
-            };
-            above.extend(placed.footprints.iter().copied());
-            layers.push(placed);
+            if !earlier.is_empty() || step.solid() {
+                layers.extend(place(&cover, &above)?);
+                cover.clear();
+                above.extend(earlier);
+            }
+            if step.solid() {
+                let placed = solid.next().ok_or("A solid layer was not placed")?;
+                above.extend(placed.footprints.iter().copied());
+                layers.push(placed);
+            } else {
+                cover.push(step);
+            }
         }
+        layers.extend(place(&cover, &above)?);
     }
     Ok(EcotopePlacement { layers })
 }

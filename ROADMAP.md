@@ -1897,13 +1897,19 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      end. **In progress.** Built: a request samples the ground of its
      landform blends once for each blend width, and works out each rule's
      density once. Blends that need more than 1400 nodes along a side, or
-     256 MiB in all, still repeat this for every layer and tile. Left:
-     footprints, ties and counts still come back to the host for every
-     layer and tile. Three limits remain: a blend much narrower than the
-     layer's spacing reach (1/34 at best, less extreme for wide cells) can
-     fail with "Spacing halo and terrain stencil exceed a placement batch";
-     and on a device with 16 MiB bindings, large tiles can fail with
-     hundreds of elevation bumps or a million outside footprints.
+     256 MiB in all, still repeat this for every layer and tile. Tiles of
+     layers that don't depend on one another share a submission, up to 24
+     of them, and are read together. Buffers fit the candidates a layer's
+     density leads to expect, and a tile with more is placed again. Left:
+     footprints and ties still come back to the host for every priority.
+     Limits that remain:
+     - wgpu's Metal backend doesn't report work the GPU gave up on.
+       Placement notices only when one of its own passes is missing.
+     - A blend much narrower than the layer's spacing reach (1/34 at best,
+       less extreme for wide cells) can fail with "Spacing halo and terrain
+       stencil exceed a placement batch".
+     - On a device with 16 MiB bindings, large tiles can fail with hundreds
+       of elevation bumps or a million outside footprints.
   4. Cover from several Biomes placed together. Stage 2 already places
      them in one pass. Left: judge borders and spacing by eye, and test
      more mixtures.
