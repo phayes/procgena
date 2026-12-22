@@ -29,10 +29,10 @@ use procgena_impostor_bevy::BakeSettings;
 use procgena_mushroom::gpu::Compute;
 use procgena_mushroom::{
     AttachedMushrooms, AttachmentError, AttachmentOptions, BodyId, Mushroom, MushroomBody,
-    MushroomDetail, MushroomInstance, MushroomOptions, MushroomRecipe, OptionsError, TexturePart,
-    TextureSize,
+    MushroomDetail, MushroomInstance, MushroomOptions, MushroomRecipe, OptionsError, TextureSize,
 };
 use procgena_specimen::{GeneratedSpecimen, Specimen};
+use procgena_texture_bevy::{Layout, TextureCache};
 
 use crate::impostor::{BakedAs, BatchImpostors, SingleImpostor, impostor_key, painted_fingerprint};
 use crate::material::{MushroomMaterial, TextureSet, mushroom_material};
@@ -499,9 +499,8 @@ pub(crate) struct MushroomCache {
     /// `variants`.
     clusters: KnownClusters,
     materials: HashMap<MaterialKey, Handle<MushroomMaterial>>,
-    /// Cap and stem texture images by part and set name, kept for reuse while
-    /// the set's fingerprint, beside them, stays the same.
-    texture_sets: HashMap<(TexturePart, String), ([u8; 8], TextureSet)>,
+    /// Cap and stem images that mushrooms can share when they use the same texture and size.
+    texture_sets: TextureCache<TextureSet>,
 }
 
 // --------------------------------------------------------------------------
@@ -1353,39 +1352,18 @@ fn upload(
     // The cap and stem texture sets, if this mushroom names them and
     // textures are on.
     let m = &variant.options.material;
-    let mut texture_set = |part: TexturePart, name: &Option<String>| match (name, textures) {
-        (Some(set), Some(t)) => {
-            let key = (part, set.clone());
-            let current = procgena_texture_bevy::painted_fingerprint(library, [set.as_str()]);
-            if let Some((loaded, images)) = cache.texture_sets.get(&key)
-                && *loaded == current
-            {
-                return Some(images.clone());
-            }
-            let [color, normal, orh] = procgena_texture_bevy::generate(
-                procedural,
-                library,
-                asset_server,
-                set,
-                t.as_str(),
-                procgena_texture_bevy::Layout::Orh,
-            );
-            let images = TextureSet { color, normal, orh };
-            cache.texture_sets.insert(key, (current, images.clone()));
-            Some(images)
-        }
-        _ => None,
-    };
-    let cap = texture_set(TexturePart::Cap, &m.cap_texture);
-    let stem = texture_set(TexturePart::Stem, &m.stem_texture);
+    let sources = (procedural, library, asset_server);
+    let [cap, stem] = [&m.cap_texture, &m.stem_texture].map(|name| {
+        let (set, size) = (name.as_deref()?, textures?.as_str());
+        let images = |[color, normal, orh]: [_; 3]| TextureSet { color, normal, orh };
+        let cache = &mut cache.texture_sets;
+        Some(cache.get(sources, set, size, Layout::Orh, images))
+    });
 
     let o = &variant.options;
     let material_key = material_hash(o);
     let painted = painted_fingerprint([o], library, textures.is_some());
-    let own = [&m.cap_texture, &m.stem_texture].map(|name| {
-        let name = textures.and(name.as_deref())?;
-        Some(procgena_texture_bevy::painted_fingerprint(library, [name]))
-    });
+    let own = [&cap, &stem].map(|t| t.as_ref().map(|t| t.fingerprint));
     let mut material = |double_sided: bool| {
         cache
             .materials
@@ -1394,8 +1372,8 @@ fn upload(
                 materials.add(mushroom_material(
                     o,
                     double_sided,
-                    cap.as_ref(),
-                    stem.as_ref(),
+                    cap.as_ref().map(|t| &t.images),
+                    stem.as_ref().map(|t| &t.images),
                     library,
                 ))
             })
@@ -2024,11 +2002,12 @@ ecotope:
             let cache = app.world().resource::<MushroomCache>();
             let mut variants = cache.variants.iter();
             let (_, assets) = variants.find(|((_, game), _)| *game == level).unwrap();
-            let material = assets.levels[0].as_ref().unwrap().1.id();
-            let set = (TexturePart::Cap, "fly_agaric_cap".to_owned());
-            let (_, images) = &cache.texture_sets[&set];
+            let material = &assets.levels[0].as_ref().unwrap().1;
+            let materials = app.world().resource::<Assets<MushroomMaterial>>();
+            let drawn = &materials.get(material).unwrap().extension;
+            let color = drawn.cap_color.as_ref().unwrap().id();
             let key = app.world().get::<SingleImpostor>(entity).unwrap().key;
-            ((assets.painted, material, images.color.id()), key)
+            ((assets.painted, material.id(), color), key)
         };
         let (before, key) = draw(&mut app, 12);
         assert_eq!(draw(&mut app, 14).0, before, "the same texture is reused");

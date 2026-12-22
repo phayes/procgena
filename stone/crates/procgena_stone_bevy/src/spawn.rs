@@ -17,6 +17,7 @@ use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::gpu::Compute;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
 use procgena_stone::{OptionsError, Stone, StoneDetail, StoneOptions, StoneRecipe, TextureSize};
+use procgena_texture_bevy::{Layout, TextureCache};
 
 use crate::impostor::{StoneImpostorAssets, StoneImpostorShown};
 use crate::material::{StoneMaterial, StoneTextures, stone_material};
@@ -261,7 +262,7 @@ enum Entry {
 #[derive(Resource, Default)]
 pub(crate) struct StoneCache {
     stones: HashMap<StoneKey, Entry>,
-    textures: HashMap<(String, TextureSize), StoneTextures>,
+    textures: TextureCache<StoneTextures>,
     materials: HashMap<MaterialKey, Handle<StoneMaterial>>,
     /// Each generated rock's impostor, once baked, from the shared
     /// [`Impostors`](procgena_impostor_bevy::Impostors) cache.
@@ -304,8 +305,10 @@ impl StoneCache {
 /// can share a material.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct MaterialKey {
-    /// Selects the texture images and their resolution; `None` means no textures.
-    textures: Option<(String, TextureSize)>,
+    /// The image resolution and a fingerprint that identifies the texture settings.
+    /// The fingerprint keeps edits under the same name from reusing the old material.
+    /// `None` means the rock uses plain colour.
+    textures: Option<([u8; 8], TextureSize)>,
     /// Surface colour, stored as number bits for exact comparison.
     color: [u32; 3],
     /// How dull or shiny the surface is, stored as number bits for exact comparison.
@@ -320,7 +323,7 @@ impl MaterialKey {
     /// Identifies the requested surface settings and optional texture images.
     fn new(
         material: &procgena_stone::MaterialOptions,
-        textures: Option<(String, TextureSize)>,
+        textures: Option<([u8; 8], TextureSize)>,
     ) -> Self {
         Self {
             textures,
@@ -481,36 +484,27 @@ pub(crate) fn finish_generation(
             }
         };
 
-        // Share matching materials across rocks and their two meshes. Match
-        // texture images, image resolution, colour, roughness and pattern
-        // scale. Reuse texture images; with textures disabled, use plain
-        // colours.
+        // Rocks and their two levels of detail can share a material when the
+        // surface settings, texture fingerprint and image resolution match.
+        // With textures off, both levels use plain colours.
         let [game, lower] = levels;
         let [game_range, lower_range] = mesh_ranges(size, quality.0);
         let level_assets = [(game, game_range), (lower, lower_range)].map(|(l, range)| {
             let size = l.level.texture_size;
-            let set = &options.material.texture;
-            let textured = settings.textures.then(|| (set.clone(), size));
+            let textures = settings.textures.then(|| {
+                cache.textures.get(
+                    (procedural.as_deref(), library.as_deref(), &asset_server),
+                    &options.material.texture,
+                    size.as_str(),
+                    Layout::Orh,
+                    |[color, normal, orh]| StoneTextures { color, normal, orh },
+                )
+            });
+            let textured = textures.as_ref().map(|t| (t.fingerprint, size));
             let key = MaterialKey::new(&options.material, textured);
             let material = cache.materials.entry(key).or_insert_with(|| {
-                let textures = settings.textures.then(|| {
-                    cache
-                        .textures
-                        .entry((set.clone(), size))
-                        .or_insert_with(|| {
-                            let [color, normal, orh] = procgena_texture_bevy::generate(
-                                procedural.as_deref(),
-                                library.as_deref(),
-                                &asset_server,
-                                set,
-                                size.as_str(),
-                                procgena_texture_bevy::Layout::Orh,
-                            );
-                            StoneTextures { color, normal, orh }
-                        })
-                        .clone()
-                });
-                materials.add(stone_material(&options.material, textures.as_ref()))
+                let images = textures.as_ref().map(|t| &t.images);
+                materials.add(stone_material(&options.material, images))
             });
             LevelAssets {
                 range: bevy_range(&range),
@@ -923,6 +917,54 @@ mod tests {
         app.world_mut().entity_mut(third).despawn();
         app.update();
         assert_eq!(app.world().resource::<StoneCache>().materials.len(), 1);
+    }
+
+    #[test]
+    fn an_edited_texture_is_made_again() {
+        const TEXTURE: &str = "yellow_lichen_outcrop";
+        let mut app = spawn_app();
+        procgena_texture_bevy::install(&mut app);
+        app.world_mut().resource_mut::<SpawnSettings>().textures = true;
+
+        // Record the texture fingerprint and the IDs of the material and colour
+        // image so we can check what rocks with different seeds share.
+        let draw = |app: &mut App, seed: u32| {
+            let mut options = quick();
+            options.default_seed = seed;
+            options.material.texture = TEXTURE.to_owned();
+            let key = StoneKey::of(&options);
+            let stone = app.world_mut().spawn(StoneParams::new(options)).id();
+            update_until_finished(app, stone);
+            let cache = app.world().resource::<StoneCache>();
+            let Some(Entry::Ready(generated)) = cache.stones.get(&key) else {
+                panic!("the rock was not generated");
+            };
+            let material = &generated.levels[0].material;
+            let materials = app.world().resource::<Assets<StoneMaterial>>();
+            let drawn = &materials.get(material).unwrap().extension;
+            let color = drawn.color.as_ref().unwrap().id();
+            (generated.textures.unwrap(), material.id(), color)
+        };
+        let before = draw(&mut app, 1);
+        assert_eq!(draw(&mut app, 2), before, "the same texture is reused");
+
+        // Keep the name and edit the recipe. A new specimen should use a new
+        // material and colour image.
+        let mut library = app
+            .world_mut()
+            .resource_mut::<procgena_core_bevy::AssetLibrary>();
+        let mut edited = (**library).clone();
+        let text = "name: Edited\ntexture:\n  pattern: rock\n  default_seed: 5\n";
+        edited.add("texture", TEXTURE, text, None).unwrap();
+        library.set(edited);
+        let after = draw(&mut app, 3);
+        assert_ne!(after.0, before.0);
+        assert_ne!(after.1, before.1);
+        assert_ne!(after.2, before.2);
+
+        // Using the original seed again reuses the cached specimen, including
+        // its original material and texture.
+        assert_eq!(draw(&mut app, 1), before);
     }
 
     #[test]

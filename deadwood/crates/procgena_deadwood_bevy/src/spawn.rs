@@ -38,6 +38,7 @@ use procgena_deadwood::{
 };
 use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen, TagFilter};
+use procgena_texture_bevy::{Layout, TextureCache};
 
 use crate::impostor::{CardFiles, DeadwoodImpostorAssets, painted_fingerprint};
 use crate::material::{
@@ -526,11 +527,8 @@ pub(crate) struct DeadwoodCache {
     /// Each variant's impostor, once baked.
     pub(crate) impostors: HashMap<VariantKey, DeadwoodImpostorAssets>,
     materials: HashMap<MaterialKey, Handle<DeadwoodMaterial>>,
-    /// Bark texture images by set name, kept for reuse while the set's
-    /// fingerprint, beside them, stays the same.
-    bark_textures: HashMap<String, ([u8; 8], BarkTextures)>,
-    /// End-grain texture images, kept in the same way.
-    end_textures: HashMap<String, ([u8; 8], EndTextures)>,
+    bark_textures: TextureCache<BarkTextures>,
+    end_textures: TextureCache<EndTextures>,
     /// Leaf materials by texture set name.
     leaf_materials: HashMap<String, Handle<InstancedStandardMaterial>>,
 }
@@ -1363,72 +1361,54 @@ fn upload(
         }
     };
 
-    // The bark and end-grain texture sets, if this piece names them and
-    // textures are on. A set whose recipe was edited is made again.
-    let generate = |set: &str, size: &str| {
-        procgena_texture_bevy::generate(
-            procedural,
-            library,
-            asset_server,
+    // When textures are enabled, look up the images this piece uses for
+    // its bark and cut ends. Each lookup refreshes the images if the
+    // corresponding texture recipe has changed.
+    let o = &variant.options;
+    let sources = (procedural, library, asset_server);
+    let size = textures.map(|t| t.size.as_str());
+    let bark = o.material.bark_texture.as_deref().zip(size);
+    let bark = bark.map(|(set, size)| {
+        let cache = &mut cache.bark_textures;
+        cache.get(
+            sources,
             set,
             size,
-            procgena_texture_bevy::Layout::Orm,
+            Layout::Orm,
+            |[color, normal, roughness]| BarkTextures {
+                color,
+                normal,
+                roughness,
+            },
         )
-    };
-    let current = |set: &str| procgena_texture_bevy::painted_fingerprint(library, [set]);
-    let bark = match (&variant.options.material.bark_texture, textures) {
-        (Some(set), Some(t)) => {
-            let current = current(set);
-            let made = cache.bark_textures.get(set);
-            let made = made.filter(|(fingerprint, _)| *fingerprint == current);
-            let images = made.map(|(_, images)| images.clone()).unwrap_or_else(|| {
-                let [color, normal, roughness] = generate(set, t.size.as_str());
-                BarkTextures {
-                    color,
-                    normal,
-                    roughness,
-                }
-            });
-            let entry = (current, images.clone());
-            cache.bark_textures.insert(set.clone(), entry);
-            Some(images)
-        }
-        _ => None,
-    };
-    let end = match (&variant.options.material.end_texture, textures) {
-        (Some(set), Some(t)) => {
-            let current = current(set);
-            let made = cache.end_textures.get(set);
-            let made = made.filter(|(fingerprint, _)| *fingerprint == current);
-            let images = made.map(|(_, images)| images.clone()).unwrap_or_else(|| {
-                let [color, normal, _] = generate(set, t.size.as_str());
-                EndTextures {
-                    color,
-                    normal,
-                    average: procgena_texture_bevy::base_color(library, set),
-                }
-            });
-            let entry = (current, images.clone());
-            cache.end_textures.insert(set.clone(), entry);
-            Some(images)
-        }
-        _ => None,
-    };
+    });
+    let end = o.material.end_texture.as_deref().zip(size);
+    let end = end.map(|(set, size)| {
+        let cache = &mut cache.end_textures;
+        cache.get(sources, set, size, Layout::Orm, |[color, normal, _]| {
+            EndTextures {
+                color,
+                normal,
+                average: procgena_texture_bevy::base_color(library, set),
+            }
+        })
+    });
 
     // Everything `deadwood_material` reads from the options, and the bark and
     // end-grain textures painted on it, as the library holds them now.
-    let o = &variant.options;
     let material_key = material_hash(o);
     let painted = textures.map(|_| painted_fingerprint(o, library));
-    let own = [&o.material.bark_texture, &o.material.end_texture]
-        .map(|name| textures.and(name.as_deref()).map(current));
+    let own = [
+        bark.as_ref().map(|t| t.fingerprint),
+        end.as_ref().map(|t| t.fingerprint),
+    ];
+    let bark = bark.as_ref().map(|t| &t.images);
+    let end = end.as_ref().map(|t| &t.images);
     let mut material = |ribbon: bool| {
         cache
             .materials
             .entry((material_key, own, ribbon))
-            .or_insert_with(|| {
-                materials.add(deadwood_material(o, bark.as_ref(), end.as_ref(), ribbon))
-            })
+            .or_insert_with(|| materials.add(deadwood_material(o, bark, end, ribbon)))
             .clone()
     };
     // Leaf cards need their texture to cut out the leaves, so without
@@ -2147,10 +2127,12 @@ mod tests {
             run_until_finished(app, entity);
             let cache = app.world().resource::<DeadwoodCache>();
             let assets = &cache.variants[&key];
-            let material = assets.levels[0].surfaces.as_ref().unwrap().1.id();
-            let bark = cache.bark_textures[BARK].1.color.id();
-            let end = cache.end_textures[END].1.color.id();
-            (assets.textures.unwrap(), material, bark, end)
+            let material = &assets.levels[0].surfaces.as_ref().unwrap().1;
+            let materials = app.world().resource::<Assets<DeadwoodMaterial>>();
+            let drawn = &materials.get(material).unwrap().extension;
+            let bark = drawn.bark_color.as_ref().unwrap().id();
+            let end = drawn.end_color.as_ref().unwrap().id();
+            (assets.textures.unwrap(), material.id(), bark, end)
         };
         let before = draw(&mut app, 12);
         assert_eq!(draw(&mut app, 14), before, "the same textures are reused");

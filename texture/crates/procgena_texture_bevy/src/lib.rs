@@ -1,5 +1,7 @@
 //! Allocate Bevy images for texture recipes. A single queue serves all asset
 //! families in the app and fills the images on the render device.
+pub use cache::{CachedTexture, TextureCache};
+
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -21,9 +23,10 @@ use saved::{FinishSaving, SavedMaps, SavedTexture};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock};
 
+mod cache;
 mod saved;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Layout {
     Orm,
     Orh,
