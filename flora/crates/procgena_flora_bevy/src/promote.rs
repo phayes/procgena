@@ -90,11 +90,7 @@ pub(super) fn sync(
             }
             own.insert(InstanceBatch {
                 slots: drawn.slots.clone(),
-                copies: [InstancedCopy {
-                    transform: Affine3A::IDENTITY,
-                    ..instance(transform, &batch.options)
-                }]
-                .into(),
+                copies: [instance(Affine3A::IDENTITY, &batch.options)].into(),
             });
         }
 

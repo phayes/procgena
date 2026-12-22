@@ -11,9 +11,11 @@
 //! Which copies each view draws at which level is the shared renderer's
 //! job, tested in `procgena_core_bevy`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::camera::RenderTarget;
+use bevy::math::Affine3A;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
@@ -26,12 +28,12 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::chain::Step;
-use procgena_core_bevy::instanced::{ExternalMeshes, InstanceBatch};
+use procgena_core_bevy::instanced::{ExternalMeshes, InstanceBatch, InstancedCopies, PlacedBuffer};
 use procgena_stone::{Stone, StoneDetail, StoneOptions, TextureSize};
 
 use super::pools::RenderPools;
-use crate::pool::external_mesh_id;
-use crate::{PooledStone, StonePlugin, StonePool};
+use crate::pool::{PoolDrawer, external_mesh_id};
+use crate::{PlacedStones, PooledStone, StonePlugin, StonePool};
 
 /// Frames to wait for generation and its status read-back.
 const MAX_FRAMES: usize = 600;
@@ -211,6 +213,112 @@ fn gpu_pool_copies_take_the_size_the_gpu_measured() {
         );
         assert!(copy.size < pool.options.bounding_diameter());
     }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn gpu_placed_stones_draw_like_pooled_stones() {
+    let mut app = headless_app(&[Vec3::new(0.0, 0.0, -8.0), Vec3::new(2.0, 0.0, -8.0)]);
+
+    // Five rocks of the same pool in a buffer, two of a variant it lacks.
+    let (id, scale) = {
+        let pools = app.world().resource::<Assets<StonePool>>();
+        let (id, pool) = pools.iter().next().expect("a pool");
+        (id, pool.options.scale)
+    };
+    let pool = app
+        .world_mut()
+        .resource_mut::<Assets<StonePool>>()
+        .get_strong_handle(id)
+        .expect("a pool");
+    let device = app
+        .sub_app(RenderApp)
+        .world()
+        .resource::<RenderDevice>()
+        .clone();
+    let buffer = device.create_buffer(&BufferDescriptor {
+        label: Some("procgena_stone_test_placed"),
+        size: 5 * PlacedBuffer::COPY_SIZE,
+        usage: BufferUsages::STORAGE,
+        mapped_at_creation: false,
+    });
+    let source = PlacedBuffer {
+        device: device.wgpu_device().clone(),
+        buffer: (*buffer).clone(),
+    };
+    let entity = app
+        .world_mut()
+        .spawn(PlacedStones {
+            pool,
+            source: source.clone(),
+            variants: vec![(0, 0..1), (1, 1..3), (2, 3..5)],
+        })
+        .id();
+
+    // And one of a pool that no `PooledStone` uses.
+    let mut other = StonePool::new(StoneOptions::default(), 1);
+    other.options.mesh.game_level = two_levels();
+    other.world_seed ^= 1;
+    let largest = other.options.bounding_diameter();
+    let other = app
+        .world_mut()
+        .resource_mut::<Assets<StonePool>>()
+        .add(other);
+    let alone = PlacedStones {
+        pool: other,
+        source: source.clone(),
+        variants: vec![(0, 0..1)],
+    };
+    let alone = app.world_mut().spawn(alone).id();
+    run_until_generated(&mut app);
+    app.update();
+
+    // They share the pooled rocks' slots and measured sizes.
+    let mut drawers = app
+        .world_mut()
+        .query_filtered::<&InstanceBatch, With<PoolDrawer>>();
+    let pooled = drawers.single(app.world()).expect("one drawer").clone();
+    let batch = app.world().get::<InstanceBatch>(entity).expect("a batch");
+    assert!(Arc::ptr_eq(&batch.slots, &pooled.slots));
+    let InstancedCopies::Placed(placed) = &batch.copies else {
+        panic!("the rocks are listed on the CPU");
+    };
+    assert_eq!(placed.source, source);
+    assert_eq!(placed.groups.len(), 2);
+    for (group, copies) in placed.groups.iter().zip([0..1, 1..3]) {
+        assert_eq!(group.copies, copies);
+        let mut listed = pooled.copies.listed().unwrap().iter();
+        let copy = listed.find(|copy| copy.slot == group.slot).unwrap();
+        assert_eq!(group.size, copy.size);
+        assert_eq!(
+            group.copy_from_slot,
+            Affine3A::from_scale(Vec3::splat(scale))
+        );
+    }
+
+    // The other pool is generated and measured too, and its rocks draw their
+    // impostor once it is baked.
+    let baked = |app: &App| {
+        let batch = app.world().get::<InstanceBatch>(alone).expect("a batch");
+        batch.slots[0].impostor
+    };
+    for _ in 0..MAX_FRAMES {
+        if baked(&app) {
+            break;
+        }
+        app.update();
+    }
+    assert!(baked(&app), "no impostor");
+    let batch = app.world().get::<InstanceBatch>(alone).expect("a batch");
+    let InstancedCopies::Placed(placed) = &batch.copies else {
+        panic!("the rocks are listed on the CPU");
+    };
+    assert!(placed.groups[0].size > 0.0 && placed.groups[0].size < largest);
+
+    // Without the component, they are no longer drawn.
+    app.world_mut().entity_mut(entity).remove::<PlacedStones>();
+    app.update();
+    assert!(!app.world().entity(entity).contains::<InstanceBatch>());
 }
 
 #[test]

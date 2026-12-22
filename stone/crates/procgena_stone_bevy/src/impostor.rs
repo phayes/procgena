@@ -285,9 +285,8 @@ mod tests {
     #[test]
     fn a_rock_key_is_its_settings_and_seed() {
         let bake = default_stone_impostor();
-        let key = |options: &procgena_stone::StoneOptions| {
-            stone_key(&StoneKey::of(options), bake, None)
-        };
+        let key =
+            |options: &procgena_stone::StoneOptions| stone_key(&StoneKey::of(options), bake, None);
 
         // A World's slot gives a rock its seed; built on its own with that
         // seed, the rock shares the slot's key, whichever World and slot it

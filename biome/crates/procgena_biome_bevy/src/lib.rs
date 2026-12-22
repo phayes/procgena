@@ -1,7 +1,11 @@
 //! Draw an Ecotope's authoritative instances. Each layer has one parent at the patch centre.
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use procgena_biome::{AssetOptions, EcotopePlacement, GpuLayer, GpuPlacement};
-use procgena_deadwood_bevy::DeadwoodParams;
+use procgena_core::ChildKey;
+use procgena_core_bevy::instanced::PlacedBuffer;
+use procgena_deadwood_bevy::DeadwoodPlacedParams;
 use procgena_flora_bevy::{FloraBatch, FloraCopies};
 use procgena_mushroom_bevy::MushroomParams;
 #[cfg(not(feature = "gpu"))]
@@ -38,8 +42,8 @@ pub struct EcotopeLayer {
 /// Draws an Ecotope that is already placed. `copies` are those that
 /// `placed` gives when [read](GpuPlacement::read).
 ///
-/// `placed` must be on the renderer's GPU device, or its Flora isn't drawn
-/// and a warning is logged. Call [`procgena_biome::set_placement_device`] with
+/// `placed` must be on the renderer's GPU device, or its Flora, dead wood and
+/// pooled stones aren't drawn and a warning is logged. Call [`procgena_biome::set_placement_device`] with
 /// the renderer's device before placing.
 pub fn spawn_ecotope(
     commands: &mut Commands,
@@ -59,8 +63,76 @@ fn needs_copies(layer: &GpuLayer) -> bool {
     let groups = &mut layer.groups();
     groups.any(|group| {
         let asset = &layer.settings().entries[&group.entry].asset;
-        !matches!(asset.options(), AssetOptions::Flora(_))
+        match asset.options() {
+            AssetOptions::Flora(_) | AssetOptions::Deadwood(_) => false,
+            AssetOptions::Stone(_) => cfg!(not(feature = "gpu")),
+            AssetOptions::Plant(_) | AssetOptions::Mushroom(_) => true,
+        }
     })
+}
+
+/// Draws the Flora, dead wood and pooled stones of `layer` straight from the
+/// GPU's buffer, as children of `holder`.
+fn spawn_from_buffer(commands: &mut Commands, holder: Entity, layer: &GpuLayer) {
+    let Some(buffer) = layer.buffer() else {
+        return;
+    };
+    let source = PlacedBuffer {
+        device: layer.device().clone(),
+        buffer: buffer.clone(),
+    };
+    let entries = &layer.settings().entries;
+
+    // One batch per Flora specimen.
+    for group in layer.groups() {
+        if let AssetOptions::Flora(options) = entries[&group.entry].asset.options() {
+            let seed = layer.specimen_seed(&group.entry);
+            commands.spawn((
+                FloraBatch {
+                    options: options.clone(),
+                    specimen: options.specimen_id(seed, group.variant),
+                    copies: FloraCopies::Placed {
+                        source: source.clone(),
+                        copies: group.copies,
+                    },
+                },
+                ChildOf(holder),
+            ));
+        }
+    }
+
+    // One pool per class of stones.
+    #[cfg(feature = "gpu")]
+    for (key, entry) in entries {
+        let AssetOptions::Stone(stone) = entry.asset.options() else {
+            continue;
+        };
+        let groups = layer.groups().filter(|group| group.entry == *key);
+        let variants: Vec<_> = groups.map(|group| (group.variant, group.copies)).collect();
+        if !variants.is_empty() {
+            commands.spawn((
+                stones::PooledClass {
+                    pool: procgena_stone_bevy::StonePool {
+                        options: stone.clone(),
+                        variants: entry.placement.variants,
+                        stretch_jitter: 0.,
+                        world_seed: layer.specimen_seed(key),
+                    },
+                    source: source.clone(),
+                    variants,
+                },
+                ChildOf(holder),
+            ));
+        }
+    }
+
+    // All the layer's dead wood together.
+    let is_wood =
+        |entry: &ChildKey| matches!(entries[entry].asset.options(), AssetOptions::Deadwood(_));
+    if layer.groups().any(|group| is_wood(&group.entry)) {
+        let layer = Arc::new(layer.clone());
+        commands.spawn((DeadwoodPlacedParams { layer }, ChildOf(holder)));
+    }
 }
 
 /// Draws one layer of `placed` under `parent`. `copies` must be given if
@@ -85,96 +157,41 @@ fn spawn_layer(
         ))
         .id();
 
-    // Flora is drawn straight from the GPU's buffer.
-    for group in layer.groups() {
-        let asset = &layer.settings().entries[&group.entry].asset;
-        if let (AssetOptions::Flora(options), Some(buffer)) = (asset.options(), layer.buffer()) {
-            let seed = layer.specimen_seed(&group.entry);
-            commands.spawn((
-                FloraBatch {
-                    options: options.clone(),
-                    specimen: options.specimen_id(seed, group.variant),
-                    copies: FloraCopies::Placed {
-                        device: placed.device().clone(),
-                        buffer: buffer.clone(),
-                        copies: group.copies,
-                    },
-                },
-                ChildOf(holder),
-            ));
-        }
-    }
+    spawn_from_buffer(commands, holder, layer);
 
     // The other kinds are drawn from the copies on the CPU.
     let Some(layer) = copies.and_then(|copies| copies.get(layer.key().as_str())) else {
         return holder;
     };
     for (key, entry) in &layer.settings.entries {
-        #[cfg(feature = "gpu")]
-        if let AssetOptions::Stone(stone) = entry.asset.options() {
-            let stones: Vec<_> = layer
-                .copies()
-                .iter()
-                .filter(|c| c.entry == *key)
-                .map(|c| (c.variant, Transform::from_matrix(Mat4::from(c.transform))))
-                .collect();
-            if !stones.is_empty() {
-                commands.spawn((
-                    stones::PooledClass {
-                        pool: procgena_stone_bevy::StonePool {
-                            options: stone.clone(),
-                            variants: entry.placement.variants,
-                            stretch_jitter: 0.,
-                            world_seed: layer.specimen_seed(key),
-                        },
-                        stones,
-                    },
-                    ChildOf(holder),
-                ));
+        let copies = layer.copies().iter().filter(|c| c.entry == *key);
+        match entry.asset.options() {
+            AssetOptions::Plant(plant) => {
+                cover::draw(commands, holder, area.size, layer, key, plant);
             }
-            continue;
-        }
-        let options = entry.asset.options();
-        if let AssetOptions::Plant(plant) = options {
-            cover::draw(commands, holder, area.size, layer, key, plant);
-            continue;
-        }
-        if let AssetOptions::Flora(_) = options {
-            continue;
-        }
-        for slot in 0..entry.placement.variants {
-            let seed = layer.variant_seed(key, slot);
-            let copies = layer
-                .copies()
-                .iter()
-                .filter(|c| c.entry == *key && c.variant == slot);
-            let transforms = copies.map(|c| Transform::from_matrix(Mat4::from(c.transform)));
-            for transform in transforms {
-                let mut child = commands.spawn((transform, ChildOf(holder)));
-                match options {
-                    AssetOptions::Deadwood(o) => {
-                        let mut o = o.clone();
-                        o.default_seed = seed;
-                        child.insert(DeadwoodParams::new(o));
-                    }
-                    AssetOptions::Mushroom(o) => {
-                        let mut o = o.clone();
-                        o.default_seed = seed;
-                        child.insert(MushroomParams::new(o));
-                    }
-                    #[cfg(not(feature = "gpu"))]
-                    AssetOptions::Stone(o) => {
-                        child.insert(StoneParams::new(o.variant(
-                            layer.specimen_seed(key),
-                            slot,
-                            0.,
-                        )));
-                    }
-                    #[cfg(feature = "gpu")]
-                    AssetOptions::Stone(_) => unreachable!(),
-                    AssetOptions::Plant(_) | AssetOptions::Flora(_) => unreachable!(),
+            AssetOptions::Mushroom(options) => {
+                for copy in copies {
+                    let mut options = options.clone();
+                    options.default_seed = layer.variant_seed(key, copy.variant);
+                    commands.spawn((
+                        MushroomParams::new(options),
+                        Transform::from_matrix(Mat4::from(copy.transform)),
+                        ChildOf(holder),
+                    ));
                 }
             }
+            #[cfg(not(feature = "gpu"))]
+            AssetOptions::Stone(options) => {
+                for copy in copies {
+                    let seed = layer.specimen_seed(key);
+                    commands.spawn((
+                        StoneParams::new(options.variant(seed, copy.variant, 0.)),
+                        Transform::from_matrix(Mat4::from(copy.transform)),
+                        ChildOf(holder),
+                    ));
+                }
+            }
+            _ => {}
         }
     }
     holder

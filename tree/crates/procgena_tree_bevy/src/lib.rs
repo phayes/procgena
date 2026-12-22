@@ -227,6 +227,7 @@ mod test_library;
 mod wind;
 
 use bevy::asset::embedded_asset;
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::{Shader, load_shader_library};
@@ -383,6 +384,12 @@ impl Plugin for TreePlugin {
                 fruit_impostor::sync_fruit_wind,
             )
                 .chain(),
+        )
+        .add_systems(
+            PostUpdate,
+            spawn::resize_ranges
+                .after(TransformSystems::Propagate)
+                .before(VisibilitySystems::CheckVisibility),
         );
         if impostor.is_some() {
             app.add_systems(

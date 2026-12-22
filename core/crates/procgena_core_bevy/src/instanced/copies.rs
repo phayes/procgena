@@ -19,6 +19,17 @@ pub enum InstancedCopies {
     Placed(Arc<PlacedCopies>),
 }
 
+/// The GPU buffer that holds the copies of one placed layer. Cloning is cheap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedBuffer {
+    /// The device that made the buffer. Copies of another device than the
+    /// renderer's aren't drawn.
+    pub device: wgpu::Device,
+    /// The copies, laid out as `procgena_biome`'s `GpuLayer::buffer`
+    /// describes. Must allow use as storage.
+    pub buffer: wgpu::Buffer,
+}
+
 /// Copies in a GPU buffer, as `procgena_biome` leaves those it places on the
 /// GPU. They draw like listed copies with a wind phase of 0.
 ///
@@ -26,13 +37,8 @@ pub enum InstancedCopies {
 /// them.
 #[derive(Clone, Debug)]
 pub struct PlacedCopies {
-    /// The device that made the buffer. Copies of another device than the
-    /// renderer's aren't drawn.
-    pub device: wgpu::Device,
-    /// The copies, laid out as `procgena_biome`'s `GpuLayer::buffer`
-    /// describes, with positions relative to the Batch. Must allow use as
-    /// storage.
-    pub buffer: wgpu::Buffer,
+    /// The copies, with positions relative to the Batch.
+    pub source: PlacedBuffer,
     /// Which copies to draw, and as what.
     pub groups: Vec<PlacedGroup>,
     /// The lattice cells of copies that aren't drawn, such as copies that are
@@ -53,13 +59,13 @@ pub struct PlacedGroup {
     /// [`Affine3A::IDENTITY`]. A copy made of several slots, such as a cluster
     /// of mushrooms, has a group for each, over the same copies.
     pub copy_from_slot: Affine3A,
-    /// The [`size`](InstancedCopy::size) for a copy whose own transform has a
-    /// scale of 1, with the scale of [`copy_from_slot`](Self::copy_from_slot)
-    /// included.
+    /// The [`size`](InstancedCopy::size) for a copy with a scale of 1. Include
+    /// the scale of [`copy_from_slot`](Self::copy_from_slot). Each copy's own
+    /// scale is applied when drawing.
     pub size: f32,
 }
 
-impl PlacedCopies {
+impl PlacedBuffer {
     /// The size in bytes of one copy in the [`buffer`](Self::buffer).
     pub const COPY_SIZE: u64 = 80;
 }

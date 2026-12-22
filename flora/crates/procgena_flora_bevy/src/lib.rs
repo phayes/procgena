@@ -83,12 +83,8 @@ pub enum FloraCopies {
     Listed(Vec<(CopyAddress, Affine3A)>),
     /// Copies of one layer that were placed on the GPU.
     Placed {
-        /// The device that made the buffer. Copies of another device than the
-        /// renderer's aren't drawn.
-        device: wgpu::Device,
-        /// The layer's copies, laid out as
-        /// [`PlacedCopies::buffer`] says.
-        buffer: wgpu::Buffer,
+        /// The layer's copies.
+        source: PlacedBuffer,
         /// The indices in the buffer of the copies to draw.
         copies: std::ops::Range<u32>,
     },
@@ -110,13 +106,8 @@ impl FloraBatch {
                 .filter(|(address, _)| !promoted.contains(address))
                 .map(|&(_, transform)| instance(transform, &self.options))
                 .collect(),
-            FloraCopies::Placed {
-                device,
-                buffer,
-                copies,
-            } => PlacedCopies {
-                device: device.clone(),
-                buffer: buffer.clone(),
+            FloraCopies::Placed { source, copies } => PlacedCopies {
+                source: source.clone(),
                 groups: vec![PlacedGroup {
                     slot: 0,
                     copies: copies.clone(),

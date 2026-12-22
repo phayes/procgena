@@ -32,7 +32,7 @@ use procgena_core::{GeneratorKind, OptionsHash, PoolId, SpecimenId};
 use super::*;
 use crate::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedPlugin, InstancedSlot,
-    InstancedStandardMaterial, PartMesh, PlacedCopies, PlacedGroup,
+    InstancedStandardMaterial, PartMesh, PlacedBuffer, PlacedCopies, PlacedGroup,
 };
 
 /// The size of a copy whose lower mesh takes over `distance` metres from a
@@ -451,7 +451,7 @@ fn gpu_quality_scales_the_switch_distance() {
 /// `copies` as placement leaves them on the GPU, copy `i` in cell
 /// `[i, -i]`, after one more that no group draws.
 fn placed_copies(app: &App, copies: &[InstancedCopy], hidden: Vec<[i32; 2]>) -> PlacedCopies {
-    let mut words = vec![f32::NAN.to_bits(); PlacedCopies::COPY_SIZE as usize / 4];
+    let mut words = vec![f32::NAN.to_bits(); PlacedBuffer::COPY_SIZE as usize / 4];
     // Every slot is drawn halved, turned and moved within its copy.
     let copy_from_slot = Affine3A::from_scale_rotation_translation(
         Vec3::splat(0.5),
@@ -495,8 +495,10 @@ fn placed_copies(app: &App, copies: &[InstancedCopy], hidden: Vec<[i32; 2]>) -> 
         usage: BufferUsages::STORAGE,
     });
     PlacedCopies {
-        device: device.wgpu_device().clone(),
-        buffer: wgpu::Buffer::clone(&buffer),
+        source: PlacedBuffer {
+            device: device.wgpu_device().clone(),
+            buffer: wgpu::Buffer::clone(&buffer),
+        },
         groups,
         hidden,
     }
@@ -1015,6 +1017,11 @@ fn gpu_timings_report_every_stage_when_supported() {
         .init_resource::<InstancedTimings>();
     for _ in 0..10 {
         app.update();
+        // Times are read back once the GPU has finished a frame.
+        let device = app.sub_app(RenderApp).world().resource::<RenderDevice>();
+        device
+            .poll(PollType::wait_indefinitely())
+            .expect("wait for the GPU");
     }
     let world = app.sub_app(RenderApp).world();
     let timings = world.resource::<InstancedTimings>();

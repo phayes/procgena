@@ -256,7 +256,7 @@ fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
     let device = app.world().resource::<RenderDevice>().wgpu_device().clone();
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Test copies"),
-        size: 3 * PlacedCopies::COPY_SIZE,
+        size: 3 * PlacedBuffer::COPY_SIZE,
         usage: BufferUsages::STORAGE,
         mapped_at_creation: false,
     });
@@ -267,8 +267,10 @@ fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
             specimen: options.specimen_id(9, 1),
             options: options.clone(),
             copies: FloraCopies::Placed {
-                device,
-                buffer: buffer.clone(),
+                source: PlacedBuffer {
+                    device,
+                    buffer: buffer.clone(),
+                },
                 copies: 1..3,
             },
         })
@@ -278,7 +280,7 @@ fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
         InstancedCopies::Placed(placed) => placed.clone(),
         InstancedCopies::Listed(_) => panic!("the copies are listed on the CPU"),
     };
-    assert_eq!(drawn(&app).buffer, buffer);
+    assert_eq!(drawn(&app).source.buffer, buffer);
     assert_eq!(drawn(&app).groups[0].copies, 1..3);
     assert!(drawn(&app).hidden.is_empty());
 
@@ -307,7 +309,9 @@ fn gpu_copies_placed_on_the_gpu_can_be_promoted() {
     let own = app.world().get::<InstanceBatch>(promoted).unwrap();
     let own = own.copies.listed().unwrap();
     assert_eq!(own[0].transform, Affine3A::IDENTITY);
-    assert!((own[0].size - 2. * visible_diameter(&options)).abs() < 1e-4);
+    // The renderer multiplies its size by the entity's scale.
+    let size = own[0].size * largest_scale(&at.compute_affine());
+    assert!((size - 2. * visible_diameter(&options)).abs() < 1e-3);
 
     // Despawning the entity returns the copy to the batch.
     app.world_mut().despawn(promoted);

@@ -7,6 +7,7 @@ mod render;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy::camera::visibility::VisibilitySystems;
@@ -20,8 +21,9 @@ use bevy::transform::TransformSystems;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{OptionsHash, PoolId, SpecimenId};
 use procgena_core_bevy::instanced::{
-    ExternalMeshId, InstanceBatch, InstancedCopy, InstancedMaterialPlugin, InstancedPart,
-    InstancedSlot, PartMesh, SpecimenCache,
+    ExternalMeshId, InstanceBatch, InstancedCopies, InstancedCopy, InstancedMaterialPlugin,
+    InstancedPart, InstancedSlot, PartMesh, PlacedBuffer, PlacedCopies, PlacedGroup, SpecimenCache,
+    largest_scale,
 };
 use procgena_impostor_bevy::{ImpostorMaterial, ImpostorPipelineKey};
 use procgena_specimen::gpu::Compute;
@@ -182,6 +184,23 @@ pub struct PooledStone {
     pub variant: u32,
 }
 
+/// Draws rocks of a [`StonePool`] that were placed on the GPU, relative to
+/// this entity, without an entity for each.
+///
+/// The rocks look as [`PooledStone`]s with the same transforms would, and
+/// appear once the pool is loaded and generated.
+#[derive(Component, Debug, Clone, PartialEq)]
+#[require(Transform, Visibility)]
+pub struct PlacedStones {
+    /// The pool whose shapes to draw.
+    pub pool: Handle<StonePool>,
+    /// The rocks.
+    pub source: PlacedBuffer,
+    /// The variants to draw, each with the indices of its rocks in the
+    /// buffer. Variants the pool doesn't have are left out.
+    pub variants: Vec<(u32, Range<u32>)>,
+}
+
 /// Conservative radius around a pool mesh's origin enclosing any generated
 /// rock, in the generated unit cube's units (before the pool's scale).
 pub(crate) const UNPLACED_RADIUS: f32 = 2.0 * 1.732_050_8;
@@ -248,6 +267,13 @@ pub(crate) struct PoolDefinition {
     pub game_surfaces: Arc<OnceLock<Vec<Option<PoolSurface>>>>,
 }
 
+impl PoolDefinition {
+    /// The transform from the generated unit cube to metres.
+    fn unit_scale(&self) -> Affine3A {
+        Affine3A::from_scale(Vec3::splat(self.pool.options.scale))
+    }
+}
+
 /// Each pool variant's size as the GPU measured it: its game-level mesh's
 /// bounding diameter in metres, which sets where it switches to its lower
 /// mesh and impostor. The render world posts sizes as it reads them back;
@@ -291,6 +317,14 @@ impl PoolSizes {
             return None;
         }
         sizes.get(variant as usize).copied().flatten()
+    }
+
+    /// The size of a rock of `variant` at a scale of 1, for choosing its
+    /// step. Until the GPU has measured the variant, the bound of any rock
+    /// from the pool's settings stands in for it.
+    fn size(&self, id: AssetId<StonePool>, definition: &PoolDefinition, variant: u32) -> f32 {
+        self.get(id, definition.version, variant)
+            .unwrap_or_else(|| definition.pool.options.bounding_diameter())
     }
 }
 
@@ -369,7 +403,7 @@ impl Plugin for StonePoolPlugin {
                 update_definitions,
                 receive_pool_sizes,
                 impostor::bake_pool_impostors,
-                collect_instances,
+                (collect_instances, draw_placed_stones),
             )
                 .chain()
                 .after(TransformSystems::Propagate)
@@ -550,17 +584,11 @@ fn collect_instances(
             }
             continue;
         }
-        let options = &definition.pool.options;
-        let scale = options.scale;
-        // Until the GPU has measured the variant, the bound of any rock from
-        // the pool's settings stands in for its size.
-        let size = sizes
-            .get(id, definition.version, stone.variant)
-            .unwrap_or_else(|| options.bounding_diameter());
+        let world = transform.affine();
         pools.entry(id).or_default().push(InstancedCopy {
             slot: stone.variant,
-            transform: transform.affine() * Affine3A::from_scale(Vec3::splat(scale)),
-            size,
+            transform: world * definition.unit_scale(),
+            size: sizes.size(id, definition, stone.variant) * largest_scale(&world),
             wind_phase: 0.0,
         });
     }
@@ -582,6 +610,69 @@ fn collect_instances(
         commands.entity(entity).insert(InstanceBatch {
             slots,
             copies: copies.into(),
+        });
+    }
+}
+
+/// Gives each [`PlacedStones`] entity an [`InstanceBatch`] that draws its
+/// rocks. Updates it when the rocks or their pool change, or when the GPU has
+/// measured the pool's variants.
+fn draw_placed_stones(
+    mut commands: Commands,
+    stones: Query<(Entity, Ref<PlacedStones>, Option<&InstanceBatch>)>,
+    mut removed: RemovedComponents<PlacedStones>,
+    definitions: Res<PoolDefinitions>,
+    sizes: Res<PoolSizes>,
+) {
+    for entity in removed.read() {
+        if !stones.contains(entity)
+            && let Ok(mut entity) = commands.get_entity(entity)
+        {
+            entity.remove::<InstanceBatch>();
+        }
+    }
+
+    let pools_changed = definitions.is_changed() || sizes.is_changed();
+    for (entity, stones, drawn) in &stones {
+        if !stones.is_changed() && !pools_changed {
+            continue;
+        }
+        let id = stones.pool.id();
+        let Some(definition) = definitions.pools.get(&id) else {
+            commands.entity(entity).remove::<InstanceBatch>();
+            continue;
+        };
+
+        // One group of copies for each variant.
+        let groups: Vec<_> = stones
+            .variants
+            .iter()
+            .filter(|(variant, _)| *variant < definition.pool.variants)
+            .map(|(variant, copies)| PlacedGroup {
+                slot: *variant,
+                copies: copies.clone(),
+                copy_from_slot: definition.unit_scale(),
+                size: sizes.size(id, definition, *variant),
+            })
+            .collect();
+
+        // Another pool's change leaves this one's rocks as they are.
+        let current = drawn.is_some_and(|drawn| {
+            Arc::ptr_eq(&drawn.slots, &definition.slots)
+                && matches!(&drawn.copies, InstancedCopies::Placed(placed)
+                    if placed.source == stones.source && placed.groups == groups)
+        });
+        if current {
+            continue;
+        }
+        commands.entity(entity).insert(InstanceBatch {
+            slots: definition.slots.clone(),
+            copies: PlacedCopies {
+                source: stones.source.clone(),
+                groups,
+                hidden: Vec::new(),
+            }
+            .into(),
         });
     }
 }

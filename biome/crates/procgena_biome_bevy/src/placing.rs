@@ -1061,16 +1061,11 @@ ecotope:
         let mut actual = BTreeMap::new();
         let mut drawn = Vec::new();
         for batch in batches.iter(world) {
-            let FloraCopies::Placed {
-                device,
-                buffer,
-                copies,
-            } = &batch.copies
-            else {
+            let FloraCopies::Placed { source, copies } = &batch.copies else {
                 panic!("the copies are listed on the CPU");
             };
-            assert_eq!(device, placed.device());
-            assert_eq!(Some(buffer), placed.layers()[0].buffer());
+            assert_eq!(&source.device, placed.device());
+            assert_eq!(Some(&source.buffer), placed.layers()[0].buffer());
             let seed = batch.specimen.seed();
             assert!(actual.insert(seed, copies.len()).is_none());
             drawn.extend(copies.clone());

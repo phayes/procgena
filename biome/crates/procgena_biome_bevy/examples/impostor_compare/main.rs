@@ -25,9 +25,9 @@
 //!   builds its rocks on the CPU instead, through different code.
 //! - Dead wood and mushrooms are placed by a one-entry Ecotope whose seed
 //!   gives exactly one copy, near the World origin
-//!   (`DeadwoodPlacedParams`, `MushroomLayerParams`). An Ecotope drawn by
-//!   `procgena_biome_bevy` today draws each of them as a single piece with
-//!   an entity per step instead, which bakes its impostor separately.
+//!   (`DeadwoodLayerParams`, `MushroomLayerParams`). An Ecotope drawn by
+//!   `procgena_biome_bevy` today draws each mushroom copy as a single piece
+//!   with an entity per step instead, which bakes its impostor separately.
 //!
 //! # What is drawn
 //!
@@ -261,7 +261,7 @@ use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use procgena_core::chain::Step;
-use procgena_core_bevy::instanced::{InstanceBatch, InstancedSlot};
+use procgena_core_bevy::instanced::{InstanceBatch, InstancedSlot, largest_scale};
 use procgena_deadwood_bevy::DeadwoodPlugin;
 use procgena_flora_bevy::{FloraFailed, FloraGenerating};
 use procgena_impostor_bevy::{ImpostorPlugin, ImpostorSettings, ImpostorWrites};
@@ -965,6 +965,7 @@ fn read_slot(world: &mut World) -> Result<Option<(Placed, InstancedSlot, Mat3A)>
             let placed = transform.affine() * copy.transform;
             let (centre, radius) = slot.bounds;
             let scale = placed.to_scale_rotation_translation().0.abs().max_element();
+            let size = copy.size * largest_scale(&transform.affine());
             // The slot's bounds are generous (stone pools use one bound for
             // every rock, centred on the rock's foot), so the copy's own
             // diameter limits the radius. A copy that still pokes out of
@@ -972,8 +973,8 @@ fn read_slot(world: &mut World) -> Result<Option<(Placed, InstancedSlot, Mat3A)>
             found = Some((
                 Placed {
                     centre: placed.transform_point3(centre),
-                    radius: (radius * scale).min(FRAME_RADIUS * copy.size),
-                    size: copy.size,
+                    radius: (radius * scale).min(FRAME_RADIUS * size),
+                    size,
                 },
                 slot.clone(),
                 placed.matrix3,

@@ -49,7 +49,7 @@ struct Host {
     /// reference size in `w`, for the copy's own level.
     origin: vec4<f32>,
     /// `x`: how far row origins lie from `origin`, in world units. `y`: the
-    /// copy's own scale, which multiplies each row's size factor. `z` and
+    /// copy's World scale, which multiplies each row's size factor. `z` and
     /// `w`: the smallest and largest row size factors.
     rows: vec4<f32>,
     /// The copy's slot.

@@ -10,7 +10,7 @@ use procgena_biome::{
 };
 use procgena_core::library::{Library, assets_dir, link};
 use procgena_core::{CopyAddress, FlatGround};
-use procgena_deadwood_bevy::{DeadwoodPlacedParams, default_deadwood_impostor};
+use procgena_deadwood_bevy::{DeadwoodLayerParams, LayerGround, default_deadwood_impostor};
 use procgena_flora_bevy::FloraBatch;
 use procgena_impostor_bevy::{BakeSettings, ViewCoverage};
 use procgena_mushroom_bevy::{MushroomLayerParams, default_mushroom_impostor};
@@ -115,10 +115,12 @@ impl Subject {
                 Ok(world.spawn(PooledStone { pool, variant: 0 }).id())
             }
             AssetOptions::Deadwood(_) => {
-                let (_, placement) = self.one_copy_ecotope()?;
+                let (ecotope, _) = self.one_copy_ecotope()?;
                 Ok(world
-                    .spawn(DeadwoodPlacedParams {
-                        sticks: Arc::new(placement),
+                    .spawn(DeadwoodLayerParams {
+                        ecotope,
+                        size: one_copy_area().size,
+                        ground: LayerGround::Flat,
                     })
                     .id())
             }

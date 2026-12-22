@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use bevy::asset::UntypedAssetId;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::transform::helper::TransformHelper;
 use procgena_core::chain::{DistanceChain, Step};
 use procgena_core::{ContentHasher, PoolId, SpecimenId};
 use procgena_core_bevy::LodQuality;
@@ -25,7 +26,7 @@ use crate::fruit_impostor::{
 };
 use crate::material::{LeafTextures, TreeMaterial, WindUniform, bake_copy};
 use crate::spawn::{
-    CacheState, Generated, SingleTree, SingleTreeClusters, SpawnSettings, TreeCache,
+    CacheState, Generated, RangedSize, SingleTree, SingleTreeClusters, SpawnSettings, TreeCache,
     TreeGenerating, TreeKey, TreePart, TreePartKind, TreeWindPhase, chain_ranges, part_range,
     spawn_clusters,
 };
@@ -317,7 +318,11 @@ fn tree_request(
 
 /// Gives every finished tree whose impostor is ready an impostor part, and
 /// ends its lower mesh where the impostor takes over.
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+#[expect(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "one Bevy system"
+)]
 pub(crate) fn show_impostors(
     mut commands: Commands,
     settings: Res<SpawnSettings>,
@@ -325,26 +330,22 @@ pub(crate) fn show_impostors(
     cache: Res<TreeCache>,
     quad: Res<ImpostorQuad>,
     trees: Query<
-        (
-            Entity,
-            &TreeKey,
-            Option<&Children>,
-            Option<&Transform>,
-            Option<&TreeWindPhase>,
-        ),
+        (Entity, &TreeKey, Option<&Children>, Option<&TreeWindPhase>),
         (Without<TreeGenerating>, Without<ImpostorShown>),
     >,
+    transforms: TransformHelper,
     parts: Query<&TreePart>,
 ) {
     if settings.impostor.is_none() {
         return;
     }
-    for (tree, key, children, transform, phase) in &trees {
+    for (tree, key, children, phase) in &trees {
         let (CacheState::Ready(generated), Some(assets)) =
             (cache.state(*key), cache.impostor(*key))
         else {
             continue;
         };
+        let transform = transforms.compute_global_transform(tree).ok();
         let copy = SingleTree::new(generated, transform, phase);
         let ranges = chain_ranges(copy.size, quality.0);
 
@@ -383,7 +384,9 @@ pub(crate) fn show_impostors(
         if let Some(range) = part_range(&ranges[Step::Impostor.index()]) {
             impostor.insert(range);
         }
-        commands.entity(tree).insert(ImpostorShown);
+        commands
+            .entity(tree)
+            .insert((ImpostorShown, RangedSize(copy.size)));
     }
 }
 

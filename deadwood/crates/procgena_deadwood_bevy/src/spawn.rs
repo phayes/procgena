@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::asset::UntypedHandle;
@@ -12,20 +13,22 @@ use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::NoAutoAabb;
-use bevy::math::DVec2;
+use bevy::math::{Affine3A, DVec2};
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::transform::helper::TransformHelper;
-use procgena_biome::{AssetOptions, Ecotope, EcotopePlacement, PlacementArea, PlacementInput};
+use procgena_biome::{
+    AssetOptions, Ecotope, EcotopePlacement, GpuLayer, Layer, PlacementArea, PlacementInput,
+};
 use procgena_core::chain::{DistanceChain, Step, ViewScale};
 use procgena_core::{
-    ContentHash, ContentHasher, LodRange, PoolId, Quality, SpecimenId, content_hash,
+    ChildKey, ContentHash, ContentHasher, LodRange, PoolId, Quality, SpecimenId, content_hash,
 };
 use procgena_core_bevy::instanced::{
     InstanceBatch, InstancedCopy, InstancedPart, InstancedSlot, InstancedStandardMaterial,
-    PartMesh, SpecimenCache,
+    PartMesh, PlacedBuffer, PlacedCopies, PlacedGroup,
 };
 use procgena_core_bevy::{LoaderLibrary, LodQuality, visibility_range};
 use procgena_deadwood::gpu::Compute;
@@ -101,17 +104,20 @@ pub struct DeadwoodLayerParams {
     pub ground: LayerGround,
 }
 
-/// Draws dead wood that is already placed, such as an Ecotope's logs, at
-/// the transforms its [`EcotopePlacement`] gives, relative to this entity.
+/// Draws the dead wood of one layer that is already placed on the GPU, such as
+/// an Ecotope's logs, relative to this entity.
 ///
-/// Each of the Ecotope's variants is meshed once, however many copies it
+/// Each of the layer's variants is meshed once, however many copies it
 /// has, and every copy is drawn through the shared instanced renderer, as
-/// for a [`DeadwoodLayerParams`]. The placed layers carry the specimen seeds.
+/// for a [`DeadwoodLayerParams`]. The placed layer carries the specimen seeds.
+/// Its other kinds of entry are left out. The entity's [`InstanceBatch`] has
+/// no list of the copies.
 #[derive(Component, Debug, Clone)]
 #[require(Transform, Visibility)]
 pub struct DeadwoodPlacedParams {
-    /// The placed copies and their variants.
-    pub sticks: Arc<EcotopePlacement>,
+    /// The placed copies and their variants. They must be on the renderer's
+    /// GPU device, or they aren't drawn.
+    pub layer: Arc<GpuLayer>,
 }
 
 /// The ground a [`DeadwoodLayerParams`] lays its sticks on.
@@ -320,8 +326,8 @@ enum Input {
     Single(Arc<DeadwoodOptions>),
     /// A stick ecotope on flat ground, and the size of its area.
     FlatLayer(Ecotope, Vec2),
-    /// Sticks already placed, and the World seed they were placed with.
-    Placed(Arc<EcotopePlacement>),
+    /// Sticks already placed on the GPU.
+    Placed(Arc<GpuLayer>),
     /// A stick ecotope over a host's specimen, with the host's (uniform)
     /// world scale.
     HostLayer {
@@ -398,10 +404,20 @@ struct Built {
     variants: Vec<BuiltVariant>,
     /// Where to draw copies of them, relative to the requesting entity.
     instances: Vec<(u32, Transform)>,
+    /// Copies on the GPU, drawn instead of `instances`.
+    placed: Option<BuiltCopies>,
     /// A single piece's specimen and resting pose; `None` for ecotopes.
     single: Option<(Specimen, RestingPose)>,
     /// An Ecotope's specimen id for each variant; empty for a single piece.
     specimens: Vec<SpecimenId>,
+}
+
+/// Copies that are already on the GPU.
+struct BuiltCopies {
+    /// The buffer that holds them.
+    source: PlacedBuffer,
+    /// The variant and the indices in the buffer of each group.
+    groups: Vec<(u32, Range<u32>)>,
 }
 
 /// Names one built piece at one game level. Variants with the same key
@@ -597,7 +613,7 @@ pub(crate) fn start_generation(
         ));
     }
     for (entity, params) in &placed {
-        let input = Input::Placed(params.sticks.clone());
+        let input = Input::Placed(params.layer.clone());
         wanted.push((entity, Wanted::Build(input)));
     }
     for (entity, params, parent) in &ecotopes {
@@ -755,12 +771,31 @@ fn build(gpu: &Compute, input: &Input) -> Result<Built, DeadwoodBuildError> {
             Ok(Built {
                 variants: vec![variant],
                 instances: vec![(0, Transform::IDENTITY)],
+                placed: None,
                 single: Some((specimen, *piece.pose())),
                 specimens: Vec::new(),
             })
         }
         Input::FlatLayer(ecotope, size) => ecotope_sticks(gpu, ecotope, *size, &FlatGround, 1.0),
-        Input::Placed(sticks) => placed_sticks(gpu, sticks, 1.),
+        Input::Placed(layer) => {
+            let seed = |entry: &ChildKey| layer.specimen_seed(entry);
+            let (sticks, offsets) = build_variants(gpu, layer.settings(), seed)?;
+
+            // Each group of copies draws one variant, straight from the
+            // layer's buffer.
+            let groups = layer.groups().filter_map(|group| {
+                let offset = offsets.get(&group.entry)?;
+                Some((offset + group.variant, group.copies))
+            });
+            let placed = layer.buffer().map(|buffer| BuiltCopies {
+                source: PlacedBuffer {
+                    device: layer.device().clone(),
+                    buffer: buffer.clone(),
+                },
+                groups: groups.collect(),
+            });
+            Ok(Built { placed, ..sticks })
+        }
         Input::HostLayer {
             ecotope,
             size,
@@ -801,46 +836,72 @@ fn ecotope_sticks(
     let placed = ecotope
         .place(&input)
         .map_err(DeadwoodBuildError::Placement)?;
-    placed_sticks(gpu, &placed, scale)
+    listed_sticks(gpu, &placed, scale)
 }
 
-/// Upload one mesh per Ecotope specimen. Preserve the authoritative transforms.
-fn placed_sticks(
+/// Builds every variant of `layer`'s dead wood, without copies, and gives
+/// each entry's first slot. `specimen_seed` gives an entry's seed.
+fn build_variants(
+    gpu: &Compute,
+    layer: &Layer,
+    specimen_seed: impl Fn(&ChildKey) -> u32,
+) -> Result<(Built, HashMap<ChildKey, u32>), DeadwoodBuildError> {
+    let mut built = Built {
+        variants: Vec::new(),
+        instances: Vec::new(),
+        placed: None,
+        single: None,
+        specimens: Vec::new(),
+    };
+    let mut offsets = HashMap::new();
+    for (key, entry) in &layer.entries {
+        let AssetOptions::Deadwood(base) = entry.asset.options() else {
+            continue;
+        };
+        offsets.insert(key.clone(), built.variants.len() as u32);
+        for slot in 0..entry.placement.variants {
+            let mut options = base.clone();
+            let id = SpecimenId::new(specimen_seed(key), base.pool_id(), slot);
+            options.default_seed = id.seed();
+            let piece = Piece::with_compute(gpu, options)?;
+            built.variants.push(build_variant(&piece)?.0);
+            built.specimens.push(id);
+        }
+    }
+    Ok((built, offsets))
+}
+
+/// Builds the dead wood of every layer of `placed`. Each transform is divided
+/// by `scale`.
+fn listed_sticks(
     gpu: &Compute,
     placed: &EcotopePlacement,
     scale: f32,
 ) -> Result<Built, DeadwoodBuildError> {
-    let mut variants = Vec::new();
-    let mut specimens = Vec::new();
-    let mut instances = Vec::new();
+    let mut all = Built {
+        variants: Vec::new(),
+        instances: Vec::new(),
+        placed: None,
+        single: None,
+        specimens: Vec::new(),
+    };
     let shrink = Mat4::from_scale(Vec3::splat(1.0 / scale));
     for layer in placed.layers() {
-        for (key, entry) in &layer.settings.entries {
-            let AssetOptions::Deadwood(base) = entry.asset.options() else {
-                continue;
-            };
-            let offset = variants.len() as u32;
-            for slot in 0..entry.placement.variants {
-                let mut options = base.clone();
-                let id = SpecimenId::new(layer.specimen_seed(key), base.pool_id(), slot);
-                options.default_seed = id.seed();
-                variants.push(build_variant(&Piece::with_compute(gpu, options)?)?.0);
-                specimens.push(id);
-            }
-            for copy in layer.copies().iter().filter(|c| c.entry == *key) {
-                instances.push((
-                    offset + copy.variant,
+        let seed = |entry: &ChildKey| layer.specimen_seed(entry);
+        let (built, offsets) = build_variants(gpu, &layer.settings, seed)?;
+        let first = all.variants.len() as u32;
+        all.variants.extend(built.variants);
+        all.specimens.extend(built.specimens);
+        for copy in layer.copies() {
+            if let Some(offset) = offsets.get(&copy.entry) {
+                all.instances.push((
+                    first + offset + copy.variant,
                     Transform::from_matrix(shrink * Mat4::from(copy.transform)),
                 ));
             }
         }
     }
-    Ok(Built {
-        variants,
-        instances,
-        single: None,
-        specimens,
-    })
+    Ok(all)
 }
 
 /// Meshes `piece` at its game level and lower mesh (see
@@ -926,7 +987,6 @@ pub(crate) fn finish_generation(
     mut building: Query<(Entity, &mut Building, Option<&Children>)>,
     parts: Query<(), With<DeadwoodPart>>,
     mut cache: ResMut<DeadwoodCache>,
-    mut specimens: ResMut<SpecimenCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<DeadwoodMaterial>>,
     mut standard: ResMut<Assets<InstancedStandardMaterial>>,
@@ -972,7 +1032,7 @@ pub(crate) fn finish_generation(
         if built.single.is_none() {
             let materials = (&mut *materials, &mut *standard);
             let mut uploads = (&mut *cache, &mut *meshes, materials, textures);
-            let ecotope = ecotope_draw(built, &mut specimens, &mut uploads);
+            let ecotope = ecotope_draw(built, &mut uploads);
             commands.entity(entity).insert(ecotope);
             commands.trigger(DeadwoodFinished {
                 entity,
@@ -1077,12 +1137,11 @@ type TextureSource<'a> = (
 );
 
 /// Builds the shared renderer's view of a built ecotope: a slot per
-/// variant, with its mesh parts from `specimens` (uploading variants that
-/// aren't cached yet with `uploads`) and its impostor once baked, and a
-/// copy per stick, sized by its variant's bounding diameter.
+/// variant, with its meshes (uploading variants that aren't cached yet) and
+/// its impostor once baked, and a copy per stick, sized by its variant's
+/// bounding diameter.
 fn ecotope_draw(
     built: Built,
-    specimens: &mut SpecimenCache,
     (cache, meshes, materials, textures): &mut (
         &mut DeadwoodCache,
         &mut Assets<Mesh>,
@@ -1099,22 +1158,14 @@ fn ecotope_draw(
             let key = variant.key;
             let bounds = variant.bounds;
             sizes.push(variant.size);
-            // The variant is kept in the cache whether or not its parts are,
-            // since its impostor is baked from its game-level meshes.
+            // The slot must draw the cached variant's own meshes: pruning
+            // drops variants whose meshes aren't drawn, and their impostors.
             let materials = (&mut *materials.0, &mut *materials.1);
             let assets = upload(variant, cache, meshes, materials, *textures);
             let steps = Step::ALL.into_iter().zip(&assets.levels);
-            let parts = specimens
-                .get_steps(specimen, 0, steps.clone().map(|(step, _)| step))
-                .unwrap_or_else(|| {
-                    let mut parts = Vec::new();
-                    for (step, assets) in steps {
-                        let step_parts = step_parts(step, assets);
-                        specimens.insert(specimen, 0, step, step_parts.clone());
-                        parts.extend(step_parts);
-                    }
-                    parts
-                });
+            let parts = steps
+                .flat_map(|(step, assets)| step_parts(step, assets))
+                .collect();
             let slot = InstancedSlot {
                 specimen,
                 piece: 0,
@@ -1130,19 +1181,35 @@ fn ecotope_draw(
             }
         })
         .collect();
-    let copies: Vec<InstancedCopy> = built
-        .instances
-        .iter()
-        .map(|(v, transform)| InstancedCopy {
-            slot: *v,
-            transform: transform.compute_affine(),
-            size: sizes[*v as usize],
-            wind_phase: 0.0,
-        })
-        .collect();
+    let copies = match built.placed {
+        Some(BuiltCopies { source, groups }) => {
+            let groups = groups.into_iter().map(|(slot, copies)| PlacedGroup {
+                slot,
+                copies,
+                copy_from_slot: Affine3A::IDENTITY,
+                size: sizes[slot as usize],
+            });
+            PlacedCopies {
+                source,
+                groups: groups.collect(),
+                hidden: Vec::new(),
+            }
+            .into()
+        }
+        None => built
+            .instances
+            .iter()
+            .map(|(v, transform)| InstancedCopy {
+                slot: *v,
+                transform: transform.compute_affine(),
+                size: sizes[*v as usize] * transform.scale.abs().max_element(),
+                wind_phase: 0.0,
+            })
+            .collect(),
+    };
     InstanceBatch {
         slots: slots.into(),
-        copies: copies.into(),
+        copies,
     }
 }
 
@@ -1425,6 +1492,7 @@ mod tests {
 
     use bevy::camera::visibility::VisibilityRange;
     use bevy::light::NotShadowCaster;
+    use procgena_core_bevy::instanced::InstancedCopies;
     use procgena_specimen::{Part, SurfaceMesh, tags};
 
     use super::*;
@@ -1735,6 +1803,65 @@ mod tests {
             .unwrap_or_default()
     }
 
+    /// Checks that each slot `entity` draws has both mesh steps of its
+    /// variant, as the cache keeps them for baking its impostor.
+    fn assert_draws_cached_variants(app: &App, entity: Entity) {
+        let entity = app.world().entity(entity);
+        let slots = &entity.get::<InstanceBatch>().unwrap().slots;
+        let keys = &entity.get::<DrawnVariants>().unwrap().0;
+        let cache = app.world().resource::<DeadwoodCache>();
+        assert_eq!(slots.len(), keys.len());
+        for (slot, key) in slots.iter().zip(keys) {
+            let levels = &cache.variants[key].levels;
+            assert_eq!(levels.len(), 2);
+            let steps = [Step::Game, Step::Lower].into_iter().zip(levels);
+            let parts: Vec<_> = steps.flat_map(|(s, l)| step_parts(s, l)).collect();
+            assert_eq!(slot.parts, parts);
+        }
+    }
+
+    #[test]
+    fn a_redrawn_ecotope_draws_its_own_meshes() {
+        let mut app = app();
+        let layer = DeadwoodLayerParams {
+            ecotope: crate::test_library::ecotope("kindling"),
+            size: Vec2::splat(3.0),
+            ground: LayerGround::Flat,
+        };
+        let first = app.world_mut().spawn(layer.clone()).id();
+        run_until_finished(&mut app, first);
+
+        // The same layer again, just after the first one is gone.
+        app.world_mut().despawn(first);
+        app.update();
+        let again = app.world_mut().spawn(layer.clone()).id();
+        run_until_finished(&mut app, again);
+        app.update();
+        assert_draws_cached_variants(&app, again);
+
+        // Another game level keeps the specimens but not their meshes.
+        let mut finer = layer;
+        for entry in finer
+            .ecotope
+            .layers
+            .values_mut()
+            .flat_map(|l| l.entries.values_mut())
+        {
+            let mut settings = entry.asset.settings();
+            settings["game_level"]["sides"] = 5.into();
+            entry.asset = procgena_biome::Asset::new(entry.asset.kind(), settings).unwrap();
+        }
+        let finer = app.world_mut().spawn(finer).id();
+        run_until_finished(&mut app, finer);
+        app.update();
+        assert_draws_cached_variants(&app, finer);
+        let slots = |entity| &app.world().get::<InstanceBatch>(entity).unwrap().slots;
+        for (a, b) in slots(again).iter().zip(slots(finer).iter()) {
+            assert_eq!(a.specimen, b.specimen);
+            assert_ne!(a.parts, b.parts);
+        }
+    }
+
     #[test]
     fn a_flat_ecotope_draws_every_stick() {
         let mut app = app();
@@ -1753,27 +1880,27 @@ mod tests {
         assert!(!app.world().entity(entity).contains::<GeneratedSpecimen>());
 
         // Every variant is a slot drawing the chain's two meshes (no
-        // impostor is baked without a renderer), cached by specimen and
-        // step. Each copy is sized by its variant's bounding sphere.
+        // impostor is baked without a renderer), which are cached. Each copy
+        // is sized by its variant's bounding sphere.
         let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
         assert_eq!(drawn.slots.len(), 6);
-        let cache = app.world().resource::<SpecimenCache>();
+        assert_draws_cached_variants(&app, entity);
         for slot in drawn.slots.iter() {
             assert!(slot.parts.iter().any(|p| p.step == Step::Game));
             assert!(slot.bounds.1 > 0.0);
             assert_eq!(slot.chain, DistanceChain::DEFAULT);
             assert!(!slot.impostor);
-            assert_eq!(
-                cache.get_steps(slot.specimen, slot.piece, [Step::Game, Step::Lower]),
-                Some(slot.parts.clone())
-            );
         }
+        let mut unscaled = HashMap::new();
         for copy in drawn.copies.listed().unwrap() {
             let bounds = drawn.slots[copy.slot as usize].bounds.1;
-            assert!(
-                copy.size > 0.0 && copy.size <= 2.0 * bounds * 1.001,
-                "{copy:?}"
-            );
+            let (scale, _, _) = copy.transform.to_scale_rotation_translation();
+            let size = copy.size / scale.max_element();
+            assert!(size > 0.0 && size <= 2.0 * bounds * 1.001, "{copy:?}");
+
+            // Copies of one variant differ only by their scale.
+            let first = *unscaled.entry(copy.slot).or_insert(size);
+            assert!((size - first).abs() < 1e-3 * first, "{copy:?}");
         }
     }
 
@@ -1783,23 +1910,22 @@ mod tests {
         let mut app = app();
         let ecotope = crate::test_library::ecotope("fallen_logs");
         let area = PlacementArea::new(DVec2::ZERO, Vec2::splat(30.0));
-        let sticks = Arc::new(
-            ecotope
-                .place(&PlacementInput::new(&FlatGround, area, 11))
-                .unwrap(),
-        );
+        let input = PlacementInput::new(&FlatGround, area, 11);
+        let placed = ecotope.place_on_gpu(&input, None).unwrap();
+        let sticks = placed.read().unwrap();
         let wood = &sticks.layers()[0];
         assert!(wood.copies().len() > 4);
+        let layer = Arc::new(placed.layers()[0].clone());
         let entity = app
             .world_mut()
             .spawn(DeadwoodPlacedParams {
-                sticks: sticks.clone(),
+                layer: layer.clone(),
             })
             .id();
         run_until_finished(&mut app, entity);
 
-        // One slot per variant, one copy per log at its placed transform,
-        // and no entity per log.
+        // One slot per variant, the layer's own buffer with every log in the
+        // group of its variant, and no entity per log.
         assert!(parts(&mut app, entity).is_empty());
         let drawn = app.world().entity(entity).get::<InstanceBatch>().unwrap();
         assert_eq!(drawn.slots.len(), 4);
@@ -1811,21 +1937,27 @@ mod tests {
             );
             assert!(slot.parts.iter().any(|p| p.step == Step::Game));
         }
-        let placed = copies(&app, entity);
-        assert_eq!(placed.len(), wood.copies().len());
-        for (copy, log) in placed.iter().zip(wood.copies()) {
-            assert_eq!(copy.slot, log.variant);
-            assert!(
-                copy.transform
-                    .translation
-                    .abs_diff_eq(log.transform.translation, 1e-5)
-            );
+        let InstancedCopies::Placed(copies) = &drawn.copies else {
+            panic!("the logs are listed on the CPU");
+        };
+        assert_eq!(&copies.source.device, placed.device());
+        assert_eq!(Some(&copies.source.buffer), layer.buffer());
+        let mut next = 0;
+        for group in &copies.groups {
+            assert_eq!(group.copies.start, next);
+            next = group.copies.end;
+            let logs = wood.copies().iter().filter(|log| log.variant == group.slot);
+            assert_eq!(group.copies.len(), logs.count());
+            assert_eq!(group.copy_from_slot, Affine3A::IDENTITY);
+            let bounds = drawn.slots[group.slot as usize].bounds.1;
+            assert!(group.size > 0.0 && group.size <= 2.0 * bounds * 1.001);
         }
+        assert_eq!(next as usize, wood.copies().len());
 
         // The same placement again is not rebuilt.
         app.world_mut()
             .entity_mut(entity)
-            .insert(DeadwoodPlacedParams { sticks });
+            .insert(DeadwoodPlacedParams { layer });
         app.update();
         assert!(!app.world().entity(entity).contains::<Building>());
         assert_eq!(app.world().resource::<Finished>().0, vec![Ok(())]);
@@ -1879,6 +2011,15 @@ mod tests {
         for copy in copies(&app, entity) {
             let (scale, _, _) = copy.transform.to_scale_rotation_translation();
             assert!((scale - Vec3::splat(0.6)).abs().max_element() < 1e-4);
+        }
+
+        // Their sizes leave out the host's scale, which the renderer applies.
+        let batch = app.world().get::<InstanceBatch>(entity).unwrap();
+        let keys = &app.world().get::<DrawnVariants>(entity).unwrap().0;
+        let cache = app.world().resource::<DeadwoodCache>();
+        for copy in batch.copies.listed().unwrap() {
+            let size = cache.variants[&keys[copy.slot as usize]].size;
+            assert!((copy.size - 0.6 * size).abs() < 1e-3 * size);
         }
 
         // Losing the host's specimen removes the sticks.

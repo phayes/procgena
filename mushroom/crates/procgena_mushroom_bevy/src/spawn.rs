@@ -314,18 +314,6 @@ impl PartialEq for Input {
     }
 }
 
-impl Input {
-    /// Returns how much the parent entity enlarges the built meshes: the
-    /// host's scale for an attachment, 1 otherwise. Used to scale switching
-    /// distances.
-    fn world_scale(&self) -> f32 {
-        match self {
-            Input::Attachment { scale, .. } => *scale,
-            _ => 1.0,
-        }
-    }
-}
-
 /// On an entity while its build runs on a background thread.
 #[derive(Component)]
 pub(crate) struct Building {
@@ -895,8 +883,7 @@ pub(crate) fn finish_generation(
                 .map(|v| painted_fingerprint([&v.options], library.as_deref(), &settings))
                 .collect();
             let mut uploads = (&mut *cache, &mut *meshes, &mut *materials, textures);
-            let attachment =
-                attachment_draw(built, input.world_scale(), &mut specimens, &mut uploads);
+            let attachment = attachment_draw(built, &mut specimens, &mut uploads);
             let mut drawn = commands.entity(entity);
             drawn.remove::<(GeneratedSpecimen, SingleImpostor, BatchImpostors)>();
             if let Some(bake) = settings.impostor {
@@ -1033,12 +1020,10 @@ type TextureSource<'a> = (
 /// Builds the shared renderer's view of a built attachment: a slot per body,
 /// with its game-level and lower parts from `specimens` (uploading bodies
 /// that aren't cached yet with `uploads`), and a copy per mushroom. Each
-/// copy switches steps by its size in the world: the body's bounding
-/// diameter times the copy's scale and `world_scale`, the parent's. Until a
-/// body's impostor is added, its lower mesh is drawn until the cull.
+/// copy switches steps by its size: the body's bounding diameter times the
+/// copy's scale. Until a body's impostor is added, its lower mesh is drawn until the cull.
 fn attachment_draw(
     built: Built,
-    world_scale: f32,
     specimens: &mut SpecimenCache,
     (cache, meshes, materials, textures): &mut (
         &mut MushroomCache,
@@ -1085,7 +1070,7 @@ fn attachment_draw(
         .map(|instance| InstancedCopy {
             slot: instance.variant,
             transform: instance_transform(instance).compute_affine(),
-            size: diameters[instance.variant as usize] * instance.scale * world_scale,
+            size: diameters[instance.variant as usize] * instance.scale,
             wind_phase: 0.0,
         })
         .collect();

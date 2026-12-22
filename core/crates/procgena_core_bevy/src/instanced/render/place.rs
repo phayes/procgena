@@ -17,7 +17,7 @@ use bevy::render::render_resource::{
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 
 use super::{GpuCopy, GpuSlot, WORKGROUP_SIZE, copy_record};
-use crate::instanced::{InstancedSlot, PlacedCopies, PlacedGroup};
+use crate::instanced::{InstancedSlot, PlacedBuffer, PlacedCopies, PlacedGroup};
 
 /// One group's settings. Mirrors `Group` in `instanced_place.wesl`.
 #[derive(ShaderType)]
@@ -71,7 +71,7 @@ pub(super) fn drawn_groups(
     skip: &[bool],
     device: &RenderDevice,
 ) -> Result<Vec<PlacedGroup>, String> {
-    if placed.device != *device.wgpu_device() {
+    if placed.source.device != *device.wgpu_device() {
         return Err("its copies are on another GPU device".into());
     }
     let mut groups: Vec<_> = placed
@@ -85,7 +85,7 @@ pub(super) fn drawn_groups(
     // What the shader reads and writes has to exist.
     let copies: u64 = groups.iter().map(|g| g.copies.len() as u64).sum();
     let end = groups.iter().map(|g| u64::from(g.copies.end)).max();
-    if end.unwrap_or(0) * PlacedCopies::COPY_SIZE > placed.buffer.size() {
+    if end.unwrap_or(0) * PlacedBuffer::COPY_SIZE > placed.source.buffer.size() {
         return Err("its groups reach past the end of its copies".into());
     }
     let limits = device.limits();
@@ -198,7 +198,7 @@ impl Placing {
                     &layout,
                     &BindGroupEntries::sequential((
                         uniform,
-                        self.placed.buffer.as_entire_binding(),
+                        self.placed.source.buffer.as_entire_binding(),
                         self.hidden.as_entire_binding(),
                         self.records.as_entire_binding(),
                         self.copies.as_entire_binding(),

@@ -9,8 +9,8 @@
 //! - [`DeadwoodLayerParams`]: sticks and twigs spread over flat ground or
 //!   over the entity's parent, which must have a
 //!   [`procgena_specimen::GeneratedSpecimen`];
-//! - [`DeadwoodPlacedParams`]: dead wood already placed by a
-//!   [`EcotopePlacement`](procgena_biome::EcotopePlacement), such as an Ecotope's
+//! - [`DeadwoodPlacedParams`]: dead wood in a layer that is already placed on
+//!   the GPU ([`GpuLayer`](procgena_biome::GpuLayer)), such as an Ecotope's
 //!   logs.
 //!
 //! Pieces are built on background threads, so they appear a moment after
@@ -91,7 +91,7 @@ use bevy::pbr::{MaterialPlugin, StandardMaterialKey};
 use bevy::prelude::*;
 use bevy::render::combined_bind_group::CombinedBindGroupData;
 use bevy::shader::load_shader_library;
-use procgena_core_bevy::instanced::{InstancedMaterialPlugin, SpecimenCache};
+use procgena_core_bevy::instanced::InstancedMaterialPlugin;
 use procgena_core_bevy::{LodPlugin, LodQuality};
 use procgena_deadwood::TextureSize;
 use procgena_impostor_bevy::{BakeSettings, ImpostorMaterial, ImpostorPipelineKey, ImpostorPlugin};
@@ -215,7 +215,6 @@ pub(crate) fn add_systems(app: &mut App) {
         .register_asset_loader(DeadwoodRecipeLoader { library })
         .init_resource::<DeadwoodCache>()
         .init_resource::<procgena_impostor_bevy::FileFingerprints>()
-        .init_resource::<SpecimenCache>()
         .init_resource::<LodQuality>()
         .init_resource::<SpawnSettings>()
         .add_systems(

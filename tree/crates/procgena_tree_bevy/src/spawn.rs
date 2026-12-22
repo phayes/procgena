@@ -8,11 +8,14 @@ use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::camera::primitives::{Aabb, MeshAabb};
 use bevy::camera::visibility::VisibilityRange;
+use bevy::math::Affine3A;
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
+use bevy::transform::helper::TransformHelper;
 use procgena_core::chain::{DistanceChain, Lod, Step, ViewScale};
 use procgena_core::{LodRange, PoolId, Quality, SpecimenId};
+use procgena_core_bevy::instanced::largest_scale;
 use procgena_core_bevy::{LodQuality, visibility_range};
 use procgena_impostor_bevy::BakeSettings;
 use procgena_specimen::{GeneratedSpecimen, Specimen};
@@ -198,9 +201,61 @@ pub(crate) fn mesh_ranges(size: f32, quality: Quality) -> [LodRange; 2] {
 
 /// The size a tree copy's steps switch by: `diameter`, the tree's
 /// bounding-sphere diameter as built, times the largest scale of
-/// `transform`.
-pub(crate) fn copy_size(diameter: f32, transform: &Transform) -> f32 {
-    diameter * transform.scale.abs().max_element()
+/// `transform`, as the shared renderer measures it for the tree's clusters.
+pub(crate) fn copy_size(diameter: f32, transform: &Affine3A) -> f32 {
+    diameter * largest_scale(transform)
+}
+
+/// The [`copy_size`] a tree's fade bands were last worked out for.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct RangedSize(pub(crate) f32);
+
+/// Works out the fade bands of finished trees again when they are scaled, so
+/// their parts switch where their clusters do.
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+pub(crate) fn resize_ranges(
+    mut commands: Commands,
+    mut trees: Query<
+        (
+            &TreeKey,
+            &GlobalTransform,
+            &Children,
+            &mut RangedSize,
+            Has<ImpostorShown>,
+        ),
+        Changed<GlobalTransform>,
+    >,
+    parts: Query<&TreePart>,
+    cache: Res<TreeCache>,
+    quality: Res<LodQuality>,
+) {
+    for (key, transform, children, mut ranged, impostor) in &mut trees {
+        let CacheState::Ready(generated) = cache.state(*key) else {
+            continue;
+        };
+        let size = copy_size(generated.diameter(), &transform.affine());
+        if (size - ranged.0).abs() <= 1e-4 * ranged.0 {
+            continue;
+        }
+        ranged.0 = size;
+
+        // Clusters follow the scale by themselves, and trellis wires are
+        // drawn at every distance.
+        let chain = chain_ranges(size, quality.0);
+        let meshes = mesh_ranges(size, quality.0);
+        let ranges = if impostor { &chain[..] } else { &meshes[..] };
+        for &child in children {
+            let Ok(part) = parts.get(child) else {
+                continue;
+            };
+            if matches!(part.kind, TreePartKind::Trellis | TreePartKind::Clusters) {
+                continue;
+            }
+            if let Some(range) = ranges.get(part.step.index()).and_then(part_range) {
+                commands.entity(child).insert(range);
+            }
+        }
+    }
 }
 
 /// The wind phase, from 0 to 1, of a tree drawn on its own. Trees without
@@ -759,22 +814,20 @@ fn wire_transform(wire: &TrellisWire) -> Transform {
 /// Adds child entities once a waiting tree's assets are ready, with fade
 /// bands for the tree's size and the [`LodQuality`] in use then.
 /// Stops waiting after a failed generation attempt. Either way, triggers [`TreeFinished`].
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub(crate) fn spawn_parts(
     mut commands: Commands,
-    waiting: Query<
-        (Entity, &TreeKey, Option<&Transform>, Option<&TreeWindPhase>),
-        With<TreeGenerating>,
-    >,
+    waiting: Query<(Entity, &TreeKey, Option<&TreeWindPhase>), With<TreeGenerating>>,
+    transforms: TransformHelper,
     cache: Res<TreeCache>,
     settings: Res<SpawnSettings>,
     quality: Res<LodQuality>,
 ) {
-    for (entity, key, transform, phase) in &waiting {
+    for (entity, key, phase) in &waiting {
         let result = match cache.trees.get(key) {
             Some(Entry::Ready(generated)) => {
                 // Drawn without the impostor until `show_impostors` adds it.
                 let specimen = key.specimen_id();
+                let transform = transforms.compute_global_transform(entity).ok();
                 let copy = SingleTree::new(generated, transform, phase);
                 let ranges = mesh_ranges(copy.size, quality.0);
                 spawn_tree_parts(&mut commands, entity, generated, &ranges, copy);
@@ -784,9 +837,10 @@ pub(crate) fn spawn_parts(
                     copy,
                 };
                 spawn_clusters(&mut commands, entity, generated, &settings, clusters);
-                commands
-                    .entity(entity)
-                    .insert(GeneratedSpecimen(generated.specimen.clone()));
+                commands.entity(entity).insert((
+                    GeneratedSpecimen(generated.specimen.clone()),
+                    RangedSize(copy.size),
+                ));
                 Ok(())
             }
             Some(Entry::Failed(error)) => Err(error.clone()),
@@ -804,8 +858,8 @@ const SWAY_ALLOWANCE: f32 = 1.15;
 /// switch by, and its wind phase.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SingleTree {
-    /// The tree's bounding-sphere diameter as built times its `Transform`'s
-    /// largest scale.
+    /// The tree's bounding-sphere diameter as built times the largest scale
+    /// it is drawn at.
     pub(crate) size: f32,
     /// From 0 to 1; see [`TreeWindPhase`].
     pub(crate) wind_phase: f32,
@@ -816,13 +870,13 @@ impl SingleTree {
     /// and swaying with `phase` (0 without one).
     pub(crate) fn new(
         generated: &Generated,
-        transform: Option<&Transform>,
+        transform: Option<GlobalTransform>,
         phase: Option<&TreeWindPhase>,
     ) -> Self {
         Self {
             size: copy_size(
                 generated.diameter(),
-                transform.unwrap_or(&Transform::IDENTITY),
+                &transform.unwrap_or_default().affine(),
             ),
             wind_phase: phase.map_or(0.0, |p| p.0),
         }
@@ -864,7 +918,12 @@ pub(crate) fn spawn_clusters(
         clusters.specimen,
         clusters.impostor.is_some(),
         generated.bounds(SWAY_ALLOWANCE),
-        clusters.copy,
+        // The clusters are the tree's children, so its scale is applied when
+        // they are drawn.
+        SingleTree {
+            size: generated.diameter(),
+            ..clusters.copy
+        },
         impostors,
     ) else {
         return;
@@ -1209,12 +1268,16 @@ mod tests {
     #[test]
     fn both_mesh_steps_are_drawn_over_their_bands() {
         let mut app = spawn_app();
+        // Its parent's scale counts too.
         let scale = 1.5;
+        let parent = Transform::from_scale(Vec3::splat(2.0));
+        let parent = app.world_mut().spawn(parent).id();
         let tree = app
             .world_mut()
             .spawn((
                 TreeParams::recipe(&crate::test_library::tree_recipe("oak_small")),
-                Transform::from_scale(Vec3::splat(scale)),
+                Transform::from_scale(Vec3::splat(scale / 2.0)),
+                ChildOf(parent),
             ))
             .id();
         update_until_finished(&mut app, tree);
@@ -1250,6 +1313,50 @@ mod tests {
                 (Step::Lower, TreePartKind::Leaves),
             ]
         );
+    }
+
+    /// A turned tree under a stretched parent switches by the size that the
+    /// shared renderer gives its clusters, also after the parent is resized.
+    #[test]
+    fn resized_trees_switch_where_their_clusters_do() {
+        let mut app = spawn_app();
+        app.add_plugins(TransformPlugin)
+            .add_systems(PostUpdate, resize_ranges.after(TransformSystems::Propagate));
+        let stretch = |scale: f32| Transform::from_scale(Vec3::new(2.0, 1.0, 1.0) * scale);
+        let parent = app.world_mut().spawn(stretch(1.0)).id();
+        let recipe = crate::test_library::tree_recipe("oak_small");
+        let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
+        let tree = app
+            .world_mut()
+            .spawn((
+                TreeParams::recipe(&recipe),
+                Transform::from_rotation(turn),
+                ChildOf(parent),
+            ))
+            .id();
+        update_until_finished(&mut app, tree);
+        let diameter = Tree::from_recipe(&recipe)
+            .unwrap()
+            .mesh()
+            .bounding_diameter();
+
+        for scale in [1.0, 3.0] {
+            app.world_mut().entity_mut(parent).insert(stretch(scale));
+            app.update();
+            let world = stretch(scale).compute_affine() * Affine3A::from_quat(turn);
+            let ranges = mesh_ranges(diameter * largest_scale(&world), Quality::High);
+            let mut parts = app.world_mut().query::<(&TreePart, &VisibilityRange)>();
+            let parts: Vec<_> = parts.iter(app.world()).collect();
+            assert_eq!(parts.len(), 4);
+            for (part, range) in parts {
+                let expected = &ranges[part.step.index()];
+                let [found, expected] = [range, &part_range(expected).unwrap()]
+                    .map(|r| [r.start_margin.end, r.end_margin.start, r.end_margin.end]);
+                for (a, b) in found.into_iter().zip(expected) {
+                    assert!((a - b).abs() <= 1e-4 * b.abs(), "{part:?}: {a} and {b}");
+                }
+            }
+        }
     }
 
     /// Checks that a fruiting tree draws its clusters through one instanced
@@ -1540,9 +1647,9 @@ mod tests {
     /// any axis or direction.
     #[test]
     fn copies_switch_by_their_scaled_diameter() {
-        let transform = Transform::from_scale(Vec3::new(1.0, 2.0, -3.0));
+        let transform = Affine3A::from_scale(Vec3::new(1.0, 2.0, -3.0));
         assert_eq!(copy_size(4.0, &transform), 12.0);
-        assert_eq!(copy_size(4.0, &Transform::IDENTITY), 4.0);
+        assert_eq!(copy_size(4.0, &Affine3A::IDENTITY), 4.0);
     }
 
     #[test]

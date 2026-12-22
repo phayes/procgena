@@ -49,7 +49,7 @@ use bevy::prelude::{Handle, Transform};
 use procgena_core::SpecimenId;
 use procgena_core::chain::{DistanceChain, Step};
 
-pub use copies::{InstancedCopies, PlacedCopies, PlacedGroup};
+pub use copies::{InstancedCopies, PlacedBuffer, PlacedCopies, PlacedGroup};
 pub use material::{
     ATTACHED_SIZE, INSTANCE_LOCATION, INSTANCE_SIZE, INSTANCED_MESH_SHADER,
     INSTANCED_PREPASS_SHADER, InstancedMaterialPlugin, InstancedStandard, InstancedStandardKey,
@@ -58,7 +58,7 @@ pub use material::{
 };
 pub use render::{
     CullTimes, ExternalMesh, ExternalMeshes, InstanceCounts, InstancedSystems, InstancedTimings,
-    read_instance_counts,
+    largest_scale, read_instance_counts,
 };
 
 use crate::LodPlugin;
@@ -181,8 +181,9 @@ pub struct InstancedCopy {
     /// Where the copy is, relative to the [`InstanceBatch`] entity.
     pub transform: Affine3A,
     /// The copy's size for choosing steps: its bounding-sphere diameter in
-    /// metres, scale included. A copy twice as large switches steps twice
-    /// as far away. Must be positive.
+    /// metres. Include the scale of [`transform`](Self::transform), but not
+    /// the Batch's, which is applied when drawing. A copy twice as large
+    /// switches steps twice as far away. Must be positive.
     pub size: f32,
     /// A number from 0 to 1 that offsets the copy's wind sway, so copies of
     /// one specimen don't sway in step. Shaders read it with

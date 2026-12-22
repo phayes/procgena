@@ -138,7 +138,11 @@ fn place(@builtin(global_invocation_id) id: vec3<u32>) {
 
     // Its culling input. A hidden copy is outside every view.
     let centre = x * group.bounds.x + y * group.bounds.y + z * group.bounds.z + at;
-    let scale = largest_scale(copy.axis_x.xyz, copy.axis_y.xyz, copy.axis_z.xyz);
+    let scale = largest_scale(
+        turn(rows, copy.axis_x.xyz),
+        turn(rows, copy.axis_y.xyz),
+        turn(rows, copy.axis_z.xyz),
+    );
     var radius = group.bounds.w * largest_scale(x, y, z);
     if is_hidden(copy.cell) {
         radius = -3e38;

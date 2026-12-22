@@ -592,7 +592,10 @@ fn build_batch(
         let world = world_from_batch * copy.transform;
         records.push(copy_record(world, copy.wind_phase, metadata_index));
         let (center, radius) = slot.bounds;
-        let origin = Vec3::from(world.translation).extend(copy.size);
+        // The size in the World: the Batch may stretch the copy further.
+        let own_scale = largest_scale(&copy.transform).max(f32::MIN_POSITIVE);
+        let size = copy.size * largest_scale(&world) / own_scale;
+        let origin = Vec3::from(world.translation).extend(size);
         copies.push(GpuCopy {
             sphere: world
                 .transform_point3a(Vec3A::from(center))
@@ -865,7 +868,7 @@ fn host(
         origin,
         rows: Vec4::new(
             info.radius * world_scale,
-            largest_scale(&copy.transform),
+            world_scale,
             info.min_factor,
             info.max_factor,
         ),
@@ -912,7 +915,7 @@ fn copy_record(
 /// The largest factor `transform` stretches any direction by. For a sheared
 /// transform, such as a turned copy in a Batch stretched along one axis, it
 /// may come out larger, but never smaller.
-fn largest_scale(transform: &Affine3A) -> f32 {
+pub fn largest_scale(transform: &Affine3A) -> f32 {
     // Bounds the largest eigenvalue of the transposed matrix times itself.
     let m = transform.matrix3;
     let (xy, yz, zx) = (

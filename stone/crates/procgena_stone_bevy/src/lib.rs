@@ -237,7 +237,9 @@ pub use material::{
 };
 pub use mesh::stone_mesh;
 #[cfg(feature = "gpu")]
-pub use pool::{PoolDefinitions, PoolSurface, PooledStone, StonePool, StonePoolError};
+pub use pool::{
+    PlacedStones, PoolDefinitions, PoolSurface, PooledStone, StonePool, StonePoolError,
+};
 pub use spawn::{
     StoneEmbedDepth, StoneFinished, StoneGenerating, StoneParams, StonePart, StoneRecipeAsset,
 };

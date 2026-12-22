@@ -236,6 +236,11 @@ impl GpuLayer {
         self.gathered.buffer.as_ref()
     }
 
+    /// The device that the buffer belongs to. No other device can use it.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.gathered.device
+    }
+
     /// Which copies in the [`buffer`](Self::buffer) belong to each entry and
     /// variant, leaving out those without any. Copies of one group are in no
     /// particular order.
