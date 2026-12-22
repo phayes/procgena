@@ -4,7 +4,10 @@ use glam::{DVec2, Vec2};
 use procgena_biome::{
     Algorithm, BiomeFile, BiomeRecipe, BlendedLand, EcotopePlacement, PlacementArea, PlacementInput,
 };
-use procgena_core::{ChildKey, CopyAddress, FlatGround, placement::Disc};
+use procgena_core::{
+    ChildKey, CopyAddress, FlatGround,
+    placement::{Disc, lattice::to_fixed},
+};
 use procgena_terrain::{ElevationOptions, Landform, RegionGraph, RegionGraphOptions, RegionKey};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -16,7 +19,13 @@ const SEED: u32 = 11;
 /// Pine glades and rock gardens in rows of regions, in patches of `patch`
 /// metres where they meet.
 fn land(patch: f32) -> BlendedLand {
-    let biomes = ["pine_glade", "rock_garden"].map(|name| {
+    rows(["pine_glade", "rock_garden"], patch)
+}
+
+/// Two built-in Biomes in alternate rows of regions, in patches of `patch`
+/// metres where they meet.
+fn rows(names: [&str; 2], patch: f32) -> BlendedLand {
+    let biomes = names.map(|name| {
         let mut biome = BiomeRecipe::find(&support::library(), name).unwrap().biome;
         biome.borders.patch_metres = patch;
         Arc::new(biome)
@@ -97,8 +106,15 @@ fn add(pieces: &mut Copies, piece: Copies) {
 
 #[test]
 fn neighbouring_biomes_share_a_border_without_overlapping() {
-    // Let pines and boulders grow anywhere, so that both reach the border.
-    let source = land(12.);
+    // Every pair of the built-in Biomes with cover.
+    share_a_border(["pine_glade", "rock_garden"]);
+    share_a_border(["pine_glade", "tg_coastal_glade"]);
+    share_a_border(["rock_garden", "tg_coastal_glade"]);
+}
+
+fn share_a_border(names: [&str; 2]) {
+    // Let trees and boulders grow anywhere, so that both reach the border.
+    let source = rows(names, 12.);
     let land = source.clone().with_biomes(move |key| {
         let mut biome = (*source.biome(key)?).clone();
         for rule in &mut biome.ecotope_rules {
@@ -122,7 +138,8 @@ fn neighbouring_biomes_share_a_border_without_overlapping() {
         assert!(rule.ecotope.layers.contains_key(layer.key()));
         seen.insert(key);
     }
-    assert!(seen.len() >= 2, "only {seen:?}");
+    let row = |region| RegionKey::from_id(region).0.y.rem_euclid(2);
+    assert!(seen.len() >= 2, "{names:?}: only {seen:?}");
 
     // No solid copy stands in an earlier layer's footprint or clearance,
     // whichever Biome either comes from.
@@ -133,19 +150,26 @@ fn neighbouring_biomes_share_a_border_without_overlapping() {
         .collect();
     let mut pairs = 0;
     for (i, later) in solid.iter().enumerate() {
+        let clearance = to_fixed(later.settings.clearance.into());
         for earlier in &solid[..i] {
-            pairs += usize::from(earlier.prefix.region != later.prefix.region);
+            pairs += usize::from(row(earlier.prefix.region) != row(later.prefix.region));
             for b in later.copies() {
+                let body = Disc {
+                    radius: b.footprint.radius - clearance,
+                    ..b.footprint
+                };
                 for a in earlier.copies() {
-                    let apart = a.footprint.centre.to_world();
-                    let apart = apart.distance(b.footprint.centre.to_world());
-                    let least = a.footprint.radius as f64 / 256. + f64::from(b.radius);
-                    assert!(apart > least - 0.01, "{apart} m apart, not {least} m");
+                    assert!(
+                        !a.footprint.overlaps(&body),
+                        "{:?} in {:?}",
+                        body,
+                        a.footprint
+                    );
                 }
             }
         }
     }
-    assert!(pairs > 0, "solid copies from one region only");
+    assert!(pairs > 0, "{names:?}: solid copies of one Biome only");
 }
 
 /// A spot within a few metres of three regions, less than 2 km from the World

@@ -7,7 +7,7 @@ use crate::preview::{
     terrain, voxels,
 };
 use futures_lite::future::block_on;
-use glam::Vec3;
+use glam::{DVec2, DVec3, Vec3};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -51,6 +51,175 @@ fn check_chunks(scene: &Scene) -> usize {
         held += chunk.submitted as usize;
     }
     held
+}
+
+/// Draws the ground and plants on both sides of a border between two Biomes,
+/// from the side and from above. Set `PROCGENA_BORDER_IMAGES` to an existing
+/// folder to save the pictures as PNGs. `PROCGENA_BORDER_PAIRS` picks the
+/// pairs, as in `pine_glade:rock_garden,plains:pine_glade`.
+#[test]
+#[ignore = "requires a GPU and full regional placement"]
+fn plants_of_both_biomes_are_drawn_at_a_border() {
+    let folder = std::env::var_os("PROCGENA_BORDER_IMAGES").map(PathBuf::from);
+    let pairs = std::env::var("PROCGENA_BORDER_PAIRS")
+        .unwrap_or_else(|_| "pine_glade:rock_garden,rock_garden:pine_glade".into());
+    let gpu = Instance::new(InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(gpu.request_adapter(&Default::default())).unwrap();
+    let (d, q) = block_on(adapter.request_device(&Default::default())).unwrap();
+    let generator = Generator::new(&d);
+    let mut library = crate::studio::StudioLibrary::open(None);
+
+    for pair in pairs.split(',') {
+        // Place both Biomes over the centre region and its surroundings.
+        let (inside, outside) = pair.split_once(':').unwrap();
+        let mut open = |name: &str| {
+            let kind = crate::recipes::BIOME;
+            library.open_key(kind, name, true).current.clone()
+        };
+        let subject = Subject {
+            spec: open(inside),
+            around: Some(open(outside)),
+        };
+        let biomes = subject.biomes().unwrap();
+        let region = Region::new(&biomes).unwrap();
+        let tiles = Arc::new(Tiles::populate(&biomes, &region, &AtomicBool::new(false)).unwrap());
+        let survey = Survey::sample(region.clone(), &biomes, Window::default(), false).unwrap();
+        let survey = Arc::new(survey);
+
+        // Find where the border crosses a line from the World origin, which
+        // the region always holds.
+        let within = |x: f64| region.ground.region_at(DVec2::new(x, 0.)).unwrap() == region.key;
+        let (mut near, mut far) = (0., 10.);
+        while within(far) {
+            (near, far) = (far, far + 10.);
+            assert!(far < region.span, "{pair}: no border");
+        }
+        while far - near > 1. {
+            let middle = 0.5 * (near + far);
+            if within(middle) {
+                near = middle;
+            } else {
+                far = middle;
+            }
+        }
+        let border = DVec2::new(near, 0.);
+        let height = f64::from(region.height(border) - region.origin);
+        let at = border - region.centre;
+        let focus = (DVec3::new(at.x, height, at.y) / region.span).as_vec3();
+
+        let mut stage = Stage::new(&d);
+        stage.maps.set_library(library.core());
+        let mut ground = terrain::Stage::new(&d, &q).unwrap();
+        let mut preview = Preview::new(&mut Default::default(), &mut Default::default());
+        let size = [1280, 960];
+        let target = Target::new(&d, size);
+        let output = crate::preview::tests::readable_output(&d, size);
+        let id = bevy::render::render_resource::Texture::from(output.clone()).id();
+        for (label, metres, pitch) in [("side", 160., 0.5), ("above", 160., 1.45)] {
+            let mut view = View {
+                zoom: 1.44 * region.span as f32 / metres,
+                pitch,
+                ..Default::default()
+            };
+            view.centre_on(focus);
+            preview.view = view;
+
+            // Upload what this view shows, with its textures.
+            let window = region.window(view, size);
+            let survey = survey.clone().refine(&biomes, window).unwrap();
+            let data = Prepared::regional(&biomes, survey, false, Some(tiles.clone())).unwrap();
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let upload = Upload {
+                device: &d,
+                queue: &q,
+                stage: &mut stage,
+                encoder: &mut encoder,
+                generator: &generator,
+            };
+            let scene = Scene::upload(upload, &subject, None, data).unwrap();
+            q.submit([encoder.finish()]);
+            d.poll(PollType::wait_indefinitely()).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(90);
+            while stage.maps.waiting() {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(20));
+                assert_eq!(stage.maps.poll(&d, &q).1, None);
+            }
+            let mut encoder = d.create_command_encoder(&Default::default());
+            scene.refresh_bakes(&d, &q, &mut encoder, &mut stage, None);
+            q.submit([encoder.finish()]);
+            loop {
+                ground
+                    .prepare_biome(&d, &q, &preview, &region, size, id)
+                    .unwrap();
+                d.poll(PollType::Poll).unwrap();
+                if !ground.active() {
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(4));
+            }
+
+            // Draws the plants, without those of the centre Biome or those of
+            // its neighbours if asked, and reads the picture back.
+            let mut draw = |hidden: Option<bool>| {
+                let mut batches = scene.batches(&d, view, size);
+                batches.retain(|b| {
+                    let label = &scene.labels[b.pick_id as usize - 1];
+                    hidden != Some(label.starts_with("Neighbour: "))
+                });
+                let mut encoder = d.create_command_encoder(&Default::default());
+                stage.draw_batches(
+                    &q,
+                    &d,
+                    &mut encoder,
+                    &batches,
+                    &target,
+                    &output.create_view(&Default::default()),
+                    view,
+                    None,
+                    scene.frame(&d, &q, view, ground.scene()),
+                );
+                let row = size[0] * 4;
+                let pixels = d.create_buffer(&BufferDescriptor {
+                    label: None,
+                    size: u64::from(row * size[1]),
+                    usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                let copy = TexelCopyBufferInfo {
+                    buffer: &pixels,
+                    layout: TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row),
+                        rows_per_image: None,
+                    },
+                };
+                encoder.copy_texture_to_buffer(output.as_image_copy(), copy, output.size());
+                q.submit([encoder.finish()]);
+                pixels.map_async(MapMode::Read, .., |r| r.unwrap());
+                d.poll(PollType::wait_indefinitely()).unwrap();
+                pixels.get_mapped_range(..).unwrap().to_vec()
+            };
+
+            // Plants of both Biomes can be seen: hiding either changes the
+            // picture, and drawing the same again doesn't.
+            let picture = draw(None);
+            let differs = |other: &[u8]| {
+                let (a, b) = (picture.as_chunks::<4>().0, other.as_chunks::<4>().0);
+                a.iter().zip(b).filter(|(a, b)| a != b).count()
+            };
+            let seen = [None, Some(false), Some(true)].map(|hidden| differs(&draw(hidden)));
+            eprintln!("{pair} {label}: pixels that differ {seen:?}");
+            assert_eq!(seen[0], 0, "{pair} {label}");
+            assert!(seen[1] > 100 && seen[2] > 100, "{pair} {label}: {seen:?}");
+            if let Some(folder) = &folder {
+                let name = format!("{inside}_in_{outside}_{label}.png");
+                let colour = image::ExtendedColorType::Rgba8;
+                image::save_buffer(folder.join(name), &picture, size[0], size[1], colour).unwrap();
+            }
+        }
+    }
 }
 
 #[test]

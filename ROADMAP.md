@@ -1919,9 +1919,15 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        stencil exceed a placement batch".
      - On a device with 16 MiB bindings, large tiles can fail with hundreds
        of elevation bumps or a million outside footprints.
-  4. Cover from several Biomes placed together. Stage 2 already places
-     them in one pass. Left: judge borders and spacing by eye, and test
-     more mixtures.
+  4. Cover from several Biomes placed together. **Built 2026-12-21**: every
+     pair of the built-in Biomes with cover is tested at a border, and
+     Studio's tests can save pictures of one. The borders looked at showed
+     no need for shared spacing. In samples 600 m long, one pair of trees
+     stood closer than their spacing across regions among 903 pines of pine
+     glades, and one among the 388 trees of a pine glade beside a coastal
+     glade. No stones did in rock gardens, or beside pine glades. The ground
+     colour still changes in small steps along patch edges, as it
+     is sampled more coarsely than the plants are placed.
   5. Copies drawn from GPU buffers without a CPU round trip, in Studio and
      then in Bevy.
 - **Known limit:** layers with different cell widths sample the patches from

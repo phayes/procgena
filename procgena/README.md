@@ -558,6 +558,18 @@ camera buffer and packs changing transforms into at most one upload.
 Unchanged groups use their resident buffers.
 
 
+### Look at the border between two Biomes
+
+This check draws both sides of a border offscreen, from the side and from
+above, and needs a GPU. Set `PROCGENA_BORDER_IMAGES` to an existing
+directory to save the pictures. `PROCGENA_BORDER_PAIRS` picks built-in
+Biomes as `centre:neighbour`, separated by commas.
+
+```sh
+PROCGENA_BORDER_IMAGES="$TMPDIR" PROCGENA_BORDER_PAIRS=pine_glade:rock_garden \
+cargo test --locked -p procgena plants_of_both_biomes -- --ignored --nocapture
+```
+
 ### Check Voxlets on a saved Biome
 
 Use a Biome containing point-placed trees. Set `PROCGENA_PROJECT` to
