@@ -16,7 +16,7 @@ use procgena_core::{
 use procgena_terrain::{Boundary, RegionKey, Terrain};
 use procgena_terrain_gpu::{
     Area, AreaSample, ClaimRecords, CoverLookups, Generator, PROBES, PointBlocks, SAMPLE_BLOCK,
-    SurveyMemory,
+    SurveyDetail, SurveyMemory,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
@@ -152,8 +152,9 @@ impl Native<'_> {
         }
     }
 
-    /// Samples the first `count` points in `probes` and returns their sample
-    /// buffer. Blended ground uses the buffer in `memory`.
+    /// Returns the sample buffer for the first `count` points in `probes`.
+    /// Blended ground uses the buffers and survey detail in `memory`. A single
+    /// terrain uses its own buffers and always includes landforms.
     fn points(
         self,
         gpu: &Generator,
@@ -168,6 +169,10 @@ impl Native<'_> {
                 Ok(area.samples().clone())
             }
             Self::Blended(land) => {
+                #[cfg(test)]
+                if memory.detail == SurveyDetail::Slopes {
+                    tests::UNLABELLED.set(tests::UNLABELLED.get() + 1);
+                }
                 gpu.sample_cover_points(e, land, blocks, probes, count, memory)?;
                 Ok(memory.samples.clone())
             }
@@ -346,6 +351,21 @@ fn address(field: &Transition<'_>) -> usize {
 fn node_step(field: &Transition<'_>) -> Option<i64> {
     let blends = field.width > 0. && !field.rule.landforms.is_empty();
     blends.then(|| node_fixed(field.width))
+}
+
+/// Chooses what to measure at each candidate position. Rules that blend
+/// between landforms get their density from nearby grid nodes, so they can
+/// skip the candidate's own landform.
+fn candidate_detail(field: &Transition<'_>) -> SurveyDetail {
+    #[cfg(test)]
+    if tests::LABELLED.get() {
+        return SurveyDetail::Landforms;
+    }
+    if node_step(field).is_some() {
+        SurveyDetail::Slopes
+    } else {
+        SurveyDetail::Landforms
+    }
 }
 
 pub(crate) struct LayerPlan<'a> {
@@ -975,11 +995,12 @@ struct Scratch {
 }
 
 impl Scratch {
-    /// Bytes per buffer for one tile, with space for at least one item.
-    /// Only `blended` ground needs sample storage here.
-    fn needed(cells: u32, candidates: u32, blended: bool) -> [u64; 4] {
-        let surveyed = if blended { candidates } else { 1 };
-        let heights = if blended { PROBES } else { 1 };
+    /// Returns the bytes needed in each working buffer for one tile. Pass the
+    /// candidate survey detail for blended ground or `None` if the survey uses
+    /// no shared storage.
+    fn needed(cells: u32, candidates: u32, survey: Option<SurveyDetail>) -> [u64; 4] {
+        let surveyed = if survey.is_some() { candidates } else { 1 };
+        let heights = survey.map_or(1, SurveyDetail::heights);
         [
             u64::from(cells) * u64::from(SITE_WORDS) * 4,
             u64::from(candidates) * 16,
@@ -1633,10 +1654,13 @@ impl Engine {
 
                 // Count tile flags, copies, readback space and ground samples
                 // stored outside the shared buffers.
-                let blended = matches!(src.provider, Surface::Blended(..));
-                let each = if blended { 220 } else { 364 };
+                let survey = match src.provider {
+                    Surface::Blended(_, fields) => Some(candidate_detail(&fields[src.index])),
+                    _ => None,
+                };
+                let each = if survey.is_some() { 220 } else { 364 };
                 let held = u64::from(cells) * 8 + u64::from(plan.capacity) * each + own;
-                let needed = Scratch::needed(cells, plan.capacity, blended);
+                let needed = Scratch::needed(cells, plan.capacity, survey);
                 let near: Vec<_> = above
                     .iter()
                     .copied()
@@ -2044,7 +2068,7 @@ impl Engine {
                         self.nodes(src.transitions, encoder, native, generator, field, around)?;
                     plan.nodes(nodes, &weights, origin);
                 }
-                terrain = Some((native, gpu));
+                terrain = Some((native, gpu, candidate_detail(field)));
             }
         }
         let uniform = self.uniform("Placement plan", &plan);
@@ -2153,7 +2177,7 @@ impl Engine {
             let view = GridView::new(grid, origin, bounds, width);
             self.raise(encoder, src.uploads, grid, view, &probes, plan.capacity)?;
         }
-        if let Some((native, gpu)) = terrain {
+        if let Some((native, gpu, detail)) = terrain {
             samples = native.points(
                 gpu.as_ref().as_ref().unwrap(),
                 encoder,
@@ -2164,6 +2188,7 @@ impl Engine {
                     samples: &ground,
                     heights: &around,
                     lookups: &src.uploads.lookups,
+                    detail,
                     owners: false,
                 },
             )?;
@@ -2207,6 +2232,10 @@ mod tests {
         pub static KEPT: Cell<Option<u64>> = const { Cell::new(None) };
         /// Forces each tile to build its own footprint index.
         pub static OWN: Cell<bool> = const { Cell::new(false) };
+        /// Forces full surveys for comparison with normal placement.
+        pub static LABELLED: Cell<bool> = const { Cell::new(false) };
+        /// Counts surveys that skip landforms, regardless of point count.
+        pub static UNLABELLED: Cell<u32> = const { Cell::new(0) };
         /// When set, oversized working buffers start filled with this word.
         pub static RUBBISH: Cell<Option<u32>> = const { Cell::new(None) };
     }
@@ -2245,6 +2274,44 @@ mod tests {
         (land, border)
     }
 
+    /// Returns a full ground sample for each position in `spots`. Round
+    /// `around` down to the 8 m grid to find the survey origin. Keep each spot
+    /// within 48 m of that origin along each axis.
+    fn ground_under(land: &BlendedLand, around: DVec2, spots: &[Fixed2]) -> Vec<AreaSample> {
+        let gpu = Engine::get().unwrap();
+        let blocks = PointBlocks {
+            origin: (around / 8.).floor() * 8.,
+            reach: 48.,
+            width: 8.,
+        };
+        let spots: Vec<_> = spots
+            .iter()
+            .map(|spot| spot.relative_to(blocks.origin))
+            .map(|at| [at.x, at.y, 1., 1.])
+            .collect();
+        let count = spots.len() as u32;
+        let bytes = u64::from(count) * size_of::<AreaSample>() as u64;
+        let samples = gpu.output("Ground under copies", bytes);
+        let detail = SurveyDetail::Landforms;
+        let heights = gpu.output("Heights", u64::from(count * detail.heights()) * 8);
+        let memory = SurveyMemory {
+            samples: &samples,
+            heights: &heights,
+            lookups: &CoverLookups::default(),
+            detail,
+            owners: true,
+        };
+        let mut encoder = gpu.encoder();
+        let positions = gpu.upload("Copies", &spots).unwrap();
+        let terrain = gpu.terrain().unwrap();
+        let generator = terrain.as_ref().as_ref().unwrap();
+        generator
+            .sample_cover_points(&mut encoder, land, blocks, &positions, count, memory)
+            .unwrap();
+        let read = gpu.read(encoder, &[(&samples, 0, bytes)]).unwrap();
+        bytemuck::pod_collect_to_vec(&read[0])
+    }
+
     #[test]
     fn copies_grow_only_where_a_survey_gives_their_region_the_ground() {
         let mut library = Library::new();
@@ -2274,40 +2341,93 @@ mod tests {
             assert!(copies.len() > 500 && kinds.len() >= regions, "{kinds:?}");
 
             // Check cover ownership at each copy's position.
-            let gpu = Engine::get().unwrap();
-            let blocks = PointBlocks {
-                origin: (border / 8.).floor() * 8.,
-                reach: 48.,
-                width: 8.,
-            };
-            let spots: Vec<_> = copies
-                .iter()
-                .map(|(_, disc)| disc.centre.relative_to(blocks.origin))
-                .map(|at| [at.x, at.y, 1., 1.])
-                .collect();
-            let count = spots.len() as u32;
-            let bytes = u64::from(count) * size_of::<AreaSample>() as u64;
-            let samples = gpu.output("Ground under copies", bytes);
-            let heights = gpu.output("Heights", u64::from(count) * u64::from(PROBES) * 8);
-            let memory = SurveyMemory {
-                samples: &samples,
-                heights: &heights,
-                lookups: &CoverLookups::default(),
-                owners: true,
-            };
-            let mut encoder = gpu.encoder();
-            let positions = gpu.upload("Copies", &spots).unwrap();
-            let terrain = gpu.terrain().unwrap();
-            let generator = terrain.as_ref().as_ref().unwrap();
-            generator
-                .sample_cover_points(&mut encoder, land, blocks, &positions, count, memory)
-                .unwrap();
-            let read = gpu.read(encoder, &[(&samples, 0, bytes)]).unwrap();
-            let samples: Vec<AreaSample> = bytemuck::pod_collect_to_vec(&read[0]);
+            let spots: Vec<_> = copies.iter().map(|(_, disc)| disc.centre).collect();
+            let samples = ground_under(land, border, &spots);
             for ((region, disc), sample) in copies.iter().zip(&samples) {
                 assert_eq!(sample.region_key().id(), *region, "{disc:?}");
             }
         }
+    }
+
+    #[test]
+    fn copies_do_not_depend_on_labels_that_nothing_reads() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.register::<crate::BiomeFile>();
+        library.load_assets(&assets_dir()).unwrap();
+        let (land, border) = two_biomes(&library);
+
+        // Compare placement at the border and 200 m to either side.
+        for along in [0., 200., -200.] {
+            let centre = border + DVec2::new(0., along);
+            let area = PlacementArea::new(centre, Vec2::splat(64.));
+            let place = |labelled: bool| {
+                let input = PlacementInput::new(&procgena_core::FlatGround, area, 0);
+                LABELLED.set(labelled);
+                UNLABELLED.set(0);
+                let placed = land.place(input).unwrap();
+                LABELLED.set(false);
+                // Compare debug output so even a change from 0.0 to -0.0 is
+                // visible.
+                let layers = placed.layers().iter();
+                let copies = layers.flat_map(|l| l.copies().iter().map(|c| format!("{c:?}")));
+                (copies.collect::<Vec<_>>(), UNLABELLED.get())
+            };
+            let (labelled, none) = place(true);
+            let (copies, some) = place(false);
+            assert!(labelled.len() > 200 && none == 0 && some > 0, "{along}");
+            assert!(copies == labelled, "{along}");
+        }
+    }
+
+    #[test]
+    fn a_rule_that_does_not_blend_follows_the_landform_at_each_copy() {
+        let mut library = Library::new();
+        crate::register(&mut library);
+        library.register::<crate::BiomeFile>();
+        library.load_assets(&assets_dir()).unwrap();
+        let (source, border) = two_biomes(&library);
+        let blending = source.clone();
+        let land = source.with_biomes(move |key| {
+            let mut biome = (*blending.biome(key)?).clone();
+            for rule in &mut biome.ecotope_rules {
+                rule.blend_metres = 0.;
+            }
+            Ok(Arc::new(biome))
+        });
+        let mut rules = HashMap::new();
+        for name in ["rock_garden", "pine_glade"] {
+            let biome = &crate::BiomeRecipe::find(&library, name).unwrap().biome;
+            for rule in &biome.ecotope_rules {
+                rules.insert(rule.key.salt(), rule.landforms.clone());
+            }
+        }
+
+        // Check only copies whose rules restrict which landforms they can
+        // occupy.
+        let area = PlacementArea::new(border, Vec2::splat(64.));
+        let input = PlacementInput::new(&procgena_core::FlatGround, area, 0);
+        let placed = land.place(input).unwrap();
+        let copies: Vec<_> = placed
+            .layers()
+            .iter()
+            .filter(|l| !rules[&l.prefix.ecotope].is_empty())
+            .flat_map(|l| l.copies().iter().map(|c| (l.prefix.ecotope, c.footprint)))
+            .collect();
+        assert!(copies.len() > 500, "{}", copies.len());
+        let spots: Vec<_> = copies.iter().map(|(_, disc)| disc.centre).collect();
+        let samples = ground_under(&land, border, &spots);
+
+        // Allow up to 0.5% of copies to disagree. Small differences in height
+        // rounding can change the landform near a classification threshold.
+        let astray = copies
+            .iter()
+            .zip(&samples)
+            .filter(|((rule, _), sample)| !rules[rule].contains(&sample.labels().landform))
+            .count();
+        assert!(astray <= copies.len() / 200, "{astray} of {}", copies.len());
+        let forms: BTreeSet<_> = samples.iter().map(|s| s.landform).collect();
+        assert!(forms.len() >= 2, "{forms:?}");
     }
 
     #[test]

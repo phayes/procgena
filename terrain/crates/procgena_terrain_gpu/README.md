@@ -145,7 +145,9 @@ with its rivers and roads. A World's blended ground has neither.
 `sample_cover_area` and `sample_cover_points` survey the same ground with
 its slopes and landforms, and give each position's plants and stones to one
 region. Supply a `CoverSource`, which adds a `CoverMap` and each region's
-reach and patch size. `claim_points` finds the points one region's cover
+reach and patch size. If you don't need the landform at each point, survey
+the points with `SurveyDetail::Slopes`, which samples 5 heights per point
+instead of 13. `claim_points` finds the points one region's cover
 takes without sampling the ground there, which is much cheaper.
 
 To see it, write shaded relief images of the default world with the

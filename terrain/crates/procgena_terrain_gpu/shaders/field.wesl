@@ -1,4 +1,4 @@
-import package::stencil::{PROBES, offset_at};
+import package::stencil::{offset_at, probe_at};
 import package::procgena_gradient::terrain_gradients;
 import package::patches::{Patch, patch_shift};
 import package::survey::Survey;
@@ -51,6 +51,9 @@ struct Field {
     // offset in grid steps, and sites counts the requested positions.
     // All three are zero for other layouts.
     margin:u32, ring:u32, sites:u32,
+    // When margin is zero, each position has one height for the centre, five
+    // with slope, or 13 with slope and landform.
+    probes:u32, pad:u32,
     zones: array<Zone,2>,
     edges: array<Edge,16>,
 }
@@ -332,9 +335,9 @@ fn spot(index: u32) -> Spot {
         let at = locate(within(probe % field.sites));
         return Spot(at.block, at.p + offset_at(9u + probe/field.sites, 0.));
     }
-    let size = arrayLength(&heights) / select(1u, PROBES, field.stencil>0.);
+    let size = arrayLength(&heights) / field.probes;
     let at = locate(index%size);
-    return Spot(at.block, at.p + offset_at(index/size,field.stencil));
+    return Spot(at.block, at.p + offset_at(probe_at(index/size, field.probes),field.stencil));
 }
 
 // Converts a position's index in the requested grid to its index in the
@@ -375,7 +378,7 @@ fn idle(index: u32) -> bool {
         let spare = field.margin - field.ring;
         return any(at < vec2u(spare)) || any(at >= end - spare);
     }
-    return unused(index % (arrayLength(&heights) / select(1u, PROBES, field.stencil > 0.)));
+    return unused(index % (arrayLength(&heights) / field.probes));
 }
 
 @compute @workgroup_size(WORKGROUP_SIZE)

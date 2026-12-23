@@ -91,10 +91,14 @@ pub struct CoverLookups(RefCell<Known<CoverLookup>>);
 pub struct SurveyMemory<'a> {
     /// Output storage buffer with room for at least one [`AreaSample`] per point.
     pub samples: &'a Buffer,
-    /// Temporary storage buffer of at least [`PROBES`](super::PROBES) × 8
-    /// bytes per point. Its contents after the survey are unspecified.
+    /// Temporary storage for sampled heights. Allow at least 8 bytes per
+    /// height (`detail.heights() * 8` bytes per point). The contents are
+    /// unspecified after the survey.
     pub heights: &'a Buffer,
     pub lookups: &'a CoverLookups,
+    /// Choose [`SurveyDetail::Slopes`] if you do not need landforms. This
+    /// reduces temporary height storage from 104 to 40 bytes per point.
+    pub detail: SurveyDetail,
     /// Set to include the cover region at each point. Ignore sample region
     /// fields when false.
     pub owners: bool,
@@ -247,8 +251,12 @@ impl Generator {
         self.survey_cover(encoder, lattice, world, None)
     }
 
-    /// Records a survey of `count` individual points with the same results
-    /// as [`sample_cover_area`](Self::sample_cover_area) at grid points.
+    /// Records a survey of `count` points at the detail level set by
+    /// [`SurveyMemory::detail`]. If you request regions, a point on the grid
+    /// of [`sample_cover_area`](Self::sample_cover_area) gets the same region
+    /// in both surveys. Heights can round differently, so a point near a
+    /// classification threshold can get a different landform.
+    ///
     /// Supply `positions` as a storage buffer of `vec4f` values. Put x and z
     /// in metres relative to the blocks' origin in the first two floats.
     /// Keep points within the reach of `blocks`. A zero last float skips
@@ -317,7 +325,8 @@ impl Generator {
         }
 
         // Use the same region lookup as a full survey of these blocks.
-        let layout = self.layout(blocks.around((buffer, count))?, world)?;
+        let around = blocks.around((buffer, count))?;
+        let layout = self.layout(around, world, SurveyDetail::Slopes)?;
         let lookup = lookups.get(&layout, || self.look_up_cover(&layout, world))?;
         let d = &self.device;
         let claim = Claim {
@@ -366,7 +375,8 @@ impl Generator {
         world: &dyn CoverSource,
         memory: Option<SurveyMemory<'_>>,
     ) -> Result<Area, String> {
-        let layout = self.layout(lattice, world)?;
+        let detail = memory.map_or(SurveyDetail::Landforms, |memory| memory.detail);
+        let layout = self.layout(lattice, world, detail)?;
         let d = &self.device;
         let limits = d.limits();
         let limit = limits
@@ -392,8 +402,8 @@ impl Generator {
         };
         let ground = self.sample_layout(encoder, &layout, &lookup.ground, heights);
 
-        // Label the ground, then hand each position to a region.
-        let labels = planned::Settings::natural(&ground, world.scale());
+        // Measure the ground, then hand each position to a region.
+        let labels = planned::Settings::natural(&ground, world.scale(), detail);
         let owners = memory.is_none_or(|memory| memory.owners);
         let pick = owners.then(|| {
             let positions = &ground.positions;

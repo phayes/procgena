@@ -287,8 +287,12 @@ fn sample_point(i: u32) -> vec4f {
     if p.mode == 2u { return survey(pos) * vec4f(1., 1., 1., probes[i].z); }
     let s = terrain[i];
     if (s.flags & p.required) != p.required || (s.flags & p.excluded) != 0u { return vec4f(0.); }
-    var density = select(0., p.weight, (p.accepted & (1u << s.landform)) != 0u);
-    if p.pitch > 0u {
+    var density = 0.;
+    if p.pitch == 0u {
+        density = select(0., p.weight, (p.accepted & (1u << s.landform)) != 0u);
+    } else {
+        // Blend the densities at the four surrounding grid nodes. The survey
+        // may have skipped the landform at this candidate.
         // Probe positions are whole 1/256 m, so this conversion is exact.
         let offset = vec2i(pos * 256.) - p.nodes;
         let node = offset / p.node_step;

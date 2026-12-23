@@ -15,6 +15,30 @@ use procgena_terrain::{
 pub const PROBES: u32 = 13;
 const CELL: f64 = 64.;
 
+/// Whether to identify the landform at each survey point. Both options measure
+/// height and slope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurveyDetail {
+    /// Sample 13 heights per point to identify landforms such as ridges and
+    /// valleys.
+    Landforms,
+    /// Sample five heights per point and set [`AreaSample::landform`] to
+    /// [`AreaSample::UNLABELLED`]. All other fields are bit-for-bit identical
+    /// to those from [`Self::Landforms`].
+    Slopes,
+}
+
+impl SurveyDetail {
+    /// Returns the number of heights sampled per point, including the height
+    /// at the point itself.
+    pub const fn heights(self) -> u32 {
+        match self {
+            Self::Landforms => PROBES,
+            Self::Slopes => 5,
+        }
+    }
+}
+
 /// One row-major survey result. Gradients are symmetric differences over a
 /// 1/16 m interval; the bending stencil is scaled with the regional plan.
 #[repr(C)]
@@ -23,7 +47,8 @@ pub struct AreaSample {
     pub height: f32,
     pub elevation: f32,
     pub gradient: [f32; 2],
-    /// Index in [Landform::ALL].
+    /// Index into [`Landform::ALL`]. A [`SurveyDetail::Slopes`] survey sets
+    /// this to [`Self::UNLABELLED`].
     pub landform: u32,
     /// Bits in [Flags::NAMED] order.
     pub flags: u32,
@@ -35,12 +60,28 @@ pub struct AreaSample {
     pub region: [i32; 2],
 }
 impl AreaSample {
+    /// Value of [`Self::landform`] when the survey skipped landforms. Check
+    /// for this value before calling [`Self::labels`].
+    pub const UNLABELLED: u32 = u32::MAX;
+
     /// The key in [`region`](Self::region).
     pub fn region_key(&self) -> RegionKey {
         RegionKey(self.region.into())
     }
 
+    /// Returns the landform and flags at this point. If the survey skipped
+    /// landforms, read the flag bits from [`Self::flags`] directly.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Self::landform`] is [`Self::UNLABELLED`] or any other
+    /// invalid index into [`Landform::ALL`].
     pub fn labels(&self) -> Labels {
+        assert_ne!(
+            self.landform,
+            Self::UNLABELLED,
+            "This survey didn't measure landforms"
+        );
         let mut flags = Flags::NONE;
         for (i, (flag, _)) in Flags::NAMED.into_iter().enumerate() {
             if self.flags & (1 << i) != 0 {
@@ -152,6 +193,10 @@ pub(super) struct Settings {
     /// probes. Together with `margin`, this locates them in [`Blended`].
     ring: u32,
     margin: u32,
+    /// Number of heights per point. Only a full survey includes the eight
+    /// heights used to classify the landform.
+    probes: u32,
+    pad: u32,
 }
 
 /// Returns the bend in 1/m at which ground counts as curved at `scale`.
@@ -160,10 +205,11 @@ fn curvature(scale: WorldScale) -> f32 {
 }
 
 impl Settings {
-    /// Builds settings for classifying landforms on ground without water or
-    /// roads. Pass the World scale used to sample `ground`.
-    pub(super) fn natural(ground: &Blended, scale: WorldScale) -> Self {
+    /// Configures a survey of ground without water or roads. Use the same
+    /// World scale and survey detail that produced `ground`.
+    pub(super) fn natural(ground: &Blended, scale: WorldScale, detail: SurveyDetail) -> Self {
         Self {
+            probes: detail.heights(),
             count: ground.count,
             stride: ground.stride,
             ring: ground.ring,
@@ -356,6 +402,8 @@ impl Index {
             points: u32::from(sites.is_some()),
             ring: 0,
             margin: 0,
+            probes: PROBES,
+            pad: 0,
         };
         Ok(Self {
             settings,

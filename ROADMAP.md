@@ -1884,9 +1884,12 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
      (`BlendedLand::with_shared_ground`), in up to about 70 MB on the GPU.
      The nodes of a blend double as each other's probes for landforms if
      those lie 1 to 48 whole nodes away, as they do for the built-in Biomes
-     at the default scale. Footprints and ties are settled on the GPU, so
-     the number of priorities adds no reads. Buffers fit the candidates a
-     layer's density leads to expect, and a tile with more is placed again.
+     at the default scale. A candidate of a rule that blends takes its
+     density from those nodes, so on blended ground only its height and
+     slope are sampled: 5 heights instead of 13. Footprints and ties are
+     settled on the GPU, so the number of priorities adds no reads. Buffers
+     fit the candidates a layer's density leads to expect, and a tile with
+     more is placed again.
      Limits that remain:
      - A request waits for the GPU more than once if it has more than 24
        tiles, 48 MiB of working memory or 4096 comparisons between tiles, if
@@ -1900,8 +1903,10 @@ cross-boundary exclusions, sparse readbacks and streaming throughput.
        samples of tiles that cover the same nodes would save up to half of
        that work where several regions meet.
      - Each node of a blend still samples four heights 1/32 m away for its
-       slope. They are about 70% of the heights a blend samples, and a
-       slope worked out from the noise itself could replace them.
+       slope, about 70% of the heights a blend samples. Slopes worked out
+       from the noise itself were tried on 2026-12-23 and dropped: they made
+       placement up to 10% faster, but moved some copies and tilted rocks on
+       sharp ridges differently.
      - After a lost device, Ecotopes are placed again and new assets are
        generated on the new renderer (`procgena_core_bevy::RenderCompute`),
        but an app doesn't recover fully yet. The render world still keeps

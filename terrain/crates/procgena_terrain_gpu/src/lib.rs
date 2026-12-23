@@ -16,7 +16,7 @@ pub use classification::{
 };
 pub use field::{
     Area, AreaSample, Border, ClaimRecords, CoverLookups, Field, Grid, Ground, PROBES, PointBlocks,
-    SAMPLE_BLOCK, Source, SurveyMemory,
+    SAMPLE_BLOCK, Source, SurveyDetail, SurveyMemory,
 };
 pub use gpu::SHADERS;
 pub use mesh::{BuildProgress, Chunk, Hit, Info, PROFILE, Refinement, Report, Vertex};

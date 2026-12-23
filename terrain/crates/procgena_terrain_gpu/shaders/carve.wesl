@@ -1,8 +1,8 @@
 // Each station is part of an existing regional plan. Eligibility, distance,
 // cutting, filling and classification are evaluated independently per point.
 import package::procgena_gradient::terrain_hash;
-import package::stencil::{EPSILON,offset_at};
-import package::survey::Survey;
+import package::stencil::{EPSILON,PROBES,offset_at};
+import package::survey::{Survey,UNLABELLED};
 public import workgroup::context::WORKGROUP_SIZE;
 
 struct Settings {
@@ -14,6 +14,9 @@ struct Settings {
     // and margin is the number of extra samples on each side. Both are zero
     // when each position has its own probes.
     ring:u32, margin:u32,
+    // Number of heights per point. A full survey uses PROBES. Skipping
+    // landforms leaves the centre and four heights for slope.
+    probes:u32, pad:u32,
 }
 struct Station {
     line:vec4f, section:vec4f,
@@ -270,7 +273,9 @@ fn carve(@builtin(global_invocation_id) id:vec3u){
 // k selects the position itself (0), a neighbour used to measure how the
 // ground bends (1–8), or a nearby point used to measure slope (9–12).
 fn probe(p:u32,k:u32)->vec2f {
-    if cfg.ring==0u {return ground[p+k*cfg.count];}
+    // Without the eight heights used to identify landforms, slope probes 9–12
+    // occupy slots 1–4 directly after the centre.
+    if cfg.ring==0u {return ground[p+select(k,k+cfg.probes-PROBES,k>8u)*cfg.count];}
     // The grid holds the centre and shape samples. The four groups of slope
     // samples follow it in the buffer, one group per direction.
     if k>8u {return ground[arrayLength(&ground)-(13u-k)*cfg.count+p];}
@@ -302,7 +307,9 @@ fn label(y:f32,p:u32,g:vec2f,flags:u32)->u32 {
 fn surveyed(p:u32,c:Context)->Survey {
     let y=probe(p,0u);
     let g=vec2f(probe(p,9u).x-probe(p,10u).x,probe(p,11u).x-probe(p,12u).x)/(2.*EPSILON);
-    return Survey(y.x,y.y,g,label(y.x,p,g,c.flags),c.flags&63u,c.water_distance,c.road_distance,vec2i(0));
+    var landform=UNLABELLED;
+    if cfg.probes==PROBES {landform=label(y.x,p,g,c.flags);}
+    return Survey(y.x,y.y,g,landform,c.flags&63u,c.water_distance,c.road_distance,vec2i(0));
 }
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn survey_labels(@builtin(global_invocation_id) id:vec3u){

@@ -1,3 +1,6 @@
+// A survey that skips landforms writes this value to Survey.landform. It
+// matches AreaSample::UNLABELLED.
+public const UNLABELLED = 0xffffffffu;
 // One surveyed position. Matches AreaSample in field/planned.rs.
 public struct Survey {
     height: f32,

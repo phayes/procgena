@@ -4,7 +4,7 @@ mod ground;
 mod planned;
 pub use cover::{ClaimRecords, CoverLookups, SurveyMemory};
 pub use ground::Ground;
-pub use planned::{Area, AreaSample, PROBES, PointBlocks};
+pub use planned::{Area, AreaSample, PROBES, PointBlocks, SurveyDetail};
 mod regions;
 use crate::{
     Generator,
@@ -180,6 +180,10 @@ struct Params {
     margin: u32,
     ring: u32,
     sites: u32,
+    /// Number of heights per position when `margin` is zero. Use 1 for height
+    /// alone or [`SurveyDetail::heights`] for a survey.
+    probes: u32,
+    pad: u32,
     zones: [Zone; MAX_ZONES],
     edges: [Edge; MAX_EDGES],
 }
@@ -346,8 +350,8 @@ impl Generator {
             survey,
             sites,
         } = lattice;
-        let len =
-            sites.map_or(stride * rows, |(_, n)| n) * if survey { planned::PROBES } else { 1 };
+        let probes = if survey { planned::PROBES } else { 1 };
+        let len = sites.map_or(stride * rows, |(_, n)| n) * probes;
         let nx = (stride + 7).div_ceil(8);
         let nz = (rows + 7).div_ceil(8);
         let mut borders = Borders::new(first, nx * nz);
@@ -447,6 +451,8 @@ impl Generator {
             margin: 0,
             ring: 0,
             sites: 0,
+            probes,
+            pad: 0,
             zones: borders.zones,
             edges: borders.edges,
         };

@@ -230,6 +230,9 @@ impl Lists {
 /// those blocks can reuse the lookup.
 pub(super) struct Lookup {
     pub settings: Buffer,
+    /// Settings for point surveys that skip landforms. Grid surveys always
+    /// include landforms, so they leave this unset.
+    slopes: Option<Buffer>,
     octaves: Buffer,
     blocks: Buffer,
     reliefs: Buffer,
@@ -250,7 +253,8 @@ impl Lookup {
             &self.lists,
             &self.rows,
         ];
-        buffers.into_iter().map(Buffer::size).sum()
+        let all = buffers.into_iter().chain(&self.slopes);
+        all.map(Buffer::size).sum()
     }
 }
 
@@ -261,9 +265,14 @@ pub(super) struct Layout<'a> {
     lattice: Lattice<'a>,
     /// Total height count, including probe samples.
     len: u64,
+    /// Selects which heights to sample. Both detail levels use the same region
+    /// lookup for a given set of point blocks.
+    pub detail: SurveyDetail,
     /// Shape probe offset in metres, or zero for probes taken from the grid.
     stencil: f64,
-    /// Maximum probe distance from a sample, in metres.
+    /// Extra reach in metres for heights sampled separately from the grid. For
+    /// individual points, allow for a full survey even when skipping
+    /// landforms.
     around: f64,
     /// Extra samples on each side of the grid, as in [`Blended`].
     pub margin: u32,
@@ -381,16 +390,20 @@ impl Generator {
         lattice: Lattice<'_>,
         world: &dyn BlendSource,
     ) -> Result<Blended, String> {
-        let layout = self.layout(lattice, world)?;
+        let layout = self.layout(lattice, world, SurveyDetail::Landforms)?;
         let lookup = self.look_up(&layout, world)?;
         Ok(self.sample_layout(encoder, &layout, &lookup, None))
     }
 
-    /// Plans samples for `lattice` or returns an error if they exceed device limits.
+    /// Plans the heights to sample for `lattice` at the scale of `world`. Use
+    /// [`SurveyDetail::Slopes`] only for individual points. Passing it for a
+    /// grid triggers a debug assertion. Returns an error for an invalid scale
+    /// or lattice, or if the samples exceed device limits.
     pub(super) fn layout<'a>(
         &self,
         lattice: Lattice<'a>,
         world: &dyn BlendSource,
+        detail: SurveyDetail,
     ) -> Result<Layout<'a>, String> {
         let Lattice {
             first,
@@ -400,6 +413,7 @@ impl Generator {
             survey,
             sites,
         } = lattice;
+        debug_assert!(detail == SurveyDetail::Landforms || sites.is_some());
         let limits = self.device.limits();
         let limit = limits
             .max_storage_buffer_binding_size
@@ -430,7 +444,7 @@ impl Generator {
                 let lattice = u64::from(stride) * u64::from(rows);
                 (lattice.saturating_add(count.saturating_mul(4)), 0.)
             }
-            (true, None) => (count.saturating_mul(planned::PROBES.into()), shape),
+            (true, None) => (count.saturating_mul(detail.heights().into()), shape),
             (false, _) => (count, 0.),
         };
 
@@ -454,6 +468,7 @@ impl Generator {
                 ..lattice
             },
             len,
+            detail,
             stencil,
             around,
             margin,
@@ -462,7 +477,10 @@ impl Generator {
         })
     }
 
-    /// Collects nearby regions for each sample block in `layout`.
+    /// Finds the regions that can affect each block in `layout`. Point surveys
+    /// of the same blocks can reuse the result at either detail level. Returns
+    /// an error for invalid World data or if the lookup exceeds region,
+    /// coordinate or storage limits.
     pub(super) fn look_up(
         &self,
         layout: &Layout<'_>,
@@ -482,8 +500,8 @@ impl Generator {
             step,
             stride,
             rows,
+            survey,
             sites,
-            ..
         } = lattice;
         let d = &self.device;
         let limits = d.limits();
@@ -594,12 +612,23 @@ impl Generator {
             margin,
             ring,
             sites: if margin > 0 { count } else { 0 },
+            probes: if survey {
+                SurveyDetail::Landforms.heights()
+            } else {
+                1
+            },
+            pad: 0,
             zones: Zeroable::zeroed(),
             edges: Zeroable::zeroed(),
+        };
+        let slopes = Params {
+            probes: SurveyDetail::Slopes.heights(),
+            ..params
         };
         desc.blocks.extend_from_slice(&desc.bumps);
         Ok(Lookup {
             settings: upload(d, "field settings", &[params]),
+            slopes: sites.map(|_| upload(d, "slope survey settings", &[slopes])),
             octaves: upload(d, "octaves", &desc.transforms),
             blocks: upload(d, "field origins and bumps", &desc.blocks),
             reliefs: upload(d, "terrains", &terrains.reliefs),
@@ -627,6 +656,13 @@ impl Generator {
             Some(heights) => heights.clone(),
             None => storage(d, "blended terrain field", bytes, U::COPY_SRC),
         };
+        let settings = match layout.detail {
+            SurveyDetail::Landforms => &lookup.settings,
+            SurveyDetail::Slopes => lookup
+                .slopes
+                .as_ref()
+                .expect("only points are surveyed without landforms"),
+        };
         let whole = |i: u32, buffer| (i, buffer, Buffer::size(buffer));
         let mut pass = encoder.begin_compute_pass(&Default::default());
         self.k
@@ -634,7 +670,7 @@ impl Generator {
             .bind_sized(
                 d,
                 &[
-                    whole(0, &lookup.settings),
+                    whole(0, settings),
                     whole(1, &lookup.octaves),
                     whole(2, &lookup.blocks),
                     whole(3, &positions),

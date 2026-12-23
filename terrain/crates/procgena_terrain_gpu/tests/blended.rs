@@ -12,8 +12,8 @@ use procgena_terrain::{
     TerrainOptions,
 };
 use procgena_terrain_gpu::{
-    AreaSample, Captured, Chunk, ClaimRecords, CoverLookups, Generator, Grid, Ground, PROBES,
-    PointBlocks, Source, SurveyMemory,
+    AreaSample, Captured, Chunk, ClaimRecords, CoverLookups, Generator, Grid, Ground, PointBlocks,
+    Source, SurveyDetail, SurveyMemory,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1083,9 +1083,22 @@ fn survey_area(
     bytemuck::cast_slice(&read(d, q, area.samples())).to_vec()
 }
 
-/// Surveys `points` in `sample_cover_points` format using oversized buffers
-/// prefilled with unrelated data.
+/// Returns a full survey of `points`, including landforms and cover regions.
 fn survey_points(
+    gpu: &Gpu,
+    world: &dyn CoverSource,
+    blocks: PointBlocks,
+    points: &[[f32; 4]],
+    lookups: &CoverLookups,
+) -> Vec<AreaSample> {
+    survey_points_for(SurveyDetail::Landforms, gpu, world, blocks, points, lookups)
+}
+
+/// Surveys `points` in `sample_cover_points` format at the requested detail
+/// level. Oversized, prefilled buffers let the test check for writes past the
+/// requested samples.
+fn survey_points_for(
+    detail: SurveyDetail,
     (d, q, g): &Gpu,
     world: &dyn CoverSource,
     blocks: PointBlocks,
@@ -1106,8 +1119,9 @@ fn survey_points(
     let samples = used(size_of::<AreaSample>());
     let memory = SurveyMemory {
         samples: &samples,
-        heights: &used(PROBES as usize * 8),
+        heights: &used(detail.heights() as usize * 8),
         lookups,
+        detail,
         owners: true,
     };
 
@@ -1273,6 +1287,19 @@ fn surveys_in_the_same_blocks_look_up_their_regions_once() {
         .map(|points| survey_points(&gpu, &world, blocks, points, &shared));
     assert_eq!(asked(), once);
 
+    // Check both orders. Only the first survey should look up regions.
+    let details = [SurveyDetail::Landforms, SurveyDetail::Slopes];
+    for order in [details, [SurveyDetail::Slopes, SurveyDetail::Landforms]] {
+        let shared = CoverLookups::default();
+        let before = asked();
+        let [first, second] = order.map(|detail| {
+            survey_points_for(detail, &gpu, &world, blocks, &points(500, 37), &shared);
+            asked()
+        });
+        assert!(first > before && second == first, "{order:?}");
+    }
+    let once = asked();
+
     for (points, reused) in others.iter().zip(&reused) {
         let fresh = survey_points(&gpu, &world, blocks, points, &CoverLookups::default());
         let bytes = bytemuck::cast_slice::<AreaSample, u8>;
@@ -1288,6 +1315,80 @@ fn surveys_in_the_same_blocks_look_up_their_regions_once() {
     };
     survey_points(&gpu, &world, next, &points(90, 37), &shared);
     assert!(asked() > once);
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
+fn leaving_out_landforms_changes_nothing_else() {
+    let gpu = setup();
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+        Ok(recipes[kind(key)].clone())
+    });
+    let world = Covered::new(world, 300.0, 30.0);
+    let mut forms = std::collections::HashSet::new();
+    for middle in [world.world.junction_point(), world.meeting_point(3)] {
+        for width in [1.0, 32.0] {
+            // Set the last float to zero to skip every seventh point, starting
+            // at index zero.
+            let points: Vec<[f32; 4]> = (0..5000)
+                .map(|i| {
+                    let [x, z] = [37, 71].map(|n| (i * n % 25_013) as f32 / 256.0 - 48.0);
+                    [x, z, 1.0, if i % 7 == 0 { 0.0 } else { 1.0 }]
+                })
+                .collect();
+            let blocks = PointBlocks {
+                origin: (middle / width).floor() * width,
+                reach: 64.0,
+                width,
+            };
+            let details = [SurveyDetail::Landforms, SurveyDetail::Slopes];
+            let run = |detail, lookups: &CoverLookups| {
+                survey_points_for(detail, &gpu, &world, blocks, &points, lookups)
+            };
+
+            // Compare each survey with its own fresh lookup, then check that
+            // sharing a lookup gives identical results in either order.
+            let [full, slopes] = details.map(|detail| run(detail, &CoverLookups::default()));
+            for order in [details, [SurveyDetail::Slopes, SurveyDetail::Landforms]] {
+                let shared = CoverLookups::default();
+                for detail in order {
+                    let alone = if detail == SurveyDetail::Slopes {
+                        &slopes
+                    } else {
+                        &full
+                    };
+                    for (i, (a, b)) in run(detail, &shared).iter().zip(alone).enumerate() {
+                        assert!(i % 7 == 0 || bytemuck::bytes_of(a) == bytemuck::bytes_of(b));
+                    }
+                }
+            }
+
+            for (i, (full, slopes)) in full.iter().zip(&slopes).enumerate() {
+                if i % 7 == 0 {
+                    continue;
+                }
+                assert_eq!(slopes.landform, AreaSample::UNLABELLED);
+                let expected = AreaSample {
+                    landform: AreaSample::UNLABELLED,
+                    ..*full
+                };
+                assert_eq!(bytemuck::bytes_of(slopes), bytemuck::bytes_of(&expected));
+                forms.insert(full.labels().landform);
+            }
+        }
+    }
+    assert!(forms.len() >= 2, "{forms:?}");
+}
+
+#[test]
+#[should_panic(expected = "didn't measure landforms")]
+fn a_landform_that_was_not_measured_cannot_be_read() {
+    let sample = AreaSample {
+        landform: AreaSample::UNLABELLED,
+        ..bytemuck::Zeroable::zeroed()
+    };
+    sample.labels();
 }
 
 #[test]
