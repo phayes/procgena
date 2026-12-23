@@ -2695,7 +2695,11 @@ Replaces [TB](#tb-cheap-borders)'s border field on the GPU.
   - faster placement: merging the GPU passes of a tile, and preparing
     tiles on the CPU while the GPU works on earlier ones;
   - on an RTX 3050 the rotations of a rock garden's copies differ in
-    their last bits from one run to the next. The cause isn't known.
+    their last bits from one run to the next. The cause isn't known;
+  - a Mac and an RTX 3050 place slightly different copies near borders:
+    their counts differ in 3 of 12 rock garden squares, by up to 26
+    copies of about 23,400. D6a promises the same result only on one
+    platform, so this matters once a World is shared between machines.
 - **Decided by the user 2026-12-22,** for generated Worlds:
   - Terrains keep blending by their heights, as built: no contrast
     correction, and no merging of terrains that share a wavelength. The

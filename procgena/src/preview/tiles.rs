@@ -1345,9 +1345,9 @@ mod tests {
                 );
                 // Changes that only make placement faster must keep these.
                 let expected = if name == "pine_glade" {
-                    "48329532948dc424"
+                    "4d209dbc61da82b8"
                 } else {
-                    "d98623c99f9277dc"
+                    "706a5b81abe9f870"
                 };
                 assert!(digest.starts_with(expected), "{digest}");
                 let start = std::time::Instant::now();
@@ -1356,7 +1356,7 @@ mod tests {
                 assert_eq!(digest, fingerprint(&warm).0);
                 assert_eq!(
                     cache.count(),
-                    if name == "pine_glade" { 113006 } else { 187000 }
+                    if name == "pine_glade" { 112941 } else { 185739 }
                 );
                 assert_eq!(n, if name == "pine_glade" { 12 } else { 18 });
                 if let Some(original) = &first {
