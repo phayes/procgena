@@ -22,9 +22,9 @@ use crate::recipes;
 use bevy::render::{render_resource::TextureId, texture::GpuImage};
 use glam::{DVec2, Vec2, Vec3, Vec4};
 use land::Land;
-pub(super) use land::{Outline, outline};
+pub(super) use land::{Outline, outline, regions};
 use procgena_gpu::Specimen;
-use procgena_terrain::ChunkKey;
+use procgena_terrain::{BorderWarp, ChunkKey, lookup::BlendSource};
 use procgena_terrain_gpu::{Chunk, Field, Generator, Grid, Info};
 use refinement::Job;
 use std::{sync::Arc, time::Instant};
@@ -66,6 +66,8 @@ pub struct TerrainView {
     /// clicked, which is also where the orbit pivot was set. `None` until
     /// the first click; Fit keeps it.
     pub figure_at: Option<Vec3>,
+    /// Controls the shape of ground borders in Terrain and Biome previews.
+    pub warp: BorderWarp,
 }
 
 // Use the shared settings themselves. A single key can represent many
@@ -76,6 +78,7 @@ pub(super) struct TerrainKey {
     neighbours: Specimen,
     /// The region a Biome preview shows, whose ground is drawn then.
     region: Option<Arc<Region>>,
+    warp: BorderWarp,
     seed: u32,
     extent: u8,
 }
@@ -105,6 +108,7 @@ impl Default for TerrainView {
             pending_pick: None,
             figure: false,
             figure_at: None,
+            warp: BorderWarp::default(),
         }
     }
 }
@@ -123,6 +127,7 @@ impl TerrainView {
             recipe: centre.clone(),
             neighbours: outside.clone(),
             region: None,
+            warp: self.warp,
             seed: active.seed(),
             extent: self.extent,
         }
@@ -147,6 +152,7 @@ impl TerrainView {
             pitch: view.pitch,
             zoom: view.zoom,
             pan: Vec2::from_array(view.pan) * (0.5 * dim.min_element()) / dim,
+            warp: region.ground.graph().options().warp,
             biome: true,
             ..Self::default()
         };
@@ -251,6 +257,7 @@ impl PartialEq for TerrainKey {
 impl TerrainKey {
     fn same_source(&self, other: &Self) -> bool {
         self.seed == other.seed
+            && self.warp == other.warp
             && self.region.is_some() == other.region.is_some()
             && self.recipe == other.recipe
             && self.neighbours == other.neighbours
@@ -260,6 +267,7 @@ impl TerrainKey {
         Ok(match &self.region {
             Some(region) => Ground::Biome(region.clone()),
             None => Ground::Terrain(Box::new(Land::new(
+                self.warp,
                 self.seed,
                 recipes::terrain(&self.recipe)?,
                 recipes::terrain(&self.neighbours)?,
@@ -391,15 +399,6 @@ pub(super) struct Scene {
 enum Surface {
     Mesh(Box<cache::Cache>),
     Field { field: Field, range: Buffer },
-}
-
-pub(super) fn area_km2(points: &[DVec2]) -> f64 {
-    let twice = points
-        .iter()
-        .zip(points.iter().cycle().skip(1))
-        .map(|(a, b)| a.perp_dot(*b))
-        .sum::<f64>();
-    twice.abs() / 2_000_000.
 }
 
 impl Stage {
@@ -583,7 +582,7 @@ impl Stage {
             region: RegionStats {
                 grid,
                 area_km2: outline.area_km2,
-                neighbours: outline.centre.len(),
+                neighbours: outline.neighbours,
             },
             ground,
         })
@@ -630,6 +629,7 @@ impl Stage {
             self.drawn = None;
             let scene = if let Some(mut scene) = self.scene.take().filter(|s| {
                 s.key.seed == key.seed
+                    && s.key.warp == key.warp
                     && s.key.extent == key.extent
                     && s.key.region.is_some() == key.region.is_some()
             }) {

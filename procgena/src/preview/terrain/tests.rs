@@ -1,5 +1,8 @@
 use super::*;
-use procgena_terrain::TerrainRecipe;
+use procgena_terrain::{
+    TerrainRecipe,
+    lookup::{Warp, region_on_ground},
+};
 
 /// The built-in Terrain recipe `key`, from Studio's library of built-in
 /// recipes.
@@ -371,18 +374,49 @@ fn region_and_wide_show_the_same_place_at_two_densities() {
 }
 
 #[test]
-fn area_in_square_kilometres_handles_warped_edges_and_both_windings() {
-    let mut polygon = [
-        (0., 0.),
-        (1000., 0.),
-        (1000., 2000.),
-        (500., 1500.),
-        (0., 2000.),
-    ]
-    .map(|(x, y)| DVec2::new(x, y));
-    assert_eq!(area_km2(&polygon), 1.75);
-    polygon.reverse();
-    assert_eq!(area_km2(&polygon), 1.75);
+fn outline_measures_the_region_however_its_borders_wander() {
+    let recipe = Specimen::of(&terrain("mountains")).seeded(3);
+    for (amplitude, wavelength, octaves) in [(50., 400., 2), (2400., 2400., 4)] {
+        let mut view = TerrainView::default();
+        let plain = view.key(&recipe, None);
+        view.warp = BorderWarp {
+            amplitude,
+            wavelength,
+            octaves,
+        };
+        let key = view.key(&recipe, None);
+        assert!((key == plain) == (view.warp == BorderWarp::default()));
+        let ground = key.ground().unwrap();
+        let outline = ground.outline().unwrap();
+
+        // Estimate area by counting grid points inside the region, 40 m apart.
+        let land = blended(&ground);
+        let warp = Warp::new(3, &view.warp).unwrap();
+        let region = |p| region_on_ground(land.graph(), &warp, p).unwrap();
+        let home = region(DVec2::ZERO);
+        let points = (-200..200).flat_map(|z| (-200..200).map(move |x| (x, z)));
+        let held = points
+            .filter(|&(x, z)| region(DVec2::new(x.into(), z.into()) * 40.) == home)
+            .count();
+        let area = held as f64 * 40_f64.powi(2) * 1e-6;
+        assert!(
+            (outline.area_km2 / area - 1.).abs() < 0.01,
+            "{} km² for {area} km²",
+            outline.area_km2
+        );
+        assert!((3..=12).contains(&outline.neighbours));
+
+        // Check for gaps at corners. Only the outer ends of neighbouring
+        // borders may have unmatched endpoints.
+        let lines = || outline.centre.iter().chain(&outline.others);
+        let mut ends = std::collections::HashMap::new();
+        for p in lines().flat_map(|line| [line[0], line[line.len() - 1]]) {
+            *ends.entry(p.to_array().map(f64::to_bits)).or_insert(0) += 1;
+        }
+        for p in outline.centre.iter().flatten() {
+            assert!(ends[&p.to_array().map(f64::to_bits)] >= 2, "gap at {p}");
+        }
+    }
 }
 
 #[test]

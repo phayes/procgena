@@ -1,7 +1,7 @@
 //! Region and all its refinements use one fixed world-to-camera transform.
 //! Only the density of samples and the visible working set change.
 use super::render::View;
-use super::terrain::{Outline, outline};
+use super::terrain::{Outline, outline, regions};
 use glam::{DVec2, Vec2, Vec3};
 use procgena_biome::{
     Biome, BlendedLand, EcotopePlacement, EcotopeRule, PlacementArea, PlacementInput,
@@ -9,7 +9,7 @@ use procgena_biome::{
 };
 use procgena_core::{FlatGround, Ground, GroundSample};
 use procgena_gpu::Specimen;
-use procgena_terrain::{ElevationOptions, Labels, RegionGraph, RegionKey};
+use procgena_terrain::{BorderWarp, ElevationOptions, Labels, RegionKey};
 use std::{collections::BTreeSet, sync::Arc};
 
 /// How much wider the land shown is than the centre region, so that its
@@ -24,12 +24,18 @@ pub(super) struct Biomes {
     pub around: Arc<Biome>,
     /// The World seed.
     pub seed: u32,
+    /// Controls the shape of ground borders between regions.
+    pub warp: BorderWarp,
 }
 
 impl Biomes {
     /// Reads the settings of the Biome `spec`, and those of `around`, the
     /// Biome of the neighbouring regions. Without one, they hold `spec` too.
-    pub fn read(spec: &Specimen, around: Option<&Specimen>) -> Result<Self, String> {
+    pub fn read(
+        spec: &Specimen,
+        around: Option<&Specimen>,
+        warp: BorderWarp,
+    ) -> Result<Self, String> {
         let centre = Arc::new(crate::recipes::biome(spec)?);
         let around = match around {
             Some(other) => Arc::new(crate::recipes::biome(other)?),
@@ -39,6 +45,7 @@ impl Biomes {
             centre,
             around,
             seed: spec.seed(),
+            warp,
         })
     }
 
@@ -50,6 +57,7 @@ impl Biomes {
             around: centre.clone(),
             centre,
             seed,
+            warp: BorderWarp::default(),
         }
     }
 
@@ -69,6 +77,7 @@ impl Biomes {
             centre: edited(&self.centre),
             around: edited(&self.around),
             seed: self.seed,
+            warp: self.warp,
         }
     }
 
@@ -77,6 +86,7 @@ impl Biomes {
         let same =
             |a: &Biome, b: &Biome| a.terrain.options == b.terrain.options && a.borders == b.borders;
         self.seed == other.seed
+            && self.warp == other.warp
             && same(&self.centre, &other.centre)
             && same(&self.around, &other.around)
     }
@@ -287,7 +297,7 @@ impl Region {
     /// fewer samples.
     pub fn with_detail(biomes: &Biomes, thumbnail: bool) -> Result<Arc<Region>, String> {
         let seed = biomes.seed;
-        let graph = RegionGraph::new(Default::default(), seed).map_err(|e| e.to_string())?;
+        let graph = regions(biomes.warp, seed)?;
         let around = biomes.around.clone();
         let ground = BlendedLand::new(graph, seed, ElevationOptions::default(), move |_| {
             Ok(around.clone())

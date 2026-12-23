@@ -13,6 +13,7 @@ pub(crate) use library::Library as StudioLibrary;
 #[cfg(test)]
 pub(crate) use library::STUDIO_GROUP;
 use procgena_gpu::Specimen;
+use procgena_terrain::BorderWarp;
 
 pub struct StudioPlugin;
 impl Plugin for StudioPlugin {
@@ -113,6 +114,34 @@ struct Editor {
     initialised: bool,
 }
 
+/// Maximum border displacement in metres for previews and World settings.
+const WIDEST_WARP: f64 = 5000.;
+
+/// Parses and validates `--warp` (for example, `1600,2400,4`). Supply maximum
+/// displacement and longest wavelength in metres, then the number of detail levels.
+fn border_warp(value: Option<std::ffi::OsString>) -> Result<BorderWarp, String> {
+    let value = value.unwrap_or_default();
+    let parts: Vec<_> = value.to_str().unwrap_or_default().split(',').collect();
+    let read = || {
+        let &[amplitude, wavelength, octaves] = parts.as_slice() else {
+            return None;
+        };
+        Some(BorderWarp {
+            amplitude: amplitude.trim().parse().ok()?,
+            wavelength: wavelength.trim().parse().ok()?,
+            octaves: octaves.trim().parse().ok()?,
+        })
+    };
+    let warp = read().ok_or("Expected --warp <metres>,<wiggle length>,<wiggle detail>")?;
+    warp.validate().map_err(|e| format!("--warp: {e}"))?;
+    if warp.amplitude > WIDEST_WARP {
+        return Err(format!(
+            "--warp: borders can wander at most {WIDEST_WARP} m here"
+        ));
+    }
+    Ok(warp)
+}
+
 impl Editor {
     fn launch(library: Library, mut args: impl Iterator<Item = std::ffi::OsString>) -> Self {
         let mut state = Self::new(library);
@@ -137,6 +166,10 @@ impl Editor {
                 Some("--map") => state.terrain.set_map(true),
                 Some("--wide") => state.terrain.extent = TerrainView::WIDE,
                 Some("--no-borders") => state.terrain.borders = false,
+                Some("--warp") => match border_warp(args.next()) {
+                    Ok(warp) => state.terrain.warp = warp,
+                    Err(problem) => state.library.note = problem,
+                },
                 Some("--figure") => {
                     state.view.figure = true;
                     state.terrain.figure = true;

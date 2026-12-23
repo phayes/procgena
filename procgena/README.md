@@ -256,7 +256,14 @@ cargo run --locked -p procgena -- --terrain --recipe islands --neighbours shallo
 cargo run --locked -p procgena -- --terrain --recipe desert --neighbours self
 cargo run --locked -p procgena -- --terrain --wire
 cargo run --locked -p procgena -- --terrain --tags --map
+cargo run --locked -p procgena -- --terrain --recipe islands --neighbours shallow_ocean --wide --map --warp 1600,2400,4
 ```
+
+`--warp` sets how much the borders of the ground wander, here and in the
+Biome editor: the most a border can move, the length of its largest wiggles (both
+in metres), and how fine the wiggles get, from 1 to 6. It must come in that
+order, and the first can't exceed the second or 5,000 m. A World sets its own under
+**Geography**.
 
 The inspector controls elevation, erosion, swells, hills, mountains
 and borders. **Base elevation** (`base.elevation`) adds a signed offset

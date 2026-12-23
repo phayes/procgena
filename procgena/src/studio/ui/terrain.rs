@@ -498,6 +498,34 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn a_warp_can_be_chosen_at_launch() {
+        let launch = |value: &str| {
+            let args = ["--terrain", "--warp", value].map(Into::into);
+            Editor::launch(Library::open(None), args.into_iter())
+        };
+        let editor = launch("1600, 2400, 4");
+        let warp = editor.terrain.warp;
+        assert_eq!(
+            (warp.amplitude, warp.wavelength, warp.octaves),
+            (1600., 2400., 4)
+        );
+        assert_eq!(editor.library.note, launch("50,400,2").library.note);
+
+        // Invalid launch settings preserve the existing borders.
+        for (value, problem) in [
+            ("1600,2400", "Expected --warp"),
+            ("far,2400,4", "Expected --warp"),
+            ("2500,2400,4", "--warp: "),
+            ("6000,9000,4", "--warp: "),
+        ] {
+            let editor = launch(value);
+            assert_eq!(editor.terrain.warp, Default::default());
+            let note = &editor.library.note;
+            assert!(note.starts_with(problem), "{value}: {note}");
+        }
+    }
+
+    #[test]
     fn self_and_a_saved_copy_of_the_active_recipe_are_different_choices() {
         for choice in ["self", "mountains"] {
             let mut editor = Editor::launch(

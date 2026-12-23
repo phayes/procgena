@@ -29,6 +29,7 @@ use bevy::render::{
 use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui::TextureId};
 use procgena_core::library::Library;
 use procgena_gpu::{Generator, GpuMesh, Specimen};
+use procgena_terrain::BorderWarp;
 pub use render::{AssetLod, View};
 use render::{Stage, Target};
 use std::{
@@ -461,6 +462,7 @@ impl Preview {
             around: neighbour
                 .filter(|other| specimen.kind == BIOME && other.kind == BIOME)
                 .cloned(),
+            warp: self.terrain.warp,
         }
     }
 
@@ -491,12 +493,18 @@ struct Subject {
     /// The Biome in the regions around the Biome `spec`, or `None` for
     /// `spec` itself. Always `None` for other kinds.
     around: Option<Specimen>,
+    /// Controls the shape of ground borders in the Biome preview.
+    warp: BorderWarp,
 }
 
 impl Subject {
     /// `spec` on its own: a Biome with itself all around.
     fn alone(spec: Specimen) -> Self {
-        Self { spec, around: None }
+        Self {
+            spec,
+            around: None,
+            warp: BorderWarp::default(),
+        }
     }
 
     /// Reads the Biomes to show.
@@ -505,7 +513,7 @@ impl Subject {
     ///
     /// When the settings of either can't be read, or aren't a Biome's.
     fn biomes(&self) -> Result<biome::Biomes, String> {
-        biome::Biomes::read(&self.spec, self.around.as_ref())
+        biome::Biomes::read(&self.spec, self.around.as_ref(), self.warp)
     }
 }
 

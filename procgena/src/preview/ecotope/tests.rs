@@ -76,6 +76,7 @@ fn plants_of_both_biomes_are_drawn_at_a_border() {
         let subject = Subject {
             spec: open(inside),
             around: Some(open(outside)),
+            warp: Default::default(),
         };
         let biomes = subject.biomes().unwrap();
         let region = Region::new(&biomes).unwrap();

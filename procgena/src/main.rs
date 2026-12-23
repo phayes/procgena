@@ -8,6 +8,7 @@ mod download;
 mod files;
 mod preview;
 mod recipes;
+mod regions;
 mod studio;
 
 use bevy::{prelude::*, window::WindowResizeConstraints};
