@@ -818,7 +818,7 @@ fn check_field(d: &Device, q: &Queue, field: &voxels::Field) -> Vec<usize> {
         assert_eq!(used.last(), Some(&(cells.len() - 1)));
         levels.push(Level::pack(grid, Fit::Directional, cells).unwrap());
     }
-    Voxels::exact([0; 32], levels)
+    Voxels::exact([0; 16], levels)
         .unwrap()
         .levels()
         .iter()
