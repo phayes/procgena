@@ -91,6 +91,7 @@ pub fn warp_medium() -> BorderWarp {
     BorderWarp {
         amplitude: 100.0,
         wavelength: 800.0,
+        ..BorderWarp::default()
     }
 }
 

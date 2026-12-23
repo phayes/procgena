@@ -161,6 +161,7 @@ fn main() {
                         BorderWarp {
                             amplitude,
                             wavelength,
+                            ..BorderWarp::default()
                         }
                     }),
                     ..RegionGraphOptions::default()

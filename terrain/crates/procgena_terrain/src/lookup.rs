@@ -14,7 +14,7 @@
 
 use std::fmt;
 
-use glam::{DVec2, IVec2};
+use glam::{DMat2, DVec2, IVec2};
 
 use crate::elevation::ElevationOptions;
 use crate::field::{Band, Octave};
@@ -39,9 +39,6 @@ const NOISE_BOUND: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// Rate of change of the two-region blend at the border. Divide by the larger
 /// blend width in metres to get the rate per metre.
 const BORDER_SLOPE: f64 = 0.9375;
-
-/// Number of noise layers (octaves) in each direction of the warp.
-const WARP_OCTAVES: u32 = 2;
 
 /// Weight of each successive octave relative to the previous one.
 const WARP_GAIN: f64 = 0.5;
@@ -540,6 +537,8 @@ fn smootherstep(t: f64) -> f64 {
 pub struct Warp {
     bands: [Band; 2],
     amplitude: f64,
+    /// Longest wavelength of the border pattern, in metres.
+    wavelength: f64,
 }
 
 impl Warp {
@@ -562,7 +561,7 @@ impl Warp {
             let mut weight = 1.0;
             let mut frequency = 1.0;
             if settings.amplitude > 0.0 {
-                for i in 0..WARP_OCTAVES {
+                for i in 0..settings.octaves {
                     octaves.push(Octave {
                         seed: derive_seed(seed, i),
                         weight: weight as f32,
@@ -584,6 +583,7 @@ impl Warp {
         Ok(Self {
             bands: [band(GRAPH_LOOKUP_WARP_X), band(GRAPH_LOOKUP_WARP_Z)],
             amplitude: settings.amplitude,
+            wavelength: settings.wavelength,
         })
     }
 
@@ -615,16 +615,73 @@ impl Warp {
         DVec2::new(along(&self.bands[0]), along(&self.bands[1]))
     }
 
-    /// Estimates the ground point `p` where `p + warp.displacement(p)` equals `q`.
-    /// A strong warp can map several ground points to the same lookup point,
-    /// so the result may be ambiguous or inaccurate.
+    /// Returns one ground point `p` such that `p + warp.displacement(p)`
+    /// approximates `q`. Accuracy is within a millimetre for shifts up to a
+    /// few kilometres within a billion kilometres of the origin. Larger shifts
+    /// or distances can increase the error.
+    ///
+    /// Strong warps can map several points to `q`, so nearby inputs may
+    /// return distant ground points.
     pub fn undo(&self, q: DVec2) -> DVec2 {
+        // Repeated subtraction converges for gentle warps.
         let mut p = q;
         for _ in 0..64 {
             let next = q - self.displacement(p);
             let moved = next.distance(p);
             p = next;
             if moved < 1.0e-4 {
+                return p;
+            }
+        }
+
+        // Try grid points within the maximum displacement, best match first.
+        let miss = |p: DVec2| p + self.displacement(p) - q;
+        let step = self.wavelength / 32.0;
+        let across = (self.amplitude / step).ceil() as i32;
+        let mut starts: Vec<(f64, DVec2)> = (-across..=across)
+            .flat_map(|z| (-across..=across).map(move |x| DVec2::new(x.into(), z.into())))
+            .map(|cell| q + cell * step)
+            .map(|p| (miss(p).length(), p))
+            .collect();
+        starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let mut best = starts[0];
+        for &(_, start) in starts.iter().take(32) {
+            let found = self.settle(start, miss);
+            let off = miss(found).length();
+            if off < best.0 {
+                best = (off, found);
+            }
+            if off < 1.0e-4 {
+                break;
+            }
+        }
+        best.1
+    }
+
+    /// Uses Newton's method to reduce `miss` near `p`, shortening steps
+    /// when needed.
+    fn settle(&self, mut p: DVec2, miss: impl Fn(DVec2) -> DVec2) -> DVec2 {
+        const PROBE: f64 = 0.01;
+        let mut off = miss(p);
+        for _ in 0..40 {
+            // Estimate the rate of change of `miss` along each axis.
+            let along =
+                |axis: DVec2| (miss(p + axis * PROBE) - miss(p - axis * PROBE)) / (2.0 * PROBE);
+            let slopes = DMat2::from_cols(along(DVec2::X), along(DVec2::Y));
+            let full = slopes.inverse() * off;
+            if !full.is_finite() {
+                break;
+            }
+
+            // Halve the step until the error decreases.
+            let better = (0..12)
+                .map(|n| p - full * 0.5_f64.powi(n))
+                .map(|next| (next, miss(next)))
+                .find(|(_, left)| left.length() < off.length());
+            let Some(next) = better else { break };
+            (p, off) = next;
+            if off.length() < 1.0e-4 {
                 break;
             }
         }
@@ -1118,6 +1175,7 @@ mod tests {
         let settings = BorderWarp {
             amplitude: 80.0,
             wavelength: 500.0,
+            ..BorderWarp::default()
         };
         let warp = Warp::new(7, &settings).unwrap();
         assert_eq!(warp.amplitude(), 80.0);
@@ -1195,6 +1253,7 @@ mod tests {
         let settings = BorderWarp {
             amplitude: 50.0,
             wavelength: 400.0,
+            ..BorderWarp::default()
         };
         let warp = |seed, settings: &BorderWarp| Warp::new(seed, settings).unwrap();
         let (warp, same, other, off) = (
@@ -1307,10 +1366,11 @@ mod tests {
 
     #[test]
     fn warp_settings_that_cannot_be_used_are_refused() {
-        // A 120 m shift is too large for a 500 m wavelength.
+        // The 510 m amplitude exceeds the 500 m wavelength.
         let steep = BorderWarp {
-            amplitude: 120.0,
+            amplitude: 510.0,
             wavelength: 500.0,
+            ..BorderWarp::default()
         };
         assert!(matches!(
             Warp::new(1, &steep),
@@ -1321,11 +1381,48 @@ mod tests {
         let vast = BorderWarp {
             amplitude: 1.0e40,
             wavelength: 1.0e42,
+            ..BorderWarp::default()
         };
         vast.validate().unwrap();
         assert_eq!(
             Warp::new(1, &vast).err(),
             Some(BorderWarpError::Amplitude(1.0e40))
         );
+    }
+
+    /// Includes the default warp and strong warps that fold borders back
+    /// on themselves, up to the allowed maximum.
+    fn warps() -> [Warp; 5] {
+        [
+            (50.0, 400.0, 2),
+            (800.0, 2000.0, 4),
+            (1600.0, 2400.0, 4),
+            (2400.0, 2400.0, 4),
+            (3000.0, 3000.0, 6),
+        ]
+        .map(|(amplitude, wavelength, octaves)| {
+            let settings = BorderWarp {
+                amplitude,
+                wavelength,
+                octaves,
+            };
+            Warp::new(5, &settings).unwrap()
+        })
+    }
+
+    #[test]
+    fn undoing_a_shift_finds_a_point_that_makes_it() {
+        let mut rng = Rng::new(6);
+        for warp in warps() {
+            for _ in 0..300 {
+                let q = DVec2::new(
+                    uniform(&mut rng, -1.0e5, 1.0e5),
+                    uniform(&mut rng, -1.0e5, 1.0e5),
+                );
+                let p = warp.undo(q);
+                let off = (p + warp.displacement(p)).distance(q);
+                assert!(off < 1.0e-3, "{off} m off at {q}");
+            }
+        }
     }
 }

@@ -77,11 +77,18 @@ impl<F: Fn(RegionKey) -> Result<TerrainOptions, String>> World<F> {
     /// Creates a World with 2 km site spacing and a maximum lookup
     /// displacement of `amplitude` metres.
     fn new(amplitude: f64, elevation: ElevationOptions, terrain: F) -> Self {
+        let warp = BorderWarp {
+            amplitude,
+            wavelength: 400.0,
+            ..BorderWarp::default()
+        };
+        Self::warped(warp, elevation, terrain)
+    }
+
+    /// Applies the requested border warp to a World with sites spaced 2 km apart.
+    fn warped(warp: BorderWarp, elevation: ElevationOptions, terrain: F) -> Self {
         let options = RegionGraphOptions {
-            warp: BorderWarp {
-                amplitude,
-                wavelength: 400.0,
-            },
+            warp,
             ..RegionGraphOptions::default()
         };
         Self {

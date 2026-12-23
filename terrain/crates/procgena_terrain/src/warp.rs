@@ -25,9 +25,15 @@ use crate::stitch::RegionSpec;
 /// needs.
 pub const MIN_WARP_WAVELENGTH: f64 = 4.0 * FEATURE_CLEARANCE;
 
-/// The steepest a warped border may run against the straight line between
-/// its corners: 1 is 45°.
-const MAX_WARP_SLOPE: f64 = 1.0;
+/// Maximum number of detail levels in [`BorderWarp::octaves`].
+pub const MAX_WARP_OCTAVES: u32 = 6;
+
+/// Maximum ratio of [`BorderWarp::amplitude`] to wavelength.
+const MAX_WARP_RATIO: f64 = 1.0;
+
+/// Maximum slope relative to the line joining the side's corners.
+/// A slope of 1 corresponds to 45°.
+const MAX_SIDE_SLOPE: f64 = 1.0;
 
 /// How many straight pieces a warped side has per wavelength.
 const POINTS_PER_WAVELENGTH: f64 = 8.0;
@@ -52,13 +58,19 @@ const WEDGE_SHARE: f64 = 0.5;
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BorderWarp {
-    /// The most a border moves from the straight line between its corners,
-    /// in metres. Short or sharply angled sides, and thin regions, move
-    /// less, so borders never cross.
+    /// Maximum displacement from a straight border, in metres. Must not
+    /// exceed the wavelength. Average displacement is about a fifth of this.
+    ///
+    /// Above roughly half the wavelength, a region can form isolated
+    /// patches inside a neighbour.
     pub amplitude: f64,
-    /// The length of the border's wiggles, in metres. At least
+    /// Length of the broadest bends in metres. Must be at least
     /// [`MIN_WARP_WAVELENGTH`].
     pub wavelength: f64,
+    /// Number of detail levels, from 1 to [`MAX_WARP_OCTAVES`]. Each level
+    /// adds bends at about half the previous wavelength and strength.
+    /// Finer detail keeps the same overall `amplitude` limit.
+    pub octaves: u32,
 }
 
 impl Default for BorderWarp {
@@ -66,6 +78,7 @@ impl Default for BorderWarp {
         Self {
             amplitude: 50.0,
             wavelength: 400.0,
+            octaves: 2,
         }
     }
 }
@@ -80,15 +93,16 @@ pub enum BorderWarpError {
     Amplitude(f64),
     /// The wavelength must be finite and at least [`MIN_WARP_WAVELENGTH`].
     Wavelength(f64),
-    /// The amplitude is too large for the wavelength: the border could run
-    /// steeper than 45° against the line between its corners. The largest
-    /// amplitude allowed at this wavelength is given.
+    /// Amplitude exceeds the wavelength. The error gives the maximum
+    /// allowed amplitude in metres.
     TooSteep {
         /// The amplitude asked for, in metres.
         amplitude: f64,
         /// The largest amplitude allowed, in metres.
         most: f64,
     },
+    /// The octave count falls outside 1 through [`MAX_WARP_OCTAVES`].
+    Octaves(u32),
 }
 
 impl fmt::Display for BorderWarpError {
@@ -109,6 +123,10 @@ impl fmt::Display for BorderWarpError {
                 "a border warp amplitude of {amplitude} m is too steep for its wavelength; at most \
                  {most} m"
             ),
+            Self::Octaves(n) => write!(
+                f,
+                "a border warp needs 1 to {MAX_WARP_OCTAVES} octaves, not {n}"
+            ),
         }
     }
 }
@@ -124,14 +142,22 @@ impl BorderWarp {
         if !self.wavelength.is_finite() || self.wavelength < MIN_WARP_WAVELENGTH {
             return Err(BorderWarpError::Wavelength(self.wavelength));
         }
-        let most = MAX_WARP_SLOPE / self.slope_per_metre();
+        let most = MAX_WARP_RATIO * self.wavelength;
         if self.amplitude > most {
             return Err(BorderWarpError::TooSteep {
                 amplitude: self.amplitude,
                 most,
             });
         }
+        if !(1..=MAX_WARP_OCTAVES).contains(&self.octaves) {
+            return Err(BorderWarpError::Octaves(self.octaves));
+        }
         Ok(())
+    }
+
+    /// Returns the maximum side displacement in metres allowed by [`MAX_SIDE_SLOPE`].
+    pub(crate) fn steepest_side(&self) -> f64 {
+        self.amplitude.min(MAX_SIDE_SLOPE / self.slope_per_metre())
     }
 
     /// The length over which a side's warp fades in from each end.
@@ -162,7 +188,7 @@ pub(crate) fn side_amplitude(
     others: impl IntoIterator<Item = (DVec2, DVec2)>,
     warp: &BorderWarp,
 ) -> f64 {
-    let mut amplitude = warp.amplitude;
+    let mut amplitude = warp.steepest_side();
     if amplitude == 0.0 {
         return 0.0;
     }
@@ -201,10 +227,12 @@ pub(crate) fn side_amplitude(
     amplitude
 }
 
-/// The regions `specs` with every border they share warped as `warp`
-/// says, for the world seeded with `seed`. Sides on the world's edge (used
-/// by one region only) stay straight, and so does every corner of every
-/// polygon.
+/// Returns `specs` with shared borders curved according to `warp` and the
+/// world `seed`. All corners stay fixed and unshared sides stay straight.
+///
+/// Borders use one detail level regardless of [`BorderWarp::octaves`] and
+/// stay within 45° of their original direction. Short sides, sharp corners
+/// and narrow regions limit the displacement to prevent crossings.
 ///
 /// Both regions on a border get exactly the same new points, so the result
 /// can go straight to [`StitchedWorld::build`](crate::StitchedWorld::build).
@@ -383,15 +411,17 @@ fn point_segment(p: DVec2, a: DVec2, b: DVec2) -> f64 {
 mod tests {
     use super::*;
 
-    /// The strongest warp allowed at `wavelength`.
+    /// Maximum side displacement at `wavelength`.
     fn strongest(wavelength: f64) -> BorderWarp {
-        let probe = BorderWarp {
-            amplitude: 0.0,
+        let allowed = BorderWarp {
+            amplitude: wavelength,
             wavelength,
+            ..BorderWarp::default()
         };
+        assert_eq!(allowed.validate(), Ok(()));
         BorderWarp {
-            amplitude: MAX_WARP_SLOPE / probe.slope_per_metre(),
-            wavelength,
+            amplitude: allowed.steepest_side(),
+            ..allowed
         }
     }
 
@@ -423,7 +453,18 @@ mod tests {
             .validate(),
             Err(BorderWarpError::TooSteep { .. })
         ));
-        assert_eq!(strongest(800.0).validate(), Ok(()));
+        let steepest = BorderWarp {
+            amplitude: ok.wavelength,
+            octaves: MAX_WARP_OCTAVES,
+            ..ok
+        };
+        assert_eq!(steepest.validate(), Ok(()));
+        for octaves in [0, MAX_WARP_OCTAVES + 1] {
+            assert_eq!(
+                BorderWarp { octaves, ..ok }.validate(),
+                Err(BorderWarpError::Octaves(octaves))
+            );
+        }
         for bad in [
             BorderWarp {
                 amplitude: f64::NAN,
@@ -495,7 +536,7 @@ mod tests {
                     let across = (w[1] - w[0]).dot(normal);
                     assert!(along > 0.0, "the side never doubles back");
                     assert!(
-                        across.abs() <= MAX_WARP_SLOPE * along * (1.0 + 1e-9),
+                        across.abs() <= MAX_SIDE_SLOPE * along * (1.0 + 1e-9),
                         "slope {} at wavelength {wavelength}",
                         across / along
                     );

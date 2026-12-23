@@ -94,11 +94,12 @@ pub struct Config {
     pub warp: Option<BorderWarp>,
 }
 
-/// The border warp of warped test worlds: nearly the strongest allowed at
-/// the default wavelength (about 134 m).
+/// Test warp near the stored border displacement limit for this
+/// wavelength (about 134 m).
 pub const TEST_WARP: BorderWarp = BorderWarp {
     amplitude: 130.0,
     wavelength: 800.0,
+    octaves: 2,
 };
 
 /// Builds `specs` into a world, with their borders warped by `warp`, if

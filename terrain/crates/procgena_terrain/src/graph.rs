@@ -861,21 +861,18 @@ mod tests {
     const STRAIGHT: BorderWarp = BorderWarp {
         amplitude: 0.0,
         wavelength: 800.0,
+        octaves: 2,
     };
 
-    /// The strongest border warp allowed at the default wavelength.
+    /// Maximum valid displacement for a stored border at the default wavelength.
     fn strongest_warp() -> BorderWarp {
-        let wavelength = BorderWarp::default().wavelength;
-        let Err(BorderWarpError::TooSteep { most, .. }) = (BorderWarp {
+        let huge = BorderWarp {
             amplitude: 1e6,
-            wavelength,
-        })
-        .validate() else {
-            unreachable!("a huge amplitude is too steep")
+            ..BorderWarp::default()
         };
         BorderWarp {
-            amplitude: most,
-            wavelength,
+            amplitude: huge.steepest_side(),
+            ..huge
         }
     }
 

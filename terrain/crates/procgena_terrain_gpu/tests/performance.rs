@@ -314,17 +314,20 @@ fn median(mut times: Vec<f64>) -> f64 {
     times[times.len() / 2]
 }
 
-// Time blended ground over 8 × 8 chunks near a region's interior, a border and a
-// three-region junction, with borders that wander by 0, 50 and 200 m. Time
-// command preparation separately from submission and the wait for completion.
+// Measure 8 × 8 chunks inside a region, on a border and at a three-way
+// junction with maximum displacements of 50, 1600 and 2400 m. Time command
+// preparation separately from submission and GPU completion.
 #[test]
 #[ignore = "manual performance comparison on a compute adapter"]
 fn blended_borders() {
-    for (amplitude, wavelength) in [(0.0, 400.0), (50.0, 400.0), (200.0, 1600.0)] {
-        eprintln!("borders wander by {amplitude} m");
+    for (amplitude, wavelength, octaves) in
+        [(50.0, 400.0, 2), (1600.0, 2400.0, 4), (2400.0, 2400.0, 4)]
+    {
+        eprintln!("borders wander by up to {amplitude} m");
         time_borders(procgena_terrain::BorderWarp {
             amplitude,
             wavelength,
+            octaves,
         });
     }
 }
@@ -393,7 +396,7 @@ fn time_borders(warp: procgena_terrain::BorderWarp) {
         ("at a junction", 3),
     ] {
         let p = place(regions);
-        for level in [0, 4] {
+        for level in [0, 4, 6] {
             let size = ChunkKey::size_at(level);
             let key = ChunkKey::new(
                 (p.x / size).round() as i64,

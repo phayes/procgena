@@ -31,6 +31,7 @@ fn worlds() -> [WorldTerrain; 2] {
         options.regions.warp = BorderWarp {
             amplitude: 200.0,
             wavelength: 1600.0,
+            ..BorderWarp::default()
         };
         WorldTerrain::new(options, Arc::new(source)).unwrap()
     };
@@ -161,6 +162,7 @@ fn invalid_settings_are_refused() {
     regions.warp = BorderWarp {
         amplitude: 100.0,
         wavelength: 10.0,
+        ..BorderWarp::default()
     };
     assert!(RegionGraph::new(regions, 0).is_err());
     assert!(matches!(

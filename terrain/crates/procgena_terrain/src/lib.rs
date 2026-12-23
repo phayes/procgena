@@ -203,5 +203,5 @@ pub use terrain::HeightTile;
 pub use terrain::{
     HeightField, LabelField, RiverTrace, Terrain, TerrainError, TerrainGenerator, TerrainSample,
 };
-pub use warp::{BorderWarp, BorderWarpError, MIN_WARP_WAVELENGTH, warp_borders};
+pub use warp::{BorderWarp, BorderWarpError, MAX_WARP_OCTAVES, MIN_WARP_WAVELENGTH, warp_borders};
 pub use world::{TerrainSource, WorldError, WorldTerrain, WorldTerrainOptions};

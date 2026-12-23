@@ -22,7 +22,7 @@ sections:
     settings: [regions.size, regions.jitter, regions.min_edge]
     groups:
       - title: Borders
-        settings: [regions.warp.amplitude, regions.warp.wavelength]
+        settings: [regions.warp.amplitude, regions.warp.wavelength, regions.warp.octaves]
   - title: Elevation
     part: land
     settings: [elevation.max_slope, elevation.tilt.0, elevation.tilt.1]
@@ -85,16 +85,21 @@ settings:
   regions.warp.amplitude:
     label: Wiggle
     unit: m
-    description: "How far borders wander from straight lines. 0 keeps them straight."
-    range: [0, 2000]
+    description: "The furthest the ground's borders wander from straight lines. Most stay within a third of this. 0 keeps them straight. At most the Wiggle Length; above half of it, small patches of a region can break off."
+    range: [0, 5000]
     step: 10
   regions.warp.wavelength:
     label: Wiggle Length
     unit: m
-    description: "How long each of a border's wiggles is."
+    description: "How long the largest wiggles of the ground's borders are."
     range: [260, 10000]
     step: 10
     scale: exponential
+  regions.warp.octaves:
+    label: Wiggle Detail
+    description: "How many sizes of wiggle the ground's borders have. Each is about half as long and half as strong as the one before."
+    range: [1, 6]
+    step: 1
   elevation.continents.height:
     label: Height
     unit: m
