@@ -33,15 +33,11 @@ use procgena_terrain::{
     Elevation, RegionGraph, RegionId, RegionKey, TerrainOptions, WorldTerrain, WorldTerrainOptions,
 };
 use procgena_terrain_gpu::Generator;
-use wgpu::{BufferUsages, Device, Queue};
 
 /// Number of pixels along each side of the square map.
 const PIXELS: u32 = 1000;
 /// Distance in metres between adjacent samples along either axis.
 const STEP: f64 = 4.0;
-
-/// Tiles per side. Sampling one tile at a time limits GPU memory use.
-const TILES: u32 = 2;
 
 /// Recipe colours, repeated in order across the built-in recipes.
 const TINTS: [Vec3; 3] = [
@@ -74,56 +70,6 @@ fn world(seed: u32) -> WorldTerrain {
 /// (500, 500) lies at the origin.
 fn position(i: u32, j: u32) -> DVec2 {
     (DVec2::new(f64::from(i), f64::from(j)) - f64::from(PIXELS / 2)) * STEP
-}
-
-/// Returns one blended ground height in metres per pixel, in row order. Fails
-/// if GPU sampling or readback fails or any height is non-finite.
-fn heights(
-    device: &Device,
-    queue: &Queue,
-    generator: &Generator,
-    world: &WorldTerrain,
-) -> Result<Vec<f32>, Box<dyn Error>> {
-    let side = PIXELS / TILES;
-    let mut heights = vec![0.0; (PIXELS * PIXELS) as usize];
-    for tile in 0..TILES * TILES {
-        let (column, row) = (tile % TILES * side, tile / TILES * side);
-
-        // Copy the GPU samples into a buffer the CPU can read.
-        let mut encoder = device.create_command_encoder(&Default::default());
-        let first = position(column, row);
-        let sampled =
-            generator.sample_blended_area(&mut encoder, world, first, STEP, side, side)?;
-        let staging = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: sampled.size(),
-            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_buffer_to_buffer(&sampled, 0, &staging, 0, sampled.size());
-        queue.submit([encoder.finish()]);
-        let (sender, receiver) = std::sync::mpsc::channel();
-        staging
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                sender.send(result).expect("the receiver is waiting")
-            });
-        device.poll(wgpu::PollType::wait_indefinitely())?;
-        receiver.recv()??;
-
-        // Use the first value of each pair. The ground height already
-        // includes the World elevation stored in the second value.
-        let mapped = staging.get_mapped_range(..)?;
-        let samples: &[[f32; 2]] = bytemuck::cast_slice(&mapped);
-        for (k, sample) in samples.iter().enumerate() {
-            let (i, j) = (column + k as u32 % side, row + k as u32 / side);
-            if !sample[0].is_finite() {
-                return Err(format!("the ground at pixel ({i}, {j}) is {}", sample[0]).into());
-            }
-            heights[(j * PIXELS + i) as usize] = sample[0];
-        }
-    }
-    Ok(heights)
 }
 
 /// Caches each region's blend width in metres and its recipe colour.
@@ -224,7 +170,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let generator = Generator::new(&device)?;
     for seed in [1, 2] {
         let world = world(seed);
-        let heights = heights(&device, &queue, &generator, &world)?;
+        let heights =
+            generator.read_blended_heights(&queue, &world, position(0, 0), STEP, PIXELS, PIXELS)?;
         write(
             &dir.join(format!("blended_seed{seed}.ppm")),
             &world,

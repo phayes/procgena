@@ -41,7 +41,6 @@ use procgena_core::library::{Library, assets_dir};
 use procgena_terrain::RegionId;
 use procgena_terrain_gpu::Generator;
 use procgena_world::{BiomePin, World, WorldRecipe};
-use wgpu::BufferUsages;
 
 /// The settings read from the command line.
 struct Args {
@@ -198,62 +197,20 @@ fn neighbours(world: &World, region: RegionId) -> Vec<RegionId> {
     sides.iter().map(|side| side.neighbour.id()).collect()
 }
 
-/// The ground's heights in metres on a `side` × `side` grid from `first`,
-/// `step` metres apart, row by row. Samples them on the GPU, a tile at a
-/// time.
+/// Reads GPU ground heights in metres, row by row, for a `side` × `side`
+/// grid starting at `first` with samples `step` metres apart.
 fn heights(
     world: &World,
     first: DVec2,
     step: f64,
     side: usize,
 ) -> Result<Vec<f32>, Box<dyn Error>> {
-    const TILE: usize = 512;
     let adapter = block_on(wgpu::Instance::default().request_adapter(&Default::default()))?;
     let (device, queue) = block_on(adapter.request_device(&Default::default()))?;
     let generator = Generator::new(&device)?;
-    let mut heights = vec![0.0; side * side];
-    for row in (0..side).step_by(TILE) {
-        for column in (0..side).step_by(TILE) {
-            let (width, depth) = (TILE.min(side - column), TILE.min(side - row));
-
-            // Sample the tile and copy it where the CPU can read it.
-            let mut encoder = device.create_command_encoder(&Default::default());
-            let corner = first + DVec2::new(column as f64, row as f64) * step;
-            let land = world.terrain().as_ref();
-            let sampled = generator.sample_blended_area(
-                &mut encoder,
-                land,
-                corner,
-                step,
-                width as u32,
-                depth as u32,
-            )?;
-            let staging = device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: sampled.size(),
-                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            encoder.copy_buffer_to_buffer(&sampled, 0, &staging, 0, sampled.size());
-            queue.submit([encoder.finish()]);
-            let (sender, receiver) = std::sync::mpsc::channel();
-            staging
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |result| {
-                    sender.send(result).expect("the receiver is waiting")
-                });
-            device.poll(wgpu::PollType::wait_indefinitely())?;
-            receiver.recv()??;
-
-            // Each sample is the ground's height, then E.
-            let mapped = staging.get_mapped_range(..)?;
-            let samples: &[[f32; 2]] = bytemuck::cast_slice(&mapped);
-            for (k, sample) in samples.iter().enumerate() {
-                heights[(row + k / width) * side + column + k % width] = sample[0];
-            }
-        }
-    }
-    Ok(heights)
+    let land = world.terrain().as_ref();
+    let side = side as u32;
+    Ok(generator.read_blended_heights(&queue, land, first, step, side, side)?)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {

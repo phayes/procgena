@@ -101,7 +101,9 @@ See [Studio's terrain controls](../../../procgena/README.md#edit-terrain).
 region's terrain, mixed per sample where regions meet, with no border
 geometry (see the [design](../../../docs/implicit-region-blending.md)).
 `sample_blended_area` gives the same ground at a rectangle of points of
-any spacing, as a buffer of height and elevation pairs. `sample_ground`
+any spacing, as a buffer of height and elevation pairs, and
+`read_blended_heights` reads those heights back to the CPU, waiting for
+them, for tools and pictures. `sample_ground`
 and `capture` take a `Ground`, which is a whole World or one `Terrain`
 with its rivers and roads. A World's blended ground has neither.
 

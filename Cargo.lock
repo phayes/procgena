@@ -6104,7 +6104,6 @@ dependencies = [
 name = "procgena_world"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
  "futures-lite",
  "glam 0.33.12",
  "procgena_biome",

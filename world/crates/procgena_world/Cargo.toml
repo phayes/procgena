@@ -14,7 +14,6 @@ procgena_terrain = { path = "../../../terrain/crates/procgena_terrain" }
 serde = { workspace = true }
 
 [dev-dependencies]
-bytemuck = "1"
 futures-lite = "2"
 procgena_terrain_gpu = { path = "../../../terrain/crates/procgena_terrain_gpu" }
 wgpu = { workspace = true, default-features = true }

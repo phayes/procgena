@@ -789,6 +789,36 @@ fn a_point_is_the_same_whichever_request_samples_it() {
 
 #[test]
 #[ignore = "requires a compute adapter"]
+fn heights_read_back_in_tiles_match_one_request() {
+    let gpu = setup();
+    let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
+    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+        Ok(recipes[kind(key)].clone())
+    });
+
+    // Exercise full and partial tiles along both axes.
+    let (width, depth) = (600, 530);
+    let first = world.junction_point() - DVec2::splat(512.0);
+    let whole = area(&gpu, &world, first, 2.0, width, depth);
+    let (_, queue, generator) = &gpu;
+    let read =
+        |width, depth| generator.read_blended_heights(queue, &world, first, 2.0, width, depth);
+    let tiled = read(width, depth).unwrap();
+    assert_eq!(tiled.len(), whole.len());
+    let differing = tiled
+        .iter()
+        .zip(&whole)
+        .filter(|(a, b)| a.to_bits() != b.to_bits())
+        .count();
+    assert_eq!(differing, 0, "of {} samples", whole.len());
+
+    // Reject zero width and zero depth independently.
+    assert!(read(0, 8).is_err());
+    assert!(read(8, 0).is_err());
+}
+
+#[test]
+#[ignore = "requires a compute adapter"]
 fn a_world_terrain_blends_as_its_parts_do() {
     use procgena_terrain::{Elevation, RegionId, WorldTerrain, WorldTerrainOptions};
 

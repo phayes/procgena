@@ -1,11 +1,13 @@
 //! GPU terrain generation and adaptive mesh construction.
-//! The caller owns submission. All stages run on its device and queue.
+//! All stages use your device and queue. Submit the commands yourself
+//! except when calling [`Generator::read_blended_heights`], which submits them for you.
 
 mod capture;
 mod classification;
 mod field;
 mod gpu;
 mod mesh;
+mod readback;
 
 pub use capture::{Capture, Captured, Rim, Shore};
 pub use classification::{
