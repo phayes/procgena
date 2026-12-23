@@ -128,12 +128,14 @@ with its rivers and roads. A World's blended ground has neither.
   regions alone. A point sampled at the same level by two requests
   therefore gets the same bits, whatever else each request covers. For
   `sample_blended_area` that holds when the two requests start a whole
-  number of blocks (eight samples) apart, as chunks always do.
+  number of blocks (eight samples) apart, and their starts and spacing are
+  multiples of 1/256 m, as chunks' always are, within ten billion
+  kilometres of the origin. Other requests can differ in the last bits.
 - A block may list at most 96 regions. Samples so far apart that a block
   of them could list more anywhere in the world are refused, by a rule
   that depends on the graph's settings, the warp, the widest blend and
   the spacing alone: with the default regions 2 km wide, samples up to
-  256 m apart (chunk level 8) are served and coarser ones are not. A
+  512 m apart (chunk level 9) are served and coarser ones are not. A
   request that asks about more than 65,536 regions is refused too, and
   so is one past the regions the graph can name, some two thousand
   million region spacings from the origin.

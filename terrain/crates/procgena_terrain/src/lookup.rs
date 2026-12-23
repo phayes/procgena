@@ -8,14 +8,14 @@
 //! Use [`candidates`] once for a circular area, then call [`weights`] for each
 //! point in it. For a single point, use a radius of zero.
 //!
-//! For irregular borders, add the offset from [`Warp::displacement`] before
-//! looking up the weights. Enlarge the search radius by [`Warp::amplitude`] to
-//! cover all the shifted points.
+//! For warped borders, call [`candidates_on_ground`] with ground coordinates.
+//! Add [`Warp::displacement`] to each point before computing its weights.
 
 use std::fmt;
 
 use glam::{DMat2, DVec2, IVec2};
 
+use crate::calibration::NOISE_SLOPE_MAX;
 use crate::elevation::ElevationOptions;
 use crate::field::{Band, Octave};
 use crate::graph::{ROW, RegionGraph, RegionKey};
@@ -39,6 +39,10 @@ const NOISE_BOUND: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// Rate of change of the two-region blend at the border. Divide by the larger
 /// blend width in metres to get the rate per metre.
 const BORDER_SLOPE: f64 = 0.9375;
+
+/// Fraction of the warp amplitude added to searches to cover rounding
+/// in the GPU's single-precision calculations.
+const WARP_SLACK: f64 = 1.0e-5;
 
 /// Weight of each successive octave relative to the previous one.
 const WARP_GAIN: f64 = 0.5;
@@ -212,7 +216,7 @@ pub fn candidates<E>(
     assert!(radius >= 0.0, "the radius of the area must not be negative");
     assert!(max_width > 0.0, "the largest blend width must be positive");
     let max_width = max_width.min(0.5 * graph.options().size);
-    let radius = padded(radius);
+    let radius = padded(radius) + rounding(centre);
 
     // Use the nearest site as a reference for the search radius.
     let nearest = sites_within(graph, centre, widest_gap(graph))
@@ -222,10 +226,10 @@ pub fn candidates<E>(
         .min_by(f64::total_cmp)
         .ok_or(LookupError::OutOfRange)?;
 
-    // Across the disc, the difference between two distances can change by up
-    // to twice the radius. Allow another two blend widths for sites beyond the
-    // nearest region's border.
-    let reach = nearest + 2.0 * radius + 2.0 * max_width;
+    // Bound the nearest site distance by both the widest gap and the
+    // distance to the centre's nearest site plus the radius. Contributing
+    // sites can be at most two blend widths farther away.
+    let reach = radius + widest_gap(graph).min(nearest + radius) + 2.0 * max_width;
     let mut gathered = Vec::new();
     for (key, site) in sites_within(graph, centre, reach).ok_or(LookupError::OutOfRange)? {
         let width = width(key).map_err(LookupError::Width)?;
@@ -349,11 +353,62 @@ pub fn most_candidates(graph: &RegionGraph, radius: f64, max_width: f64) -> f64 
 
     // Count the lattice rows and columns that could supply sites to the
     // largest search, allowing for sites displaced towards the disc.
-    let reach = widest_gap(graph) + 2.0 * padded(radius) + 2.0 * max_width;
+    let reach = padded(radius) + widest_gap(graph) + 2.0 * max_width;
     let span = 2.0 * (reach + site_drift(graph));
     let rows = (span / (ROW * size)).floor() + 1.0;
     let columns = (span / size).floor() + 1.0;
     rows * columns
+}
+
+/// Lists regions that can affect the ground within `radius` metres of
+/// `centre` after applying `warp`. Use finite ground coordinates in metres
+/// and a finite, non-negative radius. Widths and ordering follow [`candidates`].
+///
+/// For each ground point `p`, evaluate [`weights`] at `p + warp.displacement(p)`.
+///
+/// # Errors
+///
+/// As with [`candidates`], the search can exceed the graph's range or
+/// the width callback can fail.
+///
+/// # Panics
+///
+/// Panics on a negative or NaN radius or a nonpositive or NaN width
+/// (including `max_width`), as in [`candidates`].
+pub fn candidates_on_ground<E>(
+    graph: &RegionGraph,
+    warp: &Warp,
+    centre: DVec2,
+    radius: f64,
+    max_width: f64,
+    width: impl FnMut(RegionKey) -> Result<f64, E>,
+) -> Result<Vec<Candidate>, LookupError<E>> {
+    assert!(radius >= 0.0, "the radius of the area must not be negative");
+    if !within_range(graph, centre) {
+        return Err(LookupError::OutOfRange);
+    }
+
+    // Use whichever centre gives the smaller safe search radius.
+    let (radius, moved) = warp.widened(radius);
+    let centre = if moved {
+        centre + warp.displacement(centre)
+    } else {
+        centre
+    };
+    candidates(graph, centre, radius, max_width, width)
+}
+
+/// Bounds the length of [`candidates_on_ground`] at any centre in `graph`
+/// for the given `warp`, `radius` and `max_width`. The bound can be loose.
+pub fn most_on_ground(graph: &RegionGraph, warp: &Warp, radius: f64, max_width: f64) -> f64 {
+    most_candidates(graph, warp.widened(radius).0, max_width)
+}
+
+/// Checks whether `p` is in range for warp noise. This includes every
+/// point in the region graph.
+fn within_range(graph: &RegionGraph, p: DVec2) -> bool {
+    let limit = f64::from(i32::MAX) * graph.options().size;
+    p.x.abs() <= limit && p.y.abs() <= limit
 }
 
 /// Returns the region whose site is closest to `q`, in world metres.
@@ -373,10 +428,7 @@ pub fn owner(graph: &RegionGraph, q: DVec2) -> Option<RegionKey> {
 /// borders curved by `warp`. This is the region a map shows at `p`.
 /// Returns `None` if `p` is non-finite or lies beyond the graph's range.
 pub fn region_on_ground(graph: &RegionGraph, warp: &Warp, p: DVec2) -> Option<RegionKey> {
-    // Check the range first: the warp's noise can't be read much further out.
-    let limit = f64::from(i32::MAX) * graph.options().size;
-    let within = p.x.abs() <= limit && p.y.abs() <= limit;
-    within
+    within_range(graph, p)
         .then(|| owner(graph, p + warp.displacement(p)))
         .flatten()
 }
@@ -463,6 +515,12 @@ fn padded(radius: f64) -> f64 {
     radius * (1.0 + 1.0e-6) + SLACK
 }
 
+/// Maximum rounding error in metres for positions and distances near `p`.
+/// It becomes significant only billions of kilometres from the origin.
+fn rounding(p: DVec2) -> f64 {
+    8.0 * f64::EPSILON * p.abs().max_element()
+}
+
 /// Bounds the distance to the nearest site in metres, allowing for the largest
 /// diagonal shift from a regular lattice point.
 fn widest_gap(graph: &RegionGraph) -> f64 {
@@ -484,6 +542,7 @@ fn sites_within(
     radius: f64,
 ) -> Option<Vec<(RegionKey, DVec2)>> {
     let size = graph.options().size;
+    let radius = radius + rounding(centre);
     let reach = radius + site_drift(graph);
 
     // Odd rows shift half a spacing to the right. Include one extra column on
@@ -539,6 +598,8 @@ pub struct Warp {
     amplitude: f64,
     /// Longest wavelength of the border pattern, in metres.
     wavelength: f64,
+    /// Maximum change in displacement per metre between points.
+    slope: f64,
 }
 
 impl Warp {
@@ -580,11 +641,31 @@ impl Warp {
                 amount,
             }
         };
+        let bands = [band(GRAPH_LOOKUP_WARP_X), band(GRAPH_LOOKUP_WARP_Z)];
+
+        // Combine slope bounds across detail levels and both axes.
+        let [x, z] = bands.each_ref().map(|b| {
+            let steepest: f64 = b
+                .octaves
+                .iter()
+                .map(|o| f64::from(o.weight) * o.transform.length())
+                .sum();
+            f64::from(b.amount) / f64::from(b.normalization) * f64::from(NOISE_SLOPE_MAX) * steepest
+        });
         Ok(Self {
-            bands: [band(GRAPH_LOOKUP_WARP_X), band(GRAPH_LOOKUP_WARP_Z)],
+            bands,
             amplitude: settings.amplitude,
             wavelength: settings.wavelength,
+            slope: x.hypot(z),
         })
+    }
+
+    /// Returns a search radius in metres covering the warped ground disc.
+    /// Use the warped centre if the flag is true and the original centre otherwise.
+    fn widened(&self, radius: f64) -> (f64, bool) {
+        let slack = WARP_SLACK * self.amplitude;
+        let (near, far) = (radius * self.slope, self.amplitude);
+        (radius + near.min(far) + slack, near < far)
     }
 
     /// Returns the maximum lookup displacement in metres.
@@ -834,7 +915,7 @@ mod tests {
                 let most = most_candidates(&graph, radius, max_width);
                 // Even before filtering, the largest search radius should
                 // give no more sites than the bound allows.
-                let reach = widest_gap(&graph) + 2.0 * padded(radius) + 2.0 * max_width.min(1000.0);
+                let reach = padded(radius) + widest_gap(&graph) + 2.0 * max_width.min(1000.0);
                 let mut fullest: usize = 0;
                 for _ in 0..200 {
                     let centre = DVec2::new(
@@ -1408,6 +1489,117 @@ mod tests {
             };
             Warp::new(5, &settings).unwrap()
         })
+    }
+
+    #[test]
+    fn a_shift_never_changes_faster_than_its_slope() {
+        let mut rng = Rng::new(4);
+        for warp in warps() {
+            let mut steepest: f64 = 0.0;
+            for _ in 0..200_000 {
+                let mut at = |reach: f64| uniform(&mut rng, -reach, reach);
+                let p = DVec2::new(at(1.0e5), at(1.0e5));
+                let q = p + DVec2::new(at(5.0), at(5.0));
+                let change = warp.displacement(p).distance(warp.displacement(q));
+                steepest = steepest.max(change / p.distance(q));
+            }
+            assert!(steepest <= warp.slope, "{steepest} over {}", warp.slope);
+            assert!(steepest > 0.2 * warp.slope, "{steepest} of {}", warp.slope);
+        }
+    }
+
+    #[test]
+    fn a_search_on_the_ground_finds_every_region_with_a_share() {
+        let mut rng = Rng::new(8);
+        let width = |key| Ok::<_, ()>(width_of(key));
+        for warp in warps() {
+            for jitter in [0.25, MAX_JITTER] {
+                let graph = graph(jitter, 5);
+                let (mut near_borders, mut shorter) = (0, 0);
+                for i in 0..400 {
+                    let mut at = |reach: f64| uniform(&mut rng, -reach, reach);
+                    let centre = DVec2::new(at(5.0e4), at(5.0e4));
+                    let radius = [0.0, 5.0, 45.0, 360.0, 1500.0][i % 5];
+                    let found =
+                        candidates_on_ground(&graph, &warp, centre, radius, 1000.0, width).unwrap();
+                    let most = most_on_ground(&graph, &warp, radius, 1000.0);
+                    assert!(found.len() as f64 <= most);
+
+                    // Compare a deliberately broad reference search with
+                    // the search widened to account for the warp.
+                    let reach = radius + warp.amplitude();
+                    let mut all: Vec<_> = sites_within(&graph, centre, reach + 5000.0)
+                        .unwrap()
+                        .into_iter()
+                        .map(|(key, site)| Candidate {
+                            key,
+                            site,
+                            width: width_of(key),
+                        })
+                        .collect();
+                    all.sort_by_key(|c| c.key);
+                    let wide = candidates(&graph, centre, reach, 1000.0, width).unwrap();
+                    shorter += usize::from(found.len() < wide.len());
+
+                    // Require bitwise identical weights and include the owner.
+                    for _ in 0..8 {
+                        let turn = DVec2::from_angle(at(std::f64::consts::PI));
+                        let p = centre + turn * (radius * at(1.0).abs().sqrt());
+                        let q = p + warp.displacement(p);
+                        let shares = |sites: &[Candidate]| {
+                            let weights = weights(sites, q).into_iter().map(f64::to_bits);
+                            let keys = sites.iter().map(|c| c.key);
+                            let mut shares: Vec<_> = keys.zip(weights).collect();
+                            shares.retain(|&(_, bits)| f64::from_bits(bits) > 0.0);
+                            shares
+                        };
+                        let expected = shares(&all);
+                        assert_eq!(
+                            shares(&found),
+                            expected,
+                            "at {p}, {radius} m around {centre}"
+                        );
+                        let owner = region_on_ground(&graph, &warp, p).unwrap();
+                        assert!(found.iter().any(|c| c.key == owner));
+                        near_borders += usize::from(expected.len() > 1);
+                    }
+                }
+                assert!(near_borders > 500, "{near_borders} points on a blend");
+                assert!(shorter > 0, "the search never left a region out");
+            }
+        }
+    }
+
+    #[test]
+    fn rounding_far_from_the_origin_loses_no_region() {
+        let options = RegionGraphOptions {
+            size: 50_000.0,
+            jitter: 0.0,
+            ..RegionGraphOptions::default()
+        };
+        let graph = RegionGraph::new(options, 5).unwrap();
+        let mut rng = Rng::new(9);
+        for _ in 0..2000 {
+            // At this distant three-way corner, the nearest sites are
+            // as far away as the graph allows.
+            let row = 2.0 * (uniform(&mut rng, 0.0, 9.0e8)).floor();
+            let corner = DVec2::new(25_000.0, (row + 1.0 / 3.0) * ROW * 50_000.0);
+            assert!(owner(&graph, corner).is_some(), "{corner}");
+            let found = candidates(&graph, corner, 0.0, 1.0, |_| Ok::<_, ()>(1.0)).unwrap();
+            assert_eq!(found.len(), 3, "{corner}");
+        }
+    }
+
+    #[test]
+    fn a_search_on_the_ground_out_of_range_is_an_error() {
+        let graph = graph(0.6, 5);
+        for warp in warps() {
+            for centre in [DVec2::splat(1.0e300), DVec2::splat(f64::NAN)] {
+                let found =
+                    candidates_on_ground(&graph, &warp, centre, 5.0, 300.0, |_| Ok::<_, ()>(300.0));
+                assert_eq!(found, Err(LookupError::OutOfRange));
+            }
+        }
     }
 
     #[test]

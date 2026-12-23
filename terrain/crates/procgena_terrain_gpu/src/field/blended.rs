@@ -37,6 +37,8 @@ struct Terrains<'a> {
     indices: HashMap<RegionKey, u32>,
     /// Maps each distinct combination of ground settings to a relief index.
     grounds: HashMap<Vec<u64>, u32>,
+    /// Maps each relief to its key in `grounds`.
+    keys: Vec<Vec<u64>>,
     reliefs: Vec<Relief>,
 }
 
@@ -47,6 +49,7 @@ impl<'a> Terrains<'a> {
             options: HashMap::new(),
             indices: HashMap::new(),
             grounds: HashMap::new(),
+            keys: Vec::new(),
             reliefs: Vec::new(),
         }
     }
@@ -87,11 +90,10 @@ impl<'a> Terrains<'a> {
             }
         }
         let next = self.reliefs.len() as u32;
-        let index = *self
-            .grounds
-            .entry(ground_key(&bands, threshold, &base))
-            .or_insert(next);
+        let ground = ground_key(&bands, threshold, &base);
+        let index = *self.grounds.entry(ground.clone()).or_insert(next);
         if index == next {
+            self.keys.push(ground);
             self.reliefs.push(Relief {
                 bands: bands.map(|b| desc.band(b)),
                 offset: base.elevation,
@@ -102,6 +104,15 @@ impl<'a> Terrains<'a> {
         }
         self.indices.insert(key, index);
         Ok(index)
+    }
+
+    /// Groups regions by ground in a stable order determined solely by
+    /// ground and region key.
+    fn sort(&self, listed: &mut [(Candidate, u32)]) {
+        listed.sort_by(|(a, i), (b, j)| {
+            let ground = |&terrain: &u32| &self.keys[terrain as usize];
+            ground(i).cmp(ground(j)).then(a.key.cmp(&b.key))
+        });
     }
 }
 
@@ -151,10 +162,13 @@ impl Lists {
         }
     }
 
-    /// Stores the candidates and their terrain indices for `block`. Pass the
-    /// first sample's world position in metres as `origin`. Returns an error
-    /// if `listed` is empty, the packed list is too long or either buffer
-    /// would exceed its size limit.
+    /// Packs `block` candidates and terrain indices in shader summation order.
+    /// Pass the first sample's world position in metres as `origin` and group
+    /// candidates with the same terrain together. Returns an error for an
+    /// empty `listed`, an oversized list or a buffer beyond its size limit.
+    ///
+    /// Keep each pair in the same order across requests, even when other
+    /// candidates change, so repeated samples agree.
     pub fn block(
         &mut self,
         block: usize,
@@ -185,15 +199,6 @@ impl Lists {
             return Ok(());
         }
 
-        // Group regions by terrain to sample each terrain once. Order groups
-        // by their smallest region key so changes in terrain indices between
-        // requests cannot change the order of floating-point additions.
-        let mut firsts = HashMap::new();
-        for &(c, terrain) in &listed {
-            let first = firsts.entry(terrain).or_insert(c.key);
-            *first = (*first).min(c.key);
-        }
-        listed.sort_by_key(|&(c, terrain)| (firsts[&terrain], c.key));
         let header = [
             self.words.len() as u32,
             listed.len() as u32,
@@ -377,15 +382,14 @@ impl Generator {
         let elevation = field::elevation_bands(world.seed(), e).map(|b| desc.band(b));
         let warp_bands = warp.bands().clone().map(|b| desc.band(b));
 
-        // Allow for the largest shift of a lookup point. Reject the spacing
-        // if a block anywhere in the World could exceed the candidate limit,
-        // even if this request covers only one sample.
-        let reach = BLOCK_REACH * step + warp.amplitude() + std::f64::consts::SQRT_2 * around;
+        // Spacing must respect the candidate limit everywhere in the World,
+        // even for a single sample.
+        let reach = BLOCK_REACH * step + std::f64::consts::SQRT_2 * around;
         let widest = world.max_blend().min(0.5 * graph.options().size);
         if widest < f64::from(procgena_terrain::MIN_BLEND) {
             return Err("The widest blend of a world is narrower than any blend may be".into());
         }
-        let most = lookup::most_candidates(graph, reach, widest);
+        let most = lookup::most_on_ground(graph, &warp, reach, widest);
         if most.is_nan() || most > MAX_LISTED as f64 {
             return Err(
                 "The samples are too far apart for the blended ground: a block of them spans \
@@ -417,15 +421,18 @@ impl Generator {
                 }
                 let centre = origin + DVec2::splat(4. * step);
                 let candidates =
-                    lookup::candidates(graph, centre, reach, widest, |key| terrains.width(key))
-                        .map_err(|error| match error {
-                            LookupError::OutOfRange => error.to_string(),
-                            LookupError::Width(reason) => reason,
-                        })?;
+                    lookup::candidates_on_ground(graph, &warp, centre, reach, widest, |key| {
+                        terrains.width(key)
+                    })
+                    .map_err(|error| match error {
+                        LookupError::OutOfRange => error.to_string(),
+                        LookupError::Width(reason) => reason,
+                    })?;
                 let mut listed = Vec::with_capacity(candidates.len());
                 for candidate in candidates {
                     listed.push((candidate, terrains.terrain(&mut desc, candidate.key)?));
                 }
+                terrains.sort(&mut listed);
                 lists.block(origins.len(), origin, listed)?;
                 origins.push(origin);
             }

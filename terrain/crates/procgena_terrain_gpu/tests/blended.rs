@@ -18,6 +18,26 @@ use wgpu::{Buffer, BufferUsages as U, Device, Queue};
 
 const SEED: u32 = 2718;
 
+/// One gentle warp and two strong warps that create isolated patches
+/// inside neighbouring regions.
+const WARPS: [BorderWarp; 3] = [
+    BorderWarp {
+        amplitude: 50.0,
+        wavelength: 400.0,
+        octaves: 2,
+    },
+    BorderWarp {
+        amplitude: 1600.0,
+        wavelength: 2400.0,
+        octaves: 4,
+    },
+    BorderWarp {
+        amplitude: 2400.0,
+        wavelength: 2400.0,
+        octaves: 4,
+    },
+];
+
 /// Device, command queue and terrain generator for a GPU test.
 type Gpu = (Device, Queue, Generator);
 /// Looks up terrain settings by region key or returns an error message.
@@ -368,11 +388,17 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
         let (column, row) = (x + 7, z + 7);
         let block = DVec2::new(f64::from(column / 8), f64::from(row / 8));
         let centre = first + step + (block - 1.0) * (8.0 * step) + 4.0 * step;
-        let reach = 4.0 * std::f64::consts::SQRT_2 * step + warp.amplitude();
-        let kinds: std::collections::BTreeSet<usize> = listed(&mixed.graph, centre, reach, width)
-            .iter()
-            .map(|c| kind(c.key))
-            .collect();
+        let reach = 4.0 * std::f64::consts::SQRT_2 * step;
+        let near = lookup::candidates_on_ground(
+            &mixed.graph,
+            &warp,
+            centre,
+            reach,
+            f64::INFINITY,
+            |key| Ok::<_, std::convert::Infallible>(width(key)),
+        );
+        let kinds: std::collections::BTreeSet<usize> =
+            near.unwrap().iter().map(|c| kind(c.key)).collect();
         beside_another += usize::from(kinds.len() > 1);
     }
     // Require samples well inside two terrain kinds, near potential blends
@@ -385,13 +411,12 @@ fn inside_a_region_the_ground_is_its_terrain_exactly() {
     assert!(beside_another > 500, "{beside_another} samples");
 }
 
-/// Compares GPU heights near a junction with flat terrain heights weighted by
-/// the CPU lookup. Pass the warp amplitude in metres. Returns the largest
-/// absolute error in metres, then the counts of samples with at least two and
-/// at least three contributing regions.
-fn against_the_lookup(terrain: Terrain, amplitude: f64) -> (f64, usize, usize) {
+/// Compares GPU heights near a junction against flat terrain blended with
+/// CPU weights. Returns the maximum absolute error in metres and two sample
+/// counts, one for at least two contributors and one for at least three.
+fn against_the_lookup(terrain: Terrain, warp: BorderWarp) -> (f64, usize, usize) {
     let gpu = setup();
-    let world = World::new(amplitude, level_elevation(), terrain);
+    let world = World::warped(warp, level_elevation(), terrain);
     let (step, side) = (4.0, 256);
     let first = world.junction_point() - DVec2::splat(0.5 * step * f64::from(side));
     let heights = area(&gpu, &world, first, step, side, side);
@@ -417,9 +442,14 @@ fn against_the_lookup(terrain: Terrain, amplitude: f64) -> (f64, usize, usize) {
 fn level_ground_blends_as_the_lookup_says() {
     // Check straight and warped borders both when all heights differ and when
     // two terrain kinds share a height.
+    let straight = BorderWarp {
+        amplitude: 0.0,
+        ..BorderWarp::default()
+    };
     for (terrain, name) in [(terrace as Terrain, "terraces"), (plateau, "a plateau")] {
-        for amplitude in [0.0, 50.0] {
-            let (worst, two, three) = against_the_lookup(terrain, amplitude);
+        for warp in [straight].into_iter().chain(WARPS) {
+            let (worst, two, three) = against_the_lookup(terrain, warp);
+            let amplitude = warp.amplitude;
             assert!(
                 two > 10_000 && three > 1000,
                 "{name} at amplitude {amplitude}: {two} samples in a blend, {three} of three"
@@ -707,8 +737,17 @@ fn side(key: ChunkKey, mesh: &Captured, axis: usize, at: f64) -> BTreeMap<i64, [
 #[test]
 #[ignore = "requires a compute adapter"]
 fn meshes_match_bit_for_bit_at_every_level_whatever_the_build_order() {
+    for warp in WARPS {
+        eprintln!("borders wander by up to {} m", warp.amplitude);
+        assert_meshes_match(warp);
+    }
+}
+
+/// Checks shared edges near a junction at levels 0 through 6 and verifies
+/// that build order leaves the meshes unchanged.
+fn assert_meshes_match(warp: BorderWarp) {
     let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
-    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+    let world = World::warped(warp, ElevationOptions::default(), move |key| {
         Ok(recipes[kind(key)].clone())
     });
     let junction = world.junction_point();
@@ -765,8 +804,16 @@ fn meshes_match_bit_for_bit_at_every_level_whatever_the_build_order() {
 #[ignore = "requires a compute adapter"]
 fn a_point_is_the_same_whichever_request_samples_it() {
     let gpu = setup();
+    for warp in WARPS {
+        assert_points_match(&gpu, warp);
+    }
+}
+
+/// Checks for bitwise agreement between individual heights near a junction
+/// and the same samples in a long strip.
+fn assert_points_match(gpu: &Gpu, warp: BorderWarp) {
     let recipes = ["plains", "mountains", "dunes"].map(builtin::options);
-    let world = World::new(50.0, ElevationOptions::default(), move |key| {
+    let world = World::warped(warp, ElevationOptions::default(), move |key| {
         Ok(recipes[kind(key)].clone())
     });
 
@@ -775,13 +822,13 @@ fn a_point_is_the_same_whichever_request_samples_it() {
     // changing which regions the request visits first.
     let junction = world.junction_point().floor();
     let first = junction - DVec2::splat(64.0);
-    let alone = area(&gpu, &world, first, 1.0, 128, 128);
+    let alone = area(gpu, &world, first, 1.0, 128, 128);
     for (shift, name) in [
         (DVec2::new(4096.0, 0.0), "west"),
         (DVec2::new(0.0, 4096.0), "north"),
     ] {
         let (columns, rows) = (128 + shift.x as u32, 128 + shift.y as u32);
-        let strip = area(&gpu, &world, first - shift, 1.0, columns, rows);
+        let strip = area(gpu, &world, first - shift, 1.0, columns, rows);
         let mut differing = 0;
         for row in 0..128 {
             for column in 0..128 {
@@ -889,15 +936,14 @@ fn requests_the_blend_cannot_serve_are_errors() {
         assert!(area.is_err());
     }
 
-    // This World allows levels 0 to 8. The same spacing limit should apply at
-    // all three locations.
+    // The spacing limit should allow levels 0 through 9 at all three locations.
     for (x, z) in [(0, 0), (-3, 7), (1000, -2000)] {
-        for level in 0..=10 {
+        for level in 0..=11 {
             let chunk = Grid::single(ChunkKey::new(x, z, level));
             match g.sample_blended(&mut enc, chunk, &world) {
-                Ok(_) => assert!(level <= 8, "level {level} at ({x}, {z})"),
+                Ok(_) => assert!(level <= 9, "level {level} at ({x}, {z})"),
                 Err(error) => {
-                    assert!(level > 8, "level {level} at ({x}, {z}): {error}");
+                    assert!(level > 9, "level {level} at ({x}, {z}): {error}");
                     assert!(error.contains("too far apart"), "{error}");
                 }
             }
